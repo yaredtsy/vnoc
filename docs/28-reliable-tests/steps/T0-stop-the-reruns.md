@@ -617,3 +617,11 @@ Message: `tours: the guards of T0i have tests; a read of the core that went does
 Then ONCE: extension tsc and units; build all; `CI=1 VNOC_RETRIES=0 VNOC_SUITE=tour`.
 Report: hash and `git show --stat`; each failure with its guard removed; the run; `git status --short`.
 ```
+
+## T0i2 reviewed (`35036bb`, 2026-11-29)
+
+**Accepted.** The guards were removed again, one at a time: 1 and 3 fail a test, and so does the "ask again" fix. The prompt was wrong about 2: what had been removed in the review was the whole condition (both halves, replaced by the id); the object half alone changes nothing, as Sonnet reported, and the two new tests pin the pair.
+
+One gap, not blocking: the other half, `open.reading !== reading`, is needed and has no test. A read of the old core that **fails** after the new core's read was taken leaves the pages on "unreadable" without it (reproduced; with it, they stay on the new core's place). Its test goes with the next commit that touches `tours.test.ts`.
+
+Next: push; the Windows probe (tour x6, Rust); the PR.
