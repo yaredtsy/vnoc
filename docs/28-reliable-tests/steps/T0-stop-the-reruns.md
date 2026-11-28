@@ -572,3 +572,48 @@ After the last commit, ONCE: extension and webview tsc and units; build all; `CI
 Report: hashes and `git show --stat`; the red outputs of A–E; the trail of one `stageClick again` after openTour; the list of
 senders; the 3 runs; `git status --short`.
 ```
+
+## T0i reviewed (`a65f6e8`, `9e4db36`, `b444e28`, 2026-11-29)
+
+**Accepted.** The T0i prompt above was replaced before it was run: it left the core alone, its case E dropped a move of the same tour opened again, and its waiting clicks could land in a later test. The one that ran added: the core reads the place last; moves and reads of a tour one at a time; a waiting stage action is cancelled with its tour.
+
+Checked, beyond reading the diffs:
+- **The core:** with `git` slowed to 1 s, a move sent 800 ms into a read was overwritten by it, 5 of 5, before `a65f6e8`. Its Rust test is green.
+- **The host:** a random simulation (a core with delayed, refused and "ask again" answers; moves, agent moves, edits, close and reopen, core restarts; the page's own reads, with the page's rule written into it). Old `tours.ts` (`1869be6`): 181 of 2000 orders end wrong. New: 0 of 4000. The orders are invented, so 181 of 2000 is not how often a user meets it.
+- **16 mutations of the new host:** 11 fail a unit test. Of the 5 that do not, 2 change nothing in 3000 random orders either (`reading.moving`, `moving.has` in `overlapped`: each is covered by the number). 3 are real and have no test: T0i2.
+
+Three small things for T0i2:
+1. **Guards with no test:** the read made once more when overlapped (38 of 3000 wrong without it), a late read told by the object (14), the read started when the last move ends (64). F does not pin the second.
+2. **A read of the old core that is waiting to ask again asks the new core too** (reproduced: 2 reads sent for 1; its answer is dropped).
+3. **`stageTicket` answers the last ticket given**, and since T0i a ticket can be given and still wait. A stage that mounts then labels its first drawing with an action it has not handled. From the code; no test is known to fail by it.
+
+The red test on the Mac: the trail shows the click was asked 65 ms before the stage listened, and was handled once it waited. That the stage was late because the test before closes the canvas: not shown.
+
+**T1a2 (`7c04405`, `3b4d367`) reviewed: accepted**, with 3 above. The classification of G9 and "Esc closes the tour's context…" is not in the repo.
+
+Not shown: that the reproduced bug is the cause of the Windows runs. No probe has run since T0h's trail.
+
+### T0i2 prompt (one commit)
+
+```
+You are working in /Users/yared/Documents/Programing/rust/vnoc on branch `reliable-tests`.
+Commit locally; do NOT push. Stage explicit paths only (never `git add .`, never `git add docs`). Never edit docs/.
+Every commit message ends with: Co-Authored-By: Claude <noreply@anthropic.com>
+Read first: docs/28-reliable-tests/steps/T0-stop-the-reruns.md, "T0i reviewed" to the end; extension/src/tours.ts (`read`,
+`startRead`, `go`, `restarted`), tours.test.ts (from "T0i:"); extension/src/extension.ts (stageAction, stageTicket).
+
+- tours.test.ts, one test each; each must FAIL with its guard removed (do it, quote the failure, put it back):
+  1. `open.again = true` in `overlapped`: a read is overlapped by a move and the core's place is another one by then: the pages
+     end on the core's.
+  2. `this.open !== open` in `read`: the first opening's read answers (and, second case, fails) after the second opening's read
+     was taken: the pages are told nothing by it, and no read is sent for it.
+  3. the startRead at the end of `go`: a read is overlapped, the move ends after it: one more read is sent and its content taken.
+- A read that waits to ask again stops when it is not the one in flight: `stillWanted` is `open.reading === reading` too. Red
+  first: the core starts again while the read waits; the new core is sent one read, not two, and the waiting words are cleared.
+- `stageTicket` answers the last ticket SENT to a page, not the last given (a waiting or cancelled one was not sent). No test
+  of it is needed if there is no seam; the test "a page that opens again keeps counting…" must stay green.
+Message: `tours: the guards of T0i have tests; a read of the core that went does not ask the new one`
+
+Then ONCE: extension tsc and units; build all; `CI=1 VNOC_RETRIES=0 VNOC_SUITE=tour`.
+Report: hash and `git show --stat`; each failure with its guard removed; the run; `git status --short`.
+```
