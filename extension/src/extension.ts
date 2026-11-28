@@ -53,6 +53,7 @@ const docsShownPosts: { pinned: string | null; node: string | null; doc: string 
 const searchFocusedPosts: { focused: boolean; text: string }[] = [];
 /** What the tour's stage drew, each time it changed (for the test suite). */
 const stagePosts: Extract<Notes, { type: "stageDrawn" }>[] = [];
+const stageWaitPosts: Extract<Notes, { type: "stageWaits" }>[] = [];
 /** The tickets of the test api's stage actions: one counter for all of them, and who waits for the page's `handled` of each. */
 let actionSeq = 0;
 const handledWaiters = new Map<number, () => void>();
@@ -540,6 +541,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     toursNoticeOpen: (id: string) => noticed.find((n) => n.id === id)?.open(),
     /** every drawing of the tour's stage, in order: the step it shows, its words and its code, which lines are lit */
     stageDrawn: () => stagePosts,
+    /** what the stage said it waits for, each time it changed (the view, the code, the stop as written, the drawing, the ticket): the suite's failed waits quote the last */
+    stageWaits: () => stageWaitPosts,
     /** a key pressed in the tour's stage, and a click on one of its buttons (`next`, `prev`, `goToCode`, `start`, `closeTour`), as the page handles them: the suite cannot press keys or click in a webview */
     /** both return a ticket: a promise of the action's number, kept when the page says it handled it (a `stageDrawn` with `seq >= ticket` is a drawing made after) */
     stageKey: (key: string) => stageAction("stageKey", key),
@@ -714,6 +717,9 @@ function onNote(note: Notes, store: SessionStore, output: vscode.OutputChannel, 
       break;
     case "stageDrawn":
       stagePosts.push(note);
+      break;
+    case "stageWaits":
+      stageWaitPosts.push(note);
       break;
     case "handled":
       handledWaiters.get(note.seq)?.();

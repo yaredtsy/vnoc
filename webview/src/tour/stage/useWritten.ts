@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import type { Wait } from "@vnoc/shared/messages.ts";
 import type { AsWritten } from "@vnoc/shared/tours.ts";
 import { on, request } from "../../host.ts";
 
@@ -8,6 +9,8 @@ import { on, request } from "../../host.ts";
  * asked for again, and the one held is shown meanwhile, so a step does not flash empty. Undefined while the first answer is awaited; null when the core has none.
  */
 const held = new Map<string, AsWritten | null>();
+/** the (tour, stop) whose last `tourCode` failed (their held answer is null, as it is when the core has none): only the suite's note of what the page waits for tells them apart */
+const failed = new Set<string>();
 let generation = 0;
 const listeners = new Set<() => void>();
 const key = (tour: string, stop: string) => `${tour}|${stop}`;
@@ -29,12 +32,19 @@ export function useAsWritten(tour: string, stop: string | null, wanted: boolean)
     if (!wanted || stop === null) return;
     let live = true;
     request("tourCode", { id: tour, stop }).then(
-      (answer) => live && (held.set(key(tour, stop), answer), again((n) => n + 1)),
-      () => live && (held.set(key(tour, stop), null), again((n) => n + 1)),
+      (answer) => live && (held.set(key(tour, stop), answer), failed.delete(key(tour, stop)), again((n) => n + 1)),
+      () => live && (held.set(key(tour, stop), null), failed.add(key(tour, stop)), again((n) => n + 1)),
     );
     return () => {
       live = false;
     };
   }, [tour, stop, wanted, seen]);
   return wanted && stop !== null ? held.get(key(tour, stop)) : undefined;
+}
+
+/** Where the `tourCode` answer is, for the suite's note of what the page waits for (`stageWaits`). */
+export function writtenWait(tour: string, stop: string | null, wanted: boolean): Wait {
+  if (!wanted || stop === null) return "none";
+  const k = key(tour, stop);
+  return !held.has(k) ? "asking" : failed.has(k) ? "error" : "answered";
 }

@@ -18,6 +18,7 @@ interface Api {
   structure(): Promise<StructureResult>;
   session(): Session;
   stageDrawn(): Drawn[];
+  stageWaits(): Extract<Notes, { type: "stageWaits" }>[];
   stageKey(key: string): Promise<number>;
   stageClick(button: string): Promise<number>;
   canvasWidth(px: number | null): void;
@@ -159,7 +160,7 @@ const stageShows = async (what: string, ready: (d: Drawn) => boolean, ms = 10_00
         return "?";
       }
     })();
-    throw new Error(`${(e as Error).message}; the core's place is ${coreAt}; the stage last drew ${JSON.stringify({ ...last(), code: undefined })}; the page's errors: ${JSON.stringify(api.webviewErrors())}`);
+    throw new Error(`${(e as Error).message}; the core's place is ${coreAt}; the stage last drew ${JSON.stringify({ ...last(), code: undefined })}; the page waits for ${JSON.stringify(api.stageWaits().filter((w) => w.tour === of).at(-1) ?? "nothing: it has said none")}; the page's errors: ${JSON.stringify(api.webviewErrors())}`);
   }
   // to watch it: `VNOC_SLOW=1200` waits that long (ms) on every step; `VNOC_SHOT=<file>` writes that file at the second block, and holds it for 6 s, for a screenshot
   await sleep(Number(process.env.VNOC_SLOW ?? 0));

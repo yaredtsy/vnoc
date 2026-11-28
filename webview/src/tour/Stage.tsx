@@ -23,7 +23,7 @@ import type { TextDrawn } from "./stage/Rich.tsx";
 import { measureStage, transitionsOf } from "./stage/measure.ts";
 import { TextPane } from "./stage/TextPane.tsx";
 import { type Shown as Code, useCode } from "./stage/useCode.ts";
-import { useAsWritten } from "./stage/useWritten.ts";
+import { useAsWritten, writtenWait } from "./stage/useWritten.ts";
 import { useDryPin } from "./stage/useDryPin.ts";
 import { coverPin } from "./pin.ts";
 import { openPinDialog } from "./pinDialog.ts";
@@ -99,7 +99,8 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
   const [chosen, setChosen] = useState<{ step: string; choice: Choice } | null>(null);
   const choice: Choice = chosen !== null && chosen.step === step?.id ? chosen.choice : "written"; // not kept: a step opens as written
   useEffect(() => setChosen((c) => (c !== null && c.step !== (step?.id ?? null) ? null : c)), [step?.id]);
-  const theirs = useAsWritten(tourId, stop?.id ?? null, !!view && !!stop && !!step && !!look && wantsWritten(view, stop, step, look.code));
+  const wantsTheirs = !!view && !!stop && !!step && !!look && wantsWritten(view, stop, step, look.code);
+  const theirs = useAsWritten(tourId, stop?.id ?? null, wantsTheirs);
   const written = view && stop && step && look ? writtenLook({ view, stop, step, codeLook: look.code, answer: theirs, choice }) : ({ look: "fresh" } as const);
   const asWritten = written.look === "written" && theirs ? theirs : null;
   const showWritten = asWritten !== null;
@@ -308,6 +309,16 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
       live = false;
     };
   }, [ticketKnown, narrow, folded, room.width, view, dry, beat, next, fading, code, codeDrawn, drawn.scrolledTo, drawn.coloured, drawn.more, drawn.lit.join(","), drawn.thin.join(","), textDrawn.lists, textDrawn.tables, textDrawn.fences, textDrawn.diagrams, textDrawn.drawn, textDrawn.failed]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the suite's note of what the page waits for: a wait that failed says it (the drawing above is held back until the view, the code and its ticket have come)
+  const waits = {
+    view: answer === null ? "asking" : view ? "answered" : "error",
+    code: !wantsCode ? "none" : nowCode === null ? "asking" : "error" in nowCode ? "error" : "answered",
+    written: writtenWait(tourId, stop?.id ?? null, wantsTheirs),
+  } as const;
+  useEffect(() => {
+    post({ type: "stageWaits", tour: tourId, step: step?.id ?? null, ...waits, codeDrawn, ticketKnown });
+  }, [tourId, step?.id ?? null, waits.view, waits.code, waits.written, codeDrawn, ticketKnown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const style = { height: folded ? 30 : stageHeightFor(height, narrow, Math.floor(room.height * MAX_SHARE), MIN_H) };
   const cls = `stage${narrow ? " stage-narrow" : ""}`;
