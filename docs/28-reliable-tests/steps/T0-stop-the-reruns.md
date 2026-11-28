@@ -385,42 +385,72 @@ Report: hashes and `git show --stat`; one real example of the new failure messag
 other deletions you found; the runs' results; `git status --short`.
 ```
 
-### T0g prompt (after T0f is reviewed)
+(The T0g prompt is below, rewritten after T0f.)
+
+After T0f: push; `rust` probe once on Windows, then the tour suite x3. After T0g: the same, then the PR.
+
+## T0f reviewed; a wrong check that sticks (2026-11-28)
+
+**T0f (`4bde905`, `eefcdf7`) accepted**, the reset's forgetting of answers included. It exposed a fault; it did not make one. Not read line by line: the claims were checked against the probe's log and the reproduction below.
+
+**Probe (run 46183837338, Windows, tour suite x3): 0 of 3.** "a function deleted..." failed 3 of 3 with the same assertion as on the Mac (3 of 3). Run 2 also failed "called on line N..." and "a pinned tour whose function was edited...". The restart test, Write IDs, the diagram test and "the same edit..." passed 3 of 3. The `rust` probe was not run: T0d's Windows tests have still never run.
+
+**Product bug, reproduced** on the Mac with the built core (HEAD `eefcdf7`) and a stand-in editor, no VS Code:
+1. The core is ready; a tour has stops on `keep`, `gone`, `after` of one file.
+2. `gone` is deleted from the file. Before the core is told, `vnoc/tour` is asked: s2 and s3 "changed".
+3. `vnoc/filesChanged` is sent. 3 s later `vnoc/tour` still says s2, s3 "changed", **from the record**; `vnoc tour check` says the same; `vnoc tour check --again` says the truth: s2 gone, s3 fine.
+
+4 of 4 that way, 3 of them with no test-only request. Control, told before the first ask: right (s2 gone).
+
+Why: `check_placed` finds functions in the index (old) and compares them with the file on disk (new), then records the result under the **new** file's size and time, so the record counts as valid until the file changes again. `files_changed` names this hazard in a comment and guards only its own path. The same code is in the v0.4.0 tag (read, not run).
+
+Not shown: how often a user meets it (a tour first opened between an edit and the core's reading of it), and whether pin can be affected.
+
+**The stuck page:** the new message rules one idea out. In run 2 the page was not waiting for code (`view: answered, code: none, codeDrawn: true, step: null`): it was on the cover and had nothing to draw. In one test the core was at s1.b2, in the other the core was at the cover too. Cause unknown. T0h: the message lists the actions sent with their tickets and the places the page was told of.
+
+### T0g prompt (two commits)
 
 ```
 You are working in /Users/yared/Documents/Programing/rust/vnoc on branch `reliable-tests`.
 Commit locally; do NOT push. Stage explicit paths only (never `git add .`, never `git add docs`). Never edit docs/.
 Cargo env for every cargo call: CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only.
 Every commit message ends with: Co-Authored-By: Claude <noreply@anthropic.com>
-Read first: docs/28-reliable-tests/steps/T0-stop-the-reruns.md, "T0g"; crates/vnoc/src/server/tours.rs (`tour_ids`);
-crates/vnoc/src/server/index.rs (`update`, `one_at_a_time`); crates/vnoc/src/index/build.rs (`refresh`, `Touched`);
-crates/vnoc/src/tours/act.rs (`write_ids`, `picks_of`); crates/vnoc/src/userdata/atomic.rs.
+Name no cause without a log line or a reproduction: write "unknown" instead. A gap: take the smallest option and list it.
+Read first: docs/28-reliable-tests/steps/T0-stop-the-reruns.md, "T0f reviewed; a wrong check that sticks" to the end;
+crates/vnoc/src/index/build.rs (`refresh`), index/mod.rs (`files`); tours/check.rs (`check_placed`, `Files::look`, `valid`,
+`fresh`); tours/serve.rs (`answers`, `check_needed`, `drop_answers_reading`); server/mod.rs (`files_changed`, its comment);
+server/index.rs (`update`); server/tours.rs (the callers, `tour_ids`, askAgain); tours/act.rs (`placed_check`, `write_ids`).
 
-Commit 1 — Write IDs reads the tour's files first.
-- `vnoc/tourIds`: before any lock, bring the files of the tour's written stops up to date in the index, then go on as now.
-  The index keeps no size or time per file (those are in a tour's check record, and a new file has none): so re-read those
-  files with the existing update (`Work::Files` of the stops' paths), no stat comparison. Take `one_at_a_time` as `update`
-  does, and before `attaching` and the write lock: check no path takes them in the other order.
-- A re-read that fails must not read as "not found": the request answers with that error, or "ask again" if it is the limit.
-- The same bounded wait as other requests; the editor hears of a new revision as after any update.
-- Rust test first, red before the change (lifecycle): the core is ready; write a new file; tell the core nothing (no watched
-  file event); make a finished tour on its functions by the CLI; `vnoc/tourIds` writes both IDs. A second: the same for an
-  edit that moves a known function down; the ID line lands on the function.
-- "Write IDs on a clean tour…" in tour.test.ts keeps clicking right away, with no wait before the command.
+Commit 1 — a check never mixes an old index with a new file.
+- Red first (tests/lifecycle.rs): core ready; a finished tour on keep, gone, after (in one file, in that order); delete
+  `gone` from the file and tell the core nothing; ask `vnoc/tour`; then send `vnoc/filesChanged`, wait for the index, ask
+  again. Today: s2 and s3 "changed", both times, the second from the record. Wanted: s2 gone and s3 not stale in EVERY
+  answer given (or "ask again"), and no state file ever holds "changed" for them.
+- The index keeps, per file, the size and changed-time taken BEFORE the driver read it (as `Files::look` does).
+- A check compares them, for every file it looked at, with what it saw on disk. Any difference (also: a file there the index
+  does not know, or the reverse): the index is behind, and that result is not recorded, not remembered and not answered.
+- The core then reads those files with the existing update (`Work::Files`) and checks again, once. Still behind: "ask again"
+  (data.askAgain), as for a build not finished. Never hold a tours lock, the write lock or the index lock across the update;
+  take `one_at_a_time` as `update` does. `vnoc/tours` must not update once per tour: collect the files, update once.
+- The same rule for every caller of a check: pin and finish (`placed_check`) and the CLI (its index is fresh: a file edited
+  between its build and its check is the same case). List each caller and what it does when behind.
+- A file the driver cannot outline must not loop: its size and time are kept too.
+- Do not change the window test "a function deleted…", nor what `debugResetTours` forgets.
+Message: `vnoc: a tour's check waits for the index to have read the files it compares`
+
+Commit 2 — Write IDs reads the tour's files first.
+- `vnoc/tourIds`, before any lock: if a written stop's file differs from what the index read (commit 1's comparison), update
+  those files; then go on as now. A failed update is that error or "ask again", never "not found". Check no path takes
+  `one_at_a_time` after `attaching` or the write lock.
+- Red first (lifecycle): a new file the core is told nothing of; a finished tour on its functions by the CLI;
+  `vnoc/tourIds` writes both IDs. A second: an edit that moves a known function down; the ID line lands on the function.
 Message: `vnoc: Write IDs reads the tour's files before it looks for their functions`
 
-Commit 2 — a folder that goes away during a write.
-- `write_atomic`: if a step fails because the temp file or its folder is gone (NotFound), make the folder again and retry
-  at once, at most 3 times, on every system. Every final error names the target and the step (today only the busy one does).
-- Rust test: 200 writes while a thread removes the folder again and again: each write is Ok, or an error naming target and
-  step; with the remover stopped, the next write is Ok and no temp file is left.
-Message: `vnoc: an atomic write makes its folder again when it is removed under it, and its error says the step`
-
-After the last commit, ONCE: cargo test -p vnoc --lib --tests --no-fail-fast; clippy -D warnings; fmt --check;
+After the last commit, ONCE: cargo test -p vnoc --lib --tests --no-fail-fast; clippy -D warnings; fmt --check; build all, then
 `CI=1 VNOC_RETRIES=0 VNOC_SUITE=tour`.
 
-Report: hashes and `git show --stat`; the red run of the first test; how long `vnoc/tourIds` takes before and after on the
-sample; the lock order; the runs' results; `git status --short`.
+Report: hashes and `git show --stat`; both red outputs; the callers and what each does when behind; the lock order; the time
+of `vnoc/tours` before and after on the sample with nothing changed; the runs' results; `git status --short`.
 ```
 
-After T0f: push; `rust` probe once on Windows, then the tour suite x3. After T0g: the same, then the PR.
+T0h, after it: the stuck page's message (above), and the folder removed during a write (`write_atomic`).
