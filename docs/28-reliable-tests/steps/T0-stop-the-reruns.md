@@ -250,3 +250,19 @@ Accepted.
 - Known cost: a busy write sleeps on its thread up to 2 s, with the tour locks held. Only on Windows, only while something holds the file. Accepted.
 
 Next: push `reliable-tests`, probe the whole tour suite on Windows ×3. Green: PR (T1a, T1a2, T0d, docs), merge, 0.4.1. Red: the new failure text says which call Windows refused, or what the core answered instead of the record.
+
+## How other tools write state files on Windows (research, 2026-11-28)
+
+Read from source with `gh` (Claude Code from its issue logs only: it is closed source).
+- **Codex** (`codex-rs/utils/path-utils`, `write_atomically`): temp file, then `std::fs::rename`. It does not use `tempfile::persist`, because `persist`'s `MoveFileExW` refuses a target a reader holds; PR openai/codex#60872 (2026-11-11). No retry. Hot data is append-only JSONL (rollouts, history); `auth.json` is guarded by a lock file.
+- **Claude Code**: temp file `.claude.json.tmp.<pid>.<hash>` + rename, under a `.claude.json.lock` directory. Windows users still log `EPERM … rename` (issue #103091: 56 in one afternoon, and 1,243 temp files left behind) and a lock that gives up and writes anyway.
+- **pi**: sessions are append-only JSONL; `auth.json`/`settings.json` are rewritten in place under a `proper-lockfile` lock, with no rename at all. It retries `EPERM` on Windows only, 5 times, for a "delete pending" lock folder.
+- **OpenClaw** (`@openclaw/fs-safe`): temp + rename, writers to one file serialized in the process; a rename retry exists but is off by default.
+- **graceful-fs** (npm's fs layer): on win32 the async `rename` is retried on `EACCES`/`EPERM`/`EBUSY` for up to **60 s** ("some Windows Anti-Virus … may lock files for up to a minute").
+- **Git for Windows** (`compat/mingw.c`): POSIX-semantics rename first, then a retry on sharing violation / access denied with delays 0, 1, 10, 20, 40 ms, then asks the user. Its comment: "we cannot assume that Git is the only one accessing files, and other applications may not set FILE_SHARE_DELETE. So we have to retry."
+- **Rust**: `std::fs::rename` falls back to the POSIX-semantics rename on access denied (what we use); `tempfile::persist` and `atomicwrites` do not, and none of them retry.
+
+What it says about V-NOC:
+1. We already do what Codex switched to (`std::fs::rename`, not `persist`), plus what git and graceful-fs add (a Windows-only retry). 2 s sits between git (71 ms, then a prompt) and graceful-fs (60 s).
+2. Removing the temp file on a final failure matters: Claude Code's users collect thousands of them.
+3. The common way to keep a hot file out of this problem is to **not replace it at all**. Codex and pi append to JSONL for anything written often. A tour's `.jsonl` already appends. The one hot file that is replaced is `.vnoc/local/tour-state/<id>.json`, rewritten on every move of the reader (every Next). Making it append-only (one line per change, the last line wins, compacted now and then) would take the busiest write off the rename path. That changes a file of the on-disk format (01-on-disk), so it is the user's call, and it waits for the probe's verdict.
