@@ -310,6 +310,17 @@ pub(super) async fn write_ids(
     named: &[crate::tours::StopId],
 ) -> Result<IdsWritten, Failure> {
     let project = &opened.project;
+    // a file edited after the index was built is read first, before the write lock is taken
+    if let Ok(tour) = act::read_tour(vnoc_root, id) {
+        let behind = act::stops_behind(project, &opened.index, &tour, false);
+        if !behind.is_empty() {
+            opened.read_files(&behind).await?;
+            let still = act::stops_behind(project, &opened.index, &tour, true);
+            if !still.is_empty() {
+                return Err(act_failure(ActError::Behind(still), project));
+            }
+        }
+    }
     let _one_writer = take_write_lock(project).await?;
     let mut env = crate::identity::Env {
         project,

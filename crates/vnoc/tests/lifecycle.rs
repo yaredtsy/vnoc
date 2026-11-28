@@ -5488,3 +5488,56 @@ fn a_check_made_on_an_old_index_is_never_answered_or_recorded_and_the_file_is_re
     );
     core.finish();
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------- T0g: Write IDs reads the tour's files first
+
+#[test]
+fn tour_ids_for_a_file_the_core_was_told_nothing_of_writes_both_ids() {
+    let root = tour_git_project("ids-new-file");
+    let (mut core, _) = ready_core(&root);
+    // a new file, and a tour on its functions made by the command (its own index sees the file); the core is told nothing
+    std::fs::write(
+        root.join("late.py"),
+        "def one():\n    return 1\n\n\ndef two():\n    return 2\n",
+    )
+    .unwrap();
+    git_in(&root, &["add", "-A"]);
+    git_in(&root, &["commit", "-qm", "late"]);
+    let id = finished_tour(&root, "late", &["late.py::one", "late.py::two"]);
+
+    let written = core.request("vnoc/tourIds", json!({ "id": id })).unwrap();
+    assert_eq!(written["stops"][0]["state"], "written", "{written}");
+    assert_eq!(written["stops"][1]["state"], "written", "{written}");
+    let after = std::fs::read_to_string(root.join("late.py")).unwrap();
+    assert!(after.contains("def one():\n    \"\"\"ID: "), "{after}");
+    assert!(after.contains("def two():\n    \"\"\"ID: "), "{after}");
+    core.finish();
+}
+
+#[test]
+fn tour_ids_after_an_edit_that_moved_the_functions_puts_each_id_line_on_its_function() {
+    let root = tour_git_project("ids-moved");
+    std::fs::write(root.join("shapes.py"), SHAPES).unwrap();
+    git_in(&root, &["add", "-A"]);
+    git_in(&root, &["commit", "-qm", "shapes"]);
+    let (mut core, _) = ready_core(&root);
+    let id = finished_tour(&root, "shapes", &["shapes.py::keep", "shapes.py::after"]);
+    // lines are added above both functions and the core is told nothing: what it holds of their lines is old
+    std::fs::write(
+        root.join("shapes.py"),
+        format!("import os\n\n# a note\n# another\n\n{SHAPES}"),
+    )
+    .unwrap();
+
+    let written = core.request("vnoc/tourIds", json!({ "id": id })).unwrap();
+    assert_eq!(written["stops"][0]["state"], "written", "{written}");
+    assert_eq!(written["stops"][1]["state"], "written", "{written}");
+    let after = std::fs::read_to_string(root.join("shapes.py")).unwrap();
+    assert!(after.contains("def keep():\n    \"\"\"ID: "), "{after}");
+    assert!(after.contains("def after():\n    \"\"\"ID: "), "{after}");
+    assert!(
+        after.starts_with("import os\n\n# a note\n# another\n\n"),
+        "{after}"
+    );
+    core.finish();
+}

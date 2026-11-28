@@ -567,6 +567,29 @@ pub fn picks_of(
     ids::pick(&code, tour, named)
 }
 
+/// The files of the tour's written stops that the index has not read as they are now ([`Index::behind`]): what `write_ids` finds its stops' functions in. The
+/// caller has them read before it takes the write lock. `settled`: they were just read, so a file the index still knows nothing of is out of its scope.
+pub fn stops_behind(
+    project: &Project,
+    index: &RwLock<Index>,
+    tour: &Tour,
+    settled: bool,
+) -> Vec<RepoPath> {
+    let seen = tour
+        .stops
+        .iter()
+        .filter(|s| s.written)
+        .map(|s| {
+            let on_disk = check::stat(&project.git_root().join(s.path.as_str()));
+            (s.path.to_string(), on_disk)
+        })
+        .collect();
+    index
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .behind(&seen, settled)
+}
+
 /// Gives the stops' nodes an ID (`vnoc tour ids`, `vnoc/tourIds`): `ensure_node` for each node that has none, each marker's edit telling the tours where their
 /// lines went (`apply_edits` runs `rebase`), then the `ids` record under the tours lock. The caller holds the project's write lock and **not** the tours lock;
 /// `env` says where the edits go (the disk, or the editor) and which drivers are asked.

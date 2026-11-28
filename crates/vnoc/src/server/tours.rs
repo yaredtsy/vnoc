@@ -781,6 +781,36 @@ pub(super) fn tour_ids(
         let project = ready_project(&core.state).await?;
         let id = parse_tour(&params.id)?;
         let vnoc_root = store::vnoc_root(project.git_root());
+        // the stops' files as the index has them, before any lock: a file it has not read as it is now is read first (the update takes `one_at_a_time`, and
+        // nothing here is held across it). A failed update leaves it behind: that is "ask again", never "not found"
+        let tour = {
+            let (vnoc_root, id) = (vnoc_root.clone(), id.clone());
+            blocking(move || act::read_tour(&vnoc_root, &id))
+                .await?
+                .map_err(act_error)?
+        };
+        let behind = {
+            let (state, tour) = (core.state.clone(), tour.clone());
+            blocking(move || {
+                let project = state.project.get()?;
+                Some(act::stops_behind(project, &state.index, &tour, false))
+            })
+            .await?
+            .unwrap_or_default()
+        };
+        if !behind.is_empty() {
+            core.read_files(&behind).await;
+            let (state, tour) = (core.state.clone(), tour);
+            let still = blocking(move || {
+                let project = state.project.get()?;
+                Some(act::stops_behind(project, &state.index, &tour, true))
+            })
+            .await?
+            .unwrap_or_default();
+            if !still.is_empty() {
+                return Err(act_error(ActError::Behind(still)));
+            }
+        }
         // the same lock as attach: both write an ID and a node.toml
         let _one_at_a_time = core.state.attaching.lock().await;
         let _one_writer = write_lock(project).await?;
@@ -1186,47 +1216,37 @@ async fn after_end(
             }
         }
     }
-    // step 2: the pin is always tried; a check that found the index behind the files is thrown away, the files are read, and it is tried again, once
-    let mut pinned;
-    let mut settled = false;
-    loop {
-        let held = core.state.clone();
-        let (root, id, commit) = (vnoc_root.to_path_buf(), id.clone(), read.commit.value);
-        pinned = blocking(move || {
-            let project = held
-                .project
-                .get()
-                .ok_or(ActError::Environment("no folder is open".into()))?;
-            let ask = act::Ask::Finish {
-                commit,
-                message: None,
-            };
-            match act::pin_begin(project, &root, &id, &ask)? {
-                act::Begun::Done(pinned) => Ok(pinned),
-                act::Begun::Check { measured, head } => {
-                    held.tours.note_check();
-                    act::pin_finish(
-                        project,
-                        &held.index,
-                        &root,
-                        &id,
-                        &ask,
-                        &measured,
-                        head,
-                        settled,
-                    )
-                }
+    // step 2: the pin is always tried. The caller holds the attach mutex and the write lock, so the index is not updated from here (`one_at_a_time` is never taken
+    // after them): a check that finds the index behind the files is thrown away and says so, and `vnoc tour pin` does it once the import has answered.
+    let held = core.state.clone();
+    let (root, id, commit) = (vnoc_root.to_path_buf(), id.clone(), read.commit.value);
+    let pinned = blocking(move || {
+        let project = held
+            .project
+            .get()
+            .ok_or(ActError::Environment("no folder is open".into()))?;
+        let ask = act::Ask::Finish {
+            commit,
+            message: None,
+        };
+        match act::pin_begin(project, &root, &id, &ask)? {
+            act::Begun::Done(pinned) => Ok(pinned),
+            act::Begun::Check { measured, head } => {
+                held.tours.note_check();
+                act::pin_finish(
+                    project,
+                    &held.index,
+                    &root,
+                    &id,
+                    &ask,
+                    &measured,
+                    head,
+                    false,
+                )
             }
-        })
-        .await;
-        match &pinned {
-            Ok(Err(ActError::Behind(files))) if !settled => {
-                core.read_files(files).await;
-                settled = true;
-            }
-            _ => break,
         }
-    }
+    })
+    .await;
     match pinned {
         Ok(Ok(pinned)) => {
             if let Some(at) = pinned.at {
