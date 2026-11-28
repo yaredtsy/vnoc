@@ -954,6 +954,17 @@ impl Tours {
         (rows, changed.into_iter().collect())
     }
 
+    /// `vnoc/debugResetTours`: the state files go ([`store::reset_states`], under the tours lock), and the core forgets what it remembers of them: the answers (their recorded
+    /// checks came from those files) and the places it last wrote or told of, so the next answer is as if the files had never been there. How many files were removed.
+    /// A request already in flight may write a state again after this.
+    pub fn reset_states(&self, vnoc_root: &Path) -> Result<usize, StoreError> {
+        let removed = store::reset_states(vnoc_root)?;
+        let mut held = self.held();
+        held.answers.clear();
+        held.placed.clear();
+        Ok(removed)
+    }
+
     /// A tour's file changed (`vnoc/filesChanged` named it): replay it whatever its length and time say, and forget what was answered about it.
     pub fn replay(&self, vnoc_root: &Path, id: &TourId) {
         let mut found = Vec::new();

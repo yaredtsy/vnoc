@@ -38,6 +38,7 @@ interface Api {
   tourStatus(): string | null;
   attention(): { missing: string[]; problems: unknown[]; lostIds: string[]; hasAttention: boolean; groups: Record<string, string[]> };
   restartCore(): Promise<void>;
+  resetTours(): Promise<number>;
   coreChecks(): Promise<number>;
   toursNoticed(): string[];
   toursNoticeOpen(id: string): Promise<void> | undefined;
@@ -198,7 +199,7 @@ const readOrNull = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file
 
 /**
  * Before each test of this file (and only this file's: a root hook is every suite's): no tour context is open, MAIN is active, the workspace is as it was when the suite began (`git reset --hard` to
- * the head then, `shop.py` and `vnoc.toml` as they were), and no tour has a place or a "seen" mark (the state files are gone). A test that needs more (a tour open, a place) sets it up itself.
+ * the head then, `shop.py` and `vnoc.toml` as they were), and no tour has a place or a "seen" mark (the core has removed the state files and forgotten them: `vnoc/debugResetTours`). A test that needs more (a tour open, a place) sets it up itself.
  */
 setup(async function (this: Mocha.Context) {
   const test = this.currentTest;
@@ -225,7 +226,7 @@ setup(async function (this: Mocha.Context) {
   }
   if (start.toml === null) fs.rmSync(tomlFile(), { force: true });
   else if (readOrNull(tomlFile()) !== start.toml) fs.writeFileSync(tomlFile(), start.toml);
-  for (const f of fs.existsSync(stateDir()) ? fs.readdirSync(stateDir()) : []) fs.rmSync(path.join(stateDir(), f), { force: true });
+  await api.resetTours(); // the core removes its own state files, under its lock, and forgets them (a file removed here could be one it is writing)
 });
 
 /**

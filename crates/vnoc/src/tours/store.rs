@@ -1176,6 +1176,38 @@ pub fn write_check(vnoc_root: &Path, id: &TourId, check: Value) -> Result<(), St
     rewrite_state(&lock, vnoc_root, id, |state| state.check = Some(check))
 }
 
+/// Removes every file of the state folder (`.vnoc/local/tour-state/`: the states and any temporary file a write left), under the tours lock that every state write
+/// takes, so no write is half done while they go. The folder stays. How many files were removed. For the editor's tests (`vnoc/debugResetTours`): nothing else removes a state.
+pub fn reset_states(vnoc_root: &Path) -> Result<usize, StoreError> {
+    let dir = layout::tour_state_dir(vnoc_root);
+    if !dir.is_dir() {
+        return Ok(0); // nothing to remove, and the lock would make `.vnoc/local/`
+    }
+    let _lock = ToursLock::take(vnoc_root)?;
+    let listed = match fs::read_dir(&dir) {
+        Ok(listed) => listed,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(io_error(format!("could not list {}", dir.display()))(e)),
+    };
+    let mut removed = 0;
+    for entry in listed {
+        let path = entry
+            .map_err(io_error(format!("could not list {}", dir.display())))?
+            .path();
+        if path.is_dir() {
+            continue;
+        }
+        match fs::remove_file(&path) {
+            Ok(()) => removed += 1,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(io_error(format!("could not remove {}", path.display()))(e));
+            }
+        }
+    }
+    Ok(removed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2035,6 +2067,50 @@ mod tests {
         Place {
             at: crate::tours::place::At::parse(at).unwrap(),
             ..Place::cover()
+        }
+    }
+
+    #[test]
+    fn a_reset_removes_every_file_of_the_state_folder_and_keeps_the_folder() {
+        let root = project("reset-states");
+        let vnoc_root = vnoc_of(&root);
+        assert_eq!(reset_states(&vnoc_root).unwrap(), 0, "no folder: nothing");
+        assert!(!vnoc_root.exists(), "and nothing is made");
+        let (one, two) = (id("t-0000"), id("t-0001"));
+        write_place(&vnoc_root, &one, &place_at("s1")).unwrap();
+        write_check(&vnoc_root, &two, json!({"tour_len": 1})).unwrap();
+        let dir = layout::tour_state_dir(&vnoc_root);
+        fs::write(dir.join(".t-0000.json.tmp1"), b"left by a write").unwrap();
+        assert_eq!(reset_states(&vnoc_root).unwrap(), 3);
+        assert!(dir.is_dir(), "the folder stays");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        assert_eq!(read_state(&vnoc_root, &one), TourState::default());
+        assert_eq!(reset_states(&vnoc_root).unwrap(), 0, "again: nothing");
+    }
+
+    #[test]
+    fn a_reset_never_makes_a_write_fail() {
+        let root = project("reset-while-writing");
+        let vnoc_root = vnoc_of(&root);
+        let tour = id("t-0000");
+        write_place(&vnoc_root, &tour, &place_at("cover")).unwrap();
+        let writer = {
+            let (vnoc_root, tour) = (vnoc_root.clone(), tour.clone());
+            std::thread::spawn(move || {
+                (0..200)
+                    .map(|i| {
+                        let at = if i % 2 == 0 { "s1" } else { "cover" };
+                        write_place(&vnoc_root, &tour, &place_at(at))
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
+        let resets: Vec<_> = (0..200).map(|_| reset_states(&vnoc_root)).collect();
+        for (i, r) in writer.join().unwrap().into_iter().enumerate() {
+            assert!(r.is_ok(), "write {i}: {r:?}");
+        }
+        for (i, r) in resets.into_iter().enumerate() {
+            assert!(r.is_ok(), "reset {i}: {r:?}");
         }
     }
 

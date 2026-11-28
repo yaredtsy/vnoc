@@ -655,6 +655,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     codeShown: () => codeShownPosts,
     /** how many checks the running core has made since it started (`vnoc/debugCounts`, a request that is not part of the protocol: only this test API asks it) */
     coreChecks: async () => (await c.request<{ checks: number; codeReads: number }>("vnoc/debugCounts")).checks,
+    /** removes the tours' state files and makes the core forget what it remembers of them (`vnoc/debugResetTours`: not part of the protocol, and refused unless the core is a debug build with VNOC_TEST_RESET=1); resolves with how many files went */
+    resetTours: async () => (await c.request<{ removed: number }>("vnoc/debugResetTours")).removed,
     /** stops the core process, as a crash would: the next request to it fails. `restartCore` brings it back. */
     breakCore: () => c.stop(),
     /** starts it again, so the suites after the one that broke it still have a core; resolves only when the new core has answered `vnoc/ping` (the client's restart alone waits for the handshake) */

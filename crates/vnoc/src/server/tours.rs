@@ -356,6 +356,39 @@ pub(super) fn debug_counts(
     }
 }
 
+/// Whether `vnoc/debugResetTours` may do its work: the build has `debug_assertions` and `VNOC_TEST_RESET` is `1` (`value` is what the environment holds). A refusal is `REQUEST_FAILED`.
+fn reset_allowed(value: Option<&str>) -> Result<(), ResponseError> {
+    if cfg!(debug_assertions) && value == Some("1") {
+        Ok(())
+    } else {
+        Err(ResponseError::new(
+            ErrorCode::REQUEST_FAILED,
+            "vnoc/debugResetTours is for the editor's tests: it needs a debug build and VNOC_TEST_RESET=1",
+        ))
+    }
+}
+
+/// `vnoc/debugResetTours`: removes the tours' state files under the tours lock and forgets what the core remembers of them. **Not part of the protocol**: only the test API of the
+/// extension asks it, and only a debug build with `VNOC_TEST_RESET=1` answers.
+pub(super) fn debug_reset_tours(
+    core: &mut Core,
+    _ignored: serde_json::Value,
+) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
+    let state = core.state.clone();
+    async move {
+        reset_allowed(std::env::var("VNOC_TEST_RESET").ok().as_deref())?;
+        let project = ready_project(&state).await?;
+        let vnoc_root = store::vnoc_root(project.git_root());
+        let removed = {
+            let state = state.clone();
+            blocking(move || state.tours.reset_states(&vnoc_root))
+                .await?
+                .map_err(tour_error)?
+        };
+        Ok(serde_json::json!({ "removed": removed }))
+    }
+}
+
 /// `vnoc/tourCounts`: how many tours pass through each node, by the tree's key. Waits for the first build; the map of nodes is the one `vnoc/tours { on }`
 /// asks, so nothing is replayed that was not.
 pub(super) fn tour_counts(
@@ -1458,6 +1491,62 @@ mod tests {
         let rows = state.tours.sync(&dir.join(".vnoc")).0;
         assert_eq!(rows.len(), 1);
         rows
+    }
+
+    #[tokio::test]
+    async fn a_reset_removes_the_state_and_the_core_forgets_its_answers_and_places() {
+        let (state, dir) = state_with_a_tour("reset");
+        let root = dir.join(".vnoc");
+        let rows = rows_of(&state, &dir);
+        let id = rows[0].id.clone();
+        let first = answers_for(&state, rows.clone(), "test").await.unwrap();
+        assert_eq!(first[&id].from, Source::Check);
+        assert!(
+            store::read_state(&root, &id).check.is_some(),
+            "the check recorded itself"
+        );
+        let there = crate::tours::place::Place {
+            at: crate::tours::place::At::End,
+            ..crate::tours::place::Place::cover()
+        };
+        store::write_place(&root, &id, &there).unwrap();
+        state.tours.note_place(&id, &there);
+        assert_eq!(state.tours.place_moved(&root, &id), None, "an echo");
+        assert!(
+            state
+                .tours
+                .remembered(std::slice::from_ref(&id))
+                .contains_key(&id)
+        );
+
+        assert_eq!(state.tours.reset_states(&root).unwrap(), 1);
+
+        assert!(
+            !crate::userdata::layout::tour_state_dir(&root)
+                .join(format!("{id}.json"))
+                .exists(),
+            "the file is gone"
+        );
+        assert!(
+            state.tours.remembered(std::slice::from_ref(&id)).is_empty(),
+            "the answer is forgotten"
+        );
+        // the place too: the same place written again is a move, as it would be for a core that never saw it
+        store::write_place(&root, &id, &there).unwrap();
+        assert_eq!(state.tours.place_moved(&root, &id).unwrap().at, there.at);
+        // and the next answer is a check again, not the memory
+        let again = answers_for(&state, rows, "test").await.unwrap();
+        assert_eq!(again[&id].from, Source::Check);
+    }
+
+    #[test]
+    fn a_reset_is_refused_unless_the_environment_says_one() {
+        assert!(reset_allowed(Some("1")).is_ok());
+        for no in [None, Some(""), Some("0"), Some("true")] {
+            let refused = reset_allowed(no).unwrap_err();
+            assert_eq!(refused.code, ErrorCode::REQUEST_FAILED, "{no:?}");
+            assert!(refused.message.contains("VNOC_TEST_RESET=1"), "{no:?}");
+        }
     }
 
     #[tokio::test]

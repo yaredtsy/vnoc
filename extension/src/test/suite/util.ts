@@ -170,7 +170,7 @@ export function guarded<A extends object>(api: A): A {
   ask("request", (args) => String(args[0]));
   ask("ping", () => "vnoc/ping");
   ask("structure", () => "vnoc/structure");
-  for (const name of ["codeOf", "editStartRequest", "editSave", "moveToTrash", "moveAllToTrash", "restoreEntry"]) ask(name, () => `api.${name}`);
+  for (const name of ["codeOf", "editStartRequest", "editSave", "moveToTrash", "moveAllToTrash", "restoreEntry", "resetTours"]) ask(name, () => `api.${name}`);
   if (a.tours && typeof a.tours.list === "function") wrapped.tours = { ...a.tours, list: (...args: unknown[]) => core("vnoc/tours", () => a.tours.list(...args)) };
   return wrapped;
 }
