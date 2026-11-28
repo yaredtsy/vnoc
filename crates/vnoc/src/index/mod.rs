@@ -58,6 +58,9 @@ pub struct Index {
     files: BTreeMap<RepoPath, Vec<Def>>,
     /// the ID text of each file's `# FileID:` comment, for the files that have one
     file_ids: BTreeMap<RepoPath, String>,
+    /// for each file the driver was asked about, what `stat` said **just before** it was asked: `[size, changed-time in ns]`, `None` when it could not be
+    /// looked at. What a check compares with what it saw on disk ([`Index::behind`]); a file the driver failed on has one too, so it is not read again for ever.
+    looked: BTreeMap<RepoPath, Option<[u64; 2]>>,
     /// every folder in scope, with the ID its `.vnoc-id` holds (`None`: no marker, or one that cannot be read)
     folders: BTreeMap<RepoPath, Option<NodeId>>,
     /// `.vnoc-id` files that could not be read: one line each, with the repo path of the file
@@ -383,6 +386,33 @@ impl Index {
         }
     }
 
+    /// Records what `stat` said of a file just before the driver read it.
+    fn set_looked(&mut self, path: RepoPath, stat: Option<[u64; 2]>) {
+        self.looked.insert(path, stat);
+    }
+
+    /// The files of `seen` (a check's `files`: repo path to what it saw on disk) that the index has not read as they are now: it read another size or time
+    /// (or none, or the file was not there), or knows nothing of a file that is there and is not a folder. Such a check is true of the new file and says what
+    /// the old index holds, so it must not be recorded, remembered or answered.
+    ///
+    /// `settled`: the index has just read these files, so a file it still knows nothing of is out of its scope (no driver for it, ignored by git): not behind.
+    pub fn behind(
+        &self,
+        seen: &BTreeMap<String, Option<[u64; 2]>>,
+        settled: bool,
+    ) -> Vec<RepoPath> {
+        seen.iter()
+            .filter_map(|(path, on_disk)| {
+                let path = RepoPath::new(path.as_str()).ok()?;
+                let behind = match self.looked.get(&path) {
+                    Some(held) => held != on_disk,
+                    None => on_disk.is_some() && !settled && !self.is_folder(&path),
+                };
+                behind.then_some(path)
+            })
+            .collect()
+    }
+
     /// Whether the index already has an answer (an outline or an error) for this file.
     fn knows(&self, path: &RepoPath) -> bool {
         self.files.contains_key(path) || self.failed.contains_key(path)
@@ -451,6 +481,7 @@ impl Index {
         self.files.retain(|p, _| keep.contains(p));
         self.failed.retain(|p, _| keep.contains(p));
         self.file_ids.retain(|p, _| keep.contains(p));
+        self.looked.retain(|p, _| keep.contains(p));
         self.files.len() + self.failed.len() != before
     }
 
@@ -579,6 +610,44 @@ mod tests {
     use super::*;
     use vnoc_domain::{NodeKind, NodeToml};
     use vnoc_driver_protocol::{DefKind, Position, Range};
+
+    #[test]
+    fn an_index_is_behind_a_file_whose_size_or_time_it_did_not_read_and_a_file_it_knows_nothing_of()
+    {
+        let path = |p: &str| RepoPath::new(p).unwrap();
+        let mut index = Index::for_tests(Vec::new(), Vec::new(), vec![path("dir")]);
+        index.set_looked(path("a.py"), Some([10, 5]));
+        index.set_looked(path("broken.py"), None);
+        let seen = |files: &[(&str, Option<[u64; 2]>)]| -> BTreeMap<String, Option<[u64; 2]>> {
+            files.iter().map(|(p, s)| (p.to_string(), *s)).collect()
+        };
+        // what it read is what is there; a file that was not there and is not; a folder is no file
+        let same = seen(&[
+            ("a.py", Some([10, 5])),
+            ("broken.py", None),
+            ("dir", Some([1, 1])),
+        ]);
+        assert!(index.behind(&same, false).is_empty());
+        // another size, another time, gone, or there when it was not
+        for (file, on_disk) in [
+            ("a.py", Some([11, 5])),
+            ("a.py", Some([10, 6])),
+            ("a.py", None),
+            ("broken.py", Some([1, 1])),
+        ] {
+            assert_eq!(
+                index.behind(&seen(&[(file, on_disk)]), true),
+                [path(file)],
+                "{file} {on_disk:?}"
+            );
+        }
+        // a file there that the index knows nothing of: behind, until it has read the files and still knows nothing (out of its scope)
+        let new = seen(&[("new.py", Some([3, 3]))]);
+        assert_eq!(index.behind(&new, false), [path("new.py")]);
+        assert!(index.behind(&new, true).is_empty());
+        // not there and not known: the same
+        assert!(index.behind(&seen(&[("old.py", None)]), false).is_empty());
+    }
 
     fn id(n: u8) -> NodeId {
         NodeId::parse(&format!("0000000000000000000000000{n}")).unwrap()

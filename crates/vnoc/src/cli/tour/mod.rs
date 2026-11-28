@@ -176,6 +176,7 @@ fn act_failure(e: ActError, project: &crate::project::Project) -> Failure {
         ActError::Usage(said) | ActError::NoStop { said, .. } => Failure::Usage(said),
         ActError::Attach(e) => attach_failure(e, project),
         ActError::Environment(said) => Failure::Environment(said),
+        e @ ActError::Behind(_) => Failure::Environment(e.to_string()),
     }
 }
 

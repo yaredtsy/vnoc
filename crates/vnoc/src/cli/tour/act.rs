@@ -235,9 +235,20 @@ pub(super) fn project_writes_ids(project: &crate::project::Project) -> Result<bo
     act::project_writes_ids(project).map_err(|e| act_failure(e, project))
 }
 
-/// A real check of the tour against the code as it is now, and where its stops and blocks are (what a pin records).
-fn placed_check(opened: &Opened, tour: &Tour, len: u64) -> (Recorded, check::Placed) {
-    act::placed_check(&opened.project, &opened.index, tour, len)
+/// A real check of the tour against the code as it is now, and where its stops and blocks are (what a pin records). A file edited after the index was built
+/// makes the check useless: the file is read and the check made again, once; `None` when it is still behind.
+async fn placed_check(
+    opened: &Opened,
+    tour: &Tour,
+    len: u64,
+) -> Result<Option<(Recorded, check::Placed)>, Failure> {
+    match act::placed_check(&opened.project, &opened.index, tour, len, false) {
+        Ok(checked) => Ok(Some(checked)),
+        Err(files) => {
+            opened.read_files(&files).await?;
+            Ok(act::placed_check(&opened.project, &opened.index, tour, len, true).ok())
+        }
+    }
 }
 
 /// The stops of the tour with what there is to do for each, from the index as it is now.
@@ -268,8 +279,26 @@ pub(super) async fn pin_tour(
         Err(Failure::Environment(why)) => return Ok(act::not_checked(ask, id, why)),
         Err(e) => return Err(e),
     };
-    act::pin_finish(project, &opened.index, vnoc_root, id, ask, &measured, head)
-        .map_err(|e| act_failure(e, project))
+    let mut settled = false;
+    loop {
+        match act::pin_finish(
+            project,
+            &opened.index,
+            vnoc_root,
+            id,
+            ask,
+            &measured,
+            head.clone(),
+            settled,
+        ) {
+            // a file edited after the index was built: nothing was written; the file is read and the pin made again, once
+            Err(ActError::Behind(files)) if !settled => {
+                opened.read_files(&files).await?;
+                settled = true;
+            }
+            done => return done.map_err(|e| act_failure(e, project)),
+        }
+    }
 }
 
 /// Gives the stops' nodes an ID: the project's write lock first, then (inside each marker's edit, and at the end) the tours lock: never the other way round.
@@ -312,7 +341,7 @@ pub(super) async fn can_pin_words(
     }
     let head = pin::head(project, tour).ok()?;
     let opened = lazy.get(global).await.ok()?;
-    let (recorded, placed) = placed_check(opened, tour, row.len);
+    let (recorded, placed) = placed_check(opened, tour, row.len).await.ok()??;
     match pin::can_pin(project, tour, head, &recorded, &placed) {
         Pinnable::Yes { .. } if holds.is_some() => Some("can be pinned again"),
         Pinnable::Yes { .. } => Some("can be pinned"),

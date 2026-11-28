@@ -25,6 +25,7 @@ use crate::index::Index;
 use crate::project::Project;
 use crate::source;
 use crate::userdata::ToursLock;
+use vnoc_domain::RepoPath;
 
 /// Why an action was not done. The commands say it with an exit code, the requests with an error code.
 #[derive(Debug)]
@@ -41,6 +42,9 @@ pub enum ActError {
     Attach(AttachError),
     /// the disk, git, a driver, a file that cannot be read: not the request's fault
     Environment(String),
+    /// the index has not read these files as they are now, so a check against it was thrown away (nothing was recorded or written): have the index read
+    /// them, and ask again with `settled` ([`Index::behind`])
+    Behind(Vec<RepoPath>),
 }
 
 impl From<StoreError> for ActError {
@@ -56,6 +60,20 @@ impl std::fmt::Display for ActError {
             ActError::Usage(s) | ActError::Environment(s) => f.write_str(s),
             ActError::NoStop { said, .. } => f.write_str(said),
             ActError::Attach(e) => e.fmt(f),
+            ActError::Behind(files) => write!(
+                f,
+                "the index has not read {} as {} now: ask again",
+                files
+                    .iter()
+                    .map(RepoPath::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                if files.len() == 1 {
+                    "it is"
+                } else {
+                    "they are"
+                }
+            ),
         }
     }
 }
@@ -328,12 +346,14 @@ pub fn pin_finish(
     ask: &Ask<'_>,
     measured: &Measured,
     head: Commit,
+    settled: bool,
 ) -> Result<Pinned, ActError> {
     let tour = measured
         .tour
         .as_ref()
         .map_err(|e| ActError::Usage(format!("the tour {id} cannot be read: {e}")))?;
-    let (recorded, placed) = placed_check(project, index, tour, measured.len);
+    let (recorded, placed) =
+        placed_check(project, index, tour, measured.len, settled).map_err(ActError::Behind)?;
     // what was just found is the record of this tour: the next look costs `stat`s (a look writes nothing)
     if !matches!(ask, Ask::Look) {
         check::record(vnoc_root, id, &recorded)?;
@@ -422,13 +442,15 @@ pub fn pin_finish(
     }
 }
 
-/// A real check of the tour against the code as it is now, and where its stops and blocks are (what a pin records).
+/// A real check of the tour against the code as it is now, and where its stops and blocks are (what a pin records). `Err`: the files the index has not
+/// read as they are now ([`Index::behind`]); the check is of no use then. `settled`: the index has just read them.
 pub fn placed_check(
     project: &Project,
     index: &RwLock<Index>,
     tour: &Tour,
     len: u64,
-) -> (check::Recorded, check::Placed) {
+    settled: bool,
+) -> Result<(check::Recorded, check::Placed), Vec<RepoPath>> {
     let index = index.read().unwrap_or_else(|e| e.into_inner());
     let tree = index.tree(&project.name(), project.prefix());
     let code = Code {
@@ -437,7 +459,13 @@ pub fn placed_check(
         tree: &tree,
     };
     let mut read = |path: &Path| source::read_text(path);
-    check::check_placed(&code, &mut read, tour, len)
+    let (recorded, placed) = check::check_placed(&code, &mut read, tour, len);
+    let behind = index.behind(&recorded.files, settled);
+    if behind.is_empty() {
+        Ok((recorded, placed))
+    } else {
+        Err(behind)
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------- ids

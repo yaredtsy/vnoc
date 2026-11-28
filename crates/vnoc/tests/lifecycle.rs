@@ -5395,3 +5395,96 @@ fn tours_first_on_a_node_lists_every_tour_with_the_ones_on_it_first() {
     assert!(rows["tours"][1]["on"].is_null());
     core.finish();
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------- T0g: a check never mixes an old index with a new file
+
+const SHAPES: &str =
+    "def keep():\n    return 1\n\n\ndef gone():\n    return 2\n\n\ndef after():\n    return 3\n";
+const SHAPES_WITHOUT_GONE: &str = "def keep():\n    return 1\n\n\ndef after():\n    return 3\n";
+
+/// What the core answers to `vnoc/tour` when it is not told to ask again: the stops' words, `None` for "ask again". Any other refusal is a failure.
+fn asked_tour(core: &mut Core, id: &str) -> Option<Vec<(String, String)>> {
+    match core.request("vnoc/tour", json!({ "id": id })) {
+        Ok(shown) => Some(
+            shown["stops"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| {
+                    (
+                        s["id"].as_str().unwrap().to_string(),
+                        s["check"].as_str().unwrap_or("fresh").to_string(),
+                    )
+                })
+                .collect(),
+        ),
+        Err(e) if e["data"]["askAgain"] == true => None,
+        Err(e) => panic!("vnoc/tour refused: {e}"),
+    }
+}
+
+/// Every stop the state file records as not fresh (a check's word), by stop id.
+fn recorded_words(root: &Path, id: &str) -> Vec<(String, String)> {
+    let Ok(text) = std::fs::read_to_string(state_file(root, id)) else {
+        return Vec::new();
+    };
+    let state: Value = serde_json::from_str(&text).unwrap();
+    state["check"]["stops"]
+        .as_object()
+        .map(|o| {
+            o.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("?").to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_check_made_on_an_old_index_is_never_answered_or_recorded_and_the_file_is_read_first() {
+    let root = tour_git_project("behind");
+    std::fs::write(root.join("shapes.py"), SHAPES).unwrap();
+    git_in(&root, &["add", "-A"]);
+    git_in(&root, &["commit", "-qm", "shapes"]);
+    let id = finished_tour(
+        &root,
+        "shapes",
+        &["shapes.py::keep", "shapes.py::gone", "shapes.py::after"],
+    );
+    let (mut core, _) = ready_core(&root);
+
+    // `gone` is deleted and the core is told nothing
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    std::fs::write(root.join("shapes.py"), SHAPES_WITHOUT_GONE).unwrap();
+    let mut answers = Vec::new();
+    answers.push(asked_tour(&mut core, &id));
+    // then it is told, and the index has read the file
+    core.notify(
+        "vnoc/filesChanged",
+        json!({ "paths": [root.join("shapes.py")] }),
+    );
+    core.wait_for("vnoc/toursChanged");
+    answers.push(asked_tour(&mut core, &id));
+    answers.push(asked_tour(&mut core, &id));
+
+    let words = |stops: &[(String, String)], at: usize| stops[at].1.clone();
+    for (n, answer) in answers.iter().enumerate() {
+        if let Some(stops) = answer {
+            assert_eq!(words(stops, 1), "gone", "answer {n}: s2 {stops:?}");
+            assert!(
+                words(stops, 2) != "changed" && words(stops, 2) != "gone",
+                "answer {n}: s3 {stops:?}"
+            );
+        }
+        // whatever the state file holds after an answer is true of the new file
+        let recorded = recorded_words(&root, &id);
+        assert!(
+            recorded.iter().all(|(_, w)| w != "changed"),
+            "after answer {n}: the state file says {recorded:?}"
+        );
+    }
+    assert!(
+        answers.iter().any(Option::is_some),
+        "every answer was `ask again`"
+    );
+    core.finish();
+}

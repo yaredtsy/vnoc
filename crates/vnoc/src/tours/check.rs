@@ -328,7 +328,7 @@ impl Recorded {
 }
 
 /// A file's size and changed-time in ns: `None` when it is not there (or cannot be read: it is then not the file that was recorded).
-fn stat(path: &Path) -> Option<[u64; 2]> {
+pub(crate) fn stat(path: &Path) -> Option<[u64; 2]> {
     let meta = fs::metadata(path).ok()?;
     let nanos = meta
         .modified()
@@ -1101,6 +1101,7 @@ mod tests {
             vnoc_root: &f.vnoc_root,
             project: &f.project,
             index: Some(&index),
+            settled: true,
         };
         let id = TourId::parse("t-0000").unwrap();
         let rows = vec![tours.row(&f.vnoc_root, &id).unwrap()];

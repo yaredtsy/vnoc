@@ -15,6 +15,7 @@ use super::{Index, anchors_to_check};
 use crate::driver_host::{DriverHost, HostError, LanguageState};
 use crate::project::Project;
 use crate::scan;
+use crate::tours::check::stat;
 use crate::userdata::UserData;
 
 /// More files than this and the rest are not read (the index says so). A guard, not a design.
@@ -108,7 +109,10 @@ pub async fn refresh(
     };
 
     let mut outlined = Vec::with_capacity(to_read.len());
+    let mut looked = Vec::with_capacity(to_read.len());
     for path in to_read {
+        // before the driver reads the file, as a check does (`Files::look`): a file edited after this is seen as changed, never as read
+        looked.push((path.clone(), stat(&project.git_root().join(path.as_str()))));
         let outcome = match host.outline(project.git_root(), path.as_str()).await {
             Ok(result) => Ok((result.defs, result.file_id)),
             // the driver answered with an error for THIS file: note it, carry on with the others
@@ -174,6 +178,9 @@ pub async fn refresh(
         changed |= index.set_truncated(scan.truncated);
         for (path, outcome) in outlined {
             changed |= index.set_outline(path, outcome);
+        }
+        for (path, stat) in looked {
+            index.set_looked(path, stat);
         }
         if changed {
             index.resolve_all();

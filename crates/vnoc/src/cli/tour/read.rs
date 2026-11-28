@@ -99,16 +99,45 @@ async fn answers(
         return Ok(resolved.done);
     }
     let opened = lazy.get(global).await?;
-    let index = opened.index.read().expect("the index lock is not poisoned");
-    let tree = index.tree(&opened.project.name(), opened.project.prefix());
-    let code = Code {
-        index: &index,
-        project: &opened.project,
-        tree: &tree,
-    };
-    serve::check_needed(&code, vnoc_root, &resolved.need, &mut resolved.done)
-        .map_err(store_failure)?;
-    Ok(resolved.done)
+    // a file edited after the index was built: the check is thrown away, the file is read, and the check is made again, once
+    let mut settled = false;
+    loop {
+        let behind = {
+            let index = opened.index.read().expect("the index lock is not poisoned");
+            let tree = index.tree(&opened.project.name(), opened.project.prefix());
+            let code = Code {
+                index: &index,
+                project: &opened.project,
+                tree: &tree,
+            };
+            serve::check_needed(
+                &code,
+                vnoc_root,
+                &resolved.need,
+                &mut resolved.done,
+                settled,
+            )
+            .map_err(store_failure)?
+        };
+        if behind.is_empty() {
+            return Ok(resolved.done);
+        }
+        if settled {
+            return Err(Failure::Environment(format!(
+                "a file changed while the tours were being checked ({}): run the command again",
+                behind
+                    .iter()
+                    .map(vnoc_domain::RepoPath::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )));
+        }
+        let behind: Vec<_> = behind.into_iter().collect();
+        opened.read_files(&behind).await?;
+        settled = true;
+        // what was checked and found right stays done: the next pass checks the tours still missing
+        resolved.need.retain(|s| !resolved.done.contains_key(s.id));
+    }
 }
 
 /// One block of a stop that a check did not find as it was written.

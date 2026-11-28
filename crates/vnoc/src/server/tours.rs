@@ -46,41 +46,63 @@ pub(super) fn parse_tour(id: &str) -> Result<TourId, ResponseError> {
 /// The answer for each of these tours: the core's memory, the recorded check, a check (03 §3). The first two rungs need no index, so they are asked first with none:
 /// a tour whose answer is remembered or recorded is answered while the first build or an update is still running. Only a real check waits: for the first build, then
 /// for an update that is running (a check made against the index it is about to replace would record a stale answer), then it is made with the index.
+///
+/// A check that found the index behind the files it compared ([`crate::index::Index::behind`]) is thrown away: the core has those files read (the update of
+/// `vnoc/filesChanged`, under `one_at_a_time`; no tours lock, no index lock and no write lock is held across it) and checks again, once. Still behind: "ask again".
 pub(super) async fn answers_for(
-    state: &Arc<State>,
+    core: &Core,
     rows: Vec<Arc<store::Row>>,
     method: &str,
 ) -> Result<std::collections::BTreeMap<TourId, Answer>, ResponseError> {
-    answers_with(state, rows, Mode::default(), method).await
+    answers_with(core, rows, Mode::default(), method).await
 }
 
 /// [`answers_for`] with the mode of the ask: `Mode { again: true }` checks anew whatever is remembered or recorded (**Check All Tours**).
 pub(super) async fn answers_with(
-    state: &Arc<State>,
+    core: &Core,
     rows: Vec<Arc<store::Row>>,
     mode: Mode,
     method: &str,
 ) -> Result<std::collections::BTreeMap<TourId, Answer>, ResponseError> {
-    let done = answers_of(state, rows, mode).await?;
-    state.tours.note_first_answers(method, done.keys());
+    let done = match answers_of(&core.state, &rows, mode, false).await? {
+        Ok(done) => done,
+        Err(files) => {
+            // one update for all the files of all the tours asked
+            core.read_files(&files).await;
+            answers_of(&core.state, &rows, mode, true)
+                .await?
+                .map_err(|_| {
+                    super::ask_again_with(
+                        "a file changed while the tours were being checked: ask again",
+                    )
+                })?
+        }
+    };
+    core.state.tours.note_first_answers(method, done.keys());
     Ok(done)
 }
 
+/// What one pass of asking came to: the answers, or the files the index has not read as they are now.
+type Pass = Result<std::collections::BTreeMap<TourId, Answer>, Vec<vnoc_domain::RepoPath>>;
+
 async fn answers_of(
     state: &Arc<State>,
-    rows: Vec<Arc<store::Row>>,
+    rows: &[Arc<store::Row>],
     mode: Mode,
-) -> Result<std::collections::BTreeMap<TourId, Answer>, ResponseError> {
-    match ask_tours(state, &rows, false, mode).await? {
-        Ok(done) => return Ok(done),
+    settled: bool,
+) -> Result<Pass, ResponseError> {
+    match ask_tours(state, rows, false, mode, settled).await? {
+        Ok(done) => return Ok(Ok(done)),
         Err(Cannot::Store(e)) => return Err(tour_error(e)),
+        Err(Cannot::Behind(files)) => return Ok(Err(files)),
         Err(Cannot::NeedsIndex) => {}
     }
     // a request that cannot be answered in a moment says to ask again, it does not sit in a slot
     super::wait_for_index(state).await?;
-    match ask_tours(state, &rows, true, mode).await? {
-        Ok(done) => Ok(done),
+    match ask_tours(state, rows, true, mode, settled).await? {
+        Ok(done) => Ok(Ok(done)),
         Err(Cannot::Store(e)) => Err(tour_error(e)),
+        Err(Cannot::Behind(files)) => Ok(Err(files)),
         Err(Cannot::NeedsIndex) => Err(internal("the index is not ready")),
     }
 }
@@ -91,6 +113,7 @@ pub(super) async fn ask_tours(
     rows: &[Arc<store::Row>],
     with_index: bool,
     mode: Mode,
+    settled: bool,
 ) -> Result<Result<std::collections::BTreeMap<TourId, Answer>, Cannot>, ResponseError> {
     let (held, rows) = (state.clone(), rows.to_vec());
     blocking(move || {
@@ -101,6 +124,7 @@ pub(super) async fn ask_tours(
             vnoc_root: &store::vnoc_root(project.git_root()),
             project,
             index: with_index.then_some(&held.index),
+            settled,
         };
         held.tours.answers(&ask, &rows, mode)
     })
@@ -124,6 +148,7 @@ pub(super) fn tours(
     core: &mut Core,
     params: Option<protocol::ToursParams>,
 ) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
+    let core = core.clone();
     let state = core.state.clone();
     timed("tours", async move {
         let project = open_project(&state)?;
@@ -154,7 +179,7 @@ pub(super) fn tours(
             let mode = Mode {
                 again: params.check_all,
             };
-            for (id, answer) in answers_with(&state, to_check, mode, "vnoc/tours").await? {
+            for (id, answer) in answers_with(&core, to_check, mode, "vnoc/tours").await? {
                 known.insert(id, answer.recorded);
             }
         }
@@ -197,6 +222,7 @@ pub(super) fn tour(
     core: &mut Core,
     params: protocol::TourParams,
 ) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
+    let core = core.clone();
     let state = core.state.clone();
     timed("tour", async move {
         let project = open_project(&state)?;
@@ -211,7 +237,7 @@ pub(super) fn tour(
             let why = row.tour.as_ref().err().map(|e| e.why.clone());
             return Ok(serde_json::json!({ "unreadable": why }));
         };
-        let answer = answers_for(&state, vec![row.clone()], "vnoc/tour")
+        let answer = answers_for(&core, vec![row.clone()], "vnoc/tour")
             .await?
             .remove(&id);
         let shown = {
@@ -517,7 +543,7 @@ async fn count_calls(core: &Core, row: &Arc<store::Row>) -> Result<(), ResponseE
     // an update that is running goes first: it needs the driver too, and the calls are of the index it is about to give
     drop(state.one_at_a_time.lock().await);
     // the stops as the view has them: where each is now (a check moved its key), which are written, which are gone
-    let answer = answers_for(&state, vec![row.clone()], "vnoc/tourCalls")
+    let answer = answers_for(core, vec![row.clone()], "vnoc/tourCalls")
         .await?
         .remove(&row.id);
     let shown = {
@@ -621,6 +647,8 @@ pub(super) fn act_error(e: ActError) -> ResponseError {
         ) => bad_params(e),
         ActError::Attach(e) => internal(e),
         ActError::Environment(said) => internal(said),
+        // a caller that can have the files read does so before it comes here; this is the one that cannot
+        e @ ActError::Behind(_) => super::ask_again_with(&e.to_string()),
     }
 }
 
@@ -640,75 +668,105 @@ pub(super) fn tour_pin(
                 "a dry pin commits nothing: ask for it with no `commit`",
             ));
         }
-        let dry = params.dry;
-        let _one_at_a_time;
-        let _one_writer;
-        if params.commit.is_some() {
-            _one_at_a_time = Some(state.attaching.lock().await);
-            _one_writer = Some(write_lock(project).await?);
-        } else {
-            _one_at_a_time = None;
-            _one_writer = None;
+        // a check that found the index behind the files is thrown away, every lock is let go, the files are read, and the pin is made again, once
+        let mut settled = false;
+        loop {
+            match pin_once(&core, project, &id, &params, settled).await? {
+                Ok(done) => return Ok(done),
+                Err(files) if !settled => {
+                    core.read_files(&files).await;
+                    settled = true;
+                }
+                Err(_) => {
+                    return Err(super::ask_again_with(
+                        "a file changed while the tour was being checked: ask again",
+                    ));
+                }
+            }
         }
-        let vnoc_root = store::vnoc_root(project.git_root());
-        let message = params.commit.as_ref().and_then(|c| c.message.clone());
-        let commit = params.commit.is_some();
-        let held = state.clone();
-        let done = blocking(move || {
-            let state = held;
-            let project = state
-                .project
-                .get()
-                .ok_or(ActError::Environment("no folder is open".into()))?;
-            let ask = if dry {
-                act::Ask::Look
-            } else {
-                act::Ask::Pin {
-                    commit,
-                    message: message.as_deref(),
-                }
-            };
-            act::not_in_both(&vnoc_root, &id)?;
-            let tour = act::read_tour(&vnoc_root, &id)?;
-            if let Some(commit) = act::pinned_already(project, &tour) {
-                return Ok(serde_json::json!({
-                    "tour": id.to_string(),
-                    "already": true,
-                    "state": "pinned",
-                    "commit": commit.as_str(),
-                }));
-            }
-            let out = match act::pin_begin(project, &vnoc_root, &id, &ask)? {
-                act::Begun::Done(pinned) => pinned.out,
-                act::Begun::Check { measured, head } => {
-                    state.tours.note_check();
-                    act::pin_finish(
-                        project,
-                        &state.index,
-                        &vnoc_root,
-                        &id,
-                        &ask,
-                        &measured,
-                        head,
-                    )?
-                    .out
-                }
-            };
-            let mut shown =
-                serde_json::to_value(&out).map_err(|e| ActError::Environment(e.to_string()))?;
-            // each reason says itself, in the core's words: a page makes no sentence from a `code`
-            if let Some(reasons) = shown.get_mut("reasons").and_then(|r| r.as_array_mut()) {
-                for (said, reason) in reasons.iter_mut().zip(&out.reasons) {
-                    said["words"] = serde_json::json!(reason.words());
-                }
-            }
-            shown["tour"] = serde_json::json!(id.to_string());
-            Ok(shown)
-        })
-        .await?
-        .map_err(act_error)?;
-        Ok(done)
     })
+}
+
+/// One try of `vnoc/tourPin`, with its locks taken and let go inside. `Err(files)`: the index has not read them as they are now; nothing was written.
+async fn pin_once(
+    core: &Core,
+    project: &crate::project::Project,
+    id: &TourId,
+    params: &protocol::TourPinParams,
+    settled: bool,
+) -> Result<Result<serde_json::Value, Vec<vnoc_domain::RepoPath>>, ResponseError> {
+    let state = core.state.clone();
+    let dry = params.dry;
+    let _one_at_a_time;
+    let _one_writer;
+    if params.commit.is_some() {
+        _one_at_a_time = Some(state.attaching.lock().await);
+        _one_writer = Some(write_lock(project).await?);
+    } else {
+        _one_at_a_time = None;
+        _one_writer = None;
+    }
+    let vnoc_root = store::vnoc_root(project.git_root());
+    let message = params.commit.as_ref().and_then(|c| c.message.clone());
+    let commit = params.commit.is_some();
+    let (held, id) = (state.clone(), id.clone());
+    let done = blocking(move || {
+        let state = held;
+        let project = state
+            .project
+            .get()
+            .ok_or(ActError::Environment("no folder is open".into()))?;
+        let ask = if dry {
+            act::Ask::Look
+        } else {
+            act::Ask::Pin {
+                commit,
+                message: message.as_deref(),
+            }
+        };
+        act::not_in_both(&vnoc_root, &id)?;
+        let tour = act::read_tour(&vnoc_root, &id)?;
+        if let Some(commit) = act::pinned_already(project, &tour) {
+            return Ok(serde_json::json!({
+                "tour": id.to_string(),
+                "already": true,
+                "state": "pinned",
+                "commit": commit.as_str(),
+            }));
+        }
+        let out = match act::pin_begin(project, &vnoc_root, &id, &ask)? {
+            act::Begun::Done(pinned) => pinned.out,
+            act::Begun::Check { measured, head } => {
+                state.tours.note_check();
+                act::pin_finish(
+                    project,
+                    &state.index,
+                    &vnoc_root,
+                    &id,
+                    &ask,
+                    &measured,
+                    head,
+                    settled,
+                )?
+                .out
+            }
+        };
+        let mut shown =
+            serde_json::to_value(&out).map_err(|e| ActError::Environment(e.to_string()))?;
+        // each reason says itself, in the core's words: a page makes no sentence from a `code`
+        if let Some(reasons) = shown.get_mut("reasons").and_then(|r| r.as_array_mut()) {
+            for (said, reason) in reasons.iter_mut().zip(&out.reasons) {
+                said["words"] = serde_json::json!(reason.words());
+            }
+        }
+        shown["tour"] = serde_json::json!(id.to_string());
+        Ok(shown)
+    })
+    .await?;
+    match done {
+        Err(ActError::Behind(files)) => Ok(Err(files)),
+        other => other.map(Ok).map_err(act_error),
+    }
 }
 
 /// `vnoc/tourIds`: [`act::write_ids`], the function of `vnoc tour ids`, with the server's drivers. The edits go to the files on disk, as the command's do: a
@@ -1128,27 +1186,47 @@ async fn after_end(
             }
         }
     }
-    // step 2: the pin is always tried
-    let held = core.state.clone();
-    let (root, id, commit) = (vnoc_root.to_path_buf(), id.clone(), read.commit.value);
-    let pinned = blocking(move || {
-        let project = held
-            .project
-            .get()
-            .ok_or(ActError::Environment("no folder is open".into()))?;
-        let ask = act::Ask::Finish {
-            commit,
-            message: None,
-        };
-        match act::pin_begin(project, &root, &id, &ask)? {
-            act::Begun::Done(pinned) => Ok(pinned),
-            act::Begun::Check { measured, head } => {
-                held.tours.note_check();
-                act::pin_finish(project, &held.index, &root, &id, &ask, &measured, head)
+    // step 2: the pin is always tried; a check that found the index behind the files is thrown away, the files are read, and it is tried again, once
+    let mut pinned;
+    let mut settled = false;
+    loop {
+        let held = core.state.clone();
+        let (root, id, commit) = (vnoc_root.to_path_buf(), id.clone(), read.commit.value);
+        pinned = blocking(move || {
+            let project = held
+                .project
+                .get()
+                .ok_or(ActError::Environment("no folder is open".into()))?;
+            let ask = act::Ask::Finish {
+                commit,
+                message: None,
+            };
+            match act::pin_begin(project, &root, &id, &ask)? {
+                act::Begun::Done(pinned) => Ok(pinned),
+                act::Begun::Check { measured, head } => {
+                    held.tours.note_check();
+                    act::pin_finish(
+                        project,
+                        &held.index,
+                        &root,
+                        &id,
+                        &ask,
+                        &measured,
+                        head,
+                        settled,
+                    )
+                }
             }
+        })
+        .await;
+        match &pinned {
+            Ok(Err(ActError::Behind(files))) if !settled => {
+                core.read_files(files).await;
+                settled = true;
+            }
+            _ => break,
         }
-    })
-    .await;
+    }
     match pinned {
         Ok(Ok(pinned)) => {
             if let Some(at) = pinned.at {
@@ -1479,6 +1557,17 @@ mod tests {
         )
         .unwrap();
         (opened(&dir), dir)
+    }
+
+    /// The asks of these tests have no stop written: nothing is checked, nothing can be behind.
+    async fn answers_for(
+        state: &Arc<State>,
+        rows: Vec<Arc<store::Row>>,
+        _method: &str,
+    ) -> Result<std::collections::BTreeMap<TourId, Answer>, ResponseError> {
+        answers_of(state, &rows, Mode::default(), true)
+            .await
+            .map(|asked| asked.expect("not behind"))
     }
 
     fn opened(dir: &std::path::Path) -> Arc<State> {

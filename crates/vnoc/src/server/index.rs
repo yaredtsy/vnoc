@@ -85,6 +85,20 @@ impl Core {
         }
     }
 
+    /// Has the index read these files again (repo paths), and waits for it: the update of `vnoc/filesChanged`, for a check that found the index behind them.
+    /// Takes `one_at_a_time` as every update does; the caller holds no tours lock, no write lock and no index lock. A failed update is logged by `update`:
+    /// the index is then as it was, and the caller's next check finds it behind again.
+    pub(super) async fn read_files(&self, files: &[vnoc_domain::RepoPath]) {
+        let Some(project) = self.state.project.get() else {
+            return;
+        };
+        let paths = files
+            .iter()
+            .map(|p| project.git_root().join(p.as_str()))
+            .collect();
+        self.update(Work::Files(paths)).await;
+    }
+
     pub(super) fn announce(&self) {
         let revision = self.state.index.read().unwrap().revision();
         if let Err(e) = self

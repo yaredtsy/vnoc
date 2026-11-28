@@ -20,6 +20,7 @@ use crate::index::Index;
 use crate::project::Project;
 use crate::source;
 use crate::userdata::{ToursLock, layout};
+use vnoc_domain::RepoPath;
 
 /// A tour to find the freshness of: what the check is made true of is the file as it was **before** it was read.
 pub struct Subject<'a> {
@@ -86,15 +87,26 @@ pub fn resolve<'s, 't>(
 }
 
 /// The third rung: a check of each tour that needs one (each file read once), recorded, put into `done`.
+///
+/// A check whose files the index has not read as they are now ([`Index::behind`]) is true of the new file and says what the old index holds: it is not
+/// recorded and not put into `done`, and the files are returned (every tour's, once each). The caller has the index read them (`settled` is then true: a file
+/// the index still knows nothing of is out of its scope) and asks again.
 pub fn check_needed(
     code: &Code,
     vnoc_root: &Path,
     need: &[&Subject<'_>],
     done: &mut BTreeMap<TourId, Answer>,
-) -> Result<(), StoreError> {
+    settled: bool,
+) -> Result<BTreeSet<RepoPath>, StoreError> {
+    let mut behind = BTreeSet::new();
     for s in need {
         let mut read = |path: &Path| source::read_text(path);
         let recorded = check::check(code, &mut read, s.tour, s.len);
+        let late = code.index.behind(&recorded.files, settled);
+        if !late.is_empty() {
+            behind.extend(late);
+            continue;
+        }
         check::record(vnoc_root, s.id, &recorded)?;
         done.insert(
             s.id.clone(),
@@ -104,7 +116,7 @@ pub fn check_needed(
             },
         );
     }
-    Ok(())
+    Ok(behind)
 }
 
 pub fn short_commit(commit: &Commit) -> String {
@@ -835,6 +847,8 @@ pub struct Ask<'a> {
     pub vnoc_root: &'a Path,
     pub project: &'a Project,
     pub index: Option<&'a RwLock<Index>>,
+    /// the index has just read the files an earlier ask found it behind on: what it still does not know is out of its scope ([`Index::behind`])
+    pub settled: bool,
 }
 
 /// Why freshness could not be answered.
@@ -843,6 +857,9 @@ pub enum Cannot {
     Store(StoreError),
     /// the answer needs a check, and a check needs the index, which is not given: ask again with it
     NeedsIndex,
+    /// the index has not read these files as they are now: a check was made and thrown away (nothing was recorded or remembered for these tours); the
+    /// others, if any, were answered and remembered. Have them read, then ask again with `settled`.
+    Behind(Vec<RepoPath>),
 }
 
 impl From<StoreError> for Cannot {
@@ -1059,6 +1076,7 @@ impl Tours {
         let subjects: Vec<Subject> = asked.iter().filter_map(|r| subject(r)).collect();
         let mut resolved = resolve(ask.vnoc_root, ask.project.git_root(), &subjects, mode)?;
         let mut checked = 0;
+        let mut behind = BTreeSet::new();
         if !resolved.need.is_empty() {
             let index = ask.index.ok_or(Cannot::NeedsIndex)?;
             let index = index.read().unwrap_or_else(|e| e.into_inner());
@@ -1069,7 +1087,13 @@ impl Tours {
                 tree: &tree,
             };
             checked = resolved.need.len();
-            check_needed(&code, ask.vnoc_root, &resolved.need, &mut resolved.done)?;
+            behind = check_needed(
+                &code,
+                ask.vnoc_root,
+                &resolved.need,
+                &mut resolved.done,
+                ask.settled,
+            )?;
         }
         let mut held = self.held();
         held.checks += checked;
@@ -1099,6 +1123,9 @@ impl Tours {
                     },
                 );
             }
+        }
+        if !behind.is_empty() {
+            return Err(Cannot::Behind(behind.into_iter().collect()));
         }
         done.extend(resolved.done);
         Ok(done)
@@ -1372,6 +1399,7 @@ mod tests {
             vnoc_root: &root,
             project: &project,
             index: None,
+            settled: true,
         };
         // nothing is written: fresh with no code to look at, and no index is asked for
         let first = tours.answers(&ask, &rows, Mode::default()).unwrap();
