@@ -304,3 +304,62 @@ Accepted.
 - "a pinned tour whose function was edited…" timed out once locally, as on Windows. It stays on the ledger (T3/T4) and was not looked into.
 
 Next: push, Windows probe ×3. Its stderr has `vnoc: first answer of tour <id>: <method>`, which settles who asks first.
+
+## The probe after T0e (run 46177551870, Windows, whole tour suite x3, 2026-11-28)
+
+0 of 3 runs green, but **"a core that starts again" passed 3 of 3**. Each run failed on one other test: "a diagram that does not parse...", "the same edit in a tour that is not pinned...", "Write IDs on a clean tour...".
+
+What the log shows:
+- **Two of the three have no message.** Both died as `Timeout of 60000ms exceeded`. Waits are multiplied by 3 on CI (T1a), Mocha's limits are not: 20 s becomes 60 s and 30 s becomes 90 s, inside a 60 s test. This is a fault of T1a's design. The cause of these two is unknown.
+- **Write IDs:** "2 stops are not found in the code now". The test writes the file and asks at once, with no wait for the core's index. Seen in 4 earlier Windows runs.
+- **Error 2 (file not found) on `tour-state/written-as-it-goes-*.json`**, at the same place in the suite, for the same tour, as the error 5 of run 46163456424. The root `setup` of tour.test.ts runs before every test and removes every file in that folder, the core's temp files included. That is the likely cause of both errors (not yet proven).
+
+Corrections to what this file says above:
+1. **The "product bug" of T0c's verdict is not shown.** Both write errors sit where our own setup deletes the files. "A Windows user loses tour state" and "it goes in a 0.4.1" are withdrawn. T0d's unique temp name and retry stay as hardening.
+2. **"No write was refused" (after T0d) is not shown either.** The core's stderr goes to the V-NOC output channel, not to the CI log: retry lines could not have appeared. Only "no write failed for good" is supported. For the same reason there is no `first answer` line here, so who asks first is still unproven.
+3. **T0d's two Windows-only Rust tests have never run.** The probe runs no cargo test, and CI runs on a PR or on main only.
+4. **"Client is not running" did not come before the two failures it was tied to.** In both probes it is logged at the restart test, after them, and when that test passes. The stacks are `Tours.list` and `restartCore`: requests dropped by the restart the test itself asks for. Unhandled rejections to tidy, not shown to fail anything.
+
+Worth a real look: in runs 46163456424 and 46172447906, three failures have **the core at s1.b2 / s2 while the stage last drew the cover**, page errors empty. The click reached the core; the page reported no drawing of the step. `stageDrawn` is held back until the code has come, so either the code's answer was late or lost, or the page was stuck. If stuck, users can meet it. T0f's message decides.
+
+## T0f (prompt, two commits)
+
+```
+You are working in /Users/yared/Documents/Programing/rust/vnoc on branch `reliable-tests`.
+Commit locally; do NOT push. Stage explicit paths only (never `git add .`, never `git add docs`). Never edit docs/.
+Every commit message ends with: Co-Authored-By: Claude <noreply@anthropic.com>
+Build the webview before any window run (`pnpm -r build`). No product change in this step: tests and test API only.
+Read first: docs/28-reliable-tests/steps/T0-stop-the-reruns.md, "The probe after T0e" to the end;
+extension/src/test/suite/util.ts (deadline, until, waitFor, shows); suite/index.ts (mocha options);
+suite/tour.test.ts: the root `setup` (it empties tour-state), stageShows, and the tests "Write IDs on a clean tour …",
+"the same edit in a tour that is not pinned …", "a diagram that does not parse …"; extension/src/report.ts (LogTee);
+webview/src/tour/Stage.tsx (`codeDrawn`, the stageDrawn effect), webview/src/tour/stage/useWritten.ts.
+
+Commit 1 — a failure always says what it waited for.
+- A wait's deadline is multiplied by SLOWDOWN (3 on CI) and Mocha's limits are not, so a 20 s or 30 s wait in a 60 s
+  test dies as "Timeout of 60000ms exceeded" with no message. Scale Mocha's limits too: the default in index.ts and
+  every `this.timeout(n)` (one helper in util.ts). A test's limit must be longer than its longest single wait.
+- When a window test fails, print once the last 200 lines of the V-NOC log (LogTee, through the test API; the core's
+  stderr is in it). Today that stderr reaches no CI log.
+- stageShows' message also says what the page is waiting for: the step it is on, whether the view, the code, and the
+  `tourCode` answer have come (asking / answered / error), `codeDrawn` and `ticketKnown`. Use a test-only note from
+  the Stage, sent when these change, kept by the test API.
+Message: `tests T0f: a failed wait is never hidden by Mocha's limit, and says what the page and the core were doing`
+
+Commit 2 — the setup stops deleting files under the running core.
+- The root `setup` removes every file in `.vnoc/local/tour-state`, the core's `.…tmp-…` files included, while the core
+  may be writing. First write a failing proof: log what it removes, and show a temp file among them or an error
+  5 / 2 from the core at that moment (a loop of writes against the removal is fine; on this Mac error 2 is enough).
+  If you cannot show it, say so; the change below is still made.
+- Then: wait until the core has no tour request in flight, remove only `*.json`, never temp files.
+- "Write IDs on a clean tour": before the command, wait until the core's structure holds fresh_one and fresh_two
+  (the assertion needs the index to have read the file; the watcher had not).
+Message: `tests T0f: the setup leaves the core's temp files alone, and Write IDs waits for the core to have read the file`
+
+After the last commit, ONCE: extension and webview tsc and units; `CI=1 VNOC_RETRIES=0 VNOC_SUITE=tour`, once.
+
+Report: hashes and `git show --stat`; the proof (or that there is none); one example of the new failure message (plant a
+fault, then revert it); the run's result; `git status --short`.
+```
+
+After T0f: push, **open a PR** (its CI runs the Windows Rust tests for the first time), and probe x3.
