@@ -800,8 +800,12 @@ struct Held {
     calls: BTreeMap<TourId, KeptCalls>,
     /// the place of each tour as this core last wrote it or told the editor of it: a state file is a move only when its place is not this
     placed: BTreeMap<TourId, Place>,
-    /// the checks (rung 3) made, for the tests
+    /// the checks (rung 3) made, for the tests: a tour's answer that read its source files (`answers`' third rung, and a pin's check)
     checks: usize,
+    /// the times a stop's code was read for the page to draw (`vnoc/tourCode`): reads of source that answer no tour, counted apart so `checks` stays "the tours that were checked"
+    code_reads: usize,
+    /// the tours whose first answer since this core started has been logged
+    first_answered: BTreeSet<TourId>,
     /// which tours pass through which node (03 §6): from the tours replayed, and put in again for one tour when that tour is replayed
     on: on::Map,
 }
@@ -878,6 +882,35 @@ impl Tours {
     /// How many checks (rung 3) were made: what the tests count.
     pub fn checks_made(&self) -> usize {
         self.held().checks
+    }
+
+    /// A check of a tour made outside `answers` (a pin reads the code too): counted with the others.
+    pub fn note_check(&self) {
+        self.held().checks += 1;
+    }
+
+    /// A stop's code was read for the page: counted apart from the checks.
+    pub fn note_code_read(&self) {
+        self.held().code_reads += 1;
+    }
+
+    /// How many stops' code was read for the page: what the tests count.
+    pub fn code_reads_made(&self) -> usize {
+        self.held().code_reads
+    }
+
+    /// Says once on stderr, for each tour in `ids`, which request first answered it since this core started: a probe run then shows who asked first.
+    pub fn note_first_answers<'a>(&self, method: &str, ids: impl Iterator<Item = &'a TourId>) {
+        let mut held = self.held();
+        for id in ids {
+            if held.first_answered.insert(id.clone()) {
+                // standard error (the crate's `print_stderr` is denied; a log line that cannot be written is not worth failing an answer for)
+                let _ = std::io::Write::write_fmt(
+                    &mut std::io::stderr(),
+                    format_args!("vnoc: first answer of tour {id}: {method}\n"),
+                );
+            }
+        }
     }
 
     /// Every tour of both folders, in the order of `list`, brought up to date by `stat`: a file whose length or time is not the one replayed is replayed again, a
@@ -1045,6 +1078,7 @@ impl Tours {
                 .kept
                 .get(&(row.id.clone(), row.place))
                 .is_some_and(|k| Arc::ptr_eq(&k.row, row));
+            // memory is filled only from a record or a check, after `resolve` (or `check_needed`): never from anything a caller sent
             if current {
                 held.answers.insert(
                     row.id.clone(),

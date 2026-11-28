@@ -49,12 +49,24 @@ pub(super) fn parse_tour(id: &str) -> Result<TourId, ResponseError> {
 pub(super) async fn answers_for(
     state: &Arc<State>,
     rows: Vec<Arc<store::Row>>,
+    method: &str,
 ) -> Result<std::collections::BTreeMap<TourId, Answer>, ResponseError> {
-    answers_with(state, rows, Mode::default()).await
+    answers_with(state, rows, Mode::default(), method).await
 }
 
 /// [`answers_for`] with the mode of the ask: `Mode { again: true }` checks anew whatever is remembered or recorded (**Check All Tours**).
 pub(super) async fn answers_with(
+    state: &Arc<State>,
+    rows: Vec<Arc<store::Row>>,
+    mode: Mode,
+    method: &str,
+) -> Result<std::collections::BTreeMap<TourId, Answer>, ResponseError> {
+    let done = answers_of(state, rows, mode).await?;
+    state.tours.note_first_answers(method, done.keys());
+    Ok(done)
+}
+
+async fn answers_of(
     state: &Arc<State>,
     rows: Vec<Arc<store::Row>>,
     mode: Mode,
@@ -142,7 +154,7 @@ pub(super) fn tours(
             let mode = Mode {
                 again: params.check_all,
             };
-            for (id, answer) in answers_with(&state, to_check, mode).await? {
+            for (id, answer) in answers_with(&state, to_check, mode, "vnoc/tours").await? {
                 known.insert(id, answer.recorded);
             }
         }
@@ -199,7 +211,9 @@ pub(super) fn tour(
             let why = row.tour.as_ref().err().map(|e| e.why.clone());
             return Ok(serde_json::json!({ "unreadable": why }));
         };
-        let answer = answers_for(&state, vec![row.clone()]).await?.remove(&id);
+        let answer = answers_for(&state, vec![row.clone()], "vnoc/tour")
+            .await?
+            .remove(&id);
         let shown = {
             let (state, row, found) = (state.clone(), row.clone(), found.clone());
             blocking(move || {
@@ -318,6 +332,7 @@ pub(super) fn tour_code(
         let tour = tour.clone();
         let code = blocking(move || {
             let project = state.project.get()?;
+            state.tours.note_code_read();
             Some(serve::stop_code(project, &tour, stop))
         })
         .await?
@@ -325,6 +340,20 @@ pub(super) fn tour_code(
         .map_err(bad_params)?;
         serde_json::to_value(code).map_err(internal)
     })
+}
+
+/// `vnoc/debugCounts`: how many checks and code reads this core has made. **Not part of the protocol**: only the test API of the extension asks it.
+pub(super) fn debug_counts(
+    core: &mut Core,
+    _ignored: serde_json::Value,
+) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
+    let state = core.state.clone();
+    async move {
+        Ok(serde_json::json!({
+            "checks": state.tours.checks_made(),
+            "codeReads": state.tours.code_reads_made(),
+        }))
+    }
 }
 
 /// `vnoc/tourCounts`: how many tours pass through each node, by the tree's key. Waits for the first build; the map of nodes is the one `vnoc/tours { on }`
@@ -455,7 +484,7 @@ async fn count_calls(core: &Core, row: &Arc<store::Row>) -> Result<(), ResponseE
     // an update that is running goes first: it needs the driver too, and the calls are of the index it is about to give
     drop(state.one_at_a_time.lock().await);
     // the stops as the view has them: where each is now (a check moved its key), which are written, which are gone
-    let answer = answers_for(&state, vec![row.clone()])
+    let answer = answers_for(&state, vec![row.clone()], "vnoc/tourCalls")
         .await?
         .remove(&row.id);
     let shown = {
@@ -619,6 +648,7 @@ pub(super) fn tour_pin(
             let out = match act::pin_begin(project, &vnoc_root, &id, &ask)? {
                 act::Begun::Done(pinned) => pinned.out,
                 act::Begun::Check { measured, head } => {
+                    state.tours.note_check();
                     act::pin_finish(
                         project,
                         &state.index,
@@ -1080,6 +1110,7 @@ async fn after_end(
         match act::pin_begin(project, &root, &id, &ask)? {
             act::Begun::Done(pinned) => Ok(pinned),
             act::Begun::Check { measured, head } => {
+                held.tours.note_check();
                 act::pin_finish(project, &held.index, &root, &id, &ask, &measured, head)
             }
         }
@@ -1435,13 +1466,13 @@ mod tests {
         let (state, dir) = state_with_a_tour("no-wait");
         // the first ask records the tour (it has no written stop: nothing to check)
         let rows = rows_of(&state, &dir);
-        let first = answers_for(&state, rows).await.unwrap();
+        let first = answers_for(&state, rows, "test").await.unwrap();
         assert_eq!(first.values().next().unwrap().from, Source::Check);
 
         // an update is running (it holds `one_at_a_time`) and there is no index: the memory answers
         let running = state.one_at_a_time.lock().await;
         let rows = rows_of(&state, &dir);
-        let asked = tokio::time::timeout(Duration::from_secs(5), answers_for(&state, rows))
+        let asked = tokio::time::timeout(Duration::from_secs(5), answers_for(&state, rows, "test"))
             .await
             .expect("the answer did not wait for the update");
         assert_eq!(asked.unwrap().values().next().unwrap().from, Source::Memory);
@@ -1449,7 +1480,7 @@ mod tests {
         // a core that has just started has no memory, but the record on disk is valid: the record answers
         let fresh = opened(&dir);
         let rows = rows_of(&fresh, &dir);
-        let asked = tokio::time::timeout(Duration::from_secs(5), answers_for(&fresh, rows))
+        let asked = tokio::time::timeout(Duration::from_secs(5), answers_for(&fresh, rows, "test"))
             .await
             .expect("the answer did not wait for the update");
         assert_eq!(asked.unwrap().values().next().unwrap().from, Source::Record);

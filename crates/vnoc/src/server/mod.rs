@@ -20,9 +20,9 @@ use calls::{call_tree, has_calls};
 use docs::{attach, docs, locate, relink, restore_plan, trash, trash_info, trash_list, write_id};
 use index::{languages, project_info, search, search_cards, structure};
 use tours::{
-    tour, tour_ask, tour_calls, tour_code, tour_counts, tour_delete, tour_delete_finished,
-    tour_edit, tour_export, tour_go, tour_halt, tour_ids, tour_import, tour_open, tour_pin,
-    tour_restore, tour_settings, tour_share, tours,
+    debug_counts, tour, tour_ask, tour_calls, tour_code, tour_counts, tour_delete,
+    tour_delete_finished, tour_edit, tour_export, tour_go, tour_halt, tour_ids, tour_import,
+    tour_open, tour_pin, tour_restore, tour_settings, tour_share, tours,
 };
 
 use std::fmt::Display;
@@ -224,6 +224,7 @@ pub fn router(client: ClientSocket) -> Router<Core> {
         .request::<protocol::TourHalt, _>(tour_halt)
         .request::<protocol::TourCode, _>(tour_code)
         .request::<protocol::TourCounts, _>(tour_counts)
+        .request::<protocol::DebugCounts, _>(debug_counts)
         .request::<protocol::TourCalls, _>(tour_calls)
         .request::<protocol::TourPin, _>(tour_pin)
         .request::<protocol::TourIds, _>(tour_ids)

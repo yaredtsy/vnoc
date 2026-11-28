@@ -727,6 +727,16 @@ impl Request for TourCode {
     const METHOD: &'static str = "vnoc/tourCode";
 }
 
+/// `vnoc/debugCounts`: `{ "checks": n, "codeReads": n }`, what this core has done since it started. **Not part of the protocol**: a request for the extension's test API only; no page,
+/// command or client may rely on it.
+pub enum DebugCounts {}
+
+impl Request for DebugCounts {
+    type Params = serde_json::Value;
+    type Result = serde_json::Value;
+    const METHOD: &'static str = "vnoc/debugCounts";
+}
+
 /// `vnoc/tourCounts`: how many tours (not stops) pass through each node that any does: `{ "counts": { "<node key>": n } }`. The key is the tree's own, the
 /// `id` `vnoc/structure` gives the node, so a page looks a node up without computing anything. A class, a file or a folder with stops inside counts when
 /// `vnoc tour list --on` lists the tour for it. It is a request of its own and not a field of `Node`: a tour write must not need a new revision of the structure

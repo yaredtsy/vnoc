@@ -1093,6 +1093,42 @@ mod tests {
         );
     }
 
+    /// What a core made of its answers: the checks it counted, and where each answer came from.
+    fn core_answers(f: &Fixture, tours: &crate::tours::serve::Tours) -> (Source, usize) {
+        use crate::tours::serve::Ask;
+        let index = std::sync::RwLock::new(f.index());
+        let ask = Ask {
+            vnoc_root: &f.vnoc_root,
+            project: &f.project,
+            index: Some(&index),
+        };
+        let id = TourId::parse("t-0000").unwrap();
+        let rows = vec![tours.row(&f.vnoc_root, &id).unwrap()];
+        let answers = tours.answers(&ask, &rows, Mode::default()).unwrap();
+        (answers[&id].from, tours.checks_made())
+    }
+
+    #[test]
+    fn a_core_with_a_valid_record_answers_with_no_check_and_one_with_a_stale_record_makes_exactly_one()
+     {
+        use crate::tours::serve::Tours;
+        let f = Fixture::new("counted");
+        let (_tour, _path) = f.tour_f();
+        // nothing recorded: one check
+        assert_eq!(core_answers(&f, &Tours::default()), (Source::Check, 1));
+        // a core that starts again: the record is valid, so the answer is stats only
+        let started = Tours::default();
+        assert_eq!(core_answers(&f, &started), (Source::Record, 0));
+        // and its own memory answers the next ask: still none
+        assert_eq!(core_answers(&f, &started), (Source::Memory, 0));
+        // the file changed (its size): the record is stale, and the next core checks once
+        touch(&f.dir.join("a.py"));
+        let later = Tours::default();
+        assert_eq!(core_answers(&f, &later), (Source::Check, 1));
+        // the check was recorded: the core after that checks none
+        assert_eq!(core_answers(&f, &Tours::default()), (Source::Record, 0));
+    }
+
     #[test]
     fn touching_a_file_of_the_tour_reads_again_and_touching_another_file_does_not() {
         let f = Fixture::new("touch");
