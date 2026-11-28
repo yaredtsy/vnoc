@@ -266,3 +266,18 @@ What it says about V-NOC:
 1. We already do what Codex switched to (`std::fs::rename`, not `persist`), plus what git and graceful-fs add (a Windows-only retry). 2 s sits between git (71 ms, then a prompt) and graceful-fs (60 s).
 2. Removing the temp file on a final failure matters: Claude Code's users collect thousands of them.
 3. The common way to keep a hot file out of this problem is to **not replace it at all**. Codex and pi append to JSONL for anything written often. A tour's `.jsonl` already appends. The one hot file that is replaced is `.vnoc/local/tour-state/<id>.json`, rewritten on every move of the reader (every Next). Making it append-only (one line per change, the last line wins, compacted now and then) would take the busiest write off the rename path. That changes a file of the on-disk format (01-on-disk), so it is the user's call, and it waits for the probe's verdict.
+
+## The probe after T0d (run 46172447906, Windows, whole tour suite ×3, 2026-11-28)
+
+**1 of 3 passed** (before T0d: 0 of 3). Run 2 was fully green (84 passing).
+- **No write was refused.** Not one `vnoc: writing … retry` line, no "Access is denied" in any run. The atomic-write fix stays (it is right, and the silent state loss it found was real), but it is **not** what fails the restart test.
+- **"a core that starts again" failed in runs 1 and 3, and now says why:** `checkFrom of every drawing of the tour after the reopen: ["memory"]` (run 3: `["memory","memory","memory"]`), and `restartCore returned after the new core answered vnoc/ping`.
+- `handle64` exited 1 with no output, both times. Nothing usable from it.
+
+**What "memory" means:** `Source::Memory` (`tours/check.rs`) is "the answer the running core gave last time". A new core has no memory until it has answered once. So the new core *did* answer this tour from the record (or a check) first, to someone else, and the page only ever saw the second answer. The test's own comment names the race: "the page and the host both ask for the tour … a second asked while it was being answered may be the core's memory". There is also the TOURS list: after a restart the host asks for the list again, and "a list that is asked for checks the rows it holds, and the core then remembers the answer". On Windows those asks reach the new core before the page's.
+
+**Verdict: a test that asks for an order nobody promises.** What the product promises is "after a restart, the tour is answered without reading any source file". The test asks for "the page's drawing says `record`", which only holds when the page asks first. On Windows it usually does not.
+
+**The fix (T0e):** assert the promise, not the order. After the reopen: no drawing says `check`, the route says changed, and the new core made **0 checks** (`TourServer::checks_made()`, today read only by Rust tests). The window test reads that count through the test API. Then "memory" is fine, because 0 checks means the first answer was the record.
+
+Still open, for later steps: "a function deleted…" (run 1) and "most of a pinned tour is about older code…" (run 3) each failed once, both with `Client is not running` / `Pending response rejected since connection got disposed` logged just after. They go on the ledger for T3/T4.
