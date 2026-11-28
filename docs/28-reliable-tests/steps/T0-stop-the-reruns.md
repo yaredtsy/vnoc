@@ -291,3 +291,16 @@ Taken in:
 3. **The test-only surface is small and marked.** A request only the test API calls (`vnoc/debugCounts` or similar, documented as not part of the protocol) is preferred. A `debug` object on an existing answer is the fallback.
 4. **Optional proof of the diagnosis:** after the restart, the core logs (stderr, once) which request got the first answer for the tour. One probe run then shows whether the list or the host asked first.
 5. **`Client is not running` is a bug to find, not flakiness.** It goes in T3/T4: something still uses the old client after a restart, and it could affect users.
+
+## Review of T0e (`a615284`, `87f98c8`, 2026-11-28)
+
+Accepted.
+- The audit found two uncounted source reads: `vnoc/tourPin` and the finish (through `pin_finish` → `check_placed`) are now counted as checks. `vnoc/tourCode` (drawing a stop's lines) is counted apart, as `codeReads`: it answers no freshness question, so it does not belong in "0 checks". The review's worry was right: the counter had gaps, in pin and finish rather than in the restart path.
+- The Rust test covers no record (1 check), a valid record (0), memory (0), and a stale record (exactly 1, then valid again).
+- `vnoc/debugCounts` `{ checks, codeReads }` is test-only, documented as not part of the protocol, and called only by `api.coreChecks()`.
+- The restart test asserts 0 checks, no "check", `checkAt` equal to the state file's `check.at`, stop states matching the record, and the route says changed. `stageDrawn` carries `checkAt` and `stopChecks` for that.
+- Sonnet added, then removed, an assertion that the list makes no check. Right to remove it: the suite's other tours have no record, so the list checks them (12). The asked rule, 0 checks before the list, stays.
+- **A trap seen again:** run 1 failed on a stale webview bundle. `pnpm test` in `extension` builds the extension, not the webview. It goes in T2: the window suite's script builds every package it runs.
+- "a pinned tour whose function was edited…" timed out once locally, as on Windows. It stays on the ledger (T3/T4) and was not looked into.
+
+Next: push, Windows probe ×3. Its stderr has `vnoc: first answer of tour <id>: <method>`, which settles who asks first.
