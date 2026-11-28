@@ -217,36 +217,40 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
   // the extension's test suite cannot press keys or click in a webview: it sends the same key, and the same button
-  useEffect(
-    () =>
-      on("viewCommand", ({ name, key, seq }) => {
-        const ticket = (name === "stageKey" || name === "stageClick") && seq !== undefined ? seq : null;
-        if (ticket !== null) lastSeq.current = ticket; // a drawing from here on says it saw this action
-        // the suite cannot drag the window: it narrows the page itself (the same layout rules run on it), and gives it back with no `key`
-        if (name === "canvasWidth") document.body.style.width = key ? `${key}px` : "";
-        if (name === "stageKey" && key) {
-          // `Alt+ArrowLeft`: the modifiers, then the key
-          const parts = key.length > 1 && key.includes("+") ? key.split("+") : [key];
-          const mods = parts.slice(0, -1);
-          document.body.dispatchEvent(new KeyboardEvent("keydown", { key: parts[parts.length - 1], altKey: mods.includes("Alt"), ctrlKey: mods.includes("Ctrl"), metaKey: mods.includes("Meta"), bubbles: true, cancelable: true }));
+  useEffect(() => {
+    // the suite sends an action only when the stage listens: an event sent before this subscription is lost (`on` keeps nothing for a listener that comes later)
+    const stop = on("viewCommand", ({ name, key, seq }) => {
+      const ticket = (name === "stageKey" || name === "stageClick") && seq !== undefined ? seq : null;
+      if (ticket !== null) lastSeq.current = ticket; // a drawing from here on says it saw this action
+      // the suite cannot drag the window: it narrows the page itself (the same layout rules run on it), and gives it back with no `key`
+      if (name === "canvasWidth") document.body.style.width = key ? `${key}px` : "";
+      if (name === "stageKey" && key) {
+        // `Alt+ArrowLeft`: the modifiers, then the key
+        const parts = key.length > 1 && key.includes("+") ? key.split("+") : [key];
+        const mods = parts.slice(0, -1);
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: parts[parts.length - 1], altKey: mods.includes("Alt"), ctrlKey: mods.includes("Ctrl"), metaKey: mods.includes("Meta"), bubbles: true, cancelable: true }));
+      }
+      if (name === "stageClick" && key) {
+        // `jump:s2` and `callLine:6`: a jump to a stop, and a click on the call at that line of the code
+        const [what, arg] = key.split(":");
+        if (what === "jump") go(tourId, arg);
+        else if (what === "choose") setChosen({ step: stepNow.current ?? "", choice: arg === "now" ? "now" : "written" });
+        else if (what === "callLine") {
+          const target = callTo.current.get(Number(arg));
+          if (target) go(tourId, target.id);
         }
-        if (name === "stageClick" && key) {
-          // `jump:s2` and `callLine:6`: a jump to a stop, and a click on the call at that line of the code
-          const [what, arg] = key.split(":");
-          if (what === "jump") go(tourId, arg);
-          else if (what === "choose") setChosen({ step: stepNow.current ?? "", choice: arg === "now" ? "now" : "written" });
-          else if (what === "callLine") {
-            const target = callTo.current.get(Number(arg));
-            if (target) go(tourId, target.id);
-          }
-          else if (what === "grip") setStageHeight(clamp(useView.getState().stageHeight - Number(arg), MIN_H, Math.max(MIN_H, Math.floor((stageEl.current?.parentElement?.clientHeight ?? 800) * MAX_SHARE)))); // a drag of the grip, `dy` px
-          else if (what === "pointer") document.querySelector('[data-part="code"]')?.dispatchEvent(new PointerEvent(arg === "out" ? "pointerleave" : "pointerenter"));
-          else act.current[key]?.();
-        }
-        if (ticket !== null) post({ type: "handled", seq: ticket }); // the handler has run: the page got the action
-      }),
-    [tourId], // the suite opens another tour in the same page: `go` is for the tour on the stage now
-  );
+        else if (what === "grip") setStageHeight(clamp(useView.getState().stageHeight - Number(arg), MIN_H, Math.max(MIN_H, Math.floor((stageEl.current?.parentElement?.clientHeight ?? 800) * MAX_SHARE)))); // a drag of the grip, `dy` px
+        else if (what === "pointer") document.querySelector('[data-part="code"]')?.dispatchEvent(new PointerEvent(arg === "out" ? "pointerleave" : "pointerenter"));
+        else act.current[key]?.();
+      }
+      if (ticket !== null) post({ type: "handled", seq: ticket }); // the handler has run: the page got the action
+    });
+    post({ type: "stageListens", tour: tourId, listening: true });
+    return () => {
+      stop();
+      post({ type: "stageListens", tour: tourId, listening: false }); // a page that is gone cannot say it: the host clears it when the canvas closes
+    };
+  }, [tourId]); // the suite opens another tour in the same page: `go` is for the tour on the stage now
 
   // what the suite reads of what was drawn: only a drawing that is whole. While the code is being read, and between a new step and the code pane's report of it, the page has not
   // drawn the step yet (a drawing then would carry the lit lines of the step before)
