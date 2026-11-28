@@ -513,3 +513,62 @@ results; `git status --short`.
 ```
 
 Left for later: the folder removed during a write (`write_atomic`).
+
+## T0h reviewed (`d39dcac`, `191749e`, `c1afaba`, `1869be6`, 2026-11-29)
+
+Accepted; the Rust diff was read. Both holes had a red test: the failed read recorded "Gone", and the import was refused with "the index has not read orders/service.py".
+
+**Product bug, reproduced in two halves** (not end to end in a window):
+1. **The core** (`target/debug/vnoc`, stand-in editor): `vnoc/tour` sent together with `vnoc/tourGo s1` answers with the place before the move, after the move's answer: 200 of 200 in either order of sending; medians 17.5 ms for the read, 5 ms for the move. Control, the read sent after the move's answer: 0 of 200.
+2. **The host and the page** (the real `Tours` class, a fake core): an answer like that is taken as it is. Re-read in flight during a move: the pages are told cover -> s1 -> **cover**. First read in flight: the move's answer is dropped, the pages end on **cover**. The page's own read (`get`, then `loadTour`): the host holds s1, the page ends on **cover**. Nothing corrects it until something else changes.
+
+It fits the runs where the core was at s1.b2 / s2 and the stage on the cover. That it is their cause is not shown. A user meets it when a move overlaps a read of the tour: the tour has just been opened, or a file or the agent changed it. How often: unknown.
+
+**The red test on the Mac** (`stageClick again` never handled): a different thing. The stage is mounted by the page after the context opens, and `on` keeps nothing for a listener that comes later. Suspected, not shown; T0i's trail shows it. The answer to Sonnet's options: neither a wait for the cover nor a sleep; the action waits until the stage says it listens.
+
+### T0i prompt (two commits)
+
+```
+You are working in /Users/yared/Documents/Programing/rust/vnoc on branch `reliable-tests`.
+Commit locally; do NOT push. Stage explicit paths only (never `git add .`, never `git add docs`). Never edit docs/.
+Every commit message ends with: Co-Authored-By: Claude <noreply@anthropic.com>
+Name no cause without a log line or a reproduction: write "unknown" instead. A gap: take the smallest option and list it.
+Read first: docs/28-reliable-tests/steps/T0-stop-the-reruns.md, "T0h reviewed" to the end; extension/src/tours.ts (`sync`,
+`get`, `go`, `refresh`, `placeChanged`, `setPlace`, `take`) and tours.test.ts; webview/src/tour/store.ts; webview/src/tour/
+Stage.tsx (the viewCommand effect); extension/src/extension.ts (stageAction); tour.test.ts (openTour, toCover).
+
+Commit 1 — an older place never replaces a newer one.
+- Red first, in tours.test.ts with a fake core whose answers the test lets go one by one:
+  A. a re-read is in flight, `go` is answered s1, then the re-read answers with the old place: the pages must end on s1
+     (today: cover -> s1 -> cover), and must still get whatever else that answer brought (a new title).
+  B. the first read is in flight, `go` is answered s1, then the read answers cover: the pages must end on s1 (today: cover).
+  C. `get` while the first read is in flight, the read answers, `go` answers s1, then get's own answer is cover: the page
+     must not end on cover (today the host holds s1 and the page shows cover).
+  D. `vnoc/tourPlaceChanged` (the agent's `vnoc tour go`) in place of `go`, for A and B.
+  E. a failed `go`, and a tour closed and opened again meanwhile: no place of the one is given to the other.
+- The host: a read answered after a move was asked, answered or told since the read was sent does not decide the place. Its
+  other content is taken with the place held, and the tour is read again once no move is in flight, so the host always ends on
+  the core's word. A move answered before any view is held is not dropped. The reads must not loop: one more per burst of moves.
+- The host's `get` for the open tour waits for the host's own read instead of sending a second one.
+- The page: store.ts drops loadTour's answer when a `tour` event for that tour came after it asked (a unit test; make the
+  decision a pure function if the store cannot be loaded by `node --test`).
+- The core is not changed: a read that overlaps a move may answer either place.
+Message: `tours: an answer that was on its way during a move does not take the reader back`
+
+Commit 2 — a stage action waits for the stage to listen (tests and test API only).
+- "a pinned tour whose function was edited…" fails each run: `stageClick again` was never handled. `on` is a plain window
+  listener with no buffer, so an event sent before the Stage subscribes is lost; a person cannot click a stage that is not there.
+- The Stage posts a test-only note when it subscribes to viewCommand (tour id) and when it stops. stageAction sends when the
+  stage of the open tour listens; until then it waits, inside the ticket's limit. The trail has "stage listens / stopped", so
+  the next run shows whether that was it. If the stage listened before the click was sent and it is still not handled, STOP and
+  report the trail: the cause is something else.
+- With no tour open it sends at once, as now. No other change to the tests, no sleep, no resend.
+- List the product's own senders of `viewCommand` that may send before their page listens (vnoc.tourShowDocs sends after
+  showCanvas with no wait; showToursOf waits for the side bar). Do not change them: say which a user could lose, and how.
+Message: `tests T0i: a stage action is sent when the stage listens, and the trail says so`
+
+After the last commit, ONCE: extension and webview tsc and units; build all; `CI=1 VNOC_RETRIES=0 VNOC_SUITE=tour`, 3 times.
+
+Report: hashes and `git show --stat`; the red outputs of A–E; the trail of one `stageClick again` after openTour; the list of
+senders; the 3 runs; `git status --short`.
+```
