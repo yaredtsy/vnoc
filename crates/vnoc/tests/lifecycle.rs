@@ -4408,8 +4408,23 @@ fn a_dry_tour_pin_on_uncommitted_work_names_the_files_in_the_cores_words_and_sta
 #[test]
 fn tour_pin_on_uncommitted_work_is_refused_with_the_files_and_with_commit_commits_exactly_those() {
     let root = tour_git_project("pin");
-    let (mut core, revision) = ready_core(&root);
+    let (mut core, _) = ready_core(&root);
     leave_uncommitted(&root);
+    // the editor tells the core of the edits, as it does in life: a pin of a file the core was not told of reads it first (and that is an index change)
+    core.notify(
+        "vnoc/filesChanged",
+        json!({ "paths": [
+            root.join("orders/service.py"),
+            root.join("billing/tax.py"),
+            root.join("scratch.py"),
+        ] }),
+    );
+    core.wait_for("vnoc/indexChanged");
+    let revision = core.request("vnoc/structure", Value::Null).unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    core.settle();
+    let told = core.saw("vnoc/indexChanged");
     let id = finished_tour(&root, "parse", &[PARSE]);
     tell_tour_changed(&mut core, &root, &id);
     let row = &core.request("vnoc/tours", json!({})).unwrap()["tours"][0];
@@ -4472,7 +4487,7 @@ fn tour_pin_on_uncommitted_work_is_refused_with_the_files_and_with_commit_commit
     );
     // a pin, or a commit for it, is not the index changing
     core.settle();
-    assert_eq!(core.saw("vnoc/indexChanged"), 0);
+    assert_eq!(core.saw("vnoc/indexChanged"), told);
     let structure = core.request("vnoc/structure", Value::Null).unwrap();
     assert_eq!(structure["revision"].as_u64().unwrap(), revision);
     core.finish();

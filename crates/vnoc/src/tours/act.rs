@@ -338,6 +338,10 @@ pub fn not_checked(ask: &Ask<'_>, id: &TourId, why: String) -> Pinned {
 
 /// The second half: the check against the code as it is now, then HEAD or the reasons; files that are not committed are committed first when `ask` says so
 /// (the caller then holds the project's write lock). The tours lock is taken here, only to write the pin.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the project, the index, the root, the tour, what is asked, what was measured, HEAD, and whether the index has just read the files: each is a caller's own"
+)]
 pub fn pin_finish(
     project: &Project,
     index: &RwLock<Index>,
