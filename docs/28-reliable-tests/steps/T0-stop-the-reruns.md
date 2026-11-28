@@ -281,3 +281,13 @@ What it says about V-NOC:
 **The fix (T0e):** assert the promise, not the order. After the reopen: no drawing says `check`, the route says changed, and the new core made **0 checks** (`TourServer::checks_made()`, today read only by Rust tests). The window test reads that count through the test API. Then "memory" is fine, because 0 checks means the first answer was the record.
 
 Still open, for later steps: "a function deleted…" (run 1) and "most of a pinned tour is about older code…" (run 3) each failed once, both with `Client is not running` / `Pending response rejected since connection got disposed` logged just after. They go on the ledger for T3/T4.
+
+## T0e, after a second review (2026-11-28)
+
+Taken in:
+1. **"0 checks" is only as strong as the counter.** Every source read for a tour's answer should go through `check::check` with its `Reader`. A valid record is `stat`s only, and a stale one goes to `need` and `check_needed`, which is what `answers` counts. T0e lists every path that reads a source file to answer a tour, and confirms each one is counted. A Rust test: a stale record (the file's size or mtime changed) moves `checks_made()` from 0 to 1.
+2. **Accepting "memory" must not accept a wrong answer.** The reopened drawing's checked-at time equals the state file's `check.at`, and its stop states match the record (`s1` changed).
+   - Can a fresh core's memory hold anything but a record or a check? No. `held.answers` is written in one place only (`serve.rs`, after `resolve` and `check_needed` in `answers`). The host never sends cached answers back. T0e confirms this with a comment at that line.
+3. **The test-only surface is small and marked.** A request only the test API calls (`vnoc/debugCounts` or similar, documented as not part of the protocol) is preferred. A `debug` object on an existing answer is the fallback.
+4. **Optional proof of the diagnosis:** after the restart, the core logs (stderr, once) which request got the first answer for the tour. One probe run then shows whether the list or the host asked first.
+5. **`Client is not running` is a bug to find, not flakiness.** It goes in T3/T4: something still uses the old client after a restart, and it could affect users.
