@@ -252,16 +252,13 @@ pub(super) fn tour(
             blocking(move || {
                 let project = state.project.get()?;
                 let root = store::vnoc_root(project.git_root());
-                let mut shown = serve::show_view(
-                    project,
-                    &found,
-                    row.place,
-                    &row.path,
-                    store::read_place(&root, &row.id).as_ref(),
-                );
+                let mut shown = serve::show_view(project, &found, row.place, &row.path, None);
                 if let Some(answer) = &answer {
                     view::mark(&mut shown, answer);
                 }
+                // the place last: git ran above, and a move answered meanwhile is in this answer (the page takes the answers in the order they come)
+                let place = store::read_place(&root, &row.id).unwrap_or_default();
+                shown.place = view::place_view(&found, place);
                 Some(shown)
             })
             .await?

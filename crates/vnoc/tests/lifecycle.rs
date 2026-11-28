@@ -5595,3 +5595,104 @@ fn an_import_with_ids_and_commit_always_writes_both_ids_and_pins_the_tour() {
     );
     core.finish();
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------- T0i: the place is read last
+
+/// A folder holding a `git` that waits while the file `gate` exists (it makes `started` when it begins to wait) and then runs the real one: the PATH to give a core, the
+/// gate and the file that says git is waiting.
+#[cfg(unix)]
+fn git_that_waits(label: &str) -> (String, PathBuf, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let real = String::from_utf8(
+        Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let dir =
+        std::env::temp_dir().join(format!("vnoc-lifecycle-{label}-bin-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    testdir::remove_at_end(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (gate, started) = (dir.join("gate"), dir.join("started"));
+    let script = dir.join("git");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nif [ -e '{gate}' ]; then\n  : > '{started}'\n  while [ -e '{gate}' ]; do sleep 0.02; done\nfi\nexec '{real}' \"$@\"\n",
+            gate = gate.display(),
+            started = started.display(),
+            real = real.trim(),
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!(
+        "{}:{}",
+        dir.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    (path, gate, started)
+}
+
+/// `vnoc/tour` is asked, the core's git is busy with it, and `vnoc/tourGo` is answered meanwhile: the place in the answer to the read is the one the core has when it
+/// sends it, so it says s1. (Before: the place was read before git ran, and the answer said the cover, after the move's answer.)
+#[cfg(unix)]
+#[test]
+fn a_read_of_the_tour_answered_after_a_move_has_the_place_of_the_move() {
+    let root = tour_git_project("place-last");
+    std::fs::write(root.join("shapes.py"), SHAPES).unwrap();
+    git_in(&root, &["add", "-A"]);
+    git_in(&root, &["commit", "-qm", "shapes"]);
+    let id = finished_tour(&root, "two", &["shapes.py::keep", "shapes.py::after"]);
+    let (path, gate, started) = git_that_waits("place-last");
+    let mut core = Core::start_with_env(Some(driver_path()), &root, &[("PATH", &path)]);
+    core.request("vnoc/structure", Value::Null).unwrap();
+    core.wait_for("vnoc/indexChanged");
+
+    std::fs::write(&gate, "").unwrap();
+    let (read, go) = (core.next + 1, core.next + 2);
+    core.next += 2;
+    core.send(
+        json!({ "jsonrpc": "2.0", "id": read, "method": "vnoc/tour", "params": { "id": id } }),
+    );
+    let begun = std::time::Instant::now();
+    while !started.exists() {
+        assert!(
+            begun.elapsed().as_secs() < 20,
+            "git was never asked for the read"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    core.send(json!({ "jsonrpc": "2.0", "id": go, "method": "vnoc/tourGo", "params": { "id": id, "move": "s1" } }));
+    let mut answers = std::collections::BTreeMap::new();
+    let mut released = false;
+    while answers.len() < 2 {
+        let msg = core.read_frame();
+        if msg["method"].is_string() {
+            continue;
+        }
+        let at = msg["id"].as_u64().unwrap();
+        assert!(msg.get("error").is_none(), "{msg}");
+        answers.insert(at, msg["result"].clone());
+        if at == go && !released {
+            released = true;
+            std::fs::remove_file(&gate).unwrap();
+        }
+    }
+    assert_eq!(
+        answers[&go]["stop"],
+        json!("s1"),
+        "the move itself: {}",
+        answers[&go]
+    );
+    assert_eq!(
+        answers[&read]["place"]["stop"],
+        json!("s1"),
+        "the read was answered after the move, and says where the core was before it: {}",
+        answers[&read]["place"]
+    );
+    core.finish();
+}
