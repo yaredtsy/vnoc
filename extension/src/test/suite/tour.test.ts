@@ -19,6 +19,7 @@ interface Api {
   session(): Session;
   stageDrawn(): Drawn[];
   stageWaits(): Extract<Notes, { type: "stageWaits" }>[];
+  stageTrail(): { at: number; tour: string | null; what: string }[];
   stageKey(key: string): Promise<number>;
   stageClick(button: string): Promise<number>;
   canvasWidth(px: number | null): void;
@@ -161,7 +162,15 @@ const stageShows = async (what: string, ready: (d: Drawn) => boolean, ms = 10_00
         return "?";
       }
     })();
-    throw new Error(`${(e as Error).message}; the core's place is ${coreAt}; the stage last drew ${JSON.stringify({ ...last(), code: undefined })}; the page waits for ${JSON.stringify(api.stageWaits().filter((w) => w.tour === of).at(-1) ?? "nothing: it has said none")}; the page's errors: ${JSON.stringify(api.webviewErrors())}`);
+    // what was sent, handled, asked and told for this tour, the last 15, oldest first, in ms before now
+    const now = Date.now();
+    const trail = api
+      .stageTrail()
+      .filter((t) => t.tour === of)
+      .slice(-15)
+      .map((t) => `-${now - t.at} ms ${t.what}`)
+      .join("\n  ");
+    throw new Error(`${(e as Error).message}; the trail of this tour (ms before the failure):\n  ${trail || "(nothing)"}\n; the core's place is ${coreAt}; the stage last drew ${JSON.stringify({ ...last(), code: undefined })}; the page waits for ${JSON.stringify(api.stageWaits().filter((w) => w.tour === of).at(-1) ?? "nothing: it has said none")}; the page's errors: ${JSON.stringify(api.webviewErrors())}`);
   }
   // to watch it: `VNOC_SLOW=1200` waits that long (ms) on every step; `VNOC_SHOT=<file>` writes that file at the second block, and holds it for 6 s, for a screenshot
   await sleep(Number(process.env.VNOC_SLOW ?? 0));
@@ -175,7 +184,7 @@ const atStep = (step: string) => (d: Drawn) => d.step === step;
 const toCover = async (of = tour) => {
   // a tour that was just opened is at its cover already: a click on "again" would send a move to the cover that can land after the test's own next move (two requests overtake each other)
   if (JSON.parse(tourCmd(["where", of, "--json"])).at === "cover" && last()?.tour === of && last()?.mode === "cover") return;
-  api.stageClick("again");
+  await api.stageClick("again");
   // the core has the cover before the next click is sent: two moves sent together are two requests that may overtake each other (and when the stage already shows the cover
   // there is nothing new to wait for on the page)
   await until("the core's place to be the cover", () => JSON.parse(tourCmd(["where", of, "--json"])).at === "cover");
@@ -416,7 +425,7 @@ suite("a tour on the canvas", () => {
     api.stageKey("ArrowUp");
     await stageShows("↑ the previous stop", (d) => d.mode === "step" && d.stop === "s2");
     // a jump remembers where the reader was; Alt+← goes back to it
-    api.stageClick("jump:s3");
+    await api.stageClick("jump:s3");
     await stageShows("a jump to the file stop", (d) => d.stop === "s3");
     api.stageKey("Alt+ArrowLeft");
     await stageShows("Alt+← back to where the jump left", (d) => d.mode === "step" && d.stop === "s2");
@@ -807,14 +816,14 @@ suite("the tour on the map", () => {
     assert.ok(last()!.calls.includes(6), `the code of checkout leads to the stops reached from line 6: ${JSON.stringify(last()!.calls)}`);
     api.stageClick("callLine:6");
     await stageStep("s2"); // the first stop on the route reached from that line
-    api.stageClick("jump:s1");
+    await api.stageClick("jump:s1");
     await stageStep("s1");
   });
 
   test("Main ⇄ tour keeps the step and both viewports", async function () {
     if (process.env.CI) return this.skip(); // TR24x: CI's small, slow window; fixed after v0.4.0 (docs/26 §5)
     const context = `tour:${tour}`;
-    api.stageClick("jump:s2");
+    await api.stageClick("jump:s2");
     await stageStep("s2");
     api.setView("120,60,0.8"); // the tour's own pan and zoom
     await until("the tour's viewport", () => near(api.viewports()[context], 120, 60, 0.8));
@@ -858,7 +867,7 @@ suite("the tour's bar", () => {
   setup(async function () {
     this.timeout(60_000);
     await openAtCover();
-    api.stageClick("jump:s2");
+    await api.stageClick("jump:s2");
     await stageStep("s2");
   });
 
@@ -866,17 +875,17 @@ suite("the tour's bar", () => {
     const chip = api.chips().find((c) => c.id === context());
     assert.deepStrictEqual([chip?.label, chip?.active], ["▶ How the shop checks out", true]);
     assert.deepStrictEqual((await barShows("the crumbs", (b) => b.crumbs.length === 2)).crumbs, ["checkout", "has_stock"], "s2 was reached from s1");
-    api.stageClick("jump:s3"); // reached from no stop: its own crumb
+    await api.stageClick("jump:s3"); // reached from no stop: its own crumb
     await stageStep("s3");
     assert.deepStrictEqual((await barShows("one crumb", (b) => b.crumbs.length === 1)).crumbs, ["shop.py"]);
-    api.stageClick("jump:s4"); // from s1
+    await api.stageClick("jump:s4"); // from s1
     await stageStep("s4");
     assert.deepStrictEqual((await barShows("two crumbs", (b) => b.crumbs.length === 2)).crumbs, ["checkout", "has_stock"]);
   });
 
   test("← is back to where you were, Alt+← is the same, and it is disabled with nothing to go back to", async () => {
     await toCover();
-    api.stageClick("jump:s2"); // a jump: the cover is where we were
+    await api.stageClick("jump:s2"); // a jump: the cover is where we were
     await stageStep("s2");
     await barShows("← enabled", (b) => b.back);
     api.stageKey("Alt+ArrowLeft");
@@ -885,7 +894,7 @@ suite("the tour's bar", () => {
   });
 
   test("`vnoc tour go` from a terminal says `moved by the agent` for a few seconds, and a click of the reader's does not", async () => {
-    api.stageClick("jump:s2");
+    await api.stageClick("jump:s2");
     await stageStep("s2");
     await sleep(500);
     assert.strictEqual(bar()!.moved, false, "the reader moved it");
@@ -898,14 +907,14 @@ suite("the tour's bar", () => {
   });
 
   test("Start Again goes to the cover", async () => {
-    api.stageClick("jump:s2");
+    await api.stageClick("jump:s2");
     await stageStep("s2");
     api.stageClick("menuStartAgain");
     await stageShows("the cover", (d) => d.mode === "cover");
   });
 
   test("the menus of a stop: Reveal in Main makes MAIN active on that node and the tour stays where it was; Go to Code opens the file", async () => {
-    api.stageClick("jump:s2");
+    await api.stageClick("jump:s2");
     await stageStep("s2");
     await vscode.commands.executeCommand("vnoc.tourRevealInMain", { nodeKey: "tourdemo/shop.py::has_stock" });
     await until("MAIN to be active, on the node", () => api.session().active === "main" && api.session().contexts.main.selected === "tourdemo/shop.py::has_stock");
@@ -1115,7 +1124,7 @@ suite("a tour read while it is written", () => {
   test("reading ahead onto a stop that is not written shows it being written, and its text fades in where the grey bars were when the agent adds it", async function () {
     this.timeout(60_000);
     writer = await writing(2);
-    api.stageClick("jump:s3");
+    await api.stageClick("jump:s3");
     const ahead = await stageShows("stop 3, not written", atStep("s3"), 10_000, writer);
     assert.strictEqual(ahead.kind, "planned");
     assert.strictEqual(ahead.sentence, "The agent is writing this stop. You can read the code meanwhile.");
@@ -1124,11 +1133,11 @@ suite("a tour read while it is written", () => {
     assert.strictEqual(ahead.nextState, "planned", "stop 4 is not written either");
     assert.strictEqual(ahead.fade, false);
     // a stop that is not the one being written says where the agent is
-    api.stageClick("jump:s4");
+    await api.stageClick("jump:s4");
     const further = await stageShows("stop 4, not written", atStep("s4"), 10_000, writer);
     assert.strictEqual(further.sentence, "Not written yet: the agent is on stop 3.");
     assert.strictEqual(further.nextLabel, "Finish", "the last stop of the route: nothing after it");
-    api.stageClick("jump:s3");
+    await api.stageClick("jump:s3");
     await stageShows("back on stop 3", atStep("s3"), 10_000, writer);
     // the agent writes it: the same step now has the text, and it faded in
     tourCmd(["add", writer, node("charge"), "--body-file", "-"], SHORT.charge);
@@ -1142,7 +1151,7 @@ suite("a tour read while it is written", () => {
   test("■ on the bar is the core's halt: the bar, the foot and the stage say stopping until the agent answers, and stopped after its next add is refused", async function () {
     this.timeout(60_000);
     writer = await writing(3);
-    api.stageClick("jump:s4");
+    await api.stageClick("jump:s4");
     await stageShows("stop 4", atStep("s4"), 10_000, writer);
     api.stageClick("menuStop"); // the ■ on the bar
     const stopping = await barShows("stopping", (b) => b.agent === "stopping" && !b.stop);
@@ -1171,7 +1180,7 @@ suite("a tour read while it is written", () => {
     assert.deepStrictEqual(foot.foot, { text: "stopped: 3 of 4 written", stop: false });
     await until("the status bar item", () => api.tourStatus() === "▶ Tour 4/4 · stopped");
     await until("the dot is gone", () => api.chips().find((c) => c.id === `tour:${writer}`)?.dot === undefined);
-    api.stageClick("jump:s1");
+    await api.stageClick("jump:s1");
     await stageShows("stop 1 again", atStep("s1"), 10_000, writer);
     assert.strictEqual(last()!.nextState, "ready", "the next stop is written");
   });
@@ -1371,7 +1380,7 @@ suite("a tour that no longer matches the code", () => {
     edit("    reserve(stock, order)\n", "    reserve(stock, order)  # held\n");
     await openTour(pinned);
     await toCover(pinned);
-    api.stageClick("jump:s1.b2");
+    await api.stageClick("jump:s1.b2");
     const written = await stageShows("as written", (d) => d.step === "s1.b2" && d.asWritten !== null, 20_000, pinned);
     assert.strictEqual(written.asWritten!.commit.length, 7, "the label names the commit");
     assert.deepStrictEqual(written.lit, [9, 10, 11, 12, 13, 14], "the block's lines at the commit");
@@ -1389,15 +1398,15 @@ suite("a tour that no longer matches the code", () => {
     assert.ok(now.code!.text.includes("# held"), "the code as it is now");
     assert.deepStrictEqual(now.lit, [9, 10, 11, 12, 13, 14]);
     // leave the step and come back: As Written again, the choice is not kept
-    api.stageClick("jump:s1.b1");
+    await api.stageClick("jump:s1.b1");
     const fresh = await stageShows("a step that did not change", (d) => d.step === "s1.b1", 20_000, pinned);
     assert.strictEqual(fresh.asWritten, null, "a fresh step of the same stop: as now");
     assert.strictEqual(fresh.switch, null);
     assert.deepStrictEqual(fresh.lit, [6, 7]);
-    api.stageClick("jump:s1.b2");
+    await api.stageClick("jump:s1.b2");
     await stageShows("as written again", (d) => d.step === "s1.b2" && d.asWritten !== null && d.switch === "written", 20_000, pinned);
     // a detail of the changed block that did not change is fresh: not marked
-    api.stageClick("jump:s1.b3");
+    await api.stageClick("jump:s1.b3");
     const detail = await stageShows("the detail", (d) => d.step === "s1.b3", 20_000, pinned);
     assert.strictEqual(detail.asWritten, null);
     assert.deepStrictEqual(detail.lit, [11, 12, 13, 14]);
@@ -1416,7 +1425,7 @@ suite("a tour that no longer matches the code", () => {
     edit("    reserve(stock, order)\n", "    reserve(stock, order)  # held\n");
     await openTour(tour);
     await toCover(tour);
-    api.stageClick("jump:s1.b2");
+    await api.stageClick("jump:s1.b2");
     const d = await stageShows("the code as it is", (x) => x.step === "s1.b2" && x.code !== null, 20_000, tour);
     assert.strictEqual(d.asWritten, null);
     assert.strictEqual(d.switch, null);
@@ -1432,7 +1441,7 @@ suite("a tour that no longer matches the code", () => {
     edit("def has_stock(stock, order):\n    return stock.get(order[\"sku\"], 0) >= order[\"qty\"]\n\n\n", "");
     await openTour(pinned);
     await toCover(pinned);
-    api.stageClick("jump:s2");
+    await api.stageClick("jump:s2");
     const written = await stageShows("the gone stop as written", (d) => d.step === "s2" && d.asWritten !== null, 20_000, pinned);
     assert.strictEqual(written.switch, null, "a gone stop has no Now");
     assert.ok(written.code!.text.includes("def has_stock"), "its code at the commit");
@@ -1444,7 +1453,7 @@ suite("a tour that no longer matches the code", () => {
     await dropTourContext();
     await openTour(tour);
     await toCover(tour);
-    api.stageClick("jump:s2");
+    await api.stageClick("jump:s2");
     const bare = await stageShows("the gone stop, not pinned", (d) => d.step === "s2", 20_000, tour);
     assert.strictEqual(bare.asWritten, null);
     assert.strictEqual(bare.switch, null);

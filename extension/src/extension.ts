@@ -57,6 +57,13 @@ const stageWaitPosts: Extract<Notes, { type: "stageWaits" }>[] = [];
 /** The tickets of the test api's stage actions: one counter for all of them, and who waits for the page's `handled` of each. */
 let actionSeq = 0;
 const handledWaiters = new Map<number, () => void>();
+/** What happened to the tours' stage, in time order (`at` is `Date.now()`): the actions sent and handled, each `vnoc/tourGo`, each place the pages were told. For the suite's failed waits. */
+const stageTrail: { at: number; tour: string | null; what: string }[] = [];
+const actionTours = new Map<number, string | null>();
+const trail = (tour: string | null, what: string) => {
+  stageTrail.push({ at: Date.now(), tour, what });
+  if (stageTrail.length > 400) stageTrail.splice(0, stageTrail.length - 400);
+};
 /** What the tour's map drew, each time it changed (for the test suite). */
 const mapPosts: Extract<Notes, { type: "mapDrawn" }>[] = [];
 /** What the bar said in a tour context (for the test suite). */
@@ -172,6 +179,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       return { stop: () => clearInterval(timer) };
     },
     log: (text) => output.appendLine(text),
+    trail: (tour, what) => trail(tour, what),
   });
   // what the user does to a tour from a menu or a button: the messages say what the core answered (`tourActions.ts`). The suite cannot click a message's button or a QuickPick: it queues
   // the answers (`answerTourMessages`, `answerTourPicks`), and reads what was said
@@ -484,6 +492,8 @@ export function activate(ctx: vscode.ExtensionContext) {
   // A stage action of the test api: numbered, sent, and its promise kept (with the number) when the page says `handled`. The limit is the suite's (`util.ts`: 10 s times its slowdown).
   const stageAction = (name: "stageKey" | "stageClick", key: string): Promise<number> => {
     const n = ++actionSeq;
+    actionTours.set(n, tours.openId());
+    trail(tours.openId(), `sent ${name} ${key} (ticket ${n})`);
     const limit = 10_000 * slowdown(process.env);
     const ticket = new Promise<number>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -543,6 +553,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     stageDrawn: () => stagePosts,
     /** what the stage said it waits for, each time it changed (the view, the code, the stop as written, the drawing, the ticket): the suite's failed waits quote the last */
     stageWaits: () => stageWaitPosts,
+    /** what happened to the stage, in time order: each action sent (name, ticket), the page's `handled`, each `vnoc/tourGo`, each place the pages were told */
+    stageTrail: () => stageTrail,
     /** a key pressed in the tour's stage, and a click on one of its buttons (`next`, `prev`, `goToCode`, `start`, `closeTour`), as the page handles them: the suite cannot press keys or click in a webview */
     /** both return a ticket: a promise of the action's number, kept when the page says it handled it (a `stageDrawn` with `seq >= ticket` is a drawing made after) */
     stageKey: (key: string) => stageAction("stageKey", key),
@@ -724,6 +736,7 @@ function onNote(note: Notes, store: SessionStore, output: vscode.OutputChannel, 
       stageWaitPosts.push(note);
       break;
     case "handled":
+      trail(actionTours.get(note.seq) ?? null, `the page handled ticket ${note.seq}`);
       handledWaiters.get(note.seq)?.();
       break;
     case "pinDialog":

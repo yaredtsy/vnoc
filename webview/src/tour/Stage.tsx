@@ -317,8 +317,8 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
     written: writtenWait(tourId, stop?.id ?? null, wantsTheirs),
   } as const;
   useEffect(() => {
-    post({ type: "stageWaits", tour: tourId, step: step?.id ?? null, ...waits, codeDrawn, ticketKnown });
-  }, [tourId, step?.id ?? null, waits.view, waits.code, waits.written, codeDrawn, ticketKnown]); // eslint-disable-line react-hooks/exhaustive-deps
+    post({ type: "stageWaits", tour: tourId, step: step?.id ?? null, ...waits, codeDrawn, ticketKnown, place: view?.place.at ?? null });
+  }, [tourId, step?.id ?? null, waits.view, waits.code, waits.written, codeDrawn, ticketKnown, view?.place.at ?? null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const style = { height: folded ? 30 : stageHeightFor(height, narrow, Math.floor(room.height * MAX_SHARE), MIN_H) };
   const cls = `stage${narrow ? " stage-narrow" : ""}`;

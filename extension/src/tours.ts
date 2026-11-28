@@ -37,6 +37,8 @@ export interface ToursDeps {
   statusBar(text: string | null): void;
   /** the one notification (W11): a tour started being written and it was not opened for the reader. It has **Open Tour**; nothing opens by itself */
   announce(row: TourRow): void;
+  /** the suite's trail of what the holder asked the core and told the pages (`stageTrail`): a tour, and what happened to it. Not given outside the test api */
+  trail?(tour: TourId, what: string): void;
   /** the canvas is open and in front, whatever its active context is */
   canvasVisible(): boolean;
   /** makes the tour the window's tour context, active, at the cover (W11: the canvas is visible and the window has no tour open) */
@@ -245,6 +247,7 @@ export class Tours {
 
   /** `vnoc/tourPlaceChanged`: the place of a tour moved from outside. Taken for the open tour; a tour that is not on screen is not opened. */
   placeChanged(id: TourId, place: Place): void {
+    this.host.trail?.(id, `the core's tourPlaceChanged: ${place.at}${this.open?.id === id ? "" : " (not the open tour: ignored)"}`);
     if (this.open?.id === id) this.setPlace(place);
   }
 
@@ -350,9 +353,22 @@ export class Tours {
 
   /** The page's `tourGo`: the core makes the move; the place it answers is taken as the place. */
   async go(id: TourId, move: TourMove): Promise<Place> {
-    const place = await this.host.request("vnoc/tourGo", { id, move });
+    this.host.trail?.(id, `vnoc/tourGo asked: ${move}`);
+    let place: Place;
+    try {
+      place = await this.host.request("vnoc/tourGo", { id, move });
+    } catch (e) {
+      this.host.trail?.(id, `vnoc/tourGo ${move} failed: ${(e as Error).message}`);
+      throw e;
+    }
+    this.host.trail?.(id, `vnoc/tourGo ${move} answered: ${place.at}`);
     if (this.open?.id === id) this.setPlace(place);
     return place;
+  }
+
+  /** The id of the open tour, for the suite's trail: `null` when none is open. */
+  openId(): TourId | null {
+    return this.open?.id ?? null;
   }
 
   /** The open tour as the pages were last sent it, for the test suite: `null` when none is open or nothing was answered yet. */
@@ -404,6 +420,7 @@ export class Tours {
     const raw = JSON.stringify(answer);
     if (raw === this.open.raw) return;
     this.open = { id: this.open.id, view: answer, raw };
+    this.host.trail?.(this.open.id, `told the pages: ${"place" in answer ? `place ${answer.place.at}` : "a tour that cannot be read"}`);
     this.select(answer);
     this.checkQuiet();
     this.showStatus();
