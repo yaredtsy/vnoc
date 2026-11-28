@@ -454,3 +454,62 @@ of `vnoc/tours` before and after on the sample with nothing changed; the runs' r
 ```
 
 T0h, after it: the stuck page's message (above), and the folder removed during a write (`write_atomic`).
+
+## T0g reviewed (`dadb8c5`, `eeb4cc2`, `07cdae1`, 2026-11-28)
+
+The Rust diff was read. The fix is right: the index keeps what `stat` said before the driver read a file, and a check whose files differ from that is not recorded, remembered or answered; the files are read once (one update for all tours) and the check is made again. The red test is the reproduction, now green. The change to `tour_pin_on_uncommitted_work...` is right: the test edited files without telling the core and asserted that the index never moved.
+
+No old record needs repair: v0.3.1, the last release, has no tours.
+
+**Windows Rust tests: run for the first time, green** (run 46188401201 at `eefcdf7`, so before T0g): 590 passed, both held-file tests among them.
+
+Found by reading, not reproduced; both go in T0h:
+1. **A failed update passes as a done one.** `read_files` returns nothing, and the callers then pass `settled: true`. A known file is still found behind; a **new** file counts as out of scope, so a check could record "gone". The comment on `read_files` says otherwise.
+2. **Import with ids = always:** `after_end` edits the source files, then pins under the same locks with `settled: false`: its own edit should leave the index behind and the pin refused. T0g made this one worse: before, the pin went on (with the old index).
+
+Accepted: one "ask again" for a request with two behind tours; a second check on a `check_all` retry. The moved-functions test was green before the change: why is unknown.
+
+### T0h prompt (two commits)
+
+```
+You are working in /Users/yared/Documents/Programing/rust/vnoc on branch `reliable-tests`.
+Commit locally; do NOT push. Stage explicit paths only (never `git add .`, never `git add docs`). Never edit docs/.
+Cargo env for every cargo call: CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only.
+Every commit message ends with: Co-Authored-By: Claude <noreply@anthropic.com>
+Name no cause without a log line or a reproduction: write "unknown" instead. A gap: take the smallest option and list it.
+Read first: docs/28-reliable-tests/steps/T0-stop-the-reruns.md, "T0g reviewed" to the end; crates/vnoc/src/server/index.rs
+(`update`, `read_files`), index/mod.rs (`behind`), server/tours.rs (`answers_with`, `tour_pin`, `pin_once`, `tour_ids`, the
+import handler, `after_end`); webview/src/tour/Stage.tsx, extension/src/tours.ts (places), tour.test.ts (toCover, stageShows).
+
+Commit 1 — two holes of T0g. Each has a red test first; if a test is green before the change, say so and keep it.
+- `settled` means "the index has just read these files", but `read_files` returns nothing when its update failed or timed
+  out, and the callers pass `settled: true` all the same. A NEW file then counts as out of scope, and a check can record
+  "gone" for it. Make `update` / `read_files` say whether it worked; a failure is "ask again" (tours, tour, tourCalls, tourPin,
+  tourIds) and records nothing. Fix `read_files`' comment. Test: an update that cannot finish (`update_limit` in a unit test,
+  as server/index.rs already does), a new file, `vnoc/tour`: askAgain, no check in the state file.
+- Import: `after_end` writes ID lines into source files (ids = always) and then pins under the same locks with
+  `settled: false`, so its own edit should leave the index behind and the pin refused. Let the attach mutex and the write lock
+  go before the pin; read the files; pin as `vnoc/tourPin` does (`pin_once`, one retry). Before the IDs, and before the locks,
+  compare and read the stops' files as `tour_ids` does. Test: [tours] ids = always, commit = always, an import of a tour on
+  functions with no ID: both IDs are written AND the tour is pinned.
+- A CLI test of a check whose file is edited after the index is built, if there is a seam for it; if not, say so.
+- files_changed's comment says which path guards what now.
+Message: `vnoc: a failed read of the files is "ask again", and an import pins after it lets its locks go`
+
+Commit 2 — the stuck page says how it got there (tests and test API only).
+- In runs 46163456424, 46172447906 and 46183837338 the stage stays on the cover after a click; in some the core's place moved.
+- Keep, per tour, in the test API: each stage action sent (name, ticket, when), when the page said `handled`, each `vnoc/tourGo`
+  (what was asked, what the core answered, when), and each place the host told a page (tourPlaceChanged or an answer). In
+  stageShows' failure message: the last 15 of these for that tour, in time order, in ms before the failure.
+- The page's `stageWaits` note also carries the place the page holds.
+- `toCover` and the `jump:` clicks of tour.test.ts await their ticket (stageClick's promise); change nothing else in the tests.
+Message: `tests T0h: a stage that does not move says what was sent, handled, asked and told`
+
+After the last commit, ONCE: cargo test -p vnoc --lib --tests --no-fail-fast; clippy -D warnings; fmt --check; extension and
+webview tsc and units; build all; `CI=1 VNOC_RETRIES=0 VNOC_SUITE=tour`.
+
+Report: hashes and `git show --stat`; each red output; one example of the new message (plant a fault, revert it); the runs'
+results; `git status --short`.
+```
+
+Left for later: the folder removed during a write (`write_atomic`).
