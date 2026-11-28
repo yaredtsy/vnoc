@@ -727,7 +727,7 @@ impl PinHow {
 enum PinDone {
     /// pinned already at a commit HEAD has behind it: nothing was done (`vnoc/tourPin` only)
     Already(crate::tours::record::Commit),
-    Pinned(act::Pinned),
+    Pinned(Box<act::Pinned>),
 }
 
 /// A pin as `vnoc/tourPin` makes it: a check that found the index behind the files is thrown away, every lock is let go, the files are read, and the pin is made
@@ -806,7 +806,7 @@ async fn pin_once(
                 return Ok(PinDone::Already(commit));
             }
         }
-        Ok(PinDone::Pinned(
+        Ok(PinDone::Pinned(Box::new(
             match act::pin_begin(project, &vnoc_root, &id, &ask)? {
                 act::Begun::Done(pinned) => pinned,
                 act::Begun::Check { measured, head } => {
@@ -823,7 +823,7 @@ async fn pin_once(
                     )?
                 }
             },
-        ))
+        )))
     })
     .await?;
     match done {
