@@ -221,7 +221,8 @@ test("a place from outside is taken for the open tour and moves the selection; t
   const last = h.events.at(-1)!;
   assert.equal(last[0], "tour");
   assert.equal(((last[1] as { view: TourView }).view).place.at, "s2", "the pages are sent the view with the new place");
-  assert.equal(h.asked("vnoc/tour"), 1, "the place came with the notice: nothing is asked");
+  await settle();
+  assert.equal(h.asked("vnoc/tour"), 2, "the place came with the notice, and the core is asked once for its word");
   // a place on a stop with no node leaves nothing selected
   tours.placeChanged("t-1", place("s3"));
   assert.equal(h.session().contexts[tourContextId("t-1")].selected, null);
@@ -632,4 +633,371 @@ test("Commit and Pin… chosen in the host is told to the pages and held for one
   assert.deepEqual(h.events.at(-1), ["tourDialog", { id: "t-1", title: "Retry charge" }]);
   assert.deepEqual(tours.takeDialog(), { id: "t-1", title: "Retry charge" });
   assert.equal(tours.takeDialog(), null, "taken once");
+});
+
+// ── T0i: an answer that was on its way during a move does not take the reader back ───────────────────────────────────────
+
+/** A core that answers `vnoc/tour` and `vnoc/tourGo` when the test says so, one request at a time; every other request is answered as `makeHost` does. */
+function heldCore(h: ReturnType<typeof makeHost>) {
+  type Held = { method: string; params: unknown; sent: number; done: boolean; answer(v: unknown): void; fail(e: Error): void };
+  const all: Held[] = [];
+  const base = h.host.request as (method: string, params: unknown) => Promise<unknown>;
+  h.host.request = ((method: string, params: unknown) => {
+    if (method !== "vnoc/tour" && method !== "vnoc/tourGo") return base(method, params);
+    h.requests.push([method, params]);
+    return new Promise<unknown>((resolve, reject) => {
+      const held: Held = { method, params, sent: all.length + 1, done: false, answer: (v) => ((held.done = true), resolve(v)), fail: (e) => ((held.done = true), reject(e)) };
+      all.push(held);
+    });
+  }) as ToursDeps["request"];
+  const pending = (method: string) => all.filter((x) => x.method === method && !x.done);
+  return {
+    all,
+    pending,
+    /** answers every request of `method` that is waiting now, with `what(request)` */
+    async answerNow(method: string, what: (r: Held) => unknown) {
+      for (const r of pending(method)) r.answer(what(r));
+      await settle();
+    },
+    /** answers what is asked, the newest request first, until nothing is waiting (the core's word is `what`) */
+    async drain(method: string, what: (r: Held) => unknown) {
+      for (let turns = 0; turns < 20; turns++) {
+        await settle();
+        const last = pending(method).at(-1);
+        if (!last) return;
+        last.answer(what(last));
+      }
+      assert.fail(`${method} is asked again and again`);
+    },
+  };
+}
+/** The places the pages were told of the tour, in order. */
+const toldPlaces = (h: ReturnType<typeof makeHost>) =>
+  h.events.filter(([n]) => n === "tour").map(([, d]) => (d as { view: Partial<TourView> | null }).view).filter((v): v is TourView => !!v && "place" in v).map((v) => v.place.at);
+const lastTold = (h: ReturnType<typeof makeHost>) => h.events.filter(([n]) => n === "tour").at(-1)![1] as { id: string | null; view: TourView };
+/** After `at`, the pages are never taken back to anything else. */
+const neverBackFrom = (places: string[], at: string) => assert.deepEqual(places.slice(places.indexOf(at)).filter((p) => p !== at), [], `told ${places.join(" → ")}`);
+
+/** A window with a tour open and its first read answered `cover`. */
+async function openedAt(over: Partial<TourView> = {}) {
+  const h = makeHost({ above: false });
+  const core = heldCore(h);
+  const tours = new Tours(h.host);
+  h.openTour();
+  tours.sync();
+  await settle();
+  await core.answerNow("vnoc/tour", () => view("cover", over));
+  return { h, core, tours };
+}
+
+for (const how of ["a move", "the agent's move"] as const) {
+  /** the move, answered by the core now (a page's `tourGo`), or told by it (the agent's `vnoc tour go`) */
+  const moved = async (tours: Tours, core: ReturnType<typeof heldCore>, to: string) => {
+    if (how === "the agent's move") return tours.placeChanged("t-1", place(to));
+    const gone = tours.go("t-1", to as never);
+    await settle();
+    await core.answerNow("vnoc/tourGo", () => place(to));
+    await gone;
+  };
+
+  test(`A${how === "a move" ? "" : "/D"}: a re-read is in flight, ${how} is answered, then the re-read answers with the old place: the pages end on the new place, with the re-read's other content`, async () => {
+    const { h, core, tours } = await openedAt();
+    tours.toursChanged(["t-1"]); // the re-read
+    await settle();
+    assert.equal(core.pending("vnoc/tour").length, 1, "in flight");
+    await moved(tours, core, "s1");
+    await core.answerNow("vnoc/tour", () => view("cover", { title: "New title" })); // sent before the move, answered after
+    await core.drain("vnoc/tour", () => view("s1", { title: "New title" })); // what the host asks for after, the core's word now
+    const end = lastTold(h).view;
+    assert.equal(end.place.at, "s1", `told ${toldPlaces(h).join(" → ")}`);
+    assert.equal(end.title, "New title");
+    neverBackFrom(toldPlaces(h), "s1");
+    assert.equal(((await tours.get("t-1")) as TourView).place.at, "s1");
+  });
+
+  test(`B${how === "a move" ? "" : "/D"}: the first read is in flight, ${how} is answered, then the read answers the cover: the pages end on the new place`, async () => {
+    const h = makeHost({ above: false });
+    const core = heldCore(h);
+    const tours = new Tours(h.host);
+    h.openTour();
+    tours.sync();
+    await settle();
+    assert.equal(core.pending("vnoc/tour").length, 1, "the first read is in flight");
+    await moved(tours, core, "s1");
+    await core.answerNow("vnoc/tour", () => view("cover"));
+    await core.drain("vnoc/tour", () => view("s1"));
+    assert.equal(lastTold(h).view.place.at, "s1", `told ${toldPlaces(h).join(" → ")}`);
+    neverBackFrom(toldPlaces(h), "s1");
+    assert.equal(h.session().contexts[tourContextId("t-1")].selected, "a.py::f", "the selection follows s1");
+  });
+}
+
+test("C: `get` while the first read is in flight, then a move: what the page is given does not end on the cover", async () => {
+  const h = makeHost({ above: false });
+  const core = heldCore(h);
+  const tours = new Tours(h.host);
+  h.openTour();
+  tours.sync();
+  await settle();
+  const got = tours.get("t-1");
+  await settle();
+  const move = tours.go("t-1", "s1");
+  await settle();
+  await core.answerNow("vnoc/tourGo", () => place("s1"));
+  await move;
+  await core.answerNow("vnoc/tour", () => view("cover")); // the read, and `get`'s own if it sends one: both were on their way during the move
+  await core.drain("vnoc/tour", () => view("s1"));
+  assert.equal(((await got) as TourView).place.at, "s1", "the page's own read");
+  assert.equal(((await tours.get("t-1")) as TourView).place.at, "s1");
+  assert.equal(lastTold(h).view.place.at, "s1", `told ${toldPlaces(h).join(" → ")}`);
+});
+
+test("E: a move that fails lets the next one go, and gives no place; moves are sent one after the other", async () => {
+  const { h, core, tours } = await openedAt();
+  const first = tours.go("t-1", "s1");
+  const second = tours.go("t-1", "s2");
+  await settle();
+  assert.deepEqual(core.pending("vnoc/tourGo").map((r) => (r.params as { move: string }).move), ["s1"], "the second waits for the first");
+  const before = toldPlaces(h).length;
+  core.pending("vnoc/tourGo")[0].fail(new Error("the core refused"));
+  await assert.rejects(first, /the core refused/);
+  await settle();
+  assert.equal(toldPlaces(h).length, before, "a failed move tells no place");
+  assert.deepEqual(core.pending("vnoc/tourGo").map((r) => (r.params as { move: string }).move), ["s2"], "the next one goes");
+  core.pending("vnoc/tourGo")[0].answer(place("s2"));
+  assert.equal((await second).at, "s2");
+  await core.drain("vnoc/tour", () => view("s2"));
+  assert.equal(lastTold(h).view.place.at, "s2");
+});
+
+test("E: a different tour opened meanwhile is given no place of the first, from a move or from a read", async () => {
+  const { h, core, tours } = await openedAt();
+  const move = tours.go("t-1", "s1");
+  tours.toursChanged(["t-1"]); // a read of t-1 is in flight too
+  await settle();
+  h.openTour("t-2");
+  tours.sync();
+  await settle();
+  await core.answerNow("vnoc/tour", (r) => ((r.params as { id: string }).id === "t-2" ? view("cover", { id: "t-2" }) : view("s1")));
+  core.pending("vnoc/tourGo")[0].answer(place("s1"));
+  await move;
+  await core.drain("vnoc/tour", (r) => ((r.params as { id: string }).id === "t-2" ? view("cover", { id: "t-2" }) : view("s1")));
+  const open = lastTold(h);
+  assert.deepEqual([open.id, open.view.place.at], ["t-2", "cover"], `told ${toldPlaces(h).join(" → ")}`);
+  assert.equal((tours.heldTour() as TourView).place.at, "cover");
+  // the first tour is opened again: it is given what the core says, not what t-2 had
+  h.closeTour("t-2");
+  tours.sync();
+  h.openTour("t-1");
+  tours.sync();
+  await settle();
+  await core.drain("vnoc/tour", () => view("s1"));
+  assert.equal(lastTold(h).view.place.at, "s1");
+});
+
+test("F: the same tour closed and opened again: a move answered after counts for the second opening, and the first opening's read answering late is dropped", async () => {
+  const { h, core, tours } = await openedAt();
+  tours.toursChanged(["t-1"]); // a read of the first opening, in flight
+  await settle();
+  const late = core.pending("vnoc/tour")[0];
+  const move = tours.go("t-1", "s1");
+  await settle();
+  h.closeTour();
+  tours.sync();
+  h.openTour();
+  tours.sync();
+  await settle();
+  core.pending("vnoc/tourGo")[0].answer(place("s1"));
+  await move;
+  const second = core.pending("vnoc/tour").find((r) => r !== late)!;
+  second.answer(view("cover")); // the second opening's first read, sent while the move was in flight
+  await settle();
+  late.answer(view("cover", { title: "the first opening" })); // the first opening's read, answering last
+  await settle();
+  await core.drain("vnoc/tour", () => view("s1"));
+  const end = lastTold(h).view;
+  assert.deepEqual([end.place.at, end.title], ["s1", "T"], `told ${toldPlaces(h).join(" → ")}`);
+});
+
+test("G: two reads of the open tour are never in flight together, so the older answering last does not leave its content", async () => {
+  const h = makeHost({ above: false });
+  const core = heldCore(h);
+  const tours = new Tours(h.host);
+  h.openTour();
+  tours.sync();
+  await settle();
+  tours.toursChanged(["t-1"]);
+  tours.toursChanged(["t-1"]);
+  await settle();
+  // the newest request is answered first
+  await core.drain("vnoc/tour", (r) => view("cover", { title: `read ${r.sent}` }));
+  const asked = core.all.filter((x) => x.method === "vnoc/tour").length;
+  assert.equal(lastTold(h).view.title, `read ${asked}`, "the newest read's content stays");
+  assert.ok(asked <= 3, `one read and one more after it, not one for each ask (${asked})`);
+});
+
+test("H: moves from two pages are sent one after the other, so the answers cannot come in the other order: the second move's place stays", async () => {
+  const { h, core, tours } = await openedAt();
+  void tours.go("t-1", "s1");
+  void tours.go("t-1", "s2");
+  await core.drain("vnoc/tourGo", (r) => place((r.params as { move: string }).move));
+  await core.drain("vnoc/tour", () => view("s2"));
+  assert.deepEqual(core.all.filter((x) => x.method === "vnoc/tourGo").map((x) => (x.params as { move: string }).move), ["s1", "s2"]);
+  assert.equal(lastTold(h).view.place.at, "s2", `told ${toldPlaces(h).join(" → ")}`);
+});
+
+test("I: the agent's place arriving after a move was answered, the core being on the move's place: the pages end there", async () => {
+  const { h, core, tours } = await openedAt();
+  const move = tours.go("t-1", "s2");
+  await settle();
+  core.pending("vnoc/tourGo")[0].answer(place("s2"));
+  await move;
+  tours.placeChanged("t-1", place("s1")); // the notice of an older move of the agent's, late
+  await core.drain("vnoc/tour", () => view("s2")); // the core is at s2
+  assert.equal(lastTold(h).view.place.at, "s2", `told ${toldPlaces(h).join(" → ")}`);
+});
+
+test("J: a `get` waiting for the first read ends when the tour closes; a read that fails makes it reject", async () => {
+  const h = makeHost({ above: false });
+  const core = heldCore(h);
+  const tours = new Tours(h.host);
+  h.openTour();
+  tours.sync();
+  await settle();
+  const got = tours.get("t-1");
+  let ended: unknown = "waiting";
+  void got.then((v) => (ended = v), (e) => (ended = e));
+  await settle();
+  h.closeTour();
+  tours.sync();
+  await settle();
+  // what it asked for itself, if it did, is the core's to answer; the first read's answer is not waited for
+  const first = core.pending("vnoc/tour")[0];
+  for (const r of core.pending("vnoc/tour").slice(1)) r.answer(view("cover"));
+  await settle();
+  assert.notEqual(ended, "waiting", "the tour closed: the wait ended");
+  first.answer(view("cover"));
+
+  const h2 = makeHost({ above: false });
+  const core2 = heldCore(h2);
+  const tours2 = new Tours(h2.host);
+  h2.openTour();
+  tours2.sync();
+  await settle();
+  const failing = tours2.get("t-1");
+  const rejected = assert.rejects(failing, /the core is gone/);
+  await settle();
+  for (const r of core2.pending("vnoc/tour")) r.fail(new Error("the core is gone"));
+  await rejected;
+});
+
+test("a core that started again leaves no move and no read counted in flight: the next read is the core's word, and the next move is sent", async () => {
+  const { h, core, tours } = await openedAt();
+  tours.toursChanged(["t-1"]); // a read in flight
+  void tours.go("t-1", "s1").catch(() => undefined); // and a move, which the old core will never answer
+  void tours.go("t-1", "s2").catch(() => undefined); // waiting behind it
+  await settle();
+  tours.restarted();
+  await settle();
+  // the new core is asked at once, whatever the old one was asked
+  const reread = core.pending("vnoc/tour").at(-1)!;
+  assert.equal(core.pending("vnoc/tour").length, 2, "the old read, and the one the new core is asked");
+  reread.answer(view("s3"));
+  await settle();
+  assert.equal(lastTold(h).view.place.at, "s3", "no move is counted in flight: the read's place is the core's word");
+  // a move is sent now, and not after the old one
+  const move = tours.go("t-1", "s1");
+  await settle();
+  assert.deepEqual(core.pending("vnoc/tourGo").map((r) => (r.params as { move: string }).move), ["s1", "s1"], "the old move, and the new one");
+  core.pending("vnoc/tourGo")[1].answer(place("s1"));
+  await move;
+  await core.drain("vnoc/tour", () => view("s1"));
+  assert.equal(lastTold(h).view.place.at, "s1");
+  // the old core's late answers change nothing
+  core.pending("vnoc/tourGo")[0].answer(place("s2"));
+  await settle();
+  assert.equal(lastTold(h).view.place.at, "s1");
+  assert.equal(core.pending("vnoc/tourGo").length, 0, "the move that waited behind it is not sent to the new core");
+});
+
+// ── T0i2: the guards of T0i, each with a test ────────────────────────────────────────────────────────────────────────────
+
+test("T0i2: a read that a move overlapped is read once more, and the pages end on the core's place of then, not on the one held", async () => {
+  const { h, core, tours } = await openedAt();
+  tours.toursChanged(["t-1"]); // a read in flight
+  await settle();
+  const move = tours.go("t-1", "s1");
+  await settle();
+  core.pending("vnoc/tourGo")[0].answer(place("s1"));
+  await move;
+  const before = core.all.filter((x) => x.method === "vnoc/tour").length;
+  await core.answerNow("vnoc/tour", () => view("cover", { title: "New title" })); // overlapped: its content, with s1
+  // the core's place is another one by now (the agent moved it, and its notice has not come)
+  await core.drain("vnoc/tour", () => view("s2", { title: "New title" }));
+  assert.ok(core.all.filter((x) => x.method === "vnoc/tour").length > before, "one more read was sent");
+  assert.equal(lastTold(h).view.place.at, "s2", `told ${toldPlaces(h).join(" → ")}`);
+});
+
+for (const how of ["answers", "fails"] as const) {
+  test(`T0i2: the first opening's read that ${how} after the second opening's read was taken tells the pages nothing and sends no read`, async () => {
+    const { h, core, tours } = await openedAt();
+    tours.toursChanged(["t-1"]);
+    tours.toursChanged(["t-1"]); // a read of the first opening in flight, and one more wanted after it
+    await settle();
+    const late = core.pending("vnoc/tour")[0];
+    h.closeTour();
+    tours.sync();
+    h.openTour();
+    tours.sync();
+    await settle();
+    const second = core.pending("vnoc/tour").find((r) => r !== late)!;
+    second.answer(view("cover", { title: "second opening" }));
+    await settle();
+    const [sent, told] = [core.all.length, h.events.length];
+    if (how === "answers") late.answer(view("s2", { title: "first opening" }));
+    else late.fail(new Error("the first opening's read failed"));
+    await settle();
+    assert.equal(h.events.length, told, "the pages are told nothing by it");
+    assert.equal(core.all.length, sent, "no read is sent for it");
+    assert.equal(lastTold(h).view.title, "second opening");
+  });
+}
+
+test("T0i2: the read that ends after a move ended is sent when the last move ends: one more read, and its content is taken", async () => {
+  const { h, core, tours } = await openedAt();
+  tours.toursChanged(["t-1"]);
+  await settle();
+  const move = tours.go("t-1", "s1"); // asked while the read is in flight; not answered yet
+  await settle();
+  await core.answerNow("vnoc/tour", () => view("cover")); // overlapped, and a move is still in flight: no read is sent yet
+  assert.equal(core.pending("vnoc/tour").length, 0, "nothing is sent while the move is in flight");
+  core.pending("vnoc/tourGo")[0].answer(place("s1"));
+  await move;
+  await settle();
+  assert.equal(core.pending("vnoc/tour").length, 1, "the move ended: the read that was wanted is sent");
+  core.pending("vnoc/tour")[0].answer(view("s1", { title: "Later" }));
+  await settle();
+  assert.deepEqual([lastTold(h).view.place.at, lastTold(h).view.title], ["s1", "Later"]);
+});
+
+test("T0i2: a read of the core that went, waiting to ask again, does not ask the new core: it is sent one read, not two, and the waiting words are cleared", async () => {
+  const h = makeHost({ above: false });
+  h.refuse("vnoc/tour", 1); // the old core says "ask again" to the first read
+  const sleeps: (() => void)[] = [];
+  h.host.sleep = () => new Promise<void>((wake) => sleeps.push(wake));
+  const tours = new Tours(h.host);
+  h.openTour();
+  tours.sync();
+  await settle();
+  assert.equal(h.asked("vnoc/tour"), 1);
+  assert.equal(sleeps.length, 1, "the read waits to ask again");
+  const waiting = () => h.events.filter(([n]) => n === "toursWaiting").map(([, d]) => (d as { words: string | null }).words);
+  assert.notEqual(waiting().at(-1), null, "the pages are given the core's words");
+  tours.restarted(); // the new core: the read is made again at once
+  await settle();
+  assert.equal(h.asked("vnoc/tour"), 2, "the new core is asked");
+  sleeps[0](); // the old read wakes
+  await settle();
+  assert.equal(h.asked("vnoc/tour"), 2, "the old read did not ask the new core too");
+  assert.equal(waiting().at(-1), null, "the waiting words are cleared");
 });

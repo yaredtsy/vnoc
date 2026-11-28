@@ -20,6 +20,7 @@ use crate::index::Index;
 use crate::project::Project;
 use crate::source;
 use crate::userdata::{ToursLock, layout};
+use vnoc_domain::RepoPath;
 
 /// A tour to find the freshness of: what the check is made true of is the file as it was **before** it was read.
 pub struct Subject<'a> {
@@ -86,15 +87,26 @@ pub fn resolve<'s, 't>(
 }
 
 /// The third rung: a check of each tour that needs one (each file read once), recorded, put into `done`.
+///
+/// A check whose files the index has not read as they are now ([`Index::behind`]) is true of the new file and says what the old index holds: it is not
+/// recorded and not put into `done`, and the files are returned (every tour's, once each). The caller has the index read them (`settled` is then true: a file
+/// the index still knows nothing of is out of its scope) and asks again.
 pub fn check_needed(
     code: &Code,
     vnoc_root: &Path,
     need: &[&Subject<'_>],
     done: &mut BTreeMap<TourId, Answer>,
-) -> Result<(), StoreError> {
+    settled: bool,
+) -> Result<BTreeSet<RepoPath>, StoreError> {
+    let mut behind = BTreeSet::new();
     for s in need {
         let mut read = |path: &Path| source::read_text(path);
         let recorded = check::check(code, &mut read, s.tour, s.len);
+        let late = code.index.behind(&recorded.files, settled);
+        if !late.is_empty() {
+            behind.extend(late);
+            continue;
+        }
         check::record(vnoc_root, s.id, &recorded)?;
         done.insert(
             s.id.clone(),
@@ -104,7 +116,7 @@ pub fn check_needed(
             },
         );
     }
-    Ok(())
+    Ok(behind)
 }
 
 pub fn short_commit(commit: &Commit) -> String {
@@ -800,8 +812,12 @@ struct Held {
     calls: BTreeMap<TourId, KeptCalls>,
     /// the place of each tour as this core last wrote it or told the editor of it: a state file is a move only when its place is not this
     placed: BTreeMap<TourId, Place>,
-    /// the checks (rung 3) made, for the tests
+    /// the checks (rung 3) made, for the tests: a tour's answer that read its source files (`answers`' third rung, and a pin's check)
     checks: usize,
+    /// the times a stop's code was read for the page to draw (`vnoc/tourCode`): reads of source that answer no tour, counted apart so `checks` stays "the tours that were checked"
+    code_reads: usize,
+    /// the tours whose first answer since this core started has been logged
+    first_answered: BTreeSet<TourId>,
     /// which tours pass through which node (03 §6): from the tours replayed, and put in again for one tour when that tour is replayed
     on: on::Map,
 }
@@ -831,6 +847,8 @@ pub struct Ask<'a> {
     pub vnoc_root: &'a Path,
     pub project: &'a Project,
     pub index: Option<&'a RwLock<Index>>,
+    /// the index has just read the files an earlier ask found it behind on: what it still does not know is out of its scope ([`Index::behind`])
+    pub settled: bool,
 }
 
 /// Why freshness could not be answered.
@@ -839,6 +857,9 @@ pub enum Cannot {
     Store(StoreError),
     /// the answer needs a check, and a check needs the index, which is not given: ask again with it
     NeedsIndex,
+    /// the index has not read these files as they are now: a check was made and thrown away (nothing was recorded or remembered for these tours); the
+    /// others, if any, were answered and remembered. Have them read, then ask again with `settled`.
+    Behind(Vec<RepoPath>),
 }
 
 impl From<StoreError> for Cannot {
@@ -880,6 +901,35 @@ impl Tours {
         self.held().checks
     }
 
+    /// A check of a tour made outside `answers` (a pin reads the code too): counted with the others.
+    pub fn note_check(&self) {
+        self.held().checks += 1;
+    }
+
+    /// A stop's code was read for the page: counted apart from the checks.
+    pub fn note_code_read(&self) {
+        self.held().code_reads += 1;
+    }
+
+    /// How many stops' code was read for the page: what the tests count.
+    pub fn code_reads_made(&self) -> usize {
+        self.held().code_reads
+    }
+
+    /// Says once on stderr, for each tour in `ids`, which request first answered it since this core started: a probe run then shows who asked first.
+    pub fn note_first_answers<'a>(&self, method: &str, ids: impl Iterator<Item = &'a TourId>) {
+        let mut held = self.held();
+        for id in ids {
+            if held.first_answered.insert(id.clone()) {
+                // standard error (the crate's `print_stderr` is denied; a log line that cannot be written is not worth failing an answer for)
+                let _ = std::io::Write::write_fmt(
+                    &mut std::io::stderr(),
+                    format_args!("vnoc: first answer of tour {id}: {method}\n"),
+                );
+            }
+        }
+    }
+
     /// Every tour of both folders, in the order of `list`, brought up to date by `stat`: a file whose length or time is not the one replayed is replayed again, a
     /// new one is read, one that went is forgotten. The ids that changed in any of those ways (their remembered answers are dropped).
     pub fn sync(&self, vnoc_root: &Path) -> (Vec<Arc<Row>>, Vec<TourId>) {
@@ -919,6 +969,17 @@ impl Tours {
         let mut rows: Vec<Arc<Row>> = held.kept.values().map(|k| k.row.clone()).collect();
         store::sort_rows(&mut rows);
         (rows, changed.into_iter().collect())
+    }
+
+    /// `vnoc/debugResetTours`: the state files go ([`store::reset_states`], under the tours lock), and the core forgets what it remembers of them: the answers (their recorded
+    /// checks came from those files) and the places it last wrote or told of, so the next answer is as if the files had never been there. How many files were removed.
+    /// A request already in flight may write a state again after this.
+    pub fn reset_states(&self, vnoc_root: &Path) -> Result<usize, StoreError> {
+        let removed = store::reset_states(vnoc_root)?;
+        let mut held = self.held();
+        held.answers.clear();
+        held.placed.clear();
+        Ok(removed)
     }
 
     /// A tour's file changed (`vnoc/filesChanged` named it): replay it whatever its length and time say, and forget what was answered about it.
@@ -1015,6 +1076,7 @@ impl Tours {
         let subjects: Vec<Subject> = asked.iter().filter_map(|r| subject(r)).collect();
         let mut resolved = resolve(ask.vnoc_root, ask.project.git_root(), &subjects, mode)?;
         let mut checked = 0;
+        let mut behind = BTreeSet::new();
         if !resolved.need.is_empty() {
             let index = ask.index.ok_or(Cannot::NeedsIndex)?;
             let index = index.read().unwrap_or_else(|e| e.into_inner());
@@ -1025,7 +1087,13 @@ impl Tours {
                 tree: &tree,
             };
             checked = resolved.need.len();
-            check_needed(&code, ask.vnoc_root, &resolved.need, &mut resolved.done)?;
+            behind = check_needed(
+                &code,
+                ask.vnoc_root,
+                &resolved.need,
+                &mut resolved.done,
+                ask.settled,
+            )?;
         }
         let mut held = self.held();
         held.checks += checked;
@@ -1045,6 +1113,7 @@ impl Tours {
                 .kept
                 .get(&(row.id.clone(), row.place))
                 .is_some_and(|k| Arc::ptr_eq(&k.row, row));
+            // memory is filled only from a record or a check, after `resolve` (or `check_needed`): never from anything a caller sent
             if current {
                 held.answers.insert(
                     row.id.clone(),
@@ -1054,6 +1123,9 @@ impl Tours {
                     },
                 );
             }
+        }
+        if !behind.is_empty() {
+            return Err(Cannot::Behind(behind.into_iter().collect()));
         }
         done.extend(resolved.done);
         Ok(done)
@@ -1327,6 +1399,7 @@ mod tests {
             vnoc_root: &root,
             project: &project,
             index: None,
+            settled: true,
         };
         // nothing is written: fresh with no code to look at, and no index is asked for
         let first = tours.answers(&ask, &rows, Mode::default()).unwrap();

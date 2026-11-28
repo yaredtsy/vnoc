@@ -37,6 +37,8 @@ export interface ToursDeps {
   statusBar(text: string | null): void;
   /** the one notification (W11): a tour started being written and it was not opened for the reader. It has **Open Tour**; nothing opens by itself */
   announce(row: TourRow): void;
+  /** the suite's trail of what the holder asked the core and told the pages (`stageTrail`): a tour, and what happened to it. Not given outside the test api */
+  trail?(tour: TourId, what: string): void;
   /** the canvas is open and in front, whatever its active context is */
   canvasVisible(): boolean;
   /** makes the tour the window's tour context, active, at the cover (W11: the canvas is visible and the window has no tour open) */
@@ -109,9 +111,37 @@ export const tourContext = (s: Session): ContextState | undefined => s.order.map
 
 type Answer = TourView | TourUnreadable;
 
+/**
+ * The tour a window shows, as the core last said it. One of these lasts from the context opening to its closing: a read that was asked of an earlier opening of the same tour is
+ * not this one's (it is told by the object, not by the id).
+ */
+interface Open {
+  id: TourId;
+  /** null until the first read is taken */
+  view: Answer | null;
+  raw: string;
+  /** a place the core gave (a move's answer, `vnoc/tourPlaceChanged`) while no view was held: the first view is drawn with it */
+  kept: Place | null;
+  /** the read in flight: how the moves stood when it was sent, and who waits for it (`refresh`) */
+  reading: { seq: number; moving: boolean; waiters: (() => void)[] } | null;
+  /** a read is wanted after the one in flight (and when no move is in flight) */
+  again: boolean;
+  /** who waits for the next read that is sent (`refresh` asked while one was in flight) */
+  next: (() => void)[];
+  /** the pages' `get`s, waiting for the first view: it comes, or the read fails, or the tour closes */
+  views: { done(): void; fail(e: unknown): void }[];
+}
+
 export class Tours {
-  /** the tour a window shows, as the core last said it; `view` is null until the first answer */
-  private open: { id: TourId; view: Answer | null; raw: string } | null = null;
+  /** the tour a window shows, as the core last said it */
+  private open: Open | null = null;
+  /** per tour: the moves asked of the core and not answered (one token each), and a number that changes whenever a move is asked, answered, failed or told (`placeChanged`) */
+  private moving = new Map<TourId, Set<object>>();
+  private moved = new Map<TourId, number>();
+  /** per tour: the last move asked, so that the next is sent after it */
+  private moves = new Map<TourId, Promise<unknown>>();
+  /** counts the core's starts: what was asked of an earlier core is not counted, and an answer of its own is not taken */
+  private core = 0;
   /** the plain list, once a page asked for it: the core's order, held so that a change can send it again */
   private rows: TourRow[] | null = null;
   /** the ids of the last list, for the tours that appear: null until a list was held (a window that starts with tours announces none of them) */
@@ -153,7 +183,8 @@ export class Tours {
     const have = this.open?.id ?? null;
     if (want === have) return;
     if (have !== null) void this.tell(have, false);
-    this.open = want === null ? null : { id: want, view: null, raw: "" };
+    if (this.open) this.end(this.open);
+    this.open = want === null ? null : { id: want, view: null, raw: "", kept: null, reading: null, again: false, next: [], views: [] };
     this.recheck();
     this.showStatus();
     this.checkQuiet();
@@ -230,8 +261,15 @@ export class Tours {
   /** The core started again: it does not know a window shows a tour. Told again, and the tour asked for again (the core's answer may differ: the files were read anew). */
   restarted(): void {
     if (this.counts !== null) void this.askCounts();
+    // what the old core was asked is not counted, and nothing it was asked holds a move or a read up
+    this.core++;
+    this.moving.clear();
+    this.moves.clear();
     const open = this.open;
     if (!open) return;
+    if (open.reading) open.next.push(...open.reading.waiters);
+    open.reading = null;
+    open.again = false;
     void this.tell(open.id, true).then(() => this.refresh(open.id));
   }
 
@@ -245,7 +283,12 @@ export class Tours {
 
   /** `vnoc/tourPlaceChanged`: the place of a tour moved from outside. Taken for the open tour; a tour that is not on screen is not opened. */
   placeChanged(id: TourId, place: Place): void {
-    if (this.open?.id === id) this.setPlace(place);
+    this.host.trail?.(id, `the core's tourPlaceChanged: ${place.at}${this.open?.id === id ? "" : " (not the open tour: ignored)"}`);
+    this.bump(id);
+    if (this.open?.id !== id) return;
+    this.setPlace(this.open, place);
+    // the notice may be older than a move the core made since, or newer than the last read: the core's word is asked for, once
+    void this.refresh(id);
   }
 
   /**
@@ -342,17 +385,67 @@ export class Tours {
     return answer;
   }
 
-  /** The page's `tour`: what the host holds when that is the open tour, else the core's answer. */
+  /**
+   * The page's `tour`: what the host holds when that is the open tour. While the host holds no view yet it waits for its own read (it sends none of its own) and gives what the host
+   * holds when that is taken; a read that fails makes it fail. A tour that is not open, or that closes meanwhile, is the core's answer.
+   */
   async get(id: TourId): Promise<Answer> {
-    if (this.open?.id === id && this.open.view) return this.open.view;
+    const open = this.open;
+    if (open?.id === id) {
+      if (!open.view) await new Promise<void>((done, fail) => open.views.push({ done, fail }));
+      if (this.open === open && open.view) return open.view;
+    }
     return this.ask("vnoc/tour", { id });
   }
 
-  /** The page's `tourGo`: the core makes the move; the place it answers is taken as the place. */
-  async go(id: TourId, move: TourMove): Promise<Place> {
-    const place = await this.host.request("vnoc/tourGo", { id, move });
-    if (this.open?.id === id) this.setPlace(place);
+  /**
+   * The page's `tourGo`: the core makes the move; the place it answers is taken as the place. The moves of a tour are sent one after the other, whoever asks (each is made against the
+   * place the one before left, and two sent together can be answered in the other order); one that fails lets the next go.
+   */
+  go(id: TourId, move: TourMove): Promise<Place> {
+    const token = {};
+    const set = this.moving.get(id) ?? new Set<object>();
+    this.moving.set(id, set);
+    set.add(token);
+    this.bump(id);
+    const core = this.core;
+    const made = (this.moves.get(id) ?? Promise.resolve()).then(() => this.makeMove(id, move, core));
+    const tail = made.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.moves.set(id, tail);
+    const finished = () => {
+      this.moving.get(id)?.delete(token);
+      if (this.moves.get(id) === tail) this.moves.delete(id);
+      if (this.moving.get(id)?.size === 0) this.moving.delete(id);
+      this.bump(id);
+      const open = this.open;
+      if (open?.id === id && open.again && !open.reading && this.moving.get(id) === undefined) this.startRead(open);
+    };
+    return made.finally(finished);
+  }
+
+  private async makeMove(id: TourId, move: TourMove, core: number): Promise<Place> {
+    // a move that waited behind one the old core never answered is not sent to the new one: it was asked of the core that went
+    if (core !== this.core) throw new Error("the core started again before the move was sent");
+    this.host.trail?.(id, `vnoc/tourGo asked: ${move}`);
+    let place: Place;
+    try {
+      place = await this.host.request("vnoc/tourGo", { id, move });
+    } catch (e) {
+      this.host.trail?.(id, `vnoc/tourGo ${move} failed: ${(e as Error).message}`);
+      throw e;
+    }
+    this.host.trail?.(id, `vnoc/tourGo ${move} answered: ${place.at}`);
+    this.bump(id);
+    if (this.open?.id === id && core === this.core) this.setPlace(this.open, place);
     return place;
+  }
+
+  /** The id of the open tour, for the suite's trail: `null` when none is open. */
+  openId(): TourId | null {
+    return this.open?.id ?? null;
   }
 
   /** The open tour as the pages were last sent it, for the test suite: `null` when none is open or nothing was answered yet. */
@@ -368,7 +461,10 @@ export class Tours {
     this.quietCheck?.stop();
     this.quietCheck = undefined;
     this.host.statusBar(null);
-    if (this.open) void this.tell(this.open.id, false);
+    if (this.open) {
+      void this.tell(this.open.id, false);
+      this.end(this.open);
+    }
     this.open = null;
   }
 
@@ -382,32 +478,98 @@ export class Tours {
     }
   }
 
-  /** Asks the core for the tour and takes the answer, when the tour is still the open one. A tour the core cannot find is shown as unreadable, with its words. */
-  private async refresh(id: TourId): Promise<void> {
-    let answer: Answer;
-    try {
-      answer = await this.ask("vnoc/tour", { id }, () => this.open?.id === id);
-    } catch (e) {
-      answer = { unreadable: String((e as Error).message ?? e) };
-    }
-    if (this.open?.id === id) this.take(answer);
+  /**
+   * Asks the core for the open tour and takes the answer; resolves when a read sent after this call has been taken. One read is in flight at a time: what asks meanwhile makes one more
+   * after it (not one for each). A tour the core cannot find is shown as unreadable, with its words.
+   */
+  private refresh(id: TourId): Promise<void> {
+    const open = this.open;
+    if (!open || open.id !== id) return Promise.resolve();
+    return new Promise((done) => {
+      open.next.push(done);
+      if (open.reading) open.again = true;
+      else this.startRead(open);
+    });
   }
 
-  private setPlace(place: Place): void {
-    const view = this.open?.view;
+  /** Sends the read: `open.reading` is empty. The moves as they stand are written down, to know at the answer whether a move came between. */
+  private startRead(open: Open): void {
+    const reading = { seq: this.moved.get(open.id) ?? 0, moving: this.moving.has(open.id), waiters: open.next };
+    open.next = [];
+    open.again = false;
+    open.reading = reading;
+    void this.read(open, reading);
+  }
+
+  private async read(open: Open, reading: NonNullable<Open["reading"]>): Promise<void> {
+    const id = open.id;
+    let answer: Answer;
+    let failure: { error: unknown } | null = null;
+    try {
+      answer = await this.ask("vnoc/tour", { id }, () => this.open === open && open.reading === reading); // not the one in flight any more (the core started again): it does not ask the new core
+    } catch (e) {
+      failure = { error: e };
+      answer = { unreadable: String((e as Error).message ?? e) };
+    }
+    // the tour closed (or opened again), or the core started again: this answer is not for what is shown
+    if (this.open !== open || open.reading !== reading) return;
+    open.reading = null;
+    // a move asked, answered, failed or told since the read was sent (or in flight now) may have changed the place after the core read it: the read gives its content, and the place
+    // held; the core is asked once more when no move is in flight
+    const overlapped = reading.moving || reading.seq !== (this.moved.get(id) ?? 0) || this.moving.has(id);
+    let given = answer;
+    if (overlapped) {
+      open.again = true;
+      const held = open.kept ?? (open.view && "stops" in open.view ? open.view.place : null);
+      if (held && "stops" in answer) given = { ...answer, place: held };
+      this.host.trail?.(id, `a read was overlapped by a move: its content, with the place ${held?.at ?? "of its own"}`);
+    }
+    const waiting = open.views;
+    open.views = [];
+    this.take(given);
+    for (const waiter of waiting) failure ? waiter.fail(failure.error) : waiter.done();
+    for (const done of reading.waiters) done();
+    if (open.again && !this.moving.has(id)) this.startRead(open);
+  }
+
+  /** A place the core gave: it is the view's, or, while no view is held, kept for the first. */
+  private setPlace(open: Open, place: Place): void {
+    const view = open.view;
     if (view && "stops" in view) this.take({ ...view, place });
+    else if (!view) open.kept = place;
+  }
+
+  /** A move (asked, answered, failed or told) of the tour: a read that was sent before it, and answers after, does not decide the place. */
+  private bump(id: TourId): void {
+    this.moved.set(id, (this.moved.get(id) ?? 0) + 1);
+  }
+
+  /** The open tour is not shown any more: nobody waits for it. A `get` that waited is the core's answer. */
+  private end(open: Open): void {
+    const waiting = [...(open.reading?.waiters ?? []), ...open.next];
+    open.reading = null;
+    open.next = [];
+    open.again = false;
+    const views = open.views;
+    open.views = [];
+    for (const done of waiting) done();
+    for (const view of views) view.done();
   }
 
   /** The answer is what the pages draw. One that is the same text as the last (a re-read that found nothing) sends nothing. After it, the selection follows the place. */
   private take(answer: Answer): void {
-    if (!this.open) return;
+    const open = this.open;
+    if (!open) return;
     const raw = JSON.stringify(answer);
-    if (raw === this.open.raw) return;
-    this.open = { id: this.open.id, view: answer, raw };
+    if (raw === open.raw) return;
+    open.view = answer;
+    open.raw = raw;
+    open.kept = null;
+    this.host.trail?.(open.id, `told the pages: ${"place" in answer ? `place ${answer.place.at}` : "a tour that cannot be read"}`);
     this.select(answer);
     this.checkQuiet();
     this.showStatus();
-    this.host.emit("tour", { id: this.open.id, view: answer });
+    this.host.emit("tour", { id: open.id, view: answer });
   }
 
   /** The tour context's selection is the current stop's node: the ring, the heavy edges and the docs panel follow it as they follow any selection. */

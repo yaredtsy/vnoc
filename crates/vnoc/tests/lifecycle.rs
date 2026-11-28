@@ -4408,8 +4408,23 @@ fn a_dry_tour_pin_on_uncommitted_work_names_the_files_in_the_cores_words_and_sta
 #[test]
 fn tour_pin_on_uncommitted_work_is_refused_with_the_files_and_with_commit_commits_exactly_those() {
     let root = tour_git_project("pin");
-    let (mut core, revision) = ready_core(&root);
+    let (mut core, _) = ready_core(&root);
     leave_uncommitted(&root);
+    // the editor tells the core of the edits, as it does in life: a pin of a file the core was not told of reads it first (and that is an index change)
+    core.notify(
+        "vnoc/filesChanged",
+        json!({ "paths": [
+            root.join("orders/service.py"),
+            root.join("billing/tax.py"),
+            root.join("scratch.py"),
+        ] }),
+    );
+    core.wait_for("vnoc/indexChanged");
+    let revision = core.request("vnoc/structure", Value::Null).unwrap()["revision"]
+        .as_u64()
+        .unwrap();
+    core.settle();
+    let told = core.saw("vnoc/indexChanged");
     let id = finished_tour(&root, "parse", &[PARSE]);
     tell_tour_changed(&mut core, &root, &id);
     let row = &core.request("vnoc/tours", json!({})).unwrap()["tours"][0];
@@ -4472,7 +4487,7 @@ fn tour_pin_on_uncommitted_work_is_refused_with_the_files_and_with_commit_commit
     );
     // a pin, or a commit for it, is not the index changing
     core.settle();
-    assert_eq!(core.saw("vnoc/indexChanged"), 0);
+    assert_eq!(core.saw("vnoc/indexChanged"), told);
     let structure = core.request("vnoc/structure", Value::Null).unwrap();
     assert_eq!(structure["revision"].as_u64().unwrap(), revision);
     core.finish();
@@ -5393,5 +5408,291 @@ fn tours_first_on_a_node_lists_every_tour_with_the_ones_on_it_first() {
     assert_eq!(ids, [first.as_str(), second.as_str()], "{rows}");
     assert!(rows["tours"][0]["on"]["words"].is_string());
     assert!(rows["tours"][1]["on"].is_null());
+    core.finish();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------- T0g: a check never mixes an old index with a new file
+
+const SHAPES: &str =
+    "def keep():\n    return 1\n\n\ndef gone():\n    return 2\n\n\ndef after():\n    return 3\n";
+const SHAPES_WITHOUT_GONE: &str = "def keep():\n    return 1\n\n\ndef after():\n    return 3\n";
+
+/// What the core answers to `vnoc/tour` when it is not told to ask again: the stops' words, `None` for "ask again". Any other refusal is a failure.
+fn asked_tour(core: &mut Core, id: &str) -> Option<Vec<(String, String)>> {
+    match core.request("vnoc/tour", json!({ "id": id })) {
+        Ok(shown) => Some(
+            shown["stops"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| {
+                    (
+                        s["id"].as_str().unwrap().to_string(),
+                        s["check"].as_str().unwrap_or("fresh").to_string(),
+                    )
+                })
+                .collect(),
+        ),
+        Err(e) if e["data"]["askAgain"] == true => None,
+        Err(e) => panic!("vnoc/tour refused: {e}"),
+    }
+}
+
+/// Every stop the state file records as not fresh (a check's word), by stop id.
+fn recorded_words(root: &Path, id: &str) -> Vec<(String, String)> {
+    let Ok(text) = std::fs::read_to_string(state_file(root, id)) else {
+        return Vec::new();
+    };
+    let state: Value = serde_json::from_str(&text).unwrap();
+    state["check"]["stops"]
+        .as_object()
+        .map(|o| {
+            o.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("?").to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_check_made_on_an_old_index_is_never_answered_or_recorded_and_the_file_is_read_first() {
+    let root = tour_git_project("behind");
+    std::fs::write(root.join("shapes.py"), SHAPES).unwrap();
+    git_in(&root, &["add", "-A"]);
+    git_in(&root, &["commit", "-qm", "shapes"]);
+    let id = finished_tour(
+        &root,
+        "shapes",
+        &["shapes.py::keep", "shapes.py::gone", "shapes.py::after"],
+    );
+    let (mut core, _) = ready_core(&root);
+
+    // `gone` is deleted and the core is told nothing
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    std::fs::write(root.join("shapes.py"), SHAPES_WITHOUT_GONE).unwrap();
+    let mut answers = Vec::new();
+    answers.push(asked_tour(&mut core, &id));
+    // then it is told, and the index has read the file
+    core.notify(
+        "vnoc/filesChanged",
+        json!({ "paths": [root.join("shapes.py")] }),
+    );
+    core.wait_for("vnoc/toursChanged");
+    answers.push(asked_tour(&mut core, &id));
+    answers.push(asked_tour(&mut core, &id));
+
+    let words = |stops: &[(String, String)], at: usize| stops[at].1.clone();
+    for (n, answer) in answers.iter().enumerate() {
+        if let Some(stops) = answer {
+            assert_eq!(words(stops, 1), "gone", "answer {n}: s2 {stops:?}");
+            assert!(
+                words(stops, 2) != "changed" && words(stops, 2) != "gone",
+                "answer {n}: s3 {stops:?}"
+            );
+        }
+        // whatever the state file holds after an answer is true of the new file
+        let recorded = recorded_words(&root, &id);
+        assert!(
+            recorded.iter().all(|(_, w)| w != "changed"),
+            "after answer {n}: the state file says {recorded:?}"
+        );
+    }
+    assert!(
+        answers.iter().any(Option::is_some),
+        "every answer was `ask again`"
+    );
+    core.finish();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------- T0g: Write IDs reads the tour's files first
+
+#[test]
+fn tour_ids_for_a_file_the_core_was_told_nothing_of_writes_both_ids() {
+    let root = tour_git_project("ids-new-file");
+    let (mut core, _) = ready_core(&root);
+    // a new file, and a tour on its functions made by the command (its own index sees the file); the core is told nothing
+    std::fs::write(
+        root.join("late.py"),
+        "def one():\n    return 1\n\n\ndef two():\n    return 2\n",
+    )
+    .unwrap();
+    git_in(&root, &["add", "-A"]);
+    git_in(&root, &["commit", "-qm", "late"]);
+    let id = finished_tour(&root, "late", &["late.py::one", "late.py::two"]);
+
+    let written = core.request("vnoc/tourIds", json!({ "id": id })).unwrap();
+    assert_eq!(written["stops"][0]["state"], "written", "{written}");
+    assert_eq!(written["stops"][1]["state"], "written", "{written}");
+    let after = std::fs::read_to_string(root.join("late.py")).unwrap();
+    assert!(after.contains("def one():\n    \"\"\"ID: "), "{after}");
+    assert!(after.contains("def two():\n    \"\"\"ID: "), "{after}");
+    core.finish();
+}
+
+#[test]
+fn tour_ids_after_an_edit_that_moved_the_functions_puts_each_id_line_on_its_function() {
+    let root = tour_git_project("ids-moved");
+    std::fs::write(root.join("shapes.py"), SHAPES).unwrap();
+    git_in(&root, &["add", "-A"]);
+    git_in(&root, &["commit", "-qm", "shapes"]);
+    let (mut core, _) = ready_core(&root);
+    let id = finished_tour(&root, "shapes", &["shapes.py::keep", "shapes.py::after"]);
+    // lines are added above both functions and the core is told nothing: what it holds of their lines is old
+    std::fs::write(
+        root.join("shapes.py"),
+        format!("import os\n\n# a note\n# another\n\n{SHAPES}"),
+    )
+    .unwrap();
+
+    let written = core.request("vnoc/tourIds", json!({ "id": id })).unwrap();
+    assert_eq!(written["stops"][0]["state"], "written", "{written}");
+    assert_eq!(written["stops"][1]["state"], "written", "{written}");
+    let after = std::fs::read_to_string(root.join("shapes.py")).unwrap();
+    assert!(after.contains("def keep():\n    \"\"\"ID: "), "{after}");
+    assert!(after.contains("def after():\n    \"\"\"ID: "), "{after}");
+    assert!(
+        after.starts_with("import os\n\n# a note\n# another\n\n"),
+        "{after}"
+    );
+    core.finish();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------- T0h: an import pins after it lets its locks go
+
+#[test]
+fn an_import_with_ids_and_commit_always_writes_both_ids_and_pins_the_tour() {
+    let root = tour_git_project("import-always");
+    let (mut core, _) = ready_core(&root);
+    // a tour on two functions with no ID, made by the command, and its text
+    let first = finished_tour(&root, "parse and place", &[PARSE, PLACE]);
+    let text = vnoc_ok(&root, &["tour", "export", &first], "");
+    set_tour_setting(&mut core, "ids", "always");
+    set_tour_setting(&mut core, "commit", "always");
+    // the settings are the project's file: commit it, so what is left uncommitted is what the import writes
+    git_in(&root, &["add", "-A"]);
+    git_in(&root, &["commit", "-qm", "settings"]);
+
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let new = core
+        .request("vnoc/tourImport", json!({ "text": text }))
+        .unwrap();
+    let words = new["words"].as_str().unwrap();
+    println!("import words: {words}");
+    let service = std::fs::read_to_string(root.join("orders/service.py")).unwrap();
+    assert!(
+        service.contains("def parse_order(self, raw):\n        \"\"\"ID: ")
+            || service.matches("ID: ").count() >= 2,
+        "both IDs are in the code: {service}"
+    );
+    assert_eq!(service.matches("\"\"\"ID: ").count(), 2, "{service}");
+    assert!(words.contains("Pinned at "), "{words}");
+    assert!(!words.contains("could not be pinned"), "{words}");
+    let new_id = new["id"].as_str().unwrap();
+    let state = std::fs::read_to_string(tour_file(&root, new_id)).unwrap();
+    assert!(
+        state.contains("\"type\":\"pin\""),
+        "the tour holds a pin record"
+    );
+    core.finish();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------- T0i: the place is read last
+
+/// A folder holding a `git` that waits while the file `gate` exists (it makes `started` when it begins to wait) and then runs the real one: the PATH to give a core, the
+/// gate and the file that says git is waiting.
+#[cfg(unix)]
+fn git_that_waits(label: &str) -> (String, PathBuf, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let real = String::from_utf8(
+        Command::new("sh")
+            .args(["-c", "command -v git"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let dir =
+        std::env::temp_dir().join(format!("vnoc-lifecycle-{label}-bin-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    testdir::remove_at_end(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (gate, started) = (dir.join("gate"), dir.join("started"));
+    let script = dir.join("git");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nif [ -e '{gate}' ]; then\n  : > '{started}'\n  while [ -e '{gate}' ]; do sleep 0.02; done\nfi\nexec '{real}' \"$@\"\n",
+            gate = gate.display(),
+            started = started.display(),
+            real = real.trim(),
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!(
+        "{}:{}",
+        dir.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    (path, gate, started)
+}
+
+/// `vnoc/tour` is asked, the core's git is busy with it, and `vnoc/tourGo` is answered meanwhile: the place in the answer to the read is the one the core has when it
+/// sends it, so it says s1. (Before: the place was read before git ran, and the answer said the cover, after the move's answer.)
+#[cfg(unix)]
+#[test]
+fn a_read_of_the_tour_answered_after_a_move_has_the_place_of_the_move() {
+    let root = tour_git_project("place-last");
+    std::fs::write(root.join("shapes.py"), SHAPES).unwrap();
+    git_in(&root, &["add", "-A"]);
+    git_in(&root, &["commit", "-qm", "shapes"]);
+    let id = finished_tour(&root, "two", &["shapes.py::keep", "shapes.py::after"]);
+    let (path, gate, started) = git_that_waits("place-last");
+    let mut core = Core::start_with_env(Some(driver_path()), &root, &[("PATH", &path)]);
+    core.request("vnoc/structure", Value::Null).unwrap();
+    core.wait_for("vnoc/indexChanged");
+
+    std::fs::write(&gate, "").unwrap();
+    let (read, go) = (core.next + 1, core.next + 2);
+    core.next += 2;
+    core.send(
+        json!({ "jsonrpc": "2.0", "id": read, "method": "vnoc/tour", "params": { "id": id } }),
+    );
+    let begun = std::time::Instant::now();
+    while !started.exists() {
+        assert!(
+            begun.elapsed().as_secs() < 20,
+            "git was never asked for the read"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    core.send(json!({ "jsonrpc": "2.0", "id": go, "method": "vnoc/tourGo", "params": { "id": id, "move": "s1" } }));
+    let mut answers = std::collections::BTreeMap::new();
+    let mut released = false;
+    while answers.len() < 2 {
+        let msg = core.read_frame();
+        if msg["method"].is_string() {
+            continue;
+        }
+        let at = msg["id"].as_u64().unwrap();
+        assert!(msg.get("error").is_none(), "{msg}");
+        answers.insert(at, msg["result"].clone());
+        if at == go && !released {
+            released = true;
+            std::fs::remove_file(&gate).unwrap();
+        }
+    }
+    assert_eq!(
+        answers[&go]["stop"],
+        json!("s1"),
+        "the move itself: {}",
+        answers[&go]
+    );
+    assert_eq!(
+        answers[&read]["place"]["stop"],
+        json!("s1"),
+        "the read was answered after the move, and says where the core was before it: {}",
+        answers[&read]["place"]
+    );
     core.finish();
 }

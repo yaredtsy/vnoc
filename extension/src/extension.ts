@@ -16,6 +16,7 @@ import { coreStopped, facts, helpAndFeedback, reportIssue } from "./help";
 import { LogTee } from "./report";
 import { CANVAS, DOCS, Surfaces } from "./surfaces";
 import { callLookup } from "@vnoc/shared/calls.ts";
+import { slowdown } from "@vnoc/shared/slowdown.ts";
 import { createHandlers } from "./relay";
 import { SessionStore } from "./session";
 import { Tours, tourContext, vnocIsAbove } from "./tours";
@@ -52,6 +53,44 @@ const docsShownPosts: { pinned: string | null; node: string | null; doc: string 
 const searchFocusedPosts: { focused: boolean; text: string }[] = [];
 /** What the tour's stage drew, each time it changed (for the test suite). */
 const stagePosts: Extract<Notes, { type: "stageDrawn" }>[] = [];
+const stageWaitPosts: Extract<Notes, { type: "stageWaits" }>[] = [];
+/** The tickets of the test api's stage actions: one counter for all of them, and who waits for the page's `handled` of each. */
+let actionSeq = 0;
+/** The last ticket SENT to a page: a ticket that was given and still waits (or was cancelled) is not one the page has been sent. */
+let sentSeq = 0;
+const handledWaiters = new Map<number, () => void>();
+/** What happened to the tours' stage, in time order (`at` is `Date.now()`): the actions sent and handled, each `vnoc/tourGo`, each place the pages were told. For the suite's failed waits. */
+const stageTrail: { at: number; tour: string | null; what: string }[] = [];
+const actionTours = new Map<number, string | null>();
+const trail = (tour: string | null, what: string) => {
+  stageTrail.push({ at: Date.now(), tour, what });
+  if (stageTrail.length > 400) stageTrail.splice(0, stageTrail.length - 400);
+};
+/** The tour whose stage listens to `viewCommand` (its page's `stageListens`); null: none. An event sent to a page before it listens is lost, so a stage action of the test api waits for this. */
+let stageListening: string | null = null;
+/** The stage actions that wait for their tour's stage to listen, oldest first: sent in this order, or cancelled (never sent). */
+const waitingActions: { n: number; tour: string; send(): void; cancel(why: string): void }[] = [];
+/** The stage of `tour` listens (`listening`) or stopped. A stage that listens sends the actions that waited for it, in order. */
+const stageListens = (tour: string, listening: boolean) => {
+  if (!listening) {
+    if (stageListening !== tour) return trail(tour, "the stage stopped (it was not the one that listened)");
+    stageListening = null;
+    return trail(tour, "the stage stopped");
+  }
+  stageListening = tour;
+  trail(tour, "the stage listens");
+  for (const waiting of waitingActions.filter((w) => w.tour === tour)) {
+    waitingActions.splice(waitingActions.indexOf(waiting), 1);
+    waiting.send();
+  }
+};
+/** What the stage actions that wait for a tour do when the tour is not the open one any more (its context closed, or another tour came), and `all` when the canvas closed: they are never sent. */
+const cancelWaitingActions = (open: string | null, why: string, all = false) => {
+  for (const waiting of waitingActions.filter((w) => all || w.tour !== open)) {
+    waitingActions.splice(waitingActions.indexOf(waiting), 1);
+    waiting.cancel(why);
+  }
+};
 /** What the tour's map drew, each time it changed (for the test suite). */
 const mapPosts: Extract<Notes, { type: "mapDrawn" }>[] = [];
 /** What the bar said in a tour context (for the test suite). */
@@ -167,6 +206,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       return { stop: () => clearInterval(timer) };
     },
     log: (text) => output.appendLine(text),
+    trail: (tour, what) => trail(tour, what),
   });
   // what the user does to a tour from a menu or a button: the messages say what the core answered (`tourActions.ts`). The suite cannot click a message's button or a QuickPick: it queues
   // the answers (`answerTourMessages`, `answerTourPicks`), and reads what was said
@@ -304,6 +344,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     callTrees: () => callTrees.all(),
     openAt: (path, range) => commands.openAt(path, range),
     session: () => store.get(),
+    stageTicket: () => sentSeq,
     pickCallSite: (sites) => commands.pickCallSite(sites),
     focusAttention: async () => void (await vscode.commands.executeCommand("vnoc.attention.focus")),
     showLog: async () => output.show(),
@@ -333,7 +374,13 @@ export function activate(ctx: vscode.ExtensionContext) {
         wantCalls();
       }, (page, drafts) => draftCopy.replace(page, drafts), () => void panels.showCanvas()),
     (page) => {
-      if (page === "canvas") draftsChip = { count: 0, label: "" }; // the chip it drew is gone with the page, which posts nothing on its way out
+      if (page === "canvas") {
+        draftsChip = { count: 0, label: "" }; // the chip it drew is gone with the page, which posts nothing on its way out
+        // nor does its stage say it stopped
+        if (stageListening !== null) trail(stageListening, "the canvas closed: the stage is gone");
+        stageListening = null;
+        cancelWaitingActions(null, "the canvas closed before the stage listened", true);
+      }
       void draftCopy.onPageClosed(page);
     },
     () => {
@@ -433,6 +480,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       panels.emit("session", next);
       wantCalls();
       tours.sync(); // a tour became this window's tour context, or its context closed
+      cancelWaitingActions(tours.openId(), "the tour's context closed before its stage listened");
     }),
     // a tour's file changed, or another process moved a place: the open tour and the list are asked for again, or the place is taken
     c.onToursChanged(({ ids }) => tours.toursChanged(ids)),
@@ -475,6 +523,62 @@ export function activate(ctx: vscode.ExtensionContext) {
   setExtensions([]);
   ctx.subscriptions.push(c.onLanguages(setExtensions));
 
+  // A stage action of the test api: numbered, sent, and its promise kept (with the number) when the page says `handled`. The limit is the suite's (`util.ts`: 10 s times its slowdown).
+  // With a tour open it is sent when that tour's stage listens (`stageListens`): an event sent to a page before it listens is lost. Until then it waits, in order, inside the limit;
+  // it is cancelled, never sent, when the tour's context closes, the canvas closes or the limit passes (most callers do not await it, and it must not land in a later test).
+  const stageAction = (name: "stageKey" | "stageClick", key: string): Promise<number> => {
+    const n = ++actionSeq;
+    const tour = tours.openId();
+    actionTours.set(n, tour);
+    const limit = 10_000 * slowdown(process.env);
+    const ticket = new Promise<number>((resolve, reject) => {
+      const forget = () => {
+        const at = waitingActions.findIndex((w) => w.n === n);
+        if (at >= 0) waitingActions.splice(at, 1);
+        return at >= 0;
+      };
+      const timer = setTimeout(() => {
+        handledWaiters.delete(n);
+        const neverSent = forget();
+        if (neverSent) trail(tour, `cancelled ticket ${n} ${name} ${key}: the limit passed and the stage never listened`);
+        const now = Date.now();
+        const said = stageTrail
+          .filter((t) => t.tour === tour)
+          .slice(-15)
+          .map((t) => `-${now - t.at} ms ${t.what}`)
+          .join("\n  ");
+        const what = neverSent ? "was never sent: the stage of the tour never said it listens" : "was sent and never handled: no page listens, or it threw";
+        reject(new Error(`the page never handled ${name} ${key} (seq ${n}): it ${what}; the trail of the tour ${tour ?? "(none open)"} (ms before now):\n  ${said || "(nothing)"}`));
+      }, limit);
+      handledWaiters.set(n, () => {
+        clearTimeout(timer);
+        handledWaiters.delete(n);
+        resolve(n);
+      });
+      const send = () => {
+        trail(tour, `sent ${name} ${key} (ticket ${n})`);
+        sentSeq = Math.max(sentSeq, n);
+        panels.emit("viewCommand", { name, key, seq: n });
+      };
+      // a later action never overtakes an earlier one that waits for the same stage
+      if (tour === null || (stageListening === tour && !waitingActions.some((w) => w.tour === tour))) return send();
+      trail(tour, `ticket ${n} ${name} ${key} waits for the stage to listen`);
+      waitingActions.push({
+        n,
+        tour,
+        send,
+        cancel: (why) => {
+          clearTimeout(timer);
+          handledWaiters.delete(n);
+          trail(tour, `cancelled ticket ${n} ${name} ${key}: ${why}`);
+          reject(new Error(`${name} ${key} (ticket ${n}) was never sent: ${why}`));
+        },
+      });
+    });
+    ticket.catch(() => {}); // a caller that does not await (a click that closes the page it was sent to) must not leave an unhandled rejection; one that awaits still gets it
+    return ticket;
+  };
+
   // What the test suite drives.
   return {
     session: () => store.get(),
@@ -515,9 +619,14 @@ export function activate(ctx: vscode.ExtensionContext) {
     toursNoticeOpen: (id: string) => noticed.find((n) => n.id === id)?.open(),
     /** every drawing of the tour's stage, in order: the step it shows, its words and its code, which lines are lit */
     stageDrawn: () => stagePosts,
+    /** what the stage said it waits for, each time it changed (the view, the code, the stop as written, the drawing, the ticket): the suite's failed waits quote the last */
+    stageWaits: () => stageWaitPosts,
+    /** what happened to the stage, in time order: each action sent (name, ticket), the page's `handled`, each `vnoc/tourGo`, each place the pages were told */
+    stageTrail: () => stageTrail,
     /** a key pressed in the tour's stage, and a click on one of its buttons (`next`, `prev`, `goToCode`, `start`, `closeTour`), as the page handles them: the suite cannot press keys or click in a webview */
-    stageKey: (key: string) => panels.emit("viewCommand", { name: "stageKey", key }),
-    stageClick: (button: string) => panels.emit("viewCommand", { name: "stageClick", key: button }),
+    /** both return a ticket: a promise of the action's number, kept when the page says it handled it (a `stageDrawn` with `seq >= ticket` is a drawing made after) */
+    stageKey: (key: string) => stageAction("stageKey", key),
+    stageClick: (button: string) => stageAction("stageClick", button),
     canvasWidth: (px: number | null) => panels.emit("viewCommand", { name: "canvasWidth", key: px === null ? undefined : String(px) }),
     /** every drawing of the tour's map, in order: its cards (badge, ring, call line) and its heavy edges */
     mapDrawn: () => mapPosts,
@@ -624,10 +733,17 @@ export function activate(ctx: vscode.ExtensionContext) {
     searchKey: (key: string) => panels.emit("viewCommand", { name: "searchKey", key }),
     /** every time a card drew the code it read, in order: which card, whether it showed the unsaved mark, and the text */
     codeShown: () => codeShownPosts,
+    /** how many checks the running core has made since it started (`vnoc/debugCounts`, a request that is not part of the protocol: only this test API asks it) */
+    coreChecks: async () => (await c.request<{ checks: number; codeReads: number }>("vnoc/debugCounts")).checks,
+    /** removes the tours' state files and makes the core forget what it remembers of them (`vnoc/debugResetTours`: not part of the protocol, and refused unless the core is a debug build with VNOC_TEST_RESET=1); resolves with how many files went */
+    resetTours: async () => (await c.request<{ removed: number }>("vnoc/debugResetTours")).removed,
     /** stops the core process, as a crash would: the next request to it fails. `restartCore` brings it back. */
     breakCore: () => c.stop(),
-    /** starts it again, so the suites after the one that broke it still have a core */
-    restartCore: () => c.restart(),
+    /** starts it again, so the suites after the one that broke it still have a core; resolves only when the new core has answered `vnoc/ping` (the client's restart alone waits for the handshake) */
+    restartCore: async () => {
+      await c.restart();
+      await c.request("vnoc/ping");
+    },
     /** tells the open pages the index changed, so each reads the structure again (what a save does) */
     emitIndexChanged: () => panels.emit("indexChanged", { revision: 0 }),
     /** resolves when the bar's ⚠ says something that satisfies `ready` (immediately if it already does) */
@@ -683,6 +799,16 @@ function onNote(note: Notes, store: SessionStore, output: vscode.OutputChannel, 
       break;
     case "stageDrawn":
       stagePosts.push(note);
+      break;
+    case "stageWaits":
+      stageWaitPosts.push(note);
+      break;
+    case "stageListens":
+      stageListens(note.tour, note.listening);
+      break;
+    case "handled":
+      trail(actionTours.get(note.seq) ?? null, `the page handled ticket ${note.seq}`);
+      handledWaiters.get(note.seq)?.();
       break;
     case "pinDialog":
       pinDialogPosts.push(note);

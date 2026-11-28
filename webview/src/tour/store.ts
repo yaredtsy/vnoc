@@ -5,6 +5,7 @@ import { create } from "zustand";
 
 import type { TourId, TourUnreadable, TourView } from "@vnoc/shared/tours.ts";
 import { on, request } from "../host.ts";
+import { overtaken } from "./overtaken.ts";
 
 interface Held {
   id: TourId | null;
@@ -13,13 +14,23 @@ interface Held {
 
 export const useTour = create<Held>(() => ({ id: null, view: null }));
 
-on("tour", ({ id, view }) => useTour.setState({ id, view }));
+/** How many `tour` events this page has had, and the number of the last one of each tour: a read the page asked for before an event came is older than it. */
+let events = 0;
+const lastEvent = new Map<TourId, number>();
 
-/** Asks the host for a tour: it answers from what it holds when that is the open tour. An answer for a tour that is not the one wanted any more is dropped. */
+on("tour", ({ id, view }) => {
+  events++;
+  if (id !== null) lastEvent.set(id, events);
+  useTour.setState({ id, view });
+});
+
+/** Asks the host for a tour: it answers from what it holds when that is the open tour. An answer for a tour that is not the one wanted any more is dropped, and so is one that a `tour` event overtook. */
 export function loadTour(id: TourId, still: () => boolean): void {
+  const asked = events;
+  const wanted = () => still() && !overtaken(asked, lastEvent.get(id));
   request("tour", { id }).then(
-    (view) => still() && useTour.setState({ id, view }),
-    (e: Error) => still() && useTour.setState({ id, view: { unreadable: e.message } }),
+    (view) => wanted() && useTour.setState({ id, view }),
+    (e: Error) => wanted() && useTour.setState({ id, view: { unreadable: e.message } }),
   );
 }
 

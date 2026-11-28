@@ -156,6 +156,25 @@ pub struct Opened {
     pub index: RwLock<Index>,
 }
 
+impl Opened {
+    /// Reads these files (repo paths) again: what a command does when a check finds the index behind the disk (a file edited after the index was built).
+    pub async fn read_files(&self, files: &[vnoc_domain::RepoPath]) -> Result<(), Failure> {
+        let paths: Vec<PathBuf> = files
+            .iter()
+            .map(|p| self.project.git_root().join(p.as_str()))
+            .collect();
+        refresh(
+            &self.project,
+            &self.host,
+            &self.index,
+            Touched::Files(&paths),
+        )
+        .await
+        .map(drop)
+        .map_err(|e| Failure::Environment(e.to_string()))
+    }
+}
+
 /// The root and the drivers as this process sees them (the current folder, `VNOC_DRIVERS`, `VNOC_DRIVER`, `current_exe`), then [`open`].
 pub async fn open_from(global: &Global) -> Result<Opened, Failure> {
     let cwd = std::env::current_dir()

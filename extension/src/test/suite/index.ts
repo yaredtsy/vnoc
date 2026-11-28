@@ -2,17 +2,17 @@ import * as fs from "fs";
 import * as path from "path";
 import Mocha from "mocha";
 import * as vscode from "vscode";
-import { CORE_STOPPED, core, forgetUnanswered, markStopped, noAnswer } from "./util";
+import { CORE_STOPPED, type Running, core, forgetUnanswered, markStopped, noAnswer } from "./util";
 
 // The window suites, in the order they run. `bar` stops the core on purpose and restarts it: the suites after it prove it came back.
-const SUITES = ["skeleton", "bar", "session", "sidebar", "attention", "refactor", "calls", "edit", "search", "cli", "bend", "tour"];
+const SUITES = ["limits", "skeleton", "bar", "session", "sidebar", "attention", "refactor", "calls", "edit", "search", "cli", "bend", "tour"];
 /** Suites that need a window of their own, with a core that is slow on purpose (`runTest.ts` starts it with `VNOC_WINDOW=held`): in no other window, and no other suite in that one. */
 const HELD = ["waits"];
 
 /**
  * Suites that do not pass alone, and what they need first (found by running each suite alone). `attention` and `calls` wait for the host to read the structure,
  * and the host reads it only while a page is open to ask: `session` shows the STRUCTURE side bar, whose page stays. `skeleton` does that too, with the canvas,
- * but its page does not stay for `attention`. The others (skeleton, bar, session, sidebar, refactor, edit, search, cli, bend, tour) pass alone.
+ * but its page does not stay for `attention`. The others (limits, skeleton, bar, session, sidebar, refactor, edit, search, cli, bend, tour) pass alone.
  */
 const NEEDS: Record<string, string[]> = { attention: ["session"], calls: ["session"] };
 
@@ -124,6 +124,46 @@ function diagnose(api: Api, title: string, message: string): void {
   console.log(lines.join("\n"));
 }
 
+/**
+ * Lets a wait (`util.ts`) end before Mocha's limit does. Mocha restarts a runnable's timer in `Runnable.prototype.resetTimeout`: when a promise test returns its promise (after the first `await` of its body has
+ * been reached) and on each `this.timeout(n)`. Here that is wrapped to note when the limit will strike, and `run` to note which runnable is running (its limit is unknown until its timer starts: a wait that begins
+ * before that is not cut). The note is in `globalThis`: each suite file is its own bundle. A limit of 0 is none. Hooks count.
+ */
+function watchLimits(): void {
+  const g = globalThis as { __vnocRunning?: Running; __vnocWatchingLimits?: boolean };
+  const proto = (Mocha as unknown as { Runnable?: { prototype: Record<string, (...args: unknown[]) => unknown> } }).Runnable?.prototype;
+  if (!proto || g.__vnocWatchingLimits) return;
+  g.__vnocWatchingLimits = true;
+  const { run, resetTimeout } = proto;
+  const kindOf = (r: { type?: string }): Running["kind"] => (r.type === "hook" ? "hook" : "test");
+  proto.run = function (this: { type?: string }, ...args: unknown[]) {
+    g.__vnocRunning = { kind: kindOf(this), strikesAt: null };
+    return run.apply(this, args);
+  };
+  proto.resetTimeout = function (this: { type?: string; timeout(): number }, ...args: unknown[]) {
+    const done = resetTimeout.apply(this, args);
+    const ms = this.timeout();
+    g.__vnocRunning = { kind: kindOf(this), strikesAt: ms ? Date.now() + ms : null };
+    return done;
+  };
+}
+
+/** What a failed test or hook leaves in the console: the last lines of the V-NOC log (the core's stderr is in it). Once for a failure; a log that has not changed since the last print is said, not printed again. */
+function printLog(api: Api, title: string, printed: { text: string | null }): void {
+  let text: string;
+  try {
+    const v = api.logTail?.();
+    if (typeof v !== "string") return;
+    text = v;
+  } catch (e) {
+    console.log(`::group::LOG after ${title}\n(the log could not be read: ${(e as Error).message})\n::endgroup::`);
+    return;
+  }
+  const body = text === printed.text ? "(the log has not changed since the last one printed)" : text;
+  printed.text = text;
+  console.log(`::group::LOG after ${title} (the last 200 lines of the V-NOC log)\n${body}\n::endgroup::`);
+}
+
 /** `RETRIED: n tests, m passed on a later try`, a line per test that passed with its first error, then the cap line if it tripped: to the console, and as Markdown to the step summary when there is one. Nothing when no test was retried. */
 function reportFlaky(retried: number, flaky: Map<string, string>, stoppedLine: string | null): void {
   if (retried === 0) return;
@@ -151,6 +191,7 @@ export async function run(): Promise<void> {
     console.log(`the extension did not activate: ${(e as Error).message}\n${(e as Error).stack ?? ""}`);
   }
   // `VNOC_GREP=text` runs only the tests whose full title has that text (a test that needs an earlier one of its suite fails by itself: say so)
+  watchLimits();
   const mocha = new Mocha({ ui: "tdd", timeout: 60_000, color: false, retries: retries(), grep: process.env.VNOC_GREP || undefined });
   const retrying: Retrying = { tests: new Set(), stopped: false, cap: retryCap() };
   guardTheCore(mocha, retrying);
@@ -174,6 +215,8 @@ export async function run(): Promise<void> {
         console.log(stoppedLine);
       }
     });
+    const printed = { text: null as string | null };
+    runner.on("fail", (test: Mocha.Runnable) => printLog(api, test.fullTitle(), printed));
     runner.on("pass", (test: Mocha.Test) => {
       const title = test.fullTitle();
       if (firstError.has(title)) flaky.set(title, firstError.get(title)!);

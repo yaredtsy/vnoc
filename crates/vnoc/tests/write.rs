@@ -290,3 +290,93 @@ async fn crlf_line_ends_are_kept_for_a_function_and_for_a_file() {
         no_temp_files(&root);
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------- a check after the index (T0h)
+
+/// A file edited after the command's index was built: the check of the tour is of no use (`Err(files)`), the file is read again, and the check made then says
+/// what the new file holds. This is what `vnoc tour show | pin | ids` do between their build and their check.
+#[tokio::test]
+async fn a_check_of_a_file_edited_after_the_index_was_built_is_behind_until_the_file_is_read() {
+    use vnoc::tours::act::{placed_check, read_tour};
+    use vnoc::tours::check::StopState;
+
+    let root = sample_copy("behind");
+    let vnoc = |args: &[&str], input: &str| {
+        use std::io::Write;
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_vnoc"))
+            .current_dir(&root)
+            .env_remove("VNOC_DRIVER")
+            .env_remove("VNOC_DRIVERS")
+            .arg("--driver")
+            .arg(driver_path())
+            .args(args)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(
+            out.status.success(),
+            "vnoc {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let started: serde_json::Value =
+        serde_json::from_str(&vnoc(&["tour", "start", "--title", "t", "--json"], "")).unwrap();
+    let id = started["tour"].as_str().unwrap().to_string();
+    vnoc(
+        &[
+            "tour",
+            "add",
+            &id,
+            "billing/charge.py::retry_charge",
+            "--body-file",
+            "-",
+        ],
+        "It does one small thing, and the code around it relies on that: read it as a single step, with nothing hidden behind a second paragraph of explanation.\n",
+    );
+
+    let opened = open(&root, &[driver_path()]).await.unwrap();
+    let vnoc_root = root.join(".vnoc");
+    let tour = read_tour(&vnoc_root, &id.parse().unwrap()).unwrap();
+    let len = std::fs::metadata(root.join(format!(".vnoc/local/tours/{id}.jsonl")))
+        .unwrap()
+        .len();
+
+    // nothing edited: the index is not behind
+    assert!(placed_check(&opened.project, &opened.index, &tour, len, false).is_ok());
+
+    // the function is renamed after the index was built
+    let file = root.join("billing/charge.py");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(
+        &file,
+        text.replacen("def retry_charge", "def retry_charge_v2", 1),
+    )
+    .unwrap();
+    let behind = placed_check(&opened.project, &opened.index, &tour, len, false)
+        .expect_err("the index has not read the edited file");
+    assert_eq!(
+        behind.iter().map(|p| p.as_str()).collect::<Vec<_>>(),
+        ["billing/charge.py"]
+    );
+    opened.read_files(&behind).await.unwrap();
+    let (recorded, _) = placed_check(&opened.project, &opened.index, &tour, len, true)
+        .expect("the index has read the file");
+    assert!(
+        recorded
+            .stops
+            .values()
+            .all(|s| matches!(s, StopState::Gone | StopState::Changed))
+            && !recorded.stops.is_empty(),
+        "{recorded:?}"
+    );
+}

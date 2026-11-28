@@ -1,5 +1,5 @@
 import * as assert from "assert";
-import { execFileSync } from "child_process";
+import { execFileSync, spawnSync } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -7,7 +7,7 @@ import * as vscode from "vscode";
 
 import type { Notes, StructureResult } from "@vnoc/shared/messages";
 import type { Session } from "@vnoc/shared/session.ts";
-import { canvasTabs, closeCanvas, guarded, sleep, soft, until, waitFor } from "./util";
+import { canvasTabs, closeCanvas, guarded, shows, sleep, soft, until, waitFor } from "./util";
 
 // A tour plays in a real window (docs/26-tours/06-build-order.md TR17). The tour is made by the built `vnoc tour` commands, so its hashes are real: a stop with blocks and
 // a detail, a short stop, a file with no blocks (contents), and a stop explained before. The suite cannot see the page, so it reads what the stage posts
@@ -18,8 +18,10 @@ interface Api {
   structure(): Promise<StructureResult>;
   session(): Session;
   stageDrawn(): Drawn[];
-  stageKey(key: string): void;
-  stageClick(button: string): void;
+  stageWaits(): Extract<Notes, { type: "stageWaits" }>[];
+  stageTrail(): { at: number; tour: string | null; what: string }[];
+  stageKey(key: string): Promise<number>;
+  stageClick(button: string): Promise<number>;
   canvasWidth(px: number | null): void;
   toursDrawn(): Extract<Notes, { type: "toursDrawn" }>[];
   toursClick(what: string): void;
@@ -37,6 +39,8 @@ interface Api {
   tourStatus(): string | null;
   attention(): { missing: string[]; problems: unknown[]; lostIds: string[]; hasAttention: boolean; groups: Record<string, string[]> };
   restartCore(): Promise<void>;
+  resetTours(): Promise<number>;
+  coreChecks(): Promise<number>;
   toursNoticed(): string[];
   toursNoticeOpen(id: string): Promise<void> | undefined;
   tourChips(): Extract<Notes, { type: "tourChips" }>[];
@@ -119,6 +123,27 @@ let pinnedId = "";
 const vnoc = (args: string[], input = "") =>
   execFileSync(api.cli.binaryPath()!, ["--driver", api.cli.driverPaths().find((p) => p.includes("python"))!, ...args], { cwd: workspace(), encoding: "utf8", input, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, VNOC_DRIVER: "", VNOC_DRIVERS: "" } });
 const tourCmd = (args: string[], input = "") => vnoc(["tour", ...args], input);
+/** A `vnoc tour …` command that may fail: what it said and its exit code, never a throw (for a report of what a failed test found). */
+const tourCmdSaid = (args: string[]): string => {
+  const r = spawnSync(api.cli.binaryPath()!, ["--driver", api.cli.driverPaths().find((p) => p.includes("python"))!, "tour", ...args], { cwd: workspace(), encoding: "utf8", timeout: 60_000, env: { ...process.env, VNOC_DRIVER: "", VNOC_DRIVERS: "" } });
+  return `exit ${r.status ?? `none (${r.signal ?? r.error?.message})`}\nstdout: ${r.stdout}\nstderr: ${r.stderr}`;
+};
+/**
+ * Windows only: every process that has one of these paths open (Sysinternals `handle64.exe`, whose path is in VNOC_HANDLE_EXE; the probe workflow downloads it). Skipped, and says so, anywhere else
+ * or without the variable. "Nobody" is not proved by an empty answer: it is asked when the failure is already old.
+ */
+const whoHolds = (...paths: string[]): string => {
+  const exe = process.env.VNOC_HANDLE_EXE;
+  if (process.platform !== "win32") return "(handle64 is asked on Windows only)";
+  if (!exe) return "(VNOC_HANDLE_EXE is not set: handle64 was not asked)";
+  return paths
+    .map((p) => {
+      const r = spawnSync(exe, ["-accepteula", "-nobanner", p], { encoding: "utf8", timeout: 30_000 });
+      const said = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+      return `handle64 ${p}: exit ${r.status ?? `none (${r.signal ?? r.error?.message})`}\nstdout: ${r.stdout || "(no output)"}\nstderr: ${r.stderr || "(no output)"}${said === "" ? "\n(no output at all)" : ""}`;
+    })
+    .join("\n");
+};
 
 const last = (): Drawn | undefined => api.stageDrawn().at(-1);
 /** Waits for the stage to draw something that satisfies `ready`; the newest drawing is the one asked. */
@@ -137,7 +162,15 @@ const stageShows = async (what: string, ready: (d: Drawn) => boolean, ms = 10_00
         return "?";
       }
     })();
-    throw new Error(`${(e as Error).message}; the core's place is ${coreAt}; the stage last drew ${JSON.stringify({ ...last(), code: undefined })}; the page's errors: ${JSON.stringify(api.webviewErrors())}`);
+    // what was sent, handled, asked and told for this tour, the last 15, oldest first, in ms before now
+    const now = Date.now();
+    const trail = api
+      .stageTrail()
+      .filter((t) => t.tour === of)
+      .slice(-15)
+      .map((t) => `-${now - t.at} ms ${t.what}`)
+      .join("\n  ");
+    throw new Error(`${(e as Error).message}; the trail of this tour (ms before the failure):\n  ${trail || "(nothing)"}\n; the core's place is ${coreAt}; the stage last drew ${JSON.stringify({ ...last(), code: undefined })}; the page waits for ${JSON.stringify(api.stageWaits().filter((w) => w.tour === of).at(-1) ?? "nothing: it has said none")}; the page's errors: ${JSON.stringify(api.webviewErrors())}`);
   }
   // to watch it: `VNOC_SLOW=1200` waits that long (ms) on every step; `VNOC_SHOT=<file>` writes that file at the second block, and holds it for 6 s, for a screenshot
   await sleep(Number(process.env.VNOC_SLOW ?? 0));
@@ -151,7 +184,7 @@ const atStep = (step: string) => (d: Drawn) => d.step === step;
 const toCover = async (of = tour) => {
   // a tour that was just opened is at its cover already: a click on "again" would send a move to the cover that can land after the test's own next move (two requests overtake each other)
   if (JSON.parse(tourCmd(["where", of, "--json"])).at === "cover" && last()?.tour === of && last()?.mode === "cover") return;
-  api.stageClick("again");
+  await api.stageClick("again");
   // the core has the cover before the next click is sent: two moves sent together are two requests that may overtake each other (and when the stage already shows the cover
   // there is nothing new to wait for on the page)
   await until("the core's place to be the cover", () => JSON.parse(tourCmd(["where", of, "--json"])).at === "cover");
@@ -175,7 +208,7 @@ const readOrNull = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file
 
 /**
  * Before each test of this file (and only this file's: a root hook is every suite's): no tour context is open, MAIN is active, the workspace is as it was when the suite began (`git reset --hard` to
- * the head then, `shop.py` and `vnoc.toml` as they were), and no tour has a place or a "seen" mark (the state files are gone). A test that needs more (a tour open, a place) sets it up itself.
+ * the head then, `shop.py` and `vnoc.toml` as they were), and no tour has a place or a "seen" mark (the core has removed the state files and forgotten them: `vnoc/debugResetTours`). A test that needs more (a tour open, a place) sets it up itself.
  */
 setup(async function (this: Mocha.Context) {
   const test = this.currentTest;
@@ -202,7 +235,7 @@ setup(async function (this: Mocha.Context) {
   }
   if (start.toml === null) fs.rmSync(tomlFile(), { force: true });
   else if (readOrNull(tomlFile()) !== start.toml) fs.writeFileSync(tomlFile(), start.toml);
-  for (const f of fs.existsSync(stateDir()) ? fs.readdirSync(stateDir()) : []) fs.rmSync(path.join(stateDir(), f), { force: true });
+  await api.resetTours(); // the core removes its own state files, under its lock, and forgets them (a file removed here could be one it is writing)
 });
 
 /**
@@ -297,26 +330,32 @@ suite("a tour on the canvas", () => {
       ["s4", "same_as", "stop 3 of 4", null, [], []],
       ["s3", "contents", "stop 4 of 4", null, [], []],
     ];
-    const check = (d: Drawn, [step, kind, position, title, lit, thin]: (typeof steps)[number]) => {
-      assert.deepStrictEqual([d.step, d.kind, d.position, d.title, d.lit, d.thin], [step, kind, position, title, lit, thin], `at ${step}`);
+    // what a failure says besides the difference: where the core is, and what the page reported as errors
+    const also = () => {
+      const coreAt = (() => {
+        try {
+          return JSON.parse(tourCmd(["where", tour, "--json"])).at;
+        } catch {
+          return "?";
+        }
+      })();
+      return `the core's place is ${coreAt}; the page's errors: ${JSON.stringify(api.webviewErrors())}`;
     };
-    for (const row of steps) {
-      api.stageClick("next");
-      check(await stageShows(`${row[0]}`, atStep(row[0])), row);
-    }
-    assert.strictEqual(last()!.next, "Finish", "the last step says Finish");
+    const stepShown = async (what: string, [step, kind, position, title, lit, thin]: (typeof steps)[number], click: "next" | "prev") => {
+      const t = await api.stageClick(click);
+      return shows(what, api.stageDrawn, { tour, mode: "step", step, kind, position, title, lit, thin }, { after: t, also });
+    };
+    assert.strictEqual(api.stageDrawn().at(-1)?.reducedMotion, true, "the page runs with reduced motion: --force-prefers-reduced-motion reaches the webview");
+    let drawn: Drawn | undefined;
+    for (const row of steps) drawn = await stepShown(row[0], row, "next");
+    assert.strictEqual(drawn!.next, "Finish", "the last step says Finish");
     // the code pane of each: the node's code for a block, the contents of a file, the same code dim for a stop explained before
     assert.strictEqual(steps.length, 7);
-    api.stageClick("next");
-    const end = await stageShows("the end card", (d) => d.mode === "end");
-    assert.strictEqual(end.step, null);
-    assert.strictEqual(end.code, null, "the end is one column");
-    for (const row of [...steps].reverse()) {
-      api.stageClick("prev");
-      check(await stageShows(`back to ${row[0]}`, atStep(row[0])), row);
-    }
-    api.stageClick("prev");
-    await stageShows("back to the cover", (d) => d.mode === "cover");
+    const toEnd = await api.stageClick("next");
+    await shows("the end card", api.stageDrawn, { tour, mode: "end", step: null, code: null }, { after: toEnd, also }); // the end is one column
+    for (const row of [...steps].reverse()) await stepShown(`back to ${row[0]}`, row, "prev");
+    const toCoverAgain = await api.stageClick("prev");
+    await shows("back to the cover", api.stageDrawn, { tour, mode: "cover" }, { after: toCoverAgain, also });
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 
@@ -386,7 +425,7 @@ suite("a tour on the canvas", () => {
     api.stageKey("ArrowUp");
     await stageShows("↑ the previous stop", (d) => d.mode === "step" && d.stop === "s2");
     // a jump remembers where the reader was; Alt+← goes back to it
-    api.stageClick("jump:s3");
+    await api.stageClick("jump:s3");
     await stageShows("a jump to the file stop", (d) => d.stop === "s3");
     api.stageKey("Alt+ArrowLeft");
     await stageShows("Alt+← back to where the jump left", (d) => d.mode === "step" && d.stop === "s2");
@@ -446,6 +485,24 @@ suite("a tour on the canvas", () => {
     assert.ok(wide.layout.wrapped >= 1, "the long line wraps");
     assert.strictEqual(wide.layout.codeCut, false);
     assert.deepStrictEqual(wide.layout.outside, []);
+  });
+
+  test("a page that opens again keeps counting the host's tickets: a report made after the canvas reopens is newer than an action before it", async function () {
+    this.timeout(60_000);
+    await toCover();
+    const before = await api.stageKey("Enter");
+    await stageShows("the first step", (d) => d.mode === "step" && d.seq >= before);
+    await closeCanvas();
+    const drawn = api.stageDrawn().length;
+    await vscode.commands.executeCommand("vnoc.openCanvas");
+    await until("the canvas tab", () => canvasTabs().length > 0);
+    await until("the stage drawn anew by the page that opened again", () => api.stageDrawn().slice(drawn).some((d) => d.tour === tour), 30_000);
+    const first = api.stageDrawn().slice(drawn).find((d) => d.tour === tour)!;
+    assert.ok(first.seq >= before, `a page that opens again starts from the host's last ticket (${before}), not from 0: its first report says ${first.seq}`);
+    const after = await api.stageClick("next");
+    assert.ok(after > before, `the host's tickets go on counting: ${after} after ${before}`);
+    const report = await stageShows("a drawing after the action", (d) => d.seq >= after);
+    assert.ok(report.seq > before, `the new report's seq (${report.seq}) is newer than the action before the remount (${before})`);
   });
 
   test("the `▾ N more lit lines` chip has a row of its own under the code, at 520 px and at full width; the cover's header says the title and `not pinned` stands between Start and its offers", async function () {
@@ -759,14 +816,14 @@ suite("the tour on the map", () => {
     assert.ok(last()!.calls.includes(6), `the code of checkout leads to the stops reached from line 6: ${JSON.stringify(last()!.calls)}`);
     api.stageClick("callLine:6");
     await stageStep("s2"); // the first stop on the route reached from that line
-    api.stageClick("jump:s1");
+    await api.stageClick("jump:s1");
     await stageStep("s1");
   });
 
   test("Main ⇄ tour keeps the step and both viewports", async function () {
     if (process.env.CI) return this.skip(); // TR24x: CI's small, slow window; fixed after v0.4.0 (docs/26 §5)
     const context = `tour:${tour}`;
-    api.stageClick("jump:s2");
+    await api.stageClick("jump:s2");
     await stageStep("s2");
     api.setView("120,60,0.8"); // the tour's own pan and zoom
     await until("the tour's viewport", () => near(api.viewports()[context], 120, 60, 0.8));
@@ -810,7 +867,7 @@ suite("the tour's bar", () => {
   setup(async function () {
     this.timeout(60_000);
     await openAtCover();
-    api.stageClick("jump:s2");
+    await api.stageClick("jump:s2");
     await stageStep("s2");
   });
 
@@ -818,17 +875,17 @@ suite("the tour's bar", () => {
     const chip = api.chips().find((c) => c.id === context());
     assert.deepStrictEqual([chip?.label, chip?.active], ["▶ How the shop checks out", true]);
     assert.deepStrictEqual((await barShows("the crumbs", (b) => b.crumbs.length === 2)).crumbs, ["checkout", "has_stock"], "s2 was reached from s1");
-    api.stageClick("jump:s3"); // reached from no stop: its own crumb
+    await api.stageClick("jump:s3"); // reached from no stop: its own crumb
     await stageStep("s3");
     assert.deepStrictEqual((await barShows("one crumb", (b) => b.crumbs.length === 1)).crumbs, ["shop.py"]);
-    api.stageClick("jump:s4"); // from s1
+    await api.stageClick("jump:s4"); // from s1
     await stageStep("s4");
     assert.deepStrictEqual((await barShows("two crumbs", (b) => b.crumbs.length === 2)).crumbs, ["checkout", "has_stock"]);
   });
 
   test("← is back to where you were, Alt+← is the same, and it is disabled with nothing to go back to", async () => {
     await toCover();
-    api.stageClick("jump:s2"); // a jump: the cover is where we were
+    await api.stageClick("jump:s2"); // a jump: the cover is where we were
     await stageStep("s2");
     await barShows("← enabled", (b) => b.back);
     api.stageKey("Alt+ArrowLeft");
@@ -837,7 +894,7 @@ suite("the tour's bar", () => {
   });
 
   test("`vnoc tour go` from a terminal says `moved by the agent` for a few seconds, and a click of the reader's does not", async () => {
-    api.stageClick("jump:s2");
+    await api.stageClick("jump:s2");
     await stageStep("s2");
     await sleep(500);
     assert.strictEqual(bar()!.moved, false, "the reader moved it");
@@ -850,14 +907,14 @@ suite("the tour's bar", () => {
   });
 
   test("Start Again goes to the cover", async () => {
-    api.stageClick("jump:s2");
+    await api.stageClick("jump:s2");
     await stageStep("s2");
     api.stageClick("menuStartAgain");
     await stageShows("the cover", (d) => d.mode === "cover");
   });
 
   test("the menus of a stop: Reveal in Main makes MAIN active on that node and the tour stays where it was; Go to Code opens the file", async () => {
-    api.stageClick("jump:s2");
+    await api.stageClick("jump:s2");
     await stageStep("s2");
     await vscode.commands.executeCommand("vnoc.tourRevealInMain", { nodeKey: "tourdemo/shop.py::has_stock" });
     await until("MAIN to be active, on the node", () => api.session().active === "main" && api.session().contexts.main.selected === "tourdemo/shop.py::has_stock");
@@ -1067,7 +1124,7 @@ suite("a tour read while it is written", () => {
   test("reading ahead onto a stop that is not written shows it being written, and its text fades in where the grey bars were when the agent adds it", async function () {
     this.timeout(60_000);
     writer = await writing(2);
-    api.stageClick("jump:s3");
+    await api.stageClick("jump:s3");
     const ahead = await stageShows("stop 3, not written", atStep("s3"), 10_000, writer);
     assert.strictEqual(ahead.kind, "planned");
     assert.strictEqual(ahead.sentence, "The agent is writing this stop. You can read the code meanwhile.");
@@ -1076,11 +1133,11 @@ suite("a tour read while it is written", () => {
     assert.strictEqual(ahead.nextState, "planned", "stop 4 is not written either");
     assert.strictEqual(ahead.fade, false);
     // a stop that is not the one being written says where the agent is
-    api.stageClick("jump:s4");
+    await api.stageClick("jump:s4");
     const further = await stageShows("stop 4, not written", atStep("s4"), 10_000, writer);
     assert.strictEqual(further.sentence, "Not written yet: the agent is on stop 3.");
     assert.strictEqual(further.nextLabel, "Finish", "the last stop of the route: nothing after it");
-    api.stageClick("jump:s3");
+    await api.stageClick("jump:s3");
     await stageShows("back on stop 3", atStep("s3"), 10_000, writer);
     // the agent writes it: the same step now has the text, and it faded in
     tourCmd(["add", writer, node("charge"), "--body-file", "-"], SHORT.charge);
@@ -1094,7 +1151,7 @@ suite("a tour read while it is written", () => {
   test("■ on the bar is the core's halt: the bar, the foot and the stage say stopping until the agent answers, and stopped after its next add is refused", async function () {
     this.timeout(60_000);
     writer = await writing(3);
-    api.stageClick("jump:s4");
+    await api.stageClick("jump:s4");
     await stageShows("stop 4", atStep("s4"), 10_000, writer);
     api.stageClick("menuStop"); // the ■ on the bar
     const stopping = await barShows("stopping", (b) => b.agent === "stopping" && !b.stop);
@@ -1123,7 +1180,7 @@ suite("a tour read while it is written", () => {
     assert.deepStrictEqual(foot.foot, { text: "stopped: 3 of 4 written", stop: false });
     await until("the status bar item", () => api.tourStatus() === "▶ Tour 4/4 · stopped");
     await until("the dot is gone", () => api.chips().find((c) => c.id === `tour:${writer}`)?.dot === undefined);
-    api.stageClick("jump:s1");
+    await api.stageClick("jump:s1");
     await stageShows("stop 1 again", atStep("s1"), 10_000, writer);
     assert.strictEqual(last()!.nextState, "ready", "the next stop is written");
   });
@@ -1323,7 +1380,7 @@ suite("a tour that no longer matches the code", () => {
     edit("    reserve(stock, order)\n", "    reserve(stock, order)  # held\n");
     await openTour(pinned);
     await toCover(pinned);
-    api.stageClick("jump:s1.b2");
+    await api.stageClick("jump:s1.b2");
     const written = await stageShows("as written", (d) => d.step === "s1.b2" && d.asWritten !== null, 20_000, pinned);
     assert.strictEqual(written.asWritten!.commit.length, 7, "the label names the commit");
     assert.deepStrictEqual(written.lit, [9, 10, 11, 12, 13, 14], "the block's lines at the commit");
@@ -1341,15 +1398,15 @@ suite("a tour that no longer matches the code", () => {
     assert.ok(now.code!.text.includes("# held"), "the code as it is now");
     assert.deepStrictEqual(now.lit, [9, 10, 11, 12, 13, 14]);
     // leave the step and come back: As Written again, the choice is not kept
-    api.stageClick("jump:s1.b1");
+    await api.stageClick("jump:s1.b1");
     const fresh = await stageShows("a step that did not change", (d) => d.step === "s1.b1", 20_000, pinned);
     assert.strictEqual(fresh.asWritten, null, "a fresh step of the same stop: as now");
     assert.strictEqual(fresh.switch, null);
     assert.deepStrictEqual(fresh.lit, [6, 7]);
-    api.stageClick("jump:s1.b2");
+    await api.stageClick("jump:s1.b2");
     await stageShows("as written again", (d) => d.step === "s1.b2" && d.asWritten !== null && d.switch === "written", 20_000, pinned);
     // a detail of the changed block that did not change is fresh: not marked
-    api.stageClick("jump:s1.b3");
+    await api.stageClick("jump:s1.b3");
     const detail = await stageShows("the detail", (d) => d.step === "s1.b3", 20_000, pinned);
     assert.strictEqual(detail.asWritten, null);
     assert.deepStrictEqual(detail.lit, [11, 12, 13, 14]);
@@ -1368,7 +1425,7 @@ suite("a tour that no longer matches the code", () => {
     edit("    reserve(stock, order)\n", "    reserve(stock, order)  # held\n");
     await openTour(tour);
     await toCover(tour);
-    api.stageClick("jump:s1.b2");
+    await api.stageClick("jump:s1.b2");
     const d = await stageShows("the code as it is", (x) => x.step === "s1.b2" && x.code !== null, 20_000, tour);
     assert.strictEqual(d.asWritten, null);
     assert.strictEqual(d.switch, null);
@@ -1384,7 +1441,7 @@ suite("a tour that no longer matches the code", () => {
     edit("def has_stock(stock, order):\n    return stock.get(order[\"sku\"], 0) >= order[\"qty\"]\n\n\n", "");
     await openTour(pinned);
     await toCover(pinned);
-    api.stageClick("jump:s2");
+    await api.stageClick("jump:s2");
     const written = await stageShows("the gone stop as written", (d) => d.step === "s2" && d.asWritten !== null, 20_000, pinned);
     assert.strictEqual(written.switch, null, "a gone stop has no Now");
     assert.ok(written.code!.text.includes("def has_stock"), "its code at the commit");
@@ -1396,7 +1453,7 @@ suite("a tour that no longer matches the code", () => {
     await dropTourContext();
     await openTour(tour);
     await toCover(tour);
-    api.stageClick("jump:s2");
+    await api.stageClick("jump:s2");
     const bare = await stageShows("the gone stop, not pinned", (d) => d.step === "s2", 20_000, tour);
     assert.strictEqual(bare.asWritten, null);
     assert.strictEqual(bare.switch, null);
@@ -1421,7 +1478,7 @@ suite("a tour that no longer matches the code", () => {
   });
 
   test("a core that starts again: the list says changed from the record, and a tour opened first is answered from the record", async function () {
-    this.timeout(60_000);
+    this.timeout(120_000);
     api.stageClick("closeTour");
     await dropTourContext();
     edit("    reserve(stock, order)\n", "    reserve(stock, order)  # held\n");
@@ -1432,19 +1489,46 @@ suite("a tour that no longer matches the code", () => {
     api.stageClick("closeTour");
     await dropTourContext();
     tourCmd(["check", pinned]); // the record on disk is of the file as it is now, whatever the window's core had made of it by now
-    await api.restartCore(); // the new core remembers nothing: the record on disk is all it has
+    await api.restartCore(); // the new core remembers nothing: the record on disk is all it has (it returns only once the new core has answered `vnoc/ping`)
     // opened with no list asked in between (a list that is asked for checks the rows it holds, and the core then remembers the answer: `memory`)
     const drawn = api.stageDrawn().length;
     api.dispatch({ type: "tourOpen", id: pinned }, "main");
     await until("the tour's context", () => api.session().active === `tour:${pinned}`);
     const after = () => api.stageDrawn().slice(drawn).filter((d) => d.tour === pinned && d.checkFrom !== null);
     await until("the reopened tour drawn", () => after().length > 0, 20_000);
-    // the page and the host both ask for the tour: the first answer is from the record, a second asked while it was being answered may be the core's memory of it. Never a check
-    await until("the record's answer", () => after().some((d) => d.checkFrom === "record"), 20_000);
-    assert.ok(after().every((d) => d.checkFrom !== "check"), `no source file was read: ${JSON.stringify(after().map((d) => d.checkFrom))}`);
+    // what the product promises: the new core read no source file to answer. Which asker came first is nobody's promise (the page, the host and the list all ask), so the first answer may
+    // be a drawing from the core's memory: that is fine, because memory is only ever filled from a record or a check, and the check count says which it was
+    const stateFile = path.join(stateDir(), `${pinned}.json`);
+    const recordNow = () => (fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, "utf8")).check : undefined);
+    const record = recordNow();
+    try {
+      assert.ok(record !== undefined, "the tour's state file has a check");
+      assert.strictEqual(await api.coreChecks(), 0, "the new core made no check to answer the reopened tour");
+      assert.ok(after().every((d) => d.checkFrom === "record" || d.checkFrom === "memory"), `no drawing says check: ${JSON.stringify(after().map((d) => d.checkFrom))}`);
+      const last = after().at(-1)!;
+      assert.strictEqual(last.checkAt, record.at, "the drawing's checked-at time is the record's");
+      assert.strictEqual(last.stopChecks.s1, "changed", `the drawing says s1 changed: ${JSON.stringify(last.stopChecks)}`);
+      assert.strictEqual(record.stops.s1, "changed", `the record says s1 changed: ${JSON.stringify(record.stops)}`);
+      for (const [id, word] of Object.entries(last.stopChecks)) {
+        assert.strictEqual(word, record.stops[id] ?? null, `stop ${id}: the drawing says ${word}, the record ${record.stops[id] ?? "(fresh)"}`);
+      }
+      await sectionShows("the route says changed", (d) => routeRow("s1")?.description === "changed");
+    } catch (e) {
+      // say what the window drew, what the command line says of the tour now, and (Windows) who has the state open
+      const drawings = api.stageDrawn().slice(drawn).filter((d) => d.tour === pinned).map((d) => d.checkFrom);
+      throw new Error(
+        `${(e as Error).message}\n` +
+          `checkFrom of every drawing of the tour after the reopen: ${JSON.stringify(drawings)} (restartCore returned after the new core answered vnoc/ping)\n` +
+          `checks the new core made: ${await api.coreChecks().catch((x) => `(not read: ${x})`)}\n` +
+          `the state file ${stateFile}: ${fs.existsSync(stateFile) ? fs.readFileSync(stateFile, "utf8") : "(not there)"}\n` +
+          `vnoc tour where ${pinned} --json: ${tourCmdSaid(["where", pinned, "--json"])}\n` +
+          `who has the state open (asked after the wait, so empty may mean gone by then): ${whoHolds(stateFile, stateDir())}`,
+      );
+    }
     api.stageClick("closeTour");
     await dropTourContext();
     await api.restartCore();
+    assert.strictEqual(await api.coreChecks(), 0, "the second new core has made no check before the list is asked");
     const rows = await api.tours.list(); // the first list asks plain, then with the ids it holds: the words say changed
     assert.ok(rows.find((r) => r.id === pinned)?.words.includes("changed"), `the row says changed: ${JSON.stringify(rows.find((r) => r.id === pinned))}`);
     assert.ok(!rows.find((r) => r.id === other)?.words.includes("changed"), "a tour whose code did not change says nothing");

@@ -12,6 +12,7 @@ import { setStageFolded, setStageHeight, setStageText, useView } from "../state/
 import { type Current, type Shown, ADDING_LINE, MAX_SHARE, NARROW_BELOW, becameWritten, callLines, currentOf, enterDoes, keyMove, lookOf, nextLabel, notWrittenSentence, positionWords, segmentsOf, stageHeightFor } from "./layout.ts";
 import { goToStop } from "./goToCode.ts";
 import { stepLabel } from "./labels.ts";
+import { prefersReducedMotion } from "../lib/motion.ts";
 import { go, loadTour, useTour } from "./store.ts";
 import { CodePane, type CodeDrawn, LINE_H, keyMoved } from "./stage/CodePane.tsx";
 import { Contents } from "./stage/Contents.tsx";
@@ -19,10 +20,10 @@ import { Cover, End } from "./stage/Cover.tsx";
 import { Foot } from "./stage/Foot.tsx";
 import { Header } from "./stage/Header.tsx";
 import type { TextDrawn } from "./stage/Rich.tsx";
-import { measureStage } from "./stage/measure.ts";
+import { measureStage, transitionsOf } from "./stage/measure.ts";
 import { TextPane } from "./stage/TextPane.tsx";
 import { type Shown as Code, useCode } from "./stage/useCode.ts";
-import { useAsWritten } from "./stage/useWritten.ts";
+import { useAsWritten, writtenWait } from "./stage/useWritten.ts";
 import { useDryPin } from "./stage/useDryPin.ts";
 import { coverPin } from "./pin.ts";
 import { openPinDialog } from "./pinDialog.ts";
@@ -98,7 +99,8 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
   const [chosen, setChosen] = useState<{ step: string; choice: Choice } | null>(null);
   const choice: Choice = chosen !== null && chosen.step === step?.id ? chosen.choice : "written"; // not kept: a step opens as written
   useEffect(() => setChosen((c) => (c !== null && c.step !== (step?.id ?? null) ? null : c)), [step?.id]);
-  const theirs = useAsWritten(tourId, stop?.id ?? null, !!view && !!stop && !!step && !!look && wantsWritten(view, stop, step, look.code));
+  const wantsTheirs = !!view && !!stop && !!step && !!look && wantsWritten(view, stop, step, look.code);
+  const theirs = useAsWritten(tourId, stop?.id ?? null, wantsTheirs);
   const written = view && stop && step && look ? writtenLook({ view, stop, step, codeLook: look.code, answer: theirs, choice }) : ({ look: "fresh" } as const);
   const asWritten = written.look === "written" && theirs ? theirs : null;
   const showWritten = asWritten !== null;
@@ -133,6 +135,21 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
 
   // what a click or a key does: a move for the core, Go to Code, closing the tour
   const act = useRef<Record<string, () => void>>({});
+  /** The `seq` of the last stageKey/stageClick this page handled (0 before any): every `stageDrawn` says it, so the suite reads only drawings made after its action. */
+  const lastSeq = useRef(0);
+  /** the host's last ticket is known (a page that opens again starts from it, never from 0): no report is made before */
+  const [ticketKnown, setTicketKnown] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const known = (n: number) => {
+      lastSeq.current = Math.max(lastSeq.current, n);
+      if (live) setTicketKnown(true);
+    };
+    request("stageTicket").then(known, () => known(0));
+    return () => {
+      live = false;
+    };
+  }, []);
   /** the calls of the code on screen that lead to a later stop, by file line: what a click on one jumps to */
   const callTo = useRef(new Map<number, { id: string }>());
   /** the step on the stage, for the suite's `choose:now` */
@@ -200,41 +217,50 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
   // the extension's test suite cannot press keys or click in a webview: it sends the same key, and the same button
-  useEffect(
-    () =>
-      on("viewCommand", ({ name, key }) => {
-        // the suite cannot drag the window: it narrows the page itself (the same layout rules run on it), and gives it back with no `key`
-        if (name === "canvasWidth") document.body.style.width = key ? `${key}px` : "";
-        if (name === "stageKey" && key) {
-          // `Alt+ArrowLeft`: the modifiers, then the key
-          const parts = key.length > 1 && key.includes("+") ? key.split("+") : [key];
-          const mods = parts.slice(0, -1);
-          document.body.dispatchEvent(new KeyboardEvent("keydown", { key: parts[parts.length - 1], altKey: mods.includes("Alt"), ctrlKey: mods.includes("Ctrl"), metaKey: mods.includes("Meta"), bubbles: true, cancelable: true }));
+  useEffect(() => {
+    // the suite sends an action only when the stage listens: an event sent before this subscription is lost (`on` keeps nothing for a listener that comes later)
+    const stop = on("viewCommand", ({ name, key, seq }) => {
+      const ticket = (name === "stageKey" || name === "stageClick") && seq !== undefined ? seq : null;
+      if (ticket !== null) lastSeq.current = ticket; // a drawing from here on says it saw this action
+      // the suite cannot drag the window: it narrows the page itself (the same layout rules run on it), and gives it back with no `key`
+      if (name === "canvasWidth") document.body.style.width = key ? `${key}px` : "";
+      if (name === "stageKey" && key) {
+        // `Alt+ArrowLeft`: the modifiers, then the key
+        const parts = key.length > 1 && key.includes("+") ? key.split("+") : [key];
+        const mods = parts.slice(0, -1);
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: parts[parts.length - 1], altKey: mods.includes("Alt"), ctrlKey: mods.includes("Ctrl"), metaKey: mods.includes("Meta"), bubbles: true, cancelable: true }));
+      }
+      if (name === "stageClick" && key) {
+        // `jump:s2` and `callLine:6`: a jump to a stop, and a click on the call at that line of the code
+        const [what, arg] = key.split(":");
+        if (what === "jump") go(tourId, arg);
+        else if (what === "choose") setChosen({ step: stepNow.current ?? "", choice: arg === "now" ? "now" : "written" });
+        else if (what === "callLine") {
+          const target = callTo.current.get(Number(arg));
+          if (target) go(tourId, target.id);
         }
-        if (name === "stageClick" && key) {
-          // `jump:s2` and `callLine:6`: a jump to a stop, and a click on the call at that line of the code
-          const [what, arg] = key.split(":");
-          if (what === "jump") go(tourId, arg);
-          else if (what === "choose") setChosen({ step: stepNow.current ?? "", choice: arg === "now" ? "now" : "written" });
-          else if (what === "callLine") {
-            const target = callTo.current.get(Number(arg));
-            if (target) go(tourId, target.id);
-          }
-          else if (what === "grip") setStageHeight(clamp(useView.getState().stageHeight - Number(arg), MIN_H, Math.max(MIN_H, Math.floor((stageEl.current?.parentElement?.clientHeight ?? 800) * MAX_SHARE)))); // a drag of the grip, `dy` px
-          else if (what === "pointer") document.querySelector('[data-part="code"]')?.dispatchEvent(new PointerEvent(arg === "out" ? "pointerleave" : "pointerenter"));
-          else act.current[key]?.();
-        }
-      }),
-    [tourId], // the suite opens another tour in the same page: `go` is for the tour on the stage now
-  );
+        else if (what === "grip") setStageHeight(clamp(useView.getState().stageHeight - Number(arg), MIN_H, Math.max(MIN_H, Math.floor((stageEl.current?.parentElement?.clientHeight ?? 800) * MAX_SHARE)))); // a drag of the grip, `dy` px
+        else if (what === "pointer") document.querySelector('[data-part="code"]')?.dispatchEvent(new PointerEvent(arg === "out" ? "pointerleave" : "pointerenter"));
+        else act.current[key]?.();
+      }
+      if (ticket !== null) post({ type: "handled", seq: ticket }); // the handler has run: the page got the action
+    });
+    post({ type: "stageListens", tour: tourId, listening: true });
+    return () => {
+      stop();
+      post({ type: "stageListens", tour: tourId, listening: false }); // a page that is gone cannot say it: the host clears it when the canvas closes
+    };
+  }, [tourId]); // the suite opens another tour in the same page: `go` is for the tour on the stage now
 
   // what the suite reads of what was drawn: only a drawing that is whole. While the code is being read, and between a new step and the code pane's report of it, the page has not
   // drawn the step yet (a drawing then would carry the lit lines of the step before)
   const codeDrawn = folded || !wantsPane || (code !== null && ("error" in code || (drawn.step === (step?.id ?? null) && drawn.text === code.text)));
   useEffect(() => {
-    if (!view || !current || !codeDrawn) return;
-    post({
+    if (!view || !current || !codeDrawn || !ticketKnown) return;
+    const send = () => post({
       type: "stageDrawn",
+      seq: lastSeq.current,
+      reducedMotion: prefersReducedMotion(),
       tour: view.id,
       mode: current.mode,
       stop: stop?.id ?? null,
@@ -257,6 +283,8 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
       asWritten: asWritten ? { commit: asWritten.commit, lit: drawn.lit } : null,
       switch: written.look === "written" && written.switch ? "written" : written.look === "now" ? "now" : null,
       checkFrom: view.check?.from ?? null,
+      checkAt: view.check?.at ?? null,
+      stopChecks: Object.fromEntries(view.stops.map((s) => [s.id, s.check ?? null])),
       markdown: textDrawn,
       beat,
       nextState: next,
@@ -273,7 +301,28 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
       offers: current.mode === "cover" ? (pinned?.offers ?? []).map((o) => `${o.text} | ${o.button}`) : [],
       layout: stageEl.current ? measureStage(stageEl.current, narrow, folded) : { narrow, folded, stacked: false, width: 0, canvasHeight: 0, height: 0, codeHeight: 0, codeRows: 0, wrapped: 0, codeCut: false, outside: [], chipOverCode: null, coverParts: [] },
     });
-  }, [narrow, folded, room.width, view, dry, beat, next, fading, code, codeDrawn, drawn.scrolledTo, drawn.coloured, drawn.more, drawn.lit.join(","), drawn.thin.join(","), textDrawn.lists, textDrawn.tables, textDrawn.fences, textDrawn.diagrams, textDrawn.drawn, textDrawn.failed]); // eslint-disable-line react-hooks/exhaustive-deps
+    // a report describes what is on screen: a box whose size is still changing (a transition, even the one-frame transition that reduced motion leaves) is waited for
+    const settling = stageEl.current ? transitionsOf(stageEl.current) : [];
+    if (settling.length === 0) {
+      send();
+      return;
+    }
+    let live = true;
+    void Promise.allSettled(settling.map((t) => t.finished)).then(() => live && send());
+    return () => {
+      live = false;
+    };
+  }, [ticketKnown, narrow, folded, room.width, view, dry, beat, next, fading, code, codeDrawn, drawn.scrolledTo, drawn.coloured, drawn.more, drawn.lit.join(","), drawn.thin.join(","), textDrawn.lists, textDrawn.tables, textDrawn.fences, textDrawn.diagrams, textDrawn.drawn, textDrawn.failed]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the suite's note of what the page waits for: a wait that failed says it (the drawing above is held back until the view, the code and its ticket have come)
+  const waits = {
+    view: answer === null ? "asking" : view ? "answered" : "error",
+    code: !wantsCode ? "none" : nowCode === null ? "asking" : "error" in nowCode ? "error" : "answered",
+    written: writtenWait(tourId, stop?.id ?? null, wantsTheirs),
+  } as const;
+  useEffect(() => {
+    post({ type: "stageWaits", tour: tourId, step: step?.id ?? null, ...waits, codeDrawn, ticketKnown, place: view?.place.at ?? null });
+  }, [tourId, step?.id ?? null, waits.view, waits.code, waits.written, codeDrawn, ticketKnown, view?.place.at ?? null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const style = { height: folded ? 30 : stageHeightFor(height, narrow, Math.floor(room.height * MAX_SHARE), MIN_H) };
   const cls = `stage${narrow ? " stage-narrow" : ""}`;

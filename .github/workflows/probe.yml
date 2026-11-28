@@ -11,7 +11,11 @@ on:
       suite:
         description: "VNOC_SUITE: a suite name, or several with commas (e.g. tour)"
         type: string
-        required: true
+        default: tour
+      rust:
+        description: "first run the core's Rust tests (cargo test -p vnoc --lib); with times 0, only those"
+        type: boolean
+        default: false
       grep:
         description: "VNOC_GREP: text in the full title of the tests to run (may be empty)"
         type: string
@@ -39,8 +43,15 @@ jobs:
           cache-key: test
           save-cache: "false"
           vscode-test: "true"
+      # the core's own tests, on this runner (the Windows-only ones run nowhere else: CI runs on a PR or on main). A failure does not stop the window runs; it fails the job at the end.
+      - name: cargo test -p vnoc --lib
+        id: rust
+        if: ${{ inputs.rust }}
+        continue-on-error: true
+        run: cargo test -p vnoc --lib --no-fail-fast
       # what the window suite loads: the drivers and the core (target/debug/vnoc), then the webview and the extension
       - name: drivers
+        if: ${{ inputs.times > 0 }}
         run: |
           for d in drivers/*/; do
             echo "::group::$d"
@@ -48,10 +59,24 @@ jobs:
             echo "::endgroup::"
           done
       - name: core
+        if: ${{ inputs.times > 0 }}
         run: cargo build -p vnoc
       - name: build the webview and the extension
+        if: ${{ inputs.times > 0 }}
         run: pnpm -r build
+      # Sysinternals Handle: the restart test names the processes that hold a tour's state file when its answer does not come (T0d). Not on the runners.
+      - name: handle64 (Windows)
+        if: ${{ inputs.os == 'windows-latest' && inputs.times > 0 }}
+        shell: pwsh
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP "tools"
+          New-Item -ItemType Directory -Force $tools | Out-Null
+          $zip = Join-Path $env:RUNNER_TEMP "Handle.zip"
+          Invoke-WebRequest -Uri https://download.sysinternals.com/files/Handle.zip -OutFile $zip
+          Expand-Archive -Force -Path $zip -DestinationPath $tools
+          "VNOC_HANDLE_EXE=$(Join-Path $tools 'handle64.exe')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: run the suite ${{ inputs.times }} times
+        if: ${{ inputs.times > 0 }}
         env:
           VNOC_RETRIES: "0"
           VNOC_SUITE: ${{ inputs.suite }}
@@ -70,8 +95,13 @@ jobs:
           done
           echo "passed $passed of $TIMES"
           [ "$passed" -ge "$TIMES" ]
+      - name: the Rust tests failed
+        if: ${{ steps.rust.outcome == 'failure' }}
+        run: |
+          echo "cargo test -p vnoc --lib failed (its step is above)"
+          exit 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
+        if: always() && inputs.times > 0
         with:
           name: probe-logs-${{ inputs.os }}
           path: probe-*.log

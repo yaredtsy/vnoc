@@ -1,25 +1,97 @@
 import * as assert from "assert";
 import * as vscode from "vscode";
 
+import { slowdown } from "@vnoc/shared/slowdown.ts";
+
 // helpers for the suites that drive the real window
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export const canvasTabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith("vnoc.canvas"));
 
+/** Every deadline of a test is multiplied by this: 3 on CI, 1 here, or what `VNOC_TEST_SLOWDOWN` says. */
+export const SLOWDOWN = slowdown(process.env);
+export const deadline = (ms: number) => ms * SLOWDOWN;
+
+/** How long before Mocha's limit a wait gives up, so that its own message is the failure and not "Timeout of 60000ms exceeded". */
+export const LIMIT_MARGIN_MS = 2_000;
+
+/**
+ * The runnable (test or hook) that is running, and when Mocha's limit will strike it (null: not known yet, or no limit). `index.ts` keeps it in `globalThis` (each suite file is its own bundle, so a
+ * variable of this module is not shared): Mocha restarts a runnable's timer in `resetTimeout`, on the return of a promise test and on each `this.timeout(n)`. Mocha's limits are not scaled by {@link SLOWDOWN}.
+ */
+export type Running = { kind: "test" | "hook"; strikesAt: number | null };
+const running = (): Running | undefined => (globalThis as any).__vnocRunning;
+const whole = (ms: number) => Math.round(ms / 1000);
+
+/**
+ * The end of one wait: it ends at the smaller of its own deadline (`ms`, scaled) and {@link LIMIT_MARGIN_MS} before the running test's or hook's Mocha limit. Called on every turn of the wait's loop, not
+ * once: the first wait of a test can begin before Mocha's timer does, and `this.timeout(n)` moves it. Gives back null while the wait goes on, and the words it fails with once it must end.
+ */
+export function patience(what: string, ms: number): () => string | null {
+  const start = Date.now();
+  const allowed = deadline(ms);
+  const own = start + allowed;
+  return () => {
+    const now = Date.now();
+    const r = running();
+    const cut = r?.strikesAt != null ? r.strikesAt - LIMIT_MARGIN_MS : Infinity;
+    if (now < Math.min(own, cut)) return null;
+    const said = `timed out waiting for ${what}`;
+    return cut < own ? `${said} (cut to ${whole(now - start)} s by the ${r!.kind}'s limit; the wait allows ${whole(allowed)} s)` : said;
+  };
+}
+
+/** Waits for a check, every 100 ms, until the deadline (measured on the clock, not by counting naps). */
 export async function until(what: string, check: () => boolean, ms = 20_000) {
-  for (let waited = 0; !check(); waited += 100) {
+  const over = patience(what, ms);
+  while (!check()) {
     if (coreStopped()) assert.fail(CORE_STOPPED);
-    if (waited >= ms) assert.fail(`timed out waiting for ${what}`);
+    const said = over();
+    if (said) assert.fail(said);
     await sleep(100);
   }
 }
 
-/** Waits for an async check, polling every 200 ms. */
+/** Waits for an async check, polling every 200 ms, until the deadline (on the clock). */
 export async function waitFor(what: string, check: () => Promise<boolean> | boolean, ms = 20_000) {
-  for (let waited = 0; !(await check()); waited += 200) {
+  const over = patience(what, ms);
+  while (!(await check())) {
     if (coreStopped()) assert.fail(CORE_STOPPED);
-    assert.ok(waited < ms, `timed out waiting for ${what}`);
+    const said = over();
+    if (said) assert.fail(said);
     await sleep(200);
+  }
+}
+
+/** The fields of `report` that `expected` names. */
+const trimmed = (report: object, expected: object) => Object.fromEntries(Object.keys(expected).map((k) => [k, (report as any)[k]]));
+/** Does the report hold every field `expected` names, deep equal (an array or an object as a whole)? */
+const holds = (report: object, expected: object) => {
+  try {
+    assert.deepStrictEqual(trimmed(report, expected), expected);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Waits until the newest report made after the ticket (`seq >= after`) holds every field of `expected`, and gives it back. A report from before the action never counts, and a later unrelated one
+ * is read as it is: the wait is for the whole state the action asked for. It reads what is there every 50 ms. On the deadline it fails with the expected fields and the newest report after the ticket.
+ */
+export async function shows<R extends { seq: number }>(what: string, reports: () => R[], expected: Partial<R>, opts: { after: number; ms?: number; also?: () => string }): Promise<R> {
+  const over = patience(what, opts.ms ?? 20_000);
+  const newest = () => reports().filter((r) => r.seq >= opts.after).at(-1);
+  for (;;) {
+    const r = newest();
+    if (r && holds(r, expected)) return r;
+    if (coreStopped()) assert.fail(CORE_STOPPED);
+    const said = over();
+    if (said) {
+      const drawn = r ? JSON.stringify(trimmed(r, expected), null, 1) : `no report after seq ${opts.after}`;
+      assert.fail([said, `expected: ${JSON.stringify(expected, null, 1)}`, `newest report after seq ${opts.after}: ${drawn}`, opts.also?.()].filter((x) => x).join("\n"));
+    }
+    await sleep(50);
   }
 }
 
@@ -98,7 +170,7 @@ export function guarded<A extends object>(api: A): A {
   ask("request", (args) => String(args[0]));
   ask("ping", () => "vnoc/ping");
   ask("structure", () => "vnoc/structure");
-  for (const name of ["codeOf", "editStartRequest", "editSave", "moveToTrash", "moveAllToTrash", "restoreEntry"]) ask(name, () => `api.${name}`);
+  for (const name of ["codeOf", "editStartRequest", "editSave", "moveToTrash", "moveAllToTrash", "restoreEntry", "resetTours"]) ask(name, () => `api.${name}`);
   if (a.tours && typeof a.tours.list === "function") wrapped.tours = { ...a.tours, list: (...args: unknown[]) => core("vnoc/tours", () => a.tours.list(...args)) };
   return wrapped;
 }

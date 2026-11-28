@@ -20,9 +20,9 @@ use calls::{call_tree, has_calls};
 use docs::{attach, docs, locate, relink, restore_plan, trash, trash_info, trash_list, write_id};
 use index::{languages, project_info, search, search_cards, structure};
 use tours::{
-    tour, tour_ask, tour_calls, tour_code, tour_counts, tour_delete, tour_delete_finished,
-    tour_edit, tour_export, tour_go, tour_halt, tour_ids, tour_import, tour_open, tour_pin,
-    tour_restore, tour_settings, tour_share, tours,
+    debug_counts, debug_reset_tours, tour, tour_ask, tour_calls, tour_code, tour_counts,
+    tour_delete, tour_delete_finished, tour_edit, tour_export, tour_go, tour_halt, tour_ids,
+    tour_import, tour_open, tour_pin, tour_restore, tour_settings, tour_share, tours,
 };
 
 use std::fmt::Display;
@@ -224,6 +224,8 @@ pub fn router(client: ClientSocket) -> Router<Core> {
         .request::<protocol::TourHalt, _>(tour_halt)
         .request::<protocol::TourCode, _>(tour_code)
         .request::<protocol::TourCounts, _>(tour_counts)
+        .request::<protocol::DebugCounts, _>(debug_counts)
+        .request::<protocol::DebugResetTours, _>(debug_reset_tours)
         .request::<protocol::TourCalls, _>(tour_calls)
         .request::<protocol::TourPin, _>(tour_pin)
         .request::<protocol::TourIds, _>(tour_ids)
@@ -364,8 +366,9 @@ fn files_changed(
     if update && told.is_empty() {
         core.spawn_update(Work::Files(others));
     } else if update {
-        // the tours are told after the index has taken the files in: a check made before would read the old index (a function that was deleted is still there,
-        // and the answer, recorded, would say `changed`)
+        // the tours are told after the index has taken the files in, so what they drop and re-ask meets the new index. This is not what keeps a wrong answer
+        // from being recorded: a check compares what the index read with what is on disk (`Index::behind`) and has the files read when they differ, whoever
+        // told the core or did not (`answers_with`, `pin_with_retry`, `stops_files_read`); an update that fails there is "ask again" and records nothing
         let core = core.clone();
         tokio::spawn(async move {
             core.update(Work::Files(others)).await;
