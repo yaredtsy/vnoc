@@ -322,44 +322,105 @@ Corrections to what this file says above:
 
 Worth a real look: in runs 46163456424 and 46172447906, three failures have **the core at s1.b2 / s2 while the stage last drew the cover**, page errors empty. The click reached the core; the page reported no drawing of the step. `stageDrawn` is held back until the code has come, so either the code's answer was late or lost, or the page was stuck. If stuck, users can meet it. T0f's message decides.
 
-## T0f (prompt, two commits)
+## T0f and T0g, after a second review (2026-11-28; replaces the first T0f prompt)
+
+Decided:
+1. **A wait ends before Mocha's limit** (the smaller of its scaled deadline and 2 s before the limit); Mocha's limits are not scaled. Taken from the review. Each suite file is its own bundle and Mocha restarts its timer on `this.timeout(n)`, so the limit is shared through globalThis and read on every turn.
+2. **Only the core removes its files:** `vnoc/debugResetTours`, under `ToursLock` (cross-process, taken by every state write), debug builds with VNOC_TEST_RESET=1 only. This closes the file race. It does not stop a request already in flight from writing a state after the reset: that is T2's `settled`.
+3. **Write IDs: a product fix (T0g), and no wait in the test at all,** so there is none to remove later. The test stays able to fail until T0g is in. The index keeps no `[size, mtime]` (only a tour's check record does, and a new file has none): T0g re-reads the stops' files instead of comparing.
+4. **The folder removed under a write** (T0g): `write_atomic` already makes a missing folder at the start of a write; the gap is one removed during it.
+5. **`rust` input on probe.yml:** the Windows Rust tests run without a PR.
+6. **A rule for these files:** a cause is written as a finding only with a log line or a reproduction; otherwise "unknown" or "suspected".
+
+### T0f prompt
 
 ```
 You are working in /Users/yared/Documents/Programing/rust/vnoc on branch `reliable-tests`.
 Commit locally; do NOT push. Stage explicit paths only (never `git add .`, never `git add docs`). Never edit docs/.
+Cargo env for every cargo call: CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only.
 Every commit message ends with: Co-Authored-By: Claude <noreply@anthropic.com>
-Build the webview before any window run (`pnpm -r build`). No product change in this step: tests and test API only.
+Build core, webview and extension before any window run. Nothing a user can see changes in this step.
+Do not call anything a product bug, or name a cause, without a log line or a reproduction: write "unknown" instead.
 Read first: docs/28-reliable-tests/steps/T0-stop-the-reruns.md, "The probe after T0e" to the end;
-extension/src/test/suite/util.ts (deadline, until, waitFor, shows); suite/index.ts (mocha options);
-suite/tour.test.ts: the root `setup` (it empties tour-state), stageShows, and the tests "Write IDs on a clean tour …",
-"the same edit in a tour that is not pinned …", "a diagram that does not parse …"; extension/src/report.ts (LogTee);
-webview/src/tour/Stage.tsx (`codeDrawn`, the stageDrawn effect), webview/src/tour/stage/useWritten.ts.
+extension/src/test/suite/util.ts, index.ts; tour.test.ts (the root `setup`, stageShows); extension/src/report.ts (LogTee);
+webview/src/tour/Stage.tsx (`codeDrawn`, the stageDrawn effect), webview/src/tour/stage/useWritten.ts;
+crates/vnoc/src/tours/store.rs (rewrite_state, the state files), crates/vnoc/src/userdata/lock.rs (ToursLock),
+crates/vnoc/src/server/mod.rs (`test_millis`, `debug_counts`), .github/workflows/probe.yml.
 
 Commit 1 — a failure always says what it waited for.
-- A wait's deadline is multiplied by SLOWDOWN (3 on CI) and Mocha's limits are not, so a 20 s or 30 s wait in a 60 s
-  test dies as "Timeout of 60000ms exceeded" with no message. Scale Mocha's limits too: the default in index.ts and
-  every `this.timeout(n)` (one helper in util.ts). A test's limit must be longer than its longest single wait.
+- A wait ends at the smaller of its own scaled deadline and 2 s before the running test's (or hook's) Mocha limit, in
+  `until`, `waitFor` and `shows`. Mocha's limits are not scaled. If the limit cut the wait short, the message says so:
+  `… (cut to 41 s by the test's limit; the wait allows 90 s)`.
+- How the wait knows: Mocha restarts its timer in `Runnable.prototype.resetTimeout` (on a promise test's return, and on
+  each `this.timeout(n)`). In index.ts wrap it to record when the limit will strike, and give the running runnable
+  through globalThis (each suite file is its own bundle, so a module variable in util.ts is not shared). Read it on
+  every turn of the loop, not once at the start: the first wait of a test can begin before the timer does. Hooks count.
+  A limit of 0 means none. A small test of its own: a never-true wait of 20 s in a test limited to 5 s fails with the
+  wait's message.
 - When a window test fails, print once the last 200 lines of the V-NOC log (LogTee, through the test API; the core's
-  stderr is in it). Today that stderr reaches no CI log.
-- stageShows' message also says what the page is waiting for: the step it is on, whether the view, the code, and the
-  `tourCode` answer have come (asking / answered / error), `codeDrawn` and `ticketKnown`. Use a test-only note from
-  the Stage, sent when these change, kept by the test API.
-Message: `tests T0f: a failed wait is never hidden by Mocha's limit, and says what the page and the core were doing`
+  stderr is in it).
+- stageShows' message also says what the page waits for: its step; whether the view, the code and the `tourCode` answer
+  have come (asking / answered / error); `codeDrawn`; `ticketKnown`. A test-only note from the Stage, sent when these change.
+- probe.yml: a boolean input `rust` (default false): first `cargo test -p vnoc --lib --no-fail-fast`; with `times: 0`,
+  only that.
+Message: `tests T0f: a failed wait speaks before Mocha's limit, and says what the page and the core were doing`
 
-Commit 2 — the setup stops deleting files under the running core.
-- The root `setup` removes every file in `.vnoc/local/tour-state`, the core's `.…tmp-…` files included, while the core
-  may be writing. First write a failing proof: log what it removes, and show a temp file among them or an error
-  5 / 2 from the core at that moment (a loop of writes against the removal is fine; on this Mac error 2 is enough).
-  If you cannot show it, say so; the change below is still made.
-- Then: wait until the core has no tour request in flight, remove only `*.json`, never temp files.
-- "Write IDs on a clean tour": before the command, wait until the core's structure holds fresh_one and fresh_two
-  (the assertion needs the index to have read the file; the watcher had not).
-Message: `tests T0f: the setup leaves the core's temp files alone, and Write IDs waits for the core to have read the file`
+Commit 2 — only the core removes the core's files.
+- A test-only request `vnoc/debugResetTours`, documented like `vnoc/debugCounts` as not part of the protocol. It removes
+  the tour state files under `ToursLock` (the lock every state write takes) and forgets what the core remembers of them
+  (places, answers), so the next answer is as if they had never been there. It refuses unless the build has
+  debug_assertions AND VNOC_TEST_RESET=1 is set (runTest.ts sets it): no release build can delete state this way.
+- Rust tests: it removes and forgets; it refuses without the variable; a thread writing one state 200 times while another
+  resets 200 times gives no write error.
+- The root `setup` in tour.test.ts calls it (through the test API) instead of removing files. Check every other place in
+  the suites that deletes under `.vnoc/local` while the core runs; list them, change only those that hit tour-state.
+- A request already in flight may write a state again after the reset. Not solved here (T2's `settled`); say if you see it.
+- Do NOT add a wait to "Write IDs on a clean tour…": T0g fixes the product instead.
+Message: `tests T0f: the core resets its own tour state for a test, under its lock`
 
-After the last commit, ONCE: extension and webview tsc and units; `CI=1 VNOC_RETRIES=0 VNOC_SUITE=tour`, once.
+After the last commit, ONCE: cargo test -p vnoc --lib --tests --no-fail-fast; clippy -D warnings; fmt --check; extension and
+webview tsc and units; `CI=1 VNOC_RETRIES=0 VNOC_SUITE=tour`.
 
-Report: hashes and `git show --stat`; the proof (or that there is none); one example of the new failure message (plant a
-fault, then revert it); the run's result; `git status --short`.
+Report: hashes and `git show --stat`; one real example of the new failure message (plant a fault, then revert it); the
+other deletions you found; the runs' results; `git status --short`.
 ```
 
-After T0f: push, **open a PR** (its CI runs the Windows Rust tests for the first time), and probe x3.
+### T0g prompt (after T0f is reviewed)
+
+```
+You are working in /Users/yared/Documents/Programing/rust/vnoc on branch `reliable-tests`.
+Commit locally; do NOT push. Stage explicit paths only (never `git add .`, never `git add docs`). Never edit docs/.
+Cargo env for every cargo call: CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=line-tables-only.
+Every commit message ends with: Co-Authored-By: Claude <noreply@anthropic.com>
+Read first: docs/28-reliable-tests/steps/T0-stop-the-reruns.md, "T0g"; crates/vnoc/src/server/tours.rs (`tour_ids`);
+crates/vnoc/src/server/index.rs (`update`, `one_at_a_time`); crates/vnoc/src/index/build.rs (`refresh`, `Touched`);
+crates/vnoc/src/tours/act.rs (`write_ids`, `picks_of`); crates/vnoc/src/userdata/atomic.rs.
+
+Commit 1 — Write IDs reads the tour's files first.
+- `vnoc/tourIds`: before any lock, bring the files of the tour's written stops up to date in the index, then go on as now.
+  The index keeps no size or time per file (those are in a tour's check record, and a new file has none): so re-read those
+  files with the existing update (`Work::Files` of the stops' paths), no stat comparison. Take `one_at_a_time` as `update`
+  does, and before `attaching` and the write lock: check no path takes them in the other order.
+- A re-read that fails must not read as "not found": the request answers with that error, or "ask again" if it is the limit.
+- The same bounded wait as other requests; the editor hears of a new revision as after any update.
+- Rust test first, red before the change (lifecycle): the core is ready; write a new file; tell the core nothing (no watched
+  file event); make a finished tour on its functions by the CLI; `vnoc/tourIds` writes both IDs. A second: the same for an
+  edit that moves a known function down; the ID line lands on the function.
+- "Write IDs on a clean tour…" in tour.test.ts keeps clicking right away, with no wait before the command.
+Message: `vnoc: Write IDs reads the tour's files before it looks for their functions`
+
+Commit 2 — a folder that goes away during a write.
+- `write_atomic`: if a step fails because the temp file or its folder is gone (NotFound), make the folder again and retry
+  at once, at most 3 times, on every system. Every final error names the target and the step (today only the busy one does).
+- Rust test: 200 writes while a thread removes the folder again and again: each write is Ok, or an error naming target and
+  step; with the remover stopped, the next write is Ok and no temp file is left.
+Message: `vnoc: an atomic write makes its folder again when it is removed under it, and its error says the step`
+
+After the last commit, ONCE: cargo test -p vnoc --lib --tests --no-fail-fast; clippy -D warnings; fmt --check;
+`CI=1 VNOC_RETRIES=0 VNOC_SUITE=tour`.
+
+Report: hashes and `git show --stat`; the red run of the first test; how long `vnoc/tourIds` takes before and after on the
+sample; the lock order; the runs' results; `git status --short`.
+```
+
+After T0f: push; `rust` probe once on Windows, then the tour suite x3. After T0g: the same, then the PR.
