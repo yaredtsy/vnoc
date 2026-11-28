@@ -5556,3 +5556,42 @@ fn tour_ids_after_an_edit_that_moved_the_functions_puts_each_id_line_on_its_func
     );
     core.finish();
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------- T0h: an import pins after it lets its locks go
+
+#[test]
+fn an_import_with_ids_and_commit_always_writes_both_ids_and_pins_the_tour() {
+    let root = tour_git_project("import-always");
+    let (mut core, _) = ready_core(&root);
+    // a tour on two functions with no ID, made by the command, and its text
+    let first = finished_tour(&root, "parse and place", &[PARSE, PLACE]);
+    let text = vnoc_ok(&root, &["tour", "export", &first], "");
+    set_tour_setting(&mut core, "ids", "always");
+    set_tour_setting(&mut core, "commit", "always");
+    // the settings are the project's file: commit it, so what is left uncommitted is what the import writes
+    git_in(&root, &["add", "-A"]);
+    git_in(&root, &["commit", "-qm", "settings"]);
+
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let new = core
+        .request("vnoc/tourImport", json!({ "text": text }))
+        .unwrap();
+    let words = new["words"].as_str().unwrap();
+    println!("import words: {words}");
+    let service = std::fs::read_to_string(root.join("orders/service.py")).unwrap();
+    assert!(
+        service.contains("def parse_order(self, raw):\n        \"\"\"ID: ")
+            || service.matches("ID: ").count() >= 2,
+        "both IDs are in the code: {service}"
+    );
+    assert_eq!(service.matches("\"\"\"ID: ").count(), 2, "{service}");
+    assert!(words.contains("Pinned at "), "{words}");
+    assert!(!words.contains("could not be pinned"), "{words}");
+    let new_id = new["id"].as_str().unwrap();
+    let state = std::fs::read_to_string(tour_file(&root, new_id)).unwrap();
+    assert!(
+        state.contains("\"type\":\"pin\""),
+        "the tour holds a pin record"
+    );
+    core.finish();
+}

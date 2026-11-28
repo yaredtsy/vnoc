@@ -366,8 +366,9 @@ fn files_changed(
     if update && told.is_empty() {
         core.spawn_update(Work::Files(others));
     } else if update {
-        // the tours are told after the index has taken the files in: a check made before would read the old index (a function that was deleted is still there,
-        // and the answer, recorded, would say `changed`)
+        // the tours are told after the index has taken the files in, so what they drop and re-ask meets the new index. This is not what keeps a wrong answer
+        // from being recorded: a check compares what the index read with what is on disk (`Index::behind`) and has the files read when they differ, whoever
+        // told the core or did not (`answers_with`, `pin_with_retry`, `stops_files_read`); an update that fails there is "ask again" and records nothing
         let core = core.clone();
         tokio::spawn(async move {
             core.update(Work::Files(others)).await;

@@ -28,9 +28,10 @@ impl Core {
         tokio::spawn(async move { core.update(work).await });
     }
 
-    pub(super) async fn update(&self, work: Work) {
+    /// Runs one update. `true`: it finished and the index has read what it was told of; `false`: it failed or ran out of time (the index is as it was), or there is no folder.
+    pub(super) async fn update(&self, work: Work) -> bool {
         let Some(project) = self.state.project.get() else {
-            return;
+            return false;
         };
         let _only_one = self.state.one_at_a_time.lock().await;
         if matches!(work, Work::Everything) {
@@ -70,6 +71,7 @@ impl Core {
                 if changed || !built {
                     self.announce();
                 }
+                true
             }
             // after a first success the old index stays; the driver was dropped, so the next update starts a new one
             Err(e) if !built => {
@@ -77,26 +79,31 @@ impl Core {
                 self.state
                     .status
                     .send_replace(Status::Failed(e.to_string()));
+                false
             }
             Err(e) => {
                 tracing::warn!("update failed, the index is as it was: {e}");
                 self.state.needs_everything.store(true, Ordering::Release);
+                false
             }
         }
     }
 
     /// Has the index read these files again (repo paths), and waits for it: the update of `vnoc/filesChanged`, for a check that found the index behind them.
-    /// Takes `one_at_a_time` as every update does; the caller holds no tours lock, no write lock and no index lock. A failed update is logged by `update`:
-    /// the index is then as it was, and the caller's next check finds it behind again.
-    pub(super) async fn read_files(&self, files: &[vnoc_domain::RepoPath]) {
+    /// Takes `one_at_a_time` as every update does; the caller holds no tours lock, no write lock and no index lock.
+    ///
+    /// `true`: the update finished, so the index has read them (and a file it still knows nothing of is out of its scope: `settled`). `false`: it failed or ran
+    /// out of time, the index is as it was, and the caller must not pass `settled`: it says "ask again" and records nothing.
+    #[must_use]
+    pub(super) async fn read_files(&self, files: &[vnoc_domain::RepoPath]) -> bool {
         let Some(project) = self.state.project.get() else {
-            return;
+            return false;
         };
         let paths = files
             .iter()
             .map(|p| project.git_root().join(p.as_str()))
             .collect();
-        self.update(Work::Files(paths)).await;
+        self.update(Work::Files(paths)).await
     }
 
     pub(super) fn announce(&self) {
