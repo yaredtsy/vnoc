@@ -56,6 +56,8 @@ const stagePosts: Extract<Notes, { type: "stageDrawn" }>[] = [];
 const stageWaitPosts: Extract<Notes, { type: "stageWaits" }>[] = [];
 /** The tickets of the test api's stage actions: one counter for all of them, and who waits for the page's `handled` of each. */
 let actionSeq = 0;
+/** The last ticket SENT to a page: a ticket that was given and still waits (or was cancelled) is not one the page has been sent. */
+let sentSeq = 0;
 const handledWaiters = new Map<number, () => void>();
 /** What happened to the tours' stage, in time order (`at` is `Date.now()`): the actions sent and handled, each `vnoc/tourGo`, each place the pages were told. For the suite's failed waits. */
 const stageTrail: { at: number; tour: string | null; what: string }[] = [];
@@ -342,7 +344,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     callTrees: () => callTrees.all(),
     openAt: (path, range) => commands.openAt(path, range),
     session: () => store.get(),
-    stageTicket: () => actionSeq,
+    stageTicket: () => sentSeq,
     pickCallSite: (sites) => commands.pickCallSite(sites),
     focusAttention: async () => void (await vscode.commands.executeCommand("vnoc.attention.focus")),
     showLog: async () => output.show(),
@@ -555,6 +557,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       });
       const send = () => {
         trail(tour, `sent ${name} ${key} (ticket ${n})`);
+        sentSeq = Math.max(sentSeq, n);
         panels.emit("viewCommand", { name, key, seq: n });
       };
       // a later action never overtakes an earlier one that waits for the same stage

@@ -506,7 +506,7 @@ export class Tours {
     let answer: Answer;
     let failure: { error: unknown } | null = null;
     try {
-      answer = await this.ask("vnoc/tour", { id }, () => this.open === open);
+      answer = await this.ask("vnoc/tour", { id }, () => this.open === open && open.reading === reading); // not the one in flight any more (the core started again): it does not ask the new core
     } catch (e) {
       failure = { error: e };
       answer = { unreadable: String((e as Error).message ?? e) };
