@@ -37,6 +37,7 @@ interface Api {
   tourStatus(): string | null;
   attention(): { missing: string[]; problems: unknown[]; lostIds: string[]; hasAttention: boolean; groups: Record<string, string[]> };
   restartCore(): Promise<void>;
+  coreChecks(): Promise<number>;
   toursNoticed(): string[];
   toursNoticeOpen(id: string): Promise<void> | undefined;
   tourChips(): Extract<Notes, { type: "tourChips" }>[];
@@ -135,7 +136,8 @@ const whoHolds = (...paths: string[]): string => {
   return paths
     .map((p) => {
       const r = spawnSync(exe, ["-accepteula", "-nobanner", p], { encoding: "utf8", timeout: 30_000 });
-      return `handle64 ${p}: exit ${r.status ?? `none (${r.signal ?? r.error?.message})`}\n${r.stdout}${r.stderr}`;
+      const said = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+      return `handle64 ${p}: exit ${r.status ?? `none (${r.signal ?? r.error?.message})`}\nstdout: ${r.stdout || "(no output)"}\nstderr: ${r.stderr || "(no output)"}${said === "" ? "\n(no output at all)" : ""}`;
     })
     .join("\n");
 };
@@ -1483,26 +1485,39 @@ suite("a tour that no longer matches the code", () => {
     await until("the tour's context", () => api.session().active === `tour:${pinned}`);
     const after = () => api.stageDrawn().slice(drawn).filter((d) => d.tour === pinned && d.checkFrom !== null);
     await until("the reopened tour drawn", () => after().length > 0, 20_000);
-    // the page and the host both ask for the tour: the first answer is from the record, a second asked while it was being answered may be the core's memory of it. Never a check
+    // what the product promises: the new core read no source file to answer. Which asker came first is nobody's promise (the page, the host and the list all ask), so the first answer may
+    // be a drawing from the core's memory: that is fine, because memory is only ever filled from a record or a check, and the check count says which it was
+    const stateFile = path.join(stateDir(), `${pinned}.json`);
+    const recordNow = () => (fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, "utf8")).check : undefined);
+    const record = recordNow();
     try {
-      await until("the record's answer", () => after().some((d) => d.checkFrom === "record"), 20_000);
+      assert.ok(record !== undefined, "the tour's state file has a check");
+      assert.strictEqual(await api.coreChecks(), 0, "the new core made no check to answer the reopened tour");
+      assert.ok(after().every((d) => d.checkFrom === "record" || d.checkFrom === "memory"), `no drawing says check: ${JSON.stringify(after().map((d) => d.checkFrom))}`);
+      const last = after().at(-1)!;
+      assert.strictEqual(last.checkAt, record.at, "the drawing's checked-at time is the record's");
+      assert.strictEqual(last.stopChecks.s1, "changed", `the drawing says s1 changed: ${JSON.stringify(last.stopChecks)}`);
+      assert.strictEqual(record.stops.s1, "changed", `the record says s1 changed: ${JSON.stringify(record.stops)}`);
+      for (const [id, word] of Object.entries(last.stopChecks)) {
+        assert.strictEqual(word, record.stops[id] ?? null, `stop ${id}: the drawing says ${word}, the record ${record.stops[id] ?? "(fresh)"}`);
+      }
+      await sectionShows("the route says changed", (d) => routeRow("s1")?.description === "changed");
     } catch (e) {
-      // 20 s have passed: say what the window drew instead, what the command line says of the tour now, and (Windows) who has the state open
+      // say what the window drew, what the command line says of the tour now, and (Windows) who has the state open
       const drawings = api.stageDrawn().slice(drawn).filter((d) => d.tour === pinned).map((d) => d.checkFrom);
-      const stateFile = path.join(stateDir(), `${pinned}.json`);
       throw new Error(
         `${(e as Error).message}\n` +
           `checkFrom of every drawing of the tour after the reopen: ${JSON.stringify(drawings)} (restartCore returned after the new core answered vnoc/ping)\n` +
+          `checks the new core made: ${await api.coreChecks().catch((x) => `(not read: ${x})`)}\n` +
           `the state file ${stateFile}: ${fs.existsSync(stateFile) ? fs.readFileSync(stateFile, "utf8") : "(not there)"}\n` +
           `vnoc tour where ${pinned} --json: ${tourCmdSaid(["where", pinned, "--json"])}\n` +
-          `vnoc tour check ${pinned}: ${tourCmdSaid(["check", pinned])}\n` +
           `who has the state open (asked after the wait, so empty may mean gone by then): ${whoHolds(stateFile, stateDir())}`,
       );
     }
-    assert.ok(after().every((d) => d.checkFrom !== "check"), `no source file was read: ${JSON.stringify(after().map((d) => d.checkFrom))}`);
     api.stageClick("closeTour");
     await dropTourContext();
     await api.restartCore();
+    assert.strictEqual(await api.coreChecks(), 0, "the second new core has made no check before the list is asked");
     const rows = await api.tours.list(); // the first list asks plain, then with the ids it holds: the words say changed
     assert.ok(rows.find((r) => r.id === pinned)?.words.includes("changed"), `the row says changed: ${JSON.stringify(rows.find((r) => r.id === pinned))}`);
     assert.ok(!rows.find((r) => r.id === other)?.words.includes("changed"), "a tour whose code did not change says nothing");

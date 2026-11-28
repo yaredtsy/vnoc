@@ -278,6 +278,8 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
       asWritten: asWritten ? { commit: asWritten.commit, lit: drawn.lit } : null,
       switch: written.look === "written" && written.switch ? "written" : written.look === "now" ? "now" : null,
       checkFrom: view.check?.from ?? null,
+      checkAt: view.check?.at ?? null,
+      stopChecks: Object.fromEntries(view.stops.map((s) => [s.id, s.check ?? null])),
       markdown: textDrawn,
       beat,
       nextState: next,
