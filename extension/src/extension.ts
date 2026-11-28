@@ -498,7 +498,14 @@ export function activate(ctx: vscode.ExtensionContext) {
     const ticket = new Promise<number>((resolve, reject) => {
       const timer = setTimeout(() => {
         handledWaiters.delete(n);
-        reject(new Error(`the page never handled ${name} ${key} (seq ${n}): no page listens, or it threw`));
+        const tour = actionTours.get(n) ?? null;
+        const now = Date.now();
+        const said = stageTrail
+          .filter((t) => t.tour === tour)
+          .slice(-15)
+          .map((t) => `-${now - t.at} ms ${t.what}`)
+          .join("\n  ");
+        reject(new Error(`the page never handled ${name} ${key} (seq ${n}): no page listens, or it threw; the trail of the tour ${tour ?? "(none open)"} (ms before now):\n  ${said || "(nothing)"}`));
       }, limit);
       handledWaiters.set(n, () => {
         clearTimeout(timer);
