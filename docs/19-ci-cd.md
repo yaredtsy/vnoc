@@ -348,7 +348,7 @@ A published tag can then not be moved or deleted by accident; a fix is the next 
 ```
 1  on a branch: the version "X.Y.Z" in four places: extension/package.json · the Rust workspace (Cargo.toml's [workspace.package], and the `version` line of
    each crates/*/Cargo.toml, which do not inherit it: crates/vnoc's is the one the guide test reads) · every drivers/*/Cargo.toml (a test holds them to the release version) · skills/vnoc/SKILL.md
-   (metadata.vnoc-version; the guide test fails when it differs from crates/vnoc's). Then `cargo build` in both workspaces refreshes the two Cargo.lock.
+   and skills/vnoc-tour/SKILL.md (metadata.vnoc-version; the guide test fails when it differs from crates/vnoc's). Then `cargo build` in both workspaces refreshes the two Cargo.lock.
    extension/CHANGELOG.md "## Unreleased (…)" becomes "## X.Y.Z"
 2  PR → ci-ok green → merge. Optional: main's run leaves vsix-* and cli-* artifacts. Installing one catches a packaging problem before you tag,
    but these are NOT the files that get published: the tag builds its own

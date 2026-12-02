@@ -2,7 +2,7 @@
 
 V-NOC is licensed under the Apache License 2.0 (see `LICENSE`). This extension also contains the third-party code listed below, under its own licences.
 
-- **The V-NOC core and the language drivers** (programs in `bin/`) are written in Rust. The Python driver includes the Python analysis of [ruff](https://github.com/astral-sh/ruff) and [ty](https://github.com/astral-sh/ty) (MIT) and [salsa](https://github.com/salsa-rs/salsa) (Apache-2.0 / MIT), through [language_driver_rs](https://github.com/yaredtsy/language_driver_rs).
+- **The V-NOC core and the language drivers** (programs in `bin/`) are written in Rust. The language analysis comes from [language_driver_rs](https://github.com/yaredtsy/language_driver_rs): the Python driver includes the Python analysis of [ruff](https://github.com/astral-sh/ruff) and [ty](https://github.com/astral-sh/ty) (MIT) and [salsa](https://github.com/salsa-rs/salsa) (Apache-2.0 / MIT); the TypeScript driver includes [tsrs](https://github.com/oxc-project/tsrs) (Apache-2.0), a port of [TypeScript](https://github.com/microsoft/TypeScript) (Apache-2.0, Microsoft) that carries TypeScript's `lib.*.d.ts` files; its NOTICE, with TypeScript's notices, is under "NOTICE files" below.
 - **The extension and its pages** (`dist/`, `media/webview/`) bundle the npm packages listed under *npm packages*.
 
 This file is written by `node scripts/notices.mjs`; do not edit it by hand.
