@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0
+
+TypeScript and JavaScript, as a third language.
+
+### TypeScript and JavaScript
+
+- **V-NOC reads TypeScript and JavaScript projects** (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`): the tree, the canvas, IDs and docs, and call trees.
+- **A function's ID lives in its JSDoc**: `ID: …` is added as a line of the block above it, or as a new `/** ID: … */` when it has none. A file's ID is a `// FileID: …` comment at the
+  end of its opening comments, below a licence.
+- **Call trees follow your `tsconfig.json`** (or `jsconfig.json`): calls across files, through `this`, and through functions passed as values. A file no config includes is read with what it imports.
+- Classes, interfaces, enums, namespaces and type aliases show as boxes; functions, methods, and arrow functions held by a `const` show as functions.
+- **`node_modules` is never scanned**, even in a folder without a `.gitignore`.
+- A call tree reads saved files: save a file to see its changes in a tree.
+
+### Fixes
+
+- Opening a cut call on the canvas could draw a cycle one lap too many (`ping → pong → ping → pong`). A function already on the path is now shown as recursive (↻), in every language.
+
 ## 0.4.0
 
 Tours: your coding agent explains code to you, step by step, on the canvas.

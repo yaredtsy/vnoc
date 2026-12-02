@@ -5,7 +5,7 @@
 <p align="center">
   <b>Browse your code as a graph in VS Code.</b><br />
   See what a function calls. Attach docs that survive renames.<br />
-  <sub>Python and Bend today · JavaScript/TypeScript and Rust coming soon</sub>
+  <sub>Python, TypeScript, JavaScript and Bend today · Rust coming soon</sub>
 </p>
 
 <p align="center">
@@ -92,8 +92,8 @@ V-NOC is a **pre-release**. In VS Code's Extensions view, search **V-NOC** and c
 | Language | |
 |---|---|
 | Python | ✅ Supported |
+| TypeScript / JavaScript | ✅ Supported |
 | Bend | ✅ Supported |
-| JavaScript / TypeScript | Coming soon |
 | Rust | Coming soon |
 
 **Platforms:** macOS (Apple silicon and Intel), Linux x64 and Windows x64.
@@ -378,7 +378,7 @@ V-NOC is early. Four releases are out.
   <tr>
     <td width="50%" valign="top">
       <h3>🌐 More languages</h3>
-      Python and Bend work today. JavaScript/TypeScript and Rust are coming soon. Each language is one driver program, so adding one does not
+      Python, TypeScript, JavaScript and Bend work today. Rust is coming soon. Each language is one driver program, so adding one does not
       touch the rest of V-NOC.
     </td>
     <td width="50%" valign="top">
@@ -407,7 +407,7 @@ The plans are in [docs/02-mvp-and-releases.md](docs/02-mvp-and-releases.md) and 
 flowchart LR
     ext["<b>VS Code extension</b><br/>TypeScript<br/>side bar + canvas (React webviews)"]
     core["<b>core</b><br/>Rust<br/>the index, IDs, .vnoc/ files, search,<br/>and the vnoc command line"]
-    drv["<b>language driver</b><br/>Rust · Python and Bend today<br/>outline, IDs to write, call trees"]
+    drv["<b>language driver</b><br/>Rust · Python, TypeScript, JavaScript and Bend today<br/>outline, IDs to write, call trees"]
     ext -- "JSON-RPC over stdio" --> core
     core -- "JSON-RPC over stdio" --> drv
 ```
@@ -418,7 +418,7 @@ agents otherwise. Search is one Rust crate that the side bar, `vnoc find` and an
 | Folder | What is in it |
 |---|---|
 | [`crates/`](crates) | The Rust workspace: the core and the command line, the domain types, the driver protocol, search |
-| [`drivers/`](drivers) | One folder per language driver (Python, Bend), each its own Cargo workspace |
+| [`drivers/`](drivers) | One folder per language driver (Python, TypeScript and JavaScript, Bend), each its own Cargo workspace |
 | [`extension/`](extension) | The VS Code extension |
 | [`webview/`](webview) | The side bar and canvas (React + Vite) |
 | [`shared/`](shared) | TypeScript types and logic shared by the extension and the webview |

@@ -474,7 +474,7 @@ fn run_once(o: &Options, phases: &mut Phases, counts: &mut Counts) -> Result<(),
     let started = Instant::now();
     // this probe measures Python: `.py` and `.pyi`
     let extensions = ["py", "pyi"].map(String::from).into();
-    let walked = scan::files(&project, &extensions, MAX_FILES);
+    let walked = scan::files(&project, &extensions, &Default::default(), MAX_FILES);
     let walk = ms(started.elapsed());
     phases.add("2  walk (scan::files)", walk);
     counts.files = walked.files.len();

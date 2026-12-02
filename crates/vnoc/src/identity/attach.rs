@@ -447,6 +447,7 @@ async fn write_def_marker(
 ) -> Result<MarkerWritten, String> {
     let ask = PlanIdsParams {
         text: document.text.clone(),
+        file: Some(location.path().as_str().to_string()),
         version: i64::from(document.version),
         ids: vec![PlanId {
             qualname: location.qualname().to_string(),
@@ -494,6 +495,7 @@ async fn write_file_marker(
 ) -> Result<MarkerWritten, String> {
     let ask = PlanFileIdParams {
         text: document.text.clone(),
+        file: Some(location.path().as_str().to_string()),
         version: i64::from(document.version),
         id: id.to_string(),
     };

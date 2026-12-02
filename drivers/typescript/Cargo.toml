@@ -1,0 +1,39 @@
+[package]
+name = "vnoc-driver-typescript"
+version = "0.5.0"
+license = "Apache-2.0"
+edition = "2024"
+description = "The TypeScript and JavaScript driver: a thin adapter between the V-NOC driver protocol (plan_vs/07-drivers/01) and the analyzer of language_driver_rs (typescript-syntax, typescript-analysis)."
+
+# Its own workspace: its own rust-toolchain.toml (1.99.1, the analyzer repo's) and its own Cargo.lock, as drivers/python and drivers/bend.
+# The lock started as the analyzer's own `languages/typescript/Cargo.lock` at the pin, so that tsrs and its dependencies are the versions the analyzer tested.
+[workspace]
+
+[dependencies]
+anyhow = "1"
+lsp-server = "0.10"
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# The analyzer comes from one pinned commit of language_driver_rs (this rev is the tag `typescript-v0.4.0`), all three at the same rev: two revs
+# would build analyzer-core twice and the types would not match. Never a `path` into a checkout: another session edits that tree.
+typescript-syntax = { git = "https://github.com/yaredtsy/language_driver_rs", rev = "a223e90fbc70a1d10d5ef2dbe3d0e703c36123ea" }
+typescript-analysis = { git = "https://github.com/yaredtsy/language_driver_rs", rev = "a223e90fbc70a1d10d5ef2dbe3d0e703c36123ea" }
+analyzer-core = { git = "https://github.com/yaredtsy/language_driver_rs", rev = "a223e90fbc70a1d10d5ef2dbe3d0e703c36123ea" }
+
+# The wire types are shared with the core (D1): a renamed field breaks the build on both sides, not at run time.
+vnoc-driver-protocol = { path = "../../crates/vnoc-driver-protocol" }
+serde = { version = "1", features = ["derive"] }
+blake3 = "1"
+
+[dev-dependencies]
+# the tests parse trees deeper than serde_json's default limit of 128 levels
+serde_json = { version = "1", features = ["unbounded_depth"] }
+# Tests check the driver against the domain's golden IDs. The driver itself never depends on the domain (the core picks IDs).
+vnoc-domain = { path = "../../crates/vnoc-domain" }
+
+[profile.release]
+strip = true
+lto = "fat"
+codegen-units = 1

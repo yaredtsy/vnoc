@@ -75,6 +75,7 @@ mod tests {
     fn apply(text: &str) -> String {
         let result = plan(PlanFileIdParams {
             text: text.into(),
+            file: None,
             version: 1,
             id: ID.into(),
         });
@@ -129,6 +130,7 @@ mod tests {
         assert_eq!(read(&text).as_deref(), Some(ID));
         let result = plan(PlanFileIdParams {
             text,
+            file: None,
             version: 3,
             id: "other".into(),
         });

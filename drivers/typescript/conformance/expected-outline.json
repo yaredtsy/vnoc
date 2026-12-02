@@ -1,0 +1,137 @@
+{
+  "defs": [
+    {
+      "id": "3RGJ87CMS6TK775XRJV8BW977Y",
+      "kind": "function",
+      "name": "add",
+      "params": [
+        "a",
+        "b"
+      ],
+      "parent": "",
+      "parent_kind": null,
+      "qualname": "add",
+      "range": {
+        "end": {
+          "character": 1,
+          "line": 6
+        },
+        "start": {
+          "character": 0,
+          "line": 4
+        }
+      },
+      "syntax_error": false
+    },
+    {
+      "id": null,
+      "kind": "function",
+      "name": "smile",
+      "params": [
+        "x"
+      ],
+      "parent": "",
+      "parent_kind": null,
+      "qualname": "smile",
+      "range": {
+        "end": {
+          "character": 53,
+          "line": 8
+        },
+        "start": {
+          "character": 0,
+          "line": 8
+        }
+      },
+      "syntax_error": false
+    },
+    {
+      "id": null,
+      "kind": "function",
+      "name": "greet",
+      "params": [
+        "name"
+      ],
+      "parent": "",
+      "parent_kind": null,
+      "qualname": "greet",
+      "range": {
+        "end": {
+          "character": 1,
+          "line": 13
+        },
+        "start": {
+          "character": 0,
+          "line": 11
+        }
+      },
+      "syntax_error": false
+    },
+    {
+      "id": null,
+      "kind": "class",
+      "name": "Counter",
+      "params": [],
+      "parent": "",
+      "parent_kind": null,
+      "qualname": "Counter",
+      "range": {
+        "end": {
+          "character": 1,
+          "line": 28
+        },
+        "start": {
+          "character": 0,
+          "line": 15
+        }
+      },
+      "syntax_error": false
+    },
+    {
+      "id": null,
+      "kind": "function",
+      "name": "increment",
+      "params": [
+        "by"
+      ],
+      "parent": "Counter",
+      "parent_kind": "class",
+      "qualname": "Counter.increment",
+      "range": {
+        "end": {
+          "character": 3,
+          "line": 27
+        },
+        "start": {
+          "character": 2,
+          "line": 21
+        }
+      },
+      "syntax_error": false
+    },
+    {
+      "id": null,
+      "kind": "function",
+      "name": "clamp",
+      "params": [
+        "value"
+      ],
+      "parent": "Counter.increment",
+      "parent_kind": "function",
+      "qualname": "Counter.increment.<locals>.clamp",
+      "range": {
+        "end": {
+          "character": 5,
+          "line": 24
+        },
+        "start": {
+          "character": 4,
+          "line": 22
+        }
+      },
+      "syntax_error": false
+    }
+  ],
+  "file_id": null,
+  "syntax_errors": []
+}

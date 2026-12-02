@@ -209,6 +209,7 @@ fn handshake(conn: &Connection) -> anyhow::Result<()> {
             // `py` only: 0.3 never scanned stub files (`.pyi`), so announcing them would show files nobody saw before. Stubs are not read
             // until that is a decision of its own (docs/23 "As built in B3a").
             extensions: vec!["py".into()],
+            ..Default::default()
         }),
     };
     conn.initialize_finish(id, serde_json::to_value(reply)?)?;

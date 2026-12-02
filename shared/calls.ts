@@ -185,11 +185,37 @@ export type Calls =
   | { state: "failed"; message: string }
   | { state: "known"; children: CallTreeNode[] };
 
+/** The def keys on the path from the owner of a call id down to the node it names, owner first (a callee the project does not know has no key and is left out). */
+function pathOf(trees: TreeStore["trees"], id: CallId): string[] {
+  const parsed = parseCallId(id);
+  if (!parsed) return [];
+  const keys = [parsed.owner];
+  let node: CallTreeNode | undefined = trees[parsed.owner]?.root;
+  for (const step of parsed.steps) {
+    node = node?.children.find((child) => stepOf(child, node!.children) === step);
+    if (node?.key) keys.push(node.key);
+  }
+  return keys;
+}
+
+/**
+ * The renderer's rule (analyzer 07 §3, docs/30 §4.9): a call whose def is already on the path from the drawn root is shown, not entered. The analyzer applies it inside
+ * one tree; when the canvas grafts the callee's own tree under a cut node, that tree was made without the path above, so the canvas applies it here. A match is
+ * returned as a copy marked `recursive` with no children (its site and marks kept); the others, and the array itself when there is no match, are returned as they are.
+ */
+function notEntering(children: CallTreeNode[], path: ReadonlySet<string>): CallTreeNode[] {
+  if (!children.some((c) => c.key !== null && path.has(c.key))) return children;
+  return children.map((c) => (c.key !== null && path.has(c.key) ? { ...c, marks: c.marks.includes("recursive") ? c.marks : [...c.marks, "recursive" as const], children: [] } : c));
+}
+
 /**
  * The calls under a structure function (its key) or a call node (its id), as the canvas draws them one level at a time.
- * A call node that is `cut` (the walk stopped there) and has no children shows the root children of its callee's own tree instead.
+ * A call node that is `cut` (the walk stopped there) and has no children shows the root children of its callee's own tree instead; a def of those that is already on the
+ * path from the drawn root is `recursive` (`notEntering`). The path is what the id says (its owner, then the node of each step); an id cannot say what is above its owner,
+ * which is what a cut node's callee tree is, so a caller that knows the whole drawn path gives it as `drawn` (the defs from the drawn root down to this node, itself included:
+ * the canvas does), and the rule then also holds at every depth of what was grafted. Nodes that are not under a graft are as the analyzer made them.
  */
-export function callsOf(store: TreeStore, id: string): Calls {
+export function callsOf(store: TreeStore, id: string, drawn?: readonly string[]): Calls {
   const own = (key: string): Calls => {
     const tree = store.trees[key];
     if (tree) return { state: "known", children: tree.root.children };
@@ -206,8 +232,12 @@ export function callsOf(store: TreeStore, id: string): Calls {
     const owner = parseCallId(id)?.owner ?? id;
     return store.trees[owner] ? { state: "known", children: [] } : own(owner);
   }
-  if (node.children.length > 0 || !node.marks.includes("cut") || node.key === null) return { state: "known", children: node.children };
-  return own(node.key);
+  if (node.children.length > 0 || !node.marks.includes("cut") || node.key === null) {
+    // inside a graft the analyzer saw none of what is above it: only a caller that knows the drawn path can check it
+    return { state: "known", children: drawn ? notEntering(node.children, new Set(drawn)) : node.children };
+  }
+  const grafted = own(node.key);
+  return grafted.state === "known" ? { state: "known", children: notEntering(grafted.children, new Set(drawn ?? pathOf(store.trees, id))) } : grafted;
 }
 
 /** What a card shows about its calls (docs/16-ui-redesign/04-node-cards.md §1, 05 §3.1). */

@@ -78,3 +78,16 @@ test("Python's quote rule is unchanged by the comment marks", () => {
   assert.deepEqual(idValues(`"""Summary. ID: ${ID_A}"""`), [ID_A]);
   assert.deepEqual(idValues(withId(ID_A)), [ID_A]);
 });
+
+test("TypeScript: the `*/` that closes a one-line JSDoc is not part of the value when it is glued to it", () => {
+  assert.deepEqual(idValues(`/** ID: ${ID_A}*/\nfunction f() {}`), [ID_A], "glued: `x*/`");
+  assert.deepEqual(idValues(`/** ID: ${ID_A} */\nfunction f() {}`), [ID_A], "with a space it was already right");
+  assert.deepEqual(idValues(`/**\n * ID: ${ID_A}\n */`), [ID_A], "a multi-line block");
+  assert.deepEqual(idValues("/** ID: */"), [], "no value, no ID");
+  assert.deepEqual(idValues("/** ID:*/"), [], "nothing before the `*/`");
+  const ts = (id: string) => `/** ID: ${id}*/\nfunction f() {}`;
+  assert.equal(dropsId(ts(ID_A), ts(ID_A).replace("{}", "{ return 1; }")), false, "the body edited");
+  assert.equal(dropsId(ts(ID_A), ts(ID_B)), true, "the ID changed");
+  assert.equal(dropsId(ts(ID_A), `/**\n * ID: ${ID_A}\n */\nfunction f() {}`), false, "the one-line block opened up: the ID is still there");
+  assert.equal(dropsId(ts(ID_A), "function f() {}"), true, "the block deleted");
+});
