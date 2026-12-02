@@ -108,7 +108,9 @@ does not parse (`ConfigError`) are errors with the analyzer's sentence.
 tsrs is Apache-2.0 and a derivative of TypeScript; the binary embeds TypeScript's `lib.*.d.ts`. A binary that links it ships tsrs's `NOTICE`
 (with TypeScript's third-party notices) and `LICENSE` unchanged (analyzer `ENGINE.md`). `cargo about` gives licence texts, not `NOTICE`
 files. `scripts/notices.mjs` gains a generic rule: every crate in any workspace whose source folder has a `NOTICE` file gets it copied,
-unchanged, into `THIRD_PARTY_NOTICES.md`. The CLI archive must carry the same file (check that it does).
+unchanged, into `THIRD_PARTY_NOTICES.md`. **tsrs keeps its `NOTICE` at the root of its repository**, not in each crate folder (checked in
+the cargo git checkout at `13a31a4`): for a crate from a git source the rule looks in the crate's folder and then in each folder above it up to
+the root of that checkout; one `NOTICE` file is copied once, naming the crates it covers. The CLI archive must carry the same file (check that it does).
 
 ### 4.7 Small things in the extension and webview
 
@@ -145,8 +147,8 @@ all three systems before the next (`gh workflow run ci.yml --ref typescript-driv
 | **T1** | `drivers/typescript` tiers 1 and 2: handshake (`callTree` false), `vnoc/outline`, `vnoc/planIds`, `vnoc/planFileId`; the 32 MiB threads (§4.1); `conformance/`; `activationEvents`, `languages.ts`, `idLine.ts` (§4.7); measure the cold build, the release binary's size, the VSIX size | `drivers/typescript`, `extension/package.json`, `webview`, `shared` |
 | **T2** | `file` on text requests (§4.8); tier 3: `vnoc/callTree` on the worker (§4.2 sessions, §4.5 no-entry, cancel, deadline, `catch_unwind`, test hooks), `callTree` true | `crates/vnoc-driver-protocol`, `crates/vnoc`, `drivers/typescript` |
 | **T3a** | the core: `skipDirs` (§4.3); the name round-trips (§4.4); the ancestor rule when a cut node is opened (§4.9); the driver refreshes its sessions before it opens a new one (§4.2, found in T2) | `crates/vnoc-driver-protocol`, `crates/vnoc`, `shared`, `drivers/typescript` |
-| **T3b** | packaging: `notices.mjs` and `NOTICE` (§4.6), the CLI archive carries it, a window suite `typescript` from a fixture, the texts that name the languages (extension description, keywords, README, docs 06), the VSIX size | `scripts`, `extension`, docs |
-| **T4** | re-pin to the analyzer's tag once it exists (only the three `rev`s, the lock, the comment, §2 here); by-hand check on a real project (V-NOC's own `extension/` and `webview/`) in VS Code and with the CLI; CHANGELOG; PR | the user tags; then the coding session |
+| **T3b** | packaging: `notices.mjs` and `NOTICE` (§4.6), the CLI archive carries it, the texts that name the languages (extension description, keywords, README, docs 06), the VSIX size | `scripts`, `extension`, docs |
+| **T4** | release 0.5.0 together with T3b (no `typescript` window suite: the user, 2026-12-02: the window code is the same for every language, and `bend` covers a non-Python driver): the analyzer's tag `typescript-v0.4.0` is `a223e90`, the pin already (only the comment changes); CHANGELOG; the version bump; PR, merge, tag `v0.5.0`. The by-hand check was done by the user on a local VSIX of `b36938b` (2026-12-02: "it works") | the coding session, then the user |
 
 ### As built in T1 (edfc753 – 3ef05cc, reviewed 2026-12-02)
 
@@ -181,6 +183,19 @@ all three systems before the next (`gh workflow run ci.yml --ref typescript-driv
 - On V-NOC's own code: `extension/` `activate` 143 ms first (open + solve, 3,073 nodes), 40 ms second, driver 54 MB; `webview/` `layout`
   100 ms first, 2 ms second, driver 116 MB.
 - The cut-node cycle is §4.9.
+
+### As built in T3a (3181430 – b36938b, reviewed 2026-12-02)
+
+- `skipDirs` (`390719c`): `Files.skip_dirs` (`skipDirs`, omitted when empty); `scan::files` takes the set and `filter_entry` skips a folder (never
+  a file, never the opened folder) whose own name is in it, case-sensitive, at any depth, for every language; the folder is not listed either.
+  `vnoc/languages` reports it; the extension's watcher ignores events under it. The TypeScript driver says `["node_modules"]`.
+- Names (`b89b93f`): tests only, nothing failed: the key round-trips every name of §4.4, and the CLI resolves, searches and tours them.
+- The ancestor rule (`eaabe51`): `callsOf(store, id, drawn?)`. A call id names a node from its owner down, and a grafted tree's owner is the
+  callee, so the id cannot say what is drawn above the graft: the layout passes the drawn path (`above` in `drawCalls`), and `callsOf` marks
+  a child whose key is on it `recursive` with no children. Without `drawn`, the path is read from the id. **Decided: keep the id format**
+  (ids are the keys of the canvas's expanded and selected state; a new format would reset that state for every language).
+- `Sessions::ensure` (`6b6d696`) refreshes the kept configured sessions of the root before opening another; a file created after its
+  program opened is served without a new open.
 
 ## 6. To check on the way
 
