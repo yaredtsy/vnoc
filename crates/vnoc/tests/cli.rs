@@ -13737,3 +13737,229 @@ fn tour_list_is_a_block_a_tour_the_one_being_written_first_then_the_last_read_an
     let never = run(vnoc(&root, &["--color", "never", "tour", "list"]));
     assert_eq!(text(&never.stdout), listed);
 }
+
+// ---------------------------------------------------------------------------- TypeScript names (docs/30 §4.4, T3a)
+
+/// `drivers/typescript/target/debug/vnoc-driver-typescript`, as `bend_driver_path()` finds Bend's (`VNOC_DRIVER_TYPESCRIPT` instead of the default).
+fn typescript_driver_path() -> PathBuf {
+    std::env::var_os("VNOC_DRIVER_TYPESCRIPT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            repo_root()
+                .join("drivers/typescript/target/debug")
+                .join(format!(
+                    "vnoc-driver-typescript{}",
+                    std::env::consts::EXE_SUFFIX
+                ))
+        })
+}
+
+/// What a TypeScript qualname can hold that a Python or Bend one never does: a private name, quoted keys with a space, `/` and `::`, a computed
+/// name, `default`, a nested function, a constructor.
+const TS_NAMES: [&str; 9] = [
+    "C.#secret",
+    "api.\"my-key\"",
+    "C.\"a b\"",
+    "C.\"a/b\"",
+    "C.\"a::b\"",
+    "C.[Symbol.iterator]",
+    "default.m",
+    "outer.<locals>.inner",
+    "C.constructor",
+];
+
+/// A folder outside this repository with one file, `twice.ts`, that holds the names above **twice** (the same eleven lines again), so that each name
+/// is a def at its first occurrence and at its second (`C.#secret`, then `C.#secret#2`).
+fn twice_ts(label: &str) -> PathBuf {
+    let root = scratch(label);
+    let block = "export class C {\n  #secret() { return 1; }\n  \"a b\"() { return 2; }\n  \"a/b\"() { return 3; }\n  \"a::b\"() { return 4; }\n  [Symbol.iterator]() { return 5; }\n  constructor() {}\n}\nexport const api = { \"my-key\": () => 1 };\nexport default { m() { return 1; } };\nfunction outer() { function inner() { return 1; } return inner(); }\n";
+    std::fs::write(root.join("twice.ts"), format!("{block}{block}")).unwrap();
+    root
+}
+
+fn ts(root: &Path, args: &[&str]) -> Output {
+    run(vnoc_with(root, &[typescript_driver_path()], args))
+}
+
+fn ts_ok(root: &Path, args: &[&str]) -> String {
+    let out = ts(root, args);
+    assert_eq!(code(&out), 0, "{args:?}: {}", text(&out.stderr));
+    text(&out.stdout)
+}
+
+/// Every def of `twice.ts` the tree shows, by its location text, with its lines (1-based, first and last).
+fn ts_locations(root: &Path) -> Vec<(String, u64, u64)> {
+    let tree: Value = serde_json::from_str(&ts_ok(
+        root,
+        &["tree", "twice.ts", "--depth", "all", "--json"],
+    ))
+    .unwrap();
+    tree["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["kind"] != "file")
+        .map(|r| {
+            (
+                r["location"].as_str().unwrap().to_string(),
+                r["lines"][0].as_u64().unwrap(),
+                r["lines"][1].as_u64().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn typescript_names_with_hash_quotes_and_brackets_are_named_by_the_cli_and_found_by_search() {
+    let root = twice_ts("ts-names");
+    let tree = ts_locations(&root);
+    // every name at both occurrences, as the key is written
+    for name in TS_NAMES {
+        for suffix in ["", "#2"] {
+            let key = format!("twice.ts::{name}{suffix}");
+            assert!(
+                tree.iter().any(|(k, _, _)| *k == key),
+                "{key} is not in the tree: {tree:?}"
+            );
+        }
+    }
+    assert_eq!(
+        tree.len(),
+        2 * (TS_NAMES.len() + 1 + 1),
+        "the class C and `outer` are defs too, twice each: {tree:?}"
+    );
+    // node_ref: each key, as the tree shows it, names the node it came from: the header says the same key and the same lines
+    for (key, first, last) in &tree {
+        let shown = ts_ok(&root, &["show", key]);
+        let header = shown.lines().next().unwrap();
+        assert!(
+            header.ends_with(&format!("{key}   lines {first}-{last}")),
+            "show {key}: {header}"
+        );
+    }
+    // the second occurrence is the second copy of the same lines
+    let lines_of = |key: &str| {
+        tree.iter()
+            .find(|(k, _, _)| k == key)
+            .map(|(_, a, b)| (*a, *b))
+            .unwrap()
+    };
+    for name in TS_NAMES {
+        let (a, b) = lines_of(&format!("twice.ts::{name}"));
+        let (a2, b2) = lines_of(&format!("twice.ts::{name}#2"));
+        assert_eq!((a2 - a, b2 - b), (11, 11), "{name}");
+    }
+    // `code` prints the lines of the node, so a ref with `#` or `::` in the name reaches the right text
+    assert_eq!(
+        ts_ok(&root, &["code", "twice.ts::C.#secret#2"]),
+        "13    #secret() { return 1; }\n"
+    );
+    assert_eq!(
+        ts_ok(&root, &["code", "twice.ts::C.\"a::b\""]),
+        "5    \"a::b\"() { return 4; }\n"
+    );
+    // search: a part of a name that is not a word of its own is found, once for each occurrence
+    for (query, expected) in [
+        ("secret", "C.#secret"),
+        ("my-key", "api.\"my-key\""),
+        ("#secret", "C.#secret"),
+    ] {
+        let found = ids_of(&json_of_ts(&root, &["find", query, "--json"])["nodes"]);
+        assert!(
+            found.contains(&format!("twice.ts::{expected}"))
+                && found.contains(&format!("twice.ts::{expected}#2")),
+            "find {query}: {found:?}"
+        );
+    }
+}
+
+fn json_of_ts(root: &Path, args: &[&str]) -> Value {
+    serde_json::from_str(&ts_ok(root, args)).unwrap()
+}
+
+#[test]
+fn a_tour_stop_on_a_typescript_private_name_is_written_and_found_again() {
+    let root = twice_ts("ts-tour");
+    let started = ts(
+        &root,
+        &[
+            "tour",
+            "start",
+            "--title",
+            "private names",
+            "--question",
+            "what is private",
+            "--author",
+            "claude-code",
+            "--json",
+        ],
+    );
+    assert_eq!(code(&started), 0, "{}", text(&started.stderr));
+    let tour = serde_json::from_slice::<Value>(&started.stdout).unwrap()["tour"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for (node, body) in [
+        ("twice.ts::C.#secret", "The first private method.\n"),
+        (
+            "twice.ts::C.#secret#2",
+            "The second one, in the second class.\n",
+        ),
+        ("twice.ts::api.\"my-key\"", "A quoted key.\n"),
+    ] {
+        let cmd = vnoc_with(
+            &root,
+            &[typescript_driver_path()],
+            &["tour", "add", &tour, node, "--body-file", "-"],
+        );
+        let out = run_stdin(cmd, body);
+        assert_eq!(code(&out), 0, "{node}: {}", text(&out.stderr));
+    }
+    // written as the path, the qualname and, from the second, the occurrence: the key's `#` is not in the qualname
+    let lines = tour_lines(&root, &tour);
+    let stops: Vec<(&str, u64)> = lines
+        .iter()
+        .filter(|l| l["type"] == "stop")
+        .map(|l| {
+            (
+                l["qualname"].as_str().unwrap(),
+                l["occurrence"].as_u64().unwrap_or(1),
+            )
+        })
+        .collect();
+    assert_eq!(
+        stops,
+        [("C.#secret", 1), ("C.#secret", 2), ("api.\"my-key\"", 1)]
+    );
+    // found again: `show` reads each stop back to its def, and `check` finds nothing stale or lost
+    let shown = json_of_ts(&root, &["tour", "show", &tour, "--json"]);
+    let keys: Vec<&str> = shown["stops"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "twice.ts::C.#secret",
+            "twice.ts::C.#secret#2",
+            "twice.ts::api.\"my-key\""
+        ]
+    );
+    let checked = ts_ok(&root, &["tour", "check", &tour]);
+    assert!(checked.contains("all fresh"), "{checked}");
+    // and the tour is on the node
+    for (node, words) in [
+        ("twice.ts::C.#secret", "starts here"),
+        ("twice.ts::C.#secret#2", "stop"),
+    ] {
+        let on = json_of_ts(&root, &["tour", "list", "--on", node, "--json"]);
+        let tours = on["tours"].as_array().unwrap();
+        assert_eq!(tours.len(), 1, "{node}: {on}");
+        assert!(
+            tours[0]["on"]["words"].as_str().unwrap().contains(words),
+            "{node}: {on}"
+        );
+    }
+}
