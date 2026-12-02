@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -125,6 +125,32 @@ impl Driver {
         Value::deserialize(&mut de).unwrap()
     }
 
+    /// The tree of an entry of `root`: the root node of the answer.
+    pub fn tree(&mut self, root: &Path, file: &str, qualname: &str) -> Result<Value, Value> {
+        self.tree_of(root, file, qualname, 1, None)
+    }
+
+    pub fn tree_of(
+        &mut self,
+        root: &Path,
+        file: &str,
+        qualname: &str,
+        occurrence: u32,
+        depth: Option<u32>,
+    ) -> Result<Value, Value> {
+        let mut params = json!({ "root": root.to_str().unwrap(), "file": file, "entry": { "qualname": qualname, "occurrence": occurrence } });
+        if let Some(depth) = depth {
+            params["depth"] = json!(depth);
+        }
+        self.request("vnoc/callTree", params)
+            .map(|r| r["root"].clone())
+    }
+
+    /// `{ solves, opens, reuses, refreshes, drops, sessions }` as the worker counts them (the test hooks are on).
+    pub fn stats(&mut self) -> Value {
+        self.request("vnoc/test/stats", json!({})).unwrap()
+    }
+
     pub fn finish(mut self) {
         self.request("shutdown", Value::Null).unwrap();
         self.notify("exit", Value::Null);
@@ -159,6 +185,21 @@ impl Project {
             p.put(name, text);
         }
         p
+    }
+
+    /// The absolute path of a name written with `/`, built piece by piece.
+    pub fn path(&self, name: &str) -> PathBuf {
+        name.split('/')
+            .fold(self.root.clone(), |path, piece| path.join(piece))
+    }
+
+    /// Writes a file (new, or over an old one: a save).
+    pub fn write(&self, name: &str, text: &str) {
+        self.put(name, text);
+    }
+
+    pub fn remove(&self, name: &str) {
+        std::fs::remove_file(self.path(name)).unwrap();
     }
 
     fn put(&self, name: &str, text: &str) {
@@ -257,4 +298,26 @@ pub fn names(outline: &Value) -> Vec<(&str, &str)> {
 /// `{ qualname, occurrence, id, replace_existing: false }`
 pub fn ask(qualname: &str, occurrence: u32, id: &str) -> Value {
     json!({ "qualname": qualname, "occurrence": occurrence, "id": id, "replace_existing": false })
+}
+
+/// The names of what a node calls, in order.
+pub fn callees(node: &Value) -> Vec<String> {
+    node["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["target"]["qualname"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// Every mark in a tree, in the order met.
+pub fn marks(node: &Value) -> Vec<String> {
+    let mut out: Vec<String> = node["marks"]
+        .as_array()
+        .map(|m| m.iter().map(|x| x.as_str().unwrap().to_string()).collect())
+        .unwrap_or_default();
+    for child in node["children"].as_array().into_iter().flatten() {
+        out.extend(marks(child));
+    }
+    out
 }

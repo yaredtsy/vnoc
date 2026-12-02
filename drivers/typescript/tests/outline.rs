@@ -49,7 +49,7 @@ fn the_handshake_announces_what_the_driver_can_do() {
     assert_eq!(capabilities["outline"], true);
     assert_eq!(capabilities["ids.plan"], true);
     assert_eq!(capabilities["ids.file"], true);
-    assert_eq!(capabilities["callTree"], false, "T2 builds it");
+    assert_eq!(capabilities["callTree"], true);
     assert_eq!(
         capabilities["environmentInputs"], false,
         "the TypeScript list needs a loaded program"
@@ -88,11 +88,12 @@ fn unknown_notifications_are_ignored_and_unknown_requests_get_32601() {
     d.notify("$/somethingNew", json!({ "x": 1 }));
     let e = d.request("vnoc/doesNotExist", json!({})).unwrap_err();
     assert_eq!(e["code"], -32601);
-    // not built: `environmentInputs` and `callTree` are announced `false`, and asking anyway is an unknown method
-    for method in ["vnoc/environmentInputs", "vnoc/callTree"] {
-        let e = d.request(method, json!({})).unwrap_err();
-        assert_eq!(e["code"], -32601, "{method}");
-    }
+    // not built: `environmentInputs` is announced `false`, and asking anyway is an unknown method
+    let e = d.request("vnoc/environmentInputs", json!({})).unwrap_err();
+    assert_eq!(e["code"], -32601);
+    // built: `callTree` is there, and a request with no params is a bad one
+    let e = d.request("vnoc/callTree", json!({})).unwrap_err();
+    assert_eq!(e["code"], -32602);
     assert_eq!(
         defs(&outline(&mut d, "function f() {}\n", None)).len(),
         1,

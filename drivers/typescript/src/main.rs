@@ -7,20 +7,24 @@
 //! `initialize` does not load the analyzer: the first request that needs it pays for it. Every thread that calls the analyzer has 32 MiB of stack (`stack.rs`).
 #![deny(clippy::print_stdout, clippy::print_stderr)]
 
+mod call_tree;
 mod file_id;
 mod outline;
 mod plan_ids;
 mod positions;
 mod source;
 mod stack;
+mod worker;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use anyhow::anyhow;
 use lsp_server::{Connection, ErrorCode, Message, Request, RequestId, Response};
 use serde_json::Value;
+use typescript_analysis::Cancel;
 use vnoc_driver_protocol::{
     Files, InitializeParams, InitializeResult, OutlineParams, PROTOCOL_VERSION, PlanFileIdParams,
     PlanIdsParams, method,
@@ -44,37 +48,76 @@ fn main() -> anyhow::Result<()> {
         return Err(refused);
     }
 
-    // The main loop only dispatches (VS-D68). Each request runs on a thread of its own, with the analyzer's stack; every request has a cancel flag, so
-    // a cancel, a shutdown or stdin EOF is handled while an analysis runs.
-    let in_flight: Arc<Mutex<HashMap<RequestId, Arc<AtomicBool>>>> = Arc::default();
+    // The main loop only dispatches (VS-D68). Outline and the ids run each on a thread of their own, with the analyzer's stack; `vnoc/callTree` goes to the
+    // worker, which owns the sessions and answers one at a time (worker.rs). Every request has a cancel flag (and for a call tree the analyzer's `Cancel`,
+    // with its deadline), so a cancel, a shutdown or stdin EOF is handled while an analysis runs or waits.
+    let wire_format = analyzer_core::wire::WIRE_FORMAT_VERSION;
+    if call_tree::WIRE_FORMATS_READ.contains(&wire_format) {
+        tracing::info!("analyzer wire format {wire_format}");
+    } else {
+        tracing::warn!(
+            "analyzer wire format {wire_format} is not one this driver was checked against {:?}",
+            call_tree::WIRE_FORMATS_READ
+        );
+    }
+    let worker = worker::spawn()?;
+    let in_flight: Arc<Mutex<HashMap<RequestId, Arc<InFlight>>>> = Arc::default();
     for msg in &conn.receiver {
         match msg {
             Message::Request(req) => {
                 if conn.handle_shutdown(&req)? {
                     break;
                 }
-                let flag = Arc::new(AtomicBool::new(false));
+                let received = Instant::now();
+                let request = Arc::new(InFlight {
+                    flag: Arc::new(AtomicBool::new(false)),
+                    cancel: Cancel::new().with_deadline(received + call_deadline()),
+                });
                 in_flight
                     .lock()
                     .unwrap()
-                    .insert(req.id.clone(), flag.clone());
+                    .insert(req.id.clone(), request.clone());
                 // how an answer gets out, and forgets the request
-                let reply = {
+                let reply: worker::Reply = {
                     let (sender, in_flight) = (conn.sender.clone(), in_flight.clone());
                     Arc::new(move |resp: Response| {
                         in_flight.lock().unwrap().remove(&resp.id);
                         let _ = sender.send(Message::Response(resp));
                     })
                 };
-                let (id, answer) = (req.id.clone(), reply.clone());
-                let started = stack::spawn("vnoc-request", move || answer(respond(req, &flag)));
-                if let Err(e) = started {
-                    // no thread to run it on: an error for this request, and the driver goes on
-                    reply(Response::new_err(
-                        id,
-                        ErrorCode::InternalError as i32,
-                        format!("cannot start a thread for this request: {e}"),
-                    ));
+                if req.method == method::CALL_TREE {
+                    let job = worker::Job {
+                        id: req.id,
+                        params: req.params,
+                        flag: request.flag.clone(),
+                        cancel: request.cancel.clone(),
+                        reply,
+                    };
+                    let _ = worker.send(worker::Task::CallTree(job));
+                } else if test_hooks() && req.method.starts_with("vnoc/test/") {
+                    match req.method.as_str() {
+                        "vnoc/test/deadline" => reply(set_test_deadline(req.id, &req.params)),
+                        _ => {
+                            let _ = worker.send(worker::Task::Test {
+                                id: req.id,
+                                method: req.method,
+                                params: req.params,
+                                reply,
+                            });
+                        }
+                    }
+                } else {
+                    let (id, answer) = (req.id.clone(), reply.clone());
+                    let started =
+                        stack::spawn("vnoc-request", move || answer(respond(req, &request.flag)));
+                    if let Err(e) = started {
+                        // no thread to run it on: an error for this request, and the driver goes on
+                        reply(Response::new_err(
+                            id,
+                            ErrorCode::InternalError as i32,
+                            format!("cannot start a thread for this request: {e}"),
+                        ));
+                    }
                 }
             }
             Message::Notification(n) if n.method == "$/cancelRequest" => {
@@ -82,8 +125,10 @@ fn main() -> anyhow::Result<()> {
                     .params
                     .get("id")
                     .and_then(|v| serde_json::from_value::<RequestId>(v.clone()).ok());
-                if let Some(flag) = id.and_then(|id| in_flight.lock().unwrap().get(&id).cloned()) {
-                    flag.store(true, Ordering::Relaxed);
+                if let Some(request) = id.and_then(|id| in_flight.lock().unwrap().get(&id).cloned())
+                {
+                    request.flag.store(true, Ordering::Relaxed);
+                    request.cancel.cancel();
                 }
             }
             // An unknown notification is ignored: a driver never exits over a message it does not understand.
@@ -92,12 +137,44 @@ fn main() -> anyhow::Result<()> {
         }
     }
     // shutdown, `exit`, or stdin EOF: tell running work to stop and leave
-    for flag in in_flight.lock().unwrap().values() {
-        flag.store(true, Ordering::Relaxed);
+    for request in in_flight.lock().unwrap().values() {
+        request.flag.store(true, Ordering::Relaxed);
+        request.cancel.cancel();
     }
     drop(conn);
     io.join()?;
     Ok(())
+}
+
+/// What a request in flight can be told: the flag every request has, and the analyzer's `Cancel` that a call tree's solver reads.
+struct InFlight {
+    flag: Arc<AtomicBool>,
+    cancel: Cancel,
+}
+
+/// A solve that runs this long (counted from when the request arrived, so the queue counts) ends by itself: the tree then carries `incomplete`.
+const CALL_DEADLINE: Duration = Duration::from_secs(20);
+/// `vnoc/test/deadline { ms }` (test hooks) replaces it; `u64::MAX` is "not replaced".
+static TEST_DEADLINE_MS: AtomicU64 = AtomicU64::new(u64::MAX);
+
+fn call_deadline() -> Duration {
+    match TEST_DEADLINE_MS.load(Ordering::Relaxed) {
+        u64::MAX => CALL_DEADLINE,
+        ms => Duration::from_millis(ms),
+    }
+}
+
+/// The hooks the window and driver tests use are off unless the environment says `VNOC_TEST_HOOKS`: a driver in a user's window answers none of them.
+fn test_hooks() -> bool {
+    std::env::var_os("VNOC_TEST_HOOKS").is_some()
+}
+
+fn set_test_deadline(id: RequestId, params: &Value) -> Response {
+    TEST_DEADLINE_MS.store(
+        params.get("ms").and_then(Value::as_u64).unwrap_or(u64::MAX),
+        Ordering::Relaxed,
+    );
+    Response::new_ok(id, Value::Null)
 }
 
 /// `initialize { protocol: 1 }`: refuse a protocol we do not speak, with the reason.
@@ -125,8 +202,7 @@ fn handshake(conn: &Connection) -> anyhow::Result<()> {
             ("outline", true),
             ("ids.plan", true),
             ("ids.file", true),
-            // T2 builds the call tree on a worker
-            ("callTree", false),
+            ("callTree", true),
             // the TypeScript list needs a loaded program
             ("environmentInputs", false),
         ]
