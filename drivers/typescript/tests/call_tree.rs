@@ -515,24 +515,80 @@ fn a_saved_edit_is_seen_without_a_second_session() {
 }
 
 #[test]
-fn a_new_file_of_the_program_is_served_by_the_session_that_gets_replaced() {
-    let p = small(&[("src/a.ts", "export function a() {}\n")]);
+fn a_new_file_of_the_program_is_served_by_the_open_program_after_it_is_refreshed() {
+    let p = small(&[("src/main.ts", "export function main() {}\n")]);
     let mut d = Driver::start();
-    d.tree(&p.root, "src/a.ts", "a").unwrap();
-    // a file that did not exist when the session was opened: not in its file set, so a new session is opened, and it replaces the old one of that config
+    d.tree(&p.root, "src/main.ts", "main").unwrap();
+    // a file that did not exist when the program was opened: it is in no kept set, so the kept program is brought up to date and looked at again
     p.write(
         "src/b.ts",
-        "import { a } from \"./a\";\nexport function b() {\n  a();\n}\n",
+        "import { main } from \"./main\";\nexport function b() {\n  main();\n}\n",
     );
-    assert_eq!(callees(&d.tree(&p.root, "src/b.ts", "b").unwrap()), ["a"]);
     assert_eq!(
-        callees(&d.tree(&p.root, "src/a.ts", "a").unwrap()),
+        callees(&d.tree(&p.root, "src/b.ts", "b").unwrap()),
+        ["main"]
+    );
+    assert_eq!(
+        callees(&d.tree(&p.root, "src/main.ts", "main").unwrap()),
         Vec::<String>::new()
     );
+    let stats = d.stats();
     assert_eq!(
-        counted(&d.stats()),
-        (2, 1, 0, 1, 1),
-        "one program, one session: the older one was dropped"
+        counted(&stats),
+        (1, 2, 1, 0, 1),
+        "(opens, reuses, refreshes, drops, sessions): one open, the new file served by it after one rebuild, nothing dropped: {stats}"
+    );
+    d.finish();
+}
+
+#[test]
+fn a_new_file_does_not_cost_another_program_its_place() {
+    // two programs kept, each with room for a third: a new file in the first is served by the first, and the second is not touched
+    let first = small(&[("src/a.ts", "export function a() {}\n")]);
+    let second = small(&[("src/z.ts", "export function z() {}\n")]);
+    let third = small(&[("src/y.ts", "export function y() {}\n")]);
+    let mut d = Driver::start();
+    d.tree(&first.root, "src/a.ts", "a").unwrap();
+    d.tree(&second.root, "src/z.ts", "z").unwrap();
+    d.tree(&third.root, "src/y.ts", "y").unwrap();
+    first.write("src/b.ts", "export function b() {}\n");
+    d.tree(&first.root, "src/b.ts", "b").unwrap();
+    let stats = d.stats();
+    assert_eq!(
+        (
+            count(&stats, "opens"),
+            count(&stats, "drops"),
+            count(&stats, "sessions")
+        ),
+        (3, 0, 3),
+        "three programs were kept and still are: the new file is in the first: {stats}"
+    );
+    d.finish();
+}
+
+#[test]
+fn a_file_the_nearest_config_leaves_out_is_still_the_analyzers_error_and_the_kept_program_stays() {
+    // `lib/` is outside the `include` of the tsconfig above it: refreshing the kept program does not make it hold the file (§4.5: `NotInProject`)
+    let p = small(&[("src/a.ts", "export function a() {}\n")]);
+    p.write("lib/outside.ts", "export function outside() {}\n");
+    let mut d = Driver::start();
+    d.tree(&p.root, "src/a.ts", "a").unwrap();
+    let e = d.tree(&p.root, "lib/outside.ts", "outside").unwrap_err();
+    assert_eq!(e["code"], -32603);
+    assert!(
+        e["message"].as_str().unwrap().contains("lib/outside.ts"),
+        "{e}"
+    );
+    d.tree(&p.root, "src/a.ts", "a").unwrap();
+    let stats = d.stats();
+    assert_eq!(
+        (
+            count(&stats, "opens"),
+            count(&stats, "drops"),
+            count(&stats, "sessions")
+        ),
+        (1, 0, 1),
+        "the refused file cost the kept program nothing: {stats}"
     );
     d.finish();
 }

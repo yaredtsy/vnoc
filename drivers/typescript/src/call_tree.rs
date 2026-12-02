@@ -132,6 +132,14 @@ impl Sessions {
                 return Ok(at);
             }
         }
+        // no kept session holds `file`. A file made after its program was opened is in no kept set: the programs of this root that have a config may
+        // hold it now, and they say so by being brought up to date. Only when none does is another program opened (and an unrelated one dropped).
+        self.refresh_configured(root);
+        if let Some(at) = self.kept.iter().position(|k| k.serves(root, file)) {
+            self.counts.reuses += 1;
+            self.kept[at].used = self.clock;
+            return Ok(at);
+        }
         // the program that is freed first is never alive together with the new one: at most MAX_SESSIONS are open, always
         while self.kept.len() >= MAX_SESSIONS {
             let oldest = self
@@ -156,6 +164,28 @@ impl Sessions {
         }
         self.kept.push(kept);
         Ok(self.kept.len() - 1)
+    }
+
+    /// Brings every kept session of `root` that has a config up to date with the disk (a rebuild is counted in `refreshes`), and gives up one that lost its
+    /// program, as `ensure` does for the one it serves with. An inferred session (no config) serves only the file it was opened for, so it is left alone.
+    fn refresh_configured(&mut self, root: &str) {
+        let mut at = 0;
+        while at < self.kept.len() {
+            if self.kept[at].root != root || self.kept[at].config.is_none() {
+                at += 1;
+                continue;
+            }
+            let refreshed = self.kept[at].session.refresh();
+            if refreshed.reopened {
+                self.counts.refreshes += 1;
+                self.kept[at].read_program();
+            }
+            if refreshed.lost.is_some() {
+                self.drop_at(at);
+            } else {
+                at += 1;
+            }
+        }
     }
 
     fn drop_at(&mut self, at: usize) {
