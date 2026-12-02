@@ -213,7 +213,7 @@ fn an_id_that_cannot_be_written_and_a_block_that_cannot_be_edited_are_skipped() 
         .unwrap();
     assert_eq!(
         skip_reason(&plan),
-        "this ID cannot be written into a docstring"
+        "this ID cannot be written into a JSDoc comment"
     );
     // a line of the block without its `*`: not edited, and no second block is stacked below it
     let text = "/**\n * Doc.\n   no star\n */\nfunction f() {}\n";
@@ -250,6 +250,43 @@ fn a_def_that_is_not_there_is_unmatched_and_occurrence_zero_is_refused() {
         )
         .unwrap_err();
     assert_eq!(e["code"], -32602);
+    d.finish();
+}
+
+/// What the core sends for a `.tsx` editor buffer (docs/30 §4.8): the buffer as `text`, and the file it is the buffer of, in all three text requests.
+#[test]
+fn a_tsx_buffer_sent_as_text_and_file_is_outlined_and_planned_as_tsx() {
+    let mut d = Driver::start();
+    let text = fixture("component.tsx");
+    let file = Some("src/ui/component.tsx");
+    let out = outline(&mut d, &text, file);
+    assert!(out["syntax_errors"].as_array().unwrap().is_empty(), "{out}");
+    assert_eq!(defs(&out).len(), 3);
+
+    let wanted = [("Widget", 1), ("Widget.render", 1), ("Label", 1)];
+    let plan = plan_ids(&mut d, &text, file, &wanted);
+    assert_eq!(plan["skipped"], json!([]), "{plan}");
+    assert_eq!(plan["unmatched"], json!([]), "{plan}");
+    assert_eq!(plan["written"].as_array().unwrap().len(), 3, "{plan}");
+    let after = apply_edits(&text, &plan["edits"]);
+    assert_eq!(plan["text_hash"], blake3_hex(&after));
+    let again = outline(&mut d, &after, file);
+    assert!(again["syntax_errors"].as_array().unwrap().is_empty());
+    assert!(defs(&again).iter().all(|def| def["id"] == ID), "{again}");
+
+    // the header does not depend on the dialect, but the request carries the file all the same
+    let header = d
+        .request(
+            "vnoc/planFileId",
+            json!({ "text": text, "file": "src/ui/component.tsx", "version": 4, "id": "FILE1" }),
+        )
+        .unwrap();
+    assert_eq!(header["skipped"], Value::Null, "{header}");
+    assert_eq!(header["written"]["text"], "// FileID: FILE1\n");
+
+    // the same buffer with no file, or as `.ts`, is the syntax error it always was
+    let as_ts = plan_ids(&mut d, &text, Some("src/ui/component.ts"), &wanted);
+    assert!(!as_ts["skipped"].as_array().unwrap().is_empty(), "{as_ts}");
     d.finish();
 }
 

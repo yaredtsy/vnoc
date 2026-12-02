@@ -10,7 +10,7 @@ use crate::file_id;
 use crate::positions::Lines;
 
 /// The grammar to parse with. `file` is the document's path, when the request says what it is (`Dialect::from_path`: `.tsx` and `.ts` parse
-/// differently). The core's text-only requests carry no path: they parse as `.ts` (docs/30 §3 is silent on this; see the T1 report).
+/// differently). The core names the file in every text request (docs/30 §4.8); one that does not (an older core) is a `.ts` buffer.
 pub fn dialect(file: Option<&str>) -> Result<Dialect, Failure> {
     match file {
         None => Ok(Dialect::Ts),

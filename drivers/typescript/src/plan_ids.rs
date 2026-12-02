@@ -21,7 +21,7 @@ fn reason(skip: &Skip, replace_existing: bool) -> String {
         Skip::AlreadyMarked { .. } if replace_existing => "replacing an ID is not supported".into(),
         Skip::AlreadyMarked { .. } => "already has an ID".into(),
         Skip::UnsafeDocComment => "no place for an ID".into(),
-        Skip::InvalidText => "this ID cannot be written into a docstring".into(),
+        Skip::InvalidText => "this ID cannot be written into a JSDoc comment".into(),
         other => other.to_string(),
     }
 }

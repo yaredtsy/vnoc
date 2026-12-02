@@ -246,10 +246,12 @@ impl DriverClient {
         self.call(method::OUTLINE, &params).await
     }
 
-    /// The defs of this text, which need not be on disk (the editor's buffer).
-    pub async fn outline_text(&self, text: &str) -> Result<OutlineResult, HostError> {
+    /// The defs of this text, which need not be on disk (the editor's buffer), of `file` (relative to the root, with `/`): a language may need the name to
+    /// read the text right (`.tsx`).
+    pub async fn outline_text(&self, file: &str, text: &str) -> Result<OutlineResult, HostError> {
         let params = OutlineParams {
             text: Some(text.to_string()),
+            file: Some(file.to_string()),
             ..Default::default()
         };
         self.call(method::OUTLINE, &params).await
@@ -863,10 +865,9 @@ impl DriverHost {
     /// The outline of this text, a buffer of `file`. Nothing is cached: the text is the editor's buffer, and it changes with every keystroke.
     pub async fn outline_text(&self, file: &str, text: &str) -> Result<OutlineResult, HostError> {
         let text = text.to_string();
-        self.with_client(
-            file,
-            |client| async move { client.outline_text(&text).await },
-        )
+        self.with_client(file, |client| async move {
+            client.outline_text(file, &text).await
+        })
         .await
     }
 
@@ -1058,6 +1059,28 @@ mod tests {
 
     fn asked(n: u32) -> Value {
         json!({ "n": n })
+    }
+
+    /// docs/30 §4.8: an editor buffer goes to the driver with the name of its file, so a language that reads `.tsx` and `.ts` differently can tell them apart.
+    #[tokio::test]
+    async fn an_outline_of_text_names_its_file() {
+        let (client, mut fake) = connected().await;
+        let asked = {
+            let client = client.clone();
+            tokio::spawn(async move { client.outline_text("src/ui/a.tsx", "let a;").await })
+        };
+        let frame = fake.read().await;
+        assert_eq!(frame["method"], method::OUTLINE);
+        assert_eq!(
+            frame["params"],
+            json!({ "text": "let a;", "file": "src/ui/a.tsx" })
+        );
+        fake.answer(
+            &frame["id"],
+            json!({ "defs": [], "file_id": null, "syntax_errors": [] }),
+        )
+        .await;
+        asked.await.unwrap().expect("answered");
     }
 
     #[tokio::test]

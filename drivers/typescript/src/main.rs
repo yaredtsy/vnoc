@@ -184,12 +184,6 @@ fn invalid(message: impl Into<String>) -> Failure {
     }
 }
 
-/// The `file` a request may carry besides its text: a path, only for its extension (the dialect). The protocol's own params do not name it for `planIds`
-/// and `planFileId`, so it is read from the raw params; a request without one is a `.ts` buffer.
-fn file_of(params: &Value) -> Option<&str> {
-    params.get("file").and_then(Value::as_str)
-}
-
 fn outline_request(params: &Value) -> Result<Value, Failure> {
     if params.get("fingerprints").and_then(Value::as_bool) == Some(true) {
         return Err(invalid(
@@ -198,7 +192,7 @@ fn outline_request(params: &Value) -> Result<Value, Failure> {
     }
     let p: OutlineParams =
         serde_json::from_value(params.clone()).map_err(|e| invalid(e.to_string()))?;
-    let dialect = outline::dialect(file_of(params))?;
+    let dialect = outline::dialect(p.file.as_deref())?;
     let text = match (p.text, p.root, p.file) {
         (Some(text), _, _) => text,
         (None, Some(root), Some(file)) => {
@@ -216,9 +210,9 @@ fn outline_request(params: &Value) -> Result<Value, Failure> {
 }
 
 fn plan_ids_request(params: Value) -> Result<Value, Failure> {
-    let dialect = outline::dialect(file_of(&params))?;
     let params: PlanIdsParams =
         serde_json::from_value(params).map_err(|e| invalid(e.to_string()))?;
+    let dialect = outline::dialect(params.file.as_deref())?;
     serde_json::to_value(plan_ids::plan(params, dialect)?).map_err(|e| Failure {
         code: ErrorCode::InternalError,
         message: e.to_string(),

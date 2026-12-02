@@ -59,7 +59,9 @@ pub struct Files {
     pub extensions: Vec<String>,
 }
 
-/// Give `text` (an unsaved buffer) **or** `root` and `file` (a path the driver reads).
+/// Give `text` (an unsaved buffer) **or** `root` and `file` (a path the driver reads). `text` **with** `file` (and no `root`) is "this text, of this
+/// file": the buffer the editor holds, and the name it has, which a language may need to read it right (TypeScript: `.tsx` and `.ts` parse differently).
+/// `file` is relative to the root, with `/`. A driver that has no use for it ignores it.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OutlineParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -132,6 +134,9 @@ pub struct PlanId {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlanIdsParams {
     pub text: String,
+    /// the file the text is the buffer of, relative to the root with `/` (what a language needs to read it right: docs/30 §4.8). Absent from an older core.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
     /// echoed back; the editor drops a plan made for an older version of the document
     pub version: i64,
     pub ids: Vec<PlanId>,
@@ -179,6 +184,9 @@ pub struct PlanIdsResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlanFileIdParams {
     pub text: String,
+    /// the file the text is the buffer of, relative to the root with `/` (as `PlanIdsParams::file`). Absent from an older core.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
     /// echoed back; the editor drops a plan made for an older version of the document
     pub version: i64,
     /// the ID text to write
@@ -309,6 +317,34 @@ mod tests {
         let again: InitializeResult =
             serde_json::from_value(serde_json::to_value(&result).unwrap()).unwrap();
         assert_eq!(again.files, result.files);
+    }
+
+    #[test]
+    fn a_text_request_from_an_older_core_has_no_file_and_one_with_a_file_keeps_it() {
+        let old_ids: PlanIdsParams =
+            serde_json::from_str(r#"{ "text": "x", "version": 3, "ids": [] }"#).unwrap();
+        assert_eq!(old_ids.file, None);
+        let old_file: PlanFileIdParams =
+            serde_json::from_str(r#"{ "text": "x", "version": 3, "id": "a" }"#).unwrap();
+        assert_eq!(old_file.file, None);
+        // `None` adds no key, so a driver built before the field sees what it always saw
+        assert!(serde_json::to_value(&old_ids).unwrap().get("file").is_none());
+        assert!(
+            serde_json::to_value(&old_file)
+                .unwrap()
+                .get("file")
+                .is_none()
+        );
+        let named: PlanIdsParams = serde_json::from_str(
+            r#"{ "text": "x", "file": "src/a.tsx", "version": 3, "ids": [] }"#,
+        )
+        .unwrap();
+        assert_eq!(named.file.as_deref(), Some("src/a.tsx"));
+        assert_eq!(serde_json::to_value(&named).unwrap()["file"], "src/a.tsx");
+        let outline: OutlineParams =
+            serde_json::from_str(r#"{ "text": "x", "file": "src/a.tsx" }"#).unwrap();
+        assert_eq!((outline.text.as_deref(), outline.root), (Some("x"), None));
+        assert_eq!(outline.file.as_deref(), Some("src/a.tsx"));
     }
 
     const TARGET: &str =
