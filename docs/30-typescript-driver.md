@@ -125,6 +125,16 @@ has syntax errors and its ID plans are skipped. Fix (T2, first commit): an optio
 means "this text, of this file". The core fills it wherever it knows the file (every text request goes through `with_client(file, …)`).
 Python and Bend ignore it.
 
+### 4.9 Opening a cut node: a def already on the path is `recursive` (found in T2)
+
+The analyzer asks the vnoc side (its 07 §3) to apply the renderer's rule when it grafts the answer for a cut node under that node: a node whose
+def is on the path from the root to the cut node is drawn as a leaf, `recursive`, its site and marks kept, no children. vnoc's core never
+grafts (`tree_for` answers each entry alone); the canvas does, in `callsOf` (`shared/calls.ts`, used by `webview/src/canvas/layout.ts`), with
+no ancestor check. Measured in T2 with `ping`/`pong`: the canvas draws `ping → pong → ping → pong ↻`, one lap too many (the second `ping` is
+the root again, not marked), and a cycle longer than `DEPTH_CAP` (32) or cut by the node budget grows one lap per click. Every language has it
+(Bend too). Fix in `callsOf`: when a cut node's children come from its callee's own tree, a child whose def (node ID, or location key when it
+has none) is an ancestor on the drawn path is `recursive` with no children; the same rule all the way down the grafted tree.
+
 ## 5. Steps
 
 One prompt at a time; the next only after the last one reports. Branch `typescript-driver` from `main`. Each step is pushed and CI runs on
@@ -134,7 +144,8 @@ all three systems before the next (`gh workflow run ci.yml --ref typescript-driv
 |---|---|---|
 | **T1** | `drivers/typescript` tiers 1 and 2: handshake (`callTree` false), `vnoc/outline`, `vnoc/planIds`, `vnoc/planFileId`; the 32 MiB threads (§4.1); `conformance/`; `activationEvents`, `languages.ts`, `idLine.ts` (§4.7); measure the cold build, the release binary's size, the VSIX size | `drivers/typescript`, `extension/package.json`, `webview`, `shared` |
 | **T2** | `file` on text requests (§4.8); tier 3: `vnoc/callTree` on the worker (§4.2 sessions, §4.5 no-entry, cancel, deadline, `catch_unwind`, test hooks), `callTree` true | `crates/vnoc-driver-protocol`, `crates/vnoc`, `drivers/typescript` |
-| **T3** | the core and packaging: `skipDirs` (§4.3), the name round-trips (§4.4), `notices.mjs` and `NOTICE` (§4.6), a window suite `typescript` from a fixture, the texts that name the languages (extension description, keywords, README, docs 06) | `crates/vnoc-driver-protocol`, `crates/vnoc`, `scripts`, `extension`, docs |
+| **T3a** | the core: `skipDirs` (§4.3); the name round-trips (§4.4); the ancestor rule when a cut node is opened (§4.9); the driver refreshes its sessions before it opens a new one (§4.2, found in T2) | `crates/vnoc-driver-protocol`, `crates/vnoc`, `shared`, `drivers/typescript` |
+| **T3b** | packaging: `notices.mjs` and `NOTICE` (§4.6), the CLI archive carries it, a window suite `typescript` from a fixture, the texts that name the languages (extension description, keywords, README, docs 06), the VSIX size | `scripts`, `extension`, docs |
 | **T4** | re-pin to the analyzer's tag once it exists (only the three `rev`s, the lock, the comment, §2 here); by-hand check on a real project (V-NOC's own `extension/` and `webview/`) in VS Code and with the CLI; CHANGELOG; PR | the user tags; then the coding session |
 
 ### As built in T1 (edfc753 – 3ef05cc, reviewed 2026-12-02)
@@ -151,6 +162,25 @@ all three systems before the next (`gh workflow run ci.yml --ref typescript-driv
   `// FileID: x\n`. The tests follow the code. (To tell the analyzer side.)
 - `THIRD_PARTY_NOTICES.md` was behind main's locks (dependabot); `3ef05cc` regenerated it with tsrs's crates.
 - Cargo prints `error: unclosed table` on every build: a broken-manifest fixture in the analyzer repo, as for Bend. Harmless.
+
+### As built in T2 (df2e41f – 0fb6fb0, reviewed 2026-12-02)
+
+- Part A (`17a74b2`): `file` on `PlanIdsParams` / `PlanFileIdParams`; `outline_text` sends `text` + `file`; `attach.rs` fills it for both
+  plans. Those are every place the core builds these params. A core test checks the frame.
+- Part B (`a8282a0`): `call_tree.rs` `Sessions` keeps at most `MAX_SESSIONS` = 3, one per program; the least recently used is dropped
+  **before** the new one opens, so never four programs at once. `files()` is taken again only when a refresh rebuilt the program.
+  **Gap:** a file created after its program was opened is in no kept set, so a new session is opened for it (and an unrelated one evicted);
+  that new session then replaces the old one of the same config. Fix in T3a: when no kept session serves the file, refresh the kept configured
+  sessions of the root and look again before opening.
+- Call sites: at the pin `Frame.call_site` is a `LineSpan` (1-based line, 1-based column in characters), not Bend's byte span; the driver turns
+  it into 0-based UTF-16 positions with the analyzer's line rules (`\r\n`, `\n`, a lone `\r`; BOM skipped on line 1). Tested with an emoji and CRLF.
+- Declaration files (`.d.ts`, `.d.mts`, `.d.cts`) get no session: their defs are answered root-only from the text. Every `graph() == None` is
+  answered from `typescript_syntax::outline` of the file (not `defs_named`, which is `None` for declaration files); unknown def stays `-32602`;
+  every `OpenError` is `-32603` "cannot open {file}: {sentence}".
+- 77 driver tests. Release binary 13.7 MB (4.92 MB gzipped), cold release build 2 m 27 s.
+- On V-NOC's own code: `extension/` `activate` 143 ms first (open + solve, 3,073 nodes), 40 ms second, driver 54 MB; `webview/` `layout`
+  100 ms first, 2 ms second, driver 116 MB.
+- The cut-node cycle is §4.9.
 
 ## 6. To check on the way
 
