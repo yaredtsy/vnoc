@@ -42,12 +42,12 @@ The template is `drivers/bend` (the newer of the two; same files as Python's). T
 |---|---|---|
 | `name` | `"typescript"` | the folder's name; it reads JavaScript too |
 | `files.extensions` | `ts`, `tsx`, `mts`, `cts`, `js`, `jsx`, `mjs`, `cjs` | exactly `Dialect::from_path`. `.d.ts` files are `ts`: shown, outlined, no call tree from them (§4.5) |
-| dialect | `Dialect::from_path(file)` per request | `.tsx` and `.ts` parse differently |
+| dialect | `Dialect::from_path(file)` per request; a text request carries the buffer's `file` too (§4.8, T2); with no `file`, `.ts` | `.tsx` and `.ts` parse differently |
 | kinds | `Function`, `Method` → `function`; `Class`, `Interface`, `Enum`, `Namespace`, `Type` (and anything new) → `class` | the wire has two kinds. A container shows as a box with children (`Writer.write` under `Writer`); an enum or a type alias is a box with none |
 | qualname, `parent` | the analyzer's, as is (`C.m`, `outer.<locals>.inner`, `api.nested.deep`, `C.#secret`, `api."my-key"`); `parent` from `Def::parent` (an index), as Python's driver does | frozen at `typescript-v0.1.0` (analyzer `docs/qualnames.md`). A named object literal is not a def, so `api.load` has `parent ""` |
 | a def's marker | a line `ID: <id>` in the JSDoc block above the def: `MarkerStyle::docstring("ID")`; `plan_marker` writes it or answers a `Skip` with its reason | analyzer `docs/markers.md` |
 | the file's marker | `// FileID: <id>` at the end of the file's opening comment: `header_marker` / `plan_header_marker` with the label `FileID` | as Python and Bend, the header has its own label |
-| a `Skip` | `skipped`, with a reason: the variants Python and Bend also have (`SyntaxError`, `AlreadyMarked` with and without `replace_existing`, `UnsafeDocComment`, `InvalidText`) in the same words as `drivers/python/src/plan_ids.rs` `reason`; the TS-only ones (`NotOnOwnLine`, `FileCommentAbove`, `DirectiveAbove`, …) as `skip.to_string()`; `UnknownDef` as `unmatched` | the editor shows the sentence; the core may match the shared words |
+| a `Skip` | `skipped`, with a reason: the variants Python and Bend also have (`SyntaxError`, `AlreadyMarked` with and without `replace_existing`, `UnsafeDocComment`, `InvalidText`) in the same words as `drivers/python/src/plan_ids.rs` `reason` (except `InvalidText`, which says "JSDoc": T2); the TS-only ones (`NotOnOwnLine`, `FileCommentAbove`, `DirectiveAbove`, …) as `skip.to_string()`; `UnknownDef` as `unmatched` | the editor shows the sentence. The core matches none of them (checked after T1) |
 | environment inputs | capability `environmentInputs` false | the core never sends `vnoc/environmentInputs`; the TS list needs a loaded program |
 | precision | `Options::new(style)`: `Precision::Precise`, the context layer on | the analyzer's default (D64) |
 | `depth` | `Budget::new(depth, None)`, as Bend | a context past it is not walked and is drawn `cut` |
@@ -116,6 +116,15 @@ unchanged, into `THIRD_PARTY_NOTICES.md`. The CLI archive must carry the same fi
 - `webview/src/node-card/languages.ts`: `mts`, `cts` → `typescript` (the rest is there).
 - `shared/idLine.ts`: the value of a one-line `/** ID: x*/` loses a trailing `*/` (with a space, `x */`, it is already right).
 
+### 4.8 A text request names its file (found in T1)
+
+The core sends an editor buffer as `text` alone (`driver_host.rs` `outline_text`), and `PlanIdsParams` / `PlanFileIdParams` have no `file`.
+Python and Bend never needed it; TypeScript does, because `.tsx` and `.jsx` parse differently from `.ts`: a `.tsx` buffer parsed as `.ts`
+has syntax errors and its ID plans are skipped. Fix (T2, first commit): an optional `file` (relative to the root, `/`) on `PlanIdsParams` and
+`PlanFileIdParams` (additive, `#[serde(default, skip_serializing_if = "Option::is_none")]`), and `OutlineParams` with `text` **and** `file`
+means "this text, of this file". The core fills it wherever it knows the file (every text request goes through `with_client(file, …)`).
+Python and Bend ignore it.
+
 ## 5. Steps
 
 One prompt at a time; the next only after the last one reports. Branch `typescript-driver` from `main`. Each step is pushed and CI runs on
@@ -124,9 +133,24 @@ all three systems before the next (`gh workflow run ci.yml --ref typescript-driv
 | Step | What | Where |
 |---|---|---|
 | **T1** | `drivers/typescript` tiers 1 and 2: handshake (`callTree` false), `vnoc/outline`, `vnoc/planIds`, `vnoc/planFileId`; the 32 MiB threads (§4.1); `conformance/`; `activationEvents`, `languages.ts`, `idLine.ts` (§4.7); measure the cold build, the release binary's size, the VSIX size | `drivers/typescript`, `extension/package.json`, `webview`, `shared` |
-| **T2** | tier 3: `vnoc/callTree` on the worker (§4.2 sessions, §4.5 no-entry, cancel, deadline, `catch_unwind`, test hooks), `callTree` true | `drivers/typescript` |
+| **T2** | `file` on text requests (§4.8); tier 3: `vnoc/callTree` on the worker (§4.2 sessions, §4.5 no-entry, cancel, deadline, `catch_unwind`, test hooks), `callTree` true | `crates/vnoc-driver-protocol`, `crates/vnoc`, `drivers/typescript` |
 | **T3** | the core and packaging: `skipDirs` (§4.3), the name round-trips (§4.4), `notices.mjs` and `NOTICE` (§4.6), a window suite `typescript` from a fixture, the texts that name the languages (extension description, keywords, README, docs 06) | `crates/vnoc-driver-protocol`, `crates/vnoc`, `scripts`, `extension`, docs |
 | **T4** | re-pin to the analyzer's tag once it exists (only the three `rev`s, the lock, the comment, §2 here); by-hand check on a real project (V-NOC's own `extension/` and `webview/`) in VS Code and with the CLI; CHANGELOG; PR | the user tags; then the coding session |
+
+### As built in T1 (edfc753 – 3ef05cc, reviewed 2026-12-02)
+
+- `src/stack.rs`: the one `spawn` (32 MiB) for every request thread. The stack test outlines a 10,000-term `+` chain and a 10,000-call method
+  chain through the binary; set to 2 MiB the driver dies, so the test guards the size.
+- The driver already reads an optional `file` from the raw params of all three text methods (§4.8); without one it parses as `.ts`.
+- 47 driver tests; conformance passes for all three drivers.
+- **Sizes** (release, 8-core Mac): cold build 1 m 24 s; binary 3.3 MB (1.3 MB gzipped) because T1 calls nothing in `typescript-analysis`, so
+  the engine is not linked. With the engine linked (a throwaway call, reverted): cold build 2 m 10 s, binary 13.5 MB (4.85 MB gzipped).
+  The VSIX was not built.
+- The analyzer's `docs/qualnames.md` is stale at the pin: `{ load: () => {} }` **is** a def (`api.load`, method; analyzer `2d8ac8a`, D21).
+  `markers.md`: `NotOnOwnLine` skips both declarators of `const a = () => 1, b = () => 2;`, not only the second; an empty file's header is
+  `// FileID: x\n`. The tests follow the code. (To tell the analyzer side.)
+- `THIRD_PARTY_NOTICES.md` was behind main's locks (dependabot); `3ef05cc` regenerated it with tsrs's crates.
+- Cargo prints `error: unclosed table` on every build: a broken-manifest fixture in the analyzer repo, as for Bend. Harmless.
 
 ## 6. To check on the way
 
