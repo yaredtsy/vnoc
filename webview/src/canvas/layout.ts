@@ -178,7 +178,7 @@ export function layout(
   root: TreeNode,
   expanded: ReadonlySet<string>,
   codeOpen: ReadonlySet<string> = new Set(),
-  callsOf: (id: string) => Calls = unknownCalls,
+  callsOf: (id: string, drawn?: readonly string[]) => Calls = unknownCalls,
   sitesOpen: ReadonlySet<string> = new Set(),
   whole: TreeNode = root,
   codeWidth: (id: string) => number = () => CARD_W,
@@ -194,7 +194,7 @@ export function layout(
  * calls, together: a family) do not all fit, that card is drawn closed with its `+N`, and so is every open card after it. The root and its whole family
  * are always drawn, past the budget if they must be: they count against it, so everything below them stays closed (03 §6.1).
  */
-function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, codeOpen: ReadonlySet<string>, callsOf: (id: string) => Calls, sitesOpen: ReadonlySet<string>, whole: TreeNode, codeWidth: (id: string) => number, codeHeight: (id: string) => number): Omit<Layout, "total"> & { capped: boolean } {
+function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, codeOpen: ReadonlySet<string>, callsOf: (id: string, drawn?: readonly string[]) => Calls, sitesOpen: ReadonlySet<string>, whole: TreeNode, codeWidth: (id: string) => number, codeHeight: (id: string) => number): Omit<Layout, "total"> & { capped: boolean } {
   const nodes: Placed[] = [];
   let capped = false;
   /** The cards drawn or promised: the root, and every family accepted so far (its cards are drawn when the walk gets to them). */
@@ -238,7 +238,7 @@ function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, co
     // classes and functions have a range; a file's code is all of it; a folder has none
     const range = n.kind === "file" ? WHOLE_FILE : n.range;
     const structural = n.children.length > 0;
-    const calls = ownsCalls(n) ? callsOf(n.id) : null;
+    const calls = ownsCalls(n) ? callsOf(n.id, [n.id]) : null;
     // asked to be open, and its whole family fits: the structure children, then the first level of its calls. The root is always open, whatever its family
     const family = n.children.length + (calls?.state === "known" ? calls.children.length : 0);
     const asked = n === root || expanded.has(n.id);
@@ -260,16 +260,20 @@ function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, co
       edges.push({ id: `${n.id}->${c.id}`, source: n.id, target: c.id, kind: "node" });
       walk(c, depth + 1, x + width + GAP_W, n.id, n.kind);
     }
-    if (open && calls?.state === "known") drawCalls(n.id, n.id, [], calls.children, depth + 1, x + width + GAP_W, { name: n.name, path: n.path });
+    if (open && calls?.state === "known") drawCalls(n.id, n.id, [], calls.children, depth + 1, x + width + GAP_W, { name: n.name, path: n.path }, [n.id]);
   };
 
-  /** `owner` and `steps` name the call node in its owner's tree (05 §1); `children`: the calls under `parentId`. */
-  const drawCalls = (parentId: string, owner: string, steps: string[], children: readonly CallTreeNode[], depth: number, x: number, caller: { name: string; path: string | null }) => {
+  /**
+   * `owner` and `steps` name the call node in its owner's tree (05 §1); `children`: the calls under `parentId`. `above`: the defs on the drawn path from the root down to
+   * `parentId`, itself included: a call id cannot say what is above the callee tree that was grafted under a cut node, `callsOf` needs it for the ancestor rule (docs/30 §4.9).
+   */
+  const drawCalls = (parentId: string, owner: string, steps: string[], children: readonly CallTreeNode[], depth: number, x: number, caller: { name: string; path: string | null }, above: readonly string[]) => {
     for (const c of children) {
       const way = [...steps, stepOf(c, children)];
       const id = callId(owner, way);
       const callee = c.key !== null ? index.get(c.key) : undefined;
-      const calls = callsOf(id);
+      const here = c.key !== null ? [...above, c.key] : above;
+      const calls = callsOf(id, here);
       // a call card that is asked to be open and whose own calls fit; a recursive one is never entered
       const open = expanded.has(id) && fits(calls.state === "known" && !c.marks.includes("recursive") ? calls.children.length : 0);
       const look = callLook({ key: c.key, marks: c.marks, calls }, open);
@@ -290,7 +294,7 @@ function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, co
       if (collapsed || !look.chevron || calls.state !== "known") continue;
       // a node the walk cut has no calls of its own here: what is under it is its callee's own tree, so the ids below belong to the callee
       const cut = c.children.length === 0 && c.marks.includes("cut") && c.key !== null;
-      drawCalls(id, cut ? c.key! : owner, cut ? [] : way, calls.children, depth + 1, x + width + GAP_W, { name: c.name, path: c.path });
+      drawCalls(id, cut ? c.key! : owner, cut ? [] : way, calls.children, depth + 1, x + width + GAP_W, { name: c.name, path: c.path }, here);
     }
   };
 

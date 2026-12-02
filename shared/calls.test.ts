@@ -184,6 +184,103 @@ test("callsOf: a failed fetch carries its message", () => {
   assert.deepEqual(callsOf({ trees: {}, states: { [OWNER]: { state: "failed", message: "boom" } } }, OWNER), { state: "failed", message: "boom" });
 });
 
+// ── callsOf: a def already on the path is recursive when a cut node is opened (docs/30 §4.9) ──────────────────────────
+
+const keyOf = (name: string) => `${name}.py::${name}`;
+const pathStore = (trees: Record<string, CallTreeNode>) => ({ trees: Object.fromEntries(Object.entries(trees).map(([name, root]) => [keyOf(name), { root }])) });
+const shown = (c: ReturnType<typeof callsOf>) => (c.state === "known" ? c.children.map((n) => `${n.name}${n.marks.includes("recursive") ? " ↻" : ""}${n.children.length > 0 ? ` (${n.children.length} under)` : ""}`) : [c.state]);
+
+test("callsOf: ping and pong, cut at depth 1: ping → pong → ping ↻, and nothing under the second ping", () => {
+  // ping's tree stops at pong; pong's own tree is pong → ping → pong ↻ (the analyzer's rule inside one tree)
+  const store = pathStore({
+    ping: call("ping", { call_sites: [] }, [call("pong", { marks: ["cut"] })]),
+    pong: call("pong", { call_sites: [] }, [call("ping", { call_sites: [siteAt(7, "pong.py")] }, [call("pong", { marks: ["recursive"] })])]),
+  });
+  const opened = callsOf(store, callId(keyOf("ping"), [keyOf("pong")]));
+  assert.deepEqual(shown(opened), ["ping ↻"]);
+  const again = opened.state === "known" ? opened.children[0] : undefined;
+  assert.deepEqual(again?.children, [], "shown, not entered");
+  assert.deepEqual(again?.call_sites, [siteAt(7, "pong.py")], "its site is kept");
+  assert.equal(again?.key, keyOf("ping"));
+});
+
+test("callsOf: a cut node's own def is on the path too: a def that calls itself under the cut node is recursive", () => {
+  const store = pathStore({ a: call("a", { call_sites: [] }, [call("b", { marks: ["cut"] })]), b: call("b", { call_sites: [] }, [call("b"), call("c")]) });
+  assert.deepEqual(shown(callsOf(store, callId(keyOf("a"), [keyOf("b")]))), ["b ↻", "c"]);
+});
+
+test("callsOf: every def of the id's path counts, not only the owner's", () => {
+  // a → b → c (cut); c's own tree calls a, b, c and d
+  const store = pathStore({
+    a: call("a", { call_sites: [] }, [call("b", {}, [call("c", { marks: ["cut"] })])]),
+    c: call("c", { call_sites: [] }, [call("a"), call("b"), call("c"), call("d")]),
+  });
+  assert.deepEqual(shown(callsOf(store, callId(keyOf("a"), [keyOf("b"), keyOf("c")]))), ["a ↻", "b ↻", "c ↻", "d"]);
+});
+
+// a → b → c → a, drawn from a with the walk cut at b: b's own tree is b → c → a → b ↻
+const cycle = () =>
+  pathStore({
+    a: call("a", { call_sites: [] }, [call("b", { marks: ["cut"] })]),
+    b: call("b", { call_sites: [] }, [call("c", {}, [call("a", {}, [call("b", { marks: ["recursive"] })])])]),
+  });
+
+test("callsOf: a three-def cycle cut at b: the first level is c, and a ↻ comes one level down, where the drawn path is known", () => {
+  const store = cycle();
+  // opening b: c is not on the path a, b
+  const first = callsOf(store, callId(keyOf("a"), [keyOf("b")]));
+  assert.deepEqual(shown(first), ["c (1 under)"]);
+  // opening c, a node of b's own tree: its id is owned by b and says b, c; `a` is above the owner, which only the drawn path knows
+  assert.deepEqual(shown(callsOf(store, callId(keyOf("b"), [keyOf("c")]))), ["a (1 under)"], "from the id alone, what is above the owner is not known");
+  assert.deepEqual(shown(callsOf(store, callId(keyOf("b"), [keyOf("c")]), [keyOf("a"), keyOf("b"), keyOf("c")])), ["a ↻"], "with the drawn path: a ↻, nothing under it");
+});
+
+test("callsOf: the drawn path also decides at the first level when the cut node itself sits below another graft", () => {
+  const store = cycle();
+  // b opened from a cut node of another tree whose path was z, a, b: an `a` among b's children is recursive
+  const flat = pathStore({ b: call("b", { call_sites: [] }, [call("a"), call("d")]) });
+  assert.deepEqual(shown(callsOf({ trees: { ...store.trees, ...flat.trees } }, callId(keyOf("a"), [keyOf("b")]), [keyOf("z"), keyOf("a"), keyOf("b")])), ["a ↻", "d"]);
+});
+
+test("callsOf: a def that appears twice but not on the same path is not recursive", () => {
+  // b's own tree: b → c and b → d → c. `c` under b is not an ancestor of `c` under d
+  const store = pathStore({
+    a: call("a", { call_sites: [] }, [call("b", { marks: ["cut"] })]),
+    b: call("b", { call_sites: [] }, [call("c"), call("d", {}, [call("c")])]),
+  });
+  assert.deepEqual(shown(callsOf(store, callId(keyOf("a"), [keyOf("b")]))), ["c", "d (1 under)"]);
+  assert.deepEqual(shown(callsOf(store, callId(keyOf("b"), [keyOf("d")]), [keyOf("a"), keyOf("b"), keyOf("d")])), ["c"], "its sibling c is not on d's path");
+});
+
+test("callsOf: what is not under a graft is as the analyzer made it, the very same nodes", () => {
+  const store = { trees: { [OWNER]: { root: tree } } };
+  const id = callId(OWNER, ["order.py::order"]);
+  const plain = callsOf(store, id);
+  assert.deepEqual(shown(plain), ["reserve (1 under)", "check"]);
+  const drawn = [OWNER, "order.py::order"];
+  const withPath = callsOf(store, id, drawn);
+  assert.ok(plain.state === "known" && withPath.state === "known");
+  assert.equal(withPath.children, resolveCall(store.trees, id)!.children, "the array itself, not a copy");
+  // a function's own tree is not changed either
+  const top = callsOf(store, OWNER, [OWNER]);
+  assert.ok(top.state === "known" && top.children === tree.children);
+  // and a cut node with nothing of its tree on the path: the grafted children are the held ones
+  const cutStore = pathStore({ a: call("a", { call_sites: [] }, [call("b", { marks: ["cut"] })]), b: call("b", { call_sites: [] }, [call("x"), call("y")]) });
+  const grafted = callsOf(cutStore, callId(keyOf("a"), [keyOf("b")]));
+  assert.ok(grafted.state === "known" && grafted.children === cutStore.trees[keyOf("b")].root.children);
+});
+
+test("callsOf: a callee the project does not know (no key) is never recursive, and a copy keeps the other marks", () => {
+  const store = pathStore({
+    a: call("a", { call_sites: [] }, [call("b", { marks: ["cut"] })]),
+    b: call("b", { call_sites: [] }, [call("a", { marks: ["likely", "cut"] }), call("lib", { key: null, marks: ["cut"] })]),
+  });
+  const opened = callsOf(store, callId(keyOf("a"), [keyOf("b")]));
+  assert.ok(opened.state === "known");
+  assert.deepEqual(opened.children[0].marks, ["likely", "cut", "recursive"]);
+  assert.deepEqual(opened.children[1].marks, ["cut"]);
+});
+
 // ── wantedCalls (05 §2) ─────────────────────────────────────────────────────────────────────────────────────────────
 
 const entry = (id: string, kind: TreeNode["kind"], children: TreeNode[] = []): TreeNode => ({ id, kind, name: id, path: id, qualname: null, range: null, syntax_error: false, node_id: null, docs: 0, link: null, children });
