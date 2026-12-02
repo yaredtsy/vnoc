@@ -1,0 +1,258 @@
+# 29 · storage 02. The files
+
+```
+the files
+├── 1. the layout
+├── 2. task.toml
+├── 3. plan.md
+├── 4. log.jsonl               the records
+├── 5. the store's own files   store.toml · rev · lock · answers.jsonl · settings.toml · beats/ · checked/ · trash/
+├── 6. here.toml               who works in this worktree · the claim
+└── 7. rules for every file
+```
+
+## 1. The layout
+
+```
+<store>/                                  = <git common folder>/vnoc/tasks/      (01 §2)
+├── store.toml                            format = 1
+├── rev                                   a number. Every write adds one. What a watcher looks at
+├── lock                                  held for the milliseconds of one write
+├── settings.toml                         this clone's settings                   (model/05 §3)
+├── answers.jsonl                         every answer to a flag, lines only added
+├── tasks/
+│   ├── k2b0/                             one folder per task, all in one flat list
+│   │   ├── task.toml                     what it is: fields, touches
+│   │   ├── plan.md                       its words
+│   │   └── log.jsonl                     what happened, lines only added
+│   └── k7f3/
+│       └── …
+├── beats/k7f3                            an empty file; its changed-time is the last beat
+├── checked/k7f3.json                     the last drift check of that task, with what it read   (model/04 §5)
+└── trash/20261201T101502_k9d1/           a deleted root and everything under it, restorable
+```
+
+- **Flat.** A task's folder is its id. Its parent is a line in its own `task.toml` (K9's "the parent written on the child", tours
+  D18's "flat, with id chains"). The tree is built in memory. Moving a task under another parent changes one line of one file.
+- **The folder is the list.** No index file: every folder under `tasks/` that holds a `task.toml` is a task.
+- Ids are four characters of `0-9a-z` without `l`, `o`, `i`, `u` (no word, no look-alike), made by the core, checked against the
+  folder, never reused. `vnoc task show k7` works when one id starts so.
+
+## 2. `task.toml`
+
+A leaf:
+
+```toml
+# <store>/tasks/k7f3/task.toml
+id     = "k7f3"                       # repeats the folder's name; the folder wins
+title  = ""                           # empty on a leaf: its main node's name is shown
+parent = "k2b0"
+place  = 1.0                          # among its siblings. Between two: their middle
+state  = "doing"                      # draft · proposed · todo · doing · review · done · dropped
+check  = "pytest tests/test_checkout.py"
+# commit = "checkout: catch every payment error"    # on any task: commit here when it is done (model/04 §6)
+made   = 2026-12-01T09:02:00Z
+by     = "you"                        # or "claude-A via you"
+
+[claim]                               # only while someone has it
+who      = "claude-D"
+via      = "yared"
+worktree = "/Users/yared/work/minicart-fix-stock-leak"
+branch   = "fix-stock-leak"
+machine  = "yareds-mbp"
+since    = 2026-12-01T10:40:00Z
+base     = "3fa9c1e"                  # the worktree's commit when it was taken
+main     = "9b21d04"                  # the main branch's commit at that moment
+
+[[touch]]
+role = "changes"
+node = "app/checkout.py::checkout_order"
+id   = "0Q8V5W4T2F7KX9M3B6D1RZ4H7K"   # when the node has an ID
+why  = "catch every error from charge_payment, not only a timeout"
+seen = "b3:5d20a1…"
+
+[[touch]]
+role = "reads"
+node = "app/payments.py::charge_payment"
+why  = "what it raises when the card is declined"
+seen = "b3:91c4e0…"
+
+[[touch]]
+role = "reads"
+node = "app/discounts.py::find_discount"
+why  = "to look the code up"
+from = "k3d8"                         # not in the code yet: the task that gives it (model/02 §1)
+
+[[touch]]
+role  = "changes"
+node  = "app/checkout.py::cancel_checkout"
+found = true                          # added by the core from the branch (model/04 §4)
+```
+
+A ripple ([`../model/01`](../model/01-task-and-touch.md) §4), and a leaf the core made for a merge:
+
+```toml
+# <store>/tasks/k9r2/task.toml       the ripple of k7f3
+id     = "k9r2"
+type   = "ripple"
+of     = "k7f3"                       # the leaf it hangs on. Its parent and its place are that leaf's
+mode   = "with"                       # "with": taken, finished and reviewed with its leaf · "after": by itself, once its leaf is done
+why    = "everyone who calls charge_payment passes the order"
+# state: stored only for mode "after". A "with" ripple has its leaf's
+
+[[touch]]
+role = "changes"
+node = "app/checkout.py::checkout_order"
+tie  = "caller"                       # caller · test · list · user · or a few words
+
+[[touch]]
+role = "changes"
+node = "app/refunds.py::void_order"
+tie  = "caller"
+skip = "passes an order already"      # not needed after all: said by the agent, with why
+
+[[touch]]
+role = "adds"
+node = "app/api.py::ROUTES"
+tie  = "list"
+why  = "the route POST /charge/order" # its own words, when the ripple's are not enough
+```
+
+```toml
+type  = "merge"                  # on a leaf: made by the core when a landing must be brought in   (model/03 §4)
+title = "merge main into refunds"
+for   = ["f31"]                  # the parked flags it settles
+```
+
+A leaf the core appended for a new file or folder that several leaves need says so: `auto = true`, until someone gives it a real why ([`../model/02`](../model/02-ghosts-and-new-code.md) §2).
+
+The three marks ([`../model/00`](../model/00-one-rule.md) §4), each one line on any task: `unit = true` (worked on its own branch) · `step = true` (its leaves are taken together) · `commit = "<message>"` (commit here when it closes). A task above units has words, a `rules.md`, and no claim, ever; it needs no type.
+
+A leaf that writes no code says so: `type = "no-code"`, with `options = ["…", "…"]` when it is a question, or `closes = "agent"` when an agent writes its answer ([`../model/07`](../model/07-plans-and-tasks.md) §4.2).
+
+`type` is what a task is (`work` when not written · `ripple` · `merge` · `no-code`). `kind` on a unit is your word for it (feature, bug). `kind` inside a `[[touch]]` is what a planned node is. Until 2026-12-02 all three were written `kind`.
+
+A task that mends something that has landed says so: `fixes = "k7f3"` ([`../model/08`](../model/08-done-and-wrong.md) §3).
+
+A unit has, besides: `kind = "bug"`, `[labels]`, and needs given by hand. `[run]`, `[when]` and `experiment = true` may be on any task: they hold for it and everything under it ([`../model/00`](../model/00-one-rule.md) §7):
+
+```toml
+kind = "bug"
+
+[run]
+agent = "claude"
+model = "sonnet"
+
+[labels]
+area = "checkout"
+
+[when]                                # this root's own rows of the settings table
+gone = "you"
+
+[[need]]                              # only needs typed by hand or made by an answer. Computed ones are never written
+task = "k1a2"
+why  = "legal has to say yes first"
+from = "you"                          # or "answer:f12"
+```
+
+| Rule | Why |
+|---|---|
+| written with `toml_edit`: keys V-NOC does not know are kept, comments too | rule 1 of `04-storage/01` §5; a newer V-NOC and an older one can share a store |
+| rewritten whole, atomically, under the lock, for every change | small file; `write_atomic` |
+| **not** in it: the number `2.3`, ready, waiting, quiet, flags, computed needs, a parent's anything, the beat | computed. The beat changes every minute and would rewrite the file for nothing |
+| times are UTC | |
+| `worktree` is an absolute path of this machine, with `machine` beside it | a claim from another machine is shown as that, later |
+
+## 3. `plan.md`
+
+Plain markdown, yours or the agent's. No frontmatter, no rules: it is opened in an editor tab and edited as a file. A leaf's can be
+two lines; it can be missing (then the leaf is its `why`). A plan file an agent sends ([`../agents/02`](../agents/02-commands.md) §4)
+puts each task's `plan` text here.
+
+A `rules.md` beside **any** task's `plan.md` holds rules for that piece of work: for the task and everything under it, adding up down the plan. A task may also name skills: `skills = ["db-migrations"]`. Rules that must outlive the work are not here: they are notes on the code, tagged `rule` ([`../model/09`](../model/09-context-rules-skills.md) §3, §4).
+
+## 4. `log.jsonl`
+
+One JSON record per line; lines are only added. The same kind of file as a tour (tours D2), read the same way: replayed, with a
+record of a `type` the reader does not know skipped.
+
+Every record has: `type` · `id` (`e1`, `e2`…, per task, never reused) · `by` · `at`. Then its own keys.
+
+| `type` | Written by | Its keys | Means |
+|---|---|---|---|
+| **`made`** | the core | `how`: `plan` \| `add` | the first line |
+| **`note`** | anyone | `text` · `command`? · `result`? | a line said; or what was just done, the command, and what came of it (until 2026-12-02 that was a record of its own, `step`: the word is the mark now) |
+| **`state`** | the core | `from` · `to` · `why`? | every change of the stored state: approved, taken, finished, passed, dropped |
+| **`claim`** | the core | `who` · `worktree` · `branch` · `base` · `main` | taken |
+| **`release`** | the core | `how`: `finish` \| `hand-back` \| `taken-over` \| `stopped` | let go |
+| **`ask`** | an agent | `text` · `options`: [text…] · `pick` · `why` · `kind`: `question` \| `approval` | a question, open |
+| **`answer`** | you, an agent, or the core alone | `q`: what is answered: `on` (an `ask` record), or `name` · `node`? · `with`? (a question the core asks: a meeting, a drift, any situation) · `option`? · `text`? · `why`? · `state`: `proposed` \| `answered` \| `reopened` | the one record for every answer ([`../model/00`](../model/00-one-rule.md) §6). A question the core asks is computed and not stored; its answer is. `proposed`: an agent's pick that waits for you (`confirm`) |
+| **`finish`** | an agent | `changed` · `left-out` · `unexpected` · `check`: {`command`, `exit`, `tail`} · `commit` | the finish note |
+| **`handoff`** | an agent, or the core alone | `why`: `out-of-context` \| `out-of-time` \| `stopped` \| `taken-over` · `next`? · `tried`? · `watch-out`? | the written half of the handoff note. With no words: the three are absent, and the note says *no words from …* |
+| **`sent-back`** | you | `on` · `text` · `instead`? | [`../model/05`](../model/05-situations-and-settings.md) §5 |
+| **`touch`** | the core | `how`: `added` \| `changed` \| `removed` \| `found` · the touch | the plan changed while working |
+| **`seen`** | the core | `node` · `was` · `now` | a touch's hash taken again |
+| **`passed`** | the core | `nodes`: [{node, hash}] · `commit` | your pass, and what each node looked like |
+| **`reopen`** | an agent, you, or the core alone | `round` · `why` · `how`: `said` \| `noticed` \| `sent-back` · `while`? (the leaf that was in hand) · `replan`? {`was`, `now`} · `undo`? | a finished leaf is worked again ([`../model/08`](../model/08-done-and-wrong.md) §4). `finish` carries the `round` it closes |
+| **`recheck`** | the core | `because` (the leaf and round that changed something) · `command` · `exit` · `tail` | a finished leaf's check, run again |
+| **`read`** | the core | `upto` | the holder has read the log up to that record (the inbox, [`../agents/01`](../agents/01-reaching-the-agent.md) §2) |
+
+| Rule | Why |
+|---|---|
+| keys in a fixed order, no white space, `\n` at the end | as a tour's lines: two writers give the same bytes for the same record |
+| a broken line in the middle is one problem; the rest is read. A last line with no `\n` is not read yet | a writer was killed mid-line |
+| the read half of a handoff, the times, "handed over 2", *Your turn* are **not** records | computed from these |
+| the log of a parent holds its own records only | the playground's rule: a root's log stays a page |
+
+## 5. The store's own files
+
+| File | Is | Rule |
+|---|---|---|
+| `store.toml` | `format = 1` | the one version gate. A bigger number: the store is read-only, and every write says why |
+| `rev` | a number as text | `+1` on every write, inside the lock. A reader that kept a number knows in one read whether to load again. The extension watches this one file |
+| `lock` | an empty file | held open for one write (`userdata/lock.rs`'s way: a crash never leaves it stale). On its own file, not on a task's: on Windows a lock on a file stops others reading it |
+| `answers.jsonl` | every answer to a question that is **between two tasks** (a meeting of two units) | the same `answer` record as in a task's log, with both tasks in `q`: `{"type":"answer","id":"q12","q":{"name":"both-change","node":"app/checkout.py::checkout_order","a":"k4c1","b":"k7f3"},"option":"a-first","state":"answered","by":"you","why":"…","at":…}` · `option` is `a-first` · `b-first` · `no-effect` · `at-merge` (parked) · later lines for the same question (`reopened`, a new answer) win. A question's identity is its name, its node and its two leaves |
+| `settings.toml` | this clone's settings | [`../model/05`](../model/05-situations-and-settings.md) §3 |
+| `beats/<id>` | an empty file per claimed task | its changed-time is the last beat. Written with no lock and no `rev`: it is not a change of the plan |
+| `checked/<id>.json` | the last drift check | what was found, and the size and changed-time of each file it read. Deleted freely: it is a cache |
+| `trash/` | deleted roots | **Delete** moves a root's folders here with a `trashed.toml`; restore moves them back and never overwrites. Nothing is deleted without your click on *Empty trash* (the rule of `.vnoc/local/trash/`) |
+
+## 6. `here.toml`: who works in this worktree
+
+```toml
+# <this worktree's own git folder>/vnoc/here.toml
+who     = "claude-D"                  # the name this worktree's agent works under
+via     = "yared"                     # git's user.name, read once
+agent   = "claude"                    # which program (agents/03)
+session = "0b6e…"                     # the agent's own session id, when a hook or `run` gave it
+root    = "k2b0"                      # the root it holds
+leaf    = "k7f3"                      # the leaf it is on
+```
+
+| Rule | Why |
+|---|---|
+| written by `vnoc task next` / `take` / `run`; read by every other `vnoc task` command run in that worktree | an agent types `vnoc task note "…"` and nothing else: the worktree says who it is and what it is on |
+| the name: `--as <name>` when given; else `<agent>-<letter>`, the first letter free in the store (`claude-A`, `claude-B`, `codex-A`) | the playground's *agent A*, with a source. Two sessions in two worktrees are two names |
+| a person at a terminal with no `here.toml` is `you` | |
+| **a claim** is the `[claim]` table of the task's `task.toml`, written under the store's lock after reading the file again: if it has a claim, the command fails and says whose | one write wins (K21, D23), with no ref |
+| a claim on a root covers its leaves; the leaf in hand is `leaf` here and a `claim` record in that leaf's log | |
+| the worktree is removed (`git worktree remove`): git deletes its folder, and `here.toml` with it. The claim stays in the store, and says *its worktree is gone* | a claim never disappears by itself; it is a `quiet` for you |
+
+## 7. Rules for every file
+
+The five rules of `04-storage/01` §5 hold here word for word:
+
+1. **Readers ignore unknown keys; writers keep them.**
+2. **Everything is untrusted input.** One day these files arrive from another machine. A `node` is checked as a `RepoPath` (no `..`,
+   not absolute). A `check` is a command: it is run only by an agent in its own worktree or by your click, never by V-NOC reading a
+   file. An id that is not four to six legal characters is not a task.
+3. **A broken file breaks one task, not the plan.** A `task.toml` that does not parse is one line under *Problems* with its path; its
+   children are shown under *a task that could not be read*.
+4. **No file is written in place** (`write_atomic`), except lines added to a `.jsonl` under the lock.
+5. **Folder names are ids.** Anything else under `tasks/` is ignored and reported once.
+
+And one of its own:
+
+6. **Nothing outside `crates/vnoc/src/tasks/` knows these formats.** The extension, the pages and the command line ask the core.
+
+Next: [`../agents/01-reaching-the-agent.md`](../agents/01-reaching-the-agent.md)

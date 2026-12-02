@@ -1,0 +1,169 @@
+# 29 · build 01. The order of work
+
+```
+order of work
+├── 1. the phases, and where each stops
+├── 2. rules for every step
+├── 3. the module                    where each thing goes in crates/vnoc/src/tasks/
+├── 4. the fixture
+└── 5. what each step leaves working
+```
+
+On a branch `tasks` from `main`. Each step is one commit and leaves the branch green. Phases 1 and 2 touch `crates/` and `skills/`
+only; nothing on screen changes until TK21. The order is D26: the files are the part that cannot change later, so agents use them for
+real (TK11, TK20) before any page depends on them.
+
+## 1. The phases
+
+| Phase | Steps | File | Stops when |
+|---|---|---|---|
+| **0 checks** | TK0 | [`02`](02-phase-0-checks.md) | eight answers are written into this folder, and stories 1 to 3 are run on paper. No product code |
+| **1 files and commands** | TK1 – TK11 | [`03`](03-phase-1-files-and-commands.md) | **a real agent plans a feature as tasks and works it, leaf by leaf, from the command line; you approve and review in a terminal** |
+| **2 two worktrees** | TK12 – TK20, with TK17a and TK17b | [`04`](04-phase-2-two-worktrees.md) | **two agents in two worktrees; you are told where they meet, what drifted, and what each built against its plan** |
+| **3 the screens** | TK21 – TK28 | [`05`](05-phases-3-to-5.md) | **the first build: the tree, the panel, Your turn, ghosts on the canvas. You run a day of real work on it** |
+| **4 starting agents** | TK29 – TK32 | [`05`](05-phases-3-to-5.md) | `▶` makes the worktree and starts the agent and model you picked |
+| **5 the page, and beyond** | TK33 – TK37 | [`05`](05-phases-3-to-5.md) | the board, the backlog, the timeline; another machine |
+
+**Stories** ([`../stories/01`](../stories/01-stories.md)) are how the design is tested, and three small steps are theirs:
+**TK6a** the model's runner (no disk), **TK10a** the commands' runner (before the first trial), **TK19a** the same with branches
+(before the second). From TK7 on, a step's own test is a story where one fits.
+
+Phase 1 is written out step by step, and phase 2 nearly so. Phases 3 to 5 are tables: their files and tests are written when phase
+2 has been used, because the two trials will change them (as 27 waited for 26's trial).
+
+```
+ TK0 ─▶ TK1 ─▶ TK2 ─▶ TK3 ─▶ TK4 ─▶ TK5 ─▶ TK6 ─▶ TK7 ─▶ TK8 ─▶ TK9 ─▶ TK10 ─▶ TK11 ■ stop 1
+        records store  needs  read   plan   your   work   ask    ghosts skill    trial
+        fold           ghosts        file   verbs  inbox  review in find
+                                                                                   │
+ ■ stop 2  TK20 ◀─ TK19 ◀─ TK18 ◀─ TK17 ◀─ TK16 ◀─ TK15 ◀─ TK14 ◀─ TK13 ◀─ TK12 ◀──┘
+           trial   hooks   beats   as      drift   experi- flags   git:    the
+           2 agents        quiet   built           ments           branch  settings
+                                                                   base    table
+```
+
+## 2. Rules for every step
+
+- **The rule is [`../model/00`](../model/00-one-rule.md).** A step that finds itself writing the same thing once for a leaf, once for a
+  step and once for a unit has missed it: closing is one function (`tasks::act::close`), what holds for a task is one walk
+  (`tasks/told.rs`), an answer is one verb and one record.
+- **Stage files by path.** Never `git add .` or `git add docs`. Do not touch `docs/futureplan/`.
+- **One coding session in this checkout at a time.** A step that should run beside another gets its own worktree.
+- **No logic in TypeScript** (P1, [`../screens/01`](../screens/01-first-screens.md) §6).
+- **Nothing outside `crates/vnoc/src/tasks/` and `cli/task/` learns the files' formats** ([`../storage/02`](../storage/02-the-files.md)
+  §7 rule 6). `tasks/place.rs` is the only file that knows where the store is.
+- **Every call of git is in `tasks/git.rs`** (from TK13), with its arguments built there and nowhere else, as `tours/pin.rs` does.
+  Before TK13 nothing in `tasks/` starts a process, except the check of a leaf (`tasks/check_run.rs`, TK7).
+- **Whether a node exists is asked through `tasks::code::Code`** and nowhere else. No other file of the module touches the index.
+- **Computed things are never written** ([`../storage/02`](../storage/02-the-files.md) §2). A step that wants to store a number, a
+  flag or a *waiting* writes the thing it is computed from instead.
+- **A refusal has every reason at once, and names the command that would work** ([`../agents/02`](../agents/02-commands.md) §2).
+- **A task never moves the index's revision.** A write to the store sends `vnoc/tasksChanged` (TK21) and starts no index update
+  (tours D12, the same rule).
+- **Checks per commit, light:** `cargo test -p vnoc tasks` (the module's unit tests) and `cargo test -p vnoc --test task` when
+  `crates/` changed, with the Python driver built first or `VNOC_DRIVER` set; `cargo clippy -p vnoc` on the step's commit.
+  **The full suites, once:** `cargo test --workspace`, `cargo clippy --workspace` and `pnpm -r test` after the **last** commit of a
+  phase, never per commit.
+- **A test that needs git** makes its own repository in a temp folder, as `tests/cli.rs` does for `check --changed`. The sample is
+  run as a copy outside this repository (its git root would be this one).
+- **Golden files** (`crates/vnoc/tests/golden/task-*.txt`, `.json`) are regenerated with `VNOC_BLESS=1 cargo test -p vnoc --test task`
+  and read before they are committed.
+- A step that settles a `[check]` or a `[measure]` writes the answer into the file that asked, in the same commit or a `docs:` commit
+  after.
+- **Spec gaps go into these docs, not into silent choices.** A step that finds this folder wrong or silent stops and says so.
+- **A finding needs evidence:** a log line or a reproduction. "It is probably the watcher" is not a finding.
+- No version bump. The feature is not tied to a release.
+
+## 3. The module
+
+```
+crates/vnoc/src/tasks/
+├── mod.rs
+├── id.rs           TaskId · making one                                   TK1
+├── task.rs         task.toml ⇄ TaskFile (toml_edit) · Touch · Role       TK1
+├── address.rs      a touch's address · kinds · what a ghost may be named TK1
+├── log.rs          the records of log.jsonl · parse_line · print_line    TK1
+├── plan.rs         files → Plan: the tree, the numbers, the problems     TK1
+├── place.rs        where the store is · where here.toml is               TK2
+├── store.rs        read · write under the lock · rev · trash             TK2
+├── here.rs         here.toml · the names                                 TK2, TK7
+├── code.rs         trait Code: is this address in the code · over Index  TK3
+├── ghost_tree.rs   the ghost tree: built in memory, laid over the index   TK3
+├── compute.rs      ghosts · needs · order · ready · waiting · roll-up    TK3
+├── why.rs          the check of a why                                    TK3
+├── told.rs         the one walk: rules, skills, run, when, context       TK3
+├── brief.rs        the brief, as data and as text                        TK4
+├── turn.rs         Your turn                                             TK4
+├── plan_file.rs    the plan file → tasks, all or nothing · the answer    TK5
+├── similar.rs      the same address, the same name                       TK5
+├── edit.rs         add · edit · move · need · export · import            TK5
+├── act.rs          the state machine, no disk · close · answer           TK6
+├── work.rs         next · note · step · touch · finish · hand-back       TK7
+├── inbox.rs        what the holder has not read · read first             TK7
+├── check_run.rs    running a check                                       TK7
+├── commits.rs      commit points: the tasks with commit · the message    TK7
+├── ghosts.rs       ghosts as entries for search and the tree             TK9
+├── when.rs         families · names · presets · the floors               TK12
+├── git.rs          every call of git                                     TK13
+├── flags.rs        the five planned meetings · their answers             TK14
+├── drift.rs        seen · base · the seven situations · checked/         TK16
+├── built.rs        planned and as built · adds checked                   TK17
+├── merge.rs        parked flags · main moved · the merge leaf            TK17a
+├── untasked.rs     work with no task · adopt                             TK17b
+├── beat.rs         beats · quiet                                         TK18
+├── hook.rs         vnoc task hook <event>                                TK19
+└── serve.rs        the views the extension asks for                      TK21
+
+crates/vnoc/src/cli/task/
+├── mod.rs          the subcommands' table                                TK4
+├── read.rs         list · show · turn · check · config · built           TK4, TK12, TK17, TK18
+├── plan.rs         plan · add · edit · move · need · export · import     TK5
+├── you.rs          approve · send-back · pass · answer · give · take · stop · drop · keep · delete · restore   TK6, TK8, TK14, TK15
+└── work.rs         next · note · touch · ask · answer · finish · hand-back · wait · hook   TK7, TK8, TK14, TK16, TK19
+```
+
+Each file's top comment names the section of this folder it implements, as the tours' files do.
+
+## 4. The fixture
+
+The playground's example is Minicart: `discounts.py` that does not exist, `checkout_order`, two agents. It is the right one: it has
+a new file with two nodes, a node two roots change, a read of a ghost, a read that does not care.
+
+| | |
+|---|---|
+| **the code** | `crates/vnoc/tests/fixtures/minicart/`: a copy of the playground's `ide/v-noc/examples/minicart/app/` and its tests, as it is today. **[check]** TK0 check 7: that it is there, that the Python driver outlines it, that `pytest` runs in it |
+| **the plan** | `crates/vnoc/tests/fixtures/minicart-plan/`: the three roots of the playground's `03-phases.md` §3 as three plan files (`discounts.toml`, `stock-leak.toml`, `logging.toml`), each `why` written by hand |
+| **a store, made** | tests make their store by running `plan` on those files. No store is committed: the format is free to change until TK11 |
+| **for unit tests** | `tasks/compute.rs` and `tasks/flags.rs` are tested on plans written as Rust tables in the test, with a `Code` that is a list of addresses: no disk, no driver |
+
+## 5. What each step leaves working
+
+| After | Works |
+|---|---|
+| TK1 | a `task.toml` and a `log.jsonl` are read and written back the same; a list of them folds into a tree |
+| TK2 | the store is found from any worktree; two writers do not lose a line |
+| TK3 | ghosts, needs, order, ready and waiting are right for the Minicart plan |
+| TK4 | `vnoc task list`, `show`, `turn` on a store made by hand |
+| TK5 | `vnoc task plan --file` makes a proposed root, or refuses with every reason; a leaf's side effects are its ripple; `add`, `edit`, `move` |
+| TK6 | `approve`, `send-back`, `drop`: a plan becomes work |
+| TK6a | `cargo test -p vnoc --test stories`: stories 1 to 3, run by the model, print the texts that were read and kept |
+| TK7 | an agent's whole loop but questions: `next`, `note`, `touch`, `finish`, `hand-back`; the inbox |
+| TK8 | `ask` and `answer`; `pass` and `send-back` on a leaf; `stop` |
+| TK9 | `vnoc find` and `vnoc tree --planned` show ghosts |
+| TK10 | `vnoc agent install` writes the third skill; `vnoc guide task` |
+| TK10a | the same stories, run through the commands in a temp repository, print the same texts |
+| **TK11** | **stop 1.** Measured with real agents, on Minicart and on Miniblog; the talk is counted |
+| TK12 | `vnoc task config`; every later step asks the table |
+| TK13 | a ghost is *on a branch*; a need is met by where the code is; landed |
+| TK14 | flags between two units; answered with `answer`, as everything is |
+| TK15 | `plan --experiment`, `keep` |
+| TK16 | drift on `next` and in `list`; `answer <q> still-right` |
+| TK17 | `vnoc task built <id>`; *found* touches; `finish` keeps as built; a false `adds` is caught |
+| TK17a | two roots that add to one node both run to the end; the second to land gets a merge leaf, before or after its own work |
+| TK17b | a branch nobody planned is in the tree, with what it meets |
+| TK18 | quiet; `vnoc task check` |
+| TK19 | hooks for Claude Code; the guard, and git's own hook for every agent |
+| TK19a | stories with two branches, through the commands |
+| **TK20** | **stop 2.** Two agents, measured: story 3 |
+
+Next: [`02-phase-0-checks.md`](02-phase-0-checks.md)

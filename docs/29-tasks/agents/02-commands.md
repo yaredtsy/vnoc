@@ -1,0 +1,251 @@
+# 29 · agents 02. The commands
+
+```
+commands
+├── 1. the list                  the agent's · yours · both
+├── 2. rules for all of them
+├── 3. the brief                 show: one id, one screen
+├── 4. the plan file             plan: a whole tree in one write
+├── 5. the work verbs            next · note · touch · ask · answer · finish · hand-back
+├── 6. your verbs                approve · send-back · pass · answer · keep · drop
+├── 7. exit codes
+└── 8. the skill
+```
+
+## 1. The list
+
+`vnoc task <verb>`. The playground's verbs (08 §8), with the commands they become.
+
+| Group | Command | Does | Phase |
+|---|---|---|---|
+| **read** (anyone) | `show <id>` | the brief (§3). `--log`, `--plan`, `--json`. `--rules`: every rule it is told, in full, with where each is from. On a step: `--prompt`, the brief as a prompt to paste | 1 |
+| | `list` | the tree: roots; `<id>` for one level under it; `--all`; `--state ready`; `--mine` | 1 |
+| | `turn` | *Your turn*: everything that waits for a person | 1 |
+| | `outline [<id>]` | the tree, as a plan draws it: levels, keys, states, one line each | 1 |
+| | `check` | every open situation, computed now ([`../model/04`](../model/04-drift-and-as-built.md) §5). Exit `1` if any is `you` or `confirm` | 2 |
+| | `config` | the settings table in force ([`../model/05`](../model/05-situations-and-settings.md) §3) | 2 |
+| | `built <id>` | planned and as built | 2 |
+| **the agent's** | `plan --file <f>\|-` | a whole tree, proposed (§4). `--under <draft>`: split one draft into its subtasks. `--experiment`, `--replace`, `--dry-run` | 1 |
+| | `next` | take the next ready leaf under what this worktree holds, print its brief. `next <root>`: take that root first | 1 |
+| | `note "<text>" [--ran "<command>" --got "<result>"]` | a line in the log of the leaf in hand: what you will do, or what was just done and what came of it | 1 |
+| | `touch <role> <node> --why "…"` | "I must also touch this node". On a ripple in hand: `--tie <tie>` adds a node to it | 1 |
+| | `skip <node> "<why>"` | a node of the ripple in hand needs no change after all | 1 |
+| | `ask "<text>" --option "…" --option "…" --pick <n> --why "…"` | a question; the leaf needs you; go to `next` | 1 |
+| | `finish --changed "…" --left-out "…" --unexpected "…"` | run the check, write the finish note; the leaf is in review. Its answer says whether to commit now, and with what message ([`../model/04`](../model/04-drift-and-as-built.md) §6). `--nothing "<why>"`: its node needed no change. `--left-out "…" --as-task`: a leaf is proposed for what is left | 1 |
+| | `hand-back --why <reason> --next "…" --tried "…" --watch-out "…"` | the leaf is ready again, with its branch | 1 |
+| | `reopen <leaf> --why "…"` (`--replan --why-now "…"` · `--undo`) | go back to a finished leaf of the root in hand: a new round ([`../model/08`](../model/08-done-and-wrong.md) §4) | 1 |
+| | `answer <q> <option> --why "…"` | **the one way to answer anything the core asks** ([`../model/05`](../model/05-situations-and-settings.md) §6): a meeting (`first <id>` · `at-merge` · `no-effect`), a drift (`still-right` · `replanned`), where a merge leaf goes (`now` · `at-the-end` · `not-now`), a check of the plan (`ok`). The settings table says whether an agent's answer counts, is a proposal, or is a note | 2 |
+| | `wait [--timeout <s>]` | block until there is something | 4 |
+| | `hook <event>` | for the agent's program, not for the model ([`01`](01-reaching-the-agent.md) §3) | 2 |
+| **yours** | `add "<title>" [--under <id>] [--creates\|--changes\|… <node> --why "…"]` | one task by hand | 1 |
+| | `edit <id>` | title, plan, check, kind, labels, `[run]`; a touch's why; `--node <new address>` for a node not built yet: whoever reads it follows | 1 |
+| | `move <id> --under <id>\|--before <id>\|--after <id>` | | 1 |
+| | `approve <id> [--without <id>…]` | a proposed plan becomes todo | 1 |
+| | `send-back <id> "<line>"` | say no (§6). Works on any leaf that has not landed, passed or not | 1 |
+| | `pass <id>` | a reviewed leaf is done. On a root: the closing review, which passes every leaf of it not passed yet | 1 |
+| | `answer <id or q> [<option>\|--text "…"]` | the same verb, yours: answer an agent's question · close a leaf that writes no code (a question, a thing done by hand) · answer a situation that is yours · with no option: take the agent's proposed pick · `--reopen "<why>"`: open again what an agent decided | 1 |
+| | `give <id> --to <name>` · `take <id>` | hand a task to a named agent; take it yourself, or over | 1 |
+| | `stop <id>` | ask its holder to hand back | 1 |
+| | `need <id> --on <id> --why "…"` · `--remove` | a need by hand. An agent may add one between leaves of the root it holds | 1 |
+| | `drop <id> "<why>"` · `keep <id>` | call a task off; keep an experiment | 1 · 2 |
+| | `delete <root>` · `restore <entry>` | to the trash and back | 1 |
+| | `export [<root>]` · `import <file>` | the plan, or one root, as one file | 1 |
+| | `start <root>` · `run <id>` | a worktree for a root; start an agent ([`03`](03-agent-and-model.md)) | 4 |
+
+## 2. Rules for all of them
+
+| Rule | Why |
+|---|---|
+| **a command with no id means the leaf in hand** (`here.toml`): `note`, `touch`, `finish`, `hand-back`, `ask` | an agent in a worktree types the least possible; and cannot write to a leaf it does not hold |
+| every command prints the inbox first ([`01`](01-reaching-the-agent.md) §2) | |
+| **a text that breaks a rule is refused when it is written, with every reason at once** (tours D9) | the agent is in a loop with a shell: it reads the refusal and sends it again |
+| `--json` on every command, with `"schema": 1` | as the rest of `vnoc` |
+| long texts come from a file or standard input: `--body-file <f>\|-` wherever a `"<text>"` is | an agent's quoting breaks on the third backtick |
+| a refusal names the command that would work | *errors that teach* (21.02 §4) |
+| an agent writes only where its worktree holds a claim, plus `plan`, `ask` and `note --on <id>` anywhere | the playground's rule (08 §9) |
+| **yours are not on the agent's allow list** (D22). The list written by `vnoc agent install` has the *read* and *agent's* groups by name. One of yours, run by an agent, makes its tool ask you | your click, by the tool that already asks you things |
+| a command of yours run inside an agent's session (the program's own environment says so **[check]** TK0) is logged `by: "you, through <agent>"` | when you did say yes to the prompt, the log still shows how it came |
+
+## 3. The brief
+
+`vnoc task show <id>`, and what `next` prints. The playground's brief (08 §7), with the parts this folder adds, in the order they
+change how the rest is read:
+
+```
+ 2.3  ✎ checkout_order                       id k4c1 · feature · ready
+ under  Add discount codes › 2 Apply a discount
+        A code typed at checkout takes a percentage off the total. …
+
+ SENT BACK   by you 10:44 · "Return None for an unknown code, do not raise."            ← only if there is one
+ HANDOFF     next: … · tried: … · branch discount-codes @ 3fa9c1e · check ✗ 1 failing   ← only if there is one
+ CHANGED SINCE PLANNED                                                                  ← only if there is drift
+             ✎ app/checkout.py::checkout_order   changed on main by 9b21d04 · +14 −9
+             answer first: vnoc task answer q7 still-right --why "<why>" | replanned
+ PLAN        Look the code up before reserving stock. An unknown code is a ValueError, like "out of stock".
+ WRITE       ✎ app/checkout.py::checkout_order     refuse an unknown code before reserving
+             + rest of app/checkout.py, as far as this needs (imports)
+ RIPPLE      with · 0 of 1                                                              ← only if it has one
+             tests 1   ○ ✎ tests/test_checkout.py::test_checkout    a case for an unknown code
+ CONTEXT     · app/discounts.py::find_discount     to look the code up · created by 1.2 · here since 3fa9c1e
+ LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why "…"
+ CHECK       pytest tests/test_checkout.py
+ MEETS       ! B.1 (claude-D, doing) also changes checkout_order: "catch every error from charge_payment"
+             yours to answer (balanced: confirm): vnoc task answer q12 first <id> --why "…"
+ RULES       app/checkout.py   never charge before stock is reserved                   ← notes tagged rule on its nodes and the folders above
+             this work         stage files by path                                     ← rules.md of the tasks above it
+ SKILLS      payments-sandbox  from the rules of app/
+ WITH        claude · sonnet                                                            ← [run], when set
+ MORE        vnoc task show k4c1 --log · --plan · vnoc task show <parent>
+```
+
+| Part | New here |
+|---|---|
+| SENT BACK | [`../model/05`](../model/05-situations-and-settings.md) §5 |
+| CHANGED SINCE PLANNED | [`../model/04`](../model/04-drift-and-as-built.md) §3 |
+| RIPPLE | the leaf's side effects, grouped by tie, each node with its mark ([`../model/01`](../model/01-task-and-touch.md) §4). Past three of a kind: a count, and `--ripple` for the list. An `after` ripple has a brief of its own: its leaf's write in one line, then its nodes |
+| WRITE's second line | rest of file ([`../model/02`](../model/02-ghosts-and-new-code.md) §3); *"`app/discounts.py` does not exist yet: create it"* for an implied file |
+| CONTEXT's right side | where the node is: *here* · *on a branch* · *planned*, and by which leaf. For one that is finished on another branch: the command that takes it from there ([`../model/03`](../model/03-needs-flags-experiments.md) §1) |
+| MEETS's second line | what the settings table lets this agent do about it |
+| RULES · SKILLS | the rules of the nodes it writes and of every folder above them (notes tagged `rule`), then the rules of this piece of work (the tasks above it); the skills they name. Each line with where it is from; past 40 lines, one line per source ([`../model/09`](../model/09-context-rules-skills.md) §6) |
+| CONTEXT (was READ) | each node it must read, **with why**, then that node's notes by title ([`../model/09`](../model/09-context-rules-skills.md) §2) |
+| WITH | [`03`](03-agent-and-model.md) |
+
+A merge leaf's brief is its own shape: *merge `main` into `<branch>`*, then each node to keep both in, with both sides' whys, and the root's check ([`../model/03`](../model/03-needs-flags-experiments.md) §4).
+
+A waiting leaf's brief says what it waits for and who has that. A parent's brief: its plan, its children as rows, its check.
+Never more than one level: `MORE` says what to ask next (*reveal on demand*).
+
+## 4. The plan file
+
+`vnoc task plan --file plan.toml`. One file, one write: all of it becomes tasks, or none of it does, and every reason is printed.
+A flat list with keys the agent makes up (ask A5; TK0 check 6 measures it against a nested JSON):
+
+```toml
+[[task]]
+key   = "root"
+title = "Add discount codes"
+kind  = "feature"
+check = "pytest"
+plan  = '''
+A code typed at checkout takes a percentage off the total. Unknown codes are refused before stock is reserved.
+'''
+
+[[task]]
+key    = "store"
+under  = "root"
+title  = "Store and look up codes"
+
+[[task]]
+key     = "discount"
+under   = "store"
+creates = "app/discounts.py::Discount"
+node-kind = "class"
+why     = "a code and the percentage it takes off"
+
+[[task]]
+key     = "find"
+under   = "store"
+creates = "app/discounts.py::find_discount"
+node-kind = "function"
+why     = "look a code up; None when it is not known"
+reads   = [ { node = "app/discounts.py::Discount", why = "what a discount holds" } ]
+
+[[task]]
+key     = "refuse"
+under   = "root"
+changes = "app/checkout.py::checkout_order"
+why     = "refuse an unknown code before reserving stock"
+reads   = [ { node = "app/discounts.py::find_discount", why = "to look the code up" } ]
+check   = "pytest tests/test_checkout.py"
+plan    = "An unknown code is a ValueError, like out of stock: nothing is reserved, nothing is charged."
+ripple  = { mode = "with", why = "the test of checkout covers an unknown code", nodes = [
+            { changes = "tests/test_checkout.py::test_checkout", tie = "test" } ] }
+
+[[task]]
+key     = "router"
+under   = "root"
+creates = "app/api/discounts.py::discounts_router"
+node-kind = "function"
+why     = "GET /discounts/<code>: is this code known"
+ripple  = { mode = "with", why = "the app serves the new router", nodes = [
+            { adds = "app/api/app.py::create_app", tie = "list", why = "register the discounts router" } ] }
+```
+
+| Rule | Why |
+|---|---|
+| a task with `creates` / `changes` / `adds` / `removes` is a leaf; one with children has none of them | K2 |
+| a `removes` comes after what uses the node: its users are changed by earlier leaves, or are in its ripple, which is `with`. Clean-up (a helper nothing else used, a test) is a ripple node with the role `removes` | [`../model/01`](../model/01-task-and-touch.md) §3 |
+| a leaf may have a `ripple` (two at most: one `with`, one `after`): a mode, a `why`, and nodes that each have a `tie`. A `with` ripple of more than three nodes needs `ok = { wide-ripple = "<why not in steps>" }` | [`../model/01`](../model/01-task-and-touch.md) §4 |
+| the order of the file is the order of the plan | `place` is made from it |
+| each `reads` entry is `{ node, why }`: the why is required | a context node says what it is needed for |
+| `kind` on a task is your word for a unit (feature, bug). What a `creates` makes is `node-kind`: `function` · `class` · `file` · `folder` | one key, one meaning. Until 2026-12-02 both were `kind` |
+| the marks: `unit = true` · `step = true` · `commit = "<message>"` on any task ([`../model/00`](../model/00-one-rule.md) §4). With no `unit` in the file, its top task is the unit | |
+| a leaf with no write and `type = "no-code"`: a question (`options = […]`), a finding (`closes = "agent"`), or a thing done by hand | [`../model/07`](../model/07-plans-and-tasks.md) §4.2 |
+| **a question the plan can answer, it answers**: `ok = { <name> = "<why>" }` on a task, or on a ripple's node. For `similar`, `wide-ripple`, `untied`, `still-used` | one key for every check of a plan, in place of one key each |
+| a read of a node that nothing creates yet says who will: `{ node, why, from = "<key or id of a draft>" }` | a need on that draft, which moves down when it is split ([`../model/03`](../model/03-needs-flags-experiments.md) §1). Without `from` it is refused, with the drafts that could |
+| `needs = ["<key>"]` for a need the touches do not give | most are computed and need no line |
+| a key V-NOC does not know is **refused** (Vercel's rule) | a misspelled `chnages` must not become a task that touches nothing |
+| it arrives `proposed`, under the name of whoever ran it | K11 |
+| **the answer** lists, for every task: its id · its number · ghosts made · needs computed · flags it would raise · `similar` to answer ([`../model/02`](../model/02-ghosts-and-new-code.md) §5) · for a `changes` or `removes`: **in how many other nodes its node is named** · a ripple node that is not tied · on top, **the widest ripples** · and **NEW FOLDERS AND FILES**: drawn as a tree, each with its line and the leaves that wait for it; the creation leaves the core **added** are marked, each waiting for a real line ([`../model/02`](../model/02-ghosts-and-new-code.md) §2) | the agent sees what its plan does before you do, and can fix it |
+| `--dry-run` prints that answer and writes nothing | |
+| `--replace <root>` puts a new tree in the place of a proposed root (one that was sent back). Refused once any of it was approved: then tasks are added, edited and dropped one by one | an approved plan is not swapped under an agent that works on it |
+
+## 5. The work verbs
+
+```
+ plan ─▶ (you approve) ─▶ next ─▶ note ─▶ work ─▶ note … ─┬─▶ finish ────▶ (you pass, or send back) ─▶ next
+                            ▲                             ├─▶ ask ───────▶ (you answer) ──────────────┐
+                            │                             └─▶ hand-back ─▶ (anyone: next)             │
+                            └─────────────────────────────────────────────────────────────────────────┘
+```
+
+| Verb | Refused when | Writes |
+|---|---|---|
+| `next` | nothing is ready (it says what is waiting, and for what); the root is held by another | the claim, `here.toml`, a `claim` record, the touches' drift check |
+| `note` | no leaf in hand; a message that must be read first | one record, a beat |
+| `touch` | the node is not found (and the role is not `creates`); the `why` is missing or empty of meaning | the touch, a `touch` record; flags are computed at once and printed |
+| `ask` | fewer than two options; no pick | an `ask` record. The leaf *needs you*; `here.toml` lets go of the leaf, not of the root |
+| `finish` | no leaf in hand; `changed` is missing | runs the check, a `finish` record with the check's result and the worktree's commit, as built computed and kept; state `review` |
+| `hand-back` | `why` not one of the four; `next` missing | a `handoff` record; state `todo`; the claim is let go, the branch stays written in the log |
+
+## 6. Your verbs
+
+Each is one record, `by: "you"`.
+
+| Verb | On | Effect |
+|---|---|---|
+| `approve` | a proposed unit, or a proposed branch of one (a draft that was split) | it and everything under it becomes `todo`. `--without <id>` drops those first |
+| `send-back` | a proposed root · a leaf in review · a proposal | [`../model/05`](../model/05-situations-and-settings.md) §5. The line is required |
+| `pass` | a leaf in review, or any task above it that has closed | `done`; a `passed` record with each node's hash. On a parent it passes everything under it that is not passed yet |
+| `answer` | a question | the leaf is ready again; whoever takes it reads the answer first |
+| `answer` | a question: an agent's, the core's, a leaf that is one | an `answer` record; it is kept |
+| `keep` · `drop` | an experiment · any task | [`../model/03`](../model/03-needs-flags-experiments.md) §5 |
+| `stop` | a claimed task | a `stop` in its holder's inbox; its next write is refused until it hands back |
+
+## 7. Exit codes
+
+The ones `vnoc` has (`cli/mod.rs`), and one more:
+
+| Code | Means |
+|---|---|
+| `0` | done |
+| `1` | nothing: nothing ready, nothing arrived, or `check` found something for a person |
+| `2` | refused: the text or the plan breaks a rule. Every reason is printed |
+| `3` | **read first**: a message that must not be missed is in the inbox. Printed; run the command again after |
+
+## 8. The skill
+
+A third skill, `skills/vnoc-task/SKILL.md`, and `vnoc guide task` (D27), written and measured in TK10 and TK11 as the tours' was.
+Its rules, in the order an agent meets them:
+
+1. **Plan in nodes.** Read the code with `vnoc` first. Every leaf writes one node; say why in one line. What else must change because of it goes into that leaf's **ripple**, each node with its tie; prefer `after` to `with`. Say `adds` when you only add.
+2. **Search before you create.** `vnoc find <name>` before any `creates`.
+3. **Your plan is proposed.** Do not start before a person approved it. Do not approve, pass or answer anything yourself.
+4. **One leaf at a time:** `next`, a `note` on what you will do, the work, a `note` after each thing done (`--ran`, `--got`), then `finish`. When an earlier leaf turns out wrong, `reopen` it and say why: do not fix it quietly inside the one in hand, and do not make a "fix" task for it.
+5. **Stay in the plan.** To change a node that is not in your leaf, `touch` it first.
+6. **Read what is printed on top.** A command that exits `3` has a message for you.
+7. **Never stop in silence:** `finish`, `hand-back` with what is next and what you tried, or `ask` with options and your pick.
+8. **Commit only when `finish` says so**, with the message it gives. Not after every task. When you write a plan, put `commit` on the tasks after which the branch should be green.
+9. **One way to answer:** whatever the tool asks you, `vnoc task answer <q> <option> --why "…"`.
+
+Next: [`03-agent-and-model.md`](03-agent-and-model.md)
