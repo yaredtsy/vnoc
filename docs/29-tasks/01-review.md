@@ -50,7 +50,7 @@ Smaller things, fixed where they are met:
 | who creates the worktree and the branch is never said | by hand in phases 1 – 3 (the claim records where the agent is); `vnoc task start` in phase 4 |
 | "agent A" has no source: who names it, how does a command know who runs it | a file in the worktree's own git folder ([`storage/02`](storage/02-the-files.md) §6) |
 | a touch names a node by its address only; a rename loses it | a touch keeps the node's ID when it has one, as a tour's stop does (tours D6) |
-| only Python and Bend have drivers | in any other language a node is a file or a folder. Said in [`model/01`](model/01-task-and-touch.md) §3 |
+| only Python, Bend and (since 0.5.0) TypeScript and JavaScript have drivers | in any other language a node is a file or a folder. Said in [`model/01`](model/01-task-and-touch.md) §3 |
 | ten states for a first build | the same ten words; `idea` arrives with the backlog |
 | settings are spread over C3, C5, B4 and "the core insists for an agent's plan" | one table (D17) |
 

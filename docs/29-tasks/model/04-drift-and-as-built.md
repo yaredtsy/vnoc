@@ -89,7 +89,7 @@ The playground's table (01 §7) stands. What is new is how it is made (D25), bec
 ```
  the branch of a doing, review or done leaf
    1. files     git diff --name-only <base>..<the worktree's HEAD>    + what is not committed in that worktree (status)
-   2. before    for each file: git show <base>:<file>  → outline_text → for each def: its address, its ID, its hash
+   2. before    for each file: git show <base>:<file>  → outline_text(file, text) → for each def: its address, its ID, its hash
    3. after     the file in the worktree              → outline      → the same
    4. match     by ID, then by address
    5. result    per node: created · changed · removed · the same        per file: rest of file changed, or not
@@ -100,6 +100,7 @@ The playground's table (01 §7) stands. What is new is how it is made (D25), bec
 |---|---|
 | it is the first phase of `futureplan/01-graph-diff` and no more: no moved or renamed without an ID, no changed calls | a node renamed without an ID shows as one removed and one created. True, if not clever |
 | only changed files are outlined | a branch changes 5 files of 500 |
+| the text is outlined **as its file**: `outline_text(file, text)` | a `.tsx` text read as `.ts` has syntax errors. The core's function takes the file since the TypeScript driver (30 §4.8), which is what this step needed anyway |
 | a root's leaves share one branch, so a changed node is given to **the leaf whose `finish` first saw it changed**: at every `finish` the core keeps the hash of every node the branch has changed, and a node that is new in that list, or has a new hash, is that leaf's. No commit is needed for it (§6) | a leaf's as built must not show the leaf before it, and must not depend on how often anyone commits |
 | **but a node that an earlier leaf of the same root wrote goes back to that leaf**, as a new round of it, and not to the leaf in hand. Said first (`reopen`) or noticed here | going back to fix what was finished is the commonest thing an agent does; it is not unplanned work, and it is not the later leaf's ([`08`](08-done-and-wrong.md) §4) |
 | **the net of a root**: each node once, as it is now against where the branch began | the closing review ([`08`](08-done-and-wrong.md) §6): five rounds are one difference |

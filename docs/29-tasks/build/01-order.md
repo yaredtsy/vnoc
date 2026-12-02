@@ -54,6 +54,8 @@ Phase 1 is written out step by step, and phase 2 nearly so. Phases 3 to 5 are ta
   §7 rule 6). `tasks/place.rs` is the only file that knows where the store is.
 - **Every call of git is in `tasks/git.rs`** (from TK13), with its arguments built there and nowhere else, as `tours/pin.rs` does.
   Before TK13 nothing in `tasks/` starts a process, except the check of a leaf (`tasks/check_run.rs`, TK7).
+- **Tasks ask a driver for outlines and text, never for a call tree** ([`../model/01`](../model/01-task-and-touch.md) §3). In a TypeScript
+  project a call tree loads a whole program; nothing in phases 1 to 3 may start one.
 - **Whether a node exists is asked through `tasks::code::Code`** and nowhere else. No other file of the module touches the index.
 - **Computed things are never written** ([`../storage/02`](../storage/02-the-files.md) §2). A step that wants to store a number, a
   flag or a *waiting* writes the thing it is computed from instead.

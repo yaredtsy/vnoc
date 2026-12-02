@@ -225,6 +225,20 @@ Still yours to call. None of them stops TK0 or TK1; the step that needs each is 
 
 ## 5. Where the code stands
 
+**Cross-checked on 2026-12-02 against the TypeScript driver** (`../30-typescript-driver.md` on the branch `typescript-driver`, release
+0.5.0 at `22ecc96`; not in `main` yet, and this folder's branch merges with it cleanly). What it changed here:
+
+| The driver brought | In this folder |
+|---|---|
+| a third language: TypeScript and JavaScript have functions and classes as nodes | [`model/01`](model/01-task-and-touch.md) §3 said two drivers and gave TypeScript as the example of a file-only language |
+| names with `#`, quotes and brackets; a second def of a name is `#2` | the rule for a ghost's address was "letters, digits, `_`": [`model/02`](model/02-ghosts-and-new-code.md) §6 |
+| `outline_text(file, text)`: a text is outlined as its file | as built outlines a file as it was at a commit: it must pass the file ([`model/04`](model/04-drift-and-as-built.md) §4, TK0 check 4, TK17) |
+| a def's ID is a line in the JSDoc block **above** the def, not inside it | **[check]** TK0 check 4: a touch's `seen` hash must not change when an ID is written there |
+| `files.skipDirs` (`node_modules`) in the scan | the files that never flag start from it ([`model/06`](model/06-edge-cases.md) B6) |
+| a call tree that costs a whole program | a rule said aloud: tasks ask a driver for outlines and text only ([`model/01`](model/01-task-and-touch.md) §3) |
+| V-NOC's own `extension/` and `webview/` have nodes now | the story on V-NOC itself has leaves of two sizes; Miniblog gets a small TypeScript part ([`stories/02`](stories/02-the-project.md)) |
+
+
 Read on 2026-12-01. Nothing about tasks exists in `crates/`, `extension/`, `webview/` or `shared/`.
 
 | The core has | Used for |
@@ -233,9 +247,10 @@ Read on 2026-12-01. Nothing about tasks exists in `crates/`, `extension/`, `webv
 | `tours/record.rs`, `tours/fold.rs`, `tours/store.rs` (`append`): a log of JSON lines, replayed | the shape of `log.jsonl` and its reading. Not shared code at first: the same pattern, written for tasks |
 | `node_ref.rs` (`NodeRef::Location { path, rest }`, `Id`), `Index::resolve_ref` | a touch's address, and "does this node exist here" |
 | `tours/hash.rs` (`of(lines, marker_ids)`: a hash that leaves ID lines out) | a touch's `seen` hash |
-| `driver_host.rs` `outline_text` (an outline of text, not of a file on disk) | as built: the outline of a file as it was at a commit |
+| `driver_host.rs` `outline_text(file, text)` (an outline of text, not of a file on disk; with the file's name since the TypeScript driver) | as built: the outline of a file as it was at a commit |
 | `tours/pin.rs` (`git show`, `status`, `rev-parse`, each call built in one file) | the pattern for `tasks/git.rs` |
 | `search.rs`, `crates/vnoc-search` (names in six tiers, doc text) | ghosts in search |
+| three drivers: `drivers/python`, `drivers/bend`, `drivers/typescript` (0.5.0) | which files have functions and classes as nodes |
 | `agents.rs` (`Texts { skill, tour_skill, rules }`), `cli/guide.rs` | the third skill |
 | `cli/args.rs` (clap; `Tour(TourCommand)`), `--json` with `"schema": 1`, exit codes | `Task(TaskCommand)` |
 | `Project::open` (walks up to a `.git` entry; a worktree's `.git` is a file) | finding the store ([`storage/01`](storage/01-where-it-lives.md) §2) |

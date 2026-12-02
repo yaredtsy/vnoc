@@ -179,15 +179,29 @@ empty.** The core works that order out; nobody types it.
 ### What a node is, in each language
 
 A node is a folder, a file, a class or a function (the playground, 01 §3). Functions and classes come from a language driver, and
-there are two: Python and Bend.
+there are three: Python, Bend, and since 0.5.0 TypeScript with JavaScript (`../../30-typescript-driver.md`; checked against it on
+2026-12-02, when this section still said two).
 
 | The file is | A touch can name |
 |---|---|
-| Python, Bend | the folder, the file, a class, a function, a method |
-| anything else (TypeScript, Rust, a config file, markdown) | the folder or the file |
+| Python, Bend, TypeScript, JavaScript (`ts` `tsx` `mts` `cts` `js` `jsx` `mjs` `cjs`) | the folder, the file, a class, a function, a method |
+| anything else (Rust, a config file, markdown) | the folder or the file |
 
-So in a TypeScript project every leaf is on a file, and two leaves in one file meet on it. That is coarse and still true: they edit
-the same file. It gets finer the day a driver for that language exists, with no change to tasks.
+| For TypeScript | |
+|---|---|
+| an interface, a type alias, an enum, a namespace is a node of the kind **`class`** | the wire has two kinds (30 §3). `+ Post`, kind `class`, is right for `interface Post` |
+| a name can hold what a Python name never does: `C.#secret`, `api."my-key"`, `C.[Symbol.iterator]` | an address is taken as the driver gives it ([`02`](02-ghosts-and-new-code.md) §6) |
+| one name can be defined more than once in a file (overloads): the second is `path::name#2` | the location key, as everywhere in V-NOC. A touch on the name with no `#n` means the first; `plan`'s answer says when there are more |
+| a declaration file (`.d.ts`) has nodes and no call tree | tasks never ask for a call tree (below) |
+
+**Tasks ask a driver for outlines and text, never for a call tree.** Every check in this folder (a node exists, its hash, what names
+it, as built) is made from the index and from `outline_text`. So a TypeScript project costs tasks nothing of what a call tree costs
+there (a program of 70 to 400 MB, three kept at most: 30 §4.2). The one idea that would need it, reads nobody declared
+([`06`](06-edge-cases.md) B10), stays later for that reason too.
+
+In a project of two languages (V-NOC itself: Rust and TypeScript) one plan has leaves of both sizes: a function in `webview/`, a
+file in `crates/`. Two leaves in one Rust file meet on the file. That is coarse and still true: they edit the same file. It gets
+finer the day a driver for that language exists, with no change to tasks: it just did, for TypeScript.
 
 ## 4. The ripple: a task for the side effects
 
@@ -267,7 +281,7 @@ What makes a node a side effect is that **it hangs on the leaf's node**. The tie
 | `helper` | was used only by the leaf's node, and is removed with it (a ripple node with the role `removes`) | the other way round: the leaf's node, before the change, names it |
 | any other words | something the four do not cover | its text names that node |
 
-"Names" is the node's own name as a whole word. It is cheap, it works in every language, and it is what the tie means. When the
+"Names" is the node's own name as a whole word (for a quoted or a computed TypeScript name, `api."my-key"`, the text inside the quotes or brackets). It is cheap, it works in every language, and it is what the tie means. When the
 leaf's node exists, the check is made when the plan is written. When the leaf creates its node, the check is made when the work is
 finished: the lines added to the ripple's node name the new one.
 

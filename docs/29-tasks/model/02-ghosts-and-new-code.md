@@ -186,7 +186,7 @@ far down.
 | Rule for an address that does not exist | Why |
 |---|---|
 | the path is inside the project, `/`-separated, no `..` (`RepoPath`) | as everywhere |
-| a name after `::` must be one the file's driver could give: for Python and Bend, dotted names of letters, digits, `_`. For a file with no driver, there is nothing after `::` | a ghost must be able to become real by its address. An address no code can ever have is a ghost for ever |
+| a name after `::` must be one the file's driver could give. It is not checked by a pattern of letters: Python has `outer.<locals>.inner`, TypeScript has `C.#secret`, `api."my-key"`, `C.[Symbol.iterator]` (30 §4.4). The check: it is not empty, has no line break and no `::`, and does not end in `#` and digits unless that is meant as the n-th def of the name. For a file with no driver, there is nothing after `::` | a ghost must be able to become real by its address. An address no code can ever have is a ghost for ever. (Until 2026-12-02 this said "dotted names of letters, digits, `_`", which the TypeScript driver's names break, and Python's nested ones already did) |
 | the kind and the address agree: a `function` or `class` has a `::`, a `file` and a `folder` have none | |
 
 ## 7. The ghost tree

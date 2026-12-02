@@ -89,7 +89,7 @@ was run on paper is the first test of each layer.
 |---|---|---|
 | **now (phase 0)** | nothing. Stories are markdown, in this folder | — |
 | **TK6a**, after TK6 | **the model's runner**: `crates/vnoc/tests/stories.rs`. It reads `tests/stories/<name>.toml` (the start and the events), makes the plan as a table and the code as a list of addresses (the `Code` of [`../build/01`](../build/01-order.md) §4), sends each event through `tasks/act.rs` and `tasks/compute.rs`, and prints the tree after each event | small: the two files it drives have no disk already |
-| **TK10a**, before the trial | **the commands' runner**, same test file, second mode: a temp repository; each event becomes a command or a file written. "The code changes" writes a small Python function at that address, with the names it must use in its body | medium: one writer of small files, one table from event to command |
+| **TK10a**, before the trial | **the commands' runner**, same test file, second mode: a temp repository; each event becomes a command or a file written. "The code changes" writes a small function at that address, in Python or in TypeScript by the file's ending, with the names it must use in its body | medium: one writer of small files, one table from event to command |
 | **TK11** | **the counter**: `tasks_checks talk <store>` reads every `log.jsonl` and prints the talk of §6 for a real run | small |
 | **TK19a**, before the second trial | the commands' runner learns branches, worktrees, landing | small: `tasks/git.rs` is there by then |
 | phase 3 | nothing new. A story's last tree is what a screen must show; the screens' tests take the same stories as their data | — |

@@ -19,7 +19,7 @@ Yours, 2026-12-02: a good project is needed, one that tests the system to its li
 | have parts that use **parts of each other** | "add comment" needs some of "add post", not all of it |
 | have **one place every part writes into** | two branches that both register a route: *both, at the merge* |
 | have something **used in many places** | a wide change, and its ripple |
-| be **Python** | functions and classes are nodes only where a driver is ([`../model/01`](../model/01-task-and-touch.md) §3) |
+| be **Python, with a small part in TypeScript** | functions and classes are nodes only where a driver is ([`../model/01`](../model/01-task-and-touch.md) §3). Python for the body: its tests need nothing installed. TypeScript for what only it has (below) |
 | be **small**, with tests that run in a second and nothing to install | a real agent builds a part of it in one sitting; a story's check is real |
 | **go on living** after it is built | changing what exists and adding a feature are the other two cases ([`../model/07`](../model/07-plans-and-tasks.md) §5) |
 
@@ -43,6 +43,8 @@ miniblog/
 │   ├── feed.py         build_feed · rank_posts
 │   └── text.py         clean_text
 ├── migrations/         0001_users.py · 0002_posts.py · …
+├── web/                a small client, TypeScript: types.ts (interface Post) · api.ts · PostList.tsx · index.ts (re-exports all)
+│   └── package.json · package-lock.json
 ├── tests/              one file per part · snapshots/feed.json
 └── requirements.lock
 ```
@@ -60,6 +62,11 @@ miniblog/
 | `rank_posts` has two ways to be written | an experiment, kept or dropped |
 | the layout is by layer (`models/`, `store/`, `api/`), and a planner may want it by part (`posts/`, `comments/`) | a ghost built in another place than planned (06 D2) |
 | `Store` is a protocol with one store behind it | a second store: a new driver for a protocol (09 case 2) |
+| `web/index.ts` re-exports every part of the client | a second place every part writes into, in another language: `adds`, with the tie `list` |
+| `interface Post` in `web/types.ts`, read by every component | a node of the kind `class` that is not a class; a context node |
+| `api.ts` has an overloaded `fetchPosts`, and a quoted name, `routes."/posts"` | a name defined twice (`#2`); an address no Python name could have ([`../model/02`](../model/02-ghosts-and-new-code.md) §6) |
+| `PostList.tsx` | a text that must be outlined as its file, for as built |
+| `package-lock.json`, and `node_modules/` once installed | files every branch changes; a folder the scan skips (06 B6) |
 
 ## 3. Twelve stories
 
@@ -71,7 +78,7 @@ Each starts where an earlier one ended, so the project is grown by its stories. 
 |---|---|---|---|---|
 | **1** | **post and comment** ([`03`](03-story-1-post-and-comment.md)) | an empty repository | a project task with drafts · the folders and files · two features split and worked by two agents · the plan changed three times · the first lands | B11 · D1 D4 D5 D8 D9 · 09 #5 |
 | **2** | **the names move** | 1, before the landing | a class built under another name · a file built in another place · the leaf that creates a ghost is dropped · the order was wrong · it cannot be done · a branch of the plan was wrong | D2 D3 E4 E5 · 08 #5 #6 #7 |
-| **3** | **three features land** | 1 | comments, tags and likes on three branches: all register a route, two add a migration with one number, all change the lock file · two rewrite one function · they land one after another | B1 B2 B3 B5 B6 B8 |
+| **3** | **three features land** | 1 | comments, tags and likes on three branches, each with its part of the client in `web/`: all register a route and add a line to `web/index.ts`, two add a migration with one number, all change the lock file · two rewrite one function · they land one after another | B1 B2 B3 B5 B6 B8 |
 | **4** | **a wide change** | 3 | `Post.body` becomes `Post.content`: a ripple of twelve, `with` and then in steps · a caller lands on main meanwhile · another branch uses what is renamed · the ripple is half done and its agent is gone · a function is removed while something still uses it | A1 – A8 · B7 B10 · C12 |
 | **5** | **going back** | 3 | an earlier leaf was wrong · a later leaf breaks an earlier one · nothing to do · left out · a test changed to pass · a leaf undone · a flaky check · you send back what you passed, after others built on it | 08 #1 – #4 #10 – #14 · E3 E7 |
 | **6** | **other hands** | 3 | you edit by hand · a pull · a formatter over everything · an agent with no task · an agent outside its plan · two agents in one worktree · the worktree switched or moved · an agent edits the store · an agent approves its own plan · an agent stops in silence | C1 – C11 · D6 · E8 E10 · F3 |
@@ -98,7 +105,7 @@ Two stories are not about cases.
 | | Is | Asks |
 |---|---|---|
 | **11 the size** | Miniblog made big by a generator: 3 features at once on 3 branches, 150 tasks and more, 40 drafts, a change to the project task with all of it open | how much talk does one change at the top make? · is `next` still right and fast? · can you read *Your turn*? |
-| **12 a real project** | V-NOC itself: phase 3 of this folder planned and worked as tasks, by real agents, for some days | everything a made-up project cannot: Rust, so every leaf is a file · a plan that really changes · your own patience |
+| **12 a real project** | V-NOC itself: phase 3 of this folder planned and worked as tasks, by real agents, for some days | everything a made-up project cannot: two languages in one plan (a leaf is a function in `extension/` and `webview/`, a file in `crates/`) · a plan that really changes · your own patience |
 
 Story 12 is the stop of phase 3 ([`../build/01`](../build/01-order.md) §1: "you run a day of real work on it"), given a name.
 
