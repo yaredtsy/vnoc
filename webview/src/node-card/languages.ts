@@ -10,7 +10,7 @@ const LANGUAGES: Record<string, string> = {
   py: "python", pyi: "python",
   bend: "bend",
   rs: "rust",
-  ts: "typescript", tsx: "tsx", js: "javascript", jsx: "jsx", mjs: "javascript", cjs: "javascript",
+  ts: "typescript", mts: "typescript", cts: "typescript", tsx: "tsx", js: "javascript", jsx: "jsx", mjs: "javascript", cjs: "javascript",
   json: "json",
   md: "markdown",
 };

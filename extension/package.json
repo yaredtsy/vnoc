@@ -45,7 +45,15 @@
     "onWebviewPanel:vnoc.docs",
     "workspaceContains:.vnoc",
     "workspaceContains:**/*.bend",
-    "workspaceContains:**/*.py"
+    "workspaceContains:**/*.cjs",
+    "workspaceContains:**/*.cts",
+    "workspaceContains:**/*.js",
+    "workspaceContains:**/*.jsx",
+    "workspaceContains:**/*.mjs",
+    "workspaceContains:**/*.mts",
+    "workspaceContains:**/*.py",
+    "workspaceContains:**/*.ts",
+    "workspaceContains:**/*.tsx"
   ],
   "capabilities": {
     "untrustedWorkspaces": {

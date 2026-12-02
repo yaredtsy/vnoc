@@ -8,7 +8,7 @@
 //
 // **Any language:** the marker of a def can be a line comment (`# ID: x` above a Bend def, `// ID: x` in a language with those) as well as a line of a docstring. The word before the
 // colon loses a leading comment mark (`#`, `//`, `///`, `/*`, `*`), so `#ID: x` is `ID: x`; a mark that stands alone (`# ID: x`) is a word of its own and never touched the label. Python's
-// quote rule is unchanged. The reader stays loose on purpose: a def whose doc comment says "ID: x" in prose counts, as it does for Python and for the core.
+// quote rule is unchanged; so is a block comment's end glued to the value (`/** ID: x*/`, TypeScript's one-line JSDoc, docs/30 §4.7). The reader stays loose on purpose: a def whose doc comment says "ID: x" in prose counts, as it does for Python and for the core.
 
 const LABEL = "ID";
 const SPACE = /\s/;
@@ -16,6 +16,8 @@ const SPACE = /\s/;
 const COMMENT_MARK = /^(?:\/\/\/|\/\/|\/\*|#|\*)+/;
 const OPENING = /^(?:[rRuUbBfF]{1,2})?["']+/;
 const CLOSING = /["']+$/;
+// A JSDoc written on one line, `/** ID: x*/`, glues the end of its comment to the value (with a space, `x */`, that end is a word of its own and never touched the value).
+const BLOCK_END = /\*\/$/;
 
 /** The word that ends just before `end`, skipping the whitespace in front of it. */
 function wordBefore(text: string, end: number): string {
@@ -40,7 +42,7 @@ export function idValues(text: string): string[] {
   const found: string[] = [];
   for (let i = text.indexOf(":"); i !== -1; i = text.indexOf(":", i + 1)) {
     const key = wordBefore(text, i).replace(OPENING, "").replace(COMMENT_MARK, "");
-    const value = wordAfter(text, i + 1).replace(CLOSING, "");
+    const value = wordAfter(text, i + 1).replace(CLOSING, "").replace(BLOCK_END, "");
     if (key === LABEL && value !== "" && !value.includes(":")) found.push(value);
   }
   return found;
