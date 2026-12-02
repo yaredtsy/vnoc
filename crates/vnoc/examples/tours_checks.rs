@@ -317,7 +317,7 @@ fn markers(root: &Path, drivers: &[String]) -> Result<(), Fail> {
             .find(|l| l.extensions.iter().any(|e| e == ext))
             .map_or("?".to_string(), |l| l.name.clone())
     };
-    let walked = scan::files(&project, &host.extensions(), 20_000);
+    let walked = scan::files(&project, &host.extensions(), &host.skip_dirs(), 20_000);
 
     let mut rows: Vec<Row> = Vec::new();
     // (language, file, outer qualname, nested qualname, the nested ID, lines of the outer def that hold it)
