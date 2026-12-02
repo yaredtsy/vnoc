@@ -1,0 +1,142 @@
+# 30. The TypeScript driver
+
+TypeScript (and JavaScript) is the third language. Written 2026-12-02 from `language_driver_rs` at `a223e90` (its `main`: the merge of
+`ts-context-layer`, the context layer on by default). The analyzer side is still testing that layer; it tags it when the test passes, and
+this driver is re-pinned to the tag (T4). The driver and the tag ship in the same vnoc release.
+
+```
+typescript
+├── 1. what has to change (little: docs/23 §5 built the registry)
+├── 2. the pin
+├── 3. how TypeScript maps onto the protocol (decided)
+├── 4. what TypeScript asks that Python and Bend did not
+├── 5. steps T1 – T4
+└── 6. to check on the way
+```
+
+## 1. What has to change
+
+docs/23 §5 says a language is a folder and a binary: `drivers/typescript/` builds `vnoc-driver-typescript`, its handshake names its
+extensions, and the core, the CLI, the extension, packaging and CI pick it up. That holds; the work is the driver, plus the few places §4
+lists where TypeScript is the first language to need something.
+
+The template is `drivers/bend` (the newer of the two; same files as Python's). The analyzer's own list of what a driver needs is
+`docs/03-typescript/07-ts5-driver-needs.md` in `language_driver_rs`.
+
+## 2. The pin
+
+- `typescript-syntax`, `typescript-analysis`, `analyzer-core`: git + `rev = a223e90fbc70a1d10d5ef2dbe3d0e703c36123ea`, all three the same rev.
+  `a223e90` is on `origin/main` there.
+- `Cargo.lock` starts as a copy of `languages/typescript/Cargo.lock` at the pin (as Python's did): tsrs and its dependencies at the versions
+  the analyzer tested.
+- Toolchain 1.99.1 (`rust-toolchain.toml`, as the other drivers and the analyzer repo).
+- **Never build against the checkout by path, and never read its working tree**: a session there is editing it. Read with
+  `git -C ../language_driver_rs show a223e90:<path>`.
+- `analyzer_core::wire::WIRE_FORMAT_VERSION` is 2 at the pin, as at Python's and Bend's pins.
+- The engine is tsrs (git, `oxc-project/tsrs` at `13a31a4`), a port of TypeScript 7.1 with the checker: a slow first build, a large binary.
+  T1 measures both.
+
+## 3. How TypeScript maps onto the protocol (decided)
+
+| Question | Answer | Why |
+|---|---|---|
+| `name` | `"typescript"` | the folder's name; it reads JavaScript too |
+| `files.extensions` | `ts`, `tsx`, `mts`, `cts`, `js`, `jsx`, `mjs`, `cjs` | exactly `Dialect::from_path`. `.d.ts` files are `ts`: shown, outlined, no call tree from them (§4.5) |
+| dialect | `Dialect::from_path(file)` per request | `.tsx` and `.ts` parse differently |
+| kinds | `Function`, `Method` → `function`; `Class`, `Interface`, `Enum`, `Namespace`, `Type` (and anything new) → `class` | the wire has two kinds. A container shows as a box with children (`Writer.write` under `Writer`); an enum or a type alias is a box with none |
+| qualname, `parent` | the analyzer's, as is (`C.m`, `outer.<locals>.inner`, `api.nested.deep`, `C.#secret`, `api."my-key"`); `parent` from `Def::parent` (an index), as Python's driver does | frozen at `typescript-v0.1.0` (analyzer `docs/qualnames.md`). A named object literal is not a def, so `api.load` has `parent ""` |
+| a def's marker | a line `ID: <id>` in the JSDoc block above the def: `MarkerStyle::docstring("ID")`; `plan_marker` writes it or answers a `Skip` with its reason | analyzer `docs/markers.md` |
+| the file's marker | `// FileID: <id>` at the end of the file's opening comment: `header_marker` / `plan_header_marker` with the label `FileID` | as Python and Bend, the header has its own label |
+| a `Skip` | `skipped`, with a reason: the variants Python and Bend also have (`SyntaxError`, `AlreadyMarked` with and without `replace_existing`, `UnsafeDocComment`, `InvalidText`) in the same words as `drivers/python/src/plan_ids.rs` `reason`; the TS-only ones (`NotOnOwnLine`, `FileCommentAbove`, `DirectiveAbove`, …) as `skip.to_string()`; `UnknownDef` as `unmatched` | the editor shows the sentence; the core may match the shared words |
+| environment inputs | capability `environmentInputs` false | the core never sends `vnoc/environmentInputs`; the TS list needs a loaded program |
+| precision | `Options::new(style)`: `Precision::Precise`, the context layer on | the analyzer's default (D64) |
+| `depth` | `Budget::new(depth, None)`, as Bend | a context past it is not walked and is drawn `cut` |
+| a `cut` node, expanded | the core asks for that def as a new entry (as today). TypeScript has no `graph_from` | analyzer 07 §3 "step 2a" |
+| sessions | see §4.2: one `Session` per **program**, not per entry file | memory |
+
+## 4. What TypeScript asks that Python and Bend did not
+
+### 4.1 Every thread that calls the analyzer has a 32 MiB stack
+
+A stack overflow aborts the process: one deep file would take the driver down for every file. The analyzer measured (its `tests/stack.rs`,
+H7): a 10,000-term `+` chain needs 4 MiB, a 10,000-call method chain 8 MiB; it tells drivers to use **32 MiB** (address space, not memory).
+Python's and Bend's drivers run outline and the ID plans on `std::thread::spawn` (2 MiB). The TS driver spawns every thread that calls
+`typescript_syntax` or `typescript_analysis` (outline, plans, the worker) with `stack_size(32 << 20)`. A test outlines a 10,000-deep chain
+through the binary.
+
+### 4.2 Sessions: one per program, at most three
+
+`Session::open(root, file, options)` loads the program that owns `file` (the nearest `tsconfig.json`/`jsconfig.json`, following references;
+none: an inferred project of the file and what it imports). A program is 70–400 MB resident (analyzer `engine/04-ts5.md`: V-NOC's own
+frontend 102 MB, vscode `src` 397 MB). Python and Bend key sessions by (root, entry file); for TypeScript that would load the same program once
+per file opened.
+
+The rule:
+
+1. For a request on `file`, use a kept session of this root that has a config (`project().config_file()` is `Some`) and whose program holds
+   `file` (`project().files()`, kept as a set per session and taken again after each `refresh`). Refresh it; if the file has left its program,
+   go on to 2.
+2. Otherwise open a new session for `file`. An inferred session (no config) is used only for the file it was opened for.
+3. Keep at most **3** sessions per driver, the least recently used dropped first (dropping frees the program).
+
+The worker counts opens, reuses, drops (the `vnoc/test/stats` hook). Tests: two files of one `tsconfig` open one program; a file outside every
+config gets its own; a fourth program drops the oldest.
+
+### 4.3 `node_modules` when there is no `.gitignore`
+
+The scan honours `.gitignore` (`scan.rs`, `require_git(false)`), which keeps `node_modules` out of nearly every real project. A folder with
+packages installed and no `.gitignore` would be scanned whole (thousands of `.js` files, the scan truncates). Fix without naming a language in
+the core: the handshake's `files` gains an optional `skipDirs: ["node_modules"]` (additive, `#[serde(default)]`); the scan skips a folder
+of that name for every driver that says it; the watcher too. Python could later say `__pycache__`, `venv`.
+
+### 4.4 Names with `#`, quotes, brackets, spaces
+
+TS qualnames can hold what Python and Bend names never do: `C.#secret`, `api."my-key"`, `C."a b"`, `C."a/b"`, `C.[Symbol.iterator]`,
+`default.m`. The location key (`path::qualname#n`, `vnoc-domain/src/location.rs`) parses the occurrence with `rsplit_once('#')` and digits
+only; a TS name can never end in `#<digits>` (a private name is an identifier, a quoted one ends in a quote, a computed one in `]`), so the
+key round-trips. To prove, not assume: core tests that round-trip each of those names through the key, the CLI's node references (`node_ref.rs`),
+search, tours and the canvas (one window test).
+
+### 4.5 A def with nothing to run
+
+An interface, a type alias, an enum, an overload signature in a `.d.ts`: `Session::graph` answers `None` (no entry). The driver answers a tree
+of the root alone (no calls), not an error. A file no program holds (`OpenError::NotInProject`, its text names the config) and a config that
+does not parse (`ConfigError`) are errors with the analyzer's sentence.
+
+### 4.6 Licences: tsrs's `NOTICE`
+
+tsrs is Apache-2.0 and a derivative of TypeScript; the binary embeds TypeScript's `lib.*.d.ts`. A binary that links it ships tsrs's `NOTICE`
+(with TypeScript's third-party notices) and `LICENSE` unchanged (analyzer `ENGINE.md`). `cargo about` gives licence texts, not `NOTICE`
+files. `scripts/notices.mjs` gains a generic rule: every crate in any workspace whose source folder has a `NOTICE` file gets it copied,
+unchanged, into `THIRD_PARTY_NOTICES.md`. The CLI archive must carry the same file (check that it does).
+
+### 4.7 Small things in the extension and webview
+
+- `extension/package.json` `activationEvents`: one `workspaceContains:**/*.<ext>` line per extension (the conformance test names a missing one).
+- `webview/src/node-card/languages.ts`: `mts`, `cts` → `typescript` (the rest is there).
+- `shared/idLine.ts`: the value of a one-line `/** ID: x*/` loses a trailing `*/` (with a space, `x */`, it is already right).
+
+## 5. Steps
+
+One prompt at a time; the next only after the last one reports. Branch `typescript-driver` from `main`. Each step is pushed and CI runs on
+all three systems before the next (`gh workflow run ci.yml --ref typescript-driver` until there is a PR).
+
+| Step | What | Where |
+|---|---|---|
+| **T1** | `drivers/typescript` tiers 1 and 2: handshake (`callTree` false), `vnoc/outline`, `vnoc/planIds`, `vnoc/planFileId`; the 32 MiB threads (§4.1); `conformance/`; `activationEvents`, `languages.ts`, `idLine.ts` (§4.7); measure the cold build, the release binary's size, the VSIX size | `drivers/typescript`, `extension/package.json`, `webview`, `shared` |
+| **T2** | tier 3: `vnoc/callTree` on the worker (§4.2 sessions, §4.5 no-entry, cancel, deadline, `catch_unwind`, test hooks), `callTree` true | `drivers/typescript` |
+| **T3** | the core and packaging: `skipDirs` (§4.3), the name round-trips (§4.4), `notices.mjs` and `NOTICE` (§4.6), a window suite `typescript` from a fixture, the texts that name the languages (extension description, keywords, README, docs 06) | `crates/vnoc-driver-protocol`, `crates/vnoc`, `scripts`, `extension`, docs |
+| **T4** | re-pin to the analyzer's tag once it exists (only the three `rev`s, the lock, the comment, §2 here); by-hand check on a real project (V-NOC's own `extension/` and `webview/`) in VS Code and with the CLI; CHANGELOG; PR | the user tags; then the coding session |
+
+## 6. To check on the way
+
+- **T1: the first build.** tsrs compiles a checker; the cold build and CI cache matter. If a CI job gets too slow, say so with the numbers;
+  do not split jobs without asking.
+- **T1: binary and VSIX size.** Write the numbers in "As built". A VSIX limit or a slow install is the user's call.
+- **T2: first request time.** Opening a program is 0.13–2.5 s on the measured projects, under the 20 s deadline. A cold call tree on V-NOC's
+  frontend is measured and written down.
+- **T2: cycles through a cut node.** Analyzer 07 §3 asks the vnoc side to draw a def already on the path as `recursive` when it grafts an answer
+  under a cut node. Bend has the same shape; check what the core and the canvas do with `ping`/`pong` at depth 1, and write it down; a fix is
+  its own step.
+- **Windows:** `/` in every path on the wire, `dunce`, test paths built piece by piece ([`19-ci-cd.md`](19-ci-cd.md)). The analyzer's CI
+  runs TypeScript on all three systems.
