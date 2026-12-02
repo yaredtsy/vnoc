@@ -27,7 +27,7 @@ drivers
 ```
 VS Code extension ──(stdin/stdout, JSON-RPC)──► core (vnoc) ──(stdin/stdout, JSON-RPC)──► driver (one program per language)
                                                     │                                       ├── vnoc-driver-python  (wraps pylspt)
-                                                    │                                       ├── vnoc-driver-ts      (later)
+                                                    │                                       ├── vnoc-driver-typescript  (TypeScript and JavaScript; docs/30)
                                                     └── owns: index, .vnoc/, IDs            └── …
 ```
 
