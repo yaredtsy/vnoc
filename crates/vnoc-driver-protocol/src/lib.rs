@@ -328,7 +328,12 @@ mod tests {
             serde_json::from_str(r#"{ "text": "x", "version": 3, "id": "a" }"#).unwrap();
         assert_eq!(old_file.file, None);
         // `None` adds no key, so a driver built before the field sees what it always saw
-        assert!(serde_json::to_value(&old_ids).unwrap().get("file").is_none());
+        assert!(
+            serde_json::to_value(&old_ids)
+                .unwrap()
+                .get("file")
+                .is_none()
+        );
         assert!(
             serde_json::to_value(&old_file)
                 .unwrap()
