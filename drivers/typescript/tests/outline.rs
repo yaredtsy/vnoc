@@ -45,6 +45,11 @@ fn the_handshake_announces_what_the_driver_can_do() {
         d.init["files"]["extensions"],
         json!(["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"])
     );
+    assert_eq!(
+        d.init["files"]["skipDirs"],
+        json!(["node_modules"]),
+        "installed packages are not the project's code (docs/30 §4.3)"
+    );
     let capabilities = &d.init["capabilities"];
     assert_eq!(capabilities["outline"], true);
     assert_eq!(capabilities["ids.plan"], true);

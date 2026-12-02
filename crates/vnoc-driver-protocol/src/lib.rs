@@ -53,10 +53,14 @@ pub struct InitializeResult {
 }
 
 /// Which files a driver is for.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Files {
     /// file extensions without the dot (`"py"`)
     pub extensions: Vec<String>,
+    /// Folder names the core's scan skips, for every language, because this driver's files are not in them (TypeScript: `"node_modules"`). One path
+    /// component, compared exactly (case-sensitive), never a path or a pattern. Absent from an older driver; additive.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", rename = "skipDirs")]
+    pub skip_dirs: Vec<String>,
 }
 
 /// Give `text` (an unsaved buffer) **or** `root` and `file` (a path the driver reads). `text` **with** `file` (and no `root`) is "this text, of this
@@ -311,12 +315,37 @@ mod tests {
         assert_eq!(
             result.files,
             Some(Files {
-                extensions: vec!["py".into(), "pyi".into()]
+                extensions: vec!["py".into(), "pyi".into()],
+                skip_dirs: vec![],
             })
         );
         let again: InitializeResult =
             serde_json::from_value(serde_json::to_value(&result).unwrap()).unwrap();
         assert_eq!(again.files, result.files);
+    }
+
+    #[test]
+    fn a_handshake_without_skip_dirs_parses_and_one_with_it_keeps_it() {
+        // an older driver: no `skipDirs`
+        let old: Files = serde_json::from_str(r#"{ "extensions": ["py"] }"#).unwrap();
+        assert!(old.skip_dirs.is_empty());
+        // and says nothing when it has none, so an older core sees what it always saw
+        assert!(
+            serde_json::to_value(&old)
+                .unwrap()
+                .get("skipDirs")
+                .is_none()
+        );
+        let new: InitializeResult = serde_json::from_str(
+            r#"{ "protocol": 1, "name": "typescript", "version": "0", "files": { "extensions": ["ts"], "skipDirs": ["node_modules"] } }"#,
+        )
+        .unwrap();
+        assert_eq!(new.files.as_ref().unwrap().skip_dirs, ["node_modules"]);
+        let wire = serde_json::to_value(&new).unwrap();
+        assert_eq!(
+            wire["files"]["skipDirs"],
+            serde_json::json!(["node_modules"])
+        );
     }
 
     #[test]

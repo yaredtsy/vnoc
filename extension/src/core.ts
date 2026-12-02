@@ -4,7 +4,7 @@ import * as vscode from "vscode";
 import { CloseAction, type ErrorHandler, LanguageClient, State, TransportKind } from "vscode-languageclient/node";
 
 import { chooseBinary, chooseDrivers } from "@vnoc/shared/binaryChoice.ts";
-import { languageExtensions } from "@vnoc/shared/languages.ts";
+import { isInSkippedFolder, languageExtensions, skippedFolderNames } from "@vnoc/shared/languages.ts";
 import type { LanguageInfo, MissingNode, StructureResult, TreeNode } from "@vnoc/shared/messages";
 import type { TourCoreNotifications } from "@vnoc/shared/tours.ts";
 
@@ -135,7 +135,8 @@ export class Core {
     }
     for (const l of this.languages) {
       const reason = (l.error ?? "").split("\n")[0];
-      this.output.appendLine(l.state === "running" ? `${l.name} ${l.version}: ${l.extensions.map((e) => `.${e}`).join(" ")}` : `${l.name}: failed: ${reason}`);
+      const skips = (l.skipDirs ?? []).length > 0 ? `, skips ${l.skipDirs!.join(" ")}` : "";
+      this.output.appendLine(l.state === "running" ? `${l.name} ${l.version}: ${l.extensions.map((e) => `.${e}`).join(" ")}${skips}` : `${l.name}: failed: ${reason}`);
     }
     this.languagesEmitter.fire(this.languages);
   }
@@ -249,7 +250,13 @@ export function watchFiles(core: Core, onTouched: (fsPath: string) => void): vsc
   const folders = vscode.workspace.createFileSystemWatcher("**/*", false, true, false); // created and deleted: a folder's content is not its own change
   const touched = new Set<string>();
   let timer: NodeJS.Timeout | undefined;
+  // the folders the scan skips (`vnoc/languages`, whatever driver names them): what happens in them changes nothing the core shows
+  const inSkippedFolder = (uri: vscode.Uri) => {
+    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    return root !== undefined && isInSkippedFolder(path.relative(root, uri.fsPath), skippedFolderNames(core.languages));
+  };
   const touch = (uri: vscode.Uri) => {
+    if (inSkippedFolder(uri)) return;
     onTouched(uri.fsPath);
     report(uri);
   };
@@ -263,7 +270,7 @@ export function watchFiles(core: Core, onTouched: (fsPath: string) => void): vsc
     }, CHANGE_DEBOUNCE_MS);
   };
   const folder = (uri: vscode.Uri) => {
-    if (path.extname(uri.fsPath) === "" && !/[\\/](\.git|node_modules)[\\/]/.test(uri.fsPath)) report(uri);
+    if (path.extname(uri.fsPath) === "" && !/[\\/]\.git[\\/]/.test(uri.fsPath) && !inSkippedFolder(uri)) report(uri);
   };
   let glob: string | undefined;
   let files: vscode.Disposable | undefined;

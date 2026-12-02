@@ -214,6 +214,8 @@ fn handshake(conn: &Connection) -> anyhow::Result<()> {
             extensions: ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"]
                 .map(String::from)
                 .to_vec(),
+            // a folder of installed packages is not the project's code, and a folder without a `.gitignore` would be scanned whole
+            skip_dirs: vec!["node_modules".into()],
         }),
     };
     conn.initialize_finish(id, serde_json::to_value(reply)?)?;

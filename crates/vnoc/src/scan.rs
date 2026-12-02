@@ -27,8 +27,15 @@ pub struct Scan {
     pub truncated: bool,
 }
 
-/// Blocking: walks the disk. Call it through `spawn_blocking`. `extensions` are without the dot, compared exactly as written.
-pub fn files(project: &Project, extensions: &BTreeSet<String>, max: usize) -> Scan {
+/// Blocking: walks the disk. Call it through `spawn_blocking`. `extensions` are without the dot, compared exactly as written. `skip_dirs` are folder
+/// names some driver asked to skip (`files.skipDirs`): a **folder** (never a file) whose own name is one of them, at any depth, is not entered and not
+/// listed, whatever the language of the files in it. The name is one path component compared exactly (case-sensitive), never a path.
+pub fn files(
+    project: &Project,
+    extensions: &BTreeSet<String>,
+    skip_dirs: &BTreeSet<String>,
+    max: usize,
+) -> Scan {
     let root = project.open_dir();
     let mut files = Vec::new();
     let mut folders = Vec::new();
@@ -39,6 +46,18 @@ pub fn files(project: &Project, extensions: &BTreeSet<String>, max: usize) -> Sc
         .git_exclude(true)
         .git_global(false)
         .require_git(false)
+        .filter_entry({
+            let skip_dirs = skip_dirs.clone();
+            move |entry| {
+                // the opened folder itself is never skipped, whatever it is called
+                entry.depth() == 0
+                    || !entry.file_type().is_some_and(|t| t.is_dir())
+                    || !entry
+                        .file_name()
+                        .to_str()
+                        .is_some_and(|name| skip_dirs.contains(name))
+            }
+        })
         .build()
         .flatten()
     {
@@ -101,7 +120,17 @@ mod tests {
     }
     fn scan_for(root: &Path, extensions: &[&str], max: usize) -> Scan {
         let extensions = extensions.iter().map(|e| e.to_string()).collect();
-        files(&Project::open(root).unwrap(), &extensions, max)
+        files(
+            &Project::open(root).unwrap(),
+            &extensions,
+            &BTreeSet::new(),
+            max,
+        )
+    }
+    fn scan_skipping(root: &Path, extensions: &[&str], skip_dirs: &[&str]) -> Scan {
+        let extensions = extensions.iter().map(|e| e.to_string()).collect();
+        let skip_dirs = skip_dirs.iter().map(|e| e.to_string()).collect();
+        files(&Project::open(root).unwrap(), &extensions, &skip_dirs, 100)
     }
     fn names(s: &Scan) -> Vec<&str> {
         s.files.iter().map(|p| p.as_str()).collect()
@@ -190,6 +219,80 @@ mod tests {
                 ("c", Some(Err(())))
             ]
         );
+    }
+
+    #[test]
+    fn a_folder_a_driver_names_is_skipped_for_every_language_without_a_gitignore() {
+        let d = fresh("skip");
+        for f in [
+            "a.ts",
+            "node_modules/pkg/index.ts",
+            "node_modules/pkg/tool.py",
+            "node_modules/x.py",
+            "a/node_modules/b/c.ts",
+            "src/deep/node_modules/d.py",
+            "node_modules_x/keep.ts",
+            "src/my_node_modules/keep.py",
+        ] {
+            put(&d, f);
+        }
+        let s = scan_skipping(&d, &["ts", "py"], &["node_modules"]);
+        assert_eq!(
+            names(&s),
+            [
+                "a.ts",
+                "node_modules_x/keep.ts",
+                "src/my_node_modules/keep.py"
+            ],
+            "the folder is skipped for .ts and .py alike, nested too; a longer name stays"
+        );
+        assert!(
+            s.folders
+                .iter()
+                .all(|f| f.path.as_str().rsplit('/').next() != Some("node_modules")),
+            "a skipped folder is not listed either: {:?}",
+            s.folders
+                .iter()
+                .map(|f| f.path.as_str())
+                .collect::<Vec<_>>()
+        );
+        // no driver names it: everything is there
+        assert_eq!(scan_skipping(&d, &["ts", "py"], &[]).files.len(), 8);
+    }
+
+    #[test]
+    fn the_name_is_compared_case_sensitively() {
+        // alone in its folder: on a case-insensitive disk `Node_Modules` and `node_modules` would be the same folder
+        let d = fresh("skip-case");
+        put(&d, "Node_Modules/keep.ts");
+        put(&d, "a.ts");
+        let s = scan_skipping(&d, &["ts"], &["node_modules"]);
+        assert_eq!(names(&s), ["Node_Modules/keep.ts", "a.ts"]);
+    }
+
+    #[test]
+    fn a_file_with_the_name_of_a_skipped_folder_is_not_a_folder() {
+        let d = fresh("skip-file");
+        put(&d, "a.py");
+        // `node_modules` as a file (an extension-less name is not collected anyway), and a file `node_modules.py`
+        std::fs::write(d.join("node_modules"), "x").unwrap();
+        put(&d, "sub/node_modules.py");
+        put(&d, "sub/b.py");
+        let s = scan_skipping(&d, &["py"], &["node_modules", "node_modules.py"]);
+        assert_eq!(
+            names(&s),
+            ["a.py", "sub/b.py", "sub/node_modules.py"],
+            "only a folder is skipped, never a file of that name"
+        );
+    }
+
+    #[test]
+    fn the_opened_folder_is_never_skipped_even_if_it_has_a_skipped_name() {
+        let d = fresh("skip-root").join("node_modules");
+        std::fs::create_dir_all(&d).unwrap();
+        put(&d, "a.py");
+        let s = scan_skipping(&d, &["py"], &["node_modules"]);
+        assert_eq!(names(&s), ["a.py"]);
     }
 
     #[test]

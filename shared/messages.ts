@@ -79,6 +79,8 @@ export interface LanguageInfo {
   path: string;
   /** the file extensions it claimed, without the dot */
   extensions: string[];
+  /** folder names the core's scan skips because of this driver (`node_modules`), one path component each, case-sensitive; absent when it names none */
+  skipDirs?: string[];
   /** which optional methods it has (`callTree`, …) */
   capabilities: Record<string, boolean>;
   state: "running" | "failed";

@@ -514,6 +514,8 @@ pub struct Language {
     pub path: PathBuf,
     /// the extensions it claimed, without the dot, whether or not it won them (`warnings` says which it lost)
     pub extensions: Vec<String>,
+    /// the folder names it asks the scan to skip
+    pub skip_dirs: Vec<String>,
     pub capabilities: BTreeMap<String, bool>,
     pub state: LanguageState,
     /// why part of what it said is not used (an extension another driver won)
@@ -650,6 +652,8 @@ impl Slot {
 #[derive(Default)]
 struct Routes {
     by_extension: HashMap<String, usize>,
+    /// the folder names every driver that answered asks the scan to skip (`files.skipDirs`)
+    skip_dirs: BTreeSet<String>,
 }
 
 /// The drivers it was given, and which of them owns which extension (docs/23 §5). Many requests may be in flight on each at once. A request goes
@@ -709,16 +713,23 @@ impl DriverHost {
         while starting.join_next().await.is_some() {}
 
         let mut claimed: Vec<(String, usize, Vec<String>)> = Vec::new();
+        let mut skip_dirs = BTreeSet::new();
         for (at, slot) in slots.iter().enumerate() {
             let mut state = slot.state.lock().await;
             state.warnings.clear();
             if let Some(info) = &state.info {
                 let extensions = info.files.as_ref().map_or(vec![], |f| f.extensions.clone());
                 claimed.push((info.name.clone(), at, extensions));
+                if let Some(files) = &info.files {
+                    skip_dirs.extend(files.skip_dirs.iter().cloned());
+                }
             }
         }
         claimed.sort();
-        let mut routes = Routes::default();
+        let mut routes = Routes {
+            skip_dirs,
+            ..Routes::default()
+        };
         for (name, at, extensions) in claimed {
             for extension in extensions {
                 match routes.by_extension.get(&extension) {
@@ -764,6 +775,16 @@ impl DriverHost {
             .unwrap()
             .as_ref()
             .map(|r| r.by_extension.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// The folder names some driver asks the scan to skip (`files.skipDirs`), whatever the language of the files in them. Empty before `start_all`.
+    pub fn skip_dirs(&self) -> BTreeSet<String> {
+        self.routes
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|r| r.skip_dirs.clone())
             .unwrap_or_default()
     }
 
@@ -829,6 +850,7 @@ impl DriverHost {
                     version: info.version.clone(),
                     path: slot.path.clone(),
                     extensions: info.files.as_ref().map_or(vec![], |f| f.extensions.clone()),
+                    skip_dirs: info.files.as_ref().map_or(vec![], |f| f.skip_dirs.clone()),
                     capabilities: info.capabilities.clone(),
                     state: language_state,
                     warnings: state.warnings.clone(),
@@ -844,6 +866,7 @@ impl DriverHost {
                     version: String::new(),
                     path: slot.path.clone(),
                     extensions: vec![],
+                    skip_dirs: vec![],
                     capabilities: BTreeMap::new(),
                     state: language_state,
                     warnings: state.warnings.clone(),
@@ -1514,6 +1537,8 @@ mod tests {
     struct Script {
         /// the extensions it announces; `None`: it announces no `files` at all
         extensions: Option<&'static [&'static str]>,
+        /// the folder names it asks the scan to skip (`files.skipDirs`); none: it says no such key
+        skip_dirs: &'static [&'static str],
         /// the first start fails to spawn
         fails_to_start: bool,
         /// the first driver started stops when its first request arrives
@@ -1531,12 +1556,19 @@ mod tests {
             from_core: BufReader::new(from_core),
             to_core,
         };
-        let (extensions, dies) = (script.extensions, script.dies_on_first_request && first);
+        let (extensions, skip_dirs, dies) = (
+            script.extensions,
+            script.skip_dirs,
+            script.dies_on_first_request && first,
+        );
         tokio::spawn(async move {
             let init = fake.read().await;
             let mut result = json!({ "protocol": PROTOCOL_VERSION, "name": name, "version": "1", "capabilities": { "outline": true, "callTree": name == "bend" } });
             if let Some(extensions) = extensions {
                 result["files"] = json!({ "extensions": extensions });
+                if !skip_dirs.is_empty() {
+                    result["files"]["skipDirs"] = json!(skip_dirs);
+                }
             }
             fake.answer(&init["id"], result).await;
             fake.read().await; // initialized
@@ -1662,6 +1694,39 @@ mod tests {
             DriverHost::default().outline(Path::new("."), "a.py").await,
             Err(HostError::NotConfigured)
         ));
+    }
+
+    #[tokio::test]
+    async fn the_folders_every_driver_asks_to_skip_are_one_set_and_each_is_reported_with_its_own() {
+        let host = fleet(&[
+            (
+                "typescript",
+                Script {
+                    skip_dirs: &["node_modules", "dist"],
+                    ..script(&["ts"])
+                },
+            ),
+            ("python", script(&["py"])),
+            (
+                "bend",
+                Script {
+                    skip_dirs: &["dist"],
+                    ..script(&["bend"])
+                },
+            ),
+        ]);
+        assert!(host.skip_dirs().is_empty(), "nothing before `start_all`");
+        host.start_all().await;
+        assert_eq!(
+            host.skip_dirs(),
+            BTreeSet::from(["dist", "node_modules"].map(String::from)),
+            "the union over every driver, for every language"
+        );
+        let languages = host.languages().await;
+        let by_name = |n: &str| languages.iter().find(|l| l.name == n).unwrap();
+        assert_eq!(by_name("typescript").skip_dirs, ["node_modules", "dist"]);
+        assert!(by_name("python").skip_dirs.is_empty());
+        assert_eq!(by_name("bend").skip_dirs, ["dist"]);
     }
 
     #[tokio::test]
