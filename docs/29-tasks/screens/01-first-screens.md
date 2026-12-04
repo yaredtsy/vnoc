@@ -12,7 +12,7 @@ first screens
 
 ## 1. The rule
 
-The playground's `02-screens.md` and `07-tasks-page.md` are the design, and the three mockups are how it was judged. They are not
+The brainstorm's `02-screens.md` and `07-tasks-page.md` (in `vnoc_playground/tasks/`) are the design of the screens, and its three mockups are how it was judged. They are not
 redrawn here. When phase 3 starts (TK21), `vnoc_playground/tasks/` is copied into this folder as `design/`, as the tours' design was
 (`26-tours/design/`), and from then on it is not edited: a change to what the screen does is written in this file.
 
@@ -20,7 +20,7 @@ redrawn here. When phase 3 starts (TK21), `vnoc_playground/tasks/` is copied int
 
 | Screen | The playground | Step | Notes |
 |---|---|---|---|
-| **the TASKS tree** in the sidebar | 02 §2 | TK22 | roots first, folded; marks, numbers, `needs 1.2`, `! 2`, who has it. The filter *All · Mine · On the selected node · Your turn* |
+| **the TASKS tree** in the sidebar | 02 §2 | TK22 | units first, folded; marks, numbers, `needs 1.2`, `! 2`, who has it. The filter *All · Mine · On the selected node · Your turn* |
 | **the task panel** | 02 §4 (the dock under the canvas) and 07 §8 (the panel) | TK23 | **one component, in the dock's place** in the first build. Tabs: Brief · Log · Review. The Tasks page will stand the same component up on its right side later |
 | **Your turn** | 08 §6 | TK24 | §4 |
 | **ghosts** in the structure and on the canvas | 02 §5 | TK25 | dashed; `planned` · `on <branch>` · `experiment`. `Show Planned Nodes`, on by default |
@@ -29,11 +29,11 @@ redrawn here. When phase 3 starts (TK21), `vnoc_playground/tasks/` is copied int
 | **a flag** | 02 §6 | TK27 | the two leaves side by side, each with its `why`; the answers of the first build (this one first · that one first · no effect); an agent's proposal when there is one |
 | **the settings** | new | TK27 | one page: the table of [`../model/05`](../model/05-situations-and-settings.md) §2 |
 | **a proposed plan** | 02 §8 | TK24 | Approve · Approve without… · Send back with a note · Delete |
-| the blueprint (a task as a context on the canvas, K12) | 02 §3 | **after** | the lens (playground 05 §3: a selected task lights its nodes on the canvas) is in TK25 and costs little. The blueprint as its own context is a second canvas mode: phase 5, if the lens is not enough |
+| the blueprint (a task as a context on the canvas) | 02 §3 | **after** | the lens (playground 05 §3: a selected task lights its nodes on the canvas) is in TK25 and costs little. The blueprint as its own context is a second canvas mode: phase 5, if the lens is not enough |
 
-## 3. What is new on them
+## 3. What these screens show that the mockups do not
 
-Things this folder added that the playground's pictures do not have. Each is one line or one mark.
+Each is one line or one mark.
 
 | Thing | Where it shows | How |
 |---|---|---|
@@ -41,20 +41,20 @@ Things this folder added that the playground's pictures do not have. Each is one
 | **a ripple** | the tree: one row under its leaf, `2.3↳ ripple · with · 7 of 12`. The panel: a RIPPLE part, the nodes grouped by tie, each with its mark (`✓` read from the code · `○` · `–` skipped, with why). The canvas: small cards joined to the leaf's card, or one chip `+9 callers · 6 ✓` | [`../model/01`](../model/01-task-and-touch.md) §4 |
 | **adds** | wherever a role is drawn | its own mark, `⊕` |
 | **a parked flag** (*both, at the merge*) | on the node and on both leaves: a quiet `⇄`, not `!`. Its tooltip: *both add to it; put together at the merge* | it is not in *Your turn* |
-| **a merge leaf** | the last row of its root: `⇄ merge main into refunds`; its panel shows each node with both sides' whys; its review shows the node with both additions | [`../model/03`](../model/03-needs-flags-experiments.md) §4 |
+| **a merge leaf** | the last row of its unit: `⇄ merge main into refunds`; its panel shows each node with both sides' whys; its review shows the node with both additions | [`../model/03`](../model/03-needs-flags-experiments.md) §4 |
 | **the widest ripples** | on a proposed plan, above Approve: the ripples with the most nodes, each with its why and the line it gave for `wide-ripple` | abuse is one glance |
 | **an implied ghost** (a file nobody was given) | the structure, the canvas | dashed like any ghost; its meta line: `created by the first of 1.1, 1.2` |
 | **rest of file** | the Review tab | a small grey row under the file: `rest of file · +2 lines` |
 | **drift** | a leaf's row: `~` after its mark. The panel: a strip above the plan, *CHANGED SINCE PLANNED*, each node with **Still right** · **Open the change** · **Edit the plan** | the same words as the brief ([`../agents/02`](../agents/02-commands.md) §3) |
-| **an experiment** | the root's row and card: a small flask and the word; its ghosts say `experiment`; `would meet 2` where a normal root shows `! 2`; **Keep** · **Drop** in its panel | |
-| **sent back** | `↩ 1` on the row (the playground's mark); the panel opens on the line you wrote | |
-| **an agent's proposal** (`confirm`) | the flag, or the drift, with the agent's pick chosen and its reason beside it: **Confirm** · **Send back** | K25's shape, for one more thing |
+| **an experiment** | the unit's row and card: a small flask and the word; its ghosts say `experiment`; `would meet 2` where a normal unit shows `! 2`; **Keep** · **Drop** in its panel | |
+| **sent back** | `↩ 1` on the row; the panel opens on the line you wrote | |
+| **an agent's proposal** (`confirm`) | the flag, or the drift, with the agent's pick chosen and its reason beside it: **Confirm** · **Send back** | the shape a question has |
 | **decided by an agent** (`agent`) | *Your turn*, in its own folded group, each with **Undo** | |
 | **`[run]`** | the panel's FIELDS: `with claude · sonnet`, two dropdowns; `▶` copies the line of [`../agents/03`](../agents/03-agent-and-model.md) §2 | |
 
 ## 4. Your turn
 
-The one list of what waits for a person (K25). With the settings table, what is on it is no longer a fixed set of kinds: **it is
+The one list of what waits for a person. With the settings table, what is on it is not a fixed set of kinds: **it is
 every open situation whose answer is `you` or `confirm`, plus the three things that are always yours.**
 
 ```
@@ -75,7 +75,7 @@ every open situation whose answer is `you` or `confirm`, plus the three things t
 | Rule | Why |
 |---|---|
 | a row says in brackets why it is here when that is a setting: `(confirm)` | "why am I asked this" has an answer, and the row's menu has **Do not ask me about this kind** → the settings page, on that row |
-| the count is in the status bar and on the TASKS title | the playground's rule |
+| the count is in the status bar and on the TASKS title | |
 | nothing here is a notification by itself. A VS Code notification when something enters the list is a setting, off (Linear's small take) | |
 
 ## 5. What waits

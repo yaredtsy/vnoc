@@ -150,13 +150,13 @@ V-NOC
 │   └── a side trip · reaching the agent (the chat, then it listens, then the extension starts it) · the reader's own file · answer, wait · TI0 – TI10
 │
 ├── TASKS (not tied to a release; a plan, nothing built) ── 29-tasks/
-│   ├── model/                         task · touch with a why · ghosts, a file that is not there, imports · needs, flags, experiments
-│   │                                  drift (the code changed outside the task) · one settings table for who decides
+│   ├── model/                         one rule, repeated: a task is split or worked, a parent is its children added up, it closes
+│   │                                  task · touch with a why · ghosts · needs, flags, experiments · drift · one table for who decides
 │   ├── storage/                       a plain folder every worktree shares (`.git/vnoc/tasks/`), the ref later · task.toml, plan.md, log.jsonl
 │   ├── agents/                        reaching the agent: the inbox, hooks, wait, run · vnoc task … · which agent, which model
-│   ├── screens/ · research/           what of the playground's screens comes first · what other tools do
-│   ├── build/                         steps TK0 – TK37 in five phases; phases 0 – 2 step by step
-│   └── stories/                       how the design is tested: stories on one project (Miniblog), on paper first, then run by tests and by agents
+│   ├── screens/ · research/           which of the brainstorm's screens come first · other tools · the ideas the design is an instance of
+│   ├── stories/                       how the design is tested: stories on one project (Miniblog), written and generated
+│   └── build/                         steps TK0 – TK37 in five phases; phases 0 – 2 step by step
 │
 ├── WHAT I FOUND ────────────────────────────────── 01-review.md
 │

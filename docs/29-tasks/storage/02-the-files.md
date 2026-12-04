@@ -29,11 +29,11 @@ the files
 │       └── …
 ├── beats/k7f3                            an empty file; its changed-time is the last beat
 ├── checked/k7f3.json                     the last drift check of that task, with what it read   (model/04 §5)
-└── trash/20261201T101502_k9d1/           a deleted root and everything under it, restorable
+└── trash/20261201T101502_k9d1/           a deleted unit and everything under it, restorable
 ```
 
-- **Flat.** A task's folder is its id. Its parent is a line in its own `task.toml` (K9's "the parent written on the child", tours
-  D18's "flat, with id chains"). The tree is built in memory. Moving a task under another parent changes one line of one file.
+- **Flat.** A task's folder is its id. Its parent is a line in its own `task.toml` (as tours'
+  "flat, with id chains"). The tree is built in memory. Moving a task under another parent changes one line of one file.
 - **The folder is the list.** No index file: every folder under `tasks/` that holds a `task.toml` is a task.
 - Ids are four characters of `0-9a-z` without `l`, `o`, `i`, `u` (no word, no look-alike), made by the core, checked against the
   folder, never reused. `vnoc task show k7` works when one id starts so.
@@ -130,7 +130,7 @@ The three marks ([`../model/00`](../model/00-one-rule.md) §4), each one line on
 
 A leaf that writes no code says so: `type = "no-code"`, with `options = ["…", "…"]` when it is a question, or `closes = "agent"` when an agent writes its answer ([`../model/07`](../model/07-plans-and-tasks.md) §4.2).
 
-`type` is what a task is (`work` when not written · `ripple` · `merge` · `no-code`). `kind` on a unit is your word for it (feature, bug). `kind` inside a `[[touch]]` is what a planned node is. Until 2026-12-02 all three were written `kind`.
+`type` is what a task is (`work` when not written · `ripple` · `merge` · `no-code`). `kind` on a unit is your word for it (feature, bug). `kind` inside a `[[touch]]` is what a planned node is.
 
 A task that mends something that has landed says so: `fixes = "k7f3"` ([`../model/08`](../model/08-done-and-wrong.md) §3).
 
@@ -146,7 +146,7 @@ model = "sonnet"
 [labels]
 area = "checkout"
 
-[when]                                # this root's own rows of the settings table
+[when]                                # this unit's own rows of the settings table
 gone = "you"
 
 [[need]]                              # only needs typed by hand or made by an answer. Computed ones are never written
@@ -181,14 +181,14 @@ Every record has: `type` · `id` (`e1`, `e2`…, per task, never reused) · `by`
 | `type` | Written by | Its keys | Means |
 |---|---|---|---|
 | **`made`** | the core | `how`: `plan` \| `add` | the first line |
-| **`note`** | anyone | `text` · `command`? · `result`? | a line said; or what was just done, the command, and what came of it (until 2026-12-02 that was a record of its own, `step`: the word is the mark now) |
+| **`note`** | anyone | `text` · `command`? · `result`? | a line said; or what was just done, the command, and what came of it |
 | **`state`** | the core | `from` · `to` · `why`? | every change of the stored state: approved, taken, finished, passed, dropped |
 | **`claim`** | the core | `who` · `worktree` · `branch` · `base` · `main` | taken |
 | **`release`** | the core | `how`: `finish` \| `hand-back` \| `taken-over` \| `stopped` | let go |
 | **`ask`** | an agent | `text` · `options`: [text…] · `pick` · `why` · `kind`: `question` \| `approval` | a question, open |
 | **`answer`** | you, an agent, or the core alone | `q`: what is answered: `on` (an `ask` record), or `name` · `node`? · `with`? (a question the core asks: a meeting, a drift, any situation) · `option`? · `text`? · `why`? · `state`: `proposed` \| `answered` \| `reopened` | the one record for every answer ([`../model/00`](../model/00-one-rule.md) §6). A question the core asks is computed and not stored; its answer is. `proposed`: an agent's pick that waits for you (`confirm`) |
 | **`finish`** | an agent | `changed` · `left-out` · `unexpected` · `check`: {`command`, `exit`, `tail`} · `commit` | the finish note |
-| **`handoff`** | an agent, or the core alone | `why`: `out-of-context` \| `out-of-time` \| `stopped` \| `taken-over` · `next`? · `tried`? · `watch-out`? | the written half of the handoff note. With no words: the three are absent, and the note says *no words from …* |
+| **`handoff`** | an agent, or the core alone | `why`: `out-of-context` \| `out-of-time` \| `stopped` \| `taken-over` \| `too-big` · `next`? · `tried`? · `watch-out`? | the written half of the handoff note. With no words: the three are absent, and the note says *no words from …* |
 | **`sent-back`** | you | `on` · `text` · `instead`? | [`../model/05`](../model/05-situations-and-settings.md) §5 |
 | **`touch`** | the core | `how`: `added` \| `changed` \| `removed` \| `found` · the touch | the plan changed while working |
 | **`seen`** | the core | `node` · `was` · `now` | a touch's hash taken again |
@@ -202,7 +202,7 @@ Every record has: `type` · `id` (`e1`, `e2`…, per task, never reused) · `by`
 | keys in a fixed order, no white space, `\n` at the end | as a tour's lines: two writers give the same bytes for the same record |
 | a broken line in the middle is one problem; the rest is read. A last line with no `\n` is not read yet | a writer was killed mid-line |
 | the read half of a handoff, the times, "handed over 2", *Your turn* are **not** records | computed from these |
-| the log of a parent holds its own records only | the playground's rule: a root's log stays a page |
+| the log of a parent holds its own records only | a unit's log stays a page |
 
 ## 5. The store's own files
 
@@ -215,7 +215,7 @@ Every record has: `type` · `id` (`e1`, `e2`…, per task, never reused) · `by`
 | `settings.toml` | this clone's settings | [`../model/05`](../model/05-situations-and-settings.md) §3 |
 | `beats/<id>` | an empty file per claimed task | its changed-time is the last beat. Written with no lock and no `rev`: it is not a change of the plan |
 | `checked/<id>.json` | the last drift check | what was found, and the size and changed-time of each file it read. Deleted freely: it is a cache |
-| `trash/` | deleted roots | **Delete** moves a root's folders here with a `trashed.toml`; restore moves them back and never overwrites. Nothing is deleted without your click on *Empty trash* (the rule of `.vnoc/local/trash/`) |
+| `trash/` | deleted units | **Delete** moves a unit's folders here with a `trashed.toml`; restore moves them back and never overwrites. Nothing is deleted without your click on *Empty trash* (the rule of `.vnoc/local/trash/`) |
 
 ## 6. `here.toml`: who works in this worktree
 
@@ -225,17 +225,17 @@ who     = "claude-D"                  # the name this worktree's agent works und
 via     = "yared"                     # git's user.name, read once
 agent   = "claude"                    # which program (agents/03)
 session = "0b6e…"                     # the agent's own session id, when a hook or `run` gave it
-root    = "k2b0"                      # the root it holds
+unit    = "k2b0"                      # the unit it holds
 leaf    = "k7f3"                      # the leaf it is on
 ```
 
 | Rule | Why |
 |---|---|
 | written by `vnoc task next` / `take` / `run`; read by every other `vnoc task` command run in that worktree | an agent types `vnoc task note "…"` and nothing else: the worktree says who it is and what it is on |
-| the name: `--as <name>` when given; else `<agent>-<letter>`, the first letter free in the store (`claude-A`, `claude-B`, `codex-A`) | the playground's *agent A*, with a source. Two sessions in two worktrees are two names |
+| the name: `--as <name>` when given; else `<agent>-<letter>`, the first letter free in the store (`claude-A`, `claude-B`, `codex-A`) | two sessions in two worktrees are two names |
 | a person at a terminal with no `here.toml` is `you` | |
-| **a claim** is the `[claim]` table of the task's `task.toml`, written under the store's lock after reading the file again: if it has a claim, the command fails and says whose | one write wins (K21, D23), with no ref |
-| a claim on a root covers its leaves; the leaf in hand is `leaf` here and a `claim` record in that leaf's log | |
+| **a claim** is the `[claim]` table of the task's `task.toml`, written under the store's lock after reading the file again: if it has a claim, the command fails and says whose | one write wins, with no ref |
+| a claim on a unit covers its leaves; the leaf in hand is `leaf` here and a `claim` record in that leaf's log | |
 | the worktree is removed (`git worktree remove`): git deletes its folder, and `here.toml` with it. The claim stays in the store, and says *its worktree is gone* | a claim never disappears by itself; it is a `quiet` for you |
 
 ## 7. Rules for every file

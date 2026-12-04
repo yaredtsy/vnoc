@@ -11,7 +11,7 @@ going around
 └── 7. what this is not
 ```
 
-Your point of 2026-12-01: an agent might bypass our CLI. It will. An agent is not bound by a skill; it follows it most of the time,
+An agent might bypass our CLI. It will. An agent is not bound by a skill; it follows it most of the time,
 and less as its context fills. So nothing in tasks may **depend** on the agent doing the right thing. This file says what happens
 when it does not.
 
@@ -37,7 +37,7 @@ So the system has two speeds, and the second never needs the agent's help:
 
 | | From the plan | From the code |
 |---|---|---|
-| a collision between two roots | when the second plan is proposed | when the second branch changes the node |
+| a collision between two units | when the second plan is proposed | when the second branch changes the node |
 | what a task changed | what it said it would | as built |
 | work nobody planned | — | §4 |
 | is the agent alive | its notes | its files, its process |
@@ -84,7 +84,7 @@ So the core reads it anyway (TK17b):
 |---|---|
 | for every worktree of the clone (git lists them) that has **no claim**, and is not the main checkout: the nodes its branch changed since it left main are computed, as as built does | the same code path: changed files, two outlines, a hash per node |
 | those nodes are held against every open leaf's touches. A meeting is shown on the row and on the leaf (`meets ⑂ refunds`), and is the drift `changed-under` for that leaf when the branch lands | a branch with no plan still collides; now you are told before the merge |
-| **Adopt…** makes a root from it: one leaf per changed node, `found = true`, state `review`, no `why` (review asks for them) | from then on it is a root like any other: flags, as built, landed |
+| **Adopt…** makes a unit from it: one leaf per changed node, `found = true`, state `review`, no `why` (review asks for them) | from then on it is a unit like any other: flags, as built, landed |
 | the **main checkout** is not listed: what you change there by hand is yours, and it is already held against the open leaves as drift | nobody wants a row for their own typing |
 | a worktree that **holds** a claim is not listed either: its unplanned nodes are *not in the plan* on its leaf | one place for each thing |
 | the situation is `no-task-work`: `show` by default (the row). In `hands-on` it is in *Your turn* | |
@@ -121,7 +121,7 @@ One setting says how hard V-NOC pushes: `[tasks] guard`.
 | it is installed only when you ask, it adds one marked line and keeps what is there, and it respects a project that keeps its hooks elsewhere (`core.hooksPath`, husky) by printing the line to add instead **[check]** TK19 | a tool that takes over your git hooks is not installed twice |
 | a person is never held: a commit from the main checkout, or with no agent's program around it, passes | the guard is for agents. `git commit --no-verify` is always there, and is yours |
 | `hold` at a commit compares **files**; at an edit it compares the file, and the node when the tool gives a line | coarse on purpose: it is a rail |
-| the guard can be set for one root (`[when]` in its `task.toml`): `hold` for the risky refactor, `watch` for an experiment | [`../model/05`](../model/05-situations-and-settings.md) §3 |
+| the guard can be set for one unit (`[when]` in its `task.toml`): `hold` for the risky refactor, `watch` for an experiment | [`../model/05`](../model/05-situations-and-settings.md) §3 |
 | a hook that fails, fails open: nothing printed, nothing refused | a broken guard must not stop anyone's work |
 
 ## 7. What this is not

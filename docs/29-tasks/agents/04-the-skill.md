@@ -11,7 +11,7 @@ the skill
 └── 7. the trial is how it is written
 ```
 
-Your question of 2026-12-01: what is the best way to create the skill. This project has made two (`skills/vnoc`, 21.06; and
+What is the best way to create the skill. This project has made two (`skills/vnoc`, 21.06; and
 `skills/vnoc-tour`, 26.04, written over four rounds of trials). This file is what those two taught, applied to tasks.
 
 This file is about the skill V-NOC ships, which teaches an agent to use tasks. **Your own rules and skills for your project** are

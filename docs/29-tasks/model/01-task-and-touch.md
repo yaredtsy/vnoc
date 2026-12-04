@@ -19,21 +19,21 @@ task and touch
 └── 5. the check
 ```
 
-The playground's `01-model.md` stands. This file repeats only what the first build needs, and says what changed. The rule all of
-it follows is in [`00-one-rule.md`](00-one-rule.md): read that first.
+The rule all of this follows is in [`00-one-rule.md`](00-one-rule.md): read that first. The brainstorm's `01-model.md` has the
+longer text and the pictures; this file has what the first build needs.
 
 ## 1. The words
 
 | Word | Meaning |
 |---|---|
-| **task** | a piece of work: a title, a plan, one parent or none. With no children it is a **leaf**; with no parent, a **root** |
+| **task** | a piece of work: a title, a plan, one parent or none. With no children it is a **leaf**; with no parent, a **unit** |
 | **touch** | a line of a leaf: *this leaf creates / changes / removes / reads this node, because…* |
 | **ghost** | a node some leaf creates, that is not in the code where you are ([`02`](02-ghosts-and-new-code.md)) |
 | **need** | this task cannot start before that one ([`03`](03-needs-flags-experiments.md)) |
-| **flag** | two roots meet on a node ([`03`](03-needs-flags-experiments.md)) |
+| **flag** | two units meet on a node ([`03`](03-needs-flags-experiments.md)) |
 | **drift** | the code under a task changed, and the task did not do it ([`04`](04-drift-and-as-built.md)) |
 | **situation** | anything that may need someone to decide: two tasks that meet, code that moved, a quiet claim. It is a question the core asks, and it has a name and a family ([`05`](05-situations-and-settings.md)) |
-| **unit** | a task with the mark `unit`: worked on its own branch, by one agent at a time. Where older text says *root*, it means this ([`00`](00-one-rule.md) §4) |
+| **unit** | a task with the mark `unit`: worked on its own branch, by one agent at a time. Where older text says *unit*, it means this ([`00`](00-one-rule.md) §4) |
 | **close** | what happens to a task when its last child is finished: its check, its review, its commit ([`00`](00-one-rule.md) §3) |
 | **claim** | who has a task now, and where |
 | **log** | what was said and done about a task, in order |
@@ -51,7 +51,7 @@ it follows is in [`00-one-rule.md`](00-one-rule.md): read that first.
 | a state | below |
 | touches | leaves only |
 | a check | §5 |
-| `kind`, labels | `kind` on a unit: feature · bug · chore, or any word. (The type of a task is `type`; what a planned node is, is `kind` inside its touch: three words that were one until 2026-12-02) |
+| `kind`, labels | `kind` on a unit: feature · bug · chore, or any word. (Three different words: the type of a task is `type`; what a planned node is, is `kind` inside its touch) |
 | a `type` | `work` (the default: one write on one node) · `ripple` (§4) · `merge` · `no-code`: a leaf that writes no code and is closed by words: a question, a finding, a thing done by hand ([`07`](07-plans-and-tasks.md) §4.2) |
 | marks | `step = true`: its leaves are taken together · `unit = true`: worked on its own branch · `commit`: commit here when it closes ([`00`](00-one-rule.md) §4) |
 | `key`, `doc` | a stable name of your choosing, shown in place of the number; a document in the repository the task points at |
@@ -62,11 +62,11 @@ it follows is in [`00-one-rule.md`](00-one-rule.md): read that first.
 | `[run]` | which agent, which model ([`../agents/03`](../agents/03-agent-and-model.md)) |
 | a claim, a log | [`../storage/02`](../storage/02-the-files.md) |
 
-**The states.** The playground's ten words (01 §2.1). What is stored and what is computed:
+**The states.** What is stored and what is computed:
 
 | Stored in `task.toml` | Computed from it |
 |---|---|
-| `draft`: a title and words, no children and no write yet, at any depth ([`07`](07-plans-and-tasks.md) §4.1). It replaces the playground's `idea` | |
+| `draft`: a title and words, no children and no write yet, at any depth ([`07`](07-plans-and-tasks.md) §4.1). | |
 | `proposed` | |
 | `todo` | **ready** (its needs are met, nobody has it) · **waiting** (says for what) |
 | `doing` (a claim) | **quiet** (no beat) · **needs you** (an open question in its log, or a situation set to `you` or `confirm`) |
@@ -75,7 +75,27 @@ it follows is in [`00-one-rule.md`](00-one-rule.md): read that first.
 | `dropped` | |
 
 A parent stores nothing but `proposed`, `draft` and `dropped`. Everything else about a parent is its children's, added up, and it
-shows the state that most needs a look (the playground's rule).
+shows the state that most needs a look.
+
+**The arrows.** Every way a stored state may change, who may do it, and with what. Anything else is refused
+([`00`](00-one-rule.md) §8, S7). `tasks/act.rs` is this table.
+
+| From | To | By | With |
+|---|---|---|---|
+| — | `draft` | you, an agent | a plan with a task that has words and no write yet |
+| —, `draft` | `proposed` | you, an agent | `plan`, or `plan --under`: the draft is split, or gets its write |
+| `proposed` | `todo` | you | `approve`. An agent, where the family `expand` says so |
+| `proposed` | `proposed`, *sent back* | you | `send-back` |
+| `todo` | `doing` | an agent, you | `next`, `take`: only when it is ready |
+| `doing` | `review` | its holder | `finish` |
+| `doing` | `todo` | its holder | `hand-back` (after your `stop`, too) |
+| `doing` | `draft` | its holder | `hand-back --why too-big`: it must be split first ([`08`](08-done-and-wrong.md) §7) |
+| `review` | `done` | you | `pass`, on it or on a task above it |
+| `review`, `done` | `doing`, round + 1 | the agent of its unit, you | `reopen`, `send-back`: not once it has landed |
+| a leaf that writes no code: `todo` | `done` | you | `answer`. A finding goes the way of a leaf that writes |
+| anything not landed | `dropped` | you | `drop` |
+| `done` | *landed* (a mark, not a state) | nobody | read from the code |
+
 
 ## 3. A touch
 
@@ -88,7 +108,7 @@ why  = "catch every error from charge_payment, not only a timeout"
 
 | Key | Is | Rule |
 |---|---|---|
-| `role` | `creates` · `changes` · **`adds`** · `removes` · `reads` · `about` | the playground's five (01 §3), and `adds` (below). `about` only on a draft |
+| `role` | `creates` · `changes` · **`adds`** · `removes` · `reads` · `about` | `adds` is below. `about` only on a draft: its scope |
 | `node` | the node's address: `path::qualname`, or a path for a file or a folder (21.02's *location* form) | checked when written: the path is inside the project; for a role other than `creates`, the node is found now, or the touch is refused with what is near |
 | `id` | the node's ID, when it has one | written by the core, not by the agent. With it a touch follows a rename, as a doc does. Without it a renamed node is *gone* ([`04`](04-drift-and-as-built.md)) |
 | `kind` | `function` · `class` · `file` · `folder` | required for `creates` (there is no code to read it from); read from the index otherwise |
@@ -101,7 +121,7 @@ why  = "catch every error from charge_payment, not only a timeout"
 
 ### The why
 
-Your question 2. One line, used in four places:
+One line, used in four places:
 
 | Where | What it does there |
 |---|---|
@@ -114,11 +134,11 @@ Your question 2. One line, used in four places:
 |---|---|
 | a `why` that only repeats the role or the name is refused: *"changes checkout_order"*, *"update function"* | the one text an agent will try to fill with nothing. The check is small: after dropping the role's word and the node's name, at least three words are left |
 | the `why` is the leaf's, not the node's | two leaves that change one node have two different reasons |
-| changing a `why` wakes a settled flag on that node (the playground's rule, 01 §6.1: a changed touch is a new question) | |
+| changing a `why` wakes a settled flag on that node: a changed touch is a new question | |
 
 ### Adds: a write that takes nothing away
 
-Added 2026-12-01, from your second edge case ([`03`](03-needs-flags-experiments.md) §4 has the whole story).
+A write that only adds is not a change, and two of them do not collide ([`03`](03-needs-flags-experiments.md) §4 has the whole story).
 
 | Role | Mark | Means | Example |
 |---|---|---|---|
@@ -127,18 +147,14 @@ Added 2026-12-01, from your second edge case ([`03`](03-needs-flags-experiments.
 | Rule | Why |
 |---|---|
 | it is a write: it has a `why`; it can be a leaf's write or a node of a ripple (§4) | |
-| **two roots that both add to one node do not collide the way two changes do**: neither has to wait, and the two additions are put together at the merge | [`03`](03-needs-flags-experiments.md) §4. It is the difference between "we both rewrite `checkout_order`" and "we both add a line to the route table" |
-| a read of a node that another root adds to is **no flag** | what the reader read is still there. This removes the flag that would be raised most often and matter least (adding a field to `OrderRequest` while ten leaves read it) |
+| **two units that both add to one node do not collide the way two changes do**: neither has to wait, and the two additions are put together at the merge | [`03`](03-needs-flags-experiments.md) §4. It is the difference between "we both rewrite `checkout_order`" and "we both add a line to the route table" |
+| a read of a node that another unit adds to is **no flag** | what the reader read is still there. This removes the flag that would be raised most often and matter least (adding a field to `OrderRequest` while ten leaves read it) |
 | **it is checked when built:** the node's old text must still be inside the new one, in order, with nothing missing (white space aside) | an agent cannot write `adds` everywhere to keep its plan quiet. When it took something away, the touch becomes `changes`, marked *said adds, changed*, and every flag it would have had is raised then ([`04`](04-drift-and-as-built.md) §4) |
-| creating a node in a file that exists is an **implied `adds`** on that file (and on its class, for a method) | two roots that each put a new function into one file meet on the file, mildly: the same case |
+| creating a node in a file that exists is an **implied `adds`** on that file (and on its class, for a method) | two units that each put a new function into one file meet on the file, mildly: the same case |
 
 ### Removes: a function, a file, a folder
 
-Your question of 2026-12-02: deleting a function, a file, a folder, any node: is it addressed; is it a task of its own, like a
-side effect; and is it done before or after?
-
-It was in the plan in pieces (the role `removes`, the flag *used while removed*, the drift `gone`) and nowhere as one answer. Here
-it is.
+Deleting a function, a file, a folder, any node: is it a task of its own, like a side effect, and is it done before or after?
 
 **Before or after: after.** Removing is creating, backwards. A new thing is made container first, then what is in it, then what
 uses it. A thing is removed in the other order: **what uses it stops first, then the node goes, then the file or folder it leaves
@@ -159,18 +175,18 @@ empty.** The core works that order out; nobody types it.
 | example | "drop the old discount lookup" · "delete the legacy exporter" | `checkout_order` no longer needs `_round_half`, and nothing else used it · the test of a function that is gone |
 | it is | **a leaf of its own**: `removes`, one node, a why | **a node of the ripple** of the leaf that caused it, with the role `removes` |
 | the tie | — | `helper`: the leaf's node named it, and no longer does. Or `test`. Checked by text the other way round from a caller: **the leaf's node, before the change, names the removed node** |
-| when | **last**: after every leaf of its root that still reads or changes it, and after what is in its ripple | `with` its leaf when the code would not run with it left in; else `after`, which is the usual case: dead code can wait a commit |
+| when | **last**: after every leaf of its unit that still reads or changes it, and after what is in its ripple | `with` its leaf when the code would not run with it left in; else `after`, which is the usual case: dead code can wait a commit |
 | what uses it | must be dealt with **by this plan**, in one of two ways: changed by an earlier leaf (then the removal waits for that leaf), or in the removal's own ripple, `with` (its callers stop in the same commit) | it had one user, the leaf's node. That is what makes it clean-up |
 
 | Rule | Why |
 |---|---|
-| **a removal waits for every open leaf of its root that reads or changes the node**, and `plan` refuses an order that says otherwise | it was a rule already ([`03`](03-needs-flags-experiments.md) §2); it is the "after" you asked about |
+| **a removal waits for every open leaf of its unit that reads or changes the node**, and `plan` refuses an order that says otherwise | the order of [`03`](03-needs-flags-experiments.md) §2: this is the "after" |
 | **the ripple of a removal is `with`, never `after`** | callers that still call a function that is gone do not run. "The check passes with the leaf done and this not" is false by definition |
 | **still used?** For every `removes`, `plan` looks for the nodes that name it. Each must be changed by this plan before the removal, or be in its ripple. One that is not is the situation `still-used`: *"`find_discount` is still named in `app/api.py::lookup`, which nothing here changes"* | a deletion that forgets a user is the plan most likely to break the build. The agent must deal with it, or say why it is not a use (a comment, a string, a name that only looks the same) |
 | it is looked at **again when the removal is taken**, and when main moves under it: *"since this was planned, 1 more node names it"* | a caller that landed last night ([`06`](06-edge-cases.md) A4, for a ripple: the same check) |
-| **removing a file or a folder removes everything in it.** Each node inside is removed too, without a touch of its own; a leaf of the same root that writes a node in there afterwards is refused, and one that writes it before is warned about: *"2.1 changes a function in a file that 3.4 removes"* | "touching a folder means all of it". And work on something about to be deleted is usually a mistake in the plan |
+| **removing a file or a folder removes everything in it.** Each node inside is removed too, without a touch of its own; a leaf of the same unit that writes a node in there afterwards is refused, and one that writes it before is warned about: *"2.1 changes a function in a file that 3.4 removes"* | "touching a folder means all of it". And work on something about to be deleted is usually a mistake in the plan |
 | a file or folder is removed **after what it holds stops being used**, by the same rule one level up | |
-| **between roots**: another root that reads, changes or adds to a node this one removes is *used while removed*, and that flag is always yours ([`05`](05-situations-and-settings.md) §2). Two roots that both remove one node are no flag: the second finds it gone, and its leaf is *nothing to do* | the first is the flag that breaks code. The second is two people throwing away the same thing |
+| **between units**: another unit that reads, changes or adds to a node this one removes is *used while removed*, and that flag is always yours ([`05`](05-situations-and-settings.md) §2). Two units that both remove one node are no flag: the second finds it gone, and its leaf is *nothing to do* | the first is the flag that breaks code. The second is two people throwing away the same thing |
 | **done is read from the code**: the address is no longer there, and no node with its ID is anywhere. If the ID turns up at another address, it was **moved**, not removed, and review says so | a deletion that was really a move would lose the node's notes for nothing |
 | **its notes.** A node that has V-NOC notes (and above all a `rule` note on a folder, [`09`](09-context-rules-skills.md) §3) is named in the brief and in review: *"`app/discounts/` has 3 notes, 1 of them a rule: move them, or let them go"*. V-NOC's own flow for a node that is gone takes over from there (Missing, relink, the trash) | deleting a folder must not quietly delete the rules of the project |
 | a planned node that will not be built after all is not removed: its leaf is **dropped** | a ghost has nothing to delete |
@@ -178,9 +194,8 @@ empty.** The core works that order out; nobody types it.
 
 ### What a node is, in each language
 
-A node is a folder, a file, a class or a function (the playground, 01 §3). Functions and classes come from a language driver, and
-there are three: Python, Bend, and since 0.5.0 TypeScript with JavaScript (`../../30-typescript-driver.md`; checked against it on
-2026-12-02, when this section still said two).
+A node is a folder, a file, a class or a function. Functions and classes come from a language driver, and
+there are three: Python, Bend, and TypeScript with JavaScript (`../../30-typescript-driver.md`).
 
 | The file is | A touch can name |
 |---|---|
@@ -205,11 +220,10 @@ finer the day a driver for that language exists, with no change to tasks: it jus
 
 ## 4. The ripple: a task for the side effects
 
-**A leaf writes one node** (K2, as you decided on 2026-11-15, and strict again). What else must change because of it is not put into
+**A leaf writes one node.** What else must change because of it is not put into
 the leaf, and is not thirteen leaves: it is **one task of its own kind, hanging on that leaf, holding a list of nodes, each with
-its check mark.** Your idea of 2026-12-01, and it is better than the `also` touches this file had for a few hours (D8 and D28,
-changed). The name here is **ripple**: what a change sets moving around it. (Other names that would do: *follow-up*, *side effect*.
-Ask A8.)
+its check mark.** The name here is **ripple**: what a change sets moving around it. (Other names that would do: *follow-up*,
+*side effect*: open question Q1.)
 
 ```
  2.3  ✎ charge_payment              takes the order, not the amount                         ◐ doing · claude-A
@@ -312,7 +326,7 @@ other two afterwards.
 
 ### What keeps it honest
 
-Your question: how is an agent kept from putting everything into one of these.
+How is an agent kept from putting everything into one of these?
 
 | Net | When | What happens |
 |---|---|---|
@@ -322,7 +336,7 @@ Your question: how is an agent kept from putting everything into one of these.
 | **a side effect outgrew the work** | the work is finished | as built counts changed lines per node. A ripple node with more changed lines than the leaf's node (and more than 20) is the situation `ripple-outgrew`, and review opens on it: *"`checkout_order` +80 −12 in the ripple of `charge_payment` +6 −2"* is two pieces of work |
 | **forgetting is caught too** | the plan is written | for every `changes` and `removes`, `plan`'s answer says in how many other nodes that node is named: *"`charge_payment` is named in 12 other nodes; your ripple has 2: `vnoc grep 'charge_payment'`"* |
 
-Every node of a ripple flags like any write: two roots that touch two of the same callers meet on those two nodes and nowhere else.
+Every node of a ripple flags like any write: two units that touch two of the same callers meet on those two nodes and nowhere else.
 
 ### How it is shown
 
@@ -339,9 +353,9 @@ Every node of a ripple flags like any write: two roots that touch two of the sam
 | Rule | Why |
 |---|---|
 | a check is one command, run from the root of the worktree: `pytest tests/test_checkout.py` | |
-| **a check runs where it is written** (D9). A leaf with its own: at `finish`. A leaf without: it finishes *not checked*. A parent's: when it closes ([`00`](00-one-rule.md) §3), run by the agent that finished its last leaf | the playground let a child borrow its parent's check; that check cannot pass with half the leaves done |
+| **a check runs where it is written** (D9). A leaf with its own: at `finish`. A leaf without: it finishes *not checked*. A parent's: when it closes ([`00`](00-one-rule.md) §3), run by the agent that finished its last leaf | a parent's check cannot pass with half the leaves done, so a leaf does not borrow it |
 | the result is kept in the log: the command, the exit code, the last 20 lines, the commit | review shows it without running anything |
 | a failing check does not stop `finish`; the finish note says `check ✗` and review shows it first | an agent that cannot make it pass should hand back or ask, and the skill says so; the core does not trap it |
-| running a check is running a command from a file that came by `git pull` one day: the same rule as a playground (22.05), VS Code's Workspace Trust | |
+| running a check is running a command from a file that came by `git pull` one day: the same rule as a V-NOC playground (22.05), and VS Code's Workspace Trust | |
 
 Next: [`02-ghosts-and-new-code.md`](02-ghosts-and-new-code.md)

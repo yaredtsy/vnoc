@@ -2,7 +2,7 @@
 
 ```
 context, rules, skills
-├── 1. where this came from             a base task was proposed, and taken out
+├── 1. no task is inherited from        why there is no base task
 ├── 2. blockers and context nodes       the two things there are · a read has a why · the node's notes come with it
 ├── 3. rules and skills live on the code   a note on a node, with a tag · they add up down the folders
 ├── 4. rules for one piece of work      on the task · they add up down the plan
@@ -10,22 +10,22 @@ context, rules, skills
 ├── 6. what the brief shows
 ├── 7. nine cases, checked
 ├── 8. where it can go wrong
-└── 9. what it adds, and what to decide
+└── 9. where it is built
 ```
 
-## 1. Where this came from
+## 1. No task is inherited from
 
-Earlier on 2026-12-01 you proposed a base task that others inherit from, and rules and skills that add up from parent to child. I
-wrote both up. Then you saw two problems, and you are right on both:
+It is tempting to have a base task that others inherit from: an interface, or a base model, whose plan and properties every task
+made like it would share. It does not hold:
 
-| Your point | Why it holds |
+| Why not | |
 |---|---|
 | **a base task collides with a blocker and with a context node.** "These tasks are like that one" says again what `needs` and `reads` already say, in a third way | three ways to say one thing: two of them will disagree |
 | **the base often has no task.** You add a new model to a project that has had its base class for a year. There is no task for that class to inherit from | a base task could only be inherited while it existed. The class exists; the task is long gone |
 | **the same hole in rules on a parent.** A rule put on last spring's feature is not found by this autumn's feature: its parent is a different task | what must outlive a piece of work cannot hang on the piece of work |
 
-So: **no base task, no `like`.** What a task needs from elsewhere is said in the two ways the model already has, and what must
-last is kept on **the code**, which lasts.
+So: what a task needs from elsewhere is said in the two ways the model has, and what must last is kept on **the code**, which
+lasts.
 
 ## 2. Blockers and context nodes
 
@@ -45,14 +45,14 @@ That is all. A new model in a project that has its base class:
 The base class is a context node. If it did not exist yet, the task that creates it would be the blocker, by the ghost rule, with
 nothing typed. Nothing is inherited from a task.
 
-**A read has a why.** Until now a read's why was allowed and seldom written. From now it is **required**, one line: *why this
+**A read has a why.** It is **required**, one line: *why this
 task needs to look at this node.*
 
 | Rule | Why |
 |---|---|
-| a `reads` touch has a `why` | your words: "a tag with a description of why the node's context is needed". It tells the agent what to look for in the node, not only that it must open it. And it is what a *read while changed* flag shows, so you can settle it without opening anything |
+| a `reads` touch has a `why` | it tells the agent what to look for in the node, not only that it must open it. And it is what a *read while changed* flag shows, so you can settle it without opening anything |
 | it is one line, and is not held to the three-word check of a write's why | "an example to follow" is a good reason |
-| **the node's notes come with it.** A context node's V-NOC notes (the docs attached to it: why it is this way, its constraints, its traps) are put in the brief under the node: their titles and first lines, and the command that prints each | your words: "since it has a doc attached, the needed info can be taken from that when the agent reads the context". It is what V-NOC is for, used by the plan |
+| **the node's notes come with it.** A context node's V-NOC notes (the docs attached to it: why it is this way, its constraints, its traps) are put in the brief under the node: their titles and first lines, and the command that prints each | It is what V-NOC is for, used by the plan |
 | the same for the node a task **writes**: its notes first, before the plan | changing a function without reading why it is the way it is: the oldest mistake |
 
 ## 3. Rules and skills live on the code
@@ -79,7 +79,7 @@ A new model needs a factory in `tests/factories.py`.
 | Rule | Why |
 |---|---|
 | **a task gets the rules of every node it writes, and of every folder and file above that node, the top first** | "they add up from parent to child": the same idea, down the **folders** and not down the plan. `app/` → `app/models/` → `cart.py` |
-| **a rule may name skills**: `skills: [pydantic-models]` in its header. Whoever writes under that node is told to use them | your point: the skill must be linked to something that is still there. Attached to the node, it is found by every later task, with no parent to look for |
+| **a rule may name skills**: `skills: [pydantic-models]` in its header. Whoever writes under that node is told to use them | a skill must be linked to something that is still there. Attached to the node, it is found by every later task, with no parent to look for |
 | for a node a task only **reads**, it gets that node's notes (§2), not the rules of its folders | rules are for writing there. A reader needs what the thing is, not how to build one |
 | a leaf's **ripple** nodes: their rules are listed by title only, each with its command | a ripple of twelve callers in six folders must not put six rule sets in front of one change |
 | which tag means "rule" is a setting: `[tasks] rule-tag = "rule"` | V-NOC gives no tag a meaning by itself (21: `tags.toml`); the project may already call them `convention` |
@@ -98,18 +98,18 @@ Some rules are about **this job**, not about the code: *"in this refactor, no pu
 
 | Rule | Why |
 |---|---|
-| any task may have a `rules.md` in its folder; a project task and a root usually do | [`07`](07-plans-and-tasks.md) §4.3, §4.6 |
+| any task may have a `rules.md` in its folder; a project task and a unit usually do | [`07`](07-plans-and-tasks.md) §4.3, §4.6 |
 | **they add up down the plan**: a task's brief has the project task's, then each parent's, then its own | the same adding-up, on the other tree. An agent given one leaf gets all of it |
 | a child adds; it cannot switch off what is above it. Two that disagree are both printed, the nearer last | a rule a child can silence is not a rule |
 | they live in the store, so every worktree has the same ones at once, and they are gone with the plan | right for rules about a job |
-| **a rule that turns out to be about the code is moved to the code**: at the closing review of a root, each of its task rules is offered with **Keep on a node…** | "every model has an id" was written on the task that made the first model, because `app/models/` did not exist yet. Now it does |
+| **a rule that turns out to be about the code is moved to the code**: at the closing review of a unit, each of its task rules is offered with **Keep on a node…** | "every model has an id" was written on the task that made the first model, because `app/models/` did not exist yet. Now it does |
 
 So there are two places, and the question that picks between them is one: **is it still true when this work is finished?** Yes:
 on the node. No: on the task.
 
 ## 5. Picked when planning
 
-Your third way: skills and rules chosen, or added, when the plan is made.
+Skills and rules can also be chosen, or added, when the plan is made.
 
 | | |
 |---|---|
@@ -147,16 +147,16 @@ Your third way: skills and rules chosen, or added, when the plan is made.
 
 ## 7. Nine cases, checked
 
-You asked for this to be held against several cases before it is trusted.
+Held against nine cases:
 
 | # | Case | What the task gets, and from where | Holds? |
 |---|---|---|---|
 | **1** | **a new model**, a year after the base class was written | the rules of `app/models/` and `app/` (notes on the folders). The base class as a context node, with its notes. No old task is looked for | **yes.** This is the case that broke the base task |
 | **2** | **a new driver for a protocol** | the rules on `drivers/`: what a driver must do, the conformance test, the skill for it. The protocol's definition as a context node | **yes** |
 | **3** | **a change to one function** | the rules of its file and folders; the function's own notes ("why we parse twice") before the plan | **yes** |
-| **4** | **a feature across five folders** | each leaf gets the rules of its own folders, and only those. The feature's own rules (on its root) reach all of them | **yes**, and better than rules on a parent: the leaf in `api/` is not told the rules of `models/` |
+| **4** | **a feature across five folders** | each leaf gets the rules of its own folders, and only those. The feature's own rules (on its unit) reach all of them | **yes**, and better than rules on a parent: the leaf in `api/` is not told the rules of `models/` |
 | **5** | **a new project**: no folders yet, so no node to put a rule on | the rules are on the project task (§4) at first. As folders are created, *Keep on a node* moves each to where it belongs | **yes, in two steps.** Until a rule is moved it reaches only the tasks under that project task, which at that time is all of them |
-| **6** | **a new feature on an old one**, with a new root | the old feature's rules that were kept on nodes are found. The ones left on its tasks are not | **yes, if they were kept.** That is why the closing review offers it. A rule left on a finished task is lost: the case you found |
+| **6** | **a new feature on an old one**, with a new unit | the old feature's rules that were kept on nodes are found. The ones left on its tasks are not | **yes, if they were kept.** That is why the closing review offers it. A rule left on a finished task is lost: the case you found |
 | **7** | **a node is renamed or moved** | its rule notes follow it, by its ID, as every note does | **yes**: what V-NOC was built for |
 | **8** | **an agent works with no task** | `vnoc show <node>` gives it the same rule notes; the hook before an edit can say *"`app/models/` has rules"* | **yes** for rules on nodes. Rules on tasks are not reached, by definition |
 | **9** | **a rule changes while tasks are in hand** | a task rule: told at once, read first. A rule note: when main is brought into the branch, and then read first | **yes**, with the delay that the code itself has |
@@ -180,9 +180,7 @@ What does **not** hold, said plainly:
 | 5 | a folder with no ID cannot carry a note | attaching a note gives it one, as today (`.vnoc-id`, 05-identity/04). Tasks add nothing here |
 | 6 | notes that are not rules crowd the brief | only notes tagged as rules are RULES. Other notes show for the node a task writes and its context nodes, as titles |
 
-## 9. What it adds, and what to decide
-
-Less than the base task did, and nothing new in the store but one optional line.
+## 9. Where it is built
 
 | Addition | Step | Cost |
 |---|---|---|
@@ -194,12 +192,11 @@ Less than the base task did, and nothing new in the store but one optional line.
 | a rule note's `check` run at `finish` | TK7 | small |
 | a skill's folder checked for the task's agent | TK10 | small |
 | *Keep on a node…* at the closing review | TK26 (the screen); `vnoc task rule keep <task> <node>` before that, TK8 | medium: the attach flow, from a task |
-| rule notes on the project's root | needs `.vnoc/root/` (21.10): its own small step, before TK4, or project-wide rules stay on the project task until then | open |
+| rule notes on the project's root | needs `.vnoc/root/` (21.10): its own small step, before TK4, or project-wide rules stay on the project task until then | open question Q7 |
 
-| # | Question | My pick |
-|---|---|---|
-| **A15** | Rules and skills that must last are notes on the code, tagged `rule`; rules for one job are on the task. Is that the split you want? | **Yes.** It is your "attach directly to nodes", with "added at planning" on top |
-| **A16** | The tag: `rule`, with a setting to rename it? | **`rule`** |
-| — | Must a read have a why? | **Yes**, one line, no minimum (D37) |
+| Open question | My pick |
+|---|---|
+| Q6: the tag: `rule`, with a setting to rename it? | **`rule`** |
+| Q7: project-wide rules need `.vnoc/root/`: build it first, or keep them on the top task until then? | **on the top task until then** |
 
 Next: [`../storage/01-where-it-lives.md`](../storage/01-where-it-lives.md)

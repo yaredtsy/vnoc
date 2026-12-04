@@ -13,8 +13,8 @@ other tools
 
 ## 0. How this was read
 
-On 2026-12-01, by a research pass that fetched each project's own README or documentation. Vercel Board and Linear are not here:
-the playground has them (06, 10). The pages were read through a tool that summarises, so a name or a flag here may be a little off.
+By a research pass that fetched each project's own README or documentation. Vercel Board and Linear are not here:
+the brainstorm has them (`vnoc_playground/tasks/` 06, 10). The pages were read through a tool that summarises, so a name or a flag here may be a little off.
 **Read** = it was on the page. **Not found** = the page did not load or did not say. Anything this plan builds on is checked again
 by hand in TK0 (check 5) before code depends on it.
 
@@ -33,7 +33,7 @@ by hand in TK0 (check 5) before code depends on it.
 
 **What it says to us.** The shape everyone ends at: **the mergeable form is the truth** (a file per task, or lines only added), and
 an index is only a cache. Beads is the warning against two stores. git-bug is the precedent for a folder of ours inside `.git/`.
-Tools that keep tasks in the working tree are seen by one branch at a time, which is the thing K10 set out to avoid.
+Tools that keep tasks in the working tree are seen by one branch at a time, which is what the shared folder avoids.
 → D3, D4, D5.
 
 ## B. The file's form and the ids
@@ -84,7 +84,7 @@ separately. Nobody has needs computed from planned code, or a settings table for
 | Their thing | Ours |
 |---|---|
 | a reservation with a reason | a touch with a `why` (D7) |
-| advice, not a lock | a flag never stops anyone by itself (the playground) |
+| advice, not a lock | a flag never stops anyone by itself |
 | stale by no activity, where activity is more than a timer | quiet by no beat, with the files as a fallback (D24) |
 | a base commit in the intent; the diff checked against it | `base` on a claim; as built (D16, D25) |
 | contingent scope | **not taken now.** A touch with the role *may change*, which flags only once it is real, would cut `read-while-changed` noise. Written here as the first thing to try if flags turn out noisy |

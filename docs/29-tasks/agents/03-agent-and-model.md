@@ -11,13 +11,13 @@ agent and model
 
 ## 1. Two fields
 
-Your question 3: can the user pick the model for each task; it might need an integration with the provider.
+Can the user pick the model for each task; it might need an integration with the provider.
 
 **It needs none** (D21). V-NOC does not call a model. It starts, or helps you start, a program you already have (Claude Code, Codex,
 others), and each of those takes the model as a word on its command line. So the model is **a text V-NOC passes on**.
 
 ```toml
-# in a task.toml, usually a root's
+# in a task.toml, usually a unit's
 [run]
 agent = "claude"          # which program: a name from the table of §3
 model = "sonnet"          # any text that program accepts. V-NOC does not check it
@@ -25,7 +25,7 @@ model = "sonnet"          # any text that program accepts. V-NOC does not check 
 
 | Rule | Why |
 |---|---|
-| **inherited downward**: a task without `[run]` uses its parent's, a root without one uses the clone's (`<store>/settings.toml`), then the project's (`vnoc.toml`), then nothing | "this whole feature with the big model, this one leaf with the small one" is two lines |
+| **inherited downward**: a task without `[run]` uses its parent's, a unit without one uses the clone's (`<store>/settings.toml`), then the project's (`vnoc.toml`), then nothing | "this whole feature with the big model, this one leaf with the small one" is two lines |
 | each key is inherited by itself | a leaf may say only `model = "haiku"` |
 | nothing set: the agent's own default | the field is a wish, not a need |
 | the model is free text; the screen offers what was used before in this store, and what `[tasks.agents.<name>] models = […]` lists | models change every month; a list in V-NOC would be wrong by the next release |
@@ -37,7 +37,7 @@ flag; unknown keys are kept already.
 
 ## 2. What they do before V-NOC starts agents
 
-In phases 1 to 3, `▶` on a task copies a line, as the playground says (08 §8). With `[run]` set, the line is the whole command:
+In phases 1 to 3, `▶` on a task copies a line. With `[run]` set, the line is the whole command:
 
 | `[run]` | `▶` copies |
 |---|---|
@@ -53,7 +53,7 @@ line, *"this leaf asks for `opus`; you are `sonnet`"*, and goes on.
 
 Phase 4. Two commands, because they are two acts.
 
-### `vnoc task start <root>`: a place to work
+### `vnoc task start <unit>`: a place to work
 
 | Step | |
 |---|---|
@@ -62,15 +62,15 @@ Phase 4. Two commands, because they are two acts.
 | 3 | prints the path. Nothing is started |
 
 It asks first when the setting `[tasks] start = "ask"` (the default): creating a branch and a folder on your disk is yours to allow.
-Removing a worktree is never done by V-NOC: a landed root's row offers the command to copy.
+Removing a worktree is never done by V-NOC: a landed unit's row offers the command to copy.
 
 ### `vnoc task run <id>`: the agent
 
 ```
- 1. the worktree of the task's root       (start, if there is none)
+ 1. the worktree of the task's unit       (start, if there is none)
  2. [run] of the task                     agent, model
  3. the agent's row in the table          how it is started with a prompt, with a model, with a session to continue
- 4. start it in that worktree, with:      "Work on task <id>: run 'vnoc task next <root>' first."
+ 4. start it in that worktree, with:      "Work on task <id>: run 'vnoc task next <unit>' first."
  5. keep its session's id in here.toml    from its output, or from the hook
  6. when it ends:                         a leaf still in hand → the core writes the handoff's read half, why: "the agent ended"
 ```
@@ -97,14 +97,14 @@ settings. What was read on 2026-12-01 ([`../research/01`](../research/01-other-t
 - call a model, hold a key, or count tokens or money. (The cost of a run that the agent's own output reports can be **shown** in the
   log later; it is the agent's number.)
 - choose the model for you. `[run]` is typed, or proposed by an agent and approved.
-- start an agent you did not ask for. A leaf that becomes ready starts nothing; you press `▶`, or the agent that holds the root takes it.
+- start an agent you did not ask for. A leaf that becomes ready starts nothing; you press `▶`, or the agent that holds the unit takes it.
 
 ## 5. Later
 
 | Thing | When |
 |---|---|
 | a rule per kind: `[tasks.run.kind.bug] model = "…"` | when someone types the same model on every bug |
-| *auto*: when a leaf is ready and its root's agent has ended, run it again | after `run` is trusted. A setting, off by default |
+| *auto*: when a leaf is ready and its unit's agent has ended, run it again | after `run` is trusted. A setting, off by default |
 | the live line and the steps inside a leaf (Linear's P1, P2) | with the Agents view, from `stream-json` |
 | **Open**: the agent's worktree in a new window, or its terminal (P8) | with the Agents view |
 

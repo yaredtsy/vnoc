@@ -12,10 +12,9 @@ situations and settings
 
 ## 1. The idea
 
-Your questions 8 and 18: should the agent decide a flag, or decide and wait for you; and how does a user set all this for their need.
+Should the agent decide a flag, or decide and wait for you? And how do you set all of it for your need?
 
-The playground answered it in four places, four ways (B4 for flags, C3 for unreviewed needs, C5 for a quiet claim, "the core insists"
-for an agent's plan). Drift adds seven more. So (D17):
+There are many such moments: a flag, an unreviewed need, a quiet claim, an agent's plan, seven kinds of drift. So:
 
 > **A situation is anything that may need someone to decide. Every situation has a name. One table says, for each name, one of five answers.**
 
@@ -35,8 +34,8 @@ When nobody has the leaf (it is `todo`), `agent` means: whoever takes it is told
 
 ## 2. The situations
 
-**Fourteen families.** Every situation keeps the name it had; **a name follows its family** unless you give it a row of its own
-([`00`](00-one-rule.md) §5, §6). Until 2026-12-02 this was one row for each name, about fifty.
+**Fourteen families.** Every situation has a name, and **a name follows its family** unless you give it a row of its own
+([`00`](00-one-rule.md) §5, §6).
 
 For the five families of a meeting there are two answers: for one that is **planned** (two units both intend it) and for one that
 **happened** (the code or the words moved already).
@@ -72,21 +71,22 @@ changed-under = "agent"        # one name, over its family
 
 | Name | Family | Is |
 |---|---|---|
-| `both-change` | `both-write` · planned | two roots write one node |
+| `both-change` | `both-write` · planned | two units write one node |
 | `changed-under` | `both-write` · happened | a node a leaf will write changed |
-| `both-add` | `both-add` | two roots add to one node. `show` means: parked for the merge, by itself ([`03`](03-needs-flags-experiments.md) §4) |
+| `both-add` | `both-add` | two units add to one node. `show` means: parked for the merge, by itself ([`03`](03-needs-flags-experiments.md) §4) |
 | `read-while-changed` | `read-write` · planned | one reads what the other writes |
 | `read-changed` | `read-write` · happened | a node a leaf reads changed |
 | `parent-changed` | `read-write` · happened | the words above a task changed after it was written. A quiet mark: plans are kept up to date all the time |
 | `rules-changed` | `read-write` · happened | a rule a task is told changed (on a node, or on a task above it). For work in hand it is always read first; this row is for finished tasks: a mark ([`09`](09-context-rules-skills.md)) |
-| `both-create` | `both-create` · planned | two roots create one address |
+| `learned` | `read-write` · happened | a task beside this one, or under it, closed with something unexpected or left out ([`07`](07-plans-and-tasks.md) §4.5) |
+| `both-create` | `both-create` · planned | two units create one address |
 | `already-there` | `both-create` · happened | a node a leaf creates exists |
 | `used-while-removed` | `remove-use` · planned | one removes what the other uses |
 | `gone` | `remove-use` · happened | a touch's node is gone |
 | `not-in-plan` | `off-plan` | the branch changed a node no touch names |
 | `not-touched` | `off-plan` | a planned write did not happen |
 | `left-the-plan` | `off-plan` | an agent adds a touch while working (`vnoc task touch`) |
-| `rework` | `off-plan` | an agent goes back to a finished leaf of its own root: a new round |
+| `rework` | `off-plan` | an agent goes back to a finished leaf of its own unit: a new round |
 | `left-out` | `off-plan` | a finish note leaves something out: a leaf is proposed for it |
 | `nothing-to-do` | `off-plan` | a leaf finished with nothing changed, and said why |
 | `add-changed` | `off-plan` | a touch said `adds` and took something away. It becomes `changes`, and its flags follow their own rows |
@@ -94,12 +94,13 @@ changed-under = "agent"        # one name, over its family
 | `unreviewed-need` | `off-plan` | building on a leaf you have not passed: of the same branch, or taken from another unit's branch ([`03`](03-needs-flags-experiments.md) §1) |
 | `uncommitted` | `off-plan` | work that is under no commit point, or that was not committed at one ([`00`](00-one-rule.md) §4) |
 | `no-task-work` | `off-plan` | a worktree or branch of this clone has changed nodes and no task |
+| `merge-doubled` | `off-plan` | a line both sides added is in the merged node twice ([`03`](03-needs-flags-experiments.md) §4) |
 | `similar` | `plan-check` | a `creates` with the same name as something else ([`02`](02-ghosts-and-new-code.md) §5) |
 | `wide-ripple` | `plan-check` | a `with` ripple of more than three nodes: it must say why it cannot be done in steps (`ok = { wide-ripple = "…" }`) |
 | `untied` | `plan-check` | a ripple node that never names its leaf's node ([`01`](01-task-and-touch.md) §4) |
 | `still-used` | `plan-check` | a `removes` on a node that something still names, and that this plan neither changes first nor has in its ripple ([`01`](01-task-and-touch.md) §3) |
 | `ripple-grew` | `plan-check` | more nodes name the leaf's node now than the ripple lists |
-| `replanned` | `plan-change` | an agent changes the **why** of a leaf of its own root |
+| `replanned` | `plan-change` | an agent changes the **why** of a leaf of its own unit |
 | `out-of-scope` | `plan-change` | a subtask writes outside its draft's scope |
 | `test-changed` | `plan-change` | a test changed that the leaf's plan does not name |
 | `notes-on-removed` | `plan-change` | a removed node had notes, or a rule note: move them, or let them go |
@@ -107,13 +108,14 @@ changed-under = "agent"        # one name, over its family
 | `rework-passed` | `went-back` | the same, on a leaf you had passed. It is in review again |
 | `broke-earlier` | `went-back` | a finished leaf's check fails after a later leaf changed something |
 | `built-on-sent-back` | `went-back` | a leaf was sent back, and later leaves of its branch were built on it meanwhile |
-| `changed-after-pass` | `went-back` | a passed leaf's node changed again, **by something that is not a round of that leaf** (a hand, another root) |
+| `changed-after-pass` | `went-back` | a passed leaf's node changed again, **by something that is not a round of that leaf** (a hand, another unit) |
 | `main-moved` | `branch` | a unit landed and changed a node an open unit writes: where its merge leaf goes: now, at the end, or not now. It is a line of the merge leaf, not a message of its own ([`03`](03-needs-flags-experiments.md) §4) |
 | `behind-main` | `branch` | what a leaf needs is on main and its branch is older. At a landing it is a line of the merge leaf; alone, a message |
-| `merge-needed` | `branch` | a merge leaf is ready and its root has no agent |
+| `merge-needed` | `branch` | a merge leaf is ready and its unit has no agent |
 | `off-branch` | `branch` | a worktree that holds a claim is on another branch than the claim's |
+| `take-from-branch` | `branch` | a leaf takes code it needs from another unit's branch before that unit has landed ([`03`](03-needs-flags-experiments.md) §1). It has a built-in row of its own: `you` · **`confirm`** · `agent` |
 | `needs-experiment` | `stuck` | a leaf reads an experiment's ghost |
-| `creator-not-started` | `stuck` | a leaf waits for a root nobody started |
+| `creator-not-started` | `stuck` | a leaf waits for a unit nobody started |
 | `giver-gone` | `stuck` | a unit took code from another unit's branch, and that unit was dropped or will not land ([`03`](03-needs-flags-experiments.md) §1) |
 | `no-check` | `proof` | a leaf finished *not checked* |
 | `check-failed` | `proof` | a leaf finished with a failing check |
@@ -174,7 +176,7 @@ model = "sonnet"
  not-in-plan          confirm    this clone
  quiet                you        preset · after 15m (.vnoc/vnoc.toml)
  …
- for k2b0 (Give the stock back…):  gone = you   (the root)
+ for k2b0 (Give the stock back…):  gone = you   (the unit)
 ```
 
 | Rule | Why |
@@ -192,24 +194,24 @@ model = "sonnet"
 | `[tasks.quiet] after` | `"10m"` | no beat for this long: quiet. `"off"` never |
 | `[tasks.run] agent`, `model` | none | [`../agents/03`](../agents/03-agent-and-model.md) |
 | `[tasks.agents.<name>]` | built in for the known agents | how each agent is started (phase 4) |
-| `[tasks] bring-in` | `"merge"` | how the root that lands late takes main in: `"merge"` (it merges and resolves) · `"rebase"` · `"ask"` (you are asked each time) ([`03`](03-needs-flags-experiments.md) §4). **Who** decides now, at the end or not now is the row `main-moved` |
+| `[tasks] bring-in` | `"merge"` | how the unit that lands late takes main in: `"merge"` (it merges and resolves) · `"rebase"` · `"ask"` (you are asked each time) ([`03`](03-needs-flags-experiments.md) §4). **Who** decides now, at the end or not now is the row `main-moved` |
 | `[tasks] guard` | `"remind"` | what is done about work outside the plan: `"watch"` · `"remind"` · `"hold"` ([`../agents/05`](../agents/05-going-around.md) §6) |
 | `[tasks] review` | `"unit"` | the smallest thing you are asked to pass: each `"unit"` when it closes · each `"step"` · each `"leaf"`. A unit's closing review always comes ([`00`](00-one-rule.md) §3) |
-| `[tasks] recheck` | `"touching"` | when a leaf is finished, which finished leaves' checks run again: those that read or write what it changed (`"touching"`), `"all"`, `"none"` |
+| `[tasks] recheck` | `"touching"` | when a leaf is finished, which finished leaves' checks run again: those that read or write what it changed, or whose node names it (`"touching"`), `"all"`, `"none"` |
 | `[tasks] rule-tag` | `"rule"` | the tag that makes a note on a node a rule for whoever writes there ([`09`](09-context-rules-skills.md) §3) |
 | `[tasks] commit-message` | `"{unit}: {title}"` | the message for a task that says `commit = true`. `{key}`, `{title}`, `{unit}`. **Where** commits are made is not a setting: it is the mark `commit` on a task ([`00`](00-one-rule.md) §4) |
 | `[tasks] why-min-words` | `3` | the check of [`01`](01-task-and-touch.md) §3 |
 
 ## 5. Saying no
 
-Your question 9: how does a rejection with a note work.
+How a rejection with a note works.
 
 There are five places where you say no. **They are one record** (D19):
 
 | You say no to | The task goes from → to | The agent must then |
 |---|---|---|
-| a proposed plan | `proposed` → `proposed`, marked *sent back* | send the plan again (`plan --replace <root>`), or you delete it |
-| a finished leaf (review) | `review` → `doing` (if its agent still has the root) or `todo` | do it again |
+| a proposed plan | `proposed` → `proposed`, marked *sent back* | send the plan again (`plan --replace <unit>`), or you delete it |
+| a finished leaf (review) | `review` → `doing` (if its agent still has the unit) or `todo` | do it again |
 | an answer an agent proposed (`confirm`) | the situation is open again | propose another, or ask |
 | a thing an agent decided (`agent`, then your **Undo**) | the same | the same |
 | a request to leave the plan (`left-the-plan` under `confirm`) | the touch is removed | stay in the plan, or ask |
@@ -222,13 +224,13 @@ The record, in the task's log:
 
 | Rule | Why |
 |---|---|
-| **a line is required** | a no without words is the worst handoff (the playground, on *failed*) |
+| **a line is required** | a no without words is the worst handoff |
 | `on` names what was refused: a finish, a proposal, a plan | the agent reads the two together |
 | it may carry **what to do instead**: for a flag, your own answer; for a question, another option. Then it is not only a no: the situation is settled your way | most of your rejections of a flag are "no: the other one first" |
 | **the agent meets it three ways**, whichever comes first: on top of the next `vnoc task` command it runs in that worktree · pushed by a hook at its next turn (phase 2) · printed by `wait` | [`../agents/01`](../agents/01-reaching-the-agent.md) |
 | **its next write on that task is refused until it has read it**: `vnoc task show <id>` is reading it | a tour's Stop (tours D10). An agent in the middle of a step cannot go on as if nothing was said |
 | the brief of a task that was sent back starts with it: `SENT BACK by you 10:44 · "Wait longer on the second attempt only."` | the next agent may be another one |
-| the count is on the card: `↩ 1` | the playground's mark, for one more reason |
+| the count is on the card: `↩ 1` | how often a task came back is the first sign of a bad plan |
 
 A plan sent back three times, or a leaf, is a situation of its own for you only: the card says `sent back 3 times`. Nothing more
 is done by itself: it is the sign that the plan, not the agent, needs your words.

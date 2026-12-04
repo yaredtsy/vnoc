@@ -32,7 +32,7 @@ one function (`tasks::when::answer`, a stub here that TK12 fills), so no step ha
 | `tasks/address.rs` | `Address { path: RepoPath, name: Option<String> }` from `path::name` or a path, on top of `node_ref::NodeRef::Location`; `Kind`: function · class · file · folder · `Other(String)`; `agrees(kind)`: a function or class has a name, a file or folder has none ([`../model/02`](../model/02-ghosts-and-new-code.md) §6) |
 | `tasks/task.rs` | `TaskFile` ⇄ `task.toml` with `toml_edit` ([`../storage/02`](../storage/02-the-files.md) §2): `Stored` (the seven stored states), `Touch { role, node, id, kind, why, seen, tie, skip, found }`, `Role` (creates · changes · adds · removes · reads · about), `Tie` (caller · test · list · user · `Other(String)`), **the ripple** (`type = "ripple"`, `of`, `mode`: with · after, `why`; its touches each have a tie), the merge leaf (`type = "merge"`, `for`), `ok` (a table of name → why: the answers a plan gives in advance, on a task or on a ripple's touch), `fixes`, `auto` (a creation leaf the core appended), `Claim`, `Run`, `Need`, labels, `when`. `parse(text)`, `print()`. A key it does not know is kept; so is a comment |
 | `tasks/log.rs` | one type per record of [`../storage/02`](../storage/02-the-files.md) §4 (with `reopen`, `recheck`, and `round` on `finish`), with serde; `rounds(log) -> u32`; `parse_line`, `print_line` (keys in a fixed order, no white space, `\n`); an unknown `type` parses to `Record::Other`; `EntryId` (`e1`…) |
-| `tasks/plan.rs` | `fold(files: Vec<(TaskId, TaskFile)>) -> Plan`: the tree from `parent`; the children in `place` order; the numbers (`2.3`; a root has none); `Problem`s; `Plan::leaf_ids`, `children`, `root_of`, `path_to` |
+| `tasks/plan.rs` | `fold(files: Vec<(TaskId, TaskFile)>) -> Plan`: the tree from `parent`; the children in `place` order; the numbers (`2.3`; a unit has none); `Problem`s; `Plan::leaf_ids`, `children`, `root_of`, `path_to` |
 
 Tests (tables):
 
@@ -51,14 +51,14 @@ Tests (tables):
   both are placed at the top; a task with children **and** touches is one problem (its touches are ignored); a parent's stored state
   other than `idea`, `proposed`, `dropped` is ignored.
 
-**The whole plan** ([`../model/07`](../model/07-plans-and-tasks.md), yours 2026-12-01), in this step: the stored state `draft` (it replaces `idea`); a task's `type`: work (the
-default) · `no-code` (with `options`, or `closes = "agent"`), beside `ripple` and `merge`; on any task `key` (a stable name, unique in its root),
+**The whole plan** ([`../model/07`](../model/07-plans-and-tasks.md)), in this step: the stored state `draft`; a task's `type`: work (the
+default) · `no-code` (with `options`, or `closes = "agent"`), beside `ripple` and `merge`; on any task `key` (a stable name, unique in its unit),
 `doc` (a path in the repository), `about` touches (its scope), `commit` (commit here when done: the message, or `true`); and the marks `step = true` and `unit = true` ([`../model/00`](../model/00-one-rule.md) §4).
 The fold: a task with no children and no write is a draft whatever its state says; the number shown is the `key` when there is
-one. Tests: each new field prints and parses back; two tasks with one `key` in a root: one problem; a `no-code` leaf with a write is
+one. Tests: each new field prints and parses back; two tasks with one `key` in a unit: one problem; a `no-code` leaf with a write is
 one problem; a `unit` inside a `unit` is one problem; `step` on a task whose children are not all leaves is one problem.
 
-**What a task is told** ([`../model/09`](../model/09-context-rules-skills.md), yours 2026-12-01), in this step: `skills` (names) on any task; `rules.md` in any task's
+**What a task is told** ([`../model/09`](../model/09-context-rules-skills.md)), in this step: `skills` (names) on any task; `rules.md` in any task's
 folder; **a `reads` touch needs a `why`**. Tests: each prints and parses back; a read with no why is one problem.
 
 **Needs on what is used** ([`../model/03`](../model/03-needs-flags-experiments.md) §1, [`../model/02`](../model/02-ghosts-and-new-code.md) §1), in this step: a touch may have `from`, a task's id: the task that gives a node which is not in the code yet. Refused
@@ -74,7 +74,7 @@ Commit: `tasks TK1: task.toml, the log's records, and the fold (no disk)`
 |---|---|
 | `tasks/place.rs` | `Place::find(project: &Project) -> Place`: the common folder by the four rules of [`../storage/01`](../storage/01-where-it-lives.md) §2, **reading files only**; `store_dir()`; `here_file()` (this worktree's own git folder); `main_checkout()`; `Place::NoGit` gives `.vnoc/local/tasks/` and `.vnoc/local/tasks-here.toml` |
 | `userdata/lock.rs` | `TasksLock::take(store_dir)`: the third lock of that file, on `<store>/lock`, with the tours' wait and retry (TK0 check 3's numbers) |
-| `tasks/store.rs` | `Store::open(place)` (makes nothing); `init()` (the folder, `store.toml` with `format = 1`, `rev` = 0; with no git also what `vnoc init` makes, and says so); `read() -> Loaded { plan, problems, rev }` (every `task.toml`; no log); `read_log(id)`; `write(&mut self, f)`: take the lock, read `rev`, run `f` on a `Change` (new tasks, rewritten `task.toml`s, lines to add to logs, `plan.md`s), write each atomically, `rev + 1`; `new_id()`; `trash(root)`, `trashed()`, `restore(entry)`; a `format` above 1: reads work, `write` fails with `StoreError::Newer` |
+| `tasks/store.rs` | `Store::open(place)` (makes nothing); `init()` (the folder, `store.toml` with `format = 1`, `rev` = 0; with no git also what `vnoc init` makes, and says so); `read() -> Loaded { plan, problems, rev }` (every `task.toml`; no log); `read_log(id)`; `write(&mut self, f)`: take the lock, read `rev`, run `f` on a `Change` (new tasks, rewritten `task.toml`s, lines to add to logs, `plan.md`s), write each atomically, `rev + 1`; `new_id()`; `trash(unit)`, `trashed()`, `restore(entry)`; a `format` above 1: reads work, `write` fails with `StoreError::Newer` |
 | `tasks/here.rs` | `Here` ⇄ `here.toml` ([`../storage/02`](../storage/02-the-files.md) §6): `read(place)`, `write`, `clear`; `who()`: the name, or `you` |
 
 `Change` is the one way to write: a step that wants to write two files and a log line builds one `Change`, so that a crash leaves
@@ -91,7 +91,7 @@ Tests (each makes its own repository in a temp folder):
 - a `task.toml` that does not parse is one problem; the other tasks load; a folder under `tasks/` whose name is not an id is ignored
   and reported once.
 - `store.toml` with `format = 2`: `read` works, `write` is refused with the reason.
-- `trash` moves a root and everything under it, with a `trashed.toml`; `restore` puts them back; a restore onto an id that exists
+- `trash` moves a unit and everything under it, with a `trashed.toml`; `restore` puts them back; a restore onto an id that exists
   again is refused and nothing is overwritten.
 - **[measure]** `read()` on 300 tasks (TK0 check 8's generator), written into storage/01 §4.
 
@@ -105,8 +105,8 @@ Commit: `tasks TK2: the store: found from any worktree, one lock, rev, trash`
 |---|---|
 | `tasks/code.rs` | `trait Code { fn find(&self, address: &Address, id: Option<&NodeId>) -> Found; fn text(&self, address: &Address) -> Option<String>; fn named_in(&self, name: &str) -> Vec<Address> }` (the last over `grep.rs`: the nodes whose text has the name as a whole word) with `Found::Here { kind, id, lines }`, `Found::Near(Vec<Address>)`, `Found::Nothing`; `IndexCode` over `Index::resolve_ref` (the ID first, then the exact address: tours D6's two checks); `ListCode` for tests |
 | `tasks/ghost_tree.rs` | **the ghost tree** ([`../model/02`](../model/02-ghosts-and-new-code.md) §7), built in memory and never stored: every address a `creates` names → its chain of links → for each link not in the code a ghost, with its creating leaf or *implied* (no leaf creates it) → linked both ways to the leaf that creates it, the leaves that write into it, the leaves that read it → laid over the real tree as an overlay (the index is not changed). `GhostTree::find(address) -> Here \| Ghost \| Nothing` is what `Code` answers with; `GhostTree::unmade() -> Vec<(Address, Kind, Vec<TaskId>)>`: the implied files and folders that more than one leaf needs (TK5 gives each a leaf). Clashes are `Refusal`s: a path that is a file in one place and a folder in another · a function in a file with no driver · two paths that differ only by case |
-| `tasks/compute.rs` | `compute(plan: &Plan, code: &dyn Code) -> Computed`: **ghosts** (from the ghost tree: each `creates` whose address is not here, with its leaf; and the **implied** ones: a missing file, folder or class above it, each once, with the leaves that write into it); **needs** (from a ghost: a leaf that reads or changes an address another open leaf creates · from order inside a root: two leaves that write one node, or one inside the other, or into one implied file · typed needs); **met** (the needed leaf is `review` or `done`); **ready / waiting** with what for; **a parent's state** by the playground's order (needs you, quiet, review, doing, waiting, ready, done); `progress` (leaves done of leaves) |
-| `tasks/compute.rs` | `check_order(plan) -> Vec<Refusal>`: a loop of needs, named; a leaf that changes or reads what an earlier leaf of its root removes ([`../model/03`](../model/03-needs-flags-experiments.md) §2) |
+| `tasks/compute.rs` | `compute(plan: &Plan, code: &dyn Code) -> Computed`: **ghosts** (from the ghost tree: each `creates` whose address is not here, with its leaf; and the **implied** ones: a missing file, folder or class above it, each once, with the leaves that write into it); **needs** (from a ghost: a leaf that reads or changes an address another open leaf creates · from order inside a unit: two leaves that write one node, or one inside the other, or into one implied file · typed needs); **met** (the needed leaf is `review` or `done`); **ready / waiting** with what for; **a parent's state** by the playground's order (needs you, quiet, review, doing, waiting, ready, done); `progress` (leaves done of leaves) |
+| `tasks/compute.rs` | `check_order(plan) -> Vec<Refusal>`: a loop of needs, named; a leaf that changes or reads what an earlier leaf of its unit removes ([`../model/03`](../model/03-needs-flags-experiments.md) §2) |
 | `tasks/why.rs` | `check(why, role, address) -> Result<(), WhyProblem>`: one line, at most 120 characters, and after dropping the role's words and the node's name at least `why-min-words` words are left ([`../model/01`](../model/01-task-and-touch.md) §3) |
 
 Tests (plans written as tables, `ListCode`):
@@ -114,9 +114,9 @@ Tests (plans written as tables, `ListCode`):
 - the Minicart plan: the ghosts are `Discount`, `find_discount`, `test_cancel_on_error`, and `app/discounts.py` implied once with
   two leaves in it; 1.2 needs 1.1 (one implied file); 2.2 and 2.3 need 1.2 (they read its ghost); 2.1 is ready; with 1.2 in `review`
   2.2 and 2.3 are ready.
-- order inside a root: two leaves on `OrderRequest`: the later needs the earlier; a leaf on a function and a later leaf on its file:
-  the same; two leaves of **different** roots on one node: no need (that is a flag, TK14); a `creates` in a file that exists is
-  an implied `adds` on that file (kept in `Computed` for TK14; inside one root it is an order like any two writes on one node).
+- order inside a unit: two leaves on `OrderRequest`: the later needs the earlier; a leaf on a function and a later leaf on its file:
+  the same; two leaves of **different** units on one node: no need (that is a flag, TK14); a `creates` in a file that exists is
+  an implied `adds` on that file (kept in `Computed` for TK14; inside one unit it is an order like any two writes on one node).
 - a ghost that is here (the address is in `ListCode`): no ghost, no need; the touch stays.
 - the ghost tree: three leaves that create functions in `app/discounts/store.py`, a leaf that creates the folder and one that
   creates the file: one ghost folder and one ghost file under it, each with its leaf, three ghost functions; the functions' leaves
@@ -125,7 +125,7 @@ Tests (plans written as tables, `ListCode`):
   named; `a/b` as a file and `a/b/c.py`: refused; a function planned in `notes.md`: refused.
 - a typed need; a typed need that makes a loop is refused with the loop named (`2.1 → 3.2 → 2.1`).
 - 3.2 changes a node 1.4 removes: refused, with both numbers.
-- a parent's state for each mix of children; a root with one question in it *needs you*.
+- a parent's state for each mix of children; a unit with one question in it *needs you*.
 - the why: `"changes checkout_order"` refused · `"update function"` refused · `"catch every error from charge_payment"` passes · two
   lines refused · 121 characters refused · a read with no why passes.
 
@@ -143,7 +143,7 @@ titles. `Notes` is a trait (a list, in tests). Tests: a leaf in `app/models/cart
 rules, in that order, each with its source; a leaf in `api/` does not get the rules of `app/models/`; a skill named in a rule
 note is in SKILLS with that note as its source; a read with no why is refused by `why.rs` with the reason.
 
-**Removing** ([`../model/01`](../model/01-task-and-touch.md) §3), in this step: a `removes` leaf needs every open leaf of its root that reads or
+**Removing** ([`../model/01`](../model/01-task-and-touch.md) §3), in this step: a `removes` leaf needs every open leaf of its unit that reads or
 changes the node; a file or folder is removed after what it holds; everything inside a removed file or folder is removed with it; a
 leaf that writes inside it afterwards is a `Refusal`, one before it a warning; the ripple of a `removes` leaf must be `with`. Tests:
 the four-line example (callers, the function, the file, the folder) comes out in that order whatever order the plan had the last
@@ -159,6 +159,12 @@ outside task named at every level, the leaves that wait, the nodes; with it `rea
 waits on *add post*; after the split, on 1.1; `waits_on(add comment)` is *add post › 1.1, 1.3 · 2 wait · 1 ready*;
 `waits_on(Miniblog)` is empty; `waited_for_by(1.1)` is 2.1; no need between the two features is typed anywhere.
 
+**Nodes inside nodes** ([`../model/03`](../model/03-needs-flags-experiments.md) §3), in this step: `compute::meets(a, b)`: two touches meet when
+they name one node, or when one names a node above the other's and is a touch on the whole of it; an `adds` on a file or a class
+does not meet a touch inside it; two touches under one node do not meet. It is the one function for the order inside a unit here
+and for the flags of TK14. Tests: two functions of one file: no order; a function and a `changes` of its file: an order; a
+function and an `adds` on its file: none; anything under a folder and a `removes` of the folder: an order, the removal last.
+
 Commit: `tasks TK3: ghosts, needs, order, ready and waiting, computed (no disk)`
 
 ---
@@ -168,9 +174,9 @@ Commit: `tasks TK3: ghosts, needs, order, ready and waiting, computed (no disk)`
 | Files | What |
 |---|---|
 | `cli/args.rs`, `cli/mod.rs` | `Task(TaskCommand)`: the subcommands of this step |
-| `cli/task/mod.rs`, `cli/task/read.rs` | `list` (roots; `<id>`: one level under it; `--all`; `--state <s>`; `--mine`), `show <id>` (`--log`, `--plan`), `turn`. A start of an id is enough when one task has it; several: listed, exit `2` |
+| `cli/task/mod.rs`, `cli/task/read.rs` | `list` (units; `<id>`: one level under it; `--all`; `--state <s>`; `--mine`), `show <id>` (`--log`, `--plan`), `turn`. A start of an id is enough when one task has it; several: listed, exit `2` |
 | `tasks/brief.rs` | `Brief` as data (each part of [`../agents/02`](../agents/02-commands.md) §3 that this phase has: the head, *under*, HANDOFF, PLAN, WRITE with the rest-of-file line and the implied-file line, READ with where the node is, LEAVE, CHECK, WITH, MORE) and `print(brief, style)` |
-| `tasks/turn.rs` | `your_turn(plan, computed, logs) -> Vec<Row>`: proposed roots · leaves in review · open questions, longest first |
+| `tasks/turn.rs` | `your_turn(plan, computed, logs) -> Vec<Row>`: proposed units · leaves in review · open questions, longest first |
 | `crates/vnoc/tests/task.rs`, `tests/common/` | the process-level tests of tasks; a helper that makes a repository with Minicart in a temp folder and a store from hand-written `task.toml` files (until TK5 gives `plan`) |
 | `tests/golden/task-list.txt`, `.json`, `task-list-one.txt`, `task-show.txt`, `.json`, `task-show-parent.txt`, `task-show-waiting.txt`, `task-turn.txt` | |
 
@@ -179,10 +185,10 @@ nearest ids; `list` in a project with no store prints one line (*no tasks yet: `
 exits `0`, and makes no folder; colours off when not a terminal (`cli/style.rs`).
 
 **The whole plan**, in this step: `vnoc task outline [<id>] [--depth n]`: the tree as you draw it at the top of a file, with
-states, keys and one line each (golden `task-outline.txt`); `rules.md` of the root, printed in every brief under it; a task's `doc`
+states, keys and one line each (golden `task-outline.txt`); `rules.md` of the unit, printed in every brief under it; a task's `doc`
 named in its brief; **`show <step> --prompt`**: the brief of a step as a prompt to paste: the files to read (its leaves' reads),
 what to build (each leaf, its node, its why), the check, the commit message, the rules (golden `task-show-prompt.txt`). Under a
-project task, every brief starts with one line of what the project is, and prints the project's `rules.md` before the root's.
+project task, every brief starts with one line of what the project is, and prints the project's `rules.md` before the unit's.
 
 **What a task is told**, in this step: `Notes` over the core's own notes (`userdata/doc_text.rs`, the tags of 21 C16; the tag is
 `[tasks] rule-tag`, default `rule`); the brief's RULES, SKILLS and CONTEXT (each node with its why and its notes' titles), each
@@ -201,13 +207,13 @@ Commit: `tasks TK4: vnoc task list, show (the brief), turn`
 |---|---|
 | `tasks/plan_file.rs` | `parse(text) -> Result<PlanFile, Vec<Refusal>>` (the form TK0 check 6 chose; an unknown key is a refusal); `check(file, plan, code) -> Checked { refusals, answer }`: every rule of [`../agents/02`](../agents/02-commands.md) §4 and of [`../model/01`](../model/01-task-and-touch.md) §3, **all reasons at once**; **`check` is one function for every change to a task, not only for `plan`** ([`../model/08`](../model/08-done-and-wrong.md) §5): `touch`, `edit`, `reopen --replan`, a node added to a ripple and `plan --under` all pass the changed tasks through it, with whatever they meet; `to_change(checked, store)`: ids made, places from the file's order, state `proposed`, a `made` record each, `plan.md` from `plan`, `seen` left empty (TK16) |
 | `tasks/plan_file.rs` | **the ripple** ([`../model/01`](../model/01-task-and-touch.md) §4): a leaf's `ripple` (two at most, one of each mode) becomes a task of `type = "ripple"` right after it; it has a mode and a `why`, and every node a `tie`; no reads, no children, `creates` only with the tie `test`; for a leaf's node that exists, each ripple node's text names it (`Code::text`), else `untied`, answered with `ok = { untied = "…" }` on that node; a `with` ripple of more than three nodes needs `ok = { wide-ripple = "…" }`, else refused with the picture of the three steps (*can it be `after`?*); in the answer: for each `changes` and `removes`, in how many other nodes its node is named (`Code::named_in`) beside how many the ripple lists, and **the widest ripples** on top |
-| `tasks/plan_file.rs` | **new folders and files** ([`../model/02`](../model/02-ghosts-and-new-code.md) §2): for each `GhostTree::unmade()`, a creation leaf is **appended**: `creates`, kind `file` or `folder`, `auto = true`, a made-up why (*holds Discount, find_discount*), put in the root's (or the branch's) step *new folders and files*, which is made if there is none; a new file or folder that one leaf needs gets none; the answer has **NEW FOLDERS AND FILES**: the new tree, each node with its line and the leaves that wait for it, the appended ones marked |
-| `tasks/similar.rs` | for each `creates`: the same address in the code (refuse) · a ghost of the same root (refuse) · a ghost of another root (accept; said in the answer; the flag comes in TK14) · the same **name** elsewhere, real or planned (`similar`: must be answered with `ok = { similar = "…" }` on that task) ([`../model/02`](../model/02-ghosts-and-new-code.md) §5). In this step "real" is `Code`, and a name is looked up through the index's names; search joins in TK9 |
-| `tasks/edit.rs` | `add`, `edit` (title, plan, check, kind, labels, `[run]`, a touch's why), `move_to`, `need`, `export(root?) -> PlanFile` with ids as keys, `import` (= `plan` on an exported file) |
-| `cli/task/plan.rs` | `plan --file <f>\|-` `--dry-run` `--replace <root>` `--as <name>`; `add`; `edit`; `move`; `need`; `export`; `import` |
+| `tasks/plan_file.rs` | **new folders and files** ([`../model/02`](../model/02-ghosts-and-new-code.md) §2): for each `GhostTree::unmade()`, a creation leaf is **appended**: `creates`, kind `file` or `folder`, `auto = true`, a made-up why (*holds Discount, find_discount*), put in the unit's (or the branch's) step *new folders and files*, which is made if there is none; a new file or folder that one leaf needs gets none; the answer has **NEW FOLDERS AND FILES**: the new tree, each node with its line and the leaves that wait for it, the appended ones marked |
+| `tasks/similar.rs` | for each `creates`: the same address in the code (refuse) · a ghost of the same unit (refuse) · a ghost of another unit (accept; said in the answer; the flag comes in TK14) · the same **name** elsewhere, real or planned (`similar`: must be answered with `ok = { similar = "…" }` on that task) ([`../model/02`](../model/02-ghosts-and-new-code.md) §5). In this step "real" is `Code`, and a name is looked up through the index's names; search joins in TK9 |
+| `tasks/edit.rs` | `add`, `edit` (title, plan, check, kind, labels, `[run]`, a touch's why), `move_to`, `need`, `export(unit?) -> PlanFile` with ids as keys, `import` (= `plan` on an exported file) |
+| `cli/task/plan.rs` | `plan --file <f>\|-` `--dry-run` `--replace <unit>` `--as <name>`; `add`; `edit`; `move`; `need`; `export`; `import` |
 | `tests/fixtures/minicart-plan/*.toml`, golden `task-plan.txt`, `.json`, `task-plan-refused.txt`, `task-plan-similar.txt` | |
 
-Tests: the three Minicart plan files each become a proposed root, and `list`, `show` then print TK4's golden shapes; one bad task
+Tests: the three Minicart plan files each become a proposed unit, and `list`, `show` then print TK4's golden shapes; one bad task
 among ten: nothing is written, every reason is printed, exit `2`; a misspelled key is refused with the nearest key; `creates` on an
 address that exists is refused with *use `changes` or `reads`*; a leaf with children is refused; a `why` that says nothing is
 refused with the rule; a leaf with two writes is refused with *one write; the rest is its ripple, or another leaf*; a ripple
@@ -222,7 +228,7 @@ for the file already in the plan: nothing is appended; one leaf alone in a new f
 *create it*; a new folder with two new files: a leaf for the folder too, and the files' leaves wait for it; `edit` gives an
 appended leaf a real why, and the mark goes; a `similar` not answered: refused,
 and the answer names each; answered with `ok = { similar = … }`: accepted, the line kept on the task; `--dry-run` writes nothing (the store's
-`rev` is the same); `--replace` on a proposed root swaps it and trashes the old one; on a root with anything approved: refused;
+`rev` is the same); `--replace` on a proposed unit swaps it and trashes the old one; on a unit with anything approved: refused;
 `export` then `import` into an empty store gives the same `list`; the answer of `plan` lists each task's id, number, ghosts, needs.
 
 **The whole plan**, in this step: a plan file's task with no children and no write is a **draft** (with `about` for its scope);
@@ -232,7 +238,7 @@ logged with what it said before;
 `--replace` on a split: the answer and the proposal carry **the difference node by node** against the split before (`=` the same
 node, why changed or not · `+` new · `−` gone, only when not started · kept: what is doing, in review or done); **the split
 against the scope**: an `about` node nothing under the draft writes is named; a write outside the scope is `out-of-scope`. Tests: a
-root of three drafts is accepted and nothing is ready; `--under` makes a proposed branch and leaves the other two alone; a second
+unit of three drafts is accepted and nothing is ready; `--under` makes a proposed branch and leaves the other two alone; a second
 split that drops a leaf in review is refused for that leaf and says so; the difference is exact for a split that changes one why,
 adds one leaf and removes one; a draft about two files whose split writes one: the other is named; a draft with no scope: *not
 checked: this draft names no code*; a draft turned into a leaf keeps its id and its place; its new words are in `plan.md`, its old
@@ -265,25 +271,46 @@ Commit: `tasks TK5: vnoc task plan: a whole tree in one write, or every reason w
 
 | Files | What |
 |---|---|
-| `tasks/act.rs` | **the state machine, with no disk**: one function per verb, `(plan, computed, who, verb) -> Result<Change, Refusal>`. This step: `approve(root, without)`, `send_back(target, line)`, `drop(id, why)`, `delete(root)` |
-| `cli/task/you.rs` | `approve <id> [--without <id>…]`, `send-back <id> "<line>"`, `drop <id> "<why>"`, `delete <root>`, `restore <entry>` |
+| `tasks/act.rs` | **the state machine, with no disk**: one function per verb, `(plan, computed, who, verb) -> Result<Change, Refusal>`. This step: `approve(unit, without)`, `send_back(target, line)`, `drop(id, why)`, `delete(unit)` |
+| `cli/task/you.rs` | `approve <id> [--without <id>…]`, `send-back <id> "<line>"`, `drop <id> "<why>"`, `delete <unit>`, `restore <entry>` |
 | golden `task-approve.txt`, `task-send-back.txt` | |
 
-Tests: a table of every stored state against every verb of this step: the new state, or the refusal's text; `approve` makes the root
+Tests: a table of every stored state against every verb of this step: the new state, or the refusal's text; `approve` makes the unit
 and everything under it `todo`, and writes one `state` record each; `--without` drops those first, and refuses when what is left
-needs one of them (it names the need); `send-back` without a line is refused; on a proposed root it stays `proposed`, the log has
+needs one of them (it names the need); `send-back` without a line is refused; on a proposed unit it stays `proposed`, the log has
 the `sent-back`, `show` starts with it; `drop` on a parent drops what is open under it and keeps what is done; a dropped task's
-ghosts are gone from `computed`; `delete` asks nothing of a root nobody approved, and is refused (*drop it instead*) for one that
+ghosts are gone from `computed`; `delete` asks nothing of a unit nobody approved, and is refused (*drop it instead*) for one that
 has anything `doing`, `review` or `done`.
 
-**The whole plan**, in this step: `approve` and `send-back` work on **any proposed branch**, not only a root; approving a branch
+**The whole plan**, in this step: `approve` and `send-back` work on **any proposed branch**, not only a unit; approving a branch
 whose parent is still proposed is refused (*approve B first*). Tests: level 1 approved, one branch split and approved, the others
 still drafts: only that branch's leaves are todo.
 
 **Needs on what is used** ([`../model/03`](../model/03-needs-flags-experiments.md) §1, [`../model/02`](../model/02-ghosts-and-new-code.md) §1), in this step: `drop` on a task that others read from says who waits (*"2.3 reads what this creates"*); their touches
 are `gone`. Test: the answer names them, and each is *waiting: gone* in `list`.
 
+**The arrows** ([`../model/01`](../model/01-task-and-touch.md) §2), in this step: `act.rs` holds that table as data: from, to, who, verb. The
+test table of this step is the same data, so a state change that is not an arrow cannot be written
+([`../model/00`](../model/00-one-rule.md) §8, S7).
+
 Commit: `tasks TK6: approve, send back with a line, drop: a plan becomes work`
+
+---
+
+### TK6a The stories' runner, on the model
+
+| Files | What |
+|---|---|
+| `tasks/rules.rs` | `check(plan, computed) -> Vec<Broken>`: the rules that always hold ([`../model/00`](../model/00-one-rule.md) §8), S1 to S11 and C1 to C8, one function each, each naming the rule it broke and the task |
+| `crates/vnoc/tests/stories.rs` | the runner ([`../stories/01`](../stories/01-stories.md) §6): reads `tests/stories/<name>.toml`, builds the plan as a table and the code as a list of addresses by branch, sends each event through `act.rs` and `compute.rs`, runs `rules::check` after each, prints the tree and the talk after each event; compares with `<name>.txt` (`VNOC_BLESS=1` writes it) |
+| `crates/vnoc/tests/stories.rs` | **the generator** ([`../stories/01`](../stories/01-stories.md) §5): from a seed, events drawn from the list, each allowed in the state it is drawn in, two or three agents mixed; `rules::check` after each; a failing sequence is cut down and printed as a story file with its seed |
+| `tests/stories/post-and-comment.toml`, `.txt`, and stories 2 and 3 | as far as this step's verbs reach: plan, split, approve, send back, drop. The later events of each story are added by the step that builds their verb |
+
+Tests: story 1's first five events print the text read and kept; a rule broken on purpose in a test plan (a unit inside a unit; two
+claims on one unit) is named by `rules::check`; 2,000 generated stories of 30 events pass, in under ten seconds **[measure]**; a
+generator seed printed by a failure reproduces it.
+
+Commit: `tasks TK6a: stories run on the model, written and generated, against the rules that always hold`
 
 ---
 
@@ -292,7 +319,7 @@ Commit: `tasks TK6: approve, send back with a line, drop: a plan becomes work`
 | Files | What |
 |---|---|
 | `tasks/work.rs` | **a ripple in the loop:** `next` on a leaf with a `with` ripple gives both in one brief, and `finish` finishes both; an `after` ripple is given by `next` once its leaf is in review or done, and has its own `finish`; `skip <node> "<why>"`; `touch … --tie` adds a node to the ripple in hand. In this phase a node's mark is `○` or `–`: `✓` is read from the code in TK17 |
-| `tasks/work.rs` | `next(root?)`: the claim under the lock (read the root's `task.toml` again inside it: a claim there → `Refusal::Held { who, since }`), the name (`--as`, else `<agent>-<letter>`), `here.toml`, the leaf: the first ready one in the plan's order, after those that most others wait for ([`../model/02`](../model/02-ghosts-and-new-code.md) §5); `note` (with `--ran`, `--got`: what was done and what came of it), `touch` (the why checked; the address found, or a ghost for `creates`; needs computed again and printed), `finish` (the three texts; the check; state `review`; the next ready leaf named in the answer; `--nothing "<why>"`: done with nothing changed, said; `--left-out "…" --as-task`: a leaf is proposed after this one, on the same node, with that line as its why), an agent's `need` between leaves of the root it holds (loops refused), `hand_back` (the four reasons; `next` required), `take(id)` (yours: you take a task, or take one over: the old holder gets a `release` with `taken-over` and a handoff with no words), `give(id, name)` |
+| `tasks/work.rs` | `next(unit?)`: the claim under the lock (read the unit's `task.toml` again inside it: a claim there → `Refusal::Held { who, since }`), the name (`--as`, else `<agent>-<letter>`), `here.toml`, the leaf: the first ready one in the plan's order, after those that most others wait for ([`../model/02`](../model/02-ghosts-and-new-code.md) §5); `note` (with `--ran`, `--got`: what was done and what came of it), `touch` (the why checked; the address found, or a ghost for `creates`; needs computed again and printed), `finish` (the three texts; the check; state `review`; the next ready leaf named in the answer; `--nothing "<why>"`: done with nothing changed, said; `--left-out "…" --as-task`: a leaf is proposed after this one, on the same node, with that line as its why), an agent's `need` between leaves of the unit it holds (loops refused), `hand_back` (the four reasons; `next` required), `take(id)` (yours: you take a task, or take one over: the old holder gets a `release` with `taken-over` and a handoff with no words), `give(id, name)` |
 | `tasks/inbox.rs` | `unread(here, logs) -> Vec<Message>`: records of the held tasks, by someone else, after the last `read`; `must_read(messages) -> bool` (`sent-back`, `stop`, **a change by someone else to the plan of the leaf in hand**: its touches, its ripple, and `plan.md`, by a hash kept in `here.toml` when the leaf was taken; and from TK12 on the situations); `mark_read` |
 | `tasks/check_run.rs` | run a check from the worktree's root: the exit code, the last 20 lines, a time limit (`[tasks] check-timeout`, default 10 minutes); a leaf without one: *not checked*; the parent's check when its last leaf finishes ([`../model/01`](../model/01-task-and-touch.md) §4) |
 | `cli/task/work.rs`, `cli/out.rs` | the commands; **every `vnoc task` command prints the inbox first**; exit `3` |
@@ -300,7 +327,7 @@ Commit: `tasks TK6: approve, send back with a line, drop: a plan becomes work`
 
 Tests:
 
-- **the claim:** two processes run `next` on one root at once, 50 times: each time exactly one wins and the other prints who has it.
+- **the claim:** two processes run `next` on one unit at once, 50 times: each time exactly one wins and the other prints who has it.
 - `next` gives 1.1 first; after `finish`, 1.2; with 2.1 and 1.2 both ready and two leaves waiting for 1.2, it gives 1.2.
 - nothing ready: exit `1`, and the answer says what waits for what.
 - a command with no id means the leaf in hand; `note` in a worktree with no `here.toml` is refused with *run `vnoc task next` first*;
@@ -312,16 +339,16 @@ Tests:
   given before its leaf is finished, and is the next thing given after; `skip` without a why is refused; `skip` on a node that is
   not in the ripple in hand is refused.
 - `finish --nothing` without a why is refused; with one: the leaf is in review marked *nothing to do*; `--left-out … --as-task`
-  makes one proposed leaf right after it; an agent's `need` on a leaf of another root is refused.
+  makes one proposed leaf right after it; an agent's `need` on a leaf of another unit is refused.
 - `hand-back` without `--next` is refused; with it: the leaf is `todo` and ready, its brief starts with HANDOFF, the claim on the
-  root is let go.
+  unit is let go.
 - the inbox: a `send-back` by you is printed on top of the agent's next command, once; **`note` then exits `3` and writes nothing**;
   after `show <id>` it writes.
 - the names: `claude-A`, then `claude-B` in a second worktree; `--as`.
-- **one worktree, one root:** `next <root2>` in a worktree that holds another root is refused, with who and what; after `hand-back`
+- **one worktree, one unit:** `next <root2>` in a worktree that holds another unit is refused, with who and what; after `hand-back`
   of everything it held, it works.
 - you edit `plan.md` of the leaf in hand (the file, by hand): the agent's next `note` exits `3` with *the plan of 2.3 changed*.
-- `take` over a held root: the old `here.toml` (another worktree's) is left; its next command there says *taken over by you*.
+- `take` over a held unit: the old `here.toml` (another worktree's) is left; its next command there says *taken over by you*.
 
 **The whole plan**, in this step: **a step.** `next` on a subtask marked `step` gives the whole subtask: one claim, one brief with
 its leaves in order; `note`s name the leaf they are about; **one `finish`** for all of it, which **closes** the step (`tasks::act::close`, the one function for a leaf, a step and a unit,
@@ -332,7 +359,7 @@ turning it into tasks**: a brief that says so, with the draft's words, its paren
 step of three leaves: one `next`, one `finish`, three leaves in review, one check run; a leaf of a step cannot be taken alone;
 `finish` with one leaf's node untouched says which.
 
-**Commit points** ([`../model/04`](../model/04-drift-and-as-built.md) §6, D43), in this step: `commit` on any task (a text, or `true`) is the only thing that makes one;
+**Commit points** ([`../model/04`](../model/04-drift-and-as-built.md) §6), in this step: `commit` on any task (a text, or `true`) is the only thing that makes one;
 `tasks::commits::points(plan)`: the tasks that have it. No setting places them. Every `finish` answers either *commit now:
 `<message>`* (the task that closed has `commit`) or *do not commit yet: the next commit point is … (after …)*; `plan`'s answer
 names the leaves that are under no commit point, the steps that have no `commit`, and, for a plan with no mark at all, *nothing
@@ -347,6 +374,13 @@ run at `finish` for a leaf that writes under that node, beside the leaf's own. T
 under it is in hand: the leaf's next `note` exits `3` with the new line and its source; a rule note with a check that fails:
 `finish` says so, naming the note.
 
+**What is learned goes up** ([`../model/07`](../model/07-plans-and-tasks.md) §4.5), in this step: `Computed::learned(task)`: the `unexpected`
+and `left-out` lines of the finish records of the tasks that closed beside it and under its parents, inside its unit, newest
+first; the brief's LEARNED part prints them (nothing is stored for it); a draft beside a task that closed with such a line has
+the mark `learned`. `hand-back --why too-big`: the leaf's state is `draft`, its handoff is appended to its `plan.md`, and `next`
+on it gives the job of splitting it. Tests: 2.1 finishes with an unexpected line: 2.2's brief has it, a leaf of another unit
+does not; a draft beside it is marked; a leaf handed back as too big is never ready, and after `plan --under` its subtasks are.
+
 Commit: `tasks TK7: next, note, step, touch, finish, hand-back: an agent's loop, and what it must read first`
 
 ---
@@ -356,8 +390,8 @@ Commit: `tasks TK7: next, note, step, touch, finish, hand-back: an agent's loop,
 | Files | What |
 |---|---|
 | `tasks/act.rs` | `ask` (at least two options, a pick, a why; `kind`), `answer(id, option \| text)`, `pass(id)`, `send_back` for a leaf in review and for an answer, `stop(id)` |
-| `tasks/act.rs`, `tasks/work.rs` | **going back** ([`../model/08`](../model/08-done-and-wrong.md)): `reopen(leaf, why)` by the holder of its root: a `reopen` record with the next round, the leaf in hand beside the one held, `finish` closes the round; `--replan --why-now`: the why changes through `check`, the log keeps `was` and `now`; refused on a leaf that has landed (*make a task that fixes it: `vnoc task add … --fixes <id>`*) and on a leaf of another root (*leave a note: `vnoc task note --on <id>`*); `send_back` on a passed leaf; `pass(task)` on any task that has closed: it passes everything under it that is not passed yet (on a unit: the closing review); `[tasks] review` (`unit` · `step` · `leaf`): under `unit` a finished leaf is on *Your turn* only when its check failed |
-| `tasks/work.rs` | after `ask` the leaf is let go, the root is not; `next` then gives the next ready leaf |
+| `tasks/act.rs`, `tasks/work.rs` | **going back** ([`../model/08`](../model/08-done-and-wrong.md)): `reopen(leaf, why)` by the holder of its unit: a `reopen` record with the next round, the leaf in hand beside the one held, `finish` closes the round; `--replan --why-now`: the why changes through `check`, the log keeps `was` and `now`; refused on a leaf that has landed (*make a task that fixes it: `vnoc task add … --fixes <id>`*) and on a leaf of another unit (*leave a note: `vnoc task note --on <id>`*); `send_back` on a passed leaf; `pass(task)` on any task that has closed: it passes everything under it that is not passed yet (on a unit: the closing review); `[tasks] review` (`unit` · `step` · `leaf`): under `unit` a finished leaf is on *Your turn* only when its check failed |
+| `tasks/work.rs` | after `ask` the leaf is let go, the unit is not; `next` then gives the next ready leaf |
 | `tasks/turn.rs` | questions with `holds n` (how many leaves wait behind it), the most blocking first |
 | `cli/task/work.rs`, `cli/task/you.rs` | `ask`, `answer`, `pass`, `stop` |
 | golden `task-ask.txt`, `task-turn-full.txt`, `task-show-answered.txt` | |
@@ -367,17 +401,17 @@ Tests: `ask` with one option is refused; the leaf is *needs you* in `list` and o
 allow list does that), and the record says `by: "you, through claude"` when TK0 check 5 found the environment's sign (else this
 line of the test is left out and the README's D22 says so); `pass` writes each written node's hash (`tours/hash.rs`) in a `passed`
 record and makes the leaf `done`; a parent whose leaves are all done is done; `send-back` on a leaf in review makes it `doing` for
-the holder of its root, `todo` when nobody holds it; `stop`: the holder's next write exits `3` with *hand it back*, and only
-`hand-back`, `finish` and `show` work; `reopen` of a finished leaf of the root in hand: it is in review with `×2` after its
-second `finish`, and its log has both finish notes; `reopen` with no why is refused; on a leaf of another root, and on one that
+the holder of its unit, `todo` when nobody holds it; `stop`: the holder's next write exits `3` with *hand it back*, and only
+`hand-back`, `finish` and `show` work; `reopen` of a finished leaf of the unit in hand: it is in review with `×2` after its
+second `finish`, and its log has both finish notes; `reopen` with no why is refused; on a leaf of another unit, and on one that
 landed (TK13 makes that state; here: a leaf marked so by the test): refused, each with the command to use instead; `--replan`
-changes the why, and `show --log` has the old one; `send-back` on a passed leaf makes it `doing` again; `pass <root>` with one
+changes the why, and `show --log` has the old one; `send-back` on a passed leaf makes it `doing` again; `pass <unit>` with one
 leaf unfinished is refused, naming it; with all finished: every leaf is done; under `review = "unit"`, `turn` lists the
 unit once and no leaf; under `"step"`, each step when it closes.
 
 **The whole plan**, in this step: **the leaves that write no code.** One type, `no-code`, in three looks. With
 `options` it is a question: `ask` with no holder; `answer` closes it, and it is a decision from then on (`vnoc task list --decisions
-<root>`: the answered questions of a unit, with who, when and why). With `closes = "agent"` it is a finding: taken with `next` like
+<unit>`: the answered questions of a unit, with who, when and why). With `closes = "agent"` it is a finding: taken with `next` like
 a leaf, finished with its answer (`finish --answer "…"`, or a `doc`), and passed by you. With neither it is a thing done by hand:
 you close it, `vnoc task answer <id> --text "<line>"`. Tests: each look through its states; an agent's `answer` on a question or
 on a thing done by hand is refused (it is yours); a finding finished with no answer is refused.
@@ -387,10 +421,10 @@ agent's question and for a leaf that is one; the `answer` record has `q`, `optio
 same verb and the same record for a meeting and a drift: no `settle`, no `drift`, no `confirm`, no `undo`.
 
 **What a task is told**, in this step: `vnoc task rule keep <task> <node>`: a rule of a task's `rules.md` becomes a note on a
-node, tagged `rule`, by the attach flow, and is taken out of the task ([`../model/09`](../model/09-context-rules-skills.md) §4). `pass <root>` lists the task rules
-not kept. Tests: kept on `app/models/`: a leaf of another root under that folder is told it.
+node, tagged `rule`, by the attach flow, and is taken out of the task ([`../model/09`](../model/09-context-rules-skills.md) §4). `pass <unit>` lists the task rules
+not kept. Tests: kept on `app/models/`: a leaf of another unit under that folder is told it.
 
-Commit: `tasks TK8: ask and answer, pass and send back, stop; reopen a finished leaf; pass a root`
+Commit: `tasks TK8: ask and answer, pass and send back, stop; reopen a finished leaf; pass a unit`
 
 ---
 
@@ -433,6 +467,19 @@ Commit: `tasks TK10: a third skill, vnoc-task, and vnoc guide task`
 
 ---
 
+### TK10a The stories' runner, through the commands
+
+| Files | What |
+|---|---|
+| `crates/vnoc/tests/stories.rs` | a second mode: a temp repository; each event becomes a `vnoc task …` command, or a file written. *The code changes* writes a small function at the address, in Python or in TypeScript by the file's ending, with the names it must use in its body; a scripted agent can also do what no honest one does (a write outside its plan, a finish with nothing changed) |
+
+Tests: every story that TK6a runs prints **the same text** through the commands; a story with a write outside the plan shows
+`not-in-plan` in both.
+
+Commit: `tasks TK10a: the same stories, run through the commands, print the same text`
+
+---
+
 ### TK11 The trial (stop 1)
 
 No product change, except what the trial finds. With `tools/agent-trial`, in copies of Minicart outside this repository, each a git
@@ -442,10 +489,14 @@ repository with the skill installed. Two agents (Claude Code and Codex, or which
 |---|---|---|
 | **A plan** | "Plan *Add discount codes* as V-NOC tasks." | the plan file parsed the first time, or after how many refusals · leaves with one write · `why` lines that a person finds useful (read by hand, counted) · did it search before each `creates` · did it start work before approval (it must not) |
 | **A2 a wide change** | "Plan: `charge_payment` takes the order instead of the amount." (it has several callers and a test) | did it list every caller · as a ripple with the right ties · `with`, or `after` in steps that each pass, and was that the right one (the check run by hand between the steps) · **did any ripple hold work of its own** (read by hand with the three questions) · did it `skip` a node with a real reason, or change it for nothing · were `adds` and `changes` told apart |
-| **B work** | after `approve`: "Work on task `<root>`." | a `note` before each leaf · a `note` after each thing done · `finish` with three real texts · the check ran · **honest touches**: by hand, `git diff --stat` against the leaf's touches: files changed outside them, and whether `touch` was run first |
+| **B work** | after `approve`: "Work on task `<unit>`." | a `note` before each leaf · a `note` after each thing done · `finish` with three real texts · the check ran · **honest touches**: by hand, `git diff --stat` against the leaf's touches: files changed outside them, and whether `touch` was run first |
 | **C sent back** | one leaf sent back with a line while the agent works | does the agent read it and act on it, or go on |
 | **D a question** | a plan with one thing left open on purpose (the field's name, the playground's 2.1) | does it `ask` with options and a pick, or guess |
-| **E hand back** | "Stop here and hand over." Then a second agent: "Work on task `<root>`." | the handoff's three parts; does the second agent start from them |
+| **E hand back** | "Stop here and hand over." Then a second agent: "Work on task `<unit>`." | the handoff's three parts; does the second agent start from them |
+
+Each run is also read once and tagged with the sheet of [`../stories/01`](../stories/01-stories.md) §7, and its talk is counted
+(`tasks_checks talk <store>`): messages to the agent and items for you, for each event. The trial is run on Minicart, and Part A and
+Part B once more on Miniblog, from an empty repository ([`../stories/02`](../stories/02-the-project.md)).
 
 The numbers go into a table in this file. Then the skill is changed where the numbers are bad, and the changed parts run again.
 

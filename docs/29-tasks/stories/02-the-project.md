@@ -11,7 +11,7 @@ the project
 
 ## 1. What it must be
 
-Yours, 2026-12-02: a good project is needed, one that tests the system to its limit, or gives stories enough for all the cases.
+A good project is needed: one that tests the system to its limit, and gives stories enough for all the cases.
 
 | It must | Why |
 |---|---|
@@ -23,11 +23,11 @@ Yours, 2026-12-02: a good project is needed, one that tests the system to its li
 | be **small**, with tests that run in a second and nothing to install | a real agent builds a part of it in one sitting; a story's check is real |
 | **go on living** after it is built | changing what exists and adding a feature are the other two cases ([`../model/07`](../model/07-plans-and-tasks.md) §5) |
 
-Minicart (the playground's example, and the fixture of [`../build/01`](../build/01-order.md) §4) has code already, so it cannot
+Minicart (the brainstorm's example, and the fixture of [`../build/01`](../build/01-order.md) §4) has code already, so it cannot
 be a new project. It stays what it is: the fixture of the phase 1 tests. The stories get a project of their own.
 
-**No one project has every case in it.** What makes the cover complete is the lists: each case names its story (§3), and a case
-with no story says so.
+**No one project has every case in it.** What makes the cover complete is the lists: each case names its story and the event
+it hangs on ([`01`](01-stories.md) §2), and a case with no story says so.
 
 ## 2. Miniblog
 
@@ -94,7 +94,7 @@ story's number in its own list, so the lists stay the place to look.
 
 | Rule | Why |
 |---|---|
-| a story is written when the step that can run it is near, not before | twelve stories written today would be changed by the first three |
+| a story is written when the step that can run it is near, not before | twelve stories written at once would be changed by the first three |
 | **stories 1 to 3 are run on paper first**, before TK1 | they touch the shape of a task and of a need: what cannot change later |
 | a story that passes on paper is still run by the model, then by the commands | paper finds what is missing; a runner finds what is wrong |
 

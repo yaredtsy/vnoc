@@ -12,10 +12,10 @@ drift and as built
 
 ## 1. Two ways the code and the plan part
 
-| | Who changed the code | The playground |
-|---|---|---|
-| **as built** | the task's own agent, on the task's own branch: it wrote a node the plan did not name, or did not write one it named | K8 |
-| **drift** | **something else**: you by hand, a `git pull`, another root that landed, a rebase, a formatter | nothing. Your point of 2026-12-01 (D16) |
+| | Who changed the code |
+|---|---|
+| **as built** | the task's own agent, on the task's own branch: it wrote a node the plan did not name, or did not write one it named |
+| **drift** | **something else**: you by hand, a `git pull`, another unit that landed, a rebase, a formatter |
 
 Drift matters most for a leaf that **waits**. It was planned against Monday's `checkout_order`. On Thursday an agent takes it, and
 the function has a new argument and half the body moved out. The plan's words may be wrong, and nobody said so.
@@ -44,10 +44,10 @@ whether the leaf waits.
 
 | Situation | Means | Noticed by |
 |---|---|---|
-| **`changed-under`** | a node a leaf **will write** is no longer what the plan saw | a `todo` leaf: the node's hash, where you are, is not `seen`. A `doing` leaf: the node differs on main between the claim's `base` and now (a pull, another root landed) |
+| **`changed-under`** | a node a leaf **will write** is no longer what the plan saw | a `todo` leaf: the node's hash, where you are, is not `seen`. A `doing` leaf: the node differs on main between the claim's `base` and now (a pull, another unit landed) |
 | **`read-changed`** | the same, for a node a leaf **reads** | the same |
 | **`gone`** | a touch's node cannot be found: not by its ID, not at its address | the index. With an ID in the touch a rename is followed and is not *gone* |
-| **`already-there`** | an address a leaf **creates** has code, and this root's branch did not write it | the index, and the branch's as built |
+| **`already-there`** | an address a leaf **creates** has code, and this unit's branch did not write it | the index, and the branch's as built |
 | **`not-in-plan`** | the branch changed a node no touch names | as built (§4). The touch is added, marked `found` |
 | **`not-touched`** | a leaf finished, and a node it planned to write is unchanged | as built |
 | **`changed-after-pass`** | a leaf was passed, and its node changed again on its branch before landing | the node's hash at the pass, kept in the log, against now |
@@ -84,7 +84,7 @@ With the row set to `agent`, the leaf's first `note` or `touch` is refused until
 
 ## 4. Planned and as built
 
-The playground's table (01 §7) stands. What is new is how it is made (D25), because the core cannot do it today (crack 3).
+The three results: *as planned* · *not in the plan* · *planned, not touched*. The core has no diff of two versions by node, so this is how it is made:
 
 ```
  the branch of a doing, review or done leaf
@@ -101,11 +101,11 @@ The playground's table (01 §7) stands. What is new is how it is made (D25), bec
 | it is the first phase of `futureplan/01-graph-diff` and no more: no moved or renamed without an ID, no changed calls | a node renamed without an ID shows as one removed and one created. True, if not clever |
 | only changed files are outlined | a branch changes 5 files of 500 |
 | the text is outlined **as its file**: `outline_text(file, text)` | a `.tsx` text read as `.ts` has syntax errors. The core's function takes the file since the TypeScript driver (30 §4.8), which is what this step needed anyway |
-| a root's leaves share one branch, so a changed node is given to **the leaf whose `finish` first saw it changed**: at every `finish` the core keeps the hash of every node the branch has changed, and a node that is new in that list, or has a new hash, is that leaf's. No commit is needed for it (§6) | a leaf's as built must not show the leaf before it, and must not depend on how often anyone commits |
-| **but a node that an earlier leaf of the same root wrote goes back to that leaf**, as a new round of it, and not to the leaf in hand. Said first (`reopen`) or noticed here | going back to fix what was finished is the commonest thing an agent does; it is not unplanned work, and it is not the later leaf's ([`08`](08-done-and-wrong.md) §4) |
-| **the net of a root**: each node once, as it is now against where the branch began | the closing review ([`08`](08-done-and-wrong.md) §6): five rounds are one difference |
+| a unit's leaves share one branch, so a changed node is given to **the leaf whose `finish` first saw it changed**: at every `finish` the core keeps the hash of every node the branch has changed, and a node that is new in that list, or has a new hash, is that leaf's. No commit is needed for it (§6) | a leaf's as built must not show the leaf before it, and must not depend on how often anyone commits |
+| **but a node that an earlier leaf of the same unit wrote goes back to that leaf**, as a new round of it, and not to the leaf in hand. Said first (`reopen`) or noticed here | going back to fix what was finished is the commonest thing an agent does; it is not unplanned work, and it is not the later leaf's ([`08`](08-done-and-wrong.md) §4) |
+| **the net of a unit**: each node once, as it is now against where the branch began | the closing review ([`08`](08-done-and-wrong.md) §6): five rounds are one difference |
 | **a test that changed and that no touch or ripple names** is its own situation, `test-changed` | an agent that makes a check pass by changing the test ([`08`](08-done-and-wrong.md) §7) |
-| a **found** touch is written into `task.toml` with `found = true` and no `why`; review asks for one | it flags like any other (the playground's rule): everyone else's flags stay true |
+| a **found** touch is written into `task.toml` with `found = true` and no `why`; review asks for one | it flags like any other: everyone else's flags stay true |
 | the honest path stays: `vnoc task touch` **before** leaving the plan | found is the net under it |
 | rest of file: [`02`](02-ghosts-and-new-code.md) §3 | |
 | **an `adds` is checked**: the node's text at the base must still be in the node now, in order, nothing missing (white space aside). If not: the touch is rewritten as `changes`, marked *said adds, changed*, and the flags are computed again | [`01`](01-task-and-touch.md) §3. One pass over two texts |
@@ -114,7 +114,7 @@ The playground's table (01 §7) stands. What is new is how it is made (D25), bec
 | **a ripple's check marks are this table**: a node of a ripple is `✓` when it changed on the branch since the ripple was taken | [`01`](01-task-and-touch.md) §4: nobody ticks a box |
 | **the tie of a ripple node, when the leaf creates its node,** is checked now: the lines added to the ripple's node name the new one | it could not be checked before the node existed |
 
-**Review** is this table with three buttons, as the playground draws it (02 §7): **Pass**, **Send back** with a line, **Show the
+**Review** is this table with three buttons: **Pass**, **Send back** with a line, **Show the
 changes**. Passing records each node's hash, which is what `changed-after-pass` and *landed* compare against.
 
 ## 5. When it is checked
@@ -132,11 +132,10 @@ Drift is true of one working tree at one moment, so it is computed, never stored
 
 ## 6. Commits
 
-Yours, 2026-12-01: a commit for every task is bad: it makes far too many commits. Make it a field on a task, "commit here when
-done". And when some tasks would be left uncommitted, say so. And yours, 2026-12-02: *a commit is like a check mark: commit here.
-A message set on the task; it decides the commit when its children and the task are done.*
+A commit for every task makes far too many commits. A commit is a check mark on a task: *commit here*. A message set on the
+task decides the commit, when the task and everything under it is done. And work that would be left uncommitted is said.
 
-So there is one rule, and no setting for where (D43; [`00`](00-one-rule.md) §4):
+One rule, and no setting for where ([`00`](00-one-rule.md) §4):
 
 ```toml
 commit = "discounts: store and look up codes"     # on any task: a leaf, a step, a subtask, a unit.  true = make the message from the title
@@ -144,7 +143,7 @@ commit = "discounts: store and look up codes"     # on any task: a leaf, a step,
 
 | Rule | Why |
 |---|---|
-| **a commit point is a task with `commit`. Nothing else makes one** | one way to say it. Until 2026-12-02 a setting, `[tasks] commit`, placed them where the plan said nothing; it is gone |
+| **a commit point is a task with `commit`. Nothing else makes one** | one way to say it |
 | the commit is made **when that task closes**: for a leaf at its `finish`; for a task with children when its last leaf is finished | "commit here when done" |
 | **the agent commits; V-NOC tells it when and with what message**, in the answer of `finish`: *"commit now: `discounts: store and look up codes`"*. At any other `finish` the answer says: *"do not commit yet: the next commit point is 2 (after 2.3)"* | the agent is in its own worktree, and it is its work. And an agent that is not told will commit after everything |
 | `commit = true`: the message is made from `[tasks] commit-message` (default `"{unit}: {title}"`, with `{key}` when the task has one) | |

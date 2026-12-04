@@ -20,7 +20,7 @@ answers with a view that is ready to draw.
 | Step | What | Leans on |
 |---|---|---|
 | **TK21** | **the core's requests, and following the store.** `tasks/serve.rs`, `server/tasks.rs`: `vnoc/tasks` (the tree's rows), `vnoc/task` (one task's panel: brief, log, review), `vnoc/tasksTurn`, `vnoc/tasksGhosts` (placed in the structure's tree), `vnoc/tasksDo` (one of your verbs), `vnoc/tasksConfig`; the notification `vnoc/tasksChanged` when `rev` moved (watched or polled, by TK0 check 2). **A task never moves the index's revision**: the test of tours D12, for tasks. The playground is copied into this folder as `design/`. Types in `shared/messages.ts`; nothing drawn yet | tours TR15's shape |
-| **TK22** | **the TASKS tree** in the sidebar's webview: roots first, folded; the marks, the numbers, the right-side text; the filter. Select, unfold, `⌖` later. The window suite `VNOC_SUITE=tasks` starts here | the playground 02 §2 |
+| **TK22** | **the TASKS tree** in the sidebar's webview: units first, folded; the marks, the numbers, the right-side text; the filter. Select, unfold, `⌖` later. The window suite `VNOC_SUITE=tasks` starts here | the playground 02 §2 |
 | **TK23** | **the task panel** in the dock's place: Brief · Log; a line to say something in a log; `✎` opens `plan.md` in an editor tab (a real file of the store: it can be edited and saved like any file) | 02 §4, 07 §8 |
 | **TK24** | **Your turn, and your verbs on screen:** the list; approve a plan (with *without…*), send back with a line, answer a question in one click, drop; the count on the TASKS title and in the status bar | 08 §6, 02 §8 |
 | **TK25** | **ghosts and marks:** dashed rows in the structure and dashed cards on the canvas, with their state and their why; `▣ n` on a real node; selecting a task lights its nodes on the canvas (the lens); `Show Planned Nodes` | 02 §5, 05 §3 |
@@ -35,7 +35,7 @@ get their lines; the release it goes into is decided then, not here.
 
 | Step | What | Leans on |
 |---|---|---|
-| **TK29** | **`vnoc task start <root>`:** a branch and a worktree for a root, by the settings (`[tasks] worktrees`, `start = "ask"`); `--here`; a landed root's row offers the command that removes its worktree, to copy. V-NOC removes nothing | [`../agents/03`](../agents/03-agent-and-model.md) §3 |
+| **TK29** | **`vnoc task start <unit>`:** a branch and a worktree for a unit, by the settings (`[tasks] worktrees`, `start = "ask"`); `--here`; a landed unit's row offers the command that removes its worktree, to copy. V-NOC removes nothing | [`../agents/03`](../agents/03-agent-and-model.md) §3 |
 | **TK30** | **`vnoc task run <id>`**, and `▶` doing it: the table of agents as data (TK0 check 5's cells; your own rows in the settings); in VS Code's terminal by default, without a window as a setting; the session's id kept; a run that ended with a leaf in hand writes the handoff's read half; **Stop…** on a running agent | the same; 27's way B |
 | **TK31** | **`vnoc task wait`**, and the skill's listening loop; the answer to a question, a sent-back leaf and a met need reach an agent that listens. Built with 27's `tour wait`, whichever comes first: one loop, two prompts | [`../agents/01`](../agents/01-reaching-the-agent.md) §4; 27 §6 |
 | **TK32** | **the Agents view:** one card for each agent (the claims, the beats, the log); the live line and the steps inside a leaf where the agent's output gives them (Linear's P1, P2); **Open** its worktree (P8); *handed, not taken yet* (P3) | the playground 07 §11, 10 |
@@ -49,8 +49,8 @@ In the order they are likely to be wanted. Each is a small plan of its own when 
 
 | Step | What | The playground |
 |---|---|---|
-| **TK33** | **the Tasks page:** a tab; the frame, the focus (K28), the board by state; the panel standing on its right; `hide done` (P6) | 07 §1 – §3 |
-| **TK34** | **the backlog:** `idea` and `about` touches arrive; the line; rank by drag; *Plan it ▶*; a planned idea shows what it would meet. Then generated boards and saved views (K16) | 07 §4, §5 |
+| **TK33** | **the Tasks page:** a tab; the frame, the focus, the board by state; the panel standing on its right; `hide done` (P6) | 07 §1 – §3 |
+| **TK34** | **the backlog:** `idea` and `about` touches arrive; the line; rank by drag; *Plan it ▶*; a planned idea shows what it would meet. Then generated boards and saved views | 07 §4, §5 |
 | **TK35** | **the timeline and the insights,** drawn from the logs that were written since TK1. The first place a cache of the logs may be wanted ([`../storage/01`](../storage/01-where-it-lives.md) §4) | 07 §6, §7 |
 | **TK36** | **the two answers that were cut:** *one task for both* with *Split Again* (and with it *pull forward*, [`../model/02`](../model/02-ghosts-and-new-code.md) §5); *ask the agents*: two listening agents settling a flag between them | 01 §6.1 |
 | **TK37** | **another machine:** `vnoc task push` and `pull` through `refs/vnoc/tasks`; the merge by lines; claims from another machine shown as such | [`../storage/01`](../storage/01-where-it-lives.md) §5 |
@@ -59,11 +59,11 @@ In the order they are likely to be wanted. Each is a small plan of its own when 
 
 | Thing | What would bring it |
 |---|---|
-| parallel work inside one root | a root too big to split into two, twice |
+| parallel work inside one unit | a unit too big to split into two, twice |
 | a touch that *may* change a node (the contingent scope of Claim Plane) | `read-while-changed` flags that are noise in TK20's numbers |
 | a spec doc on a ghost | the first plan where a `why` is not enough to build from |
 | hooks for a second agent | a user of that agent, and hooks in that agent |
-| a lead agent; a root mirrored to a GitHub issue; a tour made from a task | the playground's "later" (03 §4), unchanged |
+| a lead agent; a unit mirrored to a GitHub issue; a tour made from a task | the playground's "later" (03 §4), unchanged |
 | MCP | 21.08 §1's three conditions, unchanged |
 | a drivers' rule for folders (a package needs `__init__.py`) | the first plan that gets it wrong |
 

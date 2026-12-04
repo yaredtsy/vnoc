@@ -24,7 +24,7 @@ real (TK11, TK20) before any page depends on them.
 | **4 starting agents** | TK29 – TK32 | [`05`](05-phases-3-to-5.md) | `▶` makes the worktree and starts the agent and model you picked |
 | **5 the page, and beyond** | TK33 – TK37 | [`05`](05-phases-3-to-5.md) | the board, the backlog, the timeline; another machine |
 
-**Stories** ([`../stories/01`](../stories/01-stories.md)) are how the design is tested, and three small steps are theirs:
+**Stories** ([`../stories/01`](../stories/01-stories.md)), written and generated, are how the design is tested, and three small steps are theirs:
 **TK6a** the model's runner (no disk), **TK10a** the commands' runner (before the first trial), **TK19a** the same with branches
 (before the second). From TK7 on, a step's own test is a story where one fits.
 
@@ -95,6 +95,7 @@ crates/vnoc/src/tasks/
 ├── why.rs          the check of a why                                    TK3
 ├── told.rs         the one walk: rules, skills, run, when, context       TK3
 ├── brief.rs        the brief, as data and as text                        TK4
+├── rules.rs        the rules that always hold, one function each         TK6a
 ├── turn.rs         Your turn                                             TK4
 ├── plan_file.rs    the plan file → tasks, all or nothing · the answer    TK5
 ├── similar.rs      the same address, the same name                       TK5
@@ -128,13 +129,13 @@ Each file's top comment names the section of this folder it implements, as the t
 
 ## 4. The fixture
 
-The playground's example is Minicart: `discounts.py` that does not exist, `checkout_order`, two agents. It is the right one: it has
-a new file with two nodes, a node two roots change, a read of a ghost, a read that does not care.
+The brainstorm's example is Minicart: `discounts.py` that does not exist, `checkout_order`, two agents. It is the right one: it has
+a new file with two nodes, a node two units change, a read of a ghost, a read that does not care.
 
 | | |
 |---|---|
 | **the code** | `crates/vnoc/tests/fixtures/minicart/`: a copy of the playground's `ide/v-noc/examples/minicart/app/` and its tests, as it is today. **[check]** TK0 check 7: that it is there, that the Python driver outlines it, that `pytest` runs in it |
-| **the plan** | `crates/vnoc/tests/fixtures/minicart-plan/`: the three roots of the playground's `03-phases.md` §3 as three plan files (`discounts.toml`, `stock-leak.toml`, `logging.toml`), each `why` written by hand |
+| **the plan** | `crates/vnoc/tests/fixtures/minicart-plan/`: the three units of the playground's `03-phases.md` §3 as three plan files (`discounts.toml`, `stock-leak.toml`, `logging.toml`), each `why` written by hand |
 | **a store, made** | tests make their store by running `plan` on those files. No store is committed: the format is free to change until TK11 |
 | **for unit tests** | `tasks/compute.rs` and `tasks/flags.rs` are tested on plans written as Rust tables in the test, with a `Code` that is a list of addresses: no disk, no driver |
 
@@ -146,9 +147,9 @@ a new file with two nodes, a node two roots change, a read of a ghost, a read th
 | TK2 | the store is found from any worktree; two writers do not lose a line |
 | TK3 | ghosts, needs, order, ready and waiting are right for the Minicart plan |
 | TK4 | `vnoc task list`, `show`, `turn` on a store made by hand |
-| TK5 | `vnoc task plan --file` makes a proposed root, or refuses with every reason; a leaf's side effects are its ripple; `add`, `edit`, `move` |
+| TK5 | `vnoc task plan --file` makes a proposed unit, or refuses with every reason; a leaf's side effects are its ripple; `add`, `edit`, `move` |
 | TK6 | `approve`, `send-back`, `drop`: a plan becomes work |
-| TK6a | `cargo test -p vnoc --test stories`: stories 1 to 3, run by the model, print the texts that were read and kept |
+| TK6a | `cargo test -p vnoc --test stories`: stories 1 to 3, run by the model, print the texts that were read and kept; generated stories hold every rule of `model/00` §8 |
 | TK7 | an agent's whole loop but questions: `next`, `note`, `touch`, `finish`, `hand-back`; the inbox |
 | TK8 | `ask` and `answer`; `pass` and `send-back` on a leaf; `stop` |
 | TK9 | `vnoc find` and `vnoc tree --planned` show ghosts |
@@ -161,7 +162,7 @@ a new file with two nodes, a node two roots change, a read of a ghost, a read th
 | TK15 | `plan --experiment`, `keep` |
 | TK16 | drift on `next` and in `list`; `answer <q> still-right` |
 | TK17 | `vnoc task built <id>`; *found* touches; `finish` keeps as built; a false `adds` is caught |
-| TK17a | two roots that add to one node both run to the end; the second to land gets a merge leaf, before or after its own work |
+| TK17a | two units that add to one node both run to the end; the second to land gets a merge leaf, before or after its own work |
 | TK17b | a branch nobody planned is in the tree, with what it meets |
 | TK18 | quiet; `vnoc task check` |
 | TK19 | hooks for Claude Code; the guard, and git's own hook for every agent |

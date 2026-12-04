@@ -14,7 +14,7 @@ ghosts and new code
 
 ## 1. A ghost
 
-The playground's rules stand (01 §4): a node that a `creates` touch names, seen from where it does not exist. It has an address and
+A ghost is a node that a `creates` touch names, seen from where it does not exist. It has an address and
 a kind, so it has a place. It becomes real by its address: when code appears there, they are the same node.
 
 | State | Means |
@@ -29,10 +29,10 @@ One more word, new:
 |---|---|
 | **implied** | a ghost that no leaf creates yet, but that a planned node sits in: its file, its folder, its class. When more than one leaf needs it, the core gives it a leaf (§2) |
 
-**Who reads a ghost follows it.** Story 1, finding 5, and yours of 2026-12-02: *if the node others depend on is changed, it
-must be registered with the task manager; then all that depend on it are updated, or they are updated when their task starts.*
+**Who reads a ghost follows it.** If the node others depend on is changed, the change is registered, and all that depend on it
+are updated: at once, or when their task starts.
 
-A ghost has no ID, so a touch that reads it had only its address, and lost it when the address changed. Now:
+A ghost has no ID, so a touch that reads it needs more than its address, or it is lost when the address changes:
 
 | Rule | Why |
 |---|---|
@@ -50,18 +50,14 @@ When each one that depends on it learns of it:
 | finished, not landed | its touch follows; it is marked, and its check runs again ([`08`](08-done-and-wrong.md) §4) | nothing, unless the check fails |
 
 You are told nothing: a rename nobody argues about is not a decision. That is the budget of
-[`../stories/01`](../stories/01-stories.md) §6: one message for each agent it really touches.
+[`../stories/01`](../stories/01-stories.md) §7: one message for each agent it really touches.
 
 ## 2. A new file or folder
 
-Two questions of yours. First: a leaf creates `app/discounts.py::Discount` and `app/discounts.py` does not exist: who creates the
-file? Then, on 2026-12-01, after I had proposed a separate "layout" list and a "skeleton": *it should be a task thing. A folder
-or a file that must be created can be its own task, with a short line of why; every task that creates something under it is
-blocked by it; and where a task needs a parent file or folder that nothing creates, one is appended with a small plan. It must not
-add complexity that is not needed.*
-
-**Yours is the simpler design, and it replaces mine** (D34, changed). There is no layout and no skeleton as things of their own.
-There are tasks and ghosts, which we have already:
+A leaf creates `app/discounts.py::Discount` and `app/discounts.py` does not exist: who creates the file? It is a task thing: a
+folder or a file that must be created can be its own task, with a short line of why; every task that creates something under it
+waits for it; and where tasks need a file or folder that nothing creates, one is appended.
+There is no layout and no skeleton as things of their own, only tasks and ghosts:
 
 ```
  the plan                                              what follows from it, computed
@@ -76,15 +72,15 @@ There are tasks and ghosts, which we have already:
 | Rule | Why |
 |---|---|
 | **a new folder or file is created by a leaf of its own**: `creates`, kind `folder` or `file`. Its **why is the description** of that folder or file: what it is for | one write on one node, like every leaf. Nothing new. And the description you asked for has a home: it is that leaf's why, which is what a ghost is found by and what its dashed card says (§4) |
-| **everything planned inside it waits for it** | not a new rule either: a leaf that creates or writes inside a ghost needs the leaf that creates the ghost (K5). The tree shows `needs S.2` |
-| **the core adds the ones the plan left out.** When a plan is written, for every new file or folder that **more than one** leaf needs and no leaf creates, `plan` appends a creation leaf, marked *added by V-NOC*, with a made-up line (*"holds Discount, find_discount"*) | your idea. The agent sees them in `plan`'s answer and gives each a real line; you see the mark on the proposal. A plan cannot forget a file |
+| **everything planned inside it waits for it** | the ghost rule: a leaf that creates or writes inside a ghost needs the leaf that creates the ghost. The tree shows `needs S.2` |
+| **the core adds the ones the plan left out.** When a plan is written, for every new file or folder that **more than one** leaf needs and no leaf creates, `plan` appends a creation leaf, marked *added by V-NOC*, with a made-up line (*"holds Discount, find_discount"*) | the agent sees them in `plan`'s answer and gives each a real line; you see the mark on the proposal. A plan cannot forget a file |
 | a new file or folder that **one** leaf needs gets no leaf: that leaf creates it with its own write, and its brief says *"`app/discounts.py` does not exist yet: create it"* | "add one function in one new file" stays one leaf, not two. This is the only case with no creation leaf |
-| **they go first, together, as a step** ([`07`](07-plans-and-tasks.md) §4.3): the creation leaves of a root (or of the branch that needs them) under one subtask marked as a step, *new folders and files*. The core puts the ones it adds there, and makes the step if there is none | taken as one, one commit. This is all that is left of "skeleton first": a step of creation leaves, at the front |
+| **they go first, together, as a step** ([`07`](07-plans-and-tasks.md) §4.3): the creation leaves of a unit (or of the branch that needs them) under one subtask marked as a step, *new folders and files*. The core puts the ones it adds there, and makes the step if there is none | taken as one, one commit. This is all that is left of "skeleton first": a step of creation leaves, at the front |
 | **what a creation leaf writes:** the folder or the file itself, with what it needs to exist in this language (a package's `__init__.py`, a `mod.rs`), and its why as the comment at its top. Nothing that another leaf creates | the agent knows the language; V-NOC writes no file |
 | **a folder:** git keeps no empty folder, so a folder's leaf is done when the folder is there with at least one file in it. Inside the step that happens with its files | read from the code, like every *done* |
 | a leaf's *done* is its address being in the code | no one ticks it |
-| two **roots** that both create one new file: the flag *both create it*. The answers: one creates it and the other waits for it, or *both, at the merge* ([`03`](03-needs-flags-experiments.md) §4) | on two branches both would add the file, and git stops at the merge |
-| two roots that each create a node in a file that **exists**: *both add to it*, on the file. Mild: nobody waits | two functions added at the end of one file, on two branches, are the commonest small merge conflict there is |
+| two **units** that both create one new file: the flag *both create it*. The answers: one creates it and the other waits for it, or *both, at the merge* ([`03`](03-needs-flags-experiments.md) §4) | on two branches both would add the file, and git stops at the merge |
+| two units that each create a node in a file that **exists**: *both add to it*, on the file. Mild: nobody waits | two functions added at the end of one file, on two branches, are the commonest small merge conflict there is |
 
 **How it is shown.** A creation leaf is a row in the task tree like any leaf. Its node is in the code's tree, dashed, with its
 line and who is waiting for it:
@@ -102,7 +98,7 @@ line and who is waiting for it:
 
 ## 3. Imports, and the rest of the file
 
-Your question: who handles the import lines, and other changes to a file that are in no function?
+Who handles the import lines, and other changes to a file that are in no function?
 
 `futureplan/01-graph-diff` has the word: **rest of file** is the code that is in no function or class: imports, constants, top-level
 statements.
@@ -115,12 +111,12 @@ statements.
 | rest of file is **not a node**: no touch names it, no flag is made for it | two leaves that each add an import line to one file do not meet. Git merges two added lines in most cases; when it does not, that is a merge conflict of one line, not a planning problem |
 | as built shows it small and grey under the file: `rest of file · +2 lines` | you see it; it is not a surprise |
 | it is **not** "not in the plan" when the leaf has a write in that file. It **is** when the leaf has none (a leaf on `checkout.py` that edits the imports of `orders.py`) | then something in `orders.py` was really changed that nobody planned |
-| a change to the rest of a file that is work by itself (a new shared constant, a changed setting, a reordered module) is a touch on **the file** | "touching a file means all of it" (the playground): it meets every leaf in that file, which is right |
+| a change to the rest of a file that is work by itself is a touch on **the file**: `adds` for a new shared constant, `changes` for a changed setting or a reordered module | an `adds` on a file does not meet the functions inside it; a `changes` on the whole file meets every leaf in it, which is right ([`03`](03-needs-flags-experiments.md) §3) |
 | an import in **another** file (a re-export in `__init__.py`, a route added to a table) is a write in that file: a node of the leaf's ripple, with the tie `list` ([`01`](01-task-and-touch.md) §4), or a leaf | it is another file's content |
 
 ## 4. Ghosts in search
 
-Your question: is a ghost found by the task's plan, or by the node's own description?
+Is a ghost found by the task's plan, or by the node's own description?
 
 **By the node's own text first; the plan is weaker text** (D14).
 
@@ -129,7 +125,7 @@ Your question: is a ghost found by the task's plan, or by the node's own descrip
 | its **name** and address | the six name tiers of search (20.02), as a real node | `find_dis` → `ƒ find_discount  planned · 1.2` |
 | its **kind** | the filters of 20.01 (`kind:function`) | |
 | its **why** | doc text: it is the ghost's description | "look up a code" → `find_discount` |
-| its **spec**: a doc attached to the ghost (the playground: "its doc is its spec") | doc text | phase 3; a ghost has no ID to hang a doc on until then |
+| its **spec**: a doc attached to the ghost: its doc is its spec | doc text | phase 3; a ghost has no ID to hang a doc on until then |
 | the leaf's `plan.md` | doc text, ranked under the three above | a plan talks about many things; the `why` is about this node |
 
 | Rule | Why |
@@ -147,15 +143,15 @@ Three nets, the first one cheap and the last one certain.
 |---|---|---|
 | **the skill** | before the agent plans | one rule: *"before a `+`, run `vnoc find <name>`. If it exists or is planned, read it instead."* |
 | **`plan` answers** | when the plan file is written | for every `creates`, the core looks for the same **address** and the same **name**, in the code and among ghosts, and says what it found, in the command's answer |
-| **a flag** | after | two roots with a `creates` on one address: *both create it* ([`03`](03-needs-flags-experiments.md) §3) |
+| **a flag** | after | two units with a `creates` on one address: *both create it* ([`03`](03-needs-flags-experiments.md) §3) |
 
 What `plan` says for a `creates`:
 
 | It finds | It does |
 |---|---|
 | the same address, in the code | **refuses**: *"`app/discounts.py::find_discount` exists. Use `changes` or `reads`."* |
-| the same address, a ghost of another root | accepts, with the flag *both create it*, and says so: *"planned by 1.2 (Add discount codes, agent A). Read it instead: role `reads`, and you will wait for 1.2."* |
-| the same address, a ghost of the same root | **refuses**: one root does not create a thing twice |
+| the same address, a ghost of another unit | accepts, with the flag *both create it*, and says so: *"planned by 1.2 (Add discount codes, agent A). Read it instead: role `reads`, and you will wait for 1.2."* |
+| the same address, a ghost of the same unit | **refuses**: one unit does not create a thing twice |
 | the same **name** somewhere else (`app/pricing.py::find_discount`, real or planned) | accepts, and lists them under `similar`. The agent must answer each: `ok = { similar = "<why it is not the same>" }` on that task, or change its plan. An unanswered `similar` keeps the plan from being sent |
 
 So for "create new, reuse, or allow": the agent has three ways out, and each leaves a line you can read on the proposal.
@@ -166,13 +162,13 @@ So for "create new, reuse, or allow": the agent has three ways out, and each lea
 | **create anyway** | `creates …` and `ok = { similar = "this one is for gift cards, a different table" }` | the line is shown on the proposal, under the ghost |
 | **create the same thing** (it cannot wait) | `creates` on the same address | the flag *both create it*; the table says who decides ([`05`](05-situations-and-settings.md)) |
 
-**The creator is at the bottom.** Your question, not a priority: leaf 2.3 reads a ghost that 7.4 of another root creates, and 7.4 is
+**The creator is at the bottom.** Leaf 2.3 reads a ghost that 7.4 of another unit creates, and 7.4 is
 far down.
 
 | Now | Later |
 |---|---|
-| **`next` takes first the ready leaf that most others wait for** (inside what the agent holds). The brief of a waiting leaf says for whom it waits, and that row is on top of the tree's *waiting* | **pull forward**: a leaf that others need is moved out of its root into a small root of its own (`shared: find_discount`), which both roots need. It is *one task for both* without the joining, and it comes with that answer in phase 5 |
-| a waiting leaf whose creator's root has **not started** is a situation, `creator-not-started`: by default it is shown to you in *Your turn* with **Start it** | |
+| **`next` takes first the ready leaf that most others wait for** (inside what the agent holds). The brief of a waiting leaf says for whom it waits, and that row is on top of the tree's *waiting* | **pull forward**: a leaf that others need is moved out of its unit into a small unit of its own (`shared: find_discount`), which both units need. It is *one task for both* without the joining, and it comes with that answer in phase 5 |
+| a waiting leaf whose creator's unit has **not started** is a situation, `creator-not-started`: by default it is shown to you in *Your turn* with **Start it** | |
 
 ## 6. A new codebase, and a project with no git
 
@@ -186,17 +182,17 @@ far down.
 | Rule for an address that does not exist | Why |
 |---|---|
 | the path is inside the project, `/`-separated, no `..` (`RepoPath`) | as everywhere |
-| a name after `::` must be one the file's driver could give. It is not checked by a pattern of letters: Python has `outer.<locals>.inner`, TypeScript has `C.#secret`, `api."my-key"`, `C.[Symbol.iterator]` (30 §4.4). The check: it is not empty, has no line break and no `::`, and does not end in `#` and digits unless that is meant as the n-th def of the name. For a file with no driver, there is nothing after `::` | a ghost must be able to become real by its address. An address no code can ever have is a ghost for ever. (Until 2026-12-02 this said "dotted names of letters, digits, `_`", which the TypeScript driver's names break, and Python's nested ones already did) |
+| a name after `::` must be one the file's driver could give. It is not checked by a pattern of letters: Python has `outer.<locals>.inner`, TypeScript has `C.#secret`, `api."my-key"`, `C.[Symbol.iterator]` (30 §4.4). The check: it is not empty, has no line break and no `::`, and does not end in `#` and digits unless that is meant as the n-th def of the name. For a file with no driver, there is nothing after `::` | a ghost must be able to become real by its address. An address no code can ever have is a ghost for ever. |
 | the kind and the address agree: a `function` or `class` has a `::`, a `file` and a `folder` have none | |
 
 ## 7. The ghost tree
 
-Your question: do all the ghost nodes and their paths have to be worked out first, and a folder tree built in memory and linked?
+Do all the ghost nodes and their paths have to be worked out first, and a folder tree built in memory and linked?
 
 **Yes. It is built in memory each time the plan is read, and never stored.** It is small: a plan has tens or hundreds of ghosts.
 
 ```
- 1. collect     every address a creates touch names, from every open task of every root
+ 1. collect     every address a creates touch names, from every open task of every unit
  2. split       each into its chain: app/ → app/discounts/ → app/discounts/store.py → …::find_discount
  3. ask         the index, link by link: is it in the code here?   (and from TK13: in another worktree?)
  4. make        a ghost for each link that is not: with its creating leaf, or implied (no leaf creates it yet)
@@ -216,7 +212,7 @@ Your question: do all the ghost nodes and their paths have to be worked out firs
 
 ## 8. Why new code is harder
 
-You said: changing and editing are simple; a new project, or a new feature, may be harder than you thought.
+Changing code that exists is simple. A new project, or a new feature, is harder.
 
 It is, for one reason: **in existing code a node is a fact, and in new code it is a guess.**
 
@@ -233,14 +229,13 @@ What keeps it simple, with nothing added to the model:
 
 | Habit | What it does |
 |---|---|
-| **the new folders and files come first, as one step** (§2) | they are real after one commit. From then on, two roots do not both create them, and every leaf writes into something that exists |
+| **the new folders and files come first, as one step** (§2) | they are real after one commit. From then on, two units do not both create them, and every leaf writes into something that exists |
 | **for new code, a leaf is a file; for a change, a function** | a new file of twelve functions is one piece of work. Twelve ghost functions are twelve guesses at names |
 | **plan the inside of a branch when its files exist** | a draft is split when it is about to be worked ([`07`](07-plans-and-tasks.md) §4.1), against real nodes, not a month before |
 | **a new project starts as one unit** | until its first folders and files have landed there is nothing for two agents to be apart on |
-| a name that came out different is asked about, not waited for | the open edge case D2 ([`06`](06-edge-cases.md)): *is it this one?* It is the first one I would build |
+| a name that came out different is asked about, not waited for | *is it this one?* (§1; [`06`](06-edge-cases.md) D2) |
 
-What I proposed and took back: a separate list of nodes with their descriptions (the "layout"), and stubs with a state of their
-own. A creation leaf's why does the first job. The second is a way of working an agent may choose (make the file with its
-functions as empty shells), and V-NOC does not need to know.
+A creation leaf's why is the description of its file or folder. Making a file with its functions as empty shells first is a way
+of working an agent may choose, and V-NOC does not need to know.
 
 Next: [`03-needs-flags-experiments.md`](03-needs-flags-experiments.md)

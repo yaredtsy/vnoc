@@ -22,26 +22,28 @@ tasks
 ```
 A. PLAN
 ├── THE RULE: a task is split or worked · a parent is its children added up · what is set above holds below · it closes ··· model/00
+│   └── three marks: step · unit · commit · the rules that always hold
 ├── a task, a touch with a role and a why ················ model/01
 │   ├── adds: a write that takes nothing away
 │   ├── removes: after what uses it · its own leaf, or clean-up in a ripple
 │   └── the ripple: a leaf's side effects, as one task · with or after · check marks read from the code
 ├── ghosts: code that is planned ·························· model/02
-│   ├── a file that is not there (implied)
+│   ├── who reads a ghost follows it
 │   ├── imports and the rest of the file
 │   ├── ghosts in search; no node created twice
 │   ├── a new codebase
 │   ├── a new file or folder: a small task of its own, first, as a step · the core adds the ones left out
 │   └── the ghost tree, built in memory
-├── needs, computed · order inside a root ················· model/03 §1, §2
+├── needs, computed · order inside a unit ················· model/03 §1, §2
 │   └── only what is used · what a parent waits for · taken from their branch
 ├── the plan file an agent writes, all or nothing ········· agents/02 §4
 ├── proposed → approve, or send back with a note ·········· model/05 §5
 └── a whole top-down plan, held as tasks ·················· model/07
     ├── a draft: a rough sketch, turned into tasks in place when work starts, kept up to date
     ├── leaves that write no code: question · finding · by hand
-    ├── the step: one check, one review, one prompt; a commit point by default
-    └── the top: a feature, or for a new project one project task that holds the plan · the units are where the mark is
+    ├── the step: its leaves are taken together; its brief is the prompt
+    ├── down and up: a change at the top is pushed down · what is learned goes up
+    └── the top: a feature, or for a new project one task above its units
 
 B. WORK
 ├── where it is kept: one folder, every worktree ·········· storage/01
@@ -57,17 +59,17 @@ B. WORK
 └── rules and skills: on the code to last, on the task for one job ·· model/09
 
 C. WATCH
-├── flags between roots ··································· model/03 §3
-├── both, at the merge: the merge leaf · nothing lost ····· model/03 §4
-│   └── the first one landed: now, at the end, or not now
+├── flags between units · nodes inside nodes ·············· model/03 §3
+├── both, at the merge: the merge leaf · nothing lost, nothing doubled ·· model/03 §4
+│   └── one landing, one message: now, at the end, or not now
 ├── work with no task: read from the code, adopted ········ agents/05 §4
 ├── the edge cases: 59, and which are open ················ model/06
 ├── experiments ··········································· model/03 §5
 ├── drift: the code moved under a task ···················· model/04 §1 – §3
 ├── planned and as built; review ·························· model/04 §4
-├── commits: at commit points, not at every task ·········· model/04 §6
+├── commits: where a task has the mark, not at every task ·· model/04 §6
 ├── done, and then wrong: reopen · rounds · the closing review ·· model/08
-├── who decides: the situations table, presets, levels ···· model/05
+├── who decides: one table, fourteen families, three presets ·· model/05
 ├── Your turn: one list ··································· screens/01 §4
 └── the screens: tree · panel · ghosts · marks on nodes ··· screens/01
 ```
@@ -81,12 +83,12 @@ phase 2   two worktrees         TK12 – TK20  settings · flags · experiments 
                                              STOP: two agents, two worktrees, you are told where they meet
 phase 3   the screens           TK21 – TK28  tree · panel · Your turn · ghosts · review · answer
                                              STOP: the first build. You run a day of real work on it
-phase 4   starting agents       TK29 – TK32  a worktree per root · run, with agent and model · wait · the Agents view
+phase 4   starting agents       TK29 – TK32  a worktree per unit · run, with agent and model · wait · the Agents view
 phase 5   the page, and beyond  TK33 – TK37  board · backlog · timeline · insights · the ref · joined leaves
 ```
 
-How it is tested: stories, the same ones run four ways as more is built: on paper (now), by the model (TK6a), by the commands
-(TK10a, TK19a), by real agents (TK11, TK20) ([`stories/`](stories/01-stories.md)).
+How it is tested: stories, written and generated, the same ones run four ways as more is built: on paper (phase 0), by the model
+(TK6a), by the commands (TK10a, TK19a), by real agents (TK11, TK20) ([`stories/`](stories/01-stories.md)).
 
 Each step is in [`build/`](build/01-order.md). Phase 1 is written out step by step. Phases 2 to 5 are tables: their files and tests are
 written when the phase before has been used, because it will change them (as 27 did after 26).
@@ -96,7 +98,7 @@ written when the phase before has been used, because it will change them (as 27 
 | After | You can |
 |---|---|
 | phase 1 | tell your agent "plan this as tasks", read the plan in a terminal, approve it, and have the agent work it leaf by leaf, leaving notes and a finish note. One agent, one checkout |
-| phase 2 | run a second agent in a second worktree on a second root, and be told on which node they meet; mark a root as an experiment; be told when a pull changed a node a task was about to change; see what an agent built beside what it planned |
+| phase 2 | run a second agent in a second worktree on a second unit, and be told on which node they meet; mark a unit as an experiment; be told when a pull changed a node a task was about to change; see what an agent built beside what it planned |
 | phase 3 | do all of that without a terminal: the tree in the sidebar, one task in the panel, planned code dashed on the canvas, one list of what waits for you |
 | phase 4 | press `▶` and have V-NOC make the worktree and start the agent you picked, with the model you picked |
 | phase 5 | see all the work on a board, rank what is next, look back over a day, share the plan with another machine |
@@ -104,5 +106,5 @@ written when the phase before has been used, because it will change them (as 27 
 ## What hangs on no branch (cut from the first build)
 
 *One task for both* and *Split Again* · agents settling a flag by talking · generated boards and saved views · the timeline and the
-insights · the backlog's rank · Linear's eight (P1 – P8) · a lead agent · a root mirrored to a GitHub issue. Each is in the
-playground and comes back in phase 5 or after, when the loop above is used every day ([`01-review.md`](01-review.md) §3).
+insights · the backlog's rank · Linear's eight (P1 – P8) · a lead agent · a unit mirrored to a GitHub issue. Each is in the
+brainstorm and comes back in phase 5 or after, when the loop above is used every day.

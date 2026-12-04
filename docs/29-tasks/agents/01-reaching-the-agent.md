@@ -11,7 +11,7 @@ reaching the agent
 └── 7. what is built when
 ```
 
-Your question, asked twice: how do we communicate with the agent. 27 §3 answered it for tours (the chat, then a listening agent, then
+How do we communicate with the agent? 27 §3 answered it for tours (the chat, then a listening agent, then
 the extension starting one). Tasks use the same order, with one way added in the middle: hooks.
 
 ## 1. Two directions
@@ -29,8 +29,8 @@ What has to reach it:
 | an answer to its question | you | when it comes back to that leaf |
 | **sent back**: a plan, a finished leaf, a proposal | you | before it builds more on it |
 | **stop**: hand this back | you | now |
-| a flag appeared on a node it is writing | another root's plan | before it writes more |
-| drift: a node it will write changed | a pull, another root | before its first write |
+| a flag appeared on a node it is writing | another unit's plan | before it writes more |
+| drift: a node it will write changed | a pull, another unit | before its first write |
 | what it waited for is ready | another leaf finishing | when it has nothing else |
 
 ## 2. Way 1: the inbox
@@ -74,8 +74,8 @@ answers in the hook's own form. Four uses:
 |---|---|---|---|
 | **when a session starts** | once | writes the session's id (and the model, which this event carries) into `here.toml`; prints the brief of the leaf in hand, if any | a session that was restarted knows where it was. The id is what `run --resume` needs later |
 | **after a tool is used** | often | touches `beats/<leaf>`. If the inbox has a message that must not be missed, puts it in front of the model | **alive** without guessing from files (D24); **told at once**, in the middle of a step |
-| **before a file is edited** | on every edit | asks: is this file one a touch of the leaf in hand names (or the rest of such a file)? If not: a line for the model, *"`app/orders.py` is not in your plan. Say so first: `vnoc task touch …`"*. If another root's `doing` leaf writes a node in that file: says who | **leaving the plan is said first** (the playground's rule) becomes something the tool reminds, not something the skill hopes. Whether it only warns or refuses the edit is the row `left-the-plan` of the table |
-| **when the agent wants to stop** | at the end of a turn | if this worktree holds a leaf that is `doing` with no `finish`, `hand-back` or `ask` since it was taken: answers "do not stop", with *"You hold 2.3. Finish it, hand it back with a note, or ask."* Once; a second stop is let through, and the core writes the handoff's read half alone | **an agent cannot go silent with a leaf in its hands** (K23's "each leaves a note", made true) |
+| **before a file is edited** | on every edit | asks: is this file one a touch of the leaf in hand names (or the rest of such a file)? If not: a line for the model, *"`app/orders.py` is not in your plan. Say so first: `vnoc task touch …`"*. If another unit's `doing` leaf writes a node in that file: says who | **leaving the plan is said first** becomes something the tool reminds, not something the skill hopes. Whether it only warns or refuses the edit is the row `left-the-plan` of the table |
+| **when the agent wants to stop** | at the end of a turn | if this worktree holds a leaf that is `doing` with no `finish`, `hand-back` or `ask` since it was taken: answers "do not stop", with *"You hold 2.3. Finish it, hand it back with a note, or ask."* Once; a second stop is let through, and the core writes the handoff's read half alone | **an agent cannot go silent with a leaf in its hands** |
 
 | Rule | Why |
 |---|---|

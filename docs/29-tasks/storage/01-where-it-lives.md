@@ -14,9 +14,9 @@ where it lives
 
 | # | It must | Because |
 |---|---|---|
-| 1 | be seen by **every worktree** of the clone the moment it is written | agent B must see agent A's plan before it starts (K10's whole point) |
+| 1 | be seen by **every worktree** of the clone the moment it is written | agent B must see agent A's plan before it starts |
 | 2 | be in **no branch** | a plan that travels in a branch is not seen by the others until a merge |
-| 3 | let **one write win** | two agents must not take one leaf (K21) |
+| 3 | let **one write win** | two agents must not take one leaf |
 | 4 | be cheap to write, many times a minute | an agent writes a note after each step |
 | 5 | be readable and fixable by a person | when something is wrong, you open a file |
 | 6 | be able to reach another machine one day | not in the first build |
@@ -66,10 +66,10 @@ Two more small places, beside the store:
 
 ## 3. The three places compared
 
-Your idea was: a task lives in `.vnoc/`, then moves to the ref when something is run. It is right about the order (files first, the
+A task could live in `.vnoc/`, and move to the ref when something is run. That is right about the order (files first, the
 ref later) and it has one hole.
 
-| | `.vnoc/tasks/` (committed) or `.vnoc/local/` | `refs/vnoc/tasks` (K10) | **the shared folder** (D3) |
+| | `.vnoc/tasks/` (committed) or `.vnoc/local/` | `refs/vnoc/tasks` | **the shared folder** (D3) |
 |---|---|---|---|
 | every worktree sees it at once (1) | **no.** `.vnoc/` is part of the working tree: each worktree has its own copy. Committed, it reaches the others at a merge; in `local/`, never | yes | **yes** |
 | in no branch (2) | no / yes | yes | **yes** |
@@ -84,14 +84,14 @@ ref later) and it has one hole.
 
 So: **the "move" you imagined is real, but it is from the shared folder to the ref, and it is not "when something is run": it is
 "when you send the plan to another machine"** (§5). There is no private stage before that. A proposed plan must be seen at once by
-you and by the other worktrees, flags and ghosts and all (K11), so it starts in the shared folder like everything else.
+you and by the other worktrees, flags and ghosts and all, so it starts in the shared folder like everything else.
 
 Others keep things in the git folder too: git-bug keeps its index in `.git/git-bug`, git-lfs its objects in `.git/lfs`
 ([`../research/01`](../research/01-other-tools.md) §A).
 
 ## 4. SQLite
 
-Your question: SQLite in the ref with the folder structure, or is the folder enough?
+SQLite in the ref with the folder structure, or is the folder enough?
 
 **The folder is enough** (D5).
 
@@ -133,7 +133,7 @@ Not designed further here. It is written when two people ask for it.
 |---|---|
 | **a clone does not carry the plan** | none for one machine. It is the push and pull of §5 |
 | **deleting the repository's folder deletes the plan** | the same is true of an unpushed ref, a stash, a local branch. `vnoc task export` (phase 1, TK5) writes the whole plan as one file for a backup |
-| **git's history as the timeline** (K20) | the log does it (D6), and says more: git would say "a file changed", the log says "agent B handed back, out of context" |
+| **git's history as the timeline** | the log does it (D6), and says more: git would say "a file changed", the log says "agent B handed back, out of context" |
 | **the plan is not reviewed in a pull request** | it never was with the ref either. A plan worth keeping in the repository is a tour or a doc; `vnoc task export --md` (later) could make one |
 
 Next: [`02-the-files.md`](02-the-files.md)
