@@ -47,7 +47,7 @@ longer text and the pictures; this file has what the first build needs.
 |---|---|
 | an id | four letters and digits, made once: `k7f3`. What you give an agent. It grows to five or six only if a clash is ever met |
 | a title, a `plan.md` | a leaf's title may be empty: then it is its node's name |
-| a parent, a place among its siblings | the number you read (`2.3`) is computed from the places |
+| a parent, a place among its siblings | the number you read (`2.3`) is computed from the places. The step of new folders and files has place 0 ([`02`](02-ghosts-and-new-code.md) §2) |
 | a state | below |
 | touches | leaves only |
 | a check | §5 |

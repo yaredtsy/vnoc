@@ -54,7 +54,7 @@ The last column says what the plan does, in one line, so the table can be read a
 | **B8** | three units on one node | **in** | each one that lands gives a merge leaf to those still open ([`03`](03-needs-flags-experiments.md) §4) |
 | **B9** | a landed unit is **reverted** on main | **in**, mostly | the nodes are gone again, so every need on them is unmet by itself (the ghost rule). **open:** the unit should say *landed, then reverted* instead of *landed*. TK13 |
 | **B10** | two units change two functions that **call each other** (no shared node, a shared behaviour) | **in**, as far as declared | it is *read while changed* if the caller's leaf declared the read. If it did not, nothing sees it. **open:** the call tree could add the reads nobody declared (*"`checkout_order` calls `charge_payment`, which 4.1 changes"*), shown as a weaker mark. After the first build | In TypeScript a call tree loads the whole program (70 to 400 MB): one more reason it is not in the first build.
-| **B11** | a leaf needs a leaf of **another feature** that is finished and has not landed | **in** | it does not wait for the whole feature: it takes the code from their branch, or its unit starts from that branch; it then lands after them ([`03`](03-needs-flags-experiments.md) §1). TK13 |
+| **B11** | a leaf needs a leaf of **another feature** that is finished and has not landed | **in** | it does not wait for the whole feature: it takes the code from their branch once that leaf is committed, or its unit starts from that branch; it then lands after them ([`03`](03-needs-flags-experiments.md) §1). TK13 |
 
 ## C. The code changes outside the plan
 
@@ -93,7 +93,7 @@ The last column says what the plan does, in one line, so the table can be read a
 | # | Case | Now | What it should do |
 |---|---|---|---|
 | **E1** | a plan is approved days after it was written | **in** | at approval, the drift since it was written is shown first; approving takes the hashes again. TK16 |
-| **E2** | you change a leaf's plan while an agent works on it | **in** | a must-read for its holder: touches, ripple, and `plan.md` (by a hash kept when the leaf was taken). TK7 |
+| **E2** | you change a leaf's plan while an agent works on it | **in** | a must-read for its holder: touches, ripple, and `plan.md` (by a hash kept when the leaf was taken). A change that adds a need that is not met: `finish` is refused until it is ([`03`](03-needs-flags-experiments.md) §1). TK7 |
 | **E3** | a leaf is sent back after later leaves were built on it | **in** | `built-on-sent-back` for those leaves; their agent is told ([`05`](05-situations-and-settings.md) §2). TK12 |
 | **E4** | a task is dropped with its code already written | **open** | `drop` says what stays on the branch (*"3 nodes changed on `refunds` are still there"*); nothing is reverted by V-NOC. TK6 |
 | **E5** | the plan was wrong: the approach does not work | **in**, weakly | the agent hands back with *tried, did not work*, or asks. **open:** `vnoc task replan <parent>`: an agent proposes a new subtree for a part nobody started; only that part is *proposed* again, the rest goes on. TK5, after the trial |

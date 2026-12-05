@@ -187,7 +187,7 @@ ripple  = { mode = "with", why = "the app serves the new router", nodes = [
 | `needs = ["<key>"]` for a need the touches do not give | most are computed and need no line |
 | a key V-NOC does not know is **refused** (Vercel's rule) | a misspelled `chnages` must not become a task that touches nothing |
 | it arrives `proposed`, under the name of whoever ran it | |
-| **the answer** lists, for every task: its id · its number · ghosts made · needs computed · flags it would raise · `similar` to answer ([`../model/02`](../model/02-ghosts-and-new-code.md) §5) · for a `changes` or `removes`: **in how many other nodes its node is named** · a ripple node that is not tied · on top, **the widest ripples** · and **NEW FOLDERS AND FILES**: drawn as a tree, each with its line and the leaves that wait for it; the creation leaves the core **added** are marked, each waiting for a real line ([`../model/02`](../model/02-ghosts-and-new-code.md) §2) | the agent sees what its plan does before you do, and can fix it |
+| **the answer** lists, for every task: its id · its number · ghosts made · needs computed · flags it would raise · `similar` to answer ([`../model/02`](../model/02-ghosts-and-new-code.md) §5) · for a `changes` or `removes`: **in how many other nodes its node is named** · a ripple node that is not tied · on top, **the widest ripples** · a leaf **another unit waits for** that has no commit point of its own · and **NEW FOLDERS AND FILES**: drawn as a tree, each with its line and the leaves that wait for it; the creation leaves the core **added** are marked, each waiting for a real line ([`../model/02`](../model/02-ghosts-and-new-code.md) §2) | the agent sees what its plan does before you do, and can fix it |
 | `--dry-run` prints that answer and writes nothing | |
 | `--replace <unit>` puts a new tree in the place of a proposed unit (one that was sent back). Refused once any of it was approved: then tasks are added, edited and dropped one by one | an approved plan is not swapped under an agent that works on it |
 
@@ -206,7 +206,7 @@ ripple  = { mode = "with", why = "the app serves the new router", nodes = [
 | `note` | no leaf in hand; a message that must be read first | one record, a beat |
 | `touch` | the node is not found (and the role is not `creates`); the `why` is missing or empty of meaning | the touch, a `touch` record; flags are computed at once and printed |
 | `ask` | fewer than two options; no pick | an `ask` record. The leaf *needs you*; `here.toml` lets go of the leaf, not of the unit |
-| `finish` | no leaf in hand; `changed` is missing | runs the check, a `finish` record with the check's result and the worktree's commit, as built computed and kept; state `review` |
+| `finish` | no leaf in hand; `changed` is missing; a need of the leaf is no longer met | runs the check, a `finish` record with the check's result and the worktree's commit, as built computed and kept; state `review` |
 | `hand-back` | `why` not one of the five (`out-of-context` · `out-of-time` · `stopped` · `taken-over` · `too-big`); `next` missing | a `handoff` record; state `todo`, or `draft` for `too-big`; the claim is let go, the branch stays written in the log |
 
 ## 6. Your verbs
@@ -239,14 +239,16 @@ The ones `vnoc` has (`cli/mod.rs`), and one more:
 A third skill, `skills/vnoc-task/SKILL.md`, and `vnoc guide task` (D27), written and measured in TK10 and TK11 as the tours' was.
 Its rules, in the order an agent meets them:
 
-1. **Plan in nodes.** Read the code with `vnoc` first. Every leaf writes one node; say why in one line. What else must change because of it goes into that leaf's **ripple**, each node with its tie; prefer `after` to `with`. Say `adds` when you only add.
-2. **Search before you create.** `vnoc find <name>` before any `creates`.
-3. **Your plan is proposed.** Do not start before a person approved it. Do not approve, pass or answer anything yourself.
-4. **One leaf at a time:** `next`, a `note` on what you will do, the work, a `note` after each thing done (`--ran`, `--got`), then `finish`. When an earlier leaf turns out wrong, `reopen` it and say why: do not fix it quietly inside the one in hand, and do not make a "fix" task for it.
-5. **Stay in the plan.** To change a node that is not in your leaf, `touch` it first.
-6. **Read what is printed on top.** A command that exits `3` has a message for you.
-7. **Never stop in silence:** `finish`, `hand-back` with what is next and what you tried, or `ask` with options and your pick.
-8. **Commit only when `finish` says so**, with the message it gives. Not after every task. When you write a plan, put `commit` on the tasks after which the branch should be green.
-9. **One way to answer:** whatever the tool asks you, `vnoc task answer <q> <option> --why "…"`.
+1. **Plan from the top, one layer at a time.** Branch by what the user can do after it, never by folder. Split only the branch that is about to be worked; leave the rest as drafts.
+2. **Plan in nodes.** Read the code with `vnoc` first. Every leaf writes one node; say why in one line. For new code a leaf is usually a file; for a change to code that exists, a function. What else must change because of it goes into that leaf's **ripple**, each node with its tie; prefer `after` to `with`. Say `adds` when you only add. A read of something only a draft will create says which draft: `from`.
+3. **Search before you create.** `vnoc find <name>` before any `creates`.
+4. **Three marks, when you write a plan.** `unit` on a part one agent can work on its own branch: put it where the parts share the least code. `step` on leaves that are one sitting. `commit` on the tasks after which the branch should be green and the work is worth a look by itself.
+5. **Your plan is proposed.** Do not start before a person approved it. Do not approve, pass or answer anything yourself.
+6. **One leaf at a time:** `next`, a `note` on what you will do, the work, a `note` after each thing done (`--ran`, `--got`), then `finish`. In `finish`, say what was unexpected and what you left out: the next task is told. When an earlier leaf turns out wrong, `reopen` it and say why: do not fix it quietly inside the one in hand, and do not make a "fix" task for it.
+7. **Stay in the plan.** To change or read a node that is not in your leaf, `touch` it first.
+8. **Read what is printed on top.** A command that exits `3` has a message for you.
+9. **Never stop in silence:** `finish`, `hand-back` with what is next and what you tried, or `ask` with options and your pick. A leaf too big for one sitting: `hand-back --why too-big`, and it is split first. A check you cannot make pass: hand back or ask.
+10. **Commit only when `finish` says so**, with the message it gives. Not after every task.
+11. **One way to answer:** whatever the tool asks you, `vnoc task answer <q> <option> --why "…"`.
 
 Next: [`03-agent-and-model.md`](03-agent-and-model.md)

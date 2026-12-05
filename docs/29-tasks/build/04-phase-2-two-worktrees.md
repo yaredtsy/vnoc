@@ -62,8 +62,8 @@ base is found again, and `built` shows the nodes on the unit.
 
 **Taken from their branch** ([`../model/03`](../model/03-needs-flags-experiments.md) §1), in this step: **met** is read from the
 code: the nodes the needed leaf wrote, in the asker's worktree, have the hashes kept at that leaf's finish. For a needed leaf that is
-`review` or `done` on another branch and not landed, the brief's CONTEXT line has the command (`git merge <branch>`) and *you then
-land after <unit>*. A unit whose first leaf needs such a branch: `next` says *start from `<branch>`*. When the asker's branch holds
+`review` or `done` on another branch, committed there and not landed, the brief's CONTEXT line has the command (`git merge <branch>`) and *you then
+land after <unit>*; not committed yet, the line names the giver's next commit point instead. A unit whose first leaf needs such a branch: `next` says *start from `<branch>`*. When the asker's branch holds
 the giver's commits (`is_ancestor`): `lands-after` between the two units, computed and shown on both. Who may take it: the name
 `take-from-branch` (built in: you · confirm · agent). The giver dropped with a taker open: a situation for you on the taker. **[check]** the commits that came in with
 a taken branch are found (`merge_base`), for TK17. Tests (two worktrees): A finishes 1.1 on `add-post`; B's 2.1 is waiting and its

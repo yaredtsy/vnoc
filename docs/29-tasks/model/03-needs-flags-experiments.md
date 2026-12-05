@@ -80,6 +80,11 @@ It is read from the code: the node, where the asker works, has the hash the need
 
 "Landed" is not "you have it": a branch that is behind does not have the code yet.
 
+**A leaf in hand whose need stops being met** (its plan gained a read of something not built; what it read was opened again): its
+holder is told in one line, at once. `finish` is refused until the need is met, and names it. An agent holds one leaf at a time
+([`../agents/02`](../agents/02-commands.md) §8), so it either keeps the leaf and goes on with what does not need the missing node,
+or hands it back (`hand-back`: it is `todo` again, waiting) and takes the next ready leaf.
+
 Building on a leaf of your own branch that is in `review` and not yet passed is allowed by default; it has a name,
 `unreviewed-need`, so the settings can forbid it (open question Q3, [`05`](05-situations-and-settings.md)).
 
@@ -92,6 +97,7 @@ way, and branch from their branch.
 | The needed leaf is | The asker, on another branch |
 |---|---|
 | `review` or `done`, not landed | **can take it**: the brief says *"`Post` is finished on `add-post` @ `c1f0a2e` (1.1). To have it: `git merge add-post`. You then land after add post."* |
+| the same, and its code is **not committed** | **not yet**: *"`Post` is finished on `add-post` and not committed. The next commit point there is 1 (after 1.4)."* |
 | and the asker's branch has that commit | **met** |
 
 | Rule | Why |
@@ -99,6 +105,7 @@ way, and branch from their branch.
 | **taking is a choice someone makes**: the name `take-from-branch`. In `balanced` the agent proposes it and you confirm; in `hands-off` the agent decides ([`05`](05-situations-and-settings.md) §2) | waiting for the merge is the safer way: real isolation between agents works better than agreements between them ([`../research/02`](../research/02-methods.md)). But without it, the features of a new project run one after another |
 | a unit that starts when what it needs is finished on another branch **starts from that branch**, under the same question | "branch from the post branch": the same thing, at the start |
 | V-NOC runs neither. The brief has the command | it never changes your branches |
+| **what is taken is a commit.** The mark stays the only thing that makes one ([`00`](00-one-rule.md) §4): `plan`'s answer names every leaf that another unit waits for and that has no commit point of its own: *"1.1 is needed by 2.1 (add comment) and is committed only with 1. Put `commit` on it to give it early."* | git merges only what is committed. Whoever writes the plan decides; a planner that forgets is told |
 | **the taker lands after the giver**, and that order is computed and shown on both units: `add comment · lands after add post` | its branch holds their commits |
 | if the needed leaf is opened again after it was taken, the taker's leaves that read it have the drift `read-changed` or `changed-under`, and the brief says *take it again* | [`04`](04-drift-and-as-built.md) §3 |
 | if the giver is dropped or never lands: the situation `giver-gone` on the taker: *built on what did not land* | the one risk of this, said when it happens |

@@ -61,21 +61,23 @@ There is no layout and no skeleton as things of their own, only tasks and ghosts
 
 ```
  the plan                                              what follows from it, computed
- S    new folders and files                (a step)
- S.1  + app/discounts/                     folder      "discount codes: the type, where they are kept, the lookup"
- S.2  + app/discounts/store.py             file        "where codes are kept; the only file that knows the table"
- 1.1  + app/discounts/store.py::Discount               needs S.2      (it creates something inside a ghost: the ghost rule)
- 1.2  + app/discounts/store.py::find_discount          needs S.2
-                                                       S.2 needs S.1  (the same rule, one level up)
+ 0    new folders and files                (a step)
+ 0.1  + app/discounts/                     folder      "discount codes: the type, where they are kept, the lookup"
+ 0.2  + app/discounts/store.py             file        "where codes are kept; the only file that knows the table"
+ 1.1  + app/discounts/store.py::Discount               needs 0.2      (it creates something inside a ghost: the ghost rule)
+ 1.2  + app/discounts/store.py::find_discount          needs 0.2
+                                                       0.2 needs 0.1  (the same rule, one level up)
 ```
 
 | Rule | Why |
 |---|---|
 | **a new folder or file is created by a leaf of its own**: `creates`, kind `folder` or `file`. Its **why is the description** of that folder or file: what it is for | one write on one node, like every leaf. Nothing new. And the description you asked for has a home: it is that leaf's why, which is what a ghost is found by and what its dashed card says (§4) |
-| **everything planned inside it waits for it** | the ghost rule: a leaf that creates or writes inside a ghost needs the leaf that creates the ghost. The tree shows `needs S.2` |
+| **everything planned inside it waits for it** | the ghost rule: a leaf that creates or writes inside a ghost needs the leaf that creates the ghost. The tree shows `needs 0.2` |
 | **the core adds the ones the plan left out.** When a plan is written, for every new file or folder that **more than one** leaf needs and no leaf creates, `plan` appends a creation leaf, marked *added by V-NOC*, with a made-up line (*"holds Discount, find_discount"*) | the agent sees them in `plan`'s answer and gives each a real line; you see the mark on the proposal. A plan cannot forget a file |
 | a new file or folder that **one** leaf needs gets no leaf: that leaf creates it with its own write, and its brief says *"`app/discounts.py` does not exist yet: create it"* | "add one function in one new file" stays one leaf, not two. This is the only case with no creation leaf |
-| **they go first, together, as a step** ([`07`](07-plans-and-tasks.md) §4.3): the creation leaves of a unit (or of the branch that needs them) under one subtask marked as a step, *new folders and files*. The core puts the ones it adds there, and makes the step if there is none | taken as one, one commit. This is all that is left of "skeleton first": a step of creation leaves, at the front |
+| **they go first, together, as a step** ([`07`](07-plans-and-tasks.md) §4.3): the creation leaves of a unit (or of the branch that needs them) under one subtask marked as a step, *new folders and files*. The core puts the ones it adds there, and makes the step if there is none | taken as one. This is all that is left of "skeleton first": a step of creation leaves, at the front |
+| **the step has place 0**: it is `0`, its leaves `0.1`, `0.2` (under a unit `1`: `1.0`, `1.0.1`) | a step the core puts in at the front moves no number: `1.1` is still `1.1` |
+| **a step the core makes has `commit`**, with a made-up message (*"discounts: new folders and files"*), as its leaves have a made-up line. The agent gives both a real one | the files are real after one commit, and the mark is still the only thing that makes a commit point ([`00`](00-one-rule.md) §4) |
 | **what a creation leaf writes:** the folder or the file itself, with what it needs to exist in this language (a package's `__init__.py`, a `mod.rs`), and its why as the comment at its top. Nothing that another leaf creates | the agent knows the language; V-NOC writes no file |
 | **a folder:** git keeps no empty folder, so a folder's leaf is done when the folder is there with at least one file in it. Inside the step that happens with its files | read from the code, like every *done* |
 | a leaf's *done* is its address being in the code | no one ticks it |
@@ -88,12 +90,12 @@ line and who is waiting for it:
 ```
  TASKS (by purpose)                                STRUCTURE, Show Planned Nodes (by place)
  ▾ ◇ Add discount codes                            ▾ app
-   ▾ ◇ S  new folders and files      step            ▾ ┄ discounts/     discount codes: the type, where they…    S.1
-       + app/discounts/                                  ┄ store.py     where codes are kept; the only file…     S.2
-       + app/discounts/store.py                              ┄ ◆ Discount                                        1.1 · needs S.2
+   ▾ ◇ 0  new folders and files      step            ▾ ┄ discounts/     discount codes: the type, where they…    0.1
+       + app/discounts/                                  ┄ store.py     where codes are kept; the only file…     0.2
+       + app/discounts/store.py                              ┄ ◆ Discount                                        1.1 · needs 0.2
    ▾ ◇ 1  Store and look up codes                            ┄ ƒ find_discount                                   1.2 · read by 2.2, 2.3
-       + Discount            needs S.2              ▸ checkout.py                                                ▣ 1
-       + find_discount       needs S.2
+       + Discount            needs 0.2              ▸ checkout.py                                                ▣ 1
+       + find_discount       needs 0.2
 ```
 
 ## 3. Imports, and the rest of the file

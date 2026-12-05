@@ -108,7 +108,7 @@ needs and the meetings that would cross each unit's edge.
 | **no mark anywhere: the agent never commits.** The plan's answer says so once | it may be what you want |
 | work that is under no commit point is said when the plan is written and when the unit closes (`uncommitted`) | told, never trusted |
 | who places the marks: whoever writes the plan. The skill: *put one where the branch should be green and the work is worth a look by itself* | a stable piece is one that survives being interrupted |
-| nothing in tasks depends on a commit ([`04`](04-drift-and-as-built.md) §6) | |
+| nothing in tasks depends on a commit, but one thing: code is taken from another branch only as a commit ([`03`](03-needs-flags-experiments.md) §1) | |
 
 ## 5. Two relations
 

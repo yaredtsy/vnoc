@@ -102,19 +102,23 @@ description: Plans work as V-NOC tasks on the code's own functions, classes and 
 ---
 # V-NOC tasks                                          (3 lines: what a task is; the plan is proposed; the user says yes)
 
-## When asked to plan                                  (about 25 lines)
+## When asked to plan                                  (about 30 lines)
+  from the top, one layer at a time: branch by what the user can do after it; split what is near, leave the rest as drafts
   read the code first · every leaf writes one node, and says why in one line · search before you create
+  a leaf is a file for new code, a function for a change · a read of what a draft will create says `from`
+  the three marks: `unit` where the parts share the least code · `step` for one sitting · `commit` where the branch is green
   what else must change goes into the leaf's ripple: the three questions; prefer `after`
   say `adds` when you only add · write the plan file · `vnoc task plan --file` · fix what it refuses · then stop: it waits for a yes
   the example plan file
 
 ## When given a task                                   (about 20 lines)
-  the loop: next → note what you will do → work → step → … → finish
+  the loop: next → note what you will do → work → note what was done → … → finish, with what was unexpected and left out
   stay in the plan: `touch` first · a ripple node that needs nothing: `skip`, with why
-  commit after each leaf, when the brief says so
+  commit only when `finish` says so, with its message
 
 ## When you cannot go on                               (about 10 lines)
-  ask, with options and your pick · hand back, with what is next and what you tried · never stop holding a leaf
+  ask, with options and your pick · hand back, with what is next and what you tried · too big: hand back as `too-big`
+  never stop holding a leaf
 
 ## What is printed on top                              (about 6 lines)
   the inbox · exit 2 and exit 3 · "answer first"

@@ -52,7 +52,7 @@ $ vnoc task note "moved the body into the try"
 |---|---|
 | the inbox is computed: the records of the tasks this worktree holds (`here.toml`), written by someone else, after the last `read` record | no second file to keep true |
 | printing it writes the `read` record | it is shown once |
-| **a message that must not be missed refuses the write**: after a `sent-back`, a `stop`, **a change by someone else to the plan of the leaf in hand** (its touches, its ripple, its `plan.md`: the core keeps a hash of each when the leaf is taken), or a situation set to `agent`, `confirm` or `you` on the leaf in hand, the commands that write (`note`, `step`, `touch`, `finish`) fail with the message and exit code `3`, until the agent has run `vnoc task show <id>` or answered | a tour's Stop (tours D10): the agent's next write reads it and is refused. An agent cannot say "I did not see it" |
+| **a message that must not be missed refuses the write**: after a `sent-back`, a `stop`, **a change by someone else to the plan of the leaf in hand** (its touches, its ripple, its `plan.md`: the core keeps a hash of each when the leaf is taken), or a situation set to `agent`, `confirm` or `you` on the leaf in hand, the commands that write (`note`, `touch`, `finish`) fail with the message and exit code `3`, until the agent has run `vnoc task show <id>` or answered | a tour's Stop (tours D10): the agent's next write reads it and is refused. An agent cannot say "I did not see it" |
 | `--json` carries the same under `"inbox"` | |
 | it costs nothing when empty: one line is not printed | |
 

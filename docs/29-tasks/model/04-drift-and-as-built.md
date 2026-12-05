@@ -148,12 +148,13 @@ commit = "discounts: store and look up codes"     # on any task: a leaf, a step,
 | **the agent commits; V-NOC tells it when and with what message**, in the answer of `finish`: *"commit now: `discounts: store and look up codes`"*. At any other `finish` the answer says: *"do not commit yet: the next commit point is 2 (after 2.3)"* | the agent is in its own worktree, and it is its work. And an agent that is not told will commit after everything |
 | `commit = true`: the message is made from `[tasks] commit-message` (default `"{unit}: {title}"`, with `{key}` when the task has one) | |
 | **a plan with no mark: the agent never commits**, and the plan's answer says so once | it may be what you want |
-| who places the marks is whoever writes the plan. The skill: *put one where the branch should be green and the work is worth a look by itself*; `plan`'s answer names the steps that have none | a planner that forgets is told, not corrected |
+| who places the marks is whoever writes the plan. The skill: *put one where the branch should be green and the work is worth a look by itself*; `plan`'s answer names the steps that have none, and the leaves another unit waits for that have none of their own ([`03`](03-needs-flags-experiments.md) §1) | a planner that forgets is told, not corrected |
 | V-NOC checks it afterwards: at a commit point's `finish`, are the files of the tasks it covers committed? If not: *not committed*, on the task | told, never trusted ([`../agents/05`](../agents/05-going-around.md) §3) |
 | an agent that commits more often anyway breaks nothing | it is your history that gets longer, not the plan that gets wrong. `guard` does not police commits |
 
 **Nothing in tasks depends on a commit.** A leaf's as built is told by the hashes taken at every `finish` (§4), so a unit can be
-one commit, or none until you make it, and every leaf still has its own as built.
+one commit, or none until you make it, and every leaf still has its own as built. The one thing that needs a commit is giving code
+to another branch before the unit lands ([`03`](03-needs-flags-experiments.md) §1).
 
 **What is left uncommitted is said, three times:**
 
