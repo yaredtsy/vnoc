@@ -63,7 +63,7 @@ C. WATCH
 ├── both, at the merge: the merge leaf · nothing lost, nothing doubled ·· model/03 §4
 │   └── one landing, one message: now, at the end, or not now
 ├── work with no task: read from the code, adopted ········ agents/05 §4
-├── the edge cases: 59, and which are open ················ model/06
+├── the edge cases: 61, and which are open ················ model/06
 ├── experiments ··········································· model/03 §5
 ├── drift: the code moved under a task ···················· model/04 §1 – §3
 ├── planned and as built; review ·························· model/04 §4
@@ -106,5 +106,10 @@ written when the phase before has been used, because it will change them (as 27 
 ## What hangs on no branch (cut from the first build)
 
 *One task for both* and *Split Again* · agents settling a flag by talking · generated boards and saved views · the timeline and the
-insights · the backlog's rank · Linear's eight (P1 – P8) · a lead agent · a unit mirrored to a GitHub issue. Each is in the
+insights · the backlog's rank · Linear's eight (P1 – P8) · a unit mirrored to a GitHub issue. Each is in the
 brainstorm and comes back in phase 5 or after, when the loop above is used every day.
+
+**Designed here, built after stop 2 (TK20):** a change passed down by one reader, with its hold · the ladder of leads · `object` ·
+an agent as a stage of a review ([`model/07`](model/07-plans-and-tasks.md) §4.5, [`model/08`](model/08-done-and-wrong.md) §6). The
+first build keeps `[lead]` and `[[reviewer]]` in the file; a change above is a quiet mark, `ask` goes to you, and a review has
+the stages `command` and `you`.

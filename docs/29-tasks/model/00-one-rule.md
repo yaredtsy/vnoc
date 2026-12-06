@@ -51,7 +51,7 @@ Two relations go across the tree (§5), and one way of asking (§6). Nothing els
 | **its check runs**, if it has one | a check runs where it is written. A parent's check is the check of everything under it, together |
 | **what was built under it is added up**: each node once, as it is now | the net: three rounds on one leaf are one difference |
 | **what was learned under it is added up**: what its finish notes call unexpected or left out | it goes up to the parent and across to the next task ([`07`](07-plans-and-tasks.md) §4.5) |
-| **it is reviewed**, if you asked to be asked at this size (`[tasks] review`, below) | Pass on any task passes everything under it that is not passed yet |
+| **it is reviewed**, if a review is asked for at this size (`[tasks] review`, below), by its reviewers (`[[reviewer]]`, below) | Pass on any task passes everything under it that is not passed yet |
 | **it is committed**, if it has `commit` (§4) | |
 
 A leaf with a `with` ripple closes once for both. A step closes once for its leaves. A unit closes once for the feature.
@@ -62,8 +62,20 @@ A leaf with a `with` ripple closes once for both. A step closes once for its lea
 | `"step"` | each step when it closes, and the unit |
 | `"leaf"` | each leaf when it is finished, and the unit |
 
-**Done has three levels**, at every size: *finished* (the agent says so) · *passed* (you say so, on that task or on one above it)
-· *landed* (read from the code; only this one is final).
+**Who reviews is a list of stages on the task**, `[[reviewer]]`, run in order. A task is passed when its last stage passes.
+
+| A stage, `by` | Who passes it |
+|---|---|
+| `"command"` | a command, with `run = "…"`: the core runs it when the task closes. Exit 0 passes |
+| `"agent"` | an agent that did not build it, named with `agent` and `model` as `[run]` is. Built after stop 2; read as `you` until then |
+| `"you"` | you |
+
+The default is one stage, `you`. No stage at all (`reviewer = []`) is *no review*. A stage that fails sends the task back to its
+worker with one line, and the stages after it do not start. It is set on any task and holds for everything under it (§7), by
+whoever writes the plan, or by you at any time ([`08`](08-done-and-wrong.md) §6).
+
+**Done has three levels**, at every size: *finished* (the agent says so) · *passed* (its last reviewer says so, on that task or on
+one above it) · *landed* (read from the code; only this one is final).
 
 ## 4. Three marks
 
@@ -160,6 +172,7 @@ They are one table, read at two times. The left column is a *flag*; the right on
 | a meeting that is planned | *this one first* · *that one first* · *both, at the merge* (not for `remove-use`) · *no effect* |
 | a meeting that happened | *still right* · *the plan changed* (after the touch or the words are edited) |
 | where the merge leaf goes (`main-moved`) | *now* · *at the end* · *not now* |
+| code that is finished on another branch and not landed (`take-from-branch`) | *take* · *wait* |
 | anything else | *ok*, with a why. Or `ask`: hand it to you |
 | an agent's own question, a leaf that is a question | the options it was written with, or words |
 
@@ -175,8 +188,10 @@ They are one table, read at two times. The left column is a *flag*; the right on
 |---|---|
 | `rules.md`, `skills` | **they add up**, the top first |
 | `[run]`: which agent, which model | **the nearest wins** |
+| `[lead]`: which agent speaks for a task and what is under it (built after stop 2; until then it is you) | the nearest wins |
 | `[when]`: who decides what | the nearest wins, row by row |
 | `experiment` | the nearest wins: every unit under it is an experiment |
+| `[[reviewer]]`: the stages of a review | the nearest wins, the whole list |
 | `[tasks] review`, `recheck`, `bring-in`, `guard` | the nearest wins |
 
 `vnoc task config --task <id>` prints what holds for one task and where each line comes from. It is the same walk for all of
@@ -202,6 +217,7 @@ write to the store must leave it true.
 | S9 | every write touch has a why; a `from` names a task that exists |
 | S10 | the needs, typed and computed together, have no loop |
 | S11 | an id is never used twice |
+| S12 | a task is never passed by the agent that finished it, or that finished anything under it |
 
 **Computed.** These are about what the core says. A view that breaks one is a bug in the computing, never a state to repair.
 
@@ -215,6 +231,7 @@ write to the store must leave it true.
 | C6 | an address that has code where you are is not a ghost there |
 | C7 | a task is closed only while every task under it is finished: a reopened child opens what is above it |
 | C8 | a mark that can be read from the code is read from the code: a ripple's ✓, *landed*, *as built* |
+| C9 | while a change above a task is not passed down, the task is not *ready* and no leaf under it is finished (unless `on-change` is `go-on`). It comes with the hold, built after stop 2 |
 
 **The writes that touch several tasks.** Most writes change one task. These change several, and each is one `Change`: all of it
 is written, or none of it ([`../build/03`](../build/03-phase-1-files-and-commands.md) TK2).
@@ -249,6 +266,8 @@ A word that has no purpose of its own, or two, is cut. This is the test for ever
 | **family** | lets one setting answer many questions of a kind |
 | **round** | keeps going back to a finished leaf inside that leaf |
 | **claim** | says who has a unit now |
+| **lead** | speaks for a task and what is under it: passes a change down, and decides what is given to it |
+| **reviewer** | one stage of a task's review: a command, another agent, or you |
 | **brief** | all an agent needs for one task, on one screen |
 | **experiment** | lets a unit run without making the others wait |
 | **merge leaf** | gives bringing main in an owner, a check and a review |

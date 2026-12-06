@@ -91,7 +91,7 @@ anywhere: a plan is changed whenever something changes, so it is never stale.
 | **turning a draft into tasks changes that task**: it gets subtasks (which may be drafts again, one level down), or it becomes a leaf with its one write. Same id, same place in the tree | convert, not copy. Nothing is linked, because there are not two things |
 | **its words are brought up to date in the same act**: whoever turns it into tasks rewrites its `plan.md` so that it says what is meant now | no first draft is shown anywhere as "the plan" |
 | what it said before is in its log, as every change is | history, if you ever want it. Never a second plan to keep true |
-| **it happens when work is about to start**, not before: `next` on a branch that is still a draft gives the agent that job first: *"this is a draft: read the code, turn it into tasks (`vnoc task plan --under <id>`), bring its words up to date"* | the lower levels of a branch you will reach in a month are wrong by then |
+| **it happens when work is about to start**, not before: `next` on a branch that is still a draft gives the agent that job first: *"this is a draft: read the code, turn it into tasks (`vnoc task plan --under <id>`), bring its words up to date"*. The brief has what others expect from it (`EXPECTED`, [`03`](03-needs-flags-experiments.md) §1) and what was learned beside it | the lower levels of a branch you will reach in a month are wrong by then |
 | **a draft may be split one piece deep**: the one leaf others are waiting to read, and a draft for the rest | a feature that needs `User` from a draft gets `+ User` split out, and nothing more ([`03`](03-needs-flags-experiments.md) §1) |
 | the result is *proposed* on that branch, and you approve it or send it back. Whether an agent may go on without your yes is the family `expand` of the settings | a unit can be approved at level 1 while level 3 does not exist |
 | `plan --file` with a whole tree still works | a small change does not need three rounds |
@@ -189,12 +189,13 @@ A plan's words have four homes. Each is for one thing.
 |---|---|---|---|
 | **the tree** | titles, whys, keys, order | the structure. **The outline is this, printed:** `vnoc task outline` gives the tree at the top of every file, at any depth, with states | the store |
 | **`plan.md`** of a task | short working text | what whoever takes it must know and the code does not say | the store. It ends with the task |
-| **a document in the repository** | a long design text | what should be kept, read by people, and reviewed in a pull request | the repository. The task **points** at it: `doc = "docs/29-tasks/storage/01-where-it-lives.md"`; the panel opens it; the brief names it |
+| **a document in the repository** | a long design text | what should be kept, read by people, and reviewed in a pull request | the repository. The task **points** at it, with a why, as a read does: a `[[doc]]` with `path = "docs/29-tasks/storage/01-where-it-lives.md"` and `why = "where the store is, and why there"`; the panel opens it; the brief names it |
 | **a note on a node** (V-NOC's own docs, `.vnoc/nodes/…`, with the tags `plan`, `decision`, `done` that `tags.toml` describes) | the why of a piece of code | what stays true after the task is forgotten | the repository, on the node |
 
 | Rule | Why |
 |---|---|
 | **the tree is the truth for structure and state; a document is the truth for prose.** Neither is copied into the other | two copies of an outline disagree by the second week |
+| **a task may point at several documents, and at a page outside the repository** (`url` in place of `path`): the pages of a service it integrates, an example to follow. Each has a why. They are named in the brief of the task and of everything under it, one line each, never copied into it | what an agent must read that is neither code nor a rule has one home. A pointer with a why costs one line; a text costs every session |
 | nothing reads a document to make tasks | free text cannot be parsed into touches honestly. An agent reads the document and writes a plan file |
 | **Keep**, when a leaf lands: its plan and its why are saved as a note on its node, tagged `decision`, by the attach flow, as your act | the reason a function is the way it is stays on the function |
 | later: `vnoc task export --docs <folder>` writes a unit as a folder like this one: a README, the outline, one file per branch | the plan of a finished feature, kept in the repository, generated and not typed. Phase 5 |
@@ -209,8 +210,21 @@ task being **based on** something that moved ([`00`](00-one-rule.md) §5).
 | Rule | Why |
 |---|---|
 | a task keeps a hash of **its parent's plan** as it was when the task was written. When the parent's `plan.md`, title or scope changes, its children are marked `~ the parent changed`: the name `parent-changed` | as `seen` does for the code under a task |
+| **who sees the mark, and when:** a task nobody holds: in its brief when it is taken, under CHANGED SINCE PLANNED. A leaf in hand: one line in its holder's inbox at the next command, with what changed; it stops nothing, and `finish` says it again while it is not answered ([`../agents/01`](../agents/01-reaching-the-agent.md) §2) | quiet means nobody is interrupted, not that the holder finishes on the old words without having seen the new ones |
 | the answers are a drift's: *still right* · *planned again* (the branch is opened again with `plan --under --replace`, for what nobody started) · ask | |
 | a branch with no children and nothing started under it can be cut in one act: `drop` | |
+
+**Passed down by one reader: built after stop 2 (TK20).** The rows above are the whole of the first build: a change above a task
+is the quiet mark, and nothing waits. What follows is the design for more agents at work under one change.
+
+| Rule | Why |
+|---|---|
+| **a change is passed down by one reader, not read by everyone.** When the words or the rules of a task change and open tasks are under it, one job appears on that task: **pass it down**. It is done by the task's **lead** (below), or by you when it has none | six agents that each read the same paragraph reach six conclusions, and nobody checks that they fit. Which tasks a paragraph is about cannot be read from it by a program: someone must read it once, for all |
+| **the answer of that job is one proposal**: for each open task under it, *still right*, with a why, or a change to that task's plan (a touch, a why, a new task, a drop). It is all written or none of it, and approved as one (the family `plan-change`) | one yes for the whole consequence of a change. The difference is shown node by node (§4.1) |
+| **it goes down one level of leads at a time.** A task under it that has a lead of its own gets one line of the proposal, and that lead passes it down inside its own part | a big task is planned by its own planner; the top's lead does not rewrite leaves it never read |
+| **only the tasks whose plan really changed are told**, each with the difference of its own leaf: the message a changed plan always gives ([`../agents/01`](../agents/01-reaching-the-agent.md) §2). The others lose their mark and hear nothing | one reader, then two precise messages |
+| **while it is not passed down, the tasks under it are held at a break**: work in hand goes on · `finish` waits · `next` gives no new leaf under the changed task. Each says why: *"the plan of Miniblog changed and is being passed down"* (`[tasks] on-change = "hold"`, the default; `"go-on"` holds nothing) | an agent is not stopped in the middle of a step, and nothing is closed, committed or started on the old words |
+| **an agent whose plan was changed may object, once**, with a why (`vnoc task object "<why>"`). It is a question like any other: it starts at the lead above that task and goes up the ladder below (the name `objected`) | agree, or say why not, and someone decides. Agents that answer each other back cost much and seldom end |
 
 **Up: what is learned goes up.** When a task returns, its result is put back beside the parent's plan, and what is left of that
 plan is looked at again ([`../research/02`](../research/02-methods.md)).
@@ -222,6 +236,44 @@ plan is looked at again ([`../research/02`](../research/02-methods.md)).
 | **the drafts beside it get the quiet mark `learned`**, and whoever splits one reads those lines first | the layer under a draft is painted with what the layer beside it showed |
 | a finished task beside it is not reopened by it: its own check, run again, says whether it broke ([`08`](08-done-and-wrong.md) §4) | words do not undo work; a failing check does |
 | it stops at the unit: what one unit learned reaches another only as a note you or an agent leaves (`vnoc task note --on <id>`) | two branches do not share a plan |
+| **a change that a task needs above itself is asked for, not made**: `vnoc task ask "comments need an author: who makes User?" --option … --pick 1 --why "…"` (the name `asked-up`). In the first build it goes to you. The answer is a change at the level that owns it, and it is passed down as every change is | an agent owns its unit and nothing above it. So a change only ever travels down; what travels up is a question, or what was learned |
+| nothing is started again because of it. A task that is affected gets a change to its plan; a finished leaf is opened for a new round only when its own node must change ([`08`](08-done-and-wrong.md) §4) | work is kept wherever the change does not reach it |
+
+**The lead and the ladder are built after stop 2 (TK20).** In the first build the lead of every task is you: `ask` goes to you,
+`[lead]` is kept in the file, and the answer `lead` is read as `you`.
+
+**The lead.** A task may name an agent that speaks for it and for everything under it: `[lead]`, with `agent` and `model`, as
+`[run]` names a worker ([`../agents/03`](../agents/03-agent-and-model.md) §1).
+
+| A lead | |
+|---|---|
+| has three jobs | passes a change down · answers what the settings give to `lead` ([`05`](05-situations-and-settings.md) §1) · settles an objection, and a question asked up |
+| holds no leaf, no branch and no claim | it plans and decides; it writes no code. Its jobs are listed by `vnoc task lead <id>` |
+| is the nearest one above a task | set on the top, on a unit, on any task. Nearest wins ([`00`](00-one-rule.md) §7) |
+| **there is always one above.** A task's lead is the nearest agent named above it; not every level names one. Above every top task is the project, and its lead is `[tasks.lead]` in the settings. Where nobody is named, it is you | a question always has somewhere to go, and the ladder always ends. Several top tasks need no task above them to hold them together: the project's lead is that, and it is who a question between two of them reaches. A small plan names nobody and works as it did |
+| is never trusted more than an agent is: what it decided is on the list of things decided without you, and can be opened again | |
+
+**The ladder.** A question goes up one lead at a time, until one decides. What comes down depends on the decision.
+
+```
+ q41  comments need an author: who makes User?                 asked by C on 2.1
+      ↑ lead of add comment   passed up: "a new model is outside this unit"
+      ↑ lead of Miniblog      decided:   a new unit `users`
+
+ a change:   Miniblog gets the unit ─▶ add comment's plan changes ─▶ 2.1 reads User        step by step, to whoever it concerns
+ a no:       lead of Miniblog ─▶ lead of add comment ─▶ C                                  only down the path it came up
+```
+
+| Rule | Why |
+|---|---|
+| **the asker never picks a lead.** `ask` goes to the nearest lead above the leaf | a leaf does not know whether its question is about its unit or about the project |
+| **a lead decides, or passes it up with a line of why**. It is never sent to several leads at once | decided at the lowest level that can, and by one reader at a time: a lead lower down may settle it, or stop it, before anyone above has spent anything on it |
+| **a question is one thread**, kept with the question: each lead that passes it adds a line, and the next reads all of it | nothing a lead added is lost. Where the question is now is the thread's last line: no route is stored anywhere else |
+| **a decision that changes the plan comes down step by step.** The lead that decides changes the plan at its own level. At the next level, whoever it concerns is told, or their plan is changed; then their children; and so on down (*pass it down*, above). It reaches every task it concerns, not only the path the question came up | a change concerns whoever it touches, not only who asked |
+| a lead that agrees does not answer and then change: the change of plan is the answer, and the thread is named in it | one act |
+| **a decision that changes nothing (a no) goes down only along the path the question came up**: each lead that passed it up, then the asker. Nobody else is told | nobody else was concerned |
+| **an objection may come from any task the change reaches.** It is a question like any other: it starts at the lead above that task, and goes up from there | nobody can say beforehand where a change will be found wrong |
+| you may decide any question at any step, and that ends its way up | the ladder is for your time, not against your say |
 
 ### 4.6 The top of the tree: a feature, or a project
 

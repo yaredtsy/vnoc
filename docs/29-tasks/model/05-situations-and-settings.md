@@ -2,7 +2,7 @@
 
 ```
 situations and settings
-├── 1. the idea               one table, five answers
+├── 1. the idea               one table, six answers
 ├── 2. the situations         fourteen families, the three presets · the names
 ├── 3. where it is set        built in → project → this clone → the tasks, from the top down
 ├── 4. the other settings     main · agents · times
@@ -16,13 +16,14 @@ Should the agent decide a flag, or decide and wait for you? And how do you set a
 
 There are many such moments: a flag, an unreviewed need, a quiet claim, an agent's plan, seven kinds of drift. So:
 
-> **A situation is anything that may need someone to decide. Every situation has a name. One table says, for each name, one of five answers.**
+> **A situation is anything that may need someone to decide. Every situation has a name. One table says, for each name, one of six answers.**
 
 | Answer | Who decides | Is the leaf held? | You see it |
 |---|---|---|---|
 | **`off`** | nobody. It is not computed | no | nowhere |
 | **`show`** | nobody. A mark on the task and the node | no | where you look |
 | **`agent`** | the agent that has the task. It must answer, with a line of why, before its next write on that leaf | only until the agent has answered | in the log; in *Your turn* under *decided by an agent*, until you have seen it. **Undo** reopens it |
+| **`lead`** | the lead of the task: the nearest agent named above it, then the project's, and you where none is named ([`07`](07-plans-and-tasks.md) §4.5). A lead may pass it up to the lead above. Leads are built after stop 2 (TK20); until then this answer is read as `you` | yes, for the lead. The agent goes on with its next ready leaf | in the log; under *decided by an agent*, as above. **Undo** reopens it |
 | **`confirm`** | the agent proposes, with a reason; **your click** makes it so | yes, for you. The agent goes on with its next ready leaf | *Your turn*, with the agent's pick chosen already. One click, or send back with a line |
 | **`you`** | you | yes | *Your turn*. An agent may still leave a proposal: it is shown as a note under the choices |
 
@@ -101,6 +102,9 @@ changed-under = "agent"        # one name, over its family
 | `still-used` | `plan-check` | a `removes` on a node that something still names, and that this plan neither changes first nor has in its ripple ([`01`](01-task-and-touch.md) §3) |
 | `ripple-grew` | `plan-check` | more nodes name the leaf's node now than the ripple lists |
 | `replanned` | `plan-change` | an agent changes the **why** of a leaf of its own unit |
+| `passed-down` | `plan-change` | the words or rules of a task changed, and its lead (or you) proposes what changes in the tasks under it ([`07`](07-plans-and-tasks.md) §4.5). Under `confirm`: the lead proposes, you say yes once. After stop 2 |
+| `objected` | `plan-change` | an agent says no, with a why, to a change that was passed down to its task. Decided by the lead or by you; never by the agent that objects. After stop 2 |
+| `asked-up` | `plan-change` | an agent asks for something it cannot decide in its own unit (`ask`). In the first build it goes to you; after stop 2 it goes up the ladder of leads until one decides |
 | `out-of-scope` | `plan-change` | a subtask writes outside its draft's scope |
 | `test-changed` | `plan-change` | a test changed that the leaf's plan does not name |
 | `notes-on-removed` | `plan-change` | a removed node had notes, or a rule note: move them, or let them go |
@@ -196,6 +200,9 @@ model = "sonnet"
 | `[tasks.agents.<name>]` | built in for the known agents | how each agent is started (phase 4) |
 | `[tasks] bring-in` | `"merge"` | how the unit that lands late takes main in: `"merge"` (it merges and resolves) · `"rebase"` · `"ask"` (you are asked each time) ([`03`](03-needs-flags-experiments.md) §4). **Who** decides now, at the end or not now is the row `main-moved` |
 | `[tasks] guard` | `"remind"` | what is done about work outside the plan: `"watch"` · `"remind"` · `"hold"` ([`../agents/05`](../agents/05-going-around.md) §6) |
+| `[[tasks.reviewer]]` | one stage: `by = "you"` | the stages of a review, in order, each `by = "command"` (with `run`) · `"agent"` (with `agent`, `model`; built after stop 2, read as `you` until then) · `"you"`. `reviewer = []`: no review. On a task it is `[[reviewer]]` ([`08`](08-done-and-wrong.md) §6) |
+| `[tasks] on-change` | `"hold"` | after stop 2, with pass-down; the first build holds nothing. While a change above a task is not passed down: `"hold"` (work in hand goes on; `finish` waits; `next` gives nothing new under it) · `"go-on"` (nothing is held) ([`07`](07-plans-and-tasks.md) §4.5) |
+| `[tasks.lead] agent`, `model` | none: you | after stop 2. The lead of the project: above every top task, and where a question between two of them goes. On a task it is `[lead]` |
 | `[tasks] review` | `"unit"` | the smallest thing you are asked to pass: each `"unit"` when it closes · each `"step"` · each `"leaf"`. A unit's closing review always comes ([`00`](00-one-rule.md) §3) |
 | `[tasks] recheck` | `"touching"` | when a leaf is finished, which finished leaves' checks run again: those that read or write what it changed, or whose node names it (`"touching"`), `"all"`, `"none"` |
 | `[tasks] rule-tag` | `"rule"` | the tag that makes a note on a node a rule for whoever writes there ([`09`](09-context-rules-skills.md) §3) |
@@ -249,6 +256,7 @@ vnoc task answer <q> <option> --why "…"
 | a meeting that is planned (`both-change`, `read-while-changed`, `both-create`, `used-while-removed`) | `first <task>` · `at-merge` (not for `used-while-removed`) · `no-effect` |
 | a meeting that happened (`changed-under`, `read-changed`, `gone`, `already-there`, `parent-changed`) | `still-right` · `replanned` (after the touch, its why or the plan was edited). For `gone` and `already-there` there is no `still-right` |
 | `main-moved`: where the merge leaf goes | `now` · `at-the-end` · `not-now` |
+| `take-from-branch` | `take` · `wait` (until the giver has landed) |
 | a `plan-check` (`similar`, `wide-ripple`, `untied`, `still-used`) | `ok`, with the why. In a plan file it is given with the plan: `ok = { similar = "<why>" }` |
 | `left-the-plan` | `vnoc task touch <role> <node> --why "…"` is the answer |
 | anything | `vnoc task ask …`: hand it to you, whatever the table says |

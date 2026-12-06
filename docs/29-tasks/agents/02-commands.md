@@ -18,10 +18,10 @@ commands
 
 | Group | Command | Does | Phase |
 |---|---|---|---|
-| **read** (anyone) | `show <id>` | the brief (§3). `--log`, `--plan`, `--json`. `--rules`: every rule it is told, in full, with where each is from. On a step: `--prompt`, the brief as a prompt to paste | 1 |
+| **read** (anyone) | `show <id>` | the brief (§3). `--log`, `--plan`, `--json`. `--changes`: what changed in its words since the tasks under it were written. `--rules`: every rule it is told, in full, with where each is from. On a step: `--prompt`, the brief as a prompt to paste | 1 |
 | | `list` | the tree: units; `<id>` for one level under it; `--all`; `--state ready`; `--mine` | 1 |
 | | `turn` | *Your turn*: everything that waits for a person | 1 |
-| | `outline [<id>]` | the tree, as a plan draws it: levels, keys, states, one line each | 1 |
+| | `outline [<id>] [--depth n] [--nodes]` | the tree, as a plan draws it, from the top or from any task down: levels, keys, states, one line each (the title). `--nodes`: each leaf's write beside it, with a ghost marked | 1 |
 | | `check` | every open situation, computed now ([`../model/04`](../model/04-drift-and-as-built.md) §5). Exit `1` if any is `you` or `confirm` | 2 |
 | | `config` | the settings table in force ([`../model/05`](../model/05-situations-and-settings.md) §3) | 2 |
 | | `built <id>` | planned and as built | 2 |
@@ -30,15 +30,20 @@ commands
 | | `note "<text>" [--ran "<command>" --got "<result>"]` | a line in the log of the leaf in hand: what you will do, or what was just done and what came of it | 1 |
 | | `touch <role> <node> --why "…"` | "I must also touch this node". On a ripple in hand: `--tie <tie>` adds a node to it | 1 |
 | | `skip <node> "<why>"` | a node of the ripple in hand needs no change after all | 1 |
-| | `ask "<text>" --option "…" --option "…" --pick <n> --why "…"` | a question; the leaf needs you; go to `next` | 1 |
+| | `ask "<text>" --option "…" --option "…" --pick <n> --why "…"` | a question; the leaf needs you; go to `next`. In the first build it goes to you; once leads are built, to the lead above the leaf, who decides or passes it up ([`../model/07`](../model/07-plans-and-tasks.md) §4.5) | 1 |
+| | `object "<why>"` | say no, once, to a change that was passed down to the leaf in hand. The lead or you decide | after stop 2 |
+| | `lead <id>` | for the agent named as the lead of a task: its open jobs (a question or an objection on its way up; a change to pass down, from you or from an answer above), each with its thread and its command | after stop 2 |
+| | `answer <q> up --why "…"` | a lead passes a question to the lead above. A lead that decides for a change makes it (`edit`, `add`, `pass-down <id> --for <q>`), and it comes down step by step to whoever it concerns. A no goes back down the path the question came up | after stop 2 |
+| | `pass-down <id> --file <f>\|-` | the lead's answer to a change of `<id>`: for each open task under it, `still-right` with a why, or the change to its plan. One proposal, all or nothing | after stop 2 |
 | | `finish --changed "…" --left-out "…" --unexpected "…"` | run the check, write the finish note; the leaf is in review. Its answer says whether to commit now, and with what message ([`../model/04`](../model/04-drift-and-as-built.md) §6). `--nothing "<why>"`: its node needed no change. `--left-out "…" --as-task`: a leaf is proposed for what is left | 1 |
 | | `hand-back --why <reason> --next "…" --tried "…" --watch-out "…"` | the leaf is ready again, with its branch. `--why too-big`: it becomes a draft again, to be split first ([`../model/08`](../model/08-done-and-wrong.md) §7) | 1 |
+| | `review <id>` | for the agent named in a review stage: the closing review as a brief. It ends with `pass <id> --why "…"` or `send-back <id> "<line>"`. Refused for the agent that built it ([`../model/08`](../model/08-done-and-wrong.md) §6) | after stop 2 |
 | | `reopen <leaf> --why "…"` (`--replan --why-now "…"` · `--undo`) | go back to a finished leaf of the unit in hand: a new round ([`../model/08`](../model/08-done-and-wrong.md) §4) | 1 |
-| | `answer <q> <option> --why "…"` | **the one way to answer anything the core asks** ([`../model/05`](../model/05-situations-and-settings.md) §6): a meeting (`first <id>` · `at-merge` · `no-effect`), a drift (`still-right` · `replanned`), where a merge leaf goes (`now` · `at-the-end` · `not-now`), a check of the plan (`ok`). The settings table says whether an agent's answer counts, is a proposal, or is a note | 2 |
+| | `answer <q> <option> --why "…"` | **the one way to answer anything the core asks** ([`../model/05`](../model/05-situations-and-settings.md) §6): a meeting (`first <id>` · `at-merge` · `no-effect`), a drift (`still-right` · `replanned`), where a merge leaf goes (`now` · `at-the-end` · `not-now`), code on another branch (`take` · `wait`), a check of the plan (`ok`). The settings table says whether an agent's answer counts, is a proposal, or is a note | 2 |
 | | `wait [--timeout <s>]` | block until there is something | 4 |
 | | `hook <event>` | for the agent's program, not for the model ([`01`](01-reaching-the-agent.md) §3) | 2 |
 | **yours** | `add "<title>" [--under <id>] [--creates\|--changes\|… <node> --why "…"]` | one task by hand | 1 |
-| | `edit <id>` | title, plan, check, kind, labels, `[run]`; a touch's why; `--node <new address>` for a node not built yet: whoever reads it follows | 1 |
+| | `edit <id>` | title, plan, check, kind, labels, `[run]`, `--reviewer` (the stages of its review); a touch's why; `--node <new address>` for a node not built yet: whoever reads it follows | 1 |
 | | `move <id> --under <id>\|--before <id>\|--after <id>` | | 1 |
 | | `approve <id> [--without <id>…]` | a proposed plan becomes todo | 1 |
 | | `send-back <id> "<line>"` | say no (§6). Works on any leaf that has not landed, passed or not | 1 |
@@ -108,6 +113,7 @@ change how the rest is read:
 | MEETS's second line | what the settings table lets this agent do about it |
 | RULES · SKILLS | the rules of the nodes it writes and of every folder above them (notes tagged `rule`), then the rules of this piece of work (the tasks above it); the skills they name. Each line with where it is from; past 40 lines, one line per source ([`../model/09`](../model/09-context-rules-skills.md) §6) |
 | CONTEXT | each node it must read, **with why**, then that node's notes by title ([`../model/09`](../model/09-context-rules-skills.md) §2) |
+| EXPECTED | on the job of splitting a draft: each node that tasks elsewhere read `from` this draft, with the reader and its why. The split creates each one, or answers it in the plan file: `gives` (another name or place) or `not-given`, each with a why ([`../model/03`](../model/03-needs-flags-experiments.md) §1) |
 | LEARNED | what tasks beside this one called unexpected or left out when they closed ([`../model/07`](../model/07-plans-and-tasks.md) §4.5). Only when there is something |
 | WITH | [`03`](03-agent-and-model.md) |
 
@@ -217,7 +223,7 @@ Each is one record, `by: "you"`.
 |---|---|---|
 | `approve` | a proposed unit, or a proposed branch of one (a draft that was split) | it and everything under it becomes `todo`. `--without <id>` drops those first |
 | `send-back` | a proposed unit · a leaf in review · a proposal | [`../model/05`](../model/05-situations-and-settings.md) §5. The line is required |
-| `pass` | a leaf in review, or any task above it that has closed | `done`; a `passed` record with each node's hash. On a parent it passes everything under it that is not passed yet |
+| `pass` | a leaf in review, or any task above it that has closed. By an agent: refused in the first build. Once an agent's stage is built: only at a stage `by = "agent"` of the task's `[[reviewer]]`, with a why, and never by the agent that finished it or anything under it | `done`; a `passed` record with each node's hash. On a parent it passes everything under it that is not passed yet |
 | `answer` | a question | the leaf is ready again; whoever takes it reads the answer first |
 | `answer` | a question: an agent's, the core's, a leaf that is one | an `answer` record; it is kept |
 | `keep` · `drop` | an experiment · any task | [`../model/03`](../model/03-needs-flags-experiments.md) §5 |
@@ -237,7 +243,9 @@ The ones `vnoc` has (`cli/mod.rs`), and one more:
 ## 8. The skill
 
 A third skill, `skills/vnoc-task/SKILL.md`, and `vnoc guide task` (D27), written and measured in TK10 and TK11 as the tours' was.
-Its rules, in the order an agent meets them:
+Its rules, in the order an agent meets them, for the first build. What is built after stop 2 adds to rule 5 (an agent started as a
+reviewer passes or sends back that task, never one it built) and to rule 8 (`finish` waits while a change above is passed down;
+`object` once, with why):
 
 1. **Plan from the top, one layer at a time.** Branch by what the user can do after it, never by folder. Split only the branch that is about to be worked; leave the rest as drafts.
 2. **Plan in nodes.** Read the code with `vnoc` first. Every leaf writes one node; say why in one line. For new code a leaf is usually a file; for a change to code that exists, a function. What else must change because of it goes into that leaf's **ripple**, each node with its tie; prefer `after` to `with`. Say `adds` when you only add. A read of something only a draft will create says which draft: `from`.
@@ -246,7 +254,7 @@ Its rules, in the order an agent meets them:
 5. **Your plan is proposed.** Do not start before a person approved it. Do not approve, pass or answer anything yourself.
 6. **One leaf at a time:** `next`, a `note` on what you will do, the work, a `note` after each thing done (`--ran`, `--got`), then `finish`. In `finish`, say what was unexpected and what you left out: the next task is told. When an earlier leaf turns out wrong, `reopen` it and say why: do not fix it quietly inside the one in hand, and do not make a "fix" task for it.
 7. **Stay in the plan.** To change or read a node that is not in your leaf, `touch` it first.
-8. **Read what is printed on top.** A command that exits `3` has a message for you.
+8. **Read what is printed on top.** A command that exits `3` has a message for you. When the plan above you changes, read the line and go on with the work in hand. For anything you cannot decide inside your unit: `ask`. You do not pick who answers.
 9. **Never stop in silence:** `finish`, `hand-back` with what is next and what you tried, or `ask` with options and your pick. A leaf too big for one sitting: `hand-back --why too-big`, and it is split first. A check you cannot make pass: hand back or ask.
 10. **Commit only when `finish` says so**, with the message it gives. Not after every task.
 11. **One way to answer:** whatever the tool asks you, `vnoc task answer <q> <option> --why "…"`.

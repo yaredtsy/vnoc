@@ -77,7 +77,8 @@ There is no layout and no skeleton as things of their own, only tasks and ghosts
 | a new file or folder that **one** leaf needs gets no leaf: that leaf creates it with its own write, and its brief says *"`app/discounts.py` does not exist yet: create it"* | "add one function in one new file" stays one leaf, not two. This is the only case with no creation leaf |
 | **they go first, together, as a step** ([`07`](07-plans-and-tasks.md) §4.3): the creation leaves of a unit (or of the branch that needs them) under one subtask marked as a step, *new folders and files*. The core puts the ones it adds there, and makes the step if there is none | taken as one. This is all that is left of "skeleton first": a step of creation leaves, at the front |
 | **the step has place 0**: it is `0`, its leaves `0.1`, `0.2` (under a unit `1`: `1.0`, `1.0.1`) | a step the core puts in at the front moves no number: `1.1` is still `1.1` |
-| **a step the core makes has `commit`**, with a made-up message (*"discounts: new folders and files"*), as its leaves have a made-up line. The agent gives both a real one | the files are real after one commit, and the mark is still the only thing that makes a commit point ([`00`](00-one-rule.md) §4) |
+| **the core never places a `commit`.** A step it makes has none: its files are committed at the next commit point after it, with whatever is not committed yet ([`04`](04-drift-and-as-built.md) §6). `plan`'s answer names it among the steps with no commit point; whoever plans may put one | where to commit is the planner's choice, and a made-up message would land in your history. The leaves of the same unit that wait for the file are on the same branch, so they need no commit to see it |
+| **a leaf added later** to a new file that one leaf alone was creating: if that leaf is not started, the creation leaf is appended then, at place 0, and both wait for it. If it is started or the file is built, the new leaf comes after it | the same check runs on every change of a plan ([`08`](08-done-and-wrong.md) §5). One rule, whenever the second leaf arrives |
 | **what a creation leaf writes:** the folder or the file itself, with what it needs to exist in this language (a package's `__init__.py`, a `mod.rs`), and its why as the comment at its top. Nothing that another leaf creates | the agent knows the language; V-NOC writes no file |
 | **a folder:** git keeps no empty folder, so a folder's leaf is done when the folder is there with at least one file in it. Inside the step that happens with its files | read from the code, like every *done* |
 | a leaf's *done* is its address being in the code | no one ticks it |
@@ -133,7 +134,7 @@ Is a ghost found by the task's plan, or by the node's own description?
 | Rule | Why |
 |---|---|
 | a ghost in a result is marked: `planned · 1.2 · agent A` or `on discount-codes` | nobody takes it for code |
-| `vnoc find` shows ghosts by default, under the real nodes; `--no-planned` leaves them out. `vnoc tree` shows them with `--planned` | an agent that searches before it creates is the whole point; a person browsing a tree wants the code |
+| `vnoc find` shows ghosts by default, under the real nodes; `--no-planned` leaves them out. `vnoc tree [<path>]` shows them with `--planned`, and only them with `--planned-only`; a path gives the tree under it | an agent that searches before it creates is the whole point; a person browsing a tree wants the code |
 | ghosts of dropped tasks and of experiments that were dropped are not listed | |
 | a ghost of an **experiment** is listed and marked `experiment` | you can find it; you are told it may never exist |
 

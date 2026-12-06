@@ -32,6 +32,38 @@ model = "sonnet"          # any text that program accepts. V-NOC does not check 
 | an agent may set `[run]` in its plan file (`agent`, `model` on a task); it is shown on the proposal, and you approve it with the rest | "the planner thinks 2.2 is hard" is useful; it is still your yes |
 | **one more pair, for planning**: `[tasks.run.plan] agent`, `model` in the settings | *Plan it ▶* on an idea (phase 5) is a different job from working a leaf. Task Master has the same split: a main, a research and a fallback model ([`../research/01`](../research/01-other-tools.md) §C) |
 
+**The same two fields name an agent that reviews** (built after stop 2; until then a stage `by = "agent"` is read as `you`). `[[reviewer]]` on a task lists the stages of its review, in order
+([`../model/08`](../model/08-done-and-wrong.md) §6):
+
+```toml
+[[reviewer]]
+by  = "command"
+run = "ruff check && pytest -q"
+
+[[reviewer]]
+by    = "agent"          # which program and model, as in [run]
+agent = "claude"
+model = "opus"
+
+[[reviewer]]
+by = "you"
+```
+
+The list is inherited downward as `[run]` is, whole. `▶` on a task that waits for an agent's stage copies the line
+`vnoc task review <id>`, with the agent and model when they are set.
+
+**And a lead** (built after stop 2; until then the field is kept and the lead is you). `[lead]` on a task names the agent that speaks for it and for what is under it: it passes a change down, and
+decides what the settings give to `lead` ([`../model/07`](../model/07-plans-and-tasks.md) §4.5):
+
+```toml
+[lead]
+agent = "claude"
+model = "opus"
+```
+
+It is inherited downward as `[run]` is. A lead holds no leaf and no worktree. `▶` on a task with a job for its lead copies the
+line `vnoc task lead <id>`.
+
 What it is not: a price, a token budget, an effort level. One more key (`effort`) can join `[run]` the day an agent takes one as a
 flag; unknown keys are kept already.
 

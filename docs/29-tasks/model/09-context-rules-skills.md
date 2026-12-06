@@ -114,7 +114,7 @@ Skills and rules can also be chosen, or added, when the plan is made.
 | | |
 |---|---|
 | **what comes by itself** | when a plan is written, `plan`'s answer lists, for every leaf, the rules and skills its nodes bring (§3). The planner reads them before it plans the details, and you see them on the proposal |
-| **what the planner adds** | `skills = ["db-migrations"]` on a task: a skill named for this task and everything under it. An agent may put it in its plan file; you may add or remove it before you approve |
+| **what the planner adds** | `skills = ["db-migrations"]` on a task: a skill named for this task and everything under it. A document to read is added the same way: a `[[doc]]` with its why. An agent may put it in its plan file; you may add or remove it before you approve |
 | **what is suggested** | for a leaf that creates a node in a folder with no rule note, when a sibling folder has one: *"`app/models/` has rules; `app/schemas/` has none"*. Said once, in the answer |
 | a skill is **named**, never copied | the agent's own program loads it. V-NOC checks that it is installed for the agent this task is meant for, and says so when it is not. For an agent with no skills: `vnoc task show <id> --skill <name>` prints its text |
 
@@ -129,6 +129,7 @@ Skills and rules can also be chosen, or added, when the plan is made.
              this work: Minicart       stage files by path                                  the project task
              this work: the cart       the cart never talks to payments directly            the task above
  SKILLS      pydantic-models           from the rules of app/models/
+ DOCS        docs/cart/totals.md       how a total is rounded                               the task above
  PLAN        The lines of a cart, and their total.
  WRITE       + app/models/cart.py::Cart
  CONTEXT     · app/models/base.py::Model      every model extends it; see how id and created are declared
@@ -143,6 +144,7 @@ Skills and rules can also be chosen, or added, when the plan is made.
 | the code's rules first (the top folder first), then the work's (the project first) | the general before the particular, twice |
 | a limit: 40 lines of rules in all; past it each source is one line with its length and its command | every line of a brief is paid for in every session. Rules that fill the brief hide the task |
 | READ is called CONTEXT, and each node has its why, then its notes | §2 |
+| DOCS are the documents this task and the tasks above it point at ([`07`](07-plans-and-tasks.md) §4.4): the path or the address, and its why. The text is never printed | the agent opens what it needs; a brief that carries documents hides the task |
 | `vnoc task show <id> --rules` prints all of it in full; `vnoc show <node> --rules` prints the rules that reach a node, for a person or an agent with no task | |
 
 ## 7. Nine cases, checked

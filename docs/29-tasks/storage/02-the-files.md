@@ -128,13 +128,25 @@ A leaf the core appended for a new file or folder that several leaves need says 
 
 The three marks ([`../model/00`](../model/00-one-rule.md) §4), each one line on any task: `unit = true` (worked on its own branch) · `step = true` (its leaves are taken together) · `commit = "<message>"` (commit here when it closes). A task above units has words, a `rules.md`, and no claim, ever; it needs no type.
 
+A task points at the documents its worker must read, each with a why: a file or folder in the repository (`path`), or a page outside it (`url`). They hold for the task and everything under it ([`../model/07`](../model/07-plans-and-tasks.md) §4.4):
+
+```toml
+[[doc]]
+path = "docs/payments/webhooks.md"
+why  = "the events we must handle, and their order"
+
+[[doc]]
+url  = "https://docs.example.com/api/webhooks"
+why  = "the provider's own list of events"
+```
+
 A leaf that writes no code says so: `type = "no-code"`, with `options = ["…", "…"]` when it is a question, or `closes = "agent"` when an agent writes its answer ([`../model/07`](../model/07-plans-and-tasks.md) §4.2).
 
 `type` is what a task is (`work` when not written · `ripple` · `merge` · `no-code`). `kind` on a unit is your word for it (feature, bug). `kind` inside a `[[touch]]` is what a planned node is.
 
 A task that mends something that has landed says so: `fixes = "k7f3"` ([`../model/08`](../model/08-done-and-wrong.md) §3).
 
-A unit has, besides: `kind = "bug"`, `[labels]`, and needs given by hand. `[run]`, `[when]` and `experiment = true` may be on any task: they hold for it and everything under it ([`../model/00`](../model/00-one-rule.md) §7):
+A unit has, besides: `kind = "bug"`, `[labels]`, and needs given by hand. `[run]`, `[lead]`, `[[reviewer]]`, `[when]` and `experiment = true` may be on any task: they hold for it and everything under it ([`../model/00`](../model/00-one-rule.md) §7):
 
 ```toml
 kind = "bug"
@@ -142,6 +154,22 @@ kind = "bug"
 [run]
 agent = "claude"
 model = "sonnet"
+
+[lead]                     # the agent that speaks for this task and what is under it   (model/07 §4.5)
+agent = "claude"
+model = "opus"
+
+[[reviewer]]               # the stages of its review, in order   (model/08 §6). None written: one stage, by = "you"
+by  = "command"            # reviewer = [] : no review
+run = "ruff check && pytest -q"
+
+[[reviewer]]
+by    = "agent"
+agent = "claude"
+model = "opus"
+
+[[reviewer]]
+by = "you"
 
 [labels]
 area = "checkout"

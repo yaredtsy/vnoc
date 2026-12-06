@@ -2,6 +2,7 @@
 
 ```
 phases 3 to 5
+├── after stop 2: the plan passed down, and reviewed by an agent
 ├── phase 3: the screens          TK21 – TK28    STOP 3: the first build
 ├── phase 4: starting agents      TK29 – TK32
 ├── phase 5: the page, and beyond TK33 – TK37
@@ -11,6 +12,29 @@ phases 3 to 5
 Tables, on purpose. Each step's files, tests and commit message are written when the phase before it has been used: the two trials
 (TK11, TK20) will say what the screens must show first, and that list does not exist yet. The `docs:` commit that closes a phase
 writes the next one out, in the form of [`03`](03-phase-1-files-and-commands.md).
+
+## After stop 2: the plan passed down, and reviewed by an agent
+
+Designed in [`../model/07`](../model/07-plans-and-tasks.md) §4.5 and [`../model/08`](../model/08-done-and-wrong.md) §6, and not in
+the first build. Until they are built: a change above a task is the quiet mark `parent-changed` (TK16) · `ask` goes to you · a
+review has the stages `command` and `you` (TK8) · `[lead]` and `[[reviewer]]` are kept in the file and printed (TK1) · the answer
+`lead` and a stage `by = "agent"` are read as `you`. The step and its number are written when phase 2 has been used.
+
+| What | Is | Leans on |
+|---|---|---|
+| **a change is passed down, and the ladder** | the text below | `parent-changed` (TK16), `told.rs`, `when.rs` |
+| **an agent as a stage of a review** | `review(id)` prints the closing review as a brief; `pass` by an agent only at a stage `by = "agent"`, with a why, and never by the agent that finished the task or anything under it (S12) | the stages of TK8 |
+
+**A change is passed down, and the ladder.** A changed `plan.md` or `rules.md` with open tasks under it
+makes the job *pass it down* on that task, for `lead_of(task)` (the walk of `told.rs`) or for you; `pass-down <id> --file`: one
+`Change` with a `still-right` or an edit for each open task under it, stopping at a task that has a lead of its own (that task
+gets the job next); approved by the family `plan-change`; `held_by_change(task)` in `compute.rs`: `next` gives nothing under it
+and `finish` waits, unless `on-change` is `go-on` (rule C9); `object`, once for each change, and `ask`: both
+go up **the ladder**: `lead_of(task)` is the nearest named agent above, then the project's (`[tasks.lead]`), else you; a thread of records kept with the question; `answer <q> up` moves it to the lead above; a decision that changes the plan is made by its lead at its own level and comes down as *pass it down* does, level by level, to every task it concerns; a decision that changes nothing is one record on the thread, in the inbox of each lead that passed it up and of the asker, and of nobody else; `lead <id>` lists a lead's jobs; the answer `lead` in `when.rs`, read as `you` where no
+lead is named. Tests (story 8): a rule of the top changes with three leaves in hand: one job; none of the three can finish;
+the proposal says *still right* for two and adds a read to the third; after the yes, only the third has a message and all three
+can finish; an objection is in the lead's jobs and a second one is refused; a question passed up by the unit's lead and decided at the top with a new unit changes the top, then the unit's plan, then the asker's leaf; decided with a no, it is in the inbox of the unit's lead and of the asker only; the first makes
+the job again; with `go-on`, nothing is held.
 
 ## Phase 3: the screens
 
@@ -63,7 +87,7 @@ In the order they are likely to be wanted. Each is a small plan of its own when 
 | a touch that *may* change a node (the contingent scope of Claim Plane) | `read-while-changed` flags that are noise in TK20's numbers |
 | a spec doc on a ghost | the first plan where a `why` is not enough to build from |
 | hooks for a second agent | a user of that agent, and hooks in that agent |
-| a lead agent; a unit mirrored to a GitHub issue; a tour made from a task | the playground's "later" (03 §4), unchanged |
+| a unit mirrored to a GitHub issue; a tour made from a task | the playground's "later" (03 §4), unchanged |
 | MCP | 21.08 §1's three conditions, unchanged |
 | a drivers' rule for folders (a package needs `__init__.py`) | the first plan that gets it wrong |
 

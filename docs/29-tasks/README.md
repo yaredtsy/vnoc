@@ -21,7 +21,7 @@ tasks
 │   │                               order inside a unit · flags between units · both, at the merge · experiments
 │   ├── 04-drift-and-as-built.md    code that changed outside the task · planned and as built · commits
 │   ├── 05-situations-and-settings.md   one table for "who decides": fourteen families, three presets · saying no · one answer
-│   ├── 06-edge-cases.md            59 cases: what the plan does with each, and which are open
+│   ├── 06-edge-cases.md            61 cases: what the plan does with each, and which are open
 │   ├── 07-plans-and-tasks.md       a top-down plan held as tasks: the draft · leaves that write no code · the step · the top
 │   ├── 08-done-and-wrong.md        done, and then wrong: reopen, change the plan, or a new task · rounds · the closing review
 │   └── 09-context-rules-skills.md  blockers and context nodes · rules and skills as notes on the code · rules for one job on its task
@@ -71,9 +71,9 @@ One loop, on one machine, with the agents you already run:
 | the agent's verbs: plan · next · show · note · touch · ask · answer · finish · hand back | other machines: the ref, push and fetch |
 | your verbs: approve · send back · pass · answer · drop | starting an agent from V-NOC (`run`), the Agents view: phase 4 |
 | two units in two worktrees: flags, **experiments**, **drift**, and **both, at the merge** | estimates, dates, sprints, limits |
-| **one settings table** for who decides what: fourteen families, three presets | a lead agent · a unit mirrored to a GitHub issue |
-| planned and as built, and review | |
-| the sidebar tree, the task panel, *Your turn*, ghosts on the canvas | |
+| **one settings table** for who decides what: fourteen families, three presets | a unit mirrored to a GitHub issue |
+| planned and as built, and review: stages by a command and by you | **after stop 2 (TK20):** a change passed down by one reader, with its hold · the ladder of leads · `object` |
+| the sidebar tree, the task panel, *Your turn*, ghosts on the canvas | **after stop 2:** an agent as a stage of a review |
 
 ## 2. The decisions
 
@@ -81,7 +81,7 @@ Each is one sentence of the design, with its reason and the file that has the re
 
 | # | Decision | Why | Where |
 |---|---|---|---|
-| **D1** | **The words: task · touch · ghost · need · flag · drift · unit.** The command is `vnoc task`. | Seven words carry the model; each has one purpose ([`model/00`](model/00-one-rule.md) §9). | [`model/01`](model/01-task-and-touch.md) §1 |
+| **D1** | **The words: task · touch · ghost · need · flag · drift · unit.** The command is `vnoc task`. | The core words; every word of the model, each with its one purpose, is in [`model/00`](model/00-one-rule.md) §9. | [`model/01`](model/01-task-and-touch.md) §1 |
 | **D2** | **The first build is one loop: plan, approve, take, note, finish, review.** With two units in two worktrees. | The risk is never shipping: the brainstorm has five views and ten states before a line of code. | §1 |
 | **D3** | **Tasks live in a plain folder that every worktree of the clone shares: `<git common folder>/vnoc/tasks/`.** With no git: `.vnoc/local/tasks/`. `refs/vnoc/tasks` becomes the way to send the folder to another machine, later. | Plain files are read, watched and locked with what the core has. A ref costs five git processes for every note an agent writes. And tasks write nothing into your working tree. | [`storage/01`](storage/01-where-it-lives.md) |
 | **D4** | **A task is a folder: `task.toml`, `plan.md`, `log.jsonl`.** Flat, the parent written on the child. | Moving a task changes one file. | [`storage/02`](storage/02-the-files.md) |
@@ -97,7 +97,7 @@ Each is one sentence of the design, with its reason and the file that has the re
 | **D14** | **Ghosts are in search**, marked, found by name, kind, `why` and spec. **`plan` checks every `+`** against real and planned code and says what it found. | No other tool has planned code as nodes ([`research/01`](research/01-other-tools.md) §E). | [`model/02`](model/02-ghosts-and-new-code.md) §4, §5 |
 | **D15** | **A unit can be an experiment.** Its flags are asleep, nobody can need its ghosts, and it ends by Keep or Drop. | A real unit must not wait for a spike that may be thrown away. | [`model/03`](model/03-needs-flags-experiments.md) §5 |
 | **D16** | **Drift is computed from two things kept on purpose:** a hash on every touch (`seen`), and the commit a claim started from (`base`). | A hash works with uncommitted edits and with no git, and says which node changed. | [`model/04`](model/04-drift-and-as-built.md) §2 |
-| **D17** | **One table decides who decides.** Every situation has a name, every name a family, and every family one of five answers: `off` · `show` · `agent` · `confirm` · `you`. Fourteen families; a name has a row of its own only when you give it one. | One thing to learn, one place to look. | [`model/05`](model/05-situations-and-settings.md) |
+| **D17** | **One table decides who decides.** Every situation has a name, every name a family, and every family one of six answers: `off` · `show` · `agent` · `lead` · `confirm` · `you`. Fourteen families; a name has a row of its own only when you give it one. | One thing to learn, one place to look. | [`model/05`](model/05-situations-and-settings.md) |
 | **D18** | **Three presets and one walk.** `hands-on`, `balanced` (the default), `hands-off`. What holds for a task is found by walking: built in → the project → this clone → the tasks from the top down to it. | A team and a weekend spike need different answers; one risky subtask can ask for more than its feature does. | [`model/00`](model/00-one-rule.md) §7 |
 | **D19** | **Every "no" is a `sent-back` record with a line.** The agent's next write on that task is refused until it has read it. | A no without words is the worst handoff. | [`model/05`](model/05-situations-and-settings.md) §5 |
 | **D20** | **The agent is reached four ways, built in this order: the inbox on every command · hooks · `wait` · `run`.** | Each works without the next. | [`agents/01`](agents/01-reaching-the-agent.md) |
@@ -126,6 +126,11 @@ Each is one sentence of the design, with its reason and the file that has the re
 | **D43** | **What is learned goes up.** When a task closes, what its finish notes call unexpected or left out is added up onto its parent, shown to the next task beside it, and marks the drafts beside it. | A parent is its children added up; so are their notes. Plans change from below as well as from above. | [`model/07`](model/07-plans-and-tasks.md) §4.5 |
 | **D44** | **A touch also counts, weakly, on every node above its own.** Two weak marks never meet; a weak mark meets a touch on the whole node. | Two functions of one file do not meet; a function and its whole file do, for every pair of roles. | [`model/03`](model/03-needs-flags-experiments.md) §3 |
 | **D45** | **The rules that always hold are written as one list, and tested.** Each is marked: must hold in one write, or computed. | It is what a generated story is checked against, and what a write of several tasks must not break. | [`model/00`](model/00-one-rule.md) §8 |
+| **D46** | **A task points at documents, each with a why.** A `[[doc]]` is a path in the repository or a page outside it. It is named in the brief of the task and of everything under it, never copied. | What an agent must read that is neither code nor a rule (a service's pages, an example) has one home, in the shape a read has. No tagged files on a task: what must last is a note on the code. | [`model/07`](model/07-plans-and-tasks.md) §4.4 |
+| **D47** | **A review is a list of stages on a task, `[[reviewer]]`, run in order: a command, an agent, you.** No stage is no review. Set by the planner or by you; it holds for everything under the task. An agent that reviews is never the one that built it. **The first build has the stages `command` and `you`; the stage `agent` is built after stop 2 (TK20), and is read as `you` until then.** | The cheap stage first, and you are asked only about what got through the others. A spike needs none. What was passed without you is listed and can be sent back until it lands. | [`model/08`](model/08-done-and-wrong.md) §6 |
+| **D48** | **A change above running tasks is passed down by one reader.** One job on the changed task; its answer is one proposal for every open task under it; only the tasks whose plan changed are told. Until then `finish` and `next` wait under it. **Built after stop 2 (TK20). In the first build a change above is the quiet mark `parent-changed`, and nothing waits.** | Many agents that each read one paragraph do not agree, and no program can tell which tasks a paragraph is about. Held at a break, never in the middle of a step. | [`model/07`](model/07-plans-and-tasks.md) §4.5 |
+| **D49** | **A change only travels down.** A task that needs a change above its unit asks for it (`ask`); the answer is a change at the level that owns it, passed down like any other. An agent may object once to a change of its plan. **In the first build `ask` goes to you; the ladder and `object` are built after stop 2 (TK20).** | One unit has one owner. Nothing is started again; a finished leaf is reopened only when its own node must change. | [`model/07`](model/07-plans-and-tasks.md) §4.5 |
+| **D50** | **There is always a lead above a task:** the nearest agent named above it (`[lead]`), then the project's, and you where none is named. A lead passes changes down and decides what the settings give to `lead`, the sixth answer. **A question goes up one lead at a time, as one thread, until one decides.** A decision that changes the plan comes down step by step to whoever it concerns; a no goes down only the path the question came up. **Built after stop 2 (TK20). In the first build the lead is you: `[lead]` is kept in the file, and the answer `lead` is read as `you`.** | Who decides can be a named agent or a person, set per task. Decided at the lowest level that can, by one reader at a time. What a lead decided is listed and can be opened again. | [`model/07`](model/07-plans-and-tasks.md) §4.5, [`model/05`](model/05-situations-and-settings.md) §1 |
 
 ## 3. Open questions
 

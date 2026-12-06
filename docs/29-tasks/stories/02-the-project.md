@@ -83,13 +83,13 @@ Each starts where an earlier one ended, so the project is grown by its stories. 
 | **5** | **going back** | 3 | an earlier leaf was wrong · a later leaf breaks an earlier one · nothing to do · left out · a test changed to pass · a leaf undone · a flaky check · you send back what you passed, after others built on it | 08 #1 – #4 #10 – #14 · E3 E7 |
 | **6** | **other hands** | 3 | you edit by hand · a pull · a formatter over everything · an agent with no task · an agent outside its plan · two agents in one worktree · the worktree switched or moved · an agent edits the store · an agent approves its own plan · an agent stops in silence | C1 – C11 · D6 · E8 E10 · F3 |
 | **7** | **an experiment** | 3 | `rank_posts` tried another way on its own branch · a real feature reads its ghost · it is merged while still an experiment · kept · and the same story with it dropped | D7 · [`../model/03`](../model/03-needs-flags-experiments.md) §5 |
-| **8** | **people, and time** | 3 | a plan approved a week late · a leaf's plan changed under its agent · a question never answered · a leaf too big for one sitting · the same plan sent twice · a bug in another branch's leaf · a bug in what has landed | E1 E2 E6 E9 E11 · 08 #8 #9 |
+| **8** | **people, and time** | 3 | a plan approved a week late · a leaf's plan changed under its agent · a question never answered · a leaf too big for one sitting · the same plan sent twice · a bug in another branch's leaf · a bug in what has landed · a rule changed above three agents at work · an agent asks for a change above its unit | E1 E2 E6 E9 E11 E12 E13 · 08 #8 #9 |
 | **9** | **git** | 3 | a squash merge · a rebase · a landed feature reverted · a branch deleted while open · no git at all · a submodule · a write killed half way · the folder deleted | F1 F2 F4 – F7 · B4 B9 |
 | **10** | **rules** | 3, "a year later" | a new model, with the old tasks long gone · a second store · one function changed · a feature across five folders · a folder renamed · an agent with no task · a rule changed while work is in hand · a rule kept from a task onto a node · a folder with rule notes removed | 09 #1 – #4 #6 – #9 · C13 |
 | **11** | **the size** | 3 | §4 | the talk, at size |
 | **12** | **a real project** | V-NOC itself | §4 | what no list has |
 
-All 59 cases of `06`, all 14 of `08` and all 9 of `09` are in one story. When a story is written, each of its cases gets the
+All 61 cases of `06`, all 14 of `08` and all 9 of `09` are in one story. When a story is written, each of its cases gets the
 story's number in its own list, so the lists stay the place to look.
 
 | Rule | Why |

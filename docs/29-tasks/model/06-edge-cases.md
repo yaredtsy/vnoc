@@ -102,6 +102,8 @@ The last column says what the plan does, in one line, so the table can be read a
 | **E8** | the agent stops in silence | **in** | quiet; the hook at stop; the handoff's first half is written from the code |
 | **E9** | a leaf is too big for one session | **in** | it is handed back as *too big* and becomes a draft again: it is split before anyone takes it ([`08`](08-done-and-wrong.md) §7). TK8 |
 | **E10** | an agent approves its own plan | **in** | not on its allow list; its tool asks you (D22) |
+| **E12** | a rule or a plan changes above **several agents at work** | **in** | the first build: the quiet mark `parent-changed` on each task under it; each holder gets one inbox line, and nothing waits (TK16). After stop 2: one job, *pass it down*, for the task's lead or for you; one proposal for all the tasks under it; only those whose plan changed are told; until then `finish` and `next` wait under it ([`07`](07-plans-and-tasks.md) §4.5) |
+| **E13** | an agent needs a change **above its own unit**: *add comment* needs a `User` nobody plans | **in** | it asks (`ask`). The first build: the question goes to you, and your answer is a change you make at the level that owns it (TK8). After stop 2: it goes up the ladder of leads until one decides, and the change is passed down as any other. Nothing is started again ([`07`](07-plans-and-tasks.md) §4.5) |
 | **E11** | the same plan sent twice (an agent retries after a timeout) | **open** | `plan` on a file whose text is the same as a proposed unit's is answered with that unit, not made again. TK5 |
 
 ## F. Git, and the store

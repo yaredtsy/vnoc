@@ -33,8 +33,8 @@ And when an agent updates a task, that must be checked against the other tasks.
 | Level | Mark | Who says it | Can it be undone? |
 |---|---|---|---|
 | **finished** | `◎ review` | the agent | **freely.** It is a claim: "I think this is done" |
-| **passed** | `✓ done` | you, for one leaf | yes, until it lands: the leaf is in review again, and you are told |
-| **passed, from above** | `✓` on a step or on the unit | you, once, when it closes (§6): a pass on a task passes everything under it. The same level as the row above, at another size ([`00`](00-one-rule.md) §3) | yes, until it lands |
+| **passed** | `✓ done` | its last reviewer, for one leaf (§6) | yes, until it lands: the leaf is in review again, and you are told |
+| **passed, from above** | `✓` on a step or on the unit | its last reviewer, once, when it closes (§6): a pass on a task passes everything under it. The same level as the row above, at another size ([`00`](00-one-rule.md) §3) | yes, until it lands |
 | **landed** | `✓ landed` | read from main | **no.** It is history. What is wrong with it now is a new task (§3) |
 
 Should a task be marked done only at the end of the unit? The leaf's *finished* comes at once, because the
@@ -140,7 +140,16 @@ Passing leaf by leaf is allowed and often not worth it: leaf 2.1 as it was after
 | you may still pass, or send back, any leaf at any time | a risky leaf deserves a look when it is fresh |
 | a setting says the smallest thing you are asked to pass: `[tasks] review = "unit"` (default) · `"step"` · `"leaf"` ([`00`](00-one-rule.md) §3) | with `unit`, finished leaves do not fill *Your turn* one by one; the unit arrives once |
 | a **step** ([`07`](07-plans-and-tasks.md) §4.3) is the same thing one level down: passed as one | |
-| *Your turn* shows a finished leaf under `unit` only when something about it needs you: a failing check, a found touch, a changed test | the list stays short |
+| **who reviews is a list of stages on the task: `[[reviewer]]`**, each with `by`: `"command"` · `"agent"` · `"you"`. The default is one stage, `you`. It holds for everything under the task; the nearest list wins, whole. `[tasks] review` says at which size a review comes, `[[reviewer]]` says who makes it | a spike needs no review, a risky unit needs yours, and the forty leaves between can be read by a command and a second agent |
+| **the stages run in order, and a task is passed when the last one passes.** A stage that fails sends the task back to its worker with one line; the stages after it do not start. When the worker finishes again, the review starts again at the first stage | the cheap stage first: a command costs nothing, an agent costs tokens, you cost the most. You are asked only about what got through the others |
+| **a command** (`by = "command"`, `run = "ruff check && pytest -q"`) is run by the core when the task closes, where the check runs. Exit 0 passes; anything else sends back, with the last lines it printed | a linter, the full suite, a security scan. It differs from the task's check in one thing: a failing check is shown to the reviewer, a failing stage sends the work back |
+| **an agent** (`by = "agent"`, with `agent`, `model`; built after stop 2, and read as `you` until then) is named as a worker is. Its job is `vnoc task review <id>`: the closing review you would get (the check, as built, the story, each why), printed as a brief. It ends with `pass <id> --why "…"` or `send-back <id> "<line>"` | a review is a job that can be handed out, like a split. You are not asked |
+| **the reviewer is never the builder**: `pass` by the agent that finished the task, or anything under it, is refused (rule S12) | a review by the one who wrote it is not a review |
+| **no stage** (`reviewer = []`): a task is passed when it closes, with a `passed` record that says *no review* | a spike |
+| **what always reaches you**, whatever the stages: a failing check, a task with no check and no command stage, a found touch, a changed test | "no review" must not mean "nobody saw the red check" |
+| the review shows each stage and where it stands: `review  ✓ command · ◐ agent · ○ you` | you see why a finished task is not passed yet |
+| what was passed without you is on the list of things decided without you. `send-back` works on any of it until it has landed | the same rule as an agent's answer ([`05`](05-situations-and-settings.md) §6) |
+| **who sets it:** whoever writes the plan (`[[reviewer]]` in the plan file, shown on the proposal and approved with it), or you, at any time (`edit <id> --reviewer …`). An agent that changes it on an approved plan is a `plan-change` | the planner knows which parts are risky; the yes is still yours |
 
 ## 7. Fourteen situations of this kind
 

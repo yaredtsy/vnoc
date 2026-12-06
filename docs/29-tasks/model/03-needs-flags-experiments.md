@@ -36,7 +36,9 @@ a subtask has "create a post" as a blocker: something it will use.
 | it comes from what a leaf **reads**: nobody types it | a read of `Post` is the need on whoever creates `Post` |
 | **when the giver is still a draft**, the read says which task will give it: `from = "<task>"`. The need is on that draft | a feature can be split while what it uses is not split yet. Without `from`, a read of a node nothing creates is refused, and the refusal names the drafts that could |
 | **when that draft is split, the need moves down** to the leaf that creates the node, by itself | the layers: a need is as sharp as the plan under it |
-| if the split creates no such node, its answer says so and must be answered: *"2.1 (add comment) expects `Post` from here"*: name the node that is it (the reader follows, [`02`](02-ghosts-and-new-code.md) §1), or say it will not exist (the reader's touch is `gone`) | the one who splits knows; the one who waits must not find out a week later |
+| **whoever splits the draft is told what is expected of it, before it plans**: the job's brief has `EXPECTED`, each node others read `from` here, with the reader and its why: *"`Post` · 2.1 (add comment): a comment belongs to a post"* | the one who waits wrote down what it needs; the one who splits should plan with that in front of it, not find it in a refusal |
+| **the split answers each expected node, one of three ways:** it creates it, as named · it gives it under another name or place (`gives`, with a why: the reader follows, [`02`](02-ghosts-and-new-code.md) §1) · it says it will not exist (`not-given`, with a why: the reader's touch is `gone`). A split that leaves one unanswered is refused, each one named | the one who splits knows; the one who waits must not find out a week later |
+| **the reader is told the answer with its why.** A renamed node: a line in its brief, *since planned* (in hand: at once). One that will not exist: the situation `gone` on the reader's leaf, with the splitter's why, for whoever the settings name | a changed promise comes with its reason, to the one it was made to |
 | a need typed by hand stays, for what the code cannot say | "not before legal says yes" |
 
 ### What a parent waits for
@@ -59,7 +61,7 @@ up.** At every level the same.
 |---|---|
 | a parent's row says **what** it waits on, named at its own level (*add post*), and unfolds to the leaves | "comment has a blocker in post" is read off the tree, not worked out |
 | a parent with something ready under it is not only *waiting*: the row has both counts | a ready leaf must not be hidden by its waiting neighbours |
-| a draft shows the needs its reads' `from` give, the same way | |
+| a draft shows the needs its reads' `from` give, the same way. And what is expected of it: `◌ add post · 2.1 and 2.3 wait for Post, get_post from here` | |
 | the other side shows it too: `1.1 + Post · 2.1 waits for this` | whoever holds *add post* sees what to do first; `next` takes first what others wait for ([`02`](02-ghosts-and-new-code.md) §5) |
 | on the canvas and in the structure the ghost says who reads it; a selected task lights what it waits on | [`../screens/01`](../screens/01-first-screens.md) |
 
@@ -102,7 +104,7 @@ way, and branch from their branch.
 
 | Rule | Why |
 |---|---|
-| **taking is a choice someone makes**: the name `take-from-branch`. In `balanced` the agent proposes it and you confirm; in `hands-off` the agent decides ([`05`](05-situations-and-settings.md) §2) | waiting for the merge is the safer way: real isolation between agents works better than agreements between them ([`../research/02`](../research/02-methods.md)). But without it, the features of a new project run one after another |
+| **taking is a choice someone makes**: the name `take-from-branch`, with two options: **take** · **wait**. In `balanced` the agent proposes one and you confirm; in `hands-off` the agent decides ([`05`](05-situations-and-settings.md) §2). *wait* closes the question: the leaf shows `waits for add post to land`, and its agent goes on with what is ready. `answer <q> --reopen` asks it again | waiting for the merge is the safer way: real isolation between agents works better than agreements between them ([`../research/02`](../research/02-methods.md)). But without it, the features of a new project run one after another |
 | a unit that starts when what it needs is finished on another branch **starts from that branch**, under the same question | "branch from the post branch": the same thing, at the start |
 | V-NOC runs neither. The brief has the command | it never changes your branches |
 | **what is taken is a commit.** The mark stays the only thing that makes one ([`00`](00-one-rule.md) §4): `plan`'s answer names every leaf that another unit waits for and that has no commit point of its own: *"1.1 is needed by 2.1 (add comment) and is committed only with 1. Put `commit` on it to give it early."* | git merges only what is committed. Whoever writes the plan decides; a planner that forgets is told |

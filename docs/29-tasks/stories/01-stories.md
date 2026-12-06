@@ -18,7 +18,7 @@ stories
 How do we know the design handles every case? There are many edge cases, above all in a new project. A plan is changed many
 times, and every change makes updates and messages.
 
-This folder has 82 cases in three lists ([`../model/06`](../model/06-edge-cases.md): 59, [`../model/08`](../model/08-done-and-wrong.md)
+This folder has 84 cases in three lists ([`../model/06`](../model/06-edge-cases.md): 61, [`../model/08`](../model/08-done-and-wrong.md)
 §7: 14, [`../model/09`](../model/09-context-rules-skills.md) §7: 9). Each is answered by itself, in one line. Nothing in a list
 shows what happens when ten of them happen in a row to one plan. A story does.
 
@@ -186,7 +186,7 @@ A tag seen twice is a line for the skill, or better, a refusal in a command ([`.
 
 | From | How |
 |---|---|
-| **the case lists** | each of the 82 cases names the story and the event that has it (§2) |
+| **the case lists** | each of the 84 cases names the story and the event that has it (§2) |
 | **guide words** | a sweep over the events, below. It finds cases by rote, where reading finds them by luck |
 | **the project** | [`02`](02-the-project.md): twelve stories on one project, from an empty repository to a change across all of it |
 | **generated stories** | a failing one, cut down, becomes a written story (§5) |

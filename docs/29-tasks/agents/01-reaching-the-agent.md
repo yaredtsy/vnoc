@@ -30,6 +30,7 @@ What has to reach it:
 | **sent back**: a plan, a finished leaf, a proposal | you | before it builds more on it |
 | **stop**: hand this back | you | now |
 | a flag appeared on a node it is writing | another unit's plan | before it writes more |
+| the plan or a rule above it changed, and what that means for its leaf | you: the quiet mark, one line. Once pass-down is built (after stop 2): the lead that passed it down ([`../model/07`](../model/07-plans-and-tasks.md) §4.5) | before it finishes; it is not stopped in the middle of a step |
 | drift: a node it will write changed | a pull, another unit | before its first write |
 | what it waited for is ready | another leaf finishing | when it has nothing else |
 
@@ -53,6 +54,7 @@ $ vnoc task note "moved the body into the try"
 | the inbox is computed: the records of the tasks this worktree holds (`here.toml`), written by someone else, after the last `read` record | no second file to keep true |
 | printing it writes the `read` record | it is shown once |
 | **a message that must not be missed refuses the write**: after a `sent-back`, a `stop`, **a change by someone else to the plan of the leaf in hand** (its touches, its ripple, its `plan.md`: the core keeps a hash of each when the leaf is taken), or a situation set to `agent`, `confirm` or `you` on the leaf in hand, the commands that write (`note`, `touch`, `finish`) fail with the message and exit code `3`, until the agent has run `vnoc task show <id>` or answered | a tour's Stop (tours D10): the agent's next write reads it and is refused. An agent cannot say "I did not see it" |
+| **a quiet mark on the leaf in hand is one line in the inbox, and refuses nothing**: the words above it changed (`parent-changed`), something was learned beside it (`learned`). The line says what changed and the command that shows it: *"the plan of Miniblog changed: + a comment has an author. `vnoc task show k2a1 --changes`. Still right, or change your plan."* `finish` says it once more while it is not answered | the holder meets it at its next command, not at its next leaf. It may not matter to this leaf at all, so it does not stop the work |
 | `--json` carries the same under `"inbox"` | |
 | it costs nothing when empty: one line is not printed | |
 

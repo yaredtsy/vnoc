@@ -24,7 +24,7 @@ phase 1's, and **TK11's numbers may change this file**. It is read again, and co
 
 | Files | What |
 |---|---|
-| `tasks/when.rs` | `Family` (the fourteen of [`../model/05`](../model/05-situations-and-settings.md) §2) and `Situation` (every name there, each with its family and, for a meeting, *planned* or *happened*; `Other(String)` is read as `yours`); `Answer`: off · show · agent · confirm · you; the three presets as tables **of families**; the floors; a row may be a family or a name, and a name's row wins over its family's; `Settings::load(place, project)`: built in → `.vnoc/vnoc.toml` of the main checkout (`Place::main_checkout`), else this worktree's → `<store>/settings.toml`; then **the walk** of `tasks/told.rs` ([`../model/00`](../model/00-one-rule.md) §7): the `[when]` of every task from the top down to the one asked about; `answer(situation, task) -> (Answer, Source)`; the other keys of §4 there (`main`, `quiet.after`, `review`, `commit-message`, `why-min-words`, `check-timeout`, `[run]`), by the same walk. Where commits are made is not a setting: it is the mark `commit` |
+| `tasks/when.rs` | `Family` (the fourteen of [`../model/05`](../model/05-situations-and-settings.md) §2) and `Situation` (every name there, each with its family and, for a meeting, *planned* or *happened*; `Other(String)` is read as `yours`); `Answer`: off · show · agent · confirm · you (`lead` is read as `you` until leads are built, after stop 2); the three presets as tables **of families**; the floors; a row may be a family or a name, and a name's row wins over its family's; `Settings::load(place, project)`: built in → `.vnoc/vnoc.toml` of the main checkout (`Place::main_checkout`), else this worktree's → `<store>/settings.toml`; then **the walk** of `tasks/told.rs` ([`../model/00`](../model/00-one-rule.md) §7): the `[when]` of every task from the top down to the one asked about; `answer(situation, task) -> (Answer, Source)`; the other keys of §4 there (`main`, `quiet.after`, `review`, `commit-message`, `why-min-words`, `check-timeout`, `[run]`), by the same walk. Where commits are made is not a setting: it is the mark `commit` |
 | `cli/task/read.rs`, `cli/task/plan.rs` | `config` (the table and where each row comes from; `--task <id>`; `--json`); `config set <situation> <answer>` with `--project` \| (this clone) \| `--task <id>`; `config preset <name>` |
 | every place in phase 1 that called the stub | now asks the table: `similar` (TK5), `wide-ripple` and `untied` (TK5), `left-the-plan` (TK7's `touch`), `no-check` and `check-failed` (TK7's `finish`), `unreviewed-need` (TK3's *met*), `rework`, `rework-passed` and `replanned` (TK8's `reopen`), `left-out` and `nothing-to-do` (TK7's `finish`) |
 | `tasks/inbox.rs`, `tasks/turn.rs` | an open question whose family is set to `agent`, `confirm` or `you` is a must-read; `confirm` and `you` are rows of *Your turn*; *decided by an agent* is its own group |
@@ -143,8 +143,13 @@ file (the recorded check: counted through a `Code` that counts).
 
 **The whole plan**, in this step: **`parent-changed`**: a task keeps a hash of its parent's `plan.md`, title and scope from when
 it was written; when they change, its children are marked, and the answers are a drift's (*still right* · split again · ask). The
-same for a `doc`: the repository file's hash is kept like a node's. Tests: the parent's words edited: its three children are
+same for a `[[doc]]` with a `path`: the repository file's hash is kept like a node's. One with a `url` has no hash. Tests: the parent's words edited: its three children are
 marked, a grandchild is not; *still right* on one clears that one.
+
+A holder of a leaf under the changed task gets the mark as one line in its inbox at its next command, and `finish` says it again
+while it is not answered; nothing is held. The job *pass it down*, its hold, the ladder of leads and `object` are built after stop 2
+([`05`](05-phases-3-to-5.md)). Tests: the parent's words edited with a leaf in hand: one inbox line, `finish` is not refused and
+repeats the line.
 
 **What a task is told** ([`../model/09`](../model/09-context-rules-skills.md)), in this step: `rules-changed`: a finished or passed task whose rules are not what they
 were when it was finished gets the mark, with what changed; nothing is reopened. Tests: a rule note edited after two of three

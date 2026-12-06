@@ -26,14 +26,14 @@ longer text and the pictures; this file has what the first build needs.
 
 | Word | Meaning |
 |---|---|
-| **task** | a piece of work: a title, a plan, one parent or none. With no children it is a **leaf**; with no parent, a **unit** |
+| **task** | a piece of work: a title, a plan, one parent or none. With no children it is a **leaf** |
 | **touch** | a line of a leaf: *this leaf creates / changes / removes / reads this node, because…* |
 | **ghost** | a node some leaf creates, that is not in the code where you are ([`02`](02-ghosts-and-new-code.md)) |
 | **need** | this task cannot start before that one ([`03`](03-needs-flags-experiments.md)) |
 | **flag** | two units meet on a node ([`03`](03-needs-flags-experiments.md)) |
 | **drift** | the code under a task changed, and the task did not do it ([`04`](04-drift-and-as-built.md)) |
 | **situation** | anything that may need someone to decide: two tasks that meet, code that moved, a quiet claim. It is a question the core asks, and it has a name and a family ([`05`](05-situations-and-settings.md)) |
-| **unit** | a task with the mark `unit`: worked on its own branch, by one agent at a time. Where older text says *unit*, it means this ([`00`](00-one-rule.md) §4) |
+| **unit** | a task with the mark `unit`: worked on its own branch, by one agent at a time. With no mark under a top task, the top task is the unit ([`00`](00-one-rule.md) §4) |
 | **close** | what happens to a task when its last child is finished: its check, its review, its commit ([`00`](00-one-rule.md) §3) |
 | **claim** | who has a task now, and where |
 | **log** | what was said and done about a task, in order |
@@ -54,12 +54,13 @@ longer text and the pictures; this file has what the first build needs.
 | `kind`, labels | `kind` on a unit: feature · bug · chore, or any word. (Three different words: the type of a task is `type`; what a planned node is, is `kind` inside its touch) |
 | a `type` | `work` (the default: one write on one node) · `ripple` (§4) · `merge` · `no-code`: a leaf that writes no code and is closed by words: a question, a finding, a thing done by hand ([`07`](07-plans-and-tasks.md) §4.2) |
 | marks | `step = true`: its leaves are taken together · `unit = true`: worked on its own branch · `commit`: commit here when it closes ([`00`](00-one-rule.md) §4) |
-| `key`, `doc` | a stable name of your choosing, shown in place of the number; a document in the repository the task points at |
+| `key`, `doc` | a stable name of your choosing, shown in place of the number; the documents the task points at, each with a why: a path in the repository, or a `url` ([`07`](07-plans-and-tasks.md) §4.4) |
 | rules, skills | `rules.md` (rules for this piece of work: they add up down the plan) and `skills` (names). Rules that must last are notes on the code ([`09`](09-context-rules-skills.md)) |
 | `commit` | "commit here when this is done", with the message ([`04`](04-drift-and-as-built.md) §6) |
 | `experiment` | on a unit, or on a task above units: then all of them ([`03`](03-needs-flags-experiments.md) §5) |
 | `[when]` | its own rows of the settings table, for it and everything under it ([`05`](05-situations-and-settings.md) §3) |
 | `[run]` | which agent, which model ([`../agents/03`](../agents/03-agent-and-model.md)) |
+| `[[reviewer]]` | the stages of its review, in order: `by = "command"` (with `run`) · `"agent"` (with `agent`, `model`; built after stop 2) · `"you"`. `reviewer = []`: no review ([`08`](08-done-and-wrong.md) §6) |
 | a claim, a log | [`../storage/02`](../storage/02-the-files.md) |
 
 **The states.** What is stored and what is computed:
@@ -90,7 +91,7 @@ shows the state that most needs a look.
 | `doing` | `review` | its holder | `finish` |
 | `doing` | `todo` | its holder | `hand-back` (after your `stop`, too) |
 | `doing` | `draft` | its holder | `hand-back --why too-big`: it must be split first ([`08`](08-done-and-wrong.md) §7) |
-| `review` | `done` | you | `pass`, on it or on a task above it |
+| `review` | `done` | its last reviewer ([`00`](00-one-rule.md) §3): a command, an agent that did not build it, or you; the core, when there is no stage | `pass`, on it or on a task above it |
 | `review`, `done` | `doing`, round + 1 | the agent of its unit, you | `reopen`, `send-back`: not once it has landed |
 | a leaf that writes no code: `todo` | `done` | you | `answer`. A finding goes the way of a leaf that writes |
 | anything not landed | `dropped` | you | `drop` |
