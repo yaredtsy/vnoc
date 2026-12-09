@@ -102,6 +102,7 @@ changed-under = "agent"        # one name, over its family
 | `still-used` | `plan-check` | a `removes` on a node that something still names, and that this plan neither changes first nor has in its ripple ([`01`](01-task-and-touch.md) §3) |
 | `ripple-grew` | `plan-check` | more nodes name the leaf's node now than the ripple lists |
 | `replanned` | `plan-change` | an agent changes the **why** of a leaf of its own unit |
+| `renamed` | `plan-change` | a planned node gets another name or place: proposed by the agent before it is built, or at `finish` when it was built that way (*the same?*). After a yes every task that reads the node follows ([`02`](02-ghosts-and-new-code.md) §1) |
 | `passed-down` | `plan-change` | the words or rules of a task changed, and its lead (or you) proposes what changes in the tasks under it ([`07`](07-plans-and-tasks.md) §4.5). Under `confirm`: the lead proposes, you say yes once. After stop 2 |
 | `objected` | `plan-change` | an agent says no, with a why, to a change that was passed down to its task. Decided by the lead or by you; never by the agent that objects. After stop 2 |
 | `asked-up` | `plan-change` | an agent asks for something it cannot decide in its own unit (`ask`). In the first build it goes to you; after stop 2 it goes up the ladder of leads until one decides |

@@ -267,6 +267,7 @@ plan is looked at again ([`../research/02`](../research/02-methods.md)).
 | Rule | Why |
 |---|---|
 | **the asker never picks a lead.** `ask` goes to the nearest lead above the leaf | a leaf does not know whether its question is about its unit or about the project |
+| **a question about one node starts at the lowest task that has every task touching that node under it**: a rename ([`02`](02-ghosts-and-new-code.md) §1) | a rename inside one unit does not leave it; one that another unit reads is decided above both |
 | **a lead decides, or passes it up with a line of why**. It is never sent to several leads at once | decided at the lowest level that can, and by one reader at a time: a lead lower down may settle it, or stop it, before anyone above has spent anything on it |
 | **a question is one thread**, kept with the question: each lead that passes it adds a line, and the next reads all of it | nothing a lead added is lost. Where the question is now is the thread's last line: no route is stored anywhere else |
 | **a decision that changes the plan comes down step by step.** The lead that decides changes the plan at its own level. At the next level, whoever it concerns is told, or their plan is changed; then their children; and so on down (*pass it down*, above). It reaches every task it concerns, not only the path the question came up | a change concerns whoever it touches, not only who asked |

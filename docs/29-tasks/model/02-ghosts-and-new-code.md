@@ -37,8 +37,10 @@ A ghost has no ID, so a touch that reads it needs more than its address, or it i
 | Rule | Why |
 |---|---|
 | **a read or a change of a ghost keeps who gives it**: `from = "<task>"` on the touch. Written by the core when a leaf creates the node; typed when only a draft will ([`03`](03-needs-flags-experiments.md) §1) | it is to a ghost what `id` is to a real node |
-| **a change is registered in one of two ways.** *Said*: the giver's address is changed in the plan (`vnoc task edit <leaf> --node <new address>`, or a new split). *Noticed*: at the giver's `finish`, a planned node that was not created beside a created one that was not planned, of the same kind, is asked about in the answer: *the same?* | the first is the honest path; the second is the net under it, as everywhere ([`../agents/05`](../agents/05-going-around.md)). It is 06 D2, and not only for what was built |
-| **every touch with that `from` gets the new address**, in the same write | nobody waits for a name that will never come |
+| **another name or place is proposed by the agent, never just made**: the name `renamed`, in the family `plan-change` ([`05`](05-situations-and-settings.md) §2). *Said*: before building, the agent that holds the giver's unit proposes it (`vnoc task edit <leaf> --node <new address>`: run by an agent it is a proposal; or a new split). *Noticed*: at the giver's `finish`, a planned node that was not created beside a created one that was not planned, of the same kind, is asked about in the answer, *the same?*, and the agent's yes is the same proposal | another task may hold the old name. The first is the honest path; the second is the net under it, as everywhere ([`../agents/05`](../agents/05-going-around.md)). It is 06 D2, and not only for what was built |
+| **who decides is the settings' row** (in `balanced`: the agent's pick, and your click). Where the row is `lead`: the lead of **the lowest task that has every task touching that node under it** ([`07`](07-plans-and-tasks.md) §4.5) | a rename that concerns one unit does not leave it; one that another unit reads is decided above both |
+| **after a yes, every touch with that `from` gets the new address**, in the same write. After a no, the leaf is sent back with the line, and the code takes the planned name | nobody waits for a name that will never come |
+| you rename a planned node yourself with the same command: it is your act, and the readers follow at once | |
 | the giver is **dropped**: `drop` says who waits, and their touches are `gone` | 06 D3 |
 
 When each one that depends on it learns of it:
@@ -49,8 +51,8 @@ When each one that depends on it learns of it:
 | in hand (`doing`) | its touch follows | **one line, at once, read first** |
 | finished, not landed | its touch follows; it is marked, and its check runs again ([`08`](08-done-and-wrong.md) §4) | nothing, unless the check fails |
 
-You are told nothing: a rename nobody argues about is not a decision. That is the budget of
-[`../stories/01`](../stories/01-stories.md) §7: one message for each agent it really touches.
+Whoever decides has one item, with the agent's pick chosen already. That is the budget of
+[`../stories/01`](../stories/01-stories.md) §7: one item for the one decision, one message for each agent it really touches.
 
 ## 2. A new file or folder
 

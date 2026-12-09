@@ -203,7 +203,7 @@ rule note deleted: the note is named.
 
 **Who reads a planned node follows it, and what came in with their branch** ([`../model/02`](../model/02-ghosts-and-new-code.md) §1), in this
 step: at `finish`, a *planned, not created* beside a *created, not planned* of the same kind in that leaf is said in the answer,
-*the same?*, with the command that says yes (`vnoc task edit <leaf> --node <built address>`, TK5): the readers follow. As built
+*the same?*, with the command that proposes the yes (`vnoc task edit <leaf> --node <built address>`, TK5; by an agent it is the proposal `renamed`, family `plan-change`): once it is confirmed the readers follow, and a no sends the leaf back. As built
 leaves out the nodes changed by commits taken from another unit's branch (TK13). Tests: `find_post` built where `get_post` was
 planned: asked; after the yes, the reader in the other unit is on `find_post`; with *add post* merged into *add comment*, `built`
 for *add comment* shows none of *add post*'s nodes.

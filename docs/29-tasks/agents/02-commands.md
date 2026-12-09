@@ -43,7 +43,7 @@ commands
 | | `wait [--timeout <s>]` | block until there is something | 4 |
 | | `hook <event>` | for the agent's program, not for the model ([`01`](01-reaching-the-agent.md) §3) | 2 |
 | **yours** | `add "<title>" [--under <id>] [--creates\|--changes\|… <node> --why "…"]` | one task by hand | 1 |
-| | `edit <id>` | title, plan, check, kind, labels, `[run]`, `--reviewer` (the stages of its review); a touch's why; `--node <new address>` for a node not built yet: whoever reads it follows | 1 |
+| | `edit <id>` | title, plan, check, kind, labels, `[run]`, `--reviewer` (the stages of its review); a touch's why; `--node <new address>` for a node not built yet: whoever reads it follows. Run by an agent on a leaf of the unit it holds, `--node` is a proposal (`renamed`), and nothing else of `edit` is the agent's ([`../model/02`](../model/02-ghosts-and-new-code.md) §1) | 1 |
 | | `move <id> --under <id>\|--before <id>\|--after <id>` | | 1 |
 | | `approve <id> [--without <id>…]` | a proposed plan becomes todo | 1 |
 | | `send-back <id> "<line>"` | say no (§6). Works on any leaf that has not landed, passed or not | 1 |

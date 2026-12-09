@@ -79,14 +79,14 @@ The last column says what the plan does, in one line, so the table can be read a
 | # | Case | Now | What it should do |
 |---|---|---|---|
 | **D1** | the file is not there | **in** | one leaf alone in a new file creates it with its own write; a new file or folder that more than one leaf needs has a creation leaf, which the core appends when the plan left it out ([`02`](02-ghosts-and-new-code.md) §2) |
-| **D2** | **built under another name**, or in another file: the plan said `find_discount`, the code has `find_discount_by_code` | **in** | at the leaf's `finish`, a *planned, not created* beside a *created, not planned* of the same kind is asked about: **the same?** A yes changes the touch's address, and every touch that reads the ghost follows it ([`02`](02-ghosts-and-new-code.md) §1). TK17 |
+| **D2** | **built under another name**, or in another file: the plan said `find_discount`, the code has `find_discount_by_code` | **in** | at the leaf's `finish`, a *planned, not created* beside a *created, not planned* of the same kind is asked about: **the same?** The agent's yes is a proposal (`renamed`, a `plan-change`); once it is confirmed the touch's address changes, and every touch that reads the ghost follows it ([`02`](02-ghosts-and-new-code.md) §1). TK17 |
 | **D3** | the leaf that creates a ghost is **dropped** while others wait for it | **in** | `drop` says who waits (*"2.3 and 3.1 read what this creates"*), and those touches are `gone` ([`02`](02-ghosts-and-new-code.md) §1). TK6 |
 | **D4** | the same thing planned twice | **in** | refused inside a unit; *both create it* between units; `similar` for the same name elsewhere ([`02`](02-ghosts-and-new-code.md) §5) |
 | **D5** | the creator is at the bottom | **in** | `next` takes first what others wait for. Pulling it forward: phase 5 |
 | **D6** | the code exists already on a branch V-NOC has no task for | **in** | seen once that branch is a worktree of the clone (C2). A branch with no worktree is not read until it lands; then `already-there` |
 | **D7** | a real unit needs an experiment's ghost | **in** | `needs-experiment` ([`03`](03-needs-flags-experiments.md) §5) |
 | **D8** | a leaf reads a node that **nothing plans yet**: the feature that will make it is still a draft | **in** | the read says which task will give it (`from`); the need is on that draft and moves down to the right leaf when the draft is split; a split that makes no such node must say so ([`03`](03-needs-flags-experiments.md) §1). TK3, TK5 |
-| **D9** | a planned node's **address is changed in the plan** before it is built | **in** | every touch that reads it follows. A task not started is updated when it starts; one in hand is told at once, in one line ([`02`](02-ghosts-and-new-code.md) §1). TK5 |
+| **D9** | a planned node's **address is changed in the plan** before it is built | **in** | an agent proposes it (`renamed`, a `plan-change`); after the yes every touch that reads it follows. A task not started is updated when it starts; one in hand is told at once, in one line ([`02`](02-ghosts-and-new-code.md) §1). TK5 |
 
 ## E. The plan, and people
 
