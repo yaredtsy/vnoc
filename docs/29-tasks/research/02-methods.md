@@ -6,12 +6,13 @@ methods
 ├── 1. the ideas the design is an instance of      and what each gave it
 ├── 2. the methods used to design and test it
 ├── 3. prior work on agents working side by side
-└── 4. looked at, and not taken
+├── 4. looked at, and not taken
+└── 5. context for one task: state, not history
 ```
 
 ## 0. How this was read
 
-Three research passes and three sources brought by hand, in December 2026. How sure each line is, is said with one word:
+Four research passes and five sources brought by hand, in December 2026. How sure each line is, is said with one word:
 
 | Mark | Means |
 |---|---|
@@ -83,5 +84,31 @@ From one research pass. The numbers are as the pass reported them; the 2026 pape
 | trial merges between open branches | measured first, at the second trial (open question Q8) |
 | the top of a file as a node of its own | the weak mark answers the common case (an `adds` on a file does not meet the functions in it). A new kind of address for the rare one is not worth it yet |
 | "a read conflicts with an add" | proposed by the locking analogy and refuted when checked. A read of a node another unit adds to is no flag |
+
+## 5. Context for one task: state, not history
+
+For [`../agents/06`](../agents/06-context-and-seams.md). One research pass and two papers brought by hand, December 2026. A
+paper marked *read, abstract* was fetched and only its abstract read; a number from it is the paper's own claim. None of these is
+about a plan shared by several agents and tied to code: each link is an analogy of ours.
+
+| Work | How read | What it says | For this design |
+|---|---|---|---|
+| MAGE, Chen et al., EMNLP 2026, arXiv 2606.06090 | read, to its method; results in summary | memory as a tree of the execution; the agent sees the path from the root to where it is: summaries of finished subgoals, the recent steps, hints from branches that failed. A summary is made at a finished subgoal and checked before it is trusted. Reported: 7.8 to 20.4 points more success, 55% fewer tokens; without the check of summaries, 5 to 7 points fewer | the brief is that path. A finish note is the summary at a subgoal's end. **What was tried and failed, as a line for the next reader**, is new here. The check of a finish note is counted first (TK11) |
+| StatePlane, Annapureddy et al., arXiv 2603.13644 | read, in part | a position paper, no results: keep state (constraints, commitments, reasons) outside the model, typed as episodes, facts and procedures; rebuild a bounded context for each call; a gate on what is written back; a note is promoted to a fact, then to a procedure | the words *state, not history*. Its promotion is *Keep*: from the task onto the node |
+| Context-Folding, Sun et al., arXiv 2510.11967 | read, abstract and project page | an agent branches into a sub-task and returns with a summary; trained for it. Reported: 62.0% against 52.7% for a rolling summary on one benchmark, with an active context ten times smaller | a task that returns a few lines beats a history that is summarised as it grows |
+| THREAD, arXiv 2405.17402 · ReCAP, arXiv 2510.23822 | read, abstract | a child returns only what the parent needs; the parent's plan is put back in front of the agent when a child returns | §1 has them: finish notes; what is learned goes up |
+| HiAgent, Hu et al., arXiv 2408.09559 | read, abstract | subgoals as chunks of memory: the steps of a finished subgoal are replaced by a summary | the same |
+| SWE-grep, Cognition, 2025, a company's post | read | a search model of its own returns files and line ranges; scored for precision first, because a polluted context hurt the worker more than a missing piece | the finder's answer is addresses, and few of them |
+| FastContext, arXiv 2606.14066, withdrawn by its authors | read, abstract | a search sub-agent that returns paths and line ranges. Reported: up to 5.5% more tasks solved, up to 60% fewer tokens | the same; a withdrawn preprint, so a lead and no more |
+| Anthropic: the multi-agent research system; context engineering; advanced tool use, 2025, posts | read | a sub-agent needs an objective, the form of its answer and its limits, or searches are done twice; what is large is passed as a reference to a stored thing, not retold; identifiers first and the content when asked. Reported: about 15 times the tokens of one agent; loading tool descriptions on demand cut tokens by 85% and raised accuracy. The same post: looking things up while working is slower than having them, and a mix is advised | zoom, with the sure things given at once; the finder's answer has a fixed form and is kept on the leaf; a task waits behind a path, not a retelling |
+| Cognition, *Don't Build Multi-Agents*, 2025, a post | read | **against:** a context split between agents loses the decisions that were made on the way; a sub-agent should answer questions and not write code | the finder only answers. And the risk of a new session for every step: the finish note must carry the decisions, not only what changed |
+| *Towards a Science of Scaling Agent Systems*, arXiv 2512.08296 | read, in part | **against:** on work that is a sequence, every set-up of several agents did worse than one (39% to 70%); with one checker in the middle, errors spread far less than between independent agents | one agent for one unit stays. A new session for each step is a thing to measure, not to assume |
+| TalkHier, arXiv 2502.11098 | read | a message between agents with fixed fields (the message, the background, the work so far) did better than one without the background: 87% against 78% | the path: a hand-over with its background, in a fixed form |
+| *Voting or Consensus?*, arXiv 2502.19130 | read, abstract | more rounds of discussion before a decision lowered the result | agents that talk first get two turns at most, and whether they should talk at all is tested |
+| HiL-Bench, arXiv 2604.09408 | read, abstract | agents are poor at knowing when they miss something and should ask | what a leaf surely needs is in its brief; zoom is for the rest |
+| MAST, arXiv 2503.13657 | read, abstract | fourteen kinds of failure of systems of several agents | §2 has it: the tagging sheet |
+
+Not found: any study of a question going up one level at a time against straight to the top; of a worker that searches again
+after a finder answered; of what a task should be told about a finished task beside it. Those three are ours to measure.
 
 Back: [`../README.md`](../README.md)

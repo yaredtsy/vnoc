@@ -33,7 +33,8 @@ tasks
 │   ├── 02-commands.md              vnoc task …: the agent's verbs, yours, the brief, the plan file
 │   ├── 03-agent-and-model.md       which agent and which model, per task · starting one
 │   ├── 04-the-skill.md             how the skill is made: five places for words · the order of work · ten rules
-│   └── 05-going-around.md          when an agent goes around the command: three layers · work with no task · the guard
+│   ├── 05-going-around.md          when an agent goes around the command: three layers · work with no task · the guard
+│   └── 06-context-and-seams.md     a direction: a clean start for each task · zoom · the path · the finder · seven seams
 ├── screens/
 │   └── 01-first-screens.md         what of the playground's screens is built first, and what waits
 ├── stories/                HOW THE DESIGN IS TESTED
