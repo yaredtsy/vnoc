@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { type FrameTheme, META_CSP, VARS, pageForFrame, themeMessage, variablesCss } from "./pageForFrame.ts";
+import { FONT_VARS, type FontUrls, type FrameTheme, META_CSP, VARS, fontFaceCss, pageForFrame, themeMessage, variablesCss } from "./pageForFrame.ts";
+
+/** The real font files, as `frameFonts.ts` has them (Vite's `?inline` is base64 behind `data:font/woff2;base64,`). */
+const dataUrl = (file: string) => `data:font/woff2;base64,${readFileSync(new URL(`./fonts/${file}`, import.meta.url)).toString("base64")}`;
+const FONTS: FontUrls = { sans: dataUrl("Geist-Variable.woff2"), mono: dataUrl("GeistMono-Variable.woff2"), pixel: dataUrl("GeistPixel-Square.woff2") };
 
 const NONCE = "abc123XYZ_-+/=";
 const dark: FrameTheme = { kind: "dark", vars: { "--vnoc-bg": "#1e1e1e", "--vnoc-fg": "#d4d4d4" } };
@@ -73,19 +78,59 @@ test("a nonce with characters that could end the attribute is refused", () => {
 });
 
 test("the editor's values are cut of what could end the rule or the style block", () => {
-  const css = variablesCss({ kind: "dark", vars: { "--vnoc-bg": "red;}</style><script>alert(1)</script>{", "--vnoc-font": '"Segoe UI", sans-serif' } });
+  const css = variablesCss({ kind: "dark", vars: { "--vnoc-bg": "red;}</style><script>alert(1)</script>{" } });
   assert.doesNotMatch(css, /[<>]/);
   assert.ok(css.includes("--vnoc-bg:red/stylescriptalert(1)/script;"), css);
-  assert.ok(css.includes('--vnoc-font:"Segoe UI", sans-serif;'));
-  // all eight variables are always there, a missing or blank one has the fallback of the kind, and the kind is in `color-scheme`
+  // the six colours and the three fonts are always there, a missing or blank colour has the fallback of the kind, and the kind is in `color-scheme`
   for (const name of VARS) assert.ok(css.includes(`${name}:`), name);
-  assert.equal(VARS.length, 8);
+  assert.equal(VARS.length, 6);
+  for (const [name, value] of Object.entries(FONT_VARS)) assert.ok(css.includes(`${name}:${value};`), name);
+  assert.deepEqual(Object.keys(FONT_VARS), ["--vnoc-font", "--vnoc-mono", "--vnoc-pixel"]);
   assert.ok(css.endsWith("color-scheme:dark;}"));
   assert.ok(variablesCss({ kind: "light", vars: { "--vnoc-fg": "  " } }).includes("--vnoc-fg:#3b3b3b;"));
   assert.ok(variablesCss({ kind: "light", vars: {} }).endsWith("color-scheme:light;}"));
   // and in the document, the variables are in the one style the runtime swaps
   const out = pageForFrame(PAGE, NONCE, { kind: "dark", vars: { "--vnoc-bg": "red;}</style><b>" } });
   assert.equal(out.split("</style>").length, 2);
+});
+
+test("the fonts are not the editor's: the same variables whatever the editor says, each with system fonts after it", () => {
+  const css = variablesCss({ kind: "dark", vars: { "--vnoc-font": "Comic Sans MS", "--vnoc-mono": "Papyrus" } as FrameTheme["vars"] });
+  assert.doesNotMatch(css, /Comic|Papyrus/);
+  assert.ok(css.includes('--vnoc-font:"Geist", system-ui, -apple-system, "Segoe UI", sans-serif;'));
+  assert.ok(css.includes('--vnoc-mono:"Geist Mono", ui-monospace, Menlo, Consolas, monospace;'));
+  assert.ok(css.includes('--vnoc-pixel:"Geist Pixel", "Geist Mono", ui-monospace, monospace;'));
+});
+
+test("the preamble has the three @font-face rules with data:font/woff2 sources, after the meta CSP and before the variables", () => {
+  const out = pageForFrame(`${FRONT}${PAGE}`, NONCE, dark, FONTS);
+  const faces = out.match(/@font-face\{[^}]*\}/g) ?? [];
+  assert.equal(faces.length, 3);
+  for (const [family, weight] of [["Geist", "100 900"], ["Geist Mono", "100 900"], ["Geist Pixel", "400"]]) {
+    const face = faces.find((f) => f.includes(`font-family:"${family}";`));
+    assert.ok(face, family);
+    assert.match(face, /src:url\("data:font\/woff2;base64,[A-Za-z0-9+/=]+"\) format\("woff2"\)/);
+    assert.ok(face.includes(`font-weight:${weight};`), face);
+  }
+  // they are the real files: base64 of a woff2 starts with "wOF2"
+  for (const url of Object.values(FONTS)) assert.ok(url.startsWith("data:font/woff2;base64,d09GMg"), url.slice(0, 40));
+  const at = (needle: string) => out.indexOf(needle);
+  assert.ok(out.startsWith(`<!doctype html><meta http-equiv="Content-Security-Policy" content="${META_CSP}"><style id="vnoc-fonts">@font-face`));
+  assert.ok(at("<meta http-equiv") < at('<style id="vnoc-fonts">') && at('<style id="vnoc-fonts">') < at('<style id="vnoc-vars">'));
+  assert.ok(at('<style id="vnoc-vars">') < at(`<script nonce="${NONCE}">(function (kind)`));
+  // the policy is still the first tag, and the page is still the whole of what follows the preamble
+  assert.equal(firstTag(out), "meta");
+  assert.ok(out.endsWith(PAGE.replace("<script>", `<script nonce="${NONCE}">`)));
+  // the variables are in their own style (the one the runtime swaps), the fonts in theirs
+  assert.equal(out.split("</style>").length, 3);
+  assert.ok(!out.slice(at('<style id="vnoc-vars">')).includes("@font-face"));
+});
+
+test("a font URL that is not a base64 woff2 data: URL is refused", () => {
+  for (const bad of ['https://x.test/a.woff2', 'data:font/woff2;base64,AAAA")}</style><script>x</script>', "data:image/png;base64,AAAA", "data:font/woff2;base64,", ""]) {
+    assert.throws(() => fontFaceCss({ ...FONTS, pixel: bad }), /pixel font/, bad);
+  }
+  assert.doesNotThrow(() => fontFaceCss(FONTS));
 });
 
 test("the theme message carries the kind and the css, for light and for dark", () => {

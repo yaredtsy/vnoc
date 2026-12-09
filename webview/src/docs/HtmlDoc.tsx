@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button.tsx";
 import { post, request } from "../host.ts";
+import { FRAME_FONTS } from "./frameFonts.ts";
 import { afterLoad, mayLink, mayPutBack } from "./frameRules.ts";
 import { type FrameTheme, type ThemeKind, themeMessage, pageForFrame } from "./pageForFrame.ts";
 
@@ -15,7 +16,7 @@ export function readNonce(): string | null {
   return nonce ? nonce : null;
 }
 
-/** The editor's look as the page's variables: from the webview's own `--vscode-*` values, and the kind from the class VS Code puts on `<body>`. */
+/** The editor's colours as the page's variables: from the webview's own `--vscode-*` values, and the kind from the class VS Code puts on `<body>`. The fonts are not the editor's: they are V-NOC's own (`pageForFrame.ts`). */
 export function readTheme(): FrameTheme {
   const style = getComputedStyle(document.documentElement);
   const get = (name: string) => style.getPropertyValue(name).trim();
@@ -30,8 +31,6 @@ export function readTheme(): FrameTheme {
       "--vnoc-border": get("--vscode-panel-border") || get("--vscode-widget-border"),
       "--vnoc-accent": get("--vscode-textLink-foreground"),
       "--vnoc-warn": get("--vscode-editorWarning-foreground"),
-      "--vnoc-font": get("--vscode-font-family"),
-      "--vnoc-mono": get("--vscode-editor-font-family"),
     },
   };
 }
@@ -59,7 +58,7 @@ export function HtmlDoc({ path, text, title }: HtmlDocProps) {
   const nonce = useMemo(readNonce, []);
   const frame = useRef<HTMLIFrameElement>(null);
   // a new text (a push of the host, a save) is a new document for the frame: the page loads again
-  const srcDoc = useMemo(() => (text === null || nonce === null ? null : pageForFrame(text, nonce, readTheme())), [text, nonce]);
+  const srcDoc = useMemo(() => (text === null || nonce === null ? null : pageForFrame(text, nonce, readTheme(), FRAME_FONTS)), [text, nonce]);
   const [navigating, setNavigating] = useState(false);
   // how many loads of the frame the panel has asked for and not yet seen (`frameRules.ts`)
   const expected = useRef(0);
