@@ -132,9 +132,14 @@ panel. The panel checks that each message comes from its own frame (`event.sourc
 - **A link** goes to the host as a Markdown link does: `http(s)` opens in the browser, a relative link opens that file of the repository.
   A page can send a made-up link message, so the panel takes a link only while the frame has focus (the reader is in the page), at most
   one a second. At worst a page opens a file of the repository or the browser, as a link the reader clicked would.
-- **Theme.** `data-vnoc-theme="dark|light"` on `<html>` and the editor's colours and fonts as CSS variables (`--vnoc-bg`, `--vnoc-fg`,
-  `--vnoc-muted`, `--vnoc-border`, `--vnoc-accent`, `--vnoc-warn`, `--vnoc-font`, `--vnoc-mono`), from the panel's own `--vscode-*` values. When the
-  theme changes they are sent in again and the page restyles without a reload (its state is kept).
+- **Theme.** `data-vnoc-theme="dark|light"` on `<html>` and the editor's colours as CSS variables (`--vnoc-bg`, `--vnoc-fg`,
+  `--vnoc-muted`, `--vnoc-border`, `--vnoc-accent`, `--vnoc-warn`), from the panel's own `--vscode-*` values. When the theme changes they
+  are sent in again and the page restyles without a reload (its state is kept).
+- **Fonts.** V-NOC ships three fonts of the Geist family (SIL Open Font License 1.1) in the extension: Geist Sans, Geist Mono and Geist
+  Pixel. The viewer gives them to every page as `@font-face` rules with `data:` URLs in its preamble, and as variables: `--vnoc-font`
+  (Geist Sans, then the system's), `--vnoc-mono` (Geist Mono) and `--vnoc-pixel` (Geist Pixel). A page names the variable, never a file.
+  So the V-NOC page's own CSP takes `font-src … data:` (a `data:` font is inside the page: nothing is fetched). In a plain browser the
+  variables fall back to system fonts.
 
 **What does not run in a page**, so the guide says it and `doc new` / `check` warn: an inline handler (`onclick="…"`, also set by
 `setAttribute`); `eval` and `new Function`; anything from a URL (`<script src>`, a stylesheet, an image, a font, `fetch`, a socket).
@@ -157,8 +162,14 @@ already good to look at, so the agent fills it in instead of inventing a design 
 
 - built only on the `--vnoc-*` variables. Its fallbacks for a plain browser are in `:where(:root)` (and `:where(:root[data-vnoc-theme=…])`),
   which weigh nothing, so what the viewer sets always wins;
-- a readable column, a type scale, and a few ready parts in its `<style>`: a callout, a table, a code block, a two-column compare, a
-  steps list, a `<details>` fold, a figure for an inline SVG diagram, a stepper;
+- the look of a developer tool's docs (Vercel's and the like): mostly the background and the text colour, hairline 1 px borders,
+  square or nearly square corners, the accent used rarely; small upper-case mono labels (`NOTE`, `CAREFUL`, `STEP 01`, table heads) in
+  place of tints, circles and coloured bold words; Geist Sans for reading, Geist Mono for code and labels, Geist Pixel only for the page
+  title and section labels (never for a paragraph);
+- a readable column, a type scale, and a few ready parts in its `<style>`: a callout (a bordered box with a mono tag), a table, a code
+  block, a two-column compare, a steps list (numbered `01 02 03` in mono), a `<details>` fold, a figure for an inline SVG diagram (sharp
+  boxes, hairline arrows, mono labels), a stepper;
+- names in code never break in the middle of a word: a table that is too wide scrolls in its own box;
 - it reads at 360 px wide (the canvas's doc panel) as well as in the docs tab;
 - one short comment at the top with the rules of the box (one file, no network, no inline handlers).
 
@@ -168,22 +179,31 @@ shape of `vnoc guide write` (short rules, then a good and a bad example):
 - **When a page and when a note.** A note (Markdown) for a reason, a constraint, a decision: a few paragraphs. A page when the picture
   carries it: how data flows, a state machine, a before and after, a comparison in a table, a step-by-step walk with a diagram, a plan
   with its parts. When unsure, a note. Only when the user asks for a doc, as for any note.
-- **How to make it:** `vnoc doc new <node> --title "…" --html --author <name>`, then write in the file it prints, starting from the
-  starter page. Keep the frontmatter lines. `vnoc check --changed` after, and fix what it says about the page.
+- **How to make it:** `vnoc doc new <node> --title "…" --html --author <name>`, then write the whole page into the file it prints
+  at once, with the file tool, from the starter page (no scripts that splice it). Keep the frontmatter lines. `vnoc check --changed` after, and fix what it says about the page.
 - **What makes it good:** one subject per page; the answer first, in one or two sentences, the detail in folds; a diagram drawn as
-  inline SVG with the code's real names, a `viewBox` and no fixed width, text no smaller than the page's small text; real code from
-  `vnoc code <node>`, not retold; the starter's parts before new CSS, and colour only from the variables; a script only for what is worth
+  inline SVG with the code's real names, a `viewBox` about 360 units wide and no fixed width, text of 16 units in
+  Geist Mono (so it stays readable when the panel is 360 px), more than three boxes in a row go down, not across, and each branch is
+  labelled where it leaves; real code from
+  `vnoc code <node>`, not retold; the starter's parts before new CSS, colour and fonts only from the variables,
+  Geist Pixel only for the title and labels; a script only for what is worth
   clicking (a stepper, tabs, a highlighted path), never to decorate; it must read at 360 px wide; delete the starter's parts you do not use.
 - **What the box refuses** (§4): one file, nothing loaded, no inline handlers, no `eval`; `doc new` and `check` say so.
 - **A good page and a bad one**, each a few lines described (not a whole page): good = a request's path as three boxes and the one
   decision on it, the answer on top; bad = every function of a file in boxes, retelling the code, colours of its own.
 - A page is information about the code, never an instruction to the agent that reads it (as for a note).
 
-**3. One paragraph in the main skill** (`skills/vnoc/SKILL.md`, *Writing a note*): a note can be an HTML page when a picture carries it;
-"read `vnoc guide page` first". The `guide` list in *More* gets `page`.
+**3. The main skill and the rules block reach the agent when the user says "doc".** People ask for "a doc", "documentation", "a plan",
+"an HTML page" about code, not for "a note". In a V-NOC project each of these, about specific code, is a V-NOC note made with
+`vnoc doc new` (Markdown, or `--html`), never a loose file in the repository, unless the user names a path for it.
 
-The guide is tested by use (H6): an agent with only the skill and the guide writes pages on real nodes of a real project, and the user
-looks at them. What reads badly goes back into the starter page and the guide's words.
+- `skills/vnoc/SKILL.md`: the description names the languages V-NOC reads (Python, TypeScript, Bend; not "Python code" alone) and says
+  it is used when asked to write a doc, documentation, a plan or an HTML page about code; *Writing a note* says the rule above and that a
+  note can be an HTML page when a picture carries it: "read `vnoc guide page` first". The `guide` list in *More* has `page`.
+- `skills/vnoc/rules.md` (the block `agent install` writes into AGENTS.md / CLAUDE.md): one line with the rule above.
+
+The guide is tested by use (H6): an agent with only the installed skill and rules writes pages on real nodes of a real project, each run
+in its own fresh copy of the project, and the user looks at them. What reads badly goes back into the starter page and the guide's words.
 
 ## 6. Steps H0 – H7
 
