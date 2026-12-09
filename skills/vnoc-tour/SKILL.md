@@ -2,7 +2,7 @@
 name: vnoc-tour
 description: Builds a guided tour of code that the user plays step by step on the V-NOC canvas, with stops on functions, classes, files or folders, each with lit lines and one short paragraph. Use when the user asks to be walked through code or for a tour ("walk me through checkout_order", "give me a tour of app/", "explain step by step how a request reaches the database", "show me what you changed"); when a tour is open and the user says "this", "here", "explain that more" or "take me to …"; and when asked to continue, extend, pin or bring up to date an existing tour. Needs the vnoc command.
 metadata:
-  vnoc-version: "0.5.0"
+  vnoc-version: "0.5.1"
 ---
 # V-NOC tours
 
