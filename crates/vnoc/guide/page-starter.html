@@ -37,27 +37,33 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; padding: 2rem 1.25rem 4rem; background: var(--vnoc-bg); color: var(--vnoc-fg); font: 16px/1.6 var(--vnoc-font); }
-main { max-width: 72ch; margin: 0 auto; }
+body { margin: 0; padding: 2rem 1.25rem 4rem; background: var(--vnoc-bg); color: var(--vnoc-fg); font: 16px/1.6 var(--vnoc-font); overflow-wrap: break-word; }
+main { max-width: 72ch; min-width: 0; margin: 0 auto; }
+@media (max-width: 480px) { body { padding: 1.25rem 1rem 3rem; } h1 { font-size: 1.6rem; } }
 h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 .6rem; letter-spacing: -.01em; }
-h2 { font-size: 1.3rem; line-height: 1.3; margin: 2.4rem 0 .5rem; }
+h2 { font-size: 1.3rem; line-height: 1.3; margin: 2.6rem 0 .5rem; padding-top: 1.4rem; border-top: 1px solid var(--vnoc-border); }
+h1 + .lead + h2 { margin-top: 2rem; }
 h3 { font-size: 1.05rem; line-height: 1.4; margin: 1.4rem 0 .3rem; }
 p, ul, ol { margin: .7rem 0; }
 a { color: var(--vnoc-accent); }
-code { font: .9em var(--vnoc-mono); padding: .1em .35em; border: 1px solid var(--vnoc-border); border-radius: 4px; }
-.lead { font-size: 1.1rem; color: var(--vnoc-muted); }
+code { font: .9em var(--vnoc-mono); padding: .1em .35em; border: 1px solid var(--vnoc-border); border-radius: 4px; background: color-mix(in srgb, var(--vnoc-fg) 5%, var(--vnoc-bg)); overflow-wrap: anywhere; }
+.lead { font-size: 1.15rem; line-height: 1.55; color: var(--vnoc-muted); }
 .muted { color: var(--vnoc-muted); font-size: .875rem; }
 
 /* .callout, .callout.warn */
 .callout { margin: 1rem 0; padding: .7rem 1rem; border: 1px solid var(--vnoc-border); border-left: 3px solid var(--vnoc-accent); border-radius: 6px; background: color-mix(in srgb, var(--vnoc-accent) 7%, var(--vnoc-bg)); }
 .callout.warn { border-left-color: var(--vnoc-warn); background: color-mix(in srgb, var(--vnoc-warn) 8%, var(--vnoc-bg)); }
+.callout > strong:first-child { color: var(--vnoc-accent); }
+.callout.warn > strong:first-child { color: var(--vnoc-warn); }
 .callout > :first-child { margin-top: 0; }
 .callout > :last-child { margin-bottom: 0; }
 
-/* table */
-table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: .95rem; }
-th, td { text-align: left; padding: .45rem .7rem; border-bottom: 1px solid var(--vnoc-border); vertical-align: top; }
-th { color: var(--vnoc-muted); font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+/* .scroll holds a table: when the page is narrow the table scrolls in its own box */
+.scroll { margin: 1rem 0; overflow-x: auto; border: 1px solid var(--vnoc-border); border-radius: 6px; }
+table { width: 100%; min-width: 26rem; border-collapse: collapse; font-size: .95rem; }
+th, td { text-align: left; padding: .5rem .8rem; border-bottom: 1px solid var(--vnoc-border); vertical-align: top; }
+tr:last-child > td { border-bottom: 0; }
+th { color: var(--vnoc-muted); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; background: color-mix(in srgb, var(--vnoc-fg) 4%, var(--vnoc-bg)); }
 
 /* pre > code */
 pre { margin: 1rem 0; padding: .8rem 1rem; overflow: auto; border: 1px solid var(--vnoc-border); border-radius: 6px; background: color-mix(in srgb, var(--vnoc-fg) 4%, var(--vnoc-bg)); font: .875rem/1.5 var(--vnoc-mono); }
@@ -65,12 +71,16 @@ pre code { padding: 0; border: 0; font: inherit; }
 
 /* .compare: two columns that stack when narrow */
 .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; margin: 1rem 0; }
-.compare > div { padding: 0 1rem .5rem; border: 1px solid var(--vnoc-border); border-radius: 6px; }
+.compare > div { min-width: 0; padding: 0 1rem .5rem; border: 1px solid var(--vnoc-border); border-radius: 6px; }
+.compare > div:last-child { border-top: 3px solid var(--vnoc-accent); }
+.compare h3 { margin-top: .9rem; }
 
 /* ol.steps */
 ol.steps { list-style: none; counter-reset: step; padding: 0; }
 ol.steps > li { counter-increment: step; position: relative; padding: 0 0 .8rem 2.4rem; }
-ol.steps > li::before { content: counter(step); position: absolute; left: 0; top: .1rem; display: flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border: 1px solid var(--vnoc-accent); border-radius: 50%; color: var(--vnoc-accent); font-size: .8rem; }
+ol.steps > li::before, .stepper.live li::before { position: absolute; left: 0; top: .1rem; display: flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border: 1px solid var(--vnoc-accent); border-radius: 50%; color: var(--vnoc-accent); font-size: .8rem; }
+ol.steps > li::before { content: counter(step); }
+.stepper.live li::before { content: attr(data-step); }
 
 /* details */
 details { margin: .8rem 0; padding: 0 1rem; border: 1px solid var(--vnoc-border); border-radius: 6px; }
@@ -79,16 +89,18 @@ details[open] > summary { margin-bottom: .6rem; border-bottom: 1px solid var(--v
 
 /* figure.diagram, with an inline SVG */
 figure.diagram { margin: 1.2rem 0; text-align: center; }
-figure.diagram svg { max-width: 100%; height: auto; color: var(--vnoc-fg); }
-figure.diagram figcaption { margin-top: .4rem; color: var(--vnoc-muted); font-size: .85rem; }
-.diagram .box { fill: var(--vnoc-bg); stroke: currentColor; stroke-width: 1.2; }
-.diagram .on { stroke: var(--vnoc-accent); stroke-width: 2; }
-.diagram .arrow { stroke: currentColor; stroke-width: 1.2; }
-.diagram text { fill: currentColor; font: 13px var(--vnoc-font); text-anchor: middle; dominant-baseline: middle; }
+figure.diagram svg { display: block; width: 100%; max-width: 380px; height: auto; margin: 0 auto; color: var(--vnoc-fg); }
+figure.diagram figcaption { margin-top: .5rem; color: var(--vnoc-muted); font-size: .875rem; }
+.diagram .box { fill: var(--vnoc-bg); stroke: currentColor; stroke-width: 1.5; }
+.diagram .on { fill: color-mix(in srgb, var(--vnoc-accent) 12%, var(--vnoc-bg)); stroke: var(--vnoc-accent); stroke-width: 2.5; }
+.diagram .arrow { stroke: currentColor; stroke-width: 2; fill: none; }
+.diagram text { fill: currentColor; font: 16px var(--vnoc-font); text-anchor: middle; dominant-baseline: middle; }
 
 /* .stepper, used by the script at the end */
 .stepper { margin: 1rem 0; padding: .8rem 1rem; border: 1px solid var(--vnoc-border); border-radius: 6px; }
 .stepper ol { margin: 0 0 .8rem; padding-left: 1.3rem; }
+.stepper.live ol { padding-left: 0; list-style: none; }
+.stepper.live li { position: relative; min-height: 1.6rem; padding-left: 2.4rem; }
 .stepper-bar { display: flex; gap: .5rem; align-items: center; }
 .stepper-bar[hidden] { display: none; }
 .stepper button { font: inherit; padding: .2rem .8rem; color: var(--vnoc-fg); background: none; border: 1px solid var(--vnoc-border); border-radius: 5px; cursor: pointer; }
@@ -108,13 +120,13 @@ figure.diagram figcaption { margin-top: .4rem; color: var(--vnoc-muted); font-si
 <div class="callout warn"><strong>Careful.</strong> What breaks if this is ignored.</div>
 
 <h2>Table</h2>
-<table>
+<div class="scroll"><table>
   <thead><tr><th>Part</th><th>Does</th><th>Fails with</th></tr></thead>
   <tbody>
     <tr><td><code>first</code></td><td>What it does.</td><td>What goes wrong.</td></tr>
     <tr><td><code>second</code></td><td>What it does.</td><td>What goes wrong.</td></tr>
   </tbody>
-</table>
+</table></div>
 
 <h2>Code</h2>
 <p class="muted">A <code>pre</code> holding a <code>code</code>. Real code from <code>vnoc code &lt;node&gt;</code>, not retold.</p>
@@ -142,16 +154,16 @@ figure.diagram figcaption { margin-top: .4rem; color: var(--vnoc-muted); font-si
 <h2>Diagram</h2>
 <p class="muted">A <code>figure.diagram</code> holding an inline SVG, drawn with <code>currentColor</code> and the variables.</p>
 <figure class="diagram">
-  <svg viewBox="0 0 520 90" width="520" role="img" aria-label="Caller, then retry_policy, then Gateway">
-    <defs><marker id="head" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>
-    <rect class="box" x="10" y="20" width="140" height="50" rx="6"/>
-    <rect class="box on" x="190" y="20" width="140" height="50" rx="6"/>
-    <rect class="box" x="370" y="20" width="140" height="50" rx="6"/>
-    <line class="arrow" x1="150" y1="45" x2="188" y2="45" marker-end="url(#head)"/>
-    <line class="arrow" x1="330" y1="45" x2="368" y2="45" marker-end="url(#head)"/>
-    <text x="80" y="45">Caller</text>
-    <text x="260" y="45">retry_policy</text>
-    <text x="440" y="45">Gateway</text>
+  <svg viewBox="0 0 360 64" role="img" aria-label="Caller, then retry_policy, then Gateway">
+    <defs><marker id="head" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+    <rect class="box" x="2" y="8" width="104" height="48" rx="6"/>
+    <rect class="box on" x="128" y="8" width="104" height="48" rx="6"/>
+    <rect class="box" x="254" y="8" width="104" height="48" rx="6"/>
+    <line class="arrow" x1="108" y1="32" x2="126" y2="32" marker-end="url(#head)"/>
+    <line class="arrow" x1="234" y1="32" x2="252" y2="32" marker-end="url(#head)"/>
+    <text x="54" y="32">Caller</text>
+    <text x="180" y="32">retry_policy</text>
+    <text x="306" y="32">Gateway</text>
   </svg>
   <figcaption>Use the real names of the nodes. Mark the one that matters with <code>on</code>.</figcaption>
 </figure>
@@ -186,6 +198,8 @@ document.querySelectorAll('.stepper').forEach(function (box) {
   var next = box.querySelector('[data-next]');
   var count = box.querySelector('[data-count]');
   var at = 0;
+  steps.forEach(function (li, i) { li.setAttribute('data-step', i + 1); });
+  box.classList.add('live');
   function show() {
     steps.forEach(function (li, i) { li.hidden = i !== at; });
     back.disabled = at === 0;

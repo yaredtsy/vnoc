@@ -52,9 +52,11 @@ with `--body-file -`. V-NOC writes the title as the note's `# ` heading: start t
 It adds an `ID:` line to the function: read the source file again before you edit it.
 Tags: run `vnoc tags` first and reuse one that fits (`.vnoc/tags.toml` says what each means; do not edit it). A plan is
 `--tag plan`; when it ships, `vnoc doc tag <node> --add done --remove plan`.
+A note can be an HTML page (`--html`) when a picture carries it better than prose: a flow, a state machine, a before and after, a
+comparison. Read `vnoc guide page` first.
 
 ## More
-`vnoc guide` lists the topics (read · tree · find · write · check · tour). `vnoc <command> --help` has every flag.
+`vnoc guide` lists the topics (read · tree · find · write · page · check · tour). `vnoc <command> --help` has every flag.
 
 ## Without the command
 First tell the user the `vnoc` command is not installed (VS Code: "V-NOC: Install `vnoc` Command in PATH", or `install.sh` from the

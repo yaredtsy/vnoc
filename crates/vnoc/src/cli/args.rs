@@ -276,7 +276,7 @@ pub enum Command {
     /// Prints a short how-to with examples: `vnoc guide` lists the subjects, `vnoc guide <topic>` prints one.
     ///
     /// Prints a short how-to for one subject, with examples that were run on a sample project: `vnoc guide` lists the subjects (read, tree, find,
-    /// write, check, tour), `vnoc guide <topic>` prints one. Read `write` before you write your first note and `find` before you search. A flag you
+    /// write, page, check, tour), `vnoc guide <topic>` prints one. Read `write` before you write your first note and `find` before you search. A flag you
     /// do not find there is in `vnoc <command> --help`. It needs no project and no driver.
     Guide(GuideArgs),
     /// Prints the skill file that tells an agent when and how to use V-NOC, as this binary carries it: `vnoc skill`, or `vnoc skill tour` for the tours'.
@@ -935,7 +935,7 @@ pub struct DocNewArgs {
     /// The note's title: one line. It names the file, and it is the `# heading` of a note (the `<title>` and `<h1>` of the starter page of a page).
     #[arg(long, value_name = "TEXT")]
     pub title: String,
-    /// Write the note as an HTML page (`<name>.html`). Read `vnoc skill page` first.
+    /// Write the note as an HTML page (`<name>.html`). Read `vnoc guide page` first.
     #[arg(long)]
     pub html: bool,
     /// The body, read from this file, or from standard input with `-`: the Markdown after the heading, or with --html (or a file that ends in `.html`) the whole page. Leave the frontmatter out: V-NOC writes it.

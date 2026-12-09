@@ -23,7 +23,7 @@ pub struct Topic {
     pub text: &'static str,
 }
 
-pub const TOPICS: [Topic; 6] = [
+pub const TOPICS: [Topic; 7] = [
     Topic {
         name: "read",
         about: "what a node is and what notes it has: show, code, doc read; naming a node; --json",
@@ -43,6 +43,11 @@ pub const TOPICS: [Topic; 6] = [
         name: "write",
         about: "what a good note is; doc new, tags, doc tag; what a write prints",
         text: include_str!("../../guide/write.md"),
+    },
+    Topic {
+        name: "page",
+        about: "a note as an HTML page: when a picture carries it, the starter page, what makes it good, what the box refuses",
+        text: include_str!("../../guide/page.md"),
     },
     Topic {
         name: "check",

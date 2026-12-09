@@ -88,7 +88,7 @@ fn texts() -> Vec<(String, String)> {
     texts
 }
 
-const TOPICS: [&str; 6] = ["read", "tree", "find", "write", "check", "tour"];
+const TOPICS: [&str; 7] = ["read", "tree", "find", "write", "page", "check", "tour"];
 
 // ------------------------------------------------------------------------------------------------------------ the lines
 
@@ -877,13 +877,44 @@ fn guide_lists_the_topics_and_an_unknown_one_is_a_refusal_with_the_list() {
     // and they need no project and no driver (this ran in a folder with neither)
 }
 
+/// `vnoc guide page` (docs/36-html-docs.md §5): how a page is made, and the check after it.
+#[test]
+fn guide_page_says_how_a_page_is_made_and_checked() {
+    let (exit, list, _) = vnoc(&["guide"]);
+    assert_eq!(exit, 0);
+    assert!(
+        list.lines().any(|l| l.trim_start().starts_with("page ")),
+        "{list}"
+    );
+    let (exit, page, err) = vnoc(&["guide", "page"]);
+    assert_eq!((exit, err.as_str()), (0, ""));
+    assert!(page.starts_with("# page:"), "{page}");
+    for must in [
+        "vnoc doc new <node> --title \"…\" --html --author <name>",
+        "starter page",
+        "vnoc check --changed",
+        "no page warnings",
+        "viewBox",
+        "360 px",
+        "inline handler",
+    ] {
+        assert!(page.contains(must), "`{must}` is not in\n{page}");
+    }
+    // the skill sends the agent to it
+    let skill = read(&skill_dir().join("SKILL.md"));
+    assert!(skill.contains("Read `vnoc guide page` first"));
+    assert!(skill.contains("write · page · check"));
+}
+
 #[test]
 fn the_topics_are_the_files_of_the_guide_folder_and_each_is_short() {
     let on_disk: BTreeSet<String> = std::fs::read_dir(guide_dir())
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
-    let expected: BTreeSet<String> = TOPICS.iter().map(|t| format!("{t}.md")).collect();
+    // the starter page is the one file of the folder that is not a topic: `doc new --html` writes it
+    let mut expected: BTreeSet<String> = TOPICS.iter().map(|t| format!("{t}.md")).collect();
+    expected.insert("page-starter.html".to_string());
     assert_eq!(
         on_disk, expected,
         "a guide file that is not a topic is never printed"

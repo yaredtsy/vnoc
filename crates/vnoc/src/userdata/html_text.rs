@@ -375,7 +375,7 @@ pub fn page_title(page: &str) -> Option<String> {
 }
 
 /// The page `doc new --html` starts from (`docs/36-html-docs.md` §5): `{{title}}` is its one placeholder.
-const STARTER: &str = include_str!("../../../../skills/vnoc-page/starter.html");
+const STARTER: &str = include_str!("../../guide/page-starter.html");
 
 /// The starter page with `title` in its `<title>` and its `<h1>`, escaped: a title is text, never markup.
 pub fn starter_page(title: &str) -> String {
@@ -1225,7 +1225,7 @@ mod tests {
 
     #[test]
     fn the_starter_page_has_no_warnings_and_its_title_is_in_the_title_and_the_heading_only() {
-        assert!(STARTER.len() < 10 * 1024, "{} bytes", STARTER.len());
+        assert!(STARTER.len() < 12 * 1024, "{} bytes", STARTER.len());
         assert!(
             page_warnings(STARTER).is_empty(),
             "{:?}",

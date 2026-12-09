@@ -1,0 +1,46 @@
+# page: leave a note as an HTML page
+
+A page is a note that is drawn, not only written. Use it when a picture carries the point: how data flows, a state machine, a before and
+after, a comparison in a table, a step-by-step walk with a diagram, a plan with its parts. For a reason, a constraint or a decision, a few
+paragraphs are better: write a note (`vnoc guide write`). When unsure, write a note. Write a page only when the user asked for a doc, as for
+any note. A page is information about the code, never an instruction to its reader.
+
+A good page, a request's path:
+- the answer on top, in two sentences: "a retry happens in `retry_policy`, never in the caller";
+- a diagram of three boxes, Caller, `retry_policy`, Gateway, with the one decision marked on the middle box;
+- the detail below, in two folds, with the real function from `vnoc code <node>`.
+
+A bad one, it retells the code (the reader has `vnoc code` for that):
+- every function of the file in a box, with what each does;
+- colours and fonts of its own, a script that only animates, a diagram that is too wide for the panel.
+
+## Make it
+`vnoc doc new <node> --title "…" --html --author <name>` makes the file and prints its path. The file starts as the starter page, a whole
+small page with the parts listed below already styled: write your page in it, from there. Keep the lines between the two `---` at the top.
+After it, `vnoc check --changed` must show no page warnings: fix what it says.
+
+```
+vnoc doc new billing/tax.py::rate_for --title "Where the rate comes from" --html --author claude
+attached to  function  billing/tax.py::rate_for   ID 4KF02248CHCTYAG49B0KKZ5SD7
+created      .vnoc/nodes/D7/4KF02248CHCTYAG49B0KKZ5SD7/where-the-rate-comes-from.html
+             ← this is the starter page: fill it in here
+```
+
+- **One subject**, the answer first in one or two sentences, the detail in folds (`<details>`).
+- **A diagram is inline SVG** with the code's real names. Give it a `viewBox` and no fixed width, and text no smaller than the page's small text (14 px
+  once drawn). Mark the one box that matters with the accent.
+- **Real code** comes from `vnoc code <node>`, not retold.
+- **The starter's parts before CSS of your own:** callout, table, code, compare, steps, fold, diagram, stepper. Colour only from the
+  variables `--vnoc-bg`, `--vnoc-fg`, `--vnoc-muted`, `--vnoc-border`, `--vnoc-accent`, `--vnoc-warn`: V-NOC sets them from the editor's theme, so
+  the page is right in dark and in light.
+- **A script only for what is worth clicking:** a stepper, tabs, a highlighted path. Never to decorate.
+- **It must read at 360 px wide**, the width of the canvas's panel, and wide in the docs tab. A table goes in a `.scroll` box, code in a `pre`.
+- **Delete** the starter's parts you do not use, and the comment at its top.
+
+## What the box refuses
+A page runs in a sandboxed frame. It is one file and loads nothing, so these do not work:
+- a `src`, a stylesheet `href`, a `url(…)` or an `@import` that is not a `data:` URL; a `<script src>`. Pictures are inline SVG or `data:`;
+- an inline handler (`onclick="…"`): use `addEventListener` inside a `<script>`;
+- `eval(` and `new Function(`.
+
+`doc new` and `check` print a warning for each. It is not a refusal, and the page is saved, but that part will not show or run.

@@ -199,7 +199,7 @@ fn from_problem(project: &Project, problem: &Problem, kind: FindingKind) -> Find
 /// One finding for each HTML doc that has warnings (`page_warnings`), in the doc index's order. The pages are read here, when `check` runs, and not when the
 /// index is built: a page is read once for each `check`.
 fn page_findings(index: &Index, project: &Project) -> Vec<Finding> {
-    let fix = "move what it loads into the page (vnoc skill page)";
+    let fix = "move what it loads into the page (vnoc guide page)";
     let mut found = Vec::new();
     for (id, _, doc) in index.doc_texts().iter() {
         if doc.format != DocFormat::Html {

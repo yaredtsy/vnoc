@@ -14810,7 +14810,7 @@ fn check_says_a_page_loads_what_the_viewer_will_not_and_still_exits_0() {
     );
     assert_eq!(
         lines[2],
-        "  → move what it loads into the page (vnoc skill page)"
+        "  → move what it loads into the page (vnoc guide page)"
     );
     assert_eq!(*lines.last().unwrap(), "0 problems · 1 warning");
     assert!(!shown.contains("clean.html"));
@@ -14827,7 +14827,7 @@ fn check_says_a_page_loads_what_the_viewer_will_not_and_still_exits_0() {
     assert!(finding["message"].as_str().unwrap().contains("; "));
     assert_eq!(
         finding["fix"],
-        "move what it loads into the page (vnoc skill page)"
+        "move what it loads into the page (vnoc guide page)"
     );
     assert!(finding["id"].is_string());
     // --quiet keeps the row and the sentence
