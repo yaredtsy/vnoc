@@ -1269,8 +1269,8 @@ mod tests {
         ] {
             assert!(STARTER.contains(part), "{part}");
         }
-        // its diagram is drawn the way the guide asks: a viewBox about 360 wide, text of 16 units in the mono font
-        assert!(STARTER.contains("viewBox=\"0 0 360 "));
+        // its diagram is drawn the way the guide asks: a viewBox 340 wide, text of 16 units in the mono font
+        assert!(STARTER.contains("viewBox=\"0 0 340 "));
         assert!(
             STARTER.contains(".diagram text { fill: currentColor; font: 16px var(--vnoc-mono);")
         );

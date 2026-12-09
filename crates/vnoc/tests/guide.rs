@@ -895,6 +895,12 @@ fn guide_page_says_how_a_page_is_made_and_checked() {
         "vnoc check --changed",
         "no page warnings",
         "viewBox",
+        "340 units wide",
+        "plus 16 units below the last",
+        "beside the arrow it names",
+        "its own arrow out of the box it leaves from",
+        "No rotated text",
+        "true for every pass",
         "360 px",
         "inline handler",
         "at once",
@@ -909,6 +915,8 @@ fn guide_page_says_how_a_page_is_made_and_checked() {
     let skill = read(&skill_dir().join("SKILL.md"));
     assert!(skill.contains("Read `vnoc guide page` first"));
     assert!(skill.contains("write · page · check"));
+    // H6c: a doc the user wants without the code touched is still a note
+    assert!(skill.contains("not to change the code, attach with `--no-marker`"));
 }
 
 /// H6b: users say "doc", "documentation", "plan", "HTML page", not "note", and the code can be TypeScript or Bend: the skill's description and its text

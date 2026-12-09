@@ -76,7 +76,7 @@ details { margin: .8rem 0; padding: 0 1rem; border: 1px solid var(--vnoc-border)
 summary { padding: .6rem 0; font-weight: 600; cursor: pointer; }
 details[open] > summary { margin-bottom: .6rem; border-bottom: 1px solid var(--vnoc-border); }
 
-/* figure.diagram, with an inline SVG: viewBox about 360 wide, text 16 units in the mono font, boxes in a column */
+/* figure.diagram, with an inline SVG: viewBox 340 wide, text 16 units in the mono font, boxes in a column, every label beside its arrow */
 figure.diagram { margin: 1.2rem 0; text-align: center; }
 figure.diagram svg { display: block; width: 100%; max-width: 380px; height: auto; margin: 0 auto; color: var(--vnoc-fg); }
 figure.diagram figcaption { margin-top: .5rem; color: var(--vnoc-muted); font-size: .85rem; }
@@ -144,18 +144,18 @@ figure.diagram figcaption { margin-top: .5rem; color: var(--vnoc-muted); font-si
 <h2>Diagram</h2>
 <p class="muted">A <code>figure.diagram</code> holding an inline SVG: boxes in a column, the real names, the branch labelled where it leaves, the one box that matters marked <code>on</code>.</p>
 <figure class="diagram">
-  <svg viewBox="0 0 360 236" role="img" aria-label="Caller calls retry_policy, which sends to Gateway; a 5xx from Gateway goes back to retry_policy">
+  <svg viewBox="0 0 340 248" role="img" aria-label="Caller calls retry_policy, which sends to Gateway; a 5xx from Gateway goes back to retry_policy">
     <defs><marker id="head" viewBox="0 0 10 10" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
-    <rect class="box" x="20" y="4" width="200" height="44" rx="2"/>
-    <rect class="box on" x="20" y="96" width="200" height="44" rx="2"/>
-    <rect class="box" x="20" y="188" width="200" height="44" rx="2"/>
-    <line class="arrow" x1="120" y1="48" x2="120" y2="94" marker-end="url(#head)"/>
-    <line class="arrow" x1="120" y1="140" x2="120" y2="186" marker-end="url(#head)"/>
-    <path class="arrow" d="M220 210 H290 V118 H222" marker-end="url(#head)"/>
-    <text x="120" y="26">Caller</text>
-    <text x="120" y="118">retry_policy</text>
-    <text x="120" y="210">Gateway</text>
-    <text class="tag" x="228" y="196">5xx</text>
+    <rect class="box" x="20" y="4" width="180" height="44" rx="2"/>
+    <rect class="box on" x="20" y="96" width="180" height="44" rx="2"/>
+    <rect class="box" x="20" y="188" width="180" height="44" rx="2"/>
+    <line class="arrow" x1="110" y1="48" x2="110" y2="94" marker-end="url(#head)"/>
+    <line class="arrow" x1="110" y1="140" x2="110" y2="186" marker-end="url(#head)"/>
+    <path class="arrow" d="M200 210 H270 V118 H202" marker-end="url(#head)"/>
+    <text x="110" y="26">Caller</text>
+    <text x="110" y="118">retry_policy</text>
+    <text x="110" y="210">Gateway</text>
+    <text class="tag" x="208" y="194">5xx</text>
   </svg>
   <figcaption>The accent marks the box the page is about.</figcaption>
 </figure>

@@ -29,9 +29,13 @@ created      .vnoc/nodes/D7/4KF02248CHCTYAG49B0KKZ5SD7/where-the-rate-comes-from
 ```
 
 - **One subject**, the answer first in one or two sentences, the detail in folds (`<details>`).
-- **A diagram is inline SVG** with the code's real names. Give it a `viewBox` about 360 units wide and no fixed width, and text of 16 units in
-  the mono font, so it stays 14 px or more at 360 px wide. More than three boxes in a row go down, not across. Label each branch where
-  it leaves. Mark the one box that matters with the accent.
+- **A diagram is inline SVG** with the code's real names, a `viewBox` 340 units wide and no fixed width, text of 16 units in the mono font
+  (about 14.5 px in the canvas's 341 px panel). More than three boxes in a row go down, not across.
+  The `viewBox` height holds every label, plus 16 units below the last.
+  Every label sits beside the arrow it names, never under a box.
+  An exit is its own arrow out of the box it leaves from.
+  No rotated text. Say what an arrow means only when it is true for every pass: check it against the code.
+  Mark the one box that matters with the accent.
 - **Real code** comes from `vnoc code <node>`, not retold.
 - **The starter's parts before CSS of your own:** callout, table, code, compare, steps, fold, diagram, stepper.
 - **Colours and fonts only from the variables:** `--vnoc-bg`, `--vnoc-fg`, `--vnoc-muted`, `--vnoc-border`, `--vnoc-accent`, `--vnoc-warn`

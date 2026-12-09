@@ -56,6 +56,7 @@ A doc, documentation, a plan or an HTML page the user asks for about specific co
 (Markdown, or `--html`), never a loose file in the repository, unless the user names a path for it.
 A note can be an HTML page (`--html`) when a picture carries it better than prose: a flow, a state machine, a before and after, a
 comparison. Read `vnoc guide page` first.
+When the user says not to change the code, attach with `--no-marker` (no `ID:` line is written): it is still a V-NOC note, not a loose file.
 
 ## More
 `vnoc guide` lists the topics (read · tree · find · write · page · check · tour). `vnoc <command> --help` has every flag.
