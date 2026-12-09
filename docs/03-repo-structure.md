@@ -23,7 +23,7 @@ vnoc_playground/
 │   ├── vnoc-domain/            ✅ pure types
 │   ├── vnoc-driver-protocol/   ✅ wire types (only the core uses them)
 │   └── vnoc/                   ✅ the core program
-├── drivers/<language>/ ✅ one folder per driver (python, bend), each its own workspace (own toolchain, own Cargo.lock)
+├── drivers/<language>/ ✅ one folder per driver (python, typescript, bend), each its own workspace (own toolchain, own Cargo.lock)
 ├── extension/          ✅ TypeScript, compiled with tsc
 ├── webview/            ✅ React + Vite; output in webview/dist  ← outside the extension, cannot ship (R1)
 ├── plan/  plan_vs/  report/  fable_plan/      four doc folders at the top level

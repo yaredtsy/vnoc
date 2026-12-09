@@ -13,8 +13,8 @@ Browse your code as a tree and a canvas, follow what a function calls, edit it o
 | Language | |
 |---|---|
 | Python | ✅ Supported |
+| TypeScript / JavaScript | ✅ Supported |
 | Bend | ✅ Supported |
-| JavaScript / TypeScript | Coming soon |
 | Rust | Coming soon |
 
 ![Open a function, see what it calls, follow a call to its own file](https://raw.githubusercontent.com/yaredtsy/vnoc/v0.2.0/extension/media/screenshots/calls.gif)

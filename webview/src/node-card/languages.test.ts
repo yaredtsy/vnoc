@@ -15,3 +15,12 @@ test("the other languages keep their grammar; an unknown extension is plain text
   assert.equal(languageOf("Makefile"), "plaintext");
   assert.equal(languageOf("a.hvm"), "plaintext");
 });
+
+test("every extension the TypeScript driver claims is coloured: .mts and .cts as TypeScript, the module variants of .js as JavaScript", () => {
+  const expected: Record<string, string> = {
+    ts: "typescript", mts: "typescript", cts: "typescript", tsx: "tsx",
+    js: "javascript", mjs: "javascript", cjs: "javascript", jsx: "jsx",
+  };
+  for (const [ext, language] of Object.entries(expected)) assert.equal(languageOf(`src/a.${ext}`), language, ext);
+  assert.equal(languageOf("types/index.d.ts"), "typescript");
+});

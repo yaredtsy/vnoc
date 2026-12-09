@@ -202,6 +202,7 @@ fn handshake(conn: &Connection) -> anyhow::Result<()> {
         .collect(),
         files: Some(Files {
             extensions: vec!["bend".into()],
+            ..Default::default()
         }),
     };
     conn.initialize_finish(id, serde_json::to_value(reply)?)?;

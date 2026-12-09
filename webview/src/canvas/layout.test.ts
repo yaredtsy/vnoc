@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type Calls, callId } from "@vnoc/shared/calls.ts";
+import { type Calls, callId, callsOf } from "@vnoc/shared/calls.ts";
 import type { CallMark, CallSite, CallTreeNode, Kind, TreeNode } from "@vnoc/shared/messages.ts";
 import { CARD_H, CARD_W, CODE_H, CODE_LINE_H, CODE_PAD_PX, CODE_W_MAX, COL_W, GAP_W, FOOTER_H, HEADER_H, LINE_H, MAX_CARDS, META_H, ROW_H, SITE_LIST_PAD, SITE_ROW_H, canOpen, cardHeight, codeCardWidth, codeColumns, codeViewHeight, layout, siteListHeight } from "./layout.ts";
 
@@ -219,6 +219,53 @@ test("a cut node that is open draws its callee's own tree: the ids below belong 
   const table = { checkout: { state: "known", children: [cutOrder] } as Calls, [Corder]: known([call("reserve", "reserve")]) };
   const l = layout(app, new Set(["app.py", "checkout", Corder]), new Set(), callsTable(table));
   assert.ok(ids(l).includes(callId("order", ["reserve"])), `owner order, not checkout: ${ids(l)}`);
+});
+
+// the real `callsOf` over held trees, called as the page calls it: with the path the layout has drawn (docs/30 §4.9)
+const fromTrees = (roots: Record<string, CallTreeNode>) => {
+  const store = { trees: Object.fromEntries(Object.entries(roots).map(([key, root]) => [key, { root }])) };
+  return (id: string, drawn?: readonly string[]): Calls => callsOf(store, id, drawn);
+};
+const callIds = (l: ReturnType<typeof layout>) => l.nodes.filter((p) => p.role === "call").map((p) => p.id);
+const defs = (...names: string[]) => n("/", "folder", [n("c.py", "file", names.map((name) => withRange(n(name, "function"), 1)))]);
+
+test("a cut node opened onto a cycle: ping → pong → ping ↻, the second ping is shown and not entered", () => {
+  const calls = fromTrees({
+    ping: call("ping", "ping", {}, [call("pong", "pong", { marks: ["cut"] })]),
+    pong: call("pong", "pong", {}, [call("ping", "ping", {}, [call("pong", "pong", { marks: ["recursive"] })])]),
+  });
+  const Cpong = callId("ping", ["pong"]);
+  const Cping = callId("pong", ["ping"]);
+  // everything is asked to be open, the second ping's id too: it is still not entered
+  const l = layout(defs("ping", "pong"), new Set(["c.py", "ping", Cpong, Cping, callId("pong", ["ping", "pong"])]), new Set(), calls, new Set(), defs("ping", "pong"));
+  assert.deepEqual(callIds(l), [Cpong, Cping]);
+  const again = l.nodes.find((p) => p.id === Cping)!;
+  assert.deepEqual([again.callsChevron, again.collapsed, again.call?.look.mark?.text], [false, false, "↻ recursive"]);
+});
+
+test("a three-def cycle cut at b: a → b → c → a ↻, the rule holds one level below the cut, where the id no longer says what is above", () => {
+  const calls = fromTrees({
+    a: call("a", "a", {}, [call("b", "b", { marks: ["cut"] })]),
+    b: call("b", "b", {}, [call("c", "c", {}, [call("a", "a", {}, [call("b", "b", { marks: ["recursive"] })])])]),
+  });
+  const Cb = callId("a", ["b"]);
+  const Cc = callId("b", ["c"]);
+  const Ca = callId("b", ["c", "a"]);
+  const l = layout(defs("a", "b", "c"), new Set(["c.py", "a", Cb, Cc, Ca, callId("b", ["c", "a", "b"])]), new Set(), calls, new Set(), defs("a", "b", "c"));
+  assert.deepEqual(callIds(l), [Cb, Cc, Ca]);
+  assert.equal(l.nodes.find((p) => p.id === Ca)!.callsChevron, false, "the second a is a leaf");
+});
+
+test("a def that is under two siblings but not on one path is drawn in both places", () => {
+  const calls = fromTrees({
+    a: call("a", "a", {}, [call("b", "b", { marks: ["cut"] })]),
+    b: call("b", "b", {}, [call("c", "c"), call("d", "d", {}, [call("c", "c")])]),
+  });
+  const Cb = callId("a", ["b"]);
+  const Cd = callId("b", ["d"]);
+  const l = layout(defs("a", "b", "c", "d"), new Set(["c.py", "a", Cb, Cd]), new Set(), calls, new Set(), defs("a", "b", "c", "d"));
+  assert.deepEqual(callIds(l), [Cb, callId("b", ["c"]), Cd, callId("b", ["d", "c"])]);
+  assert.ok(l.nodes.filter((p) => p.role === "call").every((p) => p.call?.look.mark === null), "nothing is marked recursive");
 });
 
 test("a class with no __init__ of its own: its methods first, then its calls", () => {

@@ -1,12 +1,13 @@
 // Writes extension/THIRD_PARTY_NOTICES.md: the licences of the code inside the VSIX that is not ours.
-//   - the Rust crates of both Cargo workspaces (the core, and every driver in drivers/: the Python one with ruff, ty and salsa), through `cargo about`
+//   - the Rust crates of every Cargo workspace (the core, and every driver in drivers/: Python's with ruff, ty and salsa, TypeScript's with tsrs), through `cargo about`
+//   - the NOTICE files of those crates (tsrs's, with TypeScript's notices in it), copied unchanged
 //   - the npm packages the extension and the webview bundle (their production dependencies), through `pnpm licenses`
 // Usage: node scripts/notices.mjs [--check]     --check writes nothing and fails if the committed file is not what this would write.
 // Needs `cargo install cargo-about --locked --features cli`. The file is committed; scripts/package.mjs fails without it.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findDrivers } from "./drivers.mjs";
 
@@ -47,10 +48,62 @@ function rustSection() {
   for (const l of [...rustLicences("Cargo.toml", ["--workspace"]), ...findDrivers().flatMap((d) => rustLicences(d.manifest, []))]) {
     const key = clean(l.text);
     const entry = byText.get(key) ?? { id: l.id, name: l.name, crates: new Map() };
+    for (const { crate } of l.used_by) shipped.add(`${crate.name} ${crate.version}`);
     for (const { crate } of l.used_by) if (!ours(crate.name)) entry.crates.set(`${crate.name} ${crate.version}`, crate.repository ?? `https://crates.io/crates/${crate.name}`);
     byText.set(key, entry);
   }
   return [...byText.entries()].filter(([, e]) => e.crates.size > 0).sort(([, a], [, b]) => a.id.localeCompare(b.id) || b.crates.size - a.crates.size);
+}
+
+// ── NOTICE files ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** a file named NOTICE in a folder, in any case, with or without an extension */
+function noticeIn(dir) {
+  const names = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && /^notice(\.[^.]*)?$/i.test(e.name)).map((e) => e.name).sort();
+  return names.map((n) => join(dir, n));
+}
+
+/**
+ * The folders whose NOTICE covers a crate. A registry crate: its own folder. A crate from a git source: its folder and each folder above it up to the
+ * root of that checkout (~/.cargo/git/checkouts/<name>/<rev>), never above (a project like tsrs keeps one NOTICE at the root of its repository).
+ */
+function noticeFolders(pkg) {
+  const dir = dirname(pkg.manifest_path);
+  if (!pkg.source?.startsWith("git+")) return [dir];
+  const m = /^(.*[\\/]git[\\/]checkouts[\\/][^\\/]+[\\/][^\\/]+)(?:[\\/]|$)/.exec(pkg.manifest_path);
+  if (!m) throw new Error(`${pkg.name}: a git crate outside cargo's checkouts folder (${pkg.manifest_path}); cannot tell where its repository ends`);
+  const top = m[1];
+  const folders = [];
+  for (let d = dir; ; d = dirname(d)) {
+    folders.push(d);
+    if (d === top || !d.startsWith(top + sep)) break;
+  }
+  return folders;
+}
+
+/** The crates we ship, as `cargo about` lists them (it knows the platforms and skips dev and build dependencies): "name version" */
+const shipped = new Set();
+
+/** NOTICE files of one workspace's crates into `found` (file text -> { files, crates }) */
+function collectNotices(manifest, found) {
+  const meta = JSON.parse(execFileSync("cargo", ["metadata", "--format-version", "1", "--locked", "--manifest-path", join(root, manifest)], { cwd: root, encoding: "utf8", shell, maxBuffer: 256 << 20 }));
+  for (const pkg of meta.packages) {
+    if (ours(pkg.name) || !shipped.has(`${pkg.name} ${pkg.version}`)) continue;
+    for (const folder of noticeFolders(pkg)) {
+      for (const file of noticeIn(folder)) {
+        const key = clean(readFileSync(file, "utf8"));
+        const entry = found.get(key) ?? { crates: new Map() };
+        entry.crates.set(`${pkg.name} ${pkg.version}`, pkg.repository ?? `https://crates.io/crates/${pkg.name}`);
+        found.set(key, entry);
+      }
+    }
+  }
+}
+
+function noticeSection() {
+  const found = new Map();
+  for (const manifest of ["Cargo.toml", ...findDrivers().map((d) => d.manifest)]) collectNotices(manifest, found);
+  return [...found.entries()].sort(([, a], [, b]) => [...a.crates.keys()].sort()[0].localeCompare([...b.crates.keys()].sort()[0]));
 }
 
 // ── npm ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -90,7 +143,7 @@ function render() {
     "",
     "V-NOC is licensed under the Apache License 2.0 (see `LICENSE`). This extension also contains the third-party code listed below, under its own licences.",
     "",
-    "- **The V-NOC core and the language drivers** (programs in `bin/`) are written in Rust. The Python driver includes the Python analysis of [ruff](https://github.com/astral-sh/ruff) and [ty](https://github.com/astral-sh/ty) (MIT) and [salsa](https://github.com/salsa-rs/salsa) (Apache-2.0 / MIT), through [language_driver_rs](https://github.com/yaredtsy/language_driver_rs).",
+    "- **The V-NOC core and the language drivers** (programs in `bin/`) are written in Rust. The language analysis comes from [language_driver_rs](https://github.com/yaredtsy/language_driver_rs): the Python driver includes the Python analysis of [ruff](https://github.com/astral-sh/ruff) and [ty](https://github.com/astral-sh/ty) (MIT) and [salsa](https://github.com/salsa-rs/salsa) (Apache-2.0 / MIT); the TypeScript driver includes [tsrs](https://github.com/oxc-project/tsrs) (Apache-2.0), a port of [TypeScript](https://github.com/microsoft/TypeScript) (Apache-2.0, Microsoft) that carries TypeScript's `lib.*.d.ts` files; its NOTICE, with TypeScript's notices, is under \"NOTICE files\" below.",
     "- **The extension and its pages** (`dist/`, `media/webview/`) bundle the npm packages listed under *npm packages*.",
     "",
     "This file is written by `node scripts/notices.mjs`; do not edit it by hand.",
@@ -99,6 +152,13 @@ function render() {
   ];
   for (const [text, e] of rustSection()) {
     lines.push("", `### ${e.name} (${e.id})`, "", ...mplNote(e.id), "Used by:", "", ...[...e.crates].sort(([a], [b]) => a.localeCompare(b)).map(([name, url]) => `- [${name}](${url})`), "", "```text", text, "```");
+  }
+  const notices = noticeSection();
+  if (notices.length > 0) {
+    lines.push("", "## NOTICE files", "", "These crates come with a `NOTICE` file; it is reproduced unchanged.");
+    for (const [text, e] of notices) {
+      lines.push("", `### NOTICE of ${[...e.crates.keys()].sort()[0]}${e.crates.size > 1 ? ` and ${e.crates.size - 1} more` : ""}`, "", "Covers:", "", ...[...e.crates].sort(([a], [b]) => a.localeCompare(b)).map(([name, url]) => `- [${name}](${url})`), "", "```text", text, "```");
+    }
   }
   lines.push("", "## npm packages");
   for (const [text, e] of npmSection()) {

@@ -261,4 +261,40 @@ mod tests {
             assert_eq!(back, key);
         }
     }
+
+    #[test]
+    fn a_typescript_name_with_hash_quotes_brackets_or_colons_round_trips_with_either_occurrence() {
+        // docs/30 §4.4: a private name, a quoted key, a computed one, `default`, a nested function. None can end in `#<digits>`
+        // (a private name is an identifier, a quoted one ends in a quote, a computed one in `]`), so the last `#` of a key is the occurrence's.
+        let p = RepoPath::new("src/my dir/api.ts").unwrap();
+        for qualname in [
+            "C.#secret",
+            "api.\"my-key\"",
+            "C.\"a b\"",
+            "C.\"a/b\"",
+            "C.\"a::b\"",
+            "C.[Symbol.iterator]",
+            "default.m",
+            "outer.<locals>.inner",
+            "C.constructor",
+        ] {
+            for n in [1, 2] {
+                let key = LocationKey::new(p.clone(), qualname, n).unwrap();
+                let shown = key.to_string();
+                let expected = if n == 1 {
+                    format!("src/my dir/api.ts::{qualname}")
+                } else {
+                    format!("src/my dir/api.ts::{qualname}#{n}")
+                };
+                assert_eq!(shown, expected);
+                let back = shown.parse::<LocationKey>().unwrap();
+                assert_eq!(
+                    (back.path().as_str(), back.qualname(), back.occurrence()),
+                    ("src/my dir/api.ts", qualname, n),
+                    "{shown}"
+                );
+                assert_eq!(back, key, "{shown}");
+            }
+        }
+    }
 }

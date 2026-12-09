@@ -172,6 +172,7 @@ pub(super) fn languages(
                     version: l.version,
                     path: l.path.to_string_lossy().into_owned(),
                     extensions: l.extensions,
+                    skip_dirs: l.skip_dirs,
                     capabilities: l.capabilities,
                     state,
                     error,

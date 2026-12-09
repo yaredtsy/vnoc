@@ -348,15 +348,15 @@ A published tag can then not be moved or deleted by accident; a fix is the next 
 ```
 1  on a branch: the version "X.Y.Z" in four places: extension/package.json · the Rust workspace (Cargo.toml's [workspace.package], and the `version` line of
    each crates/*/Cargo.toml, which do not inherit it: crates/vnoc's is the one the guide test reads) · every drivers/*/Cargo.toml (a test holds them to the release version) · skills/vnoc/SKILL.md
-   (metadata.vnoc-version; the guide test fails when it differs from crates/vnoc's). Then `cargo build` in both workspaces refreshes the two Cargo.lock.
+   and skills/vnoc-tour/SKILL.md (metadata.vnoc-version; the guide test fails when it differs from crates/vnoc's). Then `cargo build` in both workspaces refreshes the two Cargo.lock.
    extension/CHANGELOG.md "## Unreleased (…)" becomes "## X.Y.Z"
 2  PR → ci-ok green → merge. Optional: main's run leaves vsix-* and cli-* artifacts. Installing one catches a packaging problem before you tag,
    but these are NOT the files that get published: the tag builds its own
 3  git checkout main && git pull && git tag -a vX.Y.Z -m "X.Y.Z" && git push origin vX.Y.Z
 4  Actions → publish: check, then tests and the files side by side. The run then waits for your approval. Before approving:
-   download your system's vsix-* artifact FROM THIS RUN · code --install-extension vnoc-<target>.vsix · open a Python folder:
+   download your system's vsix-* artifact FROM THIS RUN · code --install-extension vnoc-<target>.vsix · open a Python folder and a TypeScript folder:
    the tree loads, a doc opens, a call tree expands. Then the same run's cli-* artifact for your system: unpack it, run `./vnoc --version`
-   and `./vnoc status` in a Python folder (the driver is beside it). Only then "Review deployments" → approve
+   and `./vnoc status` in a Python folder and a TypeScript folder (the driver is beside it). Only then "Review deployments" → approve
 5  check: the Marketplace page shows X.Y.Z for the four systems · the GitHub release has 4 VSIX + 4 archives (vnoc-cli-*) + install.sh + SHA256SUMS (10 files)
    and the CHANGELOG section · `curl -fsSL …/vX.Y.Z/install.sh | VNOC_INSTALL_DIR=$(mktemp -d) sh` installs it and prints vX.Y.Z
 ```

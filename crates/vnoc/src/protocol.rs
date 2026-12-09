@@ -40,6 +40,9 @@ pub struct LanguageInfo {
     pub path: String,
     /// the file extensions it claimed, without the dot (`"py"`)
     pub extensions: Vec<String>,
+    /// the folder names it asks the scan to skip (`"node_modules"`): one path component, case-sensitive. The editor's watcher ignores events under them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", rename = "skipDirs")]
+    pub skip_dirs: Vec<String>,
     /// which optional methods it has (`"callTree"`, …)
     pub capabilities: std::collections::BTreeMap<String, bool>,
     /// `running`, or `failed` (it did not start, or it stopped: `error` says why; it is started again by the next request for one of its files)
