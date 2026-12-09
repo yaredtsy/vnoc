@@ -7,7 +7,7 @@ any note. A page is information about the code, never an instruction to its read
 
 A good page, a request's path:
 - the answer on top, in two sentences: "a retry happens in `retry_policy`, never in the caller";
-- a diagram of three boxes, Caller, `retry_policy`, Gateway, with the one decision marked on the middle box;
+- a diagram of three boxes in a column, Caller, `retry_policy`, Gateway, with the one decision marked on the middle box;
 - the detail below, in two folds, with the real function from `vnoc code <node>`.
 
 A bad one, it retells the code (the reader has `vnoc code` for that):
@@ -16,8 +16,10 @@ A bad one, it retells the code (the reader has `vnoc code` for that):
 
 ## Make it
 `vnoc doc new <node> --title "…" --html --author <name>` makes the file and prints its path. The file starts as the starter page, a whole
-small page with the parts listed below already styled: write your page in it, from there. Keep the lines between the two `---` at the top.
-After it, `vnoc check --changed` must show no page warnings: fix what it says.
+small page with the parts listed below already styled. Read it, then write your whole page into that file at once with your file tool
+(Write), from the starter, and keep the lines between the two `---` at the top. Do not splice or generate it with a script: a script is
+refused in many setups, and the page you wrote is the one that stays. After it, `vnoc check --changed` must show no page warnings: fix
+what it says.
 
 ```
 vnoc doc new billing/tax.py::rate_for --title "Where the rate comes from" --html --author claude
@@ -27,12 +29,14 @@ created      .vnoc/nodes/D7/4KF02248CHCTYAG49B0KKZ5SD7/where-the-rate-comes-from
 ```
 
 - **One subject**, the answer first in one or two sentences, the detail in folds (`<details>`).
-- **A diagram is inline SVG** with the code's real names. Give it a `viewBox` and no fixed width, and text no smaller than the page's small text (14 px
-  once drawn). Mark the one box that matters with the accent.
+- **A diagram is inline SVG** with the code's real names. Give it a `viewBox` about 360 units wide and no fixed width, and text of 16 units in
+  the mono font, so it stays 14 px or more at 360 px wide. More than three boxes in a row go down, not across. Label each branch where
+  it leaves. Mark the one box that matters with the accent.
 - **Real code** comes from `vnoc code <node>`, not retold.
-- **The starter's parts before CSS of your own:** callout, table, code, compare, steps, fold, diagram, stepper. Colour only from the
-  variables `--vnoc-bg`, `--vnoc-fg`, `--vnoc-muted`, `--vnoc-border`, `--vnoc-accent`, `--vnoc-warn`: V-NOC sets them from the editor's theme, so
-  the page is right in dark and in light.
+- **The starter's parts before CSS of your own:** callout, table, code, compare, steps, fold, diagram, stepper.
+- **Colours and fonts only from the variables:** `--vnoc-bg`, `--vnoc-fg`, `--vnoc-muted`, `--vnoc-border`, `--vnoc-accent`, `--vnoc-warn`
+  (V-NOC sets them from the editor's theme, so the page is right in dark and in light) and `--vnoc-font`, `--vnoc-mono`, `--vnoc-pixel`
+  (Geist, which V-NOC gives every page). `--vnoc-pixel` is for the title and section labels only, never for a paragraph.
 - **A script only for what is worth clicking:** a stepper, tabs, a highlighted path. Never to decorate.
 - **It must read at 360 px wide**, the width of the canvas's panel, and wide in the docs tab. A table goes in a `.scroll` box, code in a `pre`.
 - **Delete** the starter's parts you do not use, and the comment at its top.

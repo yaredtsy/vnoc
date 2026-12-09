@@ -897,6 +897,11 @@ fn guide_page_says_how_a_page_is_made_and_checked() {
         "viewBox",
         "360 px",
         "inline handler",
+        "at once",
+        "Do not splice",
+        "16 units",
+        "More than three boxes in a row go down",
+        "--vnoc-pixel",
     ] {
         assert!(page.contains(must), "`{must}` is not in\n{page}");
     }
@@ -904,6 +909,37 @@ fn guide_page_says_how_a_page_is_made_and_checked() {
     let skill = read(&skill_dir().join("SKILL.md"));
     assert!(skill.contains("Read `vnoc guide page` first"));
     assert!(skill.contains("write · page · check"));
+}
+
+/// H6b: users say "doc", "documentation", "plan", "HTML page", not "note", and the code can be TypeScript or Bend: the skill's description and its text
+/// and the rules block say that such a thing about code is a V-NOC note made with `vnoc doc new`, never a loose file (docs/36-html-docs.md §5, piece 3).
+#[test]
+fn a_doc_about_code_is_a_note_in_the_skill_and_in_the_rules() {
+    let skill = read(&skill_dir().join("SKILL.md"));
+    let description = skill
+        .lines()
+        .find(|l| l.starts_with("description:"))
+        .unwrap();
+    for must in [
+        "Python, TypeScript and Bend",
+        "a doc, documentation, a plan or an HTML page about specific code",
+    ] {
+        assert!(description.contains(must), "`{must}` in the description");
+    }
+    assert!(
+        !description.contains("Python code"),
+        "the description says Python alone"
+    );
+    let rule = "never a loose file";
+    assert!(skill.contains(rule), "{rule} in SKILL.md");
+    assert!(
+        skill.contains("`vnoc doc new`\n(Markdown, or `--html`)"),
+        "the skill names the command and both formats"
+    );
+    let rules = read(&skill_dir().join("rules.md"));
+    assert!(rules.contains(rule), "{rule} in rules.md");
+    assert!(rules.contains("`vnoc doc new` (Markdown, or\n  `--html`)"));
+    assert!(rules.contains("unless the user names a path"));
 }
 
 #[test]

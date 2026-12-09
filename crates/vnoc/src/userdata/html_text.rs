@@ -1242,6 +1242,38 @@ mod tests {
         assert_eq!(read.title.as_deref(), Some("How a retry flows"));
         // no network and no files: nothing in it is a src, an import or a handler
         assert!(!STARTER.contains("@import") && !STARTER.contains("http"));
+        // the dev-tool look: colours and fonts only from the variables (Geist, with the system's fonts after it, for a plain browser)
+        for var in ["--vnoc-font:", "--vnoc-mono:", "--vnoc-pixel:"] {
+            assert!(STARTER.contains(var), "{var}");
+        }
+        assert!(STARTER.contains("\"Geist Pixel\", \"Geist Mono\", ui-monospace, monospace"));
+        // Geist Pixel is for the page title and the section labels, nowhere else
+        assert_eq!(
+            STARTER.matches("var(--vnoc-pixel)").count(),
+            2,
+            "h1 and h2 only"
+        );
+        // a name in code never breaks in two: no `overflow-wrap: anywhere`, and code in a table does not wrap
+        assert!(!STARTER.contains("overflow-wrap: anywhere"));
+        assert!(STARTER.contains("td code, th code { white-space: nowrap; }"));
+        // the starter keeps every part the guide names
+        for part in [
+            ".callout",
+            ".scroll",
+            "pre",
+            ".compare",
+            "ol.steps",
+            "details",
+            "figure.diagram",
+            ".stepper",
+        ] {
+            assert!(STARTER.contains(part), "{part}");
+        }
+        // its diagram is drawn the way the guide asks: a viewBox about 360 wide, text of 16 units in the mono font
+        assert!(STARTER.contains("viewBox=\"0 0 360 "));
+        assert!(
+            STARTER.contains(".diagram text { fill: currentColor; font: 16px var(--vnoc-mono);")
+        );
     }
 
     #[test]

@@ -1,6 +1,6 @@
 ---
 name: vnoc
-description: Reads and writes V-NOC notes (the "why" attached to functions, classes, files and folders, such as constraints, decisions, history and plans) and shows Python code by structure, with one function's exact code and its notes, a tree of a folder with signatures, search by name or by a word in a note, and call trees. Use when the project has a .vnoc/ folder; when code has "ID:" docstring lines, "# FileID:" comments or .vnoc-id files; before changing a function that may have notes; when asked to document, explain the reason for, or plan a change to specific code; and when asked how the code is organised. For a step-by-step walk-through or a tour of code, use the vnoc-tour skill.
+description: Reads and writes V-NOC notes (the "why" attached to functions, classes, files and folders, such as constraints, decisions, history and plans) and shows Python, TypeScript and Bend code by structure, with one function's exact code and its notes, a tree of a folder with signatures, search by name or by a word in a note, and call trees. Use when the project has a .vnoc/ folder; when code has "ID:" docstring lines, "# FileID:" comments or .vnoc-id files; before changing a function that may have notes; when asked to write a doc, documentation, a plan or an HTML page about specific code, to explain the reason for it, or to plan a change to it; and when asked how the code is organised. For a step-by-step walk-through or a tour of code, use the vnoc-tour skill.
 metadata:
   vnoc-version: "0.5.0"
 ---
@@ -52,6 +52,8 @@ with `--body-file -`. V-NOC writes the title as the note's `# ` heading: start t
 It adds an `ID:` line to the function: read the source file again before you edit it.
 Tags: run `vnoc tags` first and reuse one that fits (`.vnoc/tags.toml` says what each means; do not edit it). A plan is
 `--tag plan`; when it ships, `vnoc doc tag <node> --add done --remove plan`.
+A doc, documentation, a plan or an HTML page the user asks for about specific code is a note here: make it with `vnoc doc new`
+(Markdown, or `--html`), never a loose file in the repository, unless the user names a path for it.
 A note can be an HTML page (`--html`) when a picture carries it better than prose: a flow, a state machine, a before and after, a
 comparison. Read `vnoc guide page` first.
 
