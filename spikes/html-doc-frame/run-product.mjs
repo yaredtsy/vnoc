@@ -79,7 +79,7 @@ vnoc(["init"]);
 
 const withoutFrontmatter = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, "");
 const probe = withoutFrontmatter(readFileSync(join(here, "pages/probe.html"), "utf8")).replaceAll("__CANARY__", String(C));
-const starter = readFileSync(join(repoRoot, "skills/vnoc-page/starter.html"), "utf8");
+const starter = readFileSync(join(repoRoot, "crates/vnoc/guide/page-starter.html"), "utf8");
 const good = starter
   .replace("{{title}}", "Good page")
   .replace("{{title}}", "Good page")
