@@ -77,10 +77,14 @@ One rule everywhere: **a doc is a `*.md` or a `*.html`; the code asks a doc for 
 | `vnoc doc tag` | unchanged |
 | `vnoc find`, `grep --docs` | find it by its words (tags taken out for `find`; `grep --docs` is on the file's lines, as for `.md`) |
 | `vnoc doc new <node> --title "…" --html` | makes `<name>.html`: the frontmatter and **the starter page** (§5) with the title in `<title>` and `<h1>`; prints the path. The agent then writes the page in that file with its own tools |
-| `vnoc doc new … --body-file page.html` (or `--html --body-file -`) | the body is the whole page; a `.html` body file means `--html`. Same rules as a note: 256 KB, a title the node already has is refused |
+| `vnoc doc new … --body-file page.html` (or `--html --body-file -`) | the body is the whole page, after the frontmatter V-NOC writes; a `.html` body file means `--html`. Same rules as a note: `--title` names the file, 256 KB, no frontmatter of its own, a title the node already has is refused (of either kind). The doc is listed under the page's own title (§1); when that differs from `--title`, `doc new` says so |
+| a doc named by its file in any command (`doc read <node> flow`) | `flow`, `flow.md` or `flow.html`; when `flow` fits both a `.md` and a `.html`, the answer asks for the ending |
 
-`doc new` and `check` say (a warning, not a refusal) when a page has what the viewer will not run or load: an `http(s)` `src` or
-stylesheet, an inline handler (`onclick="…"`), a `<script src>`. The agent hears it when it writes, not when someone opens the page.
+The editor's **New doc…** goes through the same attach (`vnoc/attach` takes `format`, Markdown when absent).
+
+`doc new` and `check` say (a warning, not a refusal; `check` still exits 0 for it) when a page has what the viewer will not run or load
+(§4): a `src`, `href` of a stylesheet, `url(…)` or `@import` that is not `data:`, a `<script src>`, an inline handler (`on…="…"`),
+`eval(` or `new Function(`. The agent hears it when it writes, not when someone opens the page.
 
 **Extension and panel**
 
@@ -181,10 +185,10 @@ One commit per step. Full suites once, after the last commit.
 |---|---|---|
 | H0 | **Spike** (`spikes/html-doc-frame`): the frame in the real webview with hand-written pages; what ran and what was refused. Done: §4 is its result | `spikes/html-doc-frame/README.md` |
 | H1 | Core: `doc_files`, `format`, the title of a `.html`, counts, search text with the tags taken out | unit tests in `read.rs`, `doc_text.rs`, `trash.rs` |
-| H2 | CLI: list, read, path, tag, find, `doc new --html` (starter page, body file, stdin), the warnings in `doc new` and `check` | `crates/vnoc/tests/cli.rs` |
+| H2 | CLI: list, read, path, tag, find, a doc named by `flow`/`flow.html`, `doc new --html` (the starter page's first version, `skills/vnoc-page/starter.html`; body file; stdin; the title note), `format` in `vnoc/attach`, the page warnings in `doc new` and `check` | `crates/vnoc/tests/cli.rs`; unit tests of the warnings |
 | H3 | Extension + messages: `check` takes `.html`, `DocInfo.format`, New doc… with the two kinds | unit tests; typecheck |
 | H4 | Webview: `HtmlDoc` (the frame, the nonce function, theme, links, reload on change); `DocPanel` picks by `format`; the pencil shows `html` | unit tests for `pageForFrame`, with a page that puts a `<script src>` before `<head>` and one with `<head>` in a comment; the H0 probe re-run against the product's viewer (no request leaves); window suite: an HTML doc is shown, edited, saved |
-| H5 | The starter page and the `vnoc-page` skill; `vnoc skill page`; `agent install` writes it; the paragraph in the main skill | CLI tests; the starter page in the viewer, dark and light, by screenshot |
+| H5 | The starter page finished (seen in the viewer) and the `vnoc-page` skill; `vnoc skill page`; `agent install` writes it; the paragraph in the main skill | CLI tests; the starter page in the viewer, dark and light, by screenshot |
 | H6 | **Use it:** an agent with only the skill writes three pages on real nodes (a flow, a compare, a plan). Fixes to the starter page and the skill from what is seen | the user looks at the three pages |
 | H7 | Docs: `04-storage/01`, `07-ui`, `21-agent-cli/03`, `04`, `06`, `07`; the README's line about docs | read through |
 
