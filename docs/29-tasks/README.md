@@ -12,6 +12,7 @@ a claim to verify before depending on it; every other `[measure]` is a number to
 ```
 tasks
 ├── README (this file)      what ships first · the decisions · open questions · where the code stands
+├── HANDOFF.md              for the agent that plans and reviews the build: the role, the loop, where it stands
 ├── 00-outline.md           the whole plan as one tree, from the promise down to the steps
 ├── model/                  WHAT A TASK IS
 │   ├── 00-one-rule.md              THE RULE: five lines · the same at every size · three marks · two relations · one answer · one walk

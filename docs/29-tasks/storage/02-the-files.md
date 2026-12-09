@@ -89,6 +89,22 @@ node  = "app/checkout.py::cancel_checkout"
 found = true                          # added by the core from the branch (model/04 §4)
 ```
 
+A leaf that was handed back as too big is a draft again, and its write and the nodes of its ripple are its scope
+([`../model/07`](../model/07-plans-and-tasks.md) §4.1):
+
+```toml
+[[touch]]
+role = "about"
+node = "blog/api/posts.py::create_post"
+was  = "creates"                      # the role it had. Written by the core; the split must answer it
+
+[[touch]]
+role = "about"
+node = "blog/api/app.py::create_app"
+was  = "adds"
+tie  = "list"                         # it was a node of the leaf's ripple
+```
+
 A ripple ([`../model/01`](../model/01-task-and-touch.md) §4), and a leaf the core made for a merge:
 
 ```toml
@@ -103,7 +119,7 @@ why    = "everyone who calls charge_payment passes the order"
 [[touch]]
 role = "changes"
 node = "app/checkout.py::checkout_order"
-tie  = "caller"                       # caller · test · list · user · or a few words
+tie  = "caller"                       # caller · test · list · user · helper · or a few words
 
 [[touch]]
 role = "changes"
