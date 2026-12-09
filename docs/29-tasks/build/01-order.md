@@ -180,6 +180,9 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 |---|---|---|---|
 | **TK0** | nothing | | |
 | **TK1** | nothing | | |
+| **TK2** | a bare repository opened on its own folder (TK0 check 1: the four rules give it a second store) | `place.rs` | it is not a project: there is no code to touch. `vnoc task` says *open a worktree of it* and makes nothing |
+| | which logs `list`, `next` and `turn` read (TK0 check 8: every log doubles the cost; *needs you* is an open question in a log) | `store.rs`, `turn.rs` | every `task.toml`, and the logs of the tasks that are not done, dropped or landed |
+| **TK3** | the Minicart fixture imports `vn_logger`, which is not in it (TK0 check 7) | `tests/fixtures/minicart/` | the fixture is a copy with those imports and decorators taken out; `pytest` then runs with nothing installed |
 | **TK4** | **Q6** the tag `rule` · **Q7** project-wide rules before `.vnoc/root/` exists | which notes are RULES; where the project's rules are read from | `rule` · on the top task |
 | **TK5** | **Q2** the plan file's form | the parser. TK0 check 6 measures it | flat TOML |
 | | **F4** a creation leaf that is needed after the unit's step of new files is closed | where `plan --under` puts it | a step at place 0 under the branch that needs it |
@@ -191,9 +194,12 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK8** | **F7** an option of a question that carries an act (`drop`) | the `ask` record's options | an option may name `drop` |
 | **TK10** | **F6** a wrong order: a read, or `need` | one line of the skill, and [`../model/08`](../model/08-done-and-wrong.md) §7 #6 | a read when the node is used; `need` for what the code cannot say |
 | **TK12** | **Q3** building on a leaf you have not reviewed · **Q5**, its row **B6** (**G3**): files that never flag | a row of the table; `[tasks] ignore` | allowed, shown · in, before TK14 |
+| **TK13** | *landed*, when the node on main is not what the leaf left: landed and then changed, or never landed (TK0 check 4: the hash alone cannot tell) | `landed` in `compute.rs`; one record | computed, and **recorded the first time it is seen**: a `landed` record in the log. A later change on main does not take it back (S8) |
 | **TK14** | **G2** (**B5**) numbered files · **G4** a meeting of two found touches: planned or happened | `[tasks] sequence`; which column of the table a found touch reads | B5 after the first build, and one line in [`../model/01`](../model/01-task-and-touch.md) §3 that a new file is no `adds` on its folder · planned |
 | **TK16** | **Q5**, its row **C4**: a mass change | one situation for one commit that drifts many touches | in |
+| **TK16** | writing an ID into a nested def's one-line comment moves the hash of the def around it (TK0 check 4: 2 of 18, TypeScript; Python not measured) | `seen`, the hash at a pass, the check of an `adds` | measure Python first. Then: accepted in the first build (it is a `changed-under` answered *still right*), and the driver is asked to write the ID without reshaping the comment |
 | **TK17** | **F2** a finished leaf that did not create its node · **G5** a file renamed by the leaf that created it, before it lands | what the reader's row says; whether a round asks *the same?* | a line on the reader, family `stuck` · yes |
+| | a function moved between two files shows as removed and created, also with an ID (TK0 check 4: the match is made file by file) | `built.rs` | one more pass over the two lists, by ID: *moved*, as [`../model/01`](../model/01-task-and-touch.md) §3 already says of a removal |
 | **TK17a** | **G6** a file that cannot be merged by keeping both | a line of the merge leaf's brief | with B6: *make it again* |
 | **TK20** | **Q8** trial merges | measured by hand at the trial | measure first |
 | **TK21** | **Q4** which screens first | phase 3's order | the tree, the panel, *Your turn*, ghosts |
