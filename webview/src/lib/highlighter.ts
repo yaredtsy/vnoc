@@ -17,7 +17,7 @@ export const DARK = "github-dark";
 export { languageOf };
 
 /** The names a code fence may call a language by, to the ids above. A name that is neither is plain text. */
-const ALIASES: Record<string, string> = { py: "python", python3: "python", rs: "rust", ts: "typescript", js: "javascript", node: "javascript", md: "markdown", jsonc: "json" };
+const ALIASES: Record<string, string> = { py: "python", python3: "python", rs: "rust", ts: "typescript", js: "javascript", node: "javascript", md: "markdown", htm: "html", jsonc: "json" };
 
 /** The language of a code fence's info string (` ```python `): an id the highlighter has, or null. */
 export function fenceLanguage(info: string, loaded: readonly string[]): string | null {
@@ -47,6 +47,7 @@ export function loadHighlighter(): Promise<HighlighterCore> {
       import("@shikijs/langs/jsx"),
       import("@shikijs/langs/json"),
       import("@shikijs/langs/markdown"),
+      import("@shikijs/langs/html"), // an HTML doc's source in the doc panel; it brings CSS and JavaScript with it
     ],
     engine: createJavaScriptRegexEngine(),
   }));

@@ -12,6 +12,7 @@ test("the other languages keep their grammar; an unknown extension is plain text
   assert.equal(languageOf("httpx/_client.py"), "python");
   assert.equal(languageOf("src/lib.rs"), "rust");
   assert.equal(languageOf("README.md"), "markdown");
+  assert.equal(languageOf("flow.html"), "html");
   assert.equal(languageOf("Makefile"), "plaintext");
   assert.equal(languageOf("a.hvm"), "plaintext");
 });
