@@ -227,6 +227,9 @@ $ vnoc doc path billing/charge.py why-charges-are-retried.md
   (the `# title` line is kept), a blank line between docs. A node with no doc: `no docs on <location>`. `file` is a doc's file name in that node's
   folder, with or without `.md`; an unknown one is exit `2`: `no doc named nope.md on <location>: it has a.md · b.md`. The text is never
   rewritten into advice and never cut (01 §3): the sample's scenario-5 note prints its sentence as it is.
+  **An HTML doc** (`file` may end in `.html`; `flow` alone is enough unless a `.md` and a `.html` both fit it, and then the answer asks for the
+  ending) prints its page's source after the same two lines, frontmatter left out and nothing else cut: its title is in the page, so no
+  `# title` line is dropped.
 - **`doc path <node> [file]`:** paths only, one per line, for `$(…)` and for the agent's own tools.
 - **By ID none of the three starts the driver.** When every argument is an ID, the node's folder in `.vnoc/` is read directly (`open_without_driver`:
   the root and `UserData`, no index, no driver, so `--driver /nonexistent` is no error). The header then says what `node.toml` records (kind,
@@ -237,7 +240,7 @@ $ vnoc doc path billing/charge.py why-charges-are-retried.md
   (`--root`), because a path relative to the git root would be relative to nothing the agent has. One function, `nodes::doc_path`, for `show` and
   every doc command.
 - **`--json`:** the entries of `show` for a node (`kind`, `location`, `node_id`, `docs: [{title, path}]`; a Missing one `missing`, `was`,
-  `node_id`, `docs`), under `results`, with `arg` when a node was named. `doc read --json` adds `bodies: [{title, path, body}]`. Golden file
+  `node_id`, `docs`), under `results`, with `arg` when a node was named. `doc read --json` adds `bodies: [{title, path, format, body}]` (`format` is `md` or `html`). Golden file
   `tests/golden/doc.json`.
 
 - **`--where`** narrows which docs are fetched, with doc 20's filters (Q9: no second language): `vnoc doc list --where 'tag:plan'` is every

@@ -56,7 +56,7 @@ coding agents, through a command line.
     </td>
     <td width="33%" valign="top">
       <h3>📝 Docs that stay with the code</h3>
-      Attach Markdown to a function, class, file or folder. Rename it, move it, <code>git mv</code> its file: the doc is still there.
+      Attach Markdown or HTML pages to a function, class, file or folder. Rename it, move it, <code>git mv</code> its file: the doc is still there.
       Docs are plain files in <code>.vnoc/</code>, so your team sees them when you commit.
     </td>
   </tr>
@@ -341,11 +341,11 @@ The docs live in a `.vnoc/` folder at the root of your repository. **Commit it w
 .vnoc/
 ├── vnoc.toml            the settings (the format number; whether to write IDs into the code)
 ├── tags.toml            what each tag means (optional)
-├── nodes/<xx>/<ID>/     one folder per documented node, with its docs as Markdown files
+├── nodes/<xx>/<ID>/     one folder per documented node, with its docs as Markdown or HTML files
 └── local/               V-NOC's own caches and the trash; git-ignored, not for sharing
 ```
 
-Each doc is a plain Markdown file with a small header (the node it belongs to, and optionally `author:` and `tags:`), so you can read and edit it
+Each doc is a plain Markdown (or HTML) file with a small header (the node it belongs to, and optionally `author:` and `tags:`), so you can read and edit it
 with any tool. The layout is described in [docs/04-storage](docs/04-storage/README.md).
 
 ## Troubleshooting

@@ -135,8 +135,9 @@ panel. The panel checks that each message comes from its own frame (`event.sourc
 - **Theme.** `data-vnoc-theme="dark|light"` on `<html>` and the editor's colours as CSS variables (`--vnoc-bg`, `--vnoc-fg`,
   `--vnoc-muted`, `--vnoc-border`, `--vnoc-accent`, `--vnoc-warn`), from the panel's own `--vscode-*` values. When the theme changes they
   are sent in again and the page restyles without a reload (its state is kept).
-- **Fonts.** V-NOC ships three fonts of the Geist family (SIL Open Font License 1.1) in the extension: Geist Sans, Geist Mono and Geist
-  Pixel. The viewer gives them to every page as `@font-face` rules with `data:` URLs in its preamble, and as variables: `--vnoc-font`
+- **Fonts.** V-NOC ships three fonts of the Geist family (SIL Open Font License 1.1) in the extension: Geist Sans, Geist Mono and
+  Geist Pixel (`GeistPixel-Square`). The files are vendored in `webview/src/docs/fonts`, taken unchanged from the npm package `geist` 1.9.2; they are not a
+  dependency. The licence text (`OFL.txt`) is carried in `THIRD_PARTY_NOTICES`. The viewer gives them to every page as `@font-face` rules with `data:` URLs in its preamble, and as variables: `--vnoc-font`
   (Geist Sans, then the system's), `--vnoc-mono` (Geist Mono) and `--vnoc-pixel` (Geist Pixel). A page names the variable, never a file.
   So the V-NOC page's own CSP takes `font-src … data:` (a `data:` font is inside the page: nothing is fetched). In a plain browser the
   variables fall back to system fonts.
@@ -182,9 +183,9 @@ shape of `vnoc guide write` (short rules, then a good and a bad example):
 - **How to make it:** `vnoc doc new <node> --title "…" --html --author <name>`, then write the whole page into the file it prints
   at once, with the file tool, from the starter page (no scripts that splice it). Keep the frontmatter lines. `vnoc check --changed` after, and fix what it says about the page.
 - **What makes it good:** one subject per page; the answer first, in one or two sentences, the detail in folds; a diagram drawn as
-  inline SVG with the code's real names, a `viewBox` about 360 units wide and no fixed width, text of 16 units in
-  Geist Mono (so it stays readable when the panel is 360 px), more than three boxes in a row go down, not across, and each branch is
-  labelled where it leaves; real code from
+  inline SVG with the code's real names, a `viewBox` 340 units wide and no fixed width, text of 16 units in
+  Geist Mono (about 14.5 px in a 341 px panel), more than three boxes in a row go down, not across, the `viewBox` height holds every label
+  plus 16 units, every label sits beside its arrow, an exit is its own arrow, no rotated text, and an arrow says only what is true for every pass; real code from
   `vnoc code <node>`, not retold; the starter's parts before new CSS, colour and fonts only from the variables,
   Geist Pixel only for the title and labels; a script only for what is worth
   clicking (a stepper, tabs, a highlighted path), never to decorate; it must read at 360 px wide; delete the starter's parts you do not use.
@@ -211,13 +212,13 @@ One commit per step. Full suites once, after the last commit.
 
 | Step | What | Checked by |
 |---|---|---|
-| H0 | **Spike** (`spikes/html-doc-frame`): the frame in the real webview with hand-written pages; what ran and what was refused. Done: §4 is its result | `spikes/html-doc-frame/README.md` |
-| H1 | Core: `doc_files`, `format`, the title of a `.html`, counts, search text with the tags taken out | unit tests in `read.rs`, `doc_text.rs`, `trash.rs` |
-| H2 | CLI: list, read, path, tag, find, a doc named by `flow`/`flow.html`, `doc new --html` (the starter page's first version; body file; stdin; the title note), `format` in `vnoc/attach`, the page warnings in `doc new` and `check` | `crates/vnoc/tests/cli.rs`; unit tests of the warnings |
-| H3 | Extension + messages: `check` takes `.html`, `DocInfo.format`, New doc… with the two kinds | unit tests; typecheck |
-| H4 | Webview: `HtmlDoc` (the frame, the nonce function, theme, links, reload on change); `DocPanel` picks by `format`; the pencil shows `html` | unit tests for `pageForFrame`, with a page that puts a `<script src>` before `<head>` and one with `<head>` in a comment; the H0 probe re-run against the product's viewer (no request leaves); window suite: an HTML doc is shown, edited, saved |
-| H5 | The starter page finished (seen in the viewer, moved to `crates/vnoc/guide/page-starter.html`) and the guide topic `page`; the paragraph in the main skill; `vnoc skill page` in help texts becomes `vnoc guide page` | CLI tests (`guide page`, the skill's text); the starter page in the viewer at 360 px and wide, dark and light, by screenshot |
-| H6 | **Use it:** an agent with only the skill and the guide writes three pages on real nodes (a flow, a compare, a plan). Fixes to the starter page and the guide from what is seen | the user looks at the three pages |
+| H0 | **Done.** **Spike** (`spikes/html-doc-frame`): the frame in the real webview with hand-written pages; what ran and what was refused; §4 is its result | `spikes/html-doc-frame/README.md` |
+| H1 | **Done.** Core: `doc_files`, `format`, the title of a `.html`, counts, search text with the tags taken out | unit tests in `read.rs`, `doc_text.rs`, `trash.rs` |
+| H2 | **Done.** CLI: list, read, path, tag, find, a doc named by `flow`/`flow.html`, `doc new --html` (the starter page's first version; body file; stdin; the title note), `format` in `vnoc/attach`, the page warnings in `doc new` and `check` | `crates/vnoc/tests/cli.rs`; unit tests of the warnings |
+| H3 | **Done.** Extension + messages: `check` takes `.html`, `DocInfo.format`, New doc… with the two kinds | unit tests; typecheck |
+| H4 | **Done.** Webview: `HtmlDoc` (the frame, the nonce function, theme, links, reload on change); `DocPanel` picks by `format`; the pencil shows `html` | unit tests for `pageForFrame`, with a page that puts a `<script src>` before `<head>` and one with `<head>` in a comment; the H0 probe re-run against the product's viewer (no request leaves); window suite: an HTML doc is shown, edited, saved |
+| H5 | **Done.** The starter page finished (seen in the viewer, moved to `crates/vnoc/guide/page-starter.html`) and the guide topic `page`; the paragraph in the main skill; `vnoc skill page` in help texts becomes `vnoc guide page` | CLI tests (`guide page`, the skill's text); the starter page in the viewer at 360 px and wide, dark and light, by screenshot |
+| H6 | **Done.** **Use it:** an agent with only the skill and the guide writes three pages on real nodes (a flow, a compare, a plan). Fixes to the starter page and the guide from what is seen | the user looks at the three pages |
 | H7 | Docs: `04-storage/01`, `07-ui`, `21-agent-cli/03`, `04`, `06`, `07`; the README's line about docs | read through |
 
 ## 7. To check on the way
@@ -227,5 +228,6 @@ One commit per step. Full suites once, after the last commit.
 - **The frontmatter in a browser.** A page opened straight from disk shows its `---` lines as text. Accepted: the panel is where a doc is
   read.
 - **An older V-NOC** does not list `.html` docs and leaves the files alone; `check` there does not count them.
+- **Not fixed here:** with the cursor on a TypeScript `ID:` line above an overload, the doc panel shows the class's docs, not the overload's.
 - **The release:** the core, the CLI and the extension all change, so it goes out as a minor version; which one is the user's choice at
   merge.

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+HTML docs.
+
+### HTML docs
+
+- **A doc can be an HTML page** as well as a Markdown note. It is a doc like any other (list, search, tags, `check`, Missing and relink), and the doc panel shows it in a sandboxed frame:
+  it runs its own script and loads nothing from the network, and it takes the editor's colours and the Geist fonts.
+- **Add doc has a page button:** the title box switches between a Markdown note and an HTML page. The doc picker marks a page.
+- **`vnoc doc new --html`** makes a page from a starter page; `vnoc doc read` prints a page's source.
+- **`vnoc guide page`** tells an agent when a page is better than a note and how to draw one. A doc about code that the user asks an agent for is a V-NOC note, not a loose file.
+- **Page warnings:** `doc new` and `vnoc check` say when a page loads something from a file or the network, or has an inline handler, `eval` or `new Function`: those do not run in the panel.
+
 ## 0.5.0
 
 TypeScript and JavaScript, as a third language.
