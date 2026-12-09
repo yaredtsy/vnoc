@@ -2,6 +2,9 @@
 //   node spikes/html-doc-frame/h6-shots.mjs <project>      (the project is a scratch copy whose node has the pages as docs)
 // Environment: H6_PAGES  JSON [{ "n": 1, "title": "start of the doc's title in the picker", "figure": true }, …]  (default: the three pages of H6a)
 //              H6_PREFIX  file prefix, `h6` (so: out/screenshots/h6-<n>-*.png and out/h6/measure.json)
+//              H6_KEEP    `1`: keep the files of earlier runs with the same prefix (the default is to delete them first)
+//              H6_MEASURE  name of the measure file in out/<prefix>/ (default measure.json)
+//              a page with "md": true is a Markdown doc: one screenshot of the panel (<prefix>-<n>-md.png), nothing measured
 //              H6_CURSOR  what Quick Open is given to put the cursor in the node whose docs show (default packages/agent/src/agent.ts:386)
 // Nothing here judges: it records.
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -33,7 +36,7 @@ const PAGES = process.env.H6_PAGES
     ];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(join(out, "screenshots"), { recursive: true });
-for (const f of readdirSync(join(out, "screenshots"))) if (f.startsWith(`${PREFIX}-`)) rmSync(join(out, "screenshots", f), { force: true });
+if (process.env.H6_KEEP !== "1") for (const f of readdirSync(join(out, "screenshots"))) if (f.startsWith(`${PREFIX}-`)) rmSync(join(out, "screenshots", f), { force: true });
 
 const work = `/tmp/${PREFIX}u`;
 rmSync(work, { recursive: true, force: true });
@@ -175,9 +178,17 @@ try {
     return uniq.length;
   };
 
+  // a Markdown doc: one screenshot of the panel
+  for (const p of PAGES.filter((x) => x.md)) {
+    await pick(p.title);
+    await sleep(2500);
+    await shot(`${PREFIX}-${p.n}-md.png`);
+  }
+  const FRAMES = PAGES.filter((x) => !x.md);
+  if (FRAMES.length === 0) throw Object.assign(new Error("only Markdown pages: done"), { done: true });
   // wide: the docs group takes the whole window
   await toggleMaximizeDocs();
-  for (const p of PAGES) {
+  for (const p of FRAMES) {
     await pick(p.title);
     await waitFrame();
     await measure("wide-dark", p.n);
@@ -189,14 +200,14 @@ try {
   let W = 760;
   for (let i = 0; i < 4; i++) {
     await setWindow(W, 800);
-    await pick(PAGES[0].title);
+    await pick(FRAMES[0].title);
     const f = await waitFrame();
     const iw = await f.evaluate(() => innerWidth);
     console.log(`window ${W} → frame ${iw}`);
     if (Math.abs(iw - 360) <= 3) break;
     W += 360 - iw;
   }
-  for (const p of PAGES) {
+  for (const p of FRAMES) {
     await pick(p.title);
     const f = await waitFrame();
     await measure("narrow-dark", p.n);
@@ -220,7 +231,7 @@ try {
   await setTheme("Default Light Modern");
   await docs.locator("body.vscode-light").waitFor({ timeout: 10_000 });
   await sleep(1200);
-  for (const p of PAGES) {
+  for (const p of FRAMES) {
     await pick(p.title);
     const f = await waitFrame();
     await measure("wide-light", p.n);
@@ -229,10 +240,12 @@ try {
     await shot(`${PREFIX}-${p.n}-wide-light-top.png`);
   }
 } catch (e) {
-  console.error(e);
-  await shot(`${PREFIX}-error.png`).catch(() => {});
-  process.exitCode = 1;
+  if (!e?.done) {
+    console.error(e);
+    await shot(`${PREFIX}-error.png`).catch(() => {});
+    process.exitCode = 1;
+  }
 } finally {
-  writeFileSync(join(out, `${PREFIX}/measure.json`), JSON.stringify(measures, null, 2));
+  writeFileSync(join(out, `${PREFIX}/${process.env.H6_MEASURE ?? "measure.json"}`), JSON.stringify(measures, null, 2));
   await app.close().catch(() => {});
 }
