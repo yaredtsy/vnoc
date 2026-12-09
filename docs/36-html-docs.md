@@ -77,7 +77,7 @@ One rule everywhere: **a doc is a `*.md` or a `*.html`; the code asks a doc for 
 | `vnoc doc tag` | unchanged |
 | `vnoc find`, `grep --docs` | find it by its words (tags taken out for `find`; `grep --docs` is on the file's lines, as for `.md`) |
 | `vnoc doc new <node> --title "…" --html` | makes `<name>.html`: the frontmatter and **the starter page** (§5) with the title in `<title>` and `<h1>`; prints the path. The agent then writes the page in that file with its own tools |
-| `vnoc doc new … --body-file page.html` (or `--html --body-file -`) | the body is the whole page, after the frontmatter V-NOC writes; a `.html` body file means `--html`. Same rules as a note: `--title` names the file, 256 KB, no frontmatter of its own, a title the node already has is refused (of either kind). The doc is listed under the page's own title (§1); when that differs from `--title`, `doc new` says so |
+| `vnoc doc new … --body-file page.html` (or `--html --body-file -`) | the body is the whole page, after the frontmatter V-NOC writes; a `.html` body file means `--html`. Same rules as a note: `--title` names the file, 256 KB, no frontmatter of its own, a title the node already has is refused (of either kind), and so is a page whose own title (§1) is one the node already has. The doc is listed under the page's own title (§1); when that differs from `--title`, `doc new` says so |
 | a doc named by its file in any command (`doc read <node> flow`) | `flow`, `flow.md` or `flow.html`; when `flow` fits both a `.md` and a `.html`, the answer asks for the ending |
 
 The editor's **New doc…** goes through the same attach (`vnoc/attach` takes `format`, Markdown when absent).
@@ -89,8 +89,9 @@ The editor's **New doc…** goes through the same attach (`vnoc/attach` takes `f
 **Extension and panel**
 
 - `check` in `docs.ts` takes `.html`. Opening, the live push of typing, links to files: as for `.md`.
-- The doc picker lists both kinds, with a small mark on an HTML doc. **New doc…** asks for the title as today and offers *Markdown* or
-  *HTML page*; an HTML page starts from the starter page.
+- The doc picker lists both kinds, with a small mark on an HTML doc. **New doc…** asks for the title in the same box as today; a button
+  on the box switches it between *Markdown note* (the default, so a note is still one Enter) and *HTML page*, and the box's title says
+  which. An HTML page starts from the starter page, and opens in a tab with the panel beside it as its live view.
 - **Edit in the panel** (pencil, Save, Discard, the draft lines, Save All): the same, with the source shown as `html` in the editor.
   *Open in Editor* opens the file in a tab, and the panel is its live view.
 - A doc row in search, the docs tab, a Missing node's docs: the same.
@@ -132,7 +133,7 @@ panel. The panel checks that each message comes from its own frame (`event.sourc
   A page can send a made-up link message, so the panel takes a link only while the frame has focus (the reader is in the page), at most
   one a second. At worst a page opens a file of the repository or the browser, as a link the reader clicked would.
 - **Theme.** `data-vnoc-theme="dark|light"` on `<html>` and the editor's colours and fonts as CSS variables (`--vnoc-bg`, `--vnoc-fg`,
-  `--vnoc-muted`, `--vnoc-border`, `--vnoc-accent`, `--vnoc-font`, `--vnoc-mono`), from the panel's own `--vscode-*` values. When the
+  `--vnoc-muted`, `--vnoc-border`, `--vnoc-accent`, `--vnoc-warn`, `--vnoc-font`, `--vnoc-mono`), from the panel's own `--vscode-*` values. When the
   theme changes they are sent in again and the page restyles without a reload (its state is kept).
 
 **What does not run in a page**, so the skill says it and `doc new` / `check` warn: an inline handler (`onclick="…"`, also set by
@@ -152,7 +153,8 @@ Three pieces, all carried by the binary, as the two skills are today.
 **1. The starter page.** What `doc new --html` writes: a whole small page that is already good to look at, so the agent fills it in
 instead of inventing a design each time.
 
-- built only on the `--vnoc-*` variables (with fallbacks, so it also reads in a browser);
+- built only on the `--vnoc-*` variables. Its fallbacks for a plain browser are in `:where(:root)` (and `:where(:root[data-vnoc-theme=…])`),
+  which weigh nothing, so what the viewer sets always wins;
 - a readable column, a type scale, and a few ready parts in its `<style>`: a callout, a table, a code block, a two-column compare, a
   steps list, a `<details>` fold, a figure for an inline SVG diagram;
 - one short comment at the top with the rules of the box (one file, no network, no inline handlers).
