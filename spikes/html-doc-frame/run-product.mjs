@@ -207,10 +207,17 @@ try {
   check("data-vnoc-theme set by the runtime, on the page's own <html lang>", "dark", dark.theme, dark.theme === "dark");
   const quirks = await f.evaluate(() => document.compatMode);
   check("the document is not in quirks mode (the page's own doctype came after ours)", "CSS1Compat", quirks, quirks === "CSS1Compat");
-  const firstChild = await f.evaluate(() => [document.head.firstElementChild?.tagName, document.head.children[1]?.tagName, document.head.children[2]?.tagName, document.documentElement.getAttribute("lang")]);
-  check("the head starts with our meta, style, script; the page's <html lang> was merged", "META,STYLE,SCRIPT,en", firstChild.join(","), firstChild.join(",") === "META,STYLE,SCRIPT,en");
+  const firstChild = await f.evaluate(() => [document.head.firstElementChild?.tagName, document.head.children[1]?.tagName, document.head.children[2]?.tagName, document.head.children[3]?.tagName, document.documentElement.getAttribute("lang")]);
+  check("the head starts with our meta, the fonts' style, the variables' style, our script; the page's <html lang> was merged", "META,STYLE,STYLE,SCRIPT,en", firstChild.join(","), firstChild.join(",") === "META,STYLE,STYLE,SCRIPT,en");
   const cspMeta = await f.evaluate(() => document.querySelector("meta[http-equiv]")?.getAttribute("content"));
   check("the first <meta> is the page's own CSP", "default-src 'none'; …", cspMeta, !!cspMeta && cspMeta.startsWith("default-src 'none'; script-src 'unsafe-inline'"));
+  // the Geist fonts the viewer gives every page as data: @font-face rules: the three load in the frame (a font the box refused would stay "unloaded" or "error"), and need no request
+  const fonts = await f.evaluate(async () => {
+    const faces = ['16px "Geist"', '16px "Geist Mono"', '16px "Geist Pixel"'];
+    await Promise.all(faces.map((face) => document.fonts.load(face))).catch(() => {});
+    return { checks: faces.map((face) => document.fonts.check(face)), status: [...document.fonts].map((x) => `${x.family}:${x.status}`), vars: ["--vnoc-font", "--vnoc-mono", "--vnoc-pixel"].map((v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim().split(",")[0]) };
+  });
+  check("the Geist fonts load in the frame: document.fonts.check('16px \"Geist Pixel\"') is true (and Geist, Geist Mono)", "true, true, true; all loaded", fonts, fonts.checks.every(Boolean) && fonts.status.length === 3 && fonts.status.every((x) => x.endsWith(":loaded")) && fonts.vars.join("|") === '"Geist"|"Geist Mono"|"Geist Pixel"');
   const colours = await f.evaluate(() => ({ h1: getComputedStyle(document.querySelector("h1")).color, body: getComputedStyle(document.body).backgroundColor }));
   note({ check: "colours (dark)", seen: colours, vars: dark.vars });
   await frameOf().locator(".stepper-bar button[data-next]").click();
