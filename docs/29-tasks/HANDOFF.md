@@ -143,7 +143,11 @@ Build, with no disk access anywhere in this step:
 The file formats are what cannot change later. Where storage/02 and build/03 disagree, or one
 of them is silent about a key, a record or a default: STOP and say so. Do not choose.
 Things decided since the first draft, which must be in what you build:
-  - a touch has the keys role, node, id, kind, why, seen, tie, skip, found, from, was
+  - a touch has the keys role, node, id, kind, why, seen, tie, skip, found, from, was, ok
+  - a why is required on a leaf's write and read; a ripple's node (it has the ripple's why),
+    a found touch and an about touch may have none (model/01 §3, the why row)
+  - an answer record's q is one object for both files: on, or name, node?, with?, or
+    name, node, a, b (answers.jsonl only). One record type parses both (storage/02 §4, §5)
   - the ties are caller, test, list, user, helper, or other words
   - the handoff record's why has six values: out-of-context, out-of-time, stopped,
     taken-over, too-big, waiting

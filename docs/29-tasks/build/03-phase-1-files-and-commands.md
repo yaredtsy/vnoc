@@ -30,21 +30,21 @@ one function (`tasks::when::answer`, a stub here that TK12 fills), so no step ha
 | `crates/vnoc/src/tasks/mod.rs`, `lib.rs` | the module |
 | `tasks/id.rs` | `TaskId`: four to six characters of `0-9a-z` without `l o i u`; `parse`; `new(taken: &HashSet<TaskId>)` (random, checked) |
 | `tasks/address.rs` | `Address { path: RepoPath, name: Option<String> }` from `path::name` or a path, on top of `node_ref::NodeRef::Location`; `Kind`: function · class · file · folder · `Other(String)`; `agrees(kind)`: a function or class has a name, a file or folder has none ([`../model/02`](../model/02-ghosts-and-new-code.md) §6) |
-| `tasks/task.rs` | `TaskFile` ⇄ `task.toml` with `toml_edit` ([`../storage/02`](../storage/02-the-files.md) §2): `Stored` (the seven stored states), `Touch { role, node, id, kind, why, seen, tie, skip, found, was }`, `Role` (creates · changes · adds · removes · reads · about), `Tie` (caller · test · list · user · helper · `Other(String)`), **the ripple** (`type = "ripple"`, `of`, `mode`: with · after, `why`; its touches each have a tie), the merge leaf (`type = "merge"`, `for`), `ok` (a table of name → why: the answers a plan gives in advance, on a task or on a ripple's touch), `fixes`, `auto` (a creation leaf the core appended), `Claim`, `Run`, `Need`, labels, `when`. `parse(text)`, `print()`. A key it does not know is kept; so is a comment |
+| `tasks/task.rs` | `TaskFile` ⇄ `task.toml` with `toml_edit` ([`../storage/02`](../storage/02-the-files.md) §2): `Stored` (the seven stored states), `Touch { role, node, id, kind, why, seen, tie, skip, found, from, was, ok }`, `Role` (creates · changes · adds · removes · reads · about), `Tie` (caller · test · list · user · helper · `Other(String)`), **the ripple** (`type = "ripple"`, `of`, `mode`: with · after, `why`; its touches each have a tie), the merge leaf (`type = "merge"`, `for`), `ok` (a table of name → why: the answers a plan gives in advance, on a task or on a ripple's touch), `fixes`, `auto` (a creation leaf the core appended), `Claim`, `Run`, `Need`, labels, `when`. `parse(text)`, `print()`. A key it does not know is kept; so is a comment |
 | `tasks/log.rs` | one type per record of [`../storage/02`](../storage/02-the-files.md) §4 (with `reopen`, `recheck`, and `round` on `finish`), with serde; `rounds(log) -> u32`; `parse_line`, `print_line` (keys in a fixed order, no white space, `\n`); an unknown `type` parses to `Record::Other`; `EntryId` (`e1`…) |
 | `tasks/plan.rs` | `fold(files: Vec<(TaskId, TaskFile)>) -> Plan`: the tree from `parent`; the children in `place` order; the numbers (`2.3`; a unit has none); `Problem`s; `Plan::leaf_ids`, `children`, `root_of`, `path_to` |
 
 Tests (tables):
 
 - `task.toml`: each example of storage/02 §2 parses and prints back byte for byte; a file with an unknown key and a comment keeps
-  both after one field is changed; a `[[touch]]` with an unknown role is one problem and the other touches load; a ripple's touch with no
+  both after one field is changed; a `[[touch]]` with an unknown role is one problem and the other touches load; a leaf's write or read with no `why` is one problem, a ripple's node, a `found` touch or an `about` touch with none is not; a ripple's touch with no
   `tie` is one problem; a tie that is not one of the five words is kept as words; a leaf with two writes is one problem (the
   first is kept); a ripple whose `of` names no leaf is placed under *could not be placed*; `id` in the file
   that is not the folder's: the folder wins, one problem.
-- `log.jsonl`: each record prints and parses back to itself; a line with an unknown key parses; an unknown type is skipped with no
+- `log.jsonl`: each record prints and parses back to itself; an `answer` of each form of `q` (`on`; `name` with `with`; `name` with `a` and `b`, as the line of `answers.jsonl` in storage/02 §5); a line with an unknown key parses; an unknown type is skipped with no
   problem; `\r\n` line ends; a last line with no `\n` is not read; a broken middle line is one problem and the rest loads.
 - ids: the forms that parse and those that do not; `new` never gives a taken one (10,000 draws against a set of 1,000).
-- addresses: `app/a.py::C.m`, `app/a.py`, `app/`, `a.py::`, `../x.py::f` (refused), an absolute path (refused), `\` (accepted in,
+- addresses: `app/a.py::C.m`, `app/a.py`, `app/`, `a.py::` (refused: an empty name), `../x.py::f` (refused), an absolute path (refused), `\` (accepted in,
   never printed); `agrees`.
 - fold: a flat list becomes the tree; numbers follow the places, and a place between two (`1.5`) sorts between them; a task whose
   parent is missing is under *could not be placed* with one problem; two tasks that name each other as parent are one problem and

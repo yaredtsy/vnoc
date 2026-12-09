@@ -35,8 +35,8 @@ the files
 - **Flat.** A task's folder is its id. Its parent is a line in its own `task.toml` (as tours'
   "flat, with id chains"). The tree is built in memory. Moving a task under another parent changes one line of one file.
 - **The folder is the list.** No index file: every folder under `tasks/` that holds a `task.toml` is a task.
-- Ids are four characters of `0-9a-z` without `l`, `o`, `i`, `u` (no word, no look-alike), made by the core, checked against the
-  folder, never reused. `vnoc task show k7` works when one id starts so.
+- Ids are four characters of `0-9a-z` without `l`, `o`, `i`, `u` (no word, no look-alike), five or six only after a clash, made by
+  the core, checked against the folder, never reused. `vnoc task show k7` works when one id starts so.
 
 ## 2. `task.toml`
 
@@ -220,7 +220,7 @@ A `rules.md` beside **any** task's `plan.md` holds rules for that piece of work:
 One JSON record per line; lines are only added. The same kind of file as a tour (tours D2), read the same way: replayed, with a
 record of a `type` the reader does not know skipped.
 
-Every record has: `type` · `id` (`e1`, `e2`…, per task, never reused) · `by` · `at`. Then its own keys.
+Every record has: `type` · `id` (`e1`, `e2`…, per task, never reused; in `answers.jsonl`: `q1`, `q2`…, per store) · `by` · `at`. Then its own keys.
 
 | `type` | Written by | Its keys | Means |
 |---|---|---|---|
@@ -230,7 +230,7 @@ Every record has: `type` · `id` (`e1`, `e2`…, per task, never reused) · `by`
 | **`claim`** | the core | `who` · `worktree` · `branch` · `base` · `main` | taken |
 | **`release`** | the core | `how`: `finish` \| `hand-back` \| `taken-over` \| `stopped` | let go |
 | **`ask`** | an agent | `text` · `options`: [text…] · `pick` · `why` · `kind`: `question` \| `approval` | a question, open |
-| **`answer`** | you, an agent, or the core alone | `q`: what is answered: `on` (an `ask` record), or `name` · `node`? · `with`? (a question the core asks: a meeting, a drift, any situation) · `option`? · `text`? · `why`? · `state`: `proposed` \| `answered` \| `reopened` | the one record for every answer ([`../model/00`](../model/00-one-rule.md) §6). A question the core asks is computed and not stored; its answer is. `proposed`: an agent's pick that waits for you (`confirm`) |
+| **`answer`** | you, an agent, or the core alone | `q`: what is answered, one object with one shape in both files: `on` (the id of an `ask` record), or `name` · `node`? · `with`? (a question the core asks: a meeting, a drift, any situation; `with` is the other task) · `a` · `b` (the two tasks of a meeting between two units: in `answers.jsonl` only, never `with` there) · `option`? · `text`? · `why`? · `state`: `proposed` \| `answered` \| `reopened` | the one record for every answer ([`../model/00`](../model/00-one-rule.md) §6). A question the core asks is computed and not stored; its answer is. `proposed`: an agent's pick that waits for you (`confirm`) |
 | **`finish`** | an agent | `changed` · `left-out` · `unexpected` · `check`: {`command`, `exit`, `tail`} · `commit` | the finish note |
 | **`handoff`** | an agent, or the core alone | `why`: `out-of-context` \| `out-of-time` \| `stopped` \| `taken-over` \| `too-big` \| `waiting` · `next`? · `tried`? · `watch-out`? | the written half of the handoff note. With no words: the three are absent, and the note says *no words from …* |
 | **`sent-back`** | you | `on` · `text` · `instead`? | [`../model/05`](../model/05-situations-and-settings.md) §5 |
