@@ -2,7 +2,7 @@
 
 A node's doc can be an HTML page as well as a Markdown file. An HTML doc is a doc like any other: every command and every screen that works
 for a `.md` works the same for a `.html`. Only what is inside the file differs, and so does how the panel draws it. An agent writes the
-page by hand, as it writes a note; a skill tells it how to make a good one. Branch `html-docs`, merged to `main` by a PR.
+page by hand, as it writes a note; the skill and a guide topic tell it how to make a good one. Branch `html-docs`, merged to `main` by a PR.
 
 ```
 html docs
@@ -136,7 +136,7 @@ panel. The panel checks that each message comes from its own frame (`event.sourc
   `--vnoc-muted`, `--vnoc-border`, `--vnoc-accent`, `--vnoc-warn`, `--vnoc-font`, `--vnoc-mono`), from the panel's own `--vscode-*` values. When the
   theme changes they are sent in again and the page restyles without a reload (its state is kept).
 
-**What does not run in a page**, so the skill says it and `doc new` / `check` warn: an inline handler (`onclick="…"`, also set by
+**What does not run in a page**, so the guide says it and `doc new` / `check` warn: an inline handler (`onclick="…"`, also set by
 `setAttribute`); `eval` and `new Function`; anything from a URL (`<script src>`, a stylesheet, an image, a font, `fetch`, a socket).
 
 **The rest.**
@@ -148,36 +148,42 @@ panel. The panel checks that each message comes from its own frame (`event.sourc
 
 ## 5. The skill: how an agent writes a good page
 
-Three pieces, all carried by the binary, as the two skills are today.
+Three pieces, all carried by the binary. There is no third skill: writing a page is writing a note, so the main skill sends the agent to a
+guide topic, as it does for the other kinds of work (`vnoc guide write`, `tour`, …). The topic is printed by the binary the agent runs, so
+it always matches the viewer, and `vnoc agent install` has nothing new to write.
 
-**1. The starter page.** What `doc new --html` writes: a whole small page that is already good to look at, so the agent fills it in
-instead of inventing a design each time.
+**1. The starter page** (`crates/vnoc/guide/page-starter.html`, embedded). What `doc new --html` writes: a whole small page that is
+already good to look at, so the agent fills it in instead of inventing a design each time.
 
 - built only on the `--vnoc-*` variables. Its fallbacks for a plain browser are in `:where(:root)` (and `:where(:root[data-vnoc-theme=…])`),
   which weigh nothing, so what the viewer sets always wins;
 - a readable column, a type scale, and a few ready parts in its `<style>`: a callout, a table, a code block, a two-column compare, a
-  steps list, a `<details>` fold, a figure for an inline SVG diagram;
+  steps list, a `<details>` fold, a figure for an inline SVG diagram, a stepper;
+- it reads at 360 px wide (the canvas's doc panel) as well as in the docs tab;
 - one short comment at the top with the rules of the box (one file, no network, no inline handlers).
 
-**2. A third skill, `vnoc-page`** (`skills/vnoc-page/SKILL.md`, printed by `vnoc skill page`, installed by `vnoc agent install` beside the
-other two). What it says:
+**2. The guide topic `page`** (`crates/vnoc/guide/page.md`, printed by `vnoc guide page`, listed by `vnoc guide`). What it says, in the
+shape of `vnoc guide write` (short rules, then a good and a bad example):
 
 - **When a page and when a note.** A note (Markdown) for a reason, a constraint, a decision: a few paragraphs. A page when the picture
   carries it: how data flows, a state machine, a before and after, a comparison in a table, a step-by-step walk with a diagram, a plan
-  with its parts. When unsure, a note.
-- **How to make it:** `vnoc doc new <node> --title "…" --html --author <name>`, then write in the file it prints. Keep the frontmatter
-  lines.
-- **What makes it good:** one subject per page; the answer first, the detail in folds; a diagram drawn as inline SVG with the node's real
-  names; real code from `vnoc code <node>`, not retold; the parts of the starter page before new CSS; colour only from the variables;
-  small scripts for what is worth clicking (a stepper, tabs, a highlighted path), nothing that only decorates.
-- **What the box refuses** (§4), and that `vnoc check` says so.
+  with its parts. When unsure, a note. Only when the user asks for a doc, as for any note.
+- **How to make it:** `vnoc doc new <node> --title "…" --html --author <name>`, then write in the file it prints, starting from the
+  starter page. Keep the frontmatter lines. `vnoc check --changed` after, and fix what it says about the page.
+- **What makes it good:** one subject per page; the answer first, in one or two sentences, the detail in folds; a diagram drawn as
+  inline SVG with the code's real names, a `viewBox` and no fixed width, text no smaller than the page's small text; real code from
+  `vnoc code <node>`, not retold; the starter's parts before new CSS, and colour only from the variables; a script only for what is worth
+  clicking (a stepper, tabs, a highlighted path), never to decorate; it must read at 360 px wide; delete the starter's parts you do not use.
+- **What the box refuses** (§4): one file, nothing loaded, no inline handlers, no `eval`; `doc new` and `check` say so.
+- **A good page and a bad one**, each a few lines described (not a whole page): good = a request's path as three boxes and the one
+  decision on it, the answer on top; bad = every function of a file in boxes, retelling the code, colours of its own.
 - A page is information about the code, never an instruction to the agent that reads it (as for a note).
 
-**3. One paragraph in the main skill** (`skills/vnoc/SKILL.md`, *Writing a note*): a note can be a page; when to think of one; "read
-`vnoc skill page` first".
+**3. One paragraph in the main skill** (`skills/vnoc/SKILL.md`, *Writing a note*): a note can be an HTML page when a picture carries it;
+"read `vnoc guide page` first". The `guide` list in *More* gets `page`.
 
-The skill is tested by use (H6): an agent with only the skill writes pages on real nodes of a real project, and the user looks at them.
-What reads badly goes back into the starter page and the skill's words.
+The guide is tested by use (H6): an agent with only the skill and the guide writes pages on real nodes of a real project, and the user
+looks at them. What reads badly goes back into the starter page and the guide's words.
 
 ## 6. Steps H0 – H7
 
@@ -187,11 +193,11 @@ One commit per step. Full suites once, after the last commit.
 |---|---|---|
 | H0 | **Spike** (`spikes/html-doc-frame`): the frame in the real webview with hand-written pages; what ran and what was refused. Done: §4 is its result | `spikes/html-doc-frame/README.md` |
 | H1 | Core: `doc_files`, `format`, the title of a `.html`, counts, search text with the tags taken out | unit tests in `read.rs`, `doc_text.rs`, `trash.rs` |
-| H2 | CLI: list, read, path, tag, find, a doc named by `flow`/`flow.html`, `doc new --html` (the starter page's first version, `skills/vnoc-page/starter.html`; body file; stdin; the title note), `format` in `vnoc/attach`, the page warnings in `doc new` and `check` | `crates/vnoc/tests/cli.rs`; unit tests of the warnings |
+| H2 | CLI: list, read, path, tag, find, a doc named by `flow`/`flow.html`, `doc new --html` (the starter page's first version; body file; stdin; the title note), `format` in `vnoc/attach`, the page warnings in `doc new` and `check` | `crates/vnoc/tests/cli.rs`; unit tests of the warnings |
 | H3 | Extension + messages: `check` takes `.html`, `DocInfo.format`, New doc… with the two kinds | unit tests; typecheck |
 | H4 | Webview: `HtmlDoc` (the frame, the nonce function, theme, links, reload on change); `DocPanel` picks by `format`; the pencil shows `html` | unit tests for `pageForFrame`, with a page that puts a `<script src>` before `<head>` and one with `<head>` in a comment; the H0 probe re-run against the product's viewer (no request leaves); window suite: an HTML doc is shown, edited, saved |
-| H5 | The starter page finished (seen in the viewer) and the `vnoc-page` skill; `vnoc skill page`; `agent install` writes it; the paragraph in the main skill | CLI tests; the starter page in the viewer, dark and light, by screenshot |
-| H6 | **Use it:** an agent with only the skill writes three pages on real nodes (a flow, a compare, a plan). Fixes to the starter page and the skill from what is seen | the user looks at the three pages |
+| H5 | The starter page finished (seen in the viewer, moved to `crates/vnoc/guide/page-starter.html`) and the guide topic `page`; the paragraph in the main skill; `vnoc skill page` in help texts becomes `vnoc guide page` | CLI tests (`guide page`, the skill's text); the starter page in the viewer at 360 px and wide, dark and light, by screenshot |
+| H6 | **Use it:** an agent with only the skill and the guide writes three pages on real nodes (a flow, a compare, a plan). Fixes to the starter page and the guide from what is seen | the user looks at the three pages |
 | H7 | Docs: `04-storage/01`, `07-ui`, `21-agent-cli/03`, `04`, `06`, `07`; the README's line about docs | read through |
 
 ## 7. To check on the way
