@@ -96,28 +96,50 @@ Tours do not show docs today, so nothing changes there.
 ## 4. The viewer
 
 The one place that cannot be the same: Markdown is drawn as text, a page runs. A doc arrives by `git pull` from other people, so the page
-is untrusted code and runs in a box.
+is untrusted code and runs in a box. The box below was tried in a real VS Code window in H0 (`spikes/html-doc-frame/README.md`).
 
-- An `<iframe sandbox="allow-scripts">` in the doc panel, in place of the rendered Markdown. No `allow-same-origin`: the page has its own
-  empty origin. It cannot reach the V-NOC page, `acquireVsCodeApi`, the drafts, storage or cookies, and it cannot move the top window.
-- **No network.** No request leaves the frame: no script, image, font, `fetch` or socket.
-- **A link** in the page goes to the host as a Markdown link does: `http(s)` opens in the browser, a relative link opens that file of the
-  repository. A small script the viewer puts in front of the page's own sends the click; the page never follows it.
-- **Theme.** The viewer puts `data-vnoc-theme="dark|light"` on `<html>` and the editor's colours and fonts as CSS variables
-  (`--vnoc-bg`, `--vnoc-fg`, `--vnoc-muted`, `--vnoc-border`, `--vnoc-accent`, `--vnoc-font`, `--vnoc-mono`), sent again when the theme
-  changes. The starter page is built on them, so a page looks at home in a dark and in a light editor without its own work.
+**The frame.** An `<iframe sandbox="allow-scripts" srcdoc="…">` in the doc panel, in place of the rendered Markdown. No
+`allow-same-origin`: the page has its own empty origin. It cannot reach the V-NOC page, `acquireVsCodeApi`, the drafts, `localStorage`,
+`sessionStorage`, `indexedDB` or cookies (each throws), and it cannot move the top window or open one.
+
+**Two policies.** A `srcdoc` frame takes the V-NOC page's CSP, and the page needs a second one of its own:
+
+1. The V-NOC page's CSP (`script-src 'nonce-…'`): for a script of the page to run, the viewer puts the page's nonce on each `<script>`.
+   That alone is not enough. A nonce'd `<script src="https://…">` loads, and a page can read the nonce and make more; and `img-src`,
+   `style-src` and `font-src` allow `https://*.vscode-cdn.net`, so a made-up subdomain is reached.
+2. The page's own, a `<meta http-equiv="Content-Security-Policy">` the viewer puts first:
+   `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:`.
+   Both apply, the stricter wins: inline `<script>` and `<style>` run, `data:` images and fonts load, and nothing else is fetched.
+   In H0 this closed both holes (no request reached the test server from any page).
+
+**What the viewer makes of a doc**, a pure function `pageForFrame(text, nonce, theme)`, text in, text out:
+
+- cuts off the `---` frontmatter, as `withoutFrontmatter` does for Markdown;
+- puts `nonce="…"` on every `<script>` of the page;
+- puts **at the very start** of the result, before any byte of the page: `<!doctype html>`, the meta CSP, a `<style>` with the theme
+  variables, and the viewer's own small script. Nothing the page writes comes before them: a `<script>` before `<head>`, or a `<head>`
+  inside a comment, cannot get in front of the policy. (The page's own doctype, `<html>` and `<head>` after them are merged or ignored by
+  the HTML parser.)
+
+**What the viewer's script does.** It sends a click on a link to the panel (the frame does not navigate), and it takes the theme from the
+panel. The panel checks that each message comes from its own frame (`event.source`).
+
+- **A link** goes to the host as a Markdown link does: `http(s)` opens in the browser, a relative link opens that file of the repository.
+  A page can send a made-up link message, so the panel takes a link only while the frame has focus (the reader is in the page), at most
+  one a second. At worst a page opens a file of the repository or the browser, as a link the reader clicked would.
+- **Theme.** `data-vnoc-theme="dark|light"` on `<html>` and the editor's colours and fonts as CSS variables (`--vnoc-bg`, `--vnoc-fg`,
+  `--vnoc-muted`, `--vnoc-border`, `--vnoc-accent`, `--vnoc-font`, `--vnoc-mono`), from the panel's own `--vscode-*` values. When the
+  theme changes they are sent in again and the page restyles without a reload (its state is kept).
+
+**What does not run in a page**, so the skill says it and `doc new` / `check` warn: an inline handler (`onclick="…"`, also set by
+`setAttribute`); `eval` and `new Function`; anything from a URL (`<script src>`, a stylesheet, an image, a font, `fetch`, a socket).
+
+**The rest.**
+
 - A change of the file (a save, typing in a tab, a `git pull`) loads the page again.
+- A page that navigates its own frame away blanks only itself; the viewer puts the page back when the frame loads a second time.
 - The canvas's panel and the docs tab are one component, so both show it. A wide page reads best in the docs tab.
-
-**How the frame is filled is H0's question.** The webview's own CSP reaches into a frame in ways that have to be seen, not assumed:
-
-| | How | What follows |
-|---|---|---|
-| A | `srcdoc`, with the V-NOC page's nonce put on each `<script>` of the doc (a pure function: text in, text out). The frame takes the V-NOC page's CSP, which already allows nothing from the network | the viewer is in the panel; an inline handler (`onclick="…"`) does not run, so the skill says `addEventListener` and `doc new` warns |
-| B | the HTML doc opens in its own webview tab with its own CSP (`default-src 'none'`; inline scripts and styles; `data:` images and fonts). The panel shows the doc's title and an *Open* button | certain to work; inline handlers run; the page is one click away, not in the panel |
-
-H0 tries A in a real VS Code window with a hand-written page (a script draws, a button answers, a `fetch` to the network fails, the frame
-cannot read `parent`, the theme variables arrive). If A fails, this section is rewritten for B before H1.
+- Speed (H0, a 256 KB page): drawn 35–40 ms after the frame is filled; the first page after VS Code starts about 110 ms.
 
 ## 5. The skill: how an agent writes a good page
 
@@ -157,19 +179,19 @@ One commit per step. Full suites once, after the last commit.
 
 | Step | What | Checked by |
 |---|---|---|
-| H0 | **Spike** (`spikes/html-doc-frame`): candidate A in the real webview with a hand-written page. Writes down what ran and what was refused. Nothing in the product changes | screenshots of the page in the panel, dark and light; the refused `fetch` and `parent` in the log |
+| H0 | **Spike** (`spikes/html-doc-frame`): the frame in the real webview with hand-written pages; what ran and what was refused. Done: §4 is its result | `spikes/html-doc-frame/README.md` |
 | H1 | Core: `doc_files`, `format`, the title of a `.html`, counts, search text with the tags taken out | unit tests in `read.rs`, `doc_text.rs`, `trash.rs` |
 | H2 | CLI: list, read, path, tag, find, `doc new --html` (starter page, body file, stdin), the warnings in `doc new` and `check` | `crates/vnoc/tests/cli.rs` |
 | H3 | Extension + messages: `check` takes `.html`, `DocInfo.format`, New doc… with the two kinds | unit tests; typecheck |
-| H4 | Webview: `HtmlDoc` (the frame, the nonce function, theme, links, reload on change); `DocPanel` picks by `format`; the pencil shows `html` | unit tests for the pure parts; window suite: an HTML doc is shown, edited, saved |
+| H4 | Webview: `HtmlDoc` (the frame, the nonce function, theme, links, reload on change); `DocPanel` picks by `format`; the pencil shows `html` | unit tests for `pageForFrame`, with a page that puts a `<script src>` before `<head>` and one with `<head>` in a comment; the H0 probe re-run against the product's viewer (no request leaves); window suite: an HTML doc is shown, edited, saved |
 | H5 | The starter page and the `vnoc-page` skill; `vnoc skill page`; `agent install` writes it; the paragraph in the main skill | CLI tests; the starter page in the viewer, dark and light, by screenshot |
 | H6 | **Use it:** an agent with only the skill writes three pages on real nodes (a flow, a compare, a plan). Fixes to the starter page and the skill from what is seen | the user looks at the three pages |
 | H7 | Docs: `04-storage/01`, `07-ui`, `21-agent-cli/03`, `04`, `06`, `07`; the README's line about docs | read through |
 
 ## 7. To check on the way
 
-- **Scripts run without asking.** The box of §4 is the protection; there is no "Run this page" question. If H0 shows the box is weaker
-  than §4 says, this is decided again.
+- **Scripts run without asking.** The box of §4 is the protection; there is no "Run this page" question. If H4's re-run of the probe shows
+  a request leaving the frame, this is decided again.
 - **The frontmatter in a browser.** A page opened straight from disk shows its `---` lines as text. Accepted: the panel is where a doc is
   read.
 - **An older V-NOC** does not list `.html` docs and leaves the files alone; `check` there does not count them.
