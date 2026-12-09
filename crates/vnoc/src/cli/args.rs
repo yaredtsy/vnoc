@@ -276,7 +276,7 @@ pub enum Command {
     /// Prints a short how-to with examples: `vnoc guide` lists the subjects, `vnoc guide <topic>` prints one.
     ///
     /// Prints a short how-to for one subject, with examples that were run on a sample project: `vnoc guide` lists the subjects (read, tree, find,
-    /// write, check, tour), `vnoc guide <topic>` prints one. Read `write` before you write your first note and `find` before you search. A flag you
+    /// write, page, check, tour), `vnoc guide <topic>` prints one. Read `write` before you write your first note and `find` before you search. A flag you
     /// do not find there is in `vnoc <command> --help`. It needs no project and no driver.
     Guide(GuideArgs),
     /// Prints the skill file that tells an agent when and how to use V-NOC, as this binary carries it: `vnoc skill`, or `vnoc skill tour` for the tours'.
@@ -878,7 +878,7 @@ pub struct GrepArgs {
     /// Ignore case.
     #[arg(short = 'i', long)]
     pub ignore_case: bool,
-    /// Search the bodies of the notes instead of the code; lines are numbered as in the `.md` file.
+    /// Search the bodies of the notes instead of the code; lines are numbered as in the doc's own file.
     #[arg(long)]
     pub docs: bool,
     /// Only the rows of the nodes, no lines.
@@ -897,7 +897,7 @@ pub enum DocCommand {
     List(DocListArgs),
     /// Prints the notes of a node, as they are in their files. Read them before you change the node.
     ///
-    /// Prints the docs of a node: first the node's line (the same as `show`'s, a Missing node's MISSING line), then each doc under a line `── <title>  <path>`, with the text as it is in the file and its frontmatter left out.
+    /// Prints the docs of a node: first the node's line (the same as `show`'s, a Missing node's MISSING line), then each doc under a line `── <title>  <path>`, with the text as it is in the file and its frontmatter left out (a page, `.html`, is printed as its source).
     /// Name one doc by its file name to print only that; or narrow them with --where. A node named by its ID needs no driver (unless --where is used).
     Read(DocReadArgs),
     /// Prints the file paths of a node's notes, one per line, for your own read and edit tools.
@@ -918,7 +918,9 @@ pub enum DocCommand {
     /// user's decision). Unless the project or --no-marker says otherwise, an `ID:` line is added to the code (a docstring line; a comment for a
     /// file; a `.vnoc-id` file for a folder) so the note follows the node through renames: the command says which file it changed, and the
     /// line, and you must read that file again before you edit it. Without --body-file the note holds its title only: write into the file printed.
-    /// A title the node already has is refused (edit that file, or --again). A body is Markdown without its own `---` frontmatter, at most 256 KB.
+    /// With --html it is a page: the file holds a starter page to fill in (or the page you give with --body-file), and the command says what the viewer will not
+    /// run or load in it. A title the node already has is refused, of either kind (edit that file, or --again). A body is Markdown (or a page) without its
+    /// own `---` frontmatter, at most 256 KB.
     New(DocNewArgs),
 }
 
@@ -930,17 +932,20 @@ pub struct DocNewArgs {
         long_help = "The one node to attach to (see `vnoc show --help` for how to name one): a function, class, file or folder. A node whose code is gone is Missing and has to be relinked, not attached to."
     )]
     pub node: String,
-    /// The note's title: one line. It becomes the `# heading` and the file name.
+    /// The note's title: one line. It names the file, and it is the `# heading` of a note (the `<title>` and `<h1>` of the starter page of a page).
     #[arg(long, value_name = "TEXT")]
     pub title: String,
-    /// The Markdown after the heading, read from this file, or from standard input with `-`. Leave the frontmatter out: V-NOC writes it.
+    /// Write the note as an HTML page (`<name>.html`). Read `vnoc guide page` first.
+    #[arg(long)]
+    pub html: bool,
+    /// The body, read from this file, or from standard input with `-`: the Markdown after the heading, or with --html (or a file that ends in `.html`) the whole page. Leave the frontmatter out: V-NOC writes it.
     #[arg(long, value_name = "FILE|-")]
     pub body_file: Option<String>,
     /// Attach by name: write no `ID:` line into the code, whatever the project says. The note then finds its node by where it is, and a rename
     /// or a move of the code makes it Missing.
     #[arg(long)]
     pub no_marker: bool,
-    /// Allow a second note with a title this node already has (it is saved as `<name>-2.md`).
+    /// Allow a second note with a title this node already has (it is saved as `<name>-2.md`, or `<name>-2.html`).
     #[arg(long)]
     pub again: bool,
     /// Who wrote the note: the frontmatter's `author:`. Pass your own name.
@@ -997,7 +1002,7 @@ pub struct DocTagArgs {
     #[arg(
         value_name = "FILE",
         help = "the doc's file name (needed when the node has several docs)",
-        long_help = "The file name of the doc, as `doc list` shows it (`split-rates.md`). Needed when the node has several docs."
+        long_help = "The file name of the doc, as `doc list` shows it (`split-rates.md`, or `split-rates.html` for a page); the ending may be left off when only one doc fits. Needed when the node has several docs."
     )]
     pub file: Option<String>,
     /// A tag to add, repeatable: lower-case letters, digits and `-`. Appended after the doc's tags, in the order given.
@@ -1043,7 +1048,7 @@ pub struct DocFileArgs {
     #[arg(
         value_name = "FILE",
         help = "the doc's file name, as `doc list` shows it",
-        long_help = "The file name of one doc of that node, as `doc list` shows it (`why-we-parse-twice.md`)."
+        long_help = "The file name of one doc of that node, as `doc list` shows it (`why-we-parse-twice.md`, or `.html` for a page). The ending may be left off when only one doc fits; when a `.md` and a `.html` share the name, give the ending."
     )]
     pub file: Option<String>,
 }

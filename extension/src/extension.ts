@@ -109,6 +109,8 @@ const tourChipPosts: Extract<Notes, { type: "tourChips" }>[] = [];
 const codeShownPosts: { key: string; dirty: boolean; text: string }[] = [];
 /** What the cards said about their edit state (for the test suite). */
 const editStatePosts: { key: string; state: string; elsewhere: boolean; mark: string | null }[] = [];
+/** Each time an HTML doc's page loaded in its frame in a panel (for the test suite). */
+const htmlDocStatePosts: { key: string; state: string }[] = [];
 /** The answers of the pages to "check the keys of a code editor" (for the test suite). */
 const keysCheckedPosts: { found: boolean; target: string; taken: string[]; hosts: number }[] = [];
 
@@ -710,6 +712,10 @@ export function activate(ctx: vscode.ExtensionContext) {
     dirtyFiles: () => dirty.paths,
     /** a card's edit state each time it changed, in order: which card, the state, whether it says it is being edited elsewhere, and which line is above its code */
     editStates: () => editStatePosts,
+    /** a doc row of the search was picked (`Requests.showDoc`): the docs tab pinned to the node with that doc chosen */
+    showDoc: (params: Parameters<typeof commands.showDoc>[0]) => commands.showDoc(params),
+    /** an HTML doc's page loaded in its frame, each time, in order: the doc's path and the state (`ready`) */
+    htmlDocStates: () => htmlDocStatePosts,
     /** a command for the canvas page that only the test suite sends: set a draft's text, press Save on a card (the suite cannot type or press keys in a webview) */
     viewCommand: (data: Events["viewCommand"]) => panels.emit("viewCommand", data),
     /** asks the canvas to dispatch keys at a code editor and say which the canvas took (`keysChecked` answers, with the number of code areas it had: `hosts`), and what it has said so far */
@@ -821,6 +827,9 @@ function onNote(note: Notes, store: SessionStore, output: vscode.OutputChannel, 
       break;
     case "editState":
       editStatePosts.push({ key: note.key, state: note.state, elsewhere: note.elsewhere, mark: note.mark });
+      break;
+    case "htmlDocState":
+      htmlDocStatePosts.push({ key: note.key, state: note.state });
       break;
     case "codeShown":
       codeShownPosts.push({ key: note.key, dirty: note.dirty, text: note.text });

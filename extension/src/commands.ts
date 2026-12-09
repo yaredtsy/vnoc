@@ -69,7 +69,7 @@ export class Commands {
     private readonly callTrees: CallTrees,
     /** the in-memory documents "Show Diff" puts beside the file */
     private readonly draftDocs: DraftDocs,
-    /** a doc's path is checked here (§8): inside `<git root>/.vnoc/nodes/`, a `.md` */
+    /** a doc's path is checked here (§8): inside `<git root>/.vnoc/nodes/`, a `.md` or a `.html` */
     private readonly docs: Docs,
     /** the command in PATH, the coding agents, and the offer made after a first attach (07 §3) */
     private readonly cli: CliSetup,
@@ -506,7 +506,7 @@ export class Commands {
 
   /**
    * A doc row of the search was picked (`Requests.showDoc`). The page revealed the node and sent the click already. A node in the tree: the docs tab pinned to it with the doc chosen.
-   * A Missing node: the tab pinned to it the way *Needs attention* does. Neither: its code was not read, there is nothing to pin, and the `.md` opens in an editor tab.
+   * A Missing node: the tab pinned to it the way *Needs attention* does. Neither: its code was not read, there is nothing to pin, and the doc's file opens in an editor tab.
    */
   async showDoc({ node, nodeId, missing, path }: { node: string | null; nodeId: string; missing: boolean; path: string }): Promise<void> {
     if (node !== null) this.panels.showDocs(node, path);
@@ -554,7 +554,7 @@ export class Commands {
 
   /**
    * Edit on a doc (§8): the same answer as for a function, with the whole file as the range and no prefix. A doc with unsaved changes in a tab is refused (E5), or saved first.
-   * There is no range to refresh after the save, so "Save and Edit" answers the draft's start at once. The path is the Markdown file's own (`DocInfo.path`), checked by `Docs`.
+   * There is no range to refresh after the save, so "Save and Edit" answers the draft's start at once. The path is the doc file's own (`DocInfo.path`), checked by `Docs`.
    */
   async editStartDocOf(file: string, saveFirst: boolean): Promise<EditStartResult> {
     const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(this.docs.resolve(file)));
@@ -567,7 +567,7 @@ export class Commands {
   }
 
   /**
-   * The document a draft is of: a function's file below the opened folder, or, for a doc (§8), the Markdown file. A doc that cannot be opened (deleted or renamed since the draft
+   * The document a draft is of: a function's file below the opened folder, or, for a doc (§8), the doc's file. A doc that cannot be opened (deleted or renamed since the draft
    * started) is `null`: the function is gone, as for a function the core cannot find (§7). A path that is not a V-NOC doc is an error, not "gone".
    */
   private async draftDocument(p: { kind?: "doc"; path: string }): Promise<vscode.TextDocument | null> {
@@ -592,8 +592,8 @@ export class Commands {
    */
   async editSaveOf(p: EditSaveParams, locate?: Locate, ask: AskToDropId = (key) => this.askToDropId(key)): Promise<EditSaveResult> {
     const doc = await this.draftDocument(p);
-    if (doc === null) return { gone: true }; // §8: the `.md` was deleted or renamed
-    // §8: a doc is all of one file, so the core has nothing to look for (the whole document is where it is), and a Markdown file has no ID line to take away
+    if (doc === null) return { gone: true }; // §8: the doc's file was deleted or renamed
+    // §8: a doc is all of one file, so the core has nothing to look for (the whole document is where it is), and a doc has no ID line to take away
     const where: Locate = locate ?? (p.kind === "doc" ? docLocate : (key, document) => this.locateInCore(key, document));
     const written = reindent(p.text, p.base, p.prefix, p.eol);
     const vsRange = (r: Range) => new vscode.Range(r.start.line, r.start.character, r.end.line, r.end.character);

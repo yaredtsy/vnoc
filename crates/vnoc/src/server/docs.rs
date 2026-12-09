@@ -31,7 +31,8 @@ pub(super) fn attach(
             host: &core.host,
             edits: EditSink::Editor(core.client.clone()),
         };
-        let result = identity::attach(env, params, identity::AttachOptions::editor())
+        let options = identity::AttachOptions::editor(params.format);
+        let result = identity::attach(env, params, options)
             .await
             .map_err(internal)?
             .result;
@@ -264,6 +265,7 @@ pub(super) fn docs(
             .map(|d| DocInfo {
                 file: d.file,
                 title: d.title,
+                format: d.format,
                 path: d.path.to_string_lossy().into_owned(),
                 tags: d.tags,
                 author: d.author,

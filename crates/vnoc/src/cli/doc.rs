@@ -19,7 +19,7 @@ use super::show::{head_line, missing_line};
 use super::{Failure, Global, style};
 use crate::index::Node;
 use crate::node_ref::{self, NodeRef};
-use crate::userdata::{UserData, after_frontmatter};
+use crate::userdata::{DocFormat, UserData, after_frontmatter};
 
 pub async fn run(global: &Global, command: &DocCommand) -> Result<(), Failure> {
     match command {
@@ -66,7 +66,8 @@ enum View {
 pub struct DocBody {
     title: String,
     path: String,
-    /// the text after the frontmatter, as it is in the file
+    format: DocFormat,
+    /// the text after the frontmatter, as it is in the file (a Markdown doc without its `# title` line)
     body: String,
 }
 
@@ -135,10 +136,16 @@ impl DocsAnswer {
             .map(|doc| DocBody {
                 title: doc.title.clone(),
                 path: doc.path.clone(),
+                format: doc.format,
                 body: std::fs::read_to_string(&doc.abs)
                     .map(|text| {
-                        without_title(after_frontmatter(&text).unwrap_or(&text), &doc.title)
-                            .to_string()
+                        let body = after_frontmatter(&text).unwrap_or(&text);
+                        match doc.format {
+                            DocFormat::Md => without_title(body, &doc.title),
+                            // a page prints as its source: its title is in it, and nothing is cut
+                            DocFormat::Html => body,
+                        }
+                        .to_string()
                     })
                     .unwrap_or_default(),
             })
@@ -360,23 +367,8 @@ async fn file_command(
     let finish =
         |mut answer: DocsAnswer, lookup: Option<&Lookup>| -> Result<DocsAnswer, NodeError> {
             if let Some(file) = &args.file {
-                let wanted = |doc: &Doc| doc.file == *file || doc.file == format!("{file}.md");
-                if !answer.docs.iter().any(wanted) {
-                    let have: Vec<&str> = answer.docs.iter().map(|d| d.file.as_str()).collect();
-                    return Err(NodeError::new(
-                        "no_doc",
-                        format!(
-                            "no doc named {file} on {}: it has {}",
-                            answer.name(),
-                            if have.is_empty() {
-                                "no docs".to_string()
-                            } else {
-                                have.join(" · ")
-                            }
-                        ),
-                    ));
-                }
-                answer.docs.retain(wanted);
+                let wanted = named(&answer.name(), &answer.docs, file)?;
+                answer.docs.retain(|doc| doc.file == wanted);
             }
             if let (Some(text), Some(lookup)) = (narrow_by, lookup) {
                 narrow
@@ -423,6 +415,7 @@ fn whole_project(opened: &Opened) -> Vec<DocsAnswer> {
             tags: text.tags.clone(),
             author: text.author.clone(),
             path: super::nodes::doc_path(project, &text.path),
+            format: text.format,
             file: file.to_string(),
             abs: text.path.clone(),
         });
@@ -498,6 +491,44 @@ pub(super) async fn node_docs(
     Ok((opened.project.clone(), answer))
 }
 
+/// The file name of the one doc `file` names: the file itself (`flow.md`), else the name without its ending (`flow`) when exactly one of `flow.md` and
+/// `flow.html` is there. Both is an error that asks for the ending; none is an error that says what the node has.
+fn named(name: &str, docs: &[Doc], file: &str) -> Result<String, NodeError> {
+    if let Some(doc) = docs.iter().find(|doc| doc.file == file) {
+        return Ok(doc.file.clone());
+    }
+    let fits: Vec<&str> = DocFormat::ALL
+        .iter()
+        .map(|format| format!("{file}{}", format.ending()))
+        .filter_map(|with_ending| docs.iter().find(|doc| doc.file == with_ending))
+        .map(|doc| doc.file.as_str())
+        .collect();
+    match fits.as_slice() {
+        [one] => Ok((*one).to_string()),
+        [] => {
+            let have = if docs.is_empty() {
+                "no docs".to_string()
+            } else {
+                docs.iter()
+                    .map(|d| d.file.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            };
+            Err(NodeError::new(
+                "no_doc",
+                format!("no doc named {file} on {name}: it has {have}"),
+            ))
+        }
+        _ => Err(NodeError::new(
+            "no_doc",
+            format!(
+                "two docs on {name} are called {file}: {}; name it with its ending",
+                fits.join(" · ")
+            ),
+        )),
+    }
+}
+
 /// The one doc of `docs` that `file` names, or the node's only doc when no file is given. A node with none, or with several and no file, is an error
 /// that says what it has.
 pub(super) fn choose_doc(name: &str, docs: Vec<Doc>, file: Option<&str>) -> Result<Doc, NodeError> {
@@ -513,14 +544,11 @@ pub(super) fn choose_doc(name: &str, docs: Vec<Doc>, file: Option<&str>) -> Resu
     };
     match (file, docs.len()) {
         (Some(file), _) => {
-            let wanted = |doc: &Doc| doc.file == file || doc.file == format!("{file}.md");
-            match docs.iter().position(wanted) {
-                Some(at) => Ok(docs.into_iter().nth(at).expect("found above")),
-                None => Err(NodeError::new(
-                    "no_doc",
-                    format!("no doc named {file} on {name}: it has {}", have(&docs)),
-                )),
-            }
+            let wanted = named(name, &docs, file)?;
+            Ok(docs
+                .into_iter()
+                .find(|doc| doc.file == wanted)
+                .expect("found above"))
         }
         (None, 1) => Ok(docs.into_iter().next().expect("one")),
         (None, 0) => Err(NodeError::new("no_doc", format!("no docs on {name}"))),

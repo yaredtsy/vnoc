@@ -18,7 +18,7 @@ Four commands write (C3). None removes anything.
 
 ```
 vnoc init [--markers on|off]                     create .vnoc/ (asks nothing; a person runs it, or tells the agent to)
-vnoc doc new <node> --title "…" [--body-file <file> | -] [--no-marker] [--again] [--author <name>] [--tag <t>]…
+vnoc doc new <node> --title "…" [--html] [--body-file <file> | -] [--no-marker] [--again] [--author <name>] [--tag <t>]…
 vnoc relink <ID> <node>                          a Missing node's docs go to where the code is now
 vnoc repair [<node>…] [--all]                    write lost ID lines back
 ```
@@ -123,6 +123,7 @@ one) → the marker → `node.toml` → the doc file.
 |---|---|
 | `<node>` | one node: a function, class, file or folder (and `/`, the root, after A17) |
 | `--title "…"` | required. Becomes the `# heading` and the file name (`slug`) |
+| `--html` | the doc is a page: `<name>.html`, with the frontmatter and **the starter page** (`vnoc guide page`) holding the title in `<title>` and `<h1>`. The agent writes the whole page into the path printed. A `.html` body file means `--html` |
 | `--body-file <file>` or `-` | the Markdown after the heading, from a file or standard input. Without it the doc holds the heading only, and the agent writes into the path printed |
 | `--no-marker` | attach by name; write no `ID:` line. Otherwise `vnoc.toml`'s `[ids] default` decides, as in the extension |
 | `--again` | allow a second doc with a title this node already has |
@@ -135,6 +136,13 @@ Guard rails in the command itself:
   .vnoc/…/why-we-parse-twice.md (edit that file, or --again)`. Today a second attach quietly makes `…-2.md`; that is right for a person who
   clicked twice on purpose and wrong for an agent that ran the command twice.
 - A body over 256 KB is refused: a note is a note.
+- **A page's title is its `<title>`, else its first `<h1>`, else the file name without `.html`.** The doc is listed under it, and the
+  title rule above (a title the node already has is refused, case and spaces ignored) applies to it as well as to `--title`. When it differs
+  from `--title`, `doc new` adds `note: the page's title is "…"; the doc is listed under it`.
+- **Page warnings.** After `doc new --html`, and in `vnoc check`, a page that has what the viewer will not run or load gets a
+  `warning:` line (never a refusal, and `check` still exits `0`): a `src`, a stylesheet `href`, a `url(…)` or an `@import` that is not `data:`;
+  a `<script src>`; an inline handler (`onclick="…"`); `eval(` or `new Function(`. In `check` it is a finding of kind `page`, with the fix
+  "move what it loads into the page (`vnoc guide page`)".
 - *(Added 2026-11-20, A12d.)* **A body that starts with the title is not given the title twice.** If its first non-blank line is a `# `
   heading equal to `--title` (case and runs of spaces ignored), that line and the blank lines after it are left out, and the output adds
   `             the body's own "# Knowledge base API: overview" line was left out: V-NOC writes the title` (the real title in the quotes,

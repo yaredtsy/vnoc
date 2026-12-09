@@ -21,7 +21,7 @@ use crate::node_ref::{self, Found, NodeRef, Why, is_absolute};
 use crate::project::Project;
 use crate::search::{self, CorpusSlot};
 use crate::suggest::{Suggestion, suggest};
-use crate::userdata::UserData;
+use crate::userdata::{DocFormat, UserData};
 
 /// An argument that named nothing, or nothing that has what the command needs: the case (`why`, a stable word for `--json`) and the sentence.
 #[derive(Debug)]
@@ -95,6 +95,8 @@ impl NodeError {
 pub struct Doc {
     pub title: String,
     pub path: String,
+    /// `"md"` or `"html"`
+    pub format: DocFormat,
     /// the frontmatter's `tags:`, in the order written; left out of `--json` when there are none
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
@@ -516,6 +518,7 @@ pub fn docs_by_id(project: &Project, id: &NodeId) -> Vec<Doc> {
             tags: doc.tags,
             author: doc.author,
             path: doc_path(project, &doc.path),
+            format: doc.format,
             file: doc.file,
             abs: doc.path,
         })

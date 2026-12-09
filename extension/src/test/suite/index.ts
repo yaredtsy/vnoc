@@ -5,7 +5,7 @@ import * as vscode from "vscode";
 import { CORE_STOPPED, type Running, core, forgetUnanswered, markStopped, noAnswer } from "./util";
 
 // The window suites, in the order they run. `bar` stops the core on purpose and restarts it: the suites after it prove it came back.
-const SUITES = ["limits", "skeleton", "bar", "session", "sidebar", "attention", "refactor", "calls", "edit", "search", "cli", "bend", "tour"];
+const SUITES = ["limits", "skeleton", "bar", "session", "sidebar", "attention", "refactor", "calls", "edit", "html", "search", "cli", "bend", "tour"];
 /** Suites that need a window of their own, with a core that is slow on purpose (`runTest.ts` starts it with `VNOC_WINDOW=held`): in no other window, and no other suite in that one. */
 const HELD = ["waits"];
 

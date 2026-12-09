@@ -140,7 +140,7 @@ export class Surfaces {
     const nonce = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
     // CSP: no remote anything. Scripts only with our nonce, styles and fonts only from the extension.
     return `<!doctype html><html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; img-src ${webview.cspSource} data:; font-src ${webview.cspSource};">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src ${webview.cspSource} 'unsafe-inline'; img-src ${webview.cspSource} data:; font-src ${webview.cspSource} data:;">
 <link rel="stylesheet" href="${asUri(page.css)}">
 </head><body><div id="root" ${page.attributes}></div>
 <script nonce="${nonce}" type="module" src="${asUri(page.script)}"></script></body></html>`;

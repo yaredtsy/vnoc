@@ -21,11 +21,16 @@ import { closeDocSource, copyDraft, discardDraft, openDocSource, openInEditor, r
 import { PAGE } from "../state/page.ts";
 import { clearCodeFocus, setDocWidth, useView } from "../state/view.ts";
 import { type DocSubject, calledByText } from "@vnoc/shared/docSubject.ts";
+import { docFormat } from "@vnoc/shared/docFormat.ts";
 import type { DocInfo, TreeNode } from "@vnoc/shared/messages.ts";
 import { type DocButtonId, docButtons, docLine } from "./docEdit.ts";
+import { HtmlDoc } from "./HtmlDoc.tsx";
 import { renderMarkdown } from "./markdown.ts";
 
 const NEW_DOC = "+new";
+
+/** Whether a doc is an HTML page: what the host says, else the file's ending. */
+const isPage = (d: DocInfo) => (d.format ?? docFormat(d.path)) === "html";
 const MIN_WIDTH = 280;
 const MAX_WIDTH = 800;
 
@@ -73,6 +78,8 @@ export function DocPanel({ node, calledBy = null, choose = null, onShown, revisi
   const drafts = useDrafts((s) => s.drafts);
   const doc = docs.find((d) => drafts[d.path]?.kind === "doc") ?? docs.find((d) => d.path === chosen) ?? docs[0] ?? null;
   const path = doc?.path ?? null;
+  // a doc is a note or a page: the host says (`DocInfo.format`; an older core says nothing and it is a note), else the file name does
+  const format = doc ? (doc.format ?? docFormat(doc.path) ?? "md") : "md";
   useEffect(() => onShown?.(path), [path]); // eslint-disable-line react-hooks/exhaustive-deps
   const text = read && read.path === path ? read.text : null;
   const draft = path ? drafts[path] : undefined;
@@ -137,7 +144,7 @@ export function DocPanel({ node, calledBy = null, choose = null, onShown, revisi
     [path, ref?.node],
   );
 
-  const html = useMemo(() => (text === null ? "" : renderMarkdown(text)), [text]);
+  const html = useMemo(() => (text === null || format !== "md" ? "" : renderMarkdown(text)), [text, format]);
 
   const run: Record<DocButtonId, () => void> = {
     edit: () => (source ? path && closeDocSource(path) : ref && void openDocSource(ref)),
@@ -209,11 +216,22 @@ export function DocPanel({ node, calledBy = null, choose = null, onShown, revisi
         {docs.length > 0 && (
           <Select value={doc?.path ?? ""} items={docs.map((d) => ({ value: d.path, label: d.title }))} disabled={hasDraft || source} onValueChange={(value) => value && pick(value)}>
             <SelectTrigger size="sm" className="max-w-[45%] min-w-0 font-medium" aria-label="Doc">
-              <SelectValue />
+              <SelectValue>
+                {(value: string) => {
+                  const shown = docs.find((d) => d.path === value);
+                  return shown ? (
+                    <>
+                      {isPage(shown) && <Codicon name="browser" className="flex-none text-muted-foreground" />}
+                      <span className="truncate">{shown.title}</span>
+                    </>
+                  ) : null;
+                }}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {docs.map((d) => (
                 <SelectItem key={d.path} value={d.path}>
+                  {isPage(d) && <Codicon name="browser" className="text-muted-foreground" />}
                   {d.title}
                 </SelectItem>
               ))}
@@ -239,7 +257,7 @@ export function DocPanel({ node, calledBy = null, choose = null, onShown, revisi
           <CodeEditor
             text={draft ? draft.text : baseline!.text}
             path={draft?.path ?? baseline!.path}
-            language="markdown"
+            language={format === "html" ? "html" : "markdown"}
             firstLine={1}
             editState={editState}
             writable={isWritable({ hasDraft, holder: null, state: draft?.state ?? null, dirty: false, settling: false })}
@@ -248,6 +266,11 @@ export function DocPanel({ node, calledBy = null, choose = null, onShown, revisi
             onText={(t) => path !== null && typeIn(path, path, t)}
             onSave={() => path !== null && void saveDraft(path)}
           />
+        ) : doc && format === "html" ? (
+          // a page runs in its own frame, which fills the panel's body and scrolls itself
+          <div className="min-h-0 flex-1">
+            <HtmlDoc path={doc.path} text={text} title={doc.title} />
+          </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-auto px-4 py-4" onClick={onBodyClick}>
             {!node && (

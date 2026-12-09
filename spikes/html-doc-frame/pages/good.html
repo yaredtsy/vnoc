@@ -1,0 +1,123 @@
+---
+node: 0Q8V5W4T2F7KX9M3B6D1RZ4H7K
+author: claude
+tags: [plan]
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How a request leaves the client</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2rem 1.25rem 4rem;
+    background: var(--vnoc-bg, #fff); color: var(--vnoc-fg, #222);
+    font: 15px/1.6 var(--vnoc-font, system-ui, sans-serif);
+  }
+  main { max-width: 46rem; margin: 0 auto; }
+  h1 { font-size: 1.8rem; line-height: 1.25; margin: 0 0 .4rem; }
+  h2 { font-size: 1.15rem; margin: 2.2rem 0 .6rem; padding-bottom: .3rem; border-bottom: 1px solid var(--vnoc-border, #ddd); }
+  .lead { color: var(--vnoc-muted, #666); font-size: 1.05rem; margin: 0 0 1.4rem; }
+  a { color: var(--vnoc-accent, #06c); }
+  code { font-family: var(--vnoc-mono, monospace); font-size: .92em; padding: .1em .35em; border-radius: 4px; border: 1px solid var(--vnoc-border, #ddd); }
+  table { width: 100%; border-collapse: collapse; margin: .6rem 0; }
+  th, td { text-align: left; padding: .45rem .7rem; border-bottom: 1px solid var(--vnoc-border, #ddd); }
+  th { color: var(--vnoc-muted, #666); font-weight: 600; font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; }
+  details { border: 1px solid var(--vnoc-border, #ddd); border-radius: 6px; padding: .5rem .9rem; margin: .8rem 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  figure { margin: 1rem 0; }
+  figcaption { color: var(--vnoc-muted, #666); font-size: .85rem; margin-top: .3rem; }
+  svg { max-width: 100%; height: auto; }
+  svg .box { fill: none; stroke: var(--vnoc-accent, #06c); stroke-width: 1.5; }
+  svg .box.on { fill: var(--vnoc-accent, #06c); fill-opacity: .18; }
+  svg text { fill: var(--vnoc-fg, #222); font: 13px var(--vnoc-font, sans-serif); }
+  svg .arrow { stroke: var(--vnoc-muted, #666); stroke-width: 1.5; fill: none; }
+  svg .head { fill: var(--vnoc-muted, #666); }
+  button { font: inherit; padding: .35rem .9rem; border-radius: 5px; cursor: pointer; color: var(--vnoc-fg, #222); background: transparent; border: 1px solid var(--vnoc-border, #ccc); }
+  button:hover { border-color: var(--vnoc-accent, #06c); }
+  button.primary { background: var(--vnoc-accent, #06c); border-color: var(--vnoc-accent, #06c); color: var(--vnoc-bg, #fff); }
+  .row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin: .6rem 0; }
+  .out { color: var(--vnoc-muted, #666); }
+  .stepper { border: 1px solid var(--vnoc-border, #ddd); border-radius: 6px; padding: .8rem 1rem; }
+  .stepper p { margin: .5rem 0 .8rem; min-height: 3.2em; }
+  .data-img { border-radius: 4px; border: 1px solid var(--vnoc-border, #ddd); vertical-align: middle; }
+</style>
+</head>
+<body>
+<main>
+  <h1>How a request leaves the client</h1>
+  <p class="lead">A request is built, signed, sent and retried in four places. The picture first, the detail in the folds.</p>
+
+  <h2>The path</h2>
+  <figure>
+    <svg id="diagram" viewBox="0 0 640 120" role="img" aria-label="Client, Session, Transport, Server">
+      <g id="n-client"><rect class="box on" x="10" y="35" width="120" height="50" rx="6"/><text x="70" y="65" text-anchor="middle">Client</text></g>
+      <g id="n-session"><rect class="box" x="175" y="35" width="120" height="50" rx="6"/><text x="235" y="65" text-anchor="middle">Session</text></g>
+      <g id="n-transport"><rect class="box" x="340" y="35" width="120" height="50" rx="6"/><text x="400" y="65" text-anchor="middle">Transport</text></g>
+      <g id="n-server"><rect class="box" x="505" y="35" width="120" height="50" rx="6"/><text x="565" y="65" text-anchor="middle">Server</text></g>
+      <path class="arrow" d="M130 60H168"/><path class="head" d="M168 55L176 60L168 65Z"/>
+      <path class="arrow" d="M295 60H333"/><path class="head" d="M333 55L341 60L333 65Z"/>
+      <path class="arrow" d="M460 60H498"/><path class="head" d="M498 55L506 60L498 65Z"/>
+    </svg>
+    <figcaption>One request, left to right. <img class="data-img" id="data-img" width="48" height="12" alt="a gradient" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAAYCAIAAACKi2/DAAABOklEQVR4nO3QiSoDABzA4T0OSZJEkiS5lqs1DWuuIecaw9IcTcuxhjl+DWuRYzmHnAvDWsPaWnPkehjvof/3CJ8iid9kflL4SuUzjY903jN4zSSRRTybWA7RXCJ5vOTzVEC4kFARwWIeS7lXEijntpKbavwqrtVc1nCu4ayOUy0nOnyNHDVzoGevld12vB3sdLHVw6aBDSPr/XhMuAdZM7MyjMsCoyyPs2jFOcG8jdlJHNPY7cw4mJpj0oltgYklrDDuYmyVETcWD8PrmDcY2mRgG5OXvl2M+xgO6fXRfUznKR1ntF/QdoXeT8sNTXc0BNA9oA1SH6I2jOaZmgjqKKoY1XGqElS8Uf6B8pOyb0oUEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEvQfgv4Ah03ws31+CBMAAAAASUVORK5CYII="> is a <code>data:</code> picture.</figcaption>
+  </figure>
+
+  <h2>The parts</h2>
+  <table>
+    <thead><tr><th>Part</th><th>Owns</th><th>Retries</th></tr></thead>
+    <tbody>
+      <tr><td><code>Client</code></td><td>the public API</td><td>no</td></tr>
+      <tr><td><code>Session</code></td><td>cookies, auth, redirects</td><td>on redirect</td></tr>
+      <tr><td><code>Transport</code></td><td>sockets, TLS, timeouts</td><td>on a dropped connection</td></tr>
+    </tbody>
+  </table>
+
+  <details>
+    <summary>Why the session retries nothing itself</summary>
+    <p>A retry needs to know whether the request was sent. Only the transport knows that, so the policy lives there and the session only follows redirects. See <a id="link-rel" href="src/session.rs">src/session.rs</a> and the <a id="link-https" href="https://example.com/retry-policy">retry policy note</a>.</p>
+  </details>
+
+  <h2>Try it</h2>
+  <div class="row">
+    <button id="hello" class="primary">Send a request</button>
+    <span id="hello-out" class="out">nothing sent yet</span>
+  </div>
+
+  <div class="stepper" id="stepper">
+    <div class="row"><strong id="step-title">Step 1 of 4</strong></div>
+    <p id="step-text">The client builds the request.</p>
+    <div class="row"><button id="back">Back</button><button id="next">Next</button></div>
+  </div>
+</main>
+
+<script>
+  (function () {
+    var sent = 0;
+    document.getElementById("hello").addEventListener("click", function () {
+      sent += 1;
+      document.getElementById("hello-out").textContent = "sent " + sent + (sent === 1 ? " request" : " requests");
+    });
+
+    var steps = [
+      ["n-client", "The client builds the request."],
+      ["n-session", "The session adds cookies and the auth header."],
+      ["n-transport", "The transport opens a socket and writes the bytes."],
+      ["n-server", "The server answers; the response walks back."]
+    ];
+    var at = 0;
+    function show() {
+      document.getElementById("step-title").textContent = "Step " + (at + 1) + " of " + steps.length;
+      document.getElementById("step-text").textContent = steps[at][1];
+      steps.forEach(function (s, i) {
+        document.querySelector("#" + s[0] + " rect").setAttribute("class", i === at ? "box on" : "box");
+      });
+    }
+    document.getElementById("next").addEventListener("click", function () { at = Math.min(at + 1, steps.length - 1); show(); });
+    document.getElementById("back").addEventListener("click", function () { at = Math.max(at - 1, 0); show(); });
+    show();
+  })();
+</script>
+</body>
+</html>

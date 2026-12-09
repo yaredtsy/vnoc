@@ -1,11 +1,13 @@
 import * as path from "path";
 import * as vscode from "vscode";
 
+import type { DocFormat } from "@vnoc/shared/docFormat.ts";
 import type { TreeNode } from "@vnoc/shared/messages";
 
+import { NEEDS_A_TITLE, addDocBox, otherKind, startLine } from "./addDocBox";
 import { nodeName } from "./saveDraft";
 
-// "Add doc" (07-ui/02-design.md): ask for a title, ask the once-per-project question, let the core attach, open the new doc.
+// "Add doc" (07-ui/02-design.md, docs/36-html-docs.md §3): ask for a title (and, with one button on the box, for a note or an HTML page), ask the once-per-project question, let the core attach, open the new doc.
 // The core does the work (an ID line in the code, then `.vnoc/`); this file is only the conversation with the user.
 
 type Request = <T>(method: string, params?: object) => Promise<T>;
@@ -15,6 +17,15 @@ interface ProjectInfo {
   markers: boolean;
 }
 
+/** `vnoc/attach`'s params (`crates/vnoc/src/protocol.rs`, `AttachParams`). `format` is left out for a note: an older core knows only notes. */
+interface AttachParams {
+  key: string;
+  title: string;
+  markers?: boolean;
+  document?: { uri: string; version: number; text: string };
+  format?: DocFormat;
+}
+
 interface AttachResult {
   id: string;
   doc: string;
@@ -22,8 +33,48 @@ interface AttachResult {
   notice: string | null;
 }
 
-/** The line a new doc's cursor starts on: under the `# Title` heading (the frontmatter takes four lines). */
-const FIRST_BODY_LINE = 5;
+/**
+ * The title box: VS Code's own input box, with one button that switches between a Markdown note (the default every time) and an HTML page. Resolves to the
+ * title as typed and the kind, or `undefined` when the box is dismissed (Esc): nothing has been written.
+ */
+function askTitle(name: string, value: string): Promise<{ title: string; kind: DocFormat } | undefined> {
+  return new Promise((resolve) => {
+    const box = vscode.window.createInputBox();
+    let kind: DocFormat = "md";
+    const show = () => {
+      const words = addDocBox(kind, name);
+      box.title = words.title;
+      box.prompt = words.prompt;
+      box.buttons = [{ iconPath: new vscode.ThemeIcon(words.icon), tooltip: words.tooltip }];
+    };
+    show();
+    box.value = value;
+    box.ignoreFocusOut = true;
+    let answered = false;
+    const finish = (answer: { title: string; kind: DocFormat } | undefined) => {
+      if (answered) return;
+      answered = true;
+      resolve(answer);
+      box.dispose();
+    };
+    box.onDidTriggerButton(() => {
+      kind = otherKind(kind);
+      show();
+    });
+    box.onDidChangeValue((text) => {
+      box.validationMessage = text.trim() ? undefined : NEEDS_A_TITLE;
+    });
+    box.onDidAccept(() => {
+      if (!box.value.trim()) {
+        box.validationMessage = NEEDS_A_TITLE;
+        return;
+      }
+      finish({ title: box.value, kind });
+    });
+    box.onDidHide(() => finish(undefined));
+    box.show();
+  });
+}
 
 /** What the first-attach question says V-NOC will write, by kind of node. */
 const MARKER: Record<TreeNode["kind"], string> = {
@@ -45,8 +96,9 @@ export async function addDoc(request: Request, gitRoot: string, node: TreeNode, 
     // the node's own name, from the core's outline; the key's last dot only when the node has none
     const name = nodeName(key, node.name);
 
-    const title = await vscode.window.showInputBox({ title: "Add doc", prompt: `Title of the new doc for ${name}`, value: existingDocs === 0 ? "Overview" : "", validateInput: (t) => (t.trim() ? undefined : "A doc needs a title"), ignoreFocusOut: true });
-    if (title === undefined) return false; // Esc: nothing has been written
+    const asked = await askTitle(name, existingDocs === 0 ? "Overview" : "");
+    if (asked === undefined) return false; // Esc: nothing has been written
+    const { title, kind } = asked;
 
     // the one time V-NOC edits the user's code without being asked in so many words
     let markers: boolean | undefined;
@@ -64,19 +116,22 @@ export async function addDoc(request: Request, gitRoot: string, node: TreeNode, 
     // a folder has no document: the core writes its `.vnoc-id` itself
     const document = node.kind === "folder" ? undefined : await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(gitRoot, file)));
     const wasDirty = document?.isDirty ?? false;
-    const result = await request<AttachResult>("vnoc/attach", {
+    const params: AttachParams = {
       key,
       title: title.trim(),
+      // sent for a page only: a note is what an older core does, and it gets exactly what it always got
+      ...(kind === "html" ? { format: "html" as const } : {}),
       markers,
       document: document && { uri: document.uri.toString(), version: document.version, text: document.getText() },
-    });
+    };
+    const result = await request<AttachResult>("vnoc/attach", params);
 
     // The ID is in the editor's buffer now. Save it so the core's index sees it, unless the user had unsaved work of their own.
     if (result.id_in_code && !wasDirty) await document?.save();
     if (result.notice) void vscode.window.showWarningMessage(`V-NOC: ${result.notice}`);
 
     const doc = await vscode.window.showTextDocument(vscode.Uri.file(result.doc));
-    const start = new vscode.Position(Math.min(FIRST_BODY_LINE, doc.document.lineCount - 1), 0);
+    const start = new vscode.Position(Math.min(startLine(kind, doc.document.getText()), doc.document.lineCount - 1), 0);
     doc.selection = new vscode.Selection(start, start);
     return true;
   } catch (e) {

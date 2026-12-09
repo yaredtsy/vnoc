@@ -13,7 +13,7 @@ use toml_edit::{DocumentMut, Item, Value};
 
 use super::doc_text::DocTexts;
 use super::layout;
-use super::read::{LoadProblem, frontmatter};
+use super::read::{self, LoadProblem};
 
 /// A tag is lower-case ASCII letters, digits and `-`, and not empty.
 pub fn is_tag(tag: &str) -> bool {
@@ -275,7 +275,7 @@ pub fn rewrite_tags(
     add: &[String],
     remove: &[String],
 ) -> Result<(String, Change), TagError> {
-    let current = frontmatter(text).tags;
+    let current = read::keys(text).tags;
     if let Some(bad) = add.iter().find(|t| !is_tag(t)) {
         return Err(TagError::BadTag(bad.clone()));
     }

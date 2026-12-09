@@ -16,8 +16,16 @@ export const vscode = acquireVsCodeApi();
 let nextId = 0;
 const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
 
+/**
+ * Whether a message came from a frame of this page: an HTML doc's page runs in one (`docs/HtmlDoc.tsx`) and can post anything to us. The host's messages come from VS Code's own outer frame, so
+ * the replies and events below are never taken from a child frame.
+ */
+function fromAFrame(e: MessageEvent): boolean {
+  return e.source !== null && Array.from(document.getElementsByTagName("iframe")).some((f) => f.contentWindow === e.source);
+}
+
 window.addEventListener("message", (e: MessageEvent) => {
-  if (e.data?.type !== "res") return;
+  if (fromAFrame(e) || e.data?.type !== "res") return;
   const p = pending.get(e.data.id);
   if (!p) return;
   pending.delete(e.data.id);
@@ -39,7 +47,7 @@ export function request<M extends keyof Requests>(method: M, ...params: Params<M
 /** Listens for one kind of event from the host. Returns the way to stop listening. */
 export function on<E extends keyof Events>(name: E, callback: (data: Events[E]) => void): () => void {
   const listener = (e: MessageEvent) => {
-    if (e.data?.type === "event" && e.data.name === name) callback(e.data.data);
+    if (!fromAFrame(e) && e.data?.type === "event" && e.data.name === name) callback(e.data.data);
   };
   window.addEventListener("message", listener);
   return () => window.removeEventListener("message", listener);

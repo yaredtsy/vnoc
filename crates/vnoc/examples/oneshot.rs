@@ -230,6 +230,7 @@ fn attach(
             body: "",
             author: None,
             tags: &[],
+            format: vnoc::userdata::DocFormat::Md,
         },
     )?;
     OpenOptions::new()

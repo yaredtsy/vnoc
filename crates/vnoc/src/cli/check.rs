@@ -275,7 +275,7 @@ impl Render for CheckAnswer {
             .map(|finding| {
                 // a warning's kind word is yellow, as a warning is; the others are dim like every kind word
                 let kind = style::paint(
-                    if finding.kind == FindingKind::Unread {
+                    if matches!(finding.kind, FindingKind::Unread | FindingKind::Page) {
                         style::warn()
                     } else {
                         style::dim()

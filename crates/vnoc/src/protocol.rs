@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use vnoc_driver_protocol::{CallMark, DefKind, Range};
 
 use crate::index::{Kind, Node};
+use crate::userdata::DocFormat;
 
 /// `vnoc/ping`: is the core alive, which one is it.
 ///
@@ -203,6 +204,9 @@ pub struct SearchDoc {
     pub node_path: String,
     pub missing: bool,
     pub file: String,
+    /// `"md"` or `"html"`; an older core says nothing and it is `md`
+    #[serde(default)]
+    pub format: DocFormat,
     pub doc_path: String,
     pub title: String,
     pub title_match: Vec<(u32, u32)>,
@@ -330,6 +334,9 @@ pub struct AttachParams {
     /// required for a function, class or file; a folder has none
     #[serde(default)]
     pub document: Option<Document>,
+    /// `"md"` (a note, the default when it is absent) or `"html"` (a page, which starts from the starter page)
+    #[serde(default)]
+    pub format: DocFormat,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -373,7 +380,10 @@ pub struct DocsParams {
 pub struct DocInfo {
     pub file: String,
     pub title: String,
-    /// absolute path of the Markdown file
+    /// `"md"` or `"html"`; an older core says nothing and it is `md`
+    #[serde(default)]
+    pub format: DocFormat,
+    /// absolute path of the doc's file
     pub path: String,
     /// the frontmatter's `tags:`, lower case, in the order written; empty when the doc has none
     #[serde(default)]
@@ -1060,4 +1070,61 @@ pub struct TourPlaceChangedParams {
 impl Notification for TourPlaceChanged {
     type Params = TourPlaceChangedParams;
     const METHOD: &'static str = "vnoc/tourPlaceChanged";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_attach_without_a_format_is_a_note_and_one_with_it_is_a_page() {
+        let old: AttachParams = serde_json::from_str(r#"{"key":"a.py::f","title":"T"}"#).unwrap();
+        assert_eq!(old.format, DocFormat::Md);
+        let page: AttachParams =
+            serde_json::from_str(r#"{"key":"a.py::f","title":"T","format":"html"}"#).unwrap();
+        assert_eq!(page.format, DocFormat::Html);
+        let md: AttachParams =
+            serde_json::from_str(r#"{"key":"a.py::f","title":"T","format":"md"}"#).unwrap();
+        assert_eq!(md.format, DocFormat::Md);
+        assert!(
+            serde_json::from_str::<AttachParams>(r#"{"key":"a.py::f","title":"T","format":"pdf"}"#)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_doc_info_without_a_format_is_markdown_and_one_with_it_round_trips() {
+        let old: DocInfo =
+            serde_json::from_str(r#"{"file":"a.md","title":"A","path":"/p/a.md"}"#).unwrap();
+        assert_eq!(old.format, DocFormat::Md);
+        let html = DocInfo {
+            file: "flow.html".into(),
+            title: "Flow".into(),
+            format: DocFormat::Html,
+            path: "/p/flow.html".into(),
+            tags: vec![],
+            author: None,
+        };
+        let json = serde_json::to_value(&html).unwrap();
+        assert_eq!(json["format"], "html");
+        let back: DocInfo = serde_json::from_value(json).unwrap();
+        assert_eq!(back.format, DocFormat::Html);
+        let md = serde_json::to_value(DocFormat::Md).unwrap();
+        assert_eq!(md, "md");
+        assert!(serde_json::from_str::<DocFormat>("\"pdf\"").is_err());
+    }
+
+    #[test]
+    fn a_search_doc_without_a_format_is_markdown_and_one_with_it_round_trips() {
+        let doc = |format: &str| {
+            format!(
+                r#"{{"node":null,"node_id":"X","node_name":"","node_kind":null,"node_path":"","missing":false,"file":"f","doc_path":"/f","title":"T","title_match":[],"snippet":"","snippet_match":[]{format}}}"#
+            )
+        };
+        let old: SearchDoc = serde_json::from_str(&doc("")).unwrap();
+        assert_eq!(old.format, DocFormat::Md);
+        let html: SearchDoc = serde_json::from_str(&doc(r#","format":"html""#)).unwrap();
+        assert_eq!(html.format, DocFormat::Html);
+        assert_eq!(serde_json::to_value(&html).unwrap()["format"], "html");
+    }
 }

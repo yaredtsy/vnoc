@@ -240,7 +240,7 @@ export function watchGlob(extensions: string[]): string {
 /**
  * Tells the core which files were touched. The glob comes from `vnoc/languages` (`watchGlob`), made again when the list changes; until the core has said, only
  * the files below are watched. `.gitignore` is watched too: it changes which files are in scope. `.vnoc/**` and `.vnoc-id` are V-NOC's
- * own files: a doc added by a teammate's `git pull` shows up like one added here. `onTouched` hears every path at once (the doc panel wants `.md` changes).
+ * own files: a doc added by a teammate's `git pull` shows up like one added here. `onTouched` hears every path at once (the doc panel wants the changes of `.md` and `.html` docs).
  *
  * A folder that appears or goes is reported too (a path with no extension: a deleted one cannot be asked). The extension pattern misses a folder moved
  * with `git mv` (one event, for the folder), and on Linux a file written into a folder in the first moments after it was made. The core walks the whole

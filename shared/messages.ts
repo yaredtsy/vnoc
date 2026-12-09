@@ -1,6 +1,7 @@
 // Everything that crosses between the extension host and a webview, declared once. A message that is not in this file does not exist
 // (docs/10-ui-rework/01-state.md §4). Types only: nothing here runs, so any side can import it.
 
+import type { DocFormat } from "./docFormat";
 import type { ContextId, Intent, Session } from "./session";
 import type { AsWritten, Place, SettingChoice, StopId, TourAskAnswer, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourSettingsAnswer, TourUnreadable, TourView } from "./tours";
 
@@ -141,6 +142,8 @@ export interface SearchDoc {
   file: string;
   doc_path: string;
   title: string;
+  /** `"md"` or `"html"`: the kind of doc this row is. Left out by an older core: absent is `md`. */
+  format?: DocFormat;
   title_match: [number, number][];
   snippet: string;
   snippet_match: [number, number][];
@@ -191,8 +194,11 @@ export interface TrashInfo {
 
 export interface DocInfo {
   file: string;
+  /** a Markdown note's first `# heading`; a page's `<title>`, else its first `<h1>`; else the file name without its ending */
   title: string;
-  /** absolute path of the Markdown file */
+  /** `"md"` (a note) or `"html"` (a page). Left out by an older core, which lists notes only: absent is `md`. */
+  format?: DocFormat;
+  /** absolute path of the doc's file (`.md` or `.html`) */
   path: string;
   /** the doc's frontmatter `tags:`, lower case, in the order written. Left out by a core older than A8b, and empty when the doc has none. */
   tags?: string[];
@@ -246,7 +252,7 @@ export type DraftState = "editing" | "saving" | "conflict" | "gone";
  * what the host said when it started: §6's checks compare against them at save time. `text` is what Monaco holds, the first line's indent taken off the others
  * (`dedent(base, prefix)` when nothing was typed).
  *
- * `kind: "doc"` (§8, 9.6): the draft of a doc's Markdown file, not of a function. Its `key` and `path` are the file's absolute path, its `range` is the whole file, its `prefix` is `""`, and
+ * `kind: "doc"` (§8, 9.6): the draft of a doc's file (a note or a page), not of a function. Its `key` and `path` are the file's absolute path, its `range` is the whole file, its `prefix` is `""`, and
  * its `card` is the node the panel showed it for (what the page shows again to bring the draft back). Everything else is the same draft.
  */
 export interface Draft {
@@ -278,12 +284,12 @@ export interface CodeResult {
 }
 
 /**
- * What the doc panel's pencil answers (§8): the same baseline for a whole doc, with the whole file as the range as the host reads it now. Or that the `.md` has unsaved changes in
+ * What the doc panel's pencil answers (§8): the same baseline for a whole doc, with the whole file as the range as the host reads it now. Or that the doc's file has unsaved changes in
  * a tab (`dirty`), or that the other page has a draft of it (`busy`): one draft per doc, across the canvas and the docs tab.
  */
 export type EditStartResult = { dirty: true } | { busy: true } | { text: string; version: number; prefix: string; eol: "\n" | "\r\n"; range: Range };
 
-/** What the pencil sends: the Markdown file's absolute path (`DocInfo.path`, which the host checks lies in `<git root>/.vnoc/nodes/`), and the page that asks, so the host can say the other page has it. */
+/** What the pencil sends: the doc file's absolute path (`DocInfo.path`, which the host checks lies in `<git root>/.vnoc/nodes/`), and the page that asks, so the host can say the other page has it. */
 export type EditStartParams = { kind: "doc"; path: string; saveFirst?: boolean; page: Page };
 
 /** What a draft sends to be written: where it was, what it started from (`version`, `base`), how to put the indent and the line endings back, and the text. */
@@ -352,7 +358,7 @@ export interface Requests {
   /**
    * A doc row of the search was picked (docs/20-search/05-on-screen.md §1). `node`: the tree's node id, null when the node is not in the tree; `nodeId`: the permanent ID; `missing`:
    * the node is Missing; `path`: the doc. A node in the tree: the page has revealed it, and the host shows the docs tab pinned to it with that doc chosen. Missing: the tab pinned to
-   * the Missing node (`MISSING_PIN` + `nodeId`), that doc chosen. Neither (its code was not read): there is nothing to pin, so the `.md` opens in an editor tab.
+   * the Missing node (`MISSING_PIN` + `nodeId`), that doc chosen. Neither (its code was not read): there is nothing to pin, so the doc's file opens in an editor tab.
    */
   showDoc: { params: { node: string | null; nodeId: string; missing: boolean; path: string }; result: void };
   openLink: { params: { href: string; from: string }; result: void };
@@ -494,6 +500,7 @@ export type Notes =
   | { type: "sidebarRendered"; context: string; rows: number; selected: string | null; inView: boolean; drawn: boolean; height: number } // one panel of the STRUCTURE view drew (`context`: whose panel): how many rows, which one is selected (the active context's, or null), whether the list is scrolled to it (`inView`: read from the element), whether its row is in the page (`drawn`: the virtualizer put it there; a different fact), and how high the list is in px (0: the view is hidden or not laid out, and nothing can be in view). The extension's test suite uses it
   | { type: "codeShown"; key: string; dirty: boolean; text: string } // a card drew the code it read (`key`: the card's id; `text`: as Monaco shows it, the first line's indent taken off the others; `dirty`: whether the card showed its "unsaved in editor" mark when it drew): the extension's test suite uses it
   | { type: "editState"; key: string; state: "closed" | "reading" | "editing" | "saving" | "conflict" | "gone"; elsewhere: boolean; mark: string | null } // a card's code is in this state (`key`: the card's id; posted when it shows its code and whenever the state or `elsewhere` changes; `elsewhere`: the card says "Being edited in another card", or the doc panel "Already being edited in the canvas"; `mark`: which line is above the code, `saveFirst`, `saving`, `elsewhere`, `state`, `notice`, `refusal`, `busy`, or null): the extension's test suite uses it
+  | { type: "htmlDocState"; key: string; state: "ready" } // an HTML doc's page (`key`: the doc's path) loaded in its frame and the viewer's runtime inside it said so (`ready`), each time it loads, a new text included: the extension's test suite uses it
   | { type: "keysChecked"; found: boolean; target: string; taken: string[]; hosts: number } // the answer to the viewCommand `checkKeys`: the page dispatched keys at the editor of a code card (`found`: there was one, `target`: its tag, `hosts`: how many code areas the page had, editor made or not), and these were taken by something other than the editor (React Flow's Space, say): the extension's test suite uses it
   | { type: "searchDrawn"; query: string; ids: string[]; docs: string[]; total: number; notes: string[]; ms: number; trip: number } // the STRUCTURE view drew the rows of an answer (`query`: the box's text it answers, `ids`: the node rows in order, `docs`: the doc rows' `doc_path`s in order, `total`: how many matched before the limit, `notes`: the lines drawn under the box about its filters, `ms`: from the change of the box to the draw, `trip`: from sending the request to the draw): the extension's test suite uses it
   | { type: "docsShown"; pinned: string | null; node: string | null; doc: string | null } // the docs tab shows this: `pinned`: the node it is held on (a Missing node's carries `MISSING_PIN`), `node`: the node it draws, `doc`: the doc's path (null: none yet): the extension's test suite uses it

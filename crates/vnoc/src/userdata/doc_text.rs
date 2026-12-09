@@ -1,6 +1,6 @@
 //! The text of every doc, kept in memory for search (`docs/20-search/03-doc-text.md` §5).
 //!
-//! A record in the index is the `node.toml` and the **names** of its `.md` files, so an edited body is not a change to it. The text has its own store:
+//! A record in the index is the `node.toml` and the **names** of its `.md` and `.html` files, so an edited body is not a change to it. The text has its own store:
 //! for each (node ID, file name) the file's stamp (size and modified time), its title and its body. [`DocTexts::refresh`] stats every doc and reads
 //! only the ones whose stamp moved. Its [`generation`](DocTexts::generation) is its own counter and never the index's revision (Q2).
 
@@ -13,7 +13,7 @@ use std::time::SystemTime;
 use vnoc_domain::NodeId;
 
 use super::layout;
-use super::read::{NodeRecord, frontmatter, split_doc};
+use super::read::{DocFormat, NodeRecord, keys, split_doc};
 
 /// A doc larger than this is not a note, and is not kept.
 pub const MAX_DOC_BYTES: u64 = 1_000_000;
@@ -28,11 +28,12 @@ struct Stamp {
 /// One doc as search reads it.
 #[derive(Debug)]
 pub struct DocText {
-    /// absolute path of the `.md` file
+    /// absolute path of the `.md` or `.html` file
     pub path: PathBuf,
-    /// the first `# heading`, else the file name without `.md`
+    pub format: DocFormat,
+    /// Markdown: the first `# heading`. HTML: the `<title>`, else the first `<h1>`. Else the file name without its ending
     pub title: String,
-    /// the text after the frontmatter, without the title's own line
+    /// Markdown: the text after the frontmatter, without the title's own line. HTML: the words of the page, without the title's
     pub body: String,
     /// the frontmatter's `author:`, when it has one
     pub author: Option<String>,
@@ -123,12 +124,13 @@ impl DocTexts {
                 stats.read_count += 1;
                 match fs::read_to_string(&path) {
                     Ok(text) => {
-                        let (title, body) = split_doc(&text);
-                        let title =
-                            title.unwrap_or_else(|| file.trim_end_matches(".md").to_string());
-                        let read = frontmatter(&text);
+                        let format = DocFormat::of_file(file).unwrap_or_default();
+                        let (title, body) = split_doc(&text, format);
+                        let title = title.unwrap_or_else(|| format.stem(file).to_string());
+                        let read = keys(&text);
                         let doc = DocText {
                             path,
+                            format,
                             title,
                             body: body.into_owned(),
                             author: read.author,
@@ -362,6 +364,88 @@ mod tests {
         let (again, stats) = held.refresh(&s.root, &records);
         assert_eq!((stats.read_count, stats.changed), (0, false));
         assert_eq!(again.generation(), held.generation());
+    }
+
+    #[test]
+    fn an_html_doc_is_kept_with_its_title_its_words_its_author_and_its_tags() {
+        let s = Scratch::new("html");
+        let page = "---\nnode: X\nauthor: claude\ntags: [Plan, flow]\n---\n<!doctype html><html><head><title>Retry flow</title><style>.card{color:red}</style></head>\n<body><div class=\"card\"><h1>Retry flow</h1><p>Requests are retried twice &amp; then fail.</p><script>const secretName = 1;</script></div></body></html>";
+        let records = vec![s.node(
+            1,
+            &[("flow.html", page.as_bytes()), ("note.md", b"# Note\nbody")],
+        )];
+        let (held, stats) = DocTexts::default().refresh(&s.root, &records);
+        assert_eq!(stats.read_count, 2);
+        let docs: Vec<_> = held.iter().collect();
+        let (_, file, html) = docs[0];
+        assert_eq!(file, "flow.html");
+        assert_eq!(html.format, DocFormat::Html);
+        assert_eq!(html.title, "Retry flow");
+        assert_eq!(
+            html.body, "Retry flow\nRequests are retried twice & then fail.",
+            "the <title>'s words are not in the body; the <h1>'s are, since the title did not come from it"
+        );
+        assert_eq!(html.author.as_deref(), Some("claude"));
+        assert_eq!(html.tags, ["plan", "flow"]);
+        assert_eq!(docs[1].2.format, DocFormat::Md);
+        assert_eq!(
+            (docs[1].2.title.as_str(), docs[1].2.body.as_str()),
+            ("Note", "body")
+        );
+    }
+
+    #[test]
+    fn an_html_title_from_the_h1_is_not_repeated_and_a_page_without_one_is_named_by_its_file() {
+        let s = Scratch::new("html-title");
+        let records = vec![s.node(
+            1,
+            &[
+                (
+                    "from-h1.html",
+                    b"<h1>The <em>heading</em></h1><p>text</p>".as_slice(),
+                ),
+                ("flow-chart.html", b"<p>just words</p>"),
+                ("page.html.md", b"no heading"),
+                ("x.html", b""),
+            ],
+        )];
+        let (held, _) = DocTexts::default().refresh(&s.root, &records);
+        let got: Vec<_> = held
+            .iter()
+            .map(|(_, file, d)| (file.to_string(), d.title.clone(), d.body.clone()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (
+                    "flow-chart.html".into(),
+                    "flow-chart".into(),
+                    "just words".into()
+                ),
+                ("from-h1.html".into(), "The heading".into(), "text".into()),
+                (
+                    "page.html.md".into(),
+                    "page.html".into(),
+                    "no heading".into()
+                ),
+                ("x.html".into(), "x".into(), "".into()),
+            ],
+            "the fallback title loses the ending of the doc's own format, and only that one"
+        );
+    }
+
+    #[test]
+    fn an_html_doc_is_skipped_over_the_size_limit_like_any_doc() {
+        let s = Scratch::new("html-big");
+        let mut big = String::from("<p>words</p>");
+        big.push_str(&" ".repeat(MAX_DOC_BYTES as usize));
+        let records = vec![s.node(
+            1,
+            &[("big.html", big.as_bytes()), ("ok.html", b"<p>ok</p>")],
+        )];
+        let (held, _) = DocTexts::default().refresh(&s.root, &records);
+        let names: Vec<_> = held.iter().map(|(_, f, _)| f.to_string()).collect();
+        assert_eq!(names, ["ok.html"]);
     }
 
     /// By hand: `cargo test -p vnoc --release --lib -- --ignored --nocapture doc_text`. 03 §7's measurement: 1,000 docs of about 2 KB in 1,000 records.

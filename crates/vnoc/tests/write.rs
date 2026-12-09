@@ -77,6 +77,7 @@ async fn attach_on_disk(
             title: "Why".into(),
             markers: None,
             document,
+            format: Default::default(),
         },
         AttachOptions::default(),
     )
