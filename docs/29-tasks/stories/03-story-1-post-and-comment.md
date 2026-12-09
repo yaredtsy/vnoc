@@ -72,4 +72,4 @@ that is yours.
 | both, at the merge; one landing, one message; nothing lost, nothing doubled | 5, 10 |
 | the rules of the top task reach both agents with nothing typed twice | all |
 
-Next: story 2, *the names move* ([`02`](02-the-project.md) §3). It starts before event 10.
+Next: story 2, *the names move* ([`04`](04-story-2-the-names-move.md)). It starts before event 10.

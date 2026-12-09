@@ -39,7 +39,9 @@ tasks
 ├── stories/                HOW THE DESIGN IS TESTED
 │   ├── 01-stories.md               a start, events, what must be true after each · written and generated · four ways to run one
 │   ├── 02-the-project.md           Miniblog, from an empty repository · the traps built into it · twelve stories and their cases
-│   └── 03-story-1-post-and-comment.md   the first story: ten events, and what the core says after each
+│   ├── 03-story-1-post-and-comment.md   the first story: ten events, and what the core says after each
+│   ├── 04-story-2-the-names-move.md     the second: what is built is not what was planned · nine findings
+│   └── 05-story-3-three-features-land.md   the third: three branches, two shared places, one after another · six findings
 ├── build/                  THE ORDER OF WORK
 │   ├── 01-order.md                 five phases, the stop points, the rules for every step
 │   ├── 02-phase-0-checks.md        TK0: eight checks and three stories on paper, before any product code
