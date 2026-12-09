@@ -264,6 +264,7 @@ pub(super) fn docs(
             .map(|d| DocInfo {
                 file: d.file,
                 title: d.title,
+                format: d.format,
                 path: d.path.to_string_lossy().into_owned(),
                 tags: d.tags,
                 author: d.author,

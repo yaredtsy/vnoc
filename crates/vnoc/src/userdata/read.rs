@@ -5,15 +5,52 @@ use std::borrow::Cow;
 use std::fs;
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
 use vnoc_domain::{NodeId, NodeToml};
 
-use super::layout;
+use super::{html_text, layout};
+
+/// The two kinds of doc (`docs/36-html-docs.md`). Decided from the file name, here and nowhere else: a doc is `*.md` or `*.html`, and the
+/// code asks for the format only where the content is read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DocFormat {
+    #[default]
+    Md,
+    Html,
+}
+
+impl DocFormat {
+    /// The format of a file name inside a node folder; `None` when it is not a doc. The endings are exact and lower case: `a.MD` and `a.htm` are not docs.
+    pub fn of_file(name: &str) -> Option<DocFormat> {
+        if name.ends_with(".md") {
+            Some(DocFormat::Md)
+        } else if name.ends_with(".html") {
+            Some(DocFormat::Html)
+        } else {
+            None
+        }
+    }
+
+    /// The ending, with its dot.
+    pub fn ending(self) -> &'static str {
+        match self {
+            DocFormat::Md => ".md",
+            DocFormat::Html => ".html",
+        }
+    }
+
+    /// `name` without the ending of this format (a title when the doc has none of its own).
+    pub fn stem(self, name: &str) -> &str {
+        name.strip_suffix(self.ending()).unwrap_or(name)
+    }
+}
 
 /// What is in one node folder.
 #[derive(Debug)]
 pub struct NodeRecord {
     pub toml: NodeToml,
-    /// file names of the `*.md` files, sorted
+    /// file names of the `*.md` and `*.html` files, sorted
     pub docs: Vec<String>,
 }
 
@@ -68,7 +105,7 @@ pub fn load_all(root: &Path) -> LoadReport {
                     id,
                     NodeRecord {
                         toml,
-                        docs: markdown_files(&folder),
+                        docs: doc_files(&folder),
                     },
                 )),
                 Err(e) => report.problems.push(LoadProblem {
@@ -109,7 +146,8 @@ fn dirs_in(dir: &Path) -> Vec<std::path::PathBuf> {
     dirs
 }
 
-pub(super) fn markdown_files(folder: &Path) -> Vec<String> {
+/// The docs of a node folder: the files that end in `.md` or `.html`, both kinds together, sorted by name. (A folder called `x.html` is not one.)
+pub(super) fn doc_files(folder: &Path) -> Vec<String> {
     let Ok(entries) = fs::read_dir(folder) else {
         return vec![];
     };
@@ -117,7 +155,7 @@ pub(super) fn markdown_files(folder: &Path) -> Vec<String> {
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| n.ends_with(".md"))
+        .filter(|n| DocFormat::of_file(n).is_some())
         .collect();
     names.sort();
     names
@@ -127,8 +165,9 @@ pub(super) fn markdown_files(folder: &Path) -> Vec<String> {
 pub struct DocInfo {
     /// the file name inside the node folder
     pub file: String,
-    /// the first `# heading`, else the file name
+    /// Markdown: the first `# heading`; HTML: the `<title>`, else the first `<h1>`; else the file name without its ending
     pub title: String,
+    pub format: DocFormat,
     /// the frontmatter's `author:`, when it has one
     pub author: Option<String>,
     /// the frontmatter's `tags:`, as written (lower-cased), in the order given
@@ -138,17 +177,17 @@ pub struct DocInfo {
 
 pub fn docs_of(root: &Path, id: &NodeId) -> Vec<DocInfo> {
     let folder = layout::node_dir(root, id);
-    markdown_files(&folder)
+    doc_files(&folder)
         .into_iter()
         .map(|file| {
             let path = folder.join(&file);
+            let format = DocFormat::of_file(&file).unwrap_or_default();
             let read = fs::read_to_string(&path)
-                .map(|text| frontmatter(&text))
+                .map(|text| frontmatter(&text, format))
                 .unwrap_or_default();
             DocInfo {
-                title: read
-                    .title
-                    .unwrap_or_else(|| file.trim_end_matches(".md").to_string()),
+                title: read.title.unwrap_or_else(|| format.stem(&file).to_string()),
+                format,
                 author: read.author,
                 tags: read.tags,
                 file,
@@ -158,16 +197,16 @@ pub fn docs_of(root: &Path, id: &NodeId) -> Vec<DocInfo> {
         .collect()
 }
 
-/// The first `# heading` after the frontmatter.
+/// The title of a Markdown doc: the first `# heading` after the frontmatter.
 #[cfg(test)]
 fn title_of(text: &str) -> Option<String> {
-    split_doc(text).0
+    split_doc(text, DocFormat::Md).0
 }
 
 /// What a doc says about itself: its title, and the two optional keys of its frontmatter (`docs/21-agent-cli/04-write-commands.md` §4).
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Frontmatter {
-    /// the first `# heading` after the frontmatter; `None` when there is none
+    /// Markdown: the first `# heading` after the frontmatter. HTML: the text of `<title>`, else of the first `<h1>`. `None` when there is none
     pub title: Option<String>,
     /// `author: claude-code`
     pub author: Option<String>,
@@ -175,7 +214,14 @@ pub struct Frontmatter {
     pub tags: Vec<String>,
 }
 
-/// Reads a doc's title, author and tags. A doc without the keys, or with a value this does not understand, has none of them: never an error
+/// The two optional keys of a doc's frontmatter. They are the same for both formats: the block comes first and says the same.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Keys {
+    pub author: Option<String>,
+    pub tags: Vec<String>,
+}
+
+/// Reads a doc's title (by its `format`), author and tags. A doc without the keys, or with a value this does not understand, has none of them: never an error
 /// (a doc is a file anyone may edit by hand).
 ///
 /// The values are read the way V-NOC writes them, and the way a person writes them by hand: `author: <text>` (a pair of quotes around it is taken
@@ -188,11 +234,18 @@ pub struct Frontmatter {
 /// ```
 ///
 /// Tags are lower-cased. The first line of a key wins; anything else this does not understand is no tags.
-pub fn frontmatter(text: &str) -> Frontmatter {
-    let mut read = Frontmatter {
-        title: split_doc(text).0,
-        ..Frontmatter::default()
-    };
+pub fn frontmatter(text: &str, format: DocFormat) -> Frontmatter {
+    let Keys { author, tags } = keys(text);
+    Frontmatter {
+        title: split_doc(text, format).0,
+        author,
+        tags,
+    }
+}
+
+/// The author and the tags of the frontmatter, as [`frontmatter`] describes them.
+pub(super) fn keys(text: &str) -> Keys {
+    let mut read = Keys::default();
     let Some((block, _)) = split_frontmatter(text) else {
         return read;
     };
@@ -271,10 +324,23 @@ pub(crate) fn after_frontmatter(text: &str) -> Option<&str> {
     split_frontmatter(text).map(|(_, after)| after)
 }
 
-/// A doc's text cut as search keeps it (`docs/20-search/03-doc-text.md` §1): its title, the first `# heading` after the frontmatter (`None` when
-/// there is none, or it is empty), and its body, the text after the frontmatter **without** the title's own line. The frontmatter is in neither.
-pub(super) fn split_doc(text: &str) -> (Option<String>, Cow<'_, str>) {
+/// A doc's text cut as search keeps it (`docs/20-search/03-doc-text.md` §1): its title (`None` when there is none, or it is empty) and its body,
+/// the text after the frontmatter **without** the title's own words. The frontmatter is in neither. One rule for each format:
+///
+/// * Markdown: the title is the first `# heading` and the body is the text with that line taken out.
+/// * HTML: the title is the `<title>`, else the first `<h1>`; the body is the words of the page (`html_text`), without the title's.
+pub(super) fn split_doc(text: &str, format: DocFormat) -> (Option<String>, Cow<'_, str>) {
     let body = after_frontmatter(text).unwrap_or(text);
+    match format {
+        DocFormat::Md => split_markdown(body),
+        DocFormat::Html => {
+            let page = html_text::read_page(body);
+            (page.title, Cow::Owned(page.body))
+        }
+    }
+}
+
+fn split_markdown(body: &str) -> (Option<String>, Cow<'_, str>) {
     let mut before = 0;
     for line in body.split_inclusive('\n') {
         if let Some(heading) = line.strip_prefix("# ") {
@@ -295,7 +361,10 @@ pub(super) fn split_doc(text: &str) -> (Option<String>, Cow<'_, str>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Frontmatter, frontmatter, split_doc, title_of};
+    use super::{
+        DocFormat, Frontmatter, doc_files, docs_of, frontmatter, layout, split_doc, title_of,
+    };
+    use vnoc_domain::NodeId;
 
     fn tags(list: &[&str]) -> Vec<String> {
         list.iter().map(|t| t.to_string()).collect()
@@ -352,12 +421,12 @@ mod tests {
             ("---\nauthor: x\ntags: [y]\n", None, vec![]),
         ];
         for (text, author, expected) in cases {
-            let read = frontmatter(text);
+            let read = frontmatter(text, DocFormat::Md);
             assert_eq!(read.author.as_deref(), author, "{text:?}");
             assert_eq!(read.tags, expected, "{text:?}");
         }
         assert_eq!(
-            frontmatter("---\nnode: X\nauthor: a\n---\n# Why\n"),
+            frontmatter("---\nnode: X\nauthor: a\n---\n# Why\n", DocFormat::Md),
             Frontmatter {
                 title: Some("Why".into()),
                 author: Some("a".into()),
@@ -421,9 +490,185 @@ mod tests {
             ("---\nnode: X\r\n---\r\ntext\r\n", None, "text\r\n"),
         ];
         for (text, title, body) in cases {
-            let (got_title, got_body) = split_doc(text);
+            let (got_title, got_body) = split_doc(text, DocFormat::Md);
             assert_eq!(got_title.as_deref(), title, "{text:?}");
             assert_eq!(got_body, body, "{text:?}");
         }
+    }
+
+    fn scratch(label: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("vnoc-read-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::testdir::remove_at_end(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    const HTML_FRONT: &str =
+        "---\nnode: 0Q8V5W4T2F7KX9M3B6D1RZ4H7K\nauthor: claude\ntags: [Plan, flow]\n---\n";
+
+    fn html_title(page: &str) -> Option<String> {
+        split_doc(page, DocFormat::Html).0
+    }
+
+    #[test]
+    fn a_doc_is_a_md_or_an_html_file_and_nothing_else() {
+        let dir = scratch("files");
+        for name in [
+            "b.html",
+            "a.md",
+            "c.htm",
+            "d.MD",
+            "e.txt",
+            "E.HTML",
+            "node.toml",
+        ] {
+            std::fs::write(dir.join(name), "x").unwrap();
+        }
+        std::fs::create_dir(dir.join("f.html")).unwrap();
+        std::fs::create_dir(dir.join("g.md")).unwrap();
+        assert_eq!(doc_files(&dir), ["a.md", "b.html"]);
+        assert!(doc_files(&dir.join("missing")).is_empty());
+        std::fs::write(dir.join("0.html"), "x").unwrap();
+        std::fs::write(dir.join("z.md"), "x").unwrap();
+        assert_eq!(
+            doc_files(&dir),
+            ["0.html", "a.md", "b.html", "z.md"],
+            "both kinds, sorted by file name"
+        );
+    }
+
+    #[test]
+    fn the_format_comes_from_the_file_name() {
+        assert_eq!(DocFormat::of_file("a.md"), Some(DocFormat::Md));
+        assert_eq!(DocFormat::of_file("a.html"), Some(DocFormat::Html));
+        for not in [
+            "a.htm", "a.MD", "a.HTML", "a.txt", "html", ".md.bak", "a.md ",
+        ] {
+            assert_eq!(DocFormat::of_file(not), None, "{not:?}");
+        }
+        assert_eq!(DocFormat::Html.stem("flow.html"), "flow");
+        assert_eq!(DocFormat::Md.stem("flow.html"), "flow.html");
+        assert_eq!(DocFormat::default(), DocFormat::Md);
+    }
+
+    #[test]
+    fn an_html_doc_has_the_title_of_its_page() {
+        assert_eq!(
+            html_title("<title>From title</title><h1>H</h1>").as_deref(),
+            Some("From title")
+        );
+        assert_eq!(html_title("<h1>From h1</h1>").as_deref(), Some("From h1"));
+        assert_eq!(html_title("<p>neither</p>"), None);
+        assert_eq!(
+            html_title("<title>  A &amp; B  </title>").as_deref(),
+            Some("A & B")
+        );
+        assert_eq!(
+            html_title("<h1>Flow of <code>retry</code></h1>").as_deref(),
+            Some("Flow of retry")
+        );
+        assert_eq!(
+            html_title("<!-- <title>no</title> --><h1>Yes</h1>").as_deref(),
+            Some("Yes")
+        );
+        assert_eq!(
+            html_title("<title></title><h1>Yes</h1>").as_deref(),
+            Some("Yes")
+        );
+        // the frontmatter is not the page: a `<title>` written in it does not count, and a `# heading` is not a title in HTML
+        assert_eq!(
+            html_title("---\nnode: X\nhint: <title>no</title>\n---\n<h1>Yes</h1>").as_deref(),
+            Some("Yes")
+        );
+        assert_eq!(html_title("# not a title\n<p>x</p>"), None);
+        // and the other way: `<h1>` in a Markdown doc is not a title
+        assert_eq!(
+            split_doc("<h1>x</h1>\n# Real\n", DocFormat::Md)
+                .0
+                .as_deref(),
+            Some("Real")
+        );
+        assert_eq!(split_doc("<title>x</title>\n", DocFormat::Md).0, None);
+    }
+
+    #[test]
+    fn an_html_doc_has_the_same_frontmatter() {
+        let page = format!(
+            "{HTML_FRONT}<!doctype html><html><head><title>Flow</title></head><body><h1>Flow</h1></body></html>"
+        );
+        let read = frontmatter(&page, DocFormat::Html);
+        assert_eq!(
+            read,
+            Frontmatter {
+                title: Some("Flow".into()),
+                author: Some("claude".into()),
+                tags: tags(&["plan", "flow"])
+            }
+        );
+        // CRLF frontmatter
+        let crlf = "---\r\nnode: X\r\nauthor: a b\r\ntags: [x]\r\n---\r\n<h1>Why</h1>\r\n";
+        let read = frontmatter(crlf, DocFormat::Html);
+        assert_eq!(
+            (read.title.as_deref(), read.author.as_deref(), read.tags),
+            (Some("Why"), Some("a b"), tags(&["x"]))
+        );
+        // no frontmatter: none of the keys; and a `tags:` line in the page is not the frontmatter's
+        let bare = frontmatter("<h1>Why</h1><p>author: me\ntags: [no]</p>", DocFormat::Html);
+        assert_eq!((bare.author, bare.tags), (None, vec![]));
+        // the body of an HTML doc is cut after the frontmatter, and has none of it
+        let text = format!("{HTML_FRONT}<p>words</p>");
+        let (_, body) = split_doc(&text, DocFormat::Html);
+        assert_eq!(body, "words");
+    }
+
+    #[test]
+    fn docs_of_lists_both_kinds_with_their_format_title_author_and_tags() {
+        let root = scratch("docs-of");
+        let id = NodeId::parse("0Q8V5W4T2F7KX9M3B6D1RZ4H7K").unwrap();
+        let folder = layout::node_dir(&root, &id);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("a-note.md"),
+            "---\nnode: X\nauthor: me\n---\n# A note\n",
+        )
+        .unwrap();
+        std::fs::write(
+            folder.join("flow.html"),
+            format!("{HTML_FRONT}<title>The flow</title>"),
+        )
+        .unwrap();
+        std::fs::write(folder.join("plain.html"), "<p>no title at all</p>").unwrap();
+        std::fs::write(folder.join("plain.md"), "no heading").unwrap();
+        std::fs::write(folder.join("c.htm"), "<h1>not a doc</h1>").unwrap();
+        let docs = docs_of(&root, &id);
+        let seen: Vec<_> = docs
+            .iter()
+            .map(|d| {
+                (
+                    d.file.as_str(),
+                    d.format,
+                    d.title.as_str(),
+                    d.author.as_deref(),
+                    d.tags.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("a-note.md", DocFormat::Md, "A note", Some("me"), vec![]),
+                (
+                    "flow.html",
+                    DocFormat::Html,
+                    "The flow",
+                    Some("claude"),
+                    tags(&["plan", "flow"])
+                ),
+                ("plain.html", DocFormat::Html, "plain", None, vec![]),
+                ("plain.md", DocFormat::Md, "plain", None, vec![]),
+            ],
+            "the fallback title drops the file's own ending, and only that"
+        );
     }
 }

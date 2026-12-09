@@ -14,7 +14,7 @@ use crate::index::{self, Index, Kind, Node};
 use crate::node_ref::{self, Found};
 use crate::project::Project;
 use crate::protocol::{SearchDoc, SearchNode, SearchResult};
-use crate::userdata::DocTexts;
+use crate::userdata::{DocFormat, DocTexts};
 
 fn kind_in(kind: Kind) -> vnoc_search::Kind {
     match kind {
@@ -277,6 +277,7 @@ pub fn answer(revision: u64, corpus: &Corpus, query: &Query, results: Results) -
                 node_path: doc.node_path.clone(),
                 missing: doc.missing,
                 file: doc.file.clone(),
+                format: DocFormat::of_file(&doc.file).unwrap_or_default(),
                 doc_path: doc.doc_path.clone(),
                 title: doc.title.clone(),
                 title_match: hit.title_ranges,

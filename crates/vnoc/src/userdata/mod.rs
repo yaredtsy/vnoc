@@ -5,6 +5,7 @@
 
 pub(crate) mod atomic;
 mod doc_text;
+mod html_text;
 pub(crate) mod layout;
 mod lock;
 mod read;
@@ -21,7 +22,7 @@ use vnoc_domain::{LocationKey, NodeId, NodeToml};
 pub use doc_text::{DocStats, DocText, DocTexts};
 pub use lock::{DEFAULT_WAIT, LockError, ToursLock, ToursLockError, WriteLock};
 pub(crate) use read::after_frontmatter;
-pub use read::{DocInfo, Frontmatter, LoadProblem, LoadReport, NodeRecord, frontmatter};
+pub use read::{DocFormat, DocInfo, Frontmatter, LoadProblem, LoadReport, NodeRecord, frontmatter};
 pub use tags::{
     AuthorCount, Change, DescribeError, Described, Descriptions, TagCount, TagError, WriteError,
     author_counts, check_description, is_tag, rewrite_tags, tag_counts,
@@ -213,10 +214,13 @@ impl UserData {
         read::docs_of(&self.root, id)
     }
 
-    /// Whether `path` is a file inside `nodes/` (the editor asks before it shows a doc it was told about).
+    /// Whether `path` is a doc: a `*.md` or `*.html` file inside `nodes/` (the editor asks before it shows a doc it was told about).
     pub fn is_doc(&self, path: &Path) -> bool {
         path.starts_with(layout::nodes_dir(&self.root))
-            && path.extension().is_some_and(|e| e == "md")
+            && path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| DocFormat::of_file(n).is_some())
             && !path.components().any(|c| c.as_os_str() == "..")
     }
 
@@ -593,7 +597,7 @@ mod tests {
             )
         );
         // and it reads back
-        let read = frontmatter(&NewDoc { body: "x", ..full }.render(&id));
+        let read = frontmatter(&NewDoc { body: "x", ..full }.render(&id), DocFormat::Md);
         assert_eq!(
             (read.title.as_deref(), read.author.as_deref(), read.tags),
             (Some("Split it"), Some("claude-code"), tags.to_vec())

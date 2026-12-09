@@ -203,7 +203,7 @@ fn inspect(folder: &Path, name: &str) -> Inspected {
         .and_then(|v| v.as_str())
         .unwrap_or_default()
         .to_string();
-    let docs = read::markdown_files(&node).len();
+    let docs = read::doc_files(&node).len();
     let name = fs::read_to_string(node.join("node.toml"))
         .ok()
         .and_then(|t| vnoc_domain::NodeToml::parse(&t).ok())
@@ -489,6 +489,30 @@ mod tests {
         assert!(
             !layout::trash_dir(&data.root).exists(),
             "and no entry was made"
+        );
+    }
+
+    #[test]
+    fn the_count_of_docs_is_of_both_kinds() {
+        let data = fresh("both-kinds");
+        let id = node(&data, 1); // one `notes.md`
+        fs::write(
+            layout::node_dir(&data.root, &id).join("flow.html"),
+            "<h1>Flow</h1>",
+        )
+        .unwrap();
+        fs::write(
+            layout::node_dir(&data.root, &id).join("old.htm"),
+            "not a doc",
+        )
+        .unwrap();
+        let plan = data.trash_plan(&id).unwrap();
+        mv(&plan);
+        let list = data.trash_list();
+        assert_eq!(list.len(), 1);
+        assert_eq!(
+            list[0].docs, 2,
+            "the .md and the .html; the .htm is not a doc"
         );
     }
 }
