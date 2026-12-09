@@ -712,6 +712,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     dirtyFiles: () => dirty.paths,
     /** a card's edit state each time it changed, in order: which card, the state, whether it says it is being edited elsewhere, and which line is above its code */
     editStates: () => editStatePosts,
+    /** a doc row of the search was picked (`Requests.showDoc`): the docs tab pinned to the node with that doc chosen */
+    showDoc: (params: Parameters<typeof commands.showDoc>[0]) => commands.showDoc(params),
     /** an HTML doc's page loaded in its frame, each time, in order: the doc's path and the state (`ready`) */
     htmlDocStates: () => htmlDocStatePosts,
     /** a command for the canvas page that only the test suite sends: set a draft's text, press Save on a card (the suite cannot type or press keys in a webview) */
