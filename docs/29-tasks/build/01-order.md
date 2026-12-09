@@ -10,8 +10,7 @@ order of work
 └── 6. what must be decided before which step
 ```
 
-On a branch `tasks` from `main`, once this folder is on `main` (it is written on the branch `tasks-plan`, which has no code
-change and is behind `main`: it is merged first, or `tasks` is made from `main` and takes `tasks-plan` in). Each step is one commit and leaves the branch green. Phases 1 and 2 touch `crates/` and `skills/`
+On the branch `tasks-plan`, the one this folder is written on, with `main` merged into it. Each step is one commit and leaves the branch green. Phases 1 and 2 touch `crates/` and `skills/`
 only; nothing on screen changes until TK21. The order is D26: the files are the part that cannot change later, so agents use them for
 real (TK11, TK20) before any page depends on them.
 
@@ -180,17 +179,14 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | Before | Open | What it changes in the step | The pick |
 |---|---|---|---|
 | **TK0** | nothing | | |
-| **TK1** | **Q1** the name *ripple* | a word in `task.toml` (`type = "ripple"`) | ripple |
-| | **F5** a reason of `hand-back` for *it waits for something* | the `handoff` record's `why` has six values, not five | `waiting` |
-| | **F3** a leaf that becomes a draft: where its write and its ripple go | whether a draft may keep an `about` touch made from its write, and what the ripple's `of` may name | the write becomes `about`; the split must place the old write and ripple, shown under EXPECTED |
+| **TK1** | nothing | | |
 | **TK4** | **Q6** the tag `rule` · **Q7** project-wide rules before `.vnoc/root/` exists | which notes are RULES; where the project's rules are read from | `rule` · on the top task |
 | **TK5** | **Q2** the plan file's form | the parser. TK0 check 6 measures it | flat TOML |
 | | **F4** a creation leaf that is needed after the unit's step of new files is closed | where `plan --under` puts it | a step at place 0 under the branch that needs it |
 | | **Q5**, its row **E11**: the same plan sent twice | `plan` answers with the unit that is there | in |
 | | is a split you write yourself approved, or proposed (the primer's card C1) | the state `plan --under` gives when you run it | approved: it is your own act |
 | **TK6** | **Q5**, its row **E4**: what `drop` says of the code that stays | the answer of `drop` (in phase 1: the nodes of its touches that are in the code) | in |
-| **TK7** | **F3**, **F5** (above) | `hand-back`; the job of splitting | |
-| | **F8** what the holder of a dropped task is told | one more must-read in `inbox.rs` | a must-read, as `stop` is |
+| **TK7** | **F8** what the holder of a dropped task is told | one more must-read in `inbox.rs` | a must-read, as `stop` is |
 | | does LEARNED reach a task of another unit that reads the node it was learned on (the primer's card 9c) | `Computed::learned` | no: it stops at the unit, and a note crosses it |
 | **TK8** | **F7** an option of a question that carries an act (`drop`) | the `ask` record's options | an option may name `drop` |
 | **TK10** | **F6** a wrong order: a read, or `need` | one line of the skill, and [`../model/08`](../model/08-done-and-wrong.md) §7 #6 | a read when the node is used; `need` for what the code cannot say |

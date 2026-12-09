@@ -216,7 +216,7 @@ Every record has: `type` · `id` (`e1`, `e2`…, per task, never reused) · `by`
 | **`ask`** | an agent | `text` · `options`: [text…] · `pick` · `why` · `kind`: `question` \| `approval` | a question, open |
 | **`answer`** | you, an agent, or the core alone | `q`: what is answered: `on` (an `ask` record), or `name` · `node`? · `with`? (a question the core asks: a meeting, a drift, any situation) · `option`? · `text`? · `why`? · `state`: `proposed` \| `answered` \| `reopened` | the one record for every answer ([`../model/00`](../model/00-one-rule.md) §6). A question the core asks is computed and not stored; its answer is. `proposed`: an agent's pick that waits for you (`confirm`) |
 | **`finish`** | an agent | `changed` · `left-out` · `unexpected` · `check`: {`command`, `exit`, `tail`} · `commit` | the finish note |
-| **`handoff`** | an agent, or the core alone | `why`: `out-of-context` \| `out-of-time` \| `stopped` \| `taken-over` \| `too-big` · `next`? · `tried`? · `watch-out`? | the written half of the handoff note. With no words: the three are absent, and the note says *no words from …* |
+| **`handoff`** | an agent, or the core alone | `why`: `out-of-context` \| `out-of-time` \| `stopped` \| `taken-over` \| `too-big` \| `waiting` · `next`? · `tried`? · `watch-out`? | the written half of the handoff note. With no words: the three are absent, and the note says *no words from …* |
 | **`sent-back`** | you | `on` · `text` · `instead`? | [`../model/05`](../model/05-situations-and-settings.md) §5 |
 | **`touch`** | the core | `how`: `added` \| `changed` \| `removed` \| `found` · the touch | the plan changed while working |
 | **`seen`** | the core | `node` · `was` · `now` | a touch's hash taken again |

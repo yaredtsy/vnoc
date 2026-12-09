@@ -118,6 +118,7 @@ why  = "catch every error from charge_payment, not only a timeout"
 | `tie` | only in a ripple (§4): how this node hangs on the leaf's node: `caller` · `test` · `list` · `user` · `helper` · or a few words | required there; checked |
 | `skip` | only in a ripple: this node turned out to need no change, and why | said by the agent |
 | `found` | `true` on a touch the core added from the code | [`04`](04-drift-and-as-built.md) §4 |
+| `was` | only on an `about` touch of a leaf that became a draft again: the role the touch had (`creates`, `changes`, …), and its `tie` when it was a node of the leaf's ripple | written by the core at `hand-back --why too-big` ([`07`](07-plans-and-tasks.md) §4.1). The split must answer each one |
 | `from` | on a read or a change of a node that is not in the code yet: the task that gives it | written by the core when a leaf creates the node; typed when only a draft will. With it the touch follows the node when its address changes ([`02`](02-ghosts-and-new-code.md) §1) |
 
 ### The why
@@ -223,8 +224,7 @@ finer the day a driver for that language exists, with no change to tasks: it jus
 
 **A leaf writes one node.** What else must change because of it is not put into
 the leaf, and is not thirteen leaves: it is **one task of its own kind, hanging on that leaf, holding a list of nodes, each with
-its check mark.** The name here is **ripple**: what a change sets moving around it. (Other names that would do: *follow-up*,
-*side effect*: open question Q1.)
+its check mark.** The name is **ripple**: what a change sets moving around it.
 
 ```
  2.3  ✎ charge_payment              takes the order, not the amount                         ◐ doing · claude-A

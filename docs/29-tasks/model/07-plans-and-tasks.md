@@ -37,7 +37,7 @@ Read from `docs/26-tours/`, `docs/28-reliable-tests/` and this folder. Fourteen 
 | a branch not worked out yet | "phases 3 to 5 are tables until phase 2 is used" | a **draft** (§4.1) |
 | a design text | `storage/01-where-it-lives.md` | a document in the repository; the task points at it (§4.4) |
 | a decision | D3: the shared folder | a question that was answered (§4.2) |
-| a question for you | Q1, Q2 | a leaf that is a question (§4.2) |
+| a question for you | Q2, Q3 | a leaf that is a question (§4.2) |
 | a check before building | TK0: eight checks, `[check]`, `[measure]` | a finding (§4.2) |
 | research | `research/01-other-tools.md` | a finding |
 | a build step | TK2: the store. Four files, tests, one commit message | a **step** with `commit` (§4.3) |
@@ -97,6 +97,8 @@ anywhere: a plan is changed whenever something changes, so it is never stale.
 | `plan --file` with a whole tree still works | a small change does not need three rounds |
 | **a plan that turns out wrong is changed, at the level where it is wrong**: its words are edited, and what hangs under it is done again for the part nobody has started (`plan --under <id> --replace`) | |
 | **a leaf that is too big goes back to being a draft**: handed back as *too big*, it is split before anyone takes it again ([`08`](08-done-and-wrong.md) §7) | the same layering, used once more: split further only where the work showed it is needed |
+| **its write and its ripple become its scope.** The leaf's write, and each node of its ripple, become `about` touches of the draft, each with `was`: the role it had, and its tie. The ripple task is dropped with the line *its leaf became a draft*; its flags go with it, and come back when the split writes those nodes again | a draft has no write, and a ripple hangs on a leaf ([`00`](00-one-rule.md) §8, S2, S3). Nothing new is stored: it is the scope a draft already has |
+| **the split must answer each of them**: the brief of the job lists them under EXPECTED, *was your write*, *was in your ripple*. Each is written by a task of the split, or answered `not-given`, with a why. A split that leaves one unanswered is refused, each one named | what the leaf was for must not be lost by splitting it. It is the rule for a node others read from a draft ([`03`](03-needs-flags-experiments.md) §1), used for the leaf's own nodes |
 
 After a big change a plan can be hard to recognise, or to check. Two things, both computed:
 
@@ -124,7 +126,7 @@ All three are closed with the one verb, `vnoc task answer <id> <option>` or `--t
 | Look | Is | Done when | Who closes it | Example |
 |---|---|---|---|---|
 | *(a leaf that writes)* | one write on one node | the code is there | read from the code; you pass it | `✎ checkout_order` |
-| **question** | something to decide, with options and a pick | answered | **you** | Q1: the name of the side-effect task |
+| **question** | something to decide, with options and a pick | answered | **you** | Q2: the plan file, TOML or JSON |
 | **finding** | something to find out before building: a check, a measure, a piece of research. It has `reads`, and it may write a scratch file | its answer is written: a few lines in its log, or a document | an agent writes the answer; **you** pass it | TK0 check 4: how long does as built take for 20 files? |
 | **by hand** | something a person does: a trial, a pass by hand, a release | you say so, with a line | **you** | TK28: a day of real work on it |
 
@@ -348,7 +350,6 @@ This folder, as it would be held. Not to be built: to see whether it fits.
 ```
  ▣ Tasks: a plan that knows which code it touches            doc: docs/29-tasks/README.md      rules.md: build/01 §2
  ├ ? Q2  the plan file: TOML or JSON                         question · open                    ← TK5 needs it
- ├ ? Q1  the name of the side-effect task                    question · open                    ← TK1 needs it
  ├ ▸ the model                                               doc: model/   (ten documents)      approved
  ├ ▸ storage                                                 doc: storage/                      approved
  ├ ▾ phase 0: checks                                         unit · step TK0
@@ -356,7 +357,7 @@ This folder, as it would be held. Not to be built: to see whether it fits.
  │   ├ ⌕ 4  as built, measured                               finding · answer → model/04 §4
  │   └ …
  ├ ▾ phase 1: files and commands                             unit · approved, opened
- │   ├ ▾ TK1  the records and the fold                       step · commit "tasks TK1: …" · check cargo test -p vnoc tasks · needs Q1
+ │   ├ ▾ TK1  the records and the fold                       step · commit "tasks TK1: …" · check cargo test -p vnoc tasks
  │   │   ├ + crates/vnoc/src/tasks/task.rs                   file · task.toml ⇄ TaskFile
  │   │   ├ + crates/vnoc/src/tasks/log.rs                    file · the records
  │   │   ├ + crates/vnoc/src/tasks/plan.rs                   file · the fold
@@ -370,7 +371,7 @@ This folder, as it would be held. Not to be built: to see whether it fits.
 Three things it shows:
 
 - **`vnoc task show TK1 --prompt` is the prompt** that is otherwise written by hand for TK1.
-- "TK1 needs Q1" is in the tree, and TK1 is *waiting* until you answer. Otherwise that sentence is at the end of a chat.
+- "TK5 needs Q2" is in the tree, and TK5 is *waiting* until you answer. Otherwise that sentence is at the end of a chat.
 - The outline file, the decisions table and "where it stands" are all this tree, printed three ways.
 
 ## 8. Where it is built

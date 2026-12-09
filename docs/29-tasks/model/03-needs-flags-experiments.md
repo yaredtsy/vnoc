@@ -85,7 +85,7 @@ It is read from the code: the node, where the asker works, has the hash the need
 **A leaf in hand whose need stops being met** (its plan gained a read of something not built; what it read was opened again): its
 holder is told in one line, at once. `finish` is refused until the need is met, and names it. An agent holds one leaf at a time
 ([`../agents/02`](../agents/02-commands.md) §8), so it either keeps the leaf and goes on with what does not need the missing node,
-or hands it back (`hand-back`: it is `todo` again, waiting) and takes the next ready leaf.
+or hands it back (`hand-back --why waiting`: it is `todo` again, waiting, and the agent keeps its unit) and takes the next ready leaf.
 
 Building on a leaf of your own branch that is in `review` and not yet passed is allowed by default; it has a name,
 `unreviewed-need`, so the settings can forbid it (open question Q3, [`05`](05-situations-and-settings.md)).

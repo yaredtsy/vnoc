@@ -141,7 +141,6 @@ Yours to call. None of them stops TK0 or TK1; the step that needs each is named.
 
 | # | Question | My pick | The other choice | Needed by |
 |---|---|---|---|---|
-| **Q1** | The name **ripple** for the side-effect task | **ripple** | *follow-up* · *side effect* | TK1 (it is a word in the file) |
 | **Q2** | The plan file an agent writes: flat TOML with keys, or nested JSON? | **Flat TOML**; TK0 check 6 measures both | nested JSON, as a tour's `import` | TK5 |
 | **Q3** | May an agent build on a leaf of its own branch that you have not reviewed? | **Yes** (the name `unreviewed-need`: shown) | no | TK12 |
 | **Q4** | The first screens: sidebar tree, panel, *Your turn*, ghosts. The Tasks page after | **Yes** ([`screens/01`](screens/01-first-screens.md)) | the page first | TK21 |
