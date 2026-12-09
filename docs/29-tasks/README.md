@@ -1,7 +1,7 @@
 # 29. Tasks: a plan that knows which code it touches
 
-A plan, nothing built. Written from the code at `d4fc836` (`main`, release 0.4.0) and checked against the TypeScript driver
-(`../30-typescript-driver.md`, release 0.5.0). The brainstorm in `vnoc_playground/tasks/` says what tasks **look like**: the
+A plan, nothing built. Checked against the code at `0ad74dc` (`main`, release 0.5.0, with the TypeScript driver of
+`../30-typescript-driver.md`). The brainstorm in `vnoc_playground/tasks/` says what tasks **look like**: the
 screens, three mockups. This folder says what a task **is**, where it is kept, how an agent works with it, how the design is
 tested, and in what order it is built.
 
@@ -152,7 +152,7 @@ Yours to call. None of them stops TK0 or TK1; the step that needs each is named.
 
 ## 4. Where the code stands
 
-Read on 2026-12-01, and against the TypeScript driver on 2026-12-02. Nothing about tasks exists in `crates/`, `extension/`,
+Read on 2026-12-01, and again at `0ad74dc` on 2026-12-09: every file and function of the first table is there. Nothing about tasks exists in `crates/`, `extension/`,
 `webview/` or `shared/`.
 
 | The core has | Used for |

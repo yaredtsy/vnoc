@@ -12,7 +12,7 @@ story 2
 What was planned is not what gets built: a class gets another name, a function another file, a leaf is too big, an order is wrong,
 a leaf cannot be done, a unit is dropped, and a part of a plan is planned again. Written **on paper**: nothing was run. The column
 *after it* is what the model files say must be true. Where they say nothing, or two things, the event names a finding (§4). F1
-is decided and in the model files; each of the others waits for a yes.
+and F9 are decided and in the model files; each of the others waits for a yes.
 
 It is the first build: a change above a task is the quiet mark, and `ask` goes to you
 ([`../model/07`](../model/07-plans-and-tasks.md) §4.5).
@@ -82,7 +82,7 @@ Each is a place where the model files say nothing, or say two things. The last c
 | **F6** | 4 | **Two rules answer a wrong order.** [`../model/08`](../model/08-done-and-wrong.md) §7 #6 teaches `need`. [`../model/03`](../model/03-needs-flags-experiments.md) §1 says a need comes from a read and nobody types it. When the cause is code that is used, the read is right: it also gives the context | `model/08` §7 #6 | #6 says: a read, when the leaf uses the other's node; `need` only for what the code cannot say |
 | **F7** | 5 | **An option that means *drop it* does not drop anything.** You answer, and then you drop: two acts for one decision | `model/08` §7 #7 | an option of a question may carry an act (`drop`), done when you pick it |
 | **F8** | 6 | **What the holder of a dropped task is told is not written.** The messages of [`../agents/01`](../agents/01-reaching-the-agent.md) §1 have *sent back* and *stop*, not *dropped*. U held nothing here; with a leaf in hand it would go on working | `agents/01` §1 | a must-read, as `stop` is; its next write is refused |
-| **F9** | 7 | **Planning a part again is described three ways.** [`../model/07`](../model/07-plans-and-tasks.md) §4.1 and TK5 have `plan --under <id> --replace`. [`../agents/02`](../agents/02-commands.md) §4 has only `--replace <unit>`, refused once anything is approved. [`../model/06`](../model/06-edge-cases.md) E5 calls it open and names a command `replan` that exists nowhere else | `agents/02` §4 · `model/06` E5 | `agents/02` §4 gets the row for `--under … --replace`; E5 is *in*, by it |
+| **F9** | 7 | **Planning a part again needs one description.** Decided, and in the files: `plan --under <id> --replace` is in [`../agents/02`](../agents/02-commands.md) §4, and [`../model/06`](../model/06-edge-cases.md) E5 is *in*, by it | `agents/02` §4 · `model/06` E5 | — |
 
 ## 5. What it tests
 

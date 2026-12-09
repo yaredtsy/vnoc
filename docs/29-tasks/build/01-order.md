@@ -6,10 +6,12 @@ order of work
 ├── 2. rules for every step
 ├── 3. the module                    where each thing goes in crates/vnoc/src/tasks/
 ├── 4. the fixture
-└── 5. what each step leaves working
+├── 5. what each step leaves working
+└── 6. what must be decided before which step
 ```
 
-On a branch `tasks` from `main`. Each step is one commit and leaves the branch green. Phases 1 and 2 touch `crates/` and `skills/`
+On a branch `tasks` from `main`, once this folder is on `main` (it is written on the branch `tasks-plan`, which has no code
+change and is behind `main`: it is merged first, or `tasks` is made from `main` and takes `tasks-plan` in). Each step is one commit and leaves the branch green. Phases 1 and 2 touch `crates/` and `skills/`
 only; nothing on screen changes until TK21. The order is D26: the files are the part that cannot change later, so agents use them for
 real (TK11, TK20) before any page depends on them.
 
@@ -106,7 +108,7 @@ crates/vnoc/src/tasks/
 ├── check_run.rs    running a check                                       TK7
 ├── commits.rs      commit points: the tasks with commit · the message    TK7
 ├── ghosts.rs       ghosts as entries for search and the tree             TK9
-├── when.rs         families · names · presets · the floors               TK12
+├── when.rs         families · names · presets · the floors               TK5 (a stub: what `balanced` says), TK12
 ├── git.rs          every call of git                                     TK13
 ├── flags.rs        the five planned meetings · their answers             TK14
 ├── drift.rs        seen · base · the seven situations · checked/         TK16
@@ -168,5 +170,39 @@ a new file with two nodes, a node two units change, a read of a ghost, a read th
 | TK19 | hooks for Claude Code; the guard, and git's own hook for every agent |
 | TK19a | stories with two branches, through the commands |
 | **TK20** | **stop 2.** Two agents, measured: story 3 |
+
+## 6. What must be decided before which step
+
+A step does not start while a row of its own is open. Each row is yours to call; the pick is a suggestion. The findings are in
+the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, [`../stories/05`](../stories/05-story-3-three-features-land.md)
+§4: G), the questions in the README §3 (Q).
+
+| Before | Open | What it changes in the step | The pick |
+|---|---|---|---|
+| **TK0** | nothing | | |
+| **TK1** | **Q1** the name *ripple* | a word in `task.toml` (`type = "ripple"`) | ripple |
+| | **F5** a reason of `hand-back` for *it waits for something* | the `handoff` record's `why` has six values, not five | `waiting` |
+| | **F3** a leaf that becomes a draft: where its write and its ripple go | whether a draft may keep an `about` touch made from its write, and what the ripple's `of` may name | the write becomes `about`; the split must place the old write and ripple, shown under EXPECTED |
+| **TK4** | **Q6** the tag `rule` · **Q7** project-wide rules before `.vnoc/root/` exists | which notes are RULES; where the project's rules are read from | `rule` · on the top task |
+| **TK5** | **Q2** the plan file's form | the parser. TK0 check 6 measures it | flat TOML |
+| | **F4** a creation leaf that is needed after the unit's step of new files is closed | where `plan --under` puts it | a step at place 0 under the branch that needs it |
+| | **Q5**, its row **E11**: the same plan sent twice | `plan` answers with the unit that is there | in |
+| | is a split you write yourself approved, or proposed (the primer's card C1) | the state `plan --under` gives when you run it | approved: it is your own act |
+| **TK6** | **Q5**, its row **E4**: what `drop` says of the code that stays | the answer of `drop` (in phase 1: the nodes of its touches that are in the code) | in |
+| **TK7** | **F3**, **F5** (above) | `hand-back`; the job of splitting | |
+| | **F8** what the holder of a dropped task is told | one more must-read in `inbox.rs` | a must-read, as `stop` is |
+| | does LEARNED reach a task of another unit that reads the node it was learned on (the primer's card 9c) | `Computed::learned` | no: it stops at the unit, and a note crosses it |
+| **TK8** | **F7** an option of a question that carries an act (`drop`) | the `ask` record's options | an option may name `drop` |
+| **TK10** | **F6** a wrong order: a read, or `need` | one line of the skill, and [`../model/08`](../model/08-done-and-wrong.md) §7 #6 | a read when the node is used; `need` for what the code cannot say |
+| **TK12** | **Q3** building on a leaf you have not reviewed · **Q5**, its row **B6** (**G3**): files that never flag | a row of the table; `[tasks] ignore` | allowed, shown · in, before TK14 |
+| **TK14** | **G2** (**B5**) numbered files · **G4** a meeting of two found touches: planned or happened | `[tasks] sequence`; which column of the table a found touch reads | B5 after the first build, and one line in [`../model/01`](../model/01-task-and-touch.md) §3 that a new file is no `adds` on its folder · planned |
+| **TK16** | **Q5**, its row **C4**: a mass change | one situation for one commit that drifts many touches | in |
+| **TK17** | **F2** a finished leaf that did not create its node · **G5** a file renamed by the leaf that created it, before it lands | what the reader's row says; whether a round asks *the same?* | a line on the reader, family `stuck` · yes |
+| **TK17a** | **G6** a file that cannot be merged by keeping both | a line of the merge leaf's brief | with B6: *make it again* |
+| **TK20** | **Q8** trial merges | measured by hand at the trial | measure first |
+| **TK21** | **Q4** which screens first | phase 3's order | the tree, the panel, *Your turn*, ghosts |
+| after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
+
+Not blocking any step: **G1** (story 3's start), and the first-build floor of `path` ([`../agents/06`](../agents/06-context-and-seams.md) §9, 1).
 
 Next: [`02-phase-0-checks.md`](02-phase-0-checks.md)

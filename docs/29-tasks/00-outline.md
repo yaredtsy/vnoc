@@ -56,6 +56,7 @@ B. WORK
 ├── when the agent goes around the command ················ agents/05
 ├── which agent, which model ······························ agents/03
 ├── context nodes: a read with a why, and the node's notes · model/09 §2
+├── a direction: a clean start for each task · zoom · the path · the seams ·· agents/06
 └── rules and skills: on the code to last, on the task for one job ·· model/09
 
 C. WATCH

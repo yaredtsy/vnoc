@@ -30,7 +30,7 @@ one function (`tasks::when::answer`, a stub here that TK12 fills), so no step ha
 | `crates/vnoc/src/tasks/mod.rs`, `lib.rs` | the module |
 | `tasks/id.rs` | `TaskId`: four to six characters of `0-9a-z` without `l o i u`; `parse`; `new(taken: &HashSet<TaskId>)` (random, checked) |
 | `tasks/address.rs` | `Address { path: RepoPath, name: Option<String> }` from `path::name` or a path, on top of `node_ref::NodeRef::Location`; `Kind`: function · class · file · folder · `Other(String)`; `agrees(kind)`: a function or class has a name, a file or folder has none ([`../model/02`](../model/02-ghosts-and-new-code.md) §6) |
-| `tasks/task.rs` | `TaskFile` ⇄ `task.toml` with `toml_edit` ([`../storage/02`](../storage/02-the-files.md) §2): `Stored` (the seven stored states), `Touch { role, node, id, kind, why, seen, tie, skip, found }`, `Role` (creates · changes · adds · removes · reads · about), `Tie` (caller · test · list · user · `Other(String)`), **the ripple** (`type = "ripple"`, `of`, `mode`: with · after, `why`; its touches each have a tie), the merge leaf (`type = "merge"`, `for`), `ok` (a table of name → why: the answers a plan gives in advance, on a task or on a ripple's touch), `fixes`, `auto` (a creation leaf the core appended), `Claim`, `Run`, `Need`, labels, `when`. `parse(text)`, `print()`. A key it does not know is kept; so is a comment |
+| `tasks/task.rs` | `TaskFile` ⇄ `task.toml` with `toml_edit` ([`../storage/02`](../storage/02-the-files.md) §2): `Stored` (the seven stored states), `Touch { role, node, id, kind, why, seen, tie, skip, found }`, `Role` (creates · changes · adds · removes · reads · about), `Tie` (caller · test · list · user · helper · `Other(String)`), **the ripple** (`type = "ripple"`, `of`, `mode`: with · after, `why`; its touches each have a tie), the merge leaf (`type = "merge"`, `for`), `ok` (a table of name → why: the answers a plan gives in advance, on a task or on a ripple's touch), `fixes`, `auto` (a creation leaf the core appended), `Claim`, `Run`, `Need`, labels, `when`. `parse(text)`, `print()`. A key it does not know is kept; so is a comment |
 | `tasks/log.rs` | one type per record of [`../storage/02`](../storage/02-the-files.md) §4 (with `reopen`, `recheck`, and `round` on `finish`), with serde; `rounds(log) -> u32`; `parse_line`, `print_line` (keys in a fixed order, no white space, `\n`); an unknown `type` parses to `Record::Other`; `EntryId` (`e1`…) |
 | `tasks/plan.rs` | `fold(files: Vec<(TaskId, TaskFile)>) -> Plan`: the tree from `parent`; the children in `place` order; the numbers (`2.3`; a unit has none); `Problem`s; `Plan::leaf_ids`, `children`, `root_of`, `path_to` |
 
@@ -38,7 +38,7 @@ Tests (tables):
 
 - `task.toml`: each example of storage/02 §2 parses and prints back byte for byte; a file with an unknown key and a comment keeps
   both after one field is changed; a `[[touch]]` with an unknown role is one problem and the other touches load; a ripple's touch with no
-  `tie` is one problem; a tie that is not one of the four words is kept as words; a leaf with two writes is one problem (the
+  `tie` is one problem; a tie that is not one of the five words is kept as words; a leaf with two writes is one problem (the
   first is kept); a ripple whose `of` names no leaf is placed under *could not be placed*; `id` in the file
   that is not the folder's: the folder wins, one problem.
 - `log.jsonl`: each record prints and parses back to itself; a line with an unknown key parses; an unknown type is skipped with no
@@ -49,7 +49,7 @@ Tests (tables):
 - fold: a flat list becomes the tree; numbers follow the places, and a place between two (`1.5`) sorts between them; a task whose
   parent is missing is under *could not be placed* with one problem; two tasks that name each other as parent are one problem and
   both are placed at the top; a task with children **and** touches is one problem (its touches are ignored); a parent's stored state
-  other than `idea`, `proposed`, `dropped` is ignored.
+  other than `draft`, `proposed`, `dropped` is ignored.
 
 **The whole plan** ([`../model/07`](../model/07-plans-and-tasks.md)), in this step: the stored state `draft`; a task's `type`: work (the
 default) · `no-code` (with `options`, or `closes = "agent"`), beside `ripple` and `merge`; on any task `key` (a stable name, unique in its unit),
@@ -127,7 +127,7 @@ Tests (plans written as tables, `ListCode`):
 - 3.2 changes a node 1.4 removes: refused, with both numbers.
 - a parent's state for each mix of children; a unit with one question in it *needs you*.
 - the why: `"changes checkout_order"` refused · `"update function"` refused · `"catch every error from charge_payment"` passes · two
-  lines refused · 121 characters refused · a read with no why passes.
+  lines refused · 121 characters refused · a read's why of two words passes (it is not held to the count of words); a read with no why is refused.
 
 **The whole plan**, in this step: a draft is never ready and never waiting: it is *a draft*; a `no-code` leaf makes no ghost and no order, and **anything can need one**: the need is met when the leaf is closed: answered
 (a question, a thing done by hand), or passed (a finding: `closes = "agent"`). Tests: a leaf that needs an open question is waiting, *for your answer
@@ -175,7 +175,7 @@ Commit: `tasks TK3: ghosts, needs, order, ready and waiting, computed (no disk)`
 |---|---|
 | `cli/args.rs`, `cli/mod.rs` | `Task(TaskCommand)`: the subcommands of this step |
 | `cli/task/mod.rs`, `cli/task/read.rs` | `list` (units; `<id>`: one level under it; `--all`; `--state <s>`; `--mine`), `show <id>` (`--log`, `--plan`), `turn`. A start of an id is enough when one task has it; several: listed, exit `2` |
-| `tasks/brief.rs` | `Brief` as data (each part of [`../agents/02`](../agents/02-commands.md) §3 that this phase has: the head, *under*, HANDOFF, PLAN, WRITE with the rest-of-file line and the implied-file line, READ with where the node is, LEAVE, CHECK, WITH, MORE) and `print(brief, style)` |
+| `tasks/brief.rs` | `Brief` as data (each part of [`../agents/02`](../agents/02-commands.md) §3 that this phase has: the head, *under*, HANDOFF, PLAN, WRITE with the rest-of-file line and the implied-file line, CONTEXT with where the node is, LEAVE, CHECK, WITH, MORE) and `print(brief, style)` |
 | `tasks/turn.rs` | `your_turn(plan, computed, logs) -> Vec<Row>`: proposed units · leaves in review · open questions, longest first |
 | `crates/vnoc/tests/task.rs`, `tests/common/` | the process-level tests of tasks; a helper that makes a repository with Minicart in a temp folder and a store from hand-written `task.toml` files (until TK5 gives `plan`) |
 | `tests/golden/task-list.txt`, `.json`, `task-list-one.txt`, `task-show.txt`, `.json`, `task-show-parent.txt`, `task-show-waiting.txt`, `task-turn.txt` | |
@@ -209,7 +209,7 @@ Commit: `tasks TK4: vnoc task list, show (the brief), turn`
 | `tasks/plan_file.rs` | **the ripple** ([`../model/01`](../model/01-task-and-touch.md) §4): a leaf's `ripple` (two at most, one of each mode) becomes a task of `type = "ripple"` right after it; it has a mode and a `why`, and every node a `tie`; no reads, no children, `creates` only with the tie `test`; for a leaf's node that exists, each ripple node's text names it (`Code::text`), else `untied`, answered with `ok = { untied = "…" }` on that node; a `with` ripple of more than three nodes needs `ok = { wide-ripple = "…" }`, else refused with the picture of the three steps (*can it be `after`?*); in the answer: for each `changes` and `removes`, in how many other nodes its node is named (`Code::named_in`) beside how many the ripple lists, and **the widest ripples** on top |
 | `tasks/plan_file.rs` | **new folders and files** ([`../model/02`](../model/02-ghosts-and-new-code.md) §2): for each `GhostTree::unmade()`, a creation leaf is **appended**: `creates`, kind `file` or `folder`, `auto = true`, a made-up why (*holds Discount, find_discount*), put in the unit's (or the branch's) step *new folders and files*, which is made if there is none: at place 0, with no `commit` (the core never places one); a new file or folder that one leaf needs gets none; the answer has **NEW FOLDERS AND FILES**: the new tree, each node with its line and the leaves that wait for it, the appended ones marked |
 | `tasks/similar.rs` | for each `creates`: the same address in the code (refuse) · a ghost of the same unit (refuse) · a ghost of another unit (accept; said in the answer; the flag comes in TK14) · the same **name** elsewhere, real or planned (`similar`: must be answered with `ok = { similar = "…" }` on that task) ([`../model/02`](../model/02-ghosts-and-new-code.md) §5). In this step "real" is `Code`, and a name is looked up through the index's names; search joins in TK9 |
-| `tasks/edit.rs` | `add`, `edit` (title, plan, check, kind, labels, `[run]`, a touch's why), `move_to`, `need`, `export(unit?) -> PlanFile` with ids as keys, `import` (= `plan` on an exported file) |
+| `tasks/edit.rs` | `add`, `edit` (title, plan, check, kind, labels, `[run]`, `--reviewer`, a touch's why), `move_to`, `need`, `export(unit?) -> PlanFile` with ids as keys, `import` (= `plan` on an exported file) |
 | `cli/task/plan.rs` | `plan --file <f>\|-` `--dry-run` `--replace <unit>` `--as <name>`; `add`; `edit`; `move`; `need`; `export`; `import` |
 | `tests/fixtures/minicart-plan/*.toml`, golden `task-plan.txt`, `.json`, `task-plan-refused.txt`, `task-plan-similar.txt` | |
 
@@ -258,9 +258,12 @@ the `with` ripple: accepted; a `helper` the leaf's node does not name: `untied`.
 names the drafts of the plan; with `from` a draft: accepted. `plan --under <draft>` when touches elsewhere have that draft as their
 `from`: each address they expect must be created by the split, or answered in the file: `gives = [{ expected = "…", node = "…", why = "…" }]`
 (the readers follow) or `not-given = [{ expected = "…", why = "…" }]` (the readers' touches are `gone`, with that why); else refused, each one named. The brief of the job of splitting that draft lists them first, under EXPECTED, each with its reader and the reader's why. `edit <leaf> --node
-<new address>` on a `creates` that is not built: every touch whose `from` is that leaf gets the address in the same write, with a
+<new address>` on a `creates` that is not built. **Run by you:** every touch whose `from` is that leaf gets the address in the same write, with a
 `touch` record (`how: changed`) in each reader's log; a reader in hand gets a line that must be read first, the others nothing.
-Tests: the three refusals; a split that renames what another feature expects, answered with `gives`: the reader's touch has the new
+**Run by an agent** (the worktree's `here.toml` names it), on a leaf of the unit it holds: nothing changes yet; it is the proposal
+`renamed` (a `plan-change`: confirm, by `tasks::when::answer`), kept as an `answer` record in the state *proposed*, in *Your turn*;
+your yes (`answer`, TK8) makes the same write, your no is a `sent-back` ([`../model/02`](../model/02-ghosts-and-new-code.md) §1). On a leaf of another unit: refused.
+Tests: the three refusals; an agent's `edit --node` changes no address and is on `turn`; after the yes the reader's touch has the new address; a split that renames what another feature expects, answered with `gives`: the reader's touch has the new
 address and its need is on the new leaf; `edit --node`: a `todo` reader's brief says *since planned: `get_post` is now `find_post`*.
 
 Commit: `tasks TK5: vnoc task plan: a whole tree in one write, or every reason why not`
@@ -319,9 +322,9 @@ Commit: `tasks TK6a: stories run on the model, written and generated, against th
 | Files | What |
 |---|---|
 | `tasks/work.rs` | **a ripple in the loop:** `next` on a leaf with a `with` ripple gives both in one brief, and `finish` finishes both; an `after` ripple is given by `next` once its leaf is in review or done, and has its own `finish`; `skip <node> "<why>"`; `touch … --tie` adds a node to the ripple in hand. In this phase a node's mark is `○` or `–`: `✓` is read from the code in TK17 |
-| `tasks/work.rs` | `next(unit?)`: the claim under the lock (read the unit's `task.toml` again inside it: a claim there → `Refusal::Held { who, since }`), the name (`--as`, else `<agent>-<letter>`), `here.toml`, the leaf: the first ready one in the plan's order, after those that most others wait for ([`../model/02`](../model/02-ghosts-and-new-code.md) §5); `note` (with `--ran`, `--got`: what was done and what came of it), `touch` (the why checked; the address found, or a ghost for `creates`; needs computed again and printed), `finish` (the three texts; the check; state `review`; the next ready leaf named in the answer; `--nothing "<why>"`: done with nothing changed, said; `--left-out "…" --as-task`: a leaf is proposed after this one, on the same node, with that line as its why), an agent's `need` between leaves of the unit it holds (loops refused), `hand_back` (the four reasons; `next` required), `take(id)` (yours: you take a task, or take one over: the old holder gets a `release` with `taken-over` and a handoff with no words), `give(id, name)` |
+| `tasks/work.rs` | `next(unit?)`: the claim under the lock (read the unit's `task.toml` again inside it: a claim there → `Refusal::Held { who, since }`), the name (`--as`, else `<agent>-<letter>`), `here.toml`, the leaf: the first ready one in the plan's order, after those that most others wait for ([`../model/02`](../model/02-ghosts-and-new-code.md) §5); `note` (with `--ran`, `--got`: what was done and what came of it), `touch` (the why checked; the address found, or a ghost for `creates`; needs computed again and printed), `finish` (the three texts; the check; state `review`; the next ready leaf named in the answer; `--nothing "<why>"`: done with nothing changed, said; `--left-out "…" --as-task`: a leaf is proposed after this one, on the same node, with that line as its why), an agent's `need` between leaves of the unit it holds (loops refused), `hand_back` (the five reasons; `next` required), `take(id)` (yours: you take a task, or take one over: the old holder gets a `release` with `taken-over` and a handoff with no words), `give(id, name)` |
 | `tasks/inbox.rs` | `unread(here, logs) -> Vec<Message>`: records of the held tasks, by someone else, after the last `read`; `must_read(messages) -> bool` (`sent-back`, `stop`, **a change by someone else to the plan of the leaf in hand**: its touches, its ripple, and `plan.md`, by a hash kept in `here.toml` when the leaf was taken; and from TK12 on the situations); `mark_read` |
-| `tasks/check_run.rs` | run a check from the worktree's root: the exit code, the last 20 lines, a time limit (`[tasks] check-timeout`, default 10 minutes); a leaf without one: *not checked*; the parent's check when its last leaf finishes ([`../model/01`](../model/01-task-and-touch.md) §4) |
+| `tasks/check_run.rs` | run a check from the worktree's root: the exit code, the last 20 lines, a time limit (`[tasks] check-timeout`, default 10 minutes); a leaf without one: *not checked*; the parent's check when its last leaf finishes ([`../model/01`](../model/01-task-and-touch.md) §5) |
 | `cli/task/work.rs`, `cli/out.rs` | the commands; **every `vnoc task` command prints the inbox first**; exit `3` |
 | golden `task-next.txt`, `.json`, `task-next-nothing.txt`, `task-inbox.txt`, `task-finish.txt`, `task-read-first.txt` | |
 
@@ -505,7 +508,7 @@ ten are written · no run ends with a leaf `doing` and no handoff (when it does,
 written down) · you have read one whole run's logs and say the brief and the notes are worth reading.
 
 What the trial is expected to change, so that it is not a surprise: the words of the skill; the brief's order; the plan file's
-field names; the limit of three nodes for a `with` ripple; the words of the three questions; the four ties; the name *ripple* itself. What it must not change without a decision: the store's layout and the records, because
+field names; the limit of three nodes for a `with` ripple; the words of the three questions; the five ties; the name *ripple* itself. What it must not change without a decision: the store's layout and the records, because
 TK12 to TK20 stand on them.
 
 After the last commit of the phase, once: `cargo test --workspace`, `cargo clippy --workspace`, `pnpm -r test`.

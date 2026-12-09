@@ -196,6 +196,7 @@ ripple  = { mode = "with", why = "the app serves the new router", nodes = [
 | **the answer** lists, for every task: its id · its number · ghosts made · needs computed · flags it would raise · `similar` to answer ([`../model/02`](../model/02-ghosts-and-new-code.md) §5) · for a `changes` or `removes`: **in how many other nodes its node is named** · a ripple node that is not tied · on top, **the widest ripples** · a leaf **another unit waits for** that has no commit point of its own · and **NEW FOLDERS AND FILES**: drawn as a tree, each with its line and the leaves that wait for it; the creation leaves the core **added** are marked, each waiting for a real line ([`../model/02`](../model/02-ghosts-and-new-code.md) §2) | the agent sees what its plan does before you do, and can fix it |
 | `--dry-run` prints that answer and writes nothing | |
 | `--replace <unit>` puts a new tree in the place of a proposed unit (one that was sent back). Refused once any of it was approved: then tasks are added, edited and dropped one by one | an approved plan is not swapped under an agent that works on it |
+| `--under <id> --replace` plans again the part under a task that nobody has started: what is doing, in review or done is kept, and the answer is the difference node by node. On an approved plan it is a `plan-change` | a part of a plan that was wrong is planned again where it is wrong ([`../model/07`](../model/07-plans-and-tasks.md) §4.1) |
 
 ## 5. The work verbs
 

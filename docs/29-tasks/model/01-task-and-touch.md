@@ -115,7 +115,7 @@ why  = "catch every error from charge_payment, not only a timeout"
 | `kind` | `function` · `class` · `file` · `folder` | required for `creates` (there is no code to read it from); read from the index otherwise |
 | `why` | **one line: what this leaf does to this node, or why it needs to look at it** | **required on every touch.** For a write (`creates`, `changes`, `adds`, `removes`): at most 120 characters, no line break, and it must say something (below). For a `reads`: one line, why this node's context is needed ([`09`](09-context-rules-skills.md) §2) |
 | `seen` | a hash of the node's lines when the touch was written | written by the core ([`04`](04-drift-and-as-built.md) §2) |
-| `tie` | only in a ripple (§4): how this node hangs on the leaf's node: `caller` · `test` · `list` · `user` · or a few words | required there; checked |
+| `tie` | only in a ripple (§4): how this node hangs on the leaf's node: `caller` · `test` · `list` · `user` · `helper` · or a few words | required there; checked |
 | `skip` | only in a ripple: this node turned out to need no change, and why | said by the agent |
 | `found` | `true` on a touch the core added from the code | [`04`](04-drift-and-as-built.md) §4 |
 | `from` | on a read or a change of a node that is not in the code yet: the task that gives it | written by the core when a leaf creates the node; typed when only a draft will. With it the touch follows the node when its address changes ([`02`](02-ghosts-and-new-code.md) §1) |

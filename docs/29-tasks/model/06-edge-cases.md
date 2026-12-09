@@ -14,7 +14,7 @@ edge cases
 
 ## 0. How to read this
 
-Fifty-nine cases: what the plan does with each. Each one belongs to a story ([`../stories/02`](../stories/02-the-project.md) §3),
+Sixty-one cases: what the plan does with each. Each one belongs to a story ([`../stories/02`](../stories/02-the-project.md) §3),
 which is how it is tested.
 
 | Mark | Means |
@@ -96,7 +96,7 @@ The last column says what the plan does, in one line, so the table can be read a
 | **E2** | you change a leaf's plan while an agent works on it | **in** | a must-read for its holder: touches, ripple, and `plan.md` (by a hash kept when the leaf was taken). A change that adds a need that is not met: `finish` is refused until it is ([`03`](03-needs-flags-experiments.md) §1). TK7 |
 | **E3** | a leaf is sent back after later leaves were built on it | **in** | `built-on-sent-back` for those leaves; their agent is told ([`05`](05-situations-and-settings.md) §2). TK12 |
 | **E4** | a task is dropped with its code already written | **open** | `drop` says what stays on the branch (*"3 nodes changed on `refunds` are still there"*); nothing is reverted by V-NOC. TK6 |
-| **E5** | the plan was wrong: the approach does not work | **in**, weakly | the agent hands back with *tried, did not work*, or asks. **open:** `vnoc task replan <parent>`: an agent proposes a new subtree for a part nobody started; only that part is *proposed* again, the rest goes on. TK5, after the trial |
+| **E5** | the plan was wrong: the approach does not work | **in** | the agent hands back with *tried, did not work*, or asks; or it plans the part nobody started again, `plan --under <parent> --replace`: only that part is *proposed* again, what is doing, in review or done is kept, and the answer is the difference node by node ([`07`](07-plans-and-tasks.md) §4.1). TK5 |
 | **E6** | a question is never answered | **in** | it is on top of *Your turn* with how long and what it holds up; the agent went on to its next leaf |
 | **E7** | the agent says the check passes, and it does not | **in** | the core runs the check at `finish`. What the agent says is a note |
 | **E8** | the agent stops in silence | **in** | quiet; the hook at stop; the handoff's first half is written from the code |
@@ -139,7 +139,6 @@ The **open** rows, by how much they are worth. Say which to put into the build; 
 | Later | Why |
 |---|---|
 | **B10** reads nobody declared | needs call trees across the project (21.08 §3, way C) |
-| **E5** replan a part | wait for the trial to show how often plans are wrong |
 | **C10**, **F4** | conveniences |
 
 Next: [`07-plans-and-tasks.md`](07-plans-and-tasks.md)
