@@ -48,14 +48,22 @@ that only uses tasks has a clean `git status`.
 
 | Case | The store | |
 |---|---|---|
-| the main checkout | `.git/vnoc/tasks/` | |
-| a linked worktree | the main repository's `.git/vnoc/tasks/` | the same folder as above |
-| a submodule | the submodule's own git folder (under the parent's `.git/modules/…`) | a submodule is its own project |
-| a bare repository with worktrees | the bare folder's `vnoc/tasks/` | there is no main checkout; the store still has one home |
-| no git | `.vnoc/local/tasks/` | one checkout, so one folder is enough. `.vnoc/local/` is ignored already. This is the one case where tasks create `.vnoc/` (as `tour start` does, tours D16) |
+| the main checkout | `.git/vnoc/tasks/` | **checked**: the common folder read from files is `git rev-parse --git-common-dir`, the own git folder is `--git-dir`, the main checkout is `git worktree list`'s first entry |
+| a linked worktree | the main repository's `.git/vnoc/tasks/` | the same folder as above. **Checked**: the three agree. `here.toml` in `.git/worktrees/<name>/vnoc/` is there until `git worktree remove` (or `git worktree prune` after the folder was deleted by hand) and gone after it; the store is untouched by both |
+| a submodule | the submodule's own git folder (under the parent's `.git/modules/…`) | a submodule is its own project. **Checked**: no `commondir`, so common = own = `<parent>/.git/modules/<name>`, equal to what git says. *Its main checkout, by reading, is `worktree = …` in that folder's `config`* (git's own `worktree list` names the git folder there, a quirk) |
+| a bare repository with worktrees | the bare folder's `vnoc/tasks/` | there is no main checkout; the store still has one home. **Checked**, opened *in a worktree of it*. **Not in this rule, and open:** opened *on the bare folder itself* there is no `.git` entry inside it, so rule 4 gives `<bare>/.vnoc/local/tasks/`, a second store beside the worktrees' (§2 "not decided", below) |
+| no git | `.vnoc/local/tasks/` | one checkout, so one folder is enough. `.vnoc/local/` is ignored already. This is the one case where tasks create `.vnoc/` (as `tour start` does, tours D16). **Checked**: `git rev-parse` fails there, and the walk finds no `.git` |
+| a repository with no commit yet | `.git/vnoc/tasks/` | **Checked**: the same as a main checkout. `git fsck` says two notices on stderr about the unborn branch, nothing about `vnoc/` |
 
-**[check]** TK0 check 1 proves each row, and that `git gc`, `git worktree prune`, `git worktree remove` and `git clone` leave the
-folder alone (a clone does not copy it: expected, §6).
+**Checked** (TK0 check 1, `tasks_checks place`, 2026-12-09, macOS arm64, git 2.41.0, 50 comparisons, 0 differ): for each kind that has a git
+folder, a file `vnoc/tasks/x` in the common folder and `vnoc/here.toml` in the worktree's own git folder were there, byte for byte and
+listing for listing, after `git gc --prune=now`, `git worktree prune`, `git fsck` and `git status --porcelain` (each exit 0, nothing on
+stdout), and after `git worktree remove` the store was there and `here.toml` gone. `git clone` of the main repository has no `vnoc/` in its
+`.git` (expected, §6). **D3 holds on macOS.** Not run: Windows (TK2's tests run there in CI), and a `git worktree move`.
+
+**Not decided: a folder that is itself a git folder** (the bare repository opened on its own folder). The plan is silent. Two ways: the
+walk also takes a folder that holds `HEAD`, `objects/` and `refs/` as a common folder (one store, the same as its worktrees' – likely what
+you want), or it stays as rule 4 says (a second, separate store). Wanted before TK2 writes `place.rs`.
 
 Two more small places, beside the store:
 
@@ -102,9 +110,23 @@ SQLite in the ref with the folder structure, or is the folder enough?
 | **the files, read into memory** | yes. A plan is small: 300 tasks are 300 small TOML files and their logs. `docs/README` F3 decided the same for the index: memory first, SQLite behind the same interface if a measure asks |
 
 What is read when: the tree, the states, the flags need every `task.toml` (small). A log is read only for the task that is shown.
-The timeline (phase 5) needs every log: that is the first thing that might want a cache. **[measure]** TK2: reading a store of 300
-tasks. If a one-shot command passes 100 ms because of it, the answer is the tours' one first (a record per file with its size and
-time), and SQLite after.
+The timeline (phase 5) needs every log: that is the first thing that might want a cache.
+
+**Measured** (TK0 check 8, `tasks_checks store`, release build, macOS arm64, 2026-12-09; a store of `n` folders, each a `task.toml` of 8
+touches (about 1.3 KB) and a `log.jsonl` of 50 lines; read every file, parse with `toml_edit`, fold into a tree with a roll-up of the
+states; median of 9 warm runs; `purge` needs root here, so *cold* was not measured: the first run in a new process, with the files
+just written, is within 4 ms of the warm median, which is what a warm cache looks like):
+
+| `n` | `task.toml` only (read + parse + fold) | of which read · parse · fold | `task.toml` + every `log.jsonl` (50 lines each) |
+|---|---|---|---|
+| **300** | **13.2 ms** (min 13.0, max 13.6; two runs while the machine was compiling gave 16.8 and 20.1 ms) | 3.8 · 7.5 · 0.1 ms | 27.6 ms |
+| **2,000** | **97 ms** (min 94, max 103; 109 and 139 ms while compiling) | 30 · 53 · 1 ms | 191 ms |
+
+So **D5 holds** (no SQLite; reading all of 300 tasks is 13 ms, 27 ms with every log), and **the 20 ms line of the plan is met on a
+quiet machine and passed on a busy one**: 300 `task.toml` are 13 ms, 17 – 20 ms while the machine was compiling, and the logs double it. The rule that was conditional is therefore written into TK2: **`list`,
+`next` and the tree read `task.toml` files only; a `log.jsonl` is read for the task shown, and for the inbox of the task asked about.**
+Parsing is half of the cost (`toml_edit` keeps the document's formatting). At 2,000 tasks a read is over 100 ms: the cache of the tours
+(a record per file with its size and changed-time) is what comes first, then SQLite, as written above. Not measured: Windows.
 
 ## 5. The ref, later
 

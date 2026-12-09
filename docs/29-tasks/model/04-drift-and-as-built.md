@@ -114,6 +114,46 @@ The three results: *as planned* · *not in the plan* · *planned, not touched*. 
 | **a ripple's check marks are this table**: a node of a ripple is `✓` when it changed on the branch since the ripple was taken | [`01`](01-task-and-touch.md) §4: nobody ticks a box |
 | **the tie of a ripple node, when the leaf creates its node,** is checked now: the lines added to the ripple's node name the new one | it could not be checked before the node existed |
 
+**Measured** (TK0 check 4: `tasks_checks built <repo> <base> <head> --disk`, release build, macOS arm64, 2026-12-09; the after side read
+from disk as the product does, the base side by `git show`, the driver already running; median of 5). httpx is a full clone of
+`encode/httpx` at `e347fb5`; the TypeScript is V-NOC's own `extension/` and `webview/`.
+
+| Range | Files changed · with a driver | Nodes: created / removed / changed / the same | Total | Of which `git show` · outline (base + now) |
+|---|---|---|---|---|
+| httpx `15e9759..ae1b9f6` (Python) | 15 · 5 | 0 / 0 / 8 / 86 | **31 ms** | 20 · 6 ms |
+| httpx `6212e8f..15e9759` (Python) | 36 · 20 | 19 / 21 / 60 / 494 | **117 ms** | 73 · 40 ms |
+| V-NOC `698e62b..14a4a29` (TypeScript, one `.tsx`) | 8 · 6 | 7 / 0 / 5 / 43 | **35 ms** | 22 · 8 ms |
+| V-NOC `85ffedb..0ad74dc` (TypeScript, one `.tsx`) | 26 · 21 | 60 / 1 / 39 / 348 | **178 ms** | 104 · 67 ms |
+
+- **D25 holds: it is computed on every look, not kept.** 20 changed files cost 117 ms in Python and 178 ms in TypeScript, against the
+  second of the plan. The diff is 4 – 6 ms. **Most of the time is the `git show`, one process per file (4 – 5 ms each)**, not the
+  outline (about 1 ms a file). The first start of a freshly built driver took 0.7 – 2.2 s (the system's first launch of a new
+  binary); later starts, 2 – 3 ms. The drivers are 0.5.0, built here, except the third row (and the ID test, run with both): the prebuilt 0.4.0 in `extension/bin`. The fourth row with that one: the same counts, 179 ms.
+- **No TypeScript program is opened.** `vnoc/test/stats` of the TypeScript driver after each range: `opens: 0`, `solves: 0`, `sessions: 0`.
+  The outline of a text never starts one.
+- **A `.tsx` text must be outlined by its own name.** `webview/src/canvas/Canvas.tsx` at the base: as `.tsx` 8 defs, 0 syntax errors; the
+  same text named `.ts` 8 defs, **41 syntax errors**; `webview/src/tour/Stage.tsx`: 7 defs and 0 errors against 9 defs and **265 errors**.
+- **Writing an ID does not change a def's own hash; it can change the hash of a def that contains others.** The driver's `planIds` was
+  asked for every def of a sample and of two real files, the edits applied, and every def outlined and hashed again (ID lines left out as in
+  `tours/hash.rs`): **16 of 18 defs have the same hash**, including every one with a JSDoc above it, because a def's range starts at its own
+  line and the block above is outside it. The two that changed are a class (`Box`) and a function (`CenterOn`) that *contain* defs: the
+  driver turns a nested def's one-line `/** the value */` into a block (`/**`, ` * the value`, ` * ID: …`, ` */`), and those lines are
+  inside the outer def's range. So **`seen` of an outer def moves when an ID is written in a nested def's one-line comment**: D16's "writing
+  an ID is not a change" is not true for it. *Open*, three ways, none chosen: the hash also leaves out comment-only lines inside a def ·
+  the driver writes the ID into a one-line comment without reshaping it · it is accepted, and a def with nested defs is asked *the same?*
+  once. Python was not measured for this.
+- **The seven cases** (`tasks_checks built cases`, a scratch repository, Python driver):
+
+| Case | What it gives |
+|---|---|
+| a file added | every node *created*; no base text is read (`A`) |
+| a file deleted | every node *removed* (`D`) |
+| a file renamed (`git mv`, same content) | with `git diff -M` one entry `R` with the old path: every node *the same*, none created or removed. Without `-M` it would be one file deleted and one added |
+| a function moved between files | *removed* in the first file, *created* in the second, **also when it carries an ID**: the match is per file. Joining them needs one more pass over the two lists, by ID (not in the step as written) |
+| a change only in the imports | the file is listed and **every node is the same**: invisible to node hashes. *Rest of file* needs the lines outside the defs' ranges, which `outline_text` gives (a range for each def) |
+| a file with no driver | listed, not outlined, with the note *no driver* |
+| a file that does not parse at the base | the driver still answers: its defs, and 2 syntax errors at the base; the node whose text changed is *changed*. Nothing fails |
+
 **Review** is this table with three buttons: **Pass**, **Send back** with a line, **Show the
 changes**. Passing records each node's hash, which is what `changed-after-pass` and *landed* compare against.
 
@@ -126,7 +166,7 @@ Drift is true of one working tree at one moment, so it is computed, never stored
 | a leaf's touches against the code | when the leaf is **taken** (`next`, `take`): always, for that leaf | a few nodes |
 | every open leaf's touches | lazily: when the tree is drawn or `vnoc task list` runs, and **recorded** in the store beside each task with the size and changed-time of the files it read. A record is used as long as those have not changed | one `stat` per file when nothing changed (tours D8, the same code path) |
 | `doing` leaves against main | when main's commit is not the one in the record | one `git diff --name-only` per claim |
-| as built | on `finish`, kept in the log; and when the panel's Review tab is opened | **[measure]** TK0 check 4 |
+| as built | on `finish`, kept in the log; and when the panel's Review tab is opened | **measured**: 31 ms for 5 files, 117 ms for 20 (Python), 178 ms for 21 (TypeScript): [§4](#4-planned-and-as-built) |
 
 `vnoc task check` computes all of it now and prints every situation that is open: the command for a terminal, a hook, or CI.
 

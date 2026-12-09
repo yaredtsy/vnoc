@@ -5,8 +5,9 @@ A plan, nothing built. Checked against the code at `0ad74dc` (`main`, release 0.
 screens, three mockups. This folder says what a task **is**, where it is kept, how an agent works with it, how the design is
 tested, and in what order it is built.
 
-**Nothing here was run.** Every `[check]` is a claim to verify before depending on it; every `[measure]` is a number to write here
-once a test gives it. It is not tied to a release number.
+**Little here was run.** TK0 ran checks 1, 3, 4, 7 and 8 on 2026-12-09 on macOS (their answers are in the files named in
+[`build/02`](build/02-phase-0-checks.md) "Where the answers go"); checks 2, 5 and the agent runs of 6 are by hand and not done. Every other `[check]` is
+a claim to verify before depending on it; every other `[measure]` is a number to write here once a test gives it. It is not tied to a release number.
 
 ```
 tasks
@@ -141,7 +142,7 @@ Yours to call. None of them stops TK0 or TK1; the step that needs each is named.
 
 | # | Question | My pick | The other choice | Needed by |
 |---|---|---|---|---|
-| **Q2** | The plan file an agent writes: flat TOML with keys, or nested JSON? | **Flat TOML**; TK0 check 6 measures both | nested JSON, as a tour's `import` | TK5 |
+| **Q2** | The plan file an agent writes: flat TOML with keys, or nested JSON? | **Flat TOML**; TK0 check 6 measures both (the parsers are built and refuse what the plan says they refuse; the by-hand runs, five each with two agents, are not done: still open) | nested JSON, as a tour's `import` | TK5 |
 | **Q3** | May an agent build on a leaf of its own branch that you have not reviewed? | **Yes** (the name `unreviewed-need`: shown) | no | TK12 |
 | **Q4** | The first screens: sidebar tree, panel, *Your turn*, ghosts. The Tasks page after | **Yes** ([`screens/01`](screens/01-first-screens.md)) | the page first | TK21 |
 | **Q5** | Which open edge cases go into the first build? | **Four**: a mass change (C4) · files that never flag (B6) · what `drop` says of the code that stays (E4) · the same plan twice (E11) ([`model/06`](model/06-edge-cases.md) §G) | none yet; or more | TK5, TK6, TK12, TK16 |
@@ -182,7 +183,7 @@ All in [`build/02-phase-0-checks.md`](build/02-phase-0-checks.md). The four that
 
 | # | Check | If it fails |
 |---|---|---|
-| 1 | a folder of ours inside `.git/` survives `gc`, `worktree prune`, `worktree remove`, and is shared by a linked worktree | the store moves to the main checkout's `.vnoc/local/`, found through `git worktree list` |
-| 2 | the extension can watch one file outside the opened folder | the core polls the store's `rev` file (one `stat`) |
-| 4 | as built for 20 changed files in under a second **[measure]**, in Python and in TypeScript, with no TypeScript program opened | it is computed on `finish` and kept, not on every look |
-| 4 | a TypeScript def's hash is the same before and after an ID is written into the JSDoc block above it | the hash leaves that block out, as it leaves an ID line out |
+| 1 | a folder of ours inside `.git/` survives `gc`, `worktree prune`, `worktree remove`, and is shared by a linked worktree | the store moves to the main checkout's `.vnoc/local/`, found through `git worktree list`. **Run, macOS: it holds** (50 comparisons, 0 differ; [`storage/01`](storage/01-where-it-lives.md) §2). One thing open: a bare repository opened on its own folder |
+| 2 | the extension can watch one file outside the opened folder | the core polls the store's `rev` file (one `stat`). **By hand, not done** |
+| 4 | as built for 20 changed files in under a second **[measure]**, in Python and in TypeScript, with no TypeScript program opened | it is computed on `finish` and kept, not on every look. **Run: 117 ms (Python), 178 ms (TypeScript); no program opened. Computed on every look** ([`model/04`](model/04-drift-and-as-built.md) §4) |
+| 4 | a TypeScript def's hash is the same before and after an ID is written into the JSDoc block above it | the hash leaves that block out, as it leaves an ID line out. **Run: yes for the def itself (16 of 18), no for a def that contains defs whose one-line comment is reshaped (2 of 18). Open, yours** |

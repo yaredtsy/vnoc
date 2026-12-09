@@ -238,12 +238,32 @@ Every record has: `type` · `id` (`e1`, `e2`…, per task, never reused) · `by`
 |---|---|---|
 | `store.toml` | `format = 1` | the one version gate. A bigger number: the store is read-only, and every write says why |
 | `rev` | a number as text | `+1` on every write, inside the lock. A reader that kept a number knows in one read whether to load again. The extension watches this one file |
-| `lock` | an empty file | held open for one write (`userdata/lock.rs`'s way: a crash never leaves it stale). On its own file, not on a task's: on Windows a lock on a file stops others reading it |
+| `lock` | an empty file | held open for one write (`userdata/lock.rs`'s way: a crash never leaves it stale). On its own file, not on a task's: on Windows a lock on a file stops others reading it. **Checked** (TK0 check 3, below): `rev` is written inside it; wait up to 5 s, trying every 5 ms (as `ToursLock`) |
 | `answers.jsonl` | every answer to a question that is **between two tasks** (a meeting of two units) | the same `answer` record as in a task's log, with both tasks in `q`: `{"type":"answer","id":"q12","q":{"name":"both-change","node":"app/checkout.py::checkout_order","a":"k4c1","b":"k7f3"},"option":"a-first","state":"answered","by":"you","why":"…","at":…}` · `option` is `a-first` · `b-first` · `no-effect` · `at-merge` (parked) · later lines for the same question (`reopened`, a new answer) win. A question's identity is its name, its node and its two leaves |
 | `settings.toml` | this clone's settings | [`../model/05`](../model/05-situations-and-settings.md) §3 |
 | `beats/<id>` | an empty file per claimed task | its changed-time is the last beat. Written with no lock and no `rev`: it is not a change of the plan |
 | `checked/<id>.json` | the last drift check | what was found, and the size and changed-time of each file it read. Deleted freely: it is a cache |
 | `trash/` | deleted units | **Delete** moves a unit's folders here with a `trashed.toml`; restore moves them back and never overwrites. Nothing is deleted without your click on *Empty trash* (the rule of `.vnoc/local/trash/`) |
+
+**Checked: two writers and a reader** (TK0 check 3, `tasks_checks race <dir>`, release build, macOS arm64, 2026-12-09). Two copies of the
+program, each 200 times: take the lock (the loop of `userdata/lock.rs`), rewrite one `task.toml` of 8 touches atomically (temporary
+file, `sync_all`, rename), add one line to one `log.jsonl`, add one to `rev` (read, +1, atomic write). A third process read `rev`, then
+`task.toml`, then `log.jsonl`, with no lock, in a loop (7,700 – 9,400 reads in each run).
+
+| Configuration | Runs | Found |
+|---|---|---|
+| retry 50 ms (`WriteLock`), `rev` inside the lock | 5 | every run: 400 whole lines, 400 distinct, `rev` = 400 |
+| retry 5 ms (`ToursLock`), `rev` inside the lock | 5 | every run: the same |
+| retry 5 ms, `rev` written **after** the lock is let go | 5 | **`rev` 399 in two of the five runs**: an increment lost; the others 400 (a debug build lost six once, 394) |
+
+In all 15 runs the reader had **no failed read, no half `task.toml`, no broken or unfinished line, `rev` never went backwards and was
+never ahead of the log** (read first, so a reader that sees `rev = n` finds at least `n` lines). So: **`rev` is written inside the lock**
+(the answer to *whether rev is inside the lock*), and **a reader takes no lock**. One write cycle (two synced atomic writes and an append)
+took about 9 ms (400 cycles in 3.4 – 3.7 s), which is how long the lock is held. With both writers in a tight loop the longest wait for
+the lock was **1.7 – 2.1 s** at 50 ms and **1.3 – 2.0 s** at 5 ms (never the 5 s limit); the writer that has just let go takes it again before the other wakes
+(the lock is not fair: it is polled). An agent writes seconds apart, so this is a ceiling for a burst, not a usual wait; the limit stays
+5 s. *Moving* `rev` out of the lock shortens the wait to about 20 ms and loses increments, which is why it is not done. **Windows**: not
+run here; TK2's race test, in CI on `windows-latest`, is the answer there.
 
 ## 6. `here.toml`: who works in this worktree
 

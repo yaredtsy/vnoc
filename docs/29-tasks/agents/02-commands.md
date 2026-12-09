@@ -178,6 +178,8 @@ ripple  = { mode = "with", why = "the app serves the new router", nodes = [
             { adds = "app/api/app.py::create_app", tie = "list", why = "register the discounts router" } ] }
 ```
 
+*TK0 check 6, what is built:* `tasks_checks planfile` reads this form and a nested JSON one (not the product's), refuses an unknown key, an `under` that names no earlier key, a leaf with two writes or no `why`, a file TOML or JSON itself refuses (a duplicate key, a trailing comma), and counts files that parse, tasks with a wrong or missing field, leaves with more than one write, and the words of each `why`. Run on the example above and on the same plan nested, both read as the same six tasks with the same whys. The nested shape is not written out anywhere in this plan; the program takes the direct one (the same keys, `children` in place of `key` and `under`, `{ "tasks": [ … ] }` at the top). **The runs with agents, which are what Q2 and `why-min-words` wait for, are by hand and not made.**
+
 | Rule | Why |
 |---|---|
 | a task with `creates` / `changes` / `adds` / `removes` is a leaf; one with children has none of them | |

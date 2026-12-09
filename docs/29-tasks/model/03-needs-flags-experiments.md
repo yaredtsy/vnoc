@@ -120,8 +120,15 @@ first.
 
 **Landed** is read from the code, not from a commit's hash: a done leaf is landed when every node it wrote is on the main branch
 with the hash the leaf left it with, or was changed there *after* (git's log of the file says which). A squash merge lands a leaf;
-a commit that never reaches main by its hash does not matter. **[check]** TK0: the cost of this for 50 done leaves. If it is too slow,
-landed is asked once per leaf and recorded, as a tour's check is.
+a commit that never reaches main by its hash does not matter. **Measured** (TK0 check 4, `tasks_checks built landed`, httpx, 50 nodes in
+18 files: 25 from files changed between the kept commit and main, 25 from files that were not; each file `git show`n at main, outlined,
+each node found by ID then address, its hash compared to the kept one): **83 ms** (min 82, max 87; median of 5; the driver already
+running), and **95 ms** when, for each file whose nodes differ, one `git log kept..main -- <file>` is asked whether a commit touched it
+since. Found: 44 the same, 5 differ, 1 gone. So **landed is computed when asked, for all of a unit's leaves at once, and needs no record**:
+it is one outline per file, about 5 ms a file, and the `git show` is most of that. What it cannot say: a node that differs on main may
+have landed and been changed after, or never landed; the hash alone does not tell, and the `git log` says only that the *file* moved on.
+The leaf's `finish` keeps the hash of each node the leaf wrote (§4 of [`04`](04-drift-and-as-built.md)); to tell the two cases apart,
+the kept hash must also be searched for in main's history of that file, which was not measured.
 
 Which branch is "main": `[tasks] main` in `vnoc.toml`, else the branch `origin/HEAD` points at, else `main`, else `master`.
 

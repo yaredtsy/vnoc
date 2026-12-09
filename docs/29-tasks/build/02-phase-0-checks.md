@@ -58,4 +58,25 @@ Commits: `tasks TK0: eight checks (crates/vnoc/examples/tasks_checks.rs)`, then 
 A check whose answer changes a decision changes the README's table (§2) in the same `docs:` commit: the row is rewritten to say
 what is true now.
 
+## What TK0 ran, and what is left
+
+Run 2026-12-09, macOS arm64, git 2.41.0, `crates/vnoc/examples/tasks_checks.rs` (commit `tasks TK0: eight checks`), release build for the
+measures. Re-run with `cargo run --release -p vnoc --example tasks_checks -- <subcommand>`; `built` and `landed` want a driver (`--driver
+<path>`, the built `vnoc-driver-python` or `-typescript`).
+
+| Check | State | Command |
+|---|---|---|
+| 1 the common folder | **run**; D3 holds | `tasks_checks place` |
+| 2 watching the store | **by hand, not done** | |
+| 3 two writers | **run**; macOS only (Windows: TK2's CI test) | `tasks_checks race /tmp/x` |
+| 4 as built | **run**: Python on httpx, TypeScript on V-NOC; the seven cases; IDs in JSDoc; landed | `built <repo> <base> <head> --driver … --disk`, `built cases`, `built ids <file>…`, `built landed <repo> <kept> <main>` |
+| 5 the agents' flags and hooks | **by hand, not done** | |
+| 6 the plan file's form | parsers **built and tried on the plan's example**; the agent runs are **by hand, not done**; Q2 stays open | `tasks_checks planfile [file…]` |
+| 7 the fixture | **run** with `vnoc status`, `tree`, `show` and `pytest`; two findings (the `vn_logger` dependency; none for `total`) | by hand, [`01-order.md`](01-order.md) §4 |
+| 8 a big store | **run**; *cold* not measured (`purge` needs root) | `tasks_checks store both` |
+
+The httpx used is a full clone of `encode/httpx` made for this (the repository has no checkout of it: `tools/media` clones it into a temp
+folder, and 21.05's was shallow, so it has no commit ranges). Nothing was changed under `crates/vnoc/src/`, `extension/`, `webview/` or `shared/`.
+The stories on paper and the guide-word sweep above were not part of this run.
+
 Next: [`03-phase-1-files-and-commands.md`](03-phase-1-files-and-commands.md)
