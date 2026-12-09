@@ -1,0 +1,12 @@
+{
+  "name": "html-doc-frame-spike",
+  "displayName": "html-doc-frame spike",
+  "version": "0.0.0",
+  "private": true,
+  "publisher": "vnoc-spike",
+  "description": "H0 of docs/36: an untrusted HTML page in a sandboxed iframe inside a webview made like V-NOC's. Not part of the product.",
+  "engines": { "vscode": "^1.100.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "scripts": { "test": "node --test test/", "spike": "node run.mjs" }
+}
