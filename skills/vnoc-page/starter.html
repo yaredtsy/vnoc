@@ -19,21 +19,21 @@
   --vnoc-border: #d0d7de; --vnoc-accent: #0969da;
   --vnoc-font: system-ui, -apple-system, "Segoe UI", sans-serif;
   --vnoc-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --warn: #bc4c00; color-scheme: light;
+  --vnoc-warn: #bc4c00; color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :where(:root) {
     --vnoc-bg: #1e1e1e; --vnoc-fg: #d4d4d4; --vnoc-muted: #9d9d9d;
-    --vnoc-border: #3c3c3c; --vnoc-accent: #4fc1ff; --warn: #ffa657; color-scheme: dark;
+    --vnoc-border: #3c3c3c; --vnoc-accent: #4fc1ff; --vnoc-warn: #ffa657; color-scheme: dark;
   }
 }
 :where(:root[data-vnoc-theme="light"]) {
   --vnoc-bg: #ffffff; --vnoc-fg: #1f2328; --vnoc-muted: #656d76;
-  --vnoc-border: #d0d7de; --vnoc-accent: #0969da; --warn: #bc4c00; color-scheme: light;
+  --vnoc-border: #d0d7de; --vnoc-accent: #0969da; --vnoc-warn: #bc4c00; color-scheme: light;
 }
 :where(:root[data-vnoc-theme="dark"]) {
   --vnoc-bg: #1e1e1e; --vnoc-fg: #d4d4d4; --vnoc-muted: #9d9d9d;
-  --vnoc-border: #3c3c3c; --vnoc-accent: #4fc1ff; --warn: #ffa657; color-scheme: dark;
+  --vnoc-border: #3c3c3c; --vnoc-accent: #4fc1ff; --vnoc-warn: #ffa657; color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -50,7 +50,7 @@ code { font: .9em var(--vnoc-mono); padding: .1em .35em; border: 1px solid var(-
 
 /* .callout, .callout.warn */
 .callout { margin: 1rem 0; padding: .7rem 1rem; border: 1px solid var(--vnoc-border); border-left: 3px solid var(--vnoc-accent); border-radius: 6px; background: color-mix(in srgb, var(--vnoc-accent) 7%, var(--vnoc-bg)); }
-.callout.warn { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--vnoc-bg)); }
+.callout.warn { border-left-color: var(--vnoc-warn); background: color-mix(in srgb, var(--vnoc-warn) 8%, var(--vnoc-bg)); }
 .callout > :first-child { margin-top: 0; }
 .callout > :last-child { margin-bottom: 0; }
 

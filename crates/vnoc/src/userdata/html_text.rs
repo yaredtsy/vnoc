@@ -369,6 +369,11 @@ fn tidy(text: &str) -> String {
 
 // ------------------------------------------------------------------------------------------------------------------ the starter page
 
+/// The title a page lists itself under: its `<title>`, else its first `<h1>` (`page` is the text after the frontmatter). `None` when it has neither.
+pub fn page_title(page: &str) -> Option<String> {
+    read_page(page).title
+}
+
 /// The page `doc new --html` starts from (`docs/36-html-docs.md` §5): `{{title}}` is its one placeholder.
 const STARTER: &str = include_str!("../../../../skills/vnoc-page/starter.html");
 

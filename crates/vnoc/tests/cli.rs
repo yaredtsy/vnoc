@@ -14243,6 +14243,7 @@ fn a_page_whose_title_is_not_the_title_given_says_so_and_is_listed_under_its_own
             "Retry flow again",
             "--body-file",
             "page.html",
+            "--again",
             "--json",
         ],
     );
@@ -14391,6 +14392,7 @@ fn what_the_viewer_will_not_run_is_a_warning_after_the_path_and_never_a_refusal(
             "Bad again",
             "--body-file",
             "bad.html",
+            "--again",
             "--json",
         ],
     );
@@ -14883,4 +14885,78 @@ fn check_changed_looks_at_a_page_only_when_git_says_it_changed() {
         changed.starts_with("page  .vnoc/nodes/") && changed.ends_with("0 problems · 1 warning\n"),
         "{changed}"
     );
+}
+
+#[test]
+fn a_page_whose_own_title_the_node_has_is_refused_unless_again() {
+    let root = started_copy("html-own-title", &[]);
+    stdout_of(&root, &["doc", "new", TAX_RATE, "--title", "Flow"]);
+    let folder = the_node_folder(&root);
+    std::fs::write(root.join("p.html"), "<title>flow</title><p>x</p>").unwrap();
+    let args = [
+        "doc",
+        "new",
+        TAX_RATE,
+        "--title",
+        "Other",
+        "--body-file",
+        "p.html",
+    ];
+    let taken = error_of(&root, &args);
+    assert!(
+        taken.starts_with("this node already has \"Flow\" → .vnoc/nodes/")
+            && taken.ends_with("/flow.md (edit that file, or --again)"),
+        "{taken}"
+    );
+    assert!(!folder.join("other.html").exists());
+    // with --again it is written, named by --title and listed under its own
+    let mut again = args.to_vec();
+    again.push("--again");
+    stdout_of(&root, &again);
+    assert!(folder.join("other.html").is_file());
+    // a page with no title of its own is checked by --title alone; so is a `<h1>`-only one by its heading
+    std::fs::write(root.join("n.html"), "<p>nothing</p>").unwrap();
+    stdout_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Nameless",
+            "--body-file",
+            "n.html",
+        ],
+    );
+    std::fs::write(root.join("h.html"), "<h1>FLOW</h1>").unwrap();
+    let taken = error_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Heading",
+            "--body-file",
+            "h.html",
+        ],
+    );
+    assert!(taken.contains("this node already has \"Flow\""), "{taken}");
+    // a body that is a note is not read for a page title
+    let note = run_with_stdin(
+        vnoc(
+            &root,
+            &[
+                "doc",
+                "new",
+                TAX_RATE,
+                "--title",
+                "A note",
+                "--body-file",
+                "-",
+            ],
+        ),
+        b"<title>Flow</title>\n",
+    );
+    assert_eq!(code(&note), 0, "{}", text(&note.stderr));
 }

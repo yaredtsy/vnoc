@@ -20,7 +20,7 @@ use toml_edit::{DocumentMut, value};
 use vnoc_domain::{LocationKey, NodeId, NodeToml};
 
 pub use doc_text::{DocStats, DocText, DocTexts, MAX_DOC_BYTES};
-pub use html_text::{page_warnings, starter_page};
+pub use html_text::{page_title, page_warnings, starter_page};
 pub use lock::{DEFAULT_WAIT, LockError, ToursLock, ToursLockError, WriteLock};
 pub(crate) use read::after_frontmatter;
 pub use read::{DocFormat, DocInfo, Frontmatter, LoadProblem, LoadReport, NodeRecord, frontmatter};

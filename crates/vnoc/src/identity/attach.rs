@@ -28,7 +28,8 @@ use crate::project::Project;
 use crate::protocol::{AttachParams, AttachResult, Document};
 use crate::tours::{self, rebase::Edited};
 use crate::userdata::{
-    DocFormat, NewDoc, UserData, UserDataError, after_frontmatter, is_tag, without_own_title,
+    DocFormat, NewDoc, UserData, UserDataError, after_frontmatter, is_tag, page_title,
+    without_own_title,
 };
 
 /// The longest body a doc is made with: a note is a note.
@@ -308,7 +309,7 @@ pub async fn attach(
         if options.again {
             return Ok(());
         }
-        title_held(data, id, &params.title)
+        refuse_titles_held(data, id, &params.title, &options)
     };
     let ensured = ensure_node(
         &mut env,
@@ -355,6 +356,23 @@ pub async fn attach(
         },
         marker: ensured.marker,
     })
+}
+
+/// The titles a new doc would be listed under: `title`, and for a page given as a body also its own (`<title>`, else the first `<h1>`). If a doc of the
+/// node has either, that is `TitleTaken`. A page with no title of its own is checked by `title` alone.
+fn refuse_titles_held(
+    data: &UserData,
+    id: &NodeId,
+    title: &str,
+    options: &AttachOptions,
+) -> Result<(), AttachError> {
+    title_held(data, id, title)?;
+    if options.format == DocFormat::Html
+        && let Some(own) = page_title(&options.body)
+    {
+        title_held(data, id, &own)?;
+    }
+    Ok(())
 }
 
 /// A doc of the node with this title, of either kind (a Markdown "Flow" refuses a page "Flow" and the other way round), is an error that names its file.
@@ -628,10 +646,36 @@ mod tests {
         }
         assert!(held("Flows").is_ok());
         // and a page called Retry refuses a note called Retry
-        let page = make("Retry", DocFormat::Html);
+        let page_path = make("Retry", DocFormat::Html);
         assert!(
-            matches!(held("retry"), Err(AttachError::TitleTaken { title, path }) if title == "Retry" && path == page)
+            matches!(held("retry"), Err(AttachError::TitleTaken { title, path }) if title == "Retry" && path == page_path)
         );
+        // a page given as a body is also listed under its own title: that one counts too, unless the title is the only one it has
+        let by = |format, body: &str| AttachOptions {
+            format,
+            body: body.into(),
+            ..AttachOptions::default()
+        };
+        let page = |title: &str| format!("<title>{title}</title><p>x</p>");
+        let held_by =
+            |title: &str, options: &AttachOptions| refuse_titles_held(&data, &id, title, options);
+        assert!(matches!(
+            held_by("Other", &by(DocFormat::Html, &page(" FLOW "))),
+            Err(AttachError::TitleTaken { path, .. }) if path == md
+        ));
+        assert!(matches!(
+            held_by("Other", &by(DocFormat::Html, "<h1>Retry</h1>")),
+            Err(AttachError::TitleTaken { path, .. }) if path == page_path
+        ));
+        assert!(matches!(
+            held_by("flow", &by(DocFormat::Html, &page("New"))),
+            Err(AttachError::TitleTaken { .. })
+        ));
+        assert!(held_by("Other", &by(DocFormat::Html, &page("New"))).is_ok());
+        assert!(held_by("Other", &by(DocFormat::Html, "<p>no title</p>")).is_ok());
+        assert!(held_by("Other", &by(DocFormat::Html, "")).is_ok());
+        // a Markdown body is not read for a page title
+        assert!(held_by("Other", &by(DocFormat::Md, &page("Flow"))).is_ok());
         // the editor asks for a note unless the request says page, and a second doc with a held title is its habit
         assert_eq!(AttachOptions::editor(DocFormat::Md).format, DocFormat::Md);
         assert_eq!(
