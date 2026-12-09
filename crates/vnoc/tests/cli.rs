@@ -13963,3 +13963,924 @@ fn a_tour_stop_on_a_typescript_private_name_is_written_and_found_again() {
         );
     }
 }
+
+// -------------------------------------------------------------------------------------------------- HTML docs (docs/36, H2)
+
+const TAX_RATE: &str = "billing/tax.py::rate_for";
+
+/// A page with a title, a heading and a paragraph with a word nothing else in the sample has.
+const PAGE: &str = "<!doctype html><html><head><title>Mine</title><style>.xyzzyclass { color: red }</style></head>\n<body><h1>Mine</h1><p class=\"xyzzyclass\">The gateway retries with zanzibar backoff.</p></body></html>";
+
+/// The one node folder of a project that has one.
+fn the_node_folder(root: &Path) -> PathBuf {
+    let folders = node_folders(root);
+    assert_eq!(folders.len(), 1, "{folders:?}");
+    folders.into_iter().next().unwrap()
+}
+
+/// The names of the files in a folder that end in `ending`, sorted.
+fn files_ending(folder: &Path, ending: &str) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(ending))
+        .collect();
+    names.sort();
+    names
+}
+
+/// What a doc file holds after its frontmatter.
+fn after_the_frontmatter(file: &Path) -> String {
+    let text = std::fs::read_to_string(file).unwrap();
+    let rest = text.strip_prefix("---\n").expect("frontmatter");
+    let (_, page) = rest.split_once("\n---\n").expect("a closing line");
+    page.to_string()
+}
+
+#[test]
+fn doc_new_html_with_no_body_writes_the_frontmatter_and_the_starter_page_and_lists_it_under_the_title()
+ {
+    let root = started_copy("html-new-starter", &[]);
+    let out = run(vnoc(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "How a <retry> flows & more",
+            "--html",
+            "--author",
+            "claude",
+        ],
+    ));
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    assert!(out.stderr.is_empty());
+    let shown = text(&out.stdout);
+    let lines: Vec<&str> = shown.lines().collect();
+    let folder = the_node_folder(&root);
+    let file = folder.join("how-a-retry-flows-&-more.html");
+    assert!(file.is_file(), "{:?}", files_ending(&folder, ""));
+    assert_eq!(files_ending(&folder, ".md"), Vec::<String>::new());
+    assert!(
+        lines[0].starts_with("attached to  function  billing/tax.py::rate_for"),
+        "{shown}"
+    );
+    assert!(
+        lines[1].starts_with("created      .vnoc/nodes/")
+            && lines[1].ends_with("/how-a-retry-flows-&-more.html"),
+        "{shown}"
+    );
+    assert!(lines[2].contains("starter page"), "{shown}");
+    assert!(
+        !shown.contains("warning:") && !shown.contains("note:"),
+        "{shown}"
+    );
+
+    let written = std::fs::read_to_string(&file).unwrap();
+    let id = lines[0].rsplit(' ').next().unwrap();
+    assert!(
+        written.starts_with(&format!(
+            "---\nnode: {id}\nhint: billing/tax.py::rate_for\nauthor: claude\n---\n<!doctype html>\n"
+        )),
+        "{}",
+        &written[..200]
+    );
+    // the title, escaped, is in the `<title>` and the `<h1>` and nowhere else
+    let escaped = "How a &lt;retry&gt; flows &amp; more";
+    assert!(written.contains(&format!("<title>{escaped}</title>")));
+    assert!(written.contains(&format!("<h1>{escaped}</h1>")));
+    assert_eq!(written.matches(escaped).count(), 2);
+    assert!(!written.contains("{{") && !written.contains("\n# "));
+    // the starter page has nothing the viewer refuses
+    assert!(!written.contains("warning"));
+
+    // listed under its title, as a page
+    let listed = stdout_of(&root, &["doc", "list", TAX_RATE]);
+    assert!(
+        listed.contains("  How a <retry> flows & more\n"),
+        "{listed}"
+    );
+    let json = json_of(&root, &["doc", "list", TAX_RATE, "--json"]);
+    assert_eq!(json["results"][0]["docs"][0]["format"], "html");
+    assert_eq!(
+        json["results"][0]["docs"][0]["title"],
+        "How a <retry> flows & more"
+    );
+    // a second one with the same title is refused, with --again it is `-2`
+    let (exit, _, stderr) = stdout_any(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "how a <retry> flows & more",
+            "--html",
+        ],
+    );
+    assert_eq!(exit, 2, "{stderr}");
+    stdout_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "How a <retry> flows & more",
+            "--html",
+            "--again",
+        ],
+    );
+    assert_eq!(
+        files_ending(&folder, ".html"),
+        [
+            "how-a-retry-flows-&-more-2.html",
+            "how-a-retry-flows-&-more.html"
+        ]
+    );
+}
+
+#[test]
+fn a_body_file_that_ends_in_html_is_a_page_and_so_is_standard_input_with_the_flag() {
+    let root = started_copy("html-new-body", &[]);
+    std::fs::write(root.join("page.html"), PAGE).unwrap();
+    let out = run(vnoc(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Mine",
+            "--body-file",
+            "page.html",
+        ],
+    ));
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let shown = text(&out.stdout);
+    let folder = the_node_folder(&root);
+    let file = folder.join("mine.html");
+    // the page as given, a last line break the file lacked, no `# Mine` and no starter page
+    assert_eq!(after_the_frontmatter(&file), format!("{PAGE}\n"));
+    assert!(
+        !shown.contains("starter page") && !shown.contains("warning:") && !shown.contains("note:"),
+        "{shown}"
+    );
+    assert!(
+        std::fs::read_to_string(&file)
+            .unwrap()
+            .starts_with("---\nnode: ")
+    );
+
+    // standard input needs the flag (`-` has no ending); the file is named by the title
+    let piped = run_with_stdin(
+        vnoc(
+            &root,
+            &[
+                "doc",
+                "new",
+                TAX_RATE,
+                "--title",
+                "From stdin",
+                "--html",
+                "--body-file",
+                "-",
+            ],
+        ),
+        b"<h1>From stdin</h1><p>x</p>\n",
+    );
+    assert_eq!(code(&piped), 0, "{}", text(&piped.stderr));
+    assert_eq!(
+        after_the_frontmatter(&folder.join("from-stdin.html")),
+        "<h1>From stdin</h1><p>x</p>\n"
+    );
+    // without the flag, `-` is a note
+    let note = run_with_stdin(
+        vnoc(
+            &root,
+            &[
+                "doc",
+                "new",
+                TAX_RATE,
+                "--title",
+                "A note",
+                "--body-file",
+                "-",
+            ],
+        ),
+        b"words\n",
+    );
+    assert_eq!(code(&note), 0, "{}", text(&note.stderr));
+    assert!(folder.join("a-note.md").is_file());
+    // the rules of a note hold for a page: its own frontmatter, and 256 KB
+    for (body, said) in [
+        (
+            b"---\nauthor: me\n---\n<p>x</p>".to_vec(),
+            "the body starts with its own --- frontmatter block",
+        ),
+        (vec![b'x'; 256 * 1024 + 1], "the body is over 256 KB"),
+    ] {
+        let refused = run_with_stdin(
+            vnoc(
+                &root,
+                &[
+                    "doc",
+                    "new",
+                    TAX_RATE,
+                    "--title",
+                    "Rules",
+                    "--html",
+                    "--body-file",
+                    "-",
+                ],
+            ),
+            &body,
+        );
+        assert_eq!(code(&refused), 2);
+        assert!(
+            text(&refused.stderr).contains(said),
+            "{}",
+            text(&refused.stderr)
+        );
+    }
+    assert!(!folder.join("rules.html").exists());
+}
+
+#[test]
+fn a_page_whose_title_is_not_the_title_given_says_so_and_is_listed_under_its_own() {
+    let root = started_copy("html-new-title-note", &[]);
+    std::fs::write(root.join("page.html"), PAGE).unwrap();
+    let shown = stdout_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Retry flow",
+            "--body-file",
+            "page.html",
+        ],
+    );
+    let lines: Vec<&str> = shown.lines().collect();
+    assert!(
+        lines.contains(&"note: the page's title is \"Mine\"; the doc is listed under it"),
+        "{shown}"
+    );
+    let folder = the_node_folder(&root);
+    assert!(folder.join("retry-flow.html").is_file());
+    assert!(stdout_of(&root, &["doc", "list", TAX_RATE]).contains("  Mine\n"));
+    // --json carries it as a field
+    let json = json_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Retry flow again",
+            "--body-file",
+            "page.html",
+            "--json",
+        ],
+    );
+    assert_eq!(
+        json["title_note"],
+        "note: the page's title is \"Mine\"; the doc is listed under it"
+    );
+    // the same title, up to case and runs of spaces, says nothing
+    std::fs::write(root.join("same.html"), "<title>Retry Flow</title><p>x</p>").unwrap();
+    let same = stdout_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "  retry   FLOW two ",
+            "--body-file",
+            "same.html",
+            "--again",
+        ],
+    );
+    assert!(
+        same.contains("note: the page's title is \"Retry Flow\""),
+        "a different title is said: {same}"
+    );
+    std::fs::write(
+        root.join("same.html"),
+        "<title>Same   Words</title><p>x</p>",
+    )
+    .unwrap();
+    let same = stdout_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            " same words ",
+            "--body-file",
+            "same.html",
+        ],
+    );
+    assert!(!same.contains("note:"), "{same}");
+    // a page with no title at all is listed under its heading, else its file's name
+    std::fs::write(root.join("h.html"), "<h1>Only a heading</h1>").unwrap();
+    let said = stdout_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Plain",
+            "--body-file",
+            "h.html",
+        ],
+    );
+    assert!(
+        said.contains("note: the page's title is \"Only a heading\""),
+        "{said}"
+    );
+    std::fs::write(root.join("n.html"), "<p>nothing</p>").unwrap();
+    let said = stdout_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Nameless one",
+            "--body-file",
+            "n.html",
+        ],
+    );
+    assert!(
+        said.contains("note: the page's title is \"nameless-one\""),
+        "{said}"
+    );
+}
+
+#[test]
+fn what_the_viewer_will_not_run_is_a_warning_after_the_path_and_never_a_refusal() {
+    let root = started_copy("html-new-warnings", &[]);
+    std::fs::write(
+        root.join("bad.html"),
+        "<title>Bad</title><img src=\"x.png\"><button onclick=\"go()\">go</button><button onclick=\"stop()\">stop</button><p>ok</p>",
+    )
+    .unwrap();
+    let out = run(vnoc(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Bad",
+            "--body-file",
+            "bad.html",
+            "--quiet",
+        ],
+    ));
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    assert!(out.stderr.is_empty());
+    let shown = text(&out.stdout);
+    let lines: Vec<&str> = shown.lines().collect();
+    let created = lines
+        .iter()
+        .position(|l| l.starts_with("created      .vnoc/nodes/"))
+        .unwrap();
+    let warnings: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|l| l.starts_with("warning: "))
+        .collect();
+    assert_eq!(
+        warnings,
+        [
+            "warning: <img src=\"x.png\">: the viewer loads nothing from a file or the network; put it in the page (inline SVG or a data: URL)",
+            "warning: 2 inline handlers (the first is onclick on <button>): inline handlers do not run in the viewer; use addEventListener in a <script>",
+        ],
+        "{shown}"
+    );
+    assert!(
+        lines
+            .iter()
+            .position(|l| l.starts_with("warning: "))
+            .unwrap()
+            > created,
+        "{shown}"
+    );
+    // the page was written as it was
+    assert!(
+        after_the_frontmatter(&the_node_folder(&root).join("bad.html"))
+            .contains("onclick=\"go()\"")
+    );
+
+    // --json: `format` and `warnings`; a note says `md` and none, a clean page none
+    let json = json_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Bad again",
+            "--body-file",
+            "bad.html",
+            "--json",
+        ],
+    );
+    assert_eq!(json["format"], "html");
+    assert_eq!(json["warnings"].as_array().unwrap().len(), 2);
+    let md = json_of(
+        &root,
+        &["doc", "new", TAX_RATE, "--title", "A note", "--json"],
+    );
+    assert_eq!((&md["format"], &md["warnings"]), (&json!("md"), &json!([])));
+    assert!(md.get("title_note").is_none());
+    let starter = json_of(
+        &root,
+        &[
+            "doc", "new", TAX_RATE, "--title", "Fresh", "--html", "--json",
+        ],
+    );
+    assert_eq!(
+        (&starter["format"], &starter["warnings"]),
+        (&json!("html"), &json!([]))
+    );
+}
+
+#[test]
+fn a_title_a_node_has_is_taken_by_a_note_and_a_page_alike() {
+    let root = started_copy("html-new-taken", &[]);
+    stdout_of(&root, &["doc", "new", TAX_RATE, "--title", "Flow"]);
+    let folder = the_node_folder(&root);
+    // a page called flow, a note called Flow: the first title taken
+    let taken = error_of(
+        &root,
+        &["doc", "new", TAX_RATE, "--title", "flow", "--html"],
+    );
+    assert!(
+        taken.starts_with("this node already has \"Flow\" → .vnoc/nodes/")
+            && taken.ends_with("/flow.md (edit that file, or --again)"),
+        "{taken}"
+    );
+    assert_eq!(files_ending(&folder, ".html"), Vec::<String>::new());
+    // and the other way round
+    stdout_of(
+        &root,
+        &["doc", "new", TAX_RATE, "--title", "Plan", "--html"],
+    );
+    let taken = error_of(&root, &["doc", "new", TAX_RATE, "--title", "PLAN"]);
+    assert!(
+        taken.contains("this node already has \"Plan\"")
+            && taken.ends_with("/plan.html (edit that file, or --again)"),
+        "{taken}"
+    );
+    assert_eq!(files_ending(&folder, ".md"), ["flow.md"]);
+    // --again allows it, and the two kinds do not clash on a name
+    stdout_of(
+        &root,
+        &[
+            "doc", "new", TAX_RATE, "--title", "Flow", "--html", "--again",
+        ],
+    );
+    stdout_of(
+        &root,
+        &[
+            "doc", "new", TAX_RATE, "--title", "Flow", "--html", "--again",
+        ],
+    );
+    assert_eq!(
+        files_ending(&folder, ".html"),
+        ["flow-2.html", "flow.html", "plan.html"]
+    );
+}
+
+#[test]
+fn doc_read_prints_a_page_as_its_source_and_json_says_its_format() {
+    let root = started_copy("html-read", &[]);
+    std::fs::write(root.join("page.html"), PAGE).unwrap();
+    stdout_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Mine",
+            "--body-file",
+            "page.html",
+            "--author",
+            "claude",
+        ],
+    );
+    let read = stdout_of(&root, &["doc", "read", TAX_RATE]);
+    let lines: Vec<&str> = read.lines().collect();
+    assert!(
+        lines[0].starts_with("function  billing/tax.py::rate_for"),
+        "{read}"
+    );
+    assert_eq!(lines[1], "── Mine");
+    assert!(
+        lines[2].starts_with("   .vnoc/nodes/") && lines[2].ends_with("/mine.html"),
+        "{read}"
+    );
+    // the page, source and all, after the header: no frontmatter, and the `<h1>` is not taken for a title line to drop
+    assert_eq!(lines[3..].join("\n"), PAGE);
+    assert!(!read.contains("node:") && !read.contains("author:"));
+    assert!(read.contains("<h1>Mine</h1>"));
+    let json = json_of(&root, &["doc", "read", TAX_RATE, "--json"]);
+    let body = &json["results"][0]["bodies"][0];
+    assert_eq!(body["format"], "html");
+    assert_eq!(body["title"], "Mine");
+    assert_eq!(body["body"], format!("{PAGE}\n"));
+    // a note beside it is read as before: its `# title` line is dropped, and the page keeps its own
+    let note = run_with_stdin(
+        vnoc(
+            &root,
+            &["doc", "new", TAX_RATE, "--title", "Why", "--body-file", "-"],
+        ),
+        b"The reason.\n",
+    );
+    assert_eq!(code(&note), 0, "{}", text(&note.stderr));
+    let both = stdout_of(&root, &["doc", "read", TAX_RATE]);
+    assert!(both.contains("── Why\n"), "{both}");
+    assert!(
+        both.contains("\nThe reason.\n") && !both.contains("# Why"),
+        "{both}"
+    );
+    assert!(both.contains("<h1>Mine</h1>"), "{both}");
+}
+
+/// A node with a page `flow.html` and a note `flow.md`, and one other page, made by the command.
+fn two_kinds_project(label: &str) -> (PathBuf, PathBuf) {
+    let root = started_copy(label, &[]);
+    std::fs::write(root.join("page.html"), PAGE).unwrap();
+    stdout_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Flow",
+            "--body-file",
+            "page.html",
+        ],
+    );
+    let made = run_with_stdin(
+        vnoc(
+            &root,
+            &[
+                "doc",
+                "new",
+                TAX_RATE,
+                "--title",
+                "Flow",
+                "--again",
+                "--body-file",
+                "-",
+            ],
+        ),
+        b"The note.\n",
+    );
+    assert_eq!(code(&made), 0, "{}", text(&made.stderr));
+    let folder = the_node_folder(&root);
+    // the page was made first and is `flow.html`; the note is `flow.md`
+    assert_eq!(files_ending(&folder, ".html"), ["flow.html"]);
+    assert_eq!(files_ending(&folder, ".md"), ["flow.md"]);
+    (root, folder)
+}
+
+#[test]
+fn a_doc_named_flow_is_the_md_or_the_html_and_both_asks_for_the_ending() {
+    let (root, _) = two_kinds_project("html-named");
+    // the name with its ending
+    assert!(stdout_of(&root, &["doc", "read", TAX_RATE, "flow.html"]).contains("<h1>Mine</h1>"));
+    let md = stdout_of(&root, &["doc", "read", TAX_RATE, "flow.md"]);
+    assert!(md.contains("The note.") && !md.contains("<h1>"), "{md}");
+    // without it: both fit, so the answer asks
+    let asked = "two docs on billing/tax.py::rate_for are called flow: flow.md · flow.html; name it with its ending";
+    for command in ["read", "path"] {
+        let out = run(vnoc(&root, &["doc", command, TAX_RATE, "flow"]));
+        assert_eq!(code(&out), 2, "{command}");
+        assert!(out.stdout.is_empty());
+        assert_eq!(text(&out.stderr), format!("error: {asked}\n"), "{command}");
+    }
+    let tagged = run(vnoc(&root, &["doc", "tag", TAX_RATE, "flow", "--add", "x"]));
+    assert_eq!(
+        (code(&tagged), text(&tagged.stderr)),
+        (2, format!("error: {asked}\n"))
+    );
+    // by ID too, which needs no driver
+    let by_id = error_of(&root, &["doc", "read", RATE_ID, "flow"]);
+    assert_eq!(by_id, asked);
+    // a name that fits neither says what the node has, both kinds in it
+    let none = error_of(&root, &["doc", "read", TAX_RATE, "nope"]);
+    assert_eq!(
+        none,
+        "no doc named nope on billing/tax.py::rate_for: it has flow.html · flow.md"
+    );
+    // the note kept `.md` working as before when the page is the only `flow`
+    let alone = started_copy("html-named-alone", &[]);
+    std::fs::write(alone.join("page.html"), PAGE).unwrap();
+    stdout_of(
+        &alone,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Flow",
+            "--body-file",
+            "page.html",
+        ],
+    );
+    assert!(stdout_of(&alone, &["doc", "read", TAX_RATE, "flow"]).contains("<h1>Mine</h1>"));
+    assert!(stdout_of(&alone, &["doc", "path", TAX_RATE, "flow"]).ends_with("/flow.html\n"));
+}
+
+#[test]
+fn every_json_doc_has_its_format() {
+    let (root, _) = two_kinds_project("html-json-format");
+    let formats = |docs: &Value| -> Vec<(String, String)> {
+        docs.as_array()
+            .unwrap()
+            .iter()
+            .map(|d| {
+                (
+                    d["path"]
+                        .as_str()
+                        .unwrap()
+                        .rsplit('/')
+                        .next()
+                        .unwrap()
+                        .to_string(),
+                    d["format"].as_str().unwrap().to_string(),
+                )
+            })
+            .collect()
+    };
+    let expected = vec![
+        ("flow.html".to_string(), "html".to_string()),
+        ("flow.md".to_string(), "md".to_string()),
+    ];
+    let list = json_of(&root, &["doc", "list", TAX_RATE, "--json"]);
+    assert_eq!(formats(&list["results"][0]["docs"]), expected);
+    // the whole-project list
+    let all = json_of(&root, &["doc", "list", "--json"]);
+    assert_eq!(formats(&all["results"][0]["docs"]), expected);
+    let read = json_of(&root, &["doc", "read", TAX_RATE, "--json"]);
+    assert_eq!(formats(&read["results"][0]["docs"]), expected);
+    let kinds: Vec<&str> = read["results"][0]["bodies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["format"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["html", "md"]);
+    let path = stdout_of(&root, &["doc", "path", TAX_RATE]);
+    assert_eq!(path.lines().count(), 2, "{path}");
+    // `show` and `tree --docs`
+    let show = json_of(&root, &["show", TAX_RATE, "--json"]);
+    assert_eq!(formats(&show["results"][0]["docs"]), expected, "{show}");
+    // `tree --docs` lists a node's doc titles only, so there is no format to add to its JSON: both kinds are in it
+    let tree = json_of(&root, &["tree", "billing/tax.py", "--docs", "--json"]);
+    assert_eq!(tree["rows"][1]["titles"], json!(["Mine", "Flow"]), "{tree}");
+    // the text rows name the file, which says the kind
+    let shown = stdout_of(&root, &["show", TAX_RATE, "--no-code"]);
+    assert!(
+        shown.contains("/flow.html\n") && shown.contains("/flow.md\n"),
+        "{shown}"
+    );
+}
+
+#[test]
+fn doc_tag_changes_the_tags_line_of_a_page_and_nothing_else() {
+    let root = started_copy("html-tag", &[]);
+    std::fs::write(root.join("page.html"), PAGE).unwrap();
+    stdout_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Mine",
+            "--body-file",
+            "page.html",
+            "--tag",
+            "plan",
+            "--author",
+            "claude",
+        ],
+    );
+    let file = the_node_folder(&root).join("mine.html");
+    let before = std::fs::read_to_string(&file).unwrap();
+    assert!(before.contains("\ntags: [plan]\n"));
+    let said = stdout_of(
+        &root,
+        &["doc", "tag", TAX_RATE, "--add", "done", "--remove", "plan"],
+    );
+    assert!(said.contains("mine.html"), "{said}");
+    let after = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(after, before.replace("tags: [plan]", "tags: [done]"));
+    assert_eq!(after_the_frontmatter(&file), format!("{PAGE}\n"));
+    // the doc reads back with the new tag, and `tag:` finds it
+    let found = stdout_of(&root, &["find", "tag:done", "--docs"]);
+    assert!(
+        found.contains("Mine") && found.contains("mine.html"),
+        "{found}"
+    );
+    assert!(stdout_of(&root, &["find", "tag:plan", "--docs"]).contains("no matches"));
+    // and it is said, not an error, when there is nothing to change
+    let again = stdout_of(&root, &["doc", "tag", TAX_RATE, "--add", "done"]);
+    assert!(!again.is_empty());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), after);
+}
+
+#[test]
+fn find_and_grep_docs_find_a_page_by_the_words_a_reader_sees() {
+    let root = started_copy("html-find", &[]);
+    std::fs::write(root.join("page.html"), PAGE).unwrap();
+    stdout_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Mine",
+            "--body-file",
+            "page.html",
+        ],
+    );
+    // `find`: a word of a paragraph finds the doc, with the words around it
+    let found = stdout_of(&root, &["find", "zanzibar", "--docs"]);
+    assert!(
+        found.contains("Mine  on billing/tax.py::rate_for"),
+        "{found}"
+    );
+    assert!(
+        found.contains("**zanzibar**") && found.contains("mine.html"),
+        "{found}"
+    );
+    // the markup is not text: a class name, a tag name and a style rule find nothing
+    for word in ["xyzzyclass", "doctype", "color"] {
+        let none = json_of(&root, &["find", word, "--docs", "--json"]);
+        assert_eq!(none["docs"].as_array().unwrap().len(), 0, "{word}: {none}");
+    }
+    // `grep --docs` is on the file's lines, markup and all, numbered with the frontmatter counted
+    let grep = stdout_of(&root, &["grep", "zanzibar", "--docs"]);
+    assert!(
+        grep.starts_with("doc  Mine  on billing/tax.py::rate_for   1 hit\n"),
+        "{grep}"
+    );
+    assert!(
+        grep.contains("/mine.html\n") && grep.contains("zanzibar backoff.</p>"),
+        "{grep}"
+    );
+    let file = the_node_folder(&root).join("mine.html");
+    let line = std::fs::read_to_string(&file)
+        .unwrap()
+        .lines()
+        .position(|l| l.contains("zanzibar"))
+        .unwrap()
+        + 1;
+    let json = json_of(&root, &["grep", "zanzibar", "--docs", "--json"]);
+    assert_eq!(json["docs"][0]["shown"][0]["line"], line);
+    let markup = stdout_of(&root, &["grep", "xyzzyclass", "--docs", "--format", "path"]);
+    assert!(
+        markup.ends_with("/mine.html\n"),
+        "grep sees the markup: {markup}"
+    );
+}
+
+#[test]
+fn check_says_a_page_loads_what_the_viewer_will_not_and_still_exits_0() {
+    let root = started_copy("html-check", &[]);
+    // a clean starter page and a note: nothing to say
+    stdout_of(
+        &root,
+        &["doc", "new", TAX_RATE, "--title", "Clean", "--html"],
+    );
+    assert_eq!(stdout_of(&root, &["check"]), "no problems\n");
+    std::fs::write(
+        root.join("bad.html"),
+        "<title>Bad</title><img src=\"x.png\"><button onclick=\"go()\">go</button>",
+    )
+    .unwrap();
+    stdout_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Bad",
+            "--body-file",
+            "bad.html",
+        ],
+    );
+    let out = run(vnoc(&root, &["check"]));
+    assert_eq!(code(&out), 0, "{}", text(&out.stdout));
+    assert!(out.stderr.is_empty());
+    let shown = text(&out.stdout);
+    let path = format!(
+        ".vnoc/nodes/{}",
+        the_node_folder(&root)
+            .strip_prefix(root.join(".vnoc/nodes"))
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/")
+    );
+    let lines: Vec<&str> = shown.lines().collect();
+    assert_eq!(lines[0], format!("page  {path}/bad.html"), "{shown}");
+    assert!(
+        lines[1].starts_with("  <img src=\"x.png\">: the viewer loads nothing")
+            && lines[1].contains("; an inline handler (onclick on <button>): "),
+        "{shown}"
+    );
+    assert_eq!(
+        lines[2],
+        "  → move what it loads into the page (vnoc skill page)"
+    );
+    assert_eq!(*lines.last().unwrap(), "0 problems · 1 warning");
+    assert!(!shown.contains("clean.html"));
+    // --json: one finding of kind `page` that does not fail
+    let json = json_of(&root, &["check", "--json"]);
+    assert_eq!(
+        (&json["failing"], &json["warnings"]),
+        (&json!(0), &json!(1))
+    );
+    let finding = &json["findings"][0];
+    assert_eq!(finding["kind"], "page");
+    assert_eq!(finding["fails"], false);
+    assert_eq!(finding["path"], format!("{path}/bad.html"));
+    assert!(finding["message"].as_str().unwrap().contains("; "));
+    assert_eq!(
+        finding["fix"],
+        "move what it loads into the page (vnoc skill page)"
+    );
+    assert!(finding["id"].is_string());
+    // --quiet keeps the row and the sentence
+    let quiet = stdout_of(&root, &["check", "--quiet"]);
+    assert_eq!(quiet.lines().count(), 2, "{quiet}");
+    // a page is read when `check` runs: mending it clears the finding
+    let file = the_node_folder(&root).join("bad.html");
+    let mended = std::fs::read_to_string(&file)
+        .unwrap()
+        .replace("<img src=\"x.png\">", "")
+        .replace(" onclick=\"go()\"", "");
+    std::fs::write(&file, mended).unwrap();
+    assert_eq!(stdout_of(&root, &["check"]), "no problems\n");
+}
+
+#[test]
+fn check_changed_looks_at_a_page_only_when_git_says_it_changed() {
+    let root = started_copy("html-check-changed", &[]);
+    std::fs::write(
+        root.join("bad.html"),
+        "<title>Bad</title><script src=\"app.js\"></script>",
+    )
+    .unwrap();
+    stdout_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Bad",
+            "--body-file",
+            "bad.html",
+        ],
+    );
+    std::fs::remove_file(root.join("bad.html")).unwrap();
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "-A"]);
+    git(&root, &["commit", "-q", "-m", "all"]);
+    assert_eq!(stdout_of(&root, &["check", "--changed"]), "no problems\n");
+    let full = stdout_of(&root, &["check"]);
+    assert!(
+        full.contains("page  .vnoc/nodes/") && full.contains("a script must be inside the page"),
+        "{full}"
+    );
+    // the page is edited: now it is a changed file
+    let file = the_node_folder(&root).join("bad.html");
+    std::fs::write(
+        &file,
+        format!("{}\n", std::fs::read_to_string(&file).unwrap()),
+    )
+    .unwrap();
+    let changed = stdout_of(&root, &["check", "--changed"]);
+    assert!(
+        changed.starts_with("page  .vnoc/nodes/") && changed.ends_with("0 problems · 1 warning\n"),
+        "{changed}"
+    );
+}

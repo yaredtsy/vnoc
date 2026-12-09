@@ -31,7 +31,8 @@ pub(super) fn attach(
             host: &core.host,
             edits: EditSink::Editor(core.client.clone()),
         };
-        let result = identity::attach(env, params, identity::AttachOptions::editor())
+        let options = identity::AttachOptions::editor(params.format);
+        let result = identity::attach(env, params, options)
             .await
             .map_err(internal)?
             .result;

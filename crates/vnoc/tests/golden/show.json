@@ -15,6 +15,7 @@
       },
       "docs": [
         {
+          "format": "md",
           "path": ".vnoc/nodes/5H/31ZBQ9NKY1E881TZWC2CJCN35H/why-we-parse-twice.md",
           "title": "Why we parse twice"
         }
@@ -71,6 +72,7 @@
       "code": null,
       "docs": [
         {
+          "format": "md",
           "path": ".vnoc/nodes/20/0DJ3H8AWWXRWKJ55SNZ3509320/how-orders-are-laid-out.md",
           "title": "How orders are laid out"
         }
@@ -86,6 +88,7 @@
       "arg": "7N1HNCPA163HHSN91HX48T9QGE",
       "docs": [
         {
+          "format": "md",
           "path": ".vnoc/nodes/GE/7N1HNCPA163HHSN91HX48T9QGE/the-old-csv-export.md",
           "title": "The old CSV export"
         }

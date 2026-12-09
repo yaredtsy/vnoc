@@ -28,7 +28,7 @@ use crate::project::Project;
 use crate::protocol::{AttachParams, AttachResult, Document};
 use crate::tours::{self, rebase::Edited};
 use crate::userdata::{
-    NewDoc, UserData, UserDataError, after_frontmatter, is_tag, without_own_title,
+    DocFormat, NewDoc, UserData, UserDataError, after_frontmatter, is_tag, without_own_title,
 };
 
 /// The longest body a doc is made with: a note is a note.
@@ -68,13 +68,15 @@ pub enum AttachError {
 /// What an attach is asked for beyond what the editor's request says (`AttachParams`).
 #[derive(Debug, Default)]
 pub struct AttachOptions {
-    /// the Markdown after the heading; empty for a doc of the heading alone
+    /// Markdown: the text after the heading. HTML: the whole page. Empty for a doc of the heading alone, or of the starter page
     pub body: String,
+    /// which kind of doc to make: `<name>.md`, or `<name>.html` (a page)
+    pub format: DocFormat,
     /// the frontmatter's `author:`
     pub author: Option<String>,
     /// the frontmatter's `tags:`: lower-case letters, digits and `-`
     pub tags: Vec<String>,
-    /// allow a second doc with a title the node already has (it becomes `<name>-2.md`)
+    /// allow a second doc with a title the node already has (it becomes `<name>-2.md` or `<name>-2.html`)
     pub again: bool,
     /// write no ID into the code for this attach, whatever `vnoc.toml` says: the doc is attached by name
     pub no_marker: bool,
@@ -82,9 +84,11 @@ pub struct AttachOptions {
 
 impl AttachOptions {
     /// What the extension's attach has always done: a second attach with the same title is a second doc, and the project decides on the ID.
-    pub fn editor() -> AttachOptions {
+    /// `format` is what the request asked for (`AttachParams::format`).
+    pub fn editor(format: DocFormat) -> AttachOptions {
         AttachOptions {
             again: true,
+            format,
             ..AttachOptions::default()
         }
     }
@@ -301,18 +305,10 @@ pub async fn attach(
     check_note(&params.title, &options)?;
     // a title the node has is refused before anything is written
     let refuse_a_title_held = |data: &UserData, id: &NodeId| {
-        if !options.again
-            && let Some(held) = data
-                .docs_of(id)
-                .into_iter()
-                .find(|doc| doc.title.trim().to_lowercase() == params.title.trim().to_lowercase())
-        {
-            return Err(AttachError::TitleTaken {
-                title: held.title,
-                path: held.path,
-            });
+        if options.again {
+            return Ok(());
         }
-        Ok(())
+        title_held(data, id, &params.title)
     };
     let ensured = ensure_node(
         &mut env,
@@ -332,8 +328,11 @@ pub async fn attach(
     } else {
         location.to_string()
     };
-    // V-NOC writes the title as the heading: a body that starts with it is not given it twice
-    let (body, title_line_dropped) = without_own_title(&params.title, &options.body);
+    // V-NOC writes the title as the heading of a note: a body that starts with it is not given it twice. A page has no heading of V-NOC's.
+    let (body, title_line_dropped) = match options.format {
+        DocFormat::Md => without_own_title(&params.title, &options.body),
+        DocFormat::Html => (options.body.as_str(), false),
+    };
     let doc: PathBuf = data.create_doc(
         &ensured.id,
         &NewDoc {
@@ -342,6 +341,7 @@ pub async fn attach(
             body,
             author: options.author.as_deref().map(str::trim),
             tags: &once_each(&options.tags),
+            format: options.format,
         },
     )?;
 
@@ -355,6 +355,22 @@ pub async fn attach(
         },
         marker: ensured.marker,
     })
+}
+
+/// A doc of the node with this title, of either kind (a Markdown "Flow" refuses a page "Flow" and the other way round), is an error that names its file.
+/// The titles are compared trimmed and in lower case.
+fn title_held(data: &UserData, id: &NodeId, title: &str) -> Result<(), AttachError> {
+    match data
+        .docs_of(id)
+        .into_iter()
+        .find(|doc| doc.title.trim().to_lowercase() == title.trim().to_lowercase())
+    {
+        Some(held) => Err(AttachError::TitleTaken {
+            title: held.title,
+            path: held.path,
+        }),
+        None => Ok(()),
+    }
 }
 
 /// The rules about the note itself, asked before anything is read or written.
@@ -573,6 +589,57 @@ mod tests {
             body: body.into(),
             ..AttachOptions::default()
         }
+    }
+
+    #[test]
+    fn a_title_the_node_has_is_taken_by_either_kind_and_the_editor_asks_for_what_it_wants() {
+        let dir = std::env::temp_dir().join(format!("vnoc-attach-title-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::testdir::remove_at_end(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let data = UserData::new(&dir);
+        data.initialize(true).unwrap();
+        let location = LocationKey::new(RepoPath::new("a.py").unwrap(), "f", 1).unwrap();
+        let id = first_free_id(&location, |_| false).unwrap();
+        data.create_node(&id, &NodeToml::new(&location)).unwrap();
+        let make = |title: &str, format| {
+            data.create_doc(
+                &id,
+                &NewDoc {
+                    title,
+                    hint: "a.py::f",
+                    body: "",
+                    author: None,
+                    tags: &[],
+                    format,
+                },
+            )
+            .unwrap()
+        };
+        let held = |title: &str| title_held(&data, &id, title);
+        assert!(held("Flow").is_ok());
+        let md = make("Flow", DocFormat::Md);
+        // a note called Flow refuses a page called Flow, whatever the case and the spaces round it
+        for title in ["Flow", " flow ", "FLOW"] {
+            assert!(
+                matches!(held(title), Err(AttachError::TitleTaken { path, .. }) if path == md),
+                "{title:?}"
+            );
+        }
+        assert!(held("Flows").is_ok());
+        // and a page called Retry refuses a note called Retry
+        let page = make("Retry", DocFormat::Html);
+        assert!(
+            matches!(held("retry"), Err(AttachError::TitleTaken { title, path }) if title == "Retry" && path == page)
+        );
+        // the editor asks for a note unless the request says page, and a second doc with a held title is its habit
+        assert_eq!(AttachOptions::editor(DocFormat::Md).format, DocFormat::Md);
+        assert_eq!(
+            AttachOptions::editor(DocFormat::Html).format,
+            DocFormat::Html
+        );
+        assert!(AttachOptions::editor(DocFormat::Md).again);
+        assert_eq!(AttachOptions::default().format, DocFormat::Md);
     }
 
     #[test]

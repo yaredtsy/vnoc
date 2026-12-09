@@ -334,6 +334,9 @@ pub struct AttachParams {
     /// required for a function, class or file; a folder has none
     #[serde(default)]
     pub document: Option<Document>,
+    /// `"md"` (a note, the default when it is absent) or `"html"` (a page, which starts from the starter page)
+    #[serde(default)]
+    pub format: DocFormat,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1072,6 +1075,22 @@ impl Notification for TourPlaceChanged {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_attach_without_a_format_is_a_note_and_one_with_it_is_a_page() {
+        let old: AttachParams = serde_json::from_str(r#"{"key":"a.py::f","title":"T"}"#).unwrap();
+        assert_eq!(old.format, DocFormat::Md);
+        let page: AttachParams =
+            serde_json::from_str(r#"{"key":"a.py::f","title":"T","format":"html"}"#).unwrap();
+        assert_eq!(page.format, DocFormat::Html);
+        let md: AttachParams =
+            serde_json::from_str(r#"{"key":"a.py::f","title":"T","format":"md"}"#).unwrap();
+        assert_eq!(md.format, DocFormat::Md);
+        assert!(
+            serde_json::from_str::<AttachParams>(r#"{"key":"a.py::f","title":"T","format":"pdf"}"#)
+                .is_err()
+        );
+    }
 
     #[test]
     fn a_doc_info_without_a_format_is_markdown_and_one_with_it_round_trips() {

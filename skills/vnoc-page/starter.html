@@ -1,0 +1,202 @@
+<!doctype html>
+<!--
+  A V-NOC page: one file, shown in a box. The rules of the box:
+  - one file: styles in <style>, scripts in <script>; nothing beside it, nothing from the network
+  - pictures: inline SVG, or data: URLs
+  - scripts: addEventListener inside a <script>; no onclick="..." attributes, no eval, no new Function
+  - colours: only var(--vnoc-...), which V-NOC sets from the editor's theme
+  - delete the parts you do not use, and this comment
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<style>
+/* Fallbacks for a plain browser. :where() has no weight, so what V-NOC sets always wins. */
+:where(:root) {
+  --vnoc-bg: #ffffff; --vnoc-fg: #1f2328; --vnoc-muted: #656d76;
+  --vnoc-border: #d0d7de; --vnoc-accent: #0969da;
+  --vnoc-font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --vnoc-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --warn: #bc4c00; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :where(:root) {
+    --vnoc-bg: #1e1e1e; --vnoc-fg: #d4d4d4; --vnoc-muted: #9d9d9d;
+    --vnoc-border: #3c3c3c; --vnoc-accent: #4fc1ff; --warn: #ffa657; color-scheme: dark;
+  }
+}
+:where(:root[data-vnoc-theme="light"]) {
+  --vnoc-bg: #ffffff; --vnoc-fg: #1f2328; --vnoc-muted: #656d76;
+  --vnoc-border: #d0d7de; --vnoc-accent: #0969da; --warn: #bc4c00; color-scheme: light;
+}
+:where(:root[data-vnoc-theme="dark"]) {
+  --vnoc-bg: #1e1e1e; --vnoc-fg: #d4d4d4; --vnoc-muted: #9d9d9d;
+  --vnoc-border: #3c3c3c; --vnoc-accent: #4fc1ff; --warn: #ffa657; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; padding: 2rem 1.25rem 4rem; background: var(--vnoc-bg); color: var(--vnoc-fg); font: 16px/1.6 var(--vnoc-font); }
+main { max-width: 72ch; margin: 0 auto; }
+h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 .6rem; letter-spacing: -.01em; }
+h2 { font-size: 1.3rem; line-height: 1.3; margin: 2.4rem 0 .5rem; }
+h3 { font-size: 1.05rem; line-height: 1.4; margin: 1.4rem 0 .3rem; }
+p, ul, ol { margin: .7rem 0; }
+a { color: var(--vnoc-accent); }
+code { font: .9em var(--vnoc-mono); padding: .1em .35em; border: 1px solid var(--vnoc-border); border-radius: 4px; }
+.lead { font-size: 1.1rem; color: var(--vnoc-muted); }
+.muted { color: var(--vnoc-muted); font-size: .875rem; }
+
+/* .callout, .callout.warn */
+.callout { margin: 1rem 0; padding: .7rem 1rem; border: 1px solid var(--vnoc-border); border-left: 3px solid var(--vnoc-accent); border-radius: 6px; background: color-mix(in srgb, var(--vnoc-accent) 7%, var(--vnoc-bg)); }
+.callout.warn { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--vnoc-bg)); }
+.callout > :first-child { margin-top: 0; }
+.callout > :last-child { margin-bottom: 0; }
+
+/* table */
+table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: .95rem; }
+th, td { text-align: left; padding: .45rem .7rem; border-bottom: 1px solid var(--vnoc-border); vertical-align: top; }
+th { color: var(--vnoc-muted); font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+
+/* pre > code */
+pre { margin: 1rem 0; padding: .8rem 1rem; overflow: auto; border: 1px solid var(--vnoc-border); border-radius: 6px; background: color-mix(in srgb, var(--vnoc-fg) 4%, var(--vnoc-bg)); font: .875rem/1.5 var(--vnoc-mono); }
+pre code { padding: 0; border: 0; font: inherit; }
+
+/* .compare: two columns that stack when narrow */
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; margin: 1rem 0; }
+.compare > div { padding: 0 1rem .5rem; border: 1px solid var(--vnoc-border); border-radius: 6px; }
+
+/* ol.steps */
+ol.steps { list-style: none; counter-reset: step; padding: 0; }
+ol.steps > li { counter-increment: step; position: relative; padding: 0 0 .8rem 2.4rem; }
+ol.steps > li::before { content: counter(step); position: absolute; left: 0; top: .1rem; display: flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border: 1px solid var(--vnoc-accent); border-radius: 50%; color: var(--vnoc-accent); font-size: .8rem; }
+
+/* details */
+details { margin: .8rem 0; padding: 0 1rem; border: 1px solid var(--vnoc-border); border-radius: 6px; }
+summary { padding: .6rem 0; font-weight: 600; cursor: pointer; }
+details[open] > summary { margin-bottom: .6rem; border-bottom: 1px solid var(--vnoc-border); }
+
+/* figure.diagram, with an inline SVG */
+figure.diagram { margin: 1.2rem 0; text-align: center; }
+figure.diagram svg { max-width: 100%; height: auto; color: var(--vnoc-fg); }
+figure.diagram figcaption { margin-top: .4rem; color: var(--vnoc-muted); font-size: .85rem; }
+.diagram .box { fill: var(--vnoc-bg); stroke: currentColor; stroke-width: 1.2; }
+.diagram .on { stroke: var(--vnoc-accent); stroke-width: 2; }
+.diagram .arrow { stroke: currentColor; stroke-width: 1.2; }
+.diagram text { fill: currentColor; font: 13px var(--vnoc-font); text-anchor: middle; dominant-baseline: middle; }
+
+/* .stepper, used by the script at the end */
+.stepper { margin: 1rem 0; padding: .8rem 1rem; border: 1px solid var(--vnoc-border); border-radius: 6px; }
+.stepper ol { margin: 0 0 .8rem; padding-left: 1.3rem; }
+.stepper-bar { display: flex; gap: .5rem; align-items: center; }
+.stepper-bar[hidden] { display: none; }
+.stepper button { font: inherit; padding: .2rem .8rem; color: var(--vnoc-fg); background: none; border: 1px solid var(--vnoc-border); border-radius: 5px; cursor: pointer; }
+.stepper button:hover:not(:disabled) { border-color: var(--vnoc-accent); color: var(--vnoc-accent); }
+.stepper button:disabled { opacity: .45; cursor: default; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>{{title}}</h1>
+<p class="lead">The answer first, in one or two sentences. Then the detail, in the parts below.</p>
+
+<h2>Callouts</h2>
+<p class="muted">Classes <code>callout</code> and <code>callout warn</code>.</p>
+<div class="callout"><strong>Note.</strong> The one thing to remember from this page.</div>
+<div class="callout warn"><strong>Careful.</strong> What breaks if this is ignored.</div>
+
+<h2>Table</h2>
+<table>
+  <thead><tr><th>Part</th><th>Does</th><th>Fails with</th></tr></thead>
+  <tbody>
+    <tr><td><code>first</code></td><td>What it does.</td><td>What goes wrong.</td></tr>
+    <tr><td><code>second</code></td><td>What it does.</td><td>What goes wrong.</td></tr>
+  </tbody>
+</table>
+
+<h2>Code</h2>
+<p class="muted">A <code>pre</code> holding a <code>code</code>. Real code from <code>vnoc code &lt;node&gt;</code>, not retold.</p>
+<pre><code>def retry(call, tries=3):
+    for _ in range(tries):
+        if call():
+            return True
+    return False</code></pre>
+
+<h2>Compare</h2>
+<p class="muted">Class <code>compare</code>: two columns, one when narrow.</p>
+<div class="compare">
+  <div><h3>Before</h3><p>How it was.</p></div>
+  <div><h3>After</h3><p>How it is now.</p></div>
+</div>
+
+<h2>Steps</h2>
+<p class="muted">Class <code>steps</code> on an <code>ol</code>.</p>
+<ol class="steps">
+  <li><strong>The first thing that happens.</strong> A line about it.</li>
+  <li><strong>The next.</strong> A line about it.</li>
+  <li><strong>The last.</strong> A line about it.</li>
+</ol>
+
+<h2>Diagram</h2>
+<p class="muted">A <code>figure.diagram</code> holding an inline SVG, drawn with <code>currentColor</code> and the variables.</p>
+<figure class="diagram">
+  <svg viewBox="0 0 520 90" width="520" role="img" aria-label="Caller, then retry_policy, then Gateway">
+    <defs><marker id="head" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>
+    <rect class="box" x="10" y="20" width="140" height="50" rx="6"/>
+    <rect class="box on" x="190" y="20" width="140" height="50" rx="6"/>
+    <rect class="box" x="370" y="20" width="140" height="50" rx="6"/>
+    <line class="arrow" x1="150" y1="45" x2="188" y2="45" marker-end="url(#head)"/>
+    <line class="arrow" x1="330" y1="45" x2="368" y2="45" marker-end="url(#head)"/>
+    <text x="80" y="45">Caller</text>
+    <text x="260" y="45">retry_policy</text>
+    <text x="440" y="45">Gateway</text>
+  </svg>
+  <figcaption>Use the real names of the nodes. Mark the one that matters with <code>on</code>.</figcaption>
+</figure>
+
+<h2>Fold</h2>
+<details>
+  <summary>The detail most readers can skip</summary>
+  <p>A <code>details</code> keeps the page short and the detail one click away.</p>
+</details>
+
+<h2>Stepper</h2>
+<p class="muted">The one small script on this page: Back and Next over a list. Keep a script only when it is worth clicking.</p>
+<div class="stepper">
+  <ol class="stepper-steps">
+    <li>The request arrives.</li>
+    <li>The policy decides to retry.</li>
+    <li>The gateway answers.</li>
+  </ol>
+  <div class="stepper-bar" hidden>
+    <button type="button" data-back>Back</button>
+    <button type="button" data-next>Next</button>
+    <span class="muted" data-count></span>
+  </div>
+</div>
+
+</main>
+<script>
+document.querySelectorAll('.stepper').forEach(function (box) {
+  var steps = box.querySelectorAll('.stepper-steps > li');
+  var bar = box.querySelector('.stepper-bar');
+  var back = box.querySelector('[data-back]');
+  var next = box.querySelector('[data-next]');
+  var count = box.querySelector('[data-count]');
+  var at = 0;
+  function show() {
+    steps.forEach(function (li, i) { li.hidden = i !== at; });
+    back.disabled = at === 0;
+    next.disabled = at === steps.length - 1;
+    count.textContent = (at + 1) + ' / ' + steps.length;
+  }
+  back.addEventListener('click', function () { at -= 1; show(); });
+  next.addEventListener('click', function () { at += 1; show(); });
+  bar.hidden = false;
+  show();
+});
+</script>
+</body>
+</html>

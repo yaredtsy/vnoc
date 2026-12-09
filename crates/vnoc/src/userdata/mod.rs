@@ -19,7 +19,8 @@ use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, value};
 use vnoc_domain::{LocationKey, NodeId, NodeToml};
 
-pub use doc_text::{DocStats, DocText, DocTexts};
+pub use doc_text::{DocStats, DocText, DocTexts, MAX_DOC_BYTES};
+pub use html_text::{page_warnings, starter_page};
 pub use lock::{DEFAULT_WAIT, LockError, ToursLock, ToursLockError, WriteLock};
 pub(crate) use read::after_frontmatter;
 pub use read::{DocFormat, DocInfo, Frontmatter, LoadProblem, LoadReport, NodeRecord, frontmatter};
@@ -189,16 +190,17 @@ impl UserData {
         Ok(())
     }
 
-    /// Creates a new Markdown doc in the node's folder and returns its path.
+    /// Creates a new doc (`<slug>.md`, or `<slug>.html` for a page) in the node's folder and returns its path.
     pub fn create_doc(&self, id: &NodeId, doc: &NewDoc) -> Result<PathBuf, UserDataError> {
         let folder = layout::node_dir(&self.root, id);
         let content = doc.render(id);
         let slug = slug(doc.title);
+        let ending = doc.format.ending();
         for n in 1.. {
             let name = if n == 1 {
-                format!("{slug}.md")
+                format!("{slug}{ending}")
             } else {
-                format!("{slug}-{n}.md")
+                format!("{slug}-{n}{ending}")
             };
             match atomic::create_new(&folder.join(&name), content.as_bytes()) {
                 Ok(()) => return Ok(folder.join(name)),
@@ -297,10 +299,11 @@ pub struct NewDoc<'a> {
     pub title: &'a str,
     /// for people reading a pull request: where the node is
     pub hint: &'a str,
-    /// the Markdown after the heading; empty for a doc of the heading alone
+    /// Markdown: the text after the heading; HTML: the whole page. Empty for a doc of the heading alone (Markdown) or of the starter page (HTML)
     pub body: &'a str,
     pub author: Option<&'a str>,
     pub tags: &'a [String],
+    pub format: DocFormat,
 }
 
 impl<'a> NewDoc<'a> {
@@ -313,9 +316,11 @@ impl<'a> NewDoc<'a> {
             body: "",
             author: None,
             tags: &[],
+            format: DocFormat::Md,
         }
     }
 
+    /// The file: the frontmatter, then by format. Markdown: the `# title` and the body. HTML: the body as it is, else the starter page with the title in it.
     fn render(&self, id: &NodeId) -> String {
         let mut text = format!("---\nnode: {id}\nhint: {}\n", self.hint);
         if let Some(author) = self.author {
@@ -324,7 +329,15 @@ impl<'a> NewDoc<'a> {
         if !self.tags.is_empty() {
             text.push_str(&format!("tags: [{}]\n", self.tags.join(", ")));
         }
-        text.push_str(&format!("---\n# {}\n\n", self.title.trim()));
+        text.push_str("---\n");
+        match self.format {
+            DocFormat::Md => text.push_str(&format!("# {}\n\n", self.title.trim())),
+            DocFormat::Html if self.body.is_empty() => {
+                text.push_str(&starter_page(self.title));
+                return text;
+            }
+            DocFormat::Html => {}
+        }
         text.push_str(self.body);
         if !self.body.is_empty() && !self.body.ends_with('\n') {
             text.push('\n');
@@ -533,6 +546,7 @@ mod tests {
             body: "",
             author: None,
             tags: &[],
+            format: DocFormat::Md,
         };
         let first = data.create_doc(&id, &new).unwrap();
         let second = data.create_doc(&id, &new).unwrap();
@@ -576,6 +590,7 @@ mod tests {
             body: "First line\n\nSecond",
             author: Some("claude-code"),
             tags: &tags,
+            format: DocFormat::Md,
         };
         assert_eq!(
             full.render(&id),
@@ -601,6 +616,106 @@ mod tests {
         assert_eq!(
             (read.title.as_deref(), read.author.as_deref(), read.tags),
             (Some("Split it"), Some("claude-code"), tags.to_vec())
+        );
+    }
+
+    #[test]
+    fn a_new_html_doc_is_the_frontmatter_then_the_page_as_given_or_the_starter_page() {
+        let id = first_free_id(&location(), |_| false).unwrap();
+        let tags = ["plan".to_string()];
+        let page = NewDoc {
+            title: " How a retry flows ",
+            hint: "src/orders.py::OrderService.parse_order",
+            body: "",
+            author: Some("claude-code"),
+            tags: &tags,
+            format: DocFormat::Html,
+        };
+        let front = format!(
+            "---\nnode: {id}\nhint: src/orders.py::OrderService.parse_order\nauthor: claude-code\ntags: [plan]\n---\n"
+        );
+        // no body: the starter page, with the title in it and no `# title` line
+        let starter = page.render(&id);
+        assert_eq!(
+            starter,
+            format!("{front}{}", starter_page("How a retry flows"))
+        );
+        assert!(starter.contains("<title>How a retry flows</title>"));
+        assert!(!starter.contains("\n# "));
+        // it reads back as a doc: its title is the page's, and the keys are the same
+        let read = frontmatter(&starter, DocFormat::Html);
+        assert_eq!(
+            (
+                read.title.as_deref(),
+                read.author.as_deref(),
+                read.tags.clone()
+            ),
+            (
+                Some("How a retry flows"),
+                Some("claude-code"),
+                tags.to_vec()
+            )
+        );
+        // a body: as given, nothing added but a last line break when it has none
+        let given = NewDoc {
+            body: "<h1>Mine</h1>",
+            ..page
+        };
+        assert_eq!(given.render(&id), format!("{front}<h1>Mine</h1>\n"));
+        let given = NewDoc {
+            body: "<h1>Mine</h1>\n",
+            ..given
+        };
+        assert_eq!(given.render(&id), format!("{front}<h1>Mine</h1>\n"));
+    }
+
+    #[test]
+    fn a_page_is_named_by_its_title_with_html_and_its_second_with_2() {
+        let data = fresh("html-names");
+        data.initialize(true).unwrap();
+        let id = first_free_id(&location(), |_| false).unwrap();
+        data.create_node(&id, &NodeToml::new(&location())).unwrap();
+        let new = |format| NewDoc {
+            title: "Why we parse twice",
+            hint: "src/orders.py::OrderService.parse_order",
+            body: "",
+            author: None,
+            tags: &[],
+            format,
+        };
+        let names: Vec<String> = [DocFormat::Html, DocFormat::Html, DocFormat::Md]
+            .into_iter()
+            .map(|format| {
+                let path = data.create_doc(&id, &new(format)).unwrap();
+                path.file_name().unwrap().to_str().unwrap().to_string()
+            })
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "why-we-parse-twice.html",
+                "why-we-parse-twice-2.html",
+                "why-we-parse-twice.md"
+            ]
+        );
+        let docs = data.docs_of(&id);
+        assert_eq!(
+            docs.iter()
+                .map(|d| (d.file.as_str(), d.format, d.title.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    "why-we-parse-twice-2.html",
+                    DocFormat::Html,
+                    "Why we parse twice"
+                ),
+                (
+                    "why-we-parse-twice.html",
+                    DocFormat::Html,
+                    "Why we parse twice"
+                ),
+                ("why-we-parse-twice.md", DocFormat::Md, "Why we parse twice"),
+            ]
         );
     }
 

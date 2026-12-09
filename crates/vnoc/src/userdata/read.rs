@@ -21,6 +21,9 @@ pub enum DocFormat {
 }
 
 impl DocFormat {
+    /// Both kinds, in the order the endings are tried when a doc is named without one.
+    pub const ALL: [DocFormat; 2] = [DocFormat::Md, DocFormat::Html];
+
     /// The format of a file name inside a node folder; `None` when it is not a doc. The endings are exact and lower case: `a.MD` and `a.htm` are not docs.
     pub fn of_file(name: &str) -> Option<DocFormat> {
         if name.ends_with(".md") {
