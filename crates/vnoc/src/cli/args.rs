@@ -897,7 +897,7 @@ pub enum DocCommand {
     List(DocListArgs),
     /// Prints the notes of a node, as they are in their files. Read them before you change the node.
     ///
-    /// Prints the docs of a node: first the node's line (the same as `show`'s, a Missing node's MISSING line), then each doc under a line `── <title>  <path>`, with the text as it is in the file and its frontmatter left out (a page, `.html`, is printed as its source).
+    /// Prints the docs of a node: first the node's line (the same as `show`'s, a Missing node's MISSING line), then each doc under a line `── <title>  <path>`, with the text as it is in the file and its frontmatter left out. A page (`.html`) is printed as Markdown (its text, headings, tables, code and a `Diagram: …` line for each drawing, without its CSS and script); with --source it is printed as its HTML, for editing it (or use `vnoc doc path` and your own file tools).
     /// Name one doc by its file name to print only that; or narrow them with --where. A node named by its ID needs no driver (unless --where is used).
     Read(DocReadArgs),
     /// Prints the file paths of a node's notes, one per line, for your own read and edit tools.
@@ -1035,6 +1035,9 @@ pub struct DocReadArgs {
     /// Only the docs a `find` query finds, as for `vnoc doc list --where` (`tag:plan author:claude-code`, words in the text).
     #[arg(long = "where", value_name = "QUERY")]
     pub where_: Option<String>,
+    /// Print an HTML page as its HTML, not as Markdown: for editing the page's markup, or checking what the Markdown left out.
+    #[arg(long)]
+    pub source: bool,
 }
 
 #[derive(Debug, Args)]
