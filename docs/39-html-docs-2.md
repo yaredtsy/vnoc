@@ -133,8 +133,9 @@ content** in a dialog over the page, and the reader can go through the tour ther
 - **The dialog** (`webview/src/tour/stage/TextLarge.tsx`, a portal over the canvas page, drawn as the diagram's large view is: Esc, `✕` or
   a click outside closes it):
   - **the content:** the step's title and its text, drawn by `Rich` in a readable column (at most about 760 px wide), scrolling inside the
-    dialog. Links, doc links and diagrams work as in the pane (a diagram is drawn at the column's width; a click opens it large, above
-    the dialog). A step that is not written: the grey bars and their sentence, as in the pane.
+    dialog. Links, doc links and diagrams work as in the pane; a click on a diagram opens it large, above the dialog. A diagram is not
+    held to the text column: it may use the dialog's whole inner width, and it is shrunk to fit that width (the pane's rule of at
+    least 80% of its natural width is for the small pane), so it never scrolls sideways in the dialog. A step that is not written: the grey bars and their sentence, as in the pane.
   - **not in it:** the code, the header, the parent line, `⇢ Explained at stop N`, the changed-code note and its switch.
   - **the bottom bar:** where the step is, in the header's words (`positionWords`), then the stage's own foot (`Foot`: a segment per stop,
     `‹ Prev`, `Next ›`), doing what it does in the stage. The keys of the stage (← →, and the rest of `keyMove`) work while the dialog is open.
@@ -158,7 +159,7 @@ One commit per step (D4 two: docs, then the release). Filtered tests between com
 | D1 | **Done** (a740afd). The title rule (§1): the core function, `vnoc/attach`, `doc new`; the box's live kind and prompt line | unit tests of both functions on the table of §1; `--test cli` tests for `doc new --title flow.html`, `flow.md`, `.html`, the conflicts; `addDocBox.test.ts` |
 | D2 | **Done** (f8e0ce9, +0.95 MB to the release binary; fixes D2b 4e92ce5). `doc read` as Markdown and `--source` (§2): `htmd`, `page_markdown.rs`, the header line, `converted` in JSON, notices; the size measured | unit tests on a page with every row of §2's table, and on `crates/vnoc/guide/page-starter.html`; `--test cli` for both forms and `--json`; the Markdown of the starter page pasted in the report |
 | D3 | **Done** (8c29437). A tour links to a doc (§3): the doc-link check in `tour add`/`import`, `showDocLink` in the stage and the host, the guide line | unit tests in `rules.rs` (or where the check lives) and of the stage's link function; `--test cli` for the refusal; the `tour` window suite with a step that links to an HTML doc: the docs tab shows it, chosen; a Playwright screenshot of it |
-| D3b | A step's text, large (§3b): the button, `TextLarge`, the bottom bar, following the step | a webview unit test of when the button shows and when the dialog closes (a pure function in `layout.ts` or beside it); the `tour` window suite: open it, the text is there, Next moves it, Esc closes; Playwright screenshots |
+| D3b | **Done** (bb48d8f; the diagram's width in D3c). A step's text, large (§3b): the button, `TextLarge`, the bottom bar, following the step | a webview unit test of when the button shows and when the dialog closes (a pure function in `layout.ts` or beside it); the `tour` window suite: open it, the text is there, Next moves it, Esc closes; Playwright screenshots |
 | D4 | Docs (`docs/26-tours/05-on-screen.md` §7 and the stage's part for §3b, `docs/21-agent-cli/` where `doc read` is told, `docs/36` §3's line "tours do not show docs" and its `doc read` row), then `release: 0.5.2`; the full suites | read through; `cargo test -p vnoc --lib --tests`, clippy, fmt, `pnpm -r test` (its window run: all suites, once) |
 
 ## 6. Known, not in 0.5.2
