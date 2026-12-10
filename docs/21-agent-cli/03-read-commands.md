@@ -24,7 +24,7 @@ vnoc status                                     is V-NOC here · the root · cou
 vnoc show <node>…  [--no-code] [--full]         header · its docs (title and path) · its code
 vnoc code <node>…  [--context N]                only the code, with line numbers
 vnoc doc list [<node>…] [--where '<query>']     title, tags and path of each doc; with no node, every doc of the project
-vnoc doc read <node> [file] [--where '<query>'] print the doc (all of the node's, separated, when no file is given)
+vnoc doc read <node> [file] [--source] [--where '<query>'] print the doc (all of the node's, separated, when no file is given)
 vnoc doc path <node> [file]                     the path, for the agent's own read and edit tools
 vnoc tags [--authors]                       every tag (or author) with its doc count and its description (A9b; 04 §4)
 vnoc tree [<node>…] [--depth N] [--kind K,…] [--where '<query>'] [--sig] [--lines] [--docs] [--flat] [--limit N]
@@ -228,8 +228,11 @@ $ vnoc doc path billing/charge.py why-charges-are-retried.md
   folder, with or without `.md`; an unknown one is exit `2`: `no doc named nope.md on <location>: it has a.md · b.md`. The text is never
   rewritten into advice and never cut (01 §3): the sample's scenario-5 note prints its sentence as it is.
   **An HTML doc** (`file` may end in `.html`; `flow` alone is enough unless a `.md` and a `.html` both fit it, and then the answer asks for the
-  ending) prints its page's source after the same two lines, frontmatter left out and nothing else cut: its title is in the page, so no
-  `# title` line is dropped.
+  ending) prints **the page as Markdown** after the same two lines (docs/39 §2; `userdata/page_markdown.rs`: `<head>`, `<style>`, `<script>` and
+  buttons dropped, hidden parts printed, a diagram as one `Diagram: …` line of its labels, an image as `[image: alt]`), and under its path one
+  dim line: `HTML page, shown as Markdown (--source for its HTML)`. **`--source`** prints the page's HTML as it is in the file, frontmatter left
+  out and nothing else cut, with the line `HTML page, its source`; a note is its own source, so `--source` changes nothing for it. Its title
+  is in the page, so no `# title` line is dropped.
 - **`doc path <node> [file]`:** paths only, one per line, for `$(…)` and for the agent's own tools.
 - **By ID none of the three starts the driver.** When every argument is an ID, the node's folder in `.vnoc/` is read directly (`open_without_driver`:
   the root and `UserData`, no index, no driver, so `--driver /nonexistent` is no error). The header then says what `node.toml` records (kind,
@@ -240,7 +243,7 @@ $ vnoc doc path billing/charge.py why-charges-are-retried.md
   (`--root`), because a path relative to the git root would be relative to nothing the agent has. One function, `nodes::doc_path`, for `show` and
   every doc command.
 - **`--json`:** the entries of `show` for a node (`kind`, `location`, `node_id`, `docs: [{title, path}]`; a Missing one `missing`, `was`,
-  `node_id`, `docs`), under `results`, with `arg` when a node was named. `doc read --json` adds `bodies: [{title, path, format, body}]` (`format` is `md` or `html`). Golden file
+  `node_id`, `docs`), under `results`, with `arg` when a node was named. `doc read --json` adds `bodies: [{title, path, format, body, converted}]` (`format` is `md` or `html`; `body` follows `--source`; `converted` is `true` when a page was turned into Markdown). Golden file
   `tests/golden/doc.json`.
 
 - **`--where`** narrows which docs are fetched, with doc 20's filters (Q9: no second language): `vnoc doc list --where 'tag:plan'` is every

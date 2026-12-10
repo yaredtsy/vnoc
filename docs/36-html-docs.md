@@ -73,7 +73,7 @@ One rule everywhere: **a doc is a `*.md` or a `*.html`; the code asks a doc for 
 | Command | For an HTML doc |
 |---|---|
 | `vnoc doc list`, `doc path`, `show`, `tree --docs` | as any doc; the file name says which kind |
-| `vnoc doc read` | prints the page's source after the `── <title>  <path>` line, frontmatter left out |
+| `vnoc doc read` | prints **the page as Markdown** after the `── <title>  <path>` line (docs/39 §2); `--source` prints the page's HTML, frontmatter left out |
 | `vnoc doc tag` | unchanged |
 | `vnoc find`, `grep --docs` | find it by its words (tags taken out for `find`; `grep --docs` is on the file's lines, as for `.md`) |
 | `vnoc doc new <node> --title "…" --html` | makes `<name>.html`: the frontmatter and **the starter page** (§5) with the title in `<title>` and `<h1>`; prints the path. The agent then writes the page in that file with its own tools |
@@ -89,14 +89,14 @@ The editor's **New doc…** goes through the same attach (`vnoc/attach` takes `f
 **Extension and panel**
 
 - `check` in `docs.ts` takes `.html`. Opening, the live push of typing, links to files: as for `.md`.
-- The doc picker lists both kinds, with a small mark on an HTML doc. **New doc…** asks for the title in the same box as today; a button
+- The doc picker lists both kinds, with a small mark on an HTML doc. **New doc…** asks for the title in the same box as today; a title that ends in `.html` makes a page ([`39`](39-html-docs-2.md) §1), and a button
   on the box switches it between *Markdown note* (the default, so a note is still one Enter) and *HTML page*, and the box's title says
   which. An HTML page starts from the starter page, and opens in a tab with the panel beside it as its live view.
 - **Edit in the panel** (pencil, Save, Discard, the draft lines, Save All): the same, with the source shown as `html` in the editor.
   *Open in Editor* opens the file in a tab, and the panel is its live view.
 - A doc row in search, the docs tab, a Missing node's docs: the same.
 
-Tours do not show docs today, so nothing changes there.
+A tour's step can link to a doc, and a click shows it in the docs tab: [`39`](39-html-docs-2.md) §3.
 
 ## 4. The viewer
 

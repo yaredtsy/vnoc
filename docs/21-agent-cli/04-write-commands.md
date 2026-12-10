@@ -122,7 +122,7 @@ one) → the marker → `node.toml` → the doc file.
 | Argument | Does |
 |---|---|
 | `<node>` | one node: a function, class, file or folder (and `/`, the root, after A17) |
-| `--title "…"` | required. Becomes the `# heading` and the file name (`slug`) |
+| `--title "…"` | required. Becomes the `# heading` and the file name (`slug`). **Its ending decides the kind** (docs/39 §1): `.html` (any case) makes a page, `.md` a note, and the ending is taken off the title (`flow.html` → `flow`; one ending only, then trimmed again). A title that is only the ending is refused as an empty one. An ending that disagrees with `--html` or the body file's ending is exit `2`: `the title ends in .md but --html asks for an HTML page` |
 | `--html` | the doc is a page: `<name>.html`, with the frontmatter and **the starter page** (`vnoc guide page`) holding the title in `<title>` and `<h1>`. The agent writes the whole page into the path printed. A `.html` body file means `--html` |
 | `--body-file <file>` or `-` | the Markdown after the heading, from a file or standard input. Without it the doc holds the heading only, and the agent writes into the path printed |
 | `--no-marker` | attach by name; write no `ID:` line. Otherwise `vnoc.toml`'s `[ids] default` decides, as in the extension |
