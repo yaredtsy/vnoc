@@ -361,6 +361,11 @@ export interface Requests {
    * the Missing node (`MISSING_PIN` + `nodeId`), that doc chosen. Neither (its code was not read): there is nothing to pin, so the doc's file opens in an editor tab.
    */
   showDoc: { params: { node: string | null; nodeId: string; missing: boolean; path: string }; result: void };
+  /**
+   * A click on a doc link of a tour's step (docs/39 §3): `path` is `.vnoc/nodes/<xx>/<ID>/<file>.md|.html` from the project root. The host checks it as it checks any doc path, finds the
+   * node by the ID in the folder, and shows the doc as `showDoc` does (the node in the tree, a Missing node, or the file in an editor tab); a doc that is gone is a warning.
+   */
+  showDocLink: { params: { path: string }; result: void };
   openLink: { params: { href: string; from: string }; result: void };
   goToCode: { params: { key: string }; result: void };
   /** the files under the opened folder that have unsaved changes, as they are now; a canvas asks once when it starts, and after that it listens for the `dirtyFiles` event */

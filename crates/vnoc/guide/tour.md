@@ -70,7 +70,7 @@ The line numbers are the file's, as `vnoc code` printed them (`## 24` is one lin
 
 At most 12 blocks in a stop (details count), 40 stops in a tour, 64 KB of text in a call. A text may hold paragraphs, `code`, *emphasis*,
 **strong**, lists, tables (12 rows), quotes, links, code fences (30 lines) and one ` ```mermaid ` fence. Refused: HTML, images, headings,
-a second diagram. Nothing is written when anything is wrong. Every problem is listed; fix them all, send the whole stop:
+a second diagram. A link may go to a doc of a node, by its path from `vnoc doc path <node>` (`.vnoc/nodes/…/flow.html`): use it when a step needs what that doc says (a page's diagram, a note's reason), and never repeat the doc in the step; a link to a doc that does not exist is refused. Nothing is written when anything is wrong. Every problem is listed; fix them all, send the whole stop:
 ```
 vnoc tour start --title "How an order is parsed"
 vnoc tour add how-an-order-is-parsed-7k2q orders/models.py::Order --body-file - <<'EOF'  # exit 2

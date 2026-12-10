@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 
 import { request } from "../../host.ts";
 import { type Size, STEP, type View, fitView, naturalSize, panBy, wheelFactor, zoomAt } from "../diagramView.ts";
-import { type MermaidLike, diagramWidth, drawDiagram, linkTarget, mermaidTheme, naturalWidth, renderText, uniqueIds } from "../text.ts";
+import { type MermaidLike, diagramWidth, drawDiagram, linkAction, mermaidTheme, naturalWidth, renderText, uniqueIds } from "../text.ts";
 import { highlightEnv, useHighlighter, useThemeName } from "./useHighlight.ts";
 
 /** What the suite reads of a drawn text: the Markdown it has, and how its diagrams ended (`failed`: the source is shown with a note). */
@@ -35,7 +35,7 @@ const loadMermaid = async (): Promise<MermaidLike> => (await import("mermaid")).
 /**
  * A model's words, drawn as Markdown (`../text.ts`): React puts in the renderer's HTML, which is made from escaped text (`html: false`), so nothing in a step is ever HTML. A
  * ` ```mermaid ` fence is drawn as a diagram by Mermaid (strict: its SVG is sanitised), loaded only now; it fits the pane, a click opens it large, and a diagram that does
- * not parse is its source and one line, never a blank. A link goes to the host (`openLink`) when it is `http(s)`; nothing navigates inside the webview.
+ * not parse is its source and one line, never a blank. A link goes to the host when it is `http(s)` (`openLink`) or a doc (`showDocLink`); nothing navigates inside the webview.
  */
 export function Rich({ text, className, onDrawn }: { text: string; className?: string; onDrawn?: (d: TextDrawn) => void }) {
   const hl = useHighlighter();
@@ -101,8 +101,9 @@ export function Rich({ text, className, onDrawn }: { text: string; className?: s
     const a = target?.closest("a");
     if (a) {
       e.preventDefault();
-      const href = linkTarget(a.getAttribute("data-href"));
-      if (href) void request("openLink", { href, from: "" }).catch(() => {});
+      const action = linkAction(a.getAttribute("data-href"));
+      if (action?.kind === "doc") void request("showDocLink", { path: action.path }).catch(() => {});
+      else if (action?.kind === "web") void request("openLink", { href: action.href, from: "" }).catch(() => {});
       return;
     }
     const diagram = target?.closest(".tour-diagram-drawn");

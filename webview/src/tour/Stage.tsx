@@ -234,6 +234,7 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
         // `jump:s2` and `callLine:6`: a jump to a stop, and a click on the call at that line of the code
         const [what, arg] = key.split(":");
         if (what === "jump") go(tourId, arg);
+        else if (what === "docLink") document.querySelector<HTMLElement>(`.tour-md a[data-href="${CSS.escape(key.slice("docLink:".length))}"]`)?.click(); // a click on that link of the step's text
         else if (what === "choose") setChosen({ step: stepNow.current ?? "", choice: arg === "now" ? "now" : "written" });
         else if (what === "callLine") {
           const target = callTo.current.get(Number(arg));

@@ -59,6 +59,7 @@ interface Api {
   openTourPicks(): string[][];
   openTourPickWords(): string[][];
   docPanel(): { open: boolean; node: string | null }[];
+  docsShown(): { pinned: string | null; node: string | null; doc: string | null }[];
   dirtyFiles(): string[];
 }
 let api: Api;
@@ -1017,6 +1018,57 @@ suite("a step's text is Markdown", () => {
     api.stageClick("next");
     const d = await stageShows("the broken diagram's note", (x) => x.step === "s2" && x.markdown.diagrams === 1 && x.markdown.failed === 1, 30_000, md);
     assert.deepStrictEqual(d.markdown, { lists: 0, tables: 0, fences: 0, diagrams: 1, drawn: 0, failed: 1 });
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+});
+
+suite("a step links to a doc (docs/39 §3)", () => {
+  /** the node the page is attached to: a folder (it takes no document text: the core is not given a copy of `shop.py` to read in place of the file) */
+  const KEY = "tourdemo";
+  const STOP = "tourdemo/shop.py::has_stock";
+  let linked = "";
+  let flow = "";
+  let dir = "";
+  let madeVnoc = false;
+  const docsTabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith("vnoc.docs"));
+
+  suiteSetup(async function () {
+    this.timeout(120_000);
+    if (tour === "") await makeTours(); // run alone (`VNOC_GREP`): the code the tours are about is made here
+    const structure = await api.structure();
+    const vnocDir = path.join(structure.git_root, ".vnoc");
+    madeVnoc = !fs.existsSync(vnocDir);
+    const attached = await api.request<{ id: string }>("vnoc/attach", { key: KEY, title: "flow", markers: false, format: "html" });
+    const docs = await api.request<{ path: string }[]>("vnoc/docs", { id: attached.id });
+    flow = docs.find((d) => d.path.endsWith(".html"))!.path;
+    dir = path.dirname(flow);
+    fs.writeFileSync(flow, "<!doctype html><html><head><title>flow</title></head><body><h1>flow</h1><p>has_stock is read-only.</p></body></html>\n");
+    const link = path.relative(workspace(), flow).split(path.sep).join("/");
+    // the tour is written by the built `vnoc tour add`, which accepts the link because the doc is there
+    await sleep(1100);
+    linked = JSON.parse(tourCmd(["start", "--title", "A step that links to a doc", "--author", "the suite", "--json"])).tour;
+    tourCmd(["add", linked, STOP, "--body-file", "-"], `has_stock only reads the count. The page [the flow](${link}) draws it.\n`);
+    tourCmd(["finish", linked, "--no-ids"]);
+    await waitFor("the tour in the core's list", async () => (await api.tours.list()).some((r) => r.id === linked), 30_000);
+  });
+
+  suiteTeardown(async function () {
+    this.timeout(60_000);
+    await vscode.window.tabGroups.close(docsTabs());
+    fs.rmSync(madeVnoc ? path.join(workspace(), ".vnoc") : dir, { recursive: true, force: true });
+  });
+
+  test("a click on the doc link shows that doc, an HTML page, in the docs tab pinned to its node", async function () {
+    this.timeout(90_000);
+    await openAtCover(linked);
+    api.stageClick("start");
+    const d = await stageShows("the step with its link", (x) => x.step === "s1" && (x.text ?? "").includes("the flow"), 30_000, linked);
+    assert.ok((d.text ?? "").includes(".vnoc/nodes/"), `the text holds the doc link: ${d.text}`);
+    const from = api.docsShown().length;
+    await api.stageClick(`docLink:${path.relative(workspace(), flow).split(path.sep).join("/")}`);
+    await until("the docs tab", () => docsTabs().length === 1, 30_000);
+    await until("the tab to show the linked doc", () => api.docsShown().slice(from).some((s) => s.doc !== null && path.resolve(s.doc) === path.resolve(flow)), 30_000);
+    assert.deepStrictEqual(api.docsShown().at(-1)?.pinned, KEY, "pinned to the node the folder's ID names");
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 });

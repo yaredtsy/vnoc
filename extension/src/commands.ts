@@ -3,7 +3,7 @@ import * as vscode from "vscode";
 
 import { type CallId, isCallId, listedSites, resolveCall, siteChoice } from "@vnoc/shared/calls.ts";
 import type { CallTreeNode, Range, TreeNode } from "@vnoc/shared/messages";
-import { chainAt, findNode, nodeAtPath } from "@vnoc/shared/tree";
+import { allNodes, chainAt, findNode, nodeAtPath } from "@vnoc/shared/tree";
 import type { CodeResult, EditDiffParams, EditSaveParams, EditSaveResult, EditStartResult, Events } from "@vnoc/shared/messages";
 import { reindent } from "@vnoc/shared/indent";
 import { MISSING_PIN } from "@vnoc/shared/tree";
@@ -512,6 +512,25 @@ export class Commands {
     if (node !== null) this.panels.showDocs(node, path);
     else if (missing) this.panels.showDocs(MISSING_PIN + nodeId, path);
     else await this.docs.open(path);
+  }
+
+  /**
+   * A click on a doc link of a tour's step (docs/39 §3). The path is checked as any doc path is (`Docs.resolve`: inside `.vnoc/nodes/`, `.md` or `.html`); the node's ID is the folder's name.
+   * Where the search was told by the core whether the node is in the tree and whether it is Missing (`SearchDoc.node`, `.missing`), the host reads the same two things it holds: the tree
+   * (`TreeNode.node_id`) and the Missing list (`Core.missing`). Then it is `showDoc`. A doc that is no longer on disk: a warning, and nothing opens.
+   */
+  async showDocLink({ path: link }: { path: string }): Promise<void> {
+    const structure = this.core.tree ? undefined : await this.core.loadStructure();
+    const root = this.core.gitRoot ?? structure!.git_root;
+    const file = this.docs.resolve(path.join(root, ...link.split("/")));
+    if (!(await vscode.workspace.fs.stat(vscode.Uri.file(file)).then(() => true, () => false))) {
+      void vscode.window.showWarningMessage(`V-NOC: the doc this tour links to is gone: ${link}`);
+      return;
+    }
+    const nodeId = path.basename(path.dirname(file));
+    const tree = this.core.tree ?? structure!.root;
+    const node = allNodes(tree).find((n) => n.node_id === nodeId);
+    await this.showDoc({ node: node?.id ?? null, nodeId, missing: this.core.missing.some((m) => m.id === nodeId), path: file });
   }
 
   /** Opens (or reuses) the docs tab beside the editor. From a card or a row it shows that node; from the editor's menu it follows the cursor. */

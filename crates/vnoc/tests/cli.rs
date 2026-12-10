@@ -6895,6 +6895,45 @@ fn the_limits_of_a_tour_refuse_the_stop_and_write_nothing() {
 }
 
 #[test]
+fn a_step_may_link_to_a_doc_that_is_there_and_not_to_one_that_is_not() {
+    let root = sample_copy("tour-doc-link");
+    let tour = tour_start(&root, "doc links");
+    let dir = root.join(".vnoc/nodes/XK/01J9ZABCDEFGHJKMNPQRSTVWXK");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("flow.html"), "<p>flow</p>").unwrap();
+    let there = ".vnoc/nodes/XK/01J9ZABCDEFGHJKMNPQRSTVWXK/flow.html";
+    let gone = ".vnoc/nodes/XK/01J9ZABCDEFGHJKMNPQRSTVWXK/gone.html";
+
+    // a missing doc: refused, with the block's number and the way to find a doc; nothing is written
+    let before = listing(&root);
+    let body = format!(
+        "Intro.\n## 11-14 The retry\nThe rule is in [the flow]({gone}) and [again]({gone}).\n"
+    );
+    let out = tour_add(&root, &tour, RETRY, &[], &body);
+    assert_eq!(code(&out), 2, "{}", text(&out.stderr));
+    let said = text(&out.stderr);
+    assert_eq!(
+        said.matches("a link to a doc that does not exist").count(),
+        1,
+        "once per link: {said}"
+    );
+    assert!(
+        said.contains(&format!(
+            "block 1: a link to a doc that does not exist: {gone} (vnoc doc path <node> prints a node's docs)"
+        )),
+        "{said}"
+    );
+    assert_eq!(listing(&root), before);
+
+    // a doc that is there, an http link and a plain relative link: accepted
+    let body = format!(
+        "Intro.\n## 11-14 The retry\nThe rule is in [the flow]({there}), [site](https://example.com/x) and [file](billing/charge.py).\n"
+    );
+    let out = tour_add(&root, &tour, RETRY, &[], &body);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+}
+
+#[test]
 fn add_writes_the_tour_file_and_nothing_else_in_the_project() {
     let root = sample_copy("tour-writes-only-the-tour");
     let tour = tour_start(&root, "retry_charge");
