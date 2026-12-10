@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.2
+
+HTML docs, the follow-up.
+
+### HTML docs and tours
+
+- **A title that ends in `.html` makes an HTML page** (`flow.html` is the page `flow`), in Add doc and in `vnoc doc new`; `.md` makes a note.
+- **Agents read an HTML doc as Markdown:** `vnoc doc read` prints the page's text, and `--source` prints its HTML.
+- **A tour's step can link to a doc**, by its path from `vnoc doc path`; a click opens the doc in the docs tab.
+- **A step's text opens large,** in a dialog with Prev and Next; a diagram there fits the dialog.
+
 ## 0.5.1
 
 HTML docs.
