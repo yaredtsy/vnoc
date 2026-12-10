@@ -83,9 +83,12 @@ What a page becomes:
 | a part hidden on screen (`hidden`, a stepper's other steps, a tab not shown) | printed: the reader of Markdown cannot click |
 | `<svg>` | one line: `Diagram: ` then its `<title>` or `aria-label` if any, then the text of its `<text>` elements in the page's order, collapsed white space, each once, joined by ` · `, at most 20 (then ` · …`). No text at all: `Diagram (no labels)` |
 | `<img>` | `[image: <alt>]`, or `[image]`; never the `data:` URL |
+| an element with `class="label"` (the starter's mono tag: `NOTE`, `CAREFUL`, `BEFORE`) | its text in bold and a space: `**Note** The one thing…` |
+| `<button>` | nothing: a control is not content |
 | anything else | its text |
 
-No more than one blank line in a row; no line ends in spaces. The same page always gives the same text.
+Lists are `- item` and `1. item` (one space); table cells are not padded. Outside code fences, no more than one blank line in a row
+and no line ends in spaces; inside a fence every line is kept as the page has it. The same page always gives the same text.
 
 **Size.** The release binary of `vnoc` grows by what `html5ever` costs. D2 measures it (`cargo build --release -p vnoc`, before and after)
 and says the number in its report; more than 1.5 MB stops D2 before its commit, and this section is decided again.
@@ -133,7 +136,7 @@ One commit per step (D4 two: docs, then the release). Filtered tests between com
 | Step | What | Checked by |
 |---|---|---|
 | D1 | **Done** (a740afd). The title rule (§1): the core function, `vnoc/attach`, `doc new`; the box's live kind and prompt line | unit tests of both functions on the table of §1; `--test cli` tests for `doc new --title flow.html`, `flow.md`, `.html`, the conflicts; `addDocBox.test.ts` |
-| D2 | `doc read` as Markdown and `--source` (§2): `htmd`, `page_markdown.rs`, the header line, `converted` in JSON, notices; the size measured | unit tests on a page with every row of §2's table, and on `crates/vnoc/guide/page-starter.html`; `--test cli` for both forms and `--json`; the Markdown of the starter page pasted in the report |
+| D2 | **Done** (f8e0ce9, +0.95 MB to the release binary; fixes in D2b). `doc read` as Markdown and `--source` (§2): `htmd`, `page_markdown.rs`, the header line, `converted` in JSON, notices; the size measured | unit tests on a page with every row of §2's table, and on `crates/vnoc/guide/page-starter.html`; `--test cli` for both forms and `--json`; the Markdown of the starter page pasted in the report |
 | D3 | A tour links to a doc (§3): the doc-link check in `tour add`/`import`, `showDocLink` in the stage and the host, the guide line | unit tests in `rules.rs` (or where the check lives) and of the stage's link function; `--test cli` for the refusal; the `tour` window suite with a step that links to an HTML doc: the docs tab shows it, chosen; a Playwright screenshot of it |
 | D4 | Docs (`docs/26-tours/05-on-screen.md` §7, `docs/21-agent-cli/` where `doc read` is told, `docs/36` §3's line "tours do not show docs" and its `doc read` row), then `release: 0.5.2`; the full suites | read through; `cargo test -p vnoc --lib --tests`, clippy, fmt, `pnpm -r test` (its window run: all suites, once) |
 
