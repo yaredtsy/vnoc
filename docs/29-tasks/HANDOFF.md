@@ -192,7 +192,7 @@ Build:
   store.rs: Change is the one way to write. The log line is written after the task.toml files,
   and rev last of all, inside the lock (storage/02 §5: TK0 check 3).
 
-Two answers this step owes, each written into the file that asked:
+Three answers this step owes, each written into the file that asked:
   - [check] Project::open opens a bare folder (storage/01 §2, rule 0). If it cannot without a
     change outside tasks/ and the lock: STOP and say so, with what it would take.
   - [check] the order of a Change's writes, and what a reader sees between them: into
