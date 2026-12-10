@@ -5,6 +5,7 @@
 
 use htmd::HtmlToMarkdown;
 use htmd::element_handler::{Context, Element, HandlerResult, Handlers};
+use htmd::options::{BulletListMarker, Options};
 
 /// How many labels of a diagram are named before the line ends in ` · …`.
 const MAX_LABELS: usize = 20;
@@ -12,10 +13,21 @@ const MAX_LABELS: usize = 20;
 /// The Markdown of a page: no `<head>`, `<style>`, `<script>`, `<template>` or `<noscript>`; a diagram as one `Diagram: …` line; a picture as
 /// `[image: alt]`; a fold printed open; what is hidden on screen printed. At most one blank line in a row, no line ending in spaces.
 pub fn page_markdown(html: &str) -> String {
+    // `- item` and `1. item` (one space), and a table's cells as they are, not padded to the width of their column
+    let options = Options {
+        bullet_list_marker: BulletListMarker::Dash,
+        ul_bullet_spacing: 1,
+        ol_number_spacing: 1,
+        pad_table_cells: false,
+        ..Options::default()
+    };
     let converter = HtmlToMarkdown::builder()
+        .options(options)
+        // a `<button>` is a control, not content
         .skip_tags(vec![
-            "head", "style", "script", "template", "noscript", "title",
+            "head", "style", "script", "template", "noscript", "title", "button",
         ])
+        .add_handler(LABEL_TAGS.to_vec(), label_handler)
         .add_handler(vec!["svg"], svg_handler)
         .add_handler(vec!["img"], img_handler)
         .add_handler(vec!["br"], br_handler)
@@ -27,11 +39,63 @@ pub fn page_markdown(html: &str) -> String {
     tidy(&markdown)
 }
 
-/// No line ends in spaces, and no more than one blank line in a row; the text ends in one newline (nothing for an empty page).
+/// The tags a `class="label"` is looked for on (`htmd` has no handler for "any element"): the inline ones, and the blocks a tag may be written as.
+const LABEL_TAGS: [&str; 15] = [
+    "span", "small", "b", "i", "em", "strong", "code", "label", "mark", "abbr", "a", "p", "div",
+    "section", "dt",
+];
+
+/// An element with `label` in its class list (the starter's mono tag: `NOTE`, `BEFORE`) is its text in bold and a space: `**Note** The one thing…`.
+/// Any other element is `htmd`'s own. A block (`p`, `div`, `section`, `dt`) is a line of its own: what follows it is the next block.
+fn label_handler(handlers: &dyn Handlers, element: &Element) -> Option<HandlerResult> {
+    let is_label = element
+        .node
+        .attr("class")
+        .is_some_and(|class| class.split_whitespace().any(|name| name == "label"));
+    if !is_label {
+        return handlers.fallback(element);
+    }
+    let words = collapse(&handlers.walk_children_content(element.node, Context::INLINE));
+    if words.is_empty() {
+        return Some("".into());
+    }
+    let block = matches!(element.tag, "p" | "div" | "section" | "dt");
+    Some(
+        if block {
+            format!("\n\n**{words}**\n\n")
+        } else {
+            format!("**{words}** ")
+        }
+        .into(),
+    )
+}
+
+/// The text of a fence line, when it opens or closes a fenced code block: the fence character and how many there are.
+fn fence_of(line: &str) -> Option<(char, usize)> {
+    let line = line.trim_start();
+    let first = line.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+    let count = line.chars().take_while(|c| *c == first).count();
+    (count >= 3).then_some((first, count))
+}
+
+/// Outside code fences: no line ends in spaces, and no more than one blank line in a row. Inside a fence (from its opening line to its closing one) every
+/// line is kept as the page has it. The text ends in one newline (nothing for an empty page).
 fn tidy(markdown: &str) -> String {
     let mut out = String::with_capacity(markdown.len());
     let mut blank = false;
+    let mut open: Option<(char, usize)> = None;
     for line in markdown.lines() {
+        if let Some((mark, count)) = open {
+            out.push_str(line);
+            out.push('\n');
+            // the closing fence: the same character, at least as many, and nothing else
+            if fence_of(line).is_some_and(|(m, n)| m == mark && n >= count)
+                && line.trim().chars().all(|c| c == mark)
+            {
+                open = None;
+            }
+            continue;
+        }
         let line = line.trim_end();
         if line.is_empty() {
             blank = true;
@@ -41,6 +105,7 @@ fn tidy(markdown: &str) -> String {
             out.push('\n');
         }
         blank = false;
+        open = fence_of(line);
         out.push_str(line);
         out.push('\n');
     }
@@ -169,13 +234,13 @@ mod tests {
             "# One",
             "A **bold** and *soft* word, `code`, and [a link](https://example.com/x?a=1).",
             "## Two",
-            "*   first",
-            "*   second",
+            "- first",
+            "- second",
             "> quoted",
         ] {
             assert!(md.lines().any(|l| l == line), "{line:?} in\n{md}");
         }
-        assert!(md.contains("1.") && md.contains("2."), "{md}");
+        assert!(md.contains("\n1. a\n2. b\n"), "{md}");
     }
 
     #[test]
@@ -202,7 +267,7 @@ mod tests {
             lines[0].starts_with("| Part") && lines[0].contains("| Does"),
             "{md}"
         );
-        assert!(lines[1].starts_with("| ---"), "{md}");
+        assert!(lines[1].starts_with("| -"), "{md}");
         assert!(
             lines[2].contains("`a`") && lines[2].contains("one two"),
             "{md}"
@@ -290,9 +355,65 @@ mod tests {
     #[test]
     fn anything_else_is_its_text() {
         assert_eq!(
-            page_markdown("<div><span class=\"label\">Note</span> text <mark>marked</mark></div>"),
+            page_markdown("<div><span class=\"tag\">Note</span> text <mark>marked</mark></div>"),
             "Note text marked\n"
         );
+    }
+
+    #[test]
+    fn an_element_with_class_label_is_its_text_in_bold_and_a_space() {
+        assert_eq!(
+            page_markdown(
+                "<div class=\"callout\"><span class=\"label\">Note</span>The one thing.</div>"
+            ),
+            "**Note** The one thing.\n"
+        );
+        // among other classes, on another tag, with inner markup and white space
+        assert_eq!(
+            page_markdown("<p><b class=\"x label y\">  Be   fore\n</b> How it was.</p>"),
+            "**Be fore** How it was.\n"
+        );
+        // a block label is a line of its own, and the paragraph after it follows
+        assert_eq!(
+            page_markdown("<div><p class=\"label\">After</p><p>How it is.</p></div>"),
+            "**After**\n\nHow it is.\n"
+        );
+        // `labelled` and `my-label` are not `label`
+        assert_eq!(
+            page_markdown("<p><span class=\"labelled my-label\">no</span> bold</p>"),
+            "no bold\n"
+        );
+        // an empty label is nothing
+        assert_eq!(
+            page_markdown("<p><span class=\"label\"> </span>x</p>"),
+            "x\n"
+        );
+    }
+
+    #[test]
+    fn a_button_is_nothing_and_what_is_around_it_stays() {
+        assert_eq!(
+            page_markdown(
+                "<ol><li>one</li><li>two</li></ol><div><button type=\"button\">Back</button> <button>Next</button><span>1 / 2</span></div>"
+            ),
+            "1. one\n2. two\n\n1 / 2\n"
+        );
+        assert_eq!(page_markdown("<button>Only</button>"), "");
+    }
+
+    #[test]
+    fn code_in_a_fence_is_kept_exactly_and_the_text_outside_is_tidied() {
+        let page = "<p>before   </p><pre><code class=\"language-py\">a = 1   \n\n\nb = 2\n</code></pre><p>after   </p>";
+        let md = page_markdown(page);
+        assert_eq!(md, "before\n\n```py\na = 1   \n\n\nb = 2\n```\n\nafter\n");
+        // a tilde fence, and a fence the code itself holds a shorter fence in
+        let tidy_in = "```\ncode  \n\n\n~~~\nmore  \n```\n\n\n\nafter  \n";
+        assert_eq!(
+            tidy(tidy_in),
+            "```\ncode  \n\n\n~~~\nmore  \n```\n\nafter\n"
+        );
+        assert_eq!(tidy("~~~\nx  \n\n\ny\n~~~\n"), "~~~\nx  \n\n\ny\n~~~\n");
+        assert_eq!(tidy("````\n```\n\n\n````\nz\n"), "````\n```\n\n\n````\nz\n");
     }
 
     #[test]
@@ -380,6 +501,33 @@ mod tests {
         // the fold is printed open
         assert!(
             md.contains("**The detail most readers can skip**\n\nA `details` keeps"),
+            "{md}"
+        );
+        // a label is bold, then its words; a button is not content
+        assert!(
+            md.contains("**Note** The one thing to remember from this page.\n"),
+            "{md}"
+        );
+        assert!(
+            md.contains("**Careful** What breaks if this is ignored.\n"),
+            "{md}"
+        );
+        assert!(
+            md.contains("**Before**") && md.contains("**After**"),
+            "{md}"
+        );
+        assert!(!md.lines().any(|l| l.trim() == "Back Next"), "{md}");
+        // lists with one space, a table not padded
+        assert!(
+            md.contains("\n1. **The first thing that happens.** A line about it.\n"),
+            "{md}"
+        );
+        assert!(
+            md.contains("\n1. The request arrives.\n2. The policy decides to retry.\n"),
+            "{md}"
+        );
+        assert!(
+            md.contains("| `first` | What it does. | What goes wrong. |"),
             "{md}"
         );
         // the stepper's steps, all of them
