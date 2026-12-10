@@ -219,7 +219,7 @@ every flag, and `vnoc guide` has short how-tos with examples that are checked ag
 | `vnoc status` | says whether V-NOC works in this project and what it knows |
 | `vnoc show <node>` | where a node is, the notes on it and its code |
 | `vnoc code <node>` | only the code, with line numbers |
-| `vnoc doc read <node>` | the notes themselves (`vnoc doc list`: their titles; `vnoc doc path`: their files) |
+| `vnoc doc read <node>` | the notes themselves, an HTML page as Markdown (`--source` for its HTML; `vnoc doc list`: their titles; `vnoc doc path`: their files) |
 | `vnoc tree [<node>]` | the structure of a folder, file or class, with note counts |
 | `vnoc find <query>` | nodes and notes, by name, by a word in a note, or by filter |
 | `vnoc grep <regex>` | searches the code and answers with the function each hit is in |
