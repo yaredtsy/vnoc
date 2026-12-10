@@ -175,3 +175,6 @@ Not fixed here unless the user says so:
 - macOS: a curl-installed CLI is not stopped by Gatekeeper (no quarantine flag; ad-hoc signed); a browser-downloaded archive would be.
   Never tried on a clean Mac.
 - A link from one doc to another doc opens the file in an editor tab (36 §4), not in the docs tab as a tour's doc link does.
+- In the `tour` window suite, a test that attached a doc to `has_stock` passing a copy of `shop.py` as the document made two later tests
+  ("a tour that no longer matches the code") fail; attached to the folder with no document text, all pass (D3). Suspected: the core keeps
+  the document text it was given. Not proven; not looked into.
