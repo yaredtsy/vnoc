@@ -146,8 +146,12 @@ Things decided since the first draft, which must be in what you build:
   - a touch has the keys role, node, id, kind, why, seen, tie, skip, found, from, was, ok
   - a why is required on a leaf's write and read; a ripple's node (it has the ripple's why),
     a found touch and an about touch may have none (model/01 §3, the why row)
+  - the log's records are written out in storage/02 §4: the key order, the type of every key,
+    and one example line of each type. Each example line, and the answers.jsonl line of §5,
+    must parse and print back byte for byte
   - an answer record's q is one object for both files: on, or name, node?, with?, or
-    name, node, a, b (answers.jsonl only). One record type parses both (storage/02 §4, §5)
+    name, node, a, b (answers.jsonl only). One record type parses both. An answer has option
+    (a word) or pick (a number), never both
   - the ties are caller, test, list, user, helper, or other words
   - the handoff record's why has six values: out-of-context, out-of-time, stopped,
     taken-over, too-big, waiting
@@ -156,7 +160,7 @@ Things decided since the first draft, which must be in what you build:
     fixes, auto are read, kept and printed; nothing acts on [lead] or a reviewer stage yet
 
 Tests: the tables listed under "Tests" in TK1, as unit tests in the module. Every example of
-storage/02 §2 must parse and print back byte for byte.
+storage/02 §2 and §4 (and the answers.jsonl line of §5) must parse and print back byte for byte.
 
 Rules:
 - Nothing under extension/, webview/ or shared/ changes. In crates/, only crates/vnoc/src/tasks/

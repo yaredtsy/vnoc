@@ -54,28 +54,28 @@ check  = "pytest tests/test_checkout.py"
 made   = 2026-12-01T09:02:00Z
 by     = "you"                        # or "claude-A via you"
 
-[claim]                               # only while someone has it
+[claim]                               # only while someone has it. branch, base, main: only with git
 who      = "claude-D"
 via      = "yared"
 worktree = "/Users/yared/work/minicart-fix-stock-leak"
 branch   = "fix-stock-leak"
 machine  = "yareds-mbp"
 since    = 2026-12-01T10:40:00Z
-base     = "3fa9c1e"                  # the worktree's commit when it was taken
-main     = "9b21d04"                  # the main branch's commit at that moment
+base     = "3fa9c1e5b2d40f6a8c0e1d3b5a7f9e2c4d6b8a0f"   # the worktree's commit when it was taken
+main     = "9b21d04c7e3a5f1b8d2c6e0a4f9b3d7c1e5a8f20"   # the main branch's commit at that moment
 
 [[touch]]
 role = "changes"
 node = "app/checkout.py::checkout_order"
 id   = "0Q8V5W4T2F7KX9M3B6D1RZ4H7K"   # when the node has an ID
 why  = "catch every error from charge_payment, not only a timeout"
-seen = "b3:5d20a1…"
+seen = "5d20a1c47be093f2"
 
 [[touch]]
 role = "reads"
 node = "app/payments.py::charge_payment"
 why  = "what it raises when the card is declined"
-seen = "b3:91c4e0…"
+seen = "91c4e07a3d58b2c6"
 
 [[touch]]
 role = "reads"
@@ -222,24 +222,58 @@ record of a `type` the reader does not know skipped.
 
 Every record has: `type` · `id` (`e1`, `e2`…, per task, never reused; in `answers.jsonl`: `q1`, `q2`…, per store) · `by` · `at`. Then its own keys.
 
+| Key | Is |
+|---|---|
+| `by` | whose act it was: `you`, an agent's name (`claude-D`), or `vnoc` when the core did it by itself (a hash taken again, a recheck) |
+| `at` | UTC, to the second: `2026-12-01T10:44:00Z` |
+| a commit (`claim`'s `base` and `main`, `finish`, `passed`) | the full hash, 40 characters. With no git it is absent |
+| a hash of a node (`seen`, `passed`) | the tours' hash (`tours/hash.rs`): 16 hexadecimal characters |
+| a task (`with`, `a`, `b`, `while`, `because.task`) | its id |
+| a record (`on`, `upto`) | its id: `e7` |
+| a number (`round`, `pick`, `exit`) | a JSON number |
+
+A `?` marks a key that may be absent; an absent key is not written. The keys are written in the order of this table: `type`, `id`,
+`by`, `at`, then the record's own keys in the order of its row.
+
 | `type` | Written by | Its keys | Means |
 |---|---|---|---|
 | **`made`** | the core | `how`: `plan` \| `add` | the first line |
 | **`note`** | anyone | `text` · `command`? · `result`? | a line said; or what was just done, the command, and what came of it |
 | **`state`** | the core | `from` · `to` · `why`? | every change of the stored state: approved, taken, finished, passed, dropped |
-| **`claim`** | the core | `who` · `worktree` · `branch` · `base` · `main` | taken |
+| **`claim`** | the core | `who` · `worktree` · `branch`? · `base`? · `main`? | taken. With no git there is no branch, base or main |
 | **`release`** | the core | `how`: `finish` \| `hand-back` \| `taken-over` \| `stopped` | let go |
-| **`ask`** | an agent | `text` · `options`: [text…] · `pick` · `why` · `kind`: `question` \| `approval` | a question, open |
-| **`answer`** | you, an agent, or the core alone | `q`: what is answered, one object with one shape in both files: `on` (the id of an `ask` record), or `name` · `node`? · `with`? (a question the core asks: a meeting, a drift, any situation; `with` is the other task) · `a` · `b` (the two tasks of a meeting between two units: in `answers.jsonl` only, never `with` there) · `option`? · `text`? · `why`? · `state`: `proposed` \| `answered` \| `reopened` | the one record for every answer ([`../model/00`](../model/00-one-rule.md) §6). A question the core asks is computed and not stored; its answer is. `proposed`: an agent's pick that waits for you (`confirm`) |
-| **`finish`** | an agent | `changed` · `left-out` · `unexpected` · `check`: {`command`, `exit`, `tail`} · `commit` | the finish note |
+| **`ask`** | an agent | `text` · `options`?: [text…] · `pick`?: a number from 1 · `why` · `kind`: `question` \| `approval` | a question, open. With no options there is no pick |
+| **`answer`** | you, an agent, or the core alone | `q`: what is answered, one object with one shape in both files: `on` (the id of an `ask` record), or `name` · `node`? · `with`? (a question the core asks: a meeting, a drift, any situation; `with` is the other task) · `a` · `b` (the two tasks of a meeting between two units: in `answers.jsonl` only, never `with` there; `a` is the one whose id sorts first) · `option`?: a word, for a question the core asks · `pick`?: a number, for an `ask`, as its `pick` · `text`? · `why`? · `state`: `proposed` \| `answered` \| `reopened` | the one record for every answer ([`../model/00`](../model/00-one-rule.md) §6). A question the core asks is computed and not stored; its answer is. `proposed`: an agent's pick that waits for you (`confirm`). An answer has `option` or `pick`, never both; neither, when it is words (`text`) or `reopened` |
+| **`finish`** | an agent | `round` · `changed`? · `left-out`? · `unexpected`? · `nothing`? · `check`?: {`command`, `exit`, `tail`} · `commit`? | the finish note. `nothing` is the why of `finish --nothing`: then `changed`, `left-out` and `unexpected` are absent. `round` is always written, from 1. `check` is absent when the leaf has no check. `tail` is one text: the last lines of the check's output. `commit` is the worktree's commit when `finish` ran (the agent commits after, when the answer tells it to) |
 | **`handoff`** | an agent, or the core alone | `why`: `out-of-context` \| `out-of-time` \| `stopped` \| `taken-over` \| `too-big` \| `waiting` · `next`? · `tried`? · `watch-out`? | the written half of the handoff note. With no words: the three are absent, and the note says *no words from …* |
 | **`sent-back`** | you | `on` · `text` · `instead`? | [`../model/05`](../model/05-situations-and-settings.md) §5 |
-| **`touch`** | the core | `how`: `added` \| `changed` \| `removed` \| `found` · the touch | the plan changed while working |
+| **`touch`** | the core | `how`: `added` \| `changed` \| `removed` \| `found` · `touch`: {the keys of a `[[touch]]`, in the order of [`../model/01`](../model/01-task-and-touch.md) §3's table, then `ok`} | the plan changed while working |
 | **`seen`** | the core | `node` · `was` · `now` | a touch's hash taken again |
-| **`passed`** | the core | `nodes`: [{node, hash}] · `commit` | your pass, and what each node looked like |
-| **`reopen`** | an agent, you, or the core alone | `round` · `why` · `how`: `said` \| `noticed` \| `sent-back` · `while`? (the leaf that was in hand) · `replan`? {`was`, `now`} · `undo`? | a finished leaf is worked again ([`../model/08`](../model/08-done-and-wrong.md) §4). `finish` carries the `round` it closes |
-| **`recheck`** | the core | `because` (the leaf and round that changed something) · `command` · `exit` · `tail` | a finished leaf's check, run again |
+| **`passed`** | the core | `nodes`: [{`node`, `hash`}] · `commit`? | your pass, and what each node looked like |
+| **`reopen`** | an agent, you, or the core alone | `round` · `why` · `how`: `said` \| `noticed` \| `sent-back` · `while`? (the leaf that was in hand) · `replan`?: {`was`, `now`}, the why before and now · `undo`?: `true`, only when true | a finished leaf is worked again ([`../model/08`](../model/08-done-and-wrong.md) §4). `finish` carries the `round` it closes, always, from 1 |
+| **`recheck`** | the core | `because`: {`task`, `round`}, the leaf and round that changed something · `command` · `exit` · `tail` | a finished leaf's check, run again |
 | **`read`** | the core | `upto` | the holder has read the log up to that record (the inbox, [`../agents/01`](../agents/01-reaching-the-agent.md) §2) |
+
+One line of each type, as it is written, from the log of the leaf `k7f3` (`answers.jsonl`'s line is in §5):
+
+```json
+{"type":"made","id":"e1","by":"claude-A","at":"2026-12-01T09:02:00Z","how":"plan"}
+{"type":"state","id":"e2","by":"you","at":"2026-12-01T09:30:00Z","from":"proposed","to":"todo","why":"approved with its unit"}
+{"type":"claim","id":"e3","by":"claude-D","at":"2026-12-01T10:40:00Z","who":"claude-D","worktree":"/Users/yared/work/minicart-fix-stock-leak","branch":"fix-stock-leak","base":"3fa9c1e5b2d40f6a8c0e1d3b5a7f9e2c4d6b8a0f","main":"9b21d04c7e3a5f1b8d2c6e0a4f9b3d7c1e5a8f20"}
+{"type":"note","id":"e4","by":"claude-D","at":"2026-12-01T10:41:12Z","text":"a declined card raises CardDeclined, not PaymentError","command":"pytest tests/test_checkout.py -k declined","result":"1 failed: CardDeclined not caught"}
+{"type":"touch","id":"e5","by":"claude-D","at":"2026-12-01T10:41:30Z","how":"added","touch":{"role":"reads","node":"app/payments.py::CardDeclined","why":"which errors a declined card raises"}}
+{"type":"seen","id":"e6","by":"vnoc","at":"2026-12-01T10:41:30Z","node":"app/checkout.py::checkout_order","was":"5d20a1c47be093f2","now":"7f03b2d9e41ca658"}
+{"type":"ask","id":"e7","by":"claude-D","at":"2026-12-01T10:42:00Z","text":"a declined card: cancel the order, or keep it open for a retry?","options":["cancel it","keep it open"],"pick":1,"why":"a kept order holds its stock","kind":"question"}
+{"type":"answer","id":"e8","by":"you","at":"2026-12-01T10:43:05Z","q":{"on":"e7"},"pick":1,"why":"the stock must go back","state":"answered"}
+{"type":"read","id":"e9","by":"claude-D","at":"2026-12-01T10:43:20Z","upto":"e8"}
+{"type":"finish","id":"e10","by":"claude-D","at":"2026-12-01T10:58:44Z","round":1,"changed":"checkout_order catches every payment error and cancels the order","left-out":"no retry on a timeout","unexpected":"charge_payment raises two kinds of error","check":{"command":"pytest tests/test_checkout.py","exit":0,"tail":"3 passed in 0.41s"},"commit":"c41e7a92d05b3f8e1a6c9d2b4f7e0a3c5d8b1e69"}
+{"type":"release","id":"e11","by":"claude-D","at":"2026-12-01T10:58:44Z","how":"finish"}
+{"type":"sent-back","id":"e12","by":"you","at":"2026-12-01T11:20:00Z","on":"e10","text":"Cancel the order in a finally, not in each except."}
+{"type":"reopen","id":"e13","by":"you","at":"2026-12-01T11:20:00Z","round":2,"why":"Cancel the order in a finally, not in each except.","how":"sent-back"}
+{"type":"handoff","id":"e14","by":"claude-D","at":"2026-12-01T11:35:10Z","why":"out-of-context","next":"move the cancel into a finally","tried":"one except per error","watch-out":"refund_order also cancels"}
+{"type":"recheck","id":"e15","by":"vnoc","at":"2026-12-01T12:05:00Z","because":{"task":"k4c1","round":1},"command":"pytest tests/test_checkout.py","exit":1,"tail":"1 failed: test_cancel_on_error"}
+{"type":"passed","id":"e16","by":"you","at":"2026-12-01T14:10:00Z","nodes":[{"node":"app/checkout.py::checkout_order","hash":"a19c4e7b20d5f386"}],"commit":"c41e7a92d05b3f8e1a6c9d2b4f7e0a3c5d8b1e69"}
+```
 
 | Rule | Why |
 |---|---|
@@ -255,7 +289,7 @@ Every record has: `type` · `id` (`e1`, `e2`…, per task, never reused; in `ans
 | `store.toml` | `format = 1` | the one version gate. A bigger number: the store is read-only, and every write says why |
 | `rev` | a number as text | `+1` on every write, inside the lock. A reader that kept a number knows in one read whether to load again. The extension watches this one file |
 | `lock` | an empty file | held open for one write (`userdata/lock.rs`'s way: a crash never leaves it stale). On its own file, not on a task's: on Windows a lock on a file stops others reading it. **Checked** (TK0 check 3, below): `rev` is written inside it; wait up to 5 s, trying every 5 ms (as `ToursLock`) |
-| `answers.jsonl` | every answer to a question that is **between two tasks** (a meeting of two units) | the same `answer` record as in a task's log, with both tasks in `q`: `{"type":"answer","id":"q12","q":{"name":"both-change","node":"app/checkout.py::checkout_order","a":"k4c1","b":"k7f3"},"option":"a-first","state":"answered","by":"you","why":"…","at":…}` · `option` is `a-first` · `b-first` · `no-effect` · `at-merge` (parked) · later lines for the same question (`reopened`, a new answer) win. A question's identity is its name, its node and its two leaves |
+| `answers.jsonl` | every answer to a question that is **between two tasks** (a meeting of two units) | the same `answer` record as in a task's log, with both tasks in `q`: `{"type":"answer","id":"q12","by":"you","at":"2026-12-01T10:50:00Z","q":{"name":"both-change","node":"app/checkout.py::checkout_order","a":"k4c1","b":"k7f3"},"option":"a-first","why":"refuse a bad code before catching errors","state":"answered"}` · `option` is `a-first` · `b-first` · `no-effect` · `at-merge` (parked); you type `first <id>`, and the core writes `a-first` or `b-first` · later lines for the same question (`reopened`, a new answer) win. A question's identity is its name, its node and its two leaves |
 | `settings.toml` | this clone's settings | [`../model/05`](../model/05-situations-and-settings.md) §3 |
 | `beats/<id>` | an empty file per claimed task | its changed-time is the last beat. Written with no lock and no `rev`: it is not a change of the plan |
 | `checked/<id>.json` | the last drift check | what was found, and the size and changed-time of each file it read. Deleted freely: it is a cache |

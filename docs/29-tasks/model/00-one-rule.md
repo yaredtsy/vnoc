@@ -214,7 +214,7 @@ write to the store must leave it true.
 | S6 | a log only grows, and every stored change has its record in the same write |
 | S7 | a task's stored state moves only along the arrows of [`01`](01-task-and-touch.md) §2 |
 | S8 | a task that has landed never changes again |
-| S9 | every write touch has a why; a `from` names a task that exists |
+| S9 | every write touch a plan writes has a why, its own or its ripple's; a `from` names a task that exists |
 | S10 | the needs, typed and computed together, have no loop |
 | S11 | an id is never used twice |
 | S12 | a task is never passed by the agent that finished it, or that finished anything under it |

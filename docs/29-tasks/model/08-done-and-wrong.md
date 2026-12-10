@@ -179,7 +179,7 @@ What happens after "done", or instead of it.
 | **commands** (the agent's) | `reopen <leaf> --why "…"` (`--replan --why-now "…"`, `--undo`) · `finish --nothing "<why>"` · `finish … --left-out "…" --as-task` · `need` on leaves of its own unit · `note --on <id>` · `hand-back --why too-big` |
 | **commands** (yours) | `send-back` on a passed leaf · `pass <unit>` · `add … --fixes <leaf>` |
 | **in `task.toml`** | `fixes = "<id>"` · on a leaf, nothing else: a round is in the log |
-| **records** in the log | `reopen`: `round` · `why` · `how`: `said` \| `noticed` · `while`: the leaf that was in hand · `replan`? (`was`, `now`). `finish` gets `round`. `recheck`: the leaf · the command · the result |
+| **records** in the log | `reopen`: `round` · `why` · `how`: `said` \| `noticed` \| `sent-back` · `while`: the leaf that was in hand · `replan`? (`was`, `now`). `finish` gets `round`. `recheck`: the leaf · the command · the result |
 | **settings**: names | `rework` · `rework-passed` · `replanned` · `broke-earlier` · `test-changed` · `left-out` · `nothing-to-do`, each in its family ([`05`](05-situations-and-settings.md) §2) |
 | **settings**: keys | `[tasks] review` · `[tasks] recheck` |
 | **as built** | a change to a node an earlier leaf of the unit wrote is a round of that leaf ([`04`](04-drift-and-as-built.md) §4); the net of a whole unit |

@@ -227,7 +227,7 @@ There are five places where you say no. **They are one record** (D19):
 The record, in the task's log:
 
 ```json
-{"type":"sent-back","id":"e41","on":"e38","by":"you","at":"2026-12-01T10:44:00Z","text":"Wait longer on the second attempt only."}
+{"type":"sent-back","id":"e41","by":"you","at":"2026-12-01T10:44:00Z","on":"e38","text":"Wait longer on the second attempt only."}
 ```
 
 | Rule | Why |

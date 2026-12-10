@@ -30,8 +30,8 @@ one function (`tasks::when::answer`, a stub here that TK12 fills), so no step ha
 | `crates/vnoc/src/tasks/mod.rs`, `lib.rs` | the module |
 | `tasks/id.rs` | `TaskId`: four to six characters of `0-9a-z` without `l o i u`; `parse`; `new(taken: &HashSet<TaskId>)` (random, checked) |
 | `tasks/address.rs` | `Address { path: RepoPath, name: Option<String> }` from `path::name` or a path, on top of `node_ref::NodeRef::Location`; `Kind`: function · class · file · folder · `Other(String)`; `agrees(kind)`: a function or class has a name, a file or folder has none ([`../model/02`](../model/02-ghosts-and-new-code.md) §6) |
-| `tasks/task.rs` | `TaskFile` ⇄ `task.toml` with `toml_edit` ([`../storage/02`](../storage/02-the-files.md) §2): `Stored` (the seven stored states), `Touch { role, node, id, kind, why, seen, tie, skip, found, from, was, ok }`, `Role` (creates · changes · adds · removes · reads · about), `Tie` (caller · test · list · user · helper · `Other(String)`), **the ripple** (`type = "ripple"`, `of`, `mode`: with · after, `why`; its touches each have a tie), the merge leaf (`type = "merge"`, `for`), `ok` (a table of name → why: the answers a plan gives in advance, on a task or on a ripple's touch), `fixes`, `auto` (a creation leaf the core appended), `Claim`, `Run`, `Need`, labels, `when`. `parse(text)`, `print()`. A key it does not know is kept; so is a comment |
-| `tasks/log.rs` | one type per record of [`../storage/02`](../storage/02-the-files.md) §4 (with `reopen`, `recheck`, and `round` on `finish`), with serde; `rounds(log) -> u32`; `parse_line`, `print_line` (keys in a fixed order, no white space, `\n`); an unknown `type` parses to `Record::Other`; `EntryId` (`e1`…) |
+| `tasks/task.rs` | `TaskFile` ⇄ `task.toml` with `toml_edit` ([`../storage/02`](../storage/02-the-files.md) §2): `Stored` (the seven stored states), `Touch { role, node, id, kind, why, seen, tie, skip, found, was, from, ok }`, `Role` (creates · changes · adds · removes · reads · about), `Tie` (caller · test · list · user · helper · `Other(String)`), **the ripple** (`type = "ripple"`, `of`, `mode`: with · after, `why`; its touches each have a tie), the merge leaf (`type = "merge"`, `for`), `ok` (a table of name → why: the answers a plan gives in advance, on a task or on a ripple's touch), `fixes`, `auto` (a creation leaf the core appended), `Claim`, `Run`, `Need`, labels, `when`. `parse(text)`, `print()`. A key it does not know is kept; so is a comment |
+| `tasks/log.rs` | one type per record of [`../storage/02`](../storage/02-the-files.md) §4 (with `reopen`, `recheck`, and `round` on `finish`), with serde; `rounds(log) -> u32`; `parse_line`, `print_line` (keys in the order of storage/02 §4, no white space, `\n`); an unknown `type` parses to `Record::Other`; `EntryId` (`e1`… in a task's log, `q1`… in `answers.jsonl`); one `answer` type for both files |
 | `tasks/plan.rs` | `fold(files: Vec<(TaskId, TaskFile)>) -> Plan`: the tree from `parent`; the children in `place` order; the numbers (`2.3`; a unit has none); `Problem`s; `Plan::leaf_ids`, `children`, `root_of`, `path_to` |
 
 Tests (tables):
@@ -41,11 +41,11 @@ Tests (tables):
   `tie` is one problem; a tie that is not one of the five words is kept as words; a leaf with two writes is one problem (the
   first is kept); a ripple whose `of` names no leaf is placed under *could not be placed*; `id` in the file
   that is not the folder's: the folder wins, one problem.
-- `log.jsonl`: each record prints and parses back to itself; an `answer` of each form of `q` (`on`; `name` with `with`; `name` with `a` and `b`, as the line of `answers.jsonl` in storage/02 §5); a line with an unknown key parses; an unknown type is skipped with no
+- `log.jsonl`: each example line of storage/02 §4, and the `answers.jsonl` line of §5, parses and prints back byte for byte; each record prints and parses back to itself; an `answer` of each form of `q` (`on`; `name` with `with`; `name` with `a` and `b`); an `answer` with both `option` and `pick` is one problem; a `claim` with no `branch`, `base`, `main` parses; a `finish` with no `check` parses, and one with no `round` is one problem; a line with an unknown key parses; an unknown type is skipped with no
   problem; `\r\n` line ends; a last line with no `\n` is not read; a broken middle line is one problem and the rest loads.
 - ids: the forms that parse and those that do not; `new` never gives a taken one (10,000 draws against a set of 1,000).
 - addresses: `app/a.py::C.m`, `app/a.py`, `app/`, `a.py::` (refused: an empty name), `../x.py::f` (refused), an absolute path (refused), `\` (accepted in,
-  never printed); `agrees`.
+  never printed); `app/` is accepted and its last `/` is not kept; `agrees`.
 - fold: a flat list becomes the tree; numbers follow the places, and a place between two (`1.5`) sorts between them; a task whose
   parent is missing is under *could not be placed* with one problem; two tasks that name each other as parent are one problem and
   both are placed at the top; a task with children **and** touches is one problem (its touches are ignored); a parent's stored state
@@ -54,7 +54,7 @@ Tests (tables):
 **The whole plan** ([`../model/07`](../model/07-plans-and-tasks.md)), in this step: the stored state `draft`; a task's `type`: work (the
 default) · `no-code` (with `options`, or `closes = "agent"`), beside `ripple` and `merge`; on any task `key` (a stable name, unique in its unit),
 `[[doc]]` (a `path` in the repository or a `url`, with a `why`; a missing why or a path outside the project is a refusal), `[lead]` and `[[reviewer]]` (kept and printed; the stages `command` and `you` are used from TK8, the stage `agent` and `[lead]` after stop 2: until then both are read as `you`), `about` touches (its scope), `commit` (commit here when done: the message, or `true`); and the marks `step = true` and `unit = true` ([`../model/00`](../model/00-one-rule.md) §4).
-The fold: a task with no children and no write is a draft whatever its state says; the number shown is the `key` when there is
+The fold: only a task of the type `work` with no children and no write is a draft, whatever its state says; the number shown is the `key` when there is
 one. Tests: each new field prints and parses back; two tasks with one `key` in a unit: one problem; a `no-code` leaf with a write is
 one problem; a `unit` inside a `unit` is one problem; `step` on a task whose children are not all leaves is one problem.
 
