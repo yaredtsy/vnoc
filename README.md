@@ -77,6 +77,14 @@ coding agents, through a command line.
       others when to run it. They read the notes before they change a function.
     </td>
   </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>🧭 Tours</h3>
+      Ask your agent to walk you through some code. It writes a tour on your canvas while you read it: one stop at a time, the lines it
+      talks about lit, a few sentences and a diagram, with <b>Prev</b> and <b>Next</b>. A tour is checked against the code, and can be
+      pinned to a commit and shared with git.
+    </td>
+  </tr>
 </table>
 
 ## Install
@@ -110,11 +118,11 @@ the copy inside the extension (the way VS Code installs `code`), and tells you i
 `~/.local/bin`:
 
 ```sh
-curl -fsSL https://github.com/yaredtsy/vnoc/releases/download/v0.3.1/install.sh | sh
+curl -fsSL https://github.com/yaredtsy/vnoc/releases/latest/download/install.sh | sh
 ```
 
-It runs on macOS (Apple silicon and Intel) and Linux x64. `VNOC_INSTALL_DIR=<folder>` installs somewhere else, and `VNOC_VERSION=0.3.1` names
-the release when you run the copy from a checkout. It needs `curl` or `wget`, and `tar`. It does not use `sudo`.
+It runs on macOS (Apple silicon and Intel) and Linux x64. `VNOC_INSTALL_DIR=<folder>` installs somewhere else, and `VNOC_VERSION=<version>`
+(for example `0.5.1`) installs that release instead of the newest. It needs `curl` or `wget`, and `tar`. It does not use `sudo`.
 
 **From a release file.** Each release has `vnoc-cli-<system>.tar.gz` (`vnoc-cli-win32-x64.zip` on Windows) with `vnoc`, the language drivers
 `vnoc-driver-*` (they must sit beside `vnoc`: it runs every one it finds there), the licence and the third-party notices. One `SHA256SUMS` lists every file of the release,
@@ -240,6 +248,9 @@ every flag, and `vnoc guide` has short how-tos with examples that are checked ag
 | `vnoc skill` | prints the skill file, as this binary carries it |
 | `vnoc guide [<topic>]` | the how-tos |
 
+**Tours:** `vnoc tour` is how an agent writes a tour (`start`, `add` one stop at a time, `finish`) and how you `list`, `check`, `pin` and `share`
+them. `vnoc agent install` writes the `vnoc-tour` skill too, so the agent knows when the user is asking for one. `vnoc tour --help` has every command.
+
 **Four ways to name a node:** `billing/tax.py::rate_for`, `billing/tax.py:7` (the innermost def that holds line 7), its ID, or a path (a file or a folder).
 A wrong name is an error with a suggestion.
 
@@ -362,16 +373,18 @@ with any tool. The layout is described in [docs/04-storage](docs/04-storage/READ
 
 ## What's coming
 
-V-NOC is early. Four releases are out.
+V-NOC is early. What is out, and what is next:
 
 | Version | Theme | Status |
 |---|---|---|
 | 0.1 | The docs loop | ✅ Released |
 | 0.2 | Calls | ✅ Released |
 | 0.3 | Editing on the canvas, search, and the command line for agents | ✅ Released |
-| **0.3.1** | **Bend, and canvas fixes** | ✅ **Released** |
-| 0.4 | Docs that survive without markers | 💭 Planned |
-| 0.5 and on | Polish: more editor features from the core, doc freshness | 💭 Planned |
+| 0.3.1 | Bend, and canvas fixes | ✅ Released |
+| 0.4 | Tours: an agent walks you through the code on the canvas | ✅ Released |
+| 0.5 | TypeScript and JavaScript | ✅ Released |
+| **0.5.1** | **HTML docs: a doc can be a page with diagrams** | ✅ **Released** |
+| Next | Docs that survive without markers; more editor features from the core, doc freshness | 💭 Planned |
 | 1.0 | Hardening: big repositories, remote machines, the driver protocol frozen | 💭 Planned |
 
 <table>
@@ -388,8 +401,9 @@ V-NOC is early. Four releases are out.
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>🧭 Walkthrough agent</h3>
-      An agent that walks you through a codebase on the canvas, opening functions and calls one step at a time as it explains them.
+      <h3>🧭 Interactive tours</h3>
+      Tours are out (0.4). Next: ask a question at any step of a tour and get the answer there, on the canvas, and keep a good answer as a
+      doc on the code it is about.
     </td>
     <td width="50%" valign="top">
       <h3>🔀 Changes and history</h3>
@@ -422,7 +436,7 @@ agents otherwise. Search is one Rust crate that the side bar, `vnoc find` and an
 | [`extension/`](extension) | The VS Code extension |
 | [`webview/`](webview) | The side bar and canvas (React + Vite) |
 | [`shared/`](shared) | TypeScript types and logic shared by the extension and the webview |
-| [`skills/vnoc/`](skills/vnoc) | The agent skill and the rules block that `vnoc agent install` writes |
+| [`skills/`](skills) | The agent skills (`vnoc`, `vnoc-tour`) and the rules block that `vnoc agent install` writes |
 | [`docs/`](docs/README.md) | The design notes |
 
 A new language is one driver program: see [docs/06-drivers.md](docs/06-drivers.md). Want to add one? That is a great place to start.
