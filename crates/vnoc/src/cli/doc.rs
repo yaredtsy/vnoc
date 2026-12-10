@@ -19,7 +19,7 @@ use super::show::{head_line, missing_line};
 use super::{Failure, Global, style};
 use crate::index::Node;
 use crate::node_ref::{self, NodeRef};
-use crate::userdata::{DocFormat, UserData, after_frontmatter};
+use crate::userdata::{DocFormat, UserData, after_frontmatter, page_markdown};
 
 pub async fn run(global: &Global, command: &DocCommand) -> Result<(), Failure> {
     match command {
@@ -31,10 +31,13 @@ pub async fn run(global: &Global, command: &DocCommand) -> Result<(), Failure> {
                 args.where_.as_deref(),
                 "doc read",
                 View::Read,
+                args.source,
             )
             .await
         }
-        DocCommand::Path(args) => file_command(global, args, None, "doc path", View::Path).await,
+        DocCommand::Path(args) => {
+            file_command(global, args, None, "doc path", View::Path, false).await
+        }
         DocCommand::Tag(args) => super::tags::tag(global, args).await,
         DocCommand::New(args) => super::write::doc_new(global, args).await,
     }
@@ -67,8 +70,10 @@ pub struct DocBody {
     title: String,
     path: String,
     format: DocFormat,
-    /// the text after the frontmatter, as it is in the file (a Markdown doc without its `# title` line)
+    /// the text after the frontmatter, as it is in the file (a Markdown doc without its `# title` line); a page as Markdown, unless `--source`
     body: String,
+    /// `body` is a page turned into Markdown (`false`: a note, or a page's own HTML with `--source`)
+    converted: bool,
 }
 
 /// A node and its docs: what `doc list` and `doc path` answer for it, and `doc read` with the text.
@@ -128,8 +133,8 @@ impl DocsAnswer {
         }
     }
 
-    /// The same node with its texts read, for `doc read`.
-    fn read(mut self) -> DocsAnswer {
+    /// The same node with its texts read, for `doc read`: a page as Markdown, or as its HTML with `source`.
+    fn read(mut self, source: bool) -> DocsAnswer {
         let bodies = self
             .docs
             .iter()
@@ -137,15 +142,16 @@ impl DocsAnswer {
                 title: doc.title.clone(),
                 path: doc.path.clone(),
                 format: doc.format,
+                converted: doc.format == DocFormat::Html && !source,
                 body: std::fs::read_to_string(&doc.abs)
                     .map(|text| {
                         let body = after_frontmatter(&text).unwrap_or(&text);
                         match doc.format {
-                            DocFormat::Md => without_title(body, &doc.title),
-                            // a page prints as its source: its title is in it, and nothing is cut
-                            DocFormat::Html => body,
+                            DocFormat::Md => without_title(body, &doc.title).to_string(),
+                            // a page's source is printed whole: its title is in it, and nothing is cut
+                            DocFormat::Html if source => body.to_string(),
+                            DocFormat::Html => page_markdown(body),
                         }
-                        .to_string()
                     })
                     .unwrap_or_default(),
             })
@@ -195,8 +201,23 @@ impl Render for DocsAnswer {
                 let notes = bodies
                     .iter()
                     .map(|doc| {
+                        // a page says what its text is: the agent that wants the HTML asks for it
+                        let kind = match (doc.format, doc.converted) {
+                            (DocFormat::Md, _) => String::new(),
+                            (DocFormat::Html, true) => format!(
+                                "   {}\n",
+                                style::paint(
+                                    style::dim(),
+                                    "HTML page, shown as Markdown (--source for its HTML)"
+                                )
+                            ),
+                            (DocFormat::Html, false) => format!(
+                                "   {}\n",
+                                style::paint(style::dim(), "HTML page, its source")
+                            ),
+                        };
                         let mut text = format!(
-                            "{} {}\n   {}\n{}",
+                            "{} {}\n   {}\n{kind}{}",
                             style::paint(style::dim(), "──"),
                             style::paint(style::title(), &doc.title),
                             style::paint(style::dim(), &doc.path),
@@ -360,6 +381,7 @@ async fn file_command(
     narrow_by: Option<&str>,
     command: &'static str,
     view: View,
+    source: bool,
 ) -> Result<(), Failure> {
     let narrow_by = narrowing(narrow_by)?;
     let nodes = expand(std::slice::from_ref(&args.node))?;
@@ -378,7 +400,7 @@ async fn file_command(
             }
             answer.view = Some(view);
             Ok(if view == View::Read {
-                answer.read()
+                answer.read(source)
             } else {
                 answer
             })

@@ -364,6 +364,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       else await vscode.commands.executeCommand("vscode.open", uri);
     },
     showDoc: (params) => commands.showDoc(params),
+    showDocLink: (params) => commands.showDocLink(params),
     command: async (name) => void (await (name === "openFolder" ? vscode.commands.executeCommand("workbench.action.files.openFolder") : vscode.commands.executeCommand("vnoc.refreshStructure"))),
     tours,
   });
@@ -714,6 +715,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     editStates: () => editStatePosts,
     /** a doc row of the search was picked (`Requests.showDoc`): the docs tab pinned to the node with that doc chosen */
     showDoc: (params: Parameters<typeof commands.showDoc>[0]) => commands.showDoc(params),
+    /** a click on a doc link of a tour's step (`Requests.showDocLink`) */
+    showDocLink: (params: Parameters<typeof commands.showDocLink>[0]) => commands.showDocLink(params),
     /** an HTML doc's page loaded in its frame, each time, in order: the doc's path and the state (`ready`) */
     htmlDocStates: () => htmlDocStatePosts,
     /** a command for the canvas page that only the test suite sends: set a draft's text, press Save on a card (the suite cannot type or press keys in a webview) */

@@ -9,7 +9,7 @@ import { on, post, request } from "../host.ts";
 import { useData } from "../state/data.ts";
 import { dispatch } from "../state/session.ts";
 import { setStageFolded, setStageHeight, setStageText, useView } from "../state/view.ts";
-import { type Current, type Shown, ADDING_LINE, MAX_SHARE, NARROW_BELOW, becameWritten, callLines, currentOf, enterDoes, keyMove, lookOf, nextLabel, notWrittenSentence, positionWords, segmentsOf, stageHeightFor } from "./layout.ts";
+import { type Current, type Shown, ADDING_LINE, MAX_SHARE, NARROW_BELOW, becameWritten, callLines, currentOf, enterDoes, keyMove, lookOf, nextLabel, notWrittenSentence, positionWords, segmentsOf, stageHeightFor, textLargeShows, textLargeStays } from "./layout.ts";
 import { goToStop } from "./goToCode.ts";
 import { stepLabel } from "./labels.ts";
 import { prefersReducedMotion } from "../lib/motion.ts";
@@ -21,6 +21,7 @@ import { Foot } from "./stage/Foot.tsx";
 import { Header } from "./stage/Header.tsx";
 import type { TextDrawn } from "./stage/Rich.tsx";
 import { measureStage, transitionsOf } from "./stage/measure.ts";
+import { TextLarge } from "./stage/TextLarge.tsx";
 import { TextPane } from "./stage/TextPane.tsx";
 import { type Shown as Code, useCode } from "./stage/useCode.ts";
 import { useAsWritten, writtenWait } from "./stage/useWritten.ts";
@@ -78,6 +79,8 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
   }, []);
   const narrow = room.width < NARROW_BELOW;
   const [drawn, setDrawn] = useState<CodeDrawn>({ scrolledTo: 0, lit: [], thin: [], coloured: 0, step: null, text: null, more: 0 });
+  /** the step's text is open large (docs/39 §3b): not kept, a tour opened again starts closed */
+  const [large, setLarge] = useState(false);
   const [textDrawn, setTextDrawn] = useState<TextDrawn>({ lists: 0, tables: 0, fences: 0, diagrams: 0, drawn: 0, failed: 0 });
 
   useEffect(() => {
@@ -88,12 +91,19 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
     };
   }, [tourId]);
 
+  useEffect(() => setLarge(false), [tourId]);
+
   const answer = held.id === tourId ? held.view : null;
   const view: TourView | null = answer && "stops" in answer ? answer : null;
   const current: Current | null = view ? currentOf(view) : null;
   const look = current ? lookOf(current) : null;
   const stop = current?.stop ?? null;
   const step = current?.step ?? null;
+  // a move to the cover or the end card, or a folded stage, closes the large text
+  const largeOpen = textLargeStays(large, current, folded);
+  useEffect(() => {
+    if (large && !largeOpen) setLarge(false);
+  }, [large, largeOpen]);
   const node = structure && stop?.key ? (findNode(structure.root, stop.key) ?? null) : null;
   // a step the code no longer matches: for a pinned tour, the code as it was written (`tourCode`, asked when such a step is shown), else the dashed look
   const [chosen, setChosen] = useState<{ step: string; choice: Choice } | null>(null);
@@ -158,6 +168,9 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
   /** where the reader is (the cover, a step, the end card): `Enter` is the stage's only on the cover and the end card */
   const modeNow = useRef<Current["mode"] | null>(null);
   modeNow.current = current?.mode ?? null;
+  /** what the stage shows, for the suite's `textLarge` */
+  const currentNow = useRef<Current | null>(null);
+  currentNow.current = current;
   callTo.current = view && stop ? callLines(view, stop.id) : new Map();
   act.current = {
     // a tour with no plan, on its last written step: there is no next step to go to yet, and the core would take the reader to the end card of a tour that is not finished
@@ -194,6 +207,9 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
     commitAndPin: () => void openPinDialog(tourId, view?.title ?? null),
     // the end card's **Share…**: the row's act; the host asks the core and says its words
     share: () => void request("tourShare", { id: tourId }).catch(() => {}),
+    // the `⤢` button: the step's text, large (the suite's `textLarge` and `textLargeClose`)
+    textLarge: () => textLargeShows(currentNow.current) && setLarge(true),
+    textLargeClose: () => setLarge(false),
     goToCode: () => stop && goToStop(structure?.root ?? null, stop, step),
   };
   const jump = useCallback((to: string) => go(tourId, to), [tourId]);
@@ -234,6 +250,8 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
         // `jump:s2` and `callLine:6`: a jump to a stop, and a click on the call at that line of the code
         const [what, arg] = key.split(":");
         if (what === "jump") go(tourId, arg);
+        else if (what === "docLink") document.querySelector<HTMLElement>(`.tour-md a[data-href="${CSS.escape(key.slice("docLink:".length))}"]`)?.click(); // a click on that link of the step's text
+        else if (what === "large") document.querySelector<HTMLElement>(`[data-part="text-large-bar"] ${arg === "prev" ? ".stage-secondary" : ".stage-primary"}`)?.click(); // Prev or Next in the large text's bar
         else if (what === "choose") setChosen({ step: stepNow.current ?? "", choice: arg === "now" ? "now" : "written" });
         else if (what === "callLine") {
           const target = callTo.current.get(Number(arg));
@@ -286,6 +304,10 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
       checkAt: view.check?.at ?? null,
       stopChecks: Object.fromEntries(view.stops.map((s) => [s.id, s.check ?? null])),
       markdown: textDrawn,
+      textLarge: (() => {
+        const column = document.querySelector('[data-part="text-large-text"]');
+        return { button: document.querySelector('[data-part="text-large-open"]') !== null, open: largeOpen, text: column?.textContent ?? null, position: document.querySelector('[data-part="text-large-position"]')?.textContent ?? null };
+      })(),
       beat,
       nextState: next,
       nextLabel: nextLabel(view, next),
@@ -312,7 +334,7 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
     return () => {
       live = false;
     };
-  }, [ticketKnown, narrow, folded, room.width, view, dry, beat, next, fading, code, codeDrawn, drawn.scrolledTo, drawn.coloured, drawn.more, drawn.lit.join(","), drawn.thin.join(","), textDrawn.lists, textDrawn.tables, textDrawn.fences, textDrawn.diagrams, textDrawn.drawn, textDrawn.failed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ticketKnown, narrow, folded, largeOpen, room.width, view, dry, beat, next, fading, code, codeDrawn, drawn.scrolledTo, drawn.coloured, drawn.more, drawn.lit.join(","), drawn.thin.join(","), textDrawn.lists, textDrawn.tables, textDrawn.fences, textDrawn.diagrams, textDrawn.drawn, textDrawn.failed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the suite's note of what the page waits for: a wait that failed says it (the drawing above is held back until the view, the code and its ticket have come)
   const waits = {
@@ -421,10 +443,14 @@ export function Stage({ tourId, contextId }: { tourId: string; contextId: string
               drag(e, (dx) => setStageText(clamp(start - dx, TEXT_MIN, TEXT_MAX)));
             }} />
             <div className="stage-right" style={textWidth === null ? undefined : { width: textWidth }}>
+              <button type="button" className="stage-icon stage-text-large" title="Open the text large" aria-label="Open the text large" data-part="text-large-open" onClick={() => act.current.textLarge()}>
+                <Codicon name="screen-full" />
+              </button>
               <TextPane view={view} stop={stop} step={step} parent={current!.parent} look={look} beat={beat} next={next} fade={fading !== null && fading === step.id} written={written} onChoose={(c) => setChosen({ step: step.id, choice: c })} onJump={jump} onTextDrawn={(d) => setTextDrawn((old) => (JSON.stringify(old) === JSON.stringify(d) ? old : d))} />
               <Foot view={view} next={next} onJump={jump} onMove={(m) => act.current[m]()} />
             </div>
           </div>
+          {largeOpen && <TextLarge view={view} stop={stop} step={step} look={look} beat={beat} next={next} onJump={jump} onMove={(m) => act.current[m]()} onClose={() => act.current.textLargeClose()} />}
         </>
       ) : (
         <>

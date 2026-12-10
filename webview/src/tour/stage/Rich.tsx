@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 
 import { request } from "../../host.ts";
 import { type Size, STEP, type View, fitView, naturalSize, panBy, wheelFactor, zoomAt } from "../diagramView.ts";
-import { type MermaidLike, diagramWidth, drawDiagram, linkTarget, mermaidTheme, naturalWidth, renderText, uniqueIds } from "../text.ts";
+import { type MermaidLike, diagramFitWidth, diagramWidth, drawDiagram, linkAction, mermaidTheme, naturalWidth, renderText, uniqueIds } from "../text.ts";
 import { highlightEnv, useHighlighter, useThemeName } from "./useHighlight.ts";
 
 /** What the suite reads of a drawn text: the Markdown it has, and how its diagrams ended (`failed`: the source is shown with a note). */
@@ -20,10 +20,11 @@ export interface TextDrawn {
 const DIAGRAM_PAD = 12;
 
 /** Sets the SVG of a drawn diagram to the width the size rule gives for the box it is in (80% of natural at least: a wider one scrolls inside the box). */
-function sizeDiagram(place: HTMLElement, natural: number | null) {
+function sizeDiagram(place: HTMLElement, natural: number | null, rule: "pane" | "fit") {
   const svg = place.querySelector("svg");
   if (!svg) return;
-  const width = diagramWidth(natural ?? 0, place.clientWidth - DIAGRAM_PAD);
+  const room = place.clientWidth - DIAGRAM_PAD;
+  const width = rule === "fit" ? diagramFitWidth(natural ?? 0, room) : diagramWidth(natural ?? 0, room);
   svg.style.maxWidth = "none";
   svg.style.width = `${width}px`;
   svg.style.height = "auto";
@@ -34,10 +35,10 @@ const loadMermaid = async (): Promise<MermaidLike> => (await import("mermaid")).
 
 /**
  * A model's words, drawn as Markdown (`../text.ts`): React puts in the renderer's HTML, which is made from escaped text (`html: false`), so nothing in a step is ever HTML. A
- * ` ```mermaid ` fence is drawn as a diagram by Mermaid (strict: its SVG is sanitised), loaded only now; it fits the pane, a click opens it large, and a diagram that does
- * not parse is its source and one line, never a blank. A link goes to the host (`openLink`) when it is `http(s)`; nothing navigates inside the webview.
+ * ` ```mermaid ` fence is drawn as a diagram by Mermaid (strict: its SVG is sanitised), loaded only now; it fits the pane (`diagrams="pane"`: at least 80% of its natural width; `"fit"`, in the large text: shrunk to the room, never scrolling), a click opens it large, and a diagram that does
+ * not parse is its source and one line, never a blank. A link goes to the host when it is `http(s)` (`openLink`) or a doc (`showDocLink`); nothing navigates inside the webview.
  */
-export function Rich({ text, className, onDrawn }: { text: string; className?: string; onDrawn?: (d: TextDrawn) => void }) {
+export function Rich({ text, className, onDrawn, diagrams = "pane" }: { text: string; className?: string; onDrawn?: (d: TextDrawn) => void; diagrams?: "pane" | "fit" }) {
   const hl = useHighlighter();
   const theme = useThemeName();
   const rendered = useMemo(() => renderText(text, highlightEnv(hl, theme)), [text, hl, theme]);
@@ -66,7 +67,7 @@ export function Rich({ text, className, onDrawn }: { text: string; className?: s
     let live = true;
     // a pane that is dragged wider or narrower: the diagrams follow the rule again
     const sizes = new ResizeObserver((entries) => {
-      for (const e of entries) sizeDiagram(e.target as HTMLElement, original.current.get(e.target)?.natural ?? null);
+      for (const e of entries) sizeDiagram(e.target as HTMLElement, original.current.get(e.target)?.natural ?? null, diagrams);
     });
     places.forEach(async (place, n) => {
       const source = rendered.diagrams[Number(place.dataset.diagram)];
@@ -76,7 +77,7 @@ export function Rich({ text, className, onDrawn }: { text: string; className?: s
         place.innerHTML = result.svg; // Mermaid's SVG with `securityLevel: "strict"`: sanitised
         const natural = naturalWidth(result.svg);
         original.current.set(place, { svg: result.svg, natural });
-        sizeDiagram(place, natural);
+        sizeDiagram(place, natural, diagrams);
         sizes.observe(place);
         place.classList.add("tour-diagram-drawn");
         place.tabIndex = 0;
@@ -101,8 +102,9 @@ export function Rich({ text, className, onDrawn }: { text: string; className?: s
     const a = target?.closest("a");
     if (a) {
       e.preventDefault();
-      const href = linkTarget(a.getAttribute("data-href"));
-      if (href) void request("openLink", { href, from: "" }).catch(() => {});
+      const action = linkAction(a.getAttribute("data-href"));
+      if (action?.kind === "doc") void request("showDocLink", { path: action.path }).catch(() => {});
+      else if (action?.kind === "web") void request("openLink", { href: action.href, from: "" }).catch(() => {});
       return;
     }
     const diagram = target?.closest(".tour-diagram-drawn");

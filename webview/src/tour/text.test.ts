@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type MermaidLike, diagramWidth, drawDiagram, linkTarget, mermaidTheme, naturalWidth, renderText, uniqueIds } from "./text.ts";
+import { type MermaidLike, DOC_LINK_TITLE, diagramFitWidth, diagramWidth, docLinkPath, drawDiagram, linkAction, linkTarget, mermaidTheme, naturalWidth, renderText, uniqueIds } from "./text.ts";
 
 test("a paragraph keeps its words, `code` and emphasis and strong are marks", () => {
   assert.equal(renderText("It checks the stock.").html, "<p>It checks the stock.</p>\n");
@@ -116,4 +116,52 @@ test("an SVG drawn a second time (the enlarged diagram) has ids of its own: the 
   assert.equal(second, '<svg id="tour-a-0-large"><style>#tour-a-0-large .node{fill:red}#tour-a-0-large .edge-1{x:1}</style><defs><marker id="arrow-large"></marker></defs><path marker-end="url(#arrow-large)" id="arrow-path-large"/><use href="#arrow-path-large"/></svg>');
   const ids = (s: string) => Array.from(s.matchAll(/\bid="([^"]+)"/g), (m) => m[1]);
   assert.equal(new Set([...ids(svg), ...ids(second)]).size, ids(svg).length * 2, "no id of the first is in the second");
+});
+
+// the same cases as `what_a_doc_link_is` in crates/vnoc/src/tours/rules.rs: keep the two lists together
+test("a doc link is .vnoc/nodes/<xx>/<ID>/<file>.md|.html, as the Rust check reads it", () => {
+  const path = ".vnoc/nodes/XK/01J9ZABCDEFGHJKMNPQRSTVWXK/flow.html";
+  for (const target of [path, `./${path}`, `/${path}`, `${path}#retry`, ".vnoc/nodes/XK/01J9ZABCDEFGHJKMNPQRSTVWXK/notes.md"]) {
+    assert.equal(docLinkPath(target), target.split("#")[0].replace(/^\.\//, "").replace(/^\//, ""), target);
+  }
+  for (const target of [
+    "https://example.com/.vnoc/nodes/XK/ID/a.md",
+    "docs/flow.html",
+    ".vnoc/nodes/XK/ID/a.txt",
+    ".vnoc/nodes/XK/ID/.html",
+    ".vnoc/nodes/XK/ID/sub/a.md",
+    ".vnoc/nodes/XK/a.md",
+    ".vnoc/nodes/X/ID/a.md",
+    ".vnoc/nodes/../ID/a.md",
+    ".vnoc/nodes/XK/../a.md",
+    ".vnoc/node.toml",
+    "../.vnoc/nodes/XK/ID/a.md",
+    "",
+  ]) {
+    assert.equal(docLinkPath(target), null, target);
+  }
+  assert.equal(docLinkPath(null), null);
+});
+
+test("a click on a link: a doc goes to the host's doc request, http to the browser, the rest nowhere; a doc link says Open the doc", () => {
+  const doc = ".vnoc/nodes/XK/ID1/flow.html";
+  assert.deepEqual(linkAction(doc), { kind: "doc", path: doc });
+  assert.deepEqual(linkAction(`./${doc}#a`), { kind: "doc", path: doc });
+  assert.deepEqual(linkAction("https://example.com/a.md"), { kind: "web", href: "https://example.com/a.md" });
+  assert.equal(linkAction("billing/charge.py"), null);
+  assert.equal(linkAction(null), null);
+  const { html } = renderText(`See [the flow](${doc}) and [the site](https://example.com).`);
+  assert.ok(html.includes(`<a href="#" data-href="${doc}" title="${DOC_LINK_TITLE}">the flow</a>`), html);
+  assert.ok(html.includes('<a href="#" data-href="https://example.com">the site</a>'), html);
+  assert.equal(DOC_LINK_TITLE, "Open the doc");
+});
+
+test("in the large text a diagram is drawn at its natural width, shrunk to the room and no more, with no 80% floor", () => {
+  assert.equal(diagramFitWidth(600, 1000), 600, "narrower than the room: its own width");
+  assert.equal(diagramFitWidth(1000, 600), 600, "wider than the room: shrunk to it (the pane's rule would keep 800)");
+  assert.equal(diagramFitWidth(1000, 1000), 1000);
+  assert.equal(diagramFitWidth(0, 600), 600, "no natural width: the room");
+  assert.equal(diagramFitWidth(500, 600.7), 500);
+  assert.equal(diagramFitWidth(1000, 600.7), 600, "whole pixels");
+  assert.equal(diagramFitWidth(1000, -5), 0, "no room, no width");
 });

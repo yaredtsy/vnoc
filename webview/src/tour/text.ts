@@ -31,7 +31,11 @@ const md = new MarkdownIt({ html: false, linkify: true });
 md.renderer.rules.image = (tokens, i) => `<span class="tour-image">${md.utils.escapeHtml(tokens[i].content || "image")}</span>`;
 
 // a link is not followed inside the webview: the click goes to the host. The target travels in `data-href`
-md.renderer.rules.link_open = (tokens, i) => `<a href="#" data-href="${md.utils.escapeHtml(String(tokens[i].attrGet("href") ?? ""))}">`;
+md.renderer.rules.link_open = (tokens, i) => {
+  const href = String(tokens[i].attrGet("href") ?? "");
+  const title = docLinkPath(href) !== null ? ` title="${DOC_LINK_TITLE}"` : "";
+  return `<a href="#" data-href="${md.utils.escapeHtml(href)}"${title}>`;
+};
 
 // a table scrolls sideways inside the pane when it is wide
 md.renderer.rules.table_open = () => '<div class="tour-table"><table>';
@@ -100,6 +104,28 @@ export function uniqueIds(svg: string, suffix: string): string {
 /** Mermaid's theme for VS Code's: `dark` on a dark theme, `default` on a light one (the cards choose theirs the same way: `currentTheme` in `lib/highlighter.ts`). */
 export const mermaidTheme = (shikiTheme: string): string => (shikiTheme.endsWith("light") ? "default" : "dark");
 
+/** The tooltip of a link to a doc. */
+export const DOC_LINK_TITLE = "Open the doc";
+
+/**
+ * The path a link target names when it is a doc link (docs/39 §3): `.vnoc/nodes/<xx>/<ID>/<file>.md|.html` from the project root, a leading `./` or `/` allowed, a `#…`
+ * dropped. null for anything else. The Rust twin is `doc_link` in `crates/vnoc/src/tours/rules.rs`: keep the two on the same cases (`text.test.ts` and its tests).
+ */
+export function docLinkPath(href: string | null): string | null {
+  if (href === null) return null;
+  const target = href.split("#")[0].replace(/^\.\//, "").replace(/^\//, "");
+  return /^\.vnoc\/nodes\/(?!\.\.)[^/]{2}\/(?!\.\.?\/)[^/]+\/[^/]+\.(?:md|html)$/u.test(target) ? target : null;
+}
+
+/** What a click on a link of a text does: a doc is shown by the host, an `http(s)` address is opened by it, anything else does nothing. */
+export type LinkAction = { kind: "doc"; path: string } | { kind: "web"; href: string } | null;
+export function linkAction(href: string | null): LinkAction {
+  const path = docLinkPath(href);
+  if (path !== null) return { kind: "doc", path };
+  const web = linkTarget(href);
+  return web === null ? null : { kind: "web", href: web };
+}
+
 /** The target of a click on a link of a text: only an `http(s)` address goes to the host; a relative path or anything else goes nowhere. */
 export function linkTarget(href: string | null): string | null {
   return href !== null && /^https?:\/\//i.test(href) ? href : null;
@@ -115,6 +141,15 @@ export const DIAGRAM_MIN_SHARE = 0.8;
 export function diagramWidth(natural: number, available: number): number {
   if (!(natural > 0)) return Math.max(0, Math.floor(available));
   return Math.round(Math.min(natural, Math.max(natural * DIAGRAM_MIN_SHARE, available)));
+}
+
+/**
+ * The width a diagram is drawn at in the large text dialog (docs/39 §3b), in a box `available` px wide: its natural width, shrunk to fit the box and no more, so it never scrolls
+ * sideways there (the pane's `diagramWidth` holds it to 80% of natural at least). With no natural width, the box's. Whole pixels.
+ */
+export function diagramFitWidth(natural: number, available: number): number {
+  const room = Math.max(0, Math.floor(available));
+  return natural > 0 ? Math.round(Math.min(natural, room)) : room;
 }
 
 /** The natural width of an SVG Mermaid made: the third number of its `viewBox`. null when it has none. */

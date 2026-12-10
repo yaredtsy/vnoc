@@ -4,7 +4,7 @@ import * as vscode from "vscode";
 import type { DocFormat } from "@vnoc/shared/docFormat.ts";
 import type { TreeNode } from "@vnoc/shared/messages";
 
-import { NEEDS_A_TITLE, addDocBox, otherKind, startLine } from "./addDocBox";
+import { NEEDS_A_TITLE, addDocBox, otherKind, resolveTitle, startLine } from "./addDocBox";
 import { nodeName } from "./saveDraft";
 
 // "Add doc" (07-ui/02-design.md, docs/36-html-docs.md §3): ask for a title (and, with one button on the box, for a note or an HTML page), ask the once-per-project question, let the core attach, open the new doc.
@@ -35,14 +35,20 @@ interface AttachResult {
 
 /**
  * The title box: VS Code's own input box, with one button that switches between a Markdown note (the default every time) and an HTML page. Resolves to the
- * title as typed and the kind, or `undefined` when the box is dismissed (Esc): nothing has been written.
+ * title without its ending and the kind (the ending decides when the title has one, the button when it has not: `resolveTitle`), or `undefined` when the box is dismissed (Esc): nothing has been written.
  */
 function askTitle(name: string, value: string): Promise<{ title: string; kind: DocFormat } | undefined> {
   return new Promise((resolve) => {
     const box = vscode.window.createInputBox();
-    let kind: DocFormat = "md";
+    let button: DocFormat = "md";
+    // the kind the box shows: what the title's ending says, else the button's
+    const kindNow = () => resolveTitle(box.value, button).kind;
+    let shown: DocFormat | undefined;
     const show = () => {
-      const words = addDocBox(kind, name);
+      const now = kindNow();
+      if (now === shown) return; // the box already says it: typing does not redraw the button
+      shown = now;
+      const words = addDocBox(now, name);
       box.title = words.title;
       box.prompt = words.prompt;
       box.buttons = [{ iconPath: new vscode.ThemeIcon(words.icon), tooltip: words.tooltip }];
@@ -58,18 +64,20 @@ function askTitle(name: string, value: string): Promise<{ title: string; kind: D
       box.dispose();
     };
     box.onDidTriggerButton(() => {
-      kind = otherKind(kind);
+      button = otherKind(button);
       show();
     });
     box.onDidChangeValue((text) => {
-      box.validationMessage = text.trim() ? undefined : NEEDS_A_TITLE;
+      box.validationMessage = resolveTitle(text, button).title ? undefined : NEEDS_A_TITLE;
+      show();
     });
     box.onDidAccept(() => {
-      if (!box.value.trim()) {
+      const { title, kind } = resolveTitle(box.value, button);
+      if (!title) {
         box.validationMessage = NEEDS_A_TITLE;
         return;
       }
-      finish({ title: box.value, kind });
+      finish({ title, kind });
     });
     box.onDidHide(() => finish(undefined));
     box.show();
@@ -118,7 +126,7 @@ export async function addDoc(request: Request, gitRoot: string, node: TreeNode, 
     const wasDirty = document?.isDirty ?? false;
     const params: AttachParams = {
       key,
-      title: title.trim(),
+      title,
       // sent for a page only: a note is what an older core does, and it gets exactly what it always got
       ...(kind === "html" ? { format: "html" as const } : {}),
       markers,

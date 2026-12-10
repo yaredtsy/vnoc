@@ -8,6 +8,7 @@ mod doc_text;
 mod html_text;
 pub(crate) mod layout;
 mod lock;
+mod page_markdown;
 mod read;
 mod tags;
 mod trash;
@@ -22,6 +23,7 @@ use vnoc_domain::{LocationKey, NodeId, NodeToml};
 pub use doc_text::{DocStats, DocText, DocTexts, MAX_DOC_BYTES};
 pub use html_text::{page_title, page_warnings, starter_page};
 pub use lock::{DEFAULT_WAIT, LockError, ToursLock, ToursLockError, WriteLock};
+pub use page_markdown::page_markdown;
 pub(crate) use read::after_frontmatter;
 pub use read::{DocFormat, DocInfo, Frontmatter, LoadProblem, LoadReport, NodeRecord, frontmatter};
 pub use tags::{

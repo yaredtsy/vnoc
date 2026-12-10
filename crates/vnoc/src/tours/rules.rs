@@ -13,6 +13,7 @@
 //! [`MAX_TABLE_ROWS`] rows (and a fence that is never closed, which would swallow the blocks after it).
 
 use std::fmt;
+use std::path::Path;
 
 use vnoc_domain::NodeKind;
 
@@ -47,9 +48,11 @@ pub struct NodeLines {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Options {
+pub struct Options<'a> {
     /// `--same-as`: the text is one sentence, and has no blocks.
     pub same_as: bool,
+    /// The folder `.vnoc/` is in. With it, a link to a doc that is not there is refused (`doc_link`); without it, doc links are not looked at.
+    pub docs_root: Option<&'a Path>,
 }
 
 /// A node shorter than this many lines is one step (W9).
@@ -79,7 +82,7 @@ fn refusal(place: impl Into<String>, problem: impl Into<String>) -> Refusal {
 }
 
 /// Every refusal of this text for this node, in text order; empty when it is good. Run `body::read`'s refusals first: they are the shape of the text.
-pub fn check(body: &Body, node: &NodeLines, detail: Detail, options: Options) -> Vec<Refusal> {
+pub fn check(body: &Body, node: &NodeLines, detail: Detail, options: Options<'_>) -> Vec<Refusal> {
     let mut out = Vec::new();
 
     let intro_budget = if options.same_as {
@@ -89,6 +92,7 @@ pub fn check(body: &Body, node: &NodeLines, detail: Detail, options: Options) ->
     };
     over(&mut out, "intro", &scan(&body.intro).prose, intro_budget);
     markdown(&mut out, "intro", &body.intro);
+    doc_links(&mut out, "intro", &body.intro, options.docs_root);
 
     // the blocks, flat, in the order they were written, each with the block it is a detail of
     let mut flat: Vec<(&BodyBlock, Option<&BodyBlock>)> = Vec::new();
@@ -207,8 +211,66 @@ pub fn check(body: &Body, node: &NodeLines, detail: Detail, options: Options) ->
             budget((240, 420, 900), detail),
         );
         markdown(&mut out, &text_place, &block.text);
+        doc_links(&mut out, &place, &block.text, options.docs_root);
     }
     out
+}
+
+/// The path a link target names when it is a **doc link** (`39 §3`): `.vnoc/nodes/<xx>/<ID>/<file>.md|.html`, from the project root, a leading `./` or `/` allowed,
+/// a `#…` dropped. `None` for anything else (`http(s)`, a relative file, a path with `..`). The TypeScript twin is `docLinkPath` in `webview/src/tour/text.ts`:
+/// keep the two on the same cases.
+pub fn doc_link(target: &str) -> Option<String> {
+    let target = target.split('#').next().unwrap_or("");
+    let target = target.strip_prefix("./").unwrap_or(target);
+    let target = target.strip_prefix('/').unwrap_or(target);
+    let parts: Vec<&str> = target.split('/').collect();
+    let [vnoc, nodes, shard, id, file] = parts[..] else {
+        return None;
+    };
+    let stem = file
+        .strip_suffix(".md")
+        .or_else(|| file.strip_suffix(".html"))?;
+    (vnoc == ".vnoc"
+        && nodes == "nodes"
+        && shard.chars().count() == 2
+        && !id.is_empty()
+        && !stem.is_empty()
+        && [shard, id].iter().all(|p| *p != "." && *p != ".."))
+    .then(|| target.to_string())
+}
+
+/// The targets of the links of a text, in order: `[words](target)` outside fences and `code` spans, up to the first space or `)` (a title after it is dropped).
+fn link_targets(text: &str) -> Vec<String> {
+    let outside = outside_code_spans(&scan(text).outside_fences);
+    let mut out = Vec::new();
+    let mut rest = outside.as_str();
+    while let Some(at) = rest.find("](") {
+        let after = &rest[at + 2..];
+        let end = after.find([')', ' ', '\t', '\n']).unwrap_or(after.len());
+        out.push(after[..end].to_string());
+        rest = &after[end..];
+    }
+    out
+}
+
+/// A link to a doc that is not on disk, once per link of the part: `block 2: a link to a doc that does not exist: .vnoc/nodes/PS/…/flow.html (vnoc doc path <node>
+/// prints a node's docs)`. `place` is `intro` or `block N`.
+fn doc_links(out: &mut Vec<Refusal>, place: &str, text: &str, root: Option<&Path>) {
+    let Some(root) = root else { return };
+    let mut seen: Vec<String> = Vec::new();
+    for target in link_targets(text) {
+        let Some(path) = doc_link(&target) else {
+            continue;
+        };
+        if seen.contains(&path) || root.join(&path).is_file() {
+            continue;
+        }
+        out.push(refusal(
+            place,
+            format!("{place}: a link to a doc that does not exist: {path} (vnoc doc path <node> prints a node's docs)"),
+        ));
+        seen.push(path);
+    }
 }
 
 /// A block whose lines overlap a block beside it (the same parent), in words that say what to do: `block 3: lines 40-60 overlap block 2 (35-50) beside it:
@@ -766,7 +828,10 @@ mod tests {
             );
         }
         assert!(normal("A folder holds the checkout code.", &folder("app")).is_empty());
-        let same = Options { same_as: true };
+        let same = Options {
+            same_as: true,
+            ..Options::default()
+        };
         assert_eq!(
             say(
                 "Called again here.\n## 1-2 T\nt",
@@ -840,7 +905,13 @@ mod tests {
                     let words = "a".repeat(length);
                     let (text, options) = match field {
                         "intro" => (words, Options::default()),
-                        "same-as" => (words, Options { same_as: true }),
+                        "same-as" => (
+                            words,
+                            Options {
+                                same_as: true,
+                                ..Options::default()
+                            },
+                        ),
                         "block 1 text" => (format!("I.\n## 1-2 T\n{words}"), Options::default()),
                         _ => (format!("I.\n## 1-2 {words}\nt"), Options::default()),
                     };
@@ -1137,7 +1208,10 @@ mod tests {
                 &"s".repeat(181),
                 &big(),
                 Detail::Normal,
-                Options { same_as: true }
+                Options {
+                    same_as: true,
+                    ..Options::default()
+                }
             ),
             ["intro: 181 of 180 characters"]
         );
@@ -1146,7 +1220,10 @@ mod tests {
                 &"s".repeat(240),
                 &big(),
                 Detail::Detailed,
-                Options { same_as: true }
+                Options {
+                    same_as: true,
+                    ..Options::default()
+                }
             )
             .is_empty()
         );
@@ -1253,5 +1330,98 @@ mod tests {
         let (body, _) = body::read("I.\n## 50-60 T\nt");
         let said = check(&body, &node("f", 1, 30), Detail::Normal, Options::default());
         assert_eq!(said[0].place, "block 1");
+    }
+
+    #[test]
+    fn what_a_doc_link_is() {
+        let id = "01J9ZABCDEFGHJKMNPQRSTVWXK";
+        let path = format!(".vnoc/nodes/XK/{id}/flow.html");
+        for target in [
+            path.clone(),
+            format!("./{path}"),
+            format!("/{path}"),
+            format!("{path}#retry"),
+            format!(".vnoc/nodes/XK/{id}/notes.md"),
+        ] {
+            assert_eq!(doc_link(&target), Some(path_of(&target)), "{target}");
+        }
+        for target in [
+            "https://example.com/.vnoc/nodes/XK/ID/a.md",
+            "docs/flow.html",
+            ".vnoc/nodes/XK/ID/a.txt",
+            ".vnoc/nodes/XK/ID/.html",
+            ".vnoc/nodes/XK/ID/sub/a.md",
+            ".vnoc/nodes/XK/a.md",
+            ".vnoc/nodes/X/ID/a.md",
+            ".vnoc/nodes/../ID/a.md",
+            ".vnoc/nodes/XK/../a.md",
+            ".vnoc/node.toml",
+            "../.vnoc/nodes/XK/ID/a.md",
+            "",
+        ] {
+            assert_eq!(doc_link(target), None, "{target}");
+        }
+    }
+
+    /// the path a doc link names: the target without a leading `./` or `/` and without `#…`
+    fn path_of(target: &str) -> String {
+        let t = target.split('#').next().unwrap();
+        t.trim_start_matches("./")
+            .trim_start_matches('/')
+            .to_string()
+    }
+
+    fn doc_refusals(text: &str, root: &Path) -> Vec<String> {
+        let (parsed, shape) = body::read(text);
+        assert!(shape.is_empty(), "{shape:?}");
+        check(
+            &parsed,
+            &big(),
+            Detail::Normal,
+            Options {
+                docs_root: Some(root),
+                ..Options::default()
+            },
+        )
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+    }
+
+    #[test]
+    fn a_link_to_a_doc_that_is_not_there_is_refused_once() {
+        let root = std::env::temp_dir().join(format!("vnoc-doclink-{}", std::process::id()));
+        let dir = root.join(".vnoc/nodes/XK/ID1");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("flow.html"), "<p>x</p>").unwrap();
+        let there = ".vnoc/nodes/XK/ID1/flow.html";
+        let gone = ".vnoc/nodes/XK/ID1/gone.md";
+        // an existing doc, an http link, a plain relative link, and a link inside a fence or a code span: nothing
+        let ok = format!(
+            "See [flow]({there}), [site](https://example.com/a.md), [more](docs/a.md) and `[x]({gone})`.\n\n```\n[y]({gone})\n```\n## 1-5 A\nSee [flow](./{there}#top)."
+        );
+        assert_eq!(doc_refusals(&ok, &root), Vec::<String>::new());
+        // a missing one: named with its block, once per link
+        let bad = format!(
+            "Intro [a]({gone}) and [b]({gone}).\n## 1-5 A\nSee [a](/{gone}) and [f]({there}).\n## 6-9 B\n[a]({gone})"
+        );
+        assert_eq!(
+            doc_refusals(&bad, &root),
+            [
+                format!(
+                    "intro: a link to a doc that does not exist: {gone} (vnoc doc path <node> prints a node's docs)"
+                ),
+                format!(
+                    "block 1: a link to a doc that does not exist: {gone} (vnoc doc path <node> prints a node's docs)"
+                ),
+                format!(
+                    "block 2: a link to a doc that does not exist: {gone} (vnoc doc path <node> prints a node's docs)"
+                ),
+            ]
+        );
+        // with no root, doc links are not looked at
+        let (parsed, _) = body::read(&bad);
+        assert!(check(&parsed, &big(), Detail::Normal, Options::default()).is_empty());
+        std::fs::remove_dir_all(&root).ok();
     }
 }

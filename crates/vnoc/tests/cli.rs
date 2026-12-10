@@ -6895,6 +6895,45 @@ fn the_limits_of_a_tour_refuse_the_stop_and_write_nothing() {
 }
 
 #[test]
+fn a_step_may_link_to_a_doc_that_is_there_and_not_to_one_that_is_not() {
+    let root = sample_copy("tour-doc-link");
+    let tour = tour_start(&root, "doc links");
+    let dir = root.join(".vnoc/nodes/XK/01J9ZABCDEFGHJKMNPQRSTVWXK");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("flow.html"), "<p>flow</p>").unwrap();
+    let there = ".vnoc/nodes/XK/01J9ZABCDEFGHJKMNPQRSTVWXK/flow.html";
+    let gone = ".vnoc/nodes/XK/01J9ZABCDEFGHJKMNPQRSTVWXK/gone.html";
+
+    // a missing doc: refused, with the block's number and the way to find a doc; nothing is written
+    let before = listing(&root);
+    let body = format!(
+        "Intro.\n## 11-14 The retry\nThe rule is in [the flow]({gone}) and [again]({gone}).\n"
+    );
+    let out = tour_add(&root, &tour, RETRY, &[], &body);
+    assert_eq!(code(&out), 2, "{}", text(&out.stderr));
+    let said = text(&out.stderr);
+    assert_eq!(
+        said.matches("a link to a doc that does not exist").count(),
+        1,
+        "once per link: {said}"
+    );
+    assert!(
+        said.contains(&format!(
+            "block 1: a link to a doc that does not exist: {gone} (vnoc doc path <node> prints a node's docs)"
+        )),
+        "{said}"
+    );
+    assert_eq!(listing(&root), before);
+
+    // a doc that is there, an http link and a plain relative link: accepted
+    let body = format!(
+        "Intro.\n## 11-14 The retry\nThe rule is in [the flow]({there}), [site](https://example.com/x) and [file](billing/charge.py).\n"
+    );
+    let out = tour_add(&root, &tour, RETRY, &[], &body);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+}
+
+#[test]
 fn add_writes_the_tour_file_and_nothing_else_in_the_project() {
     let root = sample_copy("tour-writes-only-the-tour");
     let tour = tour_start(&root, "retry_charge");
@@ -14103,6 +14142,101 @@ fn doc_new_html_with_no_body_writes_the_frontmatter_and_the_starter_page_and_lis
 }
 
 #[test]
+fn doc_new_with_a_title_that_ends_in_html_makes_a_page_and_in_md_a_note_and_the_ending_is_not_the_title()
+ {
+    let root = started_copy("title-ending", &[]);
+    stdout_of(&root, &["doc", "new", TAX_RATE, "--title", "flow.html"]);
+    stdout_of(&root, &["doc", "new", TAX_RATE, "--title", " Notes.MD "]);
+    let folder = the_node_folder(&root);
+    assert_eq!(files_ending(&folder, ".html"), ["flow.html"]);
+    assert_eq!(files_ending(&folder, ".md"), ["notes.md"]);
+    let page = std::fs::read_to_string(folder.join("flow.html")).unwrap();
+    assert!(
+        page.contains("<title>flow</title>") && page.contains("<h1>flow</h1>"),
+        "{page}"
+    );
+    assert!(!page.contains("flow.html</"), "{page}");
+    let note = std::fs::read_to_string(folder.join("notes.md")).unwrap();
+    assert!(note.contains("\n# Notes\n"), "{note}");
+    let json = json_of(&root, &["doc", "list", TAX_RATE, "--json"]);
+    let docs = &json["results"][0]["docs"];
+    let titles: Vec<(String, String)> = docs
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| {
+            (
+                d["title"].as_str().unwrap().into(),
+                d["format"].as_str().unwrap().into(),
+            )
+        })
+        .collect();
+    assert!(
+        titles.contains(&("flow".into(), "html".into())),
+        "{titles:?}"
+    );
+    assert!(
+        titles.contains(&("Notes".into(), "md".into())),
+        "{titles:?}"
+    );
+    // the duplicate rule compares the title without its ending, of either kind
+    for again in ["flow.md", "FLOW", "flow.html", "notes.html"] {
+        let (exit, _, stderr) = stdout_any(&root, &["doc", "new", TAX_RATE, "--title", again]);
+        assert_eq!(exit, 2, "{again}: {stderr}");
+        assert!(stderr.contains("already has"), "{again}: {stderr}");
+    }
+    // one ending only
+    stdout_of(&root, &["doc", "new", TAX_RATE, "--title", "a.md.html"]);
+    assert!(files_ending(&folder, ".html").contains(&"a.md.html".to_string()));
+    // the flag agrees with the ending
+    stdout_of(
+        &root,
+        &["doc", "new", TAX_RATE, "--title", "b.html", "--html"],
+    );
+    assert!(files_ending(&folder, ".html").contains(&"b.html".to_string()));
+}
+
+#[test]
+fn doc_new_refuses_a_title_that_is_only_an_ending_and_an_ending_that_disagrees_with_what_else_was_asked()
+ {
+    let root = started_copy("title-ending-refused", &[]);
+    std::fs::write(root.join("page.html"), PAGE).unwrap();
+    std::fs::write(root.join("notes.md"), "words\n").unwrap();
+    let refused = |args: &[&str]| {
+        let mut all = vec!["doc", "new", TAX_RATE];
+        all.extend_from_slice(args);
+        let (exit, stdout, stderr) = stdout_any(&root, &all);
+        assert_eq!(exit, 2, "{args:?}: {stderr}");
+        assert!(stdout.is_empty(), "{args:?}: {stdout}");
+        stderr
+    };
+    for title in [".html", " .md ", ".HTML"] {
+        let stderr = refused(&["--title", title]);
+        assert!(
+            stderr.contains("a doc needs a title"),
+            "{title:?}: {stderr}"
+        );
+    }
+    let stderr = refused(&["--title", "flow.md", "--html"]);
+    assert!(
+        stderr.contains("the title ends in .md but --html asks for an HTML page"),
+        "{stderr}"
+    );
+    let stderr = refused(&["--title", "flow.md", "--body-file", "page.html"]);
+    assert!(
+        stderr.contains("the title ends in .md but --body-file page.html is an HTML page"),
+        "{stderr}"
+    );
+    let stderr = refused(&["--title", "flow.html", "--body-file", "notes.md"]);
+    assert!(
+        stderr.contains("the title ends in .html but --body-file notes.md is a note"),
+        "{stderr}"
+    );
+    // nothing was written
+    assert!(node_folders(&root).is_empty(), "{:?}", node_folders(&root));
+}
+
+#[test]
 fn a_body_file_that_ends_in_html_is_a_page_and_so_is_standard_input_with_the_flag() {
     let root = started_copy("html-new-body", &[]);
     std::fs::write(root.join("page.html"), PAGE).unwrap();
@@ -14481,7 +14615,7 @@ fn doc_read_prints_a_page_as_its_source_and_json_says_its_format() {
             "claude",
         ],
     );
-    let read = stdout_of(&root, &["doc", "read", TAX_RATE]);
+    let read = stdout_of(&root, &["doc", "read", TAX_RATE, "--source"]);
     let lines: Vec<&str> = read.lines().collect();
     assert!(
         lines[0].starts_with("function  billing/tax.py::rate_for"),
@@ -14492,11 +14626,12 @@ fn doc_read_prints_a_page_as_its_source_and_json_says_its_format() {
         lines[2].starts_with("   .vnoc/nodes/") && lines[2].ends_with("/mine.html"),
         "{read}"
     );
+    assert_eq!(lines[3], "   HTML page, its source");
     // the page, source and all, after the header: no frontmatter, and the `<h1>` is not taken for a title line to drop
-    assert_eq!(lines[3..].join("\n"), PAGE);
+    assert_eq!(lines[4..].join("\n"), PAGE);
     assert!(!read.contains("node:") && !read.contains("author:"));
     assert!(read.contains("<h1>Mine</h1>"));
-    let json = json_of(&root, &["doc", "read", TAX_RATE, "--json"]);
+    let json = json_of(&root, &["doc", "read", TAX_RATE, "--json", "--source"]);
     let body = &json["results"][0]["bodies"][0];
     assert_eq!(body["format"], "html");
     assert_eq!(body["title"], "Mine");
@@ -14510,13 +14645,23 @@ fn doc_read_prints_a_page_as_its_source_and_json_says_its_format() {
         b"The reason.\n",
     );
     assert_eq!(code(&note), 0, "{}", text(&note.stderr));
-    let both = stdout_of(&root, &["doc", "read", TAX_RATE]);
+    let both = stdout_of(&root, &["doc", "read", TAX_RATE, "--source"]);
     assert!(both.contains("── Why\n"), "{both}");
     assert!(
         both.contains("\nThe reason.\n") && !both.contains("# Why"),
         "{both}"
     );
     assert!(both.contains("<h1>Mine</h1>"), "{both}");
+    // without the flag the page is Markdown: the node's header, then its text; no HTML
+    let plain = stdout_of(&root, &["doc", "read", TAX_RATE]);
+    assert!(
+        plain.contains("# Mine\n\nThe gateway retries with zanzibar backoff.\n"),
+        "{plain}"
+    );
+    assert!(
+        !plain.contains("<h1>") && !plain.contains("xyzzyclass"),
+        "{plain}"
+    );
 }
 
 /// A node with a page `flow.html` and a note `flow.md`, and one other page, made by the command.
@@ -14560,10 +14705,94 @@ fn two_kinds_project(label: &str) -> (PathBuf, PathBuf) {
 }
 
 #[test]
+fn doc_read_prints_a_page_as_markdown_and_with_source_as_its_html_and_json_says_which() {
+    let root = started_copy("html-read-markdown", &[]);
+    let body = "<!doctype html><html><head><title>Flow</title><style>.zq { color: red }</style></head><body>\
+        <h1>Flow</h1><p>The <strong>gateway</strong> retries.</p>\
+        <svg aria-label=\"Caller to Gateway\"><text>Caller</text><text>Gateway</text></svg>\
+        <script>var secret = 1;</script></body></html>";
+    std::fs::write(root.join("page.html"), body).unwrap();
+    stdout_of(
+        &root,
+        &[
+            "doc",
+            "new",
+            TAX_RATE,
+            "--title",
+            "Flow",
+            "--body-file",
+            "page.html",
+        ],
+    );
+    stdout_of(&root, &["doc", "new", TAX_RATE, "--title", "Plain note"]);
+
+    // Markdown by default: the header says so, the CSS and script are gone, the diagram is a line
+    let md = stdout_of(&root, &["doc", "read", TAX_RATE, "flow"]);
+    let lines: Vec<&str> = md.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.starts_with("── Flow"))
+        .expect(&md);
+    assert!(lines[at + 1].trim().ends_with("/flow.html"), "{md}");
+    assert_eq!(
+        lines[at + 2].trim(),
+        "HTML page, shown as Markdown (--source for its HTML)",
+        "{md}"
+    );
+    assert!(
+        md.contains(
+            "# Flow\n\nThe **gateway** retries.\n\nDiagram: Caller to Gateway · Caller · Gateway\n"
+        ),
+        "{md}"
+    );
+    assert!(
+        !md.contains("<h1>") && !md.contains("color: red") && !md.contains("secret"),
+        "{md}"
+    );
+
+    // --source: the page's HTML, as 0.5.1 printed it
+    let src = stdout_of(&root, &["doc", "read", TAX_RATE, "flow", "--source"]);
+    assert!(src.contains("HTML page, its source"), "{src}");
+    assert!(
+        src.contains("<h1>Flow</h1>") && src.contains("color: red") && src.contains("var secret"),
+        "{src}"
+    );
+    assert!(!src.contains("shown as Markdown"), "{src}");
+
+    // a note is the same either way, and has no extra line
+    let note = stdout_of(&root, &["doc", "read", TAX_RATE, "plain-note"]);
+    let note_source = stdout_of(&root, &["doc", "read", TAX_RATE, "plain-note", "--source"]);
+    assert_eq!(note, note_source);
+    assert!(!note.contains("HTML page"), "{note}");
+
+    // --json: `body` follows the flag, `converted` says what it is
+    let json = json_of(&root, &["doc", "read", TAX_RATE, "--json"]);
+    let bodies = json["results"][0]["bodies"].as_array().unwrap();
+    let page = bodies.iter().find(|b| b["format"] == "html").unwrap();
+    assert_eq!(page["converted"], true);
+    assert!(
+        page["body"]
+            .as_str()
+            .unwrap()
+            .contains("The **gateway** retries.")
+    );
+    let note = bodies.iter().find(|b| b["format"] == "md").unwrap();
+    assert_eq!(note["converted"], false);
+    let json = json_of(&root, &["doc", "read", TAX_RATE, "--json", "--source"]);
+    let bodies = json["results"][0]["bodies"].as_array().unwrap();
+    let page = bodies.iter().find(|b| b["format"] == "html").unwrap();
+    assert_eq!(page["converted"], false);
+    assert!(page["body"].as_str().unwrap().contains("<h1>Flow</h1>"));
+}
+
+#[test]
 fn a_doc_named_flow_is_the_md_or_the_html_and_both_asks_for_the_ending() {
     let (root, _) = two_kinds_project("html-named");
     // the name with its ending
-    assert!(stdout_of(&root, &["doc", "read", TAX_RATE, "flow.html"]).contains("<h1>Mine</h1>"));
+    assert!(
+        stdout_of(&root, &["doc", "read", TAX_RATE, "flow.html", "--source"])
+            .contains("<h1>Mine</h1>")
+    );
     let md = stdout_of(&root, &["doc", "read", TAX_RATE, "flow.md"]);
     assert!(md.contains("The note.") && !md.contains("<h1>"), "{md}");
     // without it: both fit, so the answer asks
@@ -14603,7 +14832,9 @@ fn a_doc_named_flow_is_the_md_or_the_html_and_both_asks_for_the_ending() {
             "page.html",
         ],
     );
-    assert!(stdout_of(&alone, &["doc", "read", TAX_RATE, "flow"]).contains("<h1>Mine</h1>"));
+    assert!(
+        stdout_of(&alone, &["doc", "read", TAX_RATE, "flow", "--source"]).contains("<h1>Mine</h1>")
+    );
     assert!(stdout_of(&alone, &["doc", "path", TAX_RATE, "flow"]).ends_with("/flow.html\n"));
 }
 

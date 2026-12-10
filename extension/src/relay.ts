@@ -53,6 +53,8 @@ export interface Deps {
   rowClick(context: ContextId, id: string, pick?: boolean): Promise<void>;
   /** a doc row of the search was picked: see `Requests.showDoc` */
   showDoc(params: Requests["showDoc"]["params"]): Promise<void>;
+  /** a click on a doc link of a tour's step: see `Requests.showDocLink` */
+  showDocLink(params: Requests["showDocLink"]["params"]): Promise<void>;
   /** a button of the sidebar's states */
   command(name: "openFolder" | "refreshStructure"): Promise<void>;
   /** the host's holder of tours (`extension/src/tours.ts`): the core's list, the open tour as the host holds it, a move */
@@ -108,6 +110,7 @@ export function createHandlers(d: Deps): Handlers {
     addDoc: async ({ key }) => ({ added: await d.addDoc(key) }),
     openDoc: ({ path }) => d.docs.open(path),
     showDoc: (params) => d.showDoc(params),
+    showDocLink: (params) => d.showDocLink(params),
     openLink: ({ href, from }) => d.docs.openLink(href, from),
     goToCode: ({ key }) => d.goToCode(key),
     dirtyFiles: async () => ({ paths: d.dirtyFiles() }),

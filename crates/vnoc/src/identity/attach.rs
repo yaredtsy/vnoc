@@ -51,6 +51,9 @@ pub enum AttachError {
     UserData(#[from] UserDataError),
     #[error("a doc needs a title: one line of text")]
     BadTitle,
+    /// the title's ending (`.md` or `.html`) says one kind and something else asked for the other: `asks` is that something, in words
+    #[error("the title ends in {ending} but {asks}")]
+    TitleEnding { ending: &'static str, asks: String },
     #[error("the body is over 256 KB: a note is at most that")]
     BodyTooLarge,
     #[error(
@@ -93,6 +96,54 @@ impl AttachOptions {
             ..AttachOptions::default()
         }
     }
+}
+
+/// The ending of a title that says the kind of doc, in lower case, with the kind it makes.
+const TITLE_ENDINGS: [(&str, DocFormat); 2] = [(".html", DocFormat::Html), (".md", DocFormat::Md)];
+
+/// The title rule (`docs/39` §1), the one place: the title trimmed, an ending `.html` or `.md` (any case) taken off, once, and trimmed again.
+/// Returns the title that is left, and the kind the ending says (`None` when there is no ending). The title may be empty: the caller refuses it.
+pub fn title_without_ending(title: &str) -> (String, Option<DocFormat>) {
+    let title = title.trim();
+    let lower = title.to_ascii_lowercase();
+    for (ending, format) in TITLE_ENDINGS {
+        if lower.ends_with(ending) {
+            return (
+                title[..title.len() - ending.len()].trim().to_string(),
+                Some(format),
+            );
+        }
+    }
+    (title.to_string(), None)
+}
+
+/// The title and the kind of a new doc. `asked` is what else was asked for, when something was, with its words for the refusal
+/// (`--html asks for an HTML page`). An ending decides when there is one; an `asked` that disagrees with it is refused, never guessed.
+/// Without an ending the kind is `asked`'s, else a note. A title with nothing left after the ending is `BadTitle`.
+pub fn resolve_title(
+    title: &str,
+    asked: Option<(DocFormat, &str)>,
+) -> Result<(String, DocFormat), AttachError> {
+    let (left, ending) = title_without_ending(title);
+    let format = match (ending, asked) {
+        (Some(by_ending), Some((by_ask, words))) if by_ending != by_ask => {
+            let ending = TITLE_ENDINGS
+                .iter()
+                .find(|(_, f)| *f == by_ending)
+                .map_or(".md", |(e, _)| e);
+            return Err(AttachError::TitleEnding {
+                ending,
+                asks: words.to_string(),
+            });
+        }
+        (Some(format), _) => format,
+        (None, Some((format, _))) => format,
+        (None, None) => DocFormat::Md,
+    };
+    if left.is_empty() {
+        return Err(AttachError::BadTitle);
+    }
+    Ok((left, format))
 }
 
 /// What a marker wrote, for the caller that says so to its user.
@@ -684,6 +735,60 @@ mod tests {
         );
         assert!(AttachOptions::editor(DocFormat::Md).again);
         assert_eq!(AttachOptions::default().format, DocFormat::Md);
+    }
+
+    #[test]
+    fn a_title_ending_decides_the_kind_and_is_taken_off() {
+        let none = |t: &str| resolve_title(t, None).unwrap();
+        let (md, html) = (DocFormat::Md, DocFormat::Html);
+        // the table of docs/39 §1
+        assert_eq!(none("flow.html"), ("flow".to_string(), html));
+        assert_eq!(none("flow.md"), ("flow".to_string(), md));
+        assert_eq!(none("Flow"), ("Flow".to_string(), md));
+        assert_eq!(none("  Flow.HTML  "), ("Flow".to_string(), html));
+        assert_eq!(none("Flow.Md"), ("Flow".to_string(), md));
+        // no ending: the button (`asked`) decides
+        assert_eq!(
+            resolve_title("flow", Some((html, "x"))).unwrap(),
+            ("flow".to_string(), html)
+        );
+        // an ending that agrees with what was asked is no conflict
+        assert_eq!(
+            resolve_title("flow.html", Some((html, "x"))).unwrap(),
+            ("flow".to_string(), html)
+        );
+        // one ending only, and what is left is trimmed again
+        assert_eq!(none("a.md.html"), ("a.md".to_string(), html));
+        assert_eq!(none("a.html.md"), ("a.html".to_string(), md));
+        assert_eq!(none("a .html"), ("a".to_string(), html));
+        // a dot or the word alone is a title
+        assert_eq!(none("html"), ("html".to_string(), md));
+        assert_eq!(none("my.htmlx"), ("my.htmlx".to_string(), md));
+        // nothing left after the ending: refused as an empty title is
+        for empty in ["", "  ", ".html", " .md ", ".HTML", " . md"] {
+            let r = resolve_title(empty, None);
+            if empty == " . md" {
+                // `. md` is not an ending: it is a title
+                assert!(r.is_ok(), "{empty:?}");
+            } else {
+                assert!(matches!(r, Err(AttachError::BadTitle)), "{empty:?}");
+            }
+        }
+        // the ending against what else was asked: both are named
+        let e = resolve_title("flow.md", Some((html, "--html asks for an HTML page"))).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "the title ends in .md but --html asks for an HTML page"
+        );
+        let e = resolve_title(
+            "flow.html",
+            Some((md, "--body-file notes.md asks for a note")),
+        )
+        .unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "the title ends in .html but --body-file notes.md asks for a note"
+        );
     }
 
     #[test]

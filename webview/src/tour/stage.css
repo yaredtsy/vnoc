@@ -201,3 +201,19 @@
 .stage-narrow .stage-header .stage-where, .stage-narrow .stage-header .stage-called { display: none; }
 .stage-narrow .stage-foot { padding: 4px 8px 6px; }
 .stage-narrow .stage-one { padding: 8px 12px; }
+
+/* the step's text, large (`stage/TextLarge.tsx`): over the page as the diagram's large view is; the text in a column, the bar with the foot under it */
+.stage-right { position: relative; }
+.stage-text-large { position: absolute; top: 4px; right: 6px; z-index: 1; }
+.stage-right .stage-textpane { padding-right: 32px; }
+.text-large-overlay { cursor: default; }
+.text-large-box { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 900px; height: 100%; overflow: hidden; border-radius: 6px; background: var(--vscode-editor-background, var(--background)); border: 1px solid var(--vscode-panel-border, var(--border)); }
+.text-large-scroll { flex: 1; min-height: 0; overflow: auto; padding: 28px 32px 16px; }
+.text-large-column { width: 100%; }
+/* the words keep a readable column; a diagram may use the dialog's whole width (`Rich diagrams="fit"`) */
+.text-large-column > h3, .text-large-column > p, .text-large-column .stage-bars, .text-large-md > :not(.tour-diagram) { max-width: 760px; margin-left: auto; margin-right: auto; }
+.text-large-title { margin: 0 0 12px; font-size: 18px; font-weight: 600; line-height: 1.35; }
+.text-large-md { font-size: 14px; line-height: 1.6; }
+.text-large-column .stage-sentence { max-width: none; font-size: 14px; }
+.text-large-bar { display: flex; align-items: center; gap: 12px; flex: none; padding: 6px 12px; border-top: 1px solid var(--vscode-panel-border, var(--border)); }
+.text-large-bar .stage-foot { flex: 1; min-width: 0; padding: 0; }
