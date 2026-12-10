@@ -932,7 +932,7 @@ pub struct DocNewArgs {
         long_help = "The one node to attach to (see `vnoc show --help` for how to name one): a function, class, file or folder. A node whose code is gone is Missing and has to be relinked, not attached to."
     )]
     pub node: String,
-    /// The note's title: one line. It names the file, and it is the `# heading` of a note (the `<title>` and `<h1>` of the starter page of a page).
+    /// The note's title: one line. It names the file, and it is the `# heading` of a note (the `<title>` and `<h1>` of the starter page of a page). A title that ends in `.html` makes an HTML page, one that ends in `.md` a note; the ending is not part of the title.
     #[arg(long, value_name = "TEXT")]
     pub title: String,
     /// Write the note as an HTML page (`<name>.html`). Read `vnoc guide page` first.

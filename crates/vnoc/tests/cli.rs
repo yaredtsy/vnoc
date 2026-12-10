@@ -14103,6 +14103,101 @@ fn doc_new_html_with_no_body_writes_the_frontmatter_and_the_starter_page_and_lis
 }
 
 #[test]
+fn doc_new_with_a_title_that_ends_in_html_makes_a_page_and_in_md_a_note_and_the_ending_is_not_the_title()
+ {
+    let root = started_copy("title-ending", &[]);
+    stdout_of(&root, &["doc", "new", TAX_RATE, "--title", "flow.html"]);
+    stdout_of(&root, &["doc", "new", TAX_RATE, "--title", " Notes.MD "]);
+    let folder = the_node_folder(&root);
+    assert_eq!(files_ending(&folder, ".html"), ["flow.html"]);
+    assert_eq!(files_ending(&folder, ".md"), ["notes.md"]);
+    let page = std::fs::read_to_string(folder.join("flow.html")).unwrap();
+    assert!(
+        page.contains("<title>flow</title>") && page.contains("<h1>flow</h1>"),
+        "{page}"
+    );
+    assert!(!page.contains("flow.html</"), "{page}");
+    let note = std::fs::read_to_string(folder.join("notes.md")).unwrap();
+    assert!(note.contains("\n# Notes\n"), "{note}");
+    let json = json_of(&root, &["doc", "list", TAX_RATE, "--json"]);
+    let docs = &json["results"][0]["docs"];
+    let titles: Vec<(String, String)> = docs
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| {
+            (
+                d["title"].as_str().unwrap().into(),
+                d["format"].as_str().unwrap().into(),
+            )
+        })
+        .collect();
+    assert!(
+        titles.contains(&("flow".into(), "html".into())),
+        "{titles:?}"
+    );
+    assert!(
+        titles.contains(&("Notes".into(), "md".into())),
+        "{titles:?}"
+    );
+    // the duplicate rule compares the title without its ending, of either kind
+    for again in ["flow.md", "FLOW", "flow.html", "notes.html"] {
+        let (exit, _, stderr) = stdout_any(&root, &["doc", "new", TAX_RATE, "--title", again]);
+        assert_eq!(exit, 2, "{again}: {stderr}");
+        assert!(stderr.contains("already has"), "{again}: {stderr}");
+    }
+    // one ending only
+    stdout_of(&root, &["doc", "new", TAX_RATE, "--title", "a.md.html"]);
+    assert!(files_ending(&folder, ".html").contains(&"a.md.html".to_string()));
+    // the flag agrees with the ending
+    stdout_of(
+        &root,
+        &["doc", "new", TAX_RATE, "--title", "b.html", "--html"],
+    );
+    assert!(files_ending(&folder, ".html").contains(&"b.html".to_string()));
+}
+
+#[test]
+fn doc_new_refuses_a_title_that_is_only_an_ending_and_an_ending_that_disagrees_with_what_else_was_asked()
+ {
+    let root = started_copy("title-ending-refused", &[]);
+    std::fs::write(root.join("page.html"), PAGE).unwrap();
+    std::fs::write(root.join("notes.md"), "words\n").unwrap();
+    let refused = |args: &[&str]| {
+        let mut all = vec!["doc", "new", TAX_RATE];
+        all.extend_from_slice(args);
+        let (exit, stdout, stderr) = stdout_any(&root, &all);
+        assert_eq!(exit, 2, "{args:?}: {stderr}");
+        assert!(stdout.is_empty(), "{args:?}: {stdout}");
+        stderr
+    };
+    for title in [".html", " .md ", ".HTML"] {
+        let stderr = refused(&["--title", title]);
+        assert!(
+            stderr.contains("a doc needs a title"),
+            "{title:?}: {stderr}"
+        );
+    }
+    let stderr = refused(&["--title", "flow.md", "--html"]);
+    assert!(
+        stderr.contains("the title ends in .md but --html asks for an HTML page"),
+        "{stderr}"
+    );
+    let stderr = refused(&["--title", "flow.md", "--body-file", "page.html"]);
+    assert!(
+        stderr.contains("the title ends in .md but --body-file page.html is an HTML page"),
+        "{stderr}"
+    );
+    let stderr = refused(&["--title", "flow.html", "--body-file", "notes.md"]);
+    assert!(
+        stderr.contains("the title ends in .html but --body-file notes.md is a note"),
+        "{stderr}"
+    );
+    // nothing was written
+    assert!(node_folders(&root).is_empty(), "{:?}", node_folders(&root));
+}
+
+#[test]
 fn a_body_file_that_ends_in_html_is_a_page_and_so_is_standard_input_with_the_flag() {
     let root = started_copy("html-new-body", &[]);
     std::fs::write(root.join("page.html"), PAGE).unwrap();

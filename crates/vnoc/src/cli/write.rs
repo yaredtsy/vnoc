@@ -18,6 +18,7 @@ use super::{Failure, Global, style};
 use crate::identity::folder_marker;
 use crate::identity::{
     AttachError, AttachOptions, EditSink, Env, MAX_BODY_BYTES, MarkerWritten, attach, check_note,
+    resolve_title,
 };
 use crate::project::Project;
 use crate::protocol::AttachParams;
@@ -265,6 +266,7 @@ pub(super) fn attach_failure(e: AttachError, project: &Project) -> Failure {
             doc_path(project, &path)
         )),
         AttachError::BadTitle
+        | AttachError::TitleEnding { .. }
         | AttachError::BodyTooLarge
         | AttachError::BodyHasFrontmatter
         | AttachError::BadTag(_)
@@ -275,16 +277,25 @@ pub(super) fn attach_failure(e: AttachError, project: &Project) -> Failure {
     }
 }
 
-/// The kind of doc `doc new` makes: a page with `--html`, or with a body file that ends in `.html`; else a note.
-fn format_of(args: &DocNewArgs) -> DocFormat {
-    let html_file = args
-        .body_file
-        .as_deref()
-        .is_some_and(|file| file.to_ascii_lowercase().ends_with(".html"));
-    if args.html || html_file {
-        DocFormat::Html
+/// What `doc new` was asked for besides the title's ending: a page with `--html` or a body file that ends in `.html`, a note with a body file that
+/// ends in `.md`; `None` when nothing was said. The words are for the refusal when the title's ending says otherwise.
+fn asked_format(args: &DocNewArgs) -> Option<(DocFormat, String)> {
+    let file = args.body_file.as_deref();
+    let ends = |ending: &str| file.is_some_and(|f| f.to_ascii_lowercase().ends_with(ending));
+    if args.html {
+        Some((DocFormat::Html, "--html asks for an HTML page".into()))
+    } else if ends(".html") {
+        Some((
+            DocFormat::Html,
+            format!("--body-file {} is an HTML page", file.unwrap_or_default()),
+        ))
+    } else if ends(".md") {
+        Some((
+            DocFormat::Md,
+            format!("--body-file {} is a note", file.unwrap_or_default()),
+        ))
     } else {
-        DocFormat::Md
+        None
     }
 }
 
@@ -308,7 +319,15 @@ pub async fn doc_new(global: &Global, args: &DocNewArgs) -> Result<(), Failure> 
     {
         return Err(Failure::Usage(NO_VNOC.into()));
     }
-    let format = format_of(args);
+    // the title's ending decides the kind, and is not part of the title (docs/39 §1)
+    let asked = asked_format(args);
+    let (title, format) = resolve_title(
+        &args.title,
+        asked
+            .as_ref()
+            .map(|(format, words)| (*format, words.as_str())),
+    )
+    .map_err(|e| attach_failure(e, &project))?;
     let options = AttachOptions {
         body: read_body(args.body_file.as_deref())?,
         format,
@@ -317,7 +336,7 @@ pub async fn doc_new(global: &Global, args: &DocNewArgs) -> Result<(), Failure> 
         again: args.again,
         no_marker: args.no_marker,
     };
-    check_note(&args.title, &options).map_err(|e| attach_failure(e, &project))?;
+    check_note(&title, &options).map_err(|e| attach_failure(e, &project))?;
 
     let opened = open_from(global).await?;
     let lookup = Lookup::new(&opened, 1);
@@ -349,7 +368,7 @@ pub async fn doc_new(global: &Global, args: &DocNewArgs) -> Result<(), Failure> 
     };
     let params = AttachParams {
         key: node.id.clone(),
-        title: args.title.trim().to_string(),
+        title: title.clone(),
         markers: None,
         document: None,
         format,
@@ -395,7 +414,7 @@ pub async fn doc_new(global: &Global, args: &DocNewArgs) -> Result<(), Failure> 
     // a page is listed under its own title, and what it says about itself is read from the file just written
     let (warnings, title_note) = match format {
         DocFormat::Md => (Vec::new(), None),
-        DocFormat::Html => page_notes(&attached.result.doc, &args.title),
+        DocFormat::Html => page_notes(&attached.result.doc, &title),
     };
     out::render(
         &DocNew {
@@ -421,7 +440,7 @@ pub async fn doc_new(global: &Global, args: &DocNewArgs) -> Result<(), Failure> 
                 empty: args.body_file.is_none(),
                 marker,
                 folder_marker,
-                title: args.title.trim().to_string(),
+                title: title.clone(),
             },
         },
         global,

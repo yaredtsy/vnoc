@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { addDocBox, otherKind, startLine } from "./addDocBox.ts";
+import { addDocBox, otherKind, resolveTitle, startLine } from "./addDocBox.ts";
 
 test("the box says its kind in the title, and the button offers the other kind", () => {
   assert.deepEqual(addDocBox("md", "OrderService.place"), {
     title: "Add doc: Markdown note",
-    prompt: "Title of the new doc for OrderService.place",
+    prompt: "Title of the new doc for OrderService.place. End it with .html for an HTML page.",
     tooltip: "Write an HTML page instead",
     icon: "browser",
   });
   assert.deepEqual(addDocBox("html", "OrderService.place"), {
     title: "Add doc: HTML page",
-    prompt: "Title of the new HTML page for OrderService.place",
+    prompt: "Title of the new HTML page for OrderService.place.",
     tooltip: "Write a Markdown note instead",
     icon: "markdown",
   });
@@ -54,4 +54,27 @@ test("a page's cursor starts on the line after its first heading, else after the
 test("a heading inside the frontmatter does not count", () => {
   const text = "---\nnode: X\nhint: <h1> in a hint\n---\n<p>first</p>\n<h1>real</h1>\n<p>after</p>\n";
   assert.equal(text.split("\n")[startLine("html", text)], "<p>after</p>");
+});
+
+test("a title that ends in .html or .md decides the kind and loses the ending; without one the button decides", () => {
+  // the table of docs/39 §1, whatever the button says
+  for (const button of ["md", "html"] as const) {
+    assert.deepEqual(resolveTitle("flow.html", button), { title: "flow", kind: "html", ending: true });
+    assert.deepEqual(resolveTitle("flow.md", button), { title: "flow", kind: "md", ending: true });
+    assert.deepEqual(resolveTitle("  Flow.HTML  ", button), { title: "Flow", kind: "html", ending: true });
+    assert.deepEqual(resolveTitle("Flow.Md", button), { title: "Flow", kind: "md", ending: true });
+  }
+  assert.deepEqual(resolveTitle(" Flow ", "md"), { title: "Flow", kind: "md", ending: false });
+  assert.deepEqual(resolveTitle(" Flow ", "html"), { title: "Flow", kind: "html", ending: false });
+  assert.deepEqual(resolveTitle("Overview", "md"), { title: "Overview", kind: "md", ending: false });
+  // one ending only, and what is left is trimmed again
+  assert.deepEqual(resolveTitle("a.md.html", "md"), { title: "a.md", kind: "html", ending: true });
+  assert.deepEqual(resolveTitle("a.html.md", "html"), { title: "a.html", kind: "md", ending: true });
+  assert.deepEqual(resolveTitle("a .html", "md"), { title: "a", kind: "html", ending: true });
+  // the word or a longer ending is a title
+  assert.deepEqual(resolveTitle("html", "md"), { title: "html", kind: "md", ending: false });
+  assert.deepEqual(resolveTitle("my.htmlx", "md"), { title: "my.htmlx", kind: "md", ending: false });
+  // nothing left after the ending: an empty title, for the box to refuse
+  for (const empty of ["", "  ", ".html", " .md ", ".HTML"]) assert.equal(resolveTitle(empty, "md").title, "", empty);
+  assert.equal(resolveTitle(".html", "md").kind, "html");
 });
