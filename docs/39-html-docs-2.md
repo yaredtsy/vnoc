@@ -129,7 +129,7 @@ One commit per step (D4 two: docs, then the release). Filtered tests between com
 | D1 | The title rule (§1): the core function, `vnoc/attach`, `doc new`; the box's live kind and prompt line | unit tests of both functions on the table of §1; `--test cli` tests for `doc new --title flow.html`, `flow.md`, `.html`, the conflicts; `addDocBox.test.ts` |
 | D2 | `doc read` as Markdown and `--source` (§2): `htmd`, `page_markdown.rs`, the header line, `converted` in JSON, notices; the size measured | unit tests on a page with every row of §2's table, and on `crates/vnoc/guide/page-starter.html`; `--test cli` for both forms and `--json`; the Markdown of the starter page pasted in the report |
 | D3 | A tour links to a doc (§3): the doc-link check in `tour add`/`import`, `showDocLink` in the stage and the host, the guide line | unit tests in `rules.rs` (or where the check lives) and of the stage's link function; `--test cli` for the refusal; the `tour` window suite with a step that links to an HTML doc: the docs tab shows it, chosen; a Playwright screenshot of it |
-| D4 | Docs (`docs/26-tours/05-on-screen.md` §7, `docs/21-agent-cli/` where `doc read` is told, `docs/36` §3's line "tours do not show docs" and its `doc read` row), then `release: 0.5.2`; the full suites | read through; `cargo test -p vnoc --lib --tests`, clippy, fmt, `pnpm -r test`, the `docs` and `tour` window suites |
+| D4 | Docs (`docs/26-tours/05-on-screen.md` §7, `docs/21-agent-cli/` where `doc read` is told, `docs/36` §3's line "tours do not show docs" and its `doc read` row), then `release: 0.5.2`; the full suites | read through; `cargo test -p vnoc --lib --tests`, clippy, fmt, `pnpm -r test` (its window run: all suites, once) |
 
 ## 6. Known, not in 0.5.2
 
