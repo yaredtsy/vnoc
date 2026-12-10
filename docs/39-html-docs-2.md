@@ -27,17 +27,23 @@ person who types `flow.html` gets a Markdown note `flow.html.md`.
 | `.md` | a Markdown note | without the ending: `flow.md` → `flow` |
 | anything else | as the box's button, `--html` or the body file says | as typed |
 
-- Only one ending is taken off (`a.md.html` is a page titled `a.md`). What is left is trimmed again.
+- Only one ending is taken off (`a.md.html` is a page titled `a.md`). What is left is trimmed again. `. md` (a space after the dot) is
+  not an ending: it is a title.
 - A title that is only the ending (`.html`, ` .md `) is refused as an empty title is: `a doc needs a title`.
 - An ending that disagrees with what else was asked is refused, never guessed: `doc new --title flow.md --html`, `--title flow.md
   --body-file page.html`, `--title flow.html --body-file notes.md`, and `vnoc/attach` with `format: "html"` and a title ending in `.md`.
-  The message names both: `the title ends in .md but --html asks for an HTML page`.
+  The message names both: `the title ends in .md but --html asks for an HTML page`. `doc new` exits 2; `vnoc/attach` answers
+  `INVALID_PARAMS`.
+- What counts as asked: `--html` (a page), a body file ending in `.html` (a page) or in `.md` (a note); `--html` with a `.md` body file
+  makes a page, as in 0.5.1. In `vnoc/attach` only `format: "html"` is an ask: `format: "md"` is the same as no format, since an older
+  client sends none.
 - The title rule of 36 §3 (a title the node already has is refused, of either kind) is checked on the title without its ending.
 
 **The Add doc box** (`extension/src/addDocBox.ts`, `addDoc.ts`):
 
 - The ending decides when there is one; the button decides when there is none. The box's title follows as the person types: `Add doc:
   HTML page` as soon as the value ends in `.html`.
+- While the title has an ending, the button changes nothing; deleting the ending gives back the kind the button is on.
 - The prompt line says the rule: `Title of the new doc for <name>. End it with .html for an HTML page.` For a page (button or ending):
   `Title of the new HTML page for <name>.`
 - The box sends the title without its ending and the kind (`format: "html"` for a page, nothing for a note, as today). The core applies
@@ -126,7 +132,7 @@ One commit per step (D4 two: docs, then the release). Filtered tests between com
 
 | Step | What | Checked by |
 |---|---|---|
-| D1 | The title rule (§1): the core function, `vnoc/attach`, `doc new`; the box's live kind and prompt line | unit tests of both functions on the table of §1; `--test cli` tests for `doc new --title flow.html`, `flow.md`, `.html`, the conflicts; `addDocBox.test.ts` |
+| D1 | **Done** (a740afd). The title rule (§1): the core function, `vnoc/attach`, `doc new`; the box's live kind and prompt line | unit tests of both functions on the table of §1; `--test cli` tests for `doc new --title flow.html`, `flow.md`, `.html`, the conflicts; `addDocBox.test.ts` |
 | D2 | `doc read` as Markdown and `--source` (§2): `htmd`, `page_markdown.rs`, the header line, `converted` in JSON, notices; the size measured | unit tests on a page with every row of §2's table, and on `crates/vnoc/guide/page-starter.html`; `--test cli` for both forms and `--json`; the Markdown of the starter page pasted in the report |
 | D3 | A tour links to a doc (§3): the doc-link check in `tour add`/`import`, `showDocLink` in the stage and the host, the guide line | unit tests in `rules.rs` (or where the check lives) and of the stage's link function; `--test cli` for the refusal; the `tour` window suite with a step that links to an HTML doc: the docs tab shows it, chosen; a Playwright screenshot of it |
 | D4 | Docs (`docs/26-tours/05-on-screen.md` §7, `docs/21-agent-cli/` where `doc read` is told, `docs/36` §3's line "tours do not show docs" and its `doc read` row), then `release: 0.5.2`; the full suites | read through; `cargo test -p vnoc --lib --tests`, clippy, fmt, `pnpm -r test` (its window run: all suites, once) |
