@@ -209,7 +209,9 @@
 .text-large-overlay { cursor: default; }
 .text-large-box { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 900px; height: 100%; overflow: hidden; border-radius: 6px; background: var(--vscode-editor-background, var(--background)); border: 1px solid var(--vscode-panel-border, var(--border)); }
 .text-large-scroll { flex: 1; min-height: 0; overflow: auto; padding: 28px 32px 16px; }
-.text-large-column { max-width: 760px; margin: 0 auto; }
+.text-large-column { width: 100%; }
+/* the words keep a readable column; a diagram may use the dialog's whole width (`Rich diagrams="fit"`) */
+.text-large-column > h3, .text-large-column > p, .text-large-column .stage-bars, .text-large-md > :not(.tour-diagram) { max-width: 760px; margin-left: auto; margin-right: auto; }
 .text-large-title { margin: 0 0 12px; font-size: 18px; font-weight: 600; line-height: 1.35; }
 .text-large-md { font-size: 14px; line-height: 1.6; }
 .text-large-column .stage-sentence { max-width: none; font-size: 14px; }

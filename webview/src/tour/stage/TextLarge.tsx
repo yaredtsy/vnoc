@@ -49,7 +49,7 @@ export function TextLarge(p: { view: TourView; stop: TourStop; step: StepView; l
                 </p>
               </>
             ) : (
-              <Rich text={step.text} className="text-large-md" />
+              <Rich text={step.text} className="text-large-md" diagrams="fit" />
             )}
           </div>
         </div>

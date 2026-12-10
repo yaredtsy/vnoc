@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { type MermaidLike, DOC_LINK_TITLE, diagramWidth, docLinkPath, drawDiagram, linkAction, linkTarget, mermaidTheme, naturalWidth, renderText, uniqueIds } from "./text.ts";
+import { type MermaidLike, DOC_LINK_TITLE, diagramFitWidth, diagramWidth, docLinkPath, drawDiagram, linkAction, linkTarget, mermaidTheme, naturalWidth, renderText, uniqueIds } from "./text.ts";
 
 test("a paragraph keeps its words, `code` and emphasis and strong are marks", () => {
   assert.equal(renderText("It checks the stock.").html, "<p>It checks the stock.</p>\n");
@@ -154,4 +154,14 @@ test("a click on a link: a doc goes to the host's doc request, http to the brows
   assert.ok(html.includes(`<a href="#" data-href="${doc}" title="${DOC_LINK_TITLE}">the flow</a>`), html);
   assert.ok(html.includes('<a href="#" data-href="https://example.com">the site</a>'), html);
   assert.equal(DOC_LINK_TITLE, "Open the doc");
+});
+
+test("in the large text a diagram is drawn at its natural width, shrunk to the room and no more, with no 80% floor", () => {
+  assert.equal(diagramFitWidth(600, 1000), 600, "narrower than the room: its own width");
+  assert.equal(diagramFitWidth(1000, 600), 600, "wider than the room: shrunk to it (the pane's rule would keep 800)");
+  assert.equal(diagramFitWidth(1000, 1000), 1000);
+  assert.equal(diagramFitWidth(0, 600), 600, "no natural width: the room");
+  assert.equal(diagramFitWidth(500, 600.7), 500);
+  assert.equal(diagramFitWidth(1000, 600.7), 600, "whole pixels");
+  assert.equal(diagramFitWidth(1000, -5), 0, "no room, no width");
 });

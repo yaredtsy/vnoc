@@ -143,6 +143,15 @@ export function diagramWidth(natural: number, available: number): number {
   return Math.round(Math.min(natural, Math.max(natural * DIAGRAM_MIN_SHARE, available)));
 }
 
+/**
+ * The width a diagram is drawn at in the large text dialog (docs/39 §3b), in a box `available` px wide: its natural width, shrunk to fit the box and no more, so it never scrolls
+ * sideways there (the pane's `diagramWidth` holds it to 80% of natural at least). With no natural width, the box's. Whole pixels.
+ */
+export function diagramFitWidth(natural: number, available: number): number {
+  const room = Math.max(0, Math.floor(available));
+  return natural > 0 ? Math.round(Math.min(natural, room)) : room;
+}
+
 /** The natural width of an SVG Mermaid made: the third number of its `viewBox`. null when it has none. */
 export function naturalWidth(svg: string): number | null {
   const box = /<svg\b[^>]*?\sviewBox="([^"]*)"/i.exec(svg)?.[1];
