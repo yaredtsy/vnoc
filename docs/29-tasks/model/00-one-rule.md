@@ -84,7 +84,7 @@ A mark is one line on a task. There are three, and they do not depend on each ot
 | Mark | On | Means |
 |---|---|---|
 | **`step = true`** | a task whose children are all leaves | **taken together.** One agent takes all of it in one sitting: one brief (it is the prompt), one finish. The check, the review and the commit come from closing, as for any task |
-| **`unit = true`** | any task | **worked on its own branch**, in its own worktree, by one agent at a time. Inside a unit, tasks that meet are put in an order. Between units they are a question (§5) |
+| **`unit = true`** | any task | **worked by one agent at a time, in one place**: a worktree of its own, a branch in this checkout, or this checkout as it is ([`03`](03-needs-flags-experiments.md) §2). Inside a unit, tasks that meet are put in an order. Between units they are a question (§5) |
 | **`commit = "<message>"`** | any task | **commit here**: when this task closes, the agent commits, with this message |
 
 ### The unit
@@ -210,7 +210,7 @@ write to the store must leave it true.
 | S2 | a task with children has no write of its own; a leaf of the type `work` has exactly one |
 | S3 | a ripple hangs on a leaf that exists, and has no children and no ripple |
 | S4 | no unit inside a unit; a leaf that writes code is under exactly one unit |
-| S5 | a unit has one claim or none; one worktree holds one unit |
+| S5 | a unit has one claim or none; one checkout holds one unit at a time |
 | S6 | a log only grows, and every stored change has its record in the same write |
 | S7 | a task's stored state moves only along the arrows of [`01`](01-task-and-touch.md) §2 |
 | S8 | a task that has landed never changes again |

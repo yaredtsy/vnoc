@@ -93,7 +93,7 @@ Phase 4. Two commands, because they are two acts.
 | 2 | `git worktree add <where>/<repository>-<slug> task/<slug>`; `<where>` is `[tasks] worktrees` in the settings, default: beside the repository |
 | 3 | prints the path. Nothing is started |
 
-It asks first when the setting `[tasks] start = "ask"` (the default): creating a branch and a folder on your disk is yours to allow.
+What it makes is `[tasks] place` ([`../model/03`](../model/03-needs-flags-experiments.md) §2): a worktree, a branch in this checkout, or nothing. With `"ask"` (the default) it asks first: creating a branch or a folder on your disk is yours to allow.
 Removing a worktree is never done by V-NOC: a landed unit's row offers the command to copy.
 
 ### `vnoc task run <id>`: the agent

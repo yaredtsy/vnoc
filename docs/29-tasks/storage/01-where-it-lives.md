@@ -39,6 +39,7 @@ that only uses tasks has a clean `git status`.
 **How it is found**, with no git process (the same care as `Project::open`, which already knows that `.git` may be a file):
 
 ```
+0. the opened folder itself holds HEAD, objects/ and refs/ (a bare repository) → the common folder is the opened folder
 1. walk up from the opened folder to the first folder with a .git entry          (Project::git_root)
 2. .git is a folder                         → the common folder is that folder
 3. .git is a file "gitdir: <path>"          → read <path>/commondir when it exists (a linked worktree): the common folder is <path>/<its text>
@@ -51,7 +52,7 @@ that only uses tasks has a clean `git status`.
 | the main checkout | `.git/vnoc/tasks/` | **checked**: the common folder read from files is `git rev-parse --git-common-dir`, the own git folder is `--git-dir`, the main checkout is `git worktree list`'s first entry |
 | a linked worktree | the main repository's `.git/vnoc/tasks/` | the same folder as above. **Checked**: the three agree. `here.toml` in `.git/worktrees/<name>/vnoc/` is there until `git worktree remove` (or `git worktree prune` after the folder was deleted by hand) and gone after it; the store is untouched by both |
 | a submodule | the submodule's own git folder (under the parent's `.git/modules/…`) | a submodule is its own project. **Checked**: no `commondir`, so common = own = `<parent>/.git/modules/<name>`, equal to what git says. *Its main checkout, by reading, is `worktree = …` in that folder's `config`* (git's own `worktree list` names the git folder there, a quirk) |
-| a bare repository with worktrees | the bare folder's `vnoc/tasks/` | there is no main checkout; the store still has one home. **Checked**, opened *in a worktree of it*. **Not in this rule, and open:** opened *on the bare folder itself* there is no `.git` entry inside it, so rule 4 gives `<bare>/.vnoc/local/tasks/`, a second store beside the worktrees' (§2 "not decided", below) |
+| a bare repository with worktrees | the bare folder's `vnoc/tasks/` | there is no main checkout; the store still has one home. **Checked**, opened *in a worktree of it*. Opened *on the bare folder itself*: rule 0, the same store (below) |
 | no git | `.vnoc/local/tasks/` | one checkout, so one folder is enough. `.vnoc/local/` is ignored already. This is the one case where tasks create `.vnoc/` (as `tour start` does, tours D16). **Checked**: `git rev-parse` fails there, and the walk finds no `.git` |
 | a repository with no commit yet | `.git/vnoc/tasks/` | **Checked**: the same as a main checkout. `git fsck` says two notices on stderr about the unborn branch, nothing about `vnoc/` |
 
@@ -61,9 +62,19 @@ listing for listing, after `git gc --prune=now`, `git worktree prune`, `git fsck
 stdout), and after `git worktree remove` the store was there and `here.toml` gone. `git clone` of the main repository has no `vnoc/` in its
 `.git` (expected, §6). **D3 holds on macOS.** Not run: Windows (TK2's tests run there in CI), and a `git worktree move`.
 
-**Not decided: a folder that is itself a git folder** (the bare repository opened on its own folder). The plan is silent. Two ways: the
-walk also takes a folder that holds `HEAD`, `objects/` and `refs/` as a common folder (one store, the same as its worktrees' – likely what
-you want), or it stays as rule 4 says (a second, separate store). Wanted before TK2 writes `place.rs`.
+**A bare repository, opened on its own folder, has the store its worktrees have** (rule 0). So a project can be planned before
+any worktree exists, and each worktree made later sees that plan.
+
+| In the bare folder | |
+|---|---|
+| write a plan, split a draft, approve, `list`, `show`, `turn` | works |
+| a leaf that **creates** a node | works: it is planned code, as in a new, empty repository ([`../model/02`](../model/02-ghosts-and-new-code.md) §6) |
+| a touch on code that exists (`changes`, `adds`, `removes`, `reads` of a real node) | refused, with the reason: *there are no files here to find the node in: plan this from a worktree* |
+| `next`, `finish` and the other work verbs | refused: *work happens in a worktree* (or in a checkout, [`../model/03`](../model/03-needs-flags-experiments.md) §2) |
+| the project's settings (`.vnoc/vnoc.toml`) | not read: the file lives in a checkout. The built-in settings and this clone's apply |
+
+**[check]** TK2: that `Project::open` opens a bare folder at all (it looks for a `.git` entry). If it cannot without a change outside
+`tasks/`, the step stops and says so.
 
 Two more small places, beside the store:
 

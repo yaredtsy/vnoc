@@ -144,7 +144,7 @@ Skills and rules can also be chosen, or added, when the plan is made.
 | the code's rules first (the top folder first), then the work's (the project first) | the general before the particular, twice |
 | a limit: 40 lines of rules in all; past it each source is one line with its length and its command | every line of a brief is paid for in every session. Rules that fill the brief hide the task |
 | READ is called CONTEXT, and each node has its why, then its notes | §2 |
-| DOCS are the documents this task and the tasks above it point at ([`07`](07-plans-and-tasks.md) §4.4): the path or the address, and its why. The text is never printed | the agent opens what it needs; a brief that carries documents hides the task |
+| DOCS are this task's own documents, those of the tasks above it that it points at by name, and those above it marked `always` ([`07`](07-plans-and-tasks.md) §4.4): the path or the address, and its why. The text is never printed | the agent opens what it needs; a brief that carries documents hides the task |
 | `vnoc task show <id> --rules` prints all of it in full; `vnoc show <node> --rules` prints the rules that reach a node, for a person or an agent with no task | |
 
 ## 7. Nine cases, checked

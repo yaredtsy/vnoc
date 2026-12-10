@@ -59,7 +59,7 @@ get their lines; the release it goes into is decided then, not here.
 
 | Step | What | Leans on |
 |---|---|---|
-| **TK29** | **`vnoc task start <unit>`:** a branch and a worktree for a unit, by the settings (`[tasks] worktrees`, `start = "ask"`); `--here`; a landed unit's row offers the command that removes its worktree, to copy. V-NOC removes nothing | [`../agents/03`](../agents/03-agent-and-model.md) §3 |
+| **TK29** | **`vnoc task start <unit>`:** a branch and a worktree for a unit, by the settings (`[tasks] place`: a worktree, a branch in this checkout, or nothing; `[tasks] worktrees`: where); `--here`; a landed unit's row offers the command that removes its worktree, to copy. V-NOC removes nothing | [`../agents/03`](../agents/03-agent-and-model.md) §3 |
 | **TK30** | **`vnoc task run <id>`**, and `▶` doing it: the table of agents as data (TK0 check 5's cells; your own rows in the settings); in VS Code's terminal by default, without a window as a setting; the session's id kept; a run that ended with a leaf in hand writes the handoff's read half; **Stop…** on a running agent | the same; 27's way B |
 | **TK31** | **`vnoc task wait`**, and the skill's listening loop; the answer to a question, a sent-back leaf and a met need reach an agent that listens. Built with 27's `tour wait`, whichever comes first: one loop, two prompts | [`../agents/01`](../agents/01-reaching-the-agent.md) §4; 27 §6 |
 | **TK32** | **the Agents view:** one card for each agent (the claims, the beats, the log); the live line and the steps inside a leaf where the agent's output gives them (Linear's P1, P2); **Open** its worktree (P8); *handed, not taken yet* (P3) | the playground 07 §11, 10 |

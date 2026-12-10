@@ -19,7 +19,7 @@ real (TK11, TK20) before any page depends on them.
 | Phase | Steps | File | Stops when |
 |---|---|---|---|
 | **0 checks** | TK0 | [`02`](02-phase-0-checks.md) | eight answers are written into this folder, and stories 1 to 3 are run on paper. No product code |
-| **1 files and commands** | TK1 – TK11 | [`03`](03-phase-1-files-and-commands.md) | **a real agent plans a feature as tasks and works it, leaf by leaf, from the command line; you approve and review in a terminal** |
+| **1 files and commands** | TK1 – TK11, then TK11a | [`03`](03-phase-1-files-and-commands.md) | **a real agent plans a feature as tasks and works it, leaf by leaf, from the command line; you approve and review in a terminal** |
 | **2 two worktrees** | TK12 – TK20, with TK17a and TK17b | [`04`](04-phase-2-two-worktrees.md) | **two agents in two worktrees; you are told where they meet, what drifted, and what each built against its plan** |
 | **3 the screens** | TK21 – TK28 | [`05`](05-phases-3-to-5.md) | **the first build: the tree, the panel, Your turn, ghosts on the canvas. You run a day of real work on it** |
 | **4 starting agents** | TK29 – TK32 | [`05`](05-phases-3-to-5.md) | `▶` makes the worktree and starts the agent and model you picked |
@@ -180,10 +180,11 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 |---|---|---|---|
 | **TK0** | nothing | | |
 | **TK1** | nothing | | |
-| **TK2** | a bare repository opened on its own folder (TK0 check 1: the four rules give it a second store) | `place.rs` | it is not a project: there is no code to touch. `vnoc task` says *open a worktree of it* and makes nothing |
+| **TK2** | nothing to decide. A **[check]** of the step: can `Project::open` open a bare folder ([`../storage/01`](../storage/01-where-it-lives.md) §2, rule 0) | `place.rs` | if it cannot without a change outside `tasks/`: stop and say so |
 | | which logs `list`, `next` and `turn` read (TK0 check 8: every log doubles the cost; *needs you* is an open question in a log) | `store.rs`, `turn.rs` | every `task.toml`, and the logs of the tasks that are not done, dropped or landed |
 | **TK3** | the Minicart fixture imports `vn_logger`, which is not in it (TK0 check 7) | `tests/fixtures/minicart/` | the fixture is a copy with those imports and decorators taken out; `pytest` then runs with nothing installed |
 | **TK4** | **Q6** the tag `rule` · **Q7** project-wide rules before `.vnoc/root/` exists | which notes are RULES; where the project's rules are read from | `rule` · on the top task |
+| **TK4** | a task that names no documents: does it see none, or the ones above it marked `always` | the brief's DOCS | the ones marked `always` |
 | **TK5** | **Q2** the plan file's form | the parser. TK0 check 6 measures it | flat TOML |
 | | **F4** a creation leaf that is needed after the unit's step of new files is closed | where `plan --under` puts it | a step at place 0 under the branch that needs it |
 | | **Q5**, its row **E11**: the same plan sent twice | `plan` answers with the unit that is there | in |

@@ -144,7 +144,7 @@ A leaf the core appended for a new file or folder that several leaves need says 
 
 The three marks ([`../model/00`](../model/00-one-rule.md) §4), each one line on any task: `unit = true` (worked on its own branch) · `step = true` (its leaves are taken together) · `commit = "<message>"` (commit here when it closes). A task above units has words, a `rules.md`, and no claim, ever; it needs no type.
 
-A task points at the documents its worker must read, each with a why: a file or folder in the repository (`path`), or a page outside it (`url`). They hold for the task and everything under it ([`../model/07`](../model/07-plans-and-tasks.md) §4.4):
+A task points at the documents its worker must read, each with a why: a file or folder in the repository (`path`), or a page outside it (`url`). A document may have a `name`, and `always = true`; a task may have `home` (a folder its documents' paths are read from) and `docs` (the names it points at, of the tasks above it). A task's brief has its own documents, the ones it names, and the ones above it marked `always` ([`../model/07`](../model/07-plans-and-tasks.md) §4.4):
 
 ```toml
 [[doc]]

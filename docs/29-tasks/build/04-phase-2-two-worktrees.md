@@ -72,6 +72,13 @@ made from `add-post`: ready at once; 1.1 reopened and changed: B's 2.1 has `read
 
 Commit: `tasks TK13: a claim knows its branch and its base; a need is met by where the code is`
 
+**Where a unit is worked** ([`../model/03`](../model/03-needs-flags-experiments.md) §2), in this step: `[tasks] place` and `place` on a task, by the walk of
+`told.rs`; the claim keeps the place it was taken in; `"worktree"`: `next <unit>` in a checkout that is not the unit's own is refused,
+with the command; `"branch"`: the claim has a branch and no worktree of its own, and a checkout on another branch is `off-branch`;
+`"here"`: the claim has no branch, the unit's review is against its `base`, and nothing of this step that needs a branch is asked of
+it; `"ask"` is a question for you at the first `next`, `"agent"` an answer the agent gives with a why. Tests: each place through
+take, finish and review; a second unit in the same checkout is refused in all three; a unit taken `here` with no git.
+
 ---
 
 ### TK14 Flags

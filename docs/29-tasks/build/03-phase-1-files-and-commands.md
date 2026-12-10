@@ -18,6 +18,9 @@ phase 1                                     one checkout, the command line only
 Every step follows the rules of [`01-order.md`](01-order.md) §2. In this phase a ghost is *planned* or *here*, and a need is met
 when the needed leaf is in `review` or `done`: one checkout, so the code is under your hands. Branches arrive in TK13.
 
+In this phase every unit is worked `here`: in this checkout, on the branch it is on ([`../model/03`](../model/03-needs-flags-experiments.md) §2);
+`[tasks] place` arrives in TK13.
+
 Nothing in this phase asks the settings table: where a later phase will ask it, this phase does what the preset `balanced` says, in
 one function (`tasks::when::answer`, a stub here that TK12 fills), so no step has to be opened again.
 
@@ -72,7 +75,7 @@ Commit: `tasks TK1: task.toml, the log's records, and the fold (no disk)`
 
 | Files | What |
 |---|---|
-| `tasks/place.rs` | `Place::find(project: &Project) -> Place`: the common folder by the four rules of [`../storage/01`](../storage/01-where-it-lives.md) §2, **reading files only**; `store_dir()`; `here_file()` (this worktree's own git folder); `main_checkout()`; `Place::NoGit` gives `.vnoc/local/tasks/` and `.vnoc/local/tasks-here.toml` |
+| `tasks/place.rs` | `Place::find(project: &Project) -> Place`: the common folder by the five rules of [`../storage/01`](../storage/01-where-it-lives.md) §2 (rule 0: a bare repository opened on its own folder), **reading files only**; `store_dir()`; `here_file()` (this worktree's own git folder); `main_checkout()`; `Place::NoGit` gives `.vnoc/local/tasks/` and `.vnoc/local/tasks-here.toml` |
 | `userdata/lock.rs` | `TasksLock::take(store_dir)`: the third lock of that file, on `<store>/lock`, with the tours' wait and retry (TK0 check 3's numbers) |
 | `tasks/store.rs` | `Store::open(place)` (makes nothing); `init()` (the folder, `store.toml` with `format = 1`, `rev` = 0; with no git also what `vnoc init` makes, and says so); `read() -> Loaded { plan, problems, rev }` (every `task.toml`; no log); `read_log(id)`; `write(&mut self, f)`: take the lock, read `rev`, run `f` on a `Change` (new tasks, rewritten `task.toml`s, lines to add to logs, `plan.md`s), write each atomically, `rev + 1`; `new_id()`; `trash(unit)`, `trashed()`, `restore(entry)`; a `format` above 1: reads work, `write` fails with `StoreError::Newer` |
 | `tasks/here.rs` | `Here` ⇄ `here.toml` ([`../storage/02`](../storage/02-the-files.md) §6): `read(place)`, `write`, `clear`; `who()`: the name, or `you` |
@@ -83,6 +86,7 @@ either all or none **[check]** in this step: the order of the renames, and what 
 
 Tests (each makes its own repository in a temp folder):
 
+- a bare repository opened on its own folder has the store its worktree has; a plan of `creates` written there is read from the worktree; a touch on a real node and `next` are each refused there with the reason.
 - the six cases of TK0 check 1 give the folder `git rev-parse --git-common-dir` gives; a task written from a linked worktree is read
   from the main checkout and from a second linked worktree.
 - no git: the store is `.vnoc/local/tasks/`, `.vnoc/` has what `init` makes, and `git status` is not asked.
@@ -185,8 +189,8 @@ nearest ids; `list` in a project with no store prints one line (*no tasks yet: `
 exits `0`, and makes no folder; colours off when not a terminal (`cli/style.rs`).
 
 **The whole plan**, in this step: `vnoc task outline [<id>] [--depth n] [--nodes]`: the tree as you draw it at the top of a file, from any task down, with
-states, keys and one line each (golden `task-outline.txt`); `rules.md` of the unit, printed in every brief under it; the `[[doc]]` of a task
-and of the tasks above it named in its brief, under DOCS, with their whys; **`show <step> --prompt`**: the brief of a step as a prompt to paste: the files to read (its leaves' reads),
+states, keys and one line each (golden `task-outline.txt`); `rules.md` of the unit, printed in every brief under it; under DOCS, with their whys: a task's own `[[doc]]`, those of the tasks above it that it names in `docs`, and those above it marked `always`
+(`home`, `name`, `always` and `docs` are read here for the first time: TK1 keeps them as keys it does not know); **`show <step> --prompt`**: the brief of a step as a prompt to paste: the files to read (its leaves' reads),
 what to build (each leaf, its node, its why), the check, the commit message, the rules (golden `task-show-prompt.txt`). Under a
 project task, every brief starts with one line of what the project is, and prints the project's `rules.md` before the unit's.
 
@@ -514,5 +518,23 @@ TK12 to TK20 stand on them.
 After the last commit of the phase, once: `cargo test --workspace`, `cargo clippy --workspace`, `pnpm -r test`.
 
 Commits: `tasks TK11: the trial's fixes to the skill and the brief`, then `docs: 29: TK11's numbers; phase 1 as built`.
+
+---
+
+### TK11a Your own plan, held as tasks (after stop 1)
+
+The first use that is not a trial: the next real feature of V-NOC is planned in tasks, not in a folder of documents written by
+hand ([`../model/07`](../model/07-plans-and-tasks.md) §4.4, §7).
+
+| Part | What |
+|---|---|
+| the home folder | a top task with `home`; its documents with names; drafts under it that point at the ones they need |
+| `export --home` | writes the tree into the home folder as `plan.toml`; `import` reads it in a second clone, and `list` there prints the same tree |
+| a step's prompt | `show <step> --prompt` is the prompt handed to the coding agent, as it is: what had to be added by hand is the list of fixes |
+| questions and findings | the open questions of the plan are leaves that are questions; a check before building is a finding |
+
+By hand, yours. What you could not hold in tasks and had to keep in a document is the finding of this step. Then phase 2.
+
+Commit: `tasks TK11a: a plan with a home folder; export into it`, then `docs: 29: what TK11a showed`.
 
 Next: [`04-phase-2-two-worktrees.md`](04-phase-2-two-worktrees.md)

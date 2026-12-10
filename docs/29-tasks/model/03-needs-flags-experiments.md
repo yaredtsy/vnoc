@@ -134,7 +134,26 @@ Which branch is "main": `[tasks] main` in `vnoc.toml`, else the branch `origin/H
 
 ## 2. Inside a unit
 
-**One unit is worked on one branch, in one worktree, by one agent at a time.** Its leaves run in the plan's order.
+**One unit is worked by one agent at a time, in one place.** Its leaves run in the plan's order.
+
+**The place is a choice** (D51): `[tasks] place`, for the project, this clone, or any task (the nearest wins,
+[`00`](00-one-rule.md) §7).
+
+| `place` | The unit is worked | You get | You do not get |
+|---|---|---|---|
+| `"worktree"` | on a branch of its own, in a worktree of its own | two units at the same time; everything in this file | |
+| `"branch"` | on a branch of its own, in this checkout | a branch for each unit; the merge leaf; *landed* when the branch is merged | two units at once: the checkout is on one branch at a time |
+| `"here"` | in this checkout, on the branch it is on | no git act at all; it is how a project with no git works, and how phase 1 works | a branch of its own: the unit's work is told from the rest by the hashes kept at each `finish`, and its review is against the commit it started at |
+| `"ask"` | you are asked when the unit is first taken | | |
+| `"agent"` | the agent that takes it picks one of the three and says why | | |
+
+| Rule | Why |
+|---|---|
+| **in every place, one checkout works one unit at a time** | two units in one checkout would mix their changes |
+| `"worktree"` is also how a worktree is **required**: `next <unit>` in a checkout that is not the unit's own is refused, with the command that makes one | a team that wants every unit apart says so once |
+| a unit that is taken keeps its place until it is done, handed back or dropped | the claim says where it is |
+| V-NOC makes no branch and no worktree before phase 4, and never switches one: the brief has the command | it never changes your branches |
+| flags between two open units are computed in every place: with one checkout they are worked one after another, and the flag says what the second will find | a plan is the early warning, wherever the work is done |
 
 A unit is a task with the mark `unit`, or, when nothing under a top task has
 the mark, that top task ([`00`](00-one-rule.md) §4). A task above units is never worked: it holds words and rules.

@@ -200,6 +200,7 @@ model = "sonnet"
 | `[tasks.run] agent`, `model` | none | [`../agents/03`](../agents/03-agent-and-model.md) |
 | `[tasks.agents.<name>]` | built in for the known agents | how each agent is started (phase 4) |
 | `[tasks] bring-in` | `"merge"` | how the unit that lands late takes main in: `"merge"` (it merges and resolves) · `"rebase"` · `"ask"` (you are asked each time) ([`03`](03-needs-flags-experiments.md) §4). **Who** decides now, at the end or not now is the row `main-moved` |
+| `[tasks] place` | `"ask"` | where a unit is worked: `"worktree"` · `"branch"` · `"here"` · `"ask"` · `"agent"` ([`03`](03-needs-flags-experiments.md) §2). On a task: `place` |
 | `[tasks] guard` | `"remind"` | what is done about work outside the plan: `"watch"` · `"remind"` · `"hold"` ([`../agents/05`](../agents/05-going-around.md) §6) |
 | `[[tasks.reviewer]]` | one stage: `by = "you"` | the stages of a review, in order, each `by = "command"` (with `run`) · `"agent"` (with `agent`, `model`; built after stop 2, read as `you` until then) · `"you"`. `reviewer = []`: no review. On a task it is `[[reviewer]]` ([`08`](08-done-and-wrong.md) §6) |
 | `[tasks] on-change` | `"hold"` | after stop 2, with pass-down; the first build holds nothing. While a change above a task is not passed down: `"hold"` (work in hand goes on; `finish` waits; `next` gives nothing new under it) · `"go-on"` (nothing is held) ([`07`](07-plans-and-tasks.md) §4.5) |
