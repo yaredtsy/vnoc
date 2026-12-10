@@ -124,6 +124,38 @@ impl ToursLock {
     }
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum TasksLockError {
+    #[error("another V-NOC is writing the tasks of this repository")]
+    Busy,
+    #[error("could not lock the tasks' store: {0}")]
+    Io(#[from] io::Error),
+}
+
+/// The lock of one write to the tasks' store (`docs/29-tasks/storage/02-the-files.md` §5), on `<store>/lock` and not on a task's file (on Windows a lock on
+/// a file stops other processes reading it). Held by the open file, so a crash never leaves it stale. It is the tours' lock for a different folder:
+/// the same 5 ms between tries and the same 5 s of waiting (TK0 check 3).
+#[derive(Debug)]
+pub struct TasksLock {
+    _file: File,
+}
+
+impl TasksLock {
+    /// Takes the lock on `<store>/lock` (the folder is made if it is missing), trying every 5 ms for `DEFAULT_WAIT` at most. Blocks the thread.
+    pub fn take(store: &Path) -> Result<TasksLock, TasksLockError> {
+        TasksLock::take_for(store, DEFAULT_WAIT)
+    }
+
+    /// As `take`, with the wait given.
+    pub fn take_for(store: &Path, wait: Duration) -> Result<TasksLock, TasksLockError> {
+        match lock_file(&store.join("lock"), wait, TOURS_RETRY) {
+            Ok(file) => Ok(TasksLock { _file: file }),
+            Err(Failed::Busy) => Err(TasksLockError::Busy),
+            Err(Failed::Io(e)) => Err(TasksLockError::Io(e)),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,5 +243,25 @@ mod tests {
         assert!(started.elapsed() >= Duration::from_millis(60));
         drop(held);
         ToursLock::take_for(&root, Duration::ZERO).unwrap();
+    }
+
+    #[test]
+    fn the_tasks_lock_is_the_stores_own_file_and_does_not_block_the_others() {
+        let root = fresh("tasks");
+        let store = root.join("tasks-store");
+        let held = TasksLock::take(&store).unwrap();
+        assert!(store.join("lock").is_file());
+        ToursLock::take(&root).unwrap();
+        WriteLock::take(&root, Duration::ZERO).unwrap();
+        let started = Instant::now();
+        let err = TasksLock::take_for(&store, Duration::from_millis(60)).unwrap_err();
+        assert!(matches!(err, TasksLockError::Busy));
+        assert_eq!(
+            err.to_string(),
+            "another V-NOC is writing the tasks of this repository"
+        );
+        assert!(started.elapsed() >= Duration::from_millis(60));
+        drop(held);
+        TasksLock::take_for(&store, Duration::ZERO).unwrap();
     }
 }

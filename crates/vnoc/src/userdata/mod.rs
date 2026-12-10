@@ -19,7 +19,9 @@ use toml_edit::{DocumentMut, value};
 use vnoc_domain::{LocationKey, NodeId, NodeToml};
 
 pub use doc_text::{DocStats, DocText, DocTexts};
-pub use lock::{DEFAULT_WAIT, LockError, ToursLock, ToursLockError, WriteLock};
+pub use lock::{
+    DEFAULT_WAIT, LockError, TasksLock, TasksLockError, ToursLock, ToursLockError, WriteLock,
+};
 pub(crate) use read::after_frontmatter;
 pub use read::{DocInfo, Frontmatter, LoadProblem, LoadReport, NodeRecord, frontmatter};
 pub use tags::{
