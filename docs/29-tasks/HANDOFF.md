@@ -91,8 +91,9 @@ Rules that every prompt carries:
 | Step | State |
 |---|---|
 | **TK0** | checks 1, 3, 4, 7, 8 run, answers in the docs. **Checks 2 and 5, and the agent runs of 6, are by hand: the user's, not done.** The guide-word sweep (`build/02`, `stories/01` §8) is not done: yours, on paper |
-| **TK1** | not started. **Nothing blocks it.** Its prompt is in §7 |
-| TK2 and on | each has rows in `build/01` §6 |
+| **TK1** | done, `760041c`, reviewed. One fix owed, **TK1a**: the top task has no number (`build/03` TK1). Its prompt is in §7 |
+| **TK2** | two rows in `build/01` §6: a bare repository, and which logs `list` reads |
+| TK3 and on | each has rows in `build/01` §6 |
 
 What TK0 found that the plan did not know, each now a row of §6: a bare repository opened on its own folder (TK2) · which logs
 `list` reads (TK2) · the fixture imports `vn_logger` (TK3) · *landed* cannot tell "landed, then changed" from "never landed"
@@ -117,65 +118,41 @@ the top of a file as a node of its own · automatic trial merges · many tagged 
 Open and not blocking a step: where rules, skills and documents go when a task is done (one *Keep*) · the four questions of
 `agents/06` §9 · the hold's trigger (a typo would hold every agent): the user wants a story before it goes into the plan.
 
-## 7. The prompt for TK1
+## 7. The prompt for the next step: TK1a
 
 ```
-You are implementing step TK1 of docs/29-tasks in the vnoc repo.
+You are implementing step TK1a of docs/29-tasks in the vnoc repo: one fix to TK1 (760041c).
 Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
 
-Read first, in this order:
-  docs/29-tasks/build/03-phase-1-files-and-commands.md, the section "TK1" (all of it, with its
-    paragraphs "The whole plan", "What a task is told", "Needs on what is used")
-  docs/29-tasks/build/01-order.md §2 and §3 (rules for every step; where each file goes)
-  docs/29-tasks/storage/02-the-files.md (task.toml, log.jsonl: the formats you implement)
-  docs/29-tasks/model/01-task-and-touch.md §2 and §3 (states, the keys of a touch)
-  docs/29-tasks/model/00-one-rule.md §4 and §8 (the three marks; the rules that always hold)
-  crates/vnoc/src/tours/record.rs and fold.rs (the pattern for a log of JSON lines; not shared code)
+The fix: the top task has no number; every task under it is numbered by its place.
+TK1 numbers a top task with no unit mark under it as "1" and its tasks "1.1", "1.2". The docs say
+otherwise. Read first:
+  docs/29-tasks/build/03-phase-1-files-and-commands.md, TK1, the row of tasks/plan.rs
+  docs/29-tasks/model/07-plans-and-tasks.md §4.6, the picture: "Add discount codes" has no
+    number, its tasks are 1 and 2
+  docs/29-tasks/agents/02-commands.md §3, the first two lines of the brief:
+    "2.3 ✎ checkout_order … under Add discount codes › 2 Apply a discount"
 
-Build, with no disk access anywhere in this step:
-  crates/vnoc/src/tasks/mod.rs (and the module line in lib.rs)
-  tasks/id.rs       TaskId
-  tasks/address.rs  Address, Kind
-  tasks/task.rs     task.toml <-> TaskFile, with toml_edit: unknown keys and comments are kept
-  tasks/log.rs      one type per record of storage/02 §4
-  tasks/plan.rs     fold: the tree, the places, the numbers, the problems
+What changes, in crates/vnoc/src/tasks/plan.rs only:
+  - every task with no parent has no number, whether it is a unit, above units, or a leaf
+  - the tasks under a top are 1, 2, … by place; under them 2.1, 2.2, …; a ripple 2.3↳; as now
+  - two tops each number their own tasks from 1
+  - what could not be placed has no number, as now; label() is unchanged (key, else number,
+    else id)
+  - the doc comments of number(), number_the_tree() and the tests say the same
 
-The file formats are what cannot change later. Where storage/02 and build/03 disagree, or one
-of them is silent about a key, a record or a default: STOP and say so. Do not choose.
-Things decided since the first draft, which must be in what you build:
-  - a touch has the keys role, node, id, kind, why, seen, tie, skip, found, from, was, ok
-  - a why is required on a leaf's write and read; a ripple's node (it has the ripple's why),
-    a found touch and an about touch may have none (model/01 §3, the why row)
-  - the log's records are written out in storage/02 §4: the key order, the type of every key,
-    and one example line of each type. Each example line, and the answers.jsonl line of §5,
-    must parse and print back byte for byte
-  - an answer record's q is one object for both files: on, or name, node?, with?, or
-    name, node, a, b (answers.jsonl only). One record type parses both. An answer has option
-    (a word) or pick (a number), never both
-  - the ties are caller, test, list, user, helper, or other words
-  - the handoff record's why has six values: out-of-context, out-of-time, stopped,
-    taken-over, too-big, waiting
-  - the stored states are seven: draft, proposed, todo, doing, review, done, dropped
-  - [lead], [[reviewer]], [[doc]], [run], [when], key, skills, commit, step, unit, experiment,
-    fixes, auto are read, kept and printed; nothing acts on [lead] or a reviewer stage yet
-
-Tests: the tables listed under "Tests" in TK1, as unit tests in the module. Every example of
-storage/02 §2 and §4 (and the answers.jsonl line of §5) must parse and print back byte for byte.
+Tests: change the tests that expect a top to be "1" (they encode the wrong rule; say which ones
+in the report). Add one: "Add discount codes" with "Store and look up codes" (place 1) and
+"Apply a discount" (place 2, with three leaves): the top has no number, 2.3 is the third leaf.
 
 Rules:
-- Nothing under extension/, webview/ or shared/ changes. In crates/, only crates/vnoc/src/tasks/
-  and the one module line in lib.rs.
-- No process is started, no file is read or written, no git is called in this step.
-- A finding needs evidence: the test and its output. If the plan is wrong or silent, stop and say so.
-- Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
-- Checks for this commit: cargo test -p vnoc tasks, and cargo clippy -p vnoc. Not the full
-  suites: those run once, after the last commit of the phase.
-- One commit: `tasks TK1: task.toml, the log's records, and the fold (no disk)`.
-  If you had to settle a [check] of this step, a second commit `docs: 29: TK1's answers`.
-- Do not push.
+- Only crates/vnoc/src/tasks/plan.rs changes. No docs change.
+- Stage by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
+- Checks: cargo test -p vnoc tasks, and cargo clippy -p vnoc. Not the full suites.
+- One commit: `tasks TK1a: the top task has no number`. Do not push.
+- If the docs are wrong or silent, stop and say so, with the file and the line.
 
-Report at the end: what each file holds; the tests and their result; every place where the
-docs were silent or disagreed, with the file and the line; anything you could not do.
+Report: what changed, which tests changed and why, the test results.
 ```
 
 ## 8. What goes to Fable, and what does not
