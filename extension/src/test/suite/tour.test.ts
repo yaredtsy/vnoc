@@ -1012,6 +1012,27 @@ suite("a step's text is Markdown", () => {
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 
+  test("⤢ opens the step's text large: it is there, Next in its bar shows the next step's text in it, and Esc closes it", async () => {
+    assert.strictEqual(last()!.textLarge.button, false, "no button on the cover");
+    api.stageClick("start");
+    const small = await stageShows("stop 1 with its button", (x) => x.step === "s1" && x.textLarge.button, 30_000, md);
+    assert.strictEqual(small.textLarge.open, false);
+    await api.stageClick("textLarge");
+    const big = await stageShows("the text large", (x) => x.step === "s1" && x.textLarge.open && (x.textLarge.text ?? "").includes("check the stock"), 30_000, md);
+    assert.ok((big.textLarge.text ?? "").includes("has_stock") && (big.textLarge.text ?? "").includes("reads the count"), `the table is in it: ${big.textLarge.text}`);
+    assert.strictEqual(big.textLarge.position, big.position, "the bar says where the step is, in the header's words");
+    // Next in the dialog's bar: the stage moves and the dialog shows the new step's words
+    await api.stageClick("large:next");
+    const next = await stageShows("the next step in the dialog", (x) => x.step === "s2" && x.textLarge.open && (x.textLarge.text ?? "").includes("has_stock answers one question"), 30_000, md);
+    assert.strictEqual(next.textLarge.position, next.position);
+    // Esc closes the dialog and only it: the tour stays open on the same step
+    await api.stageKey("Escape");
+    const closed = await stageShows("the dialog closed", (x) => !x.textLarge.open, 30_000, md);
+    assert.strictEqual(closed.step, "s2");
+    assert.strictEqual(api.session().active, `tour:${md}`, "Esc did not close the tour");
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+
   test("a diagram that does not parse shows its source and one line, and the next step is drawn", async () => {
     api.stageClick("start");
     await stageShows("stop 1", atStep("s1"), 30_000, md);

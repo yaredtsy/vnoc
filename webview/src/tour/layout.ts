@@ -132,6 +132,21 @@ export function nextLabel(view: TourView, next: NextState = "ready"): "Start" | 
  * `stop 3 of 10 · 2 of 5`, as the header says it: the second part only when the stop has more than one step. Nothing at the cover and the end. A tour with no plan that is being
  * written has no "of": `stop 3 · 6 so far` (05 §3).
  */
+/** Whether the text pane has a `⤢` button (docs/39 §3b): on every step it shows, written or not; never on the cover, the end card, or a place the view cannot find. */
+export function textLargeShows(current: Pick<Current, "mode" | "stop" | "step"> | null): boolean {
+  return current !== null && current.mode === "step" && current.stop !== null && current.step !== null;
+}
+
+/** Whether the large text stays open: it was asked for, and the stage still shows a step in its text pane (a move to the cover or the end card, or a folded stage, closes it). */
+export function textLargeStays(wanted: boolean, current: Pick<Current, "mode" | "stop" | "step"> | null, folded: boolean): boolean {
+  return wanted && !folded && textLargeShows(current);
+}
+
+/** What `Esc` does in the large text: it closes the dialog, unless a diagram is open above it (that one closes first, and its own handler does it). */
+export function textLargeEscape(diagramOpen: boolean): "close" | "leave" {
+  return diagramOpen ? "leave" : "close";
+}
+
 export function positionWords(view: TourView): string {
   const p = view.place.position;
   if (p === null) return "";
