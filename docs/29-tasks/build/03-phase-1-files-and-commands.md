@@ -77,7 +77,7 @@ Commit: `tasks TK1: task.toml, the log's records, and the fold (no disk)`
 |---|---|
 | `tasks/place.rs` | `Place::find(project: &Project) -> Place`: the common folder by the five rules of [`../storage/01`](../storage/01-where-it-lives.md) §2 (rule 0: a bare repository opened on its own folder), **reading files only**; `store_dir()`; `here_file()` (this worktree's own git folder); `main_checkout()`; `Place::NoGit` gives `.vnoc/local/tasks/` and `.vnoc/local/tasks-here.toml` |
 | `userdata/lock.rs` | `TasksLock::take(store_dir)`: the third lock of that file, on `<store>/lock`, with the tours' wait and retry (TK0 check 3's numbers) |
-| `tasks/store.rs` | `Store::open(place)` (makes nothing); `init()` (the folder, `store.toml` with `format = 1`, `rev` = 0; with no git also what `vnoc init` makes, and says so); `read() -> Loaded { plan, problems, rev }` (every `task.toml`; no log); `read_log(id)`; `write(&mut self, f)`: take the lock, read `rev`, run `f` on a `Change` (new tasks, rewritten `task.toml`s, lines to add to logs, `plan.md`s), write each atomically, `rev + 1`; `new_id()`; `trash(unit)`, `trashed()`, `restore(entry)`; a `format` above 1: reads work, `write` fails with `StoreError::Newer` |
+| `tasks/store.rs` | `Store::open(place)` (makes nothing); `init()` (the folder, `store.toml` with `format = 1`, `rev` = 0; with no git also what `vnoc init` makes, and says so); `read() -> Loaded { plan, problems, rev }` (every `task.toml`; no log); `read_log(id)`; `open_logs(&plan)`: the logs of the tasks that are not done or dropped ([`../storage/01`](../storage/01-where-it-lives.md) §4; *landed* arrives in TK13); `write(&mut self, f)`: take the lock, read `rev`, run `f` on a `Change` (new tasks, rewritten `task.toml`s, lines to add to logs, `plan.md`s), write each atomically, `rev + 1`; `new_id()`; `trash(unit)`, `trashed()`, `restore(entry)`; a `format` above 1: reads work, `write` fails with `StoreError::Newer` |
 | `tasks/here.rs` | `Here` ⇄ `here.toml` ([`../storage/02`](../storage/02-the-files.md) §6): `read(place)`, `write`, `clear`; `who()`: the name, or `you` |
 
 `Change` is the one way to write: a step that wants to write two files and a log line builds one `Change`, so that a crash leaves
@@ -86,7 +86,8 @@ either all or none **[check]** in this step: the order of the renames, and what 
 
 Tests (each makes its own repository in a temp folder):
 
-- a bare repository opened on its own folder has the store its worktree has; a plan of `creates` written there is read from the worktree; a touch on a real node and `next` are each refused there with the reason.
+- **[check]** `Project::open` opens a bare folder ([`../storage/01`](../storage/01-where-it-lives.md) §2, rule 0); if it cannot without a change outside `tasks/`, the step stops and says so.
+- a bare repository opened on its own folder has the store its worktree has, and `Place` says it is bare (`is_bare()`); a task written there is read from the worktree. The refusals there come with their commands: a touch on a real node in TK5, the work verbs in TK7.
 - the six cases of TK0 check 1 give the folder `git rev-parse --git-common-dir` gives; a task written from a linked worktree is read
   from the main checkout and from a second linked worktree.
 - no git: the store is `.vnoc/local/tasks/`, `.vnoc/` has what `init` makes, and `git status` is not asked.
@@ -217,7 +218,7 @@ Commit: `tasks TK4: vnoc task list, show (the brief), turn`
 | `cli/task/plan.rs` | `plan --file <f>\|-` `--dry-run` `--replace <unit>` `--as <name>`; `add`; `edit`; `move`; `need`; `export`; `import` |
 | `tests/fixtures/minicart-plan/*.toml`, golden `task-plan.txt`, `.json`, `task-plan-refused.txt`, `task-plan-similar.txt` | |
 
-Tests: the three Minicart plan files each become a proposed unit, and `list`, `show` then print TK4's golden shapes; one bad task
+Tests: in a bare repository opened on its own folder, a plan of `creates` is accepted and a touch on a real node is refused with the reason ([`../storage/01`](../storage/01-where-it-lives.md) §2, rule 0). Tests: the three Minicart plan files each become a proposed unit, and `list`, `show` then print TK4's golden shapes; one bad task
 among ten: nothing is written, every reason is printed, exit `2`; a misspelled key is refused with the nearest key; `creates` on an
 address that exists is refused with *use `changes` or `reads`*; a leaf with children is refused; a `why` that says nothing is
 refused with the rule; a leaf with two writes is refused with *one write; the rest is its ripple, or another leaf*; a ripple
@@ -334,6 +335,7 @@ Commit: `tasks TK6a: stories run on the model, written and generated, against th
 
 Tests:
 
+- in a bare repository opened on its own folder, `next` and every work verb are refused: *work happens in a worktree*.
 - **the claim:** two processes run `next` on one unit at once, 50 times: each time exactly one wins and the other prints who has it.
 - `next` gives 1.1 first; after `finish`, 1.2; with 2.1 and 1.2 both ready and two leaves waiting for 1.2, it gives 1.2.
 - nothing ready: exit `1`, and the answer says what waits for what.

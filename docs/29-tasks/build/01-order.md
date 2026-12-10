@@ -180,8 +180,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 |---|---|---|---|
 | **TK0** | nothing | | |
 | **TK1** | nothing | | |
-| **TK2** | nothing to decide. A **[check]** of the step: can `Project::open` open a bare folder ([`../storage/01`](../storage/01-where-it-lives.md) §2, rule 0) | `place.rs` | if it cannot without a change outside `tasks/`: stop and say so |
-| | which logs `list`, `next` and `turn` read (TK0 check 8: every log doubles the cost; *needs you* is an open question in a log) | `store.rs`, `turn.rs` | every `task.toml`, and the logs of the tasks that are not done, dropped or landed |
+| **TK2** | nothing | | |
 | **TK3** | the Minicart fixture imports `vn_logger`, which is not in it (TK0 check 7) | `tests/fixtures/minicart/` | the fixture is a copy with those imports and decorators taken out; `pytest` then runs with nothing installed |
 | **TK4** | **Q6** the tag `rule` · **Q7** project-wide rules before `.vnoc/root/` exists | which notes are RULES; where the project's rules are read from | `rule` · on the top task |
 | **TK4** | a task that names no documents: does it see none, or the ones above it marked `always` | the brief's DOCS | the ones marked `always` |

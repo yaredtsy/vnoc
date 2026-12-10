@@ -120,7 +120,9 @@ SQLite in the ref with the folder structure, or is the folder enough?
 | **SQLite beside the files, as an index** | not now. Two stores must be kept equal, and that is where the trouble is. Beads did exactly this (JSONL in git, SQLite beside it) and left it; its author called the sync between the two the weak part ([`../research/01`](../research/01-other-tools.md) §A) |
 | **the files, read into memory** | yes. A plan is small: 300 tasks are 300 small TOML files and their logs. `docs/README` F3 decided the same for the index: memory first, SQLite behind the same interface if a measure asks |
 
-What is read when: the tree, the states, the flags need every `task.toml` (small). A log is read only for the task that is shown.
+What is read when: the tree, the states, the flags need every `task.toml` (small). `list`, `next` and `turn` also read the logs of the
+tasks that are not done, dropped or landed: *needs you* is an open question in a log, and a closed task has none. Any other log is
+read only for the task that is shown.
 The timeline (phase 5) needs every log: that is the first thing that might want a cache.
 
 **Measured** (TK0 check 8, `tasks_checks store`, release build, macOS arm64, 2026-12-09; a store of `n` folders, each a `task.toml` of 8
@@ -134,8 +136,9 @@ just written, is within 4 ms of the warm median, which is what a warm cache look
 | **2,000** | **97 ms** (min 94, max 103; 109 and 139 ms while compiling) | 30 · 53 · 1 ms | 191 ms |
 
 So **D5 holds** (no SQLite; reading all of 300 tasks is 13 ms, 27 ms with every log), and **the 20 ms line of the plan is met on a
-quiet machine and passed on a busy one**: 300 `task.toml` are 13 ms, 17 – 20 ms while the machine was compiling, and the logs double it. The rule that was conditional is therefore written into TK2: **`list`,
-`next` and the tree read `task.toml` files only; a `log.jsonl` is read for the task shown, and for the inbox of the task asked about.**
+quiet machine and passed on a busy one**: 300 `task.toml` are 13 ms, 17 – 20 ms while the machine was compiling, and the logs double it. So the rule: **`list`, `next`, `turn`
+and the tree read every `task.toml`, and the logs of the tasks that are not done, dropped or landed; any other `log.jsonl` is read for the
+task shown.** A store's open tasks are a part of it, so this costs between the two columns above.
 Parsing is half of the cost (`toml_edit` keeps the document's formatting). At 2,000 tasks a read is over 100 ms: the cache of the tours
 (a record per file with its size and changed-time) is what comes first, then SQLite, as written above. Not measured: Windows.
 

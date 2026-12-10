@@ -92,11 +92,11 @@ Rules that every prompt carries:
 |---|---|
 | **TK0** | checks 1, 3, 4, 7, 8 run, answers in the docs. **Checks 2 and 5, and the agent runs of 6, are by hand: the user's, not done.** The guide-word sweep (`build/02`, `stories/01` §8) is not done: yours, on paper |
 | **TK1** | done, `760041c`, reviewed. One fix owed, **TK1a**: the top task has no number (`build/03` TK1). Its prompt is in §7 |
-| **TK2** | two rows in `build/01` §6: a bare repository, and which logs `list` reads |
+| **TK2** | nothing open. Its prompt is in §7, after TK1a's |
 | TK3 and on | each has rows in `build/01` §6 |
 
-What TK0 found that the plan did not know, each now a row of §6: a bare repository opened on its own folder (TK2) · which logs
-`list` reads (TK2) · the fixture imports `vn_logger` (TK3) · *landed* cannot tell "landed, then changed" from "never landed"
+What TK0 found that the plan did not know, each now a row of §6:
+the fixture imports `vn_logger` (TK3) · *landed* cannot tell "landed, then changed" from "never landed"
 (TK13) · an ID written into a nested def's comment moves the outer def's hash (TK16) · a function moved between files is not
 joined by its ID (TK17).
 
@@ -112,6 +112,7 @@ Decided with the user, and in the files:
 | the name is *ripple* · `hand-back --why waiting` · a leaf that becomes a draft keeps its write and ripple as its scope | `model/01`, `agents/02` §5, `model/07` §4.1 |
 | the build is on `tasks-plan` | `build/01` |
 | a bare repository opened on its own folder has the store its worktrees have; plans of new code work there, work verbs do not | `storage/01` §2 |
+| `list`, `next`, `turn` read every `task.toml` and the logs of the tasks that are not done, dropped or landed | `storage/01` §4 |
 | where a unit is worked is a choice, `[tasks] place`: a worktree, a branch in this checkout, or this checkout as it is (D51). Phase 1 is `here` | `model/03` §2 |
 | a task may have a home folder; documents have names; a sub-task points at the ones it needs; `export` writes the tree there (D52). Read in TK4; used for real in TK11a, after stop 1 | `model/07` §4.4, `build/03` TK11a |
 
@@ -121,7 +122,11 @@ the top of a file as a node of its own · automatic trial merges · many tagged 
 Open and not blocking a step: where rules, skills and documents go when a task is done (one *Keep*) · the four questions of
 `agents/06` §9 · the hold's trigger (a typo would hold every agent): the user wants a story before it goes into the plan.
 
-## 7. The prompt for the next step: TK1a
+## 7. The prompts for the next steps: TK1a, then TK2
+
+One coding session at a time: TK2 is handed out after TK1a's report is reviewed.
+
+### TK1a
 
 ```
 You are implementing step TK1a of docs/29-tasks in the vnoc repo: one fix to TK1 (760041c).
@@ -156,6 +161,66 @@ Rules:
 - If the docs are wrong or silent, stop and say so, with the file and the line.
 
 Report: what changed, which tests changed and why, the test results.
+```
+
+### TK2
+
+```
+You are implementing step TK2 of docs/29-tasks in the vnoc repo: the store.
+Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
+TK1 (760041c) and TK1a are on the branch: the formats, the fold, no disk. TK2 is the first
+step that touches the disk.
+
+Read first, in this order:
+  docs/29-tasks/build/03-phase-1-files-and-commands.md, the section "TK2" (all of it), and the
+    paragraph above TK1: in phase 1 every unit is worked `here`
+  docs/29-tasks/build/01-order.md §2 and §3 (rules for every step; where each file goes)
+  docs/29-tasks/storage/01-where-it-lives.md §2 (the five rules, rule 0 first; the table of
+    cases; the bare folder) and §4 (what is read when; TK0's numbers)
+  docs/29-tasks/storage/02-the-files.md §1, §5, §6, §7 (the layout; the store's own files;
+    here.toml; the rules for every file)
+  crates/vnoc/src/project.rs, crates/vnoc/src/userdata/lock.rs and atomic.rs
+  crates/vnoc/src/tours/store.rs (the pattern: a store of files, the lock, append)
+  crates/vnoc/examples/tasks_checks.rs (TK0: check 1's six cases, check 3's race, check 8's
+    generator of a store; reuse what fits, in the tests)
+
+Build:
+  tasks/place.rs, tasks/store.rs, tasks/here.rs (and their lines in tasks/mod.rs)
+  userdata/lock.rs: TasksLock, beside WriteLock and ToursLock, with the tours' 5 ms retry and
+    the 5 s wait. It is the one file outside tasks/ that changes, with the module line
+  place.rs finds the store by reading files only: no git process, in the code or for it.
+  store.rs: Change is the one way to write. The log line is written after the task.toml files,
+  and rev last of all, inside the lock (storage/02 §5: TK0 check 3).
+
+Two answers this step owes, each written into the file that asked:
+  - [check] Project::open opens a bare folder (storage/01 §2, rule 0). If it cannot without a
+    change outside tasks/ and the lock: STOP and say so, with what it would take.
+  - [check] the order of a Change's writes, and what a reader sees between them: into
+    build/03 TK2, under the paragraph about Change.
+  - [measure] read() on 300 tasks (TK0 check 8's generator): into storage/01 §4.
+
+Tests: the list under "Tests" in TK2. They make their own repositories in a temp folder (as
+project.rs and tours/store.rs do); a test may run git to make a repository and a worktree,
+the code under test never does. The race test must also run on Windows in CI: write it so,
+and say in the report that it was run on macOS only.
+
+Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
+and the line. Do not choose a file format: storage/02 is the format.
+
+Rules:
+- Nothing under extension/, webview/ or shared/ changes. In crates/, only crates/vnoc/src/tasks/
+  and crates/vnoc/src/userdata/lock.rs.
+- No process is started by the code. No git is called by the code.
+- A finding needs evidence: the test and its output.
+- Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
+- Checks for this commit: cargo test -p vnoc tasks, cargo test -p vnoc userdata, and
+  cargo clippy -p vnoc. Not the full suites.
+- Commits: `tasks TK2: the store: found from any worktree, one lock, rev, trash`, then
+  `docs: 29: TK2's answers` for the two [check]s and the [measure]. Do not push.
+
+Report at the end: what each file holds; the tests and their result; the answers of the two
+[check]s and the [measure], and where you wrote them; every place where the docs were silent or
+disagreed, with the file and the line; anything you could not run.
 ```
 
 ## 8. What goes to Fable, and what does not
