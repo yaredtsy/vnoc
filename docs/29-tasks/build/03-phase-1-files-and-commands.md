@@ -80,13 +80,42 @@ Commit: `tasks TK1: task.toml, the log's records, and the fold (no disk)`
 | `tasks/store.rs` | `Store::open(place)` (makes nothing); `init()` (the folder, `store.toml` with `format = 1`, `rev` = 0; with no git also what `vnoc init` makes, and says so); `read() -> Loaded { plan, problems, rev }` (every `task.toml`; no log); `read_log(id)`; `open_logs(&plan)`: the logs of the tasks that are not done or dropped ([`../storage/01`](../storage/01-where-it-lives.md) §4; *landed* arrives in TK13); `write(&mut self, f)`: take the lock, read `rev`, run `f` on a `Change` (new tasks, rewritten `task.toml`s, lines to add to logs, `plan.md`s), write each atomically, `rev + 1`; `new_id()`; `trash(unit)`, `trashed()`, `restore(entry)`; a `format` above 1: reads work, `write` fails with `StoreError::Newer` |
 | `tasks/here.rs` | `Here` ⇄ `here.toml` ([`../storage/02`](../storage/02-the-files.md) §6): `read(place)`, `write`, `clear`; `who()`: the name, or `you` |
 
-`Change` is the one way to write: a step that wants to write two files and a log line builds one `Change`, so that a crash leaves
-either all or none **[check]** in this step: the order of the renames, and what a reader sees between them (the log line last, the
-`rev` last of all).
+`Change` is the one way to write: a step that wants to write two files and a log line builds one `Change`. It is written under the
+store's lock, in one order, with `rev` last of all.
+
+**Checked** (TK2, `store.rs`; the tests `what_a_reader_sees_between_the_writes` and `a_crash_after_any_step_leaves_whole_files_and_the_next_write_goes_on`
+read the store after each step): the order of a `Change`'s writes is **the texts** (`plan.md`, `rules.md`), **the `task.toml` files**, **the
+moves to the trash and back**, **the lines added to the logs**, **`rev`**. Each file is replaced whole (`write_atomic`) or has lines added
+(one `write` for all the lines of one log, `sync_all`); a log's last line with no `\n` (a writer that was killed) is ended before ours. What a
+reader, who takes no lock, sees between the steps of one change that makes a task `n` (its words, its `task.toml`, its first line) and
+changes a task `c` (its `task.toml` and a line in its log):
+
+| After | A reader sees |
+|---|---|
+| (before) | `rev 1` · `c` is *todo*, its log has 1 line |
+| `n/plan.md` | nothing new: a folder with no `task.toml` is not a task (*the folder is the list*), and is not a problem |
+| `c/task.toml` | `c` is *doing*; its log has no line yet to say so; `rev` is the old one |
+| `n/task.toml` | `n` is in the plan, with no log line |
+| `n/log.jsonl` | `n` has its first line |
+| `c/log.jsonl` | `c` has its line |
+| `rev` | `rev 2` |
+
+So a reader may see a `task.toml` whose log line is not there yet, **never the opposite**; and `rev` is never ahead of what it says was
+written, so a reader that kept a number and reads again when it moved misses nothing. **A crash leaves a prefix of this list, not all or none**:
+every file is whole, `rev` is as it was (when the disk fails, the writer tries to move it anyway, so that a watcher looks again), and the next
+write moves it by one. All or none across files would need a journal; nothing in the plan needs it, because every step is a plan that holds
+together: a task is taken out of the trash from the leaves up and put back from the top down, so each state between is a smaller or a larger
+plan and never one with a missing parent. What it asks of a later step: **the `task.toml` is the truth and the log is its history** (a state
+that is in the file and not yet in the log is a crash, not a disagreement).
 
 Tests (each makes its own repository in a temp folder):
 
-- **[check]** `Project::open` opens a bare folder ([`../storage/01`](../storage/01-where-it-lives.md) §2, rule 0); if it cannot without a change outside `tasks/`, the step stops and says so.
+- **Checked** (TK2, `place.rs`, the test `project_open_opens_a_bare_folder`): `Project::open` opens a bare folder ([`../storage/01`](../storage/01-where-it-lives.md) §2,
+  rule 0), **with no change** outside `tasks/` and the lock. It asks for a folder and walks up for a `.git` entry; a bare folder has none, so
+  `git_root()` is the folder itself and `prefix()` is empty. `Place::find` reads rule 0 on `open_dir()` before it looks at `git_root()`, so a bare
+  folder that sits *inside* another repository (`outer/vendor.git`, where `Project::open` walks up to `outer`) is still bare and has its own
+  store (the test `a_bare_folder_inside_a_repository_is_still_bare`). What the rest of V-NOC does with `git_root()` on a bare folder (`UserData`
+  would put a `.vnoc/` in it) is outside this step.
 - a bare repository opened on its own folder has the store its worktree has, and `Place` says it is bare (`is_bare()`); a task written there is read from the worktree. The refusals there come with their commands: a touch on a real node in TK5, the work verbs in TK7.
 - the six cases of TK0 check 1 give the folder `git rev-parse --git-common-dir` gives; a task written from a linked worktree is read
   from the main checkout and from a second linked worktree.

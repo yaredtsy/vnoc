@@ -73,8 +73,9 @@ any worktree exists, and each worktree made later sees that plan.
 | `next`, `finish` and the other work verbs | refused: *work happens in a worktree* (or in a checkout, [`../model/03`](../model/03-needs-flags-experiments.md) §2) |
 | the project's settings (`.vnoc/vnoc.toml`) | not read: the file lives in a checkout. The built-in settings and this clone's apply |
 
-**[check]** TK2: that `Project::open` opens a bare folder at all (it looks for a `.git` entry). If it cannot without a change outside
-`tasks/`, the step stops and says so.
+**Checked** (TK2, test `project_open_opens_a_bare_folder`): `Project::open` opens a bare folder, with no change outside `tasks/` and the lock: with no
+`.git` entry above it, the folder is its own root, and rule 0 is read on the opened folder first (a bare folder inside another repository is
+still bare). The answer is written in full in [`../build/03`](../build/03-phase-1-files-and-commands.md) TK2.
 
 Two more small places, beside the store:
 
@@ -141,6 +142,22 @@ and the tree read every `task.toml`, and the logs of the tasks that are not done
 task shown.** A store's open tasks are a part of it, so this costs between the two columns above.
 Parsing is half of the cost (`toml_edit` keeps the document's formatting). At 2,000 tasks a read is over 100 ms: the cache of the tours
 (a record per file with its size and changed-time) is what comes first, then SQLite, as written above. Not measured: Windows.
+
+**Measured again in the store itself** (TK2, `Store::read()`, the test `measure_read_of_300_tasks`, release build, macOS arm64, git not involved, 2026-12-10): the same 300
+tasks (TK0 check 8's sizes: a `task.toml` of 8 touches, a `log.jsonl` of 50 lines; ten units, the rest leaves, so that nearly every task has its
+touches; a fifth of them *done*), but through the real code: `fs::read`, `TaskFile::parse` (typed fields, every `[[touch]]` checked, the document
+kept), `fold` (the tree, the numbers, the checks of the rules), `rev` read first. Median of 9 warm runs, three runs of the test:
+
+| `n` = 300 | median (the three runs) | min – max of the nine |
+|---|---|---|
+| `read()`: every `task.toml`, no log | **16.5 · 17.8 · 16.6 ms** | 16.1 – 29.5 |
+| `read()` + `open_logs()`: the logs of the tasks not done or dropped (about four fifths of the 300) | **27.2 · 29.7 · 27.5 ms** | 26.4 – 41.6 |
+| `read()` + every log (300) | 31.0 · 34.5 · 30.4 ms | 30.1 – 48.3 |
+
+So the real `read()` is about **3 ms over TK0's 13.2 ms**: the typed parse and the fold's checks cost what TK0's field-by-field reading did not. It is under the
+20 ms line; `read()` with the open logs is over it (27 – 30 ms), as TK0's 27.6 ms with every log was. A `list` or a `turn` on 300 tasks is about 30 ms, which a
+person does not feel. Not
+measured: Windows, 2,000 tasks, a cold cache.
 
 ## 5. The ref, later
 
