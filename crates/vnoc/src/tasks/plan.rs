@@ -254,23 +254,13 @@ impl Plan {
             .any(|c| self.nodes[c].file.unit || self.has_unit_below(c))
     }
 
-    /// A top that is not a unit and has one under it: words and rules for the units, never taken ([`model/00`] §4). It has no number: the units
-    /// under it are 1, 2, …
-    fn above_units(&self, id: &TaskId) -> bool {
-        !self.nodes[id].file.unit && self.has_unit_below(id)
-    }
-
+    /// The tree is numbered from the tasks under each top: **a top has no number**, whether it is a unit, above units or a leaf; the tasks under it are
+    /// 1, 2, … by place, and under them 2.1, 2.2, … Two tops each number their own tasks from 1 (`model/07` §4.6).
     fn number_the_tree(&mut self) {
-        let mut level: Vec<TaskId> = Vec::new();
         for root in self.roots.clone() {
-            if self.above_units(&root) {
-                level.extend(self.nodes[&root].children.iter().cloned());
-            } else {
-                level.push(root);
+            for (i, child) in self.nodes[&root].children.clone().iter().enumerate() {
+                self.number_under(child, (i + 1).to_string());
             }
-        }
-        for (i, id) in level.iter().enumerate() {
-            self.number_under(id, (i + 1).to_string());
         }
     }
 
@@ -506,7 +496,8 @@ impl Plan {
         path
     }
 
-    /// The number: `2.3`, from the places; `2.3↳` for a ripple. None for a top above units, and for what could not be placed.
+    /// The number: `2.3`, from the places; `2.3↳` for a ripple. None for a top (the tasks under it are 1, 2, …), for the ripple of a top, and for what could
+    /// not be placed.
     pub fn number(&self, id: &TaskId) -> Option<&str> {
         self.nodes.get(id)?.number.as_deref()
     }
@@ -702,31 +693,67 @@ mod tests {
     }
 
     #[test]
-    fn a_top_with_no_unit_mark_under_it_is_the_unit_and_is_numbered_like_one() {
-        // the Minicart plan: two tops, each a unit by having no mark under it
+    fn a_top_has_no_number_and_the_tasks_under_it_are_numbered_from_1() {
+        // the Minicart plan: two tops, each a unit by having no mark under it. Each top has no number; each numbers its own tasks from 1
         let files = [
             ("k1a1", task(None, 1.0, "title = \"Add discount codes\"\n")),
             ("k2b2", task(None, 2.0, "title = \"Give the stock back\"\n")),
             ("k1e1", leaf("k1a1", 1.0, "")),
             ("k1e2", leaf("k1a1", 2.0, "")),
             ("k2e1", leaf("k2b2", 1.0, "")),
+            (
+                "k3m3",
+                task(
+                    None,
+                    3.0,
+                    "state = \"todo\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"a.py::f\"\nwhy = \"says what it does to this node\"\n",
+                ),
+            ),
         ];
         let refs: Vec<(&str, &str)> = files.iter().map(|(i, t)| (*i, t.as_str())).collect();
         let p = plan(&refs);
         assert_eq!(
             numbers(&p),
             pairs(&[
-                ("k1a1", Some("1")),
-                ("k1e1", Some("1.1")),
-                ("k1e2", Some("1.2")),
-                ("k2b2", Some("2")),
-                ("k2e1", Some("2.1"))
+                ("k1a1", None),
+                ("k1e1", Some("1")),
+                ("k1e2", Some("2")),
+                ("k2b2", None),
+                ("k2e1", Some("1")),
+                ("k3m3", None)
             ])
         );
         for t in ["k1a1", "k1e1", "k2e1"] {
             let unit = if t.starts_with("k1") { "k1a1" } else { "k2b2" };
             assert_eq!(p.unit_of(&id(t)), Some(id(unit)), "{t}");
         }
+    }
+
+    /// `model/07` §4.6, the picture: "Add discount codes" has no number; its tasks are 1 and 2; the third leaf of 2 is 2.3.
+    #[test]
+    fn the_minicart_feature_has_no_number_and_the_third_leaf_of_task_2_is_2_3() {
+        let files = [
+            ("k0d0", task(None, 1.0, "title = \"Add discount codes\"\n")),
+            (
+                "k1s1",
+                task(Some("k0d0"), 1.0, "title = \"Store and look up codes\"\n"),
+            ),
+            (
+                "k2a2",
+                task(Some("k0d0"), 2.0, "title = \"Apply a discount\"\n"),
+            ),
+            ("k2e1", leaf("k2a2", 1.0, "")),
+            ("k2e2", leaf("k2a2", 2.0, "")),
+            ("k2e3", leaf("k2a2", 3.0, "")),
+        ];
+        let refs: Vec<(&str, &str)> = files.iter().map(|(i, t)| (*i, t.as_str())).collect();
+        let p = plan(&refs);
+        assert_eq!(p.number(&id("k0d0")), None);
+        assert_eq!(p.number(&id("k1s1")), Some("1"));
+        assert_eq!(p.number(&id("k2a2")), Some("2"));
+        assert_eq!(p.number(&id("k2e1")), Some("2.1"));
+        assert_eq!(p.number(&id("k2e3")), Some("2.3"));
+        assert_eq!(p.label(&id("k2e3")), "2.3");
     }
 
     #[test]
@@ -974,12 +1001,12 @@ mod tests {
         assert_eq!(
             numbers(&p),
             pairs(&[
-                ("k0t0", Some("1")),
-                ("k1e1", Some("1.1")),
-                ("k1e2", Some("1.2")),
-                ("k9r2", Some("1.2↳")),
-                ("k9r1", Some("1.2↳")),
-                ("k1e3", Some("1.3"))
+                ("k0t0", None),
+                ("k1e1", Some("1")),
+                ("k1e2", Some("2")),
+                ("k9r2", Some("2↳")),
+                ("k9r1", Some("2↳")),
+                ("k1e3", Some("3"))
             ])
         );
         assert_eq!(
@@ -1099,7 +1126,8 @@ mod tests {
         let refs: Vec<(&str, &str)> = files.iter().map(|(i, t)| (*i, t.as_str())).collect();
         let p = plan(&refs);
         assert_eq!(p.label(&id("k1e1")), "TK17a");
-        assert_eq!(p.label(&id("k1e2")), "1.2");
+        assert_eq!(p.label(&id("k1e2")), "2");
+        assert_eq!(p.label(&id("k0t0")), "k0t0", "a top has no number: the id");
         assert_eq!(p.label(&id("k5x5")), "k5x5", "no number: the id");
         assert_eq!(p.label(&id("zzzz")), "zzzz");
     }
