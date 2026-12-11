@@ -45,6 +45,9 @@ that only uses tasks has a clean `git status`.
 3. .git is a file "gitdir: <path>"          → read <path>/commondir when it exists (a linked worktree): the common folder is <path>/<its text>
                                               no commondir (a submodule)          : the common folder is <path>
                                               <path> is not there                 : refused with the reason; nothing is made
+                                              so is a commondir that points at nothing, a .git file with no gitdir: line,
+                                              and a .git that cannot be read: git says this is a repository, and its
+                                              pointers cannot be followed; "no git" would make a second store
 4. no .git anywhere                         → no common folder: the store is <opened folder>/.vnoc/local/tasks/
 ```
 

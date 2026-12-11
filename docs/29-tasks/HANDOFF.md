@@ -93,7 +93,7 @@ Rules that every prompt carries:
 | **TK0** | checks 1, 3, 4, 7, 8 run, answers in the docs. **Checks 2 and 5, and the agent runs of 6, are by hand: the user's, not done.** The guide-word sweep (`build/02`, `stories/01` §8) is not done: yours, on paper |
 | **TK1** | done, `760041c`, and **TK1a** `5a5c27d` (the top task has no number), both reviewed |
 | **TK2** | done, `dd12a57` + `eb96482` (its answers), reviewed. The race test ran on macOS only: CI runs it on Windows once the branch is pushed |
-| **TK2a** | the journal (a write is all or none), `trashed.toml`'s keys, a `.git` that points at nothing (`build/03` TK2a). Its prompt is in §7, after TK1a's |
+| **TK2a** | done, `b6fc100`, reviewed: a write is all or none (the journal). A leftover temporary file of a journal is a row before TK5 |
 | TK3 and on | each has rows in `build/01` §6 |
 
 What TK0 found that the plan did not know, each now a row of §6:

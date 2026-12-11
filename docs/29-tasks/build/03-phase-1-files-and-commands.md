@@ -87,7 +87,7 @@ store's lock, in one order, with `rev` last of all.
 read the store after each step): the order of a `Change`'s writes is **the texts** (`plan.md`, `rules.md`), **the `task.toml` files**, **the
 moves to the trash and back**, **the lines added to the logs**, **`rev`**. Each file is replaced whole (`write_atomic`) or has lines added
 (one `write` for all the lines of one log, `sync_all`); a log's last line with no `\n` (a writer that was killed) is ended before ours. What a
-reader, who takes no lock, sees between the steps of one change that makes a task `n` (its words, its `task.toml`, its first line) and
+reader that began before the journal was there (it takes no lock) sees between the steps of one change that makes a task `n` (its words, its `task.toml`, its first line) and
 changes a task `c` (its `task.toml` and a line in its log):
 
 | After | A reader sees |
