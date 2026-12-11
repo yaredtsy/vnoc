@@ -229,7 +229,7 @@ mod tests {
                 linked.to_str().unwrap(),
             ],
         );
-        let place = |dir: &Path| Place::find(&crate::project::Project::open(dir).unwrap());
+        let place = |dir: &Path| Place::find(&crate::project::Project::open(dir).unwrap()).unwrap();
         let (a, b) = (place(&main), place(&linked));
         let here = Here {
             who: Some("claude-B".to_string()),

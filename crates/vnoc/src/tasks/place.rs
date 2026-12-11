@@ -7,7 +7,7 @@
 //! 1. the nearest folder at or above it with a `.git` entry is the project's root ([`Project::git_root`]);
 //! 2. `.git` is a folder: the common folder is that folder;
 //! 3. `.git` is a file `gitdir: <path>`: when `<path>/commondir` exists (a linked worktree) the common folder is `<path>/<its text>`; with none (a
-//!    submodule) it is `<path>`;
+//!    submodule) it is `<path>`. A `<path>` or a `commondir` that points at nothing is **refused**, with the reason (`PlaceError`);
 //! 4. no `.git` anywhere: [`Place::NoGit`], the store is `<opened folder>/.vnoc/local/tasks/`.
 //!
 //! This is the only file that knows where the store is (`build/01` §3).
@@ -38,6 +38,26 @@ pub enum Place {
     },
 }
 
+/// Why a place could not be found.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PlaceError {
+    /// the git folder a `.git` file (or a worktree's `commondir`) names is not there: the main repository was moved or deleted
+    #[error(
+        "{what} points at {}, which is not there. The tasks of this repository are kept in its git folder: restore it, or fix {}",
+        points_at.display(), dot_git.display()
+    )]
+    Nothing {
+        dot_git: PathBuf,
+        points_at: PathBuf,
+        what: &'static str,
+    },
+    /// a `.git` file with no `gitdir:` line in it
+    #[error("{} is a file with no `gitdir:` line in it: it does not say where the git folder is", dot_git.display())]
+    NoGitdir { dot_git: PathBuf },
+    #[error("{} cannot be read: {why}", dot_git.display())]
+    Unreadable { dot_git: PathBuf, why: String },
+}
+
 /// A path as the system says it is (`C:\…` and not `\\?\C:\…` on Windows); the path itself when it cannot be resolved.
 fn real(path: &Path) -> PathBuf {
     dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
@@ -49,45 +69,71 @@ fn is_bare_folder(dir: &Path) -> bool {
 }
 
 impl Place {
-    /// The place of the project that was opened. Reads files only; never fails: a `.git` file that points nowhere is read as no git at all (the store
-    /// is then `.vnoc/local/tasks/`), because a place that cannot be found must not make a folder in a git folder that is not there.
-    pub fn find(project: &Project) -> Place {
+    /// The place of the project that was opened. Reads files only. A `.git` that is there and points at nothing is **refused** with the reason
+    /// ([`PlaceError`]), and nothing is made: a store put elsewhere would be a second store, and one made in a git folder that is not there would
+    /// make that folder.
+    pub fn find(project: &Project) -> Result<Place, PlaceError> {
         let opened = project.open_dir();
         if is_bare_folder(opened) {
             let common = real(opened);
-            return Place::Git {
+            return Ok(Place::Git {
                 own: common.clone(),
                 common,
                 main: None,
                 bare: true,
-            };
+            });
         }
         let root = project.git_root();
-        match Place::from_dot_git(root) {
-            Some(place) => place,
-            None => Place::NoGit {
+        match Place::from_dot_git(root)? {
+            Some(place) => Ok(place),
+            None => Ok(Place::NoGit {
                 root: opened.to_path_buf(),
-            },
+            }),
         }
     }
 
-    fn from_dot_git(root: &Path) -> Option<Place> {
+    /// `None`: no `.git` entry (rule 4).
+    fn from_dot_git(root: &Path) -> Result<Option<Place>, PlaceError> {
         let dot_git = root.join(".git");
         let (own, common) = if dot_git.is_dir() {
             (real(&dot_git), real(&dot_git))
         } else {
-            let text = fs::read_to_string(&dot_git).ok()?;
-            let target = text
+            let text = match fs::read_to_string(&dot_git) {
+                Ok(text) => text,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                Err(e) => {
+                    return Err(PlaceError::Unreadable {
+                        dot_git,
+                        why: e.to_string(),
+                    });
+                }
+            };
+            let Some(target) = text
                 .lines()
-                .find_map(|l| l.trim().strip_prefix("gitdir:"))?
-                .trim();
+                .find_map(|l| l.trim().strip_prefix("gitdir:"))
+                .map(str::trim)
+            else {
+                return Err(PlaceError::NoGitdir { dot_git });
+            };
             let own = real(&root.join(target));
             if !own.is_dir() {
-                return None;
+                return Err(PlaceError::Nothing {
+                    dot_git,
+                    points_at: root.join(target),
+                    what: "`.git`",
+                });
             }
             match fs::read_to_string(own.join("commondir")) {
                 Ok(text) => {
-                    let common = real(&own.join(text.trim()));
+                    let pointer = own.join(text.trim());
+                    let common = real(&pointer);
+                    if !common.is_dir() {
+                        return Err(PlaceError::Nothing {
+                            dot_git: own.join("commondir"),
+                            points_at: pointer,
+                            what: "`commondir`",
+                        });
+                    }
                     (own, common)
                 }
                 // a submodule: no commondir, its own git folder is the common one
@@ -95,12 +141,12 @@ impl Place {
             }
         };
         let main = main_checkout(&common);
-        Some(Place::Git {
+        Ok(Some(Place::Git {
             common,
             own,
             main,
             bare: false,
-        })
+        }))
     }
 
     /// The store: the folder of `store.toml`, `rev`, `lock` and `tasks/`.
@@ -170,7 +216,7 @@ mod tests {
     use crate::tasks::testgit::{commit_file, fresh, git, real, repo, try_git};
 
     fn place_of(dir: &Path) -> Place {
-        Place::find(&Project::open(dir).unwrap())
+        Place::find(&Project::open(dir).unwrap()).unwrap()
     }
 
     /// **[check]** `Project::open` opens a bare folder (`storage/01` §2, rule 0): it asks for a folder and walks up for a `.git`, and a bare folder has
@@ -184,7 +230,7 @@ mod tests {
         let project = Project::open(&bare).unwrap();
         assert_eq!(project.git_root(), bare.as_path());
         assert_eq!(project.prefix(), "");
-        let place = Place::find(&project);
+        let place = Place::find(&project).unwrap();
         assert!(place.is_bare());
         assert_eq!(place.main_checkout(), None);
         assert_eq!(place.store_dir(), bare.join("vnoc").join("tasks"));
@@ -206,7 +252,7 @@ mod tests {
             outer.as_path(),
             "Project::open walks up"
         );
-        let place = Place::find(&project);
+        let place = Place::find(&project).unwrap();
         assert!(place.is_bare());
         assert_eq!(place.store_dir(), bare.join("vnoc").join("tasks"));
     }
@@ -437,13 +483,97 @@ mod tests {
         assert_eq!(place_of(&k.linked2).store_dir(), store);
     }
 
+    /// TK2a: TK2 read these as no git, which put the store in `.vnoc/local/tasks/` of a repository whose tasks were in its git folder. They are refused
+    /// with the reason, and nothing is made.
     #[test]
-    fn a_dot_git_that_points_nowhere_is_read_as_no_git() {
+    fn a_dot_git_that_points_nowhere_is_refused_with_the_reason_and_nothing_is_made() {
         let root = fresh("broken");
-        std::fs::write(root.join(".git"), "gitdir: /definitely/not/here\n").unwrap();
-        assert!(matches!(place_of(&root), Place::NoGit { .. }));
-        std::fs::write(root.join(".git"), "not a pointer at all\n").unwrap();
-        assert!(matches!(place_of(&root), Place::NoGit { .. }));
+        let refused = |dir: &Path| Place::find(&Project::open(dir).unwrap()).unwrap_err();
+        let nothing_made = |dir: &Path| {
+            let names: Vec<_> = std::fs::read_dir(dir)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            assert_eq!(names, [".git"], "nothing was made in {}", dir.display());
+        };
+        // a `gitdir:` at nothing
+        let a = root.join("a");
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::write(
+            a.join(".git"),
+            "gitdir: ../nowhere/.git/worktrees/a
+",
+        )
+        .unwrap();
+        let error = refused(&a);
+        assert!(
+            matches!(error, PlaceError::Nothing { what: "`.git`", .. }),
+            "{error:?}"
+        );
+        let text = error.to_string();
+        assert!(
+            text.contains("points at")
+                && text.contains("nowhere")
+                && text.contains("which is not there"),
+            "{text}"
+        );
+        nothing_made(&a);
+        // a file with no `gitdir:` line
+        let b = root.join("b");
+        std::fs::create_dir_all(&b).unwrap();
+        std::fs::write(b.join(".git"), "not a pointer at all\n").unwrap();
+        assert!(matches!(refused(&b), PlaceError::NoGitdir { .. }));
+        nothing_made(&b);
+    }
+
+    /// A linked worktree whose main repository was moved away: its `.git` file points at a git folder that is not there. A worktree whose `commondir`
+    /// points nowhere is the other half of the same rule.
+    #[test]
+    fn a_worktree_whose_main_repository_is_gone_is_refused() {
+        let root = fresh("gone");
+        let main = root.join("main");
+        repo(&root, &main);
+        let linked = root.join("linked");
+        git(
+            &root,
+            &main,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "wt",
+                linked.to_str().unwrap(),
+            ],
+        );
+        let place = place_of(&linked);
+        let Place::Git { own, .. } = &place else {
+            panic!()
+        };
+        // the common folder is not where the worktree says
+        let commondir = own.join("commondir");
+        std::fs::write(&commondir, "../../../elsewhere/.git\n").unwrap();
+        let error = Place::find(&Project::open(&linked).unwrap()).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                PlaceError::Nothing {
+                    what: "`commondir`",
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+        assert!(error.to_string().contains("elsewhere"), "{error}");
+        // the whole main repository moved: the worktree's `.git` file points at nothing
+        std::fs::write(&commondir, "../..\n").unwrap();
+        std::fs::rename(&main, root.join("moved")).unwrap();
+        let error = Place::find(&Project::open(&linked).unwrap()).unwrap_err();
+        assert!(
+            matches!(error, PlaceError::Nothing { what: "`.git`", .. }),
+            "{error:?}"
+        );
+        assert!(!linked.join(".vnoc").exists());
     }
 
     #[test]

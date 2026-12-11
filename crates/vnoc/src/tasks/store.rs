@@ -4,11 +4,18 @@
 //! <store>/            store.toml  rev  lock  tasks/<id>/{task.toml, plan.md, rules.md, log.jsonl}  trash/<stamp>_<id>/…
 //! ```
 //!
-//! **Reading takes no lock.** [`Store::read`] reads `rev` first, then every `task.toml`: a file is replaced whole (`write_atomic`), a log only grows,
-//! and a last line with no `\n` is not read yet. A reader that sees `rev = n` finds at least what the first `n` writes made.
+//! **A write is all or none: the journal.** [`Store::write`] takes the lock (`<store>/lock`, [`TasksLock`]), reads `rev`, lets the caller say what to
+//! change on a [`Change`], and then writes **the whole change into `<store>/journal.json` first, atomically**. The rename is the moment the change counts.
+//! Then it is applied in the order below, `journal.json` is deleted, and the lock is let go. A change that only adds one line to one log writes no
+//! journal: one line is all or none by itself.
 //!
-//! **[`Change`] is the one way to write.** [`Store::write`] takes the lock (`<store>/lock`, [`TasksLock`]), reads `rev`, lets the caller say what
-//! to change, writes it in the order below, writes `rev + 1` last of all, and lets the lock go:
+//! **Whoever opens the store and finds a journal finishes it first**: every read too ([`Store::read`], `read_log`…) takes the lock, looks again, finishes
+//! what it finds, deletes it, and only then reads. So a crash leaves all of a change or none of it ([`model/00`] §8, S6). The journal is the store's own:
+//! its form is private to this file. Applying is safe to do twice: a file is replaced whole; a log line whose id the log holds is skipped; a torn last
+//! line (no `\n`: its writer was killed) is cut off before a line is added; a move whose source is gone is done; `rev` is set to the number the journal
+//! holds and never increased.
+//!
+//! **The order of the writes** (the same in the journal, and in the milliseconds of a write a reader that takes no part sees it):
 //!
 //! 1. the texts (`plan.md`, `rules.md`), each replaced whole;
 //! 2. the `task.toml` files, each replaced whole. A new task appears in a reader's list when its `task.toml` does (*the folder is the list*), so by
@@ -18,8 +25,8 @@
 //! 4. the lines added to the logs, one `write` for all the lines of one log. A log never gets ahead of its `task.toml`;
 //! 5. `rev`. It is never ahead of the logs.
 //!
-//! Each file is whole or it is not there. **A crash between two steps leaves the steps done and not the rest**: the files are all valid, `rev` was
-//! not moved, and the next write moves it. It is not all or none; it is a prefix of this list (the test `what_a_reader_sees_between_the_writes`).
+//! **Reading with no journal about takes no lock.** A file is replaced whole (`write_atomic`), a log only grows, and a last line with no `\n` is not read
+//! yet. A reader that sees `rev = n` finds at least what the first `n` writes made.
 //!
 //! Nothing here starts a process (`build/01` §2).
 
@@ -29,6 +36,7 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use toml_edit::{Array, DocumentMut, value};
 
@@ -102,7 +110,7 @@ pub struct TrashEntry {
     /// the task that was deleted, and what was under it came with it
     pub id: TaskId,
     /// UTC, `2026-12-01T10:15:02Z`
-    pub removed_at: String,
+    pub at: String,
     /// every task in the entry, the unit first, each before what is under it
     pub tasks: Vec<TaskId>,
 }
@@ -185,14 +193,34 @@ impl Store {
 
     /// The number a watcher keeps: `rev`, 0 when there is none.
     pub fn rev(&self) -> u64 {
+        let _ = self.settle();
         read_rev(&self.dir).0
+    }
+
+    /// A journal that a crash left is finished before anything is read: takes the lock (and so waits for a writer that is in the middle of its write),
+    /// looks again, finishes what it finds, deletes it. Nothing to do, and no lock taken, when there is none. A store of a newer format is not
+    /// written by this version, so its journal is left to the version that made it.
+    fn settle(&self) -> Result<(), StoreError> {
+        if !self.dir.join(JOURNAL).exists() {
+            return Ok(());
+        }
+        if matches!(read_format(&self.dir), Ok(Some(found)) if found > FORMAT) {
+            return Ok(());
+        }
+        let _lock = TasksLock::take_for(&self.dir, self.wait)?;
+        finish_journal(&self.dir).map(|_| ())
     }
 
     /// Every `task.toml`, folded into a plan. Takes no lock, reads no log. Never fails: what is wrong is in [`Loaded::problems`].
     pub fn read(&self) -> Loaded {
+        let settled = self.settle().err().map(|e| Problem {
+            task: None,
+            why: format!("a write that was cut short could not be finished, and the store is read as it is: {e}"),
+        });
         let (rev, rev_problem) = read_rev(&self.dir);
         let format = self.format().ok().flatten();
         let (plan, mut problems) = read_plan(&self.dir);
+        problems.extend(settled);
         problems.extend(rev_problem);
         problems.extend(plan.problems.iter().cloned());
         Loaded {
@@ -205,12 +233,14 @@ impl Store {
 
     /// One task's log. A task with none has an empty one.
     pub fn read_log(&self, id: &TaskId) -> Log {
+        let _ = self.settle();
         read_log_in(&self.dir, id)
     }
 
     /// The logs of the tasks that are not done or dropped (`storage/01` §4: *needs you* is an open question in a log, and a closed task has none).
     /// *Landed* arrives with the branches (TK13). Any other log is read with [`Store::read_log`], for the task that is shown.
     pub fn open_logs(&self, plan: &Plan) -> BTreeMap<TaskId, Log> {
+        let _ = self.settle();
         let mut logs = BTreeMap::new();
         for id in plan.depth_first() {
             if matches!(plan.state(&id), Some(Stored::Done | Stored::Dropped)) {
@@ -223,14 +253,18 @@ impl Store {
 
     /// A new id that no task has, in the folder or in the trash. Not reserved: a writer that needs one under the lock asks [`Change::new_id`].
     pub fn new_id(&self) -> TaskId {
+        let _ = self.settle();
         TaskId::new(&taken_ids(&self.dir))
     }
 
-    /// Writes. Takes the lock, reads `rev`, runs `f` on a [`Change`] (which sees the store as it is now and cannot be raced), writes what `f` asked in
-    /// the order of this module's top, writes `rev + 1`, and lets the lock go. Gives what `f` gave, and the new `rev`.
+    /// Writes. Takes the lock, finishes a journal it finds, reads `rev`, runs `f` on a [`Change`] (which sees the store as it is now and cannot be
+    /// raced), writes the change whole into `journal.json`, applies it in the order of this module's top, writes `rev + 1`, deletes the journal, and
+    /// lets the lock go. Gives what `f` gave, and the new `rev`.
     ///
     /// `f`'s error is given back and nothing is written. A change with nothing in it writes nothing and moves no `rev`. A store of a newer format is
-    /// refused ([`StoreError::Newer`]); so is one that was never made ([`StoreError::NoStore`]), before the lock is taken.
+    /// refused ([`StoreError::Newer`]); so is one that was never made ([`StoreError::NoStore`]), before the lock is taken. When the disk fails while
+    /// the change is being applied, the error is given back and **the change still counts**: the journal is there, and whoever opens the store next
+    /// finishes it.
     pub fn write<T, E: From<StoreError>>(
         &mut self,
         f: impl FnOnce(&mut Change) -> Result<T, E>,
@@ -241,6 +275,7 @@ impl Store {
             Some(_) => {}
         }
         let _lock = TasksLock::take_for(&self.dir, self.wait).map_err(StoreError::from)?;
+        finish_journal(&self.dir)?;
         let rev = read_rev(&self.dir).0;
         let mut change = Change::new(&self.dir);
         let result = f(&mut change)?;
@@ -249,18 +284,8 @@ impl Store {
         }
         let next = rev + 1;
         let steps = change.steps(next)?;
-        let done = run(&steps);
-        match done {
-            Ok(()) => Ok((result, next)),
-            Err((n, e)) => {
-                // some of it is on the disk: a watcher must look again, and the next write moves `rev` anyway
-                if n > 0 {
-                    let _ =
-                        atomic::write_atomic(&self.dir.join("rev"), next.to_string().as_bytes());
-                }
-                Err(e.into())
-            }
-        }
+        commit(&self.dir, &steps, needs_journal(&steps))?;
+        Ok((result, next))
     }
 
     /// Deletes a task and everything under it into `trash/` (the ripples of its leaves too). It is [`Change::trash`] in a write of its own.
@@ -270,6 +295,7 @@ impl Store {
 
     /// What is in the trash, the newest last. An entry whose name, `trashed.toml` and `id` do not agree is not listed.
     pub fn trashed(&self) -> Vec<TrashEntry> {
+        let _ = self.settle();
         list_trash(&self.dir)
     }
 
@@ -406,17 +432,22 @@ fn taken_ids(dir: &Path) -> HashSet<TaskId> {
 
 // --------------------------------------------------------------------------------------------------------------------------- change
 
-/// One thing to do to a disk, in the order [`Change::steps`] gives them.
-#[derive(Debug, Clone)]
+/// One thing to do to a disk, in the order [`Change::steps`] gives them. Every step is safe to do twice.
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Step {
     /// a file replaced whole
     Put { path: PathBuf, bytes: Vec<u8> },
-    /// a folder moved
+    /// a folder moved: done when its source is there and its target is not
     Move { from: PathBuf, to: PathBuf },
-    /// lines added to a log
-    Append { path: PathBuf, bytes: Vec<u8> },
+    /// lines added to a log, each with its id: a line whose id the log holds is skipped
+    Append {
+        path: PathBuf,
+        lines: Vec<(String, String)>,
+    },
     /// the entry's `trashed.toml` and its folder, taken away when everything is back
     EndEntry { dir: PathBuf },
+    /// `rev`, set to this number
+    Rev { path: PathBuf, rev: u64 },
 }
 
 /// What one write changes. It is made by [`Store::write`] **under the lock**, so what it reads (`task`, `log`, `plan`, `new_id`) cannot change
@@ -437,6 +468,7 @@ enum Moves {
     Out {
         entry: String,
         id: TaskId,
+        at: String,
         tasks: Vec<TaskId>,
     },
     Back {
@@ -562,12 +594,13 @@ impl Change {
         self.moves.push(Moves::Out {
             entry: entry.clone(),
             id: unit.clone(),
+            at: now.clone(),
             tasks: tasks.clone(),
         });
         Ok(TrashEntry {
             entry,
             id: unit.clone(),
-            removed_at: now,
+            at: now,
             tasks,
         })
     }
@@ -641,11 +674,16 @@ impl Change {
         }
         for m in &self.moves {
             match m {
-                Moves::Out { entry, id, tasks } => {
+                Moves::Out {
+                    entry,
+                    id,
+                    at,
+                    tasks,
+                } => {
                     let folder = self.dir.join("trash").join(entry);
                     let mut doc = DocumentMut::new();
                     doc["id"] = value(id.as_str());
-                    doc["removed_at"] = value(time_of(entry));
+                    doc["at"] = value(at.as_str());
                     let mut list = Array::new();
                     for t in tasks {
                         list.push(t.as_str());
@@ -678,7 +716,7 @@ impl Change {
             }
         }
         let mut next: BTreeMap<&TaskId, u32> = BTreeMap::new();
-        let mut lines: Vec<(&TaskId, String)> = Vec::new();
+        let mut lines: Vec<(&TaskId, Vec<(String, String)>)> = Vec::new();
         for (id, record) in &self.appended {
             if !exists_after(id) {
                 return Err(StoreError::NoSuchTask(id.clone()));
@@ -698,20 +736,21 @@ impl Change {
                 )));
             }
             next.insert(id, head.id.number());
+            let line = (head.id.to_string(), log::print_line(record));
             match lines.iter_mut().find(|(t, _)| *t == id) {
-                Some((_, text)) => text.push_str(&log::print_line(record)),
-                None => lines.push((id, log::print_line(record))),
+                Some((_, list)) => list.push(line),
+                None => lines.push((id, vec![line])),
             }
         }
-        for (id, text) in lines {
+        for (id, list) in lines {
             steps.push(Step::Append {
                 path: log_file(&self.dir, id),
-                bytes: text.into_bytes(),
+                lines: list,
             });
         }
-        steps.push(Step::Put {
+        steps.push(Step::Rev {
             path: self.dir.join("rev"),
-            bytes: rev.to_string().into_bytes(),
+            rev,
         });
         Ok(steps)
     }
@@ -744,15 +783,200 @@ fn highest_entry(dir: &Path, id: &TaskId) -> u32 {
 
 // ---------------------------------------------------------------------------------------------------------------------------- writing
 
-/// Runs the steps in order. A failure says how many were done before it.
-fn run(steps: &[Step]) -> Result<(), (usize, StoreError)> {
+const JOURNAL: &str = "journal.json";
+
+/// What `journal.json` says it is, so that a newer version's journal is not guessed at.
+const JOURNAL_VERSION: u32 = 1;
+
+/// The change as `journal.json` holds it. Paths are relative to the store and `/`-separated, so a journal reads the same on every system.
+#[derive(Serialize, Deserialize)]
+struct Journal {
+    version: u32,
+    steps: Vec<JournalStep>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "kebab-case")]
+enum JournalStep {
+    Put {
+        path: String,
+        text: String,
+    },
+    Move {
+        from: String,
+        to: String,
+    },
+    Append {
+        path: String,
+        lines: Vec<JournalLine>,
+    },
+    EndEntry {
+        dir: String,
+    },
+    Rev {
+        rev: u64,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+struct JournalLine {
+    id: String,
+    text: String,
+}
+
+fn relative(dir: &Path, path: &Path) -> String {
+    path.strip_prefix(dir)
+        .expect("a step is inside the store")
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// A path of the journal, back inside the store. A journal is read as untrusted (`storage/02` §7, rule 2): nothing outside the store, nothing with `..`.
+fn inside(dir: &Path, path: &str) -> Result<PathBuf, StoreError> {
+    let mut out = dir.to_path_buf();
+    for part in path.split('/') {
+        if part.is_empty() || part == "." || part == ".." || part.contains(['\\', ':']) {
+            return Err(StoreError::Refused(format!(
+                "journal.json names `{path}`, which is not a path inside the store"
+            )));
+        }
+        out.push(part);
+    }
+    Ok(out)
+}
+
+fn journal_of(dir: &Path, steps: &[Step]) -> Journal {
+    let steps = steps
+        .iter()
+        .map(|step| match step {
+            Step::Put { path, bytes } => JournalStep::Put {
+                path: relative(dir, path),
+                text: String::from_utf8_lossy(bytes).into_owned(),
+            },
+            Step::Move { from, to } => JournalStep::Move {
+                from: relative(dir, from),
+                to: relative(dir, to),
+            },
+            Step::Append { path, lines } => JournalStep::Append {
+                path: relative(dir, path),
+                lines: lines
+                    .iter()
+                    .map(|(id, text)| JournalLine {
+                        id: id.clone(),
+                        text: text.clone(),
+                    })
+                    .collect(),
+            },
+            Step::EndEntry { dir: entry } => JournalStep::EndEntry {
+                dir: relative(dir, entry),
+            },
+            Step::Rev { rev, .. } => JournalStep::Rev { rev: *rev },
+        })
+        .collect();
+    Journal {
+        version: JOURNAL_VERSION,
+        steps,
+    }
+}
+
+fn steps_of(dir: &Path, journal: Journal) -> Result<Vec<Step>, StoreError> {
+    journal
+        .steps
+        .into_iter()
+        .map(|step| {
+            Ok(match step {
+                JournalStep::Put { path, text } => Step::Put {
+                    path: inside(dir, &path)?,
+                    bytes: text.into_bytes(),
+                },
+                JournalStep::Move { from, to } => Step::Move {
+                    from: inside(dir, &from)?,
+                    to: inside(dir, &to)?,
+                },
+                JournalStep::Append { path, lines } => Step::Append {
+                    path: inside(dir, &path)?,
+                    lines: lines.into_iter().map(|l| (l.id, l.text)).collect(),
+                },
+                JournalStep::EndEntry { dir: entry } => Step::EndEntry {
+                    dir: inside(dir, &entry)?,
+                },
+                JournalStep::Rev { rev } => Step::Rev {
+                    path: dir.join("rev"),
+                    rev,
+                },
+            })
+        })
+        .collect()
+}
+
+/// A change of one line in one log (and `rev`) needs no journal: one line is all or none by itself.
+fn needs_journal(steps: &[Step]) -> bool {
+    !matches!(steps, [Step::Append { lines, .. }, Step::Rev { .. }] if lines.len() == 1)
+}
+
+/// Writes the journal: the whole change, atomically. Its rename is the moment the change counts.
+fn begin_journal(dir: &Path, steps: &[Step]) -> Result<(), StoreError> {
+    let text = serde_json::to_string(&journal_of(dir, steps)).expect("a journal is always JSON");
+    atomic::write_atomic(&dir.join(JOURNAL), text.as_bytes())
+        .map_err(io_error("writing journal.json"))
+}
+
+/// The change, journal first when it needs one. Called with the lock held. A failure while applying leaves the journal, which counts.
+fn commit(dir: &Path, steps: &[Step], journal: bool) -> Result<(), StoreError> {
+    if journal {
+        begin_journal(dir, steps)?;
+    }
+    run(steps)?;
+    if journal {
+        end_journal(dir)?;
+    }
+    Ok(())
+}
+
+fn end_journal(dir: &Path) -> Result<(), StoreError> {
+    match fs::remove_file(dir.join(JOURNAL)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(io_error("deleting journal.json")(e)),
+        _ => Ok(()),
+    }
+}
+
+/// Finishes the journal there is, if there is one: applies it whole, deletes it. `Ok(false)` when there is none. Called with the lock held, which is
+/// what makes "there is none" true. A journal that cannot be read is an error and is left as it is: nothing is written over what it may hold.
+fn finish_journal(dir: &Path) -> Result<bool, StoreError> {
+    let text = match fs::read(dir.join(JOURNAL)) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(io_error("reading journal.json")(e)),
+    };
+    let unreadable = |why: String| {
+        StoreError::Refused(format!(
+            "journal.json cannot be finished ({why}). It holds a write that was cut short: it is left as it is. Look at it, or delete it to give the write up"
+        ))
+    };
+    let journal: Journal = serde_json::from_slice(&text).map_err(|e| unreadable(e.to_string()))?;
+    if journal.version > JOURNAL_VERSION {
+        return Err(unreadable(format!(
+            "it is version {}, and this V-NOC reads version {JOURNAL_VERSION}",
+            journal.version
+        )));
+    }
+    let steps = steps_of(dir, journal).map_err(|e| unreadable(e.to_string()))?;
+    run(&steps)?;
+    end_journal(dir)?;
+    Ok(true)
+}
+
+/// Runs the steps in order.
+fn run(steps: &[Step]) -> Result<(), StoreError> {
     run_upto(steps, steps.len())
 }
 
 /// The first `upto` steps: what a crash after them leaves (the tests stop here to look).
-fn run_upto(steps: &[Step], upto: usize) -> Result<(), (usize, StoreError)> {
-    for (n, step) in steps.iter().take(upto).enumerate() {
-        do_step(step).map_err(|e| (n, e))?;
+fn run_upto(steps: &[Step], upto: usize) -> Result<(), StoreError> {
+    for step in steps.iter().take(upto) {
+        do_step(step)?;
     }
     Ok(())
 }
@@ -761,13 +985,19 @@ fn do_step(step: &Step) -> Result<(), StoreError> {
     match step {
         Step::Put { path, bytes } => atomic::write_atomic(path, bytes)
             .map_err(io_error(format!("writing {}", path.display()))),
+        Step::Rev { path, rev } => atomic::write_atomic(path, rev.to_string().as_bytes())
+            .map_err(io_error(format!("writing {}", path.display()))),
         Step::Move { from, to } => {
+            // done when the source is gone and the target is there; and left alone, with nothing lost, when both are or neither is
+            if !from.exists() || to.exists() {
+                return Ok(());
+            }
             fs::create_dir_all(to.parent().expect("a folder has a parent"))
                 .map_err(io_error(format!("making {}", to.display())))?;
             rename_folder(from, to).map_err(io_error(format!("moving {}", from.display())))
         }
-        Step::Append { path, bytes } => {
-            append(path, bytes).map_err(io_error(format!("adding to {}", path.display())))
+        Step::Append { path, lines } => {
+            append(path, lines).map_err(io_error(format!("adding to {}", path.display())))
         }
         Step::EndEntry { dir } => {
             let _ = fs::remove_file(dir.join("trashed.toml"));
@@ -778,27 +1008,38 @@ fn do_step(step: &Step) -> Result<(), StoreError> {
     }
 }
 
-/// Adds `bytes` to the end of a log. A last line with no `\n` (a writer that was killed) is ended first, so that it is one broken line in the
-/// middle and not the start of ours.
-fn append(path: &Path, bytes: &[u8]) -> io::Result<()> {
+/// Adds lines to the end of a log, each with its id, once: a line whose id the log holds is skipped. A last line with no `\n` (its writer was killed)
+/// was never a line: it is cut off first (`storage/02` §7, rule 4).
+fn append(path: &Path, lines: &[(String, String)]) -> io::Result<()> {
     fs::create_dir_all(path.parent().expect("a file has a parent folder"))?;
     let mut file = OpenOptions::new()
         .read(true)
-        .append(true)
+        .write(true)
         .create(true)
+        .truncate(false)
         .open(path)?;
-    let len = file.metadata()?.len();
-    let mut buffer = Vec::with_capacity(bytes.len() + 1);
-    if len > 0 {
-        file.seek(SeekFrom::Start(len - 1))?;
-        let mut last = [0u8; 1];
-        file.read_exact(&mut last)?;
-        if last[0] != b'\n' {
-            buffer.push(b'\n');
-        }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    let whole = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+    let cut = whole < bytes.len();
+    if cut {
+        file.set_len(whole as u64)?;
     }
-    buffer.extend_from_slice(bytes);
-    file.write_all(&buffer)?;
+    let held: HashSet<String> = String::from_utf8_lossy(&bytes[..whole])
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter_map(|v| v.get("id")?.as_str().map(str::to_string))
+        .collect();
+    let new: String = lines
+        .iter()
+        .filter(|(id, _)| !held.contains(id))
+        .map(|(_, text)| text.as_str())
+        .collect();
+    if new.is_empty() {
+        return if cut { file.sync_all() } else { Ok(()) };
+    }
+    file.seek(SeekFrom::Start(whole as u64))?;
+    file.write_all(new.as_bytes())?;
     file.sync_all()
 }
 
@@ -829,24 +1070,6 @@ fn stamp(utc: &str) -> String {
         .to_string()
 }
 
-/// The time an entry's name says, as `2026-12-01T10:15:02Z`.
-fn time_of(entry: &str) -> String {
-    let s = entry.get(..15).unwrap_or("");
-    if s.len() == 15 && s.as_bytes()[8] == b'T' {
-        format!(
-            "{}-{}-{}T{}:{}:{}Z",
-            &s[..4],
-            &s[4..6],
-            &s[6..8],
-            &s[9..11],
-            &s[11..13],
-            &s[13..15]
-        )
-    } else {
-        String::new()
-    }
-}
-
 fn list_trash(dir: &Path) -> Vec<TrashEntry> {
     let Ok(entries) = fs::read_dir(dir.join("trash")) else {
         return Vec::new();
@@ -872,8 +1095,8 @@ fn list_trash(dir: &Path) -> Vec<TrashEntry> {
                 .filter_map(|v| TaskId::parse(v.as_str()?).ok())
                 .collect();
             Some(TrashEntry {
-                removed_at: doc
-                    .get("removed_at")
+                at: doc
+                    .get("at")
                     .and_then(|v| v.as_str())
                     .unwrap_or_default()
                     .to_string(),
@@ -1029,7 +1252,7 @@ mod tests {
     fn with_no_git_init_also_makes_what_vnoc_init_makes_and_says_so() {
         let root = fresh("init-nogit");
         let project = crate::project::Project::open(&root).unwrap();
-        let store = Store::open(Place::find(&project));
+        let store = Store::open(Place::find(&project).unwrap());
         assert_eq!(store.dir(), root.join(".vnoc/local/tasks"));
         let done = store.init().unwrap();
         assert!(!done.already);
@@ -1247,15 +1470,19 @@ mod tests {
         assert_eq!(store.read_log(&a).records.len(), 1);
     }
 
+    /// `storage/02` §7, rule 4 (TK2 ended the half line, which made it one problem in the middle; TK2a cuts it off: it was never a line).
     #[test]
-    fn a_log_that_ends_in_half_a_line_gets_it_ended_before_ours() {
+    fn a_torn_last_line_is_cut_off_before_a_line_is_added() {
         let (_root, mut store) = made("torn");
         let a = id("k2b0");
         put(&mut store, &a, &unit_text(None, 1));
         let path = store.dir().join("tasks/k2b0/log.jsonl");
-        let mut text = fs::read_to_string(&path).unwrap();
-        text.push_str("{\"type\":\"note\",\"id\":\"e2\",\"by\":\"cl");
-        fs::write(&path, &text).unwrap();
+        let whole = fs::read_to_string(&path).unwrap();
+        fs::write(
+            &path,
+            format!("{whole}{{\"type\":\"note\",\"id\":\"e2\",\"by\":\"cl"),
+        )
+        .unwrap();
         assert_eq!(
             store.read_log(&a).records.len(),
             1,
@@ -1264,20 +1491,18 @@ mod tests {
         store
             .write(|c| {
                 let n = c.next_entry(&a);
+                assert_eq!(n.number(), 2, "the torn line's id was never used");
                 c.append(&a, note(n.number(), "after the crash"));
                 Ok::<_, StoreError>(())
             })
             .unwrap();
         let log = store.read_log(&a);
+        assert_eq!(log.records.len(), 2);
+        assert!(log.problems.is_empty(), "{:?}", log.problems);
         assert_eq!(
-            log.records.len(),
-            2,
-            "our line is not glued to the broken one"
-        );
-        assert_eq!(
-            log.problems.len(),
-            1,
-            "the broken line is one problem in the middle"
+            fs::read_to_string(&path).unwrap(),
+            format!("{whole}{}", log::print_line(&note(2, "after the crash"))),
+            "the torn bytes are gone"
         );
     }
 
@@ -1395,10 +1620,18 @@ mod tests {
         let toml = fs::read_to_string(folder.join("trashed.toml")).unwrap();
         assert!(
             toml.contains("id = \"k2b0\"")
-                && toml.contains("removed_at = \"20")
+                && toml.contains("at = \"20")
                 && toml.contains("\"k9r2\""),
             "{toml}"
         );
+        let keys: Vec<String> = toml
+            .parse::<DocumentMut>()
+            .unwrap()
+            .iter()
+            .map(|(k, _)| k.to_string())
+            .collect();
+        assert_eq!(keys, ["id", "at", "tasks"], "{toml}");
+        assert_eq!(entry.at.len(), 20, "UTC, to the second: {}", entry.at);
         for t in ["k2b0", "k7f3", "k9r2", "m4d1"] {
             assert!(folder.join(t).join("task.toml").is_file(), "{t}");
             assert!(!store.dir().join("tasks").join(t).exists(), "{t}");
@@ -1477,6 +1710,7 @@ mod tests {
         }
     }
 
+    /// While a delete is being written (no journal here: the writer is still in it), every step is a plan that holds together.
     #[test]
     fn a_delete_cut_short_leaves_a_plan_that_holds_together_and_can_be_put_back() {
         let (_root, mut store) = made("trash-cut");
@@ -1506,7 +1740,9 @@ mod tests {
 
     // ---------------------------------------------------------------------------------------------------------- what a reader sees
 
-    /// The `[check]` of TK2: the order of a Change's writes, and what a reader sees between them. A change that makes a task `n` (with its words and
+    /// The `[check]` of TK2: the order of a Change's writes, and what a reader sees between them **while it is written** (the steps are run one by one with
+    /// no journal, as a writer that is still in the middle of them: TK2a does not change this table, it only makes sure no crash leaves it; see
+    /// `a_crash_after_any_step_leaves_all_of_the_change_to_whoever_opens_the_store`). A change that makes a task `n` (with its words and
     /// its first log line), changes a task `c` (its `task.toml` and a line in its log): the reader reads after each step.
     #[test]
     fn what_a_reader_sees_between_the_writes() {
@@ -1577,43 +1813,421 @@ rev        rev 2 · tasks 2 · c doing · log of c 2 · n todo · log of n 1",
         );
     }
 
-    /// A crash after any step leaves files that are all whole: a prefix of the steps, and a next write that moves `rev` by one.
+    // ------------------------------------------------------------------------------------------------------------------------- the journal
+
+    /// The store where a change that makes `n` and changes `c` waits to be written: its steps are `n/plan.md, c/task.toml, n/task.toml, n/log, c/log, rev`.
+    fn change_a(store: &Store) -> Vec<Step> {
+        let c = id("k2b0");
+        let n = id("k7f3");
+        let mut change = Change::new(store.dir());
+        let mut changed = change.task(&c).unwrap();
+        changed.state = Some(Stored::Doing);
+        change.put_plan(&n, "words\n");
+        change.put_task(&c, &changed);
+        change.put_task(&n, &file(&unit_text(None, 2)));
+        change.append(&n, made_record(1));
+        change.append(&c, note(2, "started"));
+        change.steps(2).unwrap()
+    }
+
+    fn store_with_c(label: &str) -> (PathBuf, Store) {
+        let (root, mut store) = made(label);
+        put(
+            &mut store,
+            &id("k2b0"),
+            "title = \"c\"\nstate = \"todo\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"app/a.py::f\"\nwhy = \"w\"\n",
+        );
+        (root, store)
+    }
+
+    /// What the whole of `change_a` is, seen through the store, and **S6**: the stored state that moved has its record in the log.
+    fn assert_change_a_is_whole(store: &Store, rev: u64, when: &str) {
+        let loaded = store.read();
+        assert!(loaded.problems.is_empty(), "{when}: {:?}", loaded.problems);
+        assert_eq!(loaded.rev, rev, "{when}");
+        let (c, n) = (id("k2b0"), id("k7f3"));
+        assert_eq!(loaded.plan.state(&c), Some(Stored::Doing), "{when}");
+        assert!(loaded.plan.task(&n).is_some(), "{when}: n is in the plan");
+        assert_eq!(
+            store.read_log(&n).records.len(),
+            1,
+            "{when}: n has its line"
+        );
+        let log = store.read_log(&c);
+        assert_eq!(log.records.len(), 2, "{when}: c has its line");
+        assert!(log.problems.is_empty(), "{when}");
+        assert_eq!(
+            fs::read_to_string(store.dir().join("tasks/k7f3/plan.md")).unwrap(),
+            "words\n",
+            "{when}"
+        );
+        assert!(
+            !store.dir().join(JOURNAL).exists(),
+            "{when}: the journal is finished and deleted"
+        );
+    }
+
+    /// TK2a: a crash after the journal is written and after any step of it, then **(a)** a reader opens the store, or **(b)** a writer does: both find the
+    /// whole change. (TK2 left a prefix of the steps and said so.)
     #[test]
-    fn a_crash_after_any_step_leaves_whole_files_and_the_next_write_goes_on() {
-        let steps_in_change = 6; // n/plan.md, c/task.toml, n/task.toml, n/log, c/log, rev
-        for stop in 0..steps_in_change {
-            let (_root, mut store) = made(&format!("crash{stop}"));
-            let c = id("k2b0");
-            let n = id("k7f3");
-            put(&mut store, &c, &unit_text(None, 1));
+    fn a_crash_after_any_step_leaves_all_of_the_change_to_whoever_opens_the_store() {
+        let steps_in_change = 6;
+        for stop in 0..=steps_in_change {
+            for reader in [true, false] {
+                let who = if reader { "a reader" } else { "a writer" };
+                let (_root, mut store) = store_with_c(&format!("crash{stop}{}", u8::from(reader)));
+                let steps = change_a(&store);
+                assert_eq!(steps.len(), steps_in_change);
+                assert!(needs_journal(&steps));
+                begin_journal(store.dir(), &steps).unwrap();
+                run_upto(&steps, stop).unwrap(); // the crash: `stop` steps are on the disk, and the journal
+                let when = format!("after {stop} steps, then {who}");
+                if reader {
+                    assert_change_a_is_whole(&store, 2, &when);
+                } else {
+                    let (_, rev) = store
+                        .write(|c2| {
+                            c2.put_plan(&id("k7f3"), "words\n");
+                            Ok::<_, StoreError>(())
+                        })
+                        .unwrap();
+                    assert_eq!(rev, 3, "{when}: the journal's change is rev 2, ours 3");
+                    assert_change_a_is_whole(&store, 3, &when);
+                }
+            }
+        }
+    }
+
+    /// The same for a delete, which is moves: a crash after any step, and the entry is whole in the trash or the store is as it was.
+    #[test]
+    fn a_crash_in_the_middle_of_a_delete_leaves_the_whole_delete_to_whoever_opens_the_store() {
+        for stop in 0..=7 {
+            let (_root, mut store) = made(&format!("crash-trash{stop}"));
+            a_plan(&mut store);
+            let rev = store.rev();
             let mut change = Change::new(store.dir());
-            change.put_plan(&n, "words\n");
-            change.put_task(&c, &change.task(&c).unwrap());
-            change.put_task(&n, &file(&unit_text(None, 2)));
-            change.append(&n, made_record(1));
-            change.append(&c, note(2, "x"));
-            let steps = change.steps(2).unwrap();
-            assert_eq!(steps.len(), steps_in_change);
+            let entry = change.trash(&id("k2b0")).unwrap();
+            let steps = change.steps(rev + 1).unwrap();
+            assert_eq!(steps.len(), 6, "trashed.toml, four moves, rev");
+            begin_journal(store.dir(), &steps).unwrap();
             run_upto(&steps, stop).unwrap();
             let loaded = store.read();
             assert!(
                 loaded.problems.is_empty(),
-                "after {stop} steps: {:?}",
+                "after {stop}: {:?}",
                 loaded.problems
             );
-            assert_eq!(loaded.rev, 1, "after {stop} steps rev is as it was");
-            assert!(
-                store.read_log(&c).problems.is_empty() && store.read_log(&n).problems.is_empty()
+            assert_eq!(
+                (loaded.plan.len(), loaded.rev),
+                (1, rev + 1),
+                "after {stop}"
             );
-            // the next write goes on, and rev moves by one
-            let (_, rev) = store
+            assert_eq!(
+                store.trashed(),
+                std::slice::from_ref(&entry),
+                "after {stop}"
+            );
+            assert!(!store.dir().join(JOURNAL).exists());
+            for t in ["k2b0", "k7f3", "k9r2", "m4d1"] {
+                assert!(
+                    !store.dir().join("tasks").join(t).exists(),
+                    "after {stop}: {t}"
+                );
+                assert!(
+                    store
+                        .dir()
+                        .join("trash")
+                        .join(&entry.entry)
+                        .join(t)
+                        .join("task.toml")
+                        .is_file(),
+                    "after {stop}: {t}"
+                );
+            }
+        }
+    }
+
+    /// A crash before the journal's rename: its temporary file is there and `journal.json` is not. The store is as it was, and nothing is finished.
+    #[test]
+    fn a_crash_before_the_journals_rename_leaves_the_store_as_it_was() {
+        let (_root, mut store) = store_with_c("before-rename");
+        let steps = change_a(&store);
+        let text = serde_json::to_string(&journal_of(store.dir(), &steps)).unwrap();
+        fs::write(store.dir().join(".journal.json.tmp-1-0"), text).unwrap();
+        let loaded = store.read();
+        assert!(loaded.problems.is_empty());
+        assert_eq!((loaded.rev, loaded.plan.len()), (1, 1));
+        assert_eq!(loaded.plan.state(&id("k2b0")), Some(Stored::Todo));
+        assert!(!store.dir().join(JOURNAL).exists());
+        assert!(!store.dir().join("tasks/k7f3").exists());
+        // and the store goes on
+        let (_, rev) = store
+            .write(|c| {
+                c.put_plan(&id("k2b0"), "x");
+                Ok::<_, StoreError>(())
+            })
+            .unwrap();
+        assert_eq!(rev, 2);
+    }
+
+    /// Everything in the store, byte for byte (the lock file is empty and the same).
+    fn snapshot(store: &Store) -> BTreeMap<String, Vec<u8>> {
+        bytes_under(store.dir())
+    }
+
+    /// Applying twice is safe: the second time changes no byte. For a change that makes and changes tasks and adds lines, and for a delete.
+    #[test]
+    fn the_journal_applied_twice_gives_the_same_bytes_as_applied_once() {
+        let (_root, store) = store_with_c("twice");
+        let steps = change_a(&store);
+        begin_journal(store.dir(), &steps).unwrap();
+        run(&steps).unwrap();
+        let once = snapshot(&store);
+        run(&steps).unwrap();
+        assert_eq!(snapshot(&store), once, "a change");
+        // `finish_journal` on the journal that is still there: the same again, and the journal is gone
+        assert!(finish_journal(store.dir()).unwrap());
+        let mut once = once;
+        assert!(once.remove(JOURNAL).is_some());
+        assert_eq!(snapshot(&store), once, "and the journal is gone");
+        assert!(!finish_journal(store.dir()).unwrap(), "nothing to finish");
+
+        let (_root, mut store) = made("twice-trash");
+        a_plan(&mut store);
+        let mut change = Change::new(store.dir());
+        let entry = change.trash(&id("k2b0")).unwrap();
+        let steps = change.steps(store.rev() + 1).unwrap();
+        run(&steps).unwrap();
+        let once = snapshot(&store);
+        run(&steps).unwrap();
+        assert_eq!(snapshot(&store), once, "a delete");
+        // and a restore
+        let mut change = Change::new(store.dir());
+        change.restore(&entry.entry).unwrap();
+        let steps = change.steps(store.rev() + 1).unwrap();
+        run(&steps).unwrap();
+        let once = snapshot(&store);
+        run(&steps).unwrap();
+        assert_eq!(snapshot(&store), once, "a restore");
+    }
+
+    /// The lines of a log, applied when the first of three is on the disk and the second is half there: each line is in the log once, in order.
+    #[test]
+    fn a_log_append_that_was_cut_in_the_middle_is_finished_once_per_line() {
+        let (_root, mut store) = made("append-cut");
+        let a = id("k2b0");
+        put(&mut store, &a, &unit_text(None, 1));
+        let mut change = Change::new(store.dir());
+        for n in 2..=4 {
+            change.append(&a, note(n, &format!("line {n}")));
+        }
+        let steps = change.steps(2).unwrap();
+        assert!(matches!(&steps[0], Step::Append { lines, .. } if lines.len() == 3));
+        begin_journal(store.dir(), &steps).unwrap();
+        let path = store.dir().join("tasks/k2b0/log.jsonl");
+        let mut text = fs::read_to_string(&path).unwrap();
+        text.push_str(&log::print_line(&note(2, "line 2")));
+        let third = log::print_line(&note(3, "line 3"));
+        text.push_str(&third[..third.len() / 2]);
+        fs::write(&path, text).unwrap();
+        // opening the store finishes the journal: the torn third line is cut off, and each line is there once
+        let log = store.read_log(&a);
+        assert_eq!(log.records.len(), 4);
+        assert_eq!(log.problems.len(), 0);
+        let ids: Vec<u32> = log
+            .records
+            .iter()
+            .map(|r| r.head().unwrap().id.number())
+            .collect();
+        assert_eq!(ids, [1, 2, 3, 4], "{:?}", fs::read_to_string(&path));
+        assert_eq!(store.rev(), 2);
+    }
+
+    /// A reader that opens the store while a writer holds the lock with a journal waits for it, and then reads the whole change.
+    #[test]
+    fn a_reader_waits_for_a_writer_that_holds_the_lock_with_a_journal() {
+        let (_root, store) = store_with_c("waits");
+        let steps = change_a(&store);
+        let lock = TasksLock::take(store.dir()).unwrap();
+        begin_journal(store.dir(), &steps).unwrap();
+        run_upto(&steps, 3).unwrap(); // the writer is in the middle of its change
+        let reader = {
+            let store = store.clone();
+            std::thread::spawn(move || {
+                let started = Instant::now();
+                let loaded = store.read();
+                (loaded.rev, loaded.problems.len(), started.elapsed())
+            })
+        };
+        std::thread::sleep(Duration::from_millis(300));
+        run(&steps).unwrap();
+        end_journal(store.dir()).unwrap();
+        drop(lock);
+        let (rev, problems, waited) = reader.join().unwrap();
+        assert_eq!((rev, problems), (2, 0), "it read the whole change");
+        assert!(
+            waited >= Duration::from_millis(250),
+            "it waited: {waited:?}"
+        );
+        assert_change_a_is_whole(&store, 2, "after the wait");
+    }
+
+    /// A change of one line in one log writes no journal, and a change of two files does. Watched from a second thread, so that a journal that is there
+    /// even for a moment is seen (the watcher is shown to see one in the second half).
+    #[test]
+    fn a_change_of_one_log_line_writes_no_journal() {
+        let (_root, mut store) = store_with_c("no-journal");
+        let c = id("k2b0");
+        let steps = {
+            let mut change = Change::new(store.dir());
+            change.append(&c, note(2, "one"));
+            change.steps(2).unwrap()
+        };
+        assert!(!needs_journal(&steps), "an append and rev");
+        let mut change = Change::new(store.dir());
+        change.append(&c, note(2, "one"));
+        change.append(&c, note(3, "two"));
+        assert!(needs_journal(&change.steps(2).unwrap()), "two lines");
+        let mut change = Change::new(store.dir());
+        change.put_plan(&c, "x");
+        change.append(&c, note(2, "one"));
+        assert!(
+            needs_journal(&change.steps(2).unwrap()),
+            "a file and a line"
+        );
+
+        let journal = store.dir().join(JOURNAL);
+        let stop = Arc::new(AtomicBool::new(false));
+        let watcher = {
+            let (stop, journal) = (stop.clone(), journal.clone());
+            std::thread::spawn(move || {
+                let mut seen = 0u32;
+                while !stop.load(Ordering::Relaxed) {
+                    if journal.exists() {
+                        seen += 1;
+                    }
+                    std::thread::sleep(Duration::from_micros(50));
+                }
+                seen
+            })
+        };
+        let mut next = 2;
+        for _ in 0..60 {
+            store
                 .write(|c2| {
-                    c2.put_plan(&c, "later");
+                    c2.append(&c, note(next, "a line"));
                     Ok::<_, StoreError>(())
                 })
                 .unwrap();
-            assert_eq!(rev, 2);
+            next += 1;
         }
+        stop.store(true, Ordering::Relaxed);
+        assert_eq!(watcher.join().unwrap(), 0, "one line: no journal, ever");
+        assert_eq!(store.read_log(&c).records.len(), 60 + 1);
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let watcher = {
+            let (stop, journal) = (stop.clone(), journal.clone());
+            std::thread::spawn(move || {
+                let mut seen = 0u32;
+                while !stop.load(Ordering::Relaxed) {
+                    if journal.exists() {
+                        seen += 1;
+                    }
+                    std::thread::sleep(Duration::from_micros(50));
+                }
+                seen
+            })
+        };
+        for i in 0..60 {
+            store
+                .write(|c2| {
+                    c2.put_plan(&c, &format!("{i}"));
+                    c2.append(&c, note(next, "a line"));
+                    Ok::<_, StoreError>(())
+                })
+                .unwrap();
+            next += 1;
+        }
+        stop.store(true, Ordering::Relaxed);
+        assert!(
+            watcher.join().unwrap() > 0,
+            "a change of a file and a line has a journal"
+        );
+        assert!(!journal.exists());
+    }
+
+    /// A journal that cannot be read is left as it is: a read says so and reads what is there, and a write is refused with what to do.
+    #[test]
+    fn a_journal_that_cannot_be_read_is_left_alone_and_said() {
+        let (_root, mut store) = store_with_c("bad-journal");
+        let journal = store.dir().join(JOURNAL);
+        for (text, why) in [
+            ("{ not json", "not json"),
+            ("{\"version\":99,\"steps\":[]}", "version 99"),
+            (
+                "{\"version\":1,\"steps\":[{\"op\":\"put\",\"path\":\"../outside\",\"text\":\"x\"}]}",
+                "not a path inside the store",
+            ),
+        ] {
+            fs::write(&journal, text).unwrap();
+            let loaded = store.read();
+            assert_eq!(loaded.plan.len(), 1, "{why}: it reads what is there");
+            let said = loaded
+                .problems
+                .iter()
+                .map(ToString::to_string)
+                .collect::<String>();
+            assert!(said.contains("journal.json"), "{why}: {said}");
+            let err = store
+                .write(|c| {
+                    c.put_plan(&id("k2b0"), "x");
+                    Ok::<_, StoreError>(())
+                })
+                .unwrap_err();
+            assert!(
+                err.to_string().contains("delete it to give the write up"),
+                "{why}: {err}"
+            );
+            assert_eq!(
+                fs::read_to_string(&journal).unwrap(),
+                text,
+                "{why}: left as it was"
+            );
+            assert!(!store.dir().parent().unwrap().join("outside").exists());
+        }
+        // the person deletes it, and the store goes on
+        fs::remove_file(&journal).unwrap();
+        assert!(store.read().problems.is_empty());
+    }
+
+    /// A store of a newer format is not written by this version, so its journal is left to the version that made it.
+    #[test]
+    fn a_journal_in_a_store_of_a_newer_format_is_not_finished_by_a_read() {
+        let (_root, store) = store_with_c("newer-journal");
+        let steps = change_a(&store);
+        begin_journal(store.dir(), &steps).unwrap();
+        fs::write(store.dir().join("store.toml"), "format = 2\n").unwrap();
+        let loaded = store.read();
+        assert_eq!(
+            (loaded.rev, loaded.plan.state(&id("k2b0"))),
+            (1, Some(Stored::Todo))
+        );
+        assert!(store.dir().join(JOURNAL).exists());
+    }
+
+    /// The journal is paths relative to the store with `/`, so it reads the same wherever it was written.
+    #[test]
+    fn the_journal_has_no_absolute_path_and_no_backslash() {
+        let (_root, store) = store_with_c("relative");
+        let steps = change_a(&store);
+        begin_journal(store.dir(), &steps).unwrap();
+        let text = fs::read_to_string(store.dir().join(JOURNAL)).unwrap();
+        assert!(!text.contains(store.dir().to_str().unwrap()), "{text}");
+        assert!(text.contains("\"path\":\"tasks/k7f3/task.toml\""), "{text}");
+        assert!(!text.contains("\\\\"), "{text}");
+        let back = steps_of(store.dir(), serde_json::from_str(&text).unwrap()).unwrap();
+        assert_eq!(back, steps);
     }
 
     // --------------------------------------------------------------------------------------------------------------------------- race
@@ -1643,7 +2257,7 @@ rev        rev 2 · tasks 2 · c doing · log of c 2 · n todo · log of n 1",
         let failures: Arc<Mutex<Vec<String>>> = Arc::default();
         let reader = {
             let (stop, failures) = (stop.clone(), failures.clone());
-            let store = Store::open(place.clone());
+            let store = Store::open(place.clone()).with_wait(Duration::from_secs(120));
             let shared = shared.clone();
             std::thread::spawn(move || {
                 let mut reads = 0u32;
@@ -1805,6 +2419,61 @@ rev        rev 2 · tasks 2 · c doing · log of c 2 · n todo · log of n 1",
         let logs = store.open_logs(&loaded.plan);
         assert!(logs.len() < 300, "the done ones are left out");
         assert!(logs.values().all(|l| l.records.len() == 50));
+    }
+
+    /// **[measure]** what the journal costs one write: the steps of a typical change (a `task.toml` of 8 touches, a `plan.md`, a line in its log, `rev`),
+    /// committed with the journal and without it. `cargo test -p vnoc --release --lib -- --ignored --nocapture measure_the_journal`
+    #[test]
+    #[ignore = "a measure: run it in a release build, with --nocapture"]
+    #[allow(clippy::print_stderr)]
+    fn measure_the_journal() {
+        let (_root, mut store) = made("measure-journal");
+        let c = id("k2b0");
+        let mut text = String::from("title = \"c\"\nstate = \"todo\"\n");
+        for t in 0..8 {
+            text.push_str(&format!(
+                "\n[[touch]]\nrole = \"{}\"\nnode = \"app/module{t}.py::function_{t}\"\nwhy = \"change what function {t} does\"\nseen = \"0123456789abcdef\"\n",
+                if t == 0 { "changes" } else { "reads" }
+            ));
+        }
+        put(&mut store, &c, &text);
+        let mut rev = store.rev();
+        let mut next = 2;
+        let mut time = |journal: bool, rounds: usize| -> Vec<f64> {
+            (0..rounds)
+                .map(|i| {
+                    let mut change = Change::new(store.dir());
+                    let mut f = change.task(&c).unwrap();
+                    f.title = format!("write {i}");
+                    change.put_task(&c, &f);
+                    change.put_plan(&c, &format!("words {i}\n"));
+                    change.append(&c, note(next, "a note of some length"));
+                    rev += 1;
+                    next += 1;
+                    let steps = change.steps(rev).unwrap();
+                    let started = Instant::now();
+                    commit(store.dir(), &steps, journal).unwrap();
+                    started.elapsed().as_secs_f64() * 1000.0
+                })
+                .collect()
+        };
+        let stats = |mut v: Vec<f64>| {
+            v.sort_by(f64::total_cmp);
+            (v[0], v[v.len() / 2], v[v.len() - 1])
+        };
+        let mut with = Vec::new();
+        let mut without = Vec::new();
+        for _ in 0..5 {
+            // alternating blocks, so that a busy moment is in both
+            without.extend(time(false, 40));
+            with.extend(time(true, 40));
+        }
+        let (a, b, c2) = stats(without);
+        let (d, e, f) = stats(with);
+        eprintln!(
+            "one write (task.toml of 8 touches, plan.md, one log line, rev), 200 each: without the journal median {b:.2} ms (min {a:.2}, max {c2:.2}) · with it median {e:.2} ms (min {d:.2}, max {f:.2}) · the journal costs {:.2} ms",
+            e - b
+        );
     }
 
     /// **[measure]** `read()` on 300 tasks. `cargo test -p vnoc --release -- --ignored --nocapture measure_read_of_300_tasks`
