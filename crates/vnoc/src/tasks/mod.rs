@@ -14,9 +14,21 @@
 //! - [`store`]: reading it, writing it under one lock with `rev`, the trash.
 //! - [`here`]: `here.toml`, who works in this worktree.
 //!
+//! The third step (TK3) holds what is computed from them, with no disk:
+//!
+//! - [`code`]: whether a node exists, asked of a [`code::Code`] and nowhere else; [`code::IndexCode`] is the one file that touches the index.
+//! - [`ghost_tree`]: the planned nodes laid over the code, built in memory and never stored.
+//! - [`compute`]: ghosts, needs, the order inside a unit, ready and waiting, what a task waits for, a parent's state.
+//! - [`why`]: the check of a touch's why.
+//! - [`told`]: what a task is told: the code's rules, the work's rules, skills, context.
+//! - [`when`]: the settings, as the preset `balanced` answers them (a stub until TK12).
+//!
 //! Nothing outside this folder knows these formats (`storage/02` §7, rule 6).
 
 pub mod address;
+pub mod code;
+pub mod compute;
+pub mod ghost_tree;
 pub mod here;
 pub mod id;
 pub mod log;
@@ -24,6 +36,11 @@ pub mod place;
 pub mod plan;
 pub mod store;
 pub mod task;
+pub mod told;
+pub mod when;
+pub mod why;
 
 #[cfg(test)]
 mod testgit;
+#[cfg(test)]
+mod testplan;
