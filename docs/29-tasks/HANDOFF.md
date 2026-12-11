@@ -91,7 +91,7 @@ Rules that every prompt carries:
 | Step | State |
 |---|---|
 | **TK0** | checks 1, 3, 4, 7, 8 run, answers in the docs. **Checks 2 and 5, and the agent runs of 6, are by hand: the user's, not done.** The guide-word sweep (`build/02`, `stories/01` §8) is not done: yours, on paper |
-| **TK1** | done, `760041c`, reviewed. One fix owed, **TK1a**: the top task has no number (`build/03` TK1). Its prompt is in §7 |
+| **TK1** | done, `760041c`, and **TK1a** `5a5c27d` (the top task has no number), both reviewed |
 | **TK2** | done, `dd12a57` + `eb96482` (its answers), reviewed. The race test ran on macOS only: CI runs it on Windows once the branch is pushed |
 | **TK2a** | the journal (a write is all or none), `trashed.toml`'s keys, a `.git` that points at nothing (`build/03` TK2a). Its prompt is in §7, after TK1a's |
 | TK3 and on | each has rows in `build/01` §6 |
@@ -123,9 +123,9 @@ the top of a file as a node of its own · automatic trial merges · many tagged 
 Open and not blocking a step: where rules, skills and documents go when a task is done (one *Keep*) · the four questions of
 `agents/06` §9 · the hold's trigger (a typo would hold every agent): the user wants a story before it goes into the plan.
 
-## 7. The prompts for the next steps: TK1a, then TK2a
+## 7. The prompt for the next step: TK2a
 
-One coding session at a time: TK2a is handed out after TK1a's report is reviewed. Then TK3.
+TK1a is done (`5a5c27d`); its prompt is kept below for its shape. Then TK3.
 
 ### TK1a
 
