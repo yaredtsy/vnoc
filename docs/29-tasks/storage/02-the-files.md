@@ -6,7 +6,7 @@ the files
 ├── 2. task.toml
 ├── 3. plan.md
 ├── 4. log.jsonl               the records
-├── 5. the store's own files   store.toml · rev · lock · answers.jsonl · settings.toml · beats/ · checked/ · trash/
+├── 5. the store's own files   store.toml · rev · lock · journal.json · answers.jsonl · settings.toml · beats/ · checked/ · trash/
 ├── 6. here.toml               who works in this worktree · the claim
 └── 7. rules for every file
 ```
@@ -18,6 +18,7 @@ the files
 ├── store.toml                            format = 1
 ├── rev                                   a number. Every write adds one. What a watcher looks at
 ├── lock                                  held for the milliseconds of one write
+├── journal.json                          the change being written, whole; there only while a write runs, or after a crash
 ├── settings.toml                         this clone's settings                   (model/05 §3)
 ├── answers.jsonl                         every answer to a flag, lines only added
 ├── tasks/
@@ -293,7 +294,8 @@ One line of each type, as it is written, from the log of the leaf `k7f3` (`answe
 | `settings.toml` | this clone's settings | [`../model/05`](../model/05-situations-and-settings.md) §3 |
 | `beats/<id>` | an empty file per claimed task | its changed-time is the last beat. Written with no lock and no `rev`: it is not a change of the plan |
 | `checked/<id>.json` | the last drift check | what was found, and the size and changed-time of each file it read. Deleted freely: it is a cache |
-| `trash/` | deleted units | **Delete** moves a unit's folders here with a `trashed.toml`; restore moves them back and never overwrites. Nothing is deleted without your click on *Empty trash* (the rule of `.vnoc/local/trash/`) |
+| `journal.json` | the whole of one change, written before it is applied | written atomically; **its rename is the moment the change counts**; deleted once the change is applied. Whoever opens the store and finds one (a reader too) takes the lock and finishes it first, so a crash leaves all of a change or none ([`../model/00`](../model/00-one-rule.md) §8, S6). Its form is `store.rs`'s own: it never outlives a write. A change that only adds one line to one log has none |
+| `trash/` | deleted units | **Delete** moves a unit's folders here with a `trashed.toml` (`id`: the unit · `at`: when, UTC · `tasks`: every task of the entry, the unit first); restore moves them back and never overwrites. Nothing is deleted without your click on *Empty trash* (the rule of `.vnoc/local/trash/`) |
 
 **Checked: two writers and a reader** (TK0 check 3, `tasks_checks race <dir>`, release build, macOS arm64, 2026-12-09). Two copies of the
 program, each 200 times: take the lock (the loop of `userdata/lock.rs`), rewrite one `task.toml` of 8 touches atomically (temporary
@@ -346,7 +348,8 @@ The five rules of `04-storage/01` §5 hold here word for word:
    file. An id that is not four to six legal characters is not a task.
 3. **A broken file breaks one task, not the plan.** A `task.toml` that does not parse is one line under *Problems* with its path; its
    children are shown under *a task that could not be read*.
-4. **No file is written in place** (`write_atomic`), except lines added to a `.jsonl` under the lock.
+4. **No file is written in place** (`write_atomic`), except lines added to a `.jsonl` under the lock. A torn last line (no `\n`: its writer
+   was killed) was never a line: under the lock it is cut off before a line is added.
 5. **Folder names are ids.** Anything else under `tasks/` is ignored and reported once.
 
 And one of its own:

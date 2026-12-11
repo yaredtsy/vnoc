@@ -101,12 +101,9 @@ changes a task `c` (its `task.toml` and a line in its log):
 | `rev` | `rev 2` |
 
 So a reader may see a `task.toml` whose log line is not there yet, **never the opposite**; and `rev` is never ahead of what it says was
-written, so a reader that kept a number and reads again when it moved misses nothing. **A crash leaves a prefix of this list, not all or none**:
-every file is whole, `rev` is as it was (when the disk fails, the writer tries to move it anyway, so that a watcher looks again), and the next
-write moves it by one. All or none across files would need a journal; nothing in the plan needs it, because every step is a plan that holds
-together: a task is taken out of the trash from the leaves up and put back from the top down, so each state between is a smaller or a larger
-plan and never one with a missing parent. What it asks of a later step: **the `task.toml` is the truth and the log is its history** (a state
-that is in the file and not yet in the log is a crash, not a disagreement).
+written, so a reader that kept a number and reads again when it moved misses nothing. This is what a reader sees **for the milliseconds of a write**. **A crash does not leave it**: the change is written first, whole,
+as one journal (TK2a), and whoever opens the store next finishes it. After a crash the store has all of a change or none of it, as
+[`../model/00`](../model/00-one-rule.md) §8 and S6 say.
 
 Tests (each makes its own repository in a temp folder):
 
@@ -130,6 +127,31 @@ Tests (each makes its own repository in a temp folder):
 - **[measure]** `read()` on 300 tasks (TK0 check 8's generator), written into storage/01 §4.
 
 Commit: `tasks TK2: the store: found from any worktree, one lock, rev, trash`
+
+---
+
+### TK2a The journal: a write is all or none
+
+| Files | What |
+|---|---|
+| `tasks/store.rs` | **the journal**: every `Change` is first written whole into one file, `<store>/journal.json`, atomically (the tours' way: a temporary file, `sync_all`, a rename). **The rename is the moment the change counts.** Then the change is applied, in TK2's order, and the journal is deleted. A `Change` that only adds one line to one log needs no journal |
+| | **finishing a journal**: every open of the store that finds `journal.json`, a read as well as a write, takes the lock, looks again, finishes the journal it finds, deletes it, and only then reads or writes |
+| | **applying twice is safe**: a whole file is replaced; a log line whose id the log already holds is skipped; a torn last line (no `\n`, a writer that was killed) is cut off before a line is added; a trash move whose source is gone and whose target is there is done; `rev` is set to the number the journal holds, never increased |
+| | `trashed.toml`: the keys `id` · `at` (UTC, as in the logs) · `tasks` ([`../storage/02`](../storage/02-the-files.md) §5) |
+| `tasks/place.rs` | a `.git` file whose `gitdir` points at nothing is refused with the reason (*`.git` points at `<path>`, which is not there*), and nothing is made ([`../storage/01`](../storage/01-where-it-lives.md) §2, rule 3) |
+
+Tests:
+
+- a crash after each step of a `Change` (the journal written, each file, each log, `rev`), then **(a)** a reader and **(b)** a writer opens the
+  store: both see the whole change, and S6 holds (every stored change has its record).
+- a crash before the journal's rename: the store is as it was, and no journal is found.
+- the journal applied twice gives the same bytes as applied once, file by file.
+- a reader that opens the store while a writer holds the lock with a journal waits for it, and then reads the whole change.
+- a change of one log line writes no journal.
+- a `.git` file that points at nothing: `Place::find` refuses with the reason; nothing is made.
+- `trashed.toml` has `id`, `at`, `tasks`; a trash and a restore go round as in TK2.
+
+Commit: `tasks TK2a: the journal: a write is all or none`
 
 ---
 

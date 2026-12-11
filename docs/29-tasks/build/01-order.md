@@ -88,7 +88,7 @@ crates/vnoc/src/tasks/
 ├── log.rs          the records of log.jsonl · parse_line · print_line    TK1
 ├── plan.rs         files → Plan: the tree, the numbers, the problems     TK1
 ├── place.rs        where the store is · where here.toml is               TK2
-├── store.rs        read · write under the lock · rev · trash             TK2
+├── store.rs        read · write under the lock · rev · trash · journal   TK2, TK2a
 ├── here.rs         here.toml · the names                                 TK2, TK7
 ├── code.rs         trait Code: is this address in the code · over Index  TK3
 ├── ghost_tree.rs   the ghost tree: built in memory, laid over the index   TK3
@@ -146,6 +146,7 @@ a new file with two nodes, a node two units change, a read of a ghost, a read th
 |---|---|
 | TK1 | a `task.toml` and a `log.jsonl` are read and written back the same; a list of them folds into a tree |
 | TK2 | the store is found from any worktree; two writers do not lose a line |
+| TK2a | a crash in the middle of a write leaves all of it or none |
 | TK3 | ghosts, needs, order, ready and waiting are right for the Minicart plan |
 | TK4 | `vnoc task list`, `show`, `turn` on a store made by hand |
 | TK5 | `vnoc task plan --file` makes a proposed unit, or refuses with every reason; a leaf's side effects are its ripple; `add`, `edit`, `move` |
