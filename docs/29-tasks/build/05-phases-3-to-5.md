@@ -50,7 +50,7 @@ answers with a view that is ready to draw.
 | **TK25** | **ghosts and marks:** dashed rows in the structure and dashed cards on the canvas, with their state and their why; `▣ n` on a real node; selecting a task lights its nodes on the canvas (the lens); `Show Planned Nodes` | 02 §5, 05 §3 |
 | **TK26** | **review:** the Review tab; Pass, Send back, **Show the changes** (VS Code's diff of the leaf's nodes, the surprising ones first) | 02 §7 |
 | **TK27** | **a flag, drift, and the settings:** the two leaves side by side with their whys and the answers; an agent's proposal with Confirm; the drift strip with Still right; Keep and Drop on an experiment; the settings page (the table, a preset picker, the levels as tabs); `[run]` as two dropdowns, and `▶` copying the line | 02 §6, [`../screens/01`](../screens/01-first-screens.md) §3 |
-| **TK28** | **by hand** (yours), on a real project of yours and not on Minicart, for a day: one feature planned by an agent, worked in a second worktree, reviewed on screen. What you could not do without a terminal is the list of fixes. Then the full suites, once | |
+| **TK28** | **by hand** (yours), on a real project of yours and not on Miniblog, for a day: one feature planned by an agent, worked in a second worktree, reviewed on screen. What you could not do without a terminal is the list of fixes. Then the full suites, once | |
 
 **Stop 3, the first build:** you ran a day of real work on it. The branch is ready for a pull request; `README` and `CHANGELOG`
 get their lines; the release it goes into is decided then, not here.

@@ -45,7 +45,7 @@ These are the user's own rules, learned the hard way. They hold for every messag
 | **Say back what you understood, and your own view, before you edit the plan.** Never apply a correction literally in the same turn | their messages are short and not in their first language; a literal reading is often wrong. A session before this one rewrote one section four times that way |
 | **Explain before you ask them to decide.** Say which decisions were made by an agent | this plan was written by agents; the user is learning it and testing it. A "pick" they never understood is not their decision |
 | **One topic at a time.** List the exact edits and wait for a yes | |
-| **Plain words.** Short sentences, no jargon, the example from Miniblog or Minicart | |
+| **Plain words.** Short sentences, no jargon, the example from Miniblog | |
 | **A finding needs evidence**: the command and its output, a file and a line | "probably" is not a finding |
 | **The plan says only what is true now.** Rewrite; never keep "was", "changed on", "moved from" | a builder reads it as the design |
 | **If two of their messages seem to disagree, say so and ask which holds** | |
@@ -94,10 +94,11 @@ Rules that every prompt carries:
 | **TK1** | done, `760041c`, and **TK1a** `5a5c27d` (the top task has no number), both reviewed |
 | **TK2** | done, `dd12a57` + `eb96482` (its answers), reviewed. The race test ran on macOS only: CI runs it on Windows once the branch is pushed |
 | **TK2a** | done, `b6fc100`, reviewed: a write is all or none (the journal). A leftover temporary file of a journal is a row before TK5 |
-| TK3 and on | each has rows in `build/01` §6 |
+| **TK3** | nothing open. Its prompt is in §7. Then **TK3a**, the Miniblog fixture (`build/03`), then TK4 |
+| TK4 and on | each has rows in `build/01` §6 |
 
 What TK0 found that the plan did not know, each now a row of §6:
-the fixture imports `vn_logger` (TK3) · *landed* cannot tell "landed, then changed" from "never landed"
+*landed* cannot tell "landed, then changed" from "never landed"
 (TK13) · an ID written into a nested def's comment moves the outer def's hash (TK16) · a function moved between files is not
 joined by its ID (TK17).
 
@@ -123,101 +124,62 @@ the top of a file as a node of its own · automatic trial merges · many tagged 
 Open and not blocking a step: where rules, skills and documents go when a task is done (one *Keep*) · the four questions of
 `agents/06` §9 · the hold's trigger (a typo would hold every agent): the user wants a story before it goes into the plan.
 
-## 7. The prompt for the next step: TK2a
+## 7. The prompt for the next step: TK3
 
-TK1a is done (`5a5c27d`); its prompt is kept below for its shape. Then TK3.
-
-### TK1a
+Then TK3a (the Miniblog fixture, `build/03`), then TK4. The prompts of TK1 to TK2a are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
 ```
-You are implementing step TK1a of docs/29-tasks in the vnoc repo: one fix to TK1 (760041c).
+You are implementing step TK3 of docs/29-tasks in the vnoc repo: what is computed, with no disk.
 Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
-
-The fix: the top task has no number; every task under it is numbered by its place.
-TK1 numbers a top task with no unit mark under it as "1" and its tasks "1.1", "1.2". The docs say
-otherwise. Read first:
-  docs/29-tasks/build/03-phase-1-files-and-commands.md, TK1, the row of tasks/plan.rs
-  docs/29-tasks/model/07-plans-and-tasks.md §4.6, the picture: "Add discount codes" has no
-    number, its tasks are 1 and 2
-  docs/29-tasks/agents/02-commands.md §3, the first two lines of the brief:
-    "2.3 ✎ checkout_order … under Add discount codes › 2 Apply a discount"
-
-What changes, in crates/vnoc/src/tasks/plan.rs only:
-  - every task with no parent has no number, whether it is a unit, above units, or a leaf
-  - the tasks under a top are 1, 2, … by place; under them 2.1, 2.2, …; a ripple 2.3↳; as now
-  - two tops each number their own tasks from 1
-  - what could not be placed has no number, as now; label() is unchanged (key, else number,
-    else id)
-  - the doc comments of number(), number_the_tree() and the tests say the same
-
-Tests: change the tests that expect a top to be "1" (they encode the wrong rule; say which ones
-in the report). Add one: "Add discount codes" with "Store and look up codes" (place 1) and
-"Apply a discount" (place 2, with three leaves): the top has no number, 2.3 is the third leaf.
-
-Rules:
-- Only crates/vnoc/src/tasks/plan.rs changes. No docs change.
-- Stage by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
-- Checks: cargo test -p vnoc tasks, and cargo clippy -p vnoc. Not the full suites.
-- One commit: `tasks TK1a: the top task has no number`. Do not push.
-- If the docs are wrong or silent, stop and say so, with the file and the line.
-
-Report: what changed, which tests changed and why, the test results.
-```
-
-### TK2a
-
-```
-You are implementing step TK2a of docs/29-tasks in the vnoc repo: the journal, so that a write
-to the store is all or none. Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan.
-Do not create a branch. TK2 (dd12a57) built the store; TK1a fixed the numbers.
+On the branch: TK1 and TK1a (the formats, the fold), TK2 and TK2a (the store, the journal).
 
 Read first, in this order:
-  docs/29-tasks/build/03-phase-1-files-and-commands.md, the section "TK2a" (all of it), and in
-    TK2 the paragraph about Change and its table of what a reader sees
-  docs/29-tasks/model/00-one-rule.md §8 (S6, and "the writes that touch several tasks": all
-    of it is written, or none of it)
-  docs/29-tasks/storage/02-the-files.md §1 (journal.json in the layout), §5 (journal.json,
-    trash/ and trashed.toml), §7 rule 4 (a torn last line)
-  docs/29-tasks/storage/01-where-it-lives.md §2, rule 3 (a .git file that points at nothing)
-  crates/vnoc/src/tasks/store.rs and place.rs as TK2 left them
-  crates/vnoc/src/userdata/atomic.rs (write_atomic: the temporary file, sync, rename)
+  docs/29-tasks/build/03-phase-1-files-and-commands.md, the section "TK3" (all of it, with its
+    paragraphs "The whole plan", "What a task is told", "Removing", "Needs on what is used",
+    "Nodes inside nodes")
+  docs/29-tasks/build/01-order.md §2, §3 and §4 (rules for every step; where each file goes;
+    the fixture: the three Miniblog plans your tables are written from)
+  docs/29-tasks/model/00-one-rule.md (all: it is short, and it wins over every other file)
+  docs/29-tasks/model/02-ghosts-and-new-code.md §1, §2, §7 (ghosts; new files and folders; the
+    ghost tree)
+  docs/29-tasks/model/03-needs-flags-experiments.md §1, §2, §3 (needs; order inside a unit;
+    nodes inside nodes)
+  docs/29-tasks/model/01-task-and-touch.md §3 (the why; adds; removes)
+  docs/29-tasks/model/09-context-rules-skills.md (what a task is told)
+  crates/vnoc/src/tasks/plan.rs (the fold: Plan, unit_of, the numbers)
+  crates/vnoc/src/node_ref.rs (resolve_ref: what IndexCode wraps), grep.rs (grep: what
+    named_in is built on)
 
-Build, in crates/vnoc/src/tasks/store.rs and place.rs only:
-  - the journal: every Change is written whole into <store>/journal.json first, atomically;
-    the rename is the moment the change counts; then it is applied in TK2's order; then the
-    journal is deleted. A Change that only adds one line to one log writes no journal.
-  - every open of the store that finds a journal, a read too, takes the lock, looks again,
-    finishes it, deletes it, and only then reads or writes.
-  - applying is safe to do twice: whole files replaced; a log line whose id the log holds is
-    skipped; a torn last line (no \n) is cut off before a line is added; a trash move whose
-    source is gone and whose target is there is done; rev is set to the number the journal
-    holds, never increased.
-  - trashed.toml: the keys id, at, tasks (removed_at goes).
-  - a .git file whose gitdir points at nothing: Place::find refuses with the reason, and
-    nothing is made. The test at place.rs that expects NoGit there changes, and says why.
-The form of journal.json is store.rs's own (storage/02 §5): no other file reads it.
+Build, with no disk access in what is computed:
+  tasks/code.rs, tasks/ghost_tree.rs, tasks/compute.rs, tasks/why.rs, tasks/told.rs
+  (and their lines in tasks/mod.rs). Whether a node exists is asked through Code and nowhere
+  else; IndexCode is the one file of the module that touches the index.
+  Where build/03 says "the settings" (why-min-words, the preset), use what `balanced` says, in
+  one place: tasks::when::answer, a stub (build/03, the top of phase 1).
 
-Tests: the list under "Tests" in TK2a. TK2's tests that stop a Change after a step and look
-(what_a_reader_sees_between_the_writes, a_crash_after_any_step_…) change to say what the
-journal gives: after a crash and an open, all of the change; the table of what a reader sees
-during a write stays true.
+Tests: every list under TK3 in build/03, as tables in the module, with ListCode (a list of
+addresses) and a Notes that is a list. No driver, no file, no git. The plans in the tables are
+the Miniblog plans of build/01 §4 where the test names them (the likes plan), and small made-up
+ones where it does not.
 
 Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
-and the line.
+and the line. Do not choose a rule of the model.
 
 Rules:
-- Only crates/vnoc/src/tasks/store.rs, place.rs (and testgit.rs if a helper is needed) change.
-  No docs change, unless the step finds something to answer: then a second commit.
-- No process is started by the code. No git is called by the code.
+- Nothing under extension/, webview/ or shared/ changes. In crates/, only crates/vnoc/src/tasks/.
+- No process is started, no file is read or written by what TK3 builds.
 - A finding needs evidence: the test and its output.
 - Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
 - Checks: cargo test -p vnoc tasks, and cargo clippy -p vnoc --all-targets -- -D warnings.
   Not the full suites.
-- One commit: `tasks TK2a: the journal: a write is all or none`. Do not push.
+- One commit: `tasks TK3: ghosts, needs, order, ready and waiting, computed (no disk)`.
+  If you settle a [check] of this step, a second commit `docs: 29: TK3's answers`. Do not push.
+- The disk of this machine is nearly full: build in debug only; do not delete anything outside
+  this worktree's target/.
 
-Report: what changed in each file; which tests changed and why; the test results; the cost of
-the journal on one write (the time of TK2's write with and without it, release build); every
-place where the docs were silent or disagreed, with the file and the line.
+Report at the end: what each file holds; the tests and their result; every place where the docs
+were silent or disagreed, with the file and the line; what you chose where they were silent;
+anything you could not do.
 ```
 
 ## 8. What goes to Fable, and what does not

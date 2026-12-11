@@ -23,8 +23,8 @@ A good project is needed: one that tests the system to its limit, and gives stor
 | be **small**, with tests that run in a second and nothing to install | a real agent builds a part of it in one sitting; a story's check is real |
 | **go on living** after it is built | changing what exists and adding a feature are the other two cases ([`../model/07`](../model/07-plans-and-tasks.md) §5) |
 
-Minicart (the brainstorm's example, and the fixture of [`../build/01`](../build/01-order.md) §4) has code already, so it cannot
-be a new project. It stays what it is: the fixture of the phase 1 tests. The stories get a project of their own.
+Miniblog is also **the fixture** of the phase 1 and 2 tests ([`../build/01`](../build/01-order.md) §4), **built**: the same project with its
+code, for the cases that need code that exists. The stories still start it from an empty repository.
 
 **No one project has every case in it.** What makes the cover complete is the lists: each case names its story and the event
 it hangs on ([`01`](01-stories.md) §2), and a case with no story says so.
@@ -115,7 +115,7 @@ Story 12 is the stop of phase 3 ([`../build/01`](../build/01-order.md) §1: "you
 |---|---|
 | a story run on paper | this folder |
 | a story for the runners: the events, the plan files it sends, the text it must print | `crates/vnoc/tests/stories/` |
-| **no Miniblog code** | the scripted agent writes small functions into a temp folder for each run. A real agent writes the real thing, in a trial's own repository |
+| **Miniblog built, as the fixture** | `crates/vnoc/tests/fixtures/miniblog/` (TK3a). A story that starts from an empty repository does not use it: the scripted agent writes small functions into a temp folder for each run, and a real agent writes the real thing, in a trial's own repository |
 | what Miniblog is: §2 of this file | given to a real agent as the request |
 
 Next: [`03-story-1-post-and-comment.md`](03-story-1-post-and-comment.md)

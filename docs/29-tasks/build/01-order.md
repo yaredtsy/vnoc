@@ -130,13 +130,19 @@ Each file's top comment names the section of this folder it implements, as the t
 
 ## 4. The fixture
 
-The brainstorm's example is Minicart: `discounts.py` that does not exist, `checkout_order`, two agents. It is the right one: it has
-a new file with two nodes, a node two units change, a read of a ghost, a read that does not care.
+**Miniblog, built**: the project of [`../stories/02`](../stories/02-the-project.md) §2, with its code. The stories grow Miniblog from an
+empty repository; the tests of phases 1 and 2 need code that exists, so that a `changes` or a `reads` has a real node. It has every trap
+of `stories/02` §2: `create_app` that every part adds to, `Post` read by every part, `Post.body` used in about twelve places, numbered
+migrations, a TypeScript client.
 
 | | |
 |---|---|
-| **the code** | `crates/vnoc/tests/fixtures/minicart/`: a copy of the playground's `ide/v-noc/examples/minicart/app/` and its tests, as it is today. **Checked** (TK0 check 7, 2026-12-09, a copy in a temp folder with its own `git init`): it is there (8 files in `app/`, 2 in `tests/`, `demo.py`); `vnoc tree` outlines it (2 classes, 12 functions in `app/`, 3 in `tests/`); `pytest` passes (2 tests) **only with `vn_logger` on the path**: every module imports `from vn_logger import context_logger` and the decorator is on `checkout`, `charge_payment`, `retry_charge`, `OrderRequest.total` and more. `vn_logger` is a sibling package of the playground (`ide/v-noc/src/vn_logger`), not in `minicart/`. **Open, yours:** the fixture copy needs that package (`PYTHONPATH`, a few small files) or its imports and decorators taken out. Without it `pytest` stops at collection with `ModuleNotFoundError: No module named 'vn_logger'`. The addresses of the plan are found with `app/` in front (`app/models.py::OrderRequest`); the ones the plan creates are not (`app/discounts.py` does not exist: `no file app/discounts.py`; `tests/test_checkout.py::test_cancel_on_error`: `no node`). **`OrderRequest.total` is a node of its own** (`app/models.py::OrderRequest.total`, lines 16 – 20, a `@property`; its range starts at the decorator line), so the fixture's plan says `OrderRequest.total` and the playground's F2 is not rewritten. What was run: `vnoc status`, `vnoc tree app tests`, `vnoc tree app/models.py::OrderRequest`, `vnoc show <address> --no-code` for each address of `03-phases.md` §3, and `python3 -m pytest -q`, in `/tmp/tk0-work/minicart` with `VNOC_DRIVER` the Python driver |
-| **the plan** | `crates/vnoc/tests/fixtures/minicart-plan/`: the three units of the playground's `03-phases.md` §3 as three plan files (`discounts.toml`, `stock-leak.toml`, `logging.toml`), each `why` written by hand |
+| **the code** | `crates/vnoc/tests/fixtures/miniblog/`, written in TK3a: `blog/models/` (`base.py::Model` · `user.py::User` · `post.py::Post`, with `body` · `comment.py::Comment` · `tag.py::Tag`) · `blog/store/` (`base.py::Store` · `memory.py` · `posts.py::save_post`, `get_post` · `comments.py` · `users.py`) · `blog/api/` (`app.py::create_app`, which registers every router · `posts.py` · `comments.py`) · `blog/feed.py` (`build_feed` · `rank_posts`) · `blog/text.py` (`clean_text`) · `migrations/` (`0001_users.py` · `0002_posts.py` · `0003_comments.py`) · `web/` (`types.ts`: `interface Post` · `api.ts` · `PostList.tsx` · `index.ts`) · `tests/`, one file per part · `requirements.lock`. `pytest` passes with nothing else installed |
+| **the plan** | `crates/vnoc/tests/fixtures/miniblog-plan/`: three units as three plan files, each `why` written by hand |
+| | **likes** (`likes.toml`, new code): 1 *Store likes*: 1.1 `+ blog/models/like.py::Like` · 1.2 `+ blog/store/likes.py::save_like` (reads `Like`) · 1.3 `+ blog/store/likes.py::count_likes` (reads `Like`) · 2 *Show them*: 2.1 `+ blog/api/likes.py::like_post` (reads `save_like`), its ripple `⊕ blog/api/app.py::create_app` (tie `list`) · 2.2 `✎ blog/feed.py::rank_posts` (reads `count_likes`) |
+| | **follows** (`follows.toml`): B.1 `⊕ blog/models/user.py::User` (a field `follows`) · B.2 `✎ blog/feed.py::build_feed`: only the posts of users one follows (reads `User`, `Post`) · B.3 `+ tests/test_feed.py::test_feed_follows` |
+| | **rename** (`rename.toml`): C.1 `✎ blog/models/post.py::Post`: `body` becomes `text`; its ripple `with`: every node that uses `Post.body` (`create_post`, `build_feed`, `rank_posts`, the tests…), with `ok = { wide-ripple = "…" }` |
+| | where they meet (TK14): **F1** *both change* `rank_posts` (likes 2.2, and a node of the rename's ripple) · **F2** *read while changed*: follows B.2 reads `Post`, which C.1 changes |
 | **a store, made** | tests make their store by running `plan` on those files. No store is committed: the format is free to change until TK11 |
 | **for unit tests** | `tasks/compute.rs` and `tasks/flags.rs` are tested on plans written as Rust tables in the test, with a `Code` that is a list of addresses: no disk, no driver |
 
@@ -147,7 +153,8 @@ a new file with two nodes, a node two units change, a read of a ghost, a read th
 | TK1 | a `task.toml` and a `log.jsonl` are read and written back the same; a list of them folds into a tree |
 | TK2 | the store is found from any worktree; two writers do not lose a line |
 | TK2a | a crash in the middle of a write leaves all of it or none |
-| TK3 | ghosts, needs, order, ready and waiting are right for the Minicart plan |
+| TK3 | ghosts, needs, order, ready and waiting are right for the Miniblog plans |
+| TK3a | the Miniblog fixture: `pytest` passes; `vnoc tree` outlines every file |
 | TK4 | `vnoc task list`, `show`, `turn` on a store made by hand |
 | TK5 | `vnoc task plan --file` makes a proposed unit, or refuses with every reason; a leaf's side effects are its ripple; `add`, `edit`, `move` |
 | TK6 | `approve`, `send-back`, `drop`: a plan becomes work |
@@ -157,7 +164,7 @@ a new file with two nodes, a node two units change, a read of a ghost, a read th
 | TK9 | `vnoc find` and `vnoc tree --planned` show ghosts |
 | TK10 | `vnoc agent install` writes the third skill; `vnoc guide task` |
 | TK10a | the same stories, run through the commands in a temp repository, print the same texts |
-| **TK11** | **stop 1.** Measured with real agents, on Minicart and on Miniblog; the talk is counted |
+| **TK11** | **stop 1.** Measured with real agents, on Miniblog built and from empty; the talk is counted |
 | TK12 | `vnoc task config`; every later step asks the table |
 | TK13 | a ghost is *on a branch*; a need is met by where the code is; landed |
 | TK14 | flags between two units; answered with `answer`, as everything is |
@@ -182,7 +189,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK0** | nothing | | |
 | **TK1** | nothing | | |
 | **TK2** | nothing | | |
-| **TK3** | the Minicart fixture imports `vn_logger`, which is not in it (TK0 check 7) | `tests/fixtures/minicart/` | the fixture is a copy with those imports and decorators taken out; `pytest` then runs with nothing installed |
+| **TK3** | nothing | | |
 | **TK4** | **Q6** the tag `rule` · **Q7** project-wide rules before `.vnoc/root/` exists | which notes are RULES; where the project's rules are read from | `rule` · on the top task |
 | **TK4** | a task that names no documents: does it see none, or the ones above it marked `always` | the brief's DOCS | the ones marked `always` |
 | **TK5** | **Q2** the plan file's form | the parser. TK0 check 6 measures it | flat TOML |

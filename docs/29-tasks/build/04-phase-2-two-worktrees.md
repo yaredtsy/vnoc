@@ -53,8 +53,8 @@ Commit: `tasks TK12: one table for who decides: situations, presets, four levels
 | `tasks/compute.rs` | a ghost's state: planned · on a branch · here; **met** by the rule of [`../model/03`](../model/03-needs-flags-experiments.md) §1; `behind-main`; **landed** (as TK0 check 4 decided: asked and recorded, or computed) |
 | `tasks/brief.rs` | CONTEXT's right side says where each context node is; the line *your branch is behind: merge main* |
 
-Tests (two worktrees in a temp repository): agent A creates `find_discount` on its branch and finishes 1.2: from the main checkout
-the ghost is *on discount-codes*; from A's worktree it is here; a leaf of another unit that reads it stays waiting; after the
+Tests (two worktrees in a temp repository): agent A creates `save_like` on its branch and finishes 1.2: from the main checkout
+the ghost is *on likes*; from A's worktree it is here; a leaf of another unit that reads it stays waiting; after the
 branch is merged into main (a merge, and a squash) the other unit's leaf is ready when its own branch has main's commit, and says
 *behind main* when it has not; a done leaf is landed after either kind of merge; with no git every one of these says *needs git*
 and nothing fails; the worktree switched to another branch: `off-branch` at the next command; the branch rebased onto main: the
@@ -92,11 +92,11 @@ take, finish and review; a second unit in the same checkout is refused in all th
 | `cli/task/work.rs`, `cli/task/you.rs` | `answer <q> first <id> \| at-merge \| no-effect`, and `--reopen`: no new verb |
 | golden `task-flags.txt`, `task-answer-proposed.txt`, `task-show-meets.txt` | |
 
-Tests: the Minicart plans give exactly F1 (*both change* `checkout_order`, 2.3 and B.1) and F2 (*read while changed*,
-`OrderRequest.total`); every cell of the table of roles, as a table test; two units that each `adds` to `create_app`: *both add*,
+Tests: the Miniblog plans give exactly F1 (*both change* `rank_posts`, likes 2.2 and a node of the rename's ripple) and F2 (*read while
+changed*, `Post`: follows B.2 and rename C.1); every cell of the table of roles, as a table test; two units that each `adds` to `create_app`: *both add*,
 parked by itself under `balanced`, in *Your turn* under `hands-on`, and neither leaf waits; two units that each create a function
 in one file that exists, and in one that does not: *both add*, on the file; two units that create the same named node: *both
-create*; a unit that reads `OrderRequest` while another adds a field to it: no flag; `answer <q> at-merge` on a *both change* parks it;
+create*; a unit that reads `User` while another adds a field to it: no flag; `answer <q> at-merge` on a *both change* parks it;
 on a *used while removed*: refused; a need between the two leaves: no flag;
 leaves of one unit: no flag; `answer <q> first <id>` under `confirm` is in *Your turn* with the pick, and your `answer <q>` makes the need;
 under `agent` it closes at once and is listed *decided by an agent*; `answer <q> --reopen` reopens it; changing 2.3's why brings F1 back;
@@ -122,7 +122,7 @@ Commit: `tasks TK14: flags between units, and answers that are kept`
 | `tasks/act.rs`, `cli/task/you.rs` | `keep` (the flags wake, the needs appear; refused while a `used-while-removed` would wake against a `doing` leaf), `drop` |
 | `tasks/ghosts.rs` | the mark `experiment` |
 
-Tests: the stock-leak plan as an experiment: F1 and F2 are asleep, *Your turn* is empty, `list` shows `would meet 2`; `keep`: both
+Tests: the rename plan as an experiment: F1 and F2 are asleep, *Your turn* is empty, `list` shows `would meet 2`; `keep`: both
 are in *Your turn*; a third unit that reads an experiment's ghost is not waiting and has `needs-experiment`; after `keep` it waits;
 `drop`: the ghosts and the asleep flags are gone, the branch is untouched; inside the experiment, order and needs are as in any
 unit; `experiment-merged` when its branch is in main.
@@ -185,9 +185,9 @@ Commit: `tasks TK16: drift: a task notices when the code under it changed`
 | the handoff's read half (`tasks/brief.rs`) | leaves done, half, not started · the branch, its commit, what is not committed · as built so far · the check · open flags and questions · the last step |
 | golden `task-built.txt`, `.json`, `task-show-handoff.txt` | |
 
-Tests (a worktree where the test plays the agent, with commits): B.1 changes `checkout_order` and `cancel_checkout`: as planned,
-and `cancel_checkout` *not in the plan*, written as a found touch that now flags; an import added to `checkout.py`: *rest of file*,
-not a found touch; an import added to `orders.py` by a leaf with no write there: a found touch on the file; a planned write not
+Tests (a worktree where the test plays the agent, with commits): B.2 changes `build_feed` and `rank_posts`: as planned,
+and `rank_posts` *not in the plan*, written as a found touch that now flags; an import added to `feed.py`: *rest of file*,
+not a found touch; an import added to `blog/store/users.py` by a leaf with no write there: a found touch on the file; a planned write not
 made: `not-touched`; two leaves finished on one branch **with no commit at all**: each leaf has its own nodes, by the
 hashes kept at each finish; with a commit after each: the same, and each leaf's lines are its own; a commit point finished with a
 file left uncommitted: `uncommitted`, naming it; a file with no driver: the file is the node; a passed leaf's node edited again:
@@ -199,7 +199,7 @@ after `skip`: `–` with its why, and `finish` says `ripple 2 of 3 · 1 skipped`
 ripple is open: `ripple-grew`, naming it; while 2.4 is in hand the test edits 2.1's node, with no `reopen`: 2.1 is in review,
 round 2, *reopened without words*, and 2.4 has no found touch for it; with `reopen` first: the same, with the why; round 2's
 `built` shows only round 2's lines; 2.1 had been passed: it is on *Your turn*, *changed after you passed*; 2.4 changes
-`checkout_order` so that 2.1's check fails: `broke-earlier` on 2.1, naming 2.4; a test edited that no plan names:
+`clean_text` so that 2.1's check fails: `broke-earlier` on 2.1, naming 2.4; a test edited that no plan names:
 `test-changed`; a leaf's node put back to what it was: *undone*; `built <unit>` lists each node once; a folder's creation
 leaf is done when the folder is there with a file in it, and not before.
 
@@ -216,7 +216,7 @@ planned: asked; after the yes, the reader in the other unit is on `find_post`; w
 for *add comment* shows none of *add post*'s nodes.
 
 **Recheck** ([`../model/08`](../model/08-done-and-wrong.md) §7), in this step: `touching` also takes the finished leaves whose node **names** the
-changed one (`Code::named_in`), not only those that declared a read of it. Test: 2.4 changes `checkout_order`; 2.1, whose node
+changed one (`Code::named_in`), not only those that declared a read of it. Test: 2.4 changes `clean_text`; 2.1, whose node
 calls it and declared no read, has its check run again.
 
 Commit: `tasks TK17: planned and as built: what a branch really changed, node by node`
@@ -269,8 +269,8 @@ Commit: `tasks TK17a: both, at the merge: a parked flag becomes a merge leaf, an
 | `cli/task/read.rs`, `cli/task/you.rs` | `list` shows the rows; `adopt <branch> "<title>"` |
 | golden `task-list-untasked.txt`, `task-adopt.txt` | |
 
-Tests: a third worktree where the test edits `checkout_order` and commits, with no `vnoc task` command ever run there: `list` has
-the row, with `meets 2.3`; 2.3's brief says so; `adopt` makes a unit in `review` with one found leaf, and from then on flags are
+Tests: a third worktree where the test edits `build_feed` and commits, with no `vnoc task` command ever run there: `list` has
+the row, with `meets B.2`; B.2's brief says so; `adopt` makes a unit in `review` with one found leaf, and from then on flags are
 computed against it; the main checkout edited by hand: no row (it is drift for the leaves, as before); a worktree that holds a
 claim: no row; nothing changed since the last look: no source file is read.
 
@@ -337,9 +337,9 @@ Commit: `tasks TK19a: stories with branches, worktrees and landings`
 
 ### TK20 The trial with two agents (stop 2)
 
-No product change, except what the trial finds. Two worktrees of one copy of Minicart, two agents at once, the playground's story:
-A adds discount codes, B fixes the stock leak. Three runs, then one with B's unit as an experiment, then one where you commit a
-change to `checkout_order` on main while both work.
+No product change, except what the trial finds. Two worktrees of one copy of the Miniblog fixture, two agents at once:
+A adds follows, B renames `Post.body`. Three runs, then one with B's unit as an experiment, then one where you commit a
+change to `build_feed` on main while both work.
 
 | Measured | |
 |---|---|

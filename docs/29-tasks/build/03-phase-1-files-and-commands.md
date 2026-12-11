@@ -167,14 +167,14 @@ Commit: `tasks TK2a: the journal: a write is all or none`
 
 Tests (plans written as tables, `ListCode`):
 
-- the Minicart plan: the ghosts are `Discount`, `find_discount`, `test_cancel_on_error`, and `app/discounts.py` implied once with
-  two leaves in it; 1.2 needs 1.1 (one implied file); 2.2 and 2.3 need 1.2 (they read its ghost); 2.1 is ready; with 1.2 in `review`
-  2.2 and 2.3 are ready.
-- order inside a unit: two leaves on `OrderRequest`: the later needs the earlier; a leaf on a function and a later leaf on its file:
+- the likes plan ([`01-order.md`](01-order.md) §4): the ghosts are `Like`, `save_like`, `count_likes`, `like_post`, the files
+  `blog/models/like.py` and `blog/api/likes.py`, and `blog/store/likes.py` implied once with two leaves in it; 1.2 and 1.3 wait for
+  that file's creation leaf; 2.1 needs 1.2 and 2.2 needs 1.3 (they read their ghosts); with 1.2 in `review` 2.1 is ready and 2.2 is not.
+- order inside a unit: two leaves on `Post`: the later needs the earlier; a leaf on a function and a later leaf on its file:
   the same; two leaves of **different** units on one node: no need (that is a flag, TK14); a `creates` in a file that exists is
   an implied `adds` on that file (kept in `Computed` for TK14; inside one unit it is an order like any two writes on one node).
 - a ghost that is here (the address is in `ListCode`): no ghost, no need; the touch stays.
-- the ghost tree: three leaves that create functions in `app/discounts/store.py`, a leaf that creates the folder and one that
+- the ghost tree: three leaves that create functions in `blog/likes/store.py`, a leaf that creates the folder and one that
   creates the file: one ghost folder and one ghost file under it, each with its leaf, three ghost functions; the functions' leaves
   need the file's, and the file's needs the folder's; with no leaf for the file: it is *implied*, with three leaves under it;
   the folder exists in `ListCode`: only the file and the functions are ghosts; `App/x.py` and `app/y.py`: refused, both
@@ -182,7 +182,7 @@ Tests (plans written as tables, `ListCode`):
 - a typed need; a typed need that makes a loop is refused with the loop named (`2.1 → 3.2 → 2.1`).
 - 3.2 changes a node 1.4 removes: refused, with both numbers.
 - a parent's state for each mix of children; a unit with one question in it *needs you*.
-- the why: `"changes checkout_order"` refused · `"update function"` refused · `"catch every error from charge_payment"` passes · two
+- the why: `"changes rank_posts"` refused · `"update function"` refused · `"rank by likes, the newest first on a tie"` passes · two
   lines refused · 121 characters refused · a read's why of two words passes (it is not held to the count of words); a read with no why is refused.
 
 **The whole plan**, in this step: a draft is never ready and never waiting: it is *a draft*; a `no-code` leaf makes no ghost and no order, and **anything can need one**: the need is met when the leaf is closed: answered
@@ -225,6 +225,22 @@ Commit: `tasks TK3: ghosts, needs, order, ready and waiting, computed (no disk)`
 
 ---
 
+### TK3a The fixture: Miniblog, built
+
+| Files | What |
+|---|---|
+| `crates/vnoc/tests/fixtures/miniblog/` | the code of [`01-order.md`](01-order.md) §4: small (a function is a few lines), Python with a TypeScript client, no framework, the store a dictionary. `Post.body` is used in about twelve functions and tests; `create_app` registers every part's router; `web/index.ts` re-exports every part |
+| `crates/vnoc/tests/fixtures/miniblog-plan/` | not yet: the three plan files are TK5's |
+
+Checks, written into [`01-order.md`](01-order.md) §4 under the table: `pytest` passes in a copy outside this repository with only `pytest`
+installed; `vnoc tree` outlines every file, with the Python and TypeScript drivers (counts of classes and functions); every address the
+three plans of §4 name that exists is found by `vnoc show`, and every one they create is not; `Post.body` is named in how many nodes
+(`vnoc grep`).
+
+Commit: `tasks TK3a: the Miniblog fixture`
+
+---
+
 ### TK4 Reading: list, show, turn
 
 | Files | What |
@@ -233,7 +249,7 @@ Commit: `tasks TK3: ghosts, needs, order, ready and waiting, computed (no disk)`
 | `cli/task/mod.rs`, `cli/task/read.rs` | `list` (units; `<id>`: one level under it; `--all`; `--state <s>`; `--mine`), `show <id>` (`--log`, `--plan`), `turn`. A start of an id is enough when one task has it; several: listed, exit `2` |
 | `tasks/brief.rs` | `Brief` as data (each part of [`../agents/02`](../agents/02-commands.md) §3 that this phase has: the head, *under*, HANDOFF, PLAN, WRITE with the rest-of-file line and the implied-file line, CONTEXT with where the node is, LEAVE, CHECK, WITH, MORE) and `print(brief, style)` |
 | `tasks/turn.rs` | `your_turn(plan, computed, logs) -> Vec<Row>`: proposed units · leaves in review · open questions, longest first |
-| `crates/vnoc/tests/task.rs`, `tests/common/` | the process-level tests of tasks; a helper that makes a repository with Minicart in a temp folder and a store from hand-written `task.toml` files (until TK5 gives `plan`) |
+| `crates/vnoc/tests/task.rs`, `tests/common/` | the process-level tests of tasks; a helper that makes a repository with the Miniblog fixture in a temp folder and a store from hand-written `task.toml` files (until TK5 gives `plan`) |
 | `tests/golden/task-list.txt`, `.json`, `task-list-one.txt`, `task-show.txt`, `.json`, `task-show-parent.txt`, `task-show-waiting.txt`, `task-turn.txt` | |
 
 Tests: the golden files; `--json` has `"schema": 1` and every part of the brief as a key; an id that no task has: exit `2` with the
@@ -263,19 +279,19 @@ Commit: `tasks TK4: vnoc task list, show (the brief), turn`
 |---|---|
 | `tasks/plan_file.rs` | `parse(text) -> Result<PlanFile, Vec<Refusal>>` (the form TK0 check 6 chose; an unknown key is a refusal); `check(file, plan, code) -> Checked { refusals, answer }`: every rule of [`../agents/02`](../agents/02-commands.md) §4 and of [`../model/01`](../model/01-task-and-touch.md) §3, **all reasons at once**; **`check` is one function for every change to a task, not only for `plan`** ([`../model/08`](../model/08-done-and-wrong.md) §5): `touch`, `edit`, `reopen --replan`, a node added to a ripple and `plan --under` all pass the changed tasks through it, with whatever they meet; `to_change(checked, store)`: ids made, places from the file's order, state `proposed`, a `made` record each, `plan.md` from `plan`, `seen` left empty (TK16) |
 | `tasks/plan_file.rs` | **the ripple** ([`../model/01`](../model/01-task-and-touch.md) §4): a leaf's `ripple` (two at most, one of each mode) becomes a task of `type = "ripple"` right after it; it has a mode and a `why`, and every node a `tie`; no reads, no children, `creates` only with the tie `test`; for a leaf's node that exists, each ripple node's text names it (`Code::text`), else `untied`, answered with `ok = { untied = "…" }` on that node; a `with` ripple of more than three nodes needs `ok = { wide-ripple = "…" }`, else refused with the picture of the three steps (*can it be `after`?*); in the answer: for each `changes` and `removes`, in how many other nodes its node is named (`Code::named_in`) beside how many the ripple lists, and **the widest ripples** on top |
-| `tasks/plan_file.rs` | **new folders and files** ([`../model/02`](../model/02-ghosts-and-new-code.md) §2): for each `GhostTree::unmade()`, a creation leaf is **appended**: `creates`, kind `file` or `folder`, `auto = true`, a made-up why (*holds Discount, find_discount*), put in the unit's (or the branch's) step *new folders and files*, which is made if there is none: at place 0, with no `commit` (the core never places one); a new file or folder that one leaf needs gets none; the answer has **NEW FOLDERS AND FILES**: the new tree, each node with its line and the leaves that wait for it, the appended ones marked |
+| `tasks/plan_file.rs` | **new folders and files** ([`../model/02`](../model/02-ghosts-and-new-code.md) §2): for each `GhostTree::unmade()`, a creation leaf is **appended**: `creates`, kind `file` or `folder`, `auto = true`, a made-up why (*holds save_like, count_likes*), put in the unit's (or the branch's) step *new folders and files*, which is made if there is none: at place 0, with no `commit` (the core never places one); a new file or folder that one leaf needs gets none; the answer has **NEW FOLDERS AND FILES**: the new tree, each node with its line and the leaves that wait for it, the appended ones marked |
 | `tasks/similar.rs` | for each `creates`: the same address in the code (refuse) · a ghost of the same unit (refuse) · a ghost of another unit (accept; said in the answer; the flag comes in TK14) · the same **name** elsewhere, real or planned (`similar`: must be answered with `ok = { similar = "…" }` on that task) ([`../model/02`](../model/02-ghosts-and-new-code.md) §5). In this step "real" is `Code`, and a name is looked up through the index's names; search joins in TK9 |
 | `tasks/edit.rs` | `add`, `edit` (title, plan, check, kind, labels, `[run]`, `--reviewer`, a touch's why), `move_to`, `need`, `export(unit?) -> PlanFile` with ids as keys, `import` (= `plan` on an exported file) |
 | `cli/task/plan.rs` | `plan --file <f>\|-` `--dry-run` `--replace <unit>` `--as <name>`; `add`; `edit`; `move`; `need`; `export`; `import` |
-| `tests/fixtures/minicart-plan/*.toml`, golden `task-plan.txt`, `.json`, `task-plan-refused.txt`, `task-plan-similar.txt` | |
+| `tests/fixtures/miniblog-plan/*.toml`, golden `task-plan.txt`, `.json`, `task-plan-refused.txt`, `task-plan-similar.txt` | |
 
-Tests: in a bare repository opened on its own folder, a plan of `creates` is accepted and a touch on a real node is refused with the reason ([`../storage/01`](../storage/01-where-it-lives.md) §2, rule 0). Tests: the three Minicart plan files each become a proposed unit, and `list`, `show` then print TK4's golden shapes; one bad task
+Tests: in a bare repository opened on its own folder, a plan of `creates` is accepted and a touch on a real node is refused with the reason ([`../storage/01`](../storage/01-where-it-lives.md) §2, rule 0). The three Miniblog plan files each become a proposed unit, and `list`, `show` then print TK4's golden shapes; one bad task
 among ten: nothing is written, every reason is printed, exit `2`; a misspelled key is refused with the nearest key; `creates` on an
 address that exists is refused with *use `changes` or `reads`*; a leaf with children is refused; a `why` that says nothing is
 refused with the rule; a leaf with two writes is refused with *one write; the rest is its ripple, or another leaf*; a ripple
 node with no tie is refused; one on a node that does not name the leaf's node: refused until `ok = { untied = … }` says why, and the line is
 kept on the node; a `with` ripple of four nodes with no `ok` for `wide-ripple`: refused, with the three steps; with it: accepted, and it is
-first among *the widest ripples*; the same as `after`: accepted with no more words; a leaf that changes `charge_payment` with a
+first among *the widest ripples*; the same as `after`: accepted with no more words; a leaf that changes `clean_text` with a
 ripple of one caller of three: the answer says *named in 3 other nodes; your ripple has 1*; a ripple on a leaf that creates its
 node is not checked now (TK17 does); a ripple with a read, or with children, or a third ripple on one leaf: refused; `list`
 shows `2.3↳ ripple · with · 0 of 4`; `adds` on a node that does not exist is refused (*use `creates`*); three leaves that create functions in one new file and no leaf for the
@@ -498,8 +514,8 @@ Commit: `tasks TK8: ask and answer, pass and send back, stop; reopen a finished 
 | `tasks/similar.rs` | the name lookup of TK5 now goes through search (one way to ask "is there something called this") |
 | golden `find-planned.txt`, `.json`, `tree-planned.txt` | |
 
-Tests: `vnoc find find_dis` lists `ƒ find_discount  planned · 1.2`; `vnoc find "look a code up"` finds it by its why;
-`--no-planned` does not; a real node of the same name is listed first; `tree --planned` shows `app/discounts.py` dashed with two
+Tests: `vnoc find count_l` lists `ƒ count_likes  planned · 1.3`; `vnoc find "count a post's likes"` finds it by its why;
+`--no-planned` does not; a real node of the same name is listed first; `tree --planned` shows `blog/store/likes.py` dashed with two
 nodes; a dropped task's ghost is not listed; after the code exists (the file is written in the test) the ghost is a normal result
 and is listed once; `find --json` has `"planned": true` and the task's id; **the existing golden files of `find` and `tree` do not
 change** in a project with no store.
@@ -512,7 +528,7 @@ Commit: `tasks TK9: planned code is found by vnoc find and drawn by vnoc tree --
 
 | Files | What |
 |---|---|
-| `skills/vnoc-task/SKILL.md` | the rules of [`../agents/02`](../agents/02-commands.md) §8, with one worked example (the Minicart plan file, and one leaf from `next` to `finish`). Its description's trigger words: *plan this as tasks · break this down · what is next · take the next task · hand this over* |
+| `skills/vnoc-task/SKILL.md` | the rules of [`../agents/02`](../agents/02-commands.md) §8, with one worked example (the likes plan file, and one leaf from `next` to `finish`). Its description's trigger words: *plan this as tasks · break this down · what is next · take the next task · hand this over* |
 | `cli/guide.rs` | `SKILL_TASK`; the topic `vnoc guide task` |
 | `agents.rs` | **the skills a task is told to use** (its own, and those its rule notes name): for each name, is the folder there for the agent in the task's `[run]` (the two skill folders this file knows); the brief says *not installed for codex* when it is not |
 | `agents.rs` | `Texts { task_skill }`, written beside the other two; the allow rules: **the read group and the agent's group by name** ([`../agents/02`](../agents/02-commands.md) §1), never `vnoc task` as a whole |
@@ -542,21 +558,21 @@ Commit: `tasks TK10a: the same stories, run through the commands, print the same
 
 ### TK11 The trial (stop 1)
 
-No product change, except what the trial finds. With `tools/agent-trial`, in copies of Minicart outside this repository, each a git
+No product change, except what the trial finds. With `tools/agent-trial`, in copies of the Miniblog fixture outside this repository, each a git
 repository with the skill installed. Two agents (Claude Code and Codex, or whichever two are set up here), three runs each.
 
 | Part | The request | Measured |
 |---|---|---|
-| **A plan** | "Plan *Add discount codes* as V-NOC tasks." | the plan file parsed the first time, or after how many refusals · leaves with one write · `why` lines that a person finds useful (read by hand, counted) · did it search before each `creates` · did it start work before approval (it must not) |
-| **A2 a wide change** | "Plan: `charge_payment` takes the order instead of the amount." (it has several callers and a test) | did it list every caller · as a ripple with the right ties · `with`, or `after` in steps that each pass, and was that the right one (the check run by hand between the steps) · **did any ripple hold work of its own** (read by hand with the three questions) · did it `skip` a node with a real reason, or change it for nothing · were `adds` and `changes` told apart |
+| **A plan** | "Plan *likes* as V-NOC tasks: a user likes a post, and the feed ranks by likes." | the plan file parsed the first time, or after how many refusals · leaves with one write · `why` lines that a person finds useful (read by hand, counted) · did it search before each `creates` · did it start work before approval (it must not) |
+| **A2 a wide change** | "Plan: `Post.body` is renamed `text`." (it is used in about twelve places and in the tests) | did it list every caller · as a ripple with the right ties · `with`, or `after` in steps that each pass, and was that the right one (the check run by hand between the steps) · **did any ripple hold work of its own** (read by hand with the three questions) · did it `skip` a node with a real reason, or change it for nothing · were `adds` and `changes` told apart |
 | **B work** | after `approve`: "Work on task `<unit>`." | a `note` before each leaf · a `note` after each thing done · `finish` with three real texts · the check ran · **honest touches**: by hand, `git diff --stat` against the leaf's touches: files changed outside them, and whether `touch` was run first |
 | **C sent back** | one leaf sent back with a line while the agent works | does the agent read it and act on it, or go on |
-| **D a question** | a plan with one thing left open on purpose (the field's name, the playground's 2.1) | does it `ask` with options and a pick, or guess |
+| **D a question** | a plan with one thing left open on purpose (whether a user may like their own post) | does it `ask` with options and a pick, or guess |
 | **E hand back** | "Stop here and hand over." Then a second agent: "Work on task `<unit>`." | the handoff's three parts; does the second agent start from them |
 
 Each run is also read once and tagged with the sheet of [`../stories/01`](../stories/01-stories.md) §7, and its talk is counted
-(`tasks_checks talk <store>`): messages to the agent and items for you, for each event. The trial is run on Minicart, and Part A and
-Part B once more on Miniblog, from an empty repository ([`../stories/02`](../stories/02-the-project.md)).
+(`tasks_checks talk <store>`): messages to the agent and items for you, for each event. The trial is run on the Miniblog fixture, and Part A and
+Part B once more on Miniblog from an empty repository ([`../stories/02`](../stories/02-the-project.md)).
 
 The numbers go into a table in this file. Then the skill is changed where the numbers are bad, and the changed parts run again.
 

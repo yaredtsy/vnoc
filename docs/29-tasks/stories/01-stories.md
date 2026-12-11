@@ -216,7 +216,7 @@ rule S5* (a rule of [`../model/00`](../model/00-one-rule.md) §8). It is done on
 | **TK6a** | the model's runner; stories 1 to 3 as files, their texts read and kept; the generator and the rules of `model/00` §8 |
 | **TK7 – TK9** | each step adds the stories it makes possible, as its test |
 | **TK10a** | the commands' runner. The same texts must come out |
-| **TK11** | the trial is run on Miniblog as well as on Minicart; the counter; the tagging sheet |
+| **TK11** | the trial is run on Miniblog, built and from an empty repository; the counter; the tagging sheet |
 | **TK13 – TK19** | stories with two branches, as each step's test |
 | **TK19a** | the commands' runner with branches |
 | **TK20** | the second trial: story 3, with two real agents. And once, by hand, `git merge-tree` between the two open branches: how many conflicts did no flag predict (open question Q8) |
