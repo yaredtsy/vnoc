@@ -1,0 +1,13 @@
+from typing import Protocol
+
+
+class Store(Protocol):
+    """What a store must do. One store is behind it today."""
+
+    def put(self, kind, record): ...
+
+    def get(self, kind, id): ...
+
+    def all(self, kind): ...
+
+    def next_id(self, kind): ...
