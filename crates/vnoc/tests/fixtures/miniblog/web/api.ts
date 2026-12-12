@@ -5,10 +5,25 @@ export const routes = {
   "/comments": () => "/comments",
 };
 
+export class PostQuery {
+  private text = "";
+
+  get word(): string {
+    return this.text;
+  }
+
+  set word(value: string) {
+    this.text = value.trim();
+  }
+}
+
+const query = new PostQuery();
+
 export function fetchPosts(): Promise<Post[]>;
 export function fetchPosts(word: string): Promise<Post[]>;
 export async function fetchPosts(word?: string): Promise<Post[]> {
-  const path = word === undefined ? routes["/posts"]() : `${routes["/posts"]()}/find?word=${word}`;
+  query.word = word ?? "";
+  const path = query.word === "" ? routes["/posts"]() : `${routes["/posts"]()}/find?word=${query.word}`;
   const response = await fetch(path);
   return response.json();
 }
