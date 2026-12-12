@@ -229,7 +229,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK3** | nothing | | |
 | **TK4** | nothing | | |
 | **TK5** | a crash before the journal's rename leaves `.journal.json.tmp-…` in the store, and nothing deletes it (TK2a) | `store.rs`: the next writer, under the lock | **decided**: deleted by the next writer ([`../storage/02`](../storage/02-the-files.md) §5) |
-| **TK6** | **Q5**, its row **E4**: what `drop` says of the code that stays | the answer of `drop` (in phase 1: the nodes of its touches that are in the code) | in |
+| **TK6** | nothing | | |
 | **TK7** | **F8** what the holder of a dropped task is told | one more must-read in `inbox.rs` | a must-read, as `stop` is |
 | | does LEARNED reach a task of another unit that reads the node it was learned on (the primer's card 9c) | `Computed::learned` | no: it stops at the unit, and a note crosses it |
 | **TK8** | **F7** an option of a question that carries an act (`drop`) | the `ask` record's options | an option may name `drop` |

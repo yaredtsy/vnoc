@@ -100,6 +100,7 @@ Rules that every prompt carries:
 | **TK4** | done, `54b0bda` + `ab54c2d` (the [check]: a folder is found by path, no ID; what the step settled where the docs were silent: a table in `build/03` TK4), reviewed. Its tests' hand-written store says *Minicart* and `blog/store/counts.py`: TK5 moves them onto `plan` and the real likes plan |
 | **TK5** | done, `b443c69` + `fc7fae6` (what it settled: a table in `build/03` TK5), reviewed |
 | **TK5a** | done, `081f039`, reviewed. Owed, as the first commit of TK6's prompt: the fixture's rename keeps the wire (`Post.to_dict` writes `body`; the ripple is the four users of `build/01` §4, the two tests out). `names` is a new key of a ripple's `task.toml` (`storage/02` §2): Fable to hear of it |
+| **TK6** | next, in §7, with the fixture's rename fix as its first commit. Nothing open |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
 | TK4 and on | each has rows in `build/01` §6 |
 
@@ -130,57 +131,63 @@ the top of a file as a node of its own · automatic trial merges · many tagged 
 Open and not blocking a step: where rules, skills and documents go when a task is done (one *Keep*) · the four questions of
 `agents/06` §9 · the hold's trigger (a typo would hold every agent): the user wants a story before it goes into the plan.
 
-## 7. The prompt for the next step: TK5a
+## 7. The prompt for the next step: the rename fix, then TK6
 
 Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
 ```
-You are implementing one small step of docs/29-tasks in the vnoc repo: TK5a (a ripple says the
-word its nodes name; the rename plan lists its real users; the session variable).
+You are implementing two commits of docs/29-tasks in the vnoc repo: a fix to the fixture's
+rename plan, then TK6 (your verbs on a plan: approve, send-back, drop, delete, restore).
 Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
-On the branch: TK1 to TK5 (b443c69, fc7fae6), and the plan's edits after them.
+On the branch: TK1 to TK5a (081f039), and the plan's edits after them.
 
 Read first:
-  docs/29-tasks/build/03-phase-1-files-and-commands.md, the section "TK5a" (all of it), and the
-    table TK5 wrote ("Settled as built")
-  docs/29-tasks/model/01-task-and-touch.md §4 (the tie, and the paragraph on "Names" with `names`)
-  docs/29-tasks/agents/02-commands.md §4 (the row on `names`)
-  docs/29-tasks/storage/02-the-files.md §6 (who a command is by: the session variable)
-  docs/29-tasks/build/01-order.md §4 (the rename plan) and its TK3a checks (the 15 nodes that
-    name `body`)
-  crates/vnoc/src/tasks/plan_file.rs and plan_file/, tasks/here.rs, and
-  crates/vnoc/tests/fixtures/miniblog-plan/rename.toml as TK5 left them
+  docs/29-tasks/build/01-order.md §4, the rename row (the field only: Post.to_dict keeps the
+    key `body`; the ripple is the four nodes that read or write the field)
+  docs/29-tasks/build/03-phase-1-files-and-commands.md, the section "TK6" (all of it)
+  docs/29-tasks/model/01-task-and-touch.md §2 (the states and the arrows: who may approve)
+  docs/29-tasks/model/06-edge-cases.md E4 (what drop says of the code that stays)
+  docs/29-tasks/agents/02-commands.md §2 (who a command is by, D22) and §6 (your verbs, and the
+    answer of drop)
+  docs/29-tasks/storage/02-the-files.md §4 (the records: state, sent-back), §5 (trash) and §6
+  crates/vnoc/src/tasks/ and crates/vnoc/src/cli/task/ as TK5a left them;
+  crates/vnoc/tests/fixtures/miniblog-plan/rename.toml
 
-What to build: the files and tests of TK5a's section, and only those.
-  - rename.toml: run `vnoc grep 'body' --names` on a copy of the fixture (outside this
-    repository, as TK3a did), read each node, and keep in the ripple every node that reads or
-    writes the field `body` of a post, with its tie. Leave out the ones that only name the word
-    (a dictionary key, a request field, a column): one of them is the test. Give the reason for
-    each of the 15 in the report. The leaf's own class (Post and what is inside it) is the leaf,
-    not its ripple. If the TypeScript client is in or out depends on whether the field reaches
-    it: say what you found, and STOP if the plan does not say.
-  - the goldens that print the rename are made again (VNOC_BLESS=1) and read.
-  - here.rs reads the session id from CLAUDE_CODE_SESSION_ID only; VNOC_SESSION and
-    CLAUDE_SESSION_ID go.
+Commit 1, in crates/vnoc/tests/fixtures/miniblog-plan/rename.toml and the tests that count it:
+  - the leaf's why says the field only: "the field body becomes text; Post.to_dict keeps the
+    key body, so the API and the TypeScript client do not change". The header says the same.
+  - test_create_post and test_update_post leave the ripple: the key they read stays `body`.
+    The ripple is update_post, show_post, search_posts, rank_posts.
+  - the tests that count the rename's ripple say 4; one of the two tests is the node left out.
+  Commit: `tasks TK5a: the rename is the field only; its ripple is the four users`
+
+Commit 2, TK6: the files and the tests of TK6's section, and only those. Who a command is by is
+TK5's (tasks/here.rs): `approve` by you or by a known agent program (logged "you, through
+<agent>", D22) works; by a writer not known it is refused with `--as you`. `drop` says what
+stays (E4): in this phase, with no git, a `creates` whose node is in the code, and a
+`changes`/`adds`/`removes` of a leaf that was started; it changes no file.
+  Commit: `tasks TK6: approve, send back, drop: a plan becomes work`
 
 Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
-and the line. Do not choose a rule of the model.
+and the line. Do not choose a rule of the model. Where you settle something the docs leave
+open, write it in a table in build/03 TK6, in a `docs:` commit after.
 
 Rules:
-- Nothing under extension/, webview/ or shared/ changes. In crates/, only what TK5a names.
-- No process is started by the code. No git is called by the code.
+- Nothing under extension/, webview/ or shared/ changes. In crates/, only what is named above.
+- Nothing outside tasks/ and cli/task/ learns the store's formats. No process is started by the
+  code. No git is called by the code. A read never writes to the store.
 - A finding needs evidence: the test or the command, and its output.
 - Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
 - Checks: cargo test -p vnoc --lib tasks, cargo test -p vnoc --test task (VNOC_DRIVER set to
   drivers/python/target/release/vnoc-driver-python), and cargo clippy -p vnoc --all-targets
-  -- -D warnings. Not the full suites. Do not run cargo fmt on files outside this step. Do not
-  build a debug driver: the disk is small.
-- Commit: `tasks TK5a: a ripple says the word its nodes name; the rename lists its real users`.
+  -- -D warnings, after each commit. Not the full suites. Do not run cargo fmt on files outside
+  this step. Do not build a debug driver: the disk is small.
 - Do not push.
 
-Report at the end: what changed; the 15 nodes, each kept or left out, and why; the goldens made
-again and what changed in each; the test results; every place where the docs were silent or
-disagreed, with the file and the line; anything you could not run.
+Report at the end: for commit 1, the ripple and the tests that changed; for TK6, what each file
+does, the golden files (task-approve.txt pasted), the table of states against verbs, the tests
+and their results; every place where the docs were silent or disagreed, with the file and the
+line; anything you could not run.
 ```
 
 ## 8. What goes to Fable, and what does not

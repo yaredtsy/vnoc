@@ -270,6 +270,16 @@ Each is one record, `by: "you"`.
 | `keep` · `drop` | an experiment · any task | [`../model/03`](../model/03-needs-flags-experiments.md) §5 |
 | `stop` | a claimed task | a `stop` in its holder's inbox; its next write is refused until it hands back |
 
+`drop` says what stays, and changes no code ([`../model/06`](../model/06-edge-cases.md) E4):
+
+```
+dropped: likes (k1a0) · 2 open tasks dropped, 1 done kept. Nobody was waiting on it.
+  in the code, written by its leaves:
+    blog/models/like.py::Like          1.1  done
+    blog/store/likes.py::save_like     1.2  was doing
+  V-NOC changes no code. To take it out: plan a removal, or use git.
+```
+
 ## 7. Exit codes
 
 The ones `vnoc` has (`cli/mod.rs`), and one more:

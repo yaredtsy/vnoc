@@ -497,7 +497,7 @@ Commit: `tasks TK5a: a ripple says the word its nodes name; the rename lists its
 Tests: a table of every stored state against every verb of this step: the new state, or the refusal's text; `approve` makes the unit
 and everything under it `todo`, and writes one `state` record each; `--without` drops those first, and refuses when what is left
 needs one of them (it names the need); `send-back` without a line is refused; on a proposed unit it stays `proposed`, the log has
-the `sent-back`, `show` starts with it; `drop` on a parent drops what is open under it and keeps what is done; a dropped task's
+the `sent-back`, `show` starts with it; `drop` on a parent drops what is open under it and keeps what is done; `drop` of likes with 1.1 `done` (its `Like` in the code) and 1.2 `doing` (`save_like` in the code): the answer of [`../agents/02`](../agents/02-commands.md) §6, both nodes with their leaf and state, and no file changed ([`../model/06`](../model/06-edge-cases.md) E4); a dropped task's
 ghosts are gone from `computed`; `delete` asks nothing of a unit nobody approved, and is refused (*drop it instead*) for one that
 has anything `doing`, `review` or `done`; `approve` by a writer not known (no terminal, no variable, no `--as`) is refused, naming `--as you` ([`../storage/02`](../storage/02-the-files.md) §6).
 
