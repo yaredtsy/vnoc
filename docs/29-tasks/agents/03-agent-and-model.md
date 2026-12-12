@@ -103,6 +103,7 @@ Removing a worktree is never done by V-NOC: a landed unit's row offers the comma
  2. [run] of the task                     agent, model
  3. the agent's row in the table          how it is started with a prompt, with a model, with a session to continue
  4. start it in that worktree, with:      "Work on task <id>: run 'vnoc task next <unit>' first."
+                                          and VNOC_AGENT=<its name> in its environment: an agent V-NOC starts never depends on the list of programs' variables
  5. keep its session's id in here.toml    from its output, or from the hook
  6. when it ends:                         a leaf still in hand → the core writes the handoff's read half, why: "the agent ended"
 ```

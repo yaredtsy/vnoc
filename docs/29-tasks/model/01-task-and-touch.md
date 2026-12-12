@@ -86,6 +86,7 @@ shows the state that most needs a look.
 | — | `draft` | you, an agent | a plan with a task that has words and no write yet |
 | —, `draft` | `proposed` | you, an agent | `plan`, or `plan --under`: the draft is split, or gets its write |
 | `proposed` | `todo` | you | `approve`. An agent, where the family `expand` says so |
+| — | `todo` | you | `plan` or `plan --under` **written by you**, under `your-plan = "off"` (the default): your act is the approval. Under `"you"` it comes out `proposed`. **An agent's plan comes out `proposed`; who approves is `expand`.** Who a command is by: [`../storage/02`](../storage/02-the-files.md) §6 |
 | `proposed` | `proposed`, *sent back* | you | `send-back` |
 | `todo` | `doing` | an agent, you | `next`, `take`: only when it is ready |
 | `doing` | `review` | its holder | `finish` |

@@ -3,7 +3,7 @@
 ```
 situations and settings
 ├── 1. the idea               one table, six answers
-├── 2. the situations         fourteen families, the three presets · the names
+├── 2. the situations         fifteen families, the three presets · the names
 ├── 3. where it is set        built in → project → this clone → the tasks, from the top down
 ├── 4. the other settings     main · agents · times
 ├── 5. saying no              sent back, with a note
@@ -35,7 +35,7 @@ When nobody has the leaf (it is `todo`), `agent` means: whoever takes it is told
 
 ## 2. The situations
 
-**Fourteen families.** Every situation has a name, and **a name follows its family** unless you give it a row of its own
+**Fifteen families.** Every situation has a name, and **a name follows its family** unless you give it a row of its own
 ([`00`](00-one-rule.md) §5, §6).
 
 For the five families of a meeting there are two answers: for one that is **planned** (two units both intend it) and for one that
@@ -53,6 +53,7 @@ For the five families of a meeting there are two answers: for one that is **plan
 | `plan-check` | asked when a plan is written or taken; whoever plans answers, with a why | confirm | **agent** | agent |
 | `plan-change` | an agent changes what the plan says, or what proves it | you | **confirm** | show |
 | `expand` | a draft is split into subtasks: who says yes ([`07`](07-plans-and-tasks.md) §4.1) | you | **you** | agent |
+| `your-plan` | a plan or a split **you** write: approved as written (`off`), or proposed for your own yes (`you`). The first build has these two answers only ([`../build/05`](../build/05-phases-3-to-5.md), *After stop 2*: an agent that reviews a plan) | off | **off** | off |
 | `off-plan` | the work is not what the plan says | confirm | **show** | show |
 | `went-back` | finished work is not as it was | you | **agent** | agent |
 | `proof` | a task closed without its proof | you | **show** | show |
@@ -110,6 +111,7 @@ changed-under = "agent"        # one name, over its family
 | `test-changed` | `plan-change` | a test changed that the leaf's plan does not name |
 | `notes-on-removed` | `plan-change` | a removed node had notes, or a rule note: move them, or let them go |
 | `expand` | `expand` | a draft is split into subtasks: who says yes ([`07`](07-plans-and-tasks.md) §4.1) |
+| `your-plan` | `your-plan` | a plan or a split you wrote ([`01`](01-task-and-touch.md) §2) |
 | `rework-passed` | `went-back` | the same, on a leaf you had passed. It is in review again |
 | `broke-earlier` | `went-back` | a finished leaf's check fails after a later leaf changed something |
 | `built-on-sent-back` | `went-back` | a leaf was sent back, and later leaves of its branch were built on it meanwhile |

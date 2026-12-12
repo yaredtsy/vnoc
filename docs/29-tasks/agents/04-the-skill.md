@@ -123,7 +123,7 @@ description: Plans work as V-NOC tasks on the code's own functions, classes and 
 ## What is printed on top                              (about 6 lines)
   the inbox · exit 2 and exit 3 · "answer first"
 
-## Only the user                                       (4 lines)
+## Only the user                                       (5 lines: never `--as you`)
 ## More                                                (vnoc guide task · vnoc task --help)
 ## Without the command                                 (3 lines)
 ```

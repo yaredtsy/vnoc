@@ -69,7 +69,9 @@ commands
 | a refusal names the command that would work | *errors that teach* (21.02 §4) |
 | an agent writes only where its worktree holds a claim, plus `plan`, `ask` and `note --on <id>` anywhere | it cannot write to a leaf it does not hold |
 | **yours are not on the agent's allow list** (D22). The list written by `vnoc agent install` has the *read* and *agent's* groups by name. One of yours, run by an agent, makes its tool ask you | your click, by the tool that already asks you things |
-| a command of yours run inside an agent's session (the program's own environment says so **[check]** TK0) is logged `by: "you, through <agent>"` | when you did say yes to the prompt, the log still shows how it came |
+| a command of yours run inside an agent's session (the program's own environment says so: Claude Code sets `CLAUDECODE`) is logged `by: "you, through <agent>"` | when you did say yes to the prompt, the log still shows how it came |
+| **who a command is by** ([`../storage/02`](../storage/02-the-files.md) §6): `--as` or `VNOC_AGENT` · a known agent program · a terminal is you · else **not known**: treated as an agent, and what only you may do is refused with *run it again with `--as you`* | when it cannot tell, it gives the lesser power |
+| **`plan` by you** is approved as written (`your-plan`, default `off`); **by an agent** or by a writer not known, it comes out proposed | your act is your approval; an agent's plan waits for a yes |
 
 ## 3. The brief
 

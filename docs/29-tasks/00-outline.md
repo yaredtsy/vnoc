@@ -70,7 +70,7 @@ C. WATCH
 ├── planned and as built; review ·························· model/04 §4
 ├── commits: where a task has the mark, not at every task ·· model/04 §6
 ├── done, and then wrong: reopen · rounds · the closing review ·· model/08
-├── who decides: one table, fourteen families, three presets ·· model/05
+├── who decides: one table, fifteen families, three presets ·· model/05
 ├── Your turn: one list ··································· screens/01 §4
 └── the screens: tree · panel · ghosts · marks on nodes ··· screens/01
 ```

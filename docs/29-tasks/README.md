@@ -22,7 +22,7 @@ tasks
 │   ├── 03-needs-flags-experiments.md   needs: only what is used · what a parent waits for · taken from their branch
 │   │                               order inside a unit · flags between units · both, at the merge · experiments
 │   ├── 04-drift-and-as-built.md    code that changed outside the task · planned and as built · commits
-│   ├── 05-situations-and-settings.md   one table for "who decides": fourteen families, three presets · saying no · one answer
+│   ├── 05-situations-and-settings.md   one table for "who decides": fifteen families, three presets · saying no · one answer
 │   ├── 06-edge-cases.md            61 cases: what the plan does with each, and which are open
 │   ├── 07-plans-and-tasks.md       a top-down plan held as tasks: the draft · leaves that write no code · the step · the top
 │   ├── 08-done-and-wrong.md        done, and then wrong: reopen, change the plan, or a new task · rounds · the closing review
@@ -76,7 +76,7 @@ One loop, on one machine, with the agents you already run:
 | the agent's verbs: plan · next · show · note · touch · ask · answer · finish · hand back | other machines: the ref, push and fetch |
 | your verbs: approve · send back · pass · answer · drop | starting an agent from V-NOC (`run`), the Agents view: phase 4 |
 | two units in two worktrees: flags, **experiments**, **drift**, and **both, at the merge** | estimates, dates, sprints, limits |
-| **one settings table** for who decides what: fourteen families, three presets | a unit mirrored to a GitHub issue |
+| **one settings table** for who decides what: fifteen families, three presets | a unit mirrored to a GitHub issue |
 | planned and as built, and review: stages by a command and by you | **after stop 2 (TK20):** a change passed down by one reader, with its hold · the ladder of leads · `object` |
 | the sidebar tree, the task panel, *Your turn*, ghosts on the canvas | **after stop 2:** an agent as a stage of a review |
 
@@ -102,7 +102,7 @@ Each is one sentence of the design, with its reason and the file that has the re
 | **D14** | **Ghosts are in search**, marked, found by name, kind, `why` and spec. **`plan` checks every `+`** against real and planned code and says what it found. | No other tool has planned code as nodes ([`research/01`](research/01-other-tools.md) §E). | [`model/02`](model/02-ghosts-and-new-code.md) §4, §5 |
 | **D15** | **A unit can be an experiment.** Its flags are asleep, nobody can need its ghosts, and it ends by Keep or Drop. | A real unit must not wait for a spike that may be thrown away. | [`model/03`](model/03-needs-flags-experiments.md) §5 |
 | **D16** | **Drift is computed from two things kept on purpose:** a hash on every touch (`seen`), and the commit a claim started from (`base`). | A hash works with uncommitted edits and with no git, and says which node changed. | [`model/04`](model/04-drift-and-as-built.md) §2 |
-| **D17** | **One table decides who decides.** Every situation has a name, every name a family, and every family one of six answers: `off` · `show` · `agent` · `lead` · `confirm` · `you`. Fourteen families; a name has a row of its own only when you give it one. | One thing to learn, one place to look. | [`model/05`](model/05-situations-and-settings.md) |
+| **D17** | **One table decides who decides.** Every situation has a name, every name a family, and every family one of six answers: `off` · `show` · `agent` · `lead` · `confirm` · `you`. Fifteen families; a name has a row of its own only when you give it one. | One thing to learn, one place to look. | [`model/05`](model/05-situations-and-settings.md) |
 | **D18** | **Three presets and one walk.** `hands-on`, `balanced` (the default), `hands-off`. What holds for a task is found by walking: built in → the project → this clone → the tasks from the top down to it. | A team and a weekend spike need different answers; one risky subtask can ask for more than its feature does. | [`model/00`](model/00-one-rule.md) §7 |
 | **D19** | **Every "no" is a `sent-back` record with a line.** The agent's next write on that task is refused until it has read it. | A no without words is the worst handoff. | [`model/05`](model/05-situations-and-settings.md) §5 |
 | **D20** | **The agent is reached four ways, built in this order: the inbox on every command · hooks · `wait` · `run`.** | Each works without the next. | [`agents/01`](agents/01-reaching-the-agent.md) |

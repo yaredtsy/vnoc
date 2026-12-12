@@ -21,6 +21,7 @@ the files
 ├── journal.json                          the change being written, whole; there only while a write runs, or after a crash
 ├── settings.toml                         this clone's settings                   (model/05 §3)
 ├── answers.jsonl                         every answer to a flag, lines only added
+├── names.toml                            each agent session's name: its session id → `claude-A`   (§6)
 ├── tasks/
 │   ├── k2b0/                             one folder per task, all in one flat list
 │   │   ├── task.toml                     what it is: fields, touches
@@ -336,7 +337,10 @@ leaf    = "k7f3"                      # the leaf it is on
 |---|---|
 | written by `vnoc task next` / `take` / `run`; read by every other `vnoc task` command run in that worktree | an agent types `vnoc task note "…"` and nothing else: the worktree says who it is and what it is on |
 | the name: `--as <name>` when given; else `<agent>-<letter>`, the first letter free in the store (`claude-A`, `claude-B`, `codex-A`) | two sessions in two worktrees are two names |
-| a person at a terminal with no `here.toml` is `you` | |
+| **who a command is by**, in this order: **1.** `--as <name>` or `VNOC_AGENT=<name>`: that agent (`--as you`: you) · **2.** a known agent program's variables (Claude Code: `CLAUDECODE`, `AI_AGENT`; each program's are in [`../agents/03`](../agents/03-agent-and-model.md) §3, TK0 check 5): an agent, named from its session · **3.** none of these, and standard input is a terminal: **you**, even in a checkout an agent holds · **4.** none of these, and no terminal: **not known**, treated as an agent: its plan comes out proposed, and what only you may do (approve, pass, answer a question that is `you`'s) is refused with *run it again with `--as you`*; its records say `by: "unknown"` | when it cannot tell, it gives the lesser power. Measured 2026-12-12: Claude Code started through its SDK runs its commands with no terminal on standard input |
+| **one session, one name**, before and after `next`: a session's first write (`plan`, `ask`, `note`, `next`) takes the first free name (`claude-A`) and writes it into `<store>/names.toml` under the lock, keyed by the session's id; every later command of that session is that name, and `here.toml`'s `who` is copied from it. `--as` and `VNOC_AGENT` give the name and need no line | a planner has no `next`, and in phase 1 a planner and a worker share one checkout |
+| a command of yours (approve, pass, answer) run by a known agent program (row 2) is logged `by: "you, through <agent>"`: its tool asked you first ([`../agents/02`](../agents/02-commands.md) §2, D22) | |
+| **this guards against mistakes, not lying**: an agent can type `--as you`. The log records who claimed what, and the skill forbids it | |
 | **a claim** is the `[claim]` table of the task's `task.toml`, written under the store's lock after reading the file again: if it has a claim, the command fails and says whose | one write wins, with no ref |
 | a claim on a unit covers its leaves; the leaf in hand is `leaf` here and a `claim` record in that leaf's log | |
 | the worktree is removed (`git worktree remove`): git deletes its folder, and `here.toml` with it. The claim stays in the store, and says *its worktree is gone* | a claim never disappears by itself; it is a `quiet` for you |
