@@ -227,8 +227,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK2** | nothing | | |
 | **TK3** | nothing | | |
 | **TK4** | nothing | | |
-| **TK5** | **Q2** the plan file's form | the parser. TK0 check 6 measures it | flat TOML |
-| | a crash before the journal's rename leaves `.journal.json.tmp-…` in the store, and nothing deletes it (TK2a) | `store.rs`: the next writer, under the lock | **decided**: deleted by the next writer ([`../storage/02`](../storage/02-the-files.md) §5) |
+| **TK5** | a crash before the journal's rename leaves `.journal.json.tmp-…` in the store, and nothing deletes it (TK2a) | `store.rs`: the next writer, under the lock | **decided**: deleted by the next writer ([`../storage/02`](../storage/02-the-files.md) §5) |
 | | **F4** a creation leaf that is needed after the unit's step of new files is closed | where `plan --under` puts it | a step at place 0 under the branch that needs it |
 | | **Q5**, its row **E11**: the same plan sent twice | `plan` answers with the unit that is there | in |
 | | is a split you write yourself approved, or proposed (the primer's card C1) | the state `plan --under` gives when you run it | approved: it is your own act |

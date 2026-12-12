@@ -124,8 +124,9 @@ Never more than one level: `MORE` says what to ask next (*reveal on demand*).
 
 ## 4. The plan file
 
-`vnoc task plan --file plan.toml`. One file, one write: all of it becomes tasks, or none of it does, and every reason is printed.
-A flat list with keys the agent makes up (open question Q2; TK0 check 6 measures it against a nested JSON):
+`vnoc task plan --file plan.toml`. One file, one write: all of it becomes tasks, or none of it does. **A TOML syntax error is reported
+with its line, and reading stops there; every reason after that (a key, an `under`, a rule) is printed at once.**
+The form is a flat list of `[[task]]` tables with keys the agent makes up; `under` names the key of the task it hangs on:
 
 ```toml
 [[task]]
@@ -155,18 +156,30 @@ under   = "store"
 creates = "app/discounts.py::find_discount"
 node-kind = "function"
 why     = "look a code up; None when it is not known"
-reads   = [ { node = "app/discounts.py::Discount", why = "what a discount holds" } ]
+
+[[task.reads]]
+node = "app/discounts.py::Discount"
+why  = "what a discount holds"
 
 [[task]]
 key     = "refuse"
 under   = "unit"
 changes = "app/checkout.py::checkout_order"
 why     = "refuse an unknown code before reserving stock"
-reads   = [ { node = "app/discounts.py::find_discount", why = "to look the code up" } ]
 check   = "pytest tests/test_checkout.py"
 plan    = "An unknown code is a ValueError, like out of stock: nothing is reserved, nothing is charged."
-ripple  = { mode = "with", why = "the test of checkout covers an unknown code", nodes = [
-            { changes = "tests/test_checkout.py::test_checkout", tie = "test" } ] }
+
+[[task.reads]]
+node = "app/discounts.py::find_discount"
+why  = "to look the code up"
+
+[task.ripple]
+mode = "with"
+why  = "the test of checkout covers an unknown code"
+
+[[task.ripple.nodes]]
+changes = "tests/test_checkout.py::test_checkout"
+tie     = "test"
 
 [[task]]
 key     = "router"
@@ -174,11 +187,22 @@ under   = "unit"
 creates = "app/api/discounts.py::discounts_router"
 node-kind = "function"
 why     = "GET /discounts/<code>: is this code known"
-ripple  = { mode = "with", why = "the app serves the new router", nodes = [
-            { adds = "app/api/app.py::create_app", tie = "list", why = "register the discounts router" } ] }
+
+[task.ripple]
+mode = "with"
+why  = "the app serves the new router"
+
+[[task.ripple.nodes]]
+adds = "app/api/app.py::create_app"
+tie  = "list"
+why  = "register the discounts router"
 ```
 
-*TK0 check 6, what is built:* `tasks_checks planfile` reads this form and a nested JSON one (not the product's), refuses an unknown key, an `under` that names no earlier key, a leaf with two writes or no `why`, a file TOML or JSON itself refuses (a duplicate key, a trailing comma), and counts files that parse, tasks with a wrong or missing field, leaves with more than one write, and the words of each `why`. Run on the example above and on the same plan nested, both read as the same six tasks with the same whys. The nested shape is not written out anywhere in this plan; the program takes the direct one (the same keys, `children` in place of `key` and `under`, `{ "tasks": [ … ] }` at the top). **The runs with agents, which are what Q2 and `why-min-words` wait for, are by hand and not made.**
+A read is a `[[task.reads]]` table and a ripple a `[task.ripple]` table with `[[task.ripple.nodes]]` under it, each written after its
+`[[task]]`, because an inline table (`{ … }`) must stay on one line and a long `why` wraps. The inline spelling
+(`reads = [ { node = "…", why = "…" } ]`) is read too, and gives the same tasks.
+
+*TK0 check 6, what is built:* `tasks_checks planfile` reads this form and a nested JSON one (not the product's), refuses an unknown key, an `under` that names no earlier key, a leaf with two writes or no `why`, a file TOML or JSON itself refuses (a duplicate key, a trailing comma), and counts files that parse, tasks with a wrong or missing field, leaves with more than one write, and the words of each `why`. Run on this plan's example, inline-spelled, and on the same plan nested, both read as the same six tasks with the same whys. What agents write the first time is measured at TK11 (`build/03`), with real agents.
 
 | Rule | Why |
 |---|---|
@@ -186,7 +210,7 @@ ripple  = { mode = "with", why = "the app serves the new router", nodes = [
 | a `removes` comes after what uses the node: its users are changed by earlier leaves, or are in its ripple, which is `with`. Clean-up (a helper nothing else used, a test) is a ripple node with the role `removes` | [`../model/01`](../model/01-task-and-touch.md) §3 |
 | a leaf may have a `ripple` (two at most: one `with`, one `after`): a mode, a `why`, and nodes that each have a `tie`. A `with` ripple of more than three nodes needs `ok = { wide-ripple = "<why not in steps>" }` | [`../model/01`](../model/01-task-and-touch.md) §4 |
 | the order of the file is the order of the plan | `place` is made from it |
-| each `reads` entry is `{ node, why }`: the why is required | a context node says what it is needed for |
+| each read has a `node` and a `why`: the why is required | a context node says what it is needed for |
 | `kind` on a task is your word for a unit (feature, bug). What a `creates` makes is `node-kind`: `function` · `class` · `file` · `folder` | one key, one meaning |
 | the marks: `unit = true` · `step = true` · `commit = "<message>"` on any task ([`../model/00`](../model/00-one-rule.md) §4). With no `unit` in the file, its top task is the unit | |
 | a leaf with no write and `type = "no-code"`: a question (`options = […]`), a finding (`closes = "agent"`), or a thing done by hand | [`../model/07`](../model/07-plans-and-tasks.md) §4.2 |

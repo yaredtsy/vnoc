@@ -6,7 +6,7 @@ screens, three mockups. This folder says what a task **is**, where it is kept, h
 tested, and in what order it is built.
 
 **Little here was run.** TK0 ran checks 1, 3, 4, 7 and 8 on 2026-12-09 on macOS (their answers are in the files named in
-[`build/02`](build/02-phase-0-checks.md) "Where the answers go"); checks 2, 5 and the agent runs of 6 are by hand and not done. Every other `[check]` is
+[`build/02`](build/02-phase-0-checks.md) "Where the answers go"); checks 2 and 5 are by hand and not done; check 6's runs with agents are part of the trial, TK11. Every other `[check]` is
 a claim to verify before depending on it; every other `[measure]` is a number to write here once a test gives it. It is not tied to a release number.
 
 ```
@@ -145,7 +145,6 @@ Yours to call. None of them stops TK0 or TK1; the step that needs each is named.
 
 | # | Question | My pick | The other choice | Needed by |
 |---|---|---|---|---|
-| **Q2** | The plan file an agent writes: flat TOML with keys, or nested JSON? | **Flat TOML**; TK0 check 6 measures both (the parsers are built and refuse what the plan says they refuse; the by-hand runs, five each with two agents, are not done: still open) | nested JSON, as a tour's `import` | TK5 |
 | **Q3** | May an agent build on a leaf of its own branch that you have not reviewed? | **Yes** (the name `unreviewed-need`: shown) | no | TK12 |
 | **Q4** | The first screens: sidebar tree, panel, *Your turn*, ghosts. The Tasks page after | **Yes** ([`screens/01`](screens/01-first-screens.md)) | the page first | TK21 |
 | **Q5** | Which open edge cases go into the first build? | **Four**: a mass change (C4) · files that never flag (B6) · what `drop` says of the code that stays (E4) · the same plan twice (E11) ([`model/06`](model/06-edge-cases.md) §G) | none yet; or more | TK5, TK6, TK12, TK16 |
