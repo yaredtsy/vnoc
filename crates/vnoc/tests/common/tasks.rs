@@ -1,47 +1,11 @@
-//! What a test of the tasks needs (`docs/29-tasks/build/03-phase-1-files-and-commands.md` TK4): the Miniblog fixture copied into a temp repository outside this
-//! one, with notes attached by the command line, and a store written from hand-made `task.toml`, `plan.md`, `rules.md` and `log.jsonl` files.
-//!
-//! The store is written the way `storage/02` lays it out, and not by the code under test. TK5 gives `plan`, and then a test may make its store by running it.
+//! What a test of the tasks needs (`docs/29-tasks/build/03-phase-1-files-and-commands.md` TK4, TK5): the Miniblog fixture copied into a temp repository outside
+//! this one, with notes attached by the command line. The store is made by running `plan` (TK5); what `plan` cannot make (a leaf in review, a claim,
+//! a question: the work verbs are TK7 and TK8) is written into it by hand, the way `storage/02` lays it out, and not by the code under test.
 #![allow(dead_code)]
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-
-/// One task of a hand-made store.
-pub struct Task {
-    pub id: &'static str,
-    pub toml: &'static str,
-    pub plan: Option<&'static str>,
-    pub rules: Option<&'static str>,
-    pub log: Option<&'static str>,
-}
-
-/// A task with nothing but its `task.toml`.
-pub const fn task(id: &'static str, toml: &'static str) -> Task {
-    Task {
-        id,
-        toml,
-        plan: None,
-        rules: None,
-        log: None,
-    }
-}
-
-impl Task {
-    pub const fn plan(mut self, text: &'static str) -> Task {
-        self.plan = Some(text);
-        self
-    }
-    pub const fn rules(mut self, text: &'static str) -> Task {
-        self.rules = Some(text);
-        self
-    }
-    pub const fn log(mut self, text: &'static str) -> Task {
-        self.log = Some(text);
-        self
-    }
-}
 
 /// The fixture, copied (`.git` made) into `dir`: a repository outside this one, so that its git root is itself.
 pub fn miniblog_copy(dir: &Path, fixture: &Path) {
@@ -72,26 +36,89 @@ pub fn store_dir(root: &Path) -> PathBuf {
     root.join(".git").join("vnoc").join("tasks")
 }
 
-/// Writes a store: `store.toml`, `rev`, and a folder for each task. Nothing is written by the code under test.
-pub fn write_store(root: &Path, tasks: &[Task]) {
-    let store = store_dir(root);
-    std::fs::create_dir_all(store.join("tasks")).unwrap();
-    std::fs::write(store.join("store.toml"), "format = 1\n").unwrap();
-    std::fs::write(store.join("rev"), "1").unwrap();
-    for task in tasks {
-        let dir = store.join("tasks").join(task.id);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("task.toml"), task.toml).unwrap();
-        if let Some(plan) = task.plan {
-            std::fs::write(dir.join("plan.md"), plan).unwrap();
+/// The folder of a task in the store.
+pub fn task_dir(root: &Path, id: &str) -> PathBuf {
+    store_dir(root).join("tasks").join(id)
+}
+
+/// Rewrites a task's `task.toml` by hand: what the work verbs will one day write (a state, a claim).
+pub fn patch_task(root: &Path, id: &str, f: impl FnOnce(&str) -> String) {
+    let file = task_dir(root, id).join("task.toml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, f(&text)).unwrap();
+}
+
+/// Sets the stored `state` of a task, by hand.
+pub fn set_state(root: &Path, id: &str, state: &str) {
+    patch_task(root, id, |text| {
+        let mut done = false;
+        let mut out: Vec<String> = text
+            .lines()
+            .map(|l| {
+                if l.starts_with("state = ") {
+                    done = true;
+                    format!("state = \"{state}\"")
+                } else {
+                    l.to_string()
+                }
+            })
+            .collect();
+        if !done {
+            out.insert(0, format!("state = \"{state}\""));
         }
-        if let Some(rules) = task.rules {
-            std::fs::write(dir.join("rules.md"), rules).unwrap();
-        }
-        if let Some(log) = task.log {
-            std::fs::write(dir.join("log.jsonl"), log).unwrap();
+        out.join("\n") + "\n"
+    });
+}
+
+/// Appends lines (each ending `\n`) to a task's log, by hand.
+pub fn append_log(root: &Path, id: &str, lines: &str) {
+    use std::io::Write;
+    let file = task_dir(root, id).join("log.jsonl");
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(file)
+        .unwrap();
+    f.write_all(lines.as_bytes()).unwrap();
+}
+
+/// Every time a store holds is the same minute: `plan` writes the time it was run, and a golden file must not.
+pub fn fix_times(root: &Path) {
+    fn walk(dir: &Path) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path);
+                continue;
+            }
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if name != "task.toml" && name != "log.jsonl" {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let mut out = String::new();
+            let bytes = text.as_bytes();
+            let mut i = 0;
+            while i < bytes.len() {
+                // 2026-12-12T17:51:12Z
+                let looks = i + 20 <= bytes.len()
+                    && bytes[i..i + 4].iter().all(u8::is_ascii_digit)
+                    && bytes[i + 4] == b'-'
+                    && bytes[i + 10] == b'T'
+                    && bytes[i + 19] == b'Z';
+                if looks {
+                    out.push_str("2026-12-01T09:30:00Z");
+                    i += 20;
+                } else {
+                    let ch = text[i..].chars().next().unwrap();
+                    out.push(ch);
+                    i += ch.len_utf8();
+                }
+            }
+            std::fs::write(&path, out).unwrap();
         }
     }
+    walk(&store_dir(root).join("tasks"));
 }
 
 /// Every file of the store with its bytes, in order: what a read must leave as it was.

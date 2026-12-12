@@ -51,6 +51,8 @@ pub trait Code {
     /// the functions nested in a function. Never the node itself and never a file or a folder. Written once: the order of a removal and TK5's
     /// `still-used` both ask it.
     fn nodes_in(&self, address: &Address) -> Vec<Address>;
+    /// The functions and classes with this name (`Post.body`, `save_like`) in any file: what `similar` looks for (`model/02` §5). The index's names.
+    fn nodes_named(&self, name: &str) -> Vec<Address>;
 }
 
 // ------------------------------------------------------------------------------------------------------------------ geometry
@@ -297,6 +299,16 @@ impl Code for ListCode {
             .map(|(a, _)| a.clone())
             .collect()
     }
+
+    fn nodes_named(&self, name: &str) -> Vec<Address> {
+        self.nodes
+            .iter()
+            .filter(|(a, (kind, _))| {
+                matches!(kind, Kind::Function | Kind::Class) && a.name.as_deref() == Some(name)
+            })
+            .map(|(a, _)| a.clone())
+            .collect()
+    }
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the index
@@ -457,6 +469,24 @@ impl Code for IndexCode<'_> {
         ids.iter()
             .filter_map(|id| self.address_of(id))
             .filter(|a| inside(a, address))
+            .collect()
+    }
+
+    fn nodes_named(&self, name: &str) -> Vec<Address> {
+        fn walk(node: &Node, out: &mut Vec<String>) {
+            if matches!(node.kind, TreeKind::Class | TreeKind::Function) {
+                out.push(node.id.clone());
+            }
+            for child in &node.children {
+                walk(child, out);
+            }
+        }
+        let tree = self.index.tree(&self.project.name(), self.project.prefix());
+        let mut ids = Vec::new();
+        walk(&tree, &mut ids);
+        ids.iter()
+            .filter_map(|id| self.address_of(id))
+            .filter(|a| a.name.as_deref() == Some(name))
             .collect()
     }
 }

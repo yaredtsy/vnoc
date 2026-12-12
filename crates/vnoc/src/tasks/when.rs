@@ -45,9 +45,64 @@ pub fn answer(setting: Setting) -> Value {
     }
 }
 
+/// The names of the situations this phase asks about (`model/05` §2): each is a row of the table in TK12, and one answer here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Name {
+    /// a `creates` with the name of something else (`plan-check`)
+    Similar,
+    /// a `with` ripple of more than three nodes (`plan-check`)
+    WideRipple,
+    /// a ripple node that never names its leaf's node (`plan-check`)
+    Untied,
+    /// a `removes` on a node that something still names (`plan-check`)
+    StillUsed,
+    /// a planned node gets another name or place (`plan-change`)
+    Renamed,
+    /// a plan or a split **you** wrote (`your-plan`)
+    YourPlan,
+}
+
+/// What a row says: who answers, or what happens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Who {
+    /// only you
+    You,
+    /// the agent proposes, and your click makes it so
+    Confirm,
+    /// the agent answers, with a why, in its plan
+    Agent,
+    /// said, and nothing more
+    Show,
+    /// not asked: the plan is approved as written (`your-plan`)
+    Off,
+}
+
+/// What `balanced` says of a situation's name: the family's answer (`model/05` §2). One function, which TK12's table replaces.
+pub fn who(name: Name) -> Who {
+    match name {
+        Name::Similar | Name::WideRipple | Name::Untied | Name::StillUsed => Who::Agent,
+        Name::Renamed => Who::Confirm,
+        Name::YourPlan => Who::Off,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn balanced_has_the_agent_answer_the_checks_of_a_plan_and_a_plan_by_you_is_approved() {
+        for name in [
+            Name::Similar,
+            Name::WideRipple,
+            Name::Untied,
+            Name::StillUsed,
+        ] {
+            assert_eq!(who(name), Who::Agent);
+        }
+        assert_eq!(who(Name::Renamed), Who::Confirm);
+        assert_eq!(who(Name::YourPlan), Who::Off);
+    }
 
     #[test]
     fn balanced_says_three_words_and_the_tag_rule() {

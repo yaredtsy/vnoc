@@ -1,20 +1,22 @@
- 1.1.3  + count_likes                               id k1b3 · ready
- under  Minicart › 1 Add likes › 1.1 Store likes
+ 1.1.3  + count_likes                               id k1b3 · waiting
+ under  Miniblog › 1 Add likes › 1.1 Store likes
         A small blog: posts, comments and a feed. Python, with a TypeScript client.
 
  HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · branch likes-counts · out-of-context claude-B · 2026-12-01T10:40:00Z
  PLAN        Count the likes of one post. A post that has none has zero, not an error.
- WRITE       + blog/store/counts.py::count_likes     how many likes a post has
-             + blog/store/counts.py does not exist yet: create it
+ WRITE       + blog/store/likes.py::count_likes     how many likes a post has, zero when it has none
+             + rest of blog/store/likes.py, as far as this needs (imports)
  CONTEXT     · blog/models/like.py::Like     what a like holds · planned · created by 1.1.1
              · blog/store/base.py::Store     the store's own shape, to follow · here
                    notes: "put returns the id" · "Why a dictionary"     vnoc show blog/store/base.py::Store
+ WAITS FOR   1.0.1  blog/store/likes.py  (ready, nobody has it)
+             1.1.2  blog/store/likes.py  (claude-A has it, doing)
  LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why "…"
  RULES       blog                      Tests live in tests/, one file per part.
                                        One folder per part of the blog.   ← a note on blog: Layout
              blog/store                A store is a class with put, get and all.
                                        Nothing outside blog/store/ reads the dictionary.   ← a note on blog/store: Stores
-             this work: Minicart       stage files by path
+             this work: Miniblog       stage files by path
                                        never touch tests/snapshots by hand   ← the project task
              this work: Add likes      a like is never deleted by a post's author   ← the task above
  SKILLS      store-contract  from the rules of blog/store

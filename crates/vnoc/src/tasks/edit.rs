@@ -1,0 +1,838 @@
+//! The tasks by hand: `add`, `edit`, `move`, `need`, `export`, `import` (`docs/29-tasks/agents/02-commands.md` §1, `model/08` §5, `build/03` TK5).
+//!
+//! **Every change goes through the one check** ([`check`](super::plan_file::check) for a new task, [`check_changed`] for one that was there): the same
+//! rules as a plan, whoever changes it and however. A change is a [`Checked`], and the command writes it the way `plan` writes a plan.
+//!
+//! `export` and `import` are the plan as one file, with the ids as keys: `import` is `plan` on an exported file, and gives the same `list`.
+
+use std::collections::BTreeMap;
+
+use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, value};
+
+use super::address::Address;
+use super::id::TaskId;
+use super::log::TouchHow;
+use super::plan::Plan;
+use super::plan_file::{
+    Checked, Ctx, Intent, Pending, PlanFile, PlanTask, Refusal, Rewritten, check, check_changed,
+};
+use super::task::{CommitMark, Mode, Need, Reviewer, Role, Run, Stored, TaskType, Touch, Words};
+
+/// A task to add.
+#[derive(Debug, Clone, Default)]
+pub struct AddSpec {
+    pub title: String,
+    /// the id of the task it hangs on
+    pub under: Option<TaskId>,
+    pub write: Option<(Role, String)>,
+    pub node_kind: Option<String>,
+    pub why: Option<String>,
+    pub check: Option<String>,
+    pub kind: Option<String>,
+    pub plan: Option<String>,
+    pub unit: bool,
+}
+
+/// One task, by hand: a plan file of one task (so every rule is the rules of a plan).
+pub fn add(ctx: &Ctx, spec: &AddSpec) -> Checked {
+    let task = PlanTask {
+        key: "new".to_string(),
+        under: spec.under.as_ref().map(ToString::to_string),
+        title: spec.title.clone(),
+        kind: spec.kind.clone(),
+        check: spec.check.clone(),
+        plan: spec.plan.clone(),
+        write: spec.write.clone(),
+        node_kind: spec.node_kind.clone(),
+        why: spec.why.clone(),
+        unit: spec.unit,
+        ..PlanTask::default()
+    };
+    let mut checked = check(
+        &PlanFile { tasks: vec![task] },
+        &Ctx {
+            intent: Intent::New,
+            ..clone_ctx(ctx)
+        },
+    );
+    // a task made by hand says so in its first line
+    for new in &mut checked.new {
+        new.key = None;
+    }
+    checked
+}
+
+fn clone_ctx<'a>(ctx: &Ctx<'a>) -> Ctx<'a> {
+    Ctx {
+        plan: ctx.plan,
+        code: ctx.code,
+        notes: ctx.notes,
+        by: ctx.by,
+        intent: ctx.intent.clone(),
+        taken: ctx.taken.clone(),
+        bare: ctx.bare,
+        now: ctx.now.clone(),
+        old_plan: ctx.old_plan.clone(),
+    }
+}
+
+/// What `edit` changes.
+#[derive(Debug, Clone, Default)]
+pub struct EditSpec {
+    pub title: Option<String>,
+    pub plan: Option<String>,
+    pub check: Option<String>,
+    pub kind: Option<String>,
+    pub labels: Vec<(String, String)>,
+    pub run: Option<(Option<String>, Option<String>)>,
+    /// the stages of its review: `command:<run>` · `agent:<agent>[:<model>]` · `you`; `none` for no review
+    pub reviewers: Vec<String>,
+    /// a touch's why: of the write, or of the touch on `touch`
+    pub why: Option<String>,
+    pub touch: Option<String>,
+    /// the new address of a node that is not built yet
+    pub node: Option<String>,
+}
+
+fn reviewer(text: &str) -> Result<Reviewer, String> {
+    let mut parts = text.splitn(3, ':');
+    match parts.next().unwrap_or("") {
+        "you" => Ok(Reviewer {
+            by: super::task::ReviewBy::You,
+            run: None,
+            agent: None,
+            model: None,
+        }),
+        "command" => match parts.next() {
+            Some(run) if !run.trim().is_empty() => Ok(Reviewer {
+                by: super::task::ReviewBy::Command,
+                run: Some(format!(
+                    "{run}{}",
+                    parts.next().map_or(String::new(), |r| format!(":{r}"))
+                )),
+                agent: None,
+                model: None,
+            }),
+            _ => Err("a `command` stage says what to run: `command:pytest -q`".to_string()),
+        },
+        "agent" => Ok(Reviewer {
+            by: super::task::ReviewBy::Agent,
+            run: None,
+            agent: parts.next().filter(|a| !a.is_empty()).map(str::to_string),
+            model: parts.next().map(str::to_string),
+        }),
+        other => Err(format!(
+            "`{other}` is not a stage: `you`, `command:<run>` or `agent:<agent>:<model>`"
+        )),
+    }
+}
+
+/// Edits one task. What an agent may change of a leaf of the unit it holds is only `--node` as a proposal: the caller sends that to
+/// [`rename_proposal`].
+pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
+    let Some(node) = ctx.plan.task(id) else {
+        return refused(
+            None,
+            format!("there is no task {id}"),
+            "see `vnoc task list --all`",
+        );
+    };
+    let mut file = node.file.clone();
+    let mut texts: Option<String> = None;
+    let mut refusals: Vec<Refusal> = Vec::new();
+    let label = ctx.plan.label(id);
+    if let Some(title) = &spec.title {
+        file.title = title.clone();
+    }
+    if let Some(plan) = &spec.plan {
+        texts = Some(plan.clone());
+    }
+    if let Some(check_) = &spec.check {
+        file.check = (!check_.trim().is_empty()).then(|| check_.clone());
+    }
+    if let Some(kind) = &spec.kind {
+        file.kind = (!kind.trim().is_empty()).then(|| kind.clone());
+    }
+    for (k, v) in &spec.labels {
+        let mut words = file.labels.0.clone();
+        words.retain(|(n, _)| n != k);
+        if !v.is_empty() {
+            words.push((k.clone(), v.clone()));
+        }
+        file.labels = Words(words);
+    }
+    if let Some((agent, model)) = &spec.run {
+        file.run = Some(Run {
+            agent: agent.clone(),
+            model: model.clone(),
+        });
+    }
+    if !spec.reviewers.is_empty() {
+        if spec.reviewers == ["none"] {
+            file.reviewers = Some(Vec::new());
+        } else {
+            let mut stages = Vec::new();
+            for r in &spec.reviewers {
+                match reviewer(r) {
+                    Ok(stage) => stages.push(stage),
+                    Err(why) => refusals.push(Refusal::new(Some(&label), why, "`--reviewer you` · `--reviewer command:pytest` · `--reviewer agent:claude:opus` · `--reviewer none`")),
+                }
+            }
+            file.reviewers = Some(stages);
+        }
+    }
+    let mut records: Vec<Pending> = Vec::new();
+    if let Some(why) = &spec.why {
+        let target = match &spec.touch {
+            Some(n) => match Address::parse(n) {
+                Ok(a) => file.touches.iter().position(|t| t.node == a),
+                Err(e) => {
+                    refusals.push(Refusal::new(
+                        Some(&label),
+                        format!("`--touch {n}`: {e}"),
+                        "an address is `path::name`",
+                    ));
+                    None
+                }
+            },
+            None => file
+                .touches
+                .iter()
+                .position(|t| t.role.is_write() && !t.found),
+        };
+        match target {
+            Some(i) => {
+                file.touches[i].why = Some(why.clone());
+                // the core's made-up why is replaced: the mark goes
+                if file.auto {
+                    file.auto = false;
+                }
+                records.push(Pending::Touch(
+                    TouchHow::Changed,
+                    Box::new(file.touches[i].clone()),
+                ));
+            }
+            None if spec.touch.is_some() => refusals.push(Refusal::new(
+                Some(&label),
+                format!(
+                    "the task has no touch on `{}`",
+                    spec.touch.as_deref().unwrap_or("")
+                ),
+                format!("`vnoc task show {id}` lists its touches"),
+            )),
+            None => refusals.push(Refusal::new(
+                Some(&label),
+                "the task writes nothing: it has no why to change",
+                "give the touch to change: `--touch <node>`",
+            )),
+        }
+    }
+    if let Some(new) = &spec.node {
+        refusals.push(Refusal::new(
+            Some(&label),
+            format!("`--node {new}` is a rename: it is made by `rename`, not here"),
+            "`vnoc task edit <leaf> --node <new address>`",
+        ));
+    }
+    if !refusals.is_empty() {
+        return Checked {
+            refusals,
+            ..Checked::default()
+        };
+    }
+    let mut checked = check_changed(
+        ctx,
+        vec![Rewritten {
+            id: id.clone(),
+            file,
+            plan: texts,
+            records,
+        }],
+    );
+    checked.answer.dry_run = false;
+    checked
+}
+
+fn refused(task: Option<&str>, why: impl Into<String>, fix: impl Into<String>) -> Checked {
+    Checked {
+        refusals: vec![Refusal::new(task, why, fix)],
+        ..Checked::default()
+    }
+}
+
+/// `edit <leaf> --node <new address>`: another name or place for a node that is planned and not built (`model/02` §1). **By you** it is made at once, and
+/// every task that reads it from this leaf (`from`) gets the new address in the same write, with a `touch` record each and a line that its brief prints,
+/// *since planned*. **By an agent** on a leaf of the unit it holds, `renamed` is a proposal (`tasks::when::who`): nothing changes, and the proposal is kept
+/// as an `answer` in the state `proposed` on the leaf, for *Your turn*. On a leaf of another unit: refused.
+pub fn rename(
+    ctx: &Ctx,
+    leaf: &TaskId,
+    new: &str,
+    why: Option<&str>,
+    holds: Option<&TaskId>,
+) -> Checked {
+    use super::when::{Name, Who, who};
+    let plan = ctx.plan;
+    let Some(node) = plan.task(leaf) else {
+        return refused(
+            None,
+            format!("there is no task {leaf}"),
+            "see `vnoc task list --all`",
+        );
+    };
+    let label = plan.label(leaf);
+    let new = match Address::parse(new) {
+        Ok(a) => a,
+        Err(e) => {
+            return refused(
+                Some(&label),
+                format!("`--node {new}`: {e}"),
+                "an address is `path::name`, or a path for a file or a folder",
+            );
+        }
+    };
+    let Some(w) = node
+        .file
+        .write()
+        .cloned()
+        .filter(|w| w.role == Role::Creates)
+    else {
+        return refused(
+            Some(&label),
+            "only the node a leaf creates can be renamed before it is built",
+            "a leaf that changes a node that is there has nothing to rename: `vnoc task edit <leaf> --why …`",
+        );
+    };
+    if ctx.code.find(&w.node, None).is_here() {
+        return refused(
+            Some(&label),
+            format!(
+                "`{}` is built: it is in the code, and its name is the code's",
+                w.node
+            ),
+            "rename it in the code",
+        );
+    }
+    if w.node == new {
+        return refused(
+            Some(&label),
+            format!("`{new}` is already its address"),
+            "give another one",
+        );
+    }
+    let proposal = !ctx.by.is_you() && matches!(who(Name::Renamed), Who::Confirm | Who::You);
+    if !ctx.by.is_you() {
+        let unit = plan.unit_of(leaf);
+        if holds.is_none() || unit.as_ref() != holds {
+            return refused(
+                Some(&label),
+                format!(
+                    "{label} is not in a unit this worktree holds: an agent proposes a new name only for a leaf of the unit it holds"
+                ),
+                "`vnoc task next` takes a unit; a leaf of another unit is asked for with `vnoc task ask`",
+            );
+        }
+    }
+    if proposal {
+        let why = why
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+            .unwrap_or("renamed before it is built");
+        return Checked {
+            rewritten: vec![Rewritten {
+                id: leaf.clone(),
+                file: node.file.clone(),
+                plan: None,
+                records: vec![Pending::Proposal {
+                    name: "renamed".to_string(),
+                    node: w.node.clone(),
+                    text: new.to_string(),
+                    why: why.to_string(),
+                }],
+            }],
+            ..Checked::default()
+        };
+    }
+    // made: the leaf, and every task that reads it from this leaf
+    let mut changed: Vec<Rewritten> = Vec::new();
+    let mut file = node.file.clone();
+    for t in file.touches.iter_mut() {
+        if t.role == Role::Creates && t.node == w.node {
+            t.node = new.clone();
+        }
+    }
+    let leaf_touch = file
+        .touches
+        .iter()
+        .find(|t| t.role == Role::Creates)
+        .cloned();
+    changed.push(Rewritten {
+        id: leaf.clone(),
+        file,
+        plan: None,
+        records: leaf_touch
+            .map(|t| vec![Pending::Touch(TouchHow::Changed, Box::new(t))])
+            .unwrap_or_default(),
+    });
+    for id in plan.depth_first() {
+        if id == *leaf {
+            continue;
+        }
+        let Some(n) = plan.task(&id) else { continue };
+        let mut file = n.file.clone();
+        let mut records = Vec::new();
+        for t in file.touches.iter_mut() {
+            if t.from.as_ref() == Some(leaf) && t.node == w.node {
+                t.node = new.clone();
+                records.push(Pending::Touch(TouchHow::Changed, Box::new(t.clone())));
+            }
+        }
+        if !records.is_empty() {
+            records.push(Pending::Note(format!(
+                "since planned: `{}` is now `{new}`",
+                w.node
+            )));
+            changed.push(Rewritten {
+                id,
+                file,
+                plan: None,
+                records,
+            });
+        }
+    }
+    check_changed(ctx, changed)
+}
+
+/// Where `move` puts a task.
+#[derive(Debug, Clone)]
+pub enum MoveTo {
+    Under(TaskId),
+    Before(TaskId),
+    After(TaskId),
+}
+
+/// `move <id> --under <id> | --before <id> | --after <id>`: one line of one file (`storage/02` §1): the parent, and a place among the siblings.
+pub fn move_to(ctx: &Ctx, id: &TaskId, to: &MoveTo) -> Checked {
+    let plan = ctx.plan;
+    let Some(node) = plan.task(id) else {
+        return refused(
+            None,
+            format!("there is no task {id}"),
+            "see `vnoc task list --all`",
+        );
+    };
+    let label = plan.label(id);
+    if node.file.is_ripple() {
+        return refused(
+            Some(&label),
+            "a ripple cannot be moved: its place is its leaf's",
+            "move the leaf",
+        );
+    }
+    let (parent, place) = match to {
+        MoveTo::Under(p) => {
+            if plan.task(p).is_none() {
+                return refused(
+                    Some(&label),
+                    format!("there is no task {p}"),
+                    "see `vnoc task list --all`",
+                );
+            }
+            let last = plan
+                .children(p)
+                .iter()
+                .filter(|c| *c != id)
+                .filter_map(|c| plan.task(c).and_then(|n| n.file.place))
+                .fold(0.0, f64::max);
+            (Some(p.clone()), last + 1.0)
+        }
+        MoveTo::Before(s) | MoveTo::After(s) => {
+            let Some(sib) = plan.task(s) else {
+                return refused(
+                    Some(&label),
+                    format!("there is no task {s}"),
+                    "see `vnoc task list --all`",
+                );
+            };
+            let parent = sib.file.parent.clone();
+            let siblings: Vec<TaskId> = match &parent {
+                Some(p) => plan.children(p).to_vec(),
+                None => plan.roots().to_vec(),
+            };
+            let places: Vec<(TaskId, f64)> = siblings
+                .iter()
+                .filter(|c| *c != id)
+                .filter_map(|c| {
+                    plan.task(c)
+                        .and_then(|n| n.file.place)
+                        .map(|p| (c.clone(), p))
+                })
+                .collect();
+            let at = places.iter().position(|(c, _)| c == s).unwrap_or(0);
+            let here = places.get(at).map_or(0.0, |(_, p)| *p);
+            let place = if matches!(to, MoveTo::Before(_)) {
+                match at.checked_sub(1).and_then(|i| places.get(i)) {
+                    Some((_, prev)) => (prev + here) / 2.0,
+                    None => here - 1.0,
+                }
+            } else {
+                match places.get(at + 1) {
+                    Some((_, next)) => (here + next) / 2.0,
+                    None => here + 1.0,
+                }
+            };
+            (parent, place)
+        }
+    };
+    // a task cannot go under itself, or under what is under it
+    if let Some(p) = &parent
+        && plan.path_to(p).contains(id)
+    {
+        return refused(
+            Some(&label),
+            "a task cannot go under itself or under what hangs on it",
+            "name a task outside it",
+        );
+    }
+    let mut file = node.file.clone();
+    file.parent = parent;
+    file.place = Some(place);
+    check_changed(
+        ctx,
+        vec![Rewritten {
+            id: id.clone(),
+            file,
+            plan: None,
+            records: vec![Pending::Note(format!(
+                "moved to {}",
+                match to {
+                    MoveTo::Under(p) => format!("under {p}"),
+                    MoveTo::Before(s) => format!("before {s}"),
+                    MoveTo::After(s) => format!("after {s}"),
+                }
+            ))],
+        }],
+    )
+}
+
+/// `need <id> --on <id> --why "…"`, or `--remove`: a need by hand, for what the code cannot say.
+pub fn need(ctx: &Ctx, id: &TaskId, on: &TaskId, why: Option<&str>, remove: bool) -> Checked {
+    let plan = ctx.plan;
+    let Some(node) = plan.task(id) else {
+        return refused(
+            None,
+            format!("there is no task {id}"),
+            "see `vnoc task list --all`",
+        );
+    };
+    let label = plan.label(id);
+    if plan.task(on).is_none() {
+        return refused(
+            Some(&label),
+            format!("there is no task {on}"),
+            "see `vnoc task list --all`",
+        );
+    }
+    let mut file = node.file.clone();
+    let line = if remove {
+        let before = file.needs.len();
+        file.needs.retain(|n| n.task != *on);
+        if file.needs.len() == before {
+            return refused(
+                Some(&label),
+                format!("{label} has no need on {on} that was typed by hand"),
+                "a need that comes from a read is computed and cannot be removed: take the read out",
+            );
+        }
+        format!("no longer waits for {on} (by hand)")
+    } else {
+        let why = why.map(str::trim).filter(|w| !w.is_empty());
+        let Some(why) = why else {
+            return refused(
+                Some(&label),
+                "a need by hand says why",
+                "`--why \"legal has to say yes first\"`",
+            );
+        };
+        if file.needs.iter().any(|n| n.task == *on) {
+            return refused(
+                Some(&label),
+                format!("{label} already waits for {on}"),
+                "`--remove` takes it out",
+            );
+        }
+        file.needs.push(Need {
+            task: on.clone(),
+            why: Some(why.to_string()),
+            from: Some(ctx.by.name.clone()),
+        });
+        format!("waits for {on} (by hand): {why}")
+    };
+    check_changed(
+        ctx,
+        vec![Rewritten {
+            id: id.clone(),
+            file,
+            plan: None,
+            records: vec![Pending::Note(line)],
+        }],
+    )
+}
+
+// ------------------------------------------------------------------------------------------------------------------ export
+
+fn put_touch_node(t: &mut Table, touch: &Touch, ripple: bool) {
+    let key = match touch.role {
+        Role::Creates => "creates",
+        Role::Adds => "adds",
+        Role::Removes => "removes",
+        _ => "changes",
+    };
+    t[key] = value(touch.node.to_string());
+    if touch.role == Role::Creates
+        && let Some(kind) = &touch.kind
+    {
+        t["node-kind"] = value(kind.as_str());
+    }
+    if ripple && let Some(tie) = &touch.tie {
+        t["tie"] = value(tie.as_str());
+    }
+}
+
+fn ok_table(words: &Words) -> Item {
+    let mut inline = InlineTable::new();
+    for (k, v) in &words.0 {
+        inline.insert(k, v.as_str().into());
+    }
+    value(inline)
+}
+
+/// The plan as one plan file: each task a `[[task]]` with its id as its key, in the order of the plan. `unit`: one unit, with what is under it; with no
+/// unit, every top of the plan. The words of each task (`plan.md`) are its `plan`. The ripple of a leaf is its `[task.ripple]`.
+pub fn export(plan: &Plan, unit: Option<&TaskId>, plans: &BTreeMap<TaskId, String>) -> String {
+    let mut doc = DocumentMut::new();
+    let mut tasks = ArrayOfTables::new();
+    let ids: Vec<TaskId> = match unit {
+        Some(u) => {
+            let mut out = Vec::new();
+            fn walk(plan: &Plan, id: &TaskId, out: &mut Vec<TaskId>) {
+                out.push(id.clone());
+                for c in plan.children(id) {
+                    walk(plan, c, out);
+                }
+            }
+            walk(plan, u, &mut out);
+            out
+        }
+        None => plan
+            .depth_first()
+            .into_iter()
+            .filter(|t| plan.task(t).is_some_and(|n| !n.file.is_ripple()))
+            .collect(),
+    };
+    // what the core made (a step, a leaf for a new file) is made again by `plan`: it is not in the file, and what hung on it hangs on what it hung on
+    let ids: Vec<TaskId> = ids
+        .into_iter()
+        .filter(|t| plan.task(t).is_some_and(|n| !n.file.auto))
+        .collect();
+    let first = ids.first().cloned();
+    for id in &ids {
+        let Some(node) = plan.task(id) else { continue };
+        let f = &node.file;
+        let mut t = Table::new();
+        t["key"] = value(id.as_str());
+        if Some(id) != first.as_ref() {
+            let mut parent = f.parent.clone();
+            while let Some(p) = &parent {
+                if plan.task(p).is_some_and(|n| n.file.auto) {
+                    parent = plan.task(p).and_then(|n| n.file.parent.clone());
+                } else {
+                    break;
+                }
+            }
+            if let Some(p) = parent {
+                t["under"] = value(p.as_str());
+            }
+        }
+        if !f.title.is_empty() {
+            t["title"] = value(f.title.as_str());
+        }
+        if let Some(k) = &f.kind {
+            t["kind"] = value(k.as_str());
+        }
+        if let Some(c) = &f.check {
+            t["check"] = value(c.as_str());
+        }
+        if f.unit {
+            t["unit"] = value(true);
+        }
+        if f.step {
+            t["step"] = value(true);
+        }
+        match &f.commit {
+            Some(CommitMark::Auto) => t["commit"] = value(true),
+            Some(CommitMark::Message(m)) => t["commit"] = value(m.as_str()),
+            None => {}
+        }
+        if f.task_type == TaskType::NoCode {
+            t["type"] = value("no-code");
+        }
+        if let Some(o) = &f.options {
+            let mut a = Array::new();
+            for x in o {
+                a.push(x.as_str());
+            }
+            t["options"] = value(a);
+        }
+        if let Some(text) = plans.get(id) {
+            t["plan"] = value(text.as_str());
+        }
+        if !f.skills.is_empty() {
+            let mut a = Array::new();
+            for x in &f.skills {
+                a.push(x.as_str());
+            }
+            t["skills"] = value(a);
+        }
+        if !f.ok.is_empty() {
+            t["ok"] = ok_table(&f.ok);
+        }
+        if plan.children(id).is_empty()
+            && let Some(w) = f.write()
+        {
+            put_touch_node(&mut t, w, false);
+            if let Some(why) = &w.why {
+                t["why"] = value(why.as_str());
+            }
+        }
+        let reads: Vec<&Touch> = f
+            .touches
+            .iter()
+            .filter(|x| x.role == Role::Reads && x.skip.is_none())
+            .collect();
+        if !reads.is_empty() {
+            let mut list = ArrayOfTables::new();
+            for r in reads {
+                let mut rt = Table::new();
+                rt["node"] = value(r.node.to_string());
+                if let Some(why) = &r.why {
+                    rt["why"] = value(why.as_str());
+                }
+                if let Some(from) = &r.from
+                    && plan.state(from) == Some(Stored::Draft)
+                {
+                    rt["from"] = value(from.as_str());
+                }
+                list.push(rt);
+            }
+            t["reads"] = Item::ArrayOfTables(list);
+        }
+        let abouts: Vec<&Touch> = f
+            .touches
+            .iter()
+            .filter(|x| x.role == Role::About && plan.children(id).is_empty())
+            .collect();
+        if !abouts.is_empty() {
+            let mut a = Array::new();
+            for x in abouts {
+                a.push(x.node.to_string());
+            }
+            t["about"] = value(a);
+        }
+        let ripples = plan.ripples(id);
+        if !ripples.is_empty() {
+            let mut list = ArrayOfTables::new();
+            for r in ripples {
+                let Some(rf) = plan.task(r).map(|n| &n.file) else {
+                    continue;
+                };
+                let mut rt = Table::new();
+                rt["mode"] = value(match rf.mode {
+                    Some(Mode::After) => "after",
+                    _ => "with",
+                });
+                if let Some(why) = &rf.why {
+                    rt["why"] = value(why.as_str());
+                }
+                if !rf.ok.is_empty() {
+                    rt["ok"] = ok_table(&rf.ok);
+                }
+                let mut nodes = ArrayOfTables::new();
+                for n in &rf.touches {
+                    let mut nt = Table::new();
+                    put_touch_node(&mut nt, n, true);
+                    if let Some(why) = &n.why {
+                        nt["why"] = value(why.as_str());
+                    }
+                    if !n.ok.is_empty() {
+                        nt["ok"] = ok_table(&n.ok);
+                    }
+                    nodes.push(nt);
+                }
+                rt["nodes"] = Item::ArrayOfTables(nodes);
+                list.push(rt);
+            }
+            t["ripple"] = Item::ArrayOfTables(list);
+        }
+        tasks.push(t);
+    }
+    doc["task"] = Item::ArrayOfTables(tasks);
+    doc.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tasks::code::ListCode;
+    use crate::tasks::here::{By, Env, by};
+    use crate::tasks::plan_file::parse;
+    use crate::tasks::testplan::Rows;
+
+    fn you() -> By {
+        by(
+            &Env {
+                as_flag: Some("you".to_string()),
+                ..Env::default()
+            },
+            "",
+        )
+    }
+
+    fn ctx<'a>(plan: &'a Plan, code: &'a ListCode, by: &'a By) -> Ctx<'a> {
+        Ctx {
+            plan,
+            code,
+            notes: None,
+            by,
+            intent: Intent::New,
+            taken: plan.depth_first().into_iter().collect(),
+            bare: false,
+            now: "2026-12-12T10:00:00Z".to_string(),
+            old_plan: None,
+        }
+    }
+
+    #[test]
+    fn a_task_by_hand_is_checked_like_a_plan_file_of_one_task() {
+        let rows = Rows::new();
+        let plan = rows.plan();
+        let code = ListCode::parse("blog/feed.py::rank_posts | def rank_posts(): pass");
+        let by = you();
+        let ctx = ctx(&plan, &code, &by);
+        // a `changes` on a node that is not there is refused, with `creates` named
+        let spec = AddSpec {
+            title: "x".to_string(),
+            write: Some((Role::Changes, "blog/nothing.py::nothing".to_string())),
+            why: Some("rank by the count of likes".to_string()),
+            ..AddSpec::default()
+        };
+        let checked = add(&ctx, &spec);
+        assert!(checked.is_refused());
+        assert!(
+            checked.refusals[0].why.contains("is not in the code"),
+            "{:?}",
+            checked.refusals
+        );
+        let _ = parse("[[task]]\nkey='a'\n");
+    }
+}

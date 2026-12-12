@@ -28,18 +28,27 @@
 //! - [`brief`]: what `vnoc task show` prints, as data and as text.
 //! - [`turn`]: *Your turn*, everything that waits for a person.
 //!
+//! The fifth step (TK5) writes:
+//!
+//! - [`plan_file`]: the plan file read ([`plan_file::parse`]), every rule asked of it at once ([`plan_file::check`], one function for every change to a
+//!   task) and the change written; [`similar`] holds a `creates` against the code and the ghosts; [`edit`] is `add`, `edit`, `move`, `need`, `export`.
+//! - [`here`] knows who a command is by (`storage/02` §6), and writes `names.toml` with the change, under the store's lock.
+//!
 //! Nothing outside this folder knows these formats (`storage/02` §7, rule 6).
 
 pub mod address;
 pub mod brief;
 pub mod code;
 pub mod compute;
+pub mod edit;
 pub mod ghost_tree;
 pub mod here;
 pub mod id;
 pub mod log;
 pub mod place;
 pub mod plan;
+pub mod plan_file;
+pub mod similar;
 pub mod store;
 pub mod task;
 pub mod told;

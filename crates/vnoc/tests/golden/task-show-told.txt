@@ -1,16 +1,17 @@
  1.1.2  + save_like                                 id k1b2 · doing
- under  Minicart › 1 Add likes › 1.1 Store likes
+ under  Miniblog › 1 Add likes › 1.1 Store likes
         A small blog: posts, comments and a feed. Python, with a TypeScript client.
 
  WRITE       + blog/store/likes.py::save_like     keep one like, a second from the same user does nothing
-             + blog/store/likes.py does not exist yet: create it
+             + rest of blog/store/likes.py, as far as this needs (imports)
  CONTEXT     · blog/models/like.py::Like     what a like holds · planned · created by 1.1.1
+ WAITS FOR   1.0.1  blog/store/likes.py  (ready, nobody has it)
  LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why "…"
  RULES       blog                      Tests live in tests/, one file per part.
                                        One folder per part of the blog.   ← a note on blog: Layout
              blog/store                A store is a class with put, get and all.
                                        Nothing outside blog/store/ reads the dictionary.   ← a note on blog/store: Stores
-             this work: Minicart       stage files by path
+             this work: Miniblog       stage files by path
                                        never touch tests/snapshots by hand   ← the project task
              this work: Add likes      a like is never deleted by a post's author   ← the task above
  SKILLS      store-contract  from the rules of blog/store

@@ -1,5 +1,5 @@
  1.2.1  + like_post                                 id k1c1 · waiting
- under  Minicart › 1 Add likes › 1.2 Show them
+ under  Miniblog › 1 Add likes › 1.2 Show them
         A small blog: posts, comments and a feed. Python, with a TypeScript client.
 
  WRITE       + blog/api/likes.py::like_post     POST /posts/<id>/like: one like, then the count
@@ -11,7 +11,7 @@
  LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why "…"
  RULES       blog                      Tests live in tests/, one file per part.
                                        One folder per part of the blog.   ← a note on blog: Layout
-             this work: Minicart       stage files by path
+             this work: Miniblog       stage files by path
                                        never touch tests/snapshots by hand   ← the project task
              this work: Add likes      a like is never deleted by a post's author   ← the task above
              its ripple's nodes bring 1 rule: "App wiring" on blog/api/app.py

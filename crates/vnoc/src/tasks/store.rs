@@ -231,6 +231,12 @@ impl Store {
         }
     }
 
+    /// `names.toml` as text: each agent session's name. Empty when there is none. Takes no lock.
+    pub fn read_names(&self) -> String {
+        let _ = self.settle();
+        fs::read_to_string(self.dir.join("names.toml")).unwrap_or_default()
+    }
+
     /// One task's log. A task with none has an empty one.
     pub fn read_log(&self, id: &TaskId) -> Log {
         let _ = self.settle();
@@ -479,6 +485,8 @@ pub struct Change {
     /// the trash and back, in order: (`Trash`, the entry, its folders, each from the task and to the entry) …
     moves: Vec<Moves>,
     made: HashSet<TaskId>,
+    /// `names.toml`, the whole file, when this change writes it
+    names: Option<String>,
 }
 
 #[derive(Debug)]
@@ -504,11 +512,13 @@ impl Change {
             appended: Vec::new(),
             moves: Vec::new(),
             made: HashSet::new(),
+            names: None,
         }
     }
 
     pub fn is_empty(&self) -> bool {
         self.texts.is_empty()
+            && self.names.is_none()
             && self.tasks.is_empty()
             && self.appended.is_empty()
             && self.moves.is_empty()
@@ -530,6 +540,19 @@ impl Change {
             Some(slot) => slot.1 = text,
             None => self.tasks.push((id.clone(), text)),
         }
+    }
+
+    /// `names.toml` as it is now, or as this change will leave it: each agent session's name (`storage/02` §1, §6). Empty text when there is none.
+    pub fn names_text(&self) -> String {
+        match &self.names {
+            Some(text) => text.clone(),
+            None => fs::read_to_string(self.dir.join("names.toml")).unwrap_or_default(),
+        }
+    }
+
+    /// Writes `names.toml`, the whole file, with the rest of this change: a session's first write takes its name under the lock.
+    pub fn put_names(&mut self, text: &str) {
+        self.names = Some(text.to_string());
     }
 
     /// A task's `plan.md`, its words.
@@ -623,6 +646,38 @@ impl Change {
         })
     }
 
+    /// Moves only these tasks to `trash/`, under one entry named for `unit`: for a plan swapped under a task that stays, where some of what hangs
+    /// under it is kept (`plan --under <id> --replace`). Each must exist.
+    pub fn trash_tasks(
+        &mut self,
+        unit: &TaskId,
+        tasks: &[TaskId],
+    ) -> Result<TrashEntry, StoreError> {
+        let plan = self.plan();
+        if let Some(missing) = tasks.iter().find(|t| plan.task(t).is_none()) {
+            return Err(StoreError::NoSuchTask(missing.clone()));
+        }
+        let now = time::now();
+        let entry = format!("{}_{unit}", stamp(&now));
+        if self.dir.join("trash").join(&entry).exists() {
+            return Err(StoreError::Refused(format!(
+                "there is already an entry `{entry}` in the trash: wait a second"
+            )));
+        }
+        self.moves.push(Moves::Out {
+            entry: entry.clone(),
+            id: unit.clone(),
+            at: now.clone(),
+            tasks: tasks.to_vec(),
+        });
+        Ok(TrashEntry {
+            entry,
+            id: unit.clone(),
+            at: now,
+            tasks: tasks.to_vec(),
+        })
+    }
+
     /// Puts an entry of the trash back. Refused when a task of it exists again: nothing is overwritten, and every id in the way is named.
     pub fn restore(&mut self, entry: &str) -> Result<Vec<TaskId>, StoreError> {
         let listed = list_trash(&self.dir)
@@ -670,6 +725,12 @@ impl Change {
                 || (task_dir(id).join("task.toml").is_file() && !leaving.contains(id))
         };
         let mut steps = Vec::new();
+        if let Some(text) = &self.names {
+            steps.push(Step::Put {
+                path: self.dir.join("names.toml"),
+                bytes: text.clone().into_bytes(),
+            });
+        }
         for (id, name, text) in &self.texts {
             if !exists_after(id) {
                 return Err(StoreError::NoSuchTask(id.clone()));
@@ -2534,5 +2595,50 @@ rev        rev 2 · tasks 2 · c doing · log of c 2 · n todo · log of n 1",
         eprintln!(
             "read(): median {b:.1} ms (min {a:.1}, max {c:.1}) · read() + open_logs(): median {e:.1} ms (min {d:.1}, max {f:.1}) · read() + every log: median {h:.1} ms (min {g:.1}, max {i:.1})"
         );
+    }
+
+    #[test]
+    fn names_toml_is_written_with_the_change_under_the_lock_and_trash_tasks_moves_only_the_ones_named()
+     {
+        let (_root, mut store) = made("names-and-trash-tasks");
+        let (parent, kept, gone) = (id("k100"), id("k101"), id("k102"));
+        store
+            .write::<_, StoreError>(|c| {
+                for (task, under) in [
+                    (&parent, None),
+                    (&kept, Some("k100")),
+                    (&gone, Some("k100")),
+                ] {
+                    c.put_task(task, &file(&unit_text(under, 1)));
+                }
+                c.put_names("s1 = \"claude-A\"\n");
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(store.read_names(), "s1 = \"claude-A\"\n");
+        assert_eq!(store.rev(), 1, "one write, one rev");
+        // a change that only has names is a change
+        store
+            .write::<_, StoreError>(|c| {
+                c.put_names("s1 = \"claude-A\"\ns2 = \"claude-B\"\n");
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(store.rev(), 2);
+        let entry = store
+            .write::<_, StoreError>(|c| c.trash_tasks(&parent, std::slice::from_ref(&gone)))
+            .unwrap()
+            .0;
+        assert_eq!(entry.tasks, vec![gone.clone()]);
+        let ids: Vec<TaskId> = store.read().plan.depth_first();
+        assert!(
+            ids.contains(&parent) && ids.contains(&kept) && !ids.contains(&gone),
+            "{ids:?}"
+        );
+        // a task that is not there cannot be trashed
+        let err = store
+            .write::<_, StoreError>(|c| c.trash_tasks(&parent, &[id("k199")]))
+            .unwrap_err();
+        assert!(matches!(err, StoreError::NoSuchTask(_)), "{err}");
     }
 }

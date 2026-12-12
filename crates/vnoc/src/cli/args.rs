@@ -336,6 +336,162 @@ pub enum TaskCommand {
     /// From the top, or from any task down: each row has its number, its key, its words and its state. `--depth n` stops n levels below the first row;
     /// `--nodes` puts each leaf's node beside it, with a node that is only planned marked `┄`.
     Outline(TaskOutlineArgs),
+    /// Writes a plan: a whole tree of tasks from one file, or every reason why not. `--file <f>|-` `--dry-run` `--replace <unit>` `--under <draft>` `--as <name>`.
+    ///
+    /// The file is flat TOML: `[[task]]` tables with a `key` each, `under` naming the key of the task it hangs on (or the id of a task that is there). A
+    /// leaf has one write (`creates`, `changes`, `adds`, `removes`) with a `why`, its `[[task.reads]]` and its `[task.ripple]`. All of it becomes tasks, or none of it
+    /// does: a refusal lists every reason at once and names what would work, exit `2`. A plan by you is approved as written; by an agent, or by a writer that
+    /// is not known, it comes out proposed. `--dry-run` prints the answer and writes nothing. `--replace <unit>` swaps a unit nobody approved; `--under <draft>`
+    /// splits a draft in place; `--under <id> --replace` plans the part under a task again.
+    Plan(TaskPlanArgs),
+    /// Adds one task by hand: `vnoc task add "<title>" [--under <id>] [--creates|--changes|--adds|--removes <node> --why "…"]`.
+    Add(TaskAddArgs),
+    /// Changes one task: its title, plan, check, kind, labels, run, review stages, a touch's why, or `--node <new address>` for a node not built yet.
+    Edit(TaskEditArgs),
+    /// Moves a task: `--under <id>`, `--before <id>` or `--after <id>`.
+    Move(TaskMoveArgs),
+    /// A need by hand: `vnoc task need <id> --on <id> --why "…"`, or `--remove`. Most needs are computed from what a leaf reads; this is for what the code cannot say.
+    Need(TaskNeedArgs),
+    /// Prints the plan, or one unit of it, as a plan file: each task a `[[task]]` with its id as its key. `import` reads it back.
+    Export(TaskExportArgs),
+    /// Reads an exported plan file: the same as `plan --file <f>`.
+    Import(TaskImportArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct TaskPlanArgs {
+    /// The plan file, or `-` for standard input.
+    #[arg(long, short = 'f', value_name = "FILE")]
+    pub file: String,
+    /// Print what the plan would make, and write nothing.
+    #[arg(long)]
+    pub dry_run: bool,
+    /// Split this draft in place: the file's tasks become its subtasks, or it becomes a leaf with its write.
+    #[arg(long, value_name = "DRAFT")]
+    pub under: Option<String>,
+    /// Put the new tree in the place of a unit nobody approved (`--replace <unit>`); with `--under`, plan the part under that task again.
+    #[arg(long, value_name = "UNIT", num_args = 0..=1)]
+    pub replace: Option<Option<String>>,
+    /// Who this is by: an agent's name, or `you`.
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskAddArgs {
+    #[arg(value_name = "TITLE")]
+    pub title: String,
+    /// The task it hangs on.
+    #[arg(long, value_name = "ID")]
+    pub under: Option<String>,
+    #[arg(long, value_name = "NODE", conflicts_with_all = ["changes", "adds", "removes"])]
+    pub creates: Option<String>,
+    #[arg(long, value_name = "NODE", conflicts_with_all = ["adds", "removes"])]
+    pub changes: Option<String>,
+    #[arg(long, value_name = "NODE", conflicts_with = "removes")]
+    pub adds: Option<String>,
+    #[arg(long, value_name = "NODE")]
+    pub removes: Option<String>,
+    /// What a `--creates` makes: function, class, file or folder.
+    #[arg(long, value_name = "KIND")]
+    pub node_kind: Option<String>,
+    /// One line: what this task does to the node.
+    #[arg(long, value_name = "WHY")]
+    pub why: Option<String>,
+    #[arg(long, value_name = "COMMAND")]
+    pub check: Option<String>,
+    #[arg(long, value_name = "WORD")]
+    pub kind: Option<String>,
+    /// The words of the task: a file, or `-` for standard input.
+    #[arg(long, value_name = "FILE")]
+    pub body_file: Option<String>,
+    /// Make it a unit: worked on its own branch.
+    #[arg(long)]
+    pub unit: bool,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskEditArgs {
+    #[arg(value_name = "ID")]
+    pub id: String,
+    #[arg(long)]
+    pub title: Option<String>,
+    /// New words for the task: a file, or `-` for standard input.
+    #[arg(long, value_name = "FILE")]
+    pub body_file: Option<String>,
+    #[arg(long)]
+    pub check: Option<String>,
+    #[arg(long)]
+    pub kind: Option<String>,
+    /// `key=value`; with an empty value the label goes.
+    #[arg(long = "label", value_name = "KEY=VALUE")]
+    pub labels: Vec<String>,
+    #[arg(long, value_name = "AGENT")]
+    pub run_agent: Option<String>,
+    #[arg(long, value_name = "MODEL")]
+    pub run_model: Option<String>,
+    /// A stage of its review: `you` · `command:<run>` · `agent:<agent>:<model>`; `none` for no review. In order.
+    #[arg(long, value_name = "STAGE")]
+    pub reviewer: Vec<String>,
+    /// A touch's why (its write's, or the one of `--touch`).
+    #[arg(long)]
+    pub why: Option<String>,
+    #[arg(long, value_name = "NODE")]
+    pub touch: Option<String>,
+    /// The new address of a node this task creates and nobody has built: whoever reads it follows. Run by an agent it is a proposal.
+    #[arg(long, value_name = "ADDRESS")]
+    pub node: Option<String>,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskMoveArgs {
+    #[arg(value_name = "ID")]
+    pub id: String,
+    #[arg(long, value_name = "ID", conflicts_with_all = ["before", "after"])]
+    pub under: Option<String>,
+    #[arg(long, value_name = "ID", conflicts_with = "after")]
+    pub before: Option<String>,
+    #[arg(long, value_name = "ID")]
+    pub after: Option<String>,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskNeedArgs {
+    #[arg(value_name = "ID")]
+    pub id: String,
+    /// The task it waits for.
+    #[arg(long, value_name = "ID")]
+    pub on: String,
+    #[arg(long)]
+    pub why: Option<String>,
+    /// Take the need out.
+    #[arg(long)]
+    pub remove: bool,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskExportArgs {
+    /// One unit, with what is under it; with none, every top of the plan.
+    #[arg(value_name = "UNIT")]
+    pub unit: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskImportArgs {
+    #[arg(value_name = "FILE")]
+    pub file: String,
+    #[arg(long)]
+    pub dry_run: bool,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
 }
 
 #[derive(Debug, Args)]

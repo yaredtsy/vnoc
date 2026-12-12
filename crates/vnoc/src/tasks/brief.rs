@@ -49,6 +49,9 @@ pub struct Brief {
     pub head: Head,
     pub under: Option<Under>,
     pub handoff: Option<Handoff>,
+    /// what changed in what it was planned against: *`a.py::f` is now `a.py::g`* (`model/02` §1). The lines of its log that begin `since planned: `
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub since_planned: Vec<String>,
     /// the whole of `plan.md`; the text view cuts it
     pub plan: Option<String>,
     pub write: Vec<Write>,
@@ -445,6 +448,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         head,
         under,
         handoff: handoff(ctx, task),
+        since_planned: since_planned(ctx, task),
         plan: ctx.plans.get(task).filter(|p| !p.trim().is_empty()).cloned(),
         write,
         ripple: ripples(ctx, task),
@@ -600,18 +604,46 @@ fn ripples(ctx: &Ctx, task: &TaskId) -> Vec<Ripple> {
 
 fn waits(ctx: &Ctx, task: &TaskId) -> Vec<Wait> {
     let plan = ctx.plan;
-    ctx.computed
-        .unmet(task)
-        .map(|need| Wait {
+    let mut out: Vec<Wait> = Vec::new();
+    // one row for each task waited for, whatever the number of ways it is (a ghost, the order of the unit, by hand): its nodes are added up
+    for need in ctx.computed.unmet(task) {
+        let nodes: Vec<String> = need.nodes.iter().map(ToString::to_string).collect();
+        if let Some(have) = out.iter_mut().find(|w| w.on_id == need.on.as_str()) {
+            for n in nodes {
+                if !have.nodes.contains(&n) {
+                    have.nodes.push(n);
+                }
+            }
+            if have.why.is_none() {
+                have.why = need.why.clone();
+            }
+            continue;
+        }
+        out.push(Wait {
             on: plan.label(&need.on),
             on_id: need.on.to_string(),
-            nodes: need.nodes.iter().map(ToString::to_string).collect(),
+            nodes,
             why: need.why.clone(),
             held_by: plan
                 .task(&need.on)
                 .and_then(|n| n.file.claim.as_ref())
                 .map(|c| c.who.clone()),
             shown: shown_of(ctx.computed, plan, &need.on).to_string(),
+        });
+    }
+    out
+}
+
+/// The lines of the log that say what changed since the task was planned: a node it reads has another name.
+fn since_planned(ctx: &Ctx, task: &TaskId) -> Vec<String> {
+    let Some(log) = ctx.logs.get(task) else {
+        return Vec::new();
+    };
+    log.records
+        .iter()
+        .filter_map(|r| match r {
+            Record::Note(n) => n.text.strip_prefix("since planned: ").map(str::to_string),
+            _ => None,
         })
         .collect()
 }
@@ -887,6 +919,19 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
         }
         parts.push(format!("{} {} · {}", handoff.why, handoff.by, handoff.at));
         part(style, &mut out, "HANDOFF", &[parts.join(" · ")]);
+    }
+
+    if !brief.since_planned.is_empty() {
+        part(
+            style,
+            &mut out,
+            "RENAMED",
+            &brief
+                .since_planned
+                .iter()
+                .map(|l| format!("since planned: {l}"))
+                .collect::<Vec<_>>(),
+        );
     }
 
     if let Some(plan) = &brief.plan {

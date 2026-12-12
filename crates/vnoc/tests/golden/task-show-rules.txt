@@ -5,7 +5,7 @@ a note on blog "Layout"
 a note on blog/store "Stores"
   A store is a class with put, get and all.
   Nothing outside blog/store/ reads the dictionary.
-Minicart (the project task)
+Miniblog (the project task)
   stage files by path
   never touch tests/snapshots by hand
 Add likes (the task above)

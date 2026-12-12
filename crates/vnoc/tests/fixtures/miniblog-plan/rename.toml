@@ -1,0 +1,44 @@
+# The rename unit: one change that reaches many nodes. Its ripple is `with`, and wide.
+
+[[task]]
+key   = "rename"
+under = "TOP"
+title = "Rename Post.body to text"
+kind  = "refactor"
+unit  = true
+plan  = '''
+The field `body` of a post becomes `text`, everywhere it is used.
+'''
+
+[[task]]
+key     = "post"
+under   = "rename"
+changes = "blog/models/post.py::Post"
+why     = "the field body becomes text, and excerpt reads it"
+
+[task.ripple]
+mode = "with"
+why  = "everything that reads or writes a post's body must say text"
+ok   = { wide-ripple = "a renamed field breaks every user at once: the code does not run with the old name left in" }
+
+[[task.ripple.nodes]]
+changes = "blog/api/posts.py::create_post"
+tie     = "caller"
+
+[[task.ripple.nodes]]
+changes = "blog/models/tag.py::tag_post"
+tie     = "user"
+why     = "a tagged post is copied with its body"
+
+[[task.ripple.nodes]]
+changes = "blog/feed.py::rank_posts"
+tie     = "user"
+ok      = { untied = "it reads post.body and never names the class: the class is where the field is" }
+
+[[task.ripple.nodes]]
+changes = "tests/test_feed.py::test_rank_posts"
+tie     = "test"
+
+[[task.ripple.nodes]]
+changes = "tests/test_tags.py::test_tag_post"
+tie     = "test"

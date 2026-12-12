@@ -1,10 +1,12 @@
-//! `vnoc task list | show | turn | outline` (`docs/29-tasks/agents/02-commands.md` §1, §3; `build/03` TK4): parse, call `tasks/`, print.
+//! `vnoc task list | show | turn | outline` (`docs/29-tasks/agents/02-commands.md` §1, §3; `build/03` TK4) and `plan | add | edit | move | need | export | import`
+//! (TK5, `plan.rs`): parse, call `tasks/`, print.
 //!
 //! A thin handler: the files, the rules and the text of a task are `crates/vnoc/src/tasks/`. A read opens the store, starts the drivers (a ghost is told from
 //! code by the index), computes, and prints; it never writes to the store. Exit codes: a request that cannot be met (an id that no task has, or several
 //! start so, `--prompt` on a leaf) is `2` with every reason; the environment is `3`.
 
 pub mod notes;
+mod plan;
 mod read;
 
 use std::collections::BTreeMap;
@@ -34,6 +36,13 @@ pub async fn run(global: &Global, command: &TaskCommand) -> Result<(), Failure> 
         TaskCommand::Show(args) => read::show(global, args).await,
         TaskCommand::Turn => read::turn(global).await,
         TaskCommand::Outline(args) => read::outline(global, args).await,
+        TaskCommand::Plan(args) => plan::plan(global, args).await,
+        TaskCommand::Add(args) => plan::add(global, args).await,
+        TaskCommand::Edit(args) => plan::edit(global, args).await,
+        TaskCommand::Move(args) => plan::move_(global, args).await,
+        TaskCommand::Need(args) => plan::need(global, args).await,
+        TaskCommand::Export(args) => plan::export(global, args).await,
+        TaskCommand::Import(args) => plan::import(global, args).await,
     }
 }
 

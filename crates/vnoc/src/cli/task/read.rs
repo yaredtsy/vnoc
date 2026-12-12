@@ -121,7 +121,6 @@ pub async fn list(global: &Global, args: &TaskListArgs) -> Result<(), Failure> {
             .map(|s| s.replace('-', " ").to_lowercase());
         let tasks: Vec<ListRow> = ids
             .iter()
-            .filter(|t| !w.plan.task(t).is_some_and(|n| n.file.is_ripple()))
             .map(|t| row_of(w, t))
             .filter(|r| want.as_ref().is_none_or(|s| r.shown == *s))
             .filter(|r| !args.mine || r.held_by.as_deref() == Some(w.who.as_str()))
@@ -143,7 +142,33 @@ pub async fn list(global: &Global, args: &TaskListArgs) -> Result<(), Failure> {
     out::text(&list_text(&listed, global.quiet))
 }
 
+/// A ripple is a row under its leaf: `1.2.1↳ ripple · with · 0 of 4`. Its progress is the nodes done of the nodes it lists, and nothing is done yet: the
+/// marks are read from the code (TK17).
+fn ripple_row(w: &World, id: &TaskId) -> ListRow {
+    let node = w.plan.task(id);
+    let mode = match node.and_then(|n| n.file.mode) {
+        Some(crate::tasks::task::Mode::After) => "after",
+        _ => "with",
+    };
+    let nodes = node.map_or(0, |n| n.file.touches.len());
+    ListRow {
+        id: id.to_string(),
+        number: w.plan.number(id).map(str::to_string),
+        key: None,
+        title: format!("ripple · {mode}"),
+        glyph: "↳".to_string(),
+        kind: None,
+        shown: brief::shown_of(w.computed, w.plan, id).to_string(),
+        done: 0,
+        leaves: nodes,
+        held_by: None,
+    }
+}
+
 fn row_of(w: &World, id: &TaskId) -> ListRow {
+    if w.plan.task(id).is_some_and(|n| n.file.is_ripple()) {
+        return ripple_row(w, id);
+    }
     let (done, leaves) = w.computed.progress(id);
     let node = w.plan.task(id);
     let leaf = w.plan.children(id).is_empty();

@@ -234,6 +234,35 @@ fn removed_name(node: &Address) -> Option<String> {
     (split_name(name).len() == 1 && !name.contains("<locals>")).then(|| name.to_string())
 }
 
+/// The nodes that name what `removed` takes away, each with the removed node it names (the first, when it names several): for a function or a class
+/// the node itself, for a file or a folder every function and class in it (`Code::nodes_in`, the one list the `still-used` check will use too).
+/// **A node inside `removed` is not a caller**: it goes with it.
+pub fn callers_of(code: &dyn Code, removed: &Address) -> Vec<(Address, Address)> {
+    let gone = match removed.name {
+        Some(_) => vec![removed.clone()],
+        None => code.nodes_in(removed),
+    };
+    // one question to the code for each name, whatever the number of nodes that have it
+    let mut by_name: BTreeMap<String, Address> = BTreeMap::new();
+    for node in gone {
+        if let Some(name) = removed_name(&node) {
+            by_name.entry(name).or_insert(node);
+        }
+    }
+    let mut callers: Vec<(Address, Address)> = Vec::new();
+    for (name, node) in &by_name {
+        for a in code.named_in(name) {
+            if a != *removed
+                && !inside(&a, removed)
+                && !callers.iter().any(|(known, _)| *known == a)
+            {
+                callers.push((a, node.clone()));
+            }
+        }
+    }
+    callers
+}
+
 /// What a refusal says to do when a leaf that uses a node is placed after the leaf that removes it: either move.
 fn both_moves(user: &str, remover: &str) -> String {
     format!(
@@ -570,33 +599,9 @@ impl Builder<'_, '_> {
         implied_adds
     }
 
-    /// The nodes that name what `removed` takes away, each with the removed node it names (the first, when it names several): for a function or a class
-    /// the node itself, for a file or a folder every function and class in it (`Code::nodes_in`, the one list the `still-used` check will use too).
-    /// **A node inside `removed` is not a caller**: it goes with it.
+    /// See [`callers_of`].
     fn callers_of(&self, removed: &Address) -> Vec<(Address, Address)> {
-        let gone = match removed.name {
-            Some(_) => vec![removed.clone()],
-            None => self.code.nodes_in(removed),
-        };
-        // one question to the code for each name, whatever the number of nodes that have it
-        let mut by_name: BTreeMap<String, Address> = BTreeMap::new();
-        for node in gone {
-            if let Some(name) = removed_name(&node) {
-                by_name.entry(name).or_insert(node);
-            }
-        }
-        let mut callers: Vec<(Address, Address)> = Vec::new();
-        for (name, node) in &by_name {
-            for a in self.code.named_in(name) {
-                if a != *removed
-                    && !inside(&a, removed)
-                    && !callers.iter().any(|(known, _)| *known == a)
-                {
-                    callers.push((a, node.clone()));
-                }
-            }
-        }
-        callers
+        callers_of(self.code, removed)
     }
 
     /// `remover` removes `r.node`, and the node of `user`'s touch `u` names `named`, which is `r.node` or a node in it: the removal waits for that leaf,
@@ -3069,6 +3074,9 @@ mod tests {
         }
         fn nodes_in(&self, address: &Address) -> Vec<Address> {
             self.list.nodes_in(address)
+        }
+        fn nodes_named(&self, name: &str) -> Vec<Address> {
+            self.list.nodes_named(name)
         }
     }
 

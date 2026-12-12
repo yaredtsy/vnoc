@@ -11,7 +11,7 @@
       "id": "k1a0",
       "key": null,
       "kind": "feature",
-      "leaves": 5,
+      "leaves": 6,
       "number": "1",
       "shown": "review",
       "title": "Add likes"
@@ -23,21 +23,21 @@
       "id": "f2w0",
       "key": null,
       "kind": "feature",
-      "leaves": 2,
+      "leaves": 3,
       "number": "2",
       "shown": "proposed",
       "title": "Follow users"
     },
     {
       "done": 0,
-      "glyph": "◌",
+      "glyph": "▣",
       "held_by": null,
       "id": "d3r0",
       "key": null,
       "kind": "refactor",
       "leaves": 1,
       "number": "3",
-      "shown": "draft",
+      "shown": "proposed",
       "title": "Rename Post.body to text"
     }
   ],

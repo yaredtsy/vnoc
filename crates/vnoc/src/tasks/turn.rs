@@ -27,6 +27,8 @@ pub enum Kind {
     Review,
     /// a question that is not answered
     Question,
+    /// what an agent proposed and waits for your yes: a node renamed before it is built (`model/02` §1)
+    Proposal,
 }
 
 impl Kind {
@@ -35,6 +37,7 @@ impl Kind {
             Kind::Proposed => "proposed",
             Kind::Review => "review",
             Kind::Question => "question",
+            Kind::Proposal => "proposal",
         }
     }
 }
@@ -96,6 +99,26 @@ pub fn your_turn(plan: &Plan, computed: &Computed, logs: &BTreeMap<TaskId, Log>)
                     holds_up: computed.waited_for_by(&id).len(),
                 },
             ));
+        }
+        if let Some(log) = log {
+            for (name, node, text, by, at, why) in open_proposals(log) {
+                rows.push((
+                    order,
+                    Row {
+                        task: id.clone(),
+                        kind: Kind::Proposal,
+                        since: Some(at),
+                        text: Some(format!(
+                            "{name}: {}`{text}` ({by}){}",
+                            node.map_or(String::new(), |n| format!("`{n}` → ")),
+                            why.map_or(String::new(), |w| format!(" · {w}"))
+                        )),
+                        options: Vec::new(),
+                        pick: None,
+                        holds_up: computed.waited_for_by(&id).len(),
+                    },
+                ));
+            }
         }
         let mut asked = false;
         if let Some(log) = log {
@@ -162,6 +185,49 @@ fn open_asks(log: &Log) -> Vec<&super::log::Ask> {
         }
     }
     open
+}
+
+/// The proposals an agent made that no answer of yours closed: the last `answer` of each question that is still `proposed` (name, node, the words
+/// proposed, by whom, when, why).
+#[allow(clippy::type_complexity)]
+fn open_proposals(
+    log: &Log,
+) -> Vec<(
+    String,
+    Option<String>,
+    String,
+    String,
+    String,
+    Option<String>,
+)> {
+    let mut last: Vec<(&str, Option<String>, &super::log::Answer)> = Vec::new();
+    for record in &log.records {
+        let Record::Answer(a) = record else { continue };
+        let Q::Situation { name, node, .. } = &a.q else {
+            continue;
+        };
+        let node = node.as_ref().map(ToString::to_string);
+        match last
+            .iter_mut()
+            .find(|(n, nd, _)| *n == name.as_str() && *nd == node)
+        {
+            Some(slot) => slot.2 = a,
+            None => last.push((name.as_str(), node, a)),
+        }
+    }
+    last.into_iter()
+        .filter(|(_, _, a)| a.state == AnswerState::Proposed)
+        .map(|(name, node, a)| {
+            (
+                name.to_string(),
+                node,
+                a.text.clone().unwrap_or_default(),
+                a.head.by.clone(),
+                a.head.at.clone(),
+                a.why.clone(),
+            )
+        })
+        .collect()
 }
 
 /// When the task's first line was written.

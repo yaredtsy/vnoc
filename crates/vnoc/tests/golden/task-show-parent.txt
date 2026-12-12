@@ -1,13 +1,14 @@
  1  ▣ Add likes                                     id k1a0 · feature · review
- under  Minicart
+ under  Miniblog
         A small blog: posts, comments and a feed. Python, with a TypeScript client.
 
  PLAN        People can like a post, and see how many likes a post has. A like is one user's one mark on one post.
              The feed ranks by likes.
- UNDER IT    1.1 Store likes  review · 0 of 3
-             1.2 Show them    waiting · 0 of 2
+ UNDER IT    1.0 new folders and files  ready · 0 of 1
+             1.1 Store likes            review · 0 of 3
+             1.2 Show them              waiting · 0 of 2
  CHECK       pytest
- RULES       this work: Minicart       stage files by path
+ RULES       this work: Miniblog       stage files by path
                                        never touch tests/snapshots by hand   ← the project task
              this work: Add likes      a like is never deleted by a post's author   ← this task
  DOCS        docs/likes.md                  what a like is, and what it is not   this task

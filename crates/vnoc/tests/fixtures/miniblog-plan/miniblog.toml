@@ -1,0 +1,12 @@
+# The top task of the Miniblog fixture: what the project is, and the rules of the whole.
+
+[[task]]
+key   = "miniblog"
+title = "Miniblog"
+plan  = '''
+A small blog: posts, comments and a feed. Python, with a TypeScript client.
+'''
+rules = '''
+stage files by path
+never touch tests/snapshots by hand
+'''

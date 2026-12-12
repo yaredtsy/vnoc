@@ -8,7 +8,7 @@ Read first:
 Build, in this order:
 1. creates blog/models/like.py::Like: one user's one mark on one post
 2. creates blog/store/likes.py::save_like: keep one like, a second from the same user does nothing
-3. creates blog/store/counts.py::count_likes: how many likes a post has
+3. creates blog/store/likes.py::count_likes: how many likes a post has, zero when it has none
 
 Check:
 - pytest tests/test_posts.py
@@ -22,7 +22,7 @@ Rules:
 - blog/store
   A store is a class with put, get and all.
   Nothing outside blog/store/ reads the dictionary.
-- this work: Minicart
+- this work: Miniblog
   stage files by path
   never touch tests/snapshots by hand
 - this work: Add likes
