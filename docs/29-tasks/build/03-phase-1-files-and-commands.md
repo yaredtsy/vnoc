@@ -371,6 +371,7 @@ Commit: `tasks TK4b: the project root's rules, first in every brief`
 | `tasks/edit.rs` | `add`, `edit` (title, plan, check, kind, labels, `[run]`, `--reviewer`, a touch's why), `move_to`, `need`, `export(unit?) -> PlanFile` with ids as keys, `import` (= `plan` on an exported file) |
 | `cli/task/plan.rs` | `plan --file <f>\|-` `--dry-run` `--replace <unit>` `--as <name>`; `add`; `edit`; `move`; `need`; `export`; `import` |
 | `tests/fixtures/miniblog-plan/*.toml`, golden `task-plan.txt`, `.json`, `task-plan-refused.txt`, `task-plan-similar.txt` | |
+| `tests/task.rs`, `tests/common/tasks.rs` | TK4's tests make their store with `plan` on `miniblog-plan/`, in place of hand-written files: the top task is *Miniblog*, and the likes plan is the one of [`01-order.md`](01-order.md) §4 (`count_likes` in `blog/store/likes.py`). TK4's golden files are made again (`VNOC_BLESS=1`) and read |
 
 Tests: in a bare repository opened on its own folder, a plan of `creates` is accepted and a touch on a real node is refused with the reason ([`../storage/01`](../storage/01-where-it-lives.md) §2, rule 0). The three Miniblog plan files each become a proposed unit, and `list`, `show` then print TK4's golden shapes; one bad task
 among ten: nothing is written, every reason is printed, exit `2`; a misspelled key is refused with the nearest key; `creates` on an
