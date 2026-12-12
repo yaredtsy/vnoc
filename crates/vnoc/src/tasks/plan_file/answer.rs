@@ -42,6 +42,9 @@ pub struct NamedIn {
     pub node: String,
     pub others: usize,
     pub ripple: usize,
+    /// the words searched, when a ripple says them (`names`); empty: the node's own name
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<String>,
 }
 
 /// One ripple, for the *widest ripples* on top.

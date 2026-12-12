@@ -781,6 +781,8 @@ pub struct TaskFile {
     /// a merge leaf: the parked flags it settles (`for`)
     pub for_flags: Vec<String>,
     pub skills: Vec<String>,
+    /// a ripple: the words its nodes name, when the leaf's node's own name is not the one (`names = ["body"]`, `model/01` §4)
+    pub names: Vec<String>,
     /// a folder of the repository the task's documents' paths are read from (`model/07` §4.4)
     pub home: Option<String>,
     /// the names of the documents of the tasks above it that it points at; with none, it sees its own and those marked `always`
@@ -918,6 +920,7 @@ impl TaskFile {
             closes: get(&root, "closes", p),
             for_flags: get(&root, "for", p).unwrap_or_default(),
             skills: get(&root, "skills", p).unwrap_or_default(),
+            names: get(&root, "names", p).unwrap_or_default(),
             home: get(&root, "home", p),
             doc_names: get(&root, "docs", p).unwrap_or_default(),
             made: get(&root, "made", p),
@@ -1038,6 +1041,7 @@ impl TaskFile {
         some(&mut m, "of", &self.of);
         some(&mut m, "mode", &self.mode);
         some(&mut m, "why", &self.why);
+        list(&mut m, "names", &self.names);
         some(&mut m, "place", &self.place);
         some(&mut m, "state", &self.state);
         some(&mut m, "key", &self.key);

@@ -754,6 +754,13 @@ pub fn export(plan: &Plan, unit: Option<&TaskId>, plans: &BTreeMap<TaskId, Strin
                 if let Some(why) = &rf.why {
                     rt["why"] = value(why.as_str());
                 }
+                if !rf.names.is_empty() {
+                    let mut a = Array::new();
+                    for w in &rf.names {
+                        a.push(w.as_str());
+                    }
+                    rt["names"] = value(a);
+                }
                 if !rf.ok.is_empty() {
                     rt["ok"] = ok_table(&rf.ok);
                 }

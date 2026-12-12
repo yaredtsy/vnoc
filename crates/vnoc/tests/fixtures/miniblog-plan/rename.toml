@@ -1,4 +1,8 @@
 # The rename unit: one change that reaches many nodes. Its ripple is `with`, and wide.
+#
+# The ripple is every node that reads or writes the field `body` of a post, chosen by reading the 15 nodes `vnoc grep body --names` finds (TK3a): the
+# leaf's own class is the leaf (`Post.__init__`, `Post.excerpt`); `create_post`, `build_feed`, `migrations/0002_posts.py::upgrade`, `new_post` and
+# `test_show_post` only name the word, as a request field, a response key, a column; the TypeScript client is not in it: the wire name stays `body`.
 
 [[task]]
 key   = "rename"
@@ -17,28 +21,37 @@ changes = "blog/models/post.py::Post"
 why     = "the field body becomes text, and excerpt reads it"
 
 [task.ripple]
-mode = "with"
-why  = "everything that reads or writes a post's body must say text"
-ok   = { wide-ripple = "a renamed field breaks every user at once: the code does not run with the old name left in" }
+mode  = "with"
+why   = "everything that reads or writes a post's body must say text"
+names = "body"
+ok    = { wide-ripple = "a renamed field breaks every user at once: the code does not run with the old name left in" }
 
 [[task.ripple.nodes]]
-changes = "blog/api/posts.py::create_post"
-tie     = "caller"
-
-[[task.ripple.nodes]]
-changes = "blog/models/tag.py::tag_post"
+changes = "blog/api/posts.py::update_post"
 tie     = "user"
-why     = "a tagged post is copied with its body"
+why     = "it writes post.body from the request"
+
+[[task.ripple.nodes]]
+changes = "blog/api/posts.py::show_post"
+tie     = "user"
+why     = "it reads post.body for the answer"
+
+[[task.ripple.nodes]]
+changes = "blog/store/posts.py::search_posts"
+tie     = "user"
+why     = "it looks for the word in post.body"
 
 [[task.ripple.nodes]]
 changes = "blog/feed.py::rank_posts"
 tie     = "user"
-ok      = { untied = "it reads post.body and never names the class: the class is where the field is" }
+why     = "it orders posts by the length of post.body"
 
 [[task.ripple.nodes]]
-changes = "tests/test_feed.py::test_rank_posts"
+changes = "tests/test_posts.py::test_create_post"
 tie     = "test"
+why     = "it reads body from the dict that to_dict gives, which is vars of the post"
 
 [[task.ripple.nodes]]
-changes = "tests/test_tags.py::test_tag_post"
+changes = "tests/test_posts.py::test_update_post"
 tie     = "test"
+why     = "it reads body from the dict that to_dict gives, which is vars of the post"

@@ -158,7 +158,9 @@ impl Project {
                 command.args(["--as", "you"]);
             }
             By::Agent(session) => {
-                command.env("CLAUDECODE", "1").env("VNOC_SESSION", session);
+                command
+                    .env("CLAUDECODE", "1")
+                    .env("CLAUDE_CODE_SESSION_ID", session);
             }
             By::Nobody => {}
         }
@@ -306,9 +308,7 @@ fn vnoc(cwd: &Path, args: &[&str]) -> Command {
         .env_remove("CLAUDECODE")
         .env_remove("AI_AGENT")
         .env_remove("VNOC_AGENT")
-        .env_remove("VNOC_SESSION")
         .env_remove("CLAUDE_CODE_SESSION_ID")
-        .env_remove("CLAUDE_SESSION_ID")
         .env_remove("NO_COLOR")
         .env_remove("CLICOLOR")
         .env_remove("CLICOLOR_FORCE")
@@ -881,8 +881,8 @@ fn list_filters_by_state_by_holder_and_to_every_task() {
         .find(|t| t["id"] == "d3r2")
         .unwrap();
     assert_eq!(
-        wide["leaves"], 5,
-        "`list` shows `3.1↳ ripple · with · 0 of 5`"
+        wide["leaves"], 6,
+        "`list` shows `3.1↳ ripple · with · 0 of 6`"
     );
     let ready = root.json(&["task", "list", "--all", "--state", "ready"]);
     let ids: Vec<&str> = ready["tasks"]
@@ -1494,7 +1494,7 @@ fn an_agents_edit_node_changes_no_address_is_kept_as_a_proposed_renamed_and_is_o
     ]);
     command
         .env("CLAUDECODE", "1")
-        .env("VNOC_SESSION", "session-a");
+        .env("CLAUDE_CODE_SESSION_ID", "session-a");
     let out = command.output().unwrap();
     assert_eq!(code(&out), 0, "{}", p.said(&out));
     let leaf = p.json(&["task", "show", "k1b3"]);
@@ -1521,7 +1521,7 @@ fn an_agents_edit_node_changes_no_address_is_kept_as_a_proposed_renamed_and_is_o
     ]);
     command
         .env("CLAUDECODE", "1")
-        .env("VNOC_SESSION", "session-a");
+        .env("CLAUDE_CODE_SESSION_ID", "session-a");
     let out = command.output().unwrap();
     assert_eq!(code(&out), 2);
 }
@@ -1721,4 +1721,86 @@ fn a_creates_on_the_name_of_something_else_is_refused_until_it_is_answered_and_t
         file.contains("similar = \"this one cleans a comment, the other a post\""),
         "{file}"
     );
+}
+
+#[test]
+fn the_rename_plan_lists_its_real_users_and_is_accepted_with_no_untied_answered() {
+    let p = with_top("rename-plan");
+    let out = p.plan_text("rename.toml", By::You, &["--dry-run", "--json"]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let tasks_ = value["answer"]["tasks"].as_array().unwrap();
+    assert!(
+        tasks_
+            .iter()
+            .all(|t| t["untied"].as_array().unwrap().is_empty()),
+        "no node is answered `untied`: {value}"
+    );
+    let post = tasks_.iter().find(|t| t["key"] == "post").unwrap();
+    // `body` is named in 13 nodes of the Python code less the 2 that are in `Post`: the ripple has 6 of the 11
+    assert_eq!(post["named_in"]["words"], serde_json::json!(["body"]));
+    assert_eq!(
+        (
+            post["named_in"]["others"].as_u64(),
+            post["named_in"]["ripple"].as_u64()
+        ),
+        (Some(11), Some(6))
+    );
+    // written, the ripple is the six users, and none of the nodes that only name the word
+    let mut p = p;
+    p.plan("rename.toml", By::You);
+    let exported = p.ok(&["task", "export", "d3r0"]);
+    for user in [
+        "update_post",
+        "show_post",
+        "search_posts",
+        "rank_posts",
+        "test_create_post",
+        "test_update_post",
+    ] {
+        assert!(
+            exported.contains(&format!("::{user}\"")),
+            "{user}: {exported}"
+        );
+    }
+    for out_ in [
+        "blog/api/posts.py::create_post",
+        "blog/feed.py::build_feed",
+        "migrations/0002_posts.py::upgrade",
+        "tests/test_posts.py::new_post",
+        "tests/test_posts.py::test_show_post",
+    ] {
+        assert!(
+            !exported.contains(out_),
+            "{out_} only names the word and is no user: {exported}"
+        );
+    }
+    assert!(exported.contains("names = [\"body\"]"), "{exported}");
+}
+
+#[test]
+fn only_claude_codes_own_session_variable_names_a_session() {
+    let mut p = with_top("session-var");
+    // `VNOC_SESSION` and `CLAUDE_SESSION_ID` are not read: the session has no id, and the name is kept under the program's
+    let mut command = p.command(&[
+        "task",
+        "add",
+        "A leaf",
+        "--under",
+        "m0a1",
+        "--changes",
+        "blog/feed.py::build_feed",
+        "--why",
+        "page the feed ten at a time",
+        "--json",
+    ]);
+    command
+        .env("CLAUDECODE", "1")
+        .env("VNOC_SESSION", "x")
+        .env("CLAUDE_SESSION_ID", "y");
+    let out = command.output().unwrap();
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let names = std::fs::read_to_string(tasks::store_dir(&p.root).join("names.toml")).unwrap();
+    assert_eq!(names.trim(), "\"(claude)\" = \"claude-A\"");
+    p.ids.clear();
 }

@@ -77,6 +77,8 @@ pub struct RippleNodeSpec {
 pub struct RippleSpec {
     pub mode: Option<String>,
     pub why: Option<String>,
+    /// the word its nodes name, when the leaf's node's own name is not the one (`names = "body"`, or a list)
+    pub names: Vec<String>,
     pub ok: Vec<(String, String)>,
     pub nodes: Vec<RippleNodeSpec>,
 }
@@ -176,7 +178,7 @@ const TASK_KEYS: &[&str] = &[
     "doc",
 ];
 const READ_KEYS: &[&str] = &["node", "why", "from"];
-const RIPPLE_KEYS: &[&str] = &["mode", "why", "ok", "nodes"];
+const RIPPLE_KEYS: &[&str] = &["mode", "why", "names", "ok", "nodes"];
 const RIPPLE_NODE_KEYS: &[&str] = &[
     "creates",
     "changes",
@@ -452,6 +454,11 @@ fn read_ripple(r: &mut Reader, v: &Value) -> Option<RippleSpec> {
         match k.as_str() {
             "mode" => ripple.mode = r.text(k, v),
             "why" => ripple.why = r.text(k, v),
+            // a word, or a list of them
+            "names" => match v {
+                Value::String(word) => ripple.names = vec![word.clone()],
+                _ => ripple.names = r.texts(k, v),
+            },
             "ok" => ripple.ok = r.answers(v),
             "nodes" => {
                 for table in r.tables("nodes", v) {

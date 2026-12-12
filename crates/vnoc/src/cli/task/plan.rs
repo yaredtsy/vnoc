@@ -412,7 +412,11 @@ pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Pla
                 n.others,
                 if n.others == 1 { "" } else { "s" },
                 n.ripple,
-                crate::tasks::plan_file::short_name(&Address::parse(&n.node).unwrap_or_else(|_| Address::parse("x").expect("an address")))
+                if n.words.is_empty() {
+                    crate::tasks::plan_file::short_name(&Address::parse(&n.node).unwrap_or_else(|_| Address::parse("x").expect("an address")))
+                } else {
+                    n.words.join(" ")
+                }
             ));
         }
         for a in &t.answered {

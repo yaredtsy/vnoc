@@ -169,9 +169,8 @@ impl Env {
             as_flag: as_flag.map(str::to_string),
             vnoc_agent: var("VNOC_AGENT"),
             program,
-            session: var("VNOC_SESSION")
-                .or_else(|| var("CLAUDE_CODE_SESSION_ID"))
-                .or_else(|| var("CLAUDE_SESSION_ID")),
+            // Claude Code's own session id (`storage/02` §6); another program's is TK0 check 5's
+            session: var("CLAUDE_CODE_SESSION_ID"),
             terminal: std::io::stdin().is_terminal(),
         }
     }

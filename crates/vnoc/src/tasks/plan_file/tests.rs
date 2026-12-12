@@ -1671,3 +1671,176 @@ fn creates_bare(key: &str, node: &str) -> String {
         "[[task]]\nkey = \"{key}\"\ncreates = \"{node}\"\nnode-kind = \"function\"\nwhy = \"the {key} that the new module keeps for the search\"\n"
     )
 }
+
+// ------------------------------------------------------------------------------------------------------------------ the word a ripple says
+
+fn rename(extra: &str, nodes: &[(&str, &str)]) -> String {
+    let mut text = one_leaf(&format!(
+        "changes = \"blog/models/post.py::Post\"\nwhy = \"the field body becomes text, and excerpt reads it\"\n[task.ripple]\nmode = \"after\"\nwhy = \"who reads post.body\"\n{extra}\n"
+    ));
+    for (node, tie) in nodes {
+        text += &format!("\n[[task.ripple.nodes]]\nchanges = \"{node}\"\ntie = \"{tie}\"\n");
+    }
+    text
+}
+
+fn with_body() -> ListCode {
+    ListCode::parse(
+        "blog/models/post.py::Post | class Post: self.body = body\n\
+         blog/models/post.py::Post.excerpt | def excerpt(self): return self.body[:40]\n\
+         blog/feed.py::rank_posts | def rank_posts(posts): return sorted(posts, key=lambda post: len(post.body))\n\
+         blog/feed.py::build_feed | def build_feed(store): return [{'body': p.excerpt()} for p in rank(store)]\n\
+         blog/api/posts.py::show_post | def show_post(store): return {'body': post.body}\n\
+         migrations/0002_posts.py::upgrade | def upgrade(schema): schema['post'] = ['id', 'body']\n\
+         blog/other.py::nothing | def nothing(): return 1",
+    )
+}
+
+fn run_with(text: &str, code: &ListCode) -> Checked {
+    let file = parse(text).unwrap_or_else(|r| panic!("{text}\n{r:?}"));
+    let plan = empty();
+    let who = you();
+    check(&file, &ctx(&plan, code, &who, Intent::New))
+}
+
+#[test]
+fn a_ripple_with_names_is_tied_by_the_word_and_a_node_that_says_neither_the_word_nor_the_leafs_node_is_untied()
+ {
+    let code = with_body();
+    // without `names` the users say `post.body`, and not `Post`: untied, as before
+    let plain = run_with(&rename("", &[("blog/feed.py::rank_posts", "user")]), &code);
+    assert!(
+        refused_with(
+            &plain,
+            "untied: the ripple node `blog/feed.py::rank_posts` (tie `user`) does not name `Post`"
+        ),
+        "{:?}",
+        reasons(&plain)
+    );
+    // with `names = "body"`: tied by the word
+    let said = run_with(
+        &rename(
+            "names = \"body\"",
+            &[
+                ("blog/feed.py::rank_posts", "user"),
+                ("blog/api/posts.py::show_post", "user"),
+            ],
+        ),
+        &code,
+    );
+    accepted(&said);
+    let ripple = said.new.iter().find(|n| n.file.is_ripple()).unwrap();
+    assert_eq!(ripple.file.names, vec!["body".to_string()]);
+    // a node that says neither: untied, naming the word
+    let none = run_with(
+        &rename("names = \"body\"", &[("blog/other.py::nothing", "user")]),
+        &code,
+    );
+    assert!(
+        refused_with(&none, "does not name `body`"),
+        "{:?}",
+        reasons(&none)
+    );
+    // a list: tied if it names any of them
+    let list = run_with(
+        &rename(
+            "names = [\"body\", \"text\"]",
+            &[("blog/feed.py::rank_posts", "user")],
+        ),
+        &code,
+    );
+    accepted(&list);
+    let list = run_with(
+        &rename(
+            "names = [\"words\", \"text\"]",
+            &[("blog/feed.py::rank_posts", "user")],
+        ),
+        &code,
+    );
+    assert!(
+        refused_with(&list, "does not name `words` or `text`"),
+        "{:?}",
+        reasons(&list)
+    );
+    // the word is kept when the file is written again, and exported
+    let plan = fold(
+        said.new
+            .iter()
+            .map(|n| (n.id.clone(), n.file.clone()))
+            .collect(),
+    );
+    let out = crate::tasks::edit::export(&plan, None, &Default::default());
+    assert!(out.contains("names = [\"body\"]"), "{out}");
+    assert_eq!(
+        parse(&out).unwrap().tasks[1].ripples[0].names,
+        vec!["body".to_string()]
+    );
+}
+
+#[test]
+fn named_in_searches_the_word_a_ripple_says_and_stays_a_line() {
+    let code = with_body();
+    let c = run_with(
+        &rename(
+            "names = \"body\"",
+            &[
+                ("blog/feed.py::rank_posts", "user"),
+                ("blog/api/posts.py::show_post", "user"),
+            ],
+        ),
+        &code,
+    );
+    accepted(&c);
+    let n = c
+        .answer
+        .tasks
+        .iter()
+        .find_map(|t| t.named_in.clone())
+        .unwrap();
+    // the nodes that name `body`, but for the leaf and what is in it: rank_posts, build_feed, show_post and upgrade
+    assert_eq!(
+        (n.others, n.ripple, n.words.clone()),
+        (4, 2, vec!["body".to_string()])
+    );
+    // without `names`, the node's own name: `Post` is named in no other node here
+    let c = run_with(
+        &rename("", &[("blog/feed.py::rank_posts", "user")]).replace(
+            "tie = \"user\"",
+            "tie = \"user\"\nok = { untied = \"it reads post.body\" }",
+        ),
+        &code,
+    );
+    let n = c
+        .answer
+        .tasks
+        .iter()
+        .find_map(|t| t.named_in.clone())
+        .unwrap();
+    assert!(n.words.is_empty(), "no word said: the node's own name");
+    accepted(&c);
+}
+
+#[test]
+fn a_node_that_only_names_the_word_is_no_refusal_when_it_is_left_out() {
+    let code = with_body();
+    // `build_feed` and `upgrade` name `body` and are not in the ripple: nothing asks for them (the agent finds the ripple; `named in` says how many there are)
+    let c = run_with(
+        &rename(
+            "names = \"body\"",
+            &[
+                ("blog/feed.py::rank_posts", "user"),
+                ("blog/api/posts.py::show_post", "user"),
+            ],
+        ),
+        &code,
+    );
+    accepted(&c);
+    let ripple = c.new.iter().find(|n| n.file.is_ripple()).unwrap();
+    let nodes: Vec<String> = ripple
+        .file
+        .touches
+        .iter()
+        .map(|t| t.node.to_string())
+        .collect();
+    assert!(!nodes.contains(&"blog/feed.py::build_feed".to_string()));
+}

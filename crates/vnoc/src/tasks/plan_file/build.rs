@@ -1169,6 +1169,12 @@ impl<'a> B<'a> {
             file.of = Some(leaf.clone());
             file.mode = Some(mode);
             file.why = spec.why.clone();
+            file.names = spec
+                .names
+                .iter()
+                .map(|w| w.trim().to_string())
+                .filter(|w| !w.is_empty())
+                .collect();
             file.made = Some(self.ctx.now.clone());
             file.by = Some(by_text.clone());
             if mode == Mode::After {

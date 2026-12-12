@@ -307,12 +307,32 @@ impl Rc<'_, '_> {
         if node.name.is_none() || !self.code.find(node, None).is_here() {
             return;
         }
-        let name = short_name(node);
+        // the word a ripple says, else the node's own name: a line, never a refusal
+        let mut words: Vec<String> = Vec::new();
+        for r in self.plan.ripples(id) {
+            for w in self
+                .plan
+                .task(r)
+                .map(|n| n.file.names.clone())
+                .unwrap_or_default()
+            {
+                if !words.contains(&w) {
+                    words.push(w);
+                }
+            }
+        }
+        let searched = if words.is_empty() {
+            vec![short_name(node)]
+        } else {
+            words.clone()
+        };
         let mut others: Vec<Address> = Vec::new();
-        for a in self.code.named_in(&name) {
-            // a node with a name: a file that only imports it, outside any def, is no node that names it
-            if a.name.is_some() && a != *node && !inside(&a, node) && !others.contains(&a) {
-                others.push(a);
+        for name in &searched {
+            for a in self.code.named_in(name) {
+                // a node with a name: a file that only imports it, outside any def, is no node that names it
+                if a.name.is_some() && a != *node && !inside(&a, node) && !others.contains(&a) {
+                    others.push(a);
+                }
             }
         }
         let ripple: usize = self
@@ -325,6 +345,7 @@ impl Rc<'_, '_> {
             node: node.to_string(),
             others: others.len(),
             ripple,
+            words,
         });
     }
 
@@ -413,7 +434,13 @@ impl Rc<'_, '_> {
         } else {
             self.code.text(&w.node)
         };
-        let leaf_name = short_name(&w.node);
+        // the words its nodes must name: the ripple's `names`, else the leaf's node's own name
+        let words: Vec<String> = if rfile.names.is_empty() {
+            vec![short_name(&w.node)]
+        } else {
+            rfile.names.clone()
+        };
+        let leaf_name = words.join("` or `");
         let mode = rfile.mode.unwrap_or(Mode::With);
         let mut groups: Vec<&str> = Vec::new();
         for t in &rfile.touches {
@@ -468,7 +495,7 @@ impl Rc<'_, '_> {
                     );
                     continue;
                 }
-                names(&node_text, &leaf_name)
+                words.iter().any(|word| names(&node_text, word))
             } else {
                 true
             };
