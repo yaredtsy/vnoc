@@ -146,6 +146,36 @@ migrations, a TypeScript client.
 | **a store, made** | tests make their store by running `plan` on those files. No store is committed: the format is free to change until TK11 |
 | **for unit tests** | `tasks/compute.rs` and `tasks/flags.rs` are tested on plans written as Rust tables in the test, with a `Code` that is a list of addresses: no disk, no driver |
 
+**Checked** (TK3a, 2026-12-12, macOS arm64; the fixture of commit `tasks TK3a: the Miniblog fixture`). Everything was run in a copy
+outside this repository (`/tmp/tk3a-work/miniblog`, its own `git init`: the repository's git root would otherwise be this one), with
+`vnoc 0.5.0` (a debug build of this branch), and the two drivers built at this version, `cargo build --release --offline` in
+`drivers/python` (9 min 28 s) and `drivers/typescript` (3 min 46 s). Below, `$PY` and `$TS` are those two `vnoc-driver-*` files.
+
+| Check | Command | Answer |
+|---|---|---|
+| **pytest, only pytest installed** | `python3 -m venv /tmp/tk3a-venv && /tmp/tk3a-venv/bin/pip install pytest`, then `/tmp/tk3a-venv/bin/pytest -q` in the copy | **13 passed**, with `pip list`: `iniconfig 2.3.1`, `packaging 26.4`, `pluggy 1.7.0`, `Pygments 2.21.0`, `pytest 9.2.0` (and nothing else: `requirements.lock` is that list). `pytest.ini` has `pythonpath = .` and `testpaths = tests`: the one file beyond the layout above, so that `pytest` finds `blog/` with no package install and no `__init__.py` (the folders are namespace packages) |
+| **the whole project** | `VNOC_DRIVERS="$PY:$TS" vnoc status`, then `vnoc tree --depth 1` | `7 folders · 30 files · 9 classes · 64 functions`; drivers: python 0.5.0 read 26 files, typescript 0.5.0 read 4 files |
+| **`vnoc tree`, Python** | `VNOC_DRIVER=$PY vnoc tree <folder> --depth 0`, for each folder | `blog/` 3 folders · 15 files · **7 classes · 39 functions** · `blog/api/` 3 files · 11 functions · `blog/models/` 5 files · 5 classes · 8 functions · `blog/store/` 5 files · 2 classes · 17 functions · `migrations/` 3 files · 6 functions · `tests/` 8 files · 14 functions. With the Python driver alone, `status` says `6 folders · 26 files · 7 classes · 59 functions` (it does not read `web/`) |
+| **`vnoc tree`, TypeScript** | `VNOC_DRIVER=$TS vnoc tree web --depth 0` and `vnoc tree web --depth all --flat` | `web/` 4 files · **2 classes · 5 functions**: `api.ts` 4 functions (`routes."/posts"`, `routes."/comments"`, `fetchPosts`, `fetchComments`) · `types.ts` 2 classes (`Post`, `Comment`: the interfaces are of the kind `class`) · `PostList.tsx` 1 function (`PostList`) · `index.ts` no node (the re-exports are not outlined) |
+| **the addresses the plans name that exist** | `vnoc show <address> --no-code`, each | all found, exit 0: `blog/api/app.py::create_app` (lines 10-14) · `blog/feed.py::rank_posts` (4-6) · `blog/feed.py::build_feed` (9-11) · `blog/models/user.py::User` (class, 4-7) · `blog/models/post.py::Post` (class, 4-13) · `blog/api/posts.py::create_post` (6-13) · `blog/text.py::clean_text` (1-3) · `tests/test_posts.py::test_create_post` (9-13); and `tests/test_feed.py`, the file the follows plan adds a test to, and the folders `blog/models`, `blog/store`, `blog/api` |
+| **the ones the plans create** | the same | none is there, exit 2: `blog/models/like.py::Like`, `blog/store/likes.py::save_like`, `blog/store/likes.py::count_likes`, `blog/api/likes.py::like_post` → `error: no file blog/…`; the files `blog/models/like.py`, `blog/store/likes.py`, `blog/api/likes.py` → `error: no file …`; `tests/test_feed.py::test_feed_follows` → `error: no node at tests/test_feed.py::test_feed_follows` (its file is there, it is not) |
+| **`Post.body`, named in how many nodes** | `vnoc grep 'body' --names` | **15 nodes · 18 hits** with both drivers; **13 nodes** in Python: `create_post`, `update_post`, `show_post`, `Post.__init__` (2 hits), `Post.excerpt`, `search_posts`, `rank_posts`, `build_feed`, `migrations/0002_posts.py::upgrade`, and in the tests `new_post` (2 hits), `test_create_post`, `test_update_post` (2 hits), `test_show_post`; and 2 in TypeScript: `web/PostList.tsx::PostList` and `web/types.ts::Post`. `tests/snapshots/feed.json` is not found (a file with no driver is not searched) though it has `"body"` in it |
+| **the callers of `clean_text`** | `vnoc grep 'clean_text' --names` | `create_post`, `update_post`, `create_comment`, and `test_clean_text`; the three files that import it are listed as *outside any def* (their `import` line) |
+
+Two things the stories say that the code does not show, as `vnoc` reads it ([`../stories/02`](../stories/02-the-project.md) §2):
+
+- **`fetchPosts` is overloaded in `web/api.ts` (two signatures and the implementation) and is one node, `web/api.ts::fetchPosts`, lines
+  8-14: there is no `fetchPosts#2`** (`vnoc show 'web/api.ts::fetchPosts#2'` → `no node`, with *did you mean* the first). The TypeScript driver
+  makes `#2` for a second declaration that has a body (in a probe outside the repository: two `function twice() {}` give `twice` and
+  `twice#2`; a getter and a setter of one name give `Page.size` and `Page.size#2`), and does not count an overload signature. So the
+  trap *a name defined twice (`#2`)* is not in the fixture. Not changed: what makes `#2` is for you to choose.
+- **`routes."/posts"` is a node only when the member is a function** (`"/posts": () => "/posts"`): with string values, `routes` has no
+  nodes at all. The fixture has it as a function, and `vnoc show 'web/api.ts::routes."/posts"'` finds it.
+
+What the fixture adds to the layout above: `pytest.ini`, `tests/snapshots/feed.json` and `web/package.json`, `web/package-lock.json` (from
+the traps of `stories/02` §2: the lock file is a lock for no dependencies, written by hand, because nothing is installed), and a helper
+`tests/test_posts.py::new_post`.
+
 ## 5. What each step leaves working
 
 | After | Works |
