@@ -290,12 +290,14 @@ exits `0`, and makes no folder; colours off when not a terminal (`cli/style.rs`)
 states, keys and one line each (golden `task-outline.txt`); `rules.md` of the unit, printed in every brief under it; under DOCS, with their whys: a task's own `[[doc]]`, those of the tasks above it that it names in `docs`, and those above it marked `always`
 (`home`, `name`, `always` and `docs` are read here for the first time: TK1 keeps them as keys it does not know); **`show <step> --prompt`**: the brief of a step as a prompt to paste: the files to read (its leaves' reads),
 what to build (each leaf, its node, its why), the check, the commit message, the rules (golden `task-show-prompt.txt`). Under a
-project task, every brief starts with one line of what the project is, and prints the project's `rules.md` before the unit's.
+project task, every brief starts with one line of what the project is, and prints the project's `rules.md` before the unit's. The
+root's rule notes (`/`, `.vnoc/root/`: A17 of `docs/21`, merged from `main` before this step) are the first RULES of every brief, and the
+root's other docs are one line (*the root has 2 docs: `vnoc show /`*).
 
 **What a task is told**, in this step: `Notes` over the core's own notes (`userdata/doc_text.rs`, the tags of 21 C16; the tag is
 `[tasks] rule-tag`, default `rule`); the brief's RULES, SKILLS and CONTEXT (each node with its why and its notes' titles), each
 line with where it is from; the limit (40 lines of rules, then one line per source); `show --rules`; `vnoc show <node> --rules`:
-the rules that reach a node, with no task (golden `task-show-told.txt`, `task-show-rules.txt`, `show-rules.txt`). **[check]** in
+the rules that reach a node, the root's first, with no task (golden `task-show-told.txt`, `task-show-rules.txt`, `show-rules.txt`). **[check]** in
 this step: whether a folder with no note of its own but under one that has a rule note is found without an ID (it must be: the
 walk is by path).
 

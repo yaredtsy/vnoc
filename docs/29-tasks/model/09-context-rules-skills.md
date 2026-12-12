@@ -83,7 +83,7 @@ A new model needs a factory in `tests/factories.py`.
 | for a node a task only **reads**, it gets that node's notes (§2), not the rules of its folders | rules are for writing there. A reader needs what the thing is, not how to build one |
 | a leaf's **ripple** nodes: their rules are listed by title only, each with its command | a ripple of twelve callers in six folders must not put six rule sets in front of one change |
 | which tag means "rule" is a setting: `[tasks] rule-tag = "rule"` | V-NOC gives no tag a meaning by itself (21: `tags.toml`); the project may already call them `convention` |
-| rules for the whole project are rule notes on the project's root | `.vnoc/root/` (21.10), which is planned and is now needed |
+| **rules for the whole project are rule notes on the project's root**, `/` (`.vnoc/root/`, [`../../21-agent-cli/10-root-docs.md`](../../21-agent-cli/10-root-docs.md)). The root's other docs (an overview, a plan for the whole project) are not printed in a brief: one line says they are there, and `vnoc show /` reads them | the root holds every node, so its rules reach every task of every plan; a rule on one plan's top task would not reach a second plan |
 | **they work without tasks too.** `vnoc show <node>` prints a node's notes already, rules among them; an agent that never heard of tasks and follows the first skill ("read the notes before you change code") still meets them | a rule that only a task can deliver is lost the day someone works without one ([`../agents/05`](../agents/05-going-around.md)) |
 
 | What is in the repository travels with the code | |
@@ -123,7 +123,8 @@ Skills and rules can also be chosen, or added, when the plan is made.
 ```
  1.2  + Cart                                id k8c2 · ready
  under  Minicart › the cart
- RULES       app/                      tests beside the code · one folder per part          a note on app/
+ RULES       /                         python 3.11 · no web framework                       a note on the root
+             app/                      tests beside the code · one folder per part          a note on app/
              app/models/               every model has an id and created · one model, one file · no model imports api/
                                        a new model needs a factory in tests/factories.py    a note on app/models/
              this work: Minicart       stage files by path                                  the project task
@@ -141,7 +142,7 @@ Skills and rules can also be chosen, or added, when the plan is made.
 | Rule | Why |
 |---|---|
 | every line says where it is from: which node's note, or which task | "why am I told this" has an answer, and you know where to change it |
-| the code's rules first (the top folder first), then the work's (the project first) | the general before the particular, twice |
+| **the order**: the code's rules first (the root `/`, then each folder down to the file, the class, the node), then the work's (the top task, then each task down to this one, its own `rules.md` last) | the general before the particular, twice |
 | a limit: 40 lines of rules in all; past it each source is one line with its length and its command | every line of a brief is paid for in every session. Rules that fill the brief hide the task |
 | READ is called CONTEXT, and each node has its why, then its notes | §2 |
 | DOCS are this task's own documents, those of the tasks above it that it points at by name, and those above it marked `always` ([`07`](07-plans-and-tasks.md) §4.4): the path or the address, and its why. The text is never printed | the agent opens what it needs; a brief that carries documents hides the task |
@@ -157,7 +158,7 @@ Held against nine cases:
 | **2** | **a new driver for a protocol** | the rules on `drivers/`: what a driver must do, the conformance test, the skill for it. The protocol's definition as a context node | **yes** |
 | **3** | **a change to one function** | the rules of its file and folders; the function's own notes ("why we parse twice") before the plan | **yes** |
 | **4** | **a feature across five folders** | each leaf gets the rules of its own folders, and only those. The feature's own rules (on its unit) reach all of them | **yes**, and better than rules on a parent: the leaf in `api/` is not told the rules of `models/` |
-| **5** | **a new project**: no folders yet, so no node to put a rule on | the rules are on the project task (§4) at first. As folders are created, *Keep on a node* moves each to where it belongs | **yes, in two steps.** Until a rule is moved it reaches only the tasks under that project task, which at that time is all of them |
+| **5** | **a new project**: no folders yet | the project's rules are rule notes on the root `/` from the start. Rules for folders that do not exist yet are on the project task (§4); as the folders are created, *Keep on a node* moves each to where it belongs | **yes.** Until a folder's rule is moved it reaches only the tasks under that project task, which at that time is all of them |
 | **6** | **a new feature on an old one**, with a new unit | the old feature's rules that were kept on nodes are found. The ones left on its tasks are not | **yes, if they were kept.** That is why the closing review offers it. A rule left on a finished task is lost: the case you found |
 | **7** | **a node is renamed or moved** | its rule notes follow it, by its ID, as every note does | **yes**: what V-NOC was built for |
 | **8** | **an agent works with no task** | `vnoc show <node>` gives it the same rule notes; the hook before an edit can say *"`app/models/` has rules"* | **yes** for rules on nodes. Rules on tasks are not reached, by definition |
@@ -194,10 +195,6 @@ What does **not** hold, said plainly:
 | a rule note's `check` run at `finish` | TK7 | small |
 | a skill's folder checked for the task's agent | TK10 | small |
 | *Keep on a node…* at the closing review | TK26 (the screen); `vnoc task rule keep <task> <node>` before that, TK8 | medium: the attach flow, from a task |
-| rule notes on the project's root | needs `.vnoc/root/` (21.10): its own small step, before TK4, or project-wide rules stay on the project task until then | open question Q7 |
-
-| Open question | My pick |
-|---|---|
-| Q7: project-wide rules need `.vnoc/root/`: build it first, or keep them on the top task until then? | **on the top task until then** |
+| rule notes on the project's root | `.vnoc/root/`, step A17 of [`../../21-agent-cli/09-build-order.md`](../../21-agent-cli/09-build-order.md), on its own branch from `main`; merged into `tasks-plan` before TK4, which reads the root's rule notes | small, in tasks: the root is the first stop of the walk up the folders |
 
 Next: [`../storage/01-where-it-lives.md`](../storage/01-where-it-lives.md)
