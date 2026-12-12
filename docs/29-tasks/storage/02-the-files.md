@@ -145,6 +145,7 @@ for   = ["f31"]                  # the parked flags it settles
 A leaf the core appended for a new file or folder that several leaves need says so: `auto = true`, until someone gives it a real why ([`../model/02`](../model/02-ghosts-and-new-code.md) §2).
 
 A task with no `state` (written by hand) is read as `proposed`: it waits for your approval. A `with` ripple has its leaf's.
+A ripple may have `names = ["body"]`: the words its nodes name, when the leaf's node's own name is not the one ([`../model/01`](../model/01-task-and-touch.md) §4), from the plan file's `names`.
 
 The three marks ([`../model/00`](../model/00-one-rule.md) §4), each one line on any task: `unit = true` (worked on its own branch) · `step = true` (its leaves are taken together) · `commit = "<message>"` (commit here when it closes). A task above units has words, a `rules.md`, and no claim, ever; it needs no type.
 
