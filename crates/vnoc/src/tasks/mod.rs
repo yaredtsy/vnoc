@@ -23,9 +23,15 @@
 //! - [`told`]: what a task is told: the code's rules, the work's rules, skills, context.
 //! - [`when`]: the settings, as the preset `balanced` answers them (a stub until TK12).
 //!
+//! The fourth step (TK4) reads:
+//!
+//! - [`brief`]: what `vnoc task show` prints, as data and as text.
+//! - [`turn`]: *Your turn*, everything that waits for a person.
+//!
 //! Nothing outside this folder knows these formats (`storage/02` §7, rule 6).
 
 pub mod address;
+pub mod brief;
 pub mod code;
 pub mod compute;
 pub mod ghost_tree;
@@ -37,6 +43,7 @@ pub mod plan;
 pub mod store;
 pub mod task;
 pub mod told;
+pub mod turn;
 pub mod when;
 pub mod why;
 

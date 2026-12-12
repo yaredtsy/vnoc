@@ -9,6 +9,7 @@
 //! | the ripple's rules | for the nodes of a leaf's ripple, titles only | a note on a node |
 //! | skills | the task's own, those of the tasks above it, and those the rule notes name | a task, or a note |
 //! | context | for each node a task reads, its why and its notes' titles; no rules of its folders: they are for writing there | the touch |
+//! | documents | its own `[[doc]]`, those of the tasks above it that it names in `docs`, and those above it marked `always`; never their text | a task |
 //!
 //! The brief (TK4) lays this out and cuts it to its lines; this file is what is put in front of it.
 
@@ -57,6 +58,98 @@ impl Note {
     pub fn first_line(&self) -> &str {
         self.body.lines().next().unwrap_or("")
     }
+
+    /// A note as its file holds it: the header (`tags:`, `skills:`, `check:`), the first `# heading` as the title, and the words after it
+    /// (`model/09` §3). A file with no heading is titled by `fallback`.
+    pub fn from_markdown(text: &str, fallback: &str) -> Note {
+        let text = text.replace("\r\n", "\n");
+        let (header, rest) = match text
+            .strip_prefix("---\n")
+            .and_then(|r| r.find("\n---").map(|at| (&r[..at], &r[at + 4..])))
+        {
+            Some((header, rest)) => (header, rest.strip_prefix('\n').unwrap_or(rest)),
+            None => ("", text.as_str()),
+        };
+        let mut title = None;
+        let mut body = String::new();
+        for line in rest.lines() {
+            match line.strip_prefix("# ") {
+                Some(heading) if title.is_none() && !heading.trim().is_empty() => {
+                    title = Some(heading.trim().to_string());
+                }
+                _ => {
+                    body.push_str(line);
+                    body.push('\n');
+                }
+            }
+        }
+        Note {
+            title: title.unwrap_or_else(|| fallback.to_string()),
+            body: body.trim().to_string(),
+            tags: header_list(header, "tags")
+                .into_iter()
+                .map(|t| t.to_lowercase())
+                .collect(),
+            skills: header_list(header, "skills"),
+            check: header_word(header, "check"),
+        }
+    }
+}
+
+fn unquoted(value: &str) -> &str {
+    let value = value.trim();
+    for quote in ['"', '\''] {
+        if let Some(inner) = value
+            .strip_prefix(quote)
+            .and_then(|rest| rest.strip_suffix(quote))
+        {
+            return inner.trim();
+        }
+    }
+    value
+}
+
+/// `key: value` of a header, the first line that has it.
+fn header_word(header: &str, key: &str) -> Option<String> {
+    header.lines().find_map(|line| {
+        let (k, v) = line.split_once(':')?;
+        (k == key)
+            .then(|| unquoted(v).to_string())
+            .filter(|v| !v.is_empty())
+    })
+}
+
+/// `key: [a, b]`, `key: a`, or the block form (`key:` and `- a` lines under it).
+fn header_list(header: &str, key: &str) -> Vec<String> {
+    let lines: Vec<&str> = header.lines().collect();
+    for (at, line) in lines.iter().enumerate() {
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
+        if k != key {
+            continue;
+        }
+        let v = v.trim();
+        let items: Vec<&str> = if v.is_empty() {
+            lines[at + 1..]
+                .iter()
+                .map(|l| l.trim())
+                .filter(|l| !l.is_empty())
+                .map_while(|l| l.strip_prefix('-'))
+                .collect()
+        } else {
+            let v = v
+                .strip_prefix('[')
+                .map_or(v, |inner| inner.strip_suffix(']').unwrap_or(inner));
+            v.split(',').collect()
+        };
+        return items
+            .into_iter()
+            .map(|i| unquoted(i).to_string())
+            .filter(|i| !i.is_empty())
+            .collect();
+    }
+    Vec::new()
 }
 
 /// The notes on the nodes, and the `rules.md` of the tasks: what the walk reads that is not in the plan.
@@ -88,6 +181,21 @@ impl ListNotes {
     pub fn rules(mut self, task: &TaskId, text: &str) -> ListNotes {
         self.rules.push((task.clone(), text.to_string()));
         self
+    }
+
+    /// A note read from the project, on the node it is attached to.
+    pub fn push(&mut self, node: Address, note: Note) {
+        self.notes.push((node, note));
+    }
+
+    /// The `rules.md` of a task, read from the store.
+    pub fn push_rules(&mut self, task: &TaskId, text: String) {
+        self.rules.push((task.clone(), text));
+    }
+
+    /// Every note, with the node it is on, in the order they were put in.
+    pub fn all(&self) -> &[(Address, Note)] {
+        &self.notes
     }
 }
 
@@ -170,9 +278,25 @@ pub struct Written {
     pub notes: Vec<String>,
 }
 
+/// A document a task is told of: where it is, why, and whose it is. Its text is never in a brief.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocRef {
+    /// a path in the repository, read from the `home` of the task that holds it
+    pub path: Option<String>,
+    /// or a page outside it
+    pub url: Option<String>,
+    pub why: String,
+    pub name: Option<String>,
+    pub source: Source,
+}
+
 /// Everything a task is told.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Told {
+    /// the documents: its own, those above it that it names, those above it marked `always`
+    pub docs: Vec<DocRef>,
+    /// the names in its `docs` that no task above it has a document called
+    pub unknown_docs: Vec<String>,
     pub code_rules: Vec<Rule>,
     pub work_rules: Vec<Rule>,
     pub ripple_rules: Vec<RuleTitle>,
@@ -189,6 +313,31 @@ fn is_rule(note: &Note, tag: &str) -> bool {
 fn nodes_down_to(node: &Address, kind: &Option<Kind>) -> Vec<Address> {
     let kind = kind.clone().unwrap_or_else(|| infer_kind(node));
     chain(node, &kind).into_iter().map(|(a, _)| a).collect()
+}
+
+/// The rules that reach a node, the top first, and the skills they name: the notes tagged as rules on the node and on every folder, file and class above
+/// it (`model/09` §3). The walk is by path, so a folder that has no note of its own, or no ID, is only a step on the way. No task is asked.
+pub fn reaching(node: &Address, kind: &Option<Kind>, notes: &dyn Notes) -> (Vec<Rule>, Vec<Skill>) {
+    let tag = when::answer(Setting::RuleTag).word();
+    let (mut rules, mut skills) = (Vec::new(), Vec::new());
+    for at in nodes_down_to(node, kind) {
+        for note in notes.on(&at).into_iter().filter(|n| is_rule(n, tag)) {
+            rules.push(Rule {
+                title: Some(note.title.clone()),
+                text: note.body.clone(),
+                source: Source::Note(at.clone()),
+            });
+            for skill in &note.skills {
+                if !skills.iter().any(|s: &Skill| s.name == *skill) {
+                    skills.push(Skill {
+                        name: skill.clone(),
+                        source: Source::Note(at.clone()),
+                    });
+                }
+            }
+        }
+    }
+    (rules, skills)
 }
 
 /// What `task` is told. A task that writes no code, and a task with subtasks, are told the work's rules and skills and nothing of the code.
@@ -224,24 +373,15 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
         .iter()
         .filter(|t| t.role.is_write() && !t.found && t.skip.is_none())
     {
-        for node in nodes_down_to(&touch.node, &touch.kind) {
-            for note in notes.on(&node).into_iter().filter(|n| is_rule(n, tag)) {
-                let rule = Rule {
-                    title: Some(note.title.clone()),
-                    text: note.body.clone(),
-                    source: Source::Note(node.clone()),
-                };
-                if !out.code_rules.contains(&rule) {
-                    out.code_rules.push(rule);
-                }
-                for skill in &note.skills {
-                    if !out.skills.iter().any(|s| s.name == *skill) {
-                        out.skills.push(Skill {
-                            name: skill.clone(),
-                            source: Source::Note(node.clone()),
-                        });
-                    }
-                }
+        let (rules, skills) = reaching(&touch.node, &touch.kind, notes);
+        for rule in rules {
+            if !out.code_rules.contains(&rule) {
+                out.code_rules.push(rule);
+            }
+        }
+        for skill in skills {
+            if !out.skills.iter().any(|s| s.name == skill.name) {
+                out.skills.push(skill);
             }
         }
         out.writes.push(Written {
@@ -299,6 +439,50 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
                 });
             }
         }
+    }
+
+    // the documents (`model/07` §4.4): its own, the ones it names that are above it, the ones above it marked `always`
+    if let Some(me) = plan.task(task) {
+        let names = &me.file.doc_names;
+        let mut found: Vec<&str> = Vec::new();
+        for (i, t) in path.iter().enumerate() {
+            let Some(node) = plan.task(t) else { continue };
+            let level = if t == task {
+                Level::Own
+            } else if i == 0 {
+                Level::Project
+            } else {
+                Level::Above
+            };
+            for doc in &node.file.docs {
+                let named = doc.name.as_deref().filter(|n| names.iter().any(|w| w == n));
+                if t != task
+                    && let Some(name) = named
+                {
+                    found.push(name);
+                }
+                if t == task || doc.always || named.is_some() {
+                    out.docs.push(DocRef {
+                        path: doc.path.as_ref().map(|p| match &node.file.home {
+                            Some(home) => format!("{}/{}", home.trim_end_matches('/'), p),
+                            None => p.clone(),
+                        }),
+                        url: doc.url.clone(),
+                        why: doc.why.clone().unwrap_or_default(),
+                        name: doc.name.clone(),
+                        source: Source::Task {
+                            task: t.clone(),
+                            level,
+                        },
+                    });
+                }
+            }
+        }
+        out.unknown_docs = names
+            .iter()
+            .filter(|n| !found.contains(&n.as_str()))
+            .cloned()
+            .collect();
     }
 
     // what it reads: why, and the titles of the node's notes
@@ -717,5 +901,127 @@ mod tests {
         assert_eq!(problem.reasons, vec![why::Reason::Missing]);
         assert!(problem.to_string().contains("missing"), "{problem}");
         let _ = n(&plan, "1");
+    }
+
+    // ---- documents (`model/07` §4.4)
+
+    /// A project task with two documents (one `always`), a unit with one of its own, and two leaves, one that names a document of the project.
+    fn with_docs() -> (Rows, TaskId, TaskId, TaskId, TaskId) {
+        let mut r = Rows::new();
+        let project = r.raw(
+            None,
+            None,
+            "title = \"Minicart\"\nhome = \"docs/\"\n\n[[doc]]\npath = \"style.md\"\nname = \"style\"\nalways = true\nwhy = \"how the blog is written\"\n\n[[doc]]\npath = \"likes.md\"\nname = \"likes\"\nwhy = \"what a like is\"\n\n[[doc]]\nurl = \"https://example.com/api\"\nname = \"api\"\nwhy = \"their routes\"\n",
+            &[],
+        );
+        let unit = r.raw(
+            Some(&project),
+            None,
+            "title = \"Add likes\"\nunit = true\n\n[[doc]]\npath = \"docs/own.md\"\nwhy = \"the unit's own\"\n",
+            &[],
+        );
+        let plain = r.leaf(
+            &unit,
+            "todo",
+            &[T::creates(
+                "blog/models/like.py::Like",
+                "one user's one mark",
+            )],
+        );
+        let naming = r.raw(
+            Some(&unit),
+            None,
+            "state = \"todo\"\ndocs = [\"likes\", \"nowhere\"]\n",
+            &[T::creates(
+                "blog/store/likes.py::save_like",
+                "keep one like",
+            )],
+        );
+        (r, project, unit, plain, naming)
+    }
+
+    #[test]
+    fn a_task_that_names_no_document_sees_its_own_and_those_above_it_marked_always() {
+        let (rows, project, unit, plain, _) = with_docs();
+        let plan = rows.plan();
+        let notes = ListNotes::new();
+        let leaf = told(&plan, &plain, &notes);
+        let seen: Vec<_> = leaf.docs.iter().map(|d| d.name.clone()).collect();
+        assert_eq!(seen, vec![Some("style".to_string())]);
+        // the path is read from the `home` of the task that holds it
+        assert_eq!(leaf.docs[0].path.as_deref(), Some("docs/style.md"));
+        assert_eq!(
+            leaf.docs[0].source,
+            Source::Task {
+                task: project.clone(),
+                level: Level::Project
+            }
+        );
+        // the unit sees its own, and the one marked always above it
+        let own = told(&plan, &unit, &notes);
+        let paths: Vec<_> = own.docs.iter().map(|d| d.path.clone().unwrap()).collect();
+        assert_eq!(paths, vec!["docs/style.md", "docs/own.md"]);
+    }
+
+    #[test]
+    fn a_task_names_the_documents_above_it_it_needs_and_a_name_nobody_has_is_said() {
+        let (rows, _, _, _, naming) = with_docs();
+        let plan = rows.plan();
+        let seen = told(&plan, &naming, &ListNotes::new());
+        let names: Vec<_> = seen.docs.iter().filter_map(|d| d.name.clone()).collect();
+        // `style` is always, `likes` is named; `api` is not named: it is not shown
+        assert_eq!(names, vec!["style", "likes"]);
+        assert_eq!(seen.unknown_docs, vec!["nowhere"]);
+    }
+
+    #[test]
+    fn a_page_outside_the_repository_is_a_document_with_a_url_and_no_path() {
+        let (rows, project, ..) = with_docs();
+        let plan = rows.plan();
+        // the top shows its own, all of them
+        let top = told(&plan, &project, &ListNotes::new());
+        assert_eq!(top.docs.len(), 3);
+        assert_eq!(top.docs[2].url.as_deref(), Some("https://example.com/api"));
+        assert_eq!(top.docs[2].path, None);
+    }
+
+    // ---- a note as its file holds it
+
+    #[test]
+    fn a_note_is_read_from_its_file_with_its_header_its_title_and_its_words() {
+        let note = Note::from_markdown(
+            "---\nauthor: test\ntags: [rule, Models]\nskills: [pydantic-models, \"db\"]\ncheck: pytest tests/models\n---\n# Models\n\nEvery model has an id.\nOne model, one file.\n",
+            "models",
+        );
+        assert_eq!(note.title, "Models");
+        assert_eq!(note.tags, vec!["rule", "models"]);
+        assert_eq!(note.skills, vec!["pydantic-models", "db"]);
+        assert_eq!(note.check.as_deref(), Some("pytest tests/models"));
+        assert_eq!(note.body, "Every model has an id.\nOne model, one file.");
+        // no header, no heading: the file's name is the title, and the whole text the words
+        let bare = Note::from_markdown("just words\r\n", "bare");
+        assert_eq!(
+            (bare.title.as_str(), bare.body.as_str()),
+            ("bare", "just words")
+        );
+        assert!(bare.tags.is_empty() && bare.skills.is_empty());
+        // the block form of a list
+        let block = Note::from_markdown("---\nskills:\n  - a\n  - b\n---\n# T\n", "t");
+        assert_eq!(block.skills, vec!["a", "b"]);
+    }
+
+    #[test]
+    fn the_rules_that_reach_a_node_are_the_ones_above_it_by_path_with_no_task_and_no_id_asked() {
+        let notes = ListNotes::new()
+            .note("blog", Note::new("Layout", "tests beside").tagged("rule"))
+            .note(
+                "blog/models/post.py::Post",
+                Note::new("Why", "history").tagged("plan"),
+            );
+        // `blog/models` has no note: it is a step on the way
+        let (rules, skills) = reaching(&a("blog/models/post.py::Post"), &None, &notes);
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].source, Source::Note(a("blog")));
+        assert!(skills.is_empty());
     }
 }

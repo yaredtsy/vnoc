@@ -1,0 +1,250 @@
+//! `vnoc task list | show | turn | outline` (`docs/29-tasks/agents/02-commands.md` §1, §3; `build/03` TK4): parse, call `tasks/`, print.
+//!
+//! A thin handler: the files, the rules and the text of a task are `crates/vnoc/src/tasks/`. A read opens the store, starts the drivers (a ghost is told from
+//! code by the index), computes, and prints; it never writes to the store. Exit codes: a request that cannot be met (an id that no task has, or several
+//! start so, `--prompt` on a leaf) is `2` with every reason; the environment is `3`.
+
+pub mod notes;
+mod read;
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+
+use super::args::TaskCommand;
+use super::nodes::{Hints, NodeError};
+use super::out;
+use super::project::{open_from, open_without_driver};
+use super::style;
+use super::{Failure, Global};
+use crate::tasks::brief::{Ctx, Style, Tone};
+use crate::tasks::code::IndexCode;
+use crate::tasks::compute::{Computed, compute};
+use crate::tasks::id::TaskId;
+use crate::tasks::log::Log;
+use crate::tasks::place::Place;
+use crate::tasks::plan::{Plan, Problem};
+use crate::tasks::store::Store;
+use crate::tasks::told::ListNotes;
+
+pub async fn run(global: &Global, command: &TaskCommand) -> Result<(), Failure> {
+    out::mark_errors();
+    match command {
+        TaskCommand::List(args) => read::list(global, args).await,
+        TaskCommand::Show(args) => read::show(global, args).await,
+        TaskCommand::Turn => read::turn(global).await,
+        TaskCommand::Outline(args) => read::outline(global, args).await,
+    }
+}
+
+/// The colour of a brief on a terminal: none when it is not one (`style` decides).
+pub struct Paint;
+
+impl Style for Paint {
+    fn paint(&self, tone: Tone, text: &str) -> String {
+        match tone {
+            Tone::Plain => text.to_string(),
+            Tone::Dim => style::paint(style::dim(), text),
+            Tone::Strong => style::paint(style::bold(), text),
+            Tone::Bad => style::paint(style::bad(), text),
+            Tone::Warn => style::paint(style::warn(), text),
+        }
+    }
+}
+
+/// What a command that reads the plan has in hand.
+pub struct World<'w> {
+    pub plan: &'w Plan,
+    pub problems: &'w [Problem],
+    pub computed: &'w Computed<'w>,
+    pub ctx: Ctx<'w>,
+    pub store: &'w Store,
+    /// who holds things here: this worktree's name, or `you`
+    pub who: String,
+}
+
+/// Opens the store of the project, and runs `f` on what is read from it. `Ok(None)`: there is no store yet, and nothing was made (not the folder, not a file).
+pub async fn with_world<T>(
+    global: &Global,
+    f: impl FnOnce(&World) -> Result<T, Failure>,
+) -> Result<Option<T>, Failure> {
+    let project = open_without_driver(global)?;
+    let place = Place::find(&project).map_err(|e| Failure::Environment(e.to_string()))?;
+    let who = crate::tasks::here::Here::read(&place)
+        .map(|h| h.who().to_string())
+        .unwrap_or_else(|_| "you".to_string());
+    let store = Store::open(place);
+    if !store.exists() {
+        return Ok(None);
+    }
+    let loaded = store.read();
+    if loaded
+        .format
+        .is_some_and(|f| f > crate::tasks::store::FORMAT)
+    {
+        // read only: a newer store is read, and not written
+    }
+    let opened = open_from(global).await?;
+    let index = opened
+        .index
+        .read()
+        .map_err(|_| Failure::Environment("the index is poisoned".to_string()))?;
+    let code = IndexCode::new(&opened.project, &index);
+    let computed = compute(&loaded.plan, &code);
+    let tree = index.tree(&opened.project.name(), opened.project.prefix());
+    let notes: ListNotes = notes::load(&opened.project, &tree, &loaded.plan, &store);
+    let plans: BTreeMap<TaskId, String> = loaded
+        .plan
+        .depth_first()
+        .into_iter()
+        .filter_map(|id| store.read_plan(&id).map(|text| (id, text)))
+        .collect();
+    let logs: BTreeMap<TaskId, Log> = loaded
+        .plan
+        .depth_first()
+        .into_iter()
+        .map(|id| {
+            let log = store.read_log(&id);
+            (id, log)
+        })
+        .collect();
+    let world = World {
+        plan: &loaded.plan,
+        problems: &loaded.problems,
+        computed: &computed,
+        ctx: Ctx {
+            plan: &loaded.plan,
+            computed: &computed,
+            code: &code,
+            notes: &notes,
+            plans: &plans,
+            logs: &logs,
+        },
+        store: &store,
+        who,
+    };
+    f(&world).map(Some)
+}
+
+/// What a command prints with `--json`: `schema` and `command` first, then the answer's own keys.
+#[derive(Serialize)]
+struct Answer<'a, T: Serialize> {
+    schema: u32,
+    command: &'a str,
+    #[serde(flatten)]
+    body: T,
+}
+
+fn print_json<T: Serialize>(command: &str, body: T) -> Result<(), Failure> {
+    out::json(&Answer {
+        schema: 1,
+        command,
+        body,
+    })
+}
+
+/// A sentence (and a list under it) for a request that cannot be met: one value with `--json`, else standard error. Exit `2`.
+fn refused(global: &Global, command: &'static str, error: NodeError) -> Failure {
+    #[derive(Serialize)]
+    struct Said {
+        schema: u32,
+        command: &'static str,
+        error: serde_json::Value,
+    }
+    if global.json {
+        let _ = out::json(&Said {
+            schema: 1,
+            command,
+            error: error.json(),
+        });
+    } else {
+        error.print();
+    }
+    Failure::Reported
+}
+
+/// The task the command line names: the start of an id is enough when one task has it; several are listed; none says what is nearest.
+pub fn pick(
+    global: &Global,
+    command: &'static str,
+    plan: &Plan,
+    text: &str,
+) -> Result<TaskId, Failure> {
+    let text = text.trim();
+    let ids: Vec<TaskId> = plan.depth_first();
+    if let Some(exact) = ids.iter().find(|i| i.as_str() == text) {
+        return Ok(exact.clone());
+    }
+    let starts: Vec<&TaskId> = ids
+        .iter()
+        .filter(|i| !text.is_empty() && i.as_str().starts_with(text))
+        .collect();
+    match starts.as_slice() {
+        [one] => return Ok((*one).clone()),
+        [] => {}
+        several => {
+            let items: Vec<String> = several
+                .iter()
+                .map(|i| format!("{}  {}", i, crate::tasks::brief::title_of(plan, i)))
+                .collect();
+            return Err(refused(
+                global,
+                command,
+                with_hints(
+                    "ambiguous",
+                    format!("\"{text}\" starts {} tasks", several.len()),
+                    "name one of",
+                    items,
+                ),
+            ));
+        }
+    }
+    let mut near: Vec<(usize, &TaskId)> = ids
+        .iter()
+        .map(|i| (distance(i.as_str(), text), i))
+        .filter(|(d, i)| *d <= 2 || shared_prefix(i.as_str(), text) >= 2)
+        .collect();
+    near.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(b.1)));
+    let items: Vec<String> = near
+        .iter()
+        .take(5)
+        .map(|(_, i)| format!("{}  {}", i, crate::tasks::brief::title_of(plan, i)))
+        .collect();
+    let error = if items.is_empty() {
+        NodeError::new("no_task", format!("no task {text}"))
+    } else {
+        with_hints("no_task", format!("no task {text}"), "did you mean", items)
+    };
+    Err(refused(global, command, error))
+}
+
+fn with_hints(why: &'static str, said: String, lead: &str, items: Vec<String>) -> NodeError {
+    let mut error = NodeError::new(why, said);
+    error.message = format!("{} · {}: {}", error.message, lead, items.join(" · "));
+    error.hints = Some(Hints {
+        lead: lead.to_string(),
+        items,
+        more: 0,
+    });
+    error
+}
+
+fn shared_prefix(a: &str, b: &str) -> usize {
+    a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count()
+}
+
+/// Letters that differ, with one inserted or dropped letter counted once: enough to say *did you mean* of a four-letter id.
+fn distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.iter().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let keep = row[j + 1];
+            row[j + 1] = (prev + usize::from(x != y)).min(row[j] + 1).min(keep + 1);
+            prev = keep;
+        }
+    }
+    row[b.len()]
+}

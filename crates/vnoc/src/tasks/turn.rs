@@ -1,0 +1,336 @@
+//! *Your turn*: everything that waits for a person (`docs/29-tasks/agents/02-commands.md` §1 `turn`, `model/06` E6; `build/03` TK4).
+//!
+//! Three kinds of thing: a **proposed unit** (a plan that nobody approved), a **leaf in review** (finished, and nobody passed it), and an **open question**
+//! (an `ask` in a log that has no answer yet, or a thing to do by hand). Each has the time it began to wait, and the longest comes first (E6: *how long, and
+//! what it holds up*). Nothing here reads a disk: it is given the plan, what is computed of it and the logs.
+//!
+//! Left for later steps: a situation that is `you` or `confirm` (TK12), a leaf *changed after you passed* (TK6), and the setting `[tasks] review`, which with
+//! `unit` keeps finished leaves out of this list until their unit closes (`model/08` §5; TK6 reads it).
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+
+use super::compute::{Computed, Shown};
+use super::id::TaskId;
+use super::log::{AnswerState, Log, Q, Record};
+use super::plan::Plan;
+use super::task::Stored;
+
+/// What a row is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind {
+    /// a unit whose plan is not approved
+    Proposed,
+    /// a leaf that was finished and is not passed
+    Review,
+    /// a question that is not answered
+    Question,
+}
+
+impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Proposed => "proposed",
+            Kind::Review => "review",
+            Kind::Question => "question",
+        }
+    }
+}
+
+/// One thing that waits for you.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Row {
+    pub task: TaskId,
+    pub kind: Kind,
+    /// UTC, when it began to wait; `None` when nothing in the files says
+    pub since: Option<String>,
+    /// a question: its words; else none
+    pub text: Option<String>,
+    /// a question: the options, and the agent's pick (from 1)
+    pub options: Vec<String>,
+    pub pick: Option<u32>,
+    /// the leaves that wait for this one, not started
+    pub holds_up: usize,
+}
+
+/// The rows, the longest waiting first; those with no time last, in the order of the plan.
+pub fn your_turn(plan: &Plan, computed: &Computed, logs: &BTreeMap<TaskId, Log>) -> Vec<Row> {
+    let mut rows: Vec<(usize, Row)> = Vec::new();
+    for (order, id) in plan.depth_first().into_iter().enumerate() {
+        let Some(node) = plan.task(&id) else { continue };
+        if node.file.is_ripple() {
+            continue;
+        }
+        let log = logs.get(&id);
+        let shown = computed.shown(&id);
+        let is_unit = computed.item(&id).and_then(|i| i.unit.as_ref()) == Some(&id);
+        if is_unit && shown == Some(Shown::Proposed) {
+            rows.push((
+                order,
+                Row {
+                    task: id.clone(),
+                    kind: Kind::Proposed,
+                    since: log
+                        .and_then(|l| since_state(l, Stored::Proposed))
+                        .or_else(|| made_at(log))
+                        .or_else(|| node.file.made.clone()),
+                    text: None,
+                    options: Vec::new(),
+                    pick: None,
+                    holds_up: 0,
+                },
+            ));
+        }
+        if plan.children(&id).is_empty() && shown == Some(Shown::Review) {
+            rows.push((
+                order,
+                Row {
+                    task: id.clone(),
+                    kind: Kind::Review,
+                    since: log.and_then(finished_at),
+                    text: None,
+                    options: Vec::new(),
+                    pick: None,
+                    holds_up: computed.waited_for_by(&id).len(),
+                },
+            ));
+        }
+        let mut asked = false;
+        if let Some(log) = log {
+            for ask in open_asks(log) {
+                asked = true;
+                rows.push((
+                    order,
+                    Row {
+                        task: id.clone(),
+                        kind: Kind::Question,
+                        since: Some(ask.head.at.clone()),
+                        text: Some(ask.text.clone()),
+                        options: ask.options.clone().unwrap_or_default(),
+                        pick: ask.pick,
+                        holds_up: computed.waited_for_by(&id).len(),
+                    },
+                ));
+            }
+        }
+        // a question that is a leaf of its own, or a thing to do by hand: no `ask` in a log, the leaf is the question
+        if !asked && shown == Some(Shown::NeedsYou) {
+            rows.push((
+                order,
+                Row {
+                    task: id.clone(),
+                    kind: Kind::Question,
+                    since: log
+                        .and_then(|l| made_at(Some(l)))
+                        .or_else(|| node.file.made.clone()),
+                    text: (!node.file.title.is_empty()).then(|| node.file.title.clone()),
+                    options: node.file.options.clone().unwrap_or_default(),
+                    pick: None,
+                    holds_up: computed.waited_for_by(&id).len(),
+                },
+            ));
+        }
+    }
+    // a time written in UTC to the second sorts as text; none sorts last
+    rows.sort_by(|(oa, a), (ob, b)| {
+        match (&a.since, &b.since) {
+            (Some(x), Some(y)) => x.cmp(y),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        }
+        .then(oa.cmp(ob))
+    });
+    rows.into_iter().map(|(_, r)| r).collect()
+}
+
+/// The `ask` records that no answer closed. An answer closes the one it is `on` unless it is `proposed` (an agent's pick that waits for you) or
+/// `reopened`; the last answer of an ask is the one that counts.
+fn open_asks(log: &Log) -> Vec<&super::log::Ask> {
+    let mut open = Vec::new();
+    for record in &log.records {
+        let Record::Ask(ask) = record else { continue };
+        let last = log.records.iter().rev().find_map(|r| match r {
+            Record::Answer(a) if matches!(&a.q, Q::On { on } if *on == ask.head.id) => Some(a),
+            _ => None,
+        });
+        let closed = last.is_some_and(|a| a.state == AnswerState::Answered);
+        if !closed {
+            open.push(ask);
+        }
+    }
+    open
+}
+
+/// When the task's first line was written.
+fn made_at(log: Option<&Log>) -> Option<String> {
+    log?.records.iter().find_map(|r| match r {
+        Record::Made(m) => Some(m.head.at.clone()),
+        _ => None,
+    })
+}
+
+/// When the task last became this state.
+fn since_state(log: &Log, to: Stored) -> Option<String> {
+    log.records.iter().rev().find_map(|r| match r {
+        Record::State(s) if s.to == to => Some(s.head.at.clone()),
+        _ => None,
+    })
+}
+
+/// When the leaf was last finished: its `finish` record, else the move to `review`.
+fn finished_at(log: &Log) -> Option<String> {
+    log.records
+        .iter()
+        .rev()
+        .find_map(|r| match r {
+            Record::Finish(f) => Some(f.head.at.clone()),
+            _ => None,
+        })
+        .or_else(|| since_state(log, Stored::Review))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::code::ListCode;
+    use super::super::compute::compute;
+    use super::super::log;
+    use super::super::testplan::{Rows, T};
+    use super::*;
+
+    fn logs(lines: &[(&TaskId, &str)]) -> BTreeMap<TaskId, Log> {
+        let mut by: BTreeMap<TaskId, String> = BTreeMap::new();
+        for (id, line) in lines {
+            let text = by.entry((*id).clone()).or_default();
+            text.push_str(line);
+            text.push('\n');
+        }
+        by.into_iter()
+            .map(|(id, text)| (id, log::read(&text)))
+            .collect()
+    }
+
+    fn row_ids(plan: &Plan, rows: &[Row]) -> Vec<(String, &'static str)> {
+        rows.iter()
+            .map(|r| (plan.label(&r.task), r.kind.as_str()))
+            .collect()
+    }
+
+    /// Two units: one proposed, one approved with a leaf in review, a leaf with an open question and a leaf whose question was answered.
+    fn plan() -> (Rows, TaskId, TaskId, TaskId, TaskId, TaskId) {
+        let mut r = Rows::new();
+        let top = r.top("Minicart");
+        let proposed = r.unit(&top, "Likes");
+        r.leaf(
+            &proposed,
+            "proposed",
+            &[T::creates("blog/models/like.py::Like", "what a like holds")],
+        );
+        let approved = r.unit(&top, "Follows");
+        let in_review = r.leaf(
+            &approved,
+            "review",
+            &[T::changes(
+                "blog/feed.py::build_feed",
+                "only followed users",
+            )],
+        );
+        let asking = r.leaf(
+            &approved,
+            "doing",
+            &[T::changes("blog/feed.py::rank_posts", "rank by likes")],
+        );
+        let answered = r.leaf(
+            &approved,
+            "doing",
+            &[T::changes("blog/text.py::clean_text", "strip tags")],
+        );
+        (r, proposed, in_review, asking, answered, approved)
+    }
+
+    #[test]
+    fn a_proposed_unit_a_leaf_in_review_and_an_open_question_are_the_rows_and_an_answered_question_is_not()
+     {
+        let (rows, proposed, in_review, asking, answered, _) = plan();
+        let p = rows.plan();
+        let code = ListCode::parse(
+            "blog/feed.py::build_feed\nblog/feed.py::rank_posts\nblog/text.py::clean_text",
+        );
+        let c = compute(&p, &code);
+        let ask = |id: &str, at: &str| {
+            format!(
+                r#"{{"type":"ask","id":"{id}","by":"claude-A","at":"{at}","text":"cancel it, or keep it open?","options":["cancel","keep"],"pick":1,"why":"x","kind":"question"}}"#
+            )
+        };
+        let answer = r#"{"type":"answer","id":"e3","by":"you","at":"2026-12-01T12:00:00Z","q":{"on":"e2"},"pick":1,"why":"stock","state":"answered"}"#;
+        let l = logs(&[
+            (
+                &proposed,
+                r#"{"type":"made","id":"e1","by":"claude-A","at":"2026-12-01T09:00:00Z","how":"plan"}"#,
+            ),
+            (
+                &in_review,
+                r#"{"type":"finish","id":"e5","by":"claude-A","at":"2026-12-01T11:00:00Z","round":1,"changed":"x"}"#,
+            ),
+            (&asking, &ask("e2", "2026-12-01T10:00:00Z")),
+            (&answered, &ask("e2", "2026-12-01T10:30:00Z")),
+            (&answered, answer),
+        ]);
+        let turn = your_turn(&p, &c, &l);
+        assert_eq!(
+            row_ids(&p, &turn),
+            vec![
+                (p.label(&proposed), "proposed"),
+                (p.label(&asking), "question"),
+                (p.label(&in_review), "review"),
+            ],
+            "the longest waiting first: 09:00 the plan, 10:00 the question, 11:00 the finish; an answered question is no row ({turn:?})"
+        );
+        assert_eq!(turn[1].text.as_deref(), Some("cancel it, or keep it open?"));
+        assert_eq!(turn[1].options, vec!["cancel", "keep"]);
+        assert_eq!(turn[1].pick, Some(1));
+    }
+
+    #[test]
+    fn a_pick_that_waits_for_you_and_a_reopened_answer_leave_the_question_open() {
+        let mut r = Rows::new();
+        let top = r.top("Minicart");
+        let unit = r.unit(&top, "Likes");
+        let leaf = r.leaf(
+            &unit,
+            "doing",
+            &[T::changes("blog/feed.py::rank_posts", "rank by likes")],
+        );
+        let p = r.plan();
+        let code = ListCode::parse("blog/feed.py::rank_posts");
+        let c = compute(&p, &code);
+        let ask = r#"{"type":"ask","id":"e1","by":"claude-A","at":"2026-12-01T10:00:00Z","text":"which?","options":["a","b"],"pick":1,"why":"x","kind":"question"}"#;
+        let proposed = r#"{"type":"answer","id":"e2","by":"claude-A","at":"2026-12-01T10:01:00Z","q":{"on":"e1"},"pick":1,"why":"x","state":"proposed"}"#;
+        let l = logs(&[(&leaf, ask), (&leaf, proposed)]);
+        assert_eq!(row_ids(&p, &your_turn(&p, &c, &l)).len(), 1);
+        let reopened = r#"{"type":"answer","id":"e3","by":"you","at":"2026-12-01T10:02:00Z","q":{"on":"e1"},"pick":2,"why":"x","state":"answered"}"#;
+        let again = r#"{"type":"answer","id":"e4","by":"you","at":"2026-12-01T10:03:00Z","q":{"on":"e1"},"why":"no","state":"reopened"}"#;
+        let l = logs(&[(&leaf, ask), (&leaf, reopened)]);
+        assert!(your_turn(&p, &c, &l).is_empty(), "answered");
+        let l = logs(&[(&leaf, ask), (&leaf, reopened), (&leaf, again)]);
+        assert_eq!(your_turn(&p, &c, &l).len(), 1, "reopened");
+    }
+
+    #[test]
+    fn a_plan_with_nothing_waiting_has_no_rows() {
+        let mut r = Rows::new();
+        let top = r.top("Minicart");
+        let unit = r.unit(&top, "Likes");
+        r.leaf(
+            &unit,
+            "todo",
+            &[T::changes("blog/feed.py::rank_posts", "rank by likes")],
+        );
+        let p = r.plan();
+        let code = ListCode::parse("blog/feed.py::rank_posts");
+        let c = compute(&p, &code);
+        assert!(your_turn(&p, &c, &BTreeMap::new()).is_empty());
+    }
+}

@@ -301,6 +301,89 @@ pub enum Command {
     /// every reason, and nothing is written. A tour is kept in `.vnoc/local/tours/` (private), and writes nothing else of the project.
     #[command(subcommand)]
     Tour(TourCommand),
+    /// Tasks: a plan that says which code each piece of work touches. Read it with `list`, `show`, `turn` and `outline`.
+    ///
+    /// A task says which nodes it will create, change and read, and why. `vnoc task list` is the plan's units; `show <id>` is the brief of one task: what
+    /// to write, what to read first (each with its why), the rules and skills that hold there, and what it waits for; `turn` is what waits for a person;
+    /// `outline` is the tree. An id may be given by its start when only one task starts so. The tasks are kept in the git folder, not in the project.
+    #[command(subcommand)]
+    Task(TaskCommand),
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TaskCommand {
+    /// Lists the plan: its units, or one level under a task. `--all` lists every task; `--state ready` keeps one state; `--mine` the ones you hold.
+    ///
+    /// With no id, one row for each unit (a task worked on its own branch, or the top of a plan with no unit marked): its id, its words, its state and
+    /// how many of its leaves are done. With an id, the tasks one level under it. `--all` lists every task of the plan, the tree flat; `--state`
+    /// keeps the rows in one state (draft, proposed, ready, waiting, doing, needs you, review, done, dropped); `--mine` keeps the tasks this worktree's
+    /// agent holds (the name in `here.toml`, or `you`).
+    List(TaskListArgs),
+    /// Prints the brief of a task: what to write, what to read first, the rules that hold there, what it waits for. `--log` `--plan` `--rules` `--prompt`.
+    ///
+    /// The brief is one screen, in the order its parts change how the rest is read: the head and what it is under, the handoff of whoever let go of it,
+    /// its plan, WRITE (the node, and why), RIPPLE, CONTEXT (each node to read, with why and where it is), LEAVE, CHECK, RULES and SKILLS (each line
+    /// with where it is from), DOCS and MORE. `--log` prints what happened to it, `--plan` the whole text of its plan, `--rules` every rule it is told in
+    /// full, and `--prompt`, on a step, the brief as a prompt to paste to an agent.
+    Show(TaskShowArgs),
+    /// Prints what waits for you: plans nobody approved, leaves finished and not passed, questions not answered, the longest waiting first.
+    ///
+    /// Everything that waits for a person: a proposed unit, a leaf in review, an open question (with the agent's pick, and what it holds up), each with
+    /// how long it has waited. Exit 0 whether there is something or not.
+    Turn,
+    /// Prints the tree of a plan as you draw it at the top of a file: levels, keys, states, one line each. `--nodes` adds each leaf's write.
+    ///
+    /// From the top, or from any task down: each row has its number, its key, its words and its state. `--depth n` stops n levels below the first row;
+    /// `--nodes` puts each leaf's node beside it, with a node that is only planned marked `┄`.
+    Outline(TaskOutlineArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct TaskListArgs {
+    #[arg(value_name = "ID", help = "a task: the tasks one level under it")]
+    pub id: Option<String>,
+    /// Every task of the plan, flat, not only the units.
+    #[arg(long)]
+    pub all: bool,
+    /// Keep the rows in this state: draft, proposed, ready, waiting, doing, needs-you, review, done, dropped.
+    #[arg(long, value_name = "STATE")]
+    pub state: Option<String>,
+    /// Keep the tasks this worktree's agent holds (the name in `here.toml`, or `you`).
+    #[arg(long)]
+    pub mine: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskShowArgs {
+    #[arg(value_name = "ID", help = "a task's id, or the start of it")]
+    pub id: String,
+    /// What happened to it, one line for each record.
+    #[arg(long, conflicts_with_all = ["plan", "rules", "prompt"])]
+    pub log: bool,
+    /// The whole text of its plan, and its own rules.
+    #[arg(long, conflicts_with_all = ["rules", "prompt"])]
+    pub plan: bool,
+    /// Every rule and skill it is told, in full, each with where it is from.
+    #[arg(long, conflicts_with = "prompt")]
+    pub rules: bool,
+    /// On a step: the brief as a prompt to paste (the files to read, what to build, the check, the commit message, the rules).
+    #[arg(long)]
+    pub prompt: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskOutlineArgs {
+    #[arg(
+        value_name = "ID",
+        help = "a task's id, or the start of it (default: from the top)"
+    )]
+    pub id: Option<String>,
+    /// Levels below the first row to print.
+    #[arg(long, value_name = "N")]
+    pub depth: Option<usize>,
+    /// Each leaf's write beside it, with a node that is only planned marked.
+    #[arg(long)]
+    pub nodes: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -1132,6 +1215,9 @@ pub struct ShowArgs {
     /// Print all the code. By default a def over 120 lines is cut, with the count of what was left out.
     #[arg(long)]
     pub full: bool,
+    /// Print the rules that reach each node (notes tagged as rules, on it and on every folder and file above it), and nothing else. No task is asked.
+    #[arg(long, conflicts_with_all = ["no_code", "full"])]
+    pub rules: bool,
 }
 
 #[derive(Debug, Args)]

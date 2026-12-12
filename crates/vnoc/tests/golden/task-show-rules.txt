@@ -1,0 +1,13 @@
+rules told to k1b2, each with where it is from
+a note on blog "Layout"
+  Tests live in tests/, one file per part.
+  One folder per part of the blog.
+a note on blog/store "Stores"
+  A store is a class with put, get and all.
+  Nothing outside blog/store/ reads the dictionary.
+Minicart (the project task)
+  stage files by path
+  never touch tests/snapshots by hand
+Add likes (the task above)
+  a like is never deleted by a post's author
+skill store-contract   a note on blog/store

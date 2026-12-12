@@ -1,0 +1,1536 @@
+//! The brief: what `vnoc task show <id>` prints, as data and as text (`docs/29-tasks/agents/02-commands.md` §3, `model/09` §6; `build/03` TK4).
+//!
+//! The parts come in the order they change how the rest is read. [`make`] fills them from a plan, what is computed of it, what a task is told and the
+//! texts and logs of the store; [`print`] lays them out. Nothing here reads a disk: [`Ctx`] holds what was read.
+//!
+//! What this phase has: the head, *under*, HANDOFF, PLAN, WRITE (with the rest-of-file line and the implied-file line), RIPPLE (without its marks: they
+//! are read from the code, TK17), CONTEXT with where each node is, LEAVE, CHECK, what a waiting leaf waits for, RULES, SKILLS, DOCS, WITH, MORE. Left
+//! for later steps: SENT BACK (TK6), CHANGED SINCE PLANNED (TK16), MEETS (TK14), EXPECTED (TK5), LEARNED (TK7).
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+
+use super::address::Address;
+use super::code::{Code, Found, infer_kind};
+use super::compute::{Computed, Shown};
+use super::ghost_tree::Presence;
+use super::id::TaskId;
+use super::log::{Log, Record};
+use super::plan::Plan;
+use super::task::{CommitMark, Mode, Role, TaskType, Touch};
+use super::told::{self, DocRef, Level, Notes, Source, Told};
+
+/// Lines of rules a brief shows in full; past them each source is one line (`model/09` §6).
+pub const RULE_LINES: usize = 40;
+
+/// How many nodes of one tie a ripple lists before it counts them (`agents/02` §3: *past three of a kind*).
+const RIPPLE_SHOWN: usize = 3;
+
+/// Lines of a task's plan the brief prints; `--plan` prints all of it.
+const PLAN_LINES: usize = 8;
+
+/// What [`make`] reads from.
+pub struct Ctx<'a> {
+    pub plan: &'a Plan,
+    pub computed: &'a Computed<'a>,
+    pub code: &'a dyn Code,
+    pub notes: &'a dyn Notes,
+    /// `plan.md` of each task that has one
+    pub plans: &'a BTreeMap<TaskId, String>,
+    /// the logs that were read: a task whose log is not here has an empty one
+    pub logs: &'a BTreeMap<TaskId, Log>,
+}
+
+// ------------------------------------------------------------------------------------------------------------------ the data
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Brief {
+    pub head: Head,
+    pub under: Option<Under>,
+    pub handoff: Option<Handoff>,
+    /// the whole of `plan.md`; the text view cuts it
+    pub plan: Option<String>,
+    pub write: Vec<Write>,
+    pub ripple: Vec<Ripple>,
+    pub context: Vec<Context>,
+    /// a leaf says what it leaves alone; a task with subtasks has none
+    pub leave: Option<String>,
+    pub check: Option<String>,
+    /// what a leaf that waits is waiting for
+    pub waits: Vec<Wait>,
+    /// a task with subtasks: its children, one row each
+    pub children: Vec<Child>,
+    pub rules: Rules,
+    pub skills: Vec<Skill>,
+    pub docs: Docs,
+    pub with: Option<With>,
+    pub more: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Head {
+    pub id: String,
+    pub number: Option<String>,
+    pub label: String,
+    /// its words, or the name of its main node
+    pub title: String,
+    /// `+ ✎ ⊕ −` for a leaf, `▣` for a unit or a top, `◇` for another parent, `◌` for a draft
+    pub glyph: String,
+    /// the unit's word for it (`feature`, `bug`)
+    pub kind: Option<String>,
+    pub shown: String,
+    pub leaf: bool,
+    pub unit: Option<String>,
+    pub step: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UnderStep {
+    pub id: String,
+    pub label: String,
+    pub title: String,
+}
+
+/// The tasks above, from the top; and one line of what the top is (the project, when it is above units).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Under {
+    pub path: Vec<UnderStep>,
+    /// the first line of the top task's `plan.md`
+    pub line: Option<String>,
+    /// the top is above units: a project task
+    pub project: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Handoff {
+    pub by: String,
+    pub at: String,
+    pub why: String,
+    pub next: Option<String>,
+    pub tried: Option<String>,
+    pub watch_out: Option<String>,
+    pub branch: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Write {
+    pub role: String,
+    pub node: String,
+    pub why: Option<String>,
+    /// the titles of the node's notes: read before the plan
+    pub notes: Vec<String>,
+    /// *rest of file* (`model/02` §3): a def includes what it needs of its file
+    pub rest_of_file: Option<String>,
+    /// the file that does not exist yet and that nothing creates: this leaf makes it
+    pub implied: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Ripple {
+    pub mode: String,
+    pub why: Option<String>,
+    pub count: usize,
+    /// the nodes, grouped by tie; a group past three is its count only
+    pub groups: Vec<RippleGroup>,
+    /// the id of its own task, for an `after` ripple
+    pub task: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RippleGroup {
+    pub tie: String,
+    pub count: usize,
+    pub nodes: Vec<RippleNode>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RippleNode {
+    pub role: String,
+    pub node: String,
+    pub why: Option<String>,
+    /// said by the agent: not needed after all, and why
+    pub skipped: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Context {
+    pub node: String,
+    pub why: Option<String>,
+    /// `here` · `planned` · `nowhere`
+    pub whereabouts: String,
+    /// when planned: the leaf that creates it (its label), or the draft that will give it
+    pub by: Option<String>,
+    pub notes: Vec<String>,
+    /// the command that reads the node
+    pub command: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Wait {
+    /// the label of the task it waits for
+    pub on: String,
+    pub on_id: String,
+    pub nodes: Vec<String>,
+    pub why: Option<String>,
+    /// who has it, when someone does
+    pub held_by: Option<String>,
+    pub shown: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Child {
+    pub id: String,
+    pub label: String,
+    pub title: String,
+    pub shown: String,
+    pub done: usize,
+    pub leaves: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Rules {
+    pub code: Vec<RuleLine>,
+    pub work: Vec<RuleLine>,
+    /// a ripple's nodes bring their rules by title only
+    pub ripple: Vec<RippleRule>,
+    /// the lines of rules in all
+    pub lines: usize,
+    /// the sources past the limit: each one line
+    pub cut: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RuleLine {
+    /// where it is from, as a place: `blog/models`, or `this work: Minicart`
+    pub from: String,
+    /// `a note on blog/models` · `the project task` · `the task above` · `this task`
+    pub because: String,
+    pub title: Option<String>,
+    pub lines: Vec<String>,
+    /// past the limit: the text is not here, and this is how many lines it has
+    pub collapsed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RippleRule {
+    pub title: String,
+    pub on: String,
+    pub reaches: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Skill {
+    pub name: String,
+    pub because: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Docs {
+    pub list: Vec<DocLine>,
+    /// names in its `docs` that no task above has a document called
+    pub unknown: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DocLine {
+    /// a path in the repository, or a page outside it
+    pub at: String,
+    pub why: String,
+    pub name: Option<String>,
+    pub because: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct With {
+    pub agent: Option<String>,
+    pub model: Option<String>,
+}
+
+// ------------------------------------------------------------------------------------------------------------------ words
+
+fn shown_word(shown: Shown) -> &'static str {
+    match shown {
+        Shown::Draft => "draft",
+        Shown::Proposed => "proposed",
+        Shown::Ready => "ready",
+        Shown::Waiting => "waiting",
+        Shown::Doing => "doing",
+        Shown::NeedsYou => "needs you",
+        Shown::Review => "review",
+        Shown::Done => "done",
+        Shown::Dropped => "dropped",
+    }
+}
+
+/// The word a task is shown by; a task the computation does not know is read from its stored state.
+pub fn shown_of(ctx_computed: &Computed, plan: &Plan, id: &TaskId) -> &'static str {
+    match ctx_computed.shown(id) {
+        Some(shown) => shown_word(shown),
+        None => plan.state(id).map_or("proposed", |s| s.as_str()),
+    }
+}
+
+fn glyph_of(role: Role) -> &'static str {
+    match role {
+        Role::Creates => "+",
+        Role::Changes => "✎",
+        Role::Adds => "⊕",
+        Role::Removes => "−",
+        Role::Reads => "·",
+        Role::About => "○",
+    }
+}
+
+/// The name of a node as a title: the last piece of its name, or its path's last piece.
+fn short_name(node: &Address) -> String {
+    match &node.name {
+        Some(name) => name.clone(),
+        None => node
+            .path
+            .as_str()
+            .trim_end_matches('/')
+            .rsplit('/')
+            .next()
+            .unwrap_or_default()
+            .to_string(),
+    }
+}
+
+/// A task's title, or the name of its main node when it has none.
+pub fn title_of(plan: &Plan, id: &TaskId) -> String {
+    let Some(node) = plan.task(id) else {
+        return id.to_string();
+    };
+    if !node.file.title.is_empty() {
+        return node.file.title.clone();
+    }
+    match plan.touches(id).iter().find(|t| t.role.is_write()) {
+        Some(write) => short_name(&write.node),
+        None => node.file.key.clone().unwrap_or_else(|| id.to_string()),
+    }
+}
+
+/// The first line of a text that has a word in it.
+pub fn first_line(text: &str) -> Option<String> {
+    text.lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(str::to_string)
+}
+
+fn source_label(source: &Source, plan: &Plan) -> (String, String) {
+    match source {
+        Source::Note(node) => (node.to_string(), format!("a note on {node}")),
+        Source::Task { task, level } => {
+            let title = title_of(plan, task);
+            let because = match level {
+                Level::Project => "the project task",
+                Level::Above => "the task above",
+                Level::Own => "this task",
+            };
+            (format!("this work: {title}"), because.to_string())
+        }
+    }
+}
+
+fn text_lines(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim_end)
+        .filter(|l| !l.trim().is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+// ------------------------------------------------------------------------------------------------------------------ making it
+
+/// The brief of one task. `None` for an id the plan does not have.
+pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
+    let plan = ctx.plan;
+    let node = plan.task(task)?;
+    let told = told::told(plan, task, ctx.notes);
+    let leaf = plan.children(task).is_empty() && !node.file.is_ripple();
+    let own_touches: Vec<&Touch> = plan
+        .touches(task)
+        .iter()
+        .filter(|t| t.role.is_write() && !t.found)
+        .collect();
+    let item = ctx.computed.item(task);
+
+    let head = Head {
+        id: task.to_string(),
+        number: plan.number(task).map(str::to_string),
+        label: plan.label(task),
+        title: title_of(plan, task),
+        glyph: match own_touches.first() {
+            Some(write) if leaf => glyph_of(write.role).to_string(),
+            _ if node.file.task_type == TaskType::NoCode => "◌".to_string(),
+            _ if !leaf => if node.file.unit || plan.parent(task).is_none() {
+                "▣"
+            } else {
+                "◇"
+            }
+            .to_string(),
+            _ => "◌".to_string(),
+        },
+        kind: node.file.kind.clone(),
+        shown: shown_of(ctx.computed, plan, task).to_string(),
+        leaf,
+        unit: item
+            .and_then(|i| i.unit.clone())
+            .map(|u| title_of(plan, &u)),
+        step: node.file.step,
+    };
+
+    let path = plan.path_to(task);
+    let under = (path.len() > 1).then(|| {
+        let top = &path[0];
+        Under {
+            path: path[..path.len() - 1]
+                .iter()
+                .map(|t| UnderStep {
+                    id: t.to_string(),
+                    label: plan.label(t),
+                    title: title_of(plan, t),
+                })
+                .collect(),
+            line: ctx.plans.get(top).and_then(|p| first_line(p)),
+            project: ctx.computed.item(top).is_some_and(|i| i.unit.is_none()),
+        }
+    });
+
+    let write: Vec<Write> = if leaf {
+        own_touches
+            .iter()
+            .map(|touch| write_part(ctx, task, touch, &told))
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    let context: Vec<Context> = told
+        .context
+        .iter()
+        .map(|c| {
+            let (whereabouts, by) = whereabouts(ctx, task, &c.node);
+            Context {
+                node: c.node.to_string(),
+                why: c.why.clone(),
+                whereabouts,
+                by,
+                notes: c.notes.clone(),
+                command: format!("vnoc show {}", c.node),
+            }
+        })
+        .collect();
+
+    let check = node.file.check.clone();
+    let children = plan
+        .children(task)
+        .iter()
+        .map(|c| {
+            let (done, leaves) = ctx.computed.progress(c);
+            Child {
+                id: c.to_string(),
+                label: plan.label(c),
+                title: title_of(plan, c),
+                shown: shown_of(ctx.computed, plan, c).to_string(),
+                done,
+                leaves,
+            }
+        })
+        .collect();
+
+    Some(Brief {
+        head,
+        under,
+        handoff: handoff(ctx, task),
+        plan: ctx.plans.get(task).filter(|p| !p.trim().is_empty()).cloned(),
+        write,
+        ripple: ripples(ctx, task),
+        context,
+        leave: leaf.then(|| {
+            "everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\""
+                .to_string()
+        }),
+        check,
+        waits: waits(ctx, task),
+        children,
+        rules: rules(plan, &told, task),
+        skills: told
+            .skills
+            .iter()
+            .map(|s| Skill {
+                name: s.name.clone(),
+                because: match &s.source {
+                    Source::Note(node) => format!("from the rules of {node}"),
+                    Source::Task { .. } => {
+                        format!("from {}", source_label(&s.source, plan).1)
+                    }
+                },
+            })
+            .collect(),
+        docs: docs(&told, plan),
+        with: node.file.run.as_ref().map(|r| With {
+            agent: r.agent.clone(),
+            model: r.model.clone(),
+        }),
+        more: more(plan, task, leaf),
+    })
+}
+
+fn write_part(ctx: &Ctx, task: &TaskId, touch: &Touch, told: &Told) -> Write {
+    let kind = touch
+        .kind
+        .clone()
+        .unwrap_or_else(|| infer_kind(&touch.node));
+    let in_a_file = touch.node.name.is_some();
+    // the file does not exist and no leaf makes it: this leaf makes it
+    let file = Address {
+        path: touch.node.path.clone(),
+        name: None,
+    };
+    let implied = in_a_file
+        && ctx
+            .computed
+            .tree()
+            .ghost(&file)
+            .is_some_and(|g| g.implied());
+    let _ = (task, kind);
+    Write {
+        role: touch.role.as_str().to_string(),
+        node: touch.node.to_string(),
+        why: touch.why.clone(),
+        notes: told
+            .writes
+            .iter()
+            .find(|w| w.node == touch.node)
+            .map(|w| w.notes.clone())
+            .unwrap_or_default(),
+        rest_of_file: (in_a_file && !implied).then(|| {
+            format!(
+                "rest of {}, as far as this needs (imports)",
+                touch.node.path
+            )
+        }),
+        implied: implied.then(|| format!("{} does not exist yet: create it", touch.node.path)),
+    }
+}
+
+/// *here*, *planned* (with the leaf that makes it), or *nowhere*.
+fn whereabouts(ctx: &Ctx, task: &TaskId, node: &Address) -> (String, Option<String>) {
+    let touch_id = ctx
+        .plan
+        .touches(task)
+        .iter()
+        .find(|t| &t.node == node && t.role == Role::Reads);
+    let given = touch_id
+        .and_then(|t| t.from.as_ref())
+        .map(|d| ctx.plan.label(d));
+    match ctx
+        .computed
+        .tree()
+        .find(node, touch_id.and_then(|t| t.id.as_ref()))
+    {
+        Presence::Here(Found::Here { .. }) | Presence::Here(_) => ("here".to_string(), None),
+        Presence::Ghost(ghost) => {
+            let by = ghost.creators.first().map(|c| ctx.plan.label(c));
+            ("planned".to_string(), by.or(given))
+        }
+        Presence::Nothing(_) => match given {
+            Some(d) => ("planned".to_string(), Some(d)),
+            None => ("nowhere".to_string(), None),
+        },
+    }
+}
+
+fn ripples(ctx: &Ctx, task: &TaskId) -> Vec<Ripple> {
+    let plan = ctx.plan;
+    plan.ripples(task)
+        .iter()
+        .filter_map(|r| {
+            let file = &plan.task(r)?.file;
+            let mut groups: Vec<RippleGroup> = Vec::new();
+            for touch in plan.touches(r).iter().filter(|t| !t.found) {
+                let tie = touch
+                    .tie
+                    .as_ref()
+                    .map_or("other".to_string(), |t| t.as_str().to_string());
+                let at = match groups.iter().position(|g| g.tie == tie) {
+                    Some(at) => at,
+                    None => {
+                        groups.push(RippleGroup {
+                            tie,
+                            count: 0,
+                            nodes: Vec::new(),
+                        });
+                        groups.len() - 1
+                    }
+                };
+                groups[at].count += 1;
+                if groups[at].count <= RIPPLE_SHOWN {
+                    groups[at].nodes.push(RippleNode {
+                        role: touch.role.as_str().to_string(),
+                        node: touch.node.to_string(),
+                        why: touch.why.clone(),
+                        skipped: touch.skip.clone(),
+                    });
+                }
+            }
+            // a group past three is its count, and no list: `--ripple` is for the list
+            for g in &mut groups {
+                if g.count > RIPPLE_SHOWN {
+                    g.nodes.clear();
+                }
+            }
+            Some(Ripple {
+                mode: match file.mode {
+                    Some(Mode::After) => "after",
+                    _ => "with",
+                }
+                .to_string(),
+                why: file.why.clone(),
+                count: groups.iter().map(|g| g.count).sum(),
+                groups,
+                task: r.to_string(),
+            })
+        })
+        .collect()
+}
+
+fn waits(ctx: &Ctx, task: &TaskId) -> Vec<Wait> {
+    let plan = ctx.plan;
+    ctx.computed
+        .unmet(task)
+        .map(|need| Wait {
+            on: plan.label(&need.on),
+            on_id: need.on.to_string(),
+            nodes: need.nodes.iter().map(ToString::to_string).collect(),
+            why: need.why.clone(),
+            held_by: plan
+                .task(&need.on)
+                .and_then(|n| n.file.claim.as_ref())
+                .map(|c| c.who.clone()),
+            shown: shown_of(ctx.computed, plan, &need.on).to_string(),
+        })
+        .collect()
+}
+
+/// The note a holder wrote when it let go, while nobody has taken the task since.
+fn handoff(ctx: &Ctx, task: &TaskId) -> Option<Handoff> {
+    let log = ctx.logs.get(task)?;
+    let at = log
+        .records
+        .iter()
+        .rposition(|r| matches!(r, Record::Handoff(_)))?;
+    if log.records[at..]
+        .iter()
+        .any(|r| matches!(r, Record::Claim(_)))
+    {
+        return None;
+    }
+    let Record::Handoff(h) = &log.records[at] else {
+        return None;
+    };
+    let branch = log.records[..at].iter().rev().find_map(|r| match r {
+        Record::Claim(c) => c.branch.clone(),
+        _ => None,
+    });
+    Some(Handoff {
+        by: h.head.by.clone(),
+        at: h.head.at.clone(),
+        why: serde_json::to_value(h.why)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_string))
+            .unwrap_or_default(),
+        next: h.next.clone(),
+        tried: h.tried.clone(),
+        watch_out: h.watch_out.clone(),
+        branch,
+    })
+}
+
+fn rules(plan: &Plan, told: &Told, task: &TaskId) -> Rules {
+    let mut left = RULE_LINES;
+    let mut cut = false;
+    let mut line_of = |rule: &told::Rule| -> RuleLine {
+        let lines = text_lines(&rule.text);
+        let (from, because) = source_label(&rule.source, plan);
+        let because = match &rule.title {
+            Some(title) => format!("{because}: {title}"),
+            None => because,
+        };
+        let collapsed = cut || lines.len() > left;
+        if collapsed {
+            cut = true;
+        } else {
+            left -= lines.len();
+        }
+        RuleLine {
+            from,
+            because,
+            title: rule.title.clone(),
+            lines: if collapsed { Vec::new() } else { lines.clone() },
+            collapsed,
+        }
+        .with_count(lines.len())
+    };
+    let code: Vec<RuleLine> = told.code_rules.iter().map(&mut line_of).collect();
+    let work: Vec<RuleLine> = told.work_rules.iter().map(&mut line_of).collect();
+    let lines = told
+        .code_rules
+        .iter()
+        .chain(&told.work_rules)
+        .map(|r| text_lines(&r.text).len())
+        .sum();
+    let _ = task;
+    Rules {
+        code,
+        work,
+        ripple: told
+            .ripple_rules
+            .iter()
+            .map(|r| RippleRule {
+                title: r.title.clone(),
+                on: r.node.to_string(),
+                reaches: r.reaches.to_string(),
+            })
+            .collect(),
+        lines,
+        cut,
+    }
+}
+
+impl RuleLine {
+    /// A collapsed rule keeps its length as the one line it is.
+    fn with_count(mut self, count: usize) -> RuleLine {
+        if self.collapsed {
+            self.lines = vec![format!("{count} lines")];
+        }
+        self
+    }
+}
+
+fn docs(told: &Told, plan: &Plan) -> Docs {
+    Docs {
+        list: told.docs.iter().map(|d| doc_line(d, plan)).collect(),
+        unknown: told.unknown_docs.clone(),
+    }
+}
+
+fn doc_line(doc: &DocRef, plan: &Plan) -> DocLine {
+    DocLine {
+        at: doc
+            .path
+            .clone()
+            .or_else(|| doc.url.clone())
+            .unwrap_or_default(),
+        why: doc.why.clone(),
+        name: doc.name.clone(),
+        because: source_label(&doc.source, plan).1,
+    }
+}
+
+fn more(plan: &Plan, task: &TaskId, leaf: bool) -> Vec<String> {
+    let id = task.to_string();
+    let mut more = vec![format!(
+        "vnoc task show {id} --log · --plan · --rules{}",
+        if plan.task(task).is_some_and(|n| n.file.step) {
+            " · --prompt"
+        } else {
+            ""
+        }
+    )];
+    if let Some(parent) = plan.parent(task) {
+        more.push(format!("vnoc task show {parent}"));
+    }
+    if !leaf {
+        more.push(format!("vnoc task outline {id}"));
+    }
+    more
+}
+
+// ------------------------------------------------------------------------------------------------------------------ the text
+
+/// What a piece of text is painted as; the command line gives it a colour, a test gives none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Plain,
+    /// a part's name
+    Dim,
+    /// a task's title, a node
+    Strong,
+    /// something wrong
+    Bad,
+    /// something that waits for a person
+    Warn,
+}
+
+/// How text is painted.
+pub trait Style {
+    fn paint(&self, tone: Tone, text: &str) -> String;
+}
+
+/// No colour.
+pub struct Plain;
+
+impl Style for Plain {
+    fn paint(&self, _: Tone, text: &str) -> String {
+        text.to_string()
+    }
+}
+
+/// The part's name, then its lines under it, the first on the same row. A part's name is as wide as the widest, `CONTEXT`.
+fn part(style: &dyn Style, out: &mut String, name: &str, lines: &[String]) {
+    for (i, line) in lines.iter().enumerate() {
+        let head = if i == 0 {
+            style.paint(Tone::Dim, &format!("{name:<11}"))
+        } else {
+            " ".repeat(11)
+        };
+        let row = format!(" {head} {line}");
+        out.push_str(row.trim_end());
+        out.push('\n');
+    }
+}
+
+/// Text in columns: each row's first cell is padded to the widest.
+fn columns(rows: &[(String, String)]) -> Vec<String> {
+    let width = rows.iter().map(|r| r.0.chars().count()).max().unwrap_or(0);
+    rows.iter()
+        .map(|(a, b)| {
+            let pad = " ".repeat(width - a.chars().count());
+            format!("{a}{pad}  {b}").trim_end().to_string()
+        })
+        .collect()
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// The brief as text, laid out as `agents/02` §3 draws it.
+pub fn print(brief: &Brief, style: &dyn Style) -> String {
+    let mut out = String::new();
+    let h = &brief.head;
+    let name = match &h.number {
+        Some(n) => n.clone(),
+        None if h.leaf => h.label.clone(),
+        None => h.label.clone(),
+    };
+    let mut right = vec![format!("id {}", h.id)];
+    if let Some(kind) = &h.kind {
+        right.push(kind.clone());
+    }
+    if h.step {
+        right.push("step".to_string());
+    }
+    right.push(h.shown.clone());
+    let left = format!(" {name}  {} {}", h.glyph, h.title);
+    let pad = 52usize.saturating_sub(left.chars().count()).max(2);
+    out.push_str(&format!(
+        "{}{}{}\n",
+        style.paint(Tone::Strong, &left),
+        " ".repeat(pad),
+        style.paint(Tone::Dim, &right.join(" · "))
+    ));
+
+    if let Some(under) = &brief.under {
+        let path: Vec<String> = under
+            .path
+            .iter()
+            .map(|s| match s.label.as_str() {
+                l if l == s.id => s.title.clone(),
+                l => format!("{l} {}", s.title),
+            })
+            .collect();
+        let steps: Vec<String> = under
+            .path
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                if i == 0 || s.label == s.id {
+                    s.title.clone()
+                } else {
+                    format!("{} {}", s.label, s.title)
+                }
+            })
+            .collect();
+        let _ = path;
+        out.push_str(&format!(
+            " {}  {}\n",
+            style.paint(Tone::Dim, "under"),
+            steps.join(" › ")
+        ));
+        if let Some(line) = &under.line {
+            out.push_str(&format!("        {line}\n"));
+        }
+    }
+    out.push('\n');
+
+    if let Some(handoff) = &brief.handoff {
+        let mut parts = Vec::new();
+        if let Some(next) = &handoff.next {
+            parts.push(format!("next: {next}"));
+        }
+        if let Some(tried) = &handoff.tried {
+            parts.push(format!("tried: {tried}"));
+        }
+        if let Some(watch) = &handoff.watch_out {
+            parts.push(format!("watch out: {watch}"));
+        }
+        if let Some(branch) = &handoff.branch {
+            parts.push(format!("branch {branch}"));
+        }
+        if parts.is_empty() {
+            parts.push(format!("no words from {}", handoff.by));
+        }
+        parts.push(format!("{} {} · {}", handoff.why, handoff.by, handoff.at));
+        part(style, &mut out, "HANDOFF", &[parts.join(" · ")]);
+    }
+
+    if let Some(plan) = &brief.plan {
+        let lines = text_lines(plan);
+        let shown: Vec<String> = lines.iter().take(PLAN_LINES).cloned().collect();
+        let mut shown = shown;
+        if lines.len() > PLAN_LINES {
+            shown.push(format!("… {} more lines: --plan", lines.len() - PLAN_LINES));
+        }
+        part(style, &mut out, "PLAN", &shown);
+    }
+
+    if !brief.write.is_empty() {
+        let mut lines = Vec::new();
+        for w in &brief.write {
+            let glyph = match w.role.as_str() {
+                "creates" => "+",
+                "changes" => "✎",
+                "adds" => "⊕",
+                "removes" => "−",
+                _ => "·",
+            };
+            let why = w.why.clone().unwrap_or_default();
+            lines.push(format!("{glyph} {}     {why}", w.node));
+            if !w.notes.is_empty() {
+                lines.push(format!(
+                    "    notes: {}     vnoc show {}",
+                    w.notes
+                        .iter()
+                        .map(|n| format!("\"{n}\""))
+                        .collect::<Vec<_>>()
+                        .join(" · "),
+                    w.node
+                ));
+            }
+            if let Some(rest) = &w.rest_of_file {
+                lines.push(format!("+ {rest}"));
+            }
+            if let Some(implied) = &w.implied {
+                lines.push(format!("+ {implied}"));
+            }
+        }
+        part(style, &mut out, "WRITE", &lines);
+    }
+
+    for ripple in &brief.ripple {
+        let mut lines = vec![format!(
+            "{} · {}{}",
+            ripple.mode,
+            plural(ripple.count, "node", "nodes"),
+            ripple
+                .why
+                .as_ref()
+                .map(|w| format!(" · {w}"))
+                .unwrap_or_default()
+        )];
+        for g in &ripple.groups {
+            if g.nodes.is_empty() {
+                lines.push(format!(
+                    "{} {}: vnoc task show {}",
+                    g.tie, g.count, ripple.task
+                ));
+                continue;
+            }
+            for (i, n) in g.nodes.iter().enumerate() {
+                let glyph = match n.role.as_str() {
+                    "creates" => "+",
+                    "changes" => "✎",
+                    "adds" => "⊕",
+                    "removes" => "−",
+                    _ => "·",
+                };
+                let tie = if i == 0 {
+                    format!("{} {}", g.tie, g.count)
+                } else {
+                    String::new()
+                };
+                let said = match (&n.skipped, &n.why) {
+                    (Some(skip), _) => format!("– skipped: {skip}"),
+                    (None, Some(why)) => why.clone(),
+                    _ => String::new(),
+                };
+                lines.push(format!("{tie:<8} {glyph} {}   {said}", n.node));
+            }
+        }
+        part(style, &mut out, "RIPPLE", &lines);
+    }
+
+    if !brief.context.is_empty() {
+        let mut lines = Vec::new();
+        for c in &brief.context {
+            let place = match (c.whereabouts.as_str(), &c.by) {
+                ("planned", Some(by)) => format!("planned · created by {by}"),
+                ("planned", None) => "planned".to_string(),
+                (other, _) => other.to_string(),
+            };
+            lines.push(format!(
+                "· {}     {} · {place}",
+                c.node,
+                c.why.clone().unwrap_or_default()
+            ));
+            if !c.notes.is_empty() {
+                lines.push(format!(
+                    "      notes: {}     {}",
+                    c.notes
+                        .iter()
+                        .map(|n| format!("\"{n}\""))
+                        .collect::<Vec<_>>()
+                        .join(" · "),
+                    c.command
+                ));
+            }
+        }
+        part(style, &mut out, "CONTEXT", &lines);
+    }
+
+    if !brief.waits.is_empty() {
+        let mut rows = Vec::new();
+        for w in &brief.waits {
+            let who = match &w.held_by {
+                Some(who) => format!("{} has it, {}", who, w.shown),
+                None => format!("{}, nobody has it", w.shown),
+            };
+            let what = if w.nodes.is_empty() {
+                w.why.clone().unwrap_or_default()
+            } else {
+                w.nodes.join(" · ")
+            };
+            rows.push((w.on.to_string(), format!("{what}  ({who})")));
+        }
+        part(style, &mut out, "WAITS FOR", &columns(&rows));
+    }
+
+    if !brief.children.is_empty() {
+        let rows: Vec<(String, String)> = brief
+            .children
+            .iter()
+            .map(|c| {
+                (
+                    format!("{} {}", c.label, c.title),
+                    format!("{} · {} of {}", c.shown, c.done, c.leaves),
+                )
+            })
+            .collect();
+        part(style, &mut out, "UNDER IT", &columns(&rows));
+    }
+
+    if let Some(leave) = &brief.leave {
+        part(style, &mut out, "LEAVE", std::slice::from_ref(leave));
+    }
+    if let Some(check) = &brief.check {
+        part(style, &mut out, "CHECK", std::slice::from_ref(check));
+    }
+
+    // what it is told
+    if !brief.rules.code.is_empty()
+        || !brief.rules.work.is_empty()
+        || !brief.rules.ripple.is_empty()
+    {
+        let mut lines = Vec::new();
+        for rule in brief.rules.code.iter().chain(&brief.rules.work) {
+            if rule.collapsed {
+                lines.push(format!(
+                    "{}   {} · vnoc task show {} --rules   ← {}",
+                    rule.from,
+                    rule.lines.first().map_or("", String::as_str),
+                    brief.head.id,
+                    rule.because
+                ));
+                continue;
+            }
+            let last = rule.lines.len().saturating_sub(1);
+            for (i, line) in rule.lines.iter().enumerate() {
+                let from = if i == 0 { rule.from.as_str() } else { "" };
+                let because = if i == last {
+                    format!("   ← {}", rule.because)
+                } else {
+                    String::new()
+                };
+                lines.push(format!("{from:<24}  {line}{because}"));
+            }
+        }
+        if !brief.rules.ripple.is_empty() {
+            lines.push(format!(
+                "its ripple's nodes bring {}: {}",
+                plural(brief.rules.ripple.len(), "rule", "rules"),
+                brief
+                    .rules
+                    .ripple
+                    .iter()
+                    .map(|r| format!("\"{}\" on {}", r.title, r.on))
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            ));
+        }
+        part(style, &mut out, "RULES", &lines);
+    }
+    if !brief.skills.is_empty() {
+        let rows: Vec<(String, String)> = brief
+            .skills
+            .iter()
+            .map(|s| (s.name.clone(), s.because.clone()))
+            .collect();
+        part(style, &mut out, "SKILLS", &columns(&rows));
+    }
+    if !brief.docs.list.is_empty() || !brief.docs.unknown.is_empty() {
+        let mut rows: Vec<(String, String)> = brief
+            .docs
+            .list
+            .iter()
+            .map(|d| (d.at.clone(), format!("{}   {}", d.why, d.because)))
+            .collect();
+        for name in &brief.docs.unknown {
+            rows.push((
+                format!("docs = \"{name}\""),
+                "no task above has a document of that name".to_string(),
+            ));
+        }
+        part(style, &mut out, "DOCS", &columns(&rows));
+    }
+
+    if let Some(with) = &brief.with {
+        let words: Vec<&str> = [with.agent.as_deref(), with.model.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect();
+        if !words.is_empty() {
+            part(style, &mut out, "WITH", &[words.join(" · ")]);
+        }
+    }
+    part(style, &mut out, "MORE", &brief.more);
+    out
+}
+
+// ------------------------------------------------------------------------------------------------------------------ a step, as a prompt
+
+/// A step as a prompt to paste (`show <step> --prompt`): the files to read, what to build, the check, the commit message, the rules. Plain text.
+pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
+    let plan = ctx.plan;
+    let node = plan.task(step)?;
+    let told_of: Vec<(TaskId, Told)> = leaves_under(plan, step)
+        .into_iter()
+        .map(|l| (l.clone(), told::told(plan, &l, ctx.notes)))
+        .collect();
+    let mut out = String::new();
+    let path = plan.path_to(step);
+    let unit = path
+        .iter()
+        .rev()
+        .find(|t| plan.task(t).is_some_and(|n| n.file.unit))
+        .or(path.first())
+        .cloned();
+    out.push_str(&format!(
+        "You are implementing {} of the plan \"{}\".\n",
+        title_of(plan, step),
+        unit.as_ref().map_or(String::new(), |u| title_of(plan, u))
+    ));
+    if let Some(text) = ctx.plans.get(step).and_then(|p| first_line(p)) {
+        out.push_str(&format!("{text}\n"));
+    }
+
+    // the files to read: each leaf's reads, once
+    // a node that a leaf of the step makes is not one to read first: it is built here
+    let made_here: Vec<&Address> = told_of
+        .iter()
+        .flat_map(|(leaf, _)| plan.touches(leaf))
+        .filter(|t| t.role == Role::Creates)
+        .map(|t| &t.node)
+        .collect();
+    let mut reads: Vec<(String, Option<String>)> = Vec::new();
+    for (leaf, _) in &told_of {
+        for t in plan
+            .touches(leaf)
+            .iter()
+            .filter(|t| t.role == Role::Reads && !made_here.contains(&&t.node))
+        {
+            let node = t.node.to_string();
+            if !reads.iter().any(|(n, _)| *n == node) {
+                reads.push((node, t.why.clone()));
+            }
+        }
+    }
+    if !reads.is_empty() {
+        out.push_str("\nRead first:\n");
+        for (node, why) in &reads {
+            match why {
+                Some(why) => out.push_str(&format!("- {node}: {why}\n")),
+                None => out.push_str(&format!("- {node}\n")),
+            }
+        }
+    }
+
+    out.push_str("\nBuild, in this order:\n");
+    let mut n = 0;
+    for (leaf, _) in &told_of {
+        for t in plan
+            .touches(leaf)
+            .iter()
+            .filter(|t| t.role.is_write() && !t.found)
+        {
+            n += 1;
+            out.push_str(&format!(
+                "{n}. {} {}: {}\n",
+                t.role.as_str(),
+                t.node,
+                t.why.clone().unwrap_or_default()
+            ));
+        }
+        for ripple in plan.ripples(leaf) {
+            for t in plan.touches(ripple).iter().filter(|t| !t.found) {
+                n += 1;
+                out.push_str(&format!(
+                    "{n}. {} {} (with it): {}\n",
+                    t.role.as_str(),
+                    t.node,
+                    t.why
+                        .clone()
+                        .or_else(|| plan.task(ripple).and_then(|r| r.file.why.clone()))
+                        .unwrap_or_default()
+                ));
+            }
+        }
+    }
+
+    let checks: Vec<String> = std::iter::once(step)
+        .chain(told_of.iter().map(|(l, _)| l))
+        .filter_map(|t| plan.task(t).and_then(|n| n.file.check.clone()))
+        .collect();
+    if !checks.is_empty() {
+        out.push_str("\nCheck:\n");
+        for c in checks {
+            out.push_str(&format!("- {c}\n"));
+        }
+    }
+
+    if let Some(mark) = &node.file.commit {
+        let message = match mark {
+            CommitMark::Message(m) => m.clone(),
+            CommitMark::Auto => match &unit {
+                Some(u) => format!("{}: {}", title_of(plan, u), title_of(plan, step)),
+                None => title_of(plan, step),
+            },
+        };
+        out.push_str(&format!("\nCommit with: {message}\n"));
+    }
+
+    // the rules, once each
+    let mut rules: Vec<(String, Vec<String>)> = Vec::new();
+    let step_told = told::told(plan, step, ctx.notes);
+    // the code's first, the work's after (`model/09` §6)
+    for rule in told_of
+        .iter()
+        .flat_map(|(_, t)| t.code_rules.iter())
+        .chain(step_told.work_rules.iter())
+    {
+        let (from, _) = source_label(&rule.source, plan);
+        if !rules
+            .iter()
+            .any(|(f, l)| *f == from && *l == text_lines(&rule.text))
+        {
+            rules.push((from, text_lines(&rule.text)));
+        }
+    }
+    if !rules.is_empty() {
+        out.push_str("\nRules:\n");
+        for (from, lines) in rules {
+            out.push_str(&format!("- {from}\n"));
+            for line in lines {
+                out.push_str(&format!("  {line}\n"));
+            }
+        }
+    }
+    Some(out)
+}
+
+/// The leaves under a task, in the order of the plan.
+fn leaves_under(plan: &Plan, task: &TaskId) -> Vec<TaskId> {
+    let path = plan.path_to(task);
+    plan.leaf_ids()
+        .into_iter()
+        .filter(|l| plan.path_to(l).starts_with(&path))
+        .collect()
+}
+
+// ------------------------------------------------------------------------------------------------------------------ the outline
+
+/// One row of `vnoc task outline`: a task, where it is in the tree, and its state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OutlineRow {
+    /// 0 for the first row
+    pub depth: usize,
+    /// for each level down to this row, whether it is the last of its siblings (what draws `├──` and `└──`)
+    pub last: Vec<bool>,
+    pub id: String,
+    pub number: Option<String>,
+    pub key: Option<String>,
+    pub title: String,
+    pub glyph: String,
+    pub shown: String,
+    pub done: usize,
+    pub leaves: usize,
+    /// with `--nodes`: a leaf's write
+    pub node: Option<OutlineNode>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OutlineNode {
+    pub role: String,
+    pub node: String,
+    /// planned and not in the code
+    pub ghost: bool,
+}
+
+/// The tree from `from` (or from every top) down, `depth` levels below the first row at most. A leaf's ripples are not rows: they are its side effects.
+pub fn outline(
+    ctx: &Ctx,
+    from: Option<&TaskId>,
+    depth: Option<usize>,
+    nodes: bool,
+) -> Vec<OutlineRow> {
+    let plan = ctx.plan;
+    let tops: Vec<TaskId> = match from {
+        Some(id) => vec![id.clone()],
+        None => plan
+            .roots()
+            .iter()
+            .chain(plan.unplaced())
+            .filter(|t| !plan.task(t).is_some_and(|n| n.file.is_ripple()))
+            .cloned()
+            .collect(),
+    };
+    let mut rows = Vec::new();
+    let count = tops.len();
+    for (i, top) in tops.iter().enumerate() {
+        walk_outline(ctx, top, 0, vec![i + 1 == count], depth, nodes, &mut rows);
+    }
+    rows
+}
+
+fn walk_outline(
+    ctx: &Ctx,
+    id: &TaskId,
+    level: usize,
+    last: Vec<bool>,
+    depth: Option<usize>,
+    nodes: bool,
+    rows: &mut Vec<OutlineRow>,
+) {
+    let plan = ctx.plan;
+    let Some(node) = plan.task(id) else { return };
+    let leaf = plan.children(id).is_empty();
+    let write = plan
+        .touches(id)
+        .iter()
+        .find(|t| t.role.is_write() && !t.found);
+    let (done, leaves) = ctx.computed.progress(id);
+    rows.push(OutlineRow {
+        depth: level,
+        last: last.clone(),
+        id: id.to_string(),
+        number: plan.number(id).map(str::to_string),
+        key: node.file.key.clone(),
+        title: title_of(plan, id),
+        glyph: match write {
+            Some(w) if leaf => glyph_of(w.role).to_string(),
+            _ if leaf => "◌".to_string(),
+            _ if node.file.unit || plan.parent(id).is_none() => "▣".to_string(),
+            _ => "◇".to_string(),
+        },
+        shown: shown_of(ctx.computed, plan, id).to_string(),
+        done,
+        leaves,
+        node: write.filter(|_| nodes && leaf).map(|w| OutlineNode {
+            role: w.role.as_str().to_string(),
+            node: w.node.to_string(),
+            ghost: !matches!(
+                ctx.computed.tree().find(&w.node, w.id.as_ref()),
+                Presence::Here(_)
+            ),
+        }),
+    });
+    if depth.is_some_and(|d| level >= d) {
+        return;
+    }
+    let children = plan.children(id);
+    for (i, child) in children.iter().enumerate() {
+        let mut below = last.clone();
+        below.push(i + 1 == children.len());
+        walk_outline(ctx, child, level + 1, below, depth, nodes, rows);
+    }
+}
+
+/// The outline as text: the tree drawn with `├──`, each row with its number, its words, its key and its state.
+pub fn print_outline(rows: &[OutlineRow], style: &dyn Style) -> String {
+    let mut lines: Vec<(String, String, String)> = Vec::new();
+    for row in rows {
+        let mut tree = String::new();
+        if row.depth > 0 {
+            for last in &row.last[1..row.last.len() - 1] {
+                tree.push_str(if *last { "    " } else { "│   " });
+            }
+            tree.push_str(if row.last[row.last.len() - 1] {
+                "└── "
+            } else {
+                "├── "
+            });
+        }
+        let number = row.number.clone().unwrap_or_default();
+        let left = if number.is_empty() {
+            format!("{tree}{} {}", row.glyph, row.title)
+        } else {
+            format!("{tree}{number} {} {}", row.glyph, row.title)
+        };
+        let mut right = Vec::new();
+        if let Some(key) = &row.key {
+            right.push(format!("[{key}]"));
+        }
+        right.push(if row.leaves > 1 || row.depth == 0 && row.leaves > 0 {
+            format!("{} · {} of {}", row.shown, row.done, row.leaves)
+        } else {
+            row.shown.clone()
+        });
+        let node = row.node.as_ref().map_or(String::new(), |n| {
+            let glyph = match n.role.as_str() {
+                "creates" => "+",
+                "changes" => "✎",
+                "adds" => "⊕",
+                "removes" => "−",
+                _ => "·",
+            };
+            format!("{}{glyph} {}", if n.ghost { "┄ " } else { "" }, n.node)
+        });
+        lines.push((left, right.join(" "), node));
+    }
+    let width = lines.iter().map(|l| l.0.chars().count()).max().unwrap_or(0);
+    let state_width = lines.iter().map(|l| l.1.chars().count()).max().unwrap_or(0);
+    let mut out = String::new();
+    for (left, right, node) in lines {
+        let pad = " ".repeat(width - left.chars().count());
+        let right_pad = " ".repeat(state_width - right.chars().count());
+        let tail = if node.is_empty() {
+            String::new()
+        } else {
+            format!("  {node}")
+        };
+        let line = format!(
+            "{}{pad}  {}{right_pad}{tail}",
+            style.paint(Tone::Strong, &left),
+            style.paint(Tone::Dim, &right)
+        );
+        out.push_str(line.trim_end());
+        out.push('\n');
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::code::ListCode;
+    use super::super::compute::compute;
+    use super::super::testplan::{Rows, T};
+    use super::super::told::{ListNotes, Note};
+    use super::*;
+
+    fn lines(n: usize, word: &str) -> String {
+        (1..=n).map(|i| format!("{word} {i}\n")).collect()
+    }
+
+    fn brief_with(notes: &ListNotes, rules: &[(&TaskId, String)]) -> Brief {
+        let _ = rules;
+        let mut r = Rows::new();
+        let top = r.top("Minicart");
+        let unit = r.unit(&top, "Likes");
+        let leaf = r.leaf(
+            &unit,
+            "todo",
+            &[T::changes("blog/models/post.py::Post", "a field likes")],
+        );
+        let plan = r.plan();
+        let code = ListCode::parse("blog/models/post.py::Post");
+        let computed = compute(&plan, &code);
+        let (plans, logs) = (BTreeMap::new(), BTreeMap::new());
+        let ctx = Ctx {
+            plan: &plan,
+            computed: &computed,
+            code: &code,
+            notes,
+            plans: &plans,
+            logs: &logs,
+        };
+        make(&ctx, &leaf).unwrap()
+    }
+
+    #[test]
+    fn rules_up_to_forty_lines_are_in_full_and_past_them_each_source_is_one_line() {
+        let few = ListNotes::new()
+            .note("blog", Note::new("Layout", &lines(30, "a")).tagged("rule"))
+            .note(
+                "blog/models",
+                Note::new("Models", &lines(10, "b")).tagged("rule"),
+            );
+        let brief = brief_with(&few, &[]);
+        assert_eq!(brief.rules.lines, 40);
+        assert!(!brief.rules.cut);
+        assert!(brief.rules.code.iter().all(|r| !r.collapsed));
+        // one line too many: the source that does not fit, and every one after it, is one line with its length
+        let many = ListNotes::new()
+            .note("blog", Note::new("Layout", &lines(30, "a")).tagged("rule"))
+            .note(
+                "blog/models",
+                Note::new("Models", &lines(11, "b")).tagged("rule"),
+            )
+            .note(
+                "blog/models/post.py::Post",
+                Note::new("Post", "one line").tagged("rule"),
+            );
+        let brief = brief_with(&many, &[]);
+        assert_eq!(brief.rules.lines, 42);
+        assert!(brief.rules.cut);
+        let flags: Vec<bool> = brief.rules.code.iter().map(|r| r.collapsed).collect();
+        assert_eq!(flags, vec![false, true, true]);
+        assert_eq!(brief.rules.code[1].lines, vec!["11 lines"]);
+        let text = print(&brief, &Plain);
+        assert!(text.contains("11 lines · vnoc task show"), "{text}");
+        assert!(
+            !text.contains("b 1"),
+            "a collapsed rule has no text: {text}"
+        );
+        assert!(text.contains("a 30"), "{text}");
+    }
+
+    #[test]
+    fn a_task_with_no_rules_has_no_rules_part_and_a_leaf_says_what_it_leaves_alone() {
+        let brief = brief_with(&ListNotes::new(), &[]);
+        let text = print(&brief, &Plain);
+        assert!(!text.contains("RULES"), "{text}");
+        assert!(text.contains("LEAVE"), "{text}");
+        assert!(
+            text.contains("WRITE       ✎ blog/models/post.py::Post"),
+            "{text}"
+        );
+        assert!(
+            text.contains("rest of blog/models/post.py, as far as this needs"),
+            "{text}"
+        );
+    }
+}

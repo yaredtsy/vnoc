@@ -21,6 +21,29 @@ const LONGEST: usize = 120;
 
 pub async fn run(global: &Global, args: &ShowArgs) -> Result<(), Failure> {
     let opened = open_from(global).await?;
+    if args.rules {
+        let tree = {
+            let index = opened.index.read().unwrap();
+            index.tree(&opened.project.name(), opened.project.prefix())
+        };
+        let notes = super::task::notes::load_nodes(&opened.project, &tree);
+        return each(
+            "show",
+            global,
+            &args.nodes.nodes,
+            &opened,
+            &|_, target| match target {
+                Target::Missing(missing) => Err(NodeError::new(
+                    "missing",
+                    format!(
+                        "{} is Missing: its code is gone, and no rule reaches code that is not there",
+                        missing.was
+                    ),
+                )),
+                Target::Node(node) => Ok(rules_view(node, &notes)),
+            },
+        );
+    }
     each("show", global, &args.nodes.nodes, &opened, &|lookup,
                                                        target|
      -> Result<
@@ -32,6 +55,110 @@ pub async fn run(global: &Global, args: &ShowArgs) -> Result<(), Failure> {
             Target::Node(node) => node_view(lookup, node, args).map(ShowAnswer::Node),
         }
     })
+}
+
+/// What `show --rules` says of one node: the rules that reach it, the top first, each with where it is from, and the skills they name.
+#[derive(Serialize)]
+pub struct RulesView {
+    location: String,
+    kind: &'static str,
+    path: String,
+    rules: Vec<RuleView>,
+    skills: Vec<SkillView>,
+}
+
+#[derive(Serialize)]
+pub struct RuleView {
+    /// the node the note is on
+    on: String,
+    title: Option<String>,
+    text: String,
+}
+
+#[derive(Serialize)]
+pub struct SkillView {
+    name: String,
+    on: String,
+}
+
+fn rules_view(node: &Node, notes: &crate::tasks::told::ListNotes) -> RulesView {
+    use crate::tasks::address::{Address, Kind};
+    use crate::tasks::told::{self, Source};
+    let at = |source: &Source| match source {
+        Source::Note(node) => node.to_string(),
+        Source::Task { task, .. } => task.to_string(),
+    };
+    let (rules, skills) = match Address::parse(&node.location()) {
+        Ok(address) => told::reaching(&address, &Some(Kind::parse(kind_word(node.kind))), notes),
+        Err(_) => (Vec::new(), Vec::new()),
+    };
+    RulesView {
+        location: location_of(node),
+        kind: kind_word(node.kind),
+        path: node.path.clone(),
+        rules: rules
+            .iter()
+            .map(|r| RuleView {
+                on: at(&r.source),
+                title: r.title.clone(),
+                text: r.text.clone(),
+            })
+            .collect(),
+        skills: skills
+            .iter()
+            .map(|s| SkillView {
+                name: s.name.clone(),
+                on: at(&s.source),
+            })
+            .collect(),
+    }
+}
+
+impl Render for RulesView {
+    fn text(&self, _quiet: bool) -> String {
+        let mut text = format!(
+            "{}  {}   {}\n",
+            style::paint(style::dim(), self.kind),
+            style::paint(style::subject(), &self.location),
+            style::paint(style::dim(), "rules that reach it")
+        );
+        if self.rules.is_empty() {
+            text.push_str("  none: no note tagged `rule` on it or on a folder or file above it\n");
+        }
+        for rule in &self.rules {
+            let title = rule
+                .title
+                .as_deref()
+                .map(|t| format!(" \"{t}\""))
+                .unwrap_or_default();
+            text.push_str(&format!(
+                "  {}\n",
+                style::paint(style::dim(), format!("a note on {}{title}", rule.on))
+            ));
+            for line in rule.text.lines() {
+                text.push_str(format!("    {line}\n").trim_end());
+                text.push('\n');
+            }
+        }
+        for skill in &self.skills {
+            text.push_str(&format!(
+                "  skill {}   {}\n",
+                skill.name,
+                style::paint(style::dim(), format!("from the rules of {}", skill.on))
+            ));
+        }
+        text
+    }
+}
+
+impl Answer for RulesView {
+    fn id(&self) -> String {
+        self.location.clone()
+    }
+
+    fn paths(&self) -> Vec<String> {
+        vec![self.path.clone()]
+    }
 }
 
 /// What `show` says of one argument.

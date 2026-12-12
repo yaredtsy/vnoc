@@ -237,6 +237,24 @@ impl Store {
         read_log_in(&self.dir, id)
     }
 
+    /// A task's `plan.md`: its words. `None` when it has none (a leaf's can be missing: then the leaf is its `why`, `storage/02` §3).
+    pub fn read_plan(&self, id: &TaskId) -> Option<String> {
+        let _ = self.settle();
+        self.read_text(id, "plan.md")
+    }
+
+    /// A task's `rules.md`: the rules of this piece of work. `None` when it has none.
+    pub fn read_rules(&self, id: &TaskId) -> Option<String> {
+        let _ = self.settle();
+        self.read_text(id, "rules.md")
+    }
+
+    fn read_text(&self, id: &TaskId, file: &str) -> Option<String> {
+        fs::read_to_string(self.dir.join("tasks").join(id.as_str()).join(file))
+            .ok()
+            .map(|text| text.replace("\r\n", "\n"))
+    }
+
     /// The logs of the tasks that are not done or dropped (`storage/01` §4: *needs you* is an open question in a log, and a closed task has none).
     /// *Landed* arrives with the branches (TK13). Any other log is read with [`Store::read_log`], for the task that is shown.
     pub fn open_logs(&self, plan: &Plan) -> BTreeMap<TaskId, Log> {

@@ -20,6 +20,7 @@ mod show;
 mod status;
 pub mod style;
 mod tags;
+mod task;
 mod tour;
 mod tree;
 mod write;
@@ -199,6 +200,7 @@ async fn execute(cli: &Cli) -> Result<(), Failure> {
         Command::Skill(args) => guide::skill(&cli.global, args),
         Command::Agent(command) => agent::run(&cli.global, command),
         Command::Tour(command) => tour::run(&cli.global, command).await,
+        Command::Task(command) => task::run(&cli.global, command).await,
     }
 }
 

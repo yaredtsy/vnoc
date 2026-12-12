@@ -389,6 +389,12 @@ pub struct Doc {
     pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// what a task under this one calls it in its `docs` (`model/07` §4.4)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// every task under this one is told of it, named or not
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub always: bool,
 }
 
 // ------------------------------------------------------------------------------------------------------------------ a value, in order
@@ -775,6 +781,10 @@ pub struct TaskFile {
     /// a merge leaf: the parked flags it settles (`for`)
     pub for_flags: Vec<String>,
     pub skills: Vec<String>,
+    /// a folder of the repository the task's documents' paths are read from (`model/07` §4.4)
+    pub home: Option<String>,
+    /// the names of the documents of the tasks above it that it points at; with none, it sees its own and those marked `always`
+    pub doc_names: Vec<String>,
     /// UTC, as TOML writes a time
     pub made: Option<String>,
     pub by: Option<String>,
@@ -908,6 +918,8 @@ impl TaskFile {
             closes: get(&root, "closes", p),
             for_flags: get(&root, "for", p).unwrap_or_default(),
             skills: get(&root, "skills", p).unwrap_or_default(),
+            home: get(&root, "home", p),
+            doc_names: get(&root, "docs", p).unwrap_or_default(),
             made: get(&root, "made", p),
             by: get(&root, "by", p),
             claim: get(&root, "claim", p),
@@ -1044,6 +1056,8 @@ impl TaskFile {
         some(&mut m, "closes", &self.closes);
         list(&mut m, "for", &self.for_flags);
         list(&mut m, "skills", &self.skills);
+        some(&mut m, "home", &self.home);
+        list(&mut m, "docs", &self.doc_names);
         some(&mut m, "made", &self.made);
         some(&mut m, "by", &self.by);
         some(&mut m, "claim", &self.claim);
@@ -1170,6 +1184,31 @@ pub(crate) mod tests {
             assert_eq!(parsed.print(), text, "prints back as it was written");
             assert_eq!(file(&parsed.print()), parsed);
         }
+    }
+
+    #[test]
+    fn the_keys_of_a_document_and_of_a_task_that_points_at_them_are_read_and_written_back() {
+        let text = "title = \"Minicart\"\nhome = \"docs/29-tasks\"\ndocs = [\"storage\", \"research\"]\n\n[[doc]]\npath = \"storage/01.md\"\nname = \"storage\"\nalways = true\nwhy = \"where the store is\"\n";
+        let f = file(text);
+        assert_eq!(f.problems, Vec::<String>::new());
+        assert_eq!(f.home.as_deref(), Some("docs/29-tasks"));
+        assert_eq!(f.doc_names, vec!["storage", "research"]);
+        assert_eq!(f.docs[0].name.as_deref(), Some("storage"));
+        assert!(f.docs[0].always);
+        assert_eq!(f.print(), text, "as it was written");
+        let mut g = file(text);
+        g.docs[0].always = false;
+        g.docs[0].name = None;
+        g.home = None;
+        let after = g.print();
+        assert!(
+            !after.contains("always") && !after.contains("name =") && !after.contains("home"),
+            "{after}"
+        );
+        assert!(
+            after.contains("docs = [\"storage\", \"research\"]"),
+            "{after}"
+        );
     }
 
     #[test]
@@ -1384,6 +1423,8 @@ a = 1
             path: Some("docs/a.md".into()),
             url: None,
             why: Some("the design".into()),
+            name: None,
+            always: false,
         });
         f.needs.push(Need {
             task: TaskId::parse("k1a2").unwrap(),
@@ -1509,11 +1550,15 @@ a = 1
                 path: Some("docs/a.md".into()),
                 url: None,
                 why: Some("the design".into()),
+                name: None,
+                always: false,
             },
             Doc {
                 path: None,
                 url: Some("https://example.com/x".into()),
                 why: Some("their list".into()),
+                name: None,
+                always: false,
             },
         ];
         let mut write = Touch::with_why(

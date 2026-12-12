@@ -1,0 +1,29 @@
+You are implementing Store likes of the plan "Add likes".
+Where a like lives, and how it is counted.
+
+Read first:
+- blog/models/post.py::Post: a like points at a post by its id
+- blog/store/base.py::Store: the store's own shape, to follow
+
+Build, in this order:
+1. creates blog/models/like.py::Like: one user's one mark on one post
+2. creates blog/store/likes.py::save_like: keep one like, a second from the same user does nothing
+3. creates blog/store/counts.py::count_likes: how many likes a post has
+
+Check:
+- pytest tests/test_posts.py
+
+Commit with: likes: store them
+
+Rules:
+- blog
+  Tests live in tests/, one file per part.
+  One folder per part of the blog.
+- blog/store
+  A store is a class with put, get and all.
+  Nothing outside blog/store/ reads the dictionary.
+- this work: Minicart
+  stage files by path
+  never touch tests/snapshots by hand
+- this work: Add likes
+  a like is never deleted by a post's author

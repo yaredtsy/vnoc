@@ -1,0 +1,8 @@
+class  blog/store/memory.py::MemoryStore   rules that reach it
+  a note on blog "Layout"
+    Tests live in tests/, one file per part.
+    One folder per part of the blog.
+  a note on blog/store "Stores"
+    A store is a class with put, get and all.
+    Nothing outside blog/store/ reads the dictionary.
+  skill store-contract   from the rules of blog/store
