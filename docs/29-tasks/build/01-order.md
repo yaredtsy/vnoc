@@ -228,7 +228,6 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK3** | nothing | | |
 | **TK4** | nothing | | |
 | **TK5** | a crash before the journal's rename leaves `.journal.json.tmp-…` in the store, and nothing deletes it (TK2a) | `store.rs`: the next writer, under the lock | **decided**: deleted by the next writer ([`../storage/02`](../storage/02-the-files.md) §5) |
-| | **Q5**, its row **E11**: the same plan sent twice | `plan` answers with the unit that is there | in |
 | | is a split you write yourself approved, or proposed (the primer's card C1) | the state `plan --under` gives when you run it | approved: it is your own act |
 | **TK6** | **Q5**, its row **E4**: what `drop` says of the code that stays | the answer of `drop` (in phase 1: the nodes of its touches that are in the code) | in |
 | **TK7** | **F8** what the holder of a dropped task is told | one more must-read in `inbox.rs` | a must-read, as `stop` is |

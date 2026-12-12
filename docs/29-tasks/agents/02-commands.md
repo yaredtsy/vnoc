@@ -202,6 +202,17 @@ A read is a `[[task.reads]]` table and a ripple a `[task.ripple]` table with `[[
 `[[task]]`, because an inline table (`{ … }`) must stay on one line and a long `why` wraps. The inline spelling
 (`reads = [ { node = "…", why = "…" } ]`) is read too, and gives the same tasks.
 
+**The same plan sent twice** (an agent retries after a timeout: [`../model/06`](../model/06-edge-cases.md) E11): a file that gives the same
+tasks as a unit still *proposed* writes nothing, and the answer says so, so that the agent goes on or changes it. Exit `0`; `--json` has
+`{"already": "k1a0", "tasks": 5}`:
+
+```
+already proposed: likes (k1a0), the same 5 tasks. Nothing written.
+  it waits for your approval: vnoc task turn
+  to change it:  vnoc task plan --replace k1a0 --file <file>
+  to see it:     vnoc task show k1a0
+```
+
 *TK0 check 6, what is built:* `tasks_checks planfile` reads this form and a nested JSON one (not the product's), refuses an unknown key, an `under` that names no earlier key, a leaf with two writes or no `why`, a file TOML or JSON itself refuses (a duplicate key, a trailing comma), and counts files that parse, tasks with a wrong or missing field, leaves with more than one write, and the words of each `why`. Run on this plan's example, inline-spelled, and on the same plan nested, both read as the same six tasks with the same whys. What agents write the first time is measured at TK11 (`build/03`), with real agents.
 
 | Rule | Why |
