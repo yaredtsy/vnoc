@@ -96,7 +96,7 @@ Rules that every prompt carries:
 | **TK2a** | done, `b6fc100`, reviewed: a write is all or none (the journal). A leftover temporary file of a journal is a row before TK5 |
 | **TK3** | done, `24f86fd`, reviewed. **TK3b** `b0bb3fb` (the step at place 0; a removal waits for its callers) and **TK3a** `2622585` + `fb60766` (the Miniblog fixture, its checks in `build/01` §4), reviewed |
 | **TK3c** | done, `f2d84d6`, and the fixture's getter and setter `PostQuery.word` (`9d721cf`), reviewed |
-| **TK3d** | done, `cc6d489`, reviewed. Next: TK4, which waits for two things: the third row of `build/01` §6 (a task that names no documents), and A17 of `docs/21` (docs on the project root), built by the user in another session on its own branch from `main`, then `main` merged into `tasks-plan` |
+| **TK3d** | done, `cc6d489`, reviewed. Next: TK4. Its rows of `build/01` §6 are decided; it waits only for A17 of `docs/21` (docs on the project root), built by the user in another session on its own branch from `main`, then `main` merged into `tasks-plan` |
 | TK4 and on | each has rows in `build/01` §6 |
 
 What TK0 found that the plan did not know, each now a row of §6:
@@ -128,7 +128,7 @@ Open and not blocking a step: where rules, skills and documents go when a task i
 
 ## 7. The prompt for the next step: TK4
 
-Written when its row of `build/01` §6 is decided and A17 is merged. Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
+Written when A17 is merged into `tasks-plan`. Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
 ## 8. What goes to Fable, and what does not
 
