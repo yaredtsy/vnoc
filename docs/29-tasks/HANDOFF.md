@@ -96,7 +96,9 @@ Rules that every prompt carries:
 | **TK2a** | done, `b6fc100`, reviewed: a write is all or none (the journal). A leftover temporary file of a journal is a row before TK5 |
 | **TK3** | done, `24f86fd`, reviewed. **TK3b** `b0bb3fb` (the step at place 0; a removal waits for its callers) and **TK3a** `2622585` + `fb60766` (the Miniblog fixture, its checks in `build/01` §4), reviewed |
 | **TK3c** | done, `f2d84d6`, and the fixture's getter and setter `PostQuery.word` (`9d721cf`), reviewed |
-| **TK3d** | done, `cc6d489`, reviewed. Next: TK4. Its rows of `build/01` §6 are decided; it waits only for A17 of `docs/21` (docs on the project root), built by the user in another session on its own branch from `main`, then `main` merged into `tasks-plan` |
+| **TK3d** | done, `cc6d489`, reviewed |
+| **TK4** | next: its prompt is in §7. Nothing open before it |
+| **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
 | TK4 and on | each has rows in `build/01` §6 |
 
 What TK0 found that the plan did not know, each now a row of §6:
@@ -128,7 +130,72 @@ Open and not blocking a step: where rules, skills and documents go when a task i
 
 ## 7. The prompt for the next step: TK4
 
-Written when A17 is merged into `tasks-plan`. Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
+Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
+
+```
+You are implementing one step of docs/29-tasks in the vnoc repo: TK4 (reading: vnoc task list,
+show with the brief, turn, outline; the rules, skills and notes a task is told).
+Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
+On the branch: TK1 to TK3d (cc6d489), and the plan's edits after them.
+
+Read first:
+  docs/29-tasks/build/03-phase-1-files-and-commands.md, the section "TK4" (all of it). Not
+    "TK4b": the project root's rules are a later step; do not build them
+  docs/29-tasks/build/01-order.md §2 (the rules of every step), §3 (the module), §4 (the
+    fixture and its plans)
+  docs/29-tasks/agents/02-commands.md §3 (the brief: its parts, with the example), and the rows
+    of list, show, turn and outline
+  docs/29-tasks/model/09-context-rules-skills.md §3, §4, §6 (rules on the code and on the task,
+    their order, the limit, the picture of a brief)
+  docs/29-tasks/model/07-plans-and-tasks.md §4.4 (documents: home, name, always, docs) and §4.6
+    (the top task: no number, one line of what the project is)
+  docs/29-tasks/storage/02-the-files.md (task.toml, log.jsonl: what the store holds)
+  crates/vnoc/src/tasks/ as TK3d left it (plan.rs, compute.rs, code.rs, told.rs, here.rs), and
+  crates/vnoc/src/cli/ (args.rs with Tour(TourCommand), style.rs, show.rs) for the patterns
+
+What to build: the files and the tests of TK4's section, and only those. In short:
+  - vnoc task list · show <id> (the brief; --log, --plan, --rules, --prompt on a step) · turn ·
+    outline; --json with "schema": 1; a start of an id is enough when one task has it
+  - tasks/brief.rs (the brief as data, and print), tasks/turn.rs
+  - what a task is told: rule notes (the tag through [tasks] rule-tag, default `rule`), skills,
+    CONTEXT with each node's why and its notes' titles, each line with its source, the limit of
+    40 lines; documents (DOCS): its own, those above it it names in `docs`, those above it marked
+    `always`; a task that names none sees its own and the `always` ones
+  - `vnoc show <node> --rules`: the rules that reach a node, with no task
+  - the [check] of the section: a folder with no note of its own, under one with a rule note,
+    is found without an ID. Write the answer into build/03 TK4, where it asks
+  - crates/vnoc/tests/task.rs and tests/common/: a helper that copies the Miniblog fixture into a
+    temp repository (outside this one) and writes a store from hand-written task.toml and
+    log.jsonl files. **These tests run IndexCode on Miniblog for the first time**: a touch's node
+    is found, a ghost is not, CONTEXT says where each node is. Use the Python driver
+    (VNOC_DRIVER, as tests/cli.rs does). It is built in release at
+    drivers/python/target/release/vnoc-driver-python; do not build a debug driver (the disk is
+    small). Nothing in this step needs the TypeScript driver
+  - the golden files the section names, made with VNOC_BLESS=1 and read before they are
+    committed
+
+Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
+and the line. Do not choose a rule of the model. A brief part that needs something built in a
+later step (a commit point's "not yet", a flag, a drift): leave it out and name it in the report.
+
+Rules:
+- Nothing under extension/, webview/ or shared/ changes. In crates/, only what TK4 names.
+- Nothing outside tasks/ and cli/task/ learns the store's formats. No process is started by the
+  code. No git is called by the code. A read never writes to the store.
+- A finding needs evidence: the test or the command, and its output.
+- Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
+- Checks: cargo test -p vnoc --lib tasks, cargo test -p vnoc --test task (with VNOC_DRIVER set),
+  and cargo clippy -p vnoc --all-targets -- -D warnings. Not the full suites. Do not run
+  cargo fmt on files outside this step.
+- Commit: `tasks TK4: vnoc task list, show (the brief), turn`, and a `docs:` commit after it if
+  the [check] or a gap needs one.
+- Do not push.
+
+Report at the end: what each file does; the golden files, with one of them pasted (task-show.txt);
+the tests and their results; the [check]'s answer; every place where the docs were silent or
+disagreed, with the file and the line; what you left out for a later step; anything you could
+not run.
+```
 
 ## 8. What goes to Fable, and what does not
 

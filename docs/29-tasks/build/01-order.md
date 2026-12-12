@@ -190,6 +190,7 @@ the traps of `stories/02` §2: the lock file is a lock for no dependencies, writ
 | TK3c | a file or folder that is removed waits for the callers of what is in it |
 | TK3d | a removal is searched by its top-level names; a method's callers are left to the check |
 | TK4 | `vnoc task list`, `show`, `turn` on a store made by hand |
+| TK4b | the project root's rules first in every brief (whenever A17 is merged; no step waits for it) |
 | TK5 | `vnoc task plan --file` makes a proposed unit, or refuses with every reason; a leaf's side effects are its ripple; `add`, `edit`, `move` |
 | TK6 | `approve`, `send-back`, `drop`: a plan becomes work |
 | TK6a | `cargo test -p vnoc --test stories`: stories 1 to 3, run by the model, print the texts that were read and kept; generated stories hold every rule of `model/00` §8 |
@@ -224,7 +225,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK1** | nothing | | |
 | **TK2** | nothing | | |
 | **TK3** | nothing | | |
-| **TK4** | docs on the project root (`.vnoc/root/`, step A17 of `docs/21`), built on their own branch from `main` | the root's rule notes, first in every brief | **decided**: built before TK4, and `main` merged into `tasks-plan` |
+| **TK4** | nothing | | |
 | **TK5** | **Q2** the plan file's form | the parser. TK0 check 6 measures it | flat TOML |
 | | a crash before the journal's rename leaves `.journal.json.tmp-…` in the store, and nothing deletes it (TK2a) | `store.rs`: the next writer, under the lock | **decided**: deleted by the next writer ([`../storage/02`](../storage/02-the-files.md) §5) |
 | | **F4** a creation leaf that is needed after the unit's step of new files is closed | where `plan --under` puts it | a step at place 0 under the branch that needs it |

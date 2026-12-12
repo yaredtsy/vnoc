@@ -83,7 +83,7 @@ A new model needs a factory in `tests/factories.py`.
 | for a node a task only **reads**, it gets that node's notes (§2), not the rules of its folders | rules are for writing there. A reader needs what the thing is, not how to build one |
 | a leaf's **ripple** nodes: their rules are listed by title only, each with its command | a ripple of twelve callers in six folders must not put six rule sets in front of one change |
 | which tag means "rule" is a setting: `[tasks] rule-tag = "rule"` | V-NOC gives no tag a meaning by itself (21: `tags.toml`); the project may already call them `convention` |
-| **rules for the whole project are rule notes on the project's root**, `/` (`.vnoc/root/`, [`../../21-agent-cli/10-root-docs.md`](../../21-agent-cli/10-root-docs.md)). The root's other docs (an overview, a plan for the whole project) are not printed in a brief: one line says they are there, and `vnoc show /` reads them | the root holds every node, so its rules reach every task of every plan; a rule on one plan's top task would not reach a second plan |
+| **rules for the whole project are rule notes on the project's root**, `/` (`.vnoc/root/`, [`../../21-agent-cli/10-root-docs.md`](../../21-agent-cli/10-root-docs.md)). Until the root's docs are built (A17 of `docs/21`) they are the top task's `rules.md`; moving them to the root is your act. The root's other docs (an overview, a plan for the whole project) are not printed in a brief: one line says they are there, and `vnoc show /` reads them | the root holds every node, so its rules reach every task of every plan; a rule on one plan's top task would not reach a second plan |
 | **they work without tasks too.** `vnoc show <node>` prints a node's notes already, rules among them; an agent that never heard of tasks and follows the first skill ("read the notes before you change code") still meets them | a rule that only a task can deliver is lost the day someone works without one ([`../agents/05`](../agents/05-going-around.md)) |
 
 | What is in the repository travels with the code | |
@@ -195,6 +195,6 @@ What does **not** hold, said plainly:
 | a rule note's `check` run at `finish` | TK7 | small |
 | a skill's folder checked for the task's agent | TK10 | small |
 | *Keep on a node…* at the closing review | TK26 (the screen); `vnoc task rule keep <task> <node>` before that, TK8 | medium: the attach flow, from a task |
-| rule notes on the project's root | `.vnoc/root/`, step A17 of [`../../21-agent-cli/09-build-order.md`](../../21-agent-cli/09-build-order.md), on its own branch from `main`; merged into `tasks-plan` before TK4, which reads the root's rule notes | small, in tasks: the root is the first stop of the walk up the folders |
+| rule notes on the project's root | `.vnoc/root/`, step A17 of [`../../21-agent-cli/09-build-order.md`](../../21-agent-cli/09-build-order.md), on its own branch from `main`; read by TK4b, whenever A17 is merged into `tasks-plan` (no step waits for it) | small, in tasks: the root is the first stop of the walk up the folders |
 
 Next: [`../storage/01-where-it-lives.md`](../storage/01-where-it-lives.md)
