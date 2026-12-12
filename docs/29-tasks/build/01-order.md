@@ -63,7 +63,7 @@ Phase 1 is written out step by step, and phase 2 nearly so. Phases 3 to 5 are ta
 - **A refusal has every reason at once, and names the command that would work** ([`../agents/02`](../agents/02-commands.md) §2).
 - **A task never moves the index's revision.** A write to the store sends `vnoc/tasksChanged` (TK21) and starts no index update
   (tours D12, the same rule).
-- **Checks per commit, light:** `cargo test -p vnoc tasks` (the module's unit tests) and `cargo test -p vnoc --test task` when
+- **Checks per commit, light:** `cargo test -p vnoc --lib tasks` (the module's unit tests, and only them) and `cargo test -p vnoc --test task` when
   `crates/` changed, with the Python driver built first or `VNOC_DRIVER` set; `cargo clippy -p vnoc` on the step's commit.
   **The full suites, once:** `cargo test --workspace`, `cargo clippy --workspace` and `pnpm -r test` after the **last** commit of a
   phase, never per commit.

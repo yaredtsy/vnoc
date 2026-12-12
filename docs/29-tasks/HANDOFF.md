@@ -80,11 +80,11 @@ Agents you start: no Fable sub-agents (cost). Review yourself, or use Sonnet or 
 Rules that every prompt carries:
 
 - stage by explicit path; never `git add .` or `git add docs`; do not touch `docs/futureplan/`; do not push
-- light checks per commit (`cargo test -p vnoc tasks`, clippy on the crate); **the full suites once, after the last commit of a phase**
+- light checks per commit (`cargo test -p vnoc --lib tasks`, clippy on the crate); **the full suites once, after the last commit of a phase**
 - a finding needs evidence; if the plan is wrong or silent, stop and say so
 - a step that settles a `[check]` or a `[measure]` writes the answer into the file that asked
 - the workspace's tests need the three drivers built at this version (TK0's report: the prebuilt 0.4.0 ones fail 7 tests on
-  version strings). `cargo test -p vnoc tasks` needs none
+  version strings). `cargo test -p vnoc --lib tasks` needs none
 
 ## 6. Where the build stands
 
