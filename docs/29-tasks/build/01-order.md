@@ -120,7 +120,8 @@ crates/vnoc/src/tasks/
 
 crates/vnoc/src/cli/task/
 ├── mod.rs          the subcommands' table                                TK4
-├── read.rs         list · show · turn · check · config · built           TK4, TK12, TK17, TK18
+├── read.rs         list · show · turn · outline · check · config · built  TK4, TK12, TK17, TK18
+├── notes.rs        the project's notes, given to tasks/told.rs            TK4
 ├── plan.rs         plan · add · edit · move · need · export · import     TK5
 ├── you.rs          approve · send-back · pass · answer · give · take · stop · drop · keep · delete · restore   TK6, TK8, TK14, TK15
 └── work.rs         next · note · touch · ask · answer · finish · hand-back · wait · hook   TK7, TK8, TK14, TK16, TK19

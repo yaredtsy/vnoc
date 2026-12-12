@@ -293,10 +293,13 @@ Commit: `tasks TK3d: a removal is searched by its top-level names; a method is l
 |---|---|
 | `cli/args.rs`, `cli/mod.rs` | `Task(TaskCommand)`: the subcommands of this step |
 | `cli/task/mod.rs`, `cli/task/read.rs` | `list` (units; `<id>`: one level under it; `--all`; `--state <s>`; `--mine`), `show <id>` (`--log`, `--plan`), `turn`. A start of an id is enough when one task has it; several: listed, exit `2` |
+| `cli/task/notes.rs` | the notes of the project read from the tree (every doc of every node, on its node) and given to `tasks::told` as a `ListNotes`, with each task's `rules.md`; `vnoc show <node> --rules` uses it with no task |
+| `tasks/task.rs`, `tasks/store.rs`, `tasks/told.rs` | `name` and `always` of a `[[doc]]`, `home` and `docs` of a task; `Store::read_plan` and `read_rules`; the documents a task is told of, a note read from its file (`Note::from_markdown`), and `told::reaching`: the rules that reach a node |
 | `tasks/brief.rs` | `Brief` as data (each part of [`../agents/02`](../agents/02-commands.md) §3 that this phase has: the head, *under*, HANDOFF, PLAN, WRITE with the rest-of-file line and the implied-file line, CONTEXT with where the node is, LEAVE, CHECK, WITH, MORE) and `print(brief, style)` |
 | `tasks/turn.rs` | `your_turn(plan, computed, logs) -> Vec<Row>`: proposed units · leaves in review · open questions, longest first |
 | `crates/vnoc/tests/task.rs`, `tests/common/` | the process-level tests of tasks; a helper that makes a repository with the Miniblog fixture in a temp folder and a store from hand-written `task.toml` files (until TK5 gives `plan`) |
 | `tests/golden/task-list.txt`, `.json`, `task-list-one.txt`, `task-show.txt`, `.json`, `task-show-parent.txt`, `task-show-waiting.txt`, `task-turn.txt` | |
+| `tests/golden/task-outline.txt`, `task-show-prompt.txt`, `task-show-told.txt`, `task-show-rules.txt`, `show-rules.txt` | the goldens of the next two paragraphs |
 
 Tests: the golden files; `--json` has `"schema": 1` and every part of the brief as a key; an id that no task has: exit `2` with the
 nearest ids; `list` in a project with no store prints one line (*no tasks yet: `vnoc task plan --file …` or `vnoc task add`*) and
@@ -314,6 +317,27 @@ line with where it is from; the limit (40 lines of rules, then one line per sour
 the rules that reach a node, with no task (golden `task-show-told.txt`, `task-show-rules.txt`, `show-rules.txt`). **[check]** in
 this step: whether a folder with no note of its own but under one that has a rule note is found without an ID (it must be: the
 walk is by path).
+
+**Checked** (TK4, 2026-12-12, macOS arm64, `vnoc 0.5.0` debug, the Python driver built in release; a copy of Miniblog outside this repository, its own `git init`, `vnoc init`, one note attached with `vnoc doc new blog --title Layout --tag rule`):
+**yes, a folder with no note and no ID of its own is found.** `blog/` got a `.vnoc-id`; `blog/models/` has none (`ls -a`), and `vnoc show blog/models --no-code` says `docs (0)` with no ID. `vnoc show blog/models --rules` prints
+`a note on blog "Layout"`, and so does `vnoc show blog/models/post.py::Post --rules`; the brief of a leaf that creates `blog/models/like.py::Like` has `Layout` as its first rule (test
+`a_folder_with_no_note_of_its_own_under_one_with_a_rule_note_is_found_without_an_id`). The walk is `tasks::code::chain` over the address, a step for each folder, file and class, and asks the notes only of the steps that have some; an ID is only how a note finds
+its node, and a step with no ID has no note to find. A ghost's own folders are steps of the walk too: a rule on `blog/store/` reaches a leaf that creates `blog/store/likes.py::save_like`, a file that is not there yet.
+
+**Settled as built, to be confirmed** (the docs were silent or read two ways; none is a rule of the model; each is one place to change):
+
+| Where | What the step did | The doc that is open |
+|---|---|---|
+| the limit of RULES | 40 lines of rules are printed in full, source by source, in the order of [`../model/09`](../model/09-context-rules-skills.md) §6 (the code's first, then the work's); the first source that does not fit, and every one after it, is one line (`<n> lines · vnoc task show <id> --rules`) | `model/09` §6 *past it each source is one line*: read as *the sources past the limit*, and not as *all of them once the total passes it* |
+| a document's `path` | read from the `home` of the task that holds it, as `home/path`; with no `home`, as it is written | `model/07` §4.4 says *a `path` is read from it* and shows a `path` that already holds the whole path |
+| a name in `docs` that no task above has | printed in DOCS as `docs = "x": no task above has a document of that name` | `model/07` §4.4 is silent |
+| the top task's documents | its own, all of them: nothing above it filters | `model/07` §4.4 *the top shows all of them* may mean every document of the plan |
+| the notes of the node a task writes | under its WRITE line, after PLAN | `model/09` §2 says *before the plan*; the example of `agents/02` §3 has PLAN first |
+| RIPPLE | printed in the brief with the tie of each node and the count past three, and no marks (`✓ ○` are read from the code: TK17); the rules a ripple's nodes bring are one line, by title | `build/03` TK4 does not list RIPPLE among the parts of this phase |
+| *Your turn* | a proposed *unit* (a task that is its own unit and is shown *proposed*), a leaf shown *review*, an open `ask` (the last answer of it is not `answered`), and a no-code leaf that is yours; the longest waiting first, from the record that began the wait; each row says since when, not how long (a text with the time of day in it is no golden) | `build/03` TK6 later changes the leaves in review (`[tasks] review = "unit"`) |
+| the one line of *what the project is* | the first line of the top task's `plan.md`, under *under* | `model/07` §4.6 says *its `plan.md` says what the project is* |
+| `show <step> --prompt` | the commit message is the step's `commit` mark (`true`: `{unit}: {title}`, the default of `[tasks] commit-message`); a step with none has no line | `agents/02` §1 |
+| `--mine` | the tasks whose claim is held by the name in `here.toml`, else `you` | `agents/02` §1 |
 
 Commit: `tasks TK4: vnoc task list, show (the brief), turn`
 
