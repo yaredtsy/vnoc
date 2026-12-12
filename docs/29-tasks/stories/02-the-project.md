@@ -64,7 +64,7 @@ miniblog/
 | `Store` is a protocol with one store behind it | a second store: a new driver for a protocol (09 case 2) |
 | `web/index.ts` re-exports every part of the client | a second place every part writes into, in another language: `adds`, with the tie `list` |
 | `interface Post` in `web/types.ts`, read by every component | a node of the kind `class` that is not a class; a context node |
-| `api.ts` has an overloaded `fetchPosts`, and a quoted name, `routes."/posts"` | a name defined twice (`#2`); an address no Python name could have ([`../model/02`](../model/02-ghosts-and-new-code.md) §6) |
+| `api.ts` has an overloaded `fetchPosts` (one node), a getter and a setter `PostQuery.word`, and a quoted name, `routes."/posts"` | a name defined twice (`PostQuery.word#2`); an address no Python name could have ([`../model/02`](../model/02-ghosts-and-new-code.md) §6) |
 | `PostList.tsx` | a text that must be outlined as its file, for as built |
 | `package-lock.json`, and `node_modules/` once installed | files every branch changes; a folder the scan skips (06 B6) |
 

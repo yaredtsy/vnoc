@@ -208,7 +208,7 @@ there are three: Python, Bend, and TypeScript with JavaScript (`../../30-typescr
 |---|---|
 | an interface, a type alias, an enum, a namespace is a node of the kind **`class`** | the wire has two kinds (30 §3). `+ Post`, kind `class`, is right for `interface Post` |
 | a name can hold what a Python name never does: `C.#secret`, `api."my-key"`, `C.[Symbol.iterator]` | an address is taken as the driver gives it ([`02`](02-ghosts-and-new-code.md) §6) |
-| one name can be defined more than once in a file (overloads): the second is `path::name#2` | the location key, as everywhere in V-NOC. A touch on the name with no `#n` means the first; `plan`'s answer says when there are more |
+| one name can be defined more than once in a file: the second definition **with a body** is `path::name#2` (two functions of one name; a getter and a setter, `web/api.ts::PostQuery.word#2`). An overload's signatures and its body are one node | the location key, as everywhere in V-NOC. A touch on the name with no `#n` means the first; `plan`'s answer says when there are more |
 | a declaration file (`.d.ts`) has nodes and no call tree | tasks never ask for a call tree (below) |
 
 **Tasks ask a driver for outlines and text, never for a call tree.** Every check in this folder (a node exists, its hash, what names

@@ -94,7 +94,8 @@ Rules that every prompt carries:
 | **TK1** | done, `760041c`, and **TK1a** `5a5c27d` (the top task has no number), both reviewed |
 | **TK2** | done, `dd12a57` + `eb96482` (its answers), reviewed. The race test ran on macOS only: CI runs it on Windows once the branch is pushed |
 | **TK2a** | done, `b6fc100`, reviewed: a write is all or none (the journal). A leftover temporary file of a journal is a row before TK5 |
-| **TK3** | done, `24f86fd`, reviewed. Two fixes owed, **TK3b** (the step at place 0; a removal waits for its callers), then **TK3a**, the Miniblog fixture: one prompt, two commits, in §7. Then TK4 (its tests run `IndexCode` on the fixture for the first time) |
+| **TK3** | done, `24f86fd`, reviewed. **TK3b** `b0bb3fb` (the step at place 0; a removal waits for its callers) and **TK3a** `2622585` + `fb60766` (the Miniblog fixture, its checks in `build/01` §4), reviewed |
+| **TK3c** | next: a file or folder that is removed waits for the callers of what is in it (`build/03` TK3c). The first commit of TK4's prompt (§7); then the fixture's getter and setter `PostQuery.word` (`build/03` TK3a); then TK4 (its tests run `IndexCode` on the fixture for the first time) |
 | TK4 and on | each has rows in `build/01` §6 |
 
 What TK0 found that the plan did not know, each now a row of §6:
@@ -124,76 +125,11 @@ the top of a file as a node of its own · automatic trial merges · many tagged 
 Open and not blocking a step: where rules, skills and documents go when a task is done (one *Keep*) · the four questions of
 `agents/06` §9 · the hold's trigger (a typo would hold every agent): the user wants a story before it goes into the plan.
 
-## 7. The prompt for the next step: TK3b, then TK3a
+## 7. The prompt for the next step: TK3c, the fixture's getter and setter, then TK4
 
-One prompt, two commits. Handed out only when the disk has room: a build of the crate and of two drivers needs several GB.
-Then TK4. Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
-
-```
-You are implementing two steps of docs/29-tasks in the vnoc repo, one commit each: TK3b (two
-fixes to what TK1 and TK3 compute), then TK3a (the Miniblog fixture).
-Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
-On the branch: TK1 to TK3 (24f86fd).
-
-Read first:
-  docs/29-tasks/build/03-phase-1-files-and-commands.md, the sections "TK3b" and "TK3a" (all
-    of each), and in TK1 the row of tasks/plan.rs (the numbers)
-  docs/29-tasks/model/02-ghosts-and-new-code.md §2 (the step at place 0)
-  docs/29-tasks/model/01-task-and-touch.md §3 (Removes: the four lines, and the rule that a
-    removal waits for the leaves that change its callers)
-  docs/29-tasks/build/01-order.md §4 (the fixture: the code, and the three plans whose
-    addresses TK3a checks)
-  docs/29-tasks/stories/02-the-project.md §2 (Miniblog: its layout and the traps built into it)
-  crates/vnoc/src/tasks/plan.rs, compute.rs, code.rs as TK3 left them
-
-TK3b, in crates/vnoc/src/tasks/plan.rs and compute.rs only:
-  - place 0: only the first child can be numbered 0, and only when its place is exactly 0;
-    every other child counts from 1. Adding the step moves no other number.
-  - a removal also waits for every open leaf of its unit whose write is on a node that names
-    the removed node (Code::named_in), except the removal's own leaf and its own ripple.
-    named_in is by name, so a node of the same name can add a wait: that is accepted; say so
-    in a comment.
-  - the test of model/01 §3's four lines drops its made-up read: the caller's leaf is a
-    `changes` only.
-  Tests: the list under TK3b.
-  Commit: `tasks TK3b: the step at place 0 is 0; a removal waits for its callers`
-
-TK3a, in crates/vnoc/tests/fixtures/miniblog/ only (plus a docs commit for its checks):
-  - the code of build/01 §4, small: a function is a few lines, no framework, the store a
-    dictionary, pytest the only thing installed. Post.body is used in about twelve functions
-    and tests; create_app registers every part's router; web/index.ts re-exports every part;
-    web/api.ts has an overloaded fetchPosts and a quoted name (stories/02 §2).
-  - every address the three plans of build/01 §4 name as existing must exist (rank_posts,
-    build_feed, create_app, User, Post, create_post, clean_text and its callers…), and every
-    address they create must not (Like, save_like, count_likes, like_post,
-    test_feed_follows, blog/models/like.py, blog/store/likes.py, blog/api/likes.py).
-  - the checks, run in a copy outside this repository (its git root would be this one):
-    pytest with only pytest installed; `vnoc tree` with the Python and TypeScript drivers
-    (counts of classes and functions per folder); `vnoc show <address> --no-code` for each
-    address of the three plans (found, or "no node"/"no file" for the ones they create);
-    `vnoc grep 'body'` for how many nodes name Post.body. Write the answers into build/01 §4
-    under its table, as TK0 did for Minicart, with the commands that were run.
-  - the drivers: build the Python and TypeScript drivers at this version if they are not
-    built (drivers/python, drivers/typescript; each has its own target/). If the disk has no
-    room, STOP and say so. Do not delete anything outside this worktree's target/ folders.
-  Commits: `tasks TK3a: the Miniblog fixture`, then `docs: 29: TK3a's checks`.
-
-Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
-and the line. Do not choose a rule of the model.
-
-Rules:
-- Nothing under extension/, webview/ or shared/ changes. In crates/, only what is named above.
-- No process is started by the code. No git is called by the code.
-- A finding needs evidence: the test or the command, and its output.
-- Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
-- Checks: cargo test -p vnoc tasks, and cargo clippy -p vnoc --all-targets -- -D warnings,
-  after TK3b. Not the full suites.
-- Do not push.
-
-Report at the end: for TK3b, what changed and which tests changed and why; for TK3a, the files
-of the fixture, and every check with its command and its output; the test results; every place
-where the docs were silent or disagreed, with the file and the line; anything you could not run.
-```
+One prompt, three commits: TK3c, then `PostQuery.word` and its `#2` in `web/api.ts` with TK3a's checks re-run (the paragraph under
+`build/01` §4 that says the fixture has no `#2` is rewritten then), then TK4. It is written when TK4's rows of `build/01` §6 are decided.
+Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
 ## 8. What goes to Fable, and what does not
 

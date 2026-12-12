@@ -186,6 +186,7 @@ the traps of `stories/02` §2: the lock file is a lock for no dependencies, writ
 | TK3 | ghosts, needs, order, ready and waiting are right for the Miniblog plans |
 | TK3b | the step at place 0 is `0`; a removal waits for the leaves that change its callers |
 | TK3a | the Miniblog fixture: `pytest` passes; `vnoc tree` outlines every file |
+| TK3c | a file or folder that is removed waits for the callers of what is in it |
 | TK4 | `vnoc task list`, `show`, `turn` on a store made by hand |
 | TK5 | `vnoc task plan --file` makes a proposed unit, or refuses with every reason; a leaf's side effects are its ripple; `add`, `edit`, `move` |
 | TK6 | `approve`, `send-back`, `drop`: a plan becomes work |

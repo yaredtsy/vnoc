@@ -244,7 +244,7 @@ Commit: `tasks TK3b: the step at place 0 is 0; a removal waits for its callers`
 
 | Files | What |
 |---|---|
-| `crates/vnoc/tests/fixtures/miniblog/` | the code of [`01-order.md`](01-order.md) §4: small (a function is a few lines), Python with a TypeScript client, no framework, the store a dictionary. `Post.body` is used in about twelve functions and tests; `create_app` registers every part's router; `web/index.ts` re-exports every part |
+| `crates/vnoc/tests/fixtures/miniblog/` | the code of [`01-order.md`](01-order.md) §4: small (a function is a few lines), Python with a TypeScript client, no framework, the store a dictionary. `Post.body` is used in about twelve functions and tests; `create_app` registers every part's router; `web/index.ts` re-exports every part; `web/api.ts` has a class `PostQuery` with a getter and a setter `word`, where `fetchPosts` keeps the search word: `web/api.ts::PostQuery.word` and `web/api.ts::PostQuery.word#2`, the fixture's case of a name defined twice |
 | `crates/vnoc/tests/fixtures/miniblog-plan/` | not yet: the three plan files are TK5's |
 
 Checks, written into [`01-order.md`](01-order.md) §4 under the table: `pytest` passes in a copy outside this repository with only `pytest`
@@ -253,6 +253,21 @@ three plans of §4 name that exists is found by `vnoc show`, and every one they 
 (`vnoc grep`).
 
 Commit: `tasks TK3a: the Miniblog fixture`
+
+---
+
+### TK3c A file or folder that is removed waits for the callers of what is in it
+
+| Files | What |
+|---|---|
+| `tasks/code.rs` | `Code::nodes_in(address)`: the functions and classes inside a file or a folder, from the index (`IndexCode`) and from the list (`ListCode`). Written once, for this step and for TK5's `still-used` |
+| `tasks/compute.rs` | **a removal of a file or a folder waits for the callers of what is in it** ([`../model/01`](../model/01-task-and-touch.md) §3: removing a file removes everything in it, and it is removed after what it holds stops being used): every open leaf of its unit whose write is on a node that names a node inside it, by TK3b's rule and with its exceptions. **A node inside the removed file or folder is not a caller**: it goes with the file. The refusal of a caller placed after its removal names both moves: the caller before the removal, or the removal after the caller. **Two removals whose nodes name each other** are a loop; its refusal says the fix: one leaf for both, or one in the other's ripple (`with`) |
+
+Tests: leaf 1.1 changes `create_post` to stop calling `clean_text`, leaf 1.2 removes the whole file `blog/text.py`: 1.2 waits for 1.1; the same
+with the folder that holds the file; a removed file that nothing names: no wait; a node inside the removed file that names another node in it:
+no wait; two removals whose functions name each other: the loop, refused, with its fix.
+
+Commit: `tasks TK3c: a file or folder that is removed waits for the callers of what is in it`
 
 ---
 
@@ -335,7 +350,8 @@ ones in the log.
 when that is more than the limit; a leaf that creates a node in a folder with no rule note, beside a folder that has one, is
 named once. Tests: a plan with a leaf under `app/models/`: the answer names the rule note and the skill.
 
-**Removing**, in this step: **`still-used`**: for every `removes`, `Code::named_in` for the node; each node that names it must be
+**Removing**, in this step: **`still-used`**: for every `removes`, `Code::named_in` for the node (for a file or a folder: for every node
+in it, `Code::nodes_in` of TK3c); each node that names it must be
 written by an earlier leaf of the plan or be in the removal's ripple, else it is named in the answer and the agent must answer it
 (`ok = { still-used = "<why it is not a use>" }`) or change the plan; the tie `helper` is checked the other way round (the leaf's node
 names the removed one). Tests: a removal with one caller not in the plan: named, and refused until answered; with the caller in
