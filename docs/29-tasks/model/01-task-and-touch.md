@@ -298,7 +298,7 @@ What makes a node a side effect is that **it hangs on the leaf's node**. The tie
 | `helper` | was used only by the leaf's node, and is removed with it (a ripple node with the role `removes`) | the other way round: the leaf's node, before the change, names it |
 | any other words | something the four do not cover | its text names that node |
 
-"Names" is the node's own name as a whole word (for a quoted or a computed TypeScript name, `api."my-key"`, the text inside the quotes or brackets). It is cheap, it works in every language, and it is what the tie means. When the
+"Names" is the node's own name as a whole word (for a quoted or a computed TypeScript name, `api."my-key"`, the text inside the quotes or brackets). **A ripple may say the word instead: `names = "body"`, or a list**: a ripple node is tied if it names any of them. It is for a change the code calls by another word than the node's name: the rename of the field `Post.body` changes the class `Post`, and its users say `post.body`. *Named in N other nodes*, in `plan`'s answer, searches the same word, and is a line, never a refusal. **Finding the ripple's nodes is the agent's job** (`vnoc grep <word> --names`); V-NOC proposing them from the code is after stop 2 ([`../build/05`](../build/05-phases-3-to-5.md)). It is cheap, it works in every language, and it is what the tie means. When the
 leaf's node exists, the check is made when the plan is written. When the leaf creates its node, the check is made when the work is
 finished: the lines added to the ripple's node name the new one.
 

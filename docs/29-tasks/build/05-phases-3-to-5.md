@@ -23,6 +23,7 @@ review has the stages `command` and `you` (TK8) · `[lead]` and `[[reviewer]]` a
 | What | Is | Leans on |
 |---|---|---|
 | **a change is passed down, and the ladder** | the text below | `parent-changed` (TK16), `told.rs`, `when.rs` |
+| **V-NOC proposes the ripple of a change from the code** | until then the agent finds the ripple's nodes (`vnoc grep`) and `names` says the word ([`../model/01`](../model/01-task-and-touch.md) §4) | `Code::named_in` |
 | **an agent reviews a plan** (the answers `agent` and `confirm` of `your-plan`, [`../model/05`](../model/05-situations-and-settings.md) §2) | designed with the agent as a review stage: stages with an agent and a model, on any task, the nearest parent's winning. Two gaps, from [`../agents/03`](../agents/03-agent-and-model.md): the planner is set only in the settings (`[tasks.run.plan]`): it should also be set on a task and inherited like `[run]` (phase 4, where `[run]` is built) · nothing names who reviews a plan | `when.rs` (TK12), `[[reviewer]]` |
 | **an agent as a stage of a review** | `review(id)` prints the closing review as a brief; `pass` by an agent only at a stage `by = "agent"`, with a why, and never by the agent that finished the task or anything under it (S12) | the stages of TK8 |
 

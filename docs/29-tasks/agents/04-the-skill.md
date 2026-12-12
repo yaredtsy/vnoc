@@ -107,7 +107,7 @@ description: Plans work as V-NOC tasks on the code's own functions, classes and 
   read the code first · every leaf writes one node, and says why in one line · search before you create
   a leaf is a file for new code, a function for a change · a read of what a draft will create says `from`
   the three marks: `unit` where the parts share the least code · `step` for one sitting · `commit` where the branch is green
-  what else must change goes into the leaf's ripple: the three questions; prefer `after`
+  what else must change goes into the leaf's ripple: the three questions; prefer `after`; find it yourself: `vnoc grep <word> --names`
   say `adds` when you only add · write the plan file · `vnoc task plan --file` · fix what it refuses · then stop: it waits for a yes
   the example plan file
 

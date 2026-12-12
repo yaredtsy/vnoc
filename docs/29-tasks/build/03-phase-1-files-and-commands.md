@@ -470,6 +470,22 @@ Commit: `tasks TK5: vnoc task plan: a whole tree in one write, or every reason w
 
 ---
 
+### TK5a A ripple's word; the rename's real users
+
+| Files | What |
+|---|---|
+| `tasks/plan_file.rs` and its parts | `names` on a ripple, a word or a list ([`../model/01`](../model/01-task-and-touch.md) §4): a ripple node is tied if it names any of them; *named in N other nodes* searches that word, and stays a line |
+| `tests/fixtures/miniblog-plan/rename.toml` | `names = "body"`, and every real user of `Post.body`, chosen from the 15 nodes TK3a's `vnoc grep 'body'` found, each kept or left out for a reason the report gives. One node that names `body` and is not a user is left out, as a test |
+| `tasks/here.rs` | the session id is read from `CLAUDE_CODE_SESSION_ID` only ([`../storage/02`](../storage/02-the-files.md) §6) |
+
+Tests: a ripple with `names = "body"`: a node that says `post.body` is tied, one that says neither `body` nor the leaf's node is `untied`; *named in N* counts the
+nodes that name `body`; the rename plan is accepted with no `untied` answered; the node left out is not in the ripple and is no refusal; a ripple with no
+`names`: as before. The goldens that print the rename are made again and read.
+
+Commit: `tasks TK5a: a ripple says the word its nodes name; the rename lists its real users`
+
+---
+
 ### TK6 Your verbs on a plan
 
 | Files | What |

@@ -98,7 +98,8 @@ Rules that every prompt carries:
 | **TK3c** | done, `f2d84d6`, and the fixture's getter and setter `PostQuery.word` (`9d721cf`), reviewed |
 | **TK3d** | done, `cc6d489`, reviewed |
 | **TK4** | done, `54b0bda` + `ab54c2d` (the [check]: a folder is found by path, no ID; what the step settled where the docs were silent: a table in `build/03` TK4), reviewed. Its tests' hand-written store says *Minicart* and `blog/store/counts.py`: TK5 moves them onto `plan` and the real likes plan |
-| **TK5** | done, `b443c69` + `fc7fae6` (what it settled: a table in `build/03` TK5), reviewed. A fix owed, TK5a (a ripple's `names`; the rename's real users; the session variable) |
+| **TK5** | done, `b443c69` + `fc7fae6` (what it settled: a table in `build/03` TK5), reviewed |
+| **TK5a** | next, in §7: a ripple's `names`; the rename lists every real user of `Post.body`; the session variable. Then TK6, after its row E4 |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
 | TK4 and on | each has rows in `build/01` §6 |
 
@@ -129,70 +130,57 @@ the top of a file as a node of its own · automatic trial merges · many tagged 
 Open and not blocking a step: where rules, skills and documents go when a task is done (one *Keep*) · the four questions of
 `agents/06` §9 · the hold's trigger (a typo would hold every agent): the user wants a story before it goes into the plan.
 
-## 7. The prompt for the next step: TK5
+## 7. The prompt for the next step: TK5a
 
 Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
 ```
-You are implementing one step of docs/29-tasks in the vnoc repo: TK5 (writing a plan: vnoc task
-plan, add, edit, move, need, export, import; who a command is by).
+You are implementing one small step of docs/29-tasks in the vnoc repo: TK5a (a ripple says the
+word its nodes name; the rename plan lists its real users; the session variable).
 Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
-On the branch: TK1 to TK4 (54b0bda, ab54c2d), and the plan's edits after them.
+On the branch: TK1 to TK5 (b443c69, fc7fae6), and the plan's edits after them.
 
 Read first:
-  docs/29-tasks/build/03-phase-1-files-and-commands.md, the section "TK5" (all of it, with its
-    parts "The whole plan", "What a task is told", "Removing", "Needs on what is used")
-  docs/29-tasks/build/01-order.md §2 (the rules of every step), §3 (the module), §4 (the
-    fixture and its three plans: likes, follows, rename)
-  docs/29-tasks/agents/02-commands.md §2 (rules for all commands, who a command is by) and §4
-    (the plan file: its form, its rules, the answer to the same plan sent twice)
-  docs/29-tasks/storage/02-the-files.md §1 (names.toml in the layout) and §6 (who a command is
-    by, one session one name). Do not add a fenced example to §2, §4 or §5: the tests read them
-  docs/29-tasks/model/01-task-and-touch.md §2 (the arrows: a plan by you, by an agent), §3
-    (touches, removes, which names are searched), §4 (the ripple)
-  docs/29-tasks/model/02-ghosts-and-new-code.md §1, §2, §5 (ghosts, new folders and files,
-    similar)
-  docs/29-tasks/model/05-situations-and-settings.md §2 (the family your-plan, and the names
-    this step asks)
-  docs/29-tasks/model/06-edge-cases.md E11, model/07-plans-and-tasks.md §4.1 (drafts, the split)
-  crates/vnoc/src/tasks/ and crates/vnoc/src/cli/task/ as TK4 left them; tests/task.rs and
-  tests/common/tasks.rs
+  docs/29-tasks/build/03-phase-1-files-and-commands.md, the section "TK5a" (all of it), and the
+    table TK5 wrote ("Settled as built")
+  docs/29-tasks/model/01-task-and-touch.md §4 (the tie, and the paragraph on "Names" with `names`)
+  docs/29-tasks/agents/02-commands.md §4 (the row on `names`)
+  docs/29-tasks/storage/02-the-files.md §6 (who a command is by: the session variable)
+  docs/29-tasks/build/01-order.md §4 (the rename plan) and its TK3a checks (the 15 nodes that
+    name `body`)
+  crates/vnoc/src/tasks/plan_file.rs and plan_file/, tasks/here.rs, and
+  crates/vnoc/tests/fixtures/miniblog-plan/rename.toml as TK5 left them
 
-What to build: the files and the tests of TK5's section, and only those. Its tests are the list
-in the section and in the rows of tests/task.rs. Three things to know:
-  - who a command is by (storage/02 §6) is built here, in tasks/here.rs (with names.toml written
-    under the store's lock, as part of the write), and used by `plan`: by you `todo` (your-plan
-    = off, from the when.rs stub), by an agent or a writer not known `proposed`. TK6 and TK8
-    use it for approve and pass: do not build those verbs.
-  - TK4's tests move onto `plan` with tests/fixtures/miniblog-plan/ (likes, follows, rename as
-    build/01 §4 writes them, each `why` by hand): the top task is Miniblog, count_likes is in
-    blog/store/likes.py. TK4's golden files are made again (VNOC_BLESS=1) and read before they
-    are committed; say in the report what changed in each.
-  - the tests run IndexCode on Miniblog with the Python driver, as TK4's do: VNOC_DRIVER set to
-    drivers/python/target/release/vnoc-driver-python. Do not build a debug driver (the disk is
-    small). Nothing needs the TypeScript driver.
+What to build: the files and tests of TK5a's section, and only those.
+  - rename.toml: run `vnoc grep 'body' --names` on a copy of the fixture (outside this
+    repository, as TK3a did), read each node, and keep in the ripple every node that reads or
+    writes the field `body` of a post, with its tie. Leave out the ones that only name the word
+    (a dictionary key, a request field, a column): one of them is the test. Give the reason for
+    each of the 15 in the report. The leaf's own class (Post and what is inside it) is the leaf,
+    not its ripple. If the TypeScript client is in or out depends on whether the field reaches
+    it: say what you found, and STOP if the plan does not say.
+  - the goldens that print the rename are made again (VNOC_BLESS=1) and read.
+  - here.rs reads the session id from CLAUDE_CODE_SESSION_ID only; VNOC_SESSION and
+    CLAUDE_SESSION_ID go.
 
 Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
-and the line. Do not choose a rule of the model. Where you settle something the docs leave
-open, write it in a table in build/03 TK5, as TK4 did.
+and the line. Do not choose a rule of the model.
 
 Rules:
-- Nothing under extension/, webview/ or shared/ changes. In crates/, only what TK5 names.
-- Nothing outside tasks/ and cli/task/ learns the store's formats. No process is started by the
-  code. No git is called by the code. A read never writes to the store.
+- Nothing under extension/, webview/ or shared/ changes. In crates/, only what TK5a names.
+- No process is started by the code. No git is called by the code.
 - A finding needs evidence: the test or the command, and its output.
 - Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
-- Checks: cargo test -p vnoc --lib tasks, cargo test -p vnoc --test task (with VNOC_DRIVER set),
-  and cargo clippy -p vnoc --all-targets -- -D warnings. Not the full suites. Do not run
-  cargo fmt on files outside this step.
-- Commit: `tasks TK5: vnoc task plan: a whole tree in one write, or every reason why not`, and a
-  `docs:` commit after it for what you settled.
+- Checks: cargo test -p vnoc --lib tasks, cargo test -p vnoc --test task (VNOC_DRIVER set to
+  drivers/python/target/release/vnoc-driver-python), and cargo clippy -p vnoc --all-targets
+  -- -D warnings. Not the full suites. Do not run cargo fmt on files outside this step. Do not
+  build a debug driver: the disk is small.
+- Commit: `tasks TK5a: a ripple says the word its nodes name; the rename lists its real users`.
 - Do not push.
 
-Report at the end: what each file does; the golden files (new, and TK4's made again: what
-changed); task-plan.txt pasted; the tests and their results; every place where the docs were
-silent or disagreed, with the file and the line, and what you settled; anything you could not
-run.
+Report at the end: what changed; the 15 nodes, each kept or left out, and why; the goldens made
+again and what changed in each; the test results; every place where the docs were silent or
+disagreed, with the file and the line; anything you could not run.
 ```
 
 ## 8. What goes to Fable, and what does not

@@ -222,6 +222,7 @@ already proposed: likes (k1a0), the same 5 tasks. Nothing written.
 | a task with `creates` / `changes` / `adds` / `removes` is a leaf; one with children has none of them | |
 | a `removes` comes after what uses the node: its users are changed by earlier leaves, or are in its ripple, which is `with`. Clean-up (a helper nothing else used, a test) is a ripple node with the role `removes` | [`../model/01`](../model/01-task-and-touch.md) §3 |
 | a leaf may have a `ripple` (two at most: one `with`, one `after`): a mode, a `why`, and nodes that each have a `tie`. A `with` ripple of more than three nodes needs `ok = { wide-ripple = "<why not in steps>" }` | [`../model/01`](../model/01-task-and-touch.md) §4 |
+| a ripple may have `names = "<word>"` (or a list): the word its nodes name, when it is not the leaf's node's name (the rename of `Post.body`: `names = "body"`). **The ripple is yours to find**: `vnoc grep <word> --names` lists every node that names it; leave out the ones that only look the same | [`../model/01`](../model/01-task-and-touch.md) §4 |
 | the order of the file is the order of the plan | `place` is made from it |
 | each read has a `node` and a `why`: the why is required | a context node says what it is needed for |
 | `kind` on a task is your word for a unit (feature, bug). What a `creates` makes is `node-kind`: `function` · `class` · `file` · `folder` | one key, one meaning |

@@ -193,6 +193,7 @@ the traps of `stories/02` §2: the lock file is a lock for no dependencies, writ
 | TK4 | `vnoc task list`, `show`, `turn` on a store made by hand |
 | TK4b | the project root's rules first in every brief (whenever A17 is merged; no step waits for it) |
 | TK5 | `vnoc task plan --file` makes a proposed unit, or refuses with every reason; a leaf's side effects are its ripple; `add`, `edit`, `move` |
+| TK5a | a ripple says the word its nodes name (`names`); the rename plan lists every real user of `Post.body` |
 | TK6 | `approve`, `send-back`, `drop`: a plan becomes work |
 | TK6a | `cargo test -p vnoc --test stories`: stories 1 to 3, run by the model, print the texts that were read and kept; generated stories hold every rule of `model/00` §8 |
 | TK7 | an agent's whole loop but questions: `next`, `note`, `touch`, `finish`, `hand-back`; the inbox |
