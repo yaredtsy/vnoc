@@ -95,7 +95,8 @@ Rules that every prompt carries:
 | **TK2** | done, `dd12a57` + `eb96482` (its answers), reviewed. The race test ran on macOS only: CI runs it on Windows once the branch is pushed |
 | **TK2a** | done, `b6fc100`, reviewed: a write is all or none (the journal). A leftover temporary file of a journal is a row before TK5 |
 | **TK3** | done, `24f86fd`, reviewed. **TK3b** `b0bb3fb` (the step at place 0; a removal waits for its callers) and **TK3a** `2622585` + `fb60766` (the Miniblog fixture, its checks in `build/01` §4), reviewed |
-| **TK3c** | next, with the fixture's getter and setter `PostQuery.word` (`build/03` TK3a): one prompt, two commits, in §7. Then TK4, which waits for two things: the third row of `build/01` §6 (a task that names no documents), and A17 of `docs/21` (docs on the project root), built by the user in another session on its own branch from `main`, then `main` merged into `tasks-plan` |
+| **TK3c** | done, `f2d84d6`, and the fixture's getter and setter `PostQuery.word` (`9d721cf`), reviewed |
+| **TK3d** | next, in §7: a removal is searched by its top-level names; a method's callers are left to the check. Then TK4, which waits for two things: the third row of `build/01` §6 (a task that names no documents), and A17 of `docs/21` (docs on the project root), built by the user in another session on its own branch from `main`, then `main` merged into `tasks-plan` |
 | TK4 and on | each has rows in `build/01` §6 |
 
 What TK0 found that the plan did not know, each now a row of §6:
@@ -125,68 +126,54 @@ the top of a file as a node of its own · automatic trial merges · many tagged 
 Open and not blocking a step: where rules, skills and documents go when a task is done (one *Keep*) · the four questions of
 `agents/06` §9 · the hold's trigger (a typo would hold every agent): the user wants a story before it goes into the plan.
 
-## 7. The prompt for the next step: TK3c, then the fixture's getter and setter
+## 7. The prompt for the next step: TK3d
 
-One prompt, two commits. TK4's prompt is written when its row of `build/01` §6 is decided and A17 is merged. Earlier prompts are in
+One prompt, one commit. TK4's prompt is written when its row of `build/01` §6 is decided and A17 is merged. Earlier prompts are in
 git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
 ```
-You are implementing two small steps of docs/29-tasks in the vnoc repo, one commit each: TK3c
-(a file or folder that is removed waits for the callers of what is in it), then a getter and
-a setter in the Miniblog fixture.
+You are implementing one small step of docs/29-tasks in the vnoc repo: TK3d (a removal is
+searched by its top-level names; a method's callers are left to the check).
 Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
-On the branch: TK1 to TK3b and TK3a (b0bb3fb, 2622585, fb60766), and the plan's edits after them.
+On the branch: TK1 to TK3c (f2d84d6) and the fixture's getter and setter (9d721cf).
 
 Read first:
-  docs/29-tasks/build/03-phase-1-files-and-commands.md, the sections "TK3c" and "TK3a" (all of
-    each), and in TK5 the paragraph "Removing" (still-used: it will use the method you write)
-  docs/29-tasks/model/01-task-and-touch.md §3 (Removes: the rows "removing a file or a folder
-    removes everything in it" and "a file or folder is removed after what it holds stops being
-    used"; and in "What a node is, in each language" the row on `#2`)
-  docs/29-tasks/build/01-order.md §4 (the fixture, and its checks under the table)
-  crates/vnoc/src/tasks/code.rs and compute.rs as TK3b left them (removed_name, caller, the
-    test of model/01 §3's four lines)
+  docs/29-tasks/build/03-phase-1-files-and-commands.md, the section "TK3d" (all of it), and
+    "TK3b" and "TK3c" for what it changes
+  docs/29-tasks/model/01-task-and-touch.md §3, Removes: the row "which names are searched", and
+    the rows around it
+  crates/vnoc/src/tasks/compute.rs as TK3c left it (removed_name, callers_of, caller, removal,
+    and their tests), and Code::nodes_in in code.rs
 
-TK3c, in crates/vnoc/src/tasks/code.rs and compute.rs only:
-  - Code::nodes_in(address): the functions and classes inside a file or a folder, for ListCode
-    and IndexCode. It is written once: TK5's still-used will call it too.
-  - a removal of a file or a folder waits for every open leaf of its unit whose write is on a
-    node that names a node inside it: TK3b's rule, with its exceptions (its own leaf, its own
-    ripple). A node inside the removed file or folder is not a caller: it goes with the file.
-  - the refusal of a caller placed after its removal names both moves: the caller before the
-    removal, or the removal after the caller.
-  - two removals whose nodes name each other are a loop: its refusal says the fix, one leaf for
-    both, or one in the other's ripple (`with`).
-  Tests: the list under TK3c.
-  Commit: `tasks TK3c: a file or folder that is removed waits for the callers of what is in it`
-
-Then, in crates/vnoc/tests/fixtures/miniblog/web/api.ts and docs/29-tasks/build/01-order.md §4:
-  - web/api.ts: a class PostQuery with a getter and a setter `word`, where fetchPosts keeps the
-    search word; small, as the rest of the fixture.
-  - run again, in a copy outside this repository, as TK3a did: `vnoc status` and `vnoc tree web`
-    with both drivers (the counts change), and `vnoc show` for `web/api.ts::PostQuery.word` and
-    `web/api.ts::PostQuery.word#2`. The drivers are built (drivers/*/target/release).
-  - build/01 §4, under the table: rewrite what changed (the counts; the paragraph that says the
-    fixture has no #2 now says where #2 is, and keeps that fetchPosts's overloads are one node),
-    with the commands that were run.
-  Commit: `tasks TK3a: a getter and a setter in web/api.ts, the fixture's #2`
+TK3d, in crates/vnoc/src/tasks/compute.rs only:
+  - the names searched for a removal: a removed function or class, its own name; a removed
+    file or folder, the names of the functions and classes at its top. A method or a nested
+    function is never searched, removed alone or with what holds it: a removed method gives
+    no caller wait and no caller refusal. A `reads` on a removed method still makes the
+    removal wait (TK3's rule; do not change it).
+  - the refusal of a leaf that reads or changes the removed node itself, placed after its
+    removal, names both moves, as the caller's refusal of TK3c does.
+  - tests that TK3b or TK3c wrote on a method's name: change them to what model/01 §3 now
+    says, and say which and why in the report.
+  Tests: the list under TK3d. Write the code of Miniblog's nodes they need into the test's
+    ListCode, with their real text from crates/vnoc/tests/fixtures/miniblog/.
+  Commit: `tasks TK3d: a removal is searched by its top-level names; a method is left to the check`
 
 Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
 and the line. Do not choose a rule of the model.
 
 Rules:
-- Nothing under extension/, webview/ or shared/ changes. In crates/, only what is named above.
+- Nothing under extension/, webview/ or shared/ changes. In crates/, only compute.rs.
 - No process is started by the code. No git is called by the code.
 - A finding needs evidence: the test or the command, and its output.
 - Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
-- Checks: cargo test -p vnoc --lib tasks, and cargo clippy -p vnoc --all-targets -- -D warnings,
-  after TK3c. Not the full suites. Do not run cargo fmt on files outside this step.
+- Checks: cargo test -p vnoc --lib tasks, and cargo clippy -p vnoc --all-targets -- -D warnings.
+  Not the full suites. Do not run cargo fmt on files outside this step.
 - Do not push.
 
-Report at the end: for TK3c, what changed and which tests were added or changed and why; for the
-fixture, the new code and every check with its command and its output; the test results; every
-place where the docs were silent or disagreed, with the file and the line; anything you could
-not run.
+Report at the end: what changed; which tests were added or changed, and why; the test results;
+every place where the docs were silent or disagreed, with the file and the line; anything you
+could not run.
 ```
 
 ## 8. What goes to Fable, and what does not

@@ -261,13 +261,29 @@ Commit: `tasks TK3a: the Miniblog fixture`
 | Files | What |
 |---|---|
 | `tasks/code.rs` | `Code::nodes_in(address)`: the functions and classes inside a file or a folder, from the index (`IndexCode`) and from the list (`ListCode`). Written once, for this step and for TK5's `still-used` |
-| `tasks/compute.rs` | **a removal of a file or a folder waits for the callers of what is in it** ([`../model/01`](../model/01-task-and-touch.md) §3: removing a file removes everything in it, and it is removed after what it holds stops being used): every open leaf of its unit whose write is on a node that names a node inside it, by TK3b's rule and with its exceptions. **A node inside the removed file or folder is not a caller**: it goes with the file. The refusal of a caller placed after its removal names both moves: the caller before the removal, or the removal after the caller. **Two removals whose nodes name each other** are a loop; its refusal says the fix: one leaf for both, or one in the other's ripple (`with`) |
+| `tasks/compute.rs` | **a removal of a file or a folder waits for the callers of what is in it** ([`../model/01`](../model/01-task-and-touch.md) §3: removing a file removes everything in it, and it is removed after what it holds stops being used): every open leaf of its unit whose write is on a node that names a function or a class at its top (TK3d), by TK3b's rule and with its exceptions. **A node inside the removed file or folder is not a caller**: it goes with the file. The refusal of a caller placed after its removal names both moves: the caller before the removal, or the removal after the caller. **Two removals whose nodes name each other** are a loop; its refusal says the fix: one leaf for both, or one in the other's ripple (`with`) |
 
 Tests: leaf 1.1 changes `create_post` to stop calling `clean_text`, leaf 1.2 removes the whole file `blog/text.py`: 1.2 waits for 1.1; the same
 with the folder that holds the file; a removed file that nothing names: no wait; a node inside the removed file that names another node in it:
 no wait; two removals whose functions name each other: the loop, refused, with its fix.
 
 Commit: `tasks TK3c: a file or folder that is removed waits for the callers of what is in it`
+
+---
+
+### TK3d A removal is searched by its top-level names; a method is left to the check
+
+| Files | What |
+|---|---|
+| `tasks/compute.rs` | **which names are searched** ([`../model/01`](../model/01-task-and-touch.md) §3): a removed function or class, its own name; a removed file or folder, the names of the functions and classes at its top. A method or a nested function is never searched, removed alone or with what holds it: a removed method gives no caller wait and no caller refusal. A `reads` on it still makes the removal wait (TK3). **The refusal of a leaf that reads or changes the removed node itself**, placed after its removal, names both moves, as the caller's refusal of TK3c does |
+
+Tests, on Miniblog's names: removing `blog/store/memory.py` (`MemoryStore`, with `__init__`, `put`, `get`, `all`, `next_id`) waits for the leaf
+that changes `blog/api/app.py::create_app` (it names `MemoryStore`), and not for the leaves that change `update_post` (`data.get`),
+`blog/models/post.py::Post` (`super().__init__`) or `web/api.ts::PostQuery` (`get word()`); removing the method `MemoryStore.get` gives no wait
+and no refusal; the same with a `reads` on `MemoryStore.get` in the caller's leaf: the removal waits for it; a leaf that changes the removed node,
+placed after its removal: refused, with both moves.
+
+Commit: `tasks TK3d: a removal is searched by its top-level names; a method is left to the check`
 
 ---
 
@@ -352,8 +368,8 @@ ones in the log.
 when that is more than the limit; a leaf that creates a node in a folder with no rule note, beside a folder that has one, is
 named once. Tests: a plan with a leaf under `app/models/`: the answer names the rule note and the skill.
 
-**Removing**, in this step: **`still-used`**: for every `removes`, `Code::named_in` for the node (for a file or a folder: for every node
-in it, `Code::nodes_in` of TK3c); each node that names it must be
+**Removing**, in this step: **`still-used`**: for every `removes`, `Code::named_in` for the node (for a file or a folder: for the functions
+and classes at its top, `Code::nodes_in` of TK3c; never a method: the names of TK3d); each node that names it must be
 written by an earlier leaf of the plan or be in the removal's ripple, else it is named in the answer and the agent must answer it
 (`ok = { still-used = "<why it is not a use>" }`) or change the plan; the tie `helper` is checked the other way round (the leaf's node
 names the removed one). Tests: a removal with one caller not in the plan: named, and refused until answered; with the caller in
