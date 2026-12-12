@@ -881,8 +881,8 @@ fn list_filters_by_state_by_holder_and_to_every_task() {
         .find(|t| t["id"] == "d3r2")
         .unwrap();
     assert_eq!(
-        wide["leaves"], 6,
-        "`list` shows `3.1↳ ripple · with · 0 of 6`"
+        wide["leaves"], 4,
+        "`list` shows `3.1↳ ripple · with · 0 of 4`"
     );
     let ready = root.json(&["task", "list", "--all", "--state", "ready"]);
     let ids: Vec<&str> = ready["tasks"]
@@ -1737,16 +1737,16 @@ fn the_rename_plan_lists_its_real_users_and_is_accepted_with_no_untied_answered(
         "no node is answered `untied`: {value}"
     );
     let post = tasks_.iter().find(|t| t["key"] == "post").unwrap();
-    // `body` is named in 13 nodes of the Python code less the 2 that are in `Post`: the ripple has 6 of the 11
+    // `body` is named in 13 nodes of the Python code less the 2 that are in `Post`: the ripple has 4 of the 11 (the field only: `to_dict` keeps the key)
     assert_eq!(post["named_in"]["words"], serde_json::json!(["body"]));
     assert_eq!(
         (
             post["named_in"]["others"].as_u64(),
             post["named_in"]["ripple"].as_u64()
         ),
-        (Some(11), Some(6))
+        (Some(11), Some(4))
     );
-    // written, the ripple is the six users, and none of the nodes that only name the word
+    // written, the ripple is the four users, and none of the nodes that only name the word
     let mut p = p;
     p.plan("rename.toml", By::You);
     let exported = p.ok(&["task", "export", "d3r0"]);
@@ -1755,8 +1755,6 @@ fn the_rename_plan_lists_its_real_users_and_is_accepted_with_no_untied_answered(
         "show_post",
         "search_posts",
         "rank_posts",
-        "test_create_post",
-        "test_update_post",
     ] {
         assert!(
             exported.contains(&format!("::{user}\"")),
@@ -1768,6 +1766,8 @@ fn the_rename_plan_lists_its_real_users_and_is_accepted_with_no_untied_answered(
         "blog/feed.py::build_feed",
         "migrations/0002_posts.py::upgrade",
         "tests/test_posts.py::new_post",
+        "tests/test_posts.py::test_create_post",
+        "tests/test_posts.py::test_update_post",
         "tests/test_posts.py::test_show_post",
     ] {
         assert!(

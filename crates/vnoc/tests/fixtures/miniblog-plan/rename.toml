@@ -1,8 +1,9 @@
 # The rename unit: one change that reaches many nodes. Its ripple is `with`, and wide.
 #
 # The ripple is every node that reads or writes the field `body` of a post, chosen by reading the 15 nodes `vnoc grep body --names` finds (TK3a): the
-# leaf's own class is the leaf (`Post.__init__`, `Post.excerpt`); `create_post`, `build_feed`, `migrations/0002_posts.py::upgrade`, `new_post` and
-# `test_show_post` only name the word, as a request field, a response key, a column; the TypeScript client is not in it: the wire name stays `body`.
+# leaf's own class is the leaf (`Post.__init__`, `Post.excerpt`); `create_post`, `build_feed`, `migrations/0002_posts.py::upgrade`, `new_post` and the
+# tests only name the word, as a request field, a response key, a column, a key of the dict. The rename is the field only: `Post.to_dict` keeps the key
+# `body`, so the API and the TypeScript client do not change, and what reads the key (the tests) stays as it is.
 
 [[task]]
 key   = "rename"
@@ -18,7 +19,7 @@ The field `body` of a post becomes `text`, everywhere it is used.
 key     = "post"
 under   = "rename"
 changes = "blog/models/post.py::Post"
-why     = "the field body becomes text, and excerpt reads it"
+why     = "the field body becomes text; Post.to_dict keeps the key body, so the API and the TypeScript client do not change"
 
 [task.ripple]
 mode  = "with"
@@ -45,13 +46,3 @@ why     = "it looks for the word in post.body"
 changes = "blog/feed.py::rank_posts"
 tie     = "user"
 why     = "it orders posts by the length of post.body"
-
-[[task.ripple.nodes]]
-changes = "tests/test_posts.py::test_create_post"
-tie     = "test"
-why     = "it reads body from the dict that to_dict gives, which is vars of the post"
-
-[[task.ripple.nodes]]
-changes = "tests/test_posts.py::test_update_post"
-tie     = "test"
-why     = "it reads body from the dict that to_dict gives, which is vars of the post"
