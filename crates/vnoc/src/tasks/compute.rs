@@ -225,17 +225,20 @@ fn role_verb(role: Role) -> &'static str {
     }
 }
 
-/// The name a removed node is called by in other nodes' text: the last piece of a function's or a class's name (`C.m` is called `m`). A file or a folder
-/// has no name of that kind: what is in it is removed before it, and those nodes have names.
+/// The name a removed node is searched for by (`model/01` §3, *which names are searched*): a function or a class at the top of its file, by its own
+/// name. **A method, a nested function and a nested class are never searched**: a method is called through a variable (`store.get(…)`), so its bare
+/// name finds what is not a use and its full name finds nothing, and a wrong wait costs more than the caller the leaf's check catches. A planner who
+/// wants the order says it, with a `reads` on the method in the caller's leaf. A file or a folder has no name of that kind: the names at its top are.
 fn removed_name(node: &Address) -> Option<String> {
-    let pieces = split_name(node.name.as_deref()?);
-    let full = pieces.last()?;
-    // `C.m` is `m`; a dot inside quotes does not split (`api."my.key"`); a nested function is called by what follows `<locals>.`
-    let own = match pieces.len().checked_sub(2).map(|i| pieces[i].len()) {
-        Some(above) => &full[above + 1..],
-        None => full,
-    };
-    Some(own.rsplit("<locals>.").next().unwrap_or(own).to_string())
+    let name = node.name.as_deref()?;
+    (split_name(name).len() == 1 && !name.contains("<locals>")).then(|| name.to_string())
+}
+
+/// What a refusal says to do when a leaf that uses a node is placed after the leaf that removes it: either move.
+fn both_moves(user: &str, remover: &str) -> String {
+    format!(
+        "the caller before the removal (`vnoc task move {user} --before {remover}`), or the removal after the caller (`vnoc task move {remover} --after {user}`): what uses a node comes before the leaf that removes it"
+    )
 }
 
 fn whole(touch: &Touch) -> bool {
@@ -618,9 +621,7 @@ impl Builder<'_, '_> {
                 role_verb(u.role),
                 u.node,
             ),
-            fix: format!(
-                "the caller before the removal (`vnoc task move {u_label} --before {r_label}`), or the removal after the caller (`vnoc task move {r_label} --after {u_label}`): what uses a node comes before the leaf that removes it"
-            ),
+            fix: both_moves(&u_label, &r_label),
         };
         if !self.refusals.contains(&refusal) {
             self.refusals.push(refusal);
@@ -688,9 +689,7 @@ impl Builder<'_, '_> {
                 kind: RefusalKind::RemovedBefore,
                 tasks: vec![user.clone(), remover.clone()],
                 why: format!("{u_label} {verb} {target}, which {r_label} removes before it"),
-                fix: format!(
-                    "`vnoc task move {u_label} --before {r_label}`: what uses a node comes before the leaf that removes it"
-                ),
+                fix: both_moves(&u_label, &r_label),
             };
             if !self.refusals.contains(&r) {
                 self.refusals.push(r);
@@ -2606,8 +2605,9 @@ mod tests {
             ]
         );
         assert!(
-            c.refusals()[0].fix.contains("vnoc task move 3 --before 2"),
-            "{}",
+            c.refusals()[0].fix.contains("vnoc task move 3 --before 2")
+                && c.refusals()[0].fix.contains("vnoc task move 2 --after 3"),
+            "both moves: {}",
             c.refusals()[0].fix
         );
         assert_eq!(c.refusals()[0].tasks, vec![n(&plan, "3"), n(&plan, "2")]);
@@ -2991,6 +2991,338 @@ mod tests {
         assert_eq!(c.refusals().len(), 1, "{:?}", c.refusals());
         assert_eq!(c.refusals()[0].kind, RefusalKind::Loop);
         assert!(c.refusals()[0].fix.contains("one leaf"));
+    }
+
+    // ---- which names are searched: the top-level ones; a method is left to the check
+
+    /// Miniblog's code, as the tests of TK3d need it: the files of the fixture, and a node's text cut from them.
+    const MEMORY_PY: &str = include_str!("../../tests/fixtures/miniblog/blog/store/memory.py");
+    const APP_PY: &str = include_str!("../../tests/fixtures/miniblog/blog/api/app.py");
+    const API_POSTS_PY: &str = include_str!("../../tests/fixtures/miniblog/blog/api/posts.py");
+    const STORE_POSTS_PY: &str = include_str!("../../tests/fixtures/miniblog/blog/store/posts.py");
+    const POST_PY: &str = include_str!("../../tests/fixtures/miniblog/blog/models/post.py");
+    const API_TS: &str = include_str!("../../tests/fixtures/miniblog/web/api.ts");
+
+    /// The text of the def whose first line starts with `header`: down to the last line that is indented deeper than it (and a closing `}` at its
+    /// own indent), as the driver's range does.
+    fn def_text(file: &str, header: &str) -> String {
+        let indent = |l: &str| l.len() - l.trim_start().len();
+        let lines: Vec<&str> = file.lines().collect();
+        let first = lines
+            .iter()
+            .position(|l| l.trim_start().starts_with(header))
+            .unwrap_or_else(|| panic!("no `{header}` in the file"));
+        let at = indent(lines[first]);
+        let mut last = first;
+        for (i, l) in lines.iter().enumerate().skip(first + 1) {
+            if l.trim().is_empty() {
+                continue;
+            }
+            if indent(l) > at || (indent(l) == at && l.trim_start().starts_with('}')) {
+                last = i;
+            } else {
+                break;
+            }
+        }
+        lines[first..=last].join("\n")
+    }
+
+    /// A `Code` of a list of addresses, each with the text it has in the fixture: more than one line, which `ListCode::parse` cannot hold.
+    struct Real {
+        list: ListCode,
+        texts: BTreeMap<Address, String>,
+    }
+
+    impl Real {
+        fn new(nodes: &[(&str, String)]) -> Real {
+            let addresses: Vec<&str> = nodes.iter().map(|(a, _)| *a).collect();
+            Real {
+                list: ListCode::parse(&addresses.join("\n")),
+                texts: nodes
+                    .iter()
+                    .map(|(a, t)| (super::tests::a(a), t.clone()))
+                    .collect(),
+            }
+        }
+    }
+
+    impl Code for Real {
+        fn find(
+            &self,
+            address: &Address,
+            id: Option<&vnoc_domain::NodeId>,
+        ) -> super::super::code::Found {
+            self.list.find(address, id)
+        }
+        fn text(&self, address: &Address) -> Option<String> {
+            self.texts.get(address).cloned()
+        }
+        fn named_in(&self, name: &str) -> Vec<Address> {
+            let Some(re) = super::super::code::whole_word(name) else {
+                return Vec::new();
+            };
+            self.texts
+                .iter()
+                .filter(|(_, t)| re.is_match(t))
+                .map(|(a, _)| a.clone())
+                .collect()
+        }
+        fn nodes_in(&self, address: &Address) -> Vec<Address> {
+            self.list.nodes_in(address)
+        }
+    }
+
+    /// The nodes of Miniblog that the names `MemoryStore`, `get` and `__init__` are in, each with its text.
+    fn miniblog_names() -> Real {
+        Real::new(&[
+            (
+                "blog/store/memory.py::MemoryStore",
+                def_text(MEMORY_PY, "class MemoryStore"),
+            ),
+            (
+                "blog/store/memory.py::MemoryStore.__init__",
+                def_text(MEMORY_PY, "def __init__"),
+            ),
+            (
+                "blog/store/memory.py::MemoryStore.put",
+                def_text(MEMORY_PY, "def put"),
+            ),
+            (
+                "blog/store/memory.py::MemoryStore.get",
+                def_text(MEMORY_PY, "def get"),
+            ),
+            (
+                "blog/store/memory.py::MemoryStore.all",
+                def_text(MEMORY_PY, "def all"),
+            ),
+            (
+                "blog/store/memory.py::MemoryStore.next_id",
+                def_text(MEMORY_PY, "def next_id"),
+            ),
+            (
+                "blog/api/app.py::create_app",
+                def_text(APP_PY, "def create_app"),
+            ),
+            (
+                "blog/api/posts.py::update_post",
+                def_text(API_POSTS_PY, "def update_post"),
+            ),
+            (
+                "blog/store/posts.py::get_post",
+                def_text(STORE_POSTS_PY, "def get_post"),
+            ),
+            ("blog/models/post.py::Post", def_text(POST_PY, "class Post")),
+            (
+                "blog/models/post.py::Post.__init__",
+                def_text(POST_PY, "def __init__"),
+            ),
+            (
+                "web/api.ts::PostQuery",
+                def_text(API_TS, "export class PostQuery"),
+            ),
+            ("web/api.ts::PostQuery.word", def_text(API_TS, "get word")),
+            ("web/api.ts::PostQuery.word#2", def_text(API_TS, "set word")),
+        ])
+    }
+
+    #[test]
+    fn the_names_the_tests_rest_on_are_in_the_nodes_the_fixture_has_them_in() {
+        let code = miniblog_names();
+        let names = |name: &str| -> Vec<String> {
+            code.named_in(name).iter().map(Address::to_string).collect()
+        };
+        assert!(names("MemoryStore").contains(&"blog/api/app.py::create_app".to_string()));
+        // the words a method would be searched by, and where they are: `get` is in the callers' nodes and in a getter, `__init__` in `Post`
+        let get = names("get");
+        for n in [
+            "blog/api/posts.py::update_post",
+            "blog/store/posts.py::get_post",
+            "web/api.ts::PostQuery.word",
+            "blog/store/memory.py::MemoryStore.get",
+        ] {
+            assert!(get.contains(&n.to_string()), "{n} in {get:?}");
+        }
+        assert!(names("__init__").contains(&"blog/models/post.py::Post.__init__".to_string()));
+    }
+
+    #[test]
+    fn a_removed_file_waits_for_the_callers_of_its_top_level_names_and_not_of_its_methods() {
+        let code = miniblog_names();
+        let plan = unit_of(vec![
+            vec![T::changes(
+                "blog/api/app.py::create_app",
+                "no memory store by default",
+            )],
+            vec![T::changes(
+                "blog/api/posts.py::update_post",
+                "keep the old title when none",
+            )],
+            vec![T::changes("blog/models/post.py::Post", "a post has a slug")],
+            vec![T::changes(
+                "web/api.ts::PostQuery",
+                "the word is lower-cased",
+            )],
+            vec![T::removes(
+                "blog/store/memory.py",
+                "the store is a database now",
+            )],
+        ])
+        .plan();
+        let c = compute(&plan, &code);
+        // `update_post` has `data.get`, `Post` has `super().__init__`, `PostQuery` has `get word()`: methods of `MemoryStore` by their bare names, not uses
+        assert_eq!(needs_of(&plan, &c, "5"), pairs(&[("1", NeedKind::Removal)]));
+        assert_eq!(c.refusals(), &[]);
+        // the removal first: only the caller of `MemoryStore` is refused, with both moves
+        let plan = unit_of(vec![
+            vec![T::removes(
+                "blog/store/memory.py",
+                "the store is a database now",
+            )],
+            vec![T::changes(
+                "blog/api/posts.py::update_post",
+                "keep the old title when none",
+            )],
+            vec![T::changes(
+                "blog/api/app.py::create_app",
+                "no memory store by default",
+            )],
+        ])
+        .plan();
+        let c = compute(&plan, &code);
+        assert_eq!(needs_of(&plan, &c, "1"), pairs(&[("3", NeedKind::Removal)]));
+        assert_eq!(c.refusals().len(), 1, "{:?}", c.refusals());
+        assert_eq!(
+            c.refusals()[0].why,
+            "3 changes `blog/api/app.py::create_app`, which names `blog/store/memory.py::MemoryStore`, in `blog/store/memory.py`, which 1 removes before it"
+        );
+        assert!(
+            c.refusals()[0].fix.contains("vnoc task move 3 --before 1")
+                && c.refusals()[0].fix.contains("vnoc task move 1 --after 3")
+        );
+        // the folder that holds the file: the names at the top of every file in it
+        let plan = unit_of(vec![
+            vec![T::changes(
+                "blog/api/posts.py::update_post",
+                "keep the old title when none",
+            )],
+            vec![T::changes(
+                "blog/api/app.py::create_app",
+                "no memory store by default",
+            )],
+            vec![T::removes("blog/store", "the stores are a database now")],
+        ])
+        .plan();
+        let c = compute(&plan, &code);
+        // `update_post` calls `get_post`, a function at the top of `blog/store/posts.py`: a caller of the folder as well
+        assert_eq!(
+            needs_of(&plan, &c, "3"),
+            pairs(&[("1", NeedKind::Removal), ("2", NeedKind::Removal)])
+        );
+        assert_eq!(c.refusals(), &[]);
+    }
+
+    #[test]
+    fn a_removed_method_gives_no_caller_wait_and_no_caller_refusal_and_a_removed_class_is_searched_by_its_own_name()
+     {
+        let code = miniblog_names();
+        // the method, removed first: its bare name is in `get_post` and `update_post`, and neither is a caller
+        let plan = unit_of(vec![
+            vec![T::removes(
+                "blog/store/memory.py::MemoryStore.get",
+                "records are read by the index",
+            )],
+            vec![T::changes(
+                "blog/store/posts.py::get_post",
+                "read by the index",
+            )],
+            vec![T::changes(
+                "blog/api/posts.py::update_post",
+                "keep the old title when none",
+            )],
+        ])
+        .plan();
+        let c = compute(&plan, &code);
+        assert_eq!(c.needs(), &[]);
+        assert_eq!(c.refusals(), &[]);
+        // a getter is a method too, and so is a nested function
+        let plan = unit_of(vec![
+            vec![T::removes(
+                "web/api.ts::PostQuery.word",
+                "the word is a field now",
+            )],
+            vec![T::changes(
+                "blog/api/posts.py::update_post",
+                "keep the old title when none",
+            )],
+        ])
+        .plan();
+        assert_eq!(compute(&plan, &code).needs(), &[]);
+        let code = ListCode::parse(
+            "blog/a.py::outer | def outer(): return inner()\nblog/a.py::outer.<locals>.inner | def inner(): return 1\nblog/b.py::g | inner()",
+        );
+        let plan = unit_of(vec![
+            vec![T::removes("blog/a.py::outer.<locals>.inner", "inlined")],
+            vec![T::changes("blog/b.py::g", "no call")],
+        ])
+        .plan();
+        let c = compute(&plan, &code);
+        assert_eq!((c.needs(), c.refusals()), (&[][..], &[][..]));
+        // the class alone: by its own name, and not by the names of its methods
+        let code = miniblog_names();
+        let plan = unit_of(vec![
+            vec![T::changes(
+                "blog/api/app.py::create_app",
+                "no memory store by default",
+            )],
+            vec![T::changes(
+                "blog/api/posts.py::update_post",
+                "keep the old title when none",
+            )],
+            vec![T::removes(
+                "blog/store/memory.py::MemoryStore",
+                "the store is a database now",
+            )],
+        ])
+        .plan();
+        let c = compute(&plan, &code);
+        assert_eq!(needs_of(&plan, &c, "3"), pairs(&[("1", NeedKind::Removal)]));
+    }
+
+    #[test]
+    fn a_reads_on_a_removed_method_still_makes_the_removal_wait_and_a_change_of_it_after_the_removal_is_refused_with_both_moves()
+     {
+        let code = miniblog_names();
+        let get = "blog/store/memory.py::MemoryStore.get";
+        let plan = unit_of(vec![
+            vec![T::reads(get, "how it answers for an id that is not there")],
+            vec![T::removes(get, "records are read by the index")],
+        ])
+        .plan();
+        let c = compute(&plan, &code);
+        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Removal)]));
+        assert_eq!(c.refusals(), &[]);
+        // a leaf that changes the removed node itself, placed after its removal
+        let plan = unit_of(vec![
+            vec![T::removes(get, "records are read by the index")],
+            vec![T::changes(get, "return a copy")],
+        ])
+        .plan();
+        let c = compute(&plan, &code);
+        assert_eq!(c.refusals().len(), 1, "{:?}", c.refusals());
+        let r = &c.refusals()[0];
+        assert_eq!(r.kind, RefusalKind::RemovedBefore);
+        assert_eq!(
+            r.why,
+            "2 changes `blog/store/memory.py::MemoryStore.get`, which 1 removes before it"
+        );
+        assert!(
+            r.fix
+                .contains("the caller before the removal (`vnoc task move 2 --before 1`)")
+                && r.fix
+                    .contains("the removal after the caller (`vnoc task move 1 --after 2`)"),
+            "{}",
+            r.fix
+        );
     }
 
     #[test]
