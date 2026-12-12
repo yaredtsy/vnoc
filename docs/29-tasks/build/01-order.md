@@ -222,7 +222,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK1** | nothing | | |
 | **TK2** | nothing | | |
 | **TK3** | nothing | | |
-| **TK4** | **Q6** the tag `rule` · **Q7** project-wide rules before `.vnoc/root/` exists | which notes are RULES; where the project's rules are read from | `rule` · on the top task |
+| **TK4** | **Q7** project-wide rules before `.vnoc/root/` exists | where the project's rules are read from | on the top task |
 | **TK4** | a task that names no documents: does it see none, or the ones above it marked `always` | the brief's DOCS | the ones marked `always` |
 | **TK5** | **Q2** the plan file's form | the parser. TK0 check 6 measures it | flat TOML |
 | | a crash before the journal's rename leaves `.journal.json.tmp-…` in the store, and nothing deletes it (TK2a) | `store.rs`: the next writer, under the lock | **decided**: deleted by the next writer ([`../storage/02`](../storage/02-the-files.md) §5) |

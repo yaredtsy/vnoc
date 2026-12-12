@@ -198,7 +198,6 @@ What does **not** hold, said plainly:
 
 | Open question | My pick |
 |---|---|
-| Q6: the tag: `rule`, with a setting to rename it? | **`rule`** |
 | Q7: project-wide rules need `.vnoc/root/`: build it first, or keep them on the top task until then? | **on the top task until then** |
 
 Next: [`../storage/01-where-it-lives.md`](../storage/01-where-it-lives.md)

@@ -149,7 +149,6 @@ Yours to call. None of them stops TK0 or TK1; the step that needs each is named.
 | **Q3** | May an agent build on a leaf of its own branch that you have not reviewed? | **Yes** (the name `unreviewed-need`: shown) | no | TK12 |
 | **Q4** | The first screens: sidebar tree, panel, *Your turn*, ghosts. The Tasks page after | **Yes** ([`screens/01`](screens/01-first-screens.md)) | the page first | TK21 |
 | **Q5** | Which open edge cases go into the first build? | **Four**: a mass change (C4) · files that never flag (B6) · what `drop` says of the code that stays (E4) · the same plan twice (E11) ([`model/06`](model/06-edge-cases.md) §G) | none yet; or more | TK5, TK6, TK12, TK16 |
-| **Q6** | The tag that makes a note a rule: `rule`, with a setting to rename it? | **`rule`** | another word | TK4 |
 | **Q7** | Project-wide rules as notes on the project's root need `.vnoc/root/` (21.10, planned, not built). Build it first, or keep project-wide rules on the top task until then? | **On the top task until then** | build 21.10 before TK4 | TK4 |
 | **Q8** | Trial merges between open branches (`git merge-tree`), to find conflicts no touch declared | **Measure first**: once, by hand, at the second trial (TK20); build it only if flags missed real conflicts | build it in phase 2 | TK20 |
 
