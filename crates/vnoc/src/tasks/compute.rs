@@ -8,7 +8,7 @@
 //! | [`NeedKind::Ghost`] | a leaf that reads, changes or writes into a node another leaf creates (`model/02` §2, `model/03` §1) |
 //! | [`NeedKind::Giver`] | a read or a change of a node nothing creates yet, `from` a task that will (a draft: never met) |
 //! | [`NeedKind::Order`] | two leaves of one unit that write one node, or one inside the other (`model/03` §2) |
-//! | [`NeedKind::Removal`] | a `removes` leaf waits for everything of its unit that uses what it removes (`model/01` §3) |
+//! | [`NeedKind::Removal`] | a `removes` leaf waits for everything of its unit that reads or changes what it removes, or writes a node that names it (`model/01` §3) |
 //! | [`NeedKind::Typed`] | `[[need]]` in a `task.toml`: by hand, or from an answer |
 //! | [`NeedKind::After`] | an `after` ripple waits for its leaf |
 //!
@@ -19,7 +19,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use super::address::{Address, Kind};
-use super::code::{Code, Lie, chain, inside, lie};
+use super::code::{Code, Lie, chain, inside, lie, split_name};
 use super::ghost_tree::{GhostTree, Mark, Presence, is_dropped, marks, owner_of};
 use super::id::TaskId;
 use super::plan::Plan;
@@ -40,7 +40,7 @@ pub enum RefusalKind {
     CaseClash,
     /// the needs make a loop
     Loop,
-    /// a leaf that changes or reads what an earlier leaf of its unit removes
+    /// a leaf that changes or reads what an earlier leaf of its unit removes, or whose write is on a node that names it
     RemovedBefore,
     /// the ripple of a `removes` leaf is not `with`
     RemovalRipple,
@@ -213,6 +213,30 @@ pub struct Needed {
 
 // ------------------------------------------------------------------------------------------------------------------ meets
 
+/// What a touch does, for a refusal's words.
+fn role_verb(role: Role) -> &'static str {
+    match role {
+        Role::Reads => "reads",
+        Role::Changes => "changes",
+        Role::Adds => "adds to",
+        Role::Creates => "creates",
+        _ => "touches",
+    }
+}
+
+/// The name a removed node is called by in other nodes' text: the last piece of a function's or a class's name (`C.m` is called `m`). A file or a folder
+/// has no name of that kind: what is in it is removed before it, and those nodes have names.
+fn removed_name(node: &Address) -> Option<String> {
+    let pieces = split_name(node.name.as_deref()?);
+    let full = pieces.last()?;
+    // `C.m` is `m`; a dot inside quotes does not split (`api."my.key"`); a nested function is called by what follows `<locals>.`
+    let own = match pieces.len().checked_sub(2).map(|i| pieces[i].len()) {
+        Some(above) => &full[above + 1..],
+        None => full,
+    };
+    Some(own.rsplit("<locals>.").next().unwrap_or(own).to_string())
+}
+
 fn whole(touch: &Touch) -> bool {
     touch.role != Role::Adds
 }
@@ -271,6 +295,7 @@ fn is_yours(plan: &Plan, id: &TaskId) -> bool {
 /// The needs, a task's unit and what is under what, in one pass.
 struct Builder<'p, 'c> {
     plan: &'p Plan,
+    code: &'p dyn Code,
     tree: &'p GhostTree<'c>,
     needs: Vec<Need>,
     refusals: Vec<Refusal>,
@@ -502,8 +527,73 @@ impl Builder<'_, '_> {
                     }
                 }
             }
+            // a removal also waits for the callers: the leaves whose write is on a node that names what it removes
+            for remover in &owners {
+                for r in by_owner[remover]
+                    .iter()
+                    .filter(|m| !m.implied && m.touch.role == Role::Removes)
+                {
+                    let Some(name) = removed_name(&r.touch.node) else {
+                        continue;
+                    };
+                    // asked once for each removal: the nodes of the whole code that have the name as a whole word
+                    let named = self.code.named_in(&name);
+                    if named.is_empty() {
+                        continue;
+                    }
+                    for user in &owners {
+                        // its own leaf, and its own ripple (a `with` one is the leaf itself; an `after` one hangs on it)
+                        if user == remover || plan.parent(user) == Some(remover) {
+                            continue;
+                        }
+                        for u in by_owner[user]
+                            .iter()
+                            .filter(|m| !m.implied && m.touch.role.is_write())
+                        {
+                            // the node itself, what is inside it and what holds it are the rules of `pair`, not this one
+                            if lie(&u.touch.node, &r.touch.node) != Lie::Apart {
+                                continue;
+                            }
+                            // `named_in` is by name (as for a tie): a node of the same name elsewhere can add a wait, and that is accepted
+                            let names_it = named
+                                .iter()
+                                .any(|a| *a == u.touch.node || inside(a, &u.touch.node));
+                            if names_it {
+                                self.caller(remover, &r.touch, user, &u.touch);
+                            }
+                        }
+                    }
+                }
+            }
         }
         implied_adds
+    }
+
+    /// `remover` removes `r.node`, and the node of `user`'s touch `u` names it: the removal waits for that leaf, and the plan may not say the user comes
+    /// after it (`model/01` §3).
+    fn caller(&mut self, remover: &TaskId, r: &Touch, user: &TaskId, u: &Touch) {
+        self.need(remover, user, NeedKind::Removal, Some(&r.node), None);
+        let later = self.order.get(user) > self.order.get(remover);
+        if !later {
+            return;
+        }
+        let (r_label, u_label) = (self.label(remover), self.label(user));
+        let refusal = Refusal {
+            kind: RefusalKind::RemovedBefore,
+            tasks: vec![user.clone(), remover.clone()],
+            why: format!(
+                "{u_label} {} `{}`, which names `{}`, which {r_label} removes before it",
+                role_verb(u.role),
+                u.node,
+                r.node
+            ),
+            fix: format!(
+                "`vnoc task move {u_label} --before {r_label}`: what uses a node comes before the leaf that removes it"
+            ),
+        };
+        if !self.refusals.contains(&refusal) {
+            self.refusals.push(refusal);
+        }
     }
 
     /// Two touches of one unit, `early` before `late` in the plan: what order they need.
@@ -556,13 +646,7 @@ impl Builder<'_, '_> {
         }
         self.need(remover, user, NeedKind::Removal, Some(&r.node), None);
         let (r_label, u_label) = (self.label(remover), self.label(user));
-        let verb = match u.role {
-            Role::Reads => "reads",
-            Role::Changes => "changes",
-            Role::Adds => "adds to",
-            Role::Creates => "creates",
-            _ => "touches",
-        };
+        let verb = role_verb(u.role);
         let target = if strictly_inside {
             format!("`{}`, inside `{}`", u.node, r.node)
         } else {
@@ -748,6 +832,7 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
 
     let mut b = Builder {
         plan,
+        code,
         tree: &tree,
         needs: Vec::new(),
         refusals: tree.refusals().to_vec(),
@@ -925,7 +1010,7 @@ fn rolled(counts: &Counts) -> Shown {
     .map_or(Shown::Dropped, |(_, s)| s)
 }
 
-/// A loop of needs, a leaf that changes or reads what an earlier leaf of its unit removes, the ripple of a removal that is not `with`: what the order of
+/// A loop of needs, a leaf that changes or reads what an earlier leaf of its unit removes (or whose node names it), the ripple of a removal that is not `with`: what the order of
 /// the plan may not be (`model/03` §2, `model/01` §3).
 pub fn check_order(plan: &Plan, code: &dyn Code) -> Vec<Refusal> {
     compute(plan, code)
@@ -2097,16 +2182,11 @@ mod tests {
         let mut r = Rows::new();
         let top = r.top("Drop the old counter");
         let lines: [Vec<T>; 4] = [
-            vec![
-                T::changes(
-                    "blog/api/posts.py::create_post",
-                    "stop calling the old counter",
-                ),
-                T::reads(
-                    "blog/legacy/counts.py::old_count",
-                    "the call this leaf stops making",
-                ),
-            ],
+            // the caller's leaf is a `changes` and nothing else: it names the removed function in its text, and that is all that ties them
+            vec![T::changes(
+                "blog/api/posts.py::create_post",
+                "stop calling the old counter",
+            )],
             vec![T::removes(
                 "blog/legacy/counts.py::old_count",
                 "nothing calls it any more",
@@ -2140,7 +2220,7 @@ mod tests {
     fn the_four_lines_come_out_callers_function_file_folder_whatever_order_the_plan_had_the_last_three_in()
      {
         let code = ListCode::parse(
-            "blog/legacy/counts.py::old_count\nblog/legacy/counts.py::new_count\nblog/api/posts.py::create_post",
+            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/legacy/counts.py::new_count\nblog/api/posts.py::create_post | total = old_count()",
         );
         let want = vec![
             "blog/api/posts.py::create_post",
@@ -2165,7 +2245,224 @@ mod tests {
                 "{order:?}: only the three removals moved"
             );
             assert_eq!(sequence(&plan, &c), want, "{order:?}");
+            // the caller's leaf has no read, and is waited for by the removal of the function: a need of its own kind
+            let caller = plan.leaf_ids()[0].clone();
+            assert_eq!(
+                plan.touches(&caller).len(),
+                1,
+                "{order:?}: a `changes` only"
+            );
+            let waits: Vec<&Need> = c.needs().iter().filter(|n| n.on == caller).collect();
+            assert_eq!(
+                waits.len(),
+                1,
+                "{order:?}: only the function's removal waits for it"
+            );
+            assert_eq!(waits[0].kind, NeedKind::Removal);
+            assert_eq!(
+                plan.touches(&waits[0].holder)[0].node.to_string(),
+                "blog/legacy/counts.py::old_count"
+            );
         }
+    }
+
+    /// A removal named by its callers, in a unit: the removal leaf, the leaves around it.
+    fn removal_with(leaves: Vec<Vec<T>>, code: &str) -> (Plan, ListCode) {
+        (unit_of(leaves).plan(), ListCode::parse(code))
+    }
+
+    #[test]
+    fn a_removal_waits_for_a_leaf_whose_write_is_on_a_node_that_names_it() {
+        let (plan, code) = removal_with(
+            vec![
+                vec![T::removes(
+                    "blog/legacy/counts.py::old_count",
+                    "nothing calls it",
+                )],
+                vec![T::changes(
+                    "blog/api/posts.py::create_post",
+                    "stop calling it",
+                )],
+                vec![T::changes("blog/feed.py::rank_posts", "rank by the newest")],
+            ],
+            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/api/posts.py::create_post | n = old_count()\nblog/feed.py::rank_posts | sorted(posts)",
+        );
+        let c = compute(&plan, &code);
+        // the plan has the removal first: it waits all the same, and the plan is refused with both numbers
+        assert_eq!(needs_of(&plan, &c, "1"), pairs(&[("2", NeedKind::Removal)]));
+        assert_eq!(
+            needs_of(&plan, &c, "3"),
+            vec![],
+            "a node that does not name it is no wait"
+        );
+        assert_eq!(c.refusals().len(), 1, "{:?}", c.refusals());
+        assert_eq!(c.refusals()[0].kind, RefusalKind::RemovedBefore);
+        assert!(
+            c.refusals()[0]
+                .why
+                .starts_with("2 changes `blog/api/posts.py::create_post`, which names")
+                && c.refusals()[0].why.contains("which 1 removes before it"),
+            "{}",
+            c.refusals()[0].why
+        );
+        // the caller first: the same wait, and no refusal
+        let (plan, code) = removal_with(
+            vec![
+                vec![T::changes(
+                    "blog/api/posts.py::create_post",
+                    "stop calling it",
+                )],
+                vec![T::removes(
+                    "blog/legacy/counts.py::old_count",
+                    "nothing calls it",
+                )],
+            ],
+            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/api/posts.py::create_post | n = old_count()",
+        );
+        let c = compute(&plan, &code);
+        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Removal)]));
+        assert_eq!(c.refusals(), &[]);
+    }
+
+    #[test]
+    fn a_removal_does_not_wait_for_its_own_ripple_or_for_a_read_of_a_node_that_names_it() {
+        let code = ListCode::parse(
+            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/api/posts.py::create_post | n = old_count()",
+        );
+        for mode in ["with", "after"] {
+            let mut r = Rows::new();
+            let top = r.top("Drop it");
+            let leaf = r.leaf(
+                &top,
+                "todo",
+                &[T::removes(
+                    "blog/legacy/counts.py::old_count",
+                    "nothing needs it any more",
+                )],
+            );
+            r.ripple(
+                &leaf,
+                mode,
+                "todo",
+                &[T::changes(
+                    "blog/api/posts.py::create_post",
+                    "stop calling the old counter",
+                )
+                .tie("caller")],
+            );
+            let plan = r.plan();
+            let c = compute(&plan, &code);
+            let removal = plan.leaf_ids()[0].clone();
+            assert_eq!(
+                c.needs_of(&removal)
+                    .filter(|n| n.kind == NeedKind::Removal)
+                    .count(),
+                0,
+                "{mode}: a removal does not wait for its own ripple"
+            );
+            // an `after` ripple waits for its leaf, and that is refused by its own rule: no loop on top of it
+            let loops = c
+                .refusals()
+                .iter()
+                .filter(|x| x.kind == RefusalKind::Loop)
+                .count();
+            assert_eq!(loops, 0, "{mode}: {:?}", c.refusals());
+        }
+        // a read of a node that names it is not a write: no wait
+        let (plan, code) = removal_with(
+            vec![
+                vec![T::removes(
+                    "blog/legacy/counts.py::old_count",
+                    "nothing calls it",
+                )],
+                vec![T::reads(
+                    "blog/api/posts.py::create_post",
+                    "the shape of the caller",
+                )],
+            ],
+            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/api/posts.py::create_post | n = old_count()",
+        );
+        let c = compute(&plan, &code);
+        assert_eq!(needs_of(&plan, &c, "1"), vec![]);
+    }
+
+    #[test]
+    fn a_node_of_the_same_name_adds_a_wait_and_that_is_accepted() {
+        // `named_in` is by name: `blog/other.py::helper` has an `old_count` of its own, a variable, and the removal waits for the leaf that changes it
+        let (plan, code) = removal_with(
+            vec![
+                vec![T::changes("blog/other.py::helper", "use the new total")],
+                vec![T::removes(
+                    "blog/legacy/counts.py::old_count",
+                    "nothing calls it",
+                )],
+            ],
+            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/other.py::helper | old_count = 3",
+        );
+        let c = compute(&plan, &code);
+        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Removal)]));
+        assert_eq!(c.refusals(), &[]);
+    }
+
+    #[test]
+    fn a_removal_waits_for_a_leaf_that_changes_a_class_or_a_file_holding_a_node_that_names_it_and_not_for_another_unit()
+     {
+        let (plan, code) = removal_with(
+            vec![
+                vec![T::changes(
+                    "blog/api/posts.py",
+                    "move the handlers to one style",
+                )],
+                vec![T::removes(
+                    "blog/legacy/counts.py::old_count",
+                    "nothing calls it",
+                )],
+            ],
+            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/api/posts.py::create_post | n = old_count()",
+        );
+        let c = compute(&plan, &code);
+        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Removal)]));
+        // a file with the function in it, changed as a whole by a leaf: not a caller of itself
+        let (plan, code) = removal_with(
+            vec![
+                vec![T::changes("blog/legacy/counts.py", "tidy the file")],
+                vec![T::removes(
+                    "blog/legacy/counts.py::old_count",
+                    "nothing calls it",
+                )],
+            ],
+            "blog/legacy/counts.py::old_count | def old_count(): return 0",
+        );
+        let c = compute(&plan, &code);
+        // the order of `pair` for a change of the file and a removal inside it, and no second need from this rule
+        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Order)]));
+        // a caller in another unit: no wait (that is a flag, TK14)
+        let mut r = Rows::new();
+        let top = r.top("Two units");
+        let one = r.unit(&top, "drop it");
+        let two = r.unit(&top, "keep calling it");
+        r.leaf(
+            &one,
+            "todo",
+            &[T::removes(
+                "blog/legacy/counts.py::old_count",
+                "nothing calls it",
+            )],
+        );
+        r.leaf(
+            &two,
+            "todo",
+            &[T::changes(
+                "blog/api/posts.py::create_post",
+                "call it twice",
+            )],
+        );
+        let plan = r.plan();
+        let code = ListCode::parse(
+            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/api/posts.py::create_post | n = old_count()",
+        );
+        let c = compute(&plan, &code);
+        assert_eq!(c.needs(), &[]);
     }
 
     #[test]
@@ -2343,8 +2640,9 @@ mod tests {
 
     #[test]
     fn the_ripple_of_a_removal_must_be_with() {
-        let code =
-            ListCode::parse("blog/legacy/counts.py::old_count\nblog/api/posts.py::create_post");
+        let code = ListCode::parse(
+            "blog/legacy/counts.py::old_count\nblog/api/posts.py::create_post | n = old_count()",
+        );
         let build = |mode: &str| {
             let mut r = Rows::new();
             let top = r.top("Drop it");
