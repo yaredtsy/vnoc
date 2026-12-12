@@ -1,0 +1,391 @@
+//! `approve`, `send-back`, `drop`, `delete`, `restore` (`docs/29-tasks/agents/02-commands.md` §6; `build/03` TK6): parse, call `tasks/act.rs`, print.
+//!
+//! Yours, so each is by **you**: at a terminal, with `--as you`, or run by a known agent program (its tool asked you first: D22, logged `you, through
+//! claude`). By a writer that is not known it is refused, naming `--as you`. Every reason is printed at once, exit `2`; nothing is written until there is
+//! none. The check reads the plan and the code; the write reads the stored states again under the lock.
+
+use serde::Serialize;
+
+use super::{pick, print_json, with_world};
+use crate::cli::args::{
+    TaskApproveArgs, TaskDeleteArgs, TaskDropArgs, TaskRestoreArgs, TaskSendBackArgs,
+};
+use crate::cli::project::open_without_driver;
+use crate::cli::{Failure, Global, out};
+use crate::tasks::act::{self, Done, Move, Report, Verb, Who};
+use crate::tasks::brief::title_of;
+use crate::tasks::here::{self, Env};
+use crate::tasks::id::TaskId;
+use crate::tasks::place::Place;
+use crate::tasks::plan::Plan;
+use crate::tasks::plan_file::{Refusal, said};
+use crate::tasks::store::{Store, StoreError, TrashEntry};
+use crate::tours::time;
+
+// ------------------------------------------------------------------------------------------------------------------ the answers
+
+#[derive(Serialize)]
+struct Wrote<'a> {
+    written: bool,
+    rev: u64,
+    by: &'a str,
+    #[serde(flatten)]
+    report: &'a Report,
+    moves: &'a [Move],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trash: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct Refused<'a> {
+    written: bool,
+    refused: &'a [Refusal],
+}
+
+/// Every reason, at once, on standard error; with `--json` as a value on standard output.
+fn print_refusals(global: &Global, command: &'static str, refusals: &[Refusal]) -> Failure {
+    if global.json {
+        let _ = print_json(
+            command,
+            Refused {
+                written: false,
+                refused: refusals,
+            },
+        );
+    } else {
+        let mut text = format!(
+            "refused: {} reason{}. Nothing was written\n",
+            refusals.len(),
+            if refusals.len() == 1 { "" } else { "s" }
+        );
+        for (i, r) in refusals.iter().enumerate() {
+            let at = r
+                .task
+                .as_deref()
+                .map_or(String::new(), |t| format!("{t}: "));
+            text.push_str(&format!("  {}. {at}{}\n", i + 1, r.why));
+            for (n, line) in r.fix.lines().enumerate() {
+                text.push_str(&format!(
+                    "{}{line}\n",
+                    if n == 0 { "       → " } else { "         " }
+                ));
+            }
+        }
+        out::error(text.trim_end());
+    }
+    Failure::Reported
+}
+
+/// A task as its answer names it: its key, or its words, and its id.
+fn name(plan: &Plan, id: &TaskId) -> String {
+    let key = plan.task(id).and_then(|n| n.file.key.clone());
+    format!("{} ({id})", key.unwrap_or_else(|| title_of(plan, id)))
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// The answer as text: what happened, and what to do next.
+fn answer_text(plan: &Plan, done: &Done, trash: Option<&TrashEntry>) -> String {
+    let mut out = String::new();
+    match &done.report {
+        Report::Approve {
+            task,
+            todo,
+            left_out,
+            drafts,
+        } => {
+            out.push_str(&format!(
+                "approved: {} · {} todo",
+                name(plan, task),
+                plural(todo.len(), "task is", "tasks are"),
+            ));
+            if !left_out.is_empty() {
+                out.push_str(&format!(" · {} left out", left_out.len()));
+            }
+            out.push('\n');
+            for l in left_out {
+                let under = act::tree_of(plan, l).len();
+                out.push_str(&format!(
+                    "  left out and dropped: {}{}\n",
+                    said(plan, l),
+                    if under > 1 {
+                        format!(", with {} under it", under - 1)
+                    } else {
+                        String::new()
+                    }
+                ));
+            }
+            for d in drafts {
+                out.push_str(&format!(
+                    "  still a draft: {}: it is split when work on it is about to start\n",
+                    said(plan, d)
+                ));
+            }
+            out.push_str(&format!("  see it: vnoc task list {task}\n"));
+        }
+        Report::SendBack {
+            task, line, again, ..
+        } => {
+            out.push_str(&format!(
+                "sent back: {} · it stays proposed\n  \"{line}\"\n  It is the first thing in the brief of {task} (`vnoc task show {task}`). The agent sends the plan again:\n    {again}\n  Or you delete it: vnoc task delete {task}\n",
+                name(plan, task)
+            ));
+        }
+        Report::Drop {
+            task,
+            open_dropped,
+            done_kept,
+            waiting,
+            stays,
+            ..
+        } => {
+            out.push_str(&format!(
+                "dropped: {} · {} dropped, {done_kept} done kept.",
+                name(plan, task),
+                plural(*open_dropped, "open task", "open tasks"),
+            ));
+            if waiting.is_empty() {
+                out.push_str(" Nobody was waiting on it.\n");
+            } else {
+                out.push_str(" Waiting on it:\n");
+                for w in waiting {
+                    let number = w.number.as_deref().unwrap_or("·");
+                    out.push_str(&format!(
+                        "    {number}  {}  {}{}\n",
+                        w.task,
+                        w.because,
+                        if w.nodes.is_empty() {
+                            String::new()
+                        } else {
+                            format!(": {}", w.nodes.join(", "))
+                        }
+                    ));
+                }
+                out.push_str(
+                    "    their touches of what it creates are gone: `vnoc task list --all`\n",
+                );
+            }
+            if stays.is_empty() {
+                out.push_str("  Nothing its leaves wrote is in the code.\n");
+            } else {
+                out.push_str("  in the code, written by its leaves:\n");
+                let width = stays
+                    .iter()
+                    .map(|s| s.node.chars().count())
+                    .max()
+                    .unwrap_or(0);
+                for s in stays {
+                    let was = match s.was {
+                        crate::tasks::task::Stored::Done => "done".to_string(),
+                        other => format!("was {other}"),
+                    };
+                    out.push_str(&format!(
+                        "    {:<width$}  {:<5}  {was}\n",
+                        s.node,
+                        s.number.as_deref().unwrap_or("·"),
+                    ));
+                }
+                out.push_str(
+                    "  V-NOC changes no code. To take it out: plan a removal, or use git.\n",
+                );
+            }
+        }
+        Report::Delete { task, tasks } => {
+            let entry = trash.map_or(String::new(), |t| t.entry.clone());
+            out.push_str(&format!(
+                "deleted: {} · {} in the trash: {entry}\n  to put it back: vnoc task restore {entry}\n",
+                name(plan, task),
+                plural(tasks.len(), "task is", "tasks are"),
+            ));
+        }
+    }
+    out
+}
+
+// ------------------------------------------------------------------------------------------------------------------ the common walk
+
+/// Reads the plan and the code, asks `act` and writes what it says, or prints every reason why not.
+async fn run(
+    global: &Global,
+    command: &'static str,
+    as_name: Option<&str>,
+    verb_of: impl FnOnce(&super::World) -> Result<Verb, Failure>,
+) -> Result<(), Failure> {
+    let env = Env::from_process(as_name);
+    let walked = with_world(global, |world| {
+        let names = world.store.read_names();
+        let by = here::by(&env, &names);
+        let who = act::who(&by, &env);
+        let verb = verb_of(world)?;
+        let done = match act::act(world.plan, world.computed, &who, &verb) {
+            Ok(done) => done,
+            Err(refusals) => return Err(print_refusals(global, command, &refusals)),
+        };
+        let mut store = world.store.clone();
+        let now = time::now();
+        let written =
+            store.write::<Option<TrashEntry>, StoreError>(|change| done.write(change, &now));
+        let (trash, rev) = match written {
+            Ok(ok) => ok,
+            Err(StoreError::Refused(why)) => {
+                return Err(print_refusals(
+                    global,
+                    command,
+                    &[Refusal::new(
+                        None,
+                        why,
+                        "look again: `vnoc task list --all`",
+                    )],
+                ));
+            }
+            Err(e @ StoreError::NoSuchTask(_)) => {
+                return Err(print_refusals(
+                    global,
+                    command,
+                    &[Refusal::new(
+                        None,
+                        e.to_string(),
+                        "look again: `vnoc task list --all`",
+                    )],
+                ));
+            }
+            Err(e) => return Err(Failure::Environment(e.to_string())),
+        };
+        if global.json {
+            print_json(
+                command,
+                Wrote {
+                    written: true,
+                    rev,
+                    by: &done.by,
+                    report: &done.report,
+                    moves: &done.moves,
+                    trash: trash.as_ref().map(|t| t.entry.as_str()),
+                },
+            )
+        } else {
+            out::text(&answer_text(world.plan, &done, trash.as_ref()))
+        }
+    })
+    .await?;
+    match walked {
+        Some(()) => Ok(()),
+        None => Err(Failure::Usage(
+            "there is no store of tasks here yet: `vnoc task plan` makes one".to_string(),
+        )),
+    }
+}
+
+pub async fn approve(global: &Global, args: &TaskApproveArgs) -> Result<(), Failure> {
+    run(global, "task approve", args.as_name.as_deref(), |world| {
+        let id = pick(global, "task approve", world.plan, &args.id)?;
+        let without = args
+            .without
+            .iter()
+            .map(|w| pick(global, "task approve", world.plan, w))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Verb::Approve { id, without })
+    })
+    .await
+}
+
+pub async fn send_back(global: &Global, args: &TaskSendBackArgs) -> Result<(), Failure> {
+    run(global, "task send-back", args.as_name.as_deref(), |world| {
+        let id = pick(global, "task send-back", world.plan, &args.id)?;
+        let on = world.ctx.logs.get(&id).map_or_else(
+            || act::proposal_of(&crate::tasks::log::Log::default()),
+            act::proposal_of,
+        );
+        Ok(Verb::SendBack {
+            id,
+            line: args.line.clone().unwrap_or_default(),
+            on,
+        })
+    })
+    .await
+}
+
+pub async fn drop_(global: &Global, args: &TaskDropArgs) -> Result<(), Failure> {
+    run(global, "task drop", args.as_name.as_deref(), |world| {
+        let id = pick(global, "task drop", world.plan, &args.id)?;
+        Ok(Verb::Drop {
+            id,
+            why: args.why.clone().unwrap_or_default(),
+        })
+    })
+    .await
+}
+
+pub async fn delete(global: &Global, args: &TaskDeleteArgs) -> Result<(), Failure> {
+    run(global, "task delete", args.as_name.as_deref(), |world| {
+        let id = pick(global, "task delete", world.plan, &args.unit)?;
+        Ok(Verb::Delete { id })
+    })
+    .await
+}
+
+pub async fn restore(global: &Global, args: &TaskRestoreArgs) -> Result<(), Failure> {
+    let command = "task restore";
+    let env = Env::from_process(args.as_name.as_deref());
+    let project = open_without_driver(global)?;
+    let place = Place::find(&project).map_err(|e| Failure::Environment(e.to_string()))?;
+    let mut store = Store::open(place);
+    if !store.exists() {
+        return Err(Failure::Usage(
+            "there is no store of tasks here yet: `vnoc task plan` makes one".to_string(),
+        ));
+    }
+    let by = here::by(&env, &store.read_names());
+    let who: Who = act::who(&by, &env);
+    if let Err(refusals) = act::restore(&who) {
+        return Err(print_refusals(global, command, &refusals));
+    }
+    let entry = args.entry.trim().trim_end_matches('/');
+    match store.restore(entry) {
+        Ok(ids) => {
+            let after = store.read();
+            if global.json {
+                #[derive(Serialize)]
+                struct Back<'a> {
+                    written: bool,
+                    entry: &'a str,
+                    tasks: Vec<String>,
+                    by: String,
+                }
+                print_json(
+                    command,
+                    Back {
+                        written: true,
+                        entry,
+                        tasks: ids.iter().map(ToString::to_string).collect(),
+                        by: who.text(),
+                    },
+                )
+            } else {
+                let first = ids
+                    .first()
+                    .map_or(String::new(), |id| name(&after.plan, id));
+                out::text(&format!(
+                    "restored: {first} · {} back from {entry}\n  see it: vnoc task list --all\n",
+                    plural(ids.len(), "task is", "tasks are"),
+                ))
+            }
+        }
+        Err(e @ (StoreError::NotInTrash(_) | StoreError::Refused(_))) => {
+            let entries: Vec<String> = store.trashed().into_iter().map(|t| t.entry).collect();
+            let fix = if entries.is_empty() {
+                "the trash is empty".to_string()
+            } else {
+                format!("in the trash: {}", entries.join(" · "))
+            };
+            Err(print_refusals(
+                global,
+                command,
+                &[Refusal::new(Some(entry), e.to_string(), fix)],
+            ))
+        }
+        Err(e) => Err(Failure::Environment(e.to_string())),
+    }
+}

@@ -48,6 +48,9 @@ pub struct Ctx<'a> {
 pub struct Brief {
     pub head: Head,
     pub under: Option<Under>,
+    /// what you said no with, while nothing has answered it (`model/05` §5): the brief of a task that was sent back starts with it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sent_back: Option<SentBackLine>,
     pub handoff: Option<Handoff>,
     /// what changed in what it was planned against: *`a.py::f` is now `a.py::g`* (`model/02` §1). The lines of its log that begin `since planned: `
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -103,6 +106,14 @@ pub struct Under {
     pub line: Option<String>,
     /// the top is above units: a project task
     pub project: bool,
+}
+
+/// The line you sent a task back with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SentBackLine {
+    pub by: String,
+    pub at: String,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -301,6 +312,12 @@ fn short_name(node: &Address) -> String {
 }
 
 /// A task's title, or the name of its main node when it has none.
+/// `10:44` of `2026-12-01T10:44:00Z`.
+fn clock(at: &str) -> &str {
+    at.split_once('T')
+        .map_or(at, |(_, time)| time.get(..5).unwrap_or(time))
+}
+
 pub fn title_of(plan: &Plan, id: &TaskId) -> String {
     let Some(node) = plan.task(id) else {
         return id.to_string();
@@ -447,6 +464,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
     Some(Brief {
         head,
         under,
+        sent_back: sent_back(ctx, task),
         handoff: handoff(ctx, task),
         since_planned: since_planned(ctx, task),
         plan: ctx.plans.get(task).filter(|p| !p.trim().is_empty()).cloned(),
@@ -646,6 +664,29 @@ fn since_planned(ctx: &Ctx, task: &TaskId) -> Vec<String> {
             _ => None,
         })
         .collect()
+}
+
+/// The last `sent-back` of the log, while nothing has answered it: a later finish, a later change of state (an approval, a drop), or a pass ends it.
+fn sent_back(ctx: &Ctx, task: &TaskId) -> Option<SentBackLine> {
+    let log = ctx.logs.get(task)?;
+    let at = log
+        .records
+        .iter()
+        .rposition(|r| matches!(r, Record::SentBack(_)))?;
+    if log.records[at + 1..]
+        .iter()
+        .any(|r| matches!(r, Record::State(_) | Record::Finish(_) | Record::Passed(_)))
+    {
+        return None;
+    }
+    let Record::SentBack(s) = &log.records[at] else {
+        return None;
+    };
+    Some(SentBackLine {
+        by: s.head.by.clone(),
+        at: s.head.at.clone(),
+        text: s.text.clone(),
+    })
 }
 
 /// The note a holder wrote when it let go, while nobody has taken the task since.
@@ -899,6 +940,20 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
         }
     }
     out.push('\n');
+
+    if let Some(sent) = &brief.sent_back {
+        part(
+            style,
+            &mut out,
+            "SENT BACK",
+            &[format!(
+                "by {} {} · \"{}\"",
+                sent.by,
+                clock(&sent.at),
+                sent.text
+            )],
+        );
+    }
 
     if let Some(handoff) = &brief.handoff {
         let mut parts = Vec::new();

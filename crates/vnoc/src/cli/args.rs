@@ -356,6 +356,73 @@ pub enum TaskCommand {
     Export(TaskExportArgs),
     /// Reads an exported plan file: the same as `plan --file <f>`.
     Import(TaskImportArgs),
+    /// Yours: a proposed plan becomes work. `vnoc task approve <id> [--without <id>…]`: it, and everything under it, becomes todo.
+    ///
+    /// Works on a proposed unit, or on any proposed branch of one (not under a branch that is still proposed). `--without` leaves out the tasks it names,
+    /// and what is under them: they are dropped first, and the approval is refused when what is left needs one of them. Only you approve: an agent
+    /// proposes. Run by an agent program, it is yours through it (your tool asked first); with no terminal and no variable, add `--as you`.
+    Approve(TaskApproveArgs),
+    /// Yours: say no to a proposed plan, with a line. `vnoc task send-back <id> "<line>"`: it stays proposed, marked sent back; the agent reads the line first.
+    SendBack(TaskSendBackArgs),
+    /// Yours: call a task off, with a line. `vnoc task drop <id> "<why>"`: what is open under it is dropped, what is done stays. Says what stays in the code.
+    ///
+    /// It changes no code. The answer lists the tasks that were waiting for what it creates, and the nodes its leaves wrote that are in the code, each with
+    /// its leaf and that leaf's state. To take them out: plan a removal, or use git.
+    Drop(TaskDropArgs),
+    /// Yours: a unit nobody started goes to the trash. `vnoc task delete <unit>`. A unit with work doing, in review or done is refused: drop it instead.
+    Delete(TaskDeleteArgs),
+    /// Yours: an entry of the trash comes back. `vnoc task restore <entry>`. Nothing is overwritten.
+    Restore(TaskRestoreArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct TaskApproveArgs {
+    #[arg(value_name = "ID")]
+    pub id: String,
+    /// Leave these out: dropped first, with what is under them.
+    #[arg(long, value_name = "ID", num_args = 1..)]
+    pub without: Vec<String>,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskSendBackArgs {
+    #[arg(value_name = "ID")]
+    pub id: String,
+    /// What to change: required.
+    #[arg(value_name = "LINE")]
+    pub line: Option<String>,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskDropArgs {
+    #[arg(value_name = "ID")]
+    pub id: String,
+    /// Why: required. The plan keeps it.
+    #[arg(value_name = "WHY")]
+    pub why: Option<String>,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskDeleteArgs {
+    #[arg(value_name = "UNIT")]
+    pub unit: String,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskRestoreArgs {
+    /// The entry of the trash: its folder's name, as `delete` printed it.
+    #[arg(value_name = "ENTRY")]
+    pub entry: String,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
 }
 
 #[derive(Debug, Args)]

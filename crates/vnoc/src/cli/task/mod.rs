@@ -1,5 +1,5 @@
 //! `vnoc task list | show | turn | outline` (`docs/29-tasks/agents/02-commands.md` §1, §3; `build/03` TK4) and `plan | add | edit | move | need | export | import`
-//! (TK5, `plan.rs`): parse, call `tasks/`, print.
+//! (TK5, `plan.rs`) and `approve | send-back | drop | delete | restore` (TK6, `you.rs`): parse, call `tasks/`, print.
 //!
 //! A thin handler: the files, the rules and the text of a task are `crates/vnoc/src/tasks/`. A read opens the store, starts the drivers (a ghost is told from
 //! code by the index), computes, and prints; it never writes to the store. Exit codes: a request that cannot be met (an id that no task has, or several
@@ -8,6 +8,7 @@
 pub mod notes;
 mod plan;
 mod read;
+mod you;
 
 use std::collections::BTreeMap;
 
@@ -43,6 +44,11 @@ pub async fn run(global: &Global, command: &TaskCommand) -> Result<(), Failure> 
         TaskCommand::Need(args) => plan::need(global, args).await,
         TaskCommand::Export(args) => plan::export(global, args).await,
         TaskCommand::Import(args) => plan::import(global, args).await,
+        TaskCommand::Approve(args) => you::approve(global, args).await,
+        TaskCommand::SendBack(args) => you::send_back(global, args).await,
+        TaskCommand::Drop(args) => you::drop_(global, args).await,
+        TaskCommand::Delete(args) => you::delete(global, args).await,
+        TaskCommand::Restore(args) => you::restore(global, args).await,
     }
 }
 

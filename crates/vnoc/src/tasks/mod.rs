@@ -34,8 +34,13 @@
 //!   task) and the change written; [`similar`] holds a `creates` against the code and the ghosts; [`edit`] is `add`, `edit`, `move`, `need`, `export`.
 //! - [`here`] knows who a command is by (`storage/02` §6), and writes `names.toml` with the change, under the store's lock.
 //!
+//! The sixth step (TK6) is your verbs on a plan:
+//!
+//! - [`act`]: `approve`, `send-back`, `drop` and `delete` as a state machine with no disk, the arrows as data, and what each would write.
+//!
 //! Nothing outside this folder knows these formats (`storage/02` §7, rule 6).
 
+pub mod act;
 pub mod address;
 pub mod brief;
 pub mod code;

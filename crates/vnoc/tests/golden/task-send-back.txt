@@ -1,0 +1,5 @@
+sent back: Follow users (f2w0) · it stays proposed
+  "Split the feed change: one node for the filter, one for the order."
+  It is the first thing in the brief of f2w0 (`vnoc task show f2w0`). The agent sends the plan again:
+    vnoc task plan --replace f2w0 --file <file>
+  Or you delete it: vnoc task delete f2w0

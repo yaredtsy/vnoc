@@ -1750,12 +1750,7 @@ fn the_rename_plan_lists_its_real_users_and_is_accepted_with_no_untied_answered(
     let mut p = p;
     p.plan("rename.toml", By::You);
     let exported = p.ok(&["task", "export", "d3r0"]);
-    for user in [
-        "update_post",
-        "show_post",
-        "search_posts",
-        "rank_posts",
-    ] {
+    for user in ["update_post", "show_post", "search_posts", "rank_posts"] {
         assert!(
             exported.contains(&format!("::{user}\"")),
             "{user}: {exported}"
@@ -1803,4 +1798,685 @@ fn only_claude_codes_own_session_variable_names_a_session() {
     let names = std::fs::read_to_string(tasks::store_dir(&p.root).join("names.toml")).unwrap();
     assert_eq!(names.trim(), "\"(claude)\" = \"claude-A\"");
     p.ids.clear();
+}
+
+// ============================================================================================================ TK6: your verbs on a plan
+
+/// A verb of yours, run as `by`: `--as you`, a known agent program with no name (yours, through it), or no one.
+fn yours(p: &Project, args: &[&str], by: By) -> Output {
+    let mut command = p.command(args);
+    match by {
+        By::You => {
+            command.args(["--as", "you"]);
+        }
+        By::Agent(session) => {
+            command
+                .env("CLAUDECODE", "1")
+                .env("CLAUDE_CODE_SESSION_ID", session);
+        }
+        By::Nobody => {}
+    }
+    command.output().unwrap()
+}
+
+/// A verb of yours that must work: what it printed.
+fn yours_ok(p: &Project, args: &[&str]) -> String {
+    let out = yours(p, args, By::You);
+    assert_eq!(code(&out), 0, "{args:?}: {}", p.said(&out));
+    assert!(out.stderr.is_empty(), "{args:?}: {}", p.said(&out));
+    p.stable(&text(&out.stdout))
+}
+
+/// A task's stored `state`, from its file.
+fn stored(p: &Project, id: &str) -> String {
+    let file =
+        std::fs::read_to_string(tasks::task_dir(&p.root, &p.real(id)).join("task.toml")).unwrap();
+    file.lines()
+        .find_map(|l| l.strip_prefix("state = "))
+        .map(|s| s.trim_matches('"').to_string())
+        .unwrap_or_default()
+}
+
+/// The records of a task's log.
+fn records(p: &Project, id: &str) -> Vec<Value> {
+    std::fs::read_to_string(tasks::task_dir(&p.root, &p.real(id)).join("log.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+/// Every task of `list --all`: (id, number, shown).
+fn rows(p: &Project) -> Vec<(String, String, String)> {
+    p.json(&["task", "list", "--all"])["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["id"].as_str().unwrap().to_string(),
+                t["number"].as_str().unwrap_or("").to_string(),
+                t["shown"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+/// The tasks of a unit's number, ripples too: the ones whose number is `2` or starts `2.`.
+fn under(p: &Project, number: &str) -> Vec<String> {
+    rows(p)
+        .into_iter()
+        .filter(|(_, n, _)| {
+            let n = n.trim_end_matches('↳');
+            n == number || n.starts_with(&format!("{number}."))
+        })
+        .map(|(id, _, _)| id)
+        .collect()
+}
+
+#[test]
+fn approve_makes_the_unit_and_everything_under_it_todo_and_writes_one_state_record_each() {
+    let p = project("approve");
+    let tasks_ = under(&p, "2");
+    assert_eq!(tasks_.len(), 4, "{tasks_:?}");
+    for id in &tasks_ {
+        assert_eq!(stored(&p, id), "proposed", "{id}");
+    }
+    let said = yours_ok(&p, &["task", "approve", "f2w0"]);
+    golden("task-approve.txt", &said);
+    for id in &tasks_ {
+        assert_eq!(stored(&p, id), "todo", "{id}");
+        let last = records(&p, id).pop().unwrap();
+        assert_eq!(last["type"], "state", "{id}: {last}");
+        assert_eq!(
+            (
+                last["from"].as_str(),
+                last["to"].as_str(),
+                last["by"].as_str()
+            ),
+            (Some("proposed"), Some("todo"), Some("you")),
+            "{id}"
+        );
+    }
+    // the unit is not proposed any more, and nothing else was touched
+    let shown: Vec<String> = rows(&p).into_iter().map(|(_, _, s)| s).collect();
+    assert!(!shown.is_empty());
+    assert_eq!(stored(&p, "d3r0"), "proposed");
+    assert_eq!(stored(&p, "k1a0"), "todo");
+    // a second approval is refused: it is not proposed any more
+    let again = yours(&p, &["task", "approve", "f2w0"], By::You);
+    assert_eq!(code(&again), 2);
+    assert!(
+        p.said(&again).contains("is todo, not proposed"),
+        "{}",
+        p.said(&again)
+    );
+}
+
+#[test]
+fn approve_without_leaves_out_what_it_names_and_is_refused_when_what_is_left_needs_it() {
+    let p = project("without");
+    // 2.3 creates a test that reads nothing: it can be left out
+    let said = yours_ok(&p, &["task", "approve", "f2w0", "--without", "f2w3"]);
+    assert!(said.contains("1 left out"), "{said}");
+    assert_eq!(stored(&p, "f2w3"), "dropped");
+    assert_eq!(stored(&p, "f2w1"), "todo");
+    assert_eq!(stored(&p, "f2w2"), "todo");
+    let last = records(&p, "f2w3").pop().unwrap();
+    assert_eq!(last["to"], "dropped");
+    assert!(last["why"].as_str().unwrap().contains("left out"), "{last}");
+    // one leaf creates what the other reads: leaving the first out while the second is approved is refused, and the need is named
+    let mut p = project("without-needs");
+    let pair = "[[task]]\nkey = \"pair\"\nunder = \"TOP\"\ntitle = \"A pair\"\nunit = true\n[[task]]\nkey = \"maker\"\nunder = \"pair\"\ncreates = \"blog/pairs.py::make_pair\"\nnode-kind = \"function\"\nwhy = \"a pair of a post and its author\"\n[[task]]\nkey = \"user\"\nunder = \"pair\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"show the author beside each post\"\n[[task.reads]]\nnode = \"blog/pairs.py::make_pair\"\nwhy = \"the pair to show\"\n";
+    let out = p.plan_body(pair, By::Agent("session-p"), &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    for (key, id) in ids_of(&p, &out) {
+        p.ids.push((format!("t-{key}"), id));
+    }
+    let out = yours(
+        &p,
+        &["task", "approve", "t-pair", "--without", "t-maker"],
+        By::You,
+    );
+    assert_eq!(code(&out), 2, "{}", p.said(&out));
+    let said = p.said(&out);
+    assert!(
+        said.contains("needs")
+            && said.contains("blog/pairs.py::make_pair")
+            && said.contains("which `--without` leaves out"),
+        "{said}"
+    );
+    for id in ["t-pair", "t-maker", "t-user"] {
+        assert_eq!(stored(&p, id), "proposed", "nothing was written: {id}");
+    }
+    // leaving both out is fine
+    yours_ok(
+        &p,
+        &[
+            "task",
+            "approve",
+            "t-pair",
+            "--without",
+            "t-maker",
+            "t-user",
+        ],
+    );
+    assert_eq!(stored(&p, "t-user"), "dropped");
+    // a task that is not under the unit
+    let p = project("without-outside");
+    let out = yours(
+        &p,
+        &["task", "approve", "f2w0", "--without", "d3r1"],
+        By::You,
+    );
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("is not under"), "{}", p.said(&out));
+}
+
+#[test]
+fn approve_is_yours_a_writer_not_known_is_refused_naming_as_you() {
+    let p = project("approve-who");
+    // no terminal, no variable, no `--as`
+    let out = yours(&p, &["task", "approve", "f2w0"], By::Nobody);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("--as you"), "{}", p.said(&out));
+    assert_eq!(stored(&p, "f2w0"), "proposed");
+    // a named agent: an agent proposes, and does not decide
+    let mut command = p.command(&["task", "approve", "f2w0", "--as", "claude-D"]);
+    command.env("CLAUDECODE", "1");
+    let out = command.output().unwrap();
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("is an agent"), "{}", p.said(&out));
+    assert_eq!(stored(&p, "f2w0"), "proposed");
+    // a known agent program, no name: yours through it (its tool asked you first), and the log says so
+    let out = yours(&p, &["task", "approve", "f2w0"], By::Agent("session-x"));
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert_eq!(stored(&p, "f2w0"), "todo");
+    assert_eq!(
+        records(&p, "f2w0").pop().unwrap()["by"],
+        "you, through claude"
+    );
+    // `--as you` inside the program says the same; and a name is not taken from `names.toml`
+    let mut command = p.command(&["task", "approve", "d3r0", "--as", "you"]);
+    command
+        .env("CLAUDECODE", "1")
+        .env("CLAUDE_CODE_SESSION_ID", "s9");
+    assert_eq!(code(&command.output().unwrap()), 0);
+    assert_eq!(
+        records(&p, "d3r0").pop().unwrap()["by"],
+        "you, through claude"
+    );
+    assert!(
+        !tasks::store_dir(&p.root).join("names.toml").exists()
+            || !std::fs::read_to_string(tasks::store_dir(&p.root).join("names.toml"))
+                .unwrap()
+                .contains("s9")
+    );
+}
+
+/// A unit of three drafts, planned by an agent: proposed, with each part a draft.
+const TRIO: &str = "[[task]]\nkey = \"trio\"\nunder = \"TOP\"\ntitle = \"Three parts\"\nunit = true\nplan = \"One feature in three parts.\"\n[[task]]\nkey = \"a\"\nunder = \"trio\"\ntitle = \"Part A\"\nplan = \"The first part.\"\n[[task]]\nkey = \"b\"\nunder = \"trio\"\ntitle = \"Part B\"\nplan = \"The second part.\"\n[[task]]\nkey = \"c\"\nunder = \"trio\"\ntitle = \"Part C\"\nplan = \"The third part.\"\n";
+
+fn ids_of(p: &Project, out: &Output) -> Vec<(String, String)> {
+    let value: Value =
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", p.said(out)));
+    value["answer"]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["key"].as_str().unwrap_or("").to_string(),
+                t["id"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+/// The three parts of `TRIO`, planned by an agent into a project, with B split into two leaves.
+fn trio(label: &str, split_before_approval: bool) -> (Project, Vec<String>) {
+    let mut p = project(label);
+    let out = p.plan_body(TRIO, By::Agent("session-p"), &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    for (key, id) in ids_of(&p, &out) {
+        p.ids.push((format!("t-{key}"), id));
+    }
+    let mut leaves = Vec::new();
+    if split_before_approval {
+        leaves = split_b(&mut p);
+    }
+    (p, leaves)
+}
+
+/// Part B is split by the agent: it becomes a branch, proposed, with two leaves proposed.
+fn split_b(p: &mut Project) -> Vec<String> {
+    let split = format!(
+        "[[task]]\nkey = \"{}\"\nplan = \"The second part, in two.\"\n[[task]]\nkey = \"b1\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the newest first\"\n[[task]]\nkey = \"b2\"\nchanges = \"blog/feed.py::build_feed\"\nwhy = \"leave out the posts of a user nobody follows\"\n",
+        p.real("t-b")
+    );
+    let out = p.plan_body(
+        &split,
+        By::Agent("session-p"),
+        &["--under", "t-b", "--json"],
+    );
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let leaves: Vec<String> = ids_of(p, &out)
+        .into_iter()
+        .filter(|(k, _)| k.starts_with('b'))
+        .map(|(_, id)| id)
+        .collect();
+    assert_eq!(leaves.len(), 2);
+    assert_eq!(stored(p, "t-b"), "proposed");
+    leaves
+}
+
+#[test]
+fn a_branch_whose_parent_is_still_proposed_is_refused_and_the_parents_approval_takes_it_along() {
+    let (p, leaves) = trio("branch-parent", true);
+    // a draft has no plan to approve
+    let out = yours(&p, &["task", "approve", "t-a"], By::You);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("is a draft"), "{}", p.said(&out));
+    // B is proposed under a unit that is still proposed: approve the unit first
+    let out = yours(&p, &["task", "approve", "t-b"], By::You);
+    assert_eq!(code(&out), 2);
+    let said = p.said(&out);
+    assert!(
+        said.contains("still proposed") && said.contains("approve") && said.contains("first"),
+        "{said}"
+    );
+    assert_eq!(stored(&p, "t-b"), "proposed", "nothing was written");
+    // the unit's approval is everything under it that is proposed: B and its leaves too; the drafts stay
+    let said = yours_ok(&p, &["task", "approve", "t-trio"]);
+    assert!(said.contains("still a draft"), "{said}");
+    for id in ["t-trio", "t-b"]
+        .iter()
+        .map(ToString::to_string)
+        .chain(leaves)
+    {
+        assert_eq!(stored(&p, &id), "todo", "{id}");
+    }
+    assert_eq!(stored(&p, "t-a"), "draft");
+    assert_eq!(stored(&p, "t-c"), "draft");
+}
+
+#[test]
+fn level_one_approved_then_one_branch_split_and_approved_only_that_branchs_leaves_are_todo() {
+    let (mut p, _) = trio("branch-only", false);
+    // level 1: the unit is approved, and its three parts are drafts: nothing under it becomes todo
+    let said = yours_ok(&p, &["task", "approve", "t-trio"]);
+    assert!(said.contains("1 task is todo"), "{said}");
+    assert_eq!(stored(&p, "t-trio"), "todo");
+    for part in ["t-a", "t-b", "t-c"] {
+        assert_eq!(stored(&p, part), "draft", "{part}");
+    }
+    // B is split by the agent, and approved on its own: its leaves are todo, the other parts are still drafts
+    let leaves = split_b(&mut p);
+    yours_ok(&p, &["task", "approve", "t-b"]);
+    assert_eq!(stored(&p, "t-b"), "todo");
+    for leaf in &leaves {
+        assert_eq!(stored(&p, leaf), "todo", "{leaf}");
+    }
+    assert_eq!(stored(&p, "t-a"), "draft");
+    assert_eq!(stored(&p, "t-c"), "draft");
+}
+
+#[test]
+fn send_back_needs_a_line_and_leaves_a_proposal_proposed_with_the_line_first_in_its_brief() {
+    let p = project("send-back");
+    let out = yours(&p, &["task", "send-back", "f2w0"], By::You);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("needs a line"), "{}", p.said(&out));
+    let out = yours(&p, &["task", "send-back", "f2w0", "   "], By::You);
+    assert_eq!(code(&out), 2);
+    assert_eq!(records(&p, "f2w0").len(), 1, "nothing was written");
+    let said = yours_ok(
+        &p,
+        &[
+            "task",
+            "send-back",
+            "f2w0",
+            "Split the feed change: one node for the filter, one for the order.",
+        ],
+    );
+    golden("task-send-back.txt", &said);
+    assert_eq!(stored(&p, "f2w0"), "proposed");
+    let log = records(&p, "f2w0");
+    let sent = log.last().unwrap();
+    assert_eq!(sent["type"], "sent-back");
+    assert_eq!(sent["by"], "you");
+    assert_eq!(sent["on"], "e1", "it refuses the plan that made the unit");
+    assert_eq!(
+        sent["text"],
+        "Split the feed change: one node for the filter, one for the order."
+    );
+    // the list still says proposed, and the brief starts with the line, before its plan
+    let list = p.ok(&["task", "list"]);
+    assert!(list.contains("proposed"), "{list}");
+    let shown = p.ok(&["task", "show", "f2w0"]);
+    let at = shown.find("SENT BACK").unwrap_or_else(|| panic!("{shown}"));
+    assert!(
+        shown[at..].contains("by you ") && shown[at..].contains(" · \"Split the feed change"),
+        "{shown}"
+    );
+    assert!(at < shown.find("PLAN").unwrap(), "{shown}");
+    // approving it afterwards answers the line: the brief does not start with it any more
+    yours_ok(&p, &["task", "approve", "f2w0"]);
+    assert!(!p.ok(&["task", "show", "f2w0"]).contains("SENT BACK"));
+    // an approved plan is not sent back
+    let out = yours(&p, &["task", "send-back", "f2w0", "no"], By::You);
+    assert_eq!(code(&out), 2);
+    assert!(
+        p.said(&out).contains("is approved (todo)"),
+        "{}",
+        p.said(&out)
+    );
+}
+
+/// Walks a project's files, as a list of (path, bytes), but for the repository's own folder and V-NOC's.
+fn tree_bytes(root: &Path) -> Vec<(String, Vec<u8>)> {
+    fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+        let mut entries: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().collect();
+        entries.sort_by_key(|e| e.path());
+        for entry in entries {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name == ".git" || name == ".vnoc" || name == "__pycache__" {
+                continue;
+            }
+            if path.is_dir() {
+                walk(root, &path, out);
+            } else {
+                out.push((
+                    path.strip_prefix(root)
+                        .unwrap()
+                        .to_string_lossy()
+                        .to_string(),
+                    std::fs::read(&path).unwrap(),
+                ));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, root, &mut out);
+    out
+}
+
+#[test]
+fn drop_says_what_stays_in_the_code_and_changes_no_file() {
+    let p = project("drop-stays");
+    // the code its leaves wrote: `Like` (1.1.1, done) and `save_like` (1.1.2, doing), and the file they are in
+    std::fs::write(
+        p.root.join("blog/models/like.py"),
+        "class Like:\n    def __init__(self, user_id, post_id):\n        self.user_id = user_id\n        self.post_id = post_id\n",
+    )
+    .unwrap();
+    std::fs::write(
+        p.root.join("blog/store/likes.py"),
+        "def save_like(store, like):\n    return store.put(like)\n",
+    )
+    .unwrap();
+    tasks::set_state(&p.root, &p.real("k1b1"), "done");
+    let before = tree_bytes(&p.root);
+    let said = yours_ok(
+        &p,
+        &["task", "drop", "k1a0", "no likes in the first version"],
+    );
+    assert!(
+        said.contains("dropped: Add likes (k1a0) · 5 open tasks dropped, 1 done kept. Nobody was waiting on it."),
+        "{said}"
+    );
+    assert!(
+        said.contains("in the code, written by its leaves:"),
+        "{said}"
+    );
+    let line = |node: &str| {
+        said.lines()
+            .find(|l| l.contains(node))
+            .unwrap_or_else(|| panic!("{node}: {said}"))
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    assert_eq!(
+        line("blog/models/like.py::Like"),
+        "blog/models/like.py::Like 1.1.1 done"
+    );
+    // a `creates` whose node is in the code is listed with its leaf, whatever the leaf's state (here: the file that 1.0.1 creates)
+    assert_eq!(
+        line("blog/store/likes.py  "),
+        "blog/store/likes.py 1.0.1 was todo"
+    );
+    assert_eq!(
+        line("blog/store/likes.py::save_like"),
+        "blog/store/likes.py::save_like 1.1.2 was doing"
+    );
+    assert!(
+        said.contains("V-NOC changes no code. To take it out: plan a removal, or use git."),
+        "{said}"
+    );
+    // the count that nobody wrote is not in the list: it is not in the code
+    assert!(!said.contains("count_likes"), "{said}");
+    // no file of the project changed
+    assert_eq!(
+        tree_bytes(&p.root),
+        before,
+        "drop changed a file of the code"
+    );
+    // what is open is dropped, what is done stays, and the done leaf has no new record
+    assert_eq!(stored(&p, "k1a0"), "dropped");
+    assert_eq!(stored(&p, "k1b2"), "dropped");
+    assert_eq!(stored(&p, "k1b3"), "dropped");
+    assert_eq!(stored(&p, "k1b1"), "done");
+    assert!(
+        records(&p, "k1b1")
+            .iter()
+            .all(|r| r["type"] != "state" || r["to"] != "dropped")
+    );
+    let last = records(&p, "k1b2").pop().unwrap();
+    assert_eq!(
+        (
+            last["type"].as_str(),
+            last["from"].as_str(),
+            last["to"].as_str()
+        ),
+        (Some("state"), Some("doing"), Some("dropped"))
+    );
+    assert_eq!(
+        last["why"],
+        format!(
+            "dropped with {}: no likes in the first version",
+            p.real("k1a0")
+        )
+    );
+    assert_eq!(
+        records(&p, "k1a0").pop().unwrap()["why"],
+        "no likes in the first version"
+    );
+    // everything the unit has is `dropped` in the outline (its ghosts are gone from `computed`: the lib test of `tasks/act.rs`)
+    let outline = p.ok(&["task", "outline", "k1a0"]);
+    assert!(
+        outline.contains("1.1.3 + count_likes      dropped"),
+        "{outline}"
+    );
+}
+
+#[test]
+fn drop_says_who_waits_for_what_it_creates_and_their_touches_are_gone() {
+    let mut p = project("drop-waits");
+    let reader = "[[task]]\nkey = \"badges\"\nunder = \"TOP\"\ntitle = \"Badges\"\nunit = true\n[[task]]\nkey = \"badge\"\nunder = \"badges\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"a badge for the posts with the most likes\"\n[[task.reads]]\nnode = \"blog/store/likes.py::count_likes\"\nwhy = \"how many likes a post has\"\n";
+    let out = p.plan_body(reader, By::You, &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let badge = ids_of(&p, &out)
+        .into_iter()
+        .find(|(k, _)| k == "badge")
+        .unwrap()
+        .1;
+    p.ids.push(("b4dg".to_string(), badge));
+    let said = yours_ok(&p, &["task", "drop", "k1a0", "likes are out"]);
+    assert!(said.contains("Waiting on it:"), "{said}");
+    assert!(
+        said.lines().any(|l| l.contains("reads what this creates")
+            && l.contains("blog/store/likes.py::count_likes")),
+        "{said}"
+    );
+    // its read waits for what will never be made: `list` says waiting, and the brief names the giver, dropped
+    let row = rows(&p)
+        .into_iter()
+        .find(|(id, _, _)| id == "b4dg")
+        .unwrap_or_else(|| panic!("{:?}", rows(&p)));
+    assert_eq!(row.2, "waiting");
+    let waiting = p.ok(&["task", "show", "b4dg"]);
+    assert!(
+        waiting.contains("WAITS FOR")
+            && waiting.contains("blog/store/likes.py::count_likes  (dropped, nobody has it)"),
+        "{waiting}"
+    );
+}
+
+#[test]
+fn drop_on_a_leaf_a_done_leaf_and_a_task_with_no_line_is_refused_with_what_would_work() {
+    let p = project("drop-refused");
+    let out = yours(&p, &["task", "drop", "k1b3"], By::You);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("says why"), "{}", p.said(&out));
+    tasks::set_state(&p.root, &p.real("k1b1"), "done");
+    let out = yours(&p, &["task", "drop", "k1b1", "no"], By::You);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("is done"), "{}", p.said(&out));
+    assert_eq!(stored(&p, "k1b1"), "done");
+    // a leaf alone
+    let said = yours_ok(&p, &["task", "drop", "k1b3", "not needed"]);
+    assert!(said.contains("1 open task dropped, 0 done kept"), "{said}");
+    assert_eq!(stored(&p, "k1b3"), "dropped");
+    let out = yours(&p, &["task", "drop", "k1b3", "again"], By::You);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("dropped already"), "{}", p.said(&out));
+    // a writer not known
+    let out = yours(&p, &["task", "drop", "k1b2", "no"], By::Nobody);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("--as you"), "{}", p.said(&out));
+}
+
+#[test]
+fn delete_asks_nothing_of_a_unit_nobody_approved_and_restore_puts_it_back() {
+    let p = project("delete");
+    let said = yours_ok(&p, &["task", "delete", "d3r0"]);
+    assert!(
+        said.contains("deleted: Rename Post.body to text (d3r0)"),
+        "{said}"
+    );
+    let entry = said
+        .split("vnoc task restore ")
+        .nth(1)
+        .unwrap()
+        .lines()
+        .next()
+        .unwrap()
+        .trim()
+        .to_string();
+    assert!(!p.ok(&["task", "list"]).contains("Rename Post.body"));
+    // a writer not known cannot put it back
+    let entry = p.real_text(&entry);
+    let out = yours(&p, &["task", "restore", &entry], By::Nobody);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("--as you"), "{}", p.said(&out));
+    let said = yours_ok(&p, &["task", "restore", &entry]);
+    assert!(
+        said.contains("restored: Rename Post.body to text (d3r0)"),
+        "{said}"
+    );
+    assert!(p.ok(&["task", "list"]).contains("Rename Post.body"));
+    // an entry that is not there
+    let out = yours(&p, &["task", "restore", "20260101T000000_none"], By::You);
+    assert_eq!(code(&out), 2);
+    assert!(
+        p.said(&out).contains("nothing in the trash"),
+        "{}",
+        p.said(&out)
+    );
+}
+
+#[test]
+fn delete_is_refused_for_a_unit_with_anything_doing_review_or_done_and_says_drop_it_instead() {
+    let p = project("delete-refused");
+    let out = yours(&p, &["task", "delete", "k1a0"], By::You);
+    assert_eq!(code(&out), 2);
+    let said = p.said(&out);
+    assert!(
+        said.contains("drop it instead") && said.contains("task drop k1a0"),
+        "{said}"
+    );
+    assert_eq!(stored(&p, "k1a0"), "todo");
+    // a task that is not a unit
+    let out = yours(&p, &["task", "delete", "k1b1"], By::You);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("is not a unit"), "{}", p.said(&out));
+    // an approved unit that nobody has started is deleted, and nothing is asked
+    yours_ok(&p, &["task", "approve", "f2w0"]);
+    yours_ok(&p, &["task", "delete", "f2w0"]);
+    assert!(!p.ok(&["task", "list"]).contains("Follow users"));
+}
+
+#[test]
+fn a_verb_of_yours_by_a_writer_not_known_writes_nothing() {
+    let p = project("who-nothing");
+    let before = tasks::snapshot(&p.root);
+    for args in [
+        vec!["task", "approve", "f2w0"],
+        vec!["task", "send-back", "f2w0", "no"],
+        vec!["task", "drop", "f2w0", "no"],
+        vec!["task", "delete", "f2w0"],
+        vec!["task", "restore", "x"],
+    ] {
+        let out = yours(&p, &args, By::Nobody);
+        assert_eq!(code(&out), 2, "{args:?}");
+        assert!(
+            p.said(&out).contains("--as you"),
+            "{args:?}: {}",
+            p.said(&out)
+        );
+    }
+    assert_eq!(tasks::snapshot(&p.root), before);
+}
+
+#[test]
+fn your_verbs_print_json_with_schema_1_and_make_no_store_where_there_is_none() {
+    let p = project("you-json");
+    let approved = p.json(&["task", "approve", "f2w0", "--as", "you"]);
+    assert_eq!(approved["schema"], 1);
+    assert_eq!(approved["command"], "task approve");
+    assert_eq!(approved["verb"], "approve");
+    assert_eq!(
+        (approved["written"].as_bool(), approved["by"].as_str()),
+        (Some(true), Some("you"))
+    );
+    assert_eq!(approved["todo"].as_array().unwrap().len(), 4);
+    assert_eq!(approved["moves"].as_array().unwrap().len(), 4);
+    assert!(approved["rev"].as_u64().unwrap() > 0);
+    let dropped = p.json(&["task", "drop", "k1b3", "not needed", "--as", "you"]);
+    assert_eq!(dropped["verb"], "drop");
+    assert_eq!(dropped["open_dropped"], 1);
+    // a refusal is a value too, and writes nothing
+    let out = p.run(&["task", "drop", "k1b3", "again", "--as", "you", "--json"]);
+    assert_eq!(code(&out), 2);
+    let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(value["written"], false);
+    assert!(
+        value["refused"][0]["why"]
+            .as_str()
+            .unwrap()
+            .contains("dropped already")
+    );
+    // no store: nothing is made
+    let root = scratch("you-nostore");
+    tasks::miniblog_copy(&root, &tests_dir().join("fixtures/miniblog"));
+    let out = run(&root, &["task", "approve", "x000", "--as", "you"]);
+    assert_eq!(code(&out), 2);
+    assert!(
+        text(&out.stderr).contains("no store of tasks"),
+        "{}",
+        text(&out.stderr)
+    );
+    assert!(!root.join(".git/vnoc").exists());
 }
