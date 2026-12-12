@@ -182,7 +182,7 @@ empty.** The core works that order out; nobody types it.
 
 | Rule | Why |
 |---|---|
-| **a removal waits for every open leaf of its unit that reads or changes the node**, and `plan` refuses an order that says otherwise | the order of [`03`](03-needs-flags-experiments.md) §2: this is the "after" |
+| **a removal waits for every open leaf of its unit that reads or changes the node, or whose write is on a node that names it** (the caller that stops calling it), but its own ripple, and `plan` refuses an order that says otherwise. *Names* is by name, as for a tie: a node of the same name elsewhere can add a wait, and that is accepted | the order of [`03`](03-needs-flags-experiments.md) §2: this is the "after" |
 | **the ripple of a removal is `with`, never `after`** | callers that still call a function that is gone do not run. "The check passes with the leaf done and this not" is false by definition |
 | **still used?** For every `removes`, `plan` looks for the nodes that name it. Each must be changed by this plan before the removal, or be in its ripple. One that is not is the situation `still-used`: *"`find_discount` is still named in `app/api.py::lookup`, which nothing here changes"* | a deletion that forgets a user is the plan most likely to break the build. The agent must deal with it, or say why it is not a use (a comment, a string, a name that only looks the same) |
 | it is looked at **again when the removal is taken**, and when main moves under it: *"since this was planned, 1 more node names it"* | a caller that landed last night ([`06`](06-edge-cases.md) A4, for a ripple: the same check) |

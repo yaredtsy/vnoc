@@ -94,7 +94,7 @@ Rules that every prompt carries:
 | **TK1** | done, `760041c`, and **TK1a** `5a5c27d` (the top task has no number), both reviewed |
 | **TK2** | done, `dd12a57` + `eb96482` (its answers), reviewed. The race test ran on macOS only: CI runs it on Windows once the branch is pushed |
 | **TK2a** | done, `b6fc100`, reviewed: a write is all or none (the journal). A leftover temporary file of a journal is a row before TK5 |
-| **TK3** | nothing open. Its prompt is in §7. Then **TK3a**, the Miniblog fixture (`build/03`), then TK4 |
+| **TK3** | done, `24f86fd`, reviewed. Two fixes owed, **TK3b** (the step at place 0; a removal waits for its callers), then **TK3a**, the Miniblog fixture: one prompt, two commits, in §7. Then TK4 (its tests run `IndexCode` on the fixture for the first time) |
 | TK4 and on | each has rows in `build/01` §6 |
 
 What TK0 found that the plan did not know, each now a row of §6:
@@ -124,62 +124,75 @@ the top of a file as a node of its own · automatic trial merges · many tagged 
 Open and not blocking a step: where rules, skills and documents go when a task is done (one *Keep*) · the four questions of
 `agents/06` §9 · the hold's trigger (a typo would hold every agent): the user wants a story before it goes into the plan.
 
-## 7. The prompt for the next step: TK3
+## 7. The prompt for the next step: TK3b, then TK3a
 
-Then TK3a (the Miniblog fixture, `build/03`), then TK4. The prompts of TK1 to TK2a are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
+One prompt, two commits. Handed out only when the disk has room: a build of the crate and of two drivers needs several GB.
+Then TK4. Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
 ```
-You are implementing step TK3 of docs/29-tasks in the vnoc repo: what is computed, with no disk.
+You are implementing two steps of docs/29-tasks in the vnoc repo, one commit each: TK3b (two
+fixes to what TK1 and TK3 compute), then TK3a (the Miniblog fixture).
 Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
-On the branch: TK1 and TK1a (the formats, the fold), TK2 and TK2a (the store, the journal).
+On the branch: TK1 to TK3 (24f86fd).
 
-Read first, in this order:
-  docs/29-tasks/build/03-phase-1-files-and-commands.md, the section "TK3" (all of it, with its
-    paragraphs "The whole plan", "What a task is told", "Removing", "Needs on what is used",
-    "Nodes inside nodes")
-  docs/29-tasks/build/01-order.md §2, §3 and §4 (rules for every step; where each file goes;
-    the fixture: the three Miniblog plans your tables are written from)
-  docs/29-tasks/model/00-one-rule.md (all: it is short, and it wins over every other file)
-  docs/29-tasks/model/02-ghosts-and-new-code.md §1, §2, §7 (ghosts; new files and folders; the
-    ghost tree)
-  docs/29-tasks/model/03-needs-flags-experiments.md §1, §2, §3 (needs; order inside a unit;
-    nodes inside nodes)
-  docs/29-tasks/model/01-task-and-touch.md §3 (the why; adds; removes)
-  docs/29-tasks/model/09-context-rules-skills.md (what a task is told)
-  crates/vnoc/src/tasks/plan.rs (the fold: Plan, unit_of, the numbers)
-  crates/vnoc/src/node_ref.rs (resolve_ref: what IndexCode wraps), grep.rs (grep: what
-    named_in is built on)
+Read first:
+  docs/29-tasks/build/03-phase-1-files-and-commands.md, the sections "TK3b" and "TK3a" (all
+    of each), and in TK1 the row of tasks/plan.rs (the numbers)
+  docs/29-tasks/model/02-ghosts-and-new-code.md §2 (the step at place 0)
+  docs/29-tasks/model/01-task-and-touch.md §3 (Removes: the four lines, and the rule that a
+    removal waits for the leaves that change its callers)
+  docs/29-tasks/build/01-order.md §4 (the fixture: the code, and the three plans whose
+    addresses TK3a checks)
+  docs/29-tasks/stories/02-the-project.md §2 (Miniblog: its layout and the traps built into it)
+  crates/vnoc/src/tasks/plan.rs, compute.rs, code.rs as TK3 left them
 
-Build, with no disk access in what is computed:
-  tasks/code.rs, tasks/ghost_tree.rs, tasks/compute.rs, tasks/why.rs, tasks/told.rs
-  (and their lines in tasks/mod.rs). Whether a node exists is asked through Code and nowhere
-  else; IndexCode is the one file of the module that touches the index.
-  Where build/03 says "the settings" (why-min-words, the preset), use what `balanced` says, in
-  one place: tasks::when::answer, a stub (build/03, the top of phase 1).
+TK3b, in crates/vnoc/src/tasks/plan.rs and compute.rs only:
+  - place 0: only the first child can be numbered 0, and only when its place is exactly 0;
+    every other child counts from 1. Adding the step moves no other number.
+  - a removal also waits for every open leaf of its unit whose write is on a node that names
+    the removed node (Code::named_in), except the removal's own leaf and its own ripple.
+    named_in is by name, so a node of the same name can add a wait: that is accepted; say so
+    in a comment.
+  - the test of model/01 §3's four lines drops its made-up read: the caller's leaf is a
+    `changes` only.
+  Tests: the list under TK3b.
+  Commit: `tasks TK3b: the step at place 0 is 0; a removal waits for its callers`
 
-Tests: every list under TK3 in build/03, as tables in the module, with ListCode (a list of
-addresses) and a Notes that is a list. No driver, no file, no git. The plans in the tables are
-the Miniblog plans of build/01 §4 where the test names them (the likes plan), and small made-up
-ones where it does not.
+TK3a, in crates/vnoc/tests/fixtures/miniblog/ only (plus a docs commit for its checks):
+  - the code of build/01 §4, small: a function is a few lines, no framework, the store a
+    dictionary, pytest the only thing installed. Post.body is used in about twelve functions
+    and tests; create_app registers every part's router; web/index.ts re-exports every part;
+    web/api.ts has an overloaded fetchPosts and a quoted name (stories/02 §2).
+  - every address the three plans of build/01 §4 name as existing must exist (rank_posts,
+    build_feed, create_app, User, Post, create_post, clean_text and its callers…), and every
+    address they create must not (Like, save_like, count_likes, like_post,
+    test_feed_follows, blog/models/like.py, blog/store/likes.py, blog/api/likes.py).
+  - the checks, run in a copy outside this repository (its git root would be this one):
+    pytest with only pytest installed; `vnoc tree` with the Python and TypeScript drivers
+    (counts of classes and functions per folder); `vnoc show <address> --no-code` for each
+    address of the three plans (found, or "no node"/"no file" for the ones they create);
+    `vnoc grep 'body'` for how many nodes name Post.body. Write the answers into build/01 §4
+    under its table, as TK0 did for Minicart, with the commands that were run.
+  - the drivers: build the Python and TypeScript drivers at this version if they are not
+    built (drivers/python, drivers/typescript; each has its own target/). If the disk has no
+    room, STOP and say so. Do not delete anything outside this worktree's target/ folders.
+  Commits: `tasks TK3a: the Miniblog fixture`, then `docs: 29: TK3a's checks`.
 
 Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
 and the line. Do not choose a rule of the model.
 
 Rules:
-- Nothing under extension/, webview/ or shared/ changes. In crates/, only crates/vnoc/src/tasks/.
-- No process is started, no file is read or written by what TK3 builds.
-- A finding needs evidence: the test and its output.
+- Nothing under extension/, webview/ or shared/ changes. In crates/, only what is named above.
+- No process is started by the code. No git is called by the code.
+- A finding needs evidence: the test or the command, and its output.
 - Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
-- Checks: cargo test -p vnoc tasks, and cargo clippy -p vnoc --all-targets -- -D warnings.
-  Not the full suites.
-- One commit: `tasks TK3: ghosts, needs, order, ready and waiting, computed (no disk)`.
-  If you settle a [check] of this step, a second commit `docs: 29: TK3's answers`. Do not push.
-- The disk of this machine is nearly full: build in debug only; do not delete anything outside
-  this worktree's target/.
+- Checks: cargo test -p vnoc tasks, and cargo clippy -p vnoc --all-targets -- -D warnings,
+  after TK3b. Not the full suites.
+- Do not push.
 
-Report at the end: what each file holds; the tests and their result; every place where the docs
-were silent or disagreed, with the file and the line; what you chose where they were silent;
-anything you could not do.
+Report at the end: for TK3b, what changed and which tests changed and why; for TK3a, the files
+of the fixture, and every check with its command and its output; the test results; every place
+where the docs were silent or disagreed, with the file and the line; anything you could not run.
 ```
 
 ## 8. What goes to Fable, and what does not

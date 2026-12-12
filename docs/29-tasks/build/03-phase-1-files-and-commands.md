@@ -35,7 +35,7 @@ one function (`tasks::when::answer`, a stub here that TK12 fills), so no step ha
 | `tasks/address.rs` | `Address { path: RepoPath, name: Option<String> }` from `path::name` or a path, on top of `node_ref::NodeRef::Location`; `Kind`: function · class · file · folder · `Other(String)`; `agrees(kind)`: a function or class has a name, a file or folder has none ([`../model/02`](../model/02-ghosts-and-new-code.md) §6) |
 | `tasks/task.rs` | `TaskFile` ⇄ `task.toml` with `toml_edit` ([`../storage/02`](../storage/02-the-files.md) §2): `Stored` (the seven stored states), `Touch { role, node, id, kind, why, seen, tie, skip, found, was, from, ok }`, `Role` (creates · changes · adds · removes · reads · about), `Tie` (caller · test · list · user · helper · `Other(String)`), **the ripple** (`type = "ripple"`, `of`, `mode`: with · after, `why`; its touches each have a tie), the merge leaf (`type = "merge"`, `for`), `ok` (a table of name → why: the answers a plan gives in advance, on a task or on a ripple's touch), `fixes`, `auto` (a creation leaf the core appended), `Claim`, `Run`, `Need`, labels, `when`. `parse(text)`, `print()`. A key it does not know is kept; so is a comment |
 | `tasks/log.rs` | one type per record of [`../storage/02`](../storage/02-the-files.md) §4 (with `reopen`, `recheck`, and `round` on `finish`), with serde; `rounds(log) -> u32`; `parse_line`, `print_line` (keys in the order of storage/02 §4, no white space, `\n`); an unknown `type` parses to `Record::Other`; `EntryId` (`e1`… in a task's log, `q1`… in `answers.jsonl`); one `answer` type for both files |
-| `tasks/plan.rs` | `fold(files: Vec<(TaskId, TaskFile)>) -> Plan`: the tree from `parent`; the children in `place` order; the numbers (`2.3`): the top task has no number; every task under it is numbered by its place; `Problem`s; `Plan::leaf_ids`, `children`, `root_of`, `path_to` |
+| `tasks/plan.rs` | `fold(files: Vec<(TaskId, TaskFile)>) -> Plan`: the tree from `parent`; the children in `place` order; the numbers (`2.3`): the top task has no number; every task under it is numbered by its place; the first child, when its place is exactly 0 (the step of new folders and files, [`../model/02`](../model/02-ghosts-and-new-code.md) §2), is `0`, and the others count from 1, so adding that step moves no number; `Problem`s; `Plan::leaf_ids`, `children`, `root_of`, `path_to` |
 
 Tests (tables):
 
@@ -161,8 +161,8 @@ Commit: `tasks TK2a: the journal: a write is all or none`
 |---|---|
 | `tasks/code.rs` | `trait Code { fn find(&self, address: &Address, id: Option<&NodeId>) -> Found; fn text(&self, address: &Address) -> Option<String>; fn named_in(&self, name: &str) -> Vec<Address> }` (the last over `grep.rs`: the nodes whose text has the name as a whole word) with `Found::Here { kind, id, lines }`, `Found::Near(Vec<Address>)`, `Found::Nothing`; `IndexCode` over `Index::resolve_ref` (the ID first, then the exact address: tours D6's two checks); `ListCode` for tests |
 | `tasks/ghost_tree.rs` | **the ghost tree** ([`../model/02`](../model/02-ghosts-and-new-code.md) §7), built in memory and never stored: every address a `creates` names → its chain of links → for each link not in the code a ghost, with its creating leaf or *implied* (no leaf creates it) → linked both ways to the leaf that creates it, the leaves that write into it, the leaves that read it → laid over the real tree as an overlay (the index is not changed). `GhostTree::find(address) -> Here \| Ghost \| Nothing` is what `Code` answers with; `GhostTree::unmade() -> Vec<(Address, Kind, Vec<TaskId>)>`: the implied files and folders that more than one leaf needs (TK5 gives each a leaf). Clashes are `Refusal`s: a path that is a file in one place and a folder in another · a function in a file with no driver · two paths that differ only by case |
-| `tasks/compute.rs` | `compute(plan: &Plan, code: &dyn Code) -> Computed`: **ghosts** (from the ghost tree: each `creates` whose address is not here, with its leaf; and the **implied** ones: a missing file, folder or class above it, each once, with the leaves that write into it); **needs** (from a ghost: a leaf that reads or changes an address another open leaf creates · from order inside a unit: two leaves that write one node, or one inside the other, or into one implied file · typed needs); **met** (the needed leaf is `review` or `done`); **ready / waiting** with what for; **a parent's state** by the playground's order (needs you, quiet, review, doing, waiting, ready, done); `progress` (leaves done of leaves) |
-| `tasks/compute.rs` | `check_order(plan) -> Vec<Refusal>`: a loop of needs, named; a leaf that changes or reads what an earlier leaf of its unit removes ([`../model/03`](../model/03-needs-flags-experiments.md) §2) |
+| `tasks/compute.rs` | `compute(plan: &Plan, code: &dyn Code) -> Computed`: **ghosts** (from the ghost tree: each `creates` whose address is not here, with its leaf; and the **implied** ones: a missing file, folder or class above it, each once, with the leaves that write into it); **needs** (from a ghost: a leaf that reads or changes an address another open leaf creates · from order inside a unit: two leaves that write one node, or one inside the other, or into one implied file · typed needs); **met** (the needed leaf is `review` or `done`); **ready / waiting** with what for; **a parent's state**: the one that most needs a look, in this order: needs you · quiet (TK18) · review · doing · waiting · ready · done; draft or proposed only when nothing else is there; a dropped leaf does not count; `progress` (leaves done of leaves) |
+| `tasks/compute.rs` | `check_order(plan, code) -> Vec<Refusal>` (`Refusal` lives here: a kind, the tasks, the why, the command that would work): a loop of needs, named; a leaf that changes or reads what an earlier leaf of its unit removes ([`../model/03`](../model/03-needs-flags-experiments.md) §2) |
 | `tasks/why.rs` | `check(why, role, address) -> Result<(), WhyProblem>`: one line, at most 120 characters, and after dropping the role's words and the node's name at least `why-min-words` words are left ([`../model/01`](../model/01-task-and-touch.md) §3) |
 
 Tests (plans written as tables, `ListCode`):
@@ -195,12 +195,12 @@ units is never ready and never claimed; a leaf that writes code under no unit, w
 source: **the code's rules** (for each node the task writes: the notes tagged `rule` on it and on every file and folder above it,
 the top first; for a ripple's nodes: titles only), **the work's rules** (`rules.md` of the project task, each parent, the task),
 **skills** (the task's own, its parents', and those the rule notes name), and for each context node its why and its notes'
-titles. `Notes` is a trait (a list, in tests). Tests: a leaf in `app/models/cart.py` gets `app/` then `app/models/` then the work's
+titles. `Notes` is a trait (a list, in tests): the notes on a node, and a task's `rules.md` (`task_rules`). Tests: a leaf in `app/models/cart.py` gets `app/` then `app/models/` then the work's
 rules, in that order, each with its source; a leaf in `api/` does not get the rules of `app/models/`; a skill named in a rule
 note is in SKILLS with that note as its source; a read with no why is refused by `why.rs` with the reason.
 
 **Removing** ([`../model/01`](../model/01-task-and-touch.md) §3), in this step: a `removes` leaf needs every open leaf of its unit that reads or
-changes the node; a file or folder is removed after what it holds; everything inside a removed file or folder is removed with it; a
+changes the node, and every open leaf of its unit whose write is on a node that **names** it (`Code::named_in`), but its own ripple; a file or folder is removed after what it holds; everything inside a removed file or folder is removed with it; a
 leaf that writes inside it afterwards is a `Refusal`, one before it a warning; the ripple of a `removes` leaf must be `with`. Tests:
 the four-line example (callers, the function, the file, the folder) comes out in that order whatever order the plan had the last
 three in; an `after` ripple on a `removes` leaf is refused; a leaf that changes a function in a file a later leaf removes: the
@@ -222,6 +222,21 @@ and for the flags of TK14. Tests: two functions of one file: no order; a functio
 function and an `adds` on its file: none; anything under a folder and a `removes` of the folder: an order, the removal last.
 
 Commit: `tasks TK3: ghosts, needs, order, ready and waiting, computed (no disk)`
+
+---
+
+### TK3b Two fixes to what TK1 and TK3 compute
+
+| Files | What |
+|---|---|
+| `tasks/plan.rs` | **place 0**: only the first child can be numbered `0`, and only when its place is exactly 0; every other child counts from 1 ([`../model/02`](../model/02-ghosts-and-new-code.md) §2) |
+| `tasks/compute.rs` | **a removal waits for the callers**: every open leaf of its unit whose write is on a node that names the removed node (`Code::named_in`), but the removal's own leaf and its own ripple ([`../model/01`](../model/01-task-and-touch.md) §3). `named_in` is by name, so a node of the same name can add a wait: accepted, and said in a comment |
+
+Tests: adding a step at place 0 to a plan moves no other number (`1.1` stays `1.1`; under a unit `1`, the step is `1.0` and its leaf `1.0.1`); a
+child at place 0.5 is `1`; the four lines of `model/01` §3 come out in their order with the caller's leaf a `changes` only, with no read of the removed
+node; a removal does not wait for its own ripple.
+
+Commit: `tasks TK3b: the step at place 0 is 0; a removal waits for its callers`
 
 ---
 

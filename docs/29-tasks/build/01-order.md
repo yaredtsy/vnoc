@@ -154,6 +154,7 @@ migrations, a TypeScript client.
 | TK2 | the store is found from any worktree; two writers do not lose a line |
 | TK2a | a crash in the middle of a write leaves all of it or none |
 | TK3 | ghosts, needs, order, ready and waiting are right for the Miniblog plans |
+| TK3b | the step at place 0 is `0`; a removal waits for the leaves that change its callers |
 | TK3a | the Miniblog fixture: `pytest` passes; `vnoc tree` outlines every file |
 | TK4 | `vnoc task list`, `show`, `turn` on a store made by hand |
 | TK5 | `vnoc task plan --file` makes a proposed unit, or refuses with every reason; a leaf's side effects are its ripple; `add`, `edit`, `move` |
