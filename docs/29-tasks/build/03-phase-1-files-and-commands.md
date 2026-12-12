@@ -369,9 +369,10 @@ Commit: `tasks TK4b: the project root's rules, first in every brief`
 | `tasks/plan_file.rs` | **new folders and files** ([`../model/02`](../model/02-ghosts-and-new-code.md) §2): for each `GhostTree::unmade()`, a creation leaf is **appended**: `creates`, kind `file` or `folder`, `auto = true`, a made-up why (*holds save_like, count_likes*), put in the unit's (or the branch's) step *new folders and files*, which is made if there is none: at place 0, with no `commit` (the core never places one); a new file or folder that one leaf needs gets none; the answer has **NEW FOLDERS AND FILES**: the new tree, each node with its line and the leaves that wait for it, the appended ones marked |
 | `tasks/similar.rs` | for each `creates`: the same address in the code (refuse) · a ghost of the same unit (refuse) · a ghost of another unit (accept; said in the answer; the flag comes in TK14) · the same **name** elsewhere, real or planned (`similar`: must be answered with `ok = { similar = "…" }` on that task) ([`../model/02`](../model/02-ghosts-and-new-code.md) §5). In this step "real" is `Code`, and a name is looked up through the index's names; search joins in TK9 |
 | `tasks/edit.rs` | `add`, `edit` (title, plan, check, kind, labels, `[run]`, `--reviewer`, a touch's why), `move_to`, `need`, `export(unit?) -> PlanFile` with ids as keys, `import` (= `plan` on an exported file) |
+| `tasks/when.rs` | the stub ([`01-order.md`](01-order.md) §3): what `balanced` answers for each name this step asks (`similar`, `wide-ripple`, `untied`, `still-used`, `renamed`, `your-plan` = `off`), as one function the table of TK12 replaces |
 | `cli/task/plan.rs` | `plan --file <f>\|-` `--dry-run` `--replace <unit>` `--as <name>`; `add`; `edit`; `move`; `need`; `export`; `import` |
 | `tests/fixtures/miniblog-plan/*.toml`, golden `task-plan.txt`, `.json`, `task-plan-refused.txt`, `task-plan-similar.txt` | |
-| `tests/task.rs` | **who wrote the plan** ([`../storage/02`](../storage/02-the-files.md) §6): the likes file by you (a terminal) is `todo`; by an agent (`CLAUDECODE` set) `proposed`; by a writer not known (no terminal, no variable, no `--as`) `proposed`, and its `approve` is refused with `--as you`. `your-plan` is `off` here, its default: the setting is TK12's. `names.toml`: one session keeps one name from its first write; the likes file sent twice: one unit, and the second answer is *already proposed* with the unit, `--replace` and exit `0` ([`../model/06`](../model/06-edge-cases.md) E11); the plan file: the example of [`../agents/02`](../agents/02-commands.md) §4 and its inline spelling give the same tasks; a file with a TOML syntax error is one line with its line number, exit `2`, and nothing written |
+| `tests/task.rs` | **who wrote the plan** ([`../storage/02`](../storage/02-the-files.md) §6): the likes file by you (a terminal) is `todo`; by an agent (`CLAUDECODE` set) `proposed`; by a writer not known (no terminal, no variable, no `--as`) `proposed`. `your-plan` is `off` here, its default: the setting is TK12's. `names.toml`: one session keeps one name from its first write; the likes file sent twice: one unit, and the second answer is *already proposed* with the unit, `--replace` and exit `0` ([`../model/06`](../model/06-edge-cases.md) E11); the plan file: the example of [`../agents/02`](../agents/02-commands.md) §4 and its inline spelling give the same tasks; a file with a TOML syntax error is one line with its line number, exit `2`, and nothing written |
 | `tests/task.rs`, `tests/common/tasks.rs` | TK4's tests make their store with `plan` on `miniblog-plan/`, in place of hand-written files: the top task is *Miniblog*, and the likes plan is the one of [`01-order.md`](01-order.md) §4 (`count_likes` in `blog/store/likes.py`). TK4's golden files are made again (`VNOC_BLESS=1`) and read |
 
 Tests: in a bare repository opened on its own folder, a plan of `creates` is accepted and a touch on a real node is refused with the reason ([`../storage/01`](../storage/01-where-it-lives.md) §2, rule 0). The three Miniblog plan files each become a proposed unit, and `list`, `show` then print TK4's golden shapes; one bad task
@@ -381,7 +382,7 @@ refused with the rule; a leaf with two writes is refused with *one write; the re
 node with no tie is refused; one on a node that does not name the leaf's node: refused until `ok = { untied = … }` says why, and the line is
 kept on the node; a `with` ripple of four nodes with no `ok` for `wide-ripple`: refused, with the three steps; with it: accepted, and it is
 first among *the widest ripples*; the same as `after`: accepted with no more words; a leaf that changes `clean_text` with a
-ripple of one caller of three: the answer says *named in 3 other nodes; your ripple has 1*; a ripple on a leaf that creates its
+ripple of one of its callers: the answer says *named in N other nodes; your ripple has 1*, N being what `vnoc grep clean_text --names` counts on the fixture (TK3a: 4 functions); a ripple on a leaf that creates its
 node is not checked now (TK17 does); a ripple with a read, or with children, or a third ripple on one leaf: refused; `list`
 shows `2.3↳ ripple · with · 0 of 4`; `adds` on a node that does not exist is refused (*use `creates`*); three leaves that create functions in one new file and no leaf for the
 file: one creation leaf is appended, marked, in a step *new folders and files* at the front, and the three wait for it; with a leaf
@@ -407,7 +408,7 @@ ones in the log.
 
 **What a task is told**, in this step: `plan`'s answer lists, for every leaf, the rules and skills its nodes bring, and says so
 when that is more than the limit; a leaf that creates a node in a folder with no rule note, beside a folder that has one, is
-named once. Tests: a plan with a leaf under `app/models/`: the answer names the rule note and the skill.
+named once. Tests: a plan with a leaf under `blog/models/`: the answer names the rule note and the skill.
 
 **Removing**, in this step: **`still-used`**: for every `removes`, `Code::named_in` for the node (for a file or a folder: for the functions
 and classes at its top, `Code::nodes_in` of TK3c; never a method: the names of TK3d); each node that names it must be
@@ -422,11 +423,11 @@ names the drafts of the plan; with `from` a draft: accepted. `plan --under <draf
 (the readers follow) or `not-given = [{ expected = "…", why = "…" }]` (the readers' touches are `gone`, with that why); else refused, each one named. The brief of the job of splitting that draft lists them first, under EXPECTED, each with its reader and the reader's why. `edit <leaf> --node
 <new address>` on a `creates` that is not built. **Run by you:** every touch whose `from` is that leaf gets the address in the same write, with a
 `touch` record (`how: changed`) in each reader's log; a reader in hand gets a line that must be read first, the others nothing.
-**Run by an agent** (the worktree's `here.toml` names it), on a leaf of the unit it holds: nothing changes yet; it is the proposal
+**Run by an agent** (who a command is by: [`../storage/02`](../storage/02-the-files.md) §6), on a leaf of the unit it holds: nothing changes yet; it is the proposal
 `renamed` (a `plan-change`: confirm, by `tasks::when::answer`), kept as an `answer` record in the state *proposed*, in *Your turn*;
 your yes (`answer`, TK8) makes the same write, your no is a `sent-back` ([`../model/02`](../model/02-ghosts-and-new-code.md) §1). On a leaf of another unit: refused.
-Tests: the three refusals; an agent's `edit --node` changes no address and is on `turn`; after the yes the reader's touch has the new address; a split that renames what another feature expects, answered with `gives`: the reader's touch has the new
-address and its need is on the new leaf; `edit --node`: a `todo` reader's brief says *since planned: `get_post` is now `find_post`*.
+Tests: the three refusals; an agent's `edit --node` changes no address, is kept as a proposed `renamed`, and is on `turn` (your yes is TK8's); a split that renames what another feature expects, answered with `gives`: the reader's touch has the new
+address and its need is on the new leaf; your `edit --node` on likes' `count_likes`, not built: a `todo` reader's brief says *since planned: `blog/store/likes.py::count_likes` is now `blog/store/likes.py::like_count`*.
 
 Commit: `tasks TK5: vnoc task plan: a whole tree in one write, or every reason why not`
 
@@ -445,7 +446,7 @@ and everything under it `todo`, and writes one `state` record each; `--without` 
 needs one of them (it names the need); `send-back` without a line is refused; on a proposed unit it stays `proposed`, the log has
 the `sent-back`, `show` starts with it; `drop` on a parent drops what is open under it and keeps what is done; a dropped task's
 ghosts are gone from `computed`; `delete` asks nothing of a unit nobody approved, and is refused (*drop it instead*) for one that
-has anything `doing`, `review` or `done`.
+has anything `doing`, `review` or `done`; `approve` by a writer not known (no terminal, no variable, no `--as`) is refused, naming `--as you` ([`../storage/02`](../storage/02-the-files.md) §6).
 
 **The whole plan**, in this step: `approve` and `send-back` work on **any proposed branch**, not only a unit; approving a branch
 whose parent is still proposed is refused (*approve B first*). Tests: level 1 approved, one branch split and approved, the others
@@ -563,7 +564,7 @@ Commit: `tasks TK7: next, note, step, touch, finish, hand-back: an agent's loop,
 | golden `task-ask.txt`, `task-turn-full.txt`, `task-show-answered.txt` | |
 
 Tests: `ask` with one option is refused; the leaf is *needs you* in `list` and on `turn`; the agent's `next` gives another leaf;
-`answer` makes it ready, and its brief starts with the answer; an agent that runs `answer` is not stopped by the core (D22: the
+`answer` makes it ready, and its brief starts with the answer; your `answer` to an agent's proposed `renamed` (TK5) gives every reader's touch the new address, a no is a `sent-back`; an agent that runs `answer` is not stopped by the core (D22: the
 allow list does that), and the record says `by: "you, through claude"` when TK0 check 5 found the environment's sign (else this
 line of the test is left out and the README's D22 says so); `pass` writes each written node's hash (`tours/hash.rs`) in a `passed`
 record and makes the leaf `done`; a parent whose leaves are all done is done; **your pass in a checkout an agent holds** (`here.toml` names it; your command has a terminal): it works, `by: "you"`; a pass with no terminal and no `--as`: refused, naming `--as you`; `send-back` on a leaf in review makes it `doing` for
