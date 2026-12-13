@@ -6277,7 +6277,7 @@ fn your_turn_lists_the_three_plans_with_their_buttons_and_the_panel_of_a_propose
         panel["plan"]["text"]
             .as_str()
             .unwrap()
-            .starts_with("6 steps · changes "),
+            .starts_with("6 leaves · changes "),
         "{}",
         panel["plan"]
     );

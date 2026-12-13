@@ -117,7 +117,7 @@ suite("Your turn", () => {
     const rows = last()!.turn;
     assert.deepStrictEqual(rows.map((r) => [r.mark, r.number, r.line, r.button]), [["◇", "1", "Add likes", "Look"], ["◇", "2", "Follow users", "Look"], ["◇", "3", "Rename Post.body to text", "Look"]]);
     assert.ok(rows.every((r) => r.about.startsWith("a plan · ") && r.waited !== null), "each says what it is and how long it has waited");
-    assert.ok(rows[0].about.includes("steps"), `likes says its steps: ${rows[0].about}`);
+    assert.ok(rows[0].about.includes("leaves"), `likes says its leaves: ${rows[0].about}`);
   });
 
   test("a click on the status bar item shows the section on Your turn", async () => {
@@ -133,7 +133,7 @@ suite("Your turn", () => {
     api.tasksClick(`turnrow:${rename}`);
     await until("the panel of the rename", () => lastPanel()?.id === rename && lastPanel()!.head?.state === "proposed", 30_000);
     assert.deepStrictEqual(verbs(), ["approve", "send-back", "delete", "drop"], "one part, so nothing to leave out of several");
-    assert.strictEqual(lastPanel()!.plan, "1 step · changes 1 node");
+    assert.strictEqual(lastPanel()!.plan, "1 leaf · changes 1 node");
     assert.strictEqual(lastPanel()!.widest.length, 1);
     assert.strictEqual(lastPanel()!.widest[0].nodes, 4);
     assert.ok(lastPanel()!.widest[0].said?.startsWith("a renamed field breaks every user"), `the line it gave: ${lastPanel()!.widest[0].said}`);

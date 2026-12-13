@@ -364,7 +364,7 @@ pub enum TaskCommand {
     Approve(TaskApproveArgs),
     /// Yours: say no to a proposed plan, with a line. `vnoc task send-back <id> "<line>"`: it stays proposed, marked sent back; the agent reads the line first.
     SendBack(TaskSendBackArgs),
-    /// Yours: call a task off, with a line. `vnoc task drop <id> "<why>"`: what is open under it is dropped, what is done stays. Says what stays in the code.
+    /// Yours: call a task off, with a line. `vnoc task drop <id> "<why>"`: what is open under it is dropped. A done leaf is dropped only when you name it; under a parent, what is done stays. Says what stays in the code.
     ///
     /// It changes no code. The answer lists the tasks that were waiting for what it creates, and the nodes its leaves wrote that are in the code, each with
     /// its leaf and that leaf's state. To take them out: plan a removal, or use git.

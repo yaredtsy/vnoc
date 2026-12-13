@@ -92,7 +92,7 @@ test("task-turn.json is a TasksTurn, every row a TaskTurnRow with its button", (
 
 test("a proposed unit's panel has its summary, its widest ripples, and every kind of button with what it asks", () => {
   const panel = read("task-panel-proposed.json").task;
-  assert.equal(panel.plan.steps > 0, true);
+  assert.equal(panel.plan.leaves > 0, true);
   assert.deepEqual(panel.buttons.map((b: any) => b.verb), ["approve", "approve-without", "send-back", "delete", "drop"]);
   assert.deepEqual(panel.buttons.map((b: any) => b.ask?.kind ?? null), [null, "pick", "line", "confirm", "line"]);
   assert.equal(panel.buttons.filter((b: any) => b.primary).length, 1, "the screen leads with one");

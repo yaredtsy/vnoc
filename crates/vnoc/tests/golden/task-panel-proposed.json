@@ -291,10 +291,10 @@
       "adds": 0,
       "changes": 1,
       "creates": 5,
+      "leaves": 6,
       "reads": 5,
       "removes": 0,
-      "steps": 6,
-      "text": "6 steps · changes 1 node · creates 5 · reads 5"
+      "text": "6 leaves · changes 1 node · creates 5 · reads 5"
     },
     "row": {
       "all": 6,

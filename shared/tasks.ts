@@ -103,9 +103,9 @@ export interface TaskButton {
   ask: TaskAsk | null;
 }
 
-/** What a proposed plan would do, counted by the core: `4 steps · changes 6 nodes · creates 1 · reads 3`. */
+/** What a proposed plan would do, counted by the core: `4 leaves · changes 6 nodes · creates 1 · reads 3`. */
 export interface TaskPlanSummary {
-  steps: number;
+  leaves: number;
   changes: number;
   creates: number;
   adds: number;
@@ -174,7 +174,7 @@ export interface TaskTurnRow {
   /** `◇` a plan · `◎` a review · `?` a question or a proposal */
   mark: string;
   line: string;
-  /** what it is, in a few words: `a plan · 4 steps · changes 6 nodes` */
+  /** what it is, in a few words: `a plan · 4 leaves · changes 6 nodes` */
   about: string;
   /** UTC, when it began to wait */
   since: string | null;

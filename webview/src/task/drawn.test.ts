@@ -46,7 +46,7 @@ test("a proposed task says its summary, its widest ripples and the buttons it ha
   const drawn = drawnOf(
     "ab00",
     answer({
-      plan: { steps: 4, changes: 6, creates: 1, adds: 0, removes: 0, reads: 3, text: "4 steps · changes 6 nodes · creates 1 · reads 3" },
+      plan: { leaves: 4, changes: 6, creates: 1, adds: 0, removes: 0, reads: 3, text: "4 leaves · changes 6 nodes · creates 1 · reads 3" },
       widest: [{ id: "r1", number: "1.2.1↳", leaf: "1.2.1 save_like", nodes: 4, why: "what hangs on it", said: "a renamed field breaks every user at once" }],
       buttons: [
         { verb: "approve", label: "Approve", primary: true, ask: null },
@@ -56,7 +56,7 @@ test("a proposed task says its summary, its widest ripples and the buttons it ha
     "brief",
     false,
   );
-  assert.equal(drawn.plan, "4 steps · changes 6 nodes · creates 1 · reads 3");
+  assert.equal(drawn.plan, "4 leaves · changes 6 nodes · creates 1 · reads 3");
   assert.deepEqual(drawn.widest, [{ number: "1.2.1↳", leaf: "1.2.1 save_like", nodes: 4, why: "what hangs on it", said: "a renamed field breaks every user at once" }]);
   assert.deepEqual(drawn.buttons, [{ verb: "approve", label: "Approve", primary: true }, { verb: "send-back", label: "Send back", primary: false }]);
   assert.deepEqual(drawnOf("ab12", answer(), "brief", false).buttons, [], "a task with no verbs draws no button");

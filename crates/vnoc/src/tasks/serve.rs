@@ -378,7 +378,7 @@ pub struct PanelView {
     pub children: Vec<RowView>,
     /// a parent: the ones that were dropped
     pub dropped: Vec<RowView>,
-    /// a proposed task: what the plan would do, in one line (`4 steps · changes 6 nodes · creates 1 · reads 3`)
+    /// a proposed task: what the plan would do, in one line (`4 leaves · changes 6 nodes · creates 1 · reads 3`)
     pub plan: Option<PlanSummary>,
     /// a proposed task: its ripples with the most nodes, each with its why and the line it gave for `wide-ripple` (`screens/01` §3)
     pub widest: Vec<WideRipple>,
@@ -768,16 +768,16 @@ pub fn buttons(plan: &Plan, computed: &Computed, id: &TaskId) -> Vec<Button> {
     out
 }
 
-/// What a proposed plan would do, counted over the leaves under it that are not dropped: its steps, the nodes it changes, creates, adds to, removes, and reads.
+/// What a proposed plan would do, counted over the leaves under it that are not dropped: its leaves (a step is a task whose leaves one agent takes together: `model/00` §9), the nodes it changes, creates, adds to, removes, and reads.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PlanSummary {
-    pub steps: usize,
+    pub leaves: usize,
     pub changes: usize,
     pub creates: usize,
     pub adds: usize,
     pub removes: usize,
     pub reads: usize,
-    /// `4 steps · changes 6 nodes · creates 1 · reads 3`: a count of nothing is left out
+    /// `4 leaves · changes 6 nodes · creates 1 · reads 3`: a count of nothing is left out
     pub text: String,
 }
 
@@ -806,10 +806,10 @@ pub fn plan_summary(plan: &Plan, id: &TaskId) -> PlanSummary {
         nodes(Role::Removes),
         nodes(Role::Reads),
     );
-    let steps = leaves.len();
+    let count = leaves.len();
     let mut parts = vec![format!(
-        "{steps} {}",
-        if steps == 1 { "step" } else { "steps" }
+        "{count} {}",
+        if count == 1 { "leaf" } else { "leaves" }
     )];
     if changes > 0 {
         parts.push(format!(
@@ -828,7 +828,7 @@ pub fn plan_summary(plan: &Plan, id: &TaskId) -> PlanSummary {
         }
     }
     PlanSummary {
-        steps,
+        leaves: count,
         changes,
         creates,
         adds,
@@ -898,7 +898,7 @@ pub struct TurnRowView {
     /// `◇` a plan · `◎` a review · `?` a question or a proposal
     pub mark: &'static str,
     pub line: String,
-    /// what it is, in a few words: `a plan · 4 steps · changes 6 nodes`
+    /// what it is, in a few words: `a plan · 4 leaves · changes 6 nodes`
     pub about: String,
     /// UTC, when it began to wait
     pub since: Option<String>,
@@ -1484,7 +1484,7 @@ mod tests {
     }
 
     #[test]
-    fn a_plan_says_its_steps_and_what_it_changes_creates_adds_and_reads_and_names_its_widest_ripples()
+    fn a_plan_says_its_leaves_and_what_it_changes_creates_adds_and_reads_and_names_its_widest_ripples()
      {
         let (rows, _) = proposed();
         let plan = rows.plan();
@@ -1493,9 +1493,9 @@ mod tests {
         // three leaves: Like (creates, reads Post), rank_posts, build_feed
         assert_eq!(
             summary.text,
-            "3 steps · changes 2 nodes · creates 1 · reads 1"
+            "3 leaves · changes 2 nodes · creates 1 · reads 1"
         );
-        assert_eq!((summary.steps, summary.reads), (3, 1));
+        assert_eq!((summary.leaves, summary.reads), (3, 1));
         let wide = widest_ripples(&plan, &unit);
         assert_eq!(wide.len(), 1);
         assert_eq!(
@@ -1530,7 +1530,7 @@ mod tests {
             (row.kind, row.mark, row.line.as_str()),
             ("proposed", "◇", "Follow users")
         );
-        assert_eq!(row.about, "a plan · 1 step · changes 1 node");
+        assert_eq!(row.about, "a plan · 1 leaf · changes 1 node");
         assert_eq!(row.waited.as_deref(), Some("18 min"));
         assert_eq!(
             row.buttons.iter().map(|b| b.verb).collect::<Vec<_>>(),

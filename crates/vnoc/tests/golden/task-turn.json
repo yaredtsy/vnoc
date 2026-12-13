@@ -4,7 +4,7 @@
   "rev": 0,
   "rows": [
     {
-      "about": "a plan · 6 steps · changes 1 node · creates 5 · reads 5",
+      "about": "a plan · 6 leaves · changes 1 node · creates 5 · reads 5",
       "buttons": [
         {
           "ask": null,
@@ -23,7 +23,7 @@
       "waited": "N days"
     },
     {
-      "about": "a plan · 3 steps · changes 1 node · creates 1 · adds to 1 · reads 2",
+      "about": "a plan · 3 leaves · changes 1 node · creates 1 · adds to 1 · reads 2",
       "buttons": [
         {
           "ask": null,
@@ -42,7 +42,7 @@
       "waited": "N days"
     },
     {
-      "about": "a plan · 1 step · changes 1 node",
+      "about": "a plan · 1 leaf · changes 1 node",
       "buttons": [
         {
           "ask": null,
