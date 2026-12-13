@@ -139,6 +139,7 @@ Your verbs on screen: approve, send back, drop, delete; the list *Your turn*. A 
 
 | Files | What |
 |---|---|
+| `tools/tasks-try/` | one command (`pnpm tasks:try`) that makes `../vnoc-tasks-try/miniblog` fresh: a copy of the Miniblog fixture made a git repository, its store made by the built `vnoc task plan` on `miniblog-plan/`, the states the window suite sets; it prints the one line that opens it in the dev build with the release drivers set (`vnoc.drivers`). It writes nothing anywhere else ([`01`](01-order.md) §2) |
 | `tasks/serve.rs` | **the rows of *Your turn*** (from `turn.rs`, as `vnoc task turn` has them: a plan to approve, a leaf in review, a question), each with its mark, its line, how long it has waited and **the verbs its buttons send**; **a proposed task's panel** gets the plan's summary line (*4 steps · changes 6 nodes · creates 1 · reads 3*), its widest ripples, and its verbs (Approve · Approve without… · Send back · Delete); every open task's panel has Drop |
 | `server/tasks.rs`, `protocol.rs` | `vnoc/tasksTurn` (the rows and the count); `vnoc/tasksDo { verb, id, line?, without? }`: the same functions as the commands of TK6 (`approve`, `send-back`, `drop`, `delete`), by **you**; the answer is the command's text, and a refusal its every reason |
 | `shared/tasks.ts`, `shared/messages.ts`, `extension/src/tasks.ts` | the requests; the line of a send-back and the why of a drop asked where [`01`](01-order.md) §6 says; **Approve without…** a pick of the proposed task's children; Delete asks once; the answer or the refusal shown as a message; the count on the TASKS title and in the status bar, from the core |
@@ -150,7 +151,7 @@ status bar; **Approve without** `1.1 Store likes` is refused with the need that 
 without** `1.2 Show them` approves the rest: its rows are `todo`, `1.2` is dropped, likes leaves *Your turn*, the count is 2;
 **Approve** on the rename: the count is 1; **Send back** on follows with a line: the panel shows SENT BACK with the line and it stays proposed; **Drop** on a todo leaf with a why: its row goes and its parent
 counts it; **Delete** on a proposed unit: gone, and `vnoc task restore` in a terminal brings it back; a plan written in a terminal appears
-in *Your turn*; a refusal (approve a task in the middle of a proposed unit) is shown with its reason and changes nothing.
+in *Your turn*; a refusal (approve a task in the middle of a proposed unit) is shown with its reason and changes nothing. `tasks:try` run twice gives the same store, and the line it prints opens it.
 
 Commit: `tasks TK24: Your turn, and your verbs on screen`.
 

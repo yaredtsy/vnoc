@@ -78,6 +78,9 @@ A step keeps its number and its text; only its place in the order is here. A ste
   and read before they are committed.
 - A step that settles a `[check]` or a `[measure]` writes the answer into the file that asked, in the same commit or a `docs:` commit
   after.
+- **A step that changes a screen ends by running `tools/tasks-try`** (from TK24): a copy of Miniblog with its plans, left ready in
+  `../vnoc-tasks-try/miniblog`, and the one line that opens it in the dev build. The report gives that line, so the screen can be
+  tried by hand on the data the tests used.
 - **Spec gaps go into these docs, not into silent choices.** A step that finds this folder wrong or silent stops and says so.
 - **A finding needs evidence:** a log line or a reproduction. "It is probably the watcher" is not a finding.
 - No version bump. The feature is not tied to a release.

@@ -83,6 +83,7 @@ Rules that every prompt carries:
 - light checks per commit (`cargo test -p vnoc --lib tasks`, clippy on the crate); **the full suites once, after the last commit of a phase**
 - a finding needs evidence; if the plan is wrong or silent, stop and say so
 - a step that settles a `[check]` or a `[measure]` writes the answer into the file that asked
+- a step that changes a screen runs `tools/tasks-try` at the end and pastes its line to open in the report (`build/01` §2)
 - the workspace's tests need the three drivers built at this version (TK0's report: the prebuilt 0.4.0 ones fail 7 tests on
   version strings). `cargo test -p vnoc --lib tasks` needs none
 
