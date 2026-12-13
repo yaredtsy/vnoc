@@ -106,6 +106,27 @@ leaves the canvas as it was.
 
 Commit: `tasks TK23: one task's panel: its brief and its log`.
 
+### Increment 1, as built: what the steps settled
+
+What the text above leaves open, settled while TK21 – TK23 were built (a look, a word, a size: none is a rule of the model). A line the by-hand pass may change.
+
+| Where | What was settled |
+|---|---|
+| the tree's top rows | the **units**, as `vnoc task list` has them; the project task (the one above the units) is no row. Miniblog's fixture has three units (likes, follows, rename), where the TK22 test above says four: the test says three |
+| a row's right side | one word, first of: who has it (`claude-A`, with `↩n` once it changed hands n times); `needs 1.2`, and `needs 1.2 +1` when it waits for more than one task; `proposed` on a unit; `draft`. A leaf under a proposed unit says nothing (its mark `◇` does) |
+| a ripple's row | `ripple · with · 0 of 4`, under its leaf; its count is in the line. A ripple's panel is what `show` gives a ripple (its rules, where it hangs): its nodes are the RIPPLE part of its leaf's panel. **Open for the by-hand pass**: a click on a ripple row may want to open its leaf |
+| a dropped unit | no row, and no parent row to count it: the tree says `n dropped` at its foot (`TasksTree.dropped`) |
+| the log's order | **oldest first** (build/05 TK23). The playground's 07 §8 says newest first; this file is the later word, as screens/01 §1 says |
+| what the views are kept under | the store's `rev` and the index's revision. `vnoc/tasksChanged` is sent when either moved: a ghost the code now has is another row (a task still never moves the index's revision) |
+| the poll | starts at the first `vnoc/tasks` or `vnoc/task` and runs for the life of the core (one stat and one short read a second; `VNOC_TASKS_POLL_MS` shortens it in a debug build, for tests). It tells nothing before the editor was given a first answer |
+| selecting a task | the host holds it and brings the canvas up without taking the keyboard (the panel is in it). The panel is drawn while MAIN is the active context; a tour's stage has the dock in a tour context |
+| the TASKS section | folded until it has rows: rows the page sees for the first time unfold it (a plan that appears, or one there when the window starts); after that the fold is yours. Its share of the sidebar is 0.3, draggable like TOURS'. Which rows are unfolded is not saved |
+| the panel's size and words | 260 px high, not draggable yet; left PLAN is `plan.md` rendered, and for a leaf with none its `why` (`TaskPanel.words`); the Log tab has no count; `▶` copies through the host |
+| not built, as the increment says | `✎ Edit plan`, and a line to say something in a log: nothing can be changed on screen |
+| what `serve.rs` moved out of `cli/task/read.rs` | `NO_TASKS`, `log_words` and `time_of`; `brief.rs` gives its parts as data (`parts`) and `print` is the head and those parts: `list`, `show` and their goldens are unchanged |
+| the window suite | `VNOC_SUITE=tasks` has a window of its own on a copy of Miniblog. `VNOC_TEST_DRIVERS` (paths) is written into the window's profile as `vnoc.drivers`, for a build that has only the release drivers |
+| seen, not changed | a part with a draft leaf under it is shown `draft` by `compute.rs` (`Show them` with a draft child): the core's rule, drawn as it came |
+
 ## Phase 4: starting agents
 
 | Step | What | Leans on |
