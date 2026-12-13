@@ -280,12 +280,12 @@ What to do next. The board is about leaves; **the backlog is about units**, and 
 |---|---|
 | **above the line**: what is going on, and the plans that wait for your yes | |
 | **below the line**: ideas, in the order you want them. **The order is the priority; there is no other** | one field nobody has to keep in step with a second one |
-| an idea is a draft: a title and a few lines. It may point at the nodes it is about (`~`) | it is on the code from the first minute, and shows in *Tasks on This Node* |
+| an idea is a **draft unit**: a draft directly under a top task or the project, a title and a few lines. It may point at the nodes it is about (`~`). A draft part inside a unit is not an idea: it stays in its unit's plan and is never in the backlog | it is on the code from the first minute, and shows in *Tasks on This Node*. Which drafts are ideas is computed from where they are; nothing new is stored |
 | an idea may have a due date. It is shown on its row; **the order stays the priority** | a date is not a rank |
 | **Plan it ▶** copies the line that hands the idea to an agent to plan. It comes back with its parts and leaves, proposed, still below the line | planning is a job you hand out |
 | a planned idea shows its size, and later what it would meet (TK14) | you see the collision before anyone starts |
 | approving a plan moves it above the line. Dropping it moves it to DROPPED, with its line of why | the line is the approval, seen |
-| ideas can be grouped by the top task they are under | a release or an area has its own backlog |
+| **one ranked list for each top task**: an idea's rank is its place among its siblings ([`../storage/02`](../storage/02-the-files.md) §2), so ideas under one parent are ranked together. An idea with no release is under the project's task. Moving an idea into a release is a drag, as in the tree | a release or an area has its own backlog; a rank across two parents is not stored, so it is not drawn |
 | `New Task Here…` in a node's menu adds an idea about that node at the bottom of NEXT | |
 
 ### 5.6 Timeline
@@ -459,7 +459,6 @@ G is last, after stop 1, because it has nothing to draw until work has been done
 
 | # | Question | My pick |
 |---|---|---|
-| 4 | **An idea is a draft unit** with a title and a few lines (§5.5), so the backlog can be built from what the store has | yes. `idea` as a state of its own, if a draft turns out to mean two things |
 | 5 | A selected folder shows the tasks of everything in it (§8) | yes |
 | 6 | The Overview's parts (§5.1): is anything you look for every morning missing from it? | yours to say after B |
 
