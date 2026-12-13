@@ -155,6 +155,28 @@ in *Your turn*; a refusal (approve a task in the middle of a proposed unit) is s
 
 Commit: `tasks TK24: Your turn, and your verbs on screen`.
 
+### Increment 2, as built: what the steps settled
+
+What the text above leaves open, settled while TK6's fixes and TK24 were built (a look, a word, a size, or a reading of two lines that did not say the same). A line the by-hand pass may change.
+
+| Where | What was settled |
+|---|---|
+| `drop` of a done leaf | only a done leaf **that is named** is dropped (`model/01` §2: *anything not landed*). Under a parent, what is done is still kept (`agents/02` §6's answer, *1 done kept*). Its nodes are listed as what stays; the answer says `1 done task dropped`. [`03`](03-phase-1-files-and-commands.md) TK6's row on the arrows (*`done` has no arrow to `dropped`*) is superseded |
+| `approve` takes the top | a **unit** is a top, whatever the project's task above it says (that task becomes `proposed` when an agent plans under it, and it holds only words and rules, `model/00` §4); so is a task that hangs on what is above units. A task in the middle of a proposed unit is refused with *approve <unit> (<id>)*, naming the unit, not its parent. [`03`](03-phase-1-files-and-commands.md) TK6's row on `approve` (*the target's parent must not be proposed*) is superseded |
+| a plan of one task by `add` | in a project that has units, `plan` refuses a leaf under no unit, so a one-task plan is made with `add --unit` (under the project's task). It is the top of what is proposed, and is approved |
+| the buttons of a task | asked of the verbs' own function (`act::act`, a dry run): a button is there exactly when its verb works. In the order: Approve · Approve without… · Send back · Delete · Drop. **Approve without…** only when there are two parts or more to choose from; the pick is many (a list with boxes); none picked approves all. **Delete** only on a proposed unit with nothing started. **Drop** only on an open task: a done leaf is dropped by the command, not from a button. **Send back** is offered on any proposed task, as the command allows it |
+| what a button asks | the core says it (`ask`: a line, a pick, or one yes); the host asks it in VS Code's input box, a list, or a modal question with one button. Escape sends nothing. The answer is shown as a message: the command's first line when it worked, every reason (the command's own text) when it was refused |
+| a row of *Your turn* | its button is **Look**, which selects the task (the panel has the verbs): the playground's. Reviews and questions have no verb of theirs yet (TK8, TK26). A row says: mark · number · line · what it is (`a plan · 6 steps · changes 1 node · creates 5 · reads 5`) · how long it has waited (`<1 min`, `18 min`, `2 h`, `3 days`) · Look. Empty: *nothing waits for you* (the words of `vnoc task turn`) |
+| the plan's summary | the leaves under the task that are not dropped: steps, and the distinct nodes each role names (`changes`, `creates`, `adds to`, `removes`, `reads`); a count of nothing is left out |
+| the widest ripples | the three ripples with the most nodes, two at least, each with its why and the line it gave for `wide-ripple`. Drawn at the top of the Brief tab's right side, not in the strip with the buttons (the panel is 260 px high) |
+| the filter | two tabs under the TASKS title, *All* · *Your turn*; the count is a badge on the title. The title and the status bar hear the same number from `vnoc/tasksTurn` |
+| the status bar | `$(checklist) 3`, on the left, after the tour's item; hidden at 0 and with no store; a click shows the TASKS section on *Your turn*. First asked when the core has read the project |
+| keeping the time moving | the core keeps *Your turn* under the store's stamp and the minute; the page asks again once a minute |
+| an act on screen | by `you`, as the log says. After a write the core tells the screens at once (not at the next look of the poll) |
+| the window suite | a window of its own, `turn` (three plans, all by an agent); `VNOC_SUITE=tasks` runs it after `tasks`, `VNOC_SUITE=turn` alone. The suite answers what a button asks through queues of the test api (`answerTaskInputs`, `answerTaskPicks`, `answerTaskMessages`) |
+| `tools/tasks-try` | leaves the three plans proposed (the project's task by you, the three by an agent), the profile `../vnoc-tasks-try/profile` with `vnoc.drivers` set to the release Python driver, and prints the line that opens it with the development build. Run twice, the store is the same but for ids and times (ids are made at random) |
+| not done | the `--help` line of `drop` (`cli/args.rs`) still says only what is open is dropped |
+
 ## Phase 4: starting agents
 
 | Step | What | Leans on |
