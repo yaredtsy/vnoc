@@ -19,8 +19,7 @@ the screens
 ├── 7. tasks on the code              ghosts · marks on real nodes · the lens
 ├── 8. from a node to its tasks       the filter, three ways in
 ├── 9. what is easy to forget
-├── 10. the order                     each piece, what it needs from the core, what you do by hand
-└── 11. open: yours to decide
+└── 10. the order                     each piece, what it needs from the core, what you do by hand
 ```
 
 ## 1. What this file is
@@ -455,11 +454,5 @@ built on it. B is before C because finding your way in a big project is the firs
 thing to learn, and it needs almost nothing new from the core. D is before E because planning can be judged before any agent runs.
 G is last, after stop 1, because it has nothing to draw until work has been done. Where each piece sits among the other steps is
 [`../build/01`](../build/01-order.md) §1.
-
-## 11. Open: yours to decide
-
-| # | Question | My pick |
-|---|---|---|
-| 6 | The Overview's parts (§5.1): is anything you look for every morning missing from it? | yours to say after B |
 
 Back: [`01-first-screens.md`](01-first-screens.md) · [`../README.md`](../README.md)
