@@ -68,6 +68,10 @@ Two jobs, and the questions of each. Every view below answers some of them; a qu
 | a part | a step of a unit | *1 Store likes* | a row of the List |
 | a leaf | one write on one node | `1.2 + save_like` | a card of the Board, inside its unit; a mark on the node |
 
+**One parent.** A release, a goal and an area are each a top task; there is no milestone of its own. A task has one parent, so
+it is under one of them. A second way to group is a label (`area = "readers"`): the List groups by it (§5.2). A release's date is its top
+task's `due`.
+
 ## 3. The surfaces, and the one selection
 
 | Surface | Where | Is for | Built |
@@ -455,7 +459,6 @@ G is last, after stop 1, because it has nothing to draw until work has been done
 
 | # | Question | My pick |
 |---|---|---|
-| 3 | **A top task is how a release, a goal or an area is held** (§2). No separate thing called a milestone | yes: one tree |
 | 4 | **An idea is a draft unit** with a title and a few lines (§5.5), so the backlog can be built from what the store has | yes. `idea` as a state of its own, if a draft turns out to mean two things |
 | 5 | A selected folder shows the tasks of everything in it (§8) | yes |
 | 6 | The Overview's parts (§5.1): is anything you look for every morning missing from it? | yours to say after B |
