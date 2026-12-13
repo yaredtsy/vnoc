@@ -554,8 +554,6 @@ Commit: `tasks TK6a: stories run on the model, written and generated, against th
 
 ### TK7 The work verbs, and the inbox
 
-**First, two fixes owed by TK6** (`tasks/act.rs`), one commit: a `done` leaf may be dropped while it has not landed ([`../model/01`](../model/01-task-and-touch.md) §2; in this phase nothing has landed), and `drop` lists its nodes as what stays; `approve` takes **the top of what is proposed** (a unit, or a branch whose parent is not proposed: [`../agents/02`](../agents/02-commands.md) §6), and a task in the middle of a proposed unit is refused, naming that top. Tests: a done leaf dropped, with its node in the answer; `approve` of `1.1.2` in proposed likes is refused with *approve likes (t001)*; a plan of one task made by `add` is approved. Commit: `tasks TK6: a done leaf may be dropped; approve takes the top of what is proposed`.
-
 | Files | What |
 |---|---|
 | `tasks/work.rs` | **a ripple in the loop:** `next` on a leaf with a `with` ripple gives both in one brief, and `finish` finishes both; an `after` ripple is given by `next` once its leaf is in review or done, and has its own `finish`; `skip <node> "<why>"`; `touch … --tie` adds a node to the ripple in hand. In this phase a node's mark is `○` or `–`: `✓` is read from the code in TK17 |
