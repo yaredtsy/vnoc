@@ -106,6 +106,8 @@ const askDialogPosts: Extract<Notes, { type: "askDialog" }>[] = [];
 const toursPosts: Extract<Notes, { type: "toursDrawn" }>[] = [];
 /** What the sidebar's TASKS section drew, each time it changed (for the test suite). */
 const tasksPosts: Extract<Notes, { type: "tasksDrawn" }>[] = [];
+/** What the canvas's task panel drew, each time it changed (for the test suite). */
+const taskPosts: Extract<Notes, { type: "taskDrawn" }>[] = [];
 /** The nodes that showed `▶ N`, by surface, as each page last said (for the test suite). */
 const tourChipPosts: Extract<Notes, { type: "tourChips" }>[] = [];
 /** What the cards drew of their code (for the test suite). */
@@ -676,9 +678,11 @@ export function activate(ctx: vscode.ExtensionContext) {
     docPanel: () => docPanelPosts,
     /** every drawing of the sidebar's TASKS section, in order */
     tasksDrawn: () => tasksPosts,
+    /** every drawing of the canvas's task panel, in order */
+    taskDrawn: () => taskPosts,
     /** the task the host holds as selected (a click on a row), or null */
     taskSelected: () => tasks.selected(),
-    /** a click in the TASKS section (`fold`, `unfold`, `row:<id>`, `open:<id>`, `shut:<id>`, `key:<Key>`), as the page handles it */
+    /** a click in the TASKS section (`fold`, `unfold`, `row:<id>`, `open:<id>`, `shut:<id>`, `key:<Key>`; the panel's `tab:brief`, `tab:log`, `handover`, `close`), as the page handles it */
     tasksClick: (what: string) => panels.emit("viewCommand", { name: "tasksClick", key: what }),
     /** selects a task, as a click on its row does; null closes the panel */
     taskSelect: (id: string | null) => tasks.select(id),
@@ -818,6 +822,9 @@ function onNote(note: Notes, store: SessionStore, output: vscode.OutputChannel, 
       break;
     case "tasksDrawn":
       tasksPosts.push(note);
+      break;
+    case "taskDrawn":
+      taskPosts.push(note);
       break;
     case "tourChips":
       tourChipPosts.push(note);

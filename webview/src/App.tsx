@@ -11,8 +11,10 @@ import { CanvasMessage } from "./canvas/CanvasMessage.tsx";
 import { TopBar } from "./canvas/top-bar/TopBar.tsx";
 import { DocPanel } from "./docs/DocPanel.tsx";
 import { on, post, request } from "./host.ts";
+import { MAIN } from "@vnoc/shared/session.ts";
 import { useData } from "./state/data.ts";
 import { useSession } from "./state/session.ts";
+import { TaskPanel } from "./task/TaskPanel.tsx";
 import { AskDialog } from "./tour/AskDialog.tsx";
 import { PinDialog } from "./tour/PinDialog.tsx";
 import { Stage } from "./tour/Stage.tsx";
@@ -60,6 +62,8 @@ export function App() {
               )}
             </div>
             {tour !== null && <Stage tourId={tour} contextId={active} />}
+            {/* a selected task is the dock under MAIN's canvas (docs/29-tasks/build/01 §6, TK23); a tour's stage is the dock of a tour context */}
+            {active === MAIN && <TaskPanel />}
           </div>
         </div>
         {/* **Commit and Pin…**: over the page, for the tour the cover or the host chose it for */}

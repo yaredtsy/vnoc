@@ -122,7 +122,7 @@ function diagnose(api: Api, title: string, message: string): void {
   };
   show("logTail", false);
   show("webviewErrors", false);
-  for (const name of ["stageDrawn", "toursDrawn", "tasksDrawn", "sidebarPosts"]) show(name, true);
+  for (const name of ["stageDrawn", "toursDrawn", "tasksDrawn", "taskDrawn", "sidebarPosts"]) show(name, true);
   lines.push("::endgroup::");
   console.log(lines.join("\n"));
 }

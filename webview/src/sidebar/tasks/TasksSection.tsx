@@ -27,12 +27,12 @@ export function TasksSection() {
   const dragFrom = useRef(0);
   const rows = useMemo(() => (tree ? visibleRows(tree.rows, open) : []), [tree, open]);
 
-  // a plan that appears (the first rows this window sees) unfolds the section: somebody else wrote it, and it is what they will want to see
-  const had = useRef<boolean | null>(null);
+  // rows the page sees for the first time (a plan that appears, or one that was there when the page started) unfold the section: somebody wrote them, and they are what is wanted. After that the fold is yours
+  const had = useRef(false);
   useEffect(() => {
     if (tree === null) return;
     const now = tree.rows.length > 0;
-    if (had.current === false && now) setTasksFolded(false);
+    if (now && !had.current) setTasksFolded(false);
     had.current = now;
   }, [tree]);
 

@@ -6,16 +6,19 @@ import * as vscode from "vscode";
 
 import type { Notes, StructureResult } from "@vnoc/shared/messages";
 import type { TasksTree } from "@vnoc/shared/tasks.ts";
-import { guarded, soft, until } from "./util";
+import { canvasTabs, guarded, soft, until } from "./util";
 
-// The TASKS tree in a real window, on Miniblog (docs/29-tasks/build/05 TK22; `runTest.ts` gives this suite a window of its own, a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository). The plan
-// is made by the built `vnoc task plan` on the fixture's `miniblog-plan/`, in another process, as a terminal would. The suite cannot see the page, so it reads what the section posts (`tasksDrawn`) and
-// presses through the host (`tasksClick`: it cannot click in a webview).
+// The TASKS tree and one task's panel in a real window, on Miniblog (docs/29-tasks/build/05 TK22, TK23; `runTest.ts` gives this suite a window of its own, a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository). The plan
+// is made by the built `vnoc task plan` on the fixture's `miniblog-plan/`, in another process, as a terminal would. The suite cannot see the pages, so it reads what the section and the panel post
+// (`tasksDrawn`, `taskDrawn`) and presses through the host (`tasksClick`: it cannot click in a webview).
 
 type Drawn = Extract<Notes, { type: "tasksDrawn" }>;
+type PanelDrawn = Extract<Notes, { type: "taskDrawn" }>;
 interface Api {
   structure(): Promise<StructureResult>;
   tasksDrawn(): Drawn[];
+  taskDrawn(): PanelDrawn[];
+  session(): unknown;
   tasksClick(what: string): void;
   taskSelected(): string | null;
   sidebarOpen(): boolean;
@@ -32,18 +35,23 @@ const workspace = () => vscode.workspace.workspaceFolders![0].uri.fsPath;
 /** The fixture's plan files: `crates/vnoc/tests/fixtures/miniblog-plan/` of this repository (the extension is its `extension/` folder). */
 const planFile = (name: string) => fs.readFileSync(path.join(vscode.extensions.getExtension("vnoc.vnoc")!.extensionPath, "..", "crates/vnoc/tests/fixtures/miniblog-plan", name), "utf8");
 
-/** `vnoc task <args>` in the workspace, as a terminal runs it: the built binary and the Python driver the window's core reads the code with. */
-function vnoc(args: string[], input = ""): string {
+/** `vnoc task <args>` in the workspace, as a terminal runs it: the built binary and the Python driver the window's core reads the code with. `agent`: the command is an agent's (a session of Claude Code), not yours. */
+function vnoc(args: string[], input = "", agent = false): string {
   const driver = api.cli.driverPaths().find((p) => p.includes("python"));
-  const run = spawnSync(api.cli.binaryPath()!, ["--driver", driver!, "task", ...args, "--as", "you"], { cwd: workspace(), encoding: "utf8", input, timeout: 60_000, env: { ...process.env, VNOC_DRIVER: "", VNOC_DRIVERS: "" } });
+  const as = agent ? [] : ["--as", "you"];
+  // yours is not an agent's, whatever runs the suite: the variables an agent's session has are the command's own
+  const env: NodeJS.ProcessEnv = { ...process.env, VNOC_DRIVER: "", VNOC_DRIVERS: "" };
+  for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "VNOC_AGENT"]) delete env[name];
+  if (agent) Object.assign(env, { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "the-suite" });
+  const run = spawnSync(api.cli.binaryPath()!, ["--driver", driver!, "task", ...args, ...as], { cwd: workspace(), encoding: "utf8", input, timeout: 60_000, env });
   assert.strictEqual(run.status, 0, `vnoc task ${args.join(" ")}: ${run.stderr}${run.stdout}`);
   return run.stdout;
 }
 
 /** Plans one file of the fixture under the project's top task (`TOP` in the file is its id; the top itself has none). Gives the id of the first task it made. */
-function plan(file: string, top?: string): string {
+function plan(file: string, top?: string, agent = false): string {
   const body = planFile(`${file}.toml`).replaceAll('"TOP"', `"${top ?? ""}"`);
-  return JSON.parse(vnoc(["plan", "--file", "-", "--json"], body)).answer.tasks[0].id;
+  return JSON.parse(vnoc(["plan", "--file", "-", "--json"], body, agent)).answer.tasks[0].id;
 }
 
 const last = (): Drawn | undefined => api.tasksDrawn().at(-1);
@@ -79,7 +87,7 @@ suite("the TASKS tree", () => {
     const revision = (await api.structure()).revision;
     top = plan("miniblog");
     plan("likes", top);
-    plan("follows", top);
+    plan("follows", top, true); // by an agent: proposed, a plan nobody approved
     await until("the units", () => lines(last(), 0).length === 2, 30_000);
     assert.deepStrictEqual(lines(last(), 0), ["Add likes", "Follow users"]);
     assert.strictEqual(last()!.folded, false, "a plan that appears unfolds the section");
@@ -128,11 +136,82 @@ suite("the TASKS tree", () => {
     assert.strictEqual(last()!.dropped, "1 dropped");
   });
 
+  test("a proposed unit says so on its right, and a unit nobody has taken says nothing", async () => {
+    const rows = last()!.rows;
+    assert.strictEqual(rows.find((r) => r.line === "Follow users")!.right, "proposed");
+    assert.strictEqual(rows.find((r) => r.line === "Follow users")!.mark, "◇");
+  });
+
   test("a click on a row selects its task: the host holds it and the row says so", async () => {
     const save = await idOf("save_like");
     api.tasksClick(`row:${save}`);
     await until("the host to hold the task", () => api.taskSelected() === save);
     await until("the row to be selected", () => last()?.selected === save && last()!.rows.find((r) => r.id === save)?.selected === true);
+    assert.deepStrictEqual(api.webviewErrors(), [], "no page showed an error");
+  });
+});
+
+const lastPanel = (): PanelDrawn | undefined => api.taskDrawn().at(-1);
+const part = (name: string): string[] | undefined => lastPanel()?.parts.find((p) => p.name === name)?.lines;
+
+suite("the task panel", () => {
+  test("selecting 1.1.2 + save_like shows its WRITE line and what it waits for", async function () {
+    this.timeout(60_000);
+    const save = await idOf("save_like");
+    api.tasksClick(`row:${save}`);
+    await until("the canvas tab", () => canvasTabs().length > 0, 30_000);
+    await until("the panel of save_like", () => lastPanel()?.id === save && lastPanel()!.head?.line === "save_like", 30_000);
+    const panel = lastPanel()!;
+    assert.deepStrictEqual([panel.head!.number, panel.head!.role, panel.head!.state], ["1.1.2", "+", "waiting"]);
+    assert.strictEqual(panel.tab, "brief");
+    assert.ok(part("WRITE")![0].startsWith("+ blog/store/likes.py::save_like"), `its WRITE line: ${JSON.stringify(part("WRITE"))}`);
+    assert.ok(part("WAITS FOR")?.some((line) => line.startsWith("1.0.1")), `what it waits for: ${JSON.stringify(part("WAITS FOR"))}`);
+    assert.strictEqual(panel.words, "keep one like, a second from the same user does nothing", "a leaf with no plan.md says its why");
+    assert.strictEqual(panel.under, "Miniblog › 1 Add likes › 1.1 Store likes");
+    assert.strictEqual(panel.handover, `Work on task ${save}: run \`vnoc task show ${save}\` first`);
+    assert.strictEqual(panel.gone, null);
+  });
+
+  test("a parent shows its children as rows and the ones dropped under it", async () => {
+    const store = await idOf("Store likes");
+    api.tasksClick(`row:${store}`);
+    await until("the panel of 1.1", () => lastPanel()?.id === store && lastPanel()!.head?.line === "Store likes");
+    const panel = lastPanel()!;
+    assert.deepStrictEqual(panel.children.map((r) => [r.number, r.line]), [["1.1.1", "Like"], ["1.1.2", "save_like"]]);
+    assert.deepStrictEqual(panel.dropped.map((r) => [r.number, r.line, r.mark]), [["1.1.3", "count_likes", "✕"]], "count_likes was dropped by the test before");
+    assert.ok(panel.parts.every((p) => p.name !== "UNDER IT"), "the children are rows, not lines");
+  });
+
+  test("the Log tab has the made record, oldest first", async () => {
+    api.tasksClick("tab:log");
+    await until("the Log tab", () => lastPanel()?.tab === "log");
+    const log = lastPanel()!.log;
+    assert.deepStrictEqual([log[0].kind, log[0].by, log[0].text], ["made", "you", "plan"]);
+    assert.ok(log.length >= 1);
+    assert.deepStrictEqual(log.map((e) => e.when), [...log.map((e) => e.when)].sort(), "oldest first");
+    api.tasksClick("tab:brief");
+    await until("the Brief tab", () => lastPanel()?.tab === "brief");
+  });
+
+  test("a send-back run in a terminal on a proposed unit shows its SENT BACK line in the open panel", async function () {
+    this.timeout(60_000);
+    const follows = await idOf("Follow users");
+    api.tasksClick(`row:${follows}`);
+    await until("the panel of the unit", () => lastPanel()?.id === follows && lastPanel()!.head?.state === "proposed");
+    assert.strictEqual(part("SENT BACK"), undefined, "nothing was sent back yet");
+    vnoc(["send-back", follows, "only the posts of users one follows"]);
+    await until("the SENT BACK line", () => part("SENT BACK")?.some((l) => l.includes("only the posts of users one follows")) === true, 30_000);
+    assert.ok(part("SENT BACK")![0].startsWith("by you"), `who sent it back: ${part("SENT BACK")![0]}`);
+  });
+
+  test("closing it leaves the canvas as it was", async () => {
+    const tabs = canvasTabs().length;
+    const session = JSON.stringify(api.session());
+    api.tasksClick("close");
+    await until("the panel to close", () => lastPanel()?.id === null && lastPanel()!.head === null);
+    assert.strictEqual(api.taskSelected(), null, "the host holds no task");
+    assert.strictEqual(canvasTabs().length, tabs, "the canvas tab is still there");
+    assert.strictEqual(JSON.stringify(api.session()), session, "the session is as it was: a task is not a context");
     assert.deepStrictEqual(api.webviewErrors(), [], "no page showed an error");
   });
 });
