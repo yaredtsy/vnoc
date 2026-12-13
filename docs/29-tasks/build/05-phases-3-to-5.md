@@ -127,6 +127,34 @@ What the text above leaves open, settled while TK21 – TK23 were built (a look,
 | the window suite | `VNOC_SUITE=tasks` has a window of its own on a copy of Miniblog. `VNOC_TEST_DRIVERS` (paths) is written into the window's profile as `vnoc.drivers`, for a build that has only the release drivers |
 | seen, not changed | a part with a draft leaf under it is shown `draft` by `compute.rs` (`Show them` with a draft child): the core's rule, drawn as it came |
 
+## Increment 2, written out: decide (TK24)
+
+Your verbs on screen: approve, send back, drop, delete; the list *Your turn*. A question is answered in increment 4 (TK8 builds
+`answer`), so it is not here. Every act on screen is yours: an agent cannot click.
+
+### TK24 Your turn, and your verbs on screen
+
+**First, TK6's two fixes** (`tasks/act.rs`), one commit, as written in [`03`](03-phase-1-files-and-commands.md) TK7, where they
+move from: a `done` leaf may be dropped while it has not landed; `approve` takes the top of what is proposed. Commit:
+`tasks TK6: a done leaf may be dropped; approve takes the top of what is proposed`.
+
+| Files | What |
+|---|---|
+| `tasks/serve.rs` | **the rows of *Your turn*** (from `turn.rs`, as `vnoc task turn` has them: a plan to approve, a leaf in review, a question), each with its mark, its line, how long it has waited and **the verbs its buttons send**; **a proposed task's panel** gets the plan's summary line (*4 steps · changes 6 nodes · creates 1 · reads 3*), its widest ripples, and its verbs (Approve · Approve without… · Send back · Delete); every open task's panel has Drop |
+| `server/tasks.rs`, `protocol.rs` | `vnoc/tasksTurn` (the rows and the count); `vnoc/tasksDo { verb, id, line?, without? }`: the same functions as the commands of TK6 (`approve`, `send-back`, `drop`, `delete`), by **you**; the answer is the command's text, and a refusal its every reason |
+| `shared/tasks.ts`, `shared/messages.ts`, `extension/src/tasks.ts` | the requests; the line of a send-back and the why of a drop asked where [`01`](01-order.md) §6 says; **Approve without…** a pick of the proposed task's children; Delete asks once; the answer or the refusal shown as a message; the count on the TASKS title and in the status bar, from the core |
+| `webview/src/sidebar/tasks/*` | the filter *All · Your turn* ([`01`](01-order.md) §6, TK22's row); *Your turn*'s rows, longest waiting first, as the core sorted them; a click selects the task and the panel shows it |
+| `webview/src/task/*` | the panel's buttons, for the verbs the core gave and only those; after an act the panel and the tree follow by `tasksChanged` |
+
+Tests: the window suite: Miniblog's three plans are proposed and *Your turn* lists the three, the count is 3 on the title and in the
+status bar; **Approve without** `1.1 Store likes` is refused with the need that names it (`1.2.1` reads `save_like`), and **Approve
+without** `1.2 Show them` approves the rest: its rows are `todo`, `1.2` is dropped, likes leaves *Your turn*, the count is 2;
+**Approve** on the rename: the count is 1; **Send back** on follows with a line: the panel shows SENT BACK with the line and it stays proposed; **Drop** on a todo leaf with a why: its row goes and its parent
+counts it; **Delete** on a proposed unit: gone, and `vnoc task restore` in a terminal brings it back; a plan written in a terminal appears
+in *Your turn*; a refusal (approve a task in the middle of a proposed unit) is shown with its reason and changes nothing.
+
+Commit: `tasks TK24: Your turn, and your verbs on screen`.
+
 ## Phase 4: starting agents
 
 | Step | What | Leans on |
