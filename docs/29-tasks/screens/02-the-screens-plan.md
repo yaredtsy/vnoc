@@ -115,7 +115,7 @@ screen that draws a task its own way is a mistake of the step.
 | words are in the window's font; only addresses, commands and ids are in the editor's font | one font for everything reads as a terminal |
 | every colour is a variable of the editor's theme | light, dark and high contrast work without a line of ours |
 | the core still says every word and every count (P1, [`01`](01-first-screens.md) §6); the page chooses only how a field is drawn | the look is not logic |
-| **a legend**: `?` in the head of TASKS and of the page lists the marks with their words | nine marks and five roles are not learned by guessing |
+| **a legend**: `?` in the head of TASKS and of the page lists the marks with their words. The words are the core's, sent with the tree, the same the rows use | nine marks and five roles are not learned by guessing |
 | a step of a screen names the section of `design/` or of this file it must look like, and its report has a screenshot of what was built. The review puts the two side by side | the look is checked before you see it |
 
 ## 5. The Tasks page
