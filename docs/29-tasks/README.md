@@ -75,11 +75,12 @@ One loop, on one machine, with the agents you already run:
 | needs computed from what a leaf reads; ready and waiting; what a parent waits for | two agents talking on a flag |
 | the agent's verbs: plan · next · show · note · touch · ask · answer · finish · hand back | other machines: the ref, push and fetch |
 | your verbs: approve · send back · pass · answer · drop | starting an agent from V-NOC (`run`), the Agents view: phase 4 |
-| two units in two worktrees: flags, **experiments**, **drift**, and **both, at the merge** | estimates, dates, sprints, limits |
+| two units in two worktrees: flags, **experiments**, **drift**, and **both, at the merge** | estimates, sprints, limits |
 | **one settings table** for who decides what: fifteen families, three presets | a unit mirrored to a GitHub issue |
 | planned and as built, and review: stages by a command and by you | **after stop 2 (TK20):** a change passed down by one reader, with its hold · the ladder of leads · `object` |
 | the sidebar tree, the task panel, *Your turn*, ghosts on the canvas | **after stop 2:** an agent as a stage of a review |
 | **the Tasks page** ([`screens/02`](screens/02-the-screens-plan.md)): Overview, List, Order, Backlog, Board before stop 1; Timeline, Insights, Agents after it | |
+| **a due date** on any task, typed; *late* and *due soon* computed | |
 
 ## 2. The decisions
 
@@ -139,6 +140,7 @@ Each is one sentence of the design, with its reason and the file that has the re
 | **D50** | **There is always a lead above a task:** the nearest agent named above it (`[lead]`), then the project's, and you where none is named. A lead passes changes down and decides what the settings give to `lead`, the sixth answer. **A question goes up one lead at a time, as one thread, until one decides.** A decision that changes the plan comes down step by step to whoever it concerns; a no goes down only the path the question came up. **Built after stop 2 (TK20). In the first build the lead is you: `[lead]` is kept in the file, and the answer `lead` is read as `you`.** | Who decides can be a named agent or a person, set per task. Decided at the lowest level that can, by one reader at a time. What a lead decided is listed and can be opened again. | [`model/07`](model/07-plans-and-tasks.md) §4.5, [`model/05`](model/05-situations-and-settings.md) §1 |
 | **D51** | **Where a unit is worked is a choice:** a worktree of its own · a branch in this checkout · this checkout as it is. `[tasks] place`, set for the project, the clone or any task; `ask` asks you, `agent` lets the agent pick and say why. In every place: one checkout works one unit at a time. | A weekend project needs no worktree; two agents at once need two. Nothing is forced that the work does not need. | [`model/03`](model/03-needs-flags-experiments.md) §2 |
 | **D52** | **A task may have a home folder in the repository, and that is a plan as you keep one:** its documents, research and pages are files there, each with a name. A task under it points at the ones it needs; the top shows all of them. `export` writes the tree into that folder as one file. | A plan is shared by git as its documents are, and a sub-task is shown what it needs and no more. A plan is a task with a folder: no second kind of thing. | [`model/07`](model/07-plans-and-tasks.md) §4.4 |
+| **D53** | **A task may have a due date, typed by you or in the plan you approve. The nearest one above a task holds for it. It never makes anything wait.** *Late* and *due soon* are computed, never stored. No estimates, no points, no priority field. | You know when a thing must be done; nobody knows how long it takes, and the backlog's order already is the priority. | [`storage/02`](storage/02-the-files.md) §2 |
 
 ## 3. Open questions
 

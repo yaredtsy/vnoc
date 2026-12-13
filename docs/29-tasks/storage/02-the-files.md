@@ -167,7 +167,7 @@ A leaf that writes no code says so: `type = "no-code"`, with `options = ["…", 
 
 A task that mends something that has landed says so: `fixes = "k7f3"` ([`../model/08`](../model/08-done-and-wrong.md) §3).
 
-A unit has, besides: `kind = "bug"`, `[labels]`, and needs given by hand. `[run]`, `[lead]`, `[[reviewer]]`, `[when]` and `experiment = true` may be on any task: they hold for it and everything under it ([`../model/00`](../model/00-one-rule.md) §7):
+A unit has, besides: `kind = "bug"`, `[labels]`, and needs given by hand. `[run]`, `[lead]`, `[[reviewer]]`, `[when]`, `experiment = true` and `due` may be on any task: they hold for it and everything under it ([`../model/00`](../model/00-one-rule.md) §7):
 
 ```toml
 kind = "bug"
@@ -211,6 +211,13 @@ from = "you"                          # or "answer:f12"
 | **not** in it: the number `2.3`, ready, waiting, quiet, flags, computed needs, a parent's anything, the beat | computed. The beat changes every minute and would rewrite the file for nothing |
 | times are UTC | |
 | `worktree` is an absolute path of this machine, with `machine` beside it | a claim from another machine is shown as that, later |
+
+**`due = "2026-12-20"`**: when the task must be done, a day with no time. It is typed (D53): in the plan file, approved with the plan, or by
+you with `edit --due <date>`; `--due none` removes it; a value that is not a day is refused; each change is the note `edit` writes. The
+nearest `due` above a task holds for it ([`../model/00`](../model/00-one-rule.md) §7); a ripple has its leaf's. Computed from it, never
+stored: **late** (today, the machine's local day, is past the date, and the task is not done; a done task is never late) and **due
+soon** (within 7 days). A child due after its parent is a quiet mark on the child, *due after <parent> (<date>)*, never a refusal. A
+date makes nothing wait and does not change the order `next` gives.
 
 ## 3. `plan.md`
 

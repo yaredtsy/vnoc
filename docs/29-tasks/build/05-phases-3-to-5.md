@@ -244,13 +244,13 @@ increments above, when it is next.
 | Piece | What | Increment |
 |---|---|---|
 | **A** | the look (§4) and the panel drawn from its parts as data (§6); the legend | 4 |
-| **B1** | the page: the frame, the focus, the List (§5, §5.2), search, the panel on its right; the empty and problem states of §9 | 5 |
-| **B2** | the Overview (§5.1) | 6 |
+| **B1** | the page: the frame, the focus, the List (§5, §5.2), search, the panel on its right; the empty and problem states of §9; the due date: the key, `edit --due`, the List's column | 5 |
+| **B2** | the Overview (§5.1), with *late · due soon* | 6 |
 | **C** | tasks on the code (§7) and from a node (§8): TK9 and TK25 | 7 |
-| **D** | the Order and the Backlog (§5.4, §5.5) | 8 |
+| **D** | the Order and the Backlog (§5.4, §5.5), with a due date's marks | 8 |
 | **E** | the Board, with the work verbs (§5.3), built with TK7 | 9 |
 | **F** | review and questions on the page, with TK8 and TK26 | 10 |
-| **G** | the Timeline, the Insights, the Agents (§5.6 – §5.8) | after stop 1 |
+| **G** | the Timeline, the Insights, the Agents (§5.6 – §5.8); a due date's line on the Timeline | after stop 1 |
 
 ## Phase 5: beyond
 

@@ -104,6 +104,7 @@ screen that draws a task its own way is a mistake of the step.
 | **a chip** | a small count with its mark: `! 2` flags · `? 1` a question · `◎ 1` a review · `↩ 1` sent back · `▣ 2` tasks on a node | cards, rows, nodes |
 | **a task row** | mark · number · role · name or title · right side (who has it, or what it waits for) | the outline, the list, *Under it* in the panel, *Your turn* |
 | **a task card** | the row, on two lines, with the bar for a parent | the board, the overview |
+| **a due date** | `due Dec 20` on the task that carries it; *due soon* and *late* in the theme's warning and error colours. Under it, a row shows a date only when it is late or has its own. A child due after its parent: a dim *due after Add likes (Dec 20)* | a task row and card, the panel's head |
 
 | Rule | Why |
 |---|---|
@@ -168,6 +169,7 @@ An editor tab. It is opened by `⊞` on the title of TASKS, by the status bar, a
 |---|---|---|
 | **the head** | the focus's title, its size, and one bar for everything under it, with the counts by state | the bar and the counts are the same on every level |
 | **Your turn** | the first rows of the list that waits for you, longest first, each with its button | never hidden and never below the fold. Empty: *nothing waits for you* |
+| **late · due soon** | the tasks under the focus that are late, then the ones due within 7 days, each with its date | under *Your turn*; not drawn when there is none |
 | **the work** | one row for each task directly under the focus: mark, title, state, bar, who has it, size. Proposed ones after the ones in work; drafts as one line that goes to the backlog | a click selects; `⌖` or a double-click goes in |
 | **next up** | the ready leaves under the focus, the one most others wait for first: the order `next` gives an agent | "what can start now" is the most asked question of a plan |
 | **stuck** | what waits, and for what, longest first: a leaf that needs another, a leaf with an open question, a unit nobody has | each row names the thing it waits for, and a click goes there |
@@ -191,10 +193,10 @@ The plan as a table. It is the view for reading and for finding, and it works be
 
 | Rule | Why |
 |---|---|
-| a row is a task row (§4) with more columns: number · task · state · who has it or what it waits for · size, or the node's folder · kind and labels · when it last changed | a column is added when its field is: the check's result with TK7, flags with TK14 |
+| a row is a task row (§4) with more columns: number · task · state · who has it or what it waits for · size, or the node's folder · due · kind and labels · when it last changed | a column is added when its field is: the check's result with TK7, flags with TK14 |
 | it shows what is under the focus, **all levels**, folded as a tree; `show: leaves` makes it flat | the one place where every leaf can be seen at once |
 | a click on a column's head sorts by it, inside each parent; flat, over all | |
-| **group by**: the plan · state · the node's file · who has it · kind · a label | "what is ready", "what is in this file", "what has claude-a", "the bugs", each in one click. Saved views come later ([`../design/07`](../design/07-tasks-page.md) §4) |
+| **group by**: the plan · state · the node's file · who has it · kind · a label · due (late · this week · later · none) | "what is ready", "what is in this file", "what has claude-a", "the bugs", each in one click. Saved views come later ([`../design/07`](../design/07-tasks-page.md) §4) |
 | columns can be hidden; the choice is kept | a narrow window keeps number, task and state |
 | the rows are drawn only for what is on screen | a plan of a thousand tasks scrolls like one of ten |
 | your verbs are in the selected row's menu and in the panel, the same ones (TK24, TK24a). Several rows can be selected for *drop* and *move* | one way to act, on every surface |
@@ -228,7 +230,7 @@ The board needs states to show. Before TK7 it has only Todo and the proposed lin
 
 ### 5.4 Order
 
-What comes after what. **Order, not time**: nobody estimated anything, and nothing here has a date.
+What comes after what. **Order, not time**: nobody estimated anything. A due date is only a mark at the end of a lane.
 
 ```
  ⌖ All tasks                                                   now │ then                         │ after that
@@ -249,6 +251,7 @@ What comes after what. **Order, not time**: nobody estimated anything, and nothi
 | a commit point is a mark on the lane, with its message | where the work will be saved |
 | a click on a leaf selects it; a click on an arrow selects both ends and says the reason: *"2.1 reads `save_like`, which 1.2 creates"* | every wait has a reason you can read |
 | a need you give by hand (`need`) is drawn dashed | you can tell the code's order from your own |
+| a lane whose task has a due date ends with it: `due Dec 20`, in the warning or error colour when due soon or late | a date says when, not how long: the lane stays an order |
 
 ### 5.5 Backlog
 
@@ -274,6 +277,7 @@ What to do next. The board is about leaves; **the backlog is about units**, and 
 | **above the line**: what is going on, and the plans that wait for your yes | |
 | **below the line**: ideas, in the order you want them. **The order is the priority; there is no other** | one field nobody has to keep in step with a second one |
 | an idea is a draft: a title and a few lines. It may point at the nodes it is about (`~`) | it is on the code from the first minute, and shows in *Tasks on This Node* |
+| an idea may have a due date. It is shown on its row; **the order stays the priority** | a date is not a rank |
 | **Plan it ▶** copies the line that hands the idea to an agent to plan. It comes back with its parts and leaves, proposed, still below the line | planning is a job you hand out |
 | a planned idea shows its size, and later what it would meet (TK14) | you see the collision before anyone starts |
 | approving a plan moves it above the line. Dropping it moves it to DROPPED, with its line of why | the line is the approval, seen |
@@ -291,6 +295,7 @@ What happened. **Nothing on it is typed in**: it is drawn from the logs, which a
 | **waiting for you** is a lane of its own: one hatched bar for each thing that waited for a person, as long as it waited | the lane you can make shorter |
 | **you** is a lane: your approvals, passes, answers | |
 | right of *now* there is no time: the Order (§5.4) is what is left | |
+| a due date that has passed is a vertical line across the lanes it holds for; one still ahead is named at the lane's end, as on the Order | right of *now* stays an order |
 | zoom: an hour · a day · a week | |
 
 The picture is [`../design/07`](../design/07-tasks-page.md) §6. It has bars only once leaves are taken (TK7).
@@ -356,7 +361,7 @@ One task, in full. Under the canvas it lies down; on the page it stands on the r
 | **from connected tasks** | **after the core** (the user, 2026-12-13): what other tasks learned on the nodes this one touches, each with where it comes from ([`../model/07`](../model/07-plans-and-tasks.md) §4.5, [`../build/05`](../build/05-phases-3-to-5.md) *What is not scheduled*). No step builds it now |
 | **fields** | id, kind, labels, who made it and when; the id can be copied |
 | **a parent** | its plan; then *Under it*: its children as task rows with their bars; the count of what was dropped |
-| **the head** | number, role, node or title, state; under it where it is in the plan and who has it; `▶` hands it to an agent; your verbs for its state, the first one filled |
+| **the head** | number, role, node or title, state; under it where it is in the plan and who has it, and its due date with the task it comes from (`due Dec 20, from Add likes`); `▶` hands it to an agent; your verbs for its state, the first one filled |
 
 The Log is every line of the task's log, newest first, with a line to say something. The Review is planned and as built, with Pass
 and Send back (TK8, TK26).
@@ -422,7 +427,7 @@ You are in the code and want to know what is planned for what you are looking at
 | **where the screen state is kept** | per workspace, in the extension's own state, never in the store |
 | **more than one window** on one repository | each follows the store by itself; nothing is locked by a window |
 | **commands in the palette** | `V-NOC: Open Tasks` · `Show Your Turn` · `New Task…` · `Tasks on This Node` · `Show Planned Nodes` |
-| **dates, estimates, points, priority fields** | there are none. Size is computed, the order of the backlog is the priority, and time is read from the log. They would be typed, and would be wrong |
+| **estimates, points, a priority field** | there are none. Size is computed, the order of the backlog is the priority, and time is read from the log. A **due date**, yes (D53): typed, never computed |
 
 ## 10. The order
 
@@ -450,7 +455,6 @@ G is last, after stop 1, because it has nothing to draw until work has been done
 
 | # | Question | My pick |
 |---|---|---|
-| 2 | **No dates, no estimates, no priority field** (§9). Most project tools have them. Here size is computed and the backlog's order is the priority | keep it so for the first build, and see at stop 1 whether you missed a date |
 | 3 | **A top task is how a release, a goal or an area is held** (§2). No separate thing called a milestone | yes: one tree |
 | 4 | **An idea is a draft unit** with a title and a few lines (§5.5), so the backlog can be built from what the store has | yes. `idea` as a state of its own, if a draft turns out to mean two things |
 | 5 | A selected folder shows the tasks of everything in it (§8) | yes |

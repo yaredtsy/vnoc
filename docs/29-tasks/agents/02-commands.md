@@ -43,7 +43,7 @@ commands
 | | `wait [--timeout <s>]` | block until there is something | 4 |
 | | `hook <event>` | for the agent's program, not for the model ([`01`](01-reaching-the-agent.md) §3) | 2 |
 | **yours** | `add "<title>" [--under <id>] [--creates\|--changes\|… <node> --why "…"]` | one task by hand | 1 |
-| | `edit <id>` | title, plan, check, kind, labels, `[run]`, `--reviewer` (the stages of its review); a touch's why; `--node <new address>` for a node not built yet: whoever reads it follows. Run by an agent on a leaf of the unit it holds, `--node` is a proposal (`renamed`), and nothing else of `edit` is the agent's ([`../model/02`](../model/02-ghosts-and-new-code.md) §1) | 1 |
+| | `edit <id>` | title, plan, check, kind, labels, `--due <date>` (`none` removes it), `[run]`, `--reviewer` (the stages of its review); a touch's why; `--node <new address>` for a node not built yet: whoever reads it follows. Run by an agent on a leaf of the unit it holds, `--node` is a proposal (`renamed`), and nothing else of `edit` is the agent's ([`../model/02`](../model/02-ghosts-and-new-code.md) §1) | 1 |
 | | `move <id> --under <id>\|--before <id>\|--after <id>` | | 1 |
 | | `approve <id> [--without <id>…]` | a proposed plan becomes todo | 1 |
 | | `send-back <id> "<line>"` | say no (§6). Works on any leaf that has not landed, passed or not | 1 |
@@ -118,6 +118,7 @@ change how the rest is read:
 | EXPECTED | on the job of splitting a draft: each node that tasks elsewhere read `from` this draft, with the reader and its why. The split creates each one, or answers it in the plan file: `gives` (another name or place) or `not-given`, each with a why ([`../model/03`](../model/03-needs-flags-experiments.md) §1) |
 | LEARNED | what tasks beside this one called unexpected or left out when they closed ([`../model/07`](../model/07-plans-and-tasks.md) §4.5). Only when there is something |
 | WITH | [`03`](03-agent-and-model.md) |
+| the head's `due` line | `due 2026-12-20, from Add likes`, and `· late` or `· due soon`: one line under `under`, only when the task or one above it has a date ([`../storage/02`](../storage/02-the-files.md) §2) |
 
 A merge leaf's brief is its own shape: *merge `main` into `<branch>`*, then each node to keep both in, with both sides' whys, and the unit's check ([`../model/03`](../model/03-needs-flags-experiments.md) §4).
 
@@ -231,6 +232,7 @@ already proposed: likes (k1a0), the same 5 tasks. Nothing written.
 | **a question the plan can answer, it answers**: `ok = { <name> = "<why>" }` on a task, or on a ripple's node. For `similar`, `wide-ripple`, `untied`, `still-used` | one key for every check of a plan, in place of one key each |
 | a read of a node that nothing creates yet says who will: `{ node, why, from = "<key or id of a draft>" }` | a need on that draft, which moves down when it is split ([`../model/03`](../model/03-needs-flags-experiments.md) §1). Without `from` it is refused, with the drafts that could |
 | `needs = ["<key>"]` for a need the touches do not give | most are computed and need no line |
+| `due = "YYYY-MM-DD"` on any task: when it must be done ([`../storage/02`](../storage/02-the-files.md) §2). It is approved with the plan; after that only you change it | a date is yours: the agent writes the one you gave |
 | a key V-NOC does not know is **refused** (Vercel's rule) | a misspelled `chnages` must not become a task that touches nothing |
 | it arrives `proposed`, under the name of whoever ran it | |
 | **the answer** lists, for every task: its id · its number · ghosts made · needs computed · flags it would raise · `similar` to answer ([`../model/02`](../model/02-ghosts-and-new-code.md) §5) · for a `changes` or `removes`: **in how many other nodes its node is named** · a ripple node that is not tied · on top, **the widest ripples** · a leaf **another unit waits for** that has no commit point of its own · and **NEW FOLDERS AND FILES**: drawn as a tree, each with its line and the leaves that wait for it; the creation leaves the core **added** are marked, each waiting for a real line ([`../model/02`](../model/02-ghosts-and-new-code.md) §2) | the agent sees what its plan does before you do, and can fix it |

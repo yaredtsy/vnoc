@@ -192,6 +192,7 @@ They are one table, read at two times. The left column is a *flag*; the right on
 | `[when]`: who decides what | the nearest wins, row by row |
 | `experiment` | the nearest wins: every unit under it is an experiment |
 | `[[reviewer]]`: the stages of a review | the nearest wins, the whole list |
+| `due`: when it must be done | the nearest wins; a ripple has its leaf's |
 | `[tasks] review`, `recheck`, `bring-in`, `guard` | the nearest wins |
 
 `vnoc task config --task <id>` prints what holds for one task and where each line comes from. It is the same walk for all of
