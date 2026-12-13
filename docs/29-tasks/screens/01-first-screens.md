@@ -107,4 +107,4 @@ P1 of this project, as for tours (26.06 §1): **no logic in TypeScript.** The co
 If a step finds itself computing a need, comparing a hash, sorting *Your turn* or deciding whether a button is shown in the
 extension or a page, that belongs in `crates/vnoc/src/tasks/`.
 
-Next: [`../build/01-order.md`](../build/01-order.md)
+Next: [`02-the-screens-plan.md`](02-the-screens-plan.md): the screens as one plan, and the order they are built in
