@@ -194,7 +194,7 @@ which edits a task allows, as it does for TK24's buttons (P1). Adding a read to 
 | `webview/src/task/*` | in the panel: the title and a touch's why edited in place (Enter keeps, Escape cancels); *Edit plan* opens the plan |
 
 Tests: the window suite, on `tools/tasks-try`'s Miniblog: `+` on `1.1 Store likes` adds a leaf `+ blog/store/likes.py::unlike` with a
-why, and it is a proposed row under 1.1 with its number; a part with a title only is added the same way; a why left empty is refused
+why, and it is a row under 1.1 with its number, in the state `add` gives it (by you: `model/01` §2); a part with a title only is added the same way; a why left empty is refused
 with the rule, and nothing is written; the title of `1.2` edited in the panel is the row's new line; the plan of likes edited and saved:
 the panel's PLAN shows it, and its log has the record; `1.1.3` moved before `1.1.2`: the numbers follow; a move that would break a need's
 order is refused with the reason; a deleted unit restored from the menu is back with its rows; an edit a task does not allow (a done leaf's
