@@ -262,7 +262,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK24** | TK6's two fixes (a `done` leaf may be dropped; `approve` takes the top of what is proposed): owed as TK7's first commit, and **Approve** on screen needs the second | where the fixes are built | **decided**: the first commit of TK24's prompt, moved from TK7 |
 | | where *Your turn* is (the playground: the page's bar, the tree's filter, the status bar; the page waits for phase 5) | the TASKS section | **decided**: the tree's filter *All · Your turn*, the count on the TASKS title and in the status bar; a click in the status bar shows the section on *Your turn* |
 | | where you type the line of a send-back and the why of a drop | the host | **decided**: VS Code's input box at the top of the window: one line, Enter sends, Escape cancels |
-| | Delete in this increment (the playground's proposed plan has it) | the panel of a proposed unit | in, with one *Delete likes and its 11 tasks?*; restore stays a command (`vnoc task restore`) |
+| | Delete in this increment (the playground's proposed plan has it) | the panel of a proposed unit | **decided**: in, with one confirm (*Delete Add likes and its 11 tasks? It goes to the trash: `vnoc task restore` brings it back*); restore stays a command |
 | | the big plan that increment 1 loads | the by-hand test of increment 1 | a project of yours in Python or TypeScript, planned by an agent with `plan --file`: a hundred tasks or more |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 

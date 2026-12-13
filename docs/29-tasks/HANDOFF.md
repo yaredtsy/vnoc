@@ -103,7 +103,8 @@ Rules that every prompt carries:
 | **TK5a** | done, `081f039`, reviewed. Owed, as the first commit of TK6's prompt: the fixture's rename keeps the wire (`Post.to_dict` writes `body`; the ripple is the four users of `build/01` §4, the two tests out). `names` is a new key of a ripple's `task.toml` (`storage/02` §2): Fable to hear of it |
 | **TK6** | done, `d27871f` + `081f0c0`, reviewed. Owed, as the first commit of TK24's prompt: a `done` leaf may be dropped; `approve` takes the top of what is proposed |
 | **the order** | **by increments** ([`build/01`](build/01-order.md) §1, D26): a thing is built with its screen and the user tests it by hand before the next. **Next is increment 1, before TK7:** TK21 for the tree and the panel only, TK22, TK23, read-only, written out in `build/05` (*Increment 1, written out*); its rows of `build/01` §6 are decided; its prompt is in §7. After each increment the user's by-hand notes become rows of `build/01` §6 |
-| **increment 1** | built and reviewed: TK21 `345296e`, TK22 `3babe2c`, TK23 `f6e6779`, what it settled `2069afd` (a table in `build/05`). **Waiting for the user's by-hand notes** (a plan of a hundred tasks or more of a project of theirs): each becomes a row of `build/01` §6, agreed with them, before increment 2 (*decide*: TK24) is proposed |
+| **increment 1** | built and reviewed: TK21 `345296e`, TK22 `3babe2c`, TK23 `f6e6779`, what it settled `2069afd` (a table in `build/05`). The user's by-hand notes are not in yet (the user chose to go on): when they come, each becomes a row of `build/01` §6 |
+| **increment 2** | TK24, written out in `build/05`, its rows decided; its prompt is in §7: TK6's two fixes, then `tools/tasks-try`, then TK24 |
 | **guarding against the agent** | no new rule and no new code now (hooks come later): the answer with no code, one row under *later, with hooks*, and go on. These need not go to Fable |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
 | TK4 and on | each has rows in `build/01` §6 |
@@ -135,69 +136,61 @@ the top of a file as a node of its own · automatic trial merges · many tagged 
 Open and not blocking a step: where rules, skills and documents go when a task is done (one *Keep*) · the four questions of
 `agents/06` §9 · the hold's trigger (a typo would hold every agent): the user wants a story before it goes into the plan.
 
-## 7. The prompt for the next step: increment 1 (TK21, TK22, TK23)
+## 7. The prompt for the next step: increment 2 (TK6's fixes, then TK24)
 
 Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
 ```
-You are implementing increment 1 of docs/29-tasks in the vnoc repo: TK21, TK22, TK23, one commit
-each. Read-only screens: the TASKS tree in the sidebar and one task's panel.
+You are implementing increment 2 of docs/29-tasks in the vnoc repo: TK6's two fixes, then TK24
+(Your turn, and your verbs on screen), with the tool tools/tasks-try.
 Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
-On the branch: TK1 to TK6 (d27871f), and the plan's edits after them.
+On the branch: TK1 to TK6 and increment 1 (TK21 to TK23, f6e6779), and the plan's edits after them.
 
 Read first:
-  docs/29-tasks/build/01-order.md §1 (the increments), §2 (the rules of every step), and in §6
-    the rows of TK21, TK22, TK23 (all decided)
-  docs/29-tasks/build/05-phases-3-to-5.md, "Increment 1, written out" (all of it)
-  docs/29-tasks/screens/01-first-screens.md (§1 the design copy, §3 what the screens show, §6
-    where the logic is: nothing is computed in TypeScript)
-  ../vnoc_playground/tasks/02-screens.md §2 (the tree) and §4 (the dock), 07-tasks-page.md §8
-    (the panel). Read only: never write there
-  docs/26-tours/06-build-order.md TR15 to TR18, and their code, as the pattern: server/tours.rs,
-    protocol.rs, shared/tours.ts, extension/src/tours.ts, relay.ts, webview/src/sidebar/tours/,
-    webview/src/tour/Stage.tsx, App.tsx, extension/src/test/suite/tour.test.ts, runTest.ts
-  crates/vnoc/src/tasks/ (brief.rs, turn.rs, store.rs) and cli/task/read.rs as TK6 left them
+  docs/29-tasks/build/05-phases-3-to-5.md, "Increment 2, written out" (all of it), and
+    "Increment 1, as built" (what TK21 to TK23 settled: follow it)
+  docs/29-tasks/build/01-order.md §2 (the rules of every step, with the one on tools/tasks-try)
+    and in §6 the rows of TK24 (all decided)
+  docs/29-tasks/screens/01-first-screens.md §4 (Your turn) and §6 (no logic in TypeScript)
+  docs/29-tasks/design/08-agents-and-handoff.md §6 (Your turn) and 02-screens.md §8 (a
+    proposed plan)
+  docs/29-tasks/agents/02-commands.md §6 (your verbs and their answers) and §2 (who a
+    command is by: an act on screen is yours)
+  docs/29-tasks/model/01-task-and-touch.md §2 (the arrows)
+  crates/vnoc/src/tasks/act.rs, turn.rs, serve.rs, cli/task/you.rs, server/tasks.rs,
+  extension/src/tasks.ts, webview/src/sidebar/tasks/, webview/src/task/ as increment 1 left them
 
-TK21 (Rust only): the files and tests of its section. The views are built from what `list` and
-`show` build; the CLI's --json is not changed. `vnoc/tasksChanged`: the core reads `<store>/rev`
-once a second while a client has asked for tasks, and sends it when rev moved.
-  Commit: `tasks TK21: the core serves the tree and the panel; a task changing is not the index changing`
-TK22: the files and tests of its section. Copy ../vnoc_playground/tasks/ into docs/29-tasks/design/
-  in this commit (as docs/26-tours/design/ was), staged by path.
-  Commit: `tasks TK22: the TASKS tree in the sidebar`
-TK23: the files and tests of its section.
-  Commit: `tasks TK23: one task's panel: its brief and its log`
-
-The window suite `tasks`: its folder is a copy of crates/vnoc/tests/fixtures/miniblog made a git
-repository, and its store is made by the built `vnoc task plan` on miniblog-plan/. The drivers:
-point the suite at the release builds (drivers/python/target/release/vnoc-driver-python, and the
-TypeScript one if it is built), through the setting `vnoc.drivers` or the way runTest.ts allows.
-Do not build debug drivers: the disk is small (about 6 GB free). If the suite cannot run without
-them, STOP and say what it needs.
+Commit 1, TK6's fixes, in tasks/act.rs and its tests: as the first paragraph of TK24 says.
+  Commit: `tasks TK6: a done leaf may be dropped; approve takes the top of what is proposed`
+Commit 2, TK24: the files and tests of its section, tools/tasks-try/ among them.
+  Commit: `tasks TK24: Your turn, and your verbs on screen`
 
 Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
-and the line. Do not choose a rule of the model. Where you settle something the docs leave
-open (a look, a word, a size), write it in a table under "Increment 1, written out" in
-build/05, in a `docs:` commit at the end.
+and the line. Do not choose a rule of the model. Where you settle something the docs leave open
+(a look, a word, a size), write it in a table "Increment 2, as built" in build/05, in a `docs:`
+commit at the end.
 
 Rules:
-- No logic in TypeScript (P1): the extension and the pages draw what the core gave. A sort, a
-  count, a state word or whether a row exists is decided in crates/vnoc/src/tasks/.
+- No logic in TypeScript (P1): which buttons a task has, the rows of Your turn, their order and
+  the count come from the core. The page sends a verb back.
 - Nothing outside tasks/ and cli/task/ learns the store's formats. A read never writes to the
   store. No git is called by the code.
 - A finding needs evidence: the test or the command, and its output.
 - Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
-- Checks after each commit: cargo test -p vnoc --lib tasks; for TK21 the lifecycle tests you add
-  (cargo test -p vnoc --test lifecycle <their names>); for TK22 and TK23 the unit tests of
-  shared/ and webview/ you touch, and the window suite with VNOC_SUITE=tasks only. After the last
-  commit, once: cargo clippy -p vnoc --all-targets -- -D warnings and pnpm -r test (the unit
-  tests, not every window suite). Do not run cargo fmt or prettier on files outside this step.
+- Checks after each commit: cargo test -p vnoc --lib tasks; cargo test -p vnoc --test task
+  (VNOC_DRIVER set to the release Python driver); for TK24 the lifecycle tests you add, the unit
+  tests of shared/, webview/ and extension/ you touch, and the window suite VNOC_SUITE=tasks
+  with the release drivers, as increment 1 ran it. After the last commit, once: cargo clippy -p
+  vnoc --all-targets -- -D warnings and pnpm -r test (the unit tests). Do not build debug
+  drivers. Do not run cargo fmt or prettier on files outside this step.
+- At the end, run tools/tasks-try and leave ../vnoc-tasks-try/miniblog as it makes it.
 - Do not push.
 
-Report at the end: per step, what each file does; a screenshot of the tree with likes unfolded and
-of the panel of 1.1.2 (tools/media launch({dev:true}) + page.screenshot, as earlier reports did);
-the tests and their results; every place where the docs were silent or disagreed, with the file and
-the line, and what you settled; anything you could not run.
+Report at the end: per commit, what each file does; screenshots of Your turn with the three plans,
+and of a proposed unit's panel with its buttons (tools/media, as increment 1's report did); the
+tests and their results; the line tools/tasks-try printed, to open the workspace; every place where
+the docs were silent or disagreed, with the file and the line, and what you settled; anything you
+could not run.
 ```
 
 ## 8. What goes to Fable, and what does not
