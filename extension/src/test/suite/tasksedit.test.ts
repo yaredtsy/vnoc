@@ -149,7 +149,7 @@ suite("add a task", () => {
     assert.notStrictEqual(unlike.state, "proposed", "by you, so the state add gives it: your plan is your approval (model/01 §2)");
     await open(unlike.id, "unlike");
     assert.ok(lastPanel()!.log.some((e) => e.by === "you" && e.kind === "made"), "the log says by you");
-    assert.strictEqual(lastPanel()!.touches[0].why, "undo a like: take a user's mark off a post");
+    assert.strictEqual(lastPanel()!.sections!.touches[0].why, "undo a like: take a user's mark off a post");
   });
 
   test("a part with a title only is added the same way: a draft under 1.2", async function () {
@@ -209,7 +209,7 @@ suite("edit a task", () => {
     await open(like.id, like.line);
     assert.ok(lastPanel()!.controls.includes("why"));
     api.tasksClick("why:0:one user's one mark on one post, kept once");
-    await until("the new why", () => lastPanel()!.touches[0]?.why === "one user's one mark on one post, kept once", 30_000);
+    await until("the new why", () => lastPanel()!.sections?.touches[0]?.why === "one user's one mark on one post, kept once", 30_000);
     assert.ok(lastPanel()!.log.some((e) => e.by === "you" && e.kind === "touch"), "a touch record by you");
   });
 
@@ -217,7 +217,7 @@ suite("edit a task", () => {
     this.timeout(90_000);
     const likes = (await rowOf("Add likes")).id;
     await open(likes, "Add likes");
-    const was = lastPanel()!.words ?? "";
+    const was = lastPanel()!.sections?.plan ?? "";
     api.tasksClick("editplan");
     await until("the plan in an editor tab", () => vscode.window.activeTextEditor?.document.uri.scheme === "vnoc-task", 30_000);
     const editor = vscode.window.activeTextEditor!;
@@ -227,7 +227,7 @@ suite("edit a task", () => {
     await editor.edit((b) => b.insert(editor.document.positionAt(editor.document.getText().length), added));
     assert.ok(editor.document.isDirty);
     assert.ok(await editor.document.save(), "the save went through the core");
-    await until("the plan in the panel", () => lastPanel()?.id === likes && (lastPanel()!.words ?? "").includes("cannot unlike it for them"), 30_000);
+    await until("the plan in the panel", () => lastPanel()?.id === likes && (lastPanel()!.sections?.plan ?? "").includes("cannot unlike it for them"), 30_000);
     const entry = lastPanel()!.log.at(-1)!;
     assert.deepStrictEqual([entry.by, entry.kind, entry.text], ["you", "note", "edited the plan"]);
     assert.ok(!editor.document.isDirty);

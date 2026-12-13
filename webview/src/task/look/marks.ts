@@ -1,8 +1,9 @@
-// How a row of the TASKS tree looks: a colour for each state. The state word is the core's (`TaskRow.state`); which colour it gets is a look, and the one place that says so.
+// How a task is coloured: one colour for each state, from the editor's theme (docs/29-tasks/screens/02 §4): doing blue, *needs you* and review amber, done green, the rest dim. The state word is the
+// core's (`TaskRow.state`); which colour it gets is a look, and this is the one place that says so. Every colour is a variable of the editor's theme.
 
 const WARNING = "var(--vscode-editorWarning-foreground, #cca700)";
 
-/** The colour of a row's mark, by the state word the core gave; the quiet states have none (the foreground, dim). */
+/** The colour of a state's mark; the quiet states have none and are drawn dim (`text-muted-foreground`). */
 export function markColor(state: string): string | undefined {
   switch (state) {
     case "done":

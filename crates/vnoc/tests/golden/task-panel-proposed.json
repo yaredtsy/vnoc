@@ -2,6 +2,7 @@
   "message": null,
   "store": true,
   "task": {
+    "agent_brief": " 1  ▣ Add likes                                     id likes:likes · feature · proposed\n under  Miniblog\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n PLAN        People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n             The feed ranks by likes.\n UNDER IT    1.0 new folders and files  proposed · 0 of 1\n             1.1 Store likes            proposed · 0 of 3\n             1.2 Show them              proposed · 0 of 2\n CHECK       pytest\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← this task\n DOCS        docs/likes.md                  what a like is, and what it is not   this task\n             docs/style.md                  how every part of the blog is written   this task\n             https://example.com/api-notes  the notes of the client's team   this task\n WITH        claude · sonnet\n MORE        vnoc task show likes:likes --log · --plan · --rules\n             vnoc task show miniblog:miniblog\n             vnoc task outline likes:likes\n",
     "brief": {
       "check": "pytest",
       "children": [
@@ -193,6 +194,14 @@
           "title": true,
           "why": false
         },
+        "bar": [
+          {
+            "count": 1,
+            "mark": "◇",
+            "state": "proposed"
+          }
+        ],
+        "chips": [],
         "depth": 0,
         "done": 0,
         "dropped": 0,
@@ -202,6 +211,7 @@
         "kind": "part",
         "line": "new folders and files",
         "mark": "◇",
+        "node": null,
         "number": "1.0",
         "parent": "likes:likes",
         "right": null,
@@ -217,6 +227,14 @@
           "title": true,
           "why": false
         },
+        "bar": [
+          {
+            "count": 3,
+            "mark": "◇",
+            "state": "proposed"
+          }
+        ],
+        "chips": [],
         "depth": 0,
         "done": 0,
         "dropped": 0,
@@ -226,6 +244,7 @@
         "kind": "part",
         "line": "Store likes",
         "mark": "◇",
+        "node": null,
         "number": "1.1",
         "parent": "likes:likes",
         "right": null,
@@ -241,6 +260,14 @@
           "title": true,
           "why": false
         },
+        "bar": [
+          {
+            "count": 2,
+            "mark": "◇",
+            "state": "proposed"
+          }
+        ],
+        "chips": [],
         "depth": 0,
         "done": 0,
         "dropped": 0,
@@ -250,6 +277,7 @@
         "kind": "part",
         "line": "Show them",
         "mark": "◇",
+        "node": null,
         "number": "1.2",
         "parent": "likes:likes",
         "right": null,
@@ -259,6 +287,7 @@
     ],
     "dropped": [],
     "handover": "Work on task likes:likes: run `vnoc task show likes:likes` first",
+    "holder": null,
     "log": [
       {
         "at": "2026-12-01T09:30:00Z",
@@ -270,44 +299,6 @@
       }
     ],
     "log_problems": [],
-    "parts": [
-      {
-        "lines": [
-          "pytest"
-        ],
-        "name": "CHECK"
-      },
-      {
-        "lines": [
-          "this work: Miniblog       stage files by path",
-          "                          never touch tests/snapshots by hand   ← the project task",
-          "this work: Add likes      a like is never deleted by a post's author   ← this task"
-        ],
-        "name": "RULES"
-      },
-      {
-        "lines": [
-          "docs/likes.md                  what a like is, and what it is not   this task",
-          "docs/style.md                  how every part of the blog is written   this task",
-          "https://example.com/api-notes  the notes of the client's team   this task"
-        ],
-        "name": "DOCS"
-      },
-      {
-        "lines": [
-          "claude · sonnet"
-        ],
-        "name": "WITH"
-      },
-      {
-        "lines": [
-          "vnoc task show likes:likes --log · --plan · --rules",
-          "vnoc task show miniblog:miniblog",
-          "vnoc task outline likes:likes"
-        ],
-        "name": "MORE"
-      }
-    ],
     "plan": {
       "adds": 0,
       "changes": 1,
@@ -326,6 +317,14 @@
         "title": true,
         "why": false
       },
+      "bar": [
+        {
+          "count": 6,
+          "mark": "◇",
+          "state": "proposed"
+        }
+      ],
+      "chips": [],
       "depth": 0,
       "done": 0,
       "dropped": 0,
@@ -335,6 +334,7 @@
       "kind": "unit",
       "line": "Add likes",
       "mark": "◇",
+      "node": null,
       "number": "1",
       "parent": "miniblog:miniblog",
       "right": {
@@ -344,10 +344,71 @@
       "role": null,
       "state": "proposed"
     },
+    "sections": {
+      "changed_since": [],
+      "check": "pytest",
+      "documents": [
+        {
+          "at": "docs/likes.md",
+          "because": "this task",
+          "name": "likes",
+          "unknown": false,
+          "why": "what a like is, and what it is not"
+        },
+        {
+          "at": "docs/style.md",
+          "because": "this task",
+          "name": "style",
+          "unknown": false,
+          "why": "how every part of the blog is written"
+        },
+        {
+          "at": "https://example.com/api-notes",
+          "because": "this task",
+          "name": "api-notes",
+          "unknown": false,
+          "why": "the notes of the client's team"
+        }
+      ],
+      "fields": {
+        "id": "likes:likes",
+        "kind": "feature",
+        "labels": [],
+        "made": {
+          "by": "claude-A",
+          "how": "plan",
+          "when": "2026-12-01 09:30"
+        },
+        "skills": [],
+        "with": "claude · sonnet"
+      },
+      "handoff": null,
+      "plan": "People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n\nThe feed ranks by likes.\n",
+      "rules": [
+        {
+          "address": false,
+          "from": "the project",
+          "text": "stage files by path"
+        },
+        {
+          "address": false,
+          "from": null,
+          "text": "never touch tests/snapshots by hand"
+        },
+        {
+          "address": false,
+          "from": "this task",
+          "text": "a like is never deleted by a post's author"
+        }
+      ],
+      "sent_back": null,
+      "touches": [],
+      "waited_for_by": [],
+      "waits_for": [],
+      "why": null
+    },
     "title": "Add likes",
-    "touches": [],
     "under": "Miniblog",
-    "widest": [],
-    "words": "People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n\nThe feed ranks by likes.\n"
+    "widest": []
   }
 }

@@ -11,6 +11,7 @@ function host(answers: { input?: (string | undefined)[]; pick?: (string[] | unde
   const sent: { method: string; params?: object }[] = [];
   const chosen: { id: string; label: string }[][] = [];
   const opened: string[] = [];
+  const briefs: string[] = [];
   const said: { level: Level; text: string; buttons: string[] }[] = [];
   const inputs: { title: string; prompt: string }[] = [];
   const selected: string[] = [];
@@ -19,19 +20,20 @@ function host(answers: { input?: (string | undefined)[]; pick?: (string[] | unde
       sent.push({ method, params });
       if (answers.reply instanceof Error) throw answers.reply;
       if (method === "vnoc/tasksTrash") return answers.trash;
-      if (method === "vnoc/task") return { store: true, message: null, task: { brief: { plan: answers.plan ?? null } } };
+      if (method === "vnoc/task") return { store: true, message: null, task: { brief: { plan: answers.plan ?? null }, agent_brief: " 1.1.2  + save_like\n WRITE  + blog/x.py::f\n" } };
       return answers.reply ?? { ok: true, text: "done: it\n  more words", refusals: [] };
     },
     rows: async () => answers.rows ?? [],
     choose: async (items) => (chosen.push(items), answers.choose?.shift()),
     node: async () => answers.node?.shift(),
     openPlan: (id) => void opened.push(id),
+    openBrief: (id) => void briefs.push(id),
     say: async (level, text, buttons) => (said.push({ level, text, buttons }), answers.say?.shift()),
     input: async (options) => (inputs.push(options), answers.input?.shift()),
     pick: async () => answers.pick?.shift(),
     select: (id) => void selected.push(id),
   };
-  return { actions: new TaskActions(deps), sent, said, inputs, selected, chosen, opened };
+  return { actions: new TaskActions(deps), sent, said, inputs, selected, chosen, opened, briefs };
 }
 
 const button = (verb: string, ask: TaskAsk | null = null): TaskButton => ({ verb, label: verb, primary: false, ask });
@@ -197,4 +199,13 @@ test("a deleted plan is restored from a pick of the trash, as the core listed it
   await none.actions.restore();
   assert.deepEqual(none.said, [{ level: "info", text: "the trash is empty", buttons: [] }]);
   assert.equal(none.sent.length, 1, "only the read of the trash was asked");
+});
+
+test("*As the agent reads it* opens the brief's tab, and its text is the core's, read each time", async () => {
+  const h = host();
+  h.actions.openBrief("ab12");
+  assert.deepEqual(h.briefs, ["ab12"]);
+  assert.equal(await h.actions.readBrief("ab12"), " 1.1.2  + save_like\n WRITE  + blog/x.py::f\n");
+  await h.actions.readBrief("ab12");
+  assert.deepEqual(h.sent.map((s) => s.method), ["vnoc/task", "vnoc/task"], "each read asks the core: what is open is never the old text");
 });

@@ -1,5 +1,81 @@
 {
   "dropped": 0,
+  "legend": {
+    "marks": [
+      {
+        "mark": "◇",
+        "state": "proposed",
+        "words": "a plan nobody has approved yet"
+      },
+      {
+        "mark": "○",
+        "state": "ready",
+        "words": "its needs are met: an agent may take it"
+      },
+      {
+        "mark": "⊘",
+        "state": "waiting",
+        "words": "waits for another task to finish"
+      },
+      {
+        "mark": "◐",
+        "state": "doing",
+        "words": "an agent has it"
+      },
+      {
+        "mark": "?",
+        "state": "needs you",
+        "words": "waits for your answer"
+      },
+      {
+        "mark": "◎",
+        "state": "review",
+        "words": "finished, and waits for your review"
+      },
+      {
+        "mark": "✓",
+        "state": "done",
+        "words": "finished and passed"
+      },
+      {
+        "mark": "◌",
+        "state": "draft",
+        "words": "a rough idea: it has no write of its own yet"
+      },
+      {
+        "mark": "✕",
+        "state": "dropped",
+        "words": "taken out of the plan"
+      }
+    ],
+    "roles": [
+      {
+        "mark": "+",
+        "role": "creates",
+        "words": "makes a node that is not in the code yet"
+      },
+      {
+        "mark": "✎",
+        "role": "changes",
+        "words": "changes a node that is there"
+      },
+      {
+        "mark": "⊕",
+        "role": "adds",
+        "words": "adds to a node that other leaves add to too"
+      },
+      {
+        "mark": "−",
+        "role": "removes",
+        "words": "removes a node"
+      },
+      {
+        "mark": "·",
+        "role": "reads",
+        "words": "only reads a node, to know what it is"
+      }
+    ]
+  },
   "message": null,
   "problems": [],
   "rev": 0,
@@ -13,6 +89,29 @@
         "title": true,
         "why": false
       },
+      "bar": [
+        {
+          "count": 1,
+          "mark": "◐",
+          "state": "doing"
+        },
+        {
+          "count": 1,
+          "mark": "◎",
+          "state": "review"
+        },
+        {
+          "count": 1,
+          "mark": "○",
+          "state": "ready"
+        },
+        {
+          "count": 3,
+          "mark": "⊘",
+          "state": "waiting"
+        }
+      ],
+      "chips": [],
       "depth": 0,
       "done": 0,
       "dropped": 0,
@@ -22,6 +121,7 @@
       "kind": "unit",
       "line": "Add likes",
       "mark": "◎",
+      "node": null,
       "number": "1",
       "parent": null,
       "right": null,
@@ -37,6 +137,14 @@
         "title": true,
         "why": false
       },
+      "bar": [
+        {
+          "count": 1,
+          "mark": "○",
+          "state": "ready"
+        }
+      ],
+      "chips": [],
       "depth": 1,
       "done": 0,
       "dropped": 0,
@@ -46,6 +154,7 @@
       "kind": "part",
       "line": "new folders and files",
       "mark": "○",
+      "node": null,
       "number": "1.0",
       "parent": "likes:likes",
       "right": null,
@@ -61,6 +170,8 @@
         "title": true,
         "why": true
       },
+      "bar": [],
+      "chips": [],
       "depth": 2,
       "done": null,
       "dropped": 0,
@@ -70,6 +181,11 @@
       "kind": "leaf",
       "line": "likes.py",
       "mark": "○",
+      "node": {
+        "address": "blog/store/likes.py",
+        "kind": "file",
+        "name": "likes.py"
+      },
       "number": "1.0.1",
       "parent": "likes:new folders and files",
       "right": null,
@@ -85,6 +201,24 @@
         "title": true,
         "why": false
       },
+      "bar": [
+        {
+          "count": 1,
+          "mark": "◐",
+          "state": "doing"
+        },
+        {
+          "count": 1,
+          "mark": "◎",
+          "state": "review"
+        },
+        {
+          "count": 1,
+          "mark": "⊘",
+          "state": "waiting"
+        }
+      ],
+      "chips": [],
       "depth": 1,
       "done": 0,
       "dropped": 0,
@@ -94,6 +228,7 @@
       "kind": "part",
       "line": "Store likes",
       "mark": "◎",
+      "node": null,
       "number": "1.1",
       "parent": "likes:likes",
       "right": null,
@@ -109,6 +244,8 @@
         "title": true,
         "why": true
       },
+      "bar": [],
+      "chips": [],
       "depth": 2,
       "done": null,
       "dropped": 0,
@@ -118,6 +255,11 @@
       "kind": "leaf",
       "line": "Like",
       "mark": "◎",
+      "node": {
+        "address": "blog/models/like.py::Like",
+        "kind": "class",
+        "name": "Like"
+      },
       "number": "1.1.1",
       "parent": "likes:store",
       "right": null,
@@ -133,6 +275,8 @@
         "title": true,
         "why": true
       },
+      "bar": [],
+      "chips": [],
       "depth": 2,
       "done": null,
       "dropped": 0,
@@ -142,6 +286,11 @@
       "kind": "leaf",
       "line": "save_like",
       "mark": "◐",
+      "node": {
+        "address": "blog/store/likes.py::save_like",
+        "kind": "function",
+        "name": "save_like"
+      },
       "number": "1.1.2",
       "parent": "likes:store",
       "right": {
@@ -160,6 +309,8 @@
         "title": true,
         "why": true
       },
+      "bar": [],
+      "chips": [],
       "depth": 2,
       "done": null,
       "dropped": 0,
@@ -169,6 +320,11 @@
       "kind": "leaf",
       "line": "count_likes",
       "mark": "⊘",
+      "node": {
+        "address": "blog/store/likes.py::count_likes",
+        "kind": "function",
+        "name": "count_likes"
+      },
       "number": "1.1.3",
       "parent": "likes:store",
       "right": {
@@ -187,6 +343,14 @@
         "title": true,
         "why": false
       },
+      "bar": [
+        {
+          "count": 2,
+          "mark": "⊘",
+          "state": "waiting"
+        }
+      ],
+      "chips": [],
       "depth": 1,
       "done": 0,
       "dropped": 0,
@@ -196,6 +360,7 @@
       "kind": "part",
       "line": "Show them",
       "mark": "⊘",
+      "node": null,
       "number": "1.2",
       "parent": "likes:likes",
       "right": null,
@@ -211,6 +376,8 @@
         "title": true,
         "why": true
       },
+      "bar": [],
+      "chips": [],
       "depth": 2,
       "done": null,
       "dropped": 0,
@@ -220,6 +387,11 @@
       "kind": "leaf",
       "line": "like_post",
       "mark": "⊘",
+      "node": {
+        "address": "blog/api/likes.py::like_post",
+        "kind": "function",
+        "name": "like_post"
+      },
       "number": "1.2.1",
       "parent": "likes:show",
       "right": {
@@ -238,6 +410,8 @@
         "title": false,
         "why": true
       },
+      "bar": [],
+      "chips": [],
       "depth": 3,
       "done": null,
       "dropped": 0,
@@ -247,6 +421,7 @@
       "kind": "ripple",
       "line": "ripple · with · 0 of 1",
       "mark": "⊘",
+      "node": null,
       "number": "1.2.1↳",
       "parent": "likes:router",
       "right": null,
@@ -262,6 +437,8 @@
         "title": true,
         "why": true
       },
+      "bar": [],
+      "chips": [],
       "depth": 2,
       "done": null,
       "dropped": 0,
@@ -271,6 +448,11 @@
       "kind": "leaf",
       "line": "rank_posts",
       "mark": "⊘",
+      "node": {
+        "address": "blog/feed.py::rank_posts",
+        "kind": "function",
+        "name": "rank_posts"
+      },
       "number": "1.2.2",
       "parent": "likes:show",
       "right": {
@@ -289,6 +471,14 @@
         "title": true,
         "why": false
       },
+      "bar": [
+        {
+          "count": 3,
+          "mark": "◇",
+          "state": "proposed"
+        }
+      ],
+      "chips": [],
       "depth": 0,
       "done": 0,
       "dropped": 0,
@@ -298,6 +488,7 @@
       "kind": "unit",
       "line": "Follow users",
       "mark": "◇",
+      "node": null,
       "number": "2",
       "parent": null,
       "right": {
@@ -316,6 +507,8 @@
         "title": true,
         "why": true
       },
+      "bar": [],
+      "chips": [],
       "depth": 1,
       "done": null,
       "dropped": 0,
@@ -325,6 +518,11 @@
       "kind": "leaf",
       "line": "User",
       "mark": "◇",
+      "node": {
+        "address": "blog/models/user.py::User",
+        "kind": "class",
+        "name": "User"
+      },
       "number": "2.1",
       "parent": "follows:follows",
       "right": null,
@@ -340,6 +538,8 @@
         "title": true,
         "why": true
       },
+      "bar": [],
+      "chips": [],
       "depth": 1,
       "done": null,
       "dropped": 0,
@@ -349,6 +549,11 @@
       "kind": "leaf",
       "line": "build_feed",
       "mark": "◇",
+      "node": {
+        "address": "blog/feed.py::build_feed",
+        "kind": "function",
+        "name": "build_feed"
+      },
       "number": "2.2",
       "parent": "follows:follows",
       "right": null,
@@ -364,6 +569,8 @@
         "title": true,
         "why": true
       },
+      "bar": [],
+      "chips": [],
       "depth": 1,
       "done": null,
       "dropped": 0,
@@ -373,6 +580,11 @@
       "kind": "leaf",
       "line": "test_feed_follows",
       "mark": "◇",
+      "node": {
+        "address": "tests/test_feed.py::test_feed_follows",
+        "kind": "function",
+        "name": "test_feed_follows"
+      },
       "number": "2.3",
       "parent": "follows:follows",
       "right": null,
@@ -388,6 +600,14 @@
         "title": true,
         "why": false
       },
+      "bar": [
+        {
+          "count": 1,
+          "mark": "◇",
+          "state": "proposed"
+        }
+      ],
+      "chips": [],
       "depth": 0,
       "done": 0,
       "dropped": 0,
@@ -397,6 +617,7 @@
       "kind": "unit",
       "line": "Rename Post.body to text",
       "mark": "◇",
+      "node": null,
       "number": "3",
       "parent": null,
       "right": {
@@ -415,6 +636,8 @@
         "title": true,
         "why": true
       },
+      "bar": [],
+      "chips": [],
       "depth": 1,
       "done": null,
       "dropped": 0,
@@ -424,6 +647,11 @@
       "kind": "leaf",
       "line": "Post",
       "mark": "◇",
+      "node": {
+        "address": "blog/models/post.py::Post",
+        "kind": "class",
+        "name": "Post"
+      },
       "number": "3.1",
       "parent": "rename:rename",
       "right": null,
@@ -439,6 +667,8 @@
         "title": false,
         "why": true
       },
+      "bar": [],
+      "chips": [],
       "depth": 2,
       "done": null,
       "dropped": 0,
@@ -448,6 +678,7 @@
       "kind": "ripple",
       "line": "ripple · with · 0 of 4",
       "mark": "◇",
+      "node": null,
       "number": "3.1↳",
       "parent": "rename:post",
       "right": null,

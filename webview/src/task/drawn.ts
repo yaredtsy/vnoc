@@ -1,12 +1,14 @@
 // What the suite reads of the panel: the `taskDrawn` note, made from the core's answer and the tab. Pure, so that what the note says of a row (its words, in the order drawn) is a test.
 
 import type { Notes } from "@vnoc/shared/messages.ts";
-import type { TaskAnswer, TaskRow } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskRelation, TaskRow, TaskSections } from "@vnoc/shared/tasks.ts";
 import type { Tab } from "./store.ts";
 
 export type TaskDrawn = Extract<Notes, { type: "taskDrawn" }>;
 
-const rowOf = (r: TaskRow) => ({ id: r.id, number: r.number, mark: r.mark, line: r.line, state: r.state, count: r.all !== null && r.done !== null ? `${r.done}/${r.all}` : null, right: r.right?.text ?? null });
+const rowOf = (r: TaskRow) => ({ id: r.id, number: r.number, mark: r.mark, line: r.line, state: r.state, count: r.all !== null && r.done !== null ? `${r.done}/${r.all}` : null, right: r.right?.text ?? null, bar: r.bar.map((p) => `${p.count} ${p.state}`) });
+
+const relationOf = (r: TaskRelation) => ({ number: r.row.number, line: r.row.line, mark: r.row.mark, named: r.row.node?.name ?? null, reason: r.reason.words, node: r.reason.node?.name ?? null, more: r.reason.more });
 
 /** The controls the panel draws to edit its task, as the core's `allows` has them: the title, the why of a touch, the plan. A task the core allows no edit on draws none. */
 export const controlsOf = (task: Pick<NonNullable<TaskAnswer["task"]>, "row"> | null): string[] => {
@@ -14,18 +16,37 @@ export const controlsOf = (task: Pick<NonNullable<TaskAnswer["task"]>, "row"> | 
   return allows ? [...(allows.title ? ["title"] : []), ...(allows.why ? ["why"] : []), ...(allows.plan ? ["plan"] : [])] : [];
 };
 
-/** The note for a panel that shows `answer` (null: the core has not answered yet) on `tab`, with `copied`: the handover words were just copied. */
-export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, copied: boolean): TaskDrawn {
+/** The sections as drawn, in the words the core gave: what the suite checks the panel against. */
+export function sectionsOf(s: TaskSections | null): TaskDrawn["sections"] {
+  if (s === null) return null;
+  return {
+    sentBack: s.sent_back && { by: s.sent_back.by, when: s.sent_back.when, text: s.sent_back.text },
+    handoff: s.handoff && { by: s.handoff.by, next: s.handoff.next, tried: s.handoff.tried, watchOut: s.handoff.watch_out, branch: s.handoff.branch },
+    changedSince: s.changed_since,
+    why: s.why,
+    plan: s.plan,
+    touches: s.touches.map((t) => ({ role: t.role, mark: t.mark, node: t.node.address, name: t.node.name, kind: t.node.kind, file: t.file, why: t.why, place: t.place.text, depth: t.depth, tie: t.tie, edit: t.edit })),
+    waitsFor: s.waits_for.map(relationOf),
+    waitedForBy: s.waited_for_by.map(relationOf),
+    check: s.check,
+    rules: s.rules.map((r) => ({ text: r.text, from: r.from, address: r.address })),
+    documents: s.documents.map((d) => ({ at: d.at, why: d.why, because: d.because })),
+    fields: { id: s.fields.id, kind: s.fields.kind, labels: s.fields.labels.map((l) => `${l.key}=${l.value}`), made: s.fields.made && `${s.fields.made.how} by ${s.fields.made.by}`, skills: s.fields.skills.map((k) => k.name), with: s.fields.with },
+  };
+}
+
+/** The note for a panel that shows `answer` (null: the core has not answered yet) on `tab`, with `copied`: the handover words were just copied. `mono`: the text drawn in the editor's font. */
+export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, copied: boolean, mono: string[]): TaskDrawn {
   const task = answer?.task ?? null;
   return {
     type: "taskDrawn",
     id,
     tab,
     gone: id !== null && answer !== null && task === null ? (answer.message ?? "the task is gone") : null,
-    head: task && { number: task.row.number, mark: task.row.mark, role: task.row.role, line: task.row.line, state: task.row.state, held: task.row.held_by },
+    head: task && { number: task.row.number, mark: task.row.mark, role: task.row.role, line: task.row.line, state: task.row.state, held: task.row.held_by, node: task.row.node?.address ?? null },
     under: task?.under ?? null,
-    words: task?.words ?? null,
-    parts: task?.parts ?? [],
+    holder: task?.holder ?? null,
+    sections: sectionsOf(task?.sections ?? null),
     children: task?.children.map(rowOf) ?? [],
     dropped: task?.dropped.map(rowOf) ?? [],
     plan: task?.plan?.text ?? null,
@@ -35,7 +56,7 @@ export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, 
     handover: task?.handover ?? null,
     copied,
     title: task?.title ?? "",
-    touches: task?.touches.map((t) => ({ role: t.role, node: t.node, why: t.why })) ?? [],
     controls: controlsOf(task),
+    mono,
   };
 }

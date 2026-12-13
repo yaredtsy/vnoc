@@ -2,6 +2,7 @@
   "message": null,
   "store": true,
   "task": {
+    "agent_brief": " 1.2.1↳  ◇ create_app                               id likes:router ripple · waiting\n under  Miniblog › 1 Add likes › 1.2 Show them › 1.2.1 like_post\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← the task above\n DOCS        docs/style.md  how every part of the blog is written   the task above\n MORE        vnoc task show likes:router ripple --log · --plan · --rules\n             vnoc task show likes:router\n             vnoc task outline likes:router ripple\n",
     "brief": {
       "check": null,
       "children": [],
@@ -100,6 +101,7 @@
     "children": [],
     "dropped": [],
     "handover": "Work on task likes:router ripple: run `vnoc task show likes:router ripple` first",
+    "holder": null,
     "log": [
       {
         "at": "2026-12-01T09:30:00Z",
@@ -111,30 +113,6 @@
       }
     ],
     "log_problems": [],
-    "parts": [
-      {
-        "lines": [
-          "this work: Miniblog       stage files by path",
-          "                          never touch tests/snapshots by hand   ← the project task",
-          "this work: Add likes      a like is never deleted by a post's author   ← the task above"
-        ],
-        "name": "RULES"
-      },
-      {
-        "lines": [
-          "docs/style.md  how every part of the blog is written   the task above"
-        ],
-        "name": "DOCS"
-      },
-      {
-        "lines": [
-          "vnoc task show likes:router ripple --log · --plan · --rules",
-          "vnoc task show likes:router",
-          "vnoc task outline likes:router ripple"
-        ],
-        "name": "MORE"
-      }
-    ],
     "plan": null,
     "row": {
       "all": null,
@@ -145,6 +123,8 @@
         "title": false,
         "why": true
       },
+      "bar": [],
+      "chips": [],
       "depth": 0,
       "done": null,
       "dropped": 0,
@@ -154,22 +134,84 @@
       "kind": "ripple",
       "line": "ripple · with · 0 of 1",
       "mark": "⊘",
+      "node": null,
       "number": "1.2.1↳",
       "parent": "likes:router",
       "right": null,
       "role": null,
       "state": "waiting"
     },
+    "sections": {
+      "changed_since": [],
+      "check": null,
+      "documents": [
+        {
+          "at": "docs/style.md",
+          "because": "Add likes",
+          "name": "style",
+          "unknown": false,
+          "why": "how every part of the blog is written"
+        }
+      ],
+      "fields": {
+        "id": "likes:router ripple",
+        "kind": null,
+        "labels": [],
+        "made": {
+          "by": "you",
+          "how": "plan",
+          "when": "2026-12-01 09:30"
+        },
+        "skills": [],
+        "with": null
+      },
+      "handoff": null,
+      "plan": null,
+      "rules": [
+        {
+          "address": false,
+          "from": "the project",
+          "text": "stage files by path"
+        },
+        {
+          "address": false,
+          "from": null,
+          "text": "never touch tests/snapshots by hand"
+        },
+        {
+          "address": false,
+          "from": "Add likes",
+          "text": "a like is never deleted by a post's author"
+        }
+      ],
+      "sent_back": null,
+      "touches": [
+        {
+          "depth": 0,
+          "edit": true,
+          "file": "blog/api/app.py",
+          "mark": "⊕",
+          "node": {
+            "address": "blog/api/app.py::create_app",
+            "kind": "function",
+            "name": "create_app"
+          },
+          "place": {
+            "kind": "here",
+            "text": "here"
+          },
+          "role": "adds",
+          "skipped": null,
+          "tie": "list",
+          "why": "register the likes router"
+        }
+      ],
+      "waited_for_by": [],
+      "waits_for": [],
+      "why": "the app serves the new router"
+    },
     "title": "",
-    "touches": [
-      {
-        "node": "blog/api/app.py::create_app",
-        "role": "adds",
-        "why": "register the likes router"
-      }
-    ],
     "under": "Miniblog › 1 Add likes › 1.2 Show them › 1.2.1 like_post",
-    "widest": [],
-    "words": null
+    "widest": []
   }
 }

@@ -151,11 +151,38 @@ suite("the TASKS tree", () => {
   });
 });
 
+suite("the legend", () => {
+  test("? in the head of TASKS lists the nine marks and the five roles with the core's words, and again hides them", async () => {
+    assert.strictEqual(last()!.legend, null, "closed");
+    api.tasksClick("legend");
+    await until("the legend", () => last()?.legend !== null);
+    const legend = last()!.legend!;
+    assert.deepStrictEqual(legend.marks.map((m) => m.mark).join(""), "◇○⊘◐?◎✓◌✕");
+    assert.deepStrictEqual(legend.roles.map((r) => r.mark).join(""), "+✎⊕−·");
+    assert.ok([...legend.marks, ...legend.roles].every((l) => l.words.length > 0));
+    // the same words the core sent with the tree
+    const core = (await tree()).legend;
+    assert.deepStrictEqual(legend, core);
+    api.tasksClick("legend");
+    await until("the legend to close", () => last()?.legend === null);
+  });
+});
+
 const lastPanel = (): PanelDrawn | undefined => api.taskDrawn().at(-1);
-const part = (name: string): string[] | undefined => lastPanel()?.parts.find((p) => p.name === name)?.lines;
+/** The sections the panel drew, in the core's words (`docs/29-tasks/screens/02` §6): what a person reads, and never the lines the command line prints. */
+const sections = () => lastPanel()!.sections!;
+
+/** `vnoc task show <id>` as a terminal runs it: the text the agent reads. */
+function show(id: string): string {
+  const driver = api.cli.driverPaths().find((p) => p.includes("python"));
+  const env: NodeJS.ProcessEnv = { ...process.env, VNOC_DRIVER: "", VNOC_DRIVERS: "" };
+  const run = spawnSync(api.cli.binaryPath()!, ["--driver", driver!, "task", "show", id], { cwd: workspace(), encoding: "utf8", timeout: 60_000, env });
+  assert.strictEqual(run.status, 0, run.stderr);
+  return run.stdout;
+}
 
 suite("the task panel", () => {
-  test("selecting 1.1.2 + save_like shows its WRITE line and what it waits for", async function () {
+  test("selecting 1.1.2 + save_like shows its touches, what it waits for and what waits for it", async function () {
     this.timeout(60_000);
     const save = await idOf("save_like");
     api.tasksClick(`row:${save}`);
@@ -163,13 +190,49 @@ suite("the task panel", () => {
     await until("the panel of save_like", () => lastPanel()?.id === save && lastPanel()!.head?.line === "save_like", 30_000);
     const panel = lastPanel()!;
     assert.deepStrictEqual([panel.head!.number, panel.head!.role, panel.head!.state], ["1.1.2", "+", "waiting"]);
+    assert.strictEqual(panel.head!.node, "blog/store/likes.py::save_like", "a leaf with no title is named by its node");
     assert.strictEqual(panel.tab, "brief");
-    assert.ok(part("WRITE")![0].startsWith("+ blog/store/likes.py::save_like"), `its WRITE line: ${JSON.stringify(part("WRITE"))}`);
-    assert.ok(part("WAITS FOR")?.some((line) => line.startsWith("1.0.1")), `what it waits for: ${JSON.stringify(part("WAITS FOR"))}`);
-    assert.strictEqual(panel.words, "keep one like, a second from the same user does nothing", "a leaf with no plan.md says its why");
+    // touches: what it creates (a function, in its file, planned) and what it reads (a class that 1.1.1 plans)
+    assert.deepStrictEqual(
+      sections().touches.map((t) => [t.role, t.name, t.kind, t.file, t.place]),
+      [["creates", "save_like", "function", "blog/store/likes.py", "planned"], ["reads", "Like", "class", "blog/models/like.py", "planned 1.1.1"]],
+    );
+    // what it waits for, each with why in a few words, as `vnoc task show` has them
+    assert.deepStrictEqual(
+      sections().waitsFor.map((r) => [r.number, r.line, r.reason, r.node]),
+      [["1.0.1", "likes.py", "creates its file", null], ["1.1.1", "Like", "reads", "Like"]],
+    );
+    assert.ok(sections().waitedForBy.some((r) => r.number === "1.2.1" && r.reason === "reads" && r.node === "save_like"), `waited for by: ${JSON.stringify(sections().waitedForBy)}`);
+    assert.strictEqual(sections().why, "keep one like, a second from the same user does nothing");
+    assert.strictEqual(sections().plan, null, "a leaf with no plan.md has no plan: its why is the why");
     assert.strictEqual(panel.under, "Miniblog › 1 Add likes › 1.1 Store likes");
+    assert.strictEqual(panel.holder, "nobody has it");
     assert.strictEqual(panel.handover, `Work on task ${save}: run \`vnoc task show ${save}\` first`);
     assert.strictEqual(panel.gone, null);
+    // what only the agent needs is not drawn
+    assert.deepStrictEqual(Object.keys(sections()).filter((k) => /leave|more|context/i.test(k)), []);
+  });
+
+  test("nothing in the panel is in the editor's font but addresses, commands and ids", async () => {
+    const save = await idOf("save_like");
+    await until("the panel of save_like", () => lastPanel()?.id === save && lastPanel()!.mono.length > 0);
+    const s = sections();
+    // what the core says is an address, a command or an id: a node's name, its file, a document's path, the check, the id, the node a rule is on
+    const allowed = new Set<string>([
+      ...s.touches.flatMap((t) => [t.name, ...(t.file ? [t.file] : [])]),
+      ...s.waitsFor.flatMap((r) => [...(r.node ? [r.node] : []), ...(r.named ? [r.named] : [])]),
+      ...s.waitedForBy.flatMap((r) => [...(r.node ? [r.node] : []), ...(r.named ? [r.named] : [])]),
+      ...s.documents.map((d) => d.at),
+      ...(s.check ? [s.check] : []),
+      ...s.rules.filter((r) => r.address && r.from).map((r) => r.from!),
+      s.fields.id,
+    ]);
+    const stray = lastPanel()!.mono.filter((text) => !allowed.has(text) && !text.includes("…"));
+    assert.deepStrictEqual(stray, [], "text in the editor's font that is not an address, a command or an id");
+    // and the words are not: none of the core's words is among them
+    const words = [s.why ?? "", ...s.rules.map((r) => r.text), ...s.waitsFor.map((r) => r.reason), lastPanel()!.under ?? "", lastPanel()!.holder ?? ""].filter(Boolean);
+    assert.deepStrictEqual(lastPanel()!.mono.filter((text) => words.includes(text)), [], "a word set in the editor's font");
+    assert.ok(lastPanel()!.mono.length >= 3, `the probe sees the editor's font where it is used: ${JSON.stringify(lastPanel()!.mono)}`);
   });
 
   test("a parent shows its children as rows and the ones dropped under it", async () => {
@@ -179,7 +242,9 @@ suite("the task panel", () => {
     const panel = lastPanel()!;
     assert.deepStrictEqual(panel.children.map((r) => [r.number, r.line]), [["1.1.1", "Like"], ["1.1.2", "save_like"]]);
     assert.deepStrictEqual(panel.dropped.map((r) => [r.number, r.line, r.mark]), [["1.1.3", "count_likes", "✕"]], "count_likes was dropped by the test before");
-    assert.ok(panel.parts.every((p) => p.name !== "UNDER IT"), "the children are rows, not lines");
+    // a part's rows have their bars, and a bar adds up to the row's count
+    const likes = last()!.rows.find((r) => r.line === "Store likes")!;
+    assert.strictEqual(likes.bar.reduce((sum, piece) => sum + Number(piece.split(" ")[0]), 0), Number(likes.count!.split("/")[1]), "the bar is the leaves counted");
   });
 
   test("the Log tab has the made record, oldest first", async () => {
@@ -198,10 +263,32 @@ suite("the task panel", () => {
     const follows = await idOf("Follow users");
     api.tasksClick(`row:${follows}`);
     await until("the panel of the unit", () => lastPanel()?.id === follows && lastPanel()!.head?.state === "proposed");
-    assert.strictEqual(part("SENT BACK"), undefined, "nothing was sent back yet");
+    assert.strictEqual(sections().sentBack, null, "nothing was sent back yet");
     vnoc(["send-back", follows, "only the posts of users one follows"]);
-    await until("the SENT BACK line", () => part("SENT BACK")?.some((l) => l.includes("only the posts of users one follows")) === true, 30_000);
-    assert.ok(part("SENT BACK")![0].startsWith("by you"), `who sent it back: ${part("SENT BACK")![0]}`);
+    await until("the SENT BACK line", () => sections().sentBack?.text === "only the posts of users one follows", 30_000);
+    assert.strictEqual(sections().sentBack!.by, "you", "who sent it back");
+  });
+
+  test("As the agent reads it opens the brief `vnoc task show` prints, in a read-only tab, and opened again it is what the core says now", async function () {
+    this.timeout(60_000);
+    const follows = await idOf("Follow users");
+    api.tasksClick(`row:${follows}`);
+    await until("the panel of the unit", () => lastPanel()?.id === follows && lastPanel()!.head?.line === "Follow users");
+    api.tasksClick("brief");
+    await until("the brief in an editor tab", () => vscode.window.activeTextEditor?.document.uri.scheme === "vnoc-task" && vscode.window.activeTextEditor.document.uri.path === `/${follows}/brief.txt`, 30_000);
+    const editor = vscode.window.activeTextEditor!;
+    assert.strictEqual(editor.document.getText(), show(follows), "the text the agent reads, whole");
+    assert.ok(editor.document.getText().includes("only the posts of users one follows"), "its SENT BACK line is in it");
+    assert.strictEqual((await vscode.workspace.fs.stat(editor.document.uri)).permissions, vscode.FilePermission.Readonly);
+    await assert.rejects(Promise.resolve(vscode.workspace.fs.writeFile(editor.document.uri, Buffer.from("x"))), "it is not written");
+    await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+    // a change in the store, then the brief again: what the core says now
+    vnoc(["send-back", follows, "and no one else's"]);
+    await until("the SENT BACK line to change", () => sections().sentBack?.text === "and no one else's", 30_000);
+    api.tasksClick("brief");
+    await until("the brief again", () => vscode.window.activeTextEditor?.document.uri.path === `/${follows}/brief.txt` && vscode.window.activeTextEditor.document.getText().includes("and no one else's"), 30_000);
+    assert.strictEqual(vscode.window.activeTextEditor!.document.getText(), show(follows));
+    await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
   });
 
   test("closing it leaves the canvas as it was", async () => {

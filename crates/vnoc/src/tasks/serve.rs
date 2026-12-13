@@ -14,19 +14,21 @@
 //! - [`Stamp`] and [`Kept`] are what the core keeps between two asks: the views are made again only when `rev` or the code moved.
 
 use std::collections::{BTreeMap, HashMap};
+use std::ops::Not;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
 use super::act::{self, Verb, Who};
-use super::brief::{self, Brief, Ctx, Part};
+use super::brief::{self, Brief, Ctx};
 use super::code::Code;
-use super::compute::{Computed, Shown};
+use super::compute::{Computed, Counts, Shown};
 use super::edit::{self, Allows};
 use super::id::TaskId;
 use super::log::{Log, Record};
 use super::plan::{Plan, Problem};
+use super::sections::{self, NodeRef, Sections};
 use super::store::Store;
 use super::task::{Role, Stored};
 use super::told::Notes;
@@ -58,6 +60,60 @@ pub struct Right {
     pub text: String,
 }
 
+/// How many leaves of a parent are in one state: one piece of its bar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BarPiece {
+    /// the state's word: `done`, `doing`, …
+    pub state: &'static str,
+    pub mark: &'static str,
+    pub count: usize,
+}
+
+/// A small count with its mark.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Chip {
+    /// `↩`
+    pub mark: &'static str,
+    pub count: usize,
+    /// what it counts, for its tooltip: `handed over 2 times`
+    pub words: String,
+}
+
+/// The order of a bar: what is finished, what is being done, what waits for a person, what may be taken, what waits, and what is not yet a task.
+const BAR: [Shown; 8] = [
+    Shown::Done,
+    Shown::Doing,
+    Shown::Review,
+    Shown::NeedsYou,
+    Shown::Ready,
+    Shown::Waiting,
+    Shown::Proposed,
+    Shown::Draft,
+];
+
+fn bar_of(counts: Counts) -> Vec<BarPiece> {
+    BAR.iter()
+        .map(|&shown| {
+            let count = match shown {
+                Shown::Done => counts.done,
+                Shown::Doing => counts.doing,
+                Shown::Review => counts.review,
+                Shown::NeedsYou => counts.needs_you,
+                Shown::Ready => counts.ready,
+                Shown::Waiting => counts.waiting,
+                Shown::Proposed => counts.proposed,
+                _ => counts.draft,
+            };
+            BarPiece {
+                state: brief::shown_word(shown),
+                mark: mark_of(shown),
+                count,
+            }
+        })
+        .filter(|piece| piece.count > 0)
+        .collect()
+}
+
 /// One task as a row of the tree, and as the head of its panel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RowView {
@@ -83,6 +139,12 @@ pub struct RowView {
     pub dropped: usize,
     /// whether the page may unfold it: something is under it that a row is made of
     pub has_children: bool,
+    /// a leaf with no title of its own: the node its line names, with its kind
+    pub node: Option<NodeRef>,
+    /// a unit or a part: how many of the leaves under it are in each state, in the bar's order (the dropped are not counted)
+    pub bar: Vec<BarPiece>,
+    /// small counts with their mark: `↩ 1`, the times it changed hands
+    pub chips: Vec<Chip>,
     /// who has it
     pub held_by: Option<String>,
     /// which edits the commands allow on it now (`edit::allows`): a control is drawn where its edit is allowed
@@ -103,6 +165,67 @@ pub struct TreeView {
     pub dropped: usize,
     /// what is wrong in the files, as `list` says it
     pub problems: Vec<String>,
+    /// the marks and the roles with their words (`screens/02` §4): the same words every surface uses
+    pub legend: Legend,
+}
+
+/// One state mark with its words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LegendMark {
+    pub mark: &'static str,
+    /// `proposed`, `ready`, …: the word a row's state has
+    pub state: &'static str,
+    pub words: &'static str,
+}
+
+/// One role mark with its words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LegendRole {
+    pub mark: &'static str,
+    /// `creates`, `changes`, …
+    pub role: &'static str,
+    pub words: &'static str,
+}
+
+/// What `?` in the head of TASKS lists: the nine marks of a state and the five of a role, each with its words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Legend {
+    pub marks: Vec<LegendMark>,
+    pub roles: Vec<LegendRole>,
+}
+
+/// The legend: in the order of `screens/02` §4.
+pub fn legend() -> Legend {
+    let mark = |shown: Shown, words: &'static str| LegendMark {
+        mark: mark_of(shown),
+        state: brief::shown_word(shown),
+        words,
+    };
+    let role = |role: Role, words: &'static str| LegendRole {
+        mark: brief::glyph_of(role),
+        role: role.as_str(),
+        words,
+    };
+    Legend {
+        marks: vec![
+            mark(Shown::Proposed, "a plan nobody has approved yet"),
+            mark(Shown::Ready, "its needs are met: an agent may take it"),
+            mark(Shown::Waiting, "waits for another task to finish"),
+            mark(Shown::Doing, "an agent has it"),
+            mark(Shown::NeedsYou, "waits for your answer"),
+            mark(Shown::Review, "finished, and waits for your review"),
+            mark(Shown::Done, "finished and passed"),
+            mark(Shown::Draft, "a rough idea: it has no write of its own yet"),
+            mark(Shown::Dropped, "taken out of the plan"),
+        ],
+        roles: vec![
+            role(Role::Creates, "makes a node that is not in the code yet"),
+            role(Role::Changes, "changes a node that is there"),
+            role(Role::Adds, "adds to a node that other leaves add to too"),
+            role(Role::Removes, "removes a node"),
+            role(Role::Reads, "only reads a node, to know what it is"),
+        ],
+    }
 }
 
 /// The tree of a project with no store: no row, and what to say.
@@ -114,15 +237,16 @@ pub fn no_store() -> TreeView {
         rows: Vec::new(),
         dropped: 0,
         problems: Vec::new(),
+        legend: legend(),
     }
 }
 
 /// What the rows are drawn from.
-struct Draw<'a> {
-    plan: &'a Plan,
-    computed: &'a Computed<'a>,
+pub(super) struct Draw<'a> {
+    pub(super) plan: &'a Plan,
+    pub(super) computed: &'a Computed<'a>,
     /// the logs of the tasks that have a claim: how many times each changed hands
-    logs: &'a BTreeMap<TaskId, Log>,
+    pub(super) logs: &'a BTreeMap<TaskId, Log>,
 }
 
 fn mark_of(shown: Shown) -> &'static str {
@@ -144,7 +268,7 @@ fn is_dropped(computed: &Computed, id: &TaskId) -> bool {
 }
 
 impl Draw<'_> {
-    fn kind_of(&self, id: &TaskId) -> RowKind {
+    pub(super) fn kind_of(&self, id: &TaskId) -> RowKind {
         let Some(node) = self.plan.task(id) else {
             return RowKind::Leaf;
         };
@@ -170,23 +294,56 @@ impl Draw<'_> {
             .collect()
     }
 
+    /// A leaf with no title of its own is named by the node it writes: its kind is what the page draws the name with.
+    fn node_of(&self, id: &TaskId, kind: RowKind) -> Option<NodeRef> {
+        if kind != RowKind::Leaf || self.plan.task(id)?.file.title.is_empty().not() {
+            return None;
+        }
+        let write = self
+            .plan
+            .touches(id)
+            .iter()
+            .find(|t| t.role.is_write() && !t.found)?;
+        Some(sections::node_ref(
+            self.computed,
+            &write.node,
+            write.id.as_ref(),
+            write.kind.as_ref(),
+        ))
+    }
+
+    /// How many times the task changed hands, from its log.
+    fn handed(&self, id: &TaskId) -> usize {
+        self.logs.get(id).map_or(0, |log| {
+            log.records
+                .iter()
+                .filter(|r| matches!(r, Record::Handoff(_)))
+                .count()
+        })
+    }
+
+    fn chips_of(&self, id: &TaskId) -> Vec<Chip> {
+        let has_claim = self.plan.task(id).is_some_and(|n| n.file.claim.is_some());
+        match self.handed(id) {
+            n if has_claim && n > 0 => vec![Chip {
+                mark: "↩",
+                count: n,
+                words: format!(
+                    "changed hands {n} {}",
+                    if n == 1 { "time" } else { "times" }
+                ),
+            }],
+            _ => Vec::new(),
+        }
+    }
+
     fn right_of(&self, id: &TaskId, kind: RowKind) -> Option<Right> {
         let plan = self.plan;
         let claim = plan.task(id).and_then(|n| n.file.claim.as_ref());
         if let Some(claim) = claim {
-            let handed = self.logs.get(id).map_or(0, |log| {
-                log.records
-                    .iter()
-                    .filter(|r| matches!(r, Record::Handoff(_)))
-                    .count()
-            });
             return Some(Right {
                 kind: "held",
-                text: if handed > 0 {
-                    format!("{} ↩{handed}", claim.who)
-                } else {
-                    claim.who.clone()
-                },
+                text: claim.who.clone(),
             });
         }
         let mut waits: Vec<&TaskId> = Vec::new();
@@ -219,7 +376,7 @@ impl Draw<'_> {
         }
     }
 
-    fn row(&self, id: &TaskId, parent: Option<&TaskId>, depth: usize) -> RowView {
+    pub(super) fn row(&self, id: &TaskId, parent: Option<&TaskId>, depth: usize) -> RowView {
         let plan = self.plan;
         let kind = self.kind_of(id);
         let node = plan.task(id);
@@ -266,6 +423,13 @@ impl Draw<'_> {
                 0
             },
             has_children: !self.shown_under(id).is_empty(),
+            node: self.node_of(id, kind),
+            bar: if parent_kind {
+                bar_of(self.computed.counts(id))
+            } else {
+                Vec::new()
+            },
+            chips: self.chips_of(id),
             held_by: node
                 .and_then(|n| n.file.claim.as_ref())
                 .map(|c| c.who.clone()),
@@ -343,6 +507,7 @@ pub fn tree(
         rows,
         dropped,
         problems: problems.iter().map(ToString::to_string).collect(),
+        legend: legend(),
     }
 }
 
@@ -372,12 +537,14 @@ pub struct PanelView {
     pub under: Option<String>,
     /// what `▶` copies
     pub handover: String,
-    /// what the panel's left side says: `plan.md`, and for a leaf that has none its `why` (`storage/02` §3: such a leaf is its why)
-    pub words: Option<String>,
-    /// every part of the brief, as `vnoc task show --json` gives them
+    /// who has it, in words: `claude-A has it`, `nobody has it` for an open leaf; none for what is not taken by anyone (a part, a ripple, a finished task)
+    pub holder: Option<String>,
+    /// every part of the brief, as `vnoc task show --json` gives them: what `plan.md` is read from
     pub brief: Brief,
-    /// the brief's parts as lines, in the brief's order, without PLAN (the panel draws `brief.plan` whole) and without UNDER IT (`children` are rows)
-    pub parts: Vec<Part>,
+    /// what a person reads, in the order of the panel (`screens/02` §6): made from the brief's data, never from the lines the command line prints
+    pub sections: Sections,
+    /// what the agent reads: the text `vnoc task show <id>` prints, whole
+    pub agent_brief: String,
     /// a parent: the tasks directly under it, as rows
     pub children: Vec<RowView>,
     /// a parent: the ones that were dropped
@@ -390,21 +557,10 @@ pub struct PanelView {
     pub buttons: Vec<Button>,
     /// its own title as written (a leaf's may be empty: its line is then its node's name), for the field that edits it
     pub title: String,
-    /// its touches, each with the why `edit --why --touch` changes
-    pub touches: Vec<TouchView>,
     /// oldest first
     pub log: Vec<LogEntry>,
     /// the lines of the log that were not read
     pub log_problems: Vec<String>,
-}
-
-/// One touch of a task, for the field that edits its why.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct TouchView {
-    /// `creates` · `changes` · `adds` · `removes` · `reads`
-    pub role: &'static str,
-    pub node: String,
-    pub why: Option<String>,
 }
 
 /// What `vnoc/task` answers: the task, or none when the store has no task with that id (it was dropped and trashed since the row was drawn).
@@ -472,10 +628,11 @@ pub fn panel(
         logs: &logs,
     };
     let brief = brief::make(&ctx, id)?;
-    Some(panel_of(plan, computed, brief, id, &log))
+    Some(panel_of(&ctx, brief, id, &log))
 }
 
-fn panel_of(plan: &Plan, computed: &Computed, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
+fn panel_of(ctx: &Ctx, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
+    let (plan, computed) = (ctx.plan, ctx.computed);
     let proposed = act::stored_of(plan, id) == Stored::Proposed && !is_ripple_of(plan, id);
     let mut logs = BTreeMap::new();
     logs.insert(id.clone(), log.clone());
@@ -501,14 +658,9 @@ fn panel_of(plan: &Plan, computed: &Computed, brief: Brief, id: &TaskId, log: &L
         row: draw.row(id, plan.parent(id), 0),
         under: brief.under.as_ref().map(brief::under_line),
         handover: format!("Work on task {id}: run `vnoc task show {id}` first"),
-        words: brief
-            .plan
-            .clone()
-            .or_else(|| brief.write.first().and_then(|w| w.why.clone())),
-        parts: brief::parts(&brief)
-            .into_iter()
-            .filter(|p| p.name != brief::PLAN_PART && p.name != brief::UNDER_PART)
-            .collect(),
+        holder: holder_words(&draw, id),
+        sections: sections::sections(ctx, &draw, &brief, id, &edit::allows(plan, id), log),
+        agent_brief: brief::print(&brief, &brief::Plain),
         brief,
         children,
         dropped,
@@ -522,15 +674,6 @@ fn panel_of(plan: &Plan, computed: &Computed, brief: Brief, id: &TaskId, log: &L
         title: plan
             .task(id)
             .map_or(String::new(), |n| n.file.title.clone()),
-        touches: plan
-            .touches(id)
-            .iter()
-            .map(|t| TouchView {
-                role: t.role.as_str(),
-                node: t.node.to_string(),
-                why: t.why.clone(),
-            })
-            .collect(),
         log: entries(log),
         log_problems: log
             .problems
@@ -538,6 +681,18 @@ fn panel_of(plan: &Plan, computed: &Computed, brief: Brief, id: &TaskId, log: &L
             .map(|p| format!("line {}: {}", p.line, p.why))
             .collect(),
     }
+}
+
+/// Who has it, in words: the holder's name, or that nobody has an open leaf. Nothing of a part, a ripple or a task that is finished or dropped.
+fn holder_words(draw: &Draw, id: &TaskId) -> Option<String> {
+    if let Some(claim) = draw.plan.task(id).and_then(|n| n.file.claim.as_ref()) {
+        return Some(format!("{} has it", claim.who));
+    }
+    let open = !matches!(
+        draw.computed.shown(id),
+        None | Some(Shown::Done | Shown::Dropped)
+    );
+    (draw.kind_of(id) == RowKind::Leaf && open).then(|| "nobody has it".to_string())
 }
 
 /// `2026-12-01T09:00:00Z` → `2026-12-01 09:00`.
@@ -926,6 +1081,8 @@ pub struct TurnRowView {
     pub kind: &'static str,
     /// `◇` a plan · `◎` a review · `?` a question or a proposal
     pub mark: &'static str,
+    /// the state word the mark has, so that the page colours it as any row's: `proposed`, `review`, `needs you`
+    pub state: &'static str,
     pub line: String,
     /// what it is, in a few words: `a plan · 4 leaves · changes 6 nodes`
     pub about: String,
@@ -1062,11 +1219,16 @@ pub fn turn(
         .into_iter()
         .map(|row| {
             let id = &row.task;
-            let (mark, about) = match row.kind {
-                Kind::Proposed => ("◇", format!("a plan · {}", plan_summary(plan, id).text)),
-                Kind::Review => ("◎", "a leaf in review".to_string()),
+            let (mark, state, about) = match row.kind {
+                Kind::Proposed => (
+                    "◇",
+                    "proposed",
+                    format!("a plan · {}", plan_summary(plan, id).text),
+                ),
+                Kind::Review => ("◎", "review", "a leaf in review".to_string()),
                 Kind::Question => (
                     "?",
+                    "needs you",
                     match (&row.text, row.options.len()) {
                         (Some(text), 0) => format!("question · {text}"),
                         (Some(text), n) => format!("question · {text} · {n} options"),
@@ -1075,6 +1237,7 @@ pub fn turn(
                 ),
                 Kind::Proposal => (
                     "?",
+                    "needs you",
                     format!("a proposal · {}", row.text.clone().unwrap_or_default()),
                 ),
             };
@@ -1083,6 +1246,7 @@ pub fn turn(
                 number: plan.number(id).map(str::to_string),
                 kind: row.kind.as_str(),
                 mark,
+                state,
                 line: brief::title_of(plan, id),
                 about,
                 waited: row
@@ -1365,7 +1529,7 @@ mod tests {
                 "◐ 1  Add likes",
                 "  ◐ 1.1  Store likes",
                 "    ✓ 1.1.1 + Like",
-                "    ◐ 1.1.2 + save_like   [claude-A ↩1]",
+                "    ◐ 1.1.2 + save_like   [claude-A]",
                 "  ⊘ 1.2  Show them",
                 "    ⊘ 1.2.1 ✎ rank_posts   [needs 1.1.2]",
                 "      ⊘ 1.2.1↳  ripple · with · 0 of 1",
@@ -1448,11 +1612,7 @@ mod tests {
         let kids: Vec<&str> = view.children.iter().map(|r| r.line.as_str()).collect();
         assert_eq!(kids, ["Store likes", "Show them"]);
         assert!(view.dropped.is_empty());
-        assert!(
-            view.parts
-                .iter()
-                .all(|p| p.name != "PLAN" && p.name != "UNDER IT")
-        );
+        assert!(view.sections.touches.is_empty(), "a part writes nothing");
         assert_eq!(
             view.handover,
             format!("Work on task {likes}: run `vnoc task show {likes}` first")
@@ -1648,6 +1808,164 @@ mod tests {
             waited_words(500, 100),
             "<1 min",
             "a clock that moved back is not negative"
+        );
+    }
+
+    fn panel_of_task(rows: &Rows, number: &str) -> (PanelView, Plan) {
+        let plan = rows.plan();
+        let code = ListCode::parse(CODE);
+        let computed = compute(&plan, &code);
+        let dir = std::env::temp_dir().join(format!(
+            "vnoc-serve-{}-{}",
+            std::process::id(),
+            number.replace('.', "-")
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::open(super::super::place::Place::NoGit { root: dir.clone() });
+        let notes = ListNotes::new();
+        let id = n(&plan, number);
+        let view = panel(&plan, &computed, &code, &notes, &store, &id).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        (view, plan)
+    }
+
+    #[test]
+    fn a_parents_bar_adds_up_to_its_count_in_the_bars_order_and_leaves_have_none() {
+        let (rows, _) = plan();
+        let (tree, _) = view(&rows);
+        let of = |text: &str| tree.rows.iter().find(|r| r.line == text).unwrap();
+        for text in ["Add likes", "Store likes", "Show them", "Follow users"] {
+            let row = of(text);
+            let sum: usize = row.bar.iter().map(|p| p.count).sum();
+            assert_eq!(Some(sum), row.all, "{text}: the bar is the leaves counted");
+        }
+        let words: Vec<&str> = of("Add likes").bar.iter().map(|p| p.state).collect();
+        assert_eq!(words, ["done", "doing", "waiting", "draft"]);
+        assert_eq!(of("Add likes").bar[0].mark, "✓");
+        assert!(of("save_like").bar.is_empty());
+    }
+
+    #[test]
+    fn the_legend_has_nine_marks_and_five_roles_with_their_words_on_every_tree() {
+        let (rows, _) = plan();
+        let (tree, _) = view(&rows);
+        for legend in [&tree.legend, &no_store().legend] {
+            assert_eq!(legend.marks.len(), 9);
+            assert_eq!(legend.roles.len(), 5);
+            assert_eq!(
+                legend.marks.iter().map(|m| m.mark).collect::<String>(),
+                "◇○⊘◐?◎✓◌✕"
+            );
+            assert_eq!(
+                legend.roles.iter().map(|r| r.mark).collect::<String>(),
+                "+✎⊕−·"
+            );
+            assert!(legend.marks.iter().all(|m| !m.words.is_empty()));
+            assert!(legend.roles.iter().all(|r| !r.words.is_empty()));
+        }
+    }
+
+    #[test]
+    fn the_times_a_task_changed_hands_is_a_chip_and_not_a_word_of_the_row() {
+        let (rows, _) = plan();
+        let (tree, _) = view(&rows);
+        let save = tree.rows.iter().find(|r| r.line == "save_like").unwrap();
+        assert_eq!(save.right.as_ref().unwrap().text, "claude-A");
+        assert_eq!(
+            save.chips,
+            [Chip {
+                mark: "↩",
+                count: 1,
+                words: "changed hands 1 time".to_string()
+            }]
+        );
+        let like = tree.rows.iter().find(|r| r.line == "Like").unwrap();
+        assert!(like.chips.is_empty());
+    }
+
+    #[test]
+    fn a_leaf_with_no_title_is_named_by_its_node_with_the_kind_the_code_or_the_ghost_has() {
+        let (rows, _) = plan();
+        let (tree, _) = view(&rows);
+        let node = |text: &str| {
+            tree.rows
+                .iter()
+                .find(|r| r.line == text)
+                .unwrap()
+                .node
+                .clone()
+        };
+        // a node that is in the code: the code's kind; a ghost: the kind it was planned with
+        assert_eq!(node("rank_posts").unwrap().kind, "function");
+        assert_eq!(
+            node("rank_posts").unwrap().address,
+            "blog/feed.py::rank_posts"
+        );
+        assert_eq!(node("Like").unwrap().address, "blog/models/like.py::Like");
+        assert!(
+            node("Add likes").is_none(),
+            "a part has a title, not a node"
+        );
+    }
+
+    #[test]
+    fn the_sections_of_a_leaf_are_touches_with_their_place_and_what_it_waits_for_and_is_waited_for_by()
+     {
+        let (rows, _) = plan();
+        let (panel, _) = panel_of_task(&rows, "1.2.1");
+        let s = &panel.sections;
+        assert_eq!(s.why.as_deref(), Some("rank by likes"), "its write's why");
+        let touches: Vec<String> = s
+            .touches
+            .iter()
+            .map(|t| {
+                format!(
+                    "{}{} {} {} {} · {}",
+                    "  ".repeat(t.depth),
+                    t.mark,
+                    t.node.address,
+                    t.node.kind,
+                    t.file.clone().unwrap_or_default(),
+                    t.place.text
+                )
+            })
+            .collect();
+        assert_eq!(
+            touches,
+            [
+                "✎ blog/feed.py::rank_posts function blog/feed.py · here",
+                "  ⊕ blog/api/app.py::create_app function blog/api/app.py · nowhere",
+                "· blog/store/likes.py::save_like function blog/store/likes.py · planned 1.1.2",
+            ]
+        );
+        assert!(
+            !s.touches[1].edit,
+            "a ripple's node is edited in its own task"
+        );
+        assert_eq!(s.waits_for.len(), 1);
+        assert_eq!(s.waits_for[0].row.number.as_deref(), Some("1.1.2"));
+        assert_eq!(s.waits_for[0].reason.words, "reads");
+        assert_eq!(
+            s.waits_for[0].reason.node.as_ref().unwrap().name,
+            "save_like"
+        );
+        // and the other way: the leaf it waits for knows who waits for it, and why
+        let (save, _) = panel_of_task(&rows, "1.1.2");
+        let by: Vec<(&str, &str)> = save
+            .sections
+            .waited_for_by
+            .iter()
+            .map(|r| (r.row.number.as_deref().unwrap(), r.reason.words.as_str()))
+            .collect();
+        assert_eq!(by, [("1.2.1", "reads")]);
+        assert_eq!(save.holder.as_deref(), Some("claude-A has it"));
+        assert_eq!(panel.holder.as_deref(), Some("nobody has it"));
+        // the agent's brief is the text `show` prints, whole
+        assert!(panel.agent_brief.contains(" WRITE "));
+        assert!(
+            panel.agent_brief.contains(" LEAVE "),
+            "the agent has it; the panel has none"
         );
     }
 

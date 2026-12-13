@@ -57,6 +57,7 @@ pub mod log;
 pub mod place;
 pub mod plan;
 pub mod plan_file;
+pub mod sections;
 pub mod serve;
 pub mod similar;
 pub mod store;

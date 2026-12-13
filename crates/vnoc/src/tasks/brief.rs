@@ -263,7 +263,7 @@ pub struct With {
 
 // ------------------------------------------------------------------------------------------------------------------ words
 
-fn shown_word(shown: Shown) -> &'static str {
+pub fn shown_word(shown: Shown) -> &'static str {
     match shown {
         Shown::Draft => "draft",
         Shown::Proposed => "proposed",
@@ -285,7 +285,7 @@ pub fn shown_of(ctx_computed: &Computed, plan: &Plan, id: &TaskId) -> &'static s
     }
 }
 
-fn glyph_of(role: Role) -> &'static str {
+pub fn glyph_of(role: Role) -> &'static str {
     match role {
         Role::Creates => "+",
         Role::Changes => "✎",
@@ -297,7 +297,7 @@ fn glyph_of(role: Role) -> &'static str {
 }
 
 /// The name of a node as a title: the last piece of its name, or its path's last piece.
-fn short_name(node: &Address) -> String {
+pub fn short_name(node: &Address) -> String {
     match &node.name {
         Some(name) => name.clone(),
         None => node
@@ -548,7 +548,7 @@ fn write_part(ctx: &Ctx, task: &TaskId, touch: &Touch, told: &Told) -> Write {
 }
 
 /// *here*, *planned* (with the leaf that makes it), or *nowhere*.
-fn whereabouts(ctx: &Ctx, task: &TaskId, node: &Address) -> (String, Option<String>) {
+pub fn whereabouts(ctx: &Ctx, task: &TaskId, node: &Address) -> (String, Option<String>) {
     let touch_id = ctx
         .plan
         .touches(task)

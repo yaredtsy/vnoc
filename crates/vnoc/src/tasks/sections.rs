@@ -1,0 +1,544 @@
+//! The panel's sections, as data (`docs/29-tasks/screens/02-the-screens-plan.md` §6, `build/05` TK38): what a person reads of a task, in the order of the panel,
+//! each part only when it has something. **The page draws these and chooses only how a field is drawn**: every word, count, reason and node kind is made here.
+//!
+//! They are the brief's data in another shape. The brief ([`super::brief`]) is what the agent reads and what `vnoc task show` prints; it stays as it is, for the command
+//! line and for [`super::serve::PanelView::agent_brief`]. A section is never made from the lines the command line prints.
+//!
+//! What is not among them is what only the agent needs: LEAVE, the rest of the file, MORE, a context's command.
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+use vnoc_domain::NodeId;
+
+use super::address::{Address, Kind};
+use super::brief::{self, Brief, Ctx};
+use super::code::{Found, infer_kind};
+use super::compute::{Computed, Need, NeedKind};
+use super::edit::Allows;
+use super::ghost_tree::Presence;
+use super::id::TaskId;
+use super::log::{Log, Record};
+use super::serve::{Draw, RowView, time_of};
+use super::task::{Role, Touch};
+use super::told::{self, Level, Source};
+
+// ------------------------------------------------------------------------------------------------------------------ what a node is called
+
+/// A node as the page draws its name: the kind's icon and colour, then the name; the full address is the tooltip.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NodeRef {
+    /// `blog/store/likes.py::save_like`
+    pub address: String,
+    /// the last piece: `save_like`, `likes.py`
+    pub name: String,
+    /// `function` · `class` · `file` · `folder`: from the code for a node that is there, `node-kind` for a ghost
+    pub kind: String,
+}
+
+/// The node at `address`, with its kind: the code's when it is there, a ghost's when it is planned, else the one the plan says.
+pub fn node_ref(
+    computed: &Computed,
+    address: &Address,
+    id: Option<&NodeId>,
+    said: Option<&Kind>,
+) -> NodeRef {
+    let kind = match computed.tree().find(address, id) {
+        Presence::Here(Found::Here { kind, .. }) => kind,
+        Presence::Ghost(ghost) => ghost.kind.clone(),
+        _ => said.cloned().unwrap_or_else(|| infer_kind(address)),
+    };
+    NodeRef {
+        address: address.to_string(),
+        name: brief::short_name(address),
+        kind: kind.as_str().to_string(),
+    }
+}
+
+fn touch_ref(computed: &Computed, touch: &Touch) -> NodeRef {
+    node_ref(
+        computed,
+        &touch.node,
+        touch.id.as_ref(),
+        touch.kind.as_ref(),
+    )
+}
+
+// ------------------------------------------------------------------------------------------------------------------ the sections
+
+/// What it was sent back with, while nothing has answered it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SentBack {
+    pub by: String,
+    /// `2026-12-01 10:44`
+    pub when: String,
+    pub text: String,
+}
+
+/// What a holder left when it handed the task back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct HandoffNote {
+    pub by: String,
+    pub when: String,
+    /// why it was handed back: `out-of-context`, …
+    pub why: String,
+    pub next: Option<String>,
+    pub tried: Option<String>,
+    pub watch_out: Option<String>,
+    pub branch: Option<String>,
+}
+
+/// Where a node is: *here*, *planned* (and by which task), or *nowhere*.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Place {
+    /// `here` · `planned` · `nowhere`
+    pub kind: String,
+    /// `here`, `planned`, `planned 1.1.1`, `nowhere`
+    pub text: String,
+}
+
+/// One touch: what the task does to a node, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TouchRow {
+    /// `creates` · `changes` · `adds` · `removes` · `reads`
+    pub role: String,
+    /// `+` · `✎` · `⊕` · `−` · `·`
+    pub mark: &'static str,
+    pub node: NodeRef,
+    /// the file the node is in; none for a file or a folder
+    pub file: Option<String>,
+    pub why: Option<String>,
+    pub place: Place,
+    /// 0: the task's own; 1: a node of its ripple, under its write
+    pub depth: usize,
+    /// a ripple's node: how it hangs on the leaf's
+    pub tie: Option<String>,
+    /// a ripple's node the agent said was not needed after all, and why
+    pub skipped: Option<String>,
+    /// the why may be edited here (`edit --why --touch`): the core's `allows.why`, on the task's own touches
+    pub edit: bool,
+}
+
+/// Why a task waits for another, or is waited for by it, in a few words: *reads* `save_like`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Reason {
+    pub words: String,
+    pub node: Option<NodeRef>,
+    /// how many other reasons there are between the same two tasks
+    pub more: usize,
+}
+
+/// A task that is waited for, or that waits, as a task row with its reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Relation {
+    pub row: RowView,
+    pub reason: Reason,
+}
+
+/// A rule: one line of it, and where it is from (on the first line of a rule).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RuleRow {
+    pub text: String,
+    /// `the project`, a task's title, or the node a note is on
+    pub from: Option<String>,
+    /// `from` is an address
+    pub address: bool,
+}
+
+/// A document the task is told to read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DocumentRow {
+    /// a path in the repository, or a page outside it; for a name no document has, the name
+    pub at: String,
+    pub name: Option<String>,
+    pub why: String,
+    /// `the task above`, …
+    pub because: String,
+    /// no task above has a document of that name
+    pub unknown: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LabelRow {
+    pub key: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SkillRow {
+    pub name: String,
+    pub because: String,
+}
+
+/// Who made the task, and when.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Made {
+    pub by: String,
+    pub when: String,
+    /// how: `plan`, `add`, …
+    pub how: String,
+}
+
+/// The small facts: id, kind, labels, who made it and when, the skills that hold, which agent and model.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Fields {
+    pub id: String,
+    /// the unit's word for it: `feature`, `bug`
+    pub kind: Option<String>,
+    pub labels: Vec<LabelRow>,
+    pub made: Option<Made>,
+    pub skills: Vec<SkillRow>,
+    /// `claude · sonnet`, when `[run]` is set
+    pub with: Option<String>,
+}
+
+/// Every section of the panel's Brief tab.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Sections {
+    pub sent_back: Option<SentBack>,
+    pub handoff: Option<HandoffNote>,
+    /// what changed in what it was planned against: *`a.py::f` is now `a.py::g`*
+    pub changed_since: Vec<String>,
+    /// one line: what its write is for
+    pub why: Option<String>,
+    /// `plan.md`
+    pub plan: Option<String>,
+    pub touches: Vec<TouchRow>,
+    pub waits_for: Vec<Relation>,
+    pub waited_for_by: Vec<Relation>,
+    /// the command
+    pub check: Option<String>,
+    pub rules: Vec<RuleRow>,
+    pub documents: Vec<DocumentRow>,
+    pub fields: Fields,
+}
+
+/// The sections of one task's panel. `brief` is the task's own brief, `log` its log.
+pub(super) fn sections(
+    ctx: &Ctx,
+    draw: &Draw,
+    brief: &Brief,
+    id: &TaskId,
+    allows: &Allows,
+    log: &Log,
+) -> Sections {
+    let plan = ctx.plan;
+    let node = plan.task(id);
+    let told = told::told(plan, id, ctx.notes);
+    Sections {
+        sent_back: brief.sent_back.as_ref().map(|s| SentBack {
+            by: s.by.clone(),
+            when: time_of(&s.at),
+            text: s.text.clone(),
+        }),
+        handoff: brief.handoff.as_ref().map(|h| HandoffNote {
+            by: h.by.clone(),
+            when: time_of(&h.at),
+            why: h.why.clone(),
+            next: h.next.clone(),
+            tried: h.tried.clone(),
+            watch_out: h.watch_out.clone(),
+            branch: h.branch.clone(),
+        }),
+        changed_since: brief.since_planned.clone(),
+        why: brief
+            .write
+            .first()
+            .and_then(|w| w.why.clone())
+            .or_else(|| node.and_then(|n| n.file.why.clone())),
+        plan: brief.plan.clone(),
+        touches: touches(ctx, id, allows),
+        waits_for: waits_for(draw, id),
+        waited_for_by: waited_for_by(draw, id),
+        check: brief.check.clone(),
+        rules: rules(ctx, &told),
+        documents: told
+            .docs
+            .iter()
+            .map(|d| DocumentRow {
+                at: d.path.clone().or_else(|| d.url.clone()).unwrap_or_default(),
+                name: d.name.clone(),
+                why: d.why.clone(),
+                because: source_words(ctx, &d.source).0,
+                unknown: false,
+            })
+            .chain(told.unknown_docs.iter().map(|name| DocumentRow {
+                at: name.clone(),
+                name: None,
+                why: "no task above has a document of that name".to_string(),
+                because: String::new(),
+                unknown: true,
+            }))
+            .collect(),
+        fields: Fields {
+            id: id.to_string(),
+            kind: brief.head.kind.clone(),
+            labels: node
+                .map(|n| {
+                    n.file
+                        .labels
+                        .0
+                        .iter()
+                        .map(|(key, value)| LabelRow {
+                            key: key.clone(),
+                            value: value.clone(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            made: log.records.iter().find_map(|r| match r {
+                Record::Made(m) => Some(Made {
+                    by: m.head.by.clone(),
+                    when: time_of(&m.head.at),
+                    how: serde_json::to_value(m.how)
+                        .ok()
+                        .and_then(|v| v.as_str().map(str::to_string))
+                        .unwrap_or_default(),
+                }),
+                _ => None,
+            }),
+            skills: brief
+                .skills
+                .iter()
+                .map(|s| SkillRow {
+                    name: s.name.clone(),
+                    because: s.because.clone(),
+                })
+                .collect(),
+            with: brief.with.as_ref().and_then(|w| {
+                let words: Vec<&str> = [w.agent.as_deref(), w.model.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .collect();
+                (!words.is_empty()).then(|| words.join(" · "))
+            }),
+        },
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------------------ touches
+
+/// Where a node is, in words: the plan says *planned 1.1.1* of a node another leaf makes, and only *planned* of one this task makes itself.
+fn place_of(ctx: &Ctx, task: &TaskId, node: &Address) -> Place {
+    let (kind, by) = brief::whereabouts(ctx, task, node);
+    let own = ctx.plan.label(task);
+    let text = match (kind.as_str(), by) {
+        ("planned", Some(by)) if by != own => format!("planned {by}"),
+        (word, _) => word.to_string(),
+    };
+    Place { kind, text }
+}
+
+fn touch_row(ctx: &Ctx, task: &TaskId, touch: &Touch, depth: usize, edit: bool) -> TouchRow {
+    let node = touch_ref(ctx.computed, touch);
+    TouchRow {
+        role: touch.role.as_str().to_string(),
+        mark: brief::glyph_of(touch.role),
+        file: touch
+            .node
+            .name
+            .is_some()
+            .then(|| touch.node.path.to_string()),
+        why: touch.why.clone(),
+        place: place_of(ctx, task, &touch.node),
+        depth,
+        tie: touch.tie.as_ref().map(|t| t.as_str().to_string()),
+        skipped: touch.skip.clone(),
+        edit,
+        node,
+    }
+}
+
+/// The task's own writes, each followed by nothing of its own; then, under them, the nodes of a leaf's ripples (each with its tie); then what it reads.
+fn touches(ctx: &Ctx, id: &TaskId, allows: &Allows) -> Vec<TouchRow> {
+    let plan = ctx.plan;
+    let own = plan.touches(id);
+    let is_write = |t: &&Touch| t.role.is_write() && !t.found;
+    let mut rows: Vec<TouchRow> = own
+        .iter()
+        .filter(is_write)
+        .map(|t| touch_row(ctx, id, t, 0, allows.why))
+        .collect();
+    for ripple in plan.ripples(id) {
+        rows.extend(
+            plan.touches(ripple)
+                .iter()
+                .filter(|t| !t.found)
+                .map(|t| touch_row(ctx, id, t, 1, false)),
+        );
+    }
+    rows.extend(
+        own.iter()
+            .filter(|t| !is_write(t))
+            .map(|t| touch_row(ctx, id, t, 0, allows.why)),
+    );
+    rows
+}
+
+// ------------------------------------------------------------------------------------------------------------------ waits for, waited for by
+
+/// What a leaf does to a node, as a verb.
+fn verb_of(role: Role) -> &'static str {
+    match role {
+        Role::Reads => "reads",
+        Role::Changes => "changes",
+        Role::Adds => "adds to",
+        Role::Creates => "creates",
+        Role::Removes => "removes",
+        Role::About => "is about",
+    }
+}
+
+/// One need, in a few words. `waiting`: from the side of the task that waits (the row is what it waits for); else from the side of the task that is waited for
+/// (the row is the one that waits).
+fn reason_of(draw: &Draw, need: &Need, waiting: bool) -> Reason {
+    let plan = draw.plan;
+    let node = need.nodes.first();
+    let held = node.and_then(|n| plan.touches(&need.holder).iter().find(|t| &t.node == n));
+    let node_ref = |n: &Address| node_ref_of(draw.computed, n, held);
+    let (words, shown) = match need.kind {
+        NeedKind::Ghost | NeedKind::Giver => match (held, node) {
+            (Some(touch), _) => (verb_of(touch.role).to_string(), node.map(node_ref)),
+            (None, Some(n)) => {
+                // the node the task waiting writes in: the file or the folder it is in
+                let kind = node_ref(n).kind;
+                let words = if waiting {
+                    format!("creates its {kind}")
+                } else {
+                    format!("writes in its {kind}")
+                };
+                (words, None)
+            }
+            _ => ("needs it".to_string(), None),
+        },
+        NeedKind::Order => (
+            if waiting {
+                "goes after it on"
+            } else {
+                "goes after this on"
+            }
+            .to_string(),
+            node.map(node_ref),
+        ),
+        NeedKind::Removal => (
+            if waiting { "uses" } else { "removes" }.to_string(),
+            node.map(node_ref),
+        ),
+        NeedKind::Typed => (
+            need.why
+                .clone()
+                .unwrap_or_else(|| "needed by hand".to_string()),
+            None,
+        ),
+        NeedKind::After => (
+            if waiting {
+                "the leaf its ripple hangs on"
+            } else {
+                "its ripple, after it"
+            }
+            .to_string(),
+            None,
+        ),
+    };
+    Reason {
+        words,
+        node: shown,
+        more: 0,
+    }
+}
+
+fn node_ref_of(computed: &Computed, address: &Address, held: Option<&Touch>) -> NodeRef {
+    node_ref(
+        computed,
+        address,
+        held.and_then(|t| t.id.as_ref()),
+        held.and_then(|t| t.kind.as_ref()),
+    )
+}
+
+/// The tasks that `id` waits for, each with why: one row for each task, however many ways it is waited for.
+fn waits_for(draw: &Draw, id: &TaskId) -> Vec<Relation> {
+    relations(draw, draw.computed.unmet(id).collect(), true)
+}
+
+/// The tasks that wait for `id`.
+fn waited_for_by(draw: &Draw, id: &TaskId) -> Vec<Relation> {
+    let needs: Vec<&Need> = draw
+        .computed
+        .needs()
+        .iter()
+        .filter(|n| &n.on == id && !n.met)
+        .collect();
+    relations(draw, needs, false)
+}
+
+fn relations(draw: &Draw, needs: Vec<&Need>, waiting: bool) -> Vec<Relation> {
+    // one row for a task, in the order of the plan's needs
+    let mut order: Vec<&TaskId> = Vec::new();
+    let mut by: BTreeMap<&TaskId, Vec<&Need>> = BTreeMap::new();
+    for need in needs {
+        let other = if waiting { &need.on } else { &need.holder };
+        if !order.contains(&other) {
+            order.push(other);
+        }
+        by.entry(other).or_default().push(need);
+    }
+    order
+        .into_iter()
+        .map(|other| {
+            let group = &by[other];
+            let mut reason = reason_of(draw, group[0], waiting);
+            reason.more = group.len() - 1;
+            Relation {
+                row: draw.row(other, draw.plan.parent(other), 0),
+                reason,
+            }
+        })
+        .collect()
+}
+
+// ------------------------------------------------------------------------------------------------------------------ rules
+
+/// Where a piece told to the task comes from, in the words the panel's dim tag has: the project, a task's title, or the node of a note. The second is whether it is an address.
+fn source_words(ctx: &Ctx, source: &Source) -> (String, bool) {
+    match source {
+        Source::Note(node) => (node.to_string(), true),
+        Source::Task { task, level } => (
+            match level {
+                Level::Project => "the project".to_string(),
+                Level::Above => brief::title_of(ctx.plan, task),
+                Level::Own => "this task".to_string(),
+            },
+            false,
+        ),
+    }
+}
+
+/// The task's rules, one row for each line, the tag of where it is from on the first line of each rule. A rule is all its lines here: the cut past forty lines is the agent's.
+fn rules(ctx: &Ctx, told: &told::Told) -> Vec<RuleRow> {
+    let mut rows = Vec::new();
+    for rule in told.code_rules.iter().chain(&told.work_rules) {
+        let (from, address) = source_words(ctx, &rule.source);
+        for (i, line) in rule
+            .text
+            .lines()
+            .map(str::trim_end)
+            .filter(|l| !l.trim().is_empty())
+            .enumerate()
+        {
+            rows.push(RuleRow {
+                text: line.to_string(),
+                from: (i == 0).then(|| from.clone()),
+                address,
+            });
+        }
+    }
+    for rule in &told.ripple_rules {
+        rows.push(RuleRow {
+            text: rule.title.clone(),
+            from: Some(rule.node.to_string()),
+            address: true,
+        });
+    }
+    rows
+}

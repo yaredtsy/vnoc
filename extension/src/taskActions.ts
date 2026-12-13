@@ -26,6 +26,8 @@ export interface TaskActionDeps {
   node(options: { title: string; prompt: string }): Promise<string | undefined>;
   /** the plan of a task opens in an editor tab */
   openPlan(id: string): void;
+  /** the brief the agent reads opens in a read-only editor tab, read again from the core */
+  openBrief(id: string): void;
   /** a message, with the buttons it offers; the answer is the button clicked, or undefined when it was dismissed */
   say(level: Level, text: string, buttons: string[]): Promise<string | undefined>;
   /** one line in the input box at the top of the window; undefined: Escape */
@@ -138,6 +140,17 @@ export class TaskActions {
   async readPlan(id: string): Promise<string> {
     const answer = (await this.deps.request("vnoc/task", { id })) as { task: { brief: { plan?: string | null } } | null };
     return answer.task?.brief.plan ?? "";
+  }
+
+  /** *As the agent reads it*: the text `vnoc task show <id>` prints, whole, in a read-only tab (`vnoc-task:/<id>/brief.txt`). */
+  openBrief(id: string): void {
+    this.deps.openBrief(id);
+  }
+
+  /** The agent's brief as the core says it now (it is read again each time the tab is opened). */
+  async readBrief(id: string): Promise<string> {
+    const answer = (await this.deps.request("vnoc/task", { id })) as { task: { agent_brief?: string } | null };
+    return answer.task?.agent_brief ?? "";
   }
 
   /** Saving the plan's editor tab: the whole text goes to the core's `edit --body-file`. A refusal is said, and the save fails with it. */

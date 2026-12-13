@@ -22,7 +22,7 @@ import { SessionStore } from "./session";
 import type { TaskButton } from "@vnoc/shared/tasks.ts";
 import { TaskActions } from "./taskActions";
 import { pickNode } from "./pickNode";
-import { TASK_SCHEME, TaskPlanFiles, planUri } from "./taskPlanFiles";
+import { TASK_SCHEME, TaskPlanFiles, briefUri, planUri } from "./taskPlanFiles";
 import { Tasks } from "./tasks";
 import { Tours, tourContext, vnocIsAbove } from "./tours";
 import { stoppable } from "@vnoc/shared/tourWriting.ts";
@@ -248,7 +248,8 @@ export function activate(ctx: vscode.ExtensionContext) {
   let taskInputAnswers: (string | undefined)[] | null = null;
   let taskPickAnswers: (string[] | undefined)[] | null = null;
   let taskChoiceAnswers: (string | undefined)[] | null = null;
-  const taskActions = new TaskActions({
+  const taskFiles = new TaskPlanFiles({ read: (id) => taskActions.readPlan(id), save: (id, text) => taskActions.savePlan(id, text), brief: (id) => taskActions.readBrief(id) });
+  const taskActions: TaskActions = new TaskActions({
     request: (method, params) => c.request(method, params),
     rows: async () => (await tasks.tree()).rows,
     // one question of the quick pick (TK24a): the suite queues what it answers (`answerTaskChoices`), and it answers the node too, with its address
@@ -265,6 +266,11 @@ export function activate(ctx: vscode.ExtensionContext) {
       return pickNode(c, options);
     },
     openPlan: (id) => void vscode.window.showTextDocument(planUri(id)),
+    // read again from the core each time it is opened: what an open tab had is what the core said then
+    openBrief: (id) => {
+      taskFiles.refreshBrief(id);
+      void vscode.window.showTextDocument(briefUri(id), { preview: false });
+    },
     say: async (level, text, buttons) => {
       taskSaid.push({ level, text, buttons });
       if (taskMessageAnswers !== null) return taskMessageAnswers.shift();
@@ -554,7 +560,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     dirty.watch(),
     vscode.workspace.registerTextDocumentContentProvider(DRAFT_SCHEME, draftDocs),
     // the plan of a task in an editor tab, saved through the core (TK24a)
-    vscode.workspace.registerFileSystemProvider(TASK_SCHEME, new TaskPlanFiles({ read: (id) => taskActions.readPlan(id), save: (id, text) => taskActions.savePlan(id, text) }), { isCaseSensitive: true }),
+    vscode.workspace.registerFileSystemProvider(TASK_SCHEME, taskFiles, { isCaseSensitive: true }),
     // every change of the session goes to the open webviews, whole: the canvas, the docs tab and the STRUCTURE view each draw what they need of it
     store.onChange(({ next }) => {
       panels.emit("session", next);

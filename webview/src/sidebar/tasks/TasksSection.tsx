@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils.ts";
 import { on, post } from "../../host.ts";
 import { setTasksFolded, setTasksShare, useView } from "../../state/view.ts";
 import { Splitter } from "../Splitter.tsx";
-import { TASK_ROW_H, TaskRowView } from "./TaskRowView.tsx";
+import { Legend } from "../../task/look/Legend.tsx";
+import { TASK_ROW_H, TaskRow } from "../../task/look/TaskRow.tsx";
 import type { Place } from "./drag.ts";
 import { controlsOf, taskKey, visibleRows } from "./rows.ts";
 import { DEFAULT_TASKS_SHARE, dragTasks, tasksShare } from "./split.ts";
@@ -28,6 +29,8 @@ export function TasksSection() {
   const folded = useView((v) => v.tasksFolded);
   const share = useView((v) => v.tasksShare);
   const [cursor, setCursor] = useState(-1);
+  // `?` in the head: the legend of the marks, open or not
+  const [legendOpen, setLegend] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
   const dragFrom = useRef(0);
@@ -79,7 +82,8 @@ export function TasksSection() {
       on("viewCommand", ({ name, key: what }) => {
         if (name !== "tasksClick" || !what) return;
         const [kind, id] = [what.split(":")[0], what.slice(what.indexOf(":") + 1)];
-        if (what === "fold") setTasksFolded(true);
+        if (what === "legend") setLegend((was) => !was);
+        else if (what === "fold") setTasksFolded(true);
         else if (what === "unfold") setTasksFolded(false);
         else if (kind === "filter") setFilter(id === "turn" ? "turn" : "all");
         else if (kind === "turnrow") selectTask(id);
@@ -122,6 +126,7 @@ export function TasksSection() {
       empty: filter === "turn" ? (turn !== null && turn.rows.length === 0 ? turn.message : null) : tree !== null && !tree.store ? tree.message : null,
       selected,
       dropped: tree !== null && tree.dropped > 0 ? `${tree.dropped} dropped` : null,
+      legend: legendOpen && tree !== null ? tree.legend : null,
       rows: folded
         ? []
         : rows.map((r) => ({
@@ -130,6 +135,9 @@ export function TasksSection() {
             mark: r.mark,
             role: r.role,
             line: r.line,
+            node: r.node?.address ?? null,
+            bar: r.bar.map((p) => `${p.count} ${p.state}`),
+            chips: r.chips.map((c) => `${c.mark} ${c.count}`),
             right: r.right?.text ?? null,
             count: r.all !== null && r.done !== null ? `${r.done}/${r.all}` : null,
             dropped: r.dropped > 0 ? `${r.dropped} dropped` : null,
@@ -139,7 +147,7 @@ export function TasksSection() {
             controls: controlsOf(r),
           })),
     });
-  }, [tree, rows, open, folded, selected, filter, turn, yourTurn]);
+  }, [tree, rows, open, folded, selected, filter, turn, yourTurn, legendOpen]);
 
   return (
     <section ref={section} aria-label="Tasks" data-section="tasks" className={cn("relative flex min-h-0 flex-none flex-col border-t border-t-border", !folded && "min-h-[112px] max-h-[calc(100%-112px)]")} style={folded ? undefined : { height: `${share * 100}%` }}>
@@ -168,6 +176,8 @@ export function TasksSection() {
             </span>
           )}
         </button>
+        {/* `?`: the marks and the roles with their words (screens/02 §4) */}
+        <BarButton icon="question" label="What the marks mean" data-part="legend-button" aria-pressed={legendOpen} className="size-[18px] normal-case" onClick={() => setLegend((was) => !was)} />
         {/* the section's menu (TK24a): a deleted plan comes back from the trash */}
         <DropdownMenu>
           <DropdownMenuTrigger render={<BarButton icon="ellipsis" label="More Task Actions" data-part="more" className="size-[18px] normal-case" />} />
@@ -178,6 +188,7 @@ export function TasksSection() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {legendOpen && tree !== null && <Legend legend={tree.legend} />}
       {/* the two lists: every unit, or what waits for you (build/01 §6, TK22 and TK24) */}
       {!folded && (
         <div role="tablist" aria-label="Show" data-part="filter" className="flex h-[22px] flex-none items-center gap-3 border-b border-b-border px-3 text-[12px]">
@@ -231,22 +242,24 @@ export function TasksSection() {
           ) : (
             <>
               {rows.map((r, i) => (
-                <TaskRowView
+                <TaskRow
                   key={r.id}
-                  row={r}
+                  face={r}
+                  kind={r.kind}
+                  inTree={{ depth: r.depth, hasChildren: r.has_children, open: open.has(r.id), onToggle: () => setOpen(r.id, !open.has(r.id)) }}
                   domId={`tasks-row-${i}`}
-                  open={open.has(r.id)}
                   selected={r.id === selected}
                   focused={cursor === i}
                   onClick={() => {
                     setCursor(i);
                     selectTask(r.id);
                   }}
-                  onToggle={() => setOpen(r.id, !open.has(r.id))}
-                  actions={{ onAdd: () => addTask(r.id), onMoveTo: () => moveTo(r.id) }}
+                  actions={{ onAdd: () => addTask(r.id), onMoveTo: () => moveTo(r.id), add: r.allows.add, moves: r.allows.moves }}
                   drag={{
                     active: dragging !== null && dragging !== r.id,
                     mark: dragging !== null && over?.id === r.id ? over.place : null,
+                    moves: r.allows.moves,
+                    takesChild: r.allows.add,
                     onStart: () => setDragging(r.id),
                     onOver: (place) => setOver((was) => (was?.id === r.id && was.place === place ? was : { id: r.id, place })),
                     onDrop: drop,

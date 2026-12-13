@@ -20,6 +20,7 @@
       "mark": "◇",
       "number": "1",
       "since": "2026-12-01T09:30:00Z",
+      "state": "proposed",
       "waited": "N days"
     },
     {
@@ -39,6 +40,7 @@
       "mark": "◇",
       "number": "2",
       "since": "2026-12-01T09:30:00Z",
+      "state": "proposed",
       "waited": "N days"
     },
     {
@@ -58,6 +60,7 @@
       "mark": "◇",
       "number": "3",
       "since": "2026-12-01T09:30:00Z",
+      "state": "proposed",
       "waited": "N days"
     }
   ],

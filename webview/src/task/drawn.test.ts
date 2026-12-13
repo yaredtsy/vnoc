@@ -1,45 +1,68 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { TaskAnswer, TaskRow } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskRow, TaskSections } from "@vnoc/shared/tasks.ts";
 
 import { controlsOf, drawnOf } from "./drawn.ts";
 
 // What the panel tells the suite it drew: the core's words, as they were drawn.
 
-const row = (over: Partial<TaskRow>): TaskRow => ({ id: "ab12", number: "1.1.2", parent: "ab00", depth: 0, kind: "leaf", mark: "◐", state: "doing", role: "+", line: "save_like", right: null, done: null, all: null, dropped: 0, has_children: false, held_by: "claude-A", allows: { add: false, title: true, why: true, plan: true, moves: true }, ...over });
+const row = (over: Partial<TaskRow>): TaskRow => ({ id: "ab12", number: "1.1.2", parent: "ab00", depth: 0, kind: "leaf", mark: "◐", state: "doing", role: "+", line: "save_like", right: null, done: null, all: null, dropped: 0, has_children: false, node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, bar: [], chips: [], held_by: "claude-A", allows: { add: false, title: true, why: true, plan: true, moves: true }, ...over });
+const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
+  sent_back: null,
+  handoff: null,
+  changed_since: [],
+  why: "keep one like",
+  plan: null,
+  touches: [{ role: "creates", mark: "+", node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, file: "blog/store/likes.py", why: "keep one like", place: { kind: "planned", text: "planned" }, depth: 0, tie: null, skipped: null, edit: true }],
+  waits_for: [{ row: row({ id: "c0", number: "1.0.1", line: "likes.py", mark: "○", state: "ready", held_by: null }), reason: { words: "creates its file", node: null, more: 0 } }],
+  waited_for_by: [],
+  check: null,
+  rules: [{ text: "stage files by path", from: "the project", address: false }],
+  documents: [],
+  fields: { id: "ab12", kind: null, labels: [], made: { by: "you", when: "2026-12-01 09:30", how: "plan" }, skills: [], with: null },
+  ...over,
+});
 const answer = (over: Partial<NonNullable<TaskAnswer["task"]>> = {}): TaskAnswer => ({
   store: true,
   message: null,
-  task: { row: row({}), under: "Miniblog › 1 Add likes", handover: "Work on task ab12: run `vnoc task show ab12` first", words: "keep one like", brief: {}, parts: [{ name: "WRITE", lines: ["+ blog/store/likes.py::save_like"] }], children: [], dropped: [], plan: null, widest: [], buttons: [], title: "", touches: [{ role: "creates", node: "blog/store/likes.py::save_like", why: "keep one like" }], log: [{ id: "e1", at: "2026-12-01T09:30:00Z", when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }], log_problems: [], ...over },
+  task: { row: row({}), under: "Miniblog › 1 Add likes", handover: "Work on task ab12: run `vnoc task show ab12` first", holder: "claude-A has it", brief: {}, sections: sections(), agent_brief: " 1.1.2  + save_like\n", children: [], dropped: [], plan: null, widest: [], buttons: [], title: "", log: [{ id: "e1", at: "2026-12-01T09:30:00Z", when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }], log_problems: [], ...over },
 });
 
-test("a panel says its head, its words, its parts and its log as the core gave them", () => {
-  const drawn = drawnOf("ab12", answer(), "brief", false);
-  assert.deepEqual(drawn.head, { number: "1.1.2", mark: "◐", role: "+", line: "save_like", state: "doing", held: "claude-A" });
-  assert.equal(drawn.words, "keep one like");
-  assert.deepEqual(drawn.parts, [{ name: "WRITE", lines: ["+ blog/store/likes.py::save_like"] }]);
+test("a panel says its head, its sections and its log as the core gave them", () => {
+  const drawn = drawnOf("ab12", answer(), "brief", false, []);
+  assert.deepEqual(drawn.head, { number: "1.1.2", mark: "◐", role: "+", line: "save_like", state: "doing", held: "claude-A", node: "blog/store/likes.py::save_like" });
+  assert.equal(drawn.holder, "claude-A has it");
+  assert.equal(drawn.sections?.why, "keep one like");
+  assert.deepEqual(drawn.sections?.touches.map((t) => [t.role, t.name, t.kind, t.file, t.place, t.edit]), [["creates", "save_like", "function", "blog/store/likes.py", "planned", true]]);
+  assert.deepEqual(drawn.sections?.waitsFor, [{ number: "1.0.1", line: "likes.py", mark: "○", named: "save_like", reason: "creates its file", node: null, more: 0 }]);
+  assert.deepEqual(drawn.sections?.rules, [{ text: "stage files by path", from: "the project", address: false }]);
   assert.deepEqual(drawn.log, [{ when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }]);
   assert.equal(drawn.gone, null);
   assert.equal(drawn.tab, "brief");
 });
 
-test("a parent's children and the ones dropped under it are rows with their counts", () => {
-  const child = row({ id: "c1", number: "1.1", kind: "part", line: "Store likes", mark: "◎", state: "review", done: 1, all: 3, right: { kind: "needs", text: "needs 1.0.1" } });
-  const gone = row({ id: "c2", number: "1.2", line: "Show them", mark: "✕", state: "dropped" });
-  const drawn = drawnOf("ab00", answer({ children: [child], dropped: [gone] }), "brief", false);
-  assert.deepEqual(drawn.children, [{ id: "c1", number: "1.1", mark: "◎", line: "Store likes", state: "review", count: "1/3", right: "needs 1.0.1" }]);
+test("what is set in the editor's font is what the page says it drew", () => {
+  assert.deepEqual(drawnOf("ab12", answer(), "brief", false, ["save_like", "blog/store/likes.py"]).mono, ["save_like", "blog/store/likes.py"]);
+});
+
+test("a parent's children and the ones dropped under it are rows with their counts and their bars", () => {
+  const child = row({ id: "c1", number: "1.1", kind: "part", line: "Store likes", mark: "◎", state: "review", done: 1, all: 3, node: null, bar: [{ state: "done", mark: "✓", count: 1 }, { state: "review", mark: "◎", count: 2 }], right: { kind: "needs", text: "needs 1.0.1" } });
+  const gone = row({ id: "c2", number: "1.2", line: "Show them", mark: "✕", state: "dropped", node: null });
+  const drawn = drawnOf("ab00", answer({ children: [child], dropped: [gone] }), "brief", false, []);
+  assert.deepEqual(drawn.children, [{ id: "c1", number: "1.1", mark: "◎", line: "Store likes", state: "review", count: "1/3", right: "needs 1.0.1", bar: ["1 done", "2 review"] }]);
   assert.deepEqual(drawn.dropped.map((r) => [r.line, r.mark, r.count]), [["Show them", "✕", null]]);
 });
 
 test("no panel: nothing is open, nothing has answered, or the task is gone", () => {
-  assert.equal(drawnOf(null, null, "brief", false).head, null);
-  assert.equal(drawnOf("ab12", null, "brief", false).gone, null, "no answer yet is not a gone task");
-  const gone = drawnOf("ab12", { store: true, message: "no task ab12", task: null }, "log", false);
+  assert.equal(drawnOf(null, null, "brief", false, []).head, null);
+  assert.equal(drawnOf("ab12", null, "brief", false, []).gone, null, "no answer yet is not a gone task");
+  assert.equal(drawnOf("ab12", null, "brief", false, []).sections, null);
+  const gone = drawnOf("ab12", { store: true, message: "no task ab12", task: null }, "log", false, []);
   assert.equal(gone.gone, "no task ab12");
   assert.equal(gone.head, null);
   assert.equal(gone.tab, "log");
-  assert.equal(drawnOf("ab12", answer(), "brief", true).copied, true);
+  assert.equal(drawnOf("ab12", answer(), "brief", true, []).copied, true);
 });
 
 test("a proposed task says its summary, its widest ripples and the buttons it has, in the order the core gave them", () => {
@@ -55,20 +78,20 @@ test("a proposed task says its summary, its widest ripples and the buttons it ha
     }),
     "brief",
     false,
+    [],
   );
   assert.equal(drawn.plan, "4 leaves · changes 6 nodes · creates 1 · reads 3");
   assert.deepEqual(drawn.widest, [{ number: "1.2.1↳", leaf: "1.2.1 save_like", nodes: 4, why: "what hangs on it", said: "a renamed field breaks every user at once" }]);
   assert.deepEqual(drawn.buttons, [{ verb: "approve", label: "Approve", primary: true }, { verb: "send-back", label: "Send back", primary: false }]);
-  assert.deepEqual(drawnOf("ab12", answer(), "brief", false).buttons, [], "a task with no verbs draws no button");
+  assert.deepEqual(drawnOf("ab12", answer(), "brief", false, []).buttons, [], "a task with no verbs draws no button");
 });
 
 test("the panel draws a control for each edit the core allows, and none for one it does not: a part has no why, a ripple no words", () => {
   const allows = (over: Partial<TaskRow["allows"]>): Partial<TaskRow> => ({ allows: { add: true, title: true, why: false, plan: true, moves: true, ...over } });
-  assert.deepEqual(drawnOf("ab12", answer(), "brief", false).controls, ["title", "why", "plan"], "a leaf");
-  assert.deepEqual(drawnOf("ab00", answer({ row: row(allows({})) }), "brief", false).controls, ["title", "plan"], "a part");
+  assert.deepEqual(drawnOf("ab12", answer(), "brief", false, []).controls, ["title", "why", "plan"], "a leaf");
+  assert.deepEqual(drawnOf("ab00", answer({ row: row(allows({})) }), "brief", false, []).controls, ["title", "plan"], "a part");
   assert.deepEqual(controlsOf(answer({ row: row(allows({ title: false, plan: false })) }).task), [], "a ripple");
   assert.deepEqual(controlsOf(null), []);
-  const drawn = drawnOf("ab12", answer({ title: "Save a like" }), "brief", false);
+  const drawn = drawnOf("ab12", answer({ title: "Save a like" }), "brief", false, []);
   assert.equal(drawn.title, "Save a like");
-  assert.deepEqual(drawn.touches, [{ role: "creates", node: "blog/store/likes.py::save_like", why: "keep one like" }]);
 });

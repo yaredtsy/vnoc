@@ -26,10 +26,16 @@ function parseInterfaces(source: string): Map<string, { required: Set<string>; o
 
 /** The interface of each object a golden holds below the one named: which key holds which, and whether it is a list. */
 const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> = {
-  TasksTree: { rows: { type: "TaskRow", list: true } },
-  TaskRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" } },
+  TasksTree: { rows: { type: "TaskRow", list: true }, legend: { type: "TaskLegend" } },
+  TaskLegend: { marks: { type: "TaskLegendMark", list: true }, roles: { type: "TaskLegendRole", list: true } },
+  TaskRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true } },
   TaskAnswer: { task: { type: "TaskPanel" } },
-  TaskPanel: { row: { type: "TaskRow" }, parts: { type: "TaskPart", list: true }, children: { type: "TaskRow", list: true }, dropped: { type: "TaskRow", list: true }, log: { type: "TaskLogEntry", list: true }, plan: { type: "TaskPlanSummary" }, widest: { type: "TaskWideRipple", list: true }, buttons: { type: "TaskButton", list: true }, touches: { type: "TaskTouch", list: true } },
+  TaskPanel: { row: { type: "TaskRow" }, sections: { type: "TaskSections" }, children: { type: "TaskRow", list: true }, dropped: { type: "TaskRow", list: true }, log: { type: "TaskLogEntry", list: true }, plan: { type: "TaskPlanSummary" }, widest: { type: "TaskWideRipple", list: true }, buttons: { type: "TaskButton", list: true } },
+  TaskSections: { sent_back: { type: "TaskSentBack" }, handoff: { type: "TaskHandoffNote" }, touches: { type: "TaskTouchRow", list: true }, waits_for: { type: "TaskRelation", list: true }, waited_for_by: { type: "TaskRelation", list: true }, rules: { type: "TaskRuleRow", list: true }, documents: { type: "TaskDocumentRow", list: true }, fields: { type: "TaskFields" } },
+  TaskTouchRow: { node: { type: "TaskNodeRef" }, place: { type: "TaskPlace" } },
+  TaskRelation: { row: { type: "TaskRow" }, reason: { type: "TaskReason" } },
+  TaskReason: { node: { type: "TaskNodeRef" } },
+  TaskFields: { labels: { type: "TaskLabelRow", list: true }, made: { type: "TaskMade" }, skills: { type: "TaskSkillRow", list: true } },
   TaskButton: { ask: { type: "TaskAsk" } },
   TaskAsk: { choices: { type: "TaskChoice", list: true } },
   TasksTurn: { rows: { type: "TaskTurnRow", list: true } },
@@ -56,7 +62,7 @@ function check(type: string, value: unknown, where: string): void {
 const read = (name: string): any => JSON.parse(readFileSync(new URL(`../crates/vnoc/tests/golden/${name}`, here), "utf8"));
 
 test("the parser reads what tasks.ts declares", () => {
-  for (const name of ["TaskRow", "TaskRight", "TasksTree", "TaskLogEntry", "TaskPart", "TaskPanel", "TaskAnswer"]) assert.ok(declared.has(name), name);
+  for (const name of ["TaskRow", "TaskRight", "TasksTree", "TaskLogEntry", "TaskSections", "TaskPanel", "TaskAnswer", "TaskLegend"]) assert.ok(declared.has(name), name);
   assert.ok(declared.get("TaskRow")!.required.has("has_children"));
   assert.ok(declared.get("TaskPanel")!.required.has("handover"));
 });
@@ -80,6 +86,17 @@ test("the task-panel goldens are TaskAnswers, a TaskPanel in each", () => {
   assert.deepEqual(problems, []);
   assert.ok(read("task-panel-parent.json").task.children.length > 0, "a parent's panel has its children as rows");
   assert.ok(read("task-panel.json").task.log.length > 0, "a log entry is in a golden");
+  // every section the page draws has a value in some golden, so that its keys are checked against a real one
+  const all = ["task-panel.json", "task-panel-parent.json", "task-panel-ripple.json", "task-panel-proposed.json"].map((n) => read(n).task.sections);
+  for (const key of ["touches", "waits_for", "waited_for_by", "rules", "documents"]) assert.ok(all.some((s) => s[key].length > 0), `a golden has ${key}`);
+});
+
+test("the tree's legend has the nine marks and the five roles, a parent's row has its bar and every row its chips", () => {
+  const golden = read("task-tree.json");
+  assert.equal(golden.legend.marks.length, 9);
+  assert.equal(golden.legend.roles.length, 5);
+  assert.ok(golden.rows.some((r: any) => r.bar.length > 0), "a parent has its bar");
+  assert.ok(golden.rows.every((r: any) => Array.isArray(r.chips)), "every row says its chips, none for a task that never changed hands");
 });
 
 test("task-turn.json is a TasksTurn, every row a TaskTurnRow with its button", () => {

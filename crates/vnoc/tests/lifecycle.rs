@@ -5982,29 +5982,20 @@ fn task_gives_every_part_of_the_brief_that_show_json_gives_and_its_log_oldest_fi
             format!("Work on task {id}: run `vnoc task show {id}` first")
         );
     }
-    // a leaf: its parts are lines, in the brief's order, and PLAN and UNDER IT are left to the page's own places
+    // a leaf: its sections are data, in the panel's order; a leaf with no plan.md has its why and no plan
     let save = core
         .request("vnoc/task", json!({ "id": id_of(&ids, "likes:save") }))
         .unwrap();
-    let names: Vec<&str> = save["task"]["parts"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| p["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(&names[..2], ["WRITE", "CONTEXT"], "{names:?}");
+    let sections = &save["task"]["sections"];
     assert_eq!(
-        save["task"]["words"], "keep one like, a second from the same user does nothing",
+        sections["why"], "keep one like, a second from the same user does nothing",
         "a leaf with no plan.md is its why"
     );
-    assert!(!names.contains(&"PLAN") && !names.contains(&"UNDER IT"));
-    let write = &save["task"]["parts"][0]["lines"][0];
-    assert!(
-        write
-            .as_str()
-            .unwrap()
-            .starts_with("+ blog/store/likes.py::save_like"),
-        "{write}"
+    assert!(sections["plan"].is_null());
+    assert!(save["task"].get("parts").is_none() && save["task"].get("words").is_none());
+    assert_eq!(
+        sections["touches"][0]["node"]["address"],
+        "blog/store/likes.py::save_like"
     );
     let log: Vec<(&str, &str)> = save["task"]["log"]
         .as_array()
@@ -6233,6 +6224,122 @@ fn the_tree_and_the_panels_are_the_golden_files() {
     core.finish();
 }
 
+/// The words of a node as a section has them: `+ ƒ`-less, as the page would say them: role, kind, address, file, place.
+fn touch_line(t: &Value) -> String {
+    format!(
+        "{}{} {} {} {} · {}",
+        "  ".repeat(t["depth"].as_u64().unwrap() as usize),
+        t["mark"].as_str().unwrap(),
+        t["node"]["kind"].as_str().unwrap(),
+        t["node"]["address"].as_str().unwrap(),
+        t["file"].as_str().unwrap_or("-"),
+        t["place"]["text"].as_str().unwrap()
+    )
+}
+
+fn relation_line(r: &Value) -> String {
+    format!(
+        "{} {} · {}{}",
+        r["row"]["number"].as_str().unwrap(),
+        r["row"]["line"].as_str().unwrap(),
+        r["reason"]["words"].as_str().unwrap(),
+        r["reason"]["node"]
+            .get("name")
+            .and_then(Value::as_str)
+            .map_or(String::new(), |n| format!(" {n}"))
+    )
+}
+
+#[test]
+fn the_panel_of_a_leaf_is_its_sections_and_the_agents_brief_is_what_show_prints() {
+    let root = tasks_project("sections");
+    let ids = plan_miniblog(&root);
+    let (mut core, _) = tasks_core(&root);
+    let save = id_of(&ids, "likes:save");
+    let answer = core.request("vnoc/task", json!({ "id": save })).unwrap();
+    let panel = &answer["task"];
+    let s = &panel["sections"];
+    // what it touches: its write (a function that is planned, in its file) and what it reads (a class that 1.1.1 plans)
+    let touches: Vec<String> = s["touches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(touch_line)
+        .collect();
+    assert_eq!(
+        touches,
+        [
+            "+ function blog/store/likes.py::save_like blog/store/likes.py · planned",
+            "· class blog/models/like.py::Like blog/models/like.py · planned 1.1.1",
+        ]
+    );
+    // what it waits for, as `vnoc task show` has them, each with why; and who waits for it
+    let waits: Vec<String> = s["waits_for"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(relation_line)
+        .collect();
+    assert_eq!(
+        waits,
+        [
+            "1.0.1 likes.py · creates its file",
+            "1.1.1 Like · reads Like"
+        ]
+    );
+    let by: Vec<String> = s["waited_for_by"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(relation_line)
+        .collect();
+    assert_eq!(
+        by,
+        [
+            "1.2.1 like_post · reads save_like",
+            "1.1.3 count_likes · goes after this on likes.py"
+        ]
+    );
+    let shown = &panel["brief"]["waits"];
+    assert_eq!(
+        shown.as_array().unwrap().len(),
+        waits.len(),
+        "the same tasks `show --json` says it waits for"
+    );
+    // nothing of the agent's only is among them
+    let keys: Vec<&str> = s.as_object().unwrap().keys().map(String::as_str).collect();
+    assert!(
+        keys.iter()
+            .all(|k| !["leave", "more", "context"].contains(k)),
+        "{keys:?}"
+    );
+    assert!(panel.get("parts").is_none(), "the panel's `parts` went");
+    // the agent's brief is `vnoc task show`'s text, byte for byte
+    let shown = vnoc_task(&root, &["show", save], "", None);
+    assert!(shown.status.success());
+    let text = String::from_utf8(shown.stdout).unwrap();
+    assert_eq!(panel["agent_brief"].as_str().unwrap(), text);
+    assert!(text.contains(" LEAVE ") && text.contains(" MORE "));
+    // a part's bar adds up to its `done/all`, in every row of the tree
+    let tree = core.request("vnoc/tasks", Value::Null).unwrap();
+    for row in tree["rows"].as_array().unwrap() {
+        if row["all"].is_null() {
+            assert!(row["bar"].as_array().unwrap().is_empty());
+            continue;
+        }
+        let sum: u64 = row["bar"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["count"].as_u64().unwrap())
+            .sum();
+        assert_eq!(Some(sum), row["all"].as_u64(), "{}", row["line"]);
+    }
+    assert_eq!(tree["legend"]["marks"].as_array().unwrap().len(), 9);
+    assert_eq!(tree["legend"]["roles"].as_array().unwrap().len(), 5);
+    core.finish();
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------- tasks (TK24)
 
 /// Miniblog's three plans, all by an agent: three plans that nobody approved. The ids, each as `<file>:<key>`.
@@ -6426,24 +6533,9 @@ fn a_click_is_the_verb_of_the_command_by_you_a_refusal_has_every_reason_and_writ
     assert_eq!(done["ok"], true, "{done}");
     assert_eq!(stored_state(&root, follows), "proposed");
     let panel = core.request("vnoc/task", json!({ "id": follows })).unwrap();
-    let sent: Vec<String> = panel["task"]["parts"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|p| p["name"] == "SENT BACK")
-        .flat_map(|p| {
-            p["lines"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|l| l.as_str().unwrap().to_string())
-        })
-        .collect();
-    assert!(
-        sent.iter()
-            .any(|l| l.contains("only the posts of users one follows")),
-        "{sent:?}"
-    );
+    let sent = &panel["task"]["sections"]["sent_back"];
+    assert_eq!(sent["text"], "only the posts of users one follows");
+    assert_eq!(sent["by"], "you");
     // a send-back with no line is refused
     let refused = core
         .request(

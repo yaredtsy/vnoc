@@ -9,18 +9,36 @@ export const TASK_SCHEME = "vnoc-task";
 /** The address of a task's plan. */
 export const planUri = (id: string): vscode.Uri => vscode.Uri.from({ scheme: TASK_SCHEME, path: `/${id}/plan.md` });
 
+/** The address of the brief the agent reads (`vnoc task show <id>`'s text), in a read-only tab (docs/29-tasks/build/05 TK38, `screens/02` §6: *As the agent reads it*). */
+export const briefUri = (id: string): vscode.Uri => vscode.Uri.from({ scheme: TASK_SCHEME, path: `/${id}/brief.txt` });
+
+/** Whether an address is the agent's brief and not a plan. */
+const isBrief = (uri: vscode.Uri): boolean => uri.path.endsWith("/brief.txt");
+
 /** The task a plan address is of. */
 const idOf = (uri: vscode.Uri): string => uri.path.split("/")[1] ?? "";
+
+/** What the file system reads and writes: a task's plan (and its save), and the text of the agent's brief, all the core's. */
+export interface TaskTexts {
+  read(id: string): Promise<string>;
+  save(id: string, text: string): Promise<void>;
+  brief(id: string): Promise<string>;
+}
 
 export class TaskPlanFiles implements vscode.FileSystemProvider {
   private readonly changed = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
   readonly onDidChangeFile = this.changed.event;
   /** when each plan was last saved here: VS Code compares it with the one it saw, to tell a save over a newer file */
   private readonly saved = new Map<string, number>();
-  private readonly plans: { read(id: string): Promise<string>; save(id: string, text: string): Promise<void> };
+  private readonly plans: TaskTexts;
 
-  constructor(plans: { read(id: string): Promise<string>; save(id: string, text: string): Promise<void> }) {
+  constructor(plans: TaskTexts) {
     this.plans = plans;
+  }
+
+  /** The brief is opened again: what is open is read again, so that it is what the core says now and not what it said when the tab was first opened. */
+  refreshBrief(id: string): void {
+    this.changed.fire([{ type: vscode.FileChangeType.Changed, uri: briefUri(id) }]);
   }
 
   watch(): vscode.Disposable {
@@ -28,6 +46,11 @@ export class TaskPlanFiles implements vscode.FileSystemProvider {
   }
 
   async stat(uri: vscode.Uri): Promise<vscode.FileStat> {
+    if (isBrief(uri)) {
+      const text = await this.plans.brief(idOf(uri));
+      // read-only: VS Code opens it with no cursor to type with, and a save is refused
+      return { type: vscode.FileType.File, ctime: 0, mtime: Date.now(), size: Buffer.byteLength(text), permissions: vscode.FilePermission.Readonly };
+    }
     if (!uri.path.endsWith("/plan.md")) return { type: vscode.FileType.Directory, ctime: 0, mtime: 0, size: 0 };
     const text = await this.plans.read(idOf(uri));
     return { type: vscode.FileType.File, ctime: 0, mtime: this.saved.get(idOf(uri)) ?? 0, size: Buffer.byteLength(text) };
@@ -42,10 +65,11 @@ export class TaskPlanFiles implements vscode.FileSystemProvider {
   }
 
   async readFile(uri: vscode.Uri): Promise<Uint8Array> {
-    return Buffer.from(await this.plans.read(idOf(uri)), "utf8");
+    return Buffer.from(await (isBrief(uri) ? this.plans.brief(idOf(uri)) : this.plans.read(idOf(uri))), "utf8");
   }
 
   async writeFile(uri: vscode.Uri, content: Uint8Array): Promise<void> {
+    if (isBrief(uri)) throw vscode.FileSystemError.NoPermissions("the agent's brief is read, not written: change the task");
     const id = idOf(uri);
     await this.plans.save(id, Buffer.from(content).toString("utf8"));
     this.saved.set(id, Date.now());

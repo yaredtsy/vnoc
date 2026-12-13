@@ -12,6 +12,33 @@ export interface TaskRight {
   text: string;
 }
 
+/** A node as the page draws its name: the kind's icon and colour, then the name; the full address is the tooltip. */
+export interface TaskNodeRef {
+  /** `blog/store/likes.py::save_like` */
+  address: string;
+  /** the last piece: `save_like`, `likes.py` */
+  name: string;
+  /** `function` · `class` · `file` · `folder`: from the code for a node that is there, `node-kind` for a ghost */
+  kind: string;
+}
+
+/** How many leaves of a parent are in one state: one piece of its bar. */
+export interface TaskBarPiece {
+  /** the state's word: `done`, `doing`, … */
+  state: string;
+  mark: string;
+  count: number;
+}
+
+/** A small count with its mark. */
+export interface TaskChip {
+  /** `↩` */
+  mark: string;
+  count: number;
+  /** what it counts, for its tooltip: `changed hands 2 times` */
+  words: string;
+}
+
 /** One task as a row of the tree, and as the head of its panel. */
 export interface TaskRow {
   id: string;
@@ -36,6 +63,12 @@ export interface TaskRow {
   dropped: number;
   /** something is under it that a row is made of: the page may unfold it */
   has_children: boolean;
+  /** a leaf with no title of its own: the node its line names, with its kind */
+  node: TaskNodeRef | null;
+  /** a unit or a part: how many of the leaves under it are in each state, in the bar's order (the dropped are not counted) */
+  bar: TaskBarPiece[];
+  /** small counts with their mark: `↩ 1`, the times it changed hands */
+  chips: TaskChip[];
   held_by: string | null;
   /** which edits the commands allow on it now: a control is drawn where its edit is allowed, and nowhere else */
   allows: TaskAllows;
@@ -55,6 +88,28 @@ export interface TaskAllows {
   moves: boolean;
 }
 
+/** One state mark with its words. */
+export interface TaskLegendMark {
+  mark: string;
+  /** `proposed`, `ready`, …: the word a row's state has */
+  state: string;
+  words: string;
+}
+
+/** One role mark with its words. */
+export interface TaskLegendRole {
+  mark: string;
+  /** `creates`, `changes`, … */
+  role: string;
+  words: string;
+}
+
+/** What `?` in the head of TASKS lists: the nine marks of a state and the five of a role, each with its words. */
+export interface TaskLegend {
+  marks: TaskLegendMark[];
+  roles: TaskLegendRole[];
+}
+
 /** `vnoc/tasks`: the units, each with what is under it, depth first. */
 export interface TasksTree {
   /** false: there is no store, and `rows` is empty */
@@ -68,6 +123,8 @@ export interface TasksTree {
   dropped: number;
   /** what is wrong in the files, as `vnoc task list` says it */
   problems: string[];
+  /** the marks and the roles with their words: the same words every surface uses */
+  legend: TaskLegend;
 }
 
 /** One record of a task's log. */
@@ -82,12 +139,6 @@ export interface TaskLogEntry {
   kind: string;
   /** what it says, without its type */
   text: string;
-}
-
-/** One part of the brief as the text lays it out: its name (`WRITE`, `CHECK`, …) and its lines. */
-export interface TaskPart {
-  name: string;
-  lines: string[];
 }
 
 /** What a button asks before it sends its verb (VS Code's input box at the top of the window; Escape cancels). `kind` says which: `line` (one line of words), `pick` (some of the task's children), `confirm` (one yes). */
@@ -144,12 +195,138 @@ export interface TaskWideRipple {
   said: string | null;
 }
 
-/** One touch of a task: what it does to a node, and why. */
-export interface TaskTouch {
+/** What it was sent back with, while nothing has answered it. */
+export interface TaskSentBack {
+  by: string;
+  /** `2026-12-01 10:44` */
+  when: string;
+  text: string;
+}
+
+/** What a holder left when it handed the task back. */
+export interface TaskHandoffNote {
+  by: string;
+  when: string;
+  /** why it was handed back: `out-of-context`, … */
+  why: string;
+  next: string | null;
+  tried: string | null;
+  watch_out: string | null;
+  branch: string | null;
+}
+
+/** Where a node is: *here*, *planned* (and by which task), or *nowhere*. */
+export interface TaskPlace {
+  /** `here` · `planned` · `nowhere` */
+  kind: string;
+  /** `here`, `planned`, `planned 1.1.1`, `nowhere` */
+  text: string;
+}
+
+/** One touch: what the task does to a node, and why. */
+export interface TaskTouchRow {
   /** `creates` · `changes` · `adds` · `removes` · `reads` */
   role: string;
-  node: string;
+  /** `+` · `✎` · `⊕` · `−` · `·` */
+  mark: string;
+  node: TaskNodeRef;
+  /** the file the node is in; null for a file or a folder */
+  file: string | null;
   why: string | null;
+  place: TaskPlace;
+  /** 0: the task's own; 1: a node of its ripple, under its write */
+  depth: number;
+  /** a ripple's node: how it hangs on the leaf's */
+  tie: string | null;
+  /** a ripple's node the agent said was not needed after all, and why */
+  skipped: string | null;
+  /** the why may be edited here (`edit --why --touch`) */
+  edit: boolean;
+}
+
+/** Why a task waits for another, or is waited for by it, in a few words: *reads* `save_like`. */
+export interface TaskReason {
+  words: string;
+  node: TaskNodeRef | null;
+  /** how many other reasons there are between the same two tasks */
+  more: number;
+}
+
+/** A task that is waited for, or that waits, as a task row with its reason. */
+export interface TaskRelation {
+  row: TaskRow;
+  reason: TaskReason;
+}
+
+/** A rule: one line of it, and where it is from (on the first line of a rule). */
+export interface TaskRuleRow {
+  text: string;
+  /** `the project`, a task's title, or the node a note is on */
+  from: string | null;
+  /** `from` is an address */
+  address: boolean;
+}
+
+/** A document the task is told to read. */
+export interface TaskDocumentRow {
+  /** a path in the repository, or a page outside it; for a name no document has, the name */
+  at: string;
+  name: string | null;
+  why: string;
+  /** `the task above`, … */
+  because: string;
+  /** no task above has a document of that name */
+  unknown: boolean;
+}
+
+export interface TaskLabelRow {
+  key: string;
+  value: string;
+}
+
+export interface TaskSkillRow {
+  name: string;
+  because: string;
+}
+
+/** Who made the task, and when. */
+export interface TaskMade {
+  by: string;
+  when: string;
+  /** how: `plan`, `add`, … */
+  how: string;
+}
+
+/** The small facts: id, kind, labels, who made it and when, the skills that hold, which agent and model. */
+export interface TaskFields {
+  id: string;
+  /** the unit's word for it: `feature`, `bug` */
+  kind: string | null;
+  labels: TaskLabelRow[];
+  made: TaskMade | null;
+  skills: TaskSkillRow[];
+  /** `claude · sonnet`, when `[run]` is set */
+  with: string | null;
+}
+
+/** Every section of the panel's Brief tab, in the order of `screens/02` §6: the page draws each that has something. */
+export interface TaskSections {
+  sent_back: TaskSentBack | null;
+  handoff: TaskHandoffNote | null;
+  /** what changed in what it was planned against */
+  changed_since: string[];
+  /** one line: what its write is for */
+  why: string | null;
+  /** `plan.md` */
+  plan: string | null;
+  touches: TaskTouchRow[];
+  waits_for: TaskRelation[];
+  waited_for_by: TaskRelation[];
+  /** the command */
+  check: string | null;
+  rules: TaskRuleRow[];
+  documents: TaskDocumentRow[];
+  fields: TaskFields;
 }
 
 /** One task as its panel draws it. */
@@ -160,12 +337,14 @@ export interface TaskPanel {
   under: string | null;
   /** what `▶` copies */
   handover: string;
-  /** what the left side says: `plan.md`, and for a leaf with none its `why` */
-  words: string | null;
-  /** every part of the brief as `vnoc task show --json` gives them: not drawn, the page draws `parts` */
+  /** who has it, in words: `claude-A has it`, `nobody has it` for an open leaf; null for what nobody takes (a part, a ripple, a finished task) */
+  holder: string | null;
+  /** every part of the brief as `vnoc task show --json` gives them: not drawn (`plan` is read from it by the plan's editor), the page draws `sections` */
   brief: Record<string, unknown>;
-  /** the brief's parts as lines, in the brief's order, without PLAN and without UNDER IT */
-  parts: TaskPart[];
+  /** what a person reads, in the order of the panel: made by the core from the brief's data */
+  sections: TaskSections;
+  /** what the agent reads: the text `vnoc task show <id>` prints, whole */
+  agent_brief: string;
   /** a parent: the tasks directly under it, as rows */
   children: TaskRow[];
   /** a parent: the ones that were dropped */
@@ -178,8 +357,6 @@ export interface TaskPanel {
   buttons: TaskButton[];
   /** its own title as written (a leaf's may be empty: its line is then its node's name) */
   title: string;
-  /** its touches, each with the why `vnoc task edit --why --touch` changes */
-  touches: TaskTouch[];
   /** oldest first */
   log: TaskLogEntry[];
   /** the lines of the log that were not read */
@@ -201,6 +378,8 @@ export interface TaskTurnRow {
   kind: "proposed" | "review" | "question" | "proposal";
   /** `◇` a plan · `◎` a review · `?` a question or a proposal */
   mark: string;
+  /** the state word the mark has, so that it is coloured as any row's: `proposed`, `review`, `needs you` */
+  state: string;
   line: string;
   /** what it is, in a few words: `a plan · 4 leaves · changes 6 nodes` */
   about: string;

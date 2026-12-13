@@ -57,6 +57,11 @@ export function editPlan(id: string): void {
   void request("taskEditPlan", { id }).catch(() => {});
 }
 
+/** *As the agent reads it*: the brief the agent gets opens in a read-only editor tab. */
+export function openBrief(id: string): void {
+  void request("taskOpenBrief", { id }).catch(() => {});
+}
+
 /** A row was dropped on another: the core moves it, and says the numbers after, or why not. */
 export function moveTask(id: string, place: "before" | "under" | "after", target: string): void {
   void request("taskMove", { id, [place]: target }).catch(() => {});

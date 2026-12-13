@@ -64,7 +64,8 @@ function plan(file: string, top?: string, agent = false): string {
 
 const last = (): Drawn | undefined => api.tasksDrawn().at(-1);
 const lastPanel = (): PanelDrawn | undefined => api.taskDrawn().at(-1);
-const part = (name: string): string[] | undefined => lastPanel()?.parts.find((p) => p.name === name)?.lines;
+/** The line a panel was sent back with, as its SENT BACK section drew it: none when it was not. */
+const sentBack = () => lastPanel()?.sections?.sentBack ?? undefined;
 const turn = () => api.request<TasksTurn>("vnoc/tasksTurn");
 const tree = () => api.request<TasksTree>("vnoc/tasks");
 const idOf = async (line: string): Promise<string> => {
@@ -194,11 +195,11 @@ suite("your verbs", () => {
     this.timeout(60_000);
     const follows = await idOf("Follow users");
     await open(follows, "Follow users");
-    assert.strictEqual(part("SENT BACK"), undefined);
+    assert.strictEqual(sentBack(), undefined);
     api.answerTaskInputs(["only the posts of users one follows"]);
     api.tasksClick("verb:send-back");
-    await until("the SENT BACK line", () => part("SENT BACK")?.some((l) => l.includes("only the posts of users one follows")) === true, 30_000);
-    assert.ok(part("SENT BACK")![0].startsWith("by you"), `by you, by a click: ${part("SENT BACK")![0]}`);
+    await until("the SENT BACK line", () => sentBack()?.text === "only the posts of users one follows", 30_000);
+    assert.strictEqual(sentBack()!.by, "you", "by you, by a click");
     assert.strictEqual(lastPanel()!.head?.state, "proposed");
     assert.strictEqual((await turn()).count, 1, "still waiting for you");
   });
@@ -210,7 +211,7 @@ suite("your verbs", () => {
     api.answerTaskInputs([undefined]);
     await api.taskDo(follows, { verb: "send-back", label: "Send back", primary: false, ask: { kind: "line", title: "Send back 2 Follow users", prompt: "What should change?" } });
     assert.strictEqual(said().length, before, "nothing was said");
-    assert.strictEqual(part("SENT BACK")!.length, 1, "no second line was sent");
+    assert.strictEqual(sentBack()?.text, "only the posts of users one follows", "no second line was sent: it is still the one line");
   });
 
   test("Drop on a todo leaf with a why: its row goes, and its parent counts it", async function () {
