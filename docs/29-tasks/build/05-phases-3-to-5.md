@@ -97,7 +97,7 @@ Commit: `tasks TK22: the TASKS tree in the sidebar`.
 
 | Files | What |
 |---|---|
-| `webview/src/task/Panel.tsx`, `panel/*`, `App.tsx` | the panel of the playground's `02-screens.md` §4 and `07-tasks-page.md` §8, where [`01`](01-order.md) §6 places it. Its head: number, role mark, the line, state, who has it, `▶` (copies *"Work on task <id>: run `vnoc task show <id>` first"*), close. Two tabs: **Brief** (left: PLAN, the task's `plan.md` rendered; right: the brief's other parts in the brief's order, each line as the core gave it; a parent: its children as rows) and **Log** (the entries, oldest first). It draws what `vnoc/task` gave |
+| `webview/src/task/Panel.tsx`, `panel/*`, `App.tsx` | the panel of the playground's `02-screens.md` §4 and `07-tasks-page.md` §8, where [`01`](01-order.md) §6 places it. Its head: number, role mark, the line, state, who has it, `▶` (copies *"Work on task <id>: run `vnoc task show <id>` first"*), close. Two tabs: **Brief** (left: PLAN, the task's `plan.md` rendered; right: the brief's other parts in the brief's order, each line as the core gave it; a parent: its children as rows, and the ones dropped under it) and **Log** (the entries, oldest first). It draws what `vnoc/task` gave |
 | `extension/src/tasks.ts` | asks `vnoc/task` for the selected task, and again on `tasksChanged` |
 
 Tests: the window suite: selecting `1.1.2 + save_like` shows its WRITE line and what it waits for; a parent shows its children; the Log tab
