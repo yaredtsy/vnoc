@@ -126,6 +126,13 @@
     "children": [
       {
         "all": null,
+        "allows": {
+          "add": false,
+          "moves": true,
+          "plan": true,
+          "title": true,
+          "why": true
+        },
         "depth": 0,
         "done": null,
         "dropped": 0,
@@ -143,6 +150,13 @@
       },
       {
         "all": null,
+        "allows": {
+          "add": false,
+          "moves": true,
+          "plan": true,
+          "title": true,
+          "why": true
+        },
         "depth": 0,
         "done": null,
         "dropped": 0,
@@ -163,6 +177,13 @@
       },
       {
         "all": null,
+        "allows": {
+          "add": false,
+          "moves": true,
+          "plan": true,
+          "title": true,
+          "why": true
+        },
         "depth": 0,
         "done": null,
         "dropped": 0,
@@ -228,6 +249,13 @@
     "plan": null,
     "row": {
       "all": 3,
+      "allows": {
+        "add": true,
+        "moves": true,
+        "plan": true,
+        "title": true,
+        "why": false
+      },
       "depth": 0,
       "done": 0,
       "dropped": 0,
@@ -243,6 +271,8 @@
       "role": null,
       "state": "review"
     },
+    "title": "Store likes",
+    "touches": [],
     "under": "Miniblog › 1 Add likes",
     "widest": [],
     "words": "Where a like lives, and how it is counted.\n"

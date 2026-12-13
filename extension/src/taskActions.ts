@@ -1,14 +1,31 @@
-import type { TaskAsk, TaskButton, TaskDoAnswer } from "@vnoc/shared/tasks.ts";
+import type { TaskAsk, TaskButton, TaskDoAnswer, TaskRow, TasksDoParams, TasksTrash } from "@vnoc/shared/tasks.ts";
 
-// What a click on a button of a task does in the host (docs/29-tasks/build/05 TK24). The button, with what it asks first, is the core's (`vnoc/task`, `vnoc/tasksTurn`): this file asks it in VS Code's own
-// input box (one line, Enter sends, Escape cancels), a pick or one yes, sends the verb to the core (`vnoc/tasksDo`, by you) and says what came back. It decides nothing about a task (P1).
-// No `vscode` in it: what the host gives it is in `TaskActionDeps`.
+// What a click on a button of a task does in the host (docs/29-tasks/build/05 TK24), and what making and changing a task does (TK24a). The button, with what it asks first, is the core's (`vnoc/task`,
+// `vnoc/tasksTurn`): this file asks it in VS Code's own input box (one line, Enter sends, Escape cancels), a pick or one yes, sends the verb to the core (`vnoc/tasksDo`, by you) and says what came back.
+// An edit is asked here one question at a time (the quick pick of §6), and sent as the core's own `add`, `edit`, `move` and `restore`. It decides nothing about a task (P1): which edits a task
+// allows, its numbers after a move and every refusal are the core's, and what is said is the answer it gave. No `vscode` in it: what the host gives it is in `TaskActionDeps`.
 
 export type Level = "info" | "warn" | "error";
 
+/** One thing a single pick offers. */
+export interface Choice {
+  id: string;
+  label: string;
+  description?: string;
+  detail?: string;
+}
+
 export interface TaskActionDeps {
   /** a request to the core */
-  request(method: "vnoc/tasksDo", params: object): Promise<unknown>;
+  request(method: "vnoc/tasksDo" | "vnoc/tasksTrash" | "vnoc/task", params?: object): Promise<unknown>;
+  /** the rows of the tree, as the core made them: what *Move to…* lists */
+  rows(): Promise<TaskRow[]>;
+  /** a pick of one of these (the quick pick, one question at a time); undefined: Escape */
+  choose(items: Choice[], options: { title: string; prompt: string }): Promise<string | undefined>;
+  /** a node of the code, searched by name; its address, or undefined: Escape */
+  node(options: { title: string; prompt: string }): Promise<string | undefined>;
+  /** the plan of a task opens in an editor tab */
+  openPlan(id: string): void;
   /** a message, with the buttons it offers; the answer is the button clicked, or undefined when it was dismissed */
   say(level: Level, text: string, buttons: string[]): Promise<string | undefined>;
   /** one line in the input box at the top of the window; undefined: Escape */
@@ -32,7 +49,7 @@ export class TaskActions {
   /** One click. A button that asks is asked first: Escape stops it with nothing sent. The answer is shown as a message: the command's first line, or every reason it was refused. */
   async act(id: string, button: TaskButton): Promise<void> {
     if (button.verb === "look") return this.deps.select(id);
-    const params: { verb: string; id: string; line?: string; without?: string[] } = { verb: button.verb, id };
+    const params: TasksDoParams = { verb: button.verb, id };
     const ask: TaskAsk | null = button.ask;
     if (ask?.kind === "line") {
       const line = await this.deps.input({ title: ask.title ?? button.label, prompt: ask.prompt ?? "" });
@@ -46,14 +63,140 @@ export class TaskActions {
       const yes = ask.yes ?? button.label;
       if ((await this.deps.say("warn", ask.text ?? "", [yes])) !== yes) return;
     }
+    await this.send(params, button.label);
+  }
+
+  /** Sends one verb to the core and says what came back: the command's first line, or every reason it was refused. Gives whether it worked. */
+  private async send(params: TasksDoParams, what: string): Promise<boolean> {
     let answer: TaskDoAnswer;
     try {
       answer = (await this.deps.request("vnoc/tasksDo", params)) as TaskDoAnswer;
     } catch (e) {
-      await this.deps.say("error", `${button.label} did not reach the core: ${String((e as Error).message ?? e)}`, []);
-      return;
+      await this.deps.say("error", `${what} did not reach the core: ${String((e as Error).message ?? e)}`, []);
+      return false;
     }
     if (answer.ok) await this.deps.say("info", firstLine(answer.text), []);
     else await this.deps.say("error", answer.text, []);
+    return answer.ok;
+  }
+
+  /**
+   * `+` on a row: a task is added under it, one question at a time (`build/01` §6, TK24a): a part or a leaf · for a leaf, what it does to its node · the node (for `changes`, `adds` and `removes` picked from the code
+   * by name; for `creates` typed, and what it makes) · the why, or for a part the title. Escape cancels at any step, and nothing is written before the last answer.
+   */
+  async add(parent: string): Promise<void> {
+    const d = this.deps;
+    const what = await d.choose(
+      [
+        { id: "part", label: "A part", description: "a title; the leaves come under it" },
+        { id: "leaf", label: "A leaf", description: "one write on one node" },
+      ],
+      { title: "Add a task", prompt: "A part or a leaf?" },
+    );
+    if (what === undefined) return;
+    if (what === "part") {
+      const title = await d.input({ title: "Add a part", prompt: "Its title" });
+      if (title === undefined) return;
+      await this.send({ verb: "add", id: parent, title }, "Add");
+      return;
+    }
+    const role = await d.choose(
+      ROLES.map(([id, label, description]) => ({ id, label, description })),
+      { title: "Add a leaf", prompt: "What does it do to its node?" },
+    );
+    if (role === undefined) return;
+    let node: string | undefined;
+    let nodeKind: string | undefined;
+    if (role === "creates") {
+      node = await d.input({ title: "Add a leaf that creates", prompt: "The node it makes: `path::name`, or the path of a file or a folder" });
+      if (node === undefined) return;
+      nodeKind = await d.choose(
+        KINDS.map(([id, label]) => ({ id, label })),
+        { title: "Add a leaf that creates", prompt: `What is ${node}?` },
+      );
+      if (nodeKind === undefined) return;
+    } else {
+      node = await d.node({ title: `Add a leaf that ${role}`, prompt: "Search the code by name" });
+      if (node === undefined) return;
+    }
+    const why = await d.input({ title: "Add a leaf", prompt: `Why: what does it do to ${node}? One line` });
+    if (why === undefined) return;
+    await this.send({ verb: "add", id: parent, role, node, ...(nodeKind === undefined ? {} : { node_kind: nodeKind }), why }, "Add");
+  }
+
+  /** The title or a touch's why edited in the panel (Enter keeps): sent as the core's `edit`. */
+  async edit(id: string, field: "title" | "why", text: string, touch?: string): Promise<void> {
+    await this.send({ verb: "edit", id, [field]: text, ...(touch === undefined ? {} : { touch }) }, "Edit");
+  }
+
+  /** `✎ Edit plan`: the plan opens in an editor tab; saving it sends the text (`savePlan`). */
+  editPlan(id: string): void {
+    this.deps.openPlan(id);
+  }
+
+  /** The plan the editor tab shows: `plan.md`, as the core has it (none: empty). */
+  async readPlan(id: string): Promise<string> {
+    const answer = (await this.deps.request("vnoc/task", { id })) as { task: { brief: { plan?: string | null } } | null };
+    return answer.task?.brief.plan ?? "";
+  }
+
+  /** Saving the plan's editor tab: the whole text goes to the core's `edit --body-file`. A refusal is said, and the save fails with it. */
+  async savePlan(id: string, text: string): Promise<void> {
+    const answer = (await this.deps.request("vnoc/tasksDo", { verb: "edit", id, body: text })) as TaskDoAnswer;
+    if (answer.ok) return void (await this.deps.say("info", firstLine(answer.text), []));
+    await this.deps.say("error", answer.text, []);
+    throw new Error(firstLine(answer.text));
+  }
+
+  /** A drop in the tree: the core's `move`, and what it said. */
+  async move(id: string, to: { under?: string; before?: string; after?: string }): Promise<void> {
+    await this.send({ verb: "move", id, ...to }, "Move");
+  }
+
+  /** *Move to…* in a row's menu: the row it goes to, then where beside it. Whether it may go under the row is the row's own flag, the core's. */
+  async moveTo(id: string): Promise<void> {
+    const rows = (await this.deps.rows()).filter((r) => r.id !== id);
+    const target = await this.deps.choose(
+      rows.map((r) => ({ id: r.id, label: `${"  ".repeat(r.depth)}${r.number ?? ""} ${r.line}`.trim() })),
+      { title: "Move to…", prompt: "The task it goes beside or under" },
+    );
+    if (target === undefined) return;
+    const row = rows.find((r) => r.id === target);
+    const places: Choice[] = [
+      { id: "after", label: "After it" },
+      { id: "before", label: "Before it" },
+      ...(row?.allows.add ? [{ id: "under", label: "Under it" }] : []),
+    ];
+    const place = await this.deps.choose(places, { title: "Move to…", prompt: "Where?" });
+    if (place === undefined) return;
+    await this.move(id, { [place]: target });
+  }
+
+  /** *Restore a deleted plan…* in the TASKS menu: a pick of the trash's entries, newest first, as the core listed them. */
+  async restore(): Promise<void> {
+    const trash = (await this.deps.request("vnoc/tasksTrash")) as TasksTrash;
+    if (trash.rows.length === 0) return void (await this.deps.say("info", trash.message ?? "the trash is empty", []));
+    const entry = await this.deps.choose(
+      trash.rows.map((r) => ({ id: r.entry, label: r.line, description: `${r.tasks} ${r.tasks === 1 ? "task" : "tasks"}`, detail: `deleted ${r.when} · ${r.ago} ago` })),
+      { title: "Restore a deleted plan", prompt: "Which one comes back?" },
+    );
+    if (entry === undefined) return;
+    await this.send({ verb: "restore", id: entry }, "Restore");
   }
 }
+
+/** What a leaf does to its node, as the core's `add` takes it: the word, how it is shown, and what it means. */
+const ROLES: [string, string, string][] = [
+  ["creates", "+ creates", "a node that is not in the code yet"],
+  ["changes", "✎ changes", "a node that is there"],
+  ["adds", "⊕ adds to", "a node several leaves add to"],
+  ["removes", "− removes", "a node that goes"],
+];
+
+/** What a `creates` makes. */
+const KINDS: [string, string][] = [
+  ["function", "a function"],
+  ["class", "a class"],
+  ["file", "a file"],
+  ["folder", "a folder"],
+];

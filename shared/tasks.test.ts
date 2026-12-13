@@ -27,9 +27,9 @@ function parseInterfaces(source: string): Map<string, { required: Set<string>; o
 /** The interface of each object a golden holds below the one named: which key holds which, and whether it is a list. */
 const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> = {
   TasksTree: { rows: { type: "TaskRow", list: true } },
-  TaskRow: { right: { type: "TaskRight" } },
+  TaskRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" } },
   TaskAnswer: { task: { type: "TaskPanel" } },
-  TaskPanel: { row: { type: "TaskRow" }, parts: { type: "TaskPart", list: true }, children: { type: "TaskRow", list: true }, dropped: { type: "TaskRow", list: true }, log: { type: "TaskLogEntry", list: true }, plan: { type: "TaskPlanSummary" }, widest: { type: "TaskWideRipple", list: true }, buttons: { type: "TaskButton", list: true } },
+  TaskPanel: { row: { type: "TaskRow" }, parts: { type: "TaskPart", list: true }, children: { type: "TaskRow", list: true }, dropped: { type: "TaskRow", list: true }, log: { type: "TaskLogEntry", list: true }, plan: { type: "TaskPlanSummary" }, widest: { type: "TaskWideRipple", list: true }, buttons: { type: "TaskButton", list: true }, touches: { type: "TaskTouch", list: true } },
   TaskButton: { ask: { type: "TaskAsk" } },
   TaskAsk: { choices: { type: "TaskChoice", list: true } },
   TasksTurn: { rows: { type: "TaskTurnRow", list: true } },

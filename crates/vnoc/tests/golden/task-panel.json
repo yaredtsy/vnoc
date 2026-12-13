@@ -204,6 +204,13 @@
     "plan": null,
     "row": {
       "all": null,
+      "allows": {
+        "add": false,
+        "moves": true,
+        "plan": true,
+        "title": true,
+        "why": true
+      },
       "depth": 0,
       "done": null,
       "dropped": 0,
@@ -222,6 +229,19 @@
       "role": "+",
       "state": "doing"
     },
+    "title": "",
+    "touches": [
+      {
+        "node": "blog/store/likes.py::save_like",
+        "role": "creates",
+        "why": "keep one like, a second from the same user does nothing"
+      },
+      {
+        "node": "blog/models/like.py::Like",
+        "role": "reads",
+        "why": "what a like holds"
+      }
+    ],
     "under": "Miniblog › 1 Add likes › 1.1 Store likes",
     "widest": [],
     "words": "keep one like, a second from the same user does nothing"

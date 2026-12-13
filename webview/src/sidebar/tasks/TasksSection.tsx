@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { BarButton } from "@/components/BarButton.tsx";
 import { Codicon } from "@/components/Codicon.tsx";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
 import { cn } from "@/lib/utils.ts";
 import { on, post } from "../../host.ts";
 import { setTasksFolded, setTasksShare, useView } from "../../state/view.ts";
 import { Splitter } from "../Splitter.tsx";
 import { TASK_ROW_H, TaskRowView } from "./TaskRowView.tsx";
-import { taskKey, visibleRows } from "./rows.ts";
+import type { Place } from "./drag.ts";
+import { controlsOf, taskKey, visibleRows } from "./rows.ts";
 import { DEFAULT_TASKS_SHARE, dragTasks, tasksShare } from "./split.ts";
 import { TurnRowView } from "./TurnRowView.tsx";
-import { type Filter, selectTask, setFilter, setOpen, useTasks } from "./store.ts";
+import { type Filter, addTask, moveTask, moveTo, restoreTask, selectTask, setFilter, setOpen, useTasks } from "./store.ts";
 
 /**
  * The TASKS section (docs/29-tasks/screens/02 §2, build/05 TK22): under TOURS. Folded it says its name; open it is the units the core gave, each folded, and what is under one a level at a time.
@@ -28,6 +31,9 @@ export function TasksSection() {
   const box = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
   const dragFrom = useRef(0);
+  // a row being dragged, and where a drop on the row under it would go (TK24a)
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<{ id: string; place: Place } | null>(null);
   const rows = useMemo(() => (tree ? visibleRows(tree.rows, open) : []), [tree, open]);
 
   // rows the page sees for the first time (a plan that appears, or one that was there when the page started) unfold the section: somebody wrote them, and they are what is wanted. After that the fold is yours
@@ -43,12 +49,19 @@ export function TasksSection() {
     const move = taskKey("Enter", index, rows, open);
     if (move?.type === "select") selectTask(move.id);
   };
+  const drop = () => {
+    if (dragging !== null && over !== null && over.id !== dragging) moveTask(dragging, over.place, over.id);
+    setDragging(null);
+    setOver(null);
+  };
   const key = (k: string): boolean => {
     const move = taskKey(k, cursor, rows, open);
     if (!move) return false;
     if (move.type === "focus") setCursor(move.index);
     else if (move.type === "open") setOpen(move.id, true);
     else if (move.type === "shut") setOpen(move.id, false);
+    else if (move.type === "add") addTask(move.id);
+    else if (move.type === "moveTo") moveTo(move.id);
     else act(cursor);
     return true;
   };
@@ -74,8 +87,15 @@ export function TasksSection() {
         else if (kind === "shut") setOpen(id, false);
         else if (kind === "row") selectTask(id);
         else if (kind === "key") box.current?.focus(), latest.current.key(id);
+        // a click on a control a row draws, and a drop: only where the row has the control (the core's `allows`); `drop:<id>:<place>:<target>`
+        else if (kind === "add" && tree?.rows.find((r) => r.id === id)?.allows.add) addTask(id);
+        else if (kind === "moveto" && tree?.rows.find((r) => r.id === id)?.allows.moves) moveTo(id);
+        else if (kind === "drop") {
+          const [moved, place, target] = id.split(":");
+          if (tree?.rows.find((r) => r.id === moved)?.allows.moves) moveTask(moved, place as Place, target);
+        } else if (what === "restore") restoreTask();
       }),
-    [],
+    [tree],
   );
 
   // the status bar's count was clicked: the section shows *Your turn*
@@ -116,6 +136,7 @@ export function TasksSection() {
             depth: r.depth,
             open: r.has_children ? open.has(r.id) : null,
             selected: r.id === selected,
+            controls: controlsOf(r),
           })),
     });
   }, [tree, rows, open, folded, selected, filter, turn, yourTurn]);
@@ -147,6 +168,15 @@ export function TasksSection() {
             </span>
           )}
         </button>
+        {/* the section's menu (TK24a): a deleted plan comes back from the trash */}
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<BarButton icon="ellipsis" label="More Task Actions" data-part="more" className="size-[18px] normal-case" />} />
+          <DropdownMenuContent>
+            <DropdownMenuItem data-part="restore" onClick={restoreTask}>
+              Restore a deleted plan…
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {/* the two lists: every unit, or what waits for you (build/01 §6, TK22 and TK24) */}
       {!folded && (
@@ -213,6 +243,15 @@ export function TasksSection() {
                     selectTask(r.id);
                   }}
                   onToggle={() => setOpen(r.id, !open.has(r.id))}
+                  actions={{ onAdd: () => addTask(r.id), onMoveTo: () => moveTo(r.id) }}
+                  drag={{
+                    active: dragging !== null && dragging !== r.id,
+                    mark: dragging !== null && over?.id === r.id ? over.place : null,
+                    onStart: () => setDragging(r.id),
+                    onOver: (place) => setOver((was) => (was?.id === r.id && was.place === place ? was : { id: r.id, place })),
+                    onDrop: drop,
+                    onEnd: () => (setDragging(null), setOver(null)),
+                  }}
                 />
               ))}
               {tree.dropped > 0 && (

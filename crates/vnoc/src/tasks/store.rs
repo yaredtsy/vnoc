@@ -323,6 +323,19 @@ impl Store {
         list_trash(&self.dir)
     }
 
+    /// The title the unit of a trash entry had: what a list of the trash says it is. `None` when the entry's own file cannot be read.
+    pub fn trashed_title(&self, entry: &TrashEntry) -> Option<String> {
+        let text = fs::read_to_string(
+            self.dir
+                .join("trash")
+                .join(&entry.entry)
+                .join(entry.id.as_str())
+                .join("task.toml"),
+        )
+        .ok()?;
+        TaskFile::parse(&text).ok().map(|f| f.title)
+    }
+
     /// Puts an entry back, and gives its tasks. Refused, with every id that is in the way and nothing moved, when one of them exists again.
     pub fn restore(&mut self, entry: &str) -> Result<Vec<TaskId>, StoreError> {
         self.write(|c| c.restore(entry)).map(|(ids, _)| ids)

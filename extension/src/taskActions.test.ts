@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { TaskAsk, TaskButton } from "@vnoc/shared/tasks.ts";
+import type { TaskAsk, TaskButton, TaskRow } from "@vnoc/shared/tasks.ts";
 
 import { type Level, TaskActions, type TaskActionDeps, firstLine } from "./taskActions.ts";
 
 // What a click does in the host, with no VS Code: the button's own ask comes first, Escape sends nothing, the core's answer is said as it came.
 
-function host(answers: { input?: (string | undefined)[]; pick?: (string[] | undefined)[]; say?: (string | undefined)[]; reply?: unknown } = {}) {
-  const sent: { method: string; params: object }[] = [];
+function host(answers: { input?: (string | undefined)[]; pick?: (string[] | undefined)[]; say?: (string | undefined)[]; reply?: unknown; choose?: (string | undefined)[]; node?: (string | undefined)[]; rows?: TaskRow[]; trash?: unknown; plan?: string | null } = {}) {
+  const sent: { method: string; params?: object }[] = [];
+  const chosen: { id: string; label: string }[][] = [];
+  const opened: string[] = [];
   const said: { level: Level; text: string; buttons: string[] }[] = [];
   const inputs: { title: string; prompt: string }[] = [];
   const selected: string[] = [];
@@ -16,14 +18,20 @@ function host(answers: { input?: (string | undefined)[]; pick?: (string[] | unde
     request: async (method, params) => {
       sent.push({ method, params });
       if (answers.reply instanceof Error) throw answers.reply;
+      if (method === "vnoc/tasksTrash") return answers.trash;
+      if (method === "vnoc/task") return { store: true, message: null, task: { brief: { plan: answers.plan ?? null } } };
       return answers.reply ?? { ok: true, text: "done: it\n  more words", refusals: [] };
     },
+    rows: async () => answers.rows ?? [],
+    choose: async (items) => (chosen.push(items), answers.choose?.shift()),
+    node: async () => answers.node?.shift(),
+    openPlan: (id) => void opened.push(id),
     say: async (level, text, buttons) => (said.push({ level, text, buttons }), answers.say?.shift()),
     input: async (options) => (inputs.push(options), answers.input?.shift()),
     pick: async () => answers.pick?.shift(),
     select: (id) => void selected.push(id),
   };
-  return { actions: new TaskActions(deps), sent, said, inputs, selected };
+  return { actions: new TaskActions(deps), sent, said, inputs, selected, chosen, opened };
 }
 
 const button = (verb: string, ask: TaskAsk | null = null): TaskButton => ({ verb, label: verb, primary: false, ask });
@@ -91,4 +99,102 @@ test("look selects the task and asks nothing of the core", async () => {
 
 test("the first line of an answer is the sentence of what happened", () => {
   assert.equal(firstLine("approved: A (k1) · 4 tasks are todo\n  see it"), "approved: A (k1) · 4 tasks are todo");
+});
+
+// ------------------------------------------------------------------------------------------------------------------ making and changing a task (TK24a)
+
+const row = (id: string, number: string, line: string, add: boolean, depth = 0): TaskRow =>
+  ({ id, number, line, depth, allows: { add, title: true, why: false, plan: true, moves: true } }) as TaskRow;
+
+test("a part is added by two answers: a part, and its title", async () => {
+  const h = host({ choose: ["part"], input: ["Rate limits"] });
+  await h.actions.add("p1");
+  assert.deepEqual(h.sent, [{ method: "vnoc/tasksDo", params: { verb: "add", id: "p1", title: "Rate limits" } }]);
+});
+
+test("a leaf that changes is added by four answers: a leaf, the role, the node searched by name, and its why", async () => {
+  const h = host({ choose: ["leaf", "changes"], node: ["blog/feed.py::rank_posts"], input: ["rank by the count of likes"] });
+  await h.actions.add("p1");
+  assert.deepEqual(h.sent, [{ method: "vnoc/tasksDo", params: { verb: "add", id: "p1", role: "changes", node: "blog/feed.py::rank_posts", why: "rank by the count of likes" } }]);
+  assert.deepEqual(h.chosen[1].map((c) => c.id), ["creates", "changes", "adds", "removes"]);
+});
+
+test("a leaf that creates is typed, and says what it makes", async () => {
+  const h = host({ choose: ["leaf", "creates", "function"], input: ["blog/store/likes.py::unlike", "undo a like"] });
+  await h.actions.add("p1");
+  assert.deepEqual(h.sent[0].params, { verb: "add", id: "p1", role: "creates", node: "blog/store/likes.py::unlike", node_kind: "function", why: "undo a like" });
+});
+
+test("Escape at any question sends nothing and says nothing", async () => {
+  // at the first, at the role, at the node, at the why
+  for (const [choose, node, input] of [[[undefined], [], []], [["leaf", undefined], [], []], [["leaf", "adds"], [undefined], []], [["leaf", "adds"], ["a.py::f"], [undefined]]] as const) {
+    const h = host({ choose: [...choose], node: [...node], input: [...input] });
+    await h.actions.add("p1");
+    assert.equal(h.sent.length, 0);
+    assert.equal(h.said.length, 0);
+  }
+});
+
+test("a refused add says every reason, as the core gave them", async () => {
+  const text = "refused: 1 reason. Nothing was written\n  1. new: the why of `creates` is missing";
+  const h = host({ choose: ["part"], input: ["x"], reply: { ok: false, text, refusals: [] } });
+  await h.actions.add("p1");
+  assert.deepEqual(h.said, [{ level: "error", text, buttons: [] }]);
+});
+
+test("an edit in place is the core's edit, and a why names its touch", async () => {
+  const h = host();
+  await h.actions.edit("ab12", "title", "Show the counts");
+  await h.actions.edit("ab12", "why", "a new why of the node", "a.py::f");
+  assert.deepEqual(h.sent.map((s) => s.params), [
+    { verb: "edit", id: "ab12", title: "Show the counts" },
+    { verb: "edit", id: "ab12", why: "a new why of the node", touch: "a.py::f" },
+  ]);
+});
+
+test("the plan opens in an editor tab, and saving it sends the whole text; a refusal fails the save with its reason", async () => {
+  const h = host({ plan: "Old words.\n" });
+  h.actions.editPlan("ab12");
+  assert.deepEqual(h.opened, ["ab12"]);
+  assert.equal(await h.actions.readPlan("ab12"), "Old words.\n");
+  assert.equal(await host().actions.readPlan("ab12"), "");
+  await h.actions.savePlan("ab12", "New words.\n");
+  assert.deepEqual(h.sent.at(-1), { method: "vnoc/tasksDo", params: { verb: "edit", id: "ab12", body: "New words.\n" } });
+  const refused = host({ reply: { ok: false, text: "refused: 1 reason\n  1. no", refusals: [] } });
+  await assert.rejects(refused.actions.savePlan("ab12", "x"), /refused: 1 reason/);
+  assert.equal(refused.said[0].level, "error");
+});
+
+test("a drop is the core's move, with the place it says", async () => {
+  const h = host();
+  await h.actions.move("t3", { before: "t2" });
+  assert.deepEqual(h.sent, [{ method: "vnoc/tasksDo", params: { verb: "move", id: "t3", before: "t2" } }]);
+});
+
+test("Move to… picks the row, then the place; under it is offered only where the core says the row takes a child", async () => {
+  const rows = [row("u1", "1", "Add likes", true), row("t1", "1.1", "Store likes", true, 1), row("t2", "1.1.1", "Like", false, 2), row("self", "1.1.2", "save_like", false, 2)];
+  const h = host({ rows, choose: ["t2", "before"] });
+  await h.actions.moveTo("self");
+  assert.deepEqual(h.chosen[0].map((c) => c.id), ["u1", "t1", "t2"], "the task itself is not a place to go");
+  assert.deepEqual(h.chosen[1].map((c) => c.id), ["after", "before"], "a leaf takes no child");
+  assert.deepEqual(h.sent[0].params, { verb: "move", id: "self", before: "t2" });
+  const part = host({ rows, choose: ["t1", "under"] });
+  await part.actions.moveTo("self");
+  assert.deepEqual(part.chosen[1].map((c) => c.id), ["after", "before", "under"]);
+  assert.deepEqual(part.sent[0].params, { verb: "move", id: "self", under: "t1" });
+  const escaped = host({ rows, choose: ["t1", undefined] });
+  await escaped.actions.moveTo("self");
+  assert.equal(escaped.sent.length, 0);
+});
+
+test("a deleted plan is restored from a pick of the trash, as the core listed it; an empty trash is said", async () => {
+  const trash = { store: true, message: null, rows: [{ entry: "20261213T174718_2ff3", id: "2ff3", line: "Follow users", tasks: 4, at: "", when: "2026-12-13 17:47", ago: "3 min" }] };
+  const h = host({ trash, choose: ["20261213T174718_2ff3"] });
+  await h.actions.restore();
+  assert.deepEqual(h.chosen[0], [{ id: "20261213T174718_2ff3", label: "Follow users", description: "4 tasks", detail: "deleted 2026-12-13 17:47 · 3 min ago" }]);
+  assert.deepEqual(h.sent.at(-1), { method: "vnoc/tasksDo", params: { verb: "restore", id: "20261213T174718_2ff3" } });
+  const none = host({ trash: { store: true, message: "the trash is empty", rows: [] } });
+  await none.actions.restore();
+  assert.deepEqual(none.said, [{ level: "info", text: "the trash is empty", buttons: [] }]);
+  assert.equal(none.sent.length, 1, "only the read of the trash was asked");
 });

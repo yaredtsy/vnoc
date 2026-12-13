@@ -1844,3 +1844,156 @@ fn a_node_that_only_names_the_word_is_no_refusal_when_it_is_left_out() {
         .collect();
     assert!(!nodes.contains(&"blog/feed.py::build_feed".to_string()));
 }
+
+// ------------------------------------------------------------------------------------------------------------------ what a task allows (TK24a)
+
+/// A plan of a unit with a part, two leaves under it (one with a ripple), and a leaf directly under the unit.
+fn plan_to_edit() -> (Plan, Vec<(String, TaskId)>) {
+    let text = format!(
+        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Clean the text\"\n\n[[task]]\nkey = \"a\"\nunder = \"p\"\nchanges = \"blog/text.py::clean_text\"\nwhy = \"strip the text of every title and body\"\n[task.ripple]\nmode = \"with\"\nwhy = \"every caller of clean_text\"\n[[task.ripple.nodes]]\nchanges = \"blog/api/posts.py::create_post\"\ntie = \"caller\"\n\n[[task]]\nkey = \"b\"\nunder = \"p\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"\n\n[[task]]\nkey = \"c\"\nunder = \"u\"\nchanges = \"blog/feed.py::build_feed\"\nwhy = \"feed the ranked posts to the page\"\n"
+    );
+    let first = run(&text);
+    accepted(&first);
+    let plan = fold(
+        first
+            .new
+            .iter()
+            .map(|n| (n.id.clone(), n.file.clone()))
+            .collect(),
+    );
+    let named = first
+        .new
+        .iter()
+        .map(|n| (n.key.clone().unwrap_or_default(), n.id.clone()))
+        .collect();
+    (plan, named)
+}
+
+#[test]
+fn a_task_allows_an_edit_exactly_when_its_command_accepts_it() {
+    use crate::tasks::edit::{AddSpec, EditSpec, MoveTo, add, allows, edit, move_to};
+    let (plan, _) = plan_to_edit();
+    let code = code();
+    let you = you();
+    let ctx = ctx(&plan, &code, &you, Intent::New);
+    let mut seen = 0;
+    for id in plan.depth_first() {
+        let allowed = allows(&plan, &id);
+        let label = plan.label(&id);
+        let says = |what: &str, checked: &Checked| {
+            assert_eq!(
+                !checked.is_refused(),
+                match what {
+                    "add" => allowed.add,
+                    "title" => allowed.title,
+                    "why" => allowed.why,
+                    "plan" => allowed.plan,
+                    _ => allowed.moves,
+                },
+                "{label}: {what}: allows says {allowed:?}, the command says {:?}",
+                reasons(checked)
+            );
+        };
+        says(
+            "add",
+            &add(
+                &ctx,
+                &AddSpec {
+                    title: "A part".to_string(),
+                    under: Some(id.clone()),
+                    ..AddSpec::default()
+                },
+            ),
+        );
+        says(
+            "title",
+            &edit(
+                &ctx,
+                &id,
+                &EditSpec {
+                    title: Some("A new title".to_string()),
+                    ..EditSpec::default()
+                },
+            ),
+        );
+        says(
+            "why",
+            &edit(
+                &ctx,
+                &id,
+                &EditSpec {
+                    why: Some("strip the text of every title and body, again".to_string()),
+                    ..EditSpec::default()
+                },
+            ),
+        );
+        says(
+            "plan",
+            &edit(
+                &ctx,
+                &id,
+                &EditSpec {
+                    plan: Some("Words for the plan.\n".to_string()),
+                    ..EditSpec::default()
+                },
+            ),
+        );
+        // a move beside a sibling: the one it has, or none to try with a task that has none
+        let siblings: Vec<TaskId> = match plan.parent(&id) {
+            Some(p) => plan.children(p).to_vec(),
+            None => plan.roots().to_vec(),
+        };
+        if let Some(sibling) = siblings.iter().find(|s| **s != id) {
+            says("move", &move_to(&ctx, &id, &MoveTo::After(sibling.clone())));
+        }
+        seen += 1;
+    }
+    assert_eq!(seen, plan.depth_first().len());
+}
+
+#[test]
+fn nothing_hangs_on_a_leaf_or_a_ripple_and_a_ripple_has_no_words_of_its_own() {
+    use crate::tasks::edit::{AddSpec, EditSpec, MoveTo, add, allows, edit, move_to};
+    let (plan, named) = plan_to_edit();
+    let id = |key: &str| named.iter().find(|(k, _)| k == key).unwrap().1.clone();
+    let (part, leaf, other) = (id("p"), id("a"), id("c"));
+    let ripple = plan.ripples(&leaf)[0].clone();
+    let (code, you) = (code(), you());
+    let ctx = ctx(&plan, &code, &you, Intent::New);
+    // what the screens are told
+    assert!(allows(&plan, &part).add && !allows(&plan, &part).why);
+    assert!(!allows(&plan, &leaf).add && allows(&plan, &leaf).why && allows(&plan, &leaf).moves);
+    let r = allows(&plan, &ripple);
+    assert!(!r.add && !r.title && !r.plan && !r.moves, "{r:?}");
+    // and the commands say the same, with the rule, and write nothing
+    let under_leaf = add(
+        &ctx,
+        &AddSpec {
+            title: "child".to_string(),
+            under: Some(leaf.clone()),
+            ..AddSpec::default()
+        },
+    );
+    assert!(
+        refused_with(&under_leaf, "is a leaf") && under_leaf.new.is_empty(),
+        "{:?}",
+        reasons(&under_leaf)
+    );
+    let moved = move_to(&ctx, &other, &MoveTo::Under(leaf.clone()));
+    assert!(refused_with(&moved, "is a leaf"), "{:?}", reasons(&moved));
+    let before_leaf = move_to(&ctx, &other, &MoveTo::Before(leaf.clone()));
+    accepted(&before_leaf);
+    let title = edit(
+        &ctx,
+        &ripple,
+        &EditSpec {
+            title: Some("x".to_string()),
+            ..EditSpec::default()
+        },
+    );
+    assert!(
+        refused_with(&title, "no title or plan of its own"),
+        "{:?}",
+        reasons(&title)
+    );
+}

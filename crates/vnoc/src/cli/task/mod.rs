@@ -6,7 +6,7 @@
 //! start so, `--prompt` on a leaf) is `2` with every reason; the environment is `3`.
 
 pub mod notes;
-mod plan;
+pub(crate) mod plan;
 mod read;
 pub(crate) mod you;
 

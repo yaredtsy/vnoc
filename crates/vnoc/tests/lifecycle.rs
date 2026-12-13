@@ -6509,6 +6509,404 @@ fn a_click_is_the_verb_of_the_command_by_you_a_refusal_has_every_reason_and_writ
     core.finish();
 }
 
+/// The row of the tree that has this id.
+fn row_of<'a>(tree: &'a Value, id: &str) -> &'a Value {
+    tree["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == id)
+        .unwrap_or_else(|| panic!("no row {id}"))
+}
+
+/// The row of the tree whose line is this.
+fn row_named<'a>(tree: &'a Value, line: &str) -> &'a Value {
+    tree["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["line"] == line)
+        .unwrap_or_else(|| panic!("no row {line}"))
+}
+
+fn tree_now(core: &mut Core) -> Value {
+    core.request("vnoc/tasks", Value::Null).unwrap()
+}
+
+#[test]
+fn a_leaf_or_a_part_added_on_screen_is_a_row_in_the_state_add_gives_it_and_a_leaf_takes_no_child_and_a_refusal_writes_nothing()
+ {
+    let (root, ids) = tasks_proposed("add");
+    let (mut core, revision) = tasks_core(&root);
+    let store = id_of(&ids, "likes:store");
+    let show = id_of(&ids, "likes:show");
+    let like = id_of(&ids, "likes:like");
+    // what each row allows is the core's: a part takes a child, a leaf writes and does not
+    let tree = tree_now(&mut core);
+    assert_eq!(row_of(&tree, store)["allows"]["add"], true);
+    assert_eq!(
+        row_of(&tree, store)["allows"]["why"],
+        false,
+        "a part writes nothing"
+    );
+    assert_eq!(row_of(&tree, like)["allows"]["add"], false);
+    assert_eq!(row_of(&tree, like)["allows"]["why"], true);
+    assert_eq!(row_of(&tree, like)["allows"]["moves"], true);
+    // a leaf with its why, under `1.1`: by you, so the state `add` gives it
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "add", "id": store, "role": "creates", "node": "blog/store/likes.py::unlike",
+                    "node_kind": "function", "why": "undo a like: take a user's mark off a post" }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    assert!(
+        done["text"].as_str().unwrap().starts_with("planned: "),
+        "{done}"
+    );
+    core.wait_for_tasks_rev(store_rev(&root));
+    let tree = tree_now(&mut core);
+    let unlike = row_named(&tree, "unlike");
+    assert_eq!(unlike["parent"], store);
+    assert_eq!(unlike["number"], "1.1.4");
+    let unlike_id = unlike["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        stored_state(&root, &unlike_id),
+        "todo",
+        "your plan is your approval (model/01 §2)"
+    );
+    let log =
+        std::fs::read_to_string(tasks::task_dir(&root, &unlike_id).join("log.jsonl")).unwrap();
+    assert!(log.contains("\"by\":\"you\""), "{log}");
+    // a part with a title only is added the same way: a draft
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "add", "id": show, "title": "Rate limits" }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    core.wait_for_tasks_rev(store_rev(&root));
+    let tree = tree_now(&mut core);
+    let part = row_named(&tree, "Rate limits");
+    assert_eq!(
+        (part["parent"].clone(), part["mark"].clone()),
+        (json!(show), json!("◌"))
+    );
+    assert_eq!(stored_state(&root, part["id"].as_str().unwrap()), "draft");
+    // a why left empty: refused with the rule, and nothing is written
+    let before = tasks::snapshot(&root);
+    let refused = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "add", "id": store, "role": "creates", "node": "blog/store/likes.py::unlike_all",
+                    "node_kind": "function", "why": "" }),
+        )
+        .unwrap();
+    assert_eq!(refused["ok"], false);
+    assert!(
+        refused["text"]
+            .as_str()
+            .unwrap()
+            .contains("the why of `creates`"),
+        "{refused}"
+    );
+    assert_eq!(tasks::snapshot(&root), before, "a refusal writes nothing");
+    // nothing hangs on a leaf: the rule of `agents/02` §4, with the part to use
+    let refused = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "add", "id": like, "title": "a child" }),
+        )
+        .unwrap();
+    assert_eq!(refused["ok"], false);
+    assert!(
+        refused["text"].as_str().unwrap().contains("is a leaf"),
+        "{refused}"
+    );
+    assert_eq!(tasks::snapshot(&root), before);
+    // a task is never the index changing
+    assert_eq!(
+        core.request("vnoc/structure", Value::Null).unwrap()["revision"]
+            .as_u64()
+            .unwrap(),
+        revision
+    );
+    assert_eq!(core.saw("vnoc/indexChanged"), 0);
+    core.finish();
+}
+
+/// A unit with a removal after the leaves that name the node it removes, planned by you under the project's task.
+const RETIRE: &str = r#"
+[[task]]
+key = "retire"
+title = "Retire rank_posts"
+unit = true
+under = "TOP"
+
+[[task]]
+key = "feed"
+under = "retire"
+changes = "blog/feed.py::build_feed"
+why = "build the feed without ranking by length"
+
+[[task]]
+key = "file"
+under = "retire"
+changes = "tests/test_feed.py"
+why = "the test file stops importing rank_posts"
+
+[[task]]
+key = "test"
+under = "retire"
+changes = "tests/test_feed.py::test_rank_posts"
+why = "the test stops calling rank_posts"
+
+[[task]]
+key = "removal"
+under = "retire"
+removes = "blog/feed.py::rank_posts"
+why = "nothing ranks posts by length any more"
+"#;
+
+#[test]
+fn a_title_a_why_and_a_plan_edited_on_screen_are_logged_by_you_and_a_move_renumbers_and_a_move_that_breaks_an_order_is_refused()
+ {
+    let (root, ids) = tasks_proposed("edit");
+    let (mut core, _) = tasks_core(&root);
+    let (likes, show, like) = (
+        id_of(&ids, "likes:likes"),
+        id_of(&ids, "likes:show"),
+        id_of(&ids, "likes:like"),
+    );
+    let (save, count) = (id_of(&ids, "likes:save"), id_of(&ids, "likes:count"));
+    // the editor has been given the tree: from then on it is told when the store moves
+    tree_now(&mut core);
+    // the title of `1.2` is the row's new line
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "edit", "id": show, "title": "Show the counts" }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    core.wait_for_tasks_rev(store_rev(&root));
+    assert_eq!(
+        row_of(&tree_now(&mut core), show)["line"],
+        "Show the counts"
+    );
+    // a leaf's why, on its touch: the panel's touches say it, and the log has the record
+    let why = "one user's one mark on one post, kept once";
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "edit", "id": like, "why": why }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    let panel = core.request("vnoc/task", json!({ "id": like })).unwrap();
+    assert_eq!(panel["task"]["touches"][0]["why"], why);
+    assert_eq!(panel["task"]["touches"][0]["role"], "creates");
+    // a part has no write, so no why: refused, and nothing written
+    let before = tasks::snapshot(&root);
+    let refused = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "edit", "id": show, "why": "a why for a part" }),
+        )
+        .unwrap();
+    assert_eq!(refused["ok"], false);
+    assert!(
+        refused["text"].as_str().unwrap().contains("writes nothing"),
+        "{refused}"
+    );
+    assert_eq!(tasks::snapshot(&root), before);
+    // the plan of likes: the panel's PLAN shows it, and its log has the record
+    let text = "People can like a post.\n\nA like is kept once per user.\n";
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "edit", "id": likes, "body": text }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    let panel = core.request("vnoc/task", json!({ "id": likes })).unwrap();
+    assert_eq!(panel["task"]["brief"]["plan"], text);
+    assert_eq!(panel["task"]["words"], text);
+    let entry = panel["task"]["log"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (entry["by"].clone(), entry["kind"].clone()),
+        (json!("you"), json!("note"))
+    );
+    assert_eq!(entry["text"], "edited the plan");
+    // `1.1.3` before `1.1.2`: the numbers follow
+    let tree = tree_now(&mut core);
+    assert_eq!(
+        (
+            row_of(&tree, save)["number"].clone(),
+            row_of(&tree, count)["number"].clone()
+        ),
+        (json!("1.1.2"), json!("1.1.3"))
+    );
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "move", "id": count, "before": save }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    core.wait_for_tasks_rev(store_rev(&root));
+    let tree = tree_now(&mut core);
+    assert_eq!(
+        (
+            row_of(&tree, count)["number"].clone(),
+            row_of(&tree, save)["number"].clone()
+        ),
+        (json!("1.1.2"), json!("1.1.3"))
+    );
+    // a leaf cannot go under a leaf, and a task cannot go under what hangs on it: refused with the reason
+    for (id, under) in [(show, like), (id_of(&ids, "likes:store"), count)] {
+        let refused = core
+            .request(
+                "vnoc/tasksDo",
+                json!({ "verb": "move", "id": id, "under": under }),
+            )
+            .unwrap();
+        assert_eq!(refused["ok"], false, "{refused}");
+    }
+    // a removal placed before a leaf that names its node is refused with both numbers and the move that works
+    let top = id_of(&ids, "miniblog:miniblog");
+    let out = vnoc_task(
+        &root,
+        &["plan", "--file", "-", "--json"],
+        &RETIRE.replace("TOP", top),
+        None,
+    );
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stderr),
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let planned: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let find = |n: usize| {
+        planned["answer"]["tasks"][n]["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let (test, removal) = (find(3), find(4));
+    core.wait_for_tasks_rev(store_rev(&root));
+    let before = tasks::snapshot(&root);
+    let refused = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "move", "id": removal, "before": test }),
+        )
+        .unwrap();
+    assert_eq!(refused["ok"], false, "{refused}");
+    let words = refused["text"].as_str().unwrap();
+    assert!(
+        words.contains("removes before it") && words.contains("vnoc task move"),
+        "{words}"
+    );
+    assert_eq!(tasks::snapshot(&root), before, "a refusal writes nothing");
+    assert_eq!(core.saw("vnoc/indexChanged"), 0);
+    core.finish();
+}
+
+#[test]
+fn a_deleted_unit_is_listed_in_the_trash_newest_first_and_restored_with_its_rows_and_a_read_of_the_trash_writes_nothing()
+ {
+    let (root, ids) = tasks_proposed("restore");
+    let (mut core, _) = tasks_core(&root);
+    let (follows, rename) = (id_of(&ids, "follows:follows"), id_of(&ids, "rename:rename"));
+    tree_now(&mut core);
+    let empty = core.request("vnoc/tasksTrash", Value::Null).unwrap();
+    assert_eq!(
+        (empty["store"].clone(), empty["message"].clone()),
+        (json!(true), json!("the trash is empty"))
+    );
+    for unit in [follows, rename] {
+        let done = core
+            .request("vnoc/tasksDo", json!({ "verb": "delete", "id": unit }))
+            .unwrap();
+        assert_eq!(done["ok"], true, "{done}");
+        // the entry's name has the second it went: two deletes in one second would be refused
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+    }
+    core.wait_for_tasks_rev(store_rev(&root));
+    let before = tasks::snapshot(&root);
+    let trash = core.request("vnoc/tasksTrash", Value::Null).unwrap();
+    assert_eq!(tasks::snapshot(&root), before, "a read writes nothing");
+    let rows = trash["rows"].as_array().unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|r| r["line"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["Rename Post.body to text", "Follow users"],
+        "newest first"
+    );
+    assert_eq!(
+        (rows[1]["tasks"].clone(), rows[1]["id"].clone()),
+        (json!(4), json!(follows))
+    );
+    assert!(
+        rows[1]["when"].as_str().unwrap().starts_with("20"),
+        "{trash}"
+    );
+    assert!(rows[1]["ago"].as_str().is_some(), "{trash}");
+    // restored from the menu: its rows are back
+    let entry = rows[1]["entry"].as_str().unwrap().to_string();
+    let done = core
+        .request("vnoc/tasksDo", json!({ "verb": "restore", "id": entry }))
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    assert!(
+        done["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("restored: Follow users"),
+        "{done}"
+    );
+    core.wait_for_tasks_rev(store_rev(&root));
+    let tree = tree_now(&mut core);
+    assert_eq!(row_of(&tree, follows)["line"], "Follow users");
+    assert!(
+        tree_lines(&tree).iter().any(|l| l.contains("build_feed")),
+        "its leaves came with it"
+    );
+    // once back it is no entry: a second restore is refused with what the trash holds, and writes nothing
+    let before = tasks::snapshot(&root);
+    let refused = core
+        .request("vnoc/tasksDo", json!({ "verb": "restore", "id": entry }))
+        .unwrap();
+    assert_eq!(refused["ok"], false);
+    assert!(
+        refused["refusals"][0]["fix"]
+            .as_str()
+            .unwrap()
+            .contains("in the trash"),
+        "{refused}"
+    );
+    assert_eq!(tasks::snapshot(&root), before);
+    assert_eq!(
+        core.request("vnoc/tasksTrash", Value::Null).unwrap()["rows"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(core.saw("vnoc/indexChanged"), 0);
+    core.finish();
+}
+
 #[test]
 fn your_turn_with_no_store_is_no_row_and_a_verb_with_no_store_is_refused_and_neither_makes_a_folder()
  {

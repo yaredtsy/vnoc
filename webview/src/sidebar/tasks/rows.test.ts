@@ -3,12 +3,13 @@ import { test } from "node:test";
 
 import type { TaskRow } from "@vnoc/shared/tasks.ts";
 
-import { taskKey, visibleRows } from "./rows.ts";
+import { controlsOf, taskKey, visibleRows } from "./rows.ts";
 
 // What the page makes of the core's rows: which are on screen, and what a key does. The rows are the core's; a table of them is enough.
 
 const row = (id: string, depth: number, parent: string | null, has_children: boolean): TaskRow => ({
   id, number: null, parent, depth, kind: depth === 0 ? "unit" : has_children ? "part" : "leaf", mark: "○", state: "ready", role: null, line: id, right: null, done: null, all: null, dropped: 0, has_children, held_by: null,
+  allows: { add: !(depth > 0 && !has_children), title: true, why: depth > 0 && !has_children, plan: true, moves: depth > 0 },
 });
 
 // likes (store (like, save), show (rank)), follows (user)
@@ -59,4 +60,14 @@ test("Enter and Space select the row that has the focus", () => {
   assert.equal(taskKey("Enter", -1, rows, new Set(["likes"])), null);
   assert.equal(taskKey("a", 0, rows, new Set()), null);
   assert.equal(taskKey("Enter", 0, [], new Set()), null);
+});
+
+test("`+` adds under a row that takes a child and `m` moves a row that moves; a row that does not has neither key and neither control", () => {
+  assert.deepEqual(taskKey("+", 1, ROWS, new Set()), { type: "add", id: "store" });
+  assert.equal(taskKey("+", 2, ROWS, new Set()), null, "a leaf takes no child");
+  assert.deepEqual(taskKey("m", 2, ROWS, new Set()), { type: "moveTo", id: "like" });
+  assert.equal(taskKey("m", 0, ROWS, new Set()), null, "a unit does not move");
+  assert.deepEqual(controlsOf(ROWS[1]), ["add", "move"]);
+  assert.deepEqual(controlsOf(ROWS[2]), ["move"]);
+  assert.deepEqual(controlsOf(ROWS[0]), ["add"]);
 });

@@ -9,6 +9,8 @@ import { on, request } from "../host.ts";
 export type Tab = "brief" | "log";
 
 interface Held {
+  /** the field being edited in place: `title`, or `why:<node>` for the why of a touch; null: none */
+  editing: string | null;
   /** the selected task: null closes the panel */
   selected: string | null;
   /** the core's panel of `selected`; null until it answers */
@@ -18,7 +20,10 @@ interface Held {
   copied: boolean;
 }
 
-export const useTaskPanel = create<Held>(() => ({ selected: null, answer: null, tab: "brief", copied: false }));
+export const useTaskPanel = create<Held>(() => ({ editing: null, selected: null, answer: null, tab: "brief", copied: false }));
+
+/** A field of the panel opens in a box (the pencil beside it), or closes (Enter kept it, Escape cancelled). */
+export const setEditing = (editing: string | null) => useTaskPanel.setState({ editing });
 
 let asked = 0;
 
@@ -59,7 +64,7 @@ export function copyHandover(text: string): void {
 function selectedNow(id: string | null): void {
   // another task is a new panel: the Brief tab, and none of the old task's words until the core answers
   const same = useTaskPanel.getState().selected === id;
-  useTaskPanel.setState(same ? { selected: id } : { selected: id, answer: null, tab: "brief" });
+  useTaskPanel.setState(same ? { selected: id } : { selected: id, answer: null, tab: "brief", editing: null });
   loadPanel();
 }
 

@@ -8,6 +8,12 @@ export type TaskDrawn = Extract<Notes, { type: "taskDrawn" }>;
 
 const rowOf = (r: TaskRow) => ({ id: r.id, number: r.number, mark: r.mark, line: r.line, state: r.state, count: r.all !== null && r.done !== null ? `${r.done}/${r.all}` : null, right: r.right?.text ?? null });
 
+/** The controls the panel draws to edit its task, as the core's `allows` has them: the title, the why of a touch, the plan. A task the core allows no edit on draws none. */
+export const controlsOf = (task: Pick<NonNullable<TaskAnswer["task"]>, "row"> | null): string[] => {
+  const allows = task?.row.allows;
+  return allows ? [...(allows.title ? ["title"] : []), ...(allows.why ? ["why"] : []), ...(allows.plan ? ["plan"] : [])] : [];
+};
+
 /** The note for a panel that shows `answer` (null: the core has not answered yet) on `tab`, with `copied`: the handover words were just copied. */
 export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, copied: boolean): TaskDrawn {
   const task = answer?.task ?? null;
@@ -28,5 +34,8 @@ export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, 
     log: task?.log.map((e) => ({ when: e.when, by: e.by, kind: e.kind, text: e.text })) ?? [],
     handover: task?.handover ?? null,
     copied,
+    title: task?.title ?? "",
+    touches: task?.touches.map((t) => ({ role: t.role, node: t.node, why: t.why })) ?? [],
+    controls: controlsOf(task),
   };
 }

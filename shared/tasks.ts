@@ -37,6 +37,22 @@ export interface TaskRow {
   /** something is under it that a row is made of: the page may unfold it */
   has_children: boolean;
   held_by: string | null;
+  /** which edits the commands allow on it now: a control is drawn where its edit is allowed, and nowhere else */
+  allows: TaskAllows;
+}
+
+/** Which edits one task allows (`crates/vnoc/src/tasks/edit.rs`, `allows`): the core's answer, found by the rule the commands themselves use. */
+export interface TaskAllows {
+  /** a child may be added under it, and a task may be moved under it */
+  add: boolean;
+  /** its title may be edited */
+  title: boolean;
+  /** the why of its write may be edited */
+  why: boolean;
+  /** its `plan.md` may be edited */
+  plan: boolean;
+  /** it may be moved */
+  moves: boolean;
 }
 
 /** `vnoc/tasks`: the units, each with what is under it, depth first. */
@@ -128,6 +144,14 @@ export interface TaskWideRipple {
   said: string | null;
 }
 
+/** One touch of a task: what it does to a node, and why. */
+export interface TaskTouch {
+  /** `creates` · `changes` · `adds` · `removes` · `reads` */
+  role: string;
+  node: string;
+  why: string | null;
+}
+
 /** One task as its panel draws it. */
 export interface TaskPanel {
   /** its own row (depth 0): the number, the mark, the line, the state, who has it */
@@ -152,6 +176,10 @@ export interface TaskPanel {
   widest: TaskWideRipple[];
   /** the verbs of yours the task has now, in the order they are drawn: the page draws these and only these */
   buttons: TaskButton[];
+  /** its own title as written (a leaf's may be empty: its line is then its node's name) */
+  title: string;
+  /** its touches, each with the why `vnoc task edit --why --touch` changes */
+  touches: TaskTouch[];
   /** oldest first */
   log: TaskLogEntry[];
   /** the lines of the log that were not read */
@@ -203,6 +231,50 @@ export interface TaskRefusal {
   task: string | null;
   why: string;
   fix: string;
+}
+
+/** The verbs `vnoc/tasksDo` takes beside a button's: `add` (a child under the task), `edit` (its title, a why, its plan), `move` and `restore`. Every field but `verb` and `id` is for one verb. */
+export interface TasksDoParams {
+  verb: string;
+  /** the task the verb is on; for `restore`, the trash entry */
+  id: string;
+  line?: string;
+  without?: string[];
+  title?: string;
+  why?: string;
+  body?: string;
+  touch?: string;
+  role?: string;
+  node?: string;
+  node_kind?: string;
+  under?: string;
+  before?: string;
+  after?: string;
+}
+
+/** One entry of the trash, as *Restore a deleted plan…* lists it. */
+export interface TrashRow {
+  /** the entry's folder: what `restore` is given */
+  entry: string;
+  /** the unit that was deleted */
+  id: string;
+  line: string;
+  /** how many tasks come back with it */
+  tasks: number;
+  /** UTC, when it was deleted */
+  at: string;
+  /** as the lists print it: `2026-12-01 10:15` */
+  when: string;
+  /** how long ago: `18 min`, `2 h`, `3 days` */
+  ago: string;
+}
+
+/** `vnoc/tasksTrash`: what the trash holds, the newest first. */
+export interface TasksTrash {
+  store: boolean;
+  /** with nothing to restore: what to say */
+  message: string | null;
+  rows: TrashRow[];
 }
 
 /** `vnoc/tasksDo`: what the command said, or every reason it was refused (nothing is written then). */

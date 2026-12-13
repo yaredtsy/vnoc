@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+use serde::Serialize;
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, value};
 
 use super::address::Address;
@@ -16,7 +17,90 @@ use super::plan::Plan;
 use super::plan_file::{
     Checked, Ctx, Intent, Pending, PlanFile, PlanTask, Refusal, Rewritten, check, check_changed,
 };
-use super::task::{CommitMark, Mode, Need, Reviewer, Role, Run, Stored, TaskType, Touch, Words};
+use super::task::{
+    CommitMark, Mode, Need, Reviewer, Role, Run, Stored, TaskFile, TaskType, Touch, Words,
+};
+
+// ------------------------------------------------------------------------------------------------------------------ what a task allows
+
+/// What may be done to one task by hand, as the commands below would answer it (`build/05` TK24a): the screens draw a control exactly where its edit is allowed.
+/// One function answers it for the commands and for the screens, so a control and the refusal of its command cannot disagree (`model/00`). No state of a task
+/// takes an edit away: a done leaf's why is edited as `model/08` §3 says (the leaf is then opened again, which TK8 builds).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Allows {
+    /// a child may be added under it, and a task may be moved under it
+    pub add: bool,
+    /// `edit --title`
+    pub title: bool,
+    /// `edit --why`: it has a write whose why is the default of the command
+    pub why: bool,
+    /// `edit --body-file`: its `plan.md`
+    pub plan: bool,
+    /// `move`
+    pub moves: bool,
+}
+
+/// Why `parent` cannot have a task under it, or `None` when it can: a ripple goes with its leaf, and a task that writes is a leaf (`agents/02` §4: *a task with
+/// children has none of `creates`, `changes`, `adds`, `removes`*).
+pub fn cannot_take_children(plan: &Plan, parent: &TaskId) -> Option<Refusal> {
+    let node = plan.task(parent)?;
+    let label = plan.label(parent);
+    if node.file.is_ripple() {
+        Some(Refusal::new(
+            Some(&label),
+            "a ripple has no tasks under it: it goes with its leaf",
+            "add the task under the leaf's part",
+        ))
+    } else if node.file.has_write() {
+        Some(Refusal::new(
+            Some(&label),
+            "is a leaf: it writes a node, and only a task that writes nothing has tasks under it",
+            "add the task under the part this leaf is in",
+        ))
+    } else {
+        None
+    }
+}
+
+/// A ripple's words are its leaf's.
+fn ripple_words(plan: &Plan, id: &TaskId) -> Option<Refusal> {
+    let node = plan.task(id)?;
+    node.file.is_ripple().then(|| {
+        Refusal::new(
+            Some(&plan.label(id)),
+            "a ripple has no title or plan of its own: they are its leaf's",
+            "edit the leaf",
+        )
+    })
+}
+
+/// The touch `edit --why` changes when no `--touch` is given: the first write that was not found.
+fn default_why_touch(file: &TaskFile) -> Option<usize> {
+    file.touches
+        .iter()
+        .position(|t| t.role.is_write() && !t.found)
+}
+
+/// What the commands below allow on `id` now.
+pub fn allows(plan: &Plan, id: &TaskId) -> Allows {
+    let Some(node) = plan.task(id) else {
+        return Allows {
+            add: false,
+            title: false,
+            why: false,
+            plan: false,
+            moves: false,
+        };
+    };
+    let words = ripple_words(plan, id).is_none();
+    Allows {
+        add: cannot_take_children(plan, id).is_none(),
+        title: words,
+        why: default_why_touch(&node.file).is_some(),
+        plan: words,
+        moves: !node.file.is_ripple(),
+    }
+}
 
 /// A task to add.
 #[derive(Debug, Clone, Default)]
@@ -35,6 +119,14 @@ pub struct AddSpec {
 
 /// One task, by hand: a plan file of one task (so every rule is the rules of a plan).
 pub fn add(ctx: &Ctx, spec: &AddSpec) -> Checked {
+    if let Some(under) = &spec.under
+        && let Some(refusal) = cannot_take_children(ctx.plan, under)
+    {
+        return Checked {
+            refusals: vec![refusal],
+            ..Checked::default()
+        };
+    }
     let task = PlanTask {
         key: "new".to_string(),
         under: spec.under.as_ref().map(ToString::to_string),
@@ -141,10 +233,24 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
     let mut texts: Option<String> = None;
     let mut refusals: Vec<Refusal> = Vec::new();
     let label = ctx.plan.label(id);
+    if (spec.title.is_some() || spec.plan.is_some())
+        && let Some(refusal) = ripple_words(ctx.plan, id)
+    {
+        refusals.push(refusal);
+    }
+    let mut records: Vec<Pending> = Vec::new();
     if let Some(title) = &spec.title {
+        // the plan is edited, the history never is: the log says what the title was
+        if *title != file.title {
+            records.push(Pending::Note(format!(
+                "title was \"{}\", now \"{title}\"",
+                file.title
+            )));
+        }
         file.title = title.clone();
     }
     if let Some(plan) = &spec.plan {
+        records.push(Pending::Note("edited the plan".to_string()));
         texts = Some(plan.clone());
     }
     if let Some(check_) = &spec.check {
@@ -181,7 +287,6 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
             file.reviewers = Some(stages);
         }
     }
-    let mut records: Vec<Pending> = Vec::new();
     if let Some(why) = &spec.why {
         let target = match &spec.touch {
             Some(n) => match Address::parse(n) {
@@ -195,10 +300,7 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
                     None
                 }
             },
-            None => file
-                .touches
-                .iter()
-                .position(|t| t.role.is_write() && !t.found),
+            None => default_why_touch(&file),
         };
         match target {
             Some(i) => {
@@ -493,6 +595,11 @@ pub fn move_to(ctx: &Ctx, id: &TaskId, to: &MoveTo) -> Checked {
             "a task cannot go under itself or under what hangs on it",
             "name a task outside it",
         );
+    }
+    if let Some(p) = &parent
+        && let Some(refusal) = cannot_take_children(plan, p)
+    {
+        return refused(Some(&label), refusal.why, refusal.fix);
     }
     let mut file = node.file.clone();
     file.parent = parent;

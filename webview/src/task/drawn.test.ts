@@ -3,15 +3,15 @@ import { test } from "node:test";
 
 import type { TaskAnswer, TaskRow } from "@vnoc/shared/tasks.ts";
 
-import { drawnOf } from "./drawn.ts";
+import { controlsOf, drawnOf } from "./drawn.ts";
 
 // What the panel tells the suite it drew: the core's words, as they were drawn.
 
-const row = (over: Partial<TaskRow>): TaskRow => ({ id: "ab12", number: "1.1.2", parent: "ab00", depth: 0, kind: "leaf", mark: "◐", state: "doing", role: "+", line: "save_like", right: null, done: null, all: null, dropped: 0, has_children: false, held_by: "claude-A", ...over });
+const row = (over: Partial<TaskRow>): TaskRow => ({ id: "ab12", number: "1.1.2", parent: "ab00", depth: 0, kind: "leaf", mark: "◐", state: "doing", role: "+", line: "save_like", right: null, done: null, all: null, dropped: 0, has_children: false, held_by: "claude-A", allows: { add: false, title: true, why: true, plan: true, moves: true }, ...over });
 const answer = (over: Partial<NonNullable<TaskAnswer["task"]>> = {}): TaskAnswer => ({
   store: true,
   message: null,
-  task: { row: row({}), under: "Miniblog › 1 Add likes", handover: "Work on task ab12: run `vnoc task show ab12` first", words: "keep one like", brief: {}, parts: [{ name: "WRITE", lines: ["+ blog/store/likes.py::save_like"] }], children: [], dropped: [], plan: null, widest: [], buttons: [], log: [{ id: "e1", at: "2026-12-01T09:30:00Z", when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }], log_problems: [], ...over },
+  task: { row: row({}), under: "Miniblog › 1 Add likes", handover: "Work on task ab12: run `vnoc task show ab12` first", words: "keep one like", brief: {}, parts: [{ name: "WRITE", lines: ["+ blog/store/likes.py::save_like"] }], children: [], dropped: [], plan: null, widest: [], buttons: [], title: "", touches: [{ role: "creates", node: "blog/store/likes.py::save_like", why: "keep one like" }], log: [{ id: "e1", at: "2026-12-01T09:30:00Z", when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }], log_problems: [], ...over },
 });
 
 test("a panel says its head, its words, its parts and its log as the core gave them", () => {
@@ -60,4 +60,15 @@ test("a proposed task says its summary, its widest ripples and the buttons it ha
   assert.deepEqual(drawn.widest, [{ number: "1.2.1↳", leaf: "1.2.1 save_like", nodes: 4, why: "what hangs on it", said: "a renamed field breaks every user at once" }]);
   assert.deepEqual(drawn.buttons, [{ verb: "approve", label: "Approve", primary: true }, { verb: "send-back", label: "Send back", primary: false }]);
   assert.deepEqual(drawnOf("ab12", answer(), "brief", false).buttons, [], "a task with no verbs draws no button");
+});
+
+test("the panel draws a control for each edit the core allows, and none for one it does not: a part has no why, a ripple no words", () => {
+  const allows = (over: Partial<TaskRow["allows"]>): Partial<TaskRow> => ({ allows: { add: true, title: true, why: false, plan: true, moves: true, ...over } });
+  assert.deepEqual(drawnOf("ab12", answer(), "brief", false).controls, ["title", "why", "plan"], "a leaf");
+  assert.deepEqual(drawnOf("ab00", answer({ row: row(allows({})) }), "brief", false).controls, ["title", "plan"], "a part");
+  assert.deepEqual(controlsOf(answer({ row: row(allows({ title: false, plan: false })) }).task), [], "a ripple");
+  assert.deepEqual(controlsOf(null), []);
+  const drawn = drawnOf("ab12", answer({ title: "Save a like" }), "brief", false);
+  assert.equal(drawn.title, "Save a like");
+  assert.deepEqual(drawn.touches, [{ role: "creates", node: "blog/store/likes.py::save_like", why: "keep one like" }]);
 });

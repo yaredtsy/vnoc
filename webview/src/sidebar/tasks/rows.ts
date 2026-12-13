@@ -3,6 +3,11 @@
 
 import type { TaskRow } from "@vnoc/shared/tasks.ts";
 
+/** The controls a row draws: `add` (the `+` on its hover) and `move` (*Move to…* in its menu, and the drag), as the core's `allows` says. A row the core allows nothing on draws none. */
+export function controlsOf(row: Pick<TaskRow, "allows">): string[] {
+  return [...(row.allows.add ? ["add"] : []), ...(row.allows.moves ? ["move"] : [])];
+}
+
 /** The rows on screen: every row whose parents are all unfolded. `open` is the ids of the rows that are unfolded; the rows are in the core's order, each before what is under it. */
 export function visibleRows(rows: readonly TaskRow[], open: ReadonlySet<string>): TaskRow[] {
   const shown: TaskRow[] = [];
@@ -18,11 +23,11 @@ export function visibleRows(rows: readonly TaskRow[], open: ReadonlySet<string>)
 }
 
 /** What a key does to the tree: the row that has the focus moves, a row folds or unfolds, or a row is selected. */
-export type TaskKey = { type: "focus"; index: number } | { type: "open"; id: string } | { type: "shut"; id: string } | { type: "select"; id: string } | null;
+export type TaskKey = { type: "focus"; index: number } | { type: "open"; id: string } | { type: "shut"; id: string } | { type: "select"; id: string } | { type: "add"; id: string } | { type: "moveTo"; id: string } | null;
 
 /**
  * `↑` `↓` move the focus (never past the first or the last row), `Home` and `End` go to the ends, `→` unfolds a folded row and goes into an unfolded one, `←` folds an unfolded row and goes to the parent of
- * a folded one, `Enter` and `Space` select. `rows` are the rows on screen, `index` the one that has the focus (-1: none yet).
+ * a folded one, `Enter` and `Space` select, `+` adds a task under the row and `m` moves it (*Move to…*), each only where the row's `allows` has it. `rows` are the rows on screen, `index` the one that has the focus (-1: none yet).
  */
 export function taskKey(key: string, index: number, rows: readonly TaskRow[], open: ReadonlySet<string>): TaskKey {
   if (rows.length === 0) return null;
@@ -48,6 +53,10 @@ export function taskKey(key: string, index: number, rows: readonly TaskRow[], op
     case "Enter":
     case " ":
       return row ? { type: "select", id: row.id } : null;
+    case "+":
+      return row?.allows.add ? { type: "add", id: row.id } : null;
+    case "m":
+      return row?.allows.moves ? { type: "moveTo", id: row.id } : null;
     default:
       return null;
   }

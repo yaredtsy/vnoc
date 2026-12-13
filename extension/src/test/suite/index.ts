@@ -9,7 +9,7 @@ const SUITES = ["limits", "skeleton", "bar", "session", "sidebar", "attention", 
 /** Suites that need a window of their own, with a core that is slow on purpose (`runTest.ts` starts it with `VNOC_WINDOW=held`): in no other window, and no other suite in that one. */
 const HELD = ["waits"];
 /** Suites that need a window of their own on Miniblog (`runTest.ts` starts each with `VNOC_WINDOW=<its name>`): in no other window, and no other suite in that one. */
-const TASKS = ["tasks", "turn"];
+const TASKS = ["tasks", "turn", "tasksedit"];
 
 /**
  * Suites that do not pass alone, and what they need first (found by running each suite alone). `attention` and `calls` wait for the host to read the structure,
@@ -24,7 +24,7 @@ const NEEDS: Record<string, string[]> = { attention: ["session"], calls: ["sessi
  */
 function chosen(): string[] {
   if (process.env.VNOC_WINDOW === "held") return HELD;
-  if (process.env.VNOC_WINDOW === "tasks" || process.env.VNOC_WINDOW === "turn") return [process.env.VNOC_WINDOW];
+  if (process.env.VNOC_WINDOW !== undefined && TASKS.includes(process.env.VNOC_WINDOW)) return [process.env.VNOC_WINDOW];
   const asked = (process.env.VNOC_SUITE ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const unknown = asked.filter((s) => !SUITES.includes(s) && !HELD.includes(s) && !TASKS.includes(s));
   if (unknown.length > 0) throw new Error(`VNOC_SUITE names no suite: ${unknown.join(", ")} (they are ${[...SUITES, ...HELD, ...TASKS].join(", ")})`);

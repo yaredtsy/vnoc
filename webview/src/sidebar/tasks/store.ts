@@ -42,6 +42,36 @@ export function doButton(id: string, button: TaskButton): void {
   void request("taskDo", { id, button }).catch(() => {});
 }
 
+/** `+` on a row: the host asks what the new task is, one question at a time, and the core adds it under this one. */
+export function addTask(id: string): void {
+  void request("taskAdd", { id }).catch(() => {});
+}
+
+/** A title or a touch's why was edited in place (Enter keeps): the core edits it, by you. `touch`: the node of the touch whose why it is. */
+export function editTask(id: string, field: "title" | "why", text: string, touch?: string): void {
+  void request("taskEdit", { id, field, text, ...(touch === undefined ? {} : { touch }) }).catch(() => {});
+}
+
+/** `✎ Edit plan`: the task's plan opens in an editor tab. */
+export function editPlan(id: string): void {
+  void request("taskEditPlan", { id }).catch(() => {});
+}
+
+/** A row was dropped on another: the core moves it, and says the numbers after, or why not. */
+export function moveTask(id: string, place: "before" | "under" | "after", target: string): void {
+  void request("taskMove", { id, [place]: target }).catch(() => {});
+}
+
+/** *Move to…* in a row's menu: the host asks where. */
+export function moveTo(id: string): void {
+  void request("taskMoveTo", { id }).catch(() => {});
+}
+
+/** *Restore a deleted plan…* in the TASKS menu: the host lists the trash and restores the entry picked. */
+export function restoreTask(): void {
+  void request("taskRestore").catch(() => {});
+}
+
 /** Asks the host for the rows again. Only the newest ask is taken: a slow answer to an older one never replaces a newer. A failed ask keeps what is drawn (the core is starting again, or stopped). */
 export function loadTree(): void {
   const mine = ++asked;

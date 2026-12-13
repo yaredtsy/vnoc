@@ -138,6 +138,13 @@
     "plan": null,
     "row": {
       "all": null,
+      "allows": {
+        "add": false,
+        "moves": false,
+        "plan": false,
+        "title": false,
+        "why": true
+      },
       "depth": 0,
       "done": null,
       "dropped": 0,
@@ -153,6 +160,14 @@
       "role": null,
       "state": "waiting"
     },
+    "title": "",
+    "touches": [
+      {
+        "node": "blog/api/app.py::create_app",
+        "role": "adds",
+        "why": "register the likes router"
+      }
+    ],
     "under": "Miniblog › 1 Add likes › 1.2 Show them › 1.2.1 like_post",
     "widest": [],
     "words": null

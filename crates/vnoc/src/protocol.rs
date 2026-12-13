@@ -1120,6 +1120,34 @@ pub struct TasksDoParams {
     /// `approve`: the tasks to leave out
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub without: Option<Vec<String>>,
+    /// `add`: the title of the new task (a leaf may have none); `edit`: its new title
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// `add`: what the leaf says of its node; `edit`: the new why of a touch
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// `edit`: the whole new `plan.md` of the task
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// `edit` of a why: the node of the touch it is on; none is the leaf's own write
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub touch: Option<String>,
+    /// `add`: what the new leaf does to its node: `creates` · `changes` · `adds` · `removes`; none for a part
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// `add`: the node of the new leaf (an address: `path::name`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+    /// `add` of a `creates`: what it makes: `function` · `class` · `file` · `folder`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_kind: Option<String>,
+    /// `move`: the task it goes under; `before` and `after`: the sibling it goes beside
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub under: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
 }
 
 impl Request for TasksDo {
@@ -1127,6 +1155,16 @@ impl Request for TasksDo {
     /// `DoAnswer`
     type Result = serde_json::Value;
     const METHOD: &'static str = "vnoc/tasksDo";
+}
+
+/// `vnoc/tasksTrash`: what the trash holds, the newest first: the entries *Restore a deleted plan…* offers (`docs/29-tasks/build/05` TK24a). A read: it writes nothing.
+pub enum TasksTrash {}
+
+impl Request for TasksTrash {
+    type Params = serde_json::Value;
+    /// `TrashView`
+    type Result = serde_json::Value;
+    const METHOD: &'static str = "vnoc/tasksTrash";
 }
 
 /// `vnoc/tasksChanged` (core → editor): the tasks' store moved (a plan, a verb, a hand-made file with a new `rev`), or the code the rows were made against did.

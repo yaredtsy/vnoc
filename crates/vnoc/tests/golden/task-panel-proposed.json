@@ -186,6 +186,13 @@
     "children": [
       {
         "all": 1,
+        "allows": {
+          "add": true,
+          "moves": true,
+          "plan": true,
+          "title": true,
+          "why": false
+        },
         "depth": 0,
         "done": 0,
         "dropped": 0,
@@ -203,6 +210,13 @@
       },
       {
         "all": 3,
+        "allows": {
+          "add": true,
+          "moves": true,
+          "plan": true,
+          "title": true,
+          "why": false
+        },
         "depth": 0,
         "done": 0,
         "dropped": 0,
@@ -220,6 +234,13 @@
       },
       {
         "all": 2,
+        "allows": {
+          "add": true,
+          "moves": true,
+          "plan": true,
+          "title": true,
+          "why": false
+        },
         "depth": 0,
         "done": 0,
         "dropped": 0,
@@ -298,6 +319,13 @@
     },
     "row": {
       "all": 6,
+      "allows": {
+        "add": true,
+        "moves": true,
+        "plan": true,
+        "title": true,
+        "why": false
+      },
       "depth": 0,
       "done": 0,
       "dropped": 0,
@@ -316,6 +344,8 @@
       "role": null,
       "state": "proposed"
     },
+    "title": "Add likes",
+    "touches": [],
     "under": "Miniblog",
     "widest": [],
     "words": "People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n\nThe feed ranks by likes.\n"

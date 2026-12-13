@@ -1,5 +1,5 @@
-//! `vnoc/tasks`, `vnoc/task`, `vnoc/tasksTurn`, `vnoc/tasksDo` and `vnoc/tasksChanged` (`docs/29-tasks/build/05` TK21, TK24): the TASKS tree, one task's panel and *Your turn*,
-//! asked of the core; one verb of yours, done; and told when the store moved. What a request answers is `tasks::serve`'s view; this file opens the store, finds the stamp the views are kept under, and starts the poll.
+//! `vnoc/tasks`, `vnoc/task`, `vnoc/tasksTurn`, `vnoc/tasksTrash`, `vnoc/tasksDo` and `vnoc/tasksChanged` (`docs/29-tasks/build/05` TK21, TK24, TK24a): the TASKS tree, one task's panel,
+//! *Your turn* and the trash, asked of the core; one verb of yours (a decision, an `add`, an `edit`, a `move`, a `restore`), done; and told when the store moved. What a request answers is `tasks::serve`'s view; this file opens the store, finds the stamp the views are kept under, and starts the poll.
 //!
 //! A task never moves the index's revision: nothing here asks for an update or takes the project's write lock, and only `vnoc/tasksDo` writes to the store, with the
 //! functions of the commands, under the store's lock. The core looks at the
@@ -13,17 +13,20 @@ use std::time::Duration;
 use async_lsp::ResponseError;
 
 use super::{Core, State, blocking, internal, open_project, ready_project, test_millis};
-use crate::cli::task::{notes, you};
+use crate::cli::task::{notes, plan as plan_answer, you};
 use crate::index::Index;
 use crate::protocol;
 use crate::tasks::act::{self, Verb, Who};
 use crate::tasks::code::IndexCode;
 use crate::tasks::compute::compute;
+use crate::tasks::edit::{self, AddSpec, EditSpec, MoveTo};
+use crate::tasks::here::{self, Env};
 use crate::tasks::id::TaskId;
 use crate::tasks::place::Place;
-use crate::tasks::plan_file::Refusal;
+use crate::tasks::plan_file::{Checked, Ctx, Intent, Refusal};
 use crate::tasks::serve::{self, DoAnswer, DoRefusal, Stamp, TaskAnswer};
 use crate::tasks::store::{Store, StoreError, TrashEntry};
+use crate::tasks::task::Role;
 use crate::tasks::told::ListNotes;
 use crate::tours::time;
 use crate::watchdog::timed;
@@ -254,6 +257,11 @@ fn do_verb(state: &State, params: &protocol::TasksDoParams) -> Result<DoAnswer, 
         )]));
     }
     let index = state.index.read().unwrap_or_else(|e| e.into_inner());
+    match params.verb.as_str() {
+        "add" | "edit" | "move" => return do_edit(&store, project, &index, params),
+        "restore" => return Ok(do_restore(&store, &params.id)),
+        _ => {}
+    }
     let ids = |texts: &[String]| -> Result<Vec<TaskId>, DoAnswer> {
         texts
             .iter()
@@ -294,7 +302,7 @@ fn do_verb(state: &State, params: &protocol::TasksDoParams) -> Result<DoAnswer, 
             return Ok(refused(&[Refusal::new(
                 None,
                 format!("`{other}` is not a verb of yours that a button sends"),
-                "approve · send-back · drop · delete",
+                "approve · send-back · drop · delete · add · edit · move · restore",
             )]));
         }
     };
@@ -333,6 +341,208 @@ fn do_verb(state: &State, params: &protocol::TasksDoParams) -> Result<DoAnswer, 
         },
         false,
     ))
+}
+
+/// A task id, or the refusal that says it is none.
+fn task_id(text: &str) -> Result<TaskId, DoAnswer> {
+    TaskId::parse(text).map_err(|_| {
+        refused(&[Refusal::new(
+            Some(text),
+            format!("`{text}` is no task id"),
+            "see `vnoc task list --all`",
+        )])
+    })
+}
+
+/// Writes what a check made, under the store's lock, **by you**, and says what the command would: `changed: 1.2`, `planned: …`. A refusal writes nothing.
+fn write_checked(store: &Store, checked: &Checked, by: &str) -> DoAnswer {
+    if checked.is_refused() {
+        return refused(&checked.refusals);
+    }
+    let mut writer = store.clone();
+    let now = time::now();
+    match writer.write::<(), StoreError>(|change| checked.write(change, by, &now)) {
+        Ok(_) => DoAnswer {
+            ok: true,
+            text: plan_answer::answer_text(checked, &checked.answer, true, &store.read().plan),
+            refusals: Vec::new(),
+        },
+        Err(e @ (StoreError::Refused(_) | StoreError::NoSuchTask(_))) => refused(&[Refusal::new(
+            None,
+            e.to_string(),
+            "look again: `vnoc task list --all`",
+        )]),
+        Err(e) => refused(&[Refusal::new(
+            None,
+            format!("the store could not be written: {e}"),
+            "look again: `vnoc task list --all`",
+        )]),
+    }
+}
+
+/// `add`, `edit` and `move`, as the commands of that name do them (`tasks::edit`), **by you**: the same check as a plan's, every reason at once, and nothing written when there is one.
+fn do_edit(
+    store: &Store,
+    project: &crate::project::Project,
+    index: &Index,
+    params: &protocol::TasksDoParams,
+) -> Result<DoAnswer, ResponseError> {
+    let id = match task_id(&params.id) {
+        Ok(id) => id,
+        Err(refusal) => return Ok(refusal),
+    };
+    let loaded = store.read();
+    let plan = &loaded.plan;
+    let code = IndexCode::new(project, index);
+    let tree = index.tree(&project.name(), project.prefix());
+    let notes = notes::load(project, &tree, plan, store);
+    let you = here::by(
+        &Env {
+            as_flag: Some(here::YOU.to_string()),
+            ..Env::default()
+        },
+        "",
+    );
+    let mut taken: std::collections::HashSet<TaskId> = plan.depth_first().into_iter().collect();
+    for entry in store.trashed() {
+        taken.extend(entry.tasks);
+    }
+    let place = Place::find(project).map_err(internal)?;
+    let ctx = Ctx {
+        plan,
+        code: &code,
+        notes: Some(&notes),
+        by: &you,
+        intent: Intent::New,
+        taken,
+        bare: place.is_bare(),
+        now: time::now(),
+        old_plan: None,
+    };
+    let other = |text: &Option<String>| -> Result<Option<TaskId>, DoAnswer> {
+        text.as_deref().map(task_id).transpose()
+    };
+    let checked = match params.verb.as_str() {
+        "add" => {
+            let role = match params.role.as_deref() {
+                None => None,
+                Some("creates") => Some(Role::Creates),
+                Some("changes") => Some(Role::Changes),
+                Some("adds") => Some(Role::Adds),
+                Some("removes") => Some(Role::Removes),
+                Some(other) => {
+                    return Ok(refused(&[Refusal::new(
+                        None,
+                        format!("`{other}` is not what a leaf does to a node"),
+                        "creates · changes · adds · removes",
+                    )]));
+                }
+            };
+            edit::add(
+                &ctx,
+                &AddSpec {
+                    title: params.title.clone().unwrap_or_default(),
+                    under: Some(id),
+                    write: role.zip(params.node.clone()),
+                    node_kind: params.node_kind.clone(),
+                    why: params.why.clone(),
+                    ..AddSpec::default()
+                },
+            )
+        }
+        "edit" => edit::edit(
+            &ctx,
+            &id,
+            &EditSpec {
+                title: params.title.clone(),
+                plan: params.body.clone(),
+                why: params.why.clone(),
+                touch: params.touch.clone(),
+                ..EditSpec::default()
+            },
+        ),
+        _ => {
+            let to = match (
+                other(&params.under),
+                other(&params.before),
+                other(&params.after),
+            ) {
+                (Err(refusal), _, _) | (_, Err(refusal), _) | (_, _, Err(refusal)) => {
+                    return Ok(refusal);
+                }
+                (Ok(Some(under)), Ok(None), Ok(None)) => MoveTo::Under(under),
+                (Ok(None), Ok(Some(before)), Ok(None)) => MoveTo::Before(before),
+                (Ok(None), Ok(None), Ok(Some(after))) => MoveTo::After(after),
+                _ => {
+                    return Ok(refused(&[Refusal::new(
+                        None,
+                        "a move says where with one of `under`, `before`, `after`",
+                        "`vnoc task move <id> --under <id>`",
+                    )]));
+                }
+            };
+            edit::move_to(&ctx, &id, &to)
+        }
+    };
+    Ok(write_checked(store, &checked, &you.text()))
+}
+
+/// `restore`: an entry of the trash comes back, as `vnoc task restore` does it, by you. Nothing is overwritten.
+fn do_restore(store: &Store, entry: &str) -> DoAnswer {
+    let entry = entry.trim().trim_end_matches('/');
+    let mut writer = store.clone();
+    match writer.restore(entry) {
+        Ok(ids) => {
+            let after = store.read();
+            let first = ids.first().map_or(String::new(), |id| {
+                crate::tasks::brief::title_of(&after.plan, id)
+            });
+            DoAnswer {
+                ok: true,
+                text: format!(
+                    "restored: {first} · {} back from {entry}\n",
+                    if ids.len() == 1 {
+                        "1 task is".to_string()
+                    } else {
+                        format!("{} tasks are", ids.len())
+                    }
+                ),
+                refusals: Vec::new(),
+            }
+        }
+        Err(e @ (StoreError::NotInTrash(_) | StoreError::Refused(_))) => {
+            let entries: Vec<String> = store.trashed().into_iter().map(|t| t.entry).collect();
+            let fix = if entries.is_empty() {
+                "the trash is empty".to_string()
+            } else {
+                format!("in the trash: {}", entries.join(" · "))
+            };
+            refused(&[Refusal::new(Some(entry), e.to_string(), fix)])
+        }
+        Err(e) => refused(&[Refusal::new(
+            None,
+            format!("the store could not be written: {e}"),
+            "look again: `vnoc task list --all`",
+        )]),
+    }
+}
+
+/// `vnoc/tasksTrash`: what the trash holds, newest first. A read.
+pub(super) fn tasks_trash(
+    core: &mut Core,
+    _: serde_json::Value,
+) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
+    let core = core.clone();
+    timed("tasksTrash", async move {
+        let state = core.state.clone();
+        open_project(&state)?;
+        let view = blocking(move || {
+            let store = open_store(&state)?;
+            Ok::<_, ResponseError>(serve::trash(&store, now_seconds()))
+        })
+        .await??;
+        serde_json::to_value(view).map_err(internal)
+    })
 }
 
 /// `vnoc/tasksDo`: one verb of yours.

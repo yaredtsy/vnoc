@@ -83,8 +83,8 @@ const NO_THROTTLING = ["--disable-backgrounding-occluded-windows", "--disable-re
 /** The suites that run in a window of their own, with a core whose first build is held past the time a request may wait, and whose count of a tour's calls never ends (`suite/waits.test.ts`). */
 const HELD = ["waits"];
 
-/** The suites that run in a window of their own on Miniblog, with a plan made by the suite (`suite/tasks.test.ts`, and `suite/turn.test.ts`: Your turn and your verbs, on three plans nobody approved). `VNOC_SUITE=tasks` runs both. */
-const TASKS = ["tasks", "turn"];
+/** The suites that run in a window of their own on Miniblog, with a plan made by the suite (`suite/tasks.test.ts`, `suite/turn.test.ts`: Your turn and your verbs, on three plans nobody approved, and `suite/tasksedit.test.ts`: adding, editing and moving a task, restoring a plan). `VNOC_SUITE=tasks` runs all three. */
+const TASKS = ["tasks", "turn", "tasksedit"];
 
 /**
  * `VNOC_TEST_DRIVERS` (paths, separated as PATH is) is the drivers the window's core reads the code with: written as the setting `vnoc.drivers` in the window's own profile, so a build that has only the

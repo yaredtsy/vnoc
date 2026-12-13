@@ -82,7 +82,15 @@ export interface Deps {
     select(id: string | null): void;
   };
   /** what a click on a button of a task does (`taskActions.ts`): the host asks what the button says to ask, sends the verb to the core, and says what came back */
-  taskActions: { act(id: string, button: TaskButton): Promise<void> };
+  taskActions: {
+    act(id: string, button: TaskButton): Promise<void>;
+    add(parent: string): Promise<void>;
+    edit(id: string, field: "title" | "why", text: string, touch?: string): Promise<void>;
+    editPlan(id: string): void;
+    move(id: string, to: { under?: string; before?: string; after?: string }): Promise<void>;
+    moveTo(id: string): Promise<void>;
+    restore(): Promise<void>;
+  };
   /** **Ask for a Tour…**: the canvas page comes up with the ask dialog, filled in from a node or a row's tour */
   openAsk(from: { key?: string; tour?: TourId }): void;
   /** what the user does to a tour from a button (`tourActions.ts`): the host asks, saves, writes and says what happened */
@@ -164,6 +172,12 @@ export function createHandlers(d: Deps): Handlers {
     task: ({ id }) => d.tasks.panel(id),
     tasksTurn: () => d.tasks.turn(),
     taskDo: async ({ id, button }) => d.taskActions.act(id, button),
+    taskAdd: async ({ id }) => d.taskActions.add(id),
+    taskEdit: async ({ id, field, text, touch }) => d.taskActions.edit(id, field, text, touch),
+    taskEditPlan: async ({ id }) => d.taskActions.editPlan(id),
+    taskMove: async ({ id, ...to }) => d.taskActions.move(id, to),
+    taskMoveTo: async ({ id }) => d.taskActions.moveTo(id),
+    taskRestore: async () => d.taskActions.restore(),
     taskSelected: async () => ({ id: d.tasks.selected() }),
     taskSelect: async ({ id }) => d.tasks.select(id),
   };

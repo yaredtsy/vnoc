@@ -23,6 +23,7 @@ use super::act::{self, Verb, Who};
 use super::brief::{self, Brief, Ctx, Part};
 use super::code::Code;
 use super::compute::{Computed, Shown};
+use super::edit::{self, Allows};
 use super::id::TaskId;
 use super::log::{Log, Record};
 use super::plan::{Plan, Problem};
@@ -84,6 +85,8 @@ pub struct RowView {
     pub has_children: bool,
     /// who has it
     pub held_by: Option<String>,
+    /// which edits the commands allow on it now (`edit::allows`): a control is drawn where its edit is allowed
+    pub allows: Allows,
 }
 
 /// The tree: every unit with what is under it.
@@ -266,6 +269,7 @@ impl Draw<'_> {
             held_by: node
                 .and_then(|n| n.file.claim.as_ref())
                 .map(|c| c.who.clone()),
+            allows: edit::allows(plan, id),
         }
     }
 
@@ -384,10 +388,23 @@ pub struct PanelView {
     pub widest: Vec<WideRipple>,
     /// the verbs of yours the task has now, in the order they are drawn: the page draws these and only these
     pub buttons: Vec<Button>,
+    /// its own title as written (a leaf's may be empty: its line is then its node's name), for the field that edits it
+    pub title: String,
+    /// its touches, each with the why `edit --why --touch` changes
+    pub touches: Vec<TouchView>,
     /// oldest first
     pub log: Vec<LogEntry>,
     /// the lines of the log that were not read
     pub log_problems: Vec<String>,
+}
+
+/// One touch of a task, for the field that edits its why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TouchView {
+    /// `creates` · `changes` · `adds` · `removes` · `reads`
+    pub role: &'static str,
+    pub node: String,
+    pub why: Option<String>,
 }
 
 /// What `vnoc/task` answers: the task, or none when the store has no task with that id (it was dropped and trashed since the row was drawn).
@@ -502,6 +519,18 @@ fn panel_of(plan: &Plan, computed: &Computed, brief: Brief, id: &TaskId, log: &L
             Vec::new()
         },
         buttons: buttons(plan, computed, id),
+        title: plan
+            .task(id)
+            .map_or(String::new(), |n| n.file.title.clone()),
+        touches: plan
+            .touches(id)
+            .iter()
+            .map(|t| TouchView {
+                role: t.role.as_str(),
+                node: t.node.to_string(),
+                why: t.why.clone(),
+            })
+            .collect(),
         log: entries(log),
         log_problems: log
             .problems
@@ -944,6 +973,68 @@ pub fn waited_words(since: i64, now: i64) -> String {
             let days = seconds / 86_400;
             format!("{days} {}", if days == 1 { "day" } else { "days" })
         }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------------------ the trash
+
+/// One entry of the trash, as a pick lists it (`build/05` TK24a, *Restore a deleted plan…*).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TrashRowView {
+    /// the entry's folder: what `restore` is given
+    pub entry: String,
+    /// the unit that was deleted
+    pub id: String,
+    /// its title
+    pub line: String,
+    /// how many tasks come back with it
+    pub tasks: usize,
+    /// UTC, when it was deleted
+    pub at: String,
+    /// as the lists print it: `2026-12-01 10:15`
+    pub when: String,
+    /// how long ago: `18 min`, `2 h`, `3 days`
+    pub ago: String,
+}
+
+/// The trash: every entry, the newest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TrashView {
+    pub store: bool,
+    /// with nothing to restore: what to say
+    pub message: Option<String>,
+    pub rows: Vec<TrashRowView>,
+}
+
+/// What the trash holds now. `now`: seconds since 1970.
+pub fn trash(store: &Store, now: i64) -> TrashView {
+    if !store.exists() {
+        return TrashView {
+            store: false,
+            message: Some(NO_TASKS.to_string()),
+            rows: Vec::new(),
+        };
+    }
+    let mut rows: Vec<TrashRowView> = store
+        .trashed()
+        .into_iter()
+        .map(|e| TrashRowView {
+            line: store.trashed_title(&e).unwrap_or_else(|| e.id.to_string()),
+            tasks: e.tasks.len(),
+            when: time_of(&e.at),
+            ago: crate::tours::time::parse(&e.at).map_or(String::new(), |t| waited_words(t, now)),
+            id: e.id.to_string(),
+            at: e.at,
+            entry: e.entry,
+        })
+        .collect();
+    // the entry's folder name begins with the time it went: the newest first
+    rows.sort_by(|a, b| b.entry.cmp(&a.entry));
+    let message = rows.is_empty().then(|| "the trash is empty".to_string());
+    TrashView {
+        store: true,
+        message,
+        rows,
     }
 }
 

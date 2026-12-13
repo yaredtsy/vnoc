@@ -21,6 +21,8 @@ import { createHandlers } from "./relay";
 import { SessionStore } from "./session";
 import type { TaskButton } from "@vnoc/shared/tasks.ts";
 import { TaskActions } from "./taskActions";
+import { pickNode } from "./pickNode";
+import { TASK_SCHEME, TaskPlanFiles, planUri } from "./taskPlanFiles";
 import { Tasks } from "./tasks";
 import { Tours, tourContext, vnocIsAbove } from "./tours";
 import { stoppable } from "@vnoc/shared/tourWriting.ts";
@@ -245,8 +247,24 @@ export function activate(ctx: vscode.ExtensionContext) {
   let taskMessageAnswers: (string | undefined)[] | null = null;
   let taskInputAnswers: (string | undefined)[] | null = null;
   let taskPickAnswers: (string[] | undefined)[] | null = null;
+  let taskChoiceAnswers: (string | undefined)[] | null = null;
   const taskActions = new TaskActions({
     request: (method, params) => c.request(method, params),
+    rows: async () => (await tasks.tree()).rows,
+    // one question of the quick pick (TK24a): the suite queues what it answers (`answerTaskChoices`), and it answers the node too, with its address
+    choose: async (items, options) => {
+      if (taskChoiceAnswers !== null) return taskChoiceAnswers.shift();
+      const picked = await vscode.window.showQuickPick(
+        items.map((i) => ({ label: i.label, description: i.description, detail: i.detail, id: i.id })),
+        { title: options.title, placeHolder: options.prompt, ignoreFocusOut: true },
+      );
+      return picked?.id;
+    },
+    node: async (options) => {
+      if (taskChoiceAnswers !== null) return taskChoiceAnswers.shift();
+      return pickNode(c, options);
+    },
+    openPlan: (id) => void vscode.window.showTextDocument(planUri(id)),
     say: async (level, text, buttons) => {
       taskSaid.push({ level, text, buttons });
       if (taskMessageAnswers !== null) return taskMessageAnswers.shift();
@@ -535,6 +553,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     docs.watchEditors(),
     dirty.watch(),
     vscode.workspace.registerTextDocumentContentProvider(DRAFT_SCHEME, draftDocs),
+    // the plan of a task in an editor tab, saved through the core (TK24a)
+    vscode.workspace.registerFileSystemProvider(TASK_SCHEME, new TaskPlanFiles({ read: (id) => taskActions.readPlan(id), save: (id, text) => taskActions.savePlan(id, text) }), { isCaseSensitive: true }),
     // every change of the session goes to the open webviews, whole: the canvas, the docs tab and the STRUCTURE view each draw what they need of it
     store.onChange(({ next }) => {
       panels.emit("session", next);
@@ -739,6 +759,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     answerTaskInputs: (answers: (string | undefined)[] | null) => void (taskInputAnswers = answers),
     /** the pick of **Approve without…**: the ids of the tasks picked (`undefined`: Escape); `null`: VS Code's own */
     answerTaskPicks: (answers: (string[] | undefined)[] | null) => void (taskPickAnswers = answers),
+    /** the answers to the quick pick of `+` and *Move to…*, one question each (a part or a leaf, a role, a node's address, a kind, a row, a place, a trash entry); undefined: Escape; `null`: VS Code's own */
+    answerTaskChoices: (answers: (string | undefined)[] | null) => void (taskChoiceAnswers = answers),
     /** a button of a task, as a click on it does (the verb and what it asks, as the core gave them); the suite sends one the core did not offer, to see the refusal */
     taskDo: (id: string, button: TaskButton) => taskActions.act(id, button),
     /** every drawing of the sidebar's TASKS section, in order */
