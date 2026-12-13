@@ -60,6 +60,52 @@ with TK16. TK28 is the by-hand day of stop 1, with TK11.
 **Stop 3, the first build:** you ran a day of real work on it. The branch is ready for a pull request; `README` and `CHANGELOG`
 get their lines; the release it goes into is decided then, not here.
 
+## Increment 1, written out: see (TK21, TK22, TK23)
+
+Read-only: the TASKS tree in the sidebar and one task's panel. Nothing can be changed on screen. Each step is one commit; the choices
+still open are rows of [`01`](01-order.md) §6, on the step they block.
+
+### TK21 The core answers the tree and the panel
+
+| Files | What |
+|---|---|
+| `tasks/serve.rs` | the two views, ready to draw (P1, [`../screens/01`](../screens/01-first-screens.md) §6), built from what `list` and `show` already build (`brief.rs`, `turn.rs`): **the rows of the tree** (each task: id, number, mark, the line, the right-side text, `done/all` on a parent, whether it has children; a ripple's row under its leaf) and **the panel of one task** (the brief's parts as data, as `show --json`; the log's entries, each with its time, who and its text; for a parent, its children as rows) |
+| `protocol.rs`, `server/tasks.rs`, `server/mod.rs` | `vnoc/tasks` (the rows), `vnoc/task { id }` (the panel); the notification `vnoc/tasksChanged` when the store's `rev` moved, found as the row of [`01`](01-order.md) §6 says. **A task never moves the index's revision** (tours D12, for tasks). A read never writes to the store |
+| `docs/29-tasks/design/` | `vnoc_playground/tasks/` copied in, as the tours' design was ([`../screens/01`](../screens/01-first-screens.md) §1); not edited from then on |
+
+Tests (`lifecycle.rs`, the real Python driver): `vnoc/tasks` after `vnoc task plan` run in another process; a `plan` from another process
+sends `vnoc/tasksChanged` and **no** `indexChanged`, and the index's revision is the same; `vnoc/task` gives every part of the brief
+`show --json` gives; a project with no store: no rows, and no folder made; asking twice reads no store file when `rev` did not move.
+
+Commit: `tasks TK21: the core serves the tree and the panel; a task changing is not the index changing`.
+
+### TK22 The TASKS tree
+
+| Files | What |
+|---|---|
+| `shared/tasks.ts`, `shared/messages.ts` | the types of TK21's answers, checked against its goldens as the tours' were; the page requests `tasks`, `task`; `tasksChanged` passed to the pages |
+| `extension/src/tasks.ts`, `relay.ts`, `extension.ts` | asks the core, holds the rows, asks again on `tasksChanged`, passes them to the sidebar; holds the selected task |
+| `webview/src/sidebar/tasks/*`, `Sidebar.tsx` | the section of the playground's `02-screens.md` §2: **TASKS**, under TOURS. The roots only, folded; a row is its mark, its number and its line (a leaf: its role and the node it writes; a parent: its title and `done/all`), and on the right one thing (who has it · `needs 1.2` · `proposed`); a ripple's row under its leaf (`1.2.1↳ ripple · with · 0 of 1`). Click selects (the panel of TK23 shows it); unfold, a level at a time. It draws what the core gave: nothing is computed here |
+| `extension/src/test/suite/tasks.test.ts` | the window suite `tasks` (`VNOC_SUITE=tasks`). Its folder is a copy of Miniblog made a git repository; its setup makes the store with the built `vnoc task plan` on `miniblog-plan/` |
+
+Tests: the window suite: the four units of Miniblog are there, folded; unfolding likes shows `1.0`, `1.1`, `1.2` and then their leaves with
+their numbers and lines; a `plan` run by the test in a terminal appears in the tree; a `drop` run by the test takes its rows away.
+
+Commit: `tasks TK22: the TASKS tree in the sidebar`.
+
+### TK23 The task panel
+
+| Files | What |
+|---|---|
+| `webview/src/task/Panel.tsx`, `panel/*`, `App.tsx` | the panel of the playground's `02-screens.md` §4 and `07-tasks-page.md` §8, where [`01`](01-order.md) §6 places it. Its head: number, role mark, the line, state, who has it, `▶` (copies *"Work on task <id>: run `vnoc task show <id>` first"*), close. Two tabs: **Brief** (left: PLAN, the task's `plan.md` rendered; right: the brief's other parts in the brief's order, each line as the core gave it; a parent: its children as rows) and **Log** (the entries, oldest first). It draws what `vnoc/task` gave |
+| `extension/src/tasks.ts` | asks `vnoc/task` for the selected task, and again on `tasksChanged` |
+
+Tests: the window suite: selecting `1.1.2 + save_like` shows its WRITE line and what it waits for; a parent shows its children; the Log tab
+has the `made` record; a `send-back` run by the test in a terminal on a proposed unit shows its SENT BACK line in the open panel; closing it
+leaves the canvas as it was.
+
+Commit: `tasks TK23: one task's panel: its brief and its log`.
+
 ## Phase 4: starting agents
 
 | Step | What | Leans on |
@@ -92,6 +138,7 @@ In the order they are likely to be wanted. Each is a small plan of its own when 
 | a touch that *may* change a node (the contingent scope of Claim Plane) | `read-while-changed` flags that are noise in TK20's numbers |
 | a spec doc on a ghost | the first plan where a `why` is not enough to build from |
 | hooks for a second agent | a user of that agent, and hooks in that agent |
+| **later, with hooks:** a plan approved by the session that wrote it. A known agent program's `approve` is *you, through <agent>* (D22): its tool asks you, unless its permissions are bypassed. Nothing stops it now | the hooks of TK19, or a plan approved by its own agent in real use |
 | a unit mirrored to a GitHub issue; a tour made from a task | the playground's "later" (03 §4), unchanged |
 | MCP | 21.08 §1's three conditions, unchanged |
 | a drivers' rule for folders (a package needs `__init__.py`) | the first plan that gets it wrong |

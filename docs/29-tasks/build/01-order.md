@@ -252,6 +252,10 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK20** | **Q8** trial merges | measured by hand at the trial | measure first |
 | **TK21** | **Q4** which screens first | the order of the screens | **decided**: the tree and the panel (increment 1), then *Your turn*, review, ghosts, each with its increment (§1) |
 | | how the screens follow the store (TK0 check 2, by hand, not done) | `vnoc/tasksChanged` | asked again every second or two while a task screen is open. A watcher, if check 2 says it works outside the opened folder |
+| **TK22** | the filter of the tree (*All · Mine · On the selected node · Your turn*) in a read-only increment | the section's head | *All* only; each other filter comes with the increment that makes it mean something |
+| | drafts and dropped tasks in the tree (the playground puts both in the backlog, which waits for phase 5) | the rows | a draft is a row, `◌ draft`, because the rough layer of a plan must be seen; a dropped task is no row, and the unit's row says `2 dropped` |
+| **TK23** | where the panel is | `App.tsx` | the dock under the canvas, in the MAIN context, while a task is selected; a task is not a context of its own until the blueprint (after) |
+| | `✎ Edit plan` (the playground opens `plan.md` in an editor tab) in a read-only increment | the panel's head | not in increment 1: a `plan.md` saved by hand is a store change with no log record (S6). It comes with a command that writes it (`vnoc task edit --plan`) |
 | | the big plan that increment 1 loads | the by-hand test of increment 1 | a project of yours in Python or TypeScript, planned by an agent with `plan --file`: a hundred tasks or more |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 

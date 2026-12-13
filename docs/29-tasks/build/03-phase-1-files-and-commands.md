@@ -506,7 +506,7 @@ whose parent is still proposed is refused (*approve B first*). Tests: level 1 ap
 still drafts: only that branch's leaves are todo.
 
 **Needs on what is used** ([`../model/03`](../model/03-needs-flags-experiments.md) §1, [`../model/02`](../model/02-ghosts-and-new-code.md) §1), in this step: `drop` on a task that others read from says who waits (*"2.3 reads what this creates"*); their touches
-are `gone`. Test: the answer names them, and each is *waiting: gone* in `list`.
+are `gone`, a situation that comes with drift (TK16). Test: the answer names them; in `list` each is *waiting*, and its brief's WAITS FOR says *(dropped, nobody has it)*.
 
 **The arrows** ([`../model/01`](../model/01-task-and-touch.md) §2), in this step: `act.rs` holds that table as data: from, to, who, verb. The
 test table of this step is the same data, so a state change that is not an arrow cannot be written
@@ -553,6 +553,8 @@ Commit: `tasks TK6a: stories run on the model, written and generated, against th
 ---
 
 ### TK7 The work verbs, and the inbox
+
+**First, two fixes owed by TK6** (`tasks/act.rs`), one commit: a `done` leaf may be dropped while it has not landed ([`../model/01`](../model/01-task-and-touch.md) §2; in this phase nothing has landed), and `drop` lists its nodes as what stays; `approve` takes **the top of what is proposed** (a unit, or a branch whose parent is not proposed: [`../agents/02`](../agents/02-commands.md) §6), and a task in the middle of a proposed unit is refused, naming that top. Tests: a done leaf dropped, with its node in the answer; `approve` of `1.1.2` in proposed likes is refused with *approve likes (t001)*; a plan of one task made by `add` is approved. Commit: `tasks TK6: a done leaf may be dropped; approve takes the top of what is proposed`.
 
 | Files | What |
 |---|---|
