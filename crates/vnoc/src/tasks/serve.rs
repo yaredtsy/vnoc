@@ -1154,7 +1154,8 @@ type KeptPanels = (Option<Stamp>, HashMap<String, Arc<serde_json::Value>>);
 type KeptTurn = Option<(Option<Stamp>, i64, Arc<serde_json::Value>)>;
 
 /// The views the core has made and the stamp each was made under, so that asking twice reads no store file when nothing moved; and what the editor was
-/// last told, so that the core says `vnoc/tasksChanged` once for each move.
+/// last told, so that the core says `vnoc/tasksChanged` once for each move. What it was told is moved by the poll, by a write's own notice
+/// ([`Kept::moved`]) and by the first answer while it is empty ([`Kept::told_first`]); **a request never moves it**.
 #[derive(Default)]
 pub struct Kept {
     tree: Mutex<Kept1>,
@@ -1180,7 +1181,7 @@ impl Kept {
         }
         let view = Arc::new(make());
         *kept = Some((stamp, view.clone()));
-        self.told_now(stamp);
+        self.told_first(stamp);
         view
     }
 
@@ -1200,7 +1201,7 @@ impl Kept {
         }
         let view = Arc::new(make());
         *kept = Some((stamp, minute, view.clone()));
-        self.told_now(stamp);
+        self.told_first(stamp);
         view
     }
 
@@ -1219,16 +1220,21 @@ impl Kept {
         }
         let view = Arc::new(make());
         kept.1.insert(id.to_string(), view.clone());
-        self.told_now(stamp);
+        self.told_first(stamp);
         view
     }
 
-    fn told_now(&self, stamp: Option<Stamp>) {
-        *self.told.lock().unwrap_or_else(|e| e.into_inner()) = Some(stamp);
+    /// The first answer the editor is given says where the store was: it is kept as what the editor was told, **only while nothing is**. A request after
+    /// that does not move it: a look at the core by anything but the page (the host's *Move to…* list, a test) must not take a change's news from the page.
+    fn told_first(&self, stamp: Option<Stamp>) {
+        let mut told = self.told.lock().unwrap_or_else(|e| e.into_inner());
+        if told.is_none() {
+            *told = Some(stamp);
+        }
     }
 
-    /// The poll found the store at `now`: whether that is a move from what the editor was last given. Before the editor was given anything there is no
-    /// move to tell.
+    /// The poll (or a write's own notice) found the store at `now`: whether that is a move from what the editor was last told, which it then is. Before the
+    /// editor was given anything there is no move to tell.
     pub fn moved(&self, now: Option<Stamp>) -> bool {
         let mut told = self.told.lock().unwrap_or_else(|e| e.into_inner());
         match *told {
@@ -1659,15 +1665,42 @@ mod tests {
         ask(a);
         ask(a);
         assert_eq!(made.get(), 1, "the same stamp is not made again");
-        ask(Some(Stamp { rev: 2, code: 1 }));
-        assert_eq!(made.get(), 2);
-        assert!(
-            !kept.moved(Some(Stamp { rev: 2, code: 1 })),
-            "nothing moved"
-        );
+        assert!(!kept.moved(a), "nothing moved");
         assert!(kept.moved(Some(Stamp { rev: 3, code: 1 })));
         assert!(!kept.moved(Some(Stamp { rev: 3, code: 1 })), "told once");
         assert!(kept.moved(None), "the store went");
+    }
+
+    #[test]
+    fn a_request_does_not_move_what_the_editor_was_told() {
+        let kept = Kept::default();
+        let (a, b) = (
+            Some(Stamp { rev: 1, code: 1 }),
+            Some(Stamp { rev: 2, code: 1 }),
+        );
+        let json = || serde_json::json!({});
+        kept.tree(a, json);
+        // the store moved, and another asker looks before the poll does: the views are made again, and the editor was told nothing
+        kept.tree(b, json);
+        kept.panel("k7f3", b, json);
+        kept.turn(b, 0, json);
+        assert!(kept.moved(b), "the poll's next look still has the news");
+        assert!(!kept.moved(b), "told once");
+        // with no change, nothing is told
+        kept.tree(b, json);
+        assert!(!kept.moved(b));
+    }
+
+    #[test]
+    fn the_first_answer_says_where_the_store_was_and_only_while_nothing_was_told() {
+        let kept = Kept::default();
+        let json = || serde_json::json!({});
+        kept.panel("k7f3", None, json);
+        assert!(!kept.moved(None), "told: no store");
+        assert!(
+            kept.moved(Some(Stamp { rev: 1, code: 0 })),
+            "the store appeared"
+        );
     }
 
     #[test]

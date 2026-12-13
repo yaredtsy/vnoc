@@ -6139,6 +6139,41 @@ fn asking_twice_reads_no_store_file_when_rev_did_not_move_and_a_read_writes_noth
     core.finish();
 }
 
+#[test]
+fn a_look_at_the_core_by_another_asker_does_not_take_a_change_from_the_page() {
+    let (root, _) = tasks_planned("told");
+    // a poll slow enough that the look comes first: the store moves, another asker looks, and only then does the poll
+    let mut core = Core::start_with_env(
+        Some(driver_path()),
+        &root,
+        &[("VNOC_TASKS_POLL_MS", "1500")],
+    );
+    core.request("vnoc/structure", Value::Null).unwrap();
+    core.wait_for("vnoc/indexChanged");
+    core.request("vnoc/tasks", Value::Null).unwrap();
+    std::fs::write(
+        tasks::store_dir(&root).join("rev"),
+        (store_rev(&root) + 1).to_string(),
+    )
+    .unwrap();
+    let looked = core.request("vnoc/tasks", Value::Null).unwrap();
+    assert_eq!(looked["rev"].as_u64().unwrap(), store_rev(&root));
+    core.request("vnoc/tasksTurn", Value::Null).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(2500));
+    core.request("vnoc/ping", Value::Null).unwrap();
+    assert_eq!(
+        core.saw("vnoc/tasksChanged"),
+        1,
+        "the poll's next look told the page"
+    );
+    // with no change, nothing is sent
+    core.request("vnoc/tasks", Value::Null).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(2500));
+    core.request("vnoc/ping", Value::Null).unwrap();
+    assert_eq!(core.saw("vnoc/tasksChanged"), 1, "told once for one move");
+    core.finish();
+}
+
 /// Ids as the goldens have them: `<file>:<key>`, wherever the id stands as a word.
 fn stable_ids(text: &str, ids: &[(String, String)]) -> String {
     let mut out = String::new();
