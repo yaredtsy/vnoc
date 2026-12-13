@@ -52,7 +52,7 @@ with TK16. TK28 is the by-hand day of stop 1, with TK11.
 | **TK22** | **the TASKS tree** in the sidebar's webview: units first, folded; the marks, the numbers, the right-side text; the filter. Select, unfold, `⌖` later. The window suite `VNOC_SUITE=tasks` starts here | the playground 02 §2 |
 | **TK23** | **the task panel** in the dock's place: Brief · Log; a line to say something in a log; `✎` opens `plan.md` in an editor tab (a real file of the store: it can be edited and saved like any file) | 02 §4, 07 §8 |
 | **TK24** | **Your turn, and your verbs on screen:** the list; approve a plan (with *without…*), send back with a line, answer a question in one click, drop; the count on the TASKS title and in the status bar | 08 §6, 02 §8 |
-| **TK24a** | **editing on screen:** `+` on a row adds a child (a leaf with its role, node and why, or a part with a title); the panel edits a task's title, a touch's why, and its plan (through `vnoc task edit --plan`, so the log records it); a row dragged under another parent or among its siblings is `move`; a deleted unit restored. All by TK5's and TK6's commands, by you | TK5 (`add`, `edit`, `move`), TK6 (`restore`) |
+| **TK24a** | **editing on screen:** `+` on a row adds a child (a leaf with its role, node and why, or a part with a title); the panel edits a task's title, a touch's why, and its plan (through `vnoc task edit --body-file`, so the log records it); a row dragged under another parent or among its siblings is `move`; a deleted unit restored. All by TK5's and TK6's commands, by you | TK5 (`add`, `edit`, `move`), TK6 (`restore`) |
 | **TK25** | **ghosts and marks:** dashed rows in the structure and dashed cards on the canvas, with their state and their why; `▣ n` on a real node; selecting a task lights its nodes on the canvas (the lens); `Show Planned Nodes` | 02 §5, 05 §3 |
 | **TK26** | **review:** the Review tab; Pass, Send back, **Show the changes** (VS Code's diff of the leaf's nodes, the surprising ones first) | 02 §7 |
 | **TK27** | **a flag, drift, and the settings:** the two leaves side by side with their whys and the answers; an agent's proposal with Confirm; the drift strip with Still right; Keep and Drop on an experiment; the settings page (the table, a preset picker, the levels as tabs); `[run]` as two dropdowns, and `▶` copying the line | 02 §6, [`../screens/01`](../screens/01-first-screens.md) §3 |
@@ -177,6 +177,30 @@ What the text above leaves open, settled while TK6's fixes and TK24 were built (
 | the window suite | a window of its own, `turn` (three plans, all by an agent); `VNOC_SUITE=tasks` runs it after `tasks`, `VNOC_SUITE=turn` alone. The suite answers what a button asks through queues of the test api (`answerTaskInputs`, `answerTaskPicks`, `answerTaskMessages`) |
 | `tools/tasks-try` | leaves the three plans proposed (the project's task by you, the three by an agent), the profile `../vnoc-tasks-try/profile` with `vnoc.drivers` set to the release Python driver, and prints the line that opens it with the development build. Run twice, the store is the same but for ids and times (ids are made at random) |
 | not done | the `--help` line of `drop` (`cli/args.rs`) still says only what is open is dropped |
+
+## Increment 3, written out: edit (TK24a)
+
+Making and changing tasks on screen, by the commands TK5 and TK6 built (`add`, `edit`, `move`, `restore`), by you. The core says
+which edits a task allows, as it does for TK24's buttons (P1). Adding a read to a leaf, and the edits an agent may propose, wait.
+
+### TK24a Editing on screen
+
+| Files | What |
+|---|---|
+| `tasks/serve.rs` | each row and each panel says **which edits it allows** (add a child · title · why · plan · move), found as TK24's buttons are: by trying the command's own check without writing; the trash's entries, for restore |
+| `server/tasks.rs`, `protocol.rs` | `vnoc/tasksDo` takes the verbs `add`, `edit` (`title`, `why`, `body`), `move` (`under`, `before`, `after`) and `restore`: the commands' own functions, by you; the answer is the command's text, a refusal its every reason. `vnoc/tasksTrash`: the entries |
+| `extension/src/taskActions.ts`, `tasks.ts` | asks what each edit needs, where [`01`](01-order.md) §6 says: the plan in an editor tab, a new task's parts, a move's place, an entry to restore |
+| `webview/src/sidebar/tasks/*` | `+` on a row's hover (a child of it); a row moved as §6 says; the TASKS `⋯` menu: *Restore a deleted plan…* |
+| `webview/src/task/*` | in the panel: the title and a touch's why edited in place (Enter keeps, Escape cancels); *Edit plan* opens the plan |
+
+Tests: the window suite, on `tools/tasks-try`'s Miniblog: `+` on `1.1 Store likes` adds a leaf `+ blog/store/likes.py::unlike` with a
+why, and it is a proposed row under 1.1 with its number; a part with a title only is added the same way; a why left empty is refused
+with the rule, and nothing is written; the title of `1.2` edited in the panel is the row's new line; the plan of likes edited and saved:
+the panel's PLAN shows it, and its log has the record; `1.1.3` moved before `1.1.2`: the numbers follow; a move that would break a need's
+order is refused with the reason; a deleted unit restored from the menu is back with its rows; an edit a task does not allow (a done leaf's
+why) has no control on screen.
+
+Commit: `tasks TK24a: making and changing tasks on screen`.
 
 ## Phase 4: starting agents
 
