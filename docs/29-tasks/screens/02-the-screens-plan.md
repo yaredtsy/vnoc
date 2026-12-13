@@ -106,7 +106,7 @@ screen that draws a task its own way is a mistake of the step.
 | **the bar** | one piece for each leaf under a parent, coloured by state | a parent's card and row |
 | **a chip** | a small count with its mark: `! 2` flags · `? 1` a question · `◎ 1` a review · `↩ 1` sent back · `▣ 2` tasks on a node | cards, rows, nodes |
 | **a task row** | mark · number · role · name or title · right side (who has it, or what it waits for) | the outline, the list, *Under it* in the panel, *Your turn* |
-| **a task card** | the row, on two lines, with the bar for a parent | the board, the overview |
+| **a task card** | the row, on two lines, with the bar for a parent. Built with its first user, the Overview (B2) | the board, the overview |
 | **a due date** | `due Dec 20` on the task that carries it; *due soon* and *late* in the theme's warning and error colours. Under it, a row shows a date only when it is late or has its own. A child due after its parent: a dim *due after Add likes (Dec 20)* | a task row and card, the panel's head |
 
 | Rule | Why |

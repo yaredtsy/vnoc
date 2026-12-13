@@ -282,7 +282,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | | how you move a task | the tree | **decided**: drag a row onto another row (under it) or between two rows (beside them); a *Move to…* in the row's menu does the same from the keyboard |
 | | where a deleted plan is restored | the TASKS `⋯` menu | **decided**: *Restore a deleted plan…*: a quick pick of the trash's entries, newest first, each with its title, its count of tasks and when it was deleted |
 | | the big plan that increment 1 loads | the by-hand test of increment 1 | a project of yours in Python or TypeScript, planned by an agent with `plan --file`: a hundred tasks or more |
-| **TK38** | the task card (`screens/02` §4): built here, or with its first user | `look/*` | with its first user, the Overview (B2): a part nobody draws is not tested by a look |
+| **TK38** | nothing | | |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 
 Not blocking any step: **G1** (story 3's start), and the first-build floor of `path` ([`../agents/06`](../agents/06-context-and-seams.md) §9, 1).
