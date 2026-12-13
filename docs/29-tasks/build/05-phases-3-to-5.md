@@ -88,7 +88,7 @@ Commit: `tasks TK21: the core serves the tree and the panel; a task changing is 
 | `webview/src/sidebar/tasks/*`, `Sidebar.tsx` | the section of the playground's `02-screens.md` §2: **TASKS**, under TOURS. The roots only, folded; a row is its mark, its number and its line (a leaf: its role and the node it writes; a parent: its title and `done/all`), and on the right one thing (who has it · `needs 1.2` · `proposed`); a ripple's row under its leaf (`1.2.1↳ ripple · with · 0 of 1`). Click selects (the panel of TK23 shows it); unfold, a level at a time. It draws what the core gave: nothing is computed here |
 | `extension/src/test/suite/tasks.test.ts` | the window suite `tasks` (`VNOC_SUITE=tasks`). Its folder is a copy of Miniblog made a git repository; its setup makes the store with the built `vnoc task plan` on `miniblog-plan/` |
 
-Tests: the window suite: the four units of Miniblog are there, folded; unfolding likes shows `1.0`, `1.1`, `1.2` and then their leaves with
+Tests: the window suite: the three units of Miniblog are there, folded; unfolding likes shows `1.0`, `1.1`, `1.2` and then their leaves with
 their numbers and lines; a `plan` run by the test in a terminal appears in the tree; a `drop` run by the test takes its rows away.
 
 Commit: `tasks TK22: the TASKS tree in the sidebar`.
