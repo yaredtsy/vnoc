@@ -408,6 +408,7 @@ You are in the code and want to know what is planned for what you are looking at
 |---|---|
 | *touches* means any role, a read too, and a node of a ripple. Each row says which: `✎ 2.2` · `· reads B.2` · `↳ ripple of C.1` | a read is the meeting most often missed |
 | **a selected file or folder counts everything in it**; a selected class counts its methods | "what is planned in `blog/store`" is the usual question |
+| in the filtered list, **the tasks that write come first**, then the ones that only read, then a ripple's | what will change the code is on top; the order is the core's, as every order is |
 | the filter says what it is filtering by, and one click clears it: `On blog/feed.py::rank_posts ✕` | a filter you forgot looks like missing tasks |
 | the filter follows the selection while it is on. A node with no tasks shows *nothing planned here*, and **New Task Here…** | |
 | done tasks are not shown by it. **Task History**, in the node's menu, is every task that ever touched the node, with the Timeline | |
@@ -459,7 +460,6 @@ G is last, after stop 1, because it has nothing to draw until work has been done
 
 | # | Question | My pick |
 |---|---|---|
-| 5 | A selected folder shows the tasks of everything in it (§8) | yes |
 | 6 | The Overview's parts (§5.1): is anything you look for every morning missing from it? | yours to say after B |
 
 Back: [`01-first-screens.md`](01-first-screens.md) · [`../README.md`](../README.md)
