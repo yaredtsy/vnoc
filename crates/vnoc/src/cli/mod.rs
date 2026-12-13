@@ -20,7 +20,7 @@ mod show;
 mod status;
 pub mod style;
 mod tags;
-mod task;
+pub(crate) mod task;
 mod tour;
 mod tree;
 mod write;

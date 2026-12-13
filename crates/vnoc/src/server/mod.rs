@@ -14,11 +14,13 @@
 mod calls;
 mod docs;
 mod index;
+mod tasks;
 mod tours;
 
 use calls::{call_tree, has_calls};
 use docs::{attach, docs, locate, relink, restore_plan, trash, trash_info, trash_list, write_id};
 use index::{languages, project_info, search, search_cards, structure};
+use tasks::{task, tasks};
 use tours::{
     debug_counts, debug_reset_tours, tour, tour_ask, tour_calls, tour_code, tour_counts,
     tour_delete, tour_delete_finished, tour_edit, tour_export, tour_go, tour_halt, tour_ids,
@@ -50,6 +52,7 @@ use crate::protocol::{
     PingResult, ProjectInfo, Rebuild, Relink, RestorePlan, Search, SearchCards, Structure, Trash,
     TrashInfo, TrashList, WriteId,
 };
+use crate::tasks::serve::Kept;
 use crate::tours::record::TourId;
 use crate::tours::serve::{self, Touch, Tours};
 use crate::tours::store::{self};
@@ -116,6 +119,8 @@ struct State {
     doc_index: Mutex<Option<(u64, Arc<DocIndex>)>>,
     /// The tours the core has replayed, the answers it gave about them, and where it last put each place. Not the index's: a tour never moves the revision.
     tours: Tours,
+    /// The TASKS views the core has made, under the stamp each was made from, and what the editor was last told (`tasks::serve::Kept`). Not the index's.
+    tasks: Kept,
 }
 
 #[derive(Clone)]
@@ -153,6 +158,7 @@ impl State {
             corpus: Mutex::new(None),
             doc_index: Mutex::new(None),
             tours: Tours::default(),
+            tasks: Kept::default(),
         }
     }
 }
@@ -238,6 +244,8 @@ pub fn router(client: ClientSocket) -> Router<Core> {
         .request::<protocol::TourExport, _>(tour_export)
         .request::<protocol::TourImport, _>(tour_import)
         .request::<protocol::TourAsk, _>(tour_ask)
+        .request::<protocol::Tasks, _>(tasks)
+        .request::<protocol::Task, _>(task)
         .notification::<FilesChanged>(files_changed)
         .notification::<Rebuild>(|core, _| {
             core.spawn_update(Work::Everything);

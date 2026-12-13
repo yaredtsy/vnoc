@@ -1061,3 +1061,50 @@ impl Notification for TourPlaceChanged {
     type Params = TourPlaceChangedParams;
     const METHOD: &'static str = "vnoc/tourPlaceChanged";
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------- tasks
+
+// `docs/29-tasks/build/05` TK21. What a request answers is a view that is ready to draw (`tasks::serve`): a page computes none of it. A task request takes no
+// lock of the project, and a task never moves the index's revision.
+
+/// `vnoc/tasks`: the rows of the TASKS tree (`tasks::serve::TreeView`): the units, each with what is under it, depth first. With no store: `store: false`, no
+/// row, and the words to say; nothing is made. Waits for the first build (a row says whether a node is there). Asked again after `vnoc/tasksChanged`.
+pub enum Tasks {}
+
+impl Request for Tasks {
+    type Params = serde_json::Value;
+    /// `TreeView`
+    type Result = serde_json::Value;
+    const METHOD: &'static str = "vnoc/tasks";
+}
+
+/// `vnoc/task`: one task's panel (`tasks::serve::TaskAnswer`): its row, its brief as data and as lines, its children and the ones dropped under it, its log.
+/// `task` is `null` when the store has no task with this id.
+pub enum Task {}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct TaskParams {
+    pub id: String,
+}
+
+impl Request for Task {
+    type Params = TaskParams;
+    /// `TaskAnswer`
+    type Result = serde_json::Value;
+    const METHOD: &'static str = "vnoc/task";
+}
+
+/// `vnoc/tasksChanged` (core → editor): the tasks' store moved (a plan, a verb, a hand-made file with a new `rev`), or the code the rows were made against did.
+/// The core looks once a second while a client has asked for tasks. Ask again for what is shown. Never sent with `vnoc/indexChanged` for a write of the store.
+pub enum TasksChanged {}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct TasksChangedParams {
+    /// the store's `rev` now; `0` when there is no store
+    pub rev: u64,
+}
+
+impl Notification for TasksChanged {
+    type Params = TasksChangedParams;
+    const METHOD: &'static str = "vnoc/tasksChanged";
+}

@@ -1,0 +1,157 @@
+{
+  "message": null,
+  "store": true,
+  "task": {
+    "brief": {
+      "check": null,
+      "children": [],
+      "context": [],
+      "docs": {
+        "list": [
+          {
+            "at": "docs/style.md",
+            "because": "the task above",
+            "name": "style",
+            "why": "how every part of the blog is written"
+          }
+        ],
+        "unknown": []
+      },
+      "handoff": null,
+      "head": {
+        "glyph": "◇",
+        "id": "likes:router ripple",
+        "kind": null,
+        "label": "1.2.1↳",
+        "leaf": false,
+        "number": "1.2.1↳",
+        "shown": "waiting",
+        "step": false,
+        "title": "create_app",
+        "unit": "Add likes"
+      },
+      "leave": null,
+      "more": [
+        "vnoc task show likes:router ripple --log · --plan · --rules",
+        "vnoc task show likes:router",
+        "vnoc task outline likes:router ripple"
+      ],
+      "plan": null,
+      "ripple": [],
+      "rules": {
+        "code": [],
+        "cut": false,
+        "lines": 3,
+        "ripple": [],
+        "work": [
+          {
+            "because": "the project task",
+            "collapsed": false,
+            "from": "this work: Miniblog",
+            "lines": [
+              "stage files by path",
+              "never touch tests/snapshots by hand"
+            ],
+            "title": null
+          },
+          {
+            "because": "the task above",
+            "collapsed": false,
+            "from": "this work: Add likes",
+            "lines": [
+              "a like is never deleted by a post's author"
+            ],
+            "title": null
+          }
+        ]
+      },
+      "skills": [],
+      "under": {
+        "line": "A small blog: posts, comments and a feed. Python, with a TypeScript client.",
+        "path": [
+          {
+            "id": "miniblog:miniblog",
+            "label": "miniblog:miniblog",
+            "title": "Miniblog"
+          },
+          {
+            "id": "likes:likes",
+            "label": "1",
+            "title": "Add likes"
+          },
+          {
+            "id": "likes:show",
+            "label": "1.2",
+            "title": "Show them"
+          },
+          {
+            "id": "likes:router",
+            "label": "1.2.1",
+            "title": "like_post"
+          }
+        ],
+        "project": true
+      },
+      "waits": [],
+      "with": null,
+      "write": []
+    },
+    "children": [],
+    "dropped": [],
+    "handover": "Work on task likes:router ripple: run `vnoc task show likes:router ripple` first",
+    "log": [
+      {
+        "at": "2026-12-01T09:30:00Z",
+        "by": "you",
+        "id": "e1",
+        "kind": "made",
+        "text": "plan",
+        "when": "2026-12-01 09:30"
+      }
+    ],
+    "log_problems": [],
+    "parts": [
+      {
+        "lines": [
+          "this work: Miniblog       stage files by path",
+          "                          never touch tests/snapshots by hand   ← the project task",
+          "this work: Add likes      a like is never deleted by a post's author   ← the task above"
+        ],
+        "name": "RULES"
+      },
+      {
+        "lines": [
+          "docs/style.md  how every part of the blog is written   the task above"
+        ],
+        "name": "DOCS"
+      },
+      {
+        "lines": [
+          "vnoc task show likes:router ripple --log · --plan · --rules",
+          "vnoc task show likes:router",
+          "vnoc task outline likes:router ripple"
+        ],
+        "name": "MORE"
+      }
+    ],
+    "row": {
+      "all": null,
+      "depth": 0,
+      "done": null,
+      "dropped": 0,
+      "has_children": false,
+      "held_by": null,
+      "id": "likes:router ripple",
+      "kind": "ripple",
+      "line": "ripple · with · 0 of 1",
+      "mark": "⊘",
+      "number": "1.2.1↳",
+      "parent": "likes:router",
+      "right": null,
+      "role": null,
+      "state": "waiting"
+    },
+    "under": "Miniblog › 1 Add likes › 1.2 Show them › 1.2.1 like_post",
+    "words": null
+  }
+}

@@ -1,0 +1,215 @@
+{
+  "message": null,
+  "store": true,
+  "task": {
+    "brief": {
+      "check": null,
+      "children": [],
+      "context": [
+        {
+          "by": "1.1.1",
+          "command": "vnoc show blog/models/like.py::Like",
+          "node": "blog/models/like.py::Like",
+          "notes": [],
+          "whereabouts": "planned",
+          "why": "what a like holds"
+        }
+      ],
+      "docs": {
+        "list": [
+          {
+            "at": "docs/style.md",
+            "because": "the task above",
+            "name": "style",
+            "why": "how every part of the blog is written"
+          }
+        ],
+        "unknown": []
+      },
+      "handoff": null,
+      "head": {
+        "glyph": "+",
+        "id": "likes:save",
+        "kind": null,
+        "label": "1.1.2",
+        "leaf": true,
+        "number": "1.1.2",
+        "shown": "doing",
+        "step": false,
+        "title": "save_like",
+        "unit": "Add likes"
+      },
+      "leave": "everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"",
+      "more": [
+        "vnoc task show likes:save --log · --plan · --rules",
+        "vnoc task show likes:store"
+      ],
+      "plan": null,
+      "ripple": [],
+      "rules": {
+        "code": [],
+        "cut": false,
+        "lines": 3,
+        "ripple": [],
+        "work": [
+          {
+            "because": "the project task",
+            "collapsed": false,
+            "from": "this work: Miniblog",
+            "lines": [
+              "stage files by path",
+              "never touch tests/snapshots by hand"
+            ],
+            "title": null
+          },
+          {
+            "because": "the task above",
+            "collapsed": false,
+            "from": "this work: Add likes",
+            "lines": [
+              "a like is never deleted by a post's author"
+            ],
+            "title": null
+          }
+        ]
+      },
+      "skills": [],
+      "under": {
+        "line": "A small blog: posts, comments and a feed. Python, with a TypeScript client.",
+        "path": [
+          {
+            "id": "miniblog:miniblog",
+            "label": "miniblog:miniblog",
+            "title": "Miniblog"
+          },
+          {
+            "id": "likes:likes",
+            "label": "1",
+            "title": "Add likes"
+          },
+          {
+            "id": "likes:store",
+            "label": "1.1",
+            "title": "Store likes"
+          }
+        ],
+        "project": true
+      },
+      "waits": [
+        {
+          "held_by": null,
+          "nodes": [
+            "blog/store/likes.py"
+          ],
+          "on": "1.0.1",
+          "on_id": "likes:+ blog/store/likes.py",
+          "shown": "ready",
+          "why": null
+        }
+      ],
+      "with": null,
+      "write": [
+        {
+          "implied": null,
+          "node": "blog/store/likes.py::save_like",
+          "notes": [],
+          "rest_of_file": "rest of blog/store/likes.py, as far as this needs (imports)",
+          "role": "creates",
+          "why": "keep one like, a second from the same user does nothing"
+        }
+      ]
+    },
+    "children": [],
+    "dropped": [],
+    "handover": "Work on task likes:save: run `vnoc task show likes:save` first",
+    "log": [
+      {
+        "at": "2026-12-01T09:30:00Z",
+        "by": "you",
+        "id": "e1",
+        "kind": "made",
+        "text": "plan",
+        "when": "2026-12-01 09:30"
+      },
+      {
+        "at": "2026-12-01T10:30:00Z",
+        "by": "claude-A",
+        "id": "e2",
+        "kind": "ask",
+        "text": "may a user like their own post?",
+        "when": "2026-12-01 10:30"
+      }
+    ],
+    "log_problems": [],
+    "parts": [
+      {
+        "lines": [
+          "+ blog/store/likes.py::save_like     keep one like, a second from the same user does nothing",
+          "+ rest of blog/store/likes.py, as far as this needs (imports)"
+        ],
+        "name": "WRITE"
+      },
+      {
+        "lines": [
+          "· blog/models/like.py::Like     what a like holds · planned · created by 1.1.1"
+        ],
+        "name": "CONTEXT"
+      },
+      {
+        "lines": [
+          "1.0.1  blog/store/likes.py  (ready, nobody has it)"
+        ],
+        "name": "WAITS FOR"
+      },
+      {
+        "lines": [
+          "everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\""
+        ],
+        "name": "LEAVE"
+      },
+      {
+        "lines": [
+          "this work: Miniblog       stage files by path",
+          "                          never touch tests/snapshots by hand   ← the project task",
+          "this work: Add likes      a like is never deleted by a post's author   ← the task above"
+        ],
+        "name": "RULES"
+      },
+      {
+        "lines": [
+          "docs/style.md  how every part of the blog is written   the task above"
+        ],
+        "name": "DOCS"
+      },
+      {
+        "lines": [
+          "vnoc task show likes:save --log · --plan · --rules",
+          "vnoc task show likes:store"
+        ],
+        "name": "MORE"
+      }
+    ],
+    "row": {
+      "all": null,
+      "depth": 0,
+      "done": null,
+      "dropped": 0,
+      "has_children": false,
+      "held_by": "claude-A",
+      "id": "likes:save",
+      "kind": "leaf",
+      "line": "save_like",
+      "mark": "◐",
+      "number": "1.1.2",
+      "parent": "likes:store",
+      "right": {
+        "kind": "held",
+        "text": "claude-A"
+      },
+      "role": "+",
+      "state": "doing"
+    },
+    "under": "Miniblog › 1 Add likes › 1.1 Store likes",
+    "words": "keep one like, a second from the same user does nothing"
+  }
+}

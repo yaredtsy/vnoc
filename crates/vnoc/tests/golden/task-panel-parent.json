@@ -1,0 +1,236 @@
+{
+  "message": null,
+  "store": true,
+  "task": {
+    "brief": {
+      "check": "pytest tests/test_posts.py",
+      "children": [
+        {
+          "done": 0,
+          "id": "likes:like",
+          "label": "1.1.1",
+          "leaves": 1,
+          "shown": "review",
+          "title": "Like"
+        },
+        {
+          "done": 0,
+          "id": "likes:save",
+          "label": "1.1.2",
+          "leaves": 1,
+          "shown": "doing",
+          "title": "save_like"
+        },
+        {
+          "done": 0,
+          "id": "likes:count",
+          "label": "1.1.3",
+          "leaves": 1,
+          "shown": "waiting",
+          "title": "count_likes"
+        }
+      ],
+      "context": [],
+      "docs": {
+        "list": [
+          {
+            "at": "docs/style.md",
+            "because": "the task above",
+            "name": "style",
+            "why": "how every part of the blog is written"
+          }
+        ],
+        "unknown": []
+      },
+      "handoff": null,
+      "head": {
+        "glyph": "◇",
+        "id": "likes:store",
+        "kind": null,
+        "label": "1.1",
+        "leaf": false,
+        "number": "1.1",
+        "shown": "review",
+        "step": true,
+        "title": "Store likes",
+        "unit": "Add likes"
+      },
+      "leave": null,
+      "more": [
+        "vnoc task show likes:store --log · --plan · --rules · --prompt",
+        "vnoc task show likes:likes",
+        "vnoc task outline likes:store"
+      ],
+      "plan": "Where a like lives, and how it is counted.\n",
+      "ripple": [],
+      "rules": {
+        "code": [],
+        "cut": false,
+        "lines": 3,
+        "ripple": [],
+        "work": [
+          {
+            "because": "the project task",
+            "collapsed": false,
+            "from": "this work: Miniblog",
+            "lines": [
+              "stage files by path",
+              "never touch tests/snapshots by hand"
+            ],
+            "title": null
+          },
+          {
+            "because": "the task above",
+            "collapsed": false,
+            "from": "this work: Add likes",
+            "lines": [
+              "a like is never deleted by a post's author"
+            ],
+            "title": null
+          }
+        ]
+      },
+      "skills": [],
+      "under": {
+        "line": "A small blog: posts, comments and a feed. Python, with a TypeScript client.",
+        "path": [
+          {
+            "id": "miniblog:miniblog",
+            "label": "miniblog:miniblog",
+            "title": "Miniblog"
+          },
+          {
+            "id": "likes:likes",
+            "label": "1",
+            "title": "Add likes"
+          }
+        ],
+        "project": true
+      },
+      "waits": [],
+      "with": null,
+      "write": []
+    },
+    "children": [
+      {
+        "all": null,
+        "depth": 0,
+        "done": null,
+        "dropped": 0,
+        "has_children": false,
+        "held_by": null,
+        "id": "likes:like",
+        "kind": "leaf",
+        "line": "Like",
+        "mark": "◎",
+        "number": "1.1.1",
+        "parent": "likes:store",
+        "right": null,
+        "role": "+",
+        "state": "review"
+      },
+      {
+        "all": null,
+        "depth": 0,
+        "done": null,
+        "dropped": 0,
+        "has_children": false,
+        "held_by": "claude-A",
+        "id": "likes:save",
+        "kind": "leaf",
+        "line": "save_like",
+        "mark": "◐",
+        "number": "1.1.2",
+        "parent": "likes:store",
+        "right": {
+          "kind": "held",
+          "text": "claude-A"
+        },
+        "role": "+",
+        "state": "doing"
+      },
+      {
+        "all": null,
+        "depth": 0,
+        "done": null,
+        "dropped": 0,
+        "has_children": false,
+        "held_by": null,
+        "id": "likes:count",
+        "kind": "leaf",
+        "line": "count_likes",
+        "mark": "⊘",
+        "number": "1.1.3",
+        "parent": "likes:store",
+        "right": {
+          "kind": "needs",
+          "text": "needs 1.0.1 +1"
+        },
+        "role": "+",
+        "state": "waiting"
+      }
+    ],
+    "dropped": [],
+    "handover": "Work on task likes:store: run `vnoc task show likes:store` first",
+    "log": [
+      {
+        "at": "2026-12-01T09:30:00Z",
+        "by": "you",
+        "id": "e1",
+        "kind": "made",
+        "text": "plan",
+        "when": "2026-12-01 09:30"
+      }
+    ],
+    "log_problems": [],
+    "parts": [
+      {
+        "lines": [
+          "pytest tests/test_posts.py"
+        ],
+        "name": "CHECK"
+      },
+      {
+        "lines": [
+          "this work: Miniblog       stage files by path",
+          "                          never touch tests/snapshots by hand   ← the project task",
+          "this work: Add likes      a like is never deleted by a post's author   ← the task above"
+        ],
+        "name": "RULES"
+      },
+      {
+        "lines": [
+          "docs/style.md  how every part of the blog is written   the task above"
+        ],
+        "name": "DOCS"
+      },
+      {
+        "lines": [
+          "vnoc task show likes:store --log · --plan · --rules · --prompt",
+          "vnoc task show likes:likes",
+          "vnoc task outline likes:store"
+        ],
+        "name": "MORE"
+      }
+    ],
+    "row": {
+      "all": 3,
+      "depth": 0,
+      "done": 0,
+      "dropped": 0,
+      "has_children": true,
+      "held_by": null,
+      "id": "likes:store",
+      "kind": "part",
+      "line": "Store likes",
+      "mark": "◎",
+      "number": "1.1",
+      "parent": "likes:likes",
+      "right": null,
+      "role": null,
+      "state": "review"
+    },
+    "under": "Miniblog › 1 Add likes",
+    "words": "Where a like lives, and how it is counted.\n"
+  }
+}

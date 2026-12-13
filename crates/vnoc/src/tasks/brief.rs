@@ -311,6 +311,14 @@ fn short_name(node: &Address) -> String {
     }
 }
 
+/// The role mark of a leaf's own write: `+` creates · `✎` changes · `⊕` adds to · `−` removes. `None` for a task that writes nothing of its own.
+pub fn leaf_role(plan: &Plan, id: &TaskId) -> Option<&'static str> {
+    plan.touches(id)
+        .iter()
+        .find(|t| t.role.is_write() && !t.found)
+        .map(|t| glyph_of(t.role))
+}
+
 /// A task's title, or the name of its main node when it has none.
 /// `10:44` of `2026-12-01T10:44:00Z`.
 fn clock(at: &str) -> &str {
@@ -882,6 +890,23 @@ fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
+/// The tasks above, from the top, as one line: `Add likes › 1.1 Store likes`.
+pub fn under_line(under: &Under) -> String {
+    under
+        .path
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            if i == 0 || s.label == s.id {
+                s.title.clone()
+            } else {
+                format!("{} {}", s.label, s.title)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" › ")
+}
+
 /// The brief as text, laid out as `agents/02` §3 draws it.
 pub fn print(brief: &Brief, style: &dyn Style) -> String {
     let mut out = String::new();
@@ -909,42 +934,51 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
     ));
 
     if let Some(under) = &brief.under {
-        let path: Vec<String> = under
-            .path
-            .iter()
-            .map(|s| match s.label.as_str() {
-                l if l == s.id => s.title.clone(),
-                l => format!("{l} {}", s.title),
-            })
-            .collect();
-        let steps: Vec<String> = under
-            .path
-            .iter()
-            .enumerate()
-            .map(|(i, s)| {
-                if i == 0 || s.label == s.id {
-                    s.title.clone()
-                } else {
-                    format!("{} {}", s.label, s.title)
-                }
-            })
-            .collect();
-        let _ = path;
         out.push_str(&format!(
             " {}  {}\n",
             style.paint(Tone::Dim, "under"),
-            steps.join(" › ")
+            under_line(under)
         ));
         if let Some(line) = &under.line {
             out.push_str(&format!("        {line}\n"));
         }
     }
     out.push('\n');
+    for p in parts(brief) {
+        part(style, &mut out, &p.name, &p.lines);
+    }
+    out
+}
+
+/// One part of a brief as the text lays it out: its name (`SENT BACK`, `WRITE`, `CHECK`, …) and its lines. A part with no line is not there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Part {
+    pub name: String,
+    pub lines: Vec<String>,
+}
+
+/// `PLAN`: the brief's own words; the panel draws the whole of `plan.md` by itself, so it leaves this part out of its list.
+pub const PLAN_PART: &str = "PLAN";
+/// `UNDER IT`: a parent's children, one line each; the panel draws them as rows.
+pub const UNDER_PART: &str = "UNDER IT";
+
+fn put<L: AsRef<[String]>>(parts: &mut Vec<Part>, name: &str, lines: L) {
+    let lines = lines.as_ref();
+    if !lines.is_empty() {
+        parts.push(Part {
+            name: name.to_string(),
+            lines: lines.to_vec(),
+        });
+    }
+}
+
+/// The parts of the brief in the order the text lays them out, each with its lines as the text has them. [`print`] is the head and these.
+pub fn parts(brief: &Brief) -> Vec<Part> {
+    let mut all: Vec<Part> = Vec::new();
 
     if let Some(sent) = &brief.sent_back {
-        part(
-            style,
-            &mut out,
+        put(
+            &mut all,
             "SENT BACK",
             &[format!(
                 "by {} {} · \"{}\"",
@@ -973,15 +1007,14 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
             parts.push(format!("no words from {}", handoff.by));
         }
         parts.push(format!("{} {} · {}", handoff.why, handoff.by, handoff.at));
-        part(style, &mut out, "HANDOFF", &[parts.join(" · ")]);
+        put(&mut all, "HANDOFF", &[parts.join(" · ")]);
     }
 
     if !brief.since_planned.is_empty() {
-        part(
-            style,
-            &mut out,
+        put(
+            &mut all,
             "RENAMED",
-            &brief
+            brief
                 .since_planned
                 .iter()
                 .map(|l| format!("since planned: {l}"))
@@ -996,7 +1029,7 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
         if lines.len() > PLAN_LINES {
             shown.push(format!("… {} more lines: --plan", lines.len() - PLAN_LINES));
         }
-        part(style, &mut out, "PLAN", &shown);
+        put(&mut all, "PLAN", &shown);
     }
 
     if !brief.write.is_empty() {
@@ -1029,7 +1062,7 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
                 lines.push(format!("+ {implied}"));
             }
         }
-        part(style, &mut out, "WRITE", &lines);
+        put(&mut all, "WRITE", &lines);
     }
 
     for ripple in &brief.ripple {
@@ -1072,7 +1105,7 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
                 lines.push(format!("{tie:<8} {glyph} {}   {said}", n.node));
             }
         }
-        part(style, &mut out, "RIPPLE", &lines);
+        put(&mut all, "RIPPLE", &lines);
     }
 
     if !brief.context.is_empty() {
@@ -1100,7 +1133,7 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
                 ));
             }
         }
-        part(style, &mut out, "CONTEXT", &lines);
+        put(&mut all, "CONTEXT", &lines);
     }
 
     if !brief.waits.is_empty() {
@@ -1117,7 +1150,7 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
             };
             rows.push((w.on.to_string(), format!("{what}  ({who})")));
         }
-        part(style, &mut out, "WAITS FOR", &columns(&rows));
+        put(&mut all, "WAITS FOR", columns(&rows));
     }
 
     if !brief.children.is_empty() {
@@ -1131,14 +1164,14 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
                 )
             })
             .collect();
-        part(style, &mut out, "UNDER IT", &columns(&rows));
+        put(&mut all, "UNDER IT", columns(&rows));
     }
 
     if let Some(leave) = &brief.leave {
-        part(style, &mut out, "LEAVE", std::slice::from_ref(leave));
+        put(&mut all, "LEAVE", std::slice::from_ref(leave));
     }
     if let Some(check) = &brief.check {
-        part(style, &mut out, "CHECK", std::slice::from_ref(check));
+        put(&mut all, "CHECK", std::slice::from_ref(check));
     }
 
     // what it is told
@@ -1182,7 +1215,7 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
                     .join(" · ")
             ));
         }
-        part(style, &mut out, "RULES", &lines);
+        put(&mut all, "RULES", &lines);
     }
     if !brief.skills.is_empty() {
         let rows: Vec<(String, String)> = brief
@@ -1190,7 +1223,7 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
             .iter()
             .map(|s| (s.name.clone(), s.because.clone()))
             .collect();
-        part(style, &mut out, "SKILLS", &columns(&rows));
+        put(&mut all, "SKILLS", columns(&rows));
     }
     if !brief.docs.list.is_empty() || !brief.docs.unknown.is_empty() {
         let mut rows: Vec<(String, String)> = brief
@@ -1205,7 +1238,7 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
                 "no task above has a document of that name".to_string(),
             ));
         }
-        part(style, &mut out, "DOCS", &columns(&rows));
+        put(&mut all, "DOCS", columns(&rows));
     }
 
     if let Some(with) = &brief.with {
@@ -1214,11 +1247,11 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
             .flatten()
             .collect();
         if !words.is_empty() {
-            part(style, &mut out, "WITH", &[words.join(" · ")]);
+            put(&mut all, "WITH", &[words.join(" · ")]);
         }
     }
-    part(style, &mut out, "MORE", &brief.more);
-    out
+    put(&mut all, "MORE", &brief.more);
+    all
 }
 
 // ------------------------------------------------------------------------------------------------------------------ a step, as a prompt

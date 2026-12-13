@@ -228,42 +228,7 @@ fn build(root: PathBuf) -> Project {
     let root = p.root.clone();
     tasks::fix_times(&root);
     // what the work verbs will make: a leaf in review, one doing and asking, one handed back
-    let like = p.id("k1b1");
-    tasks::set_state(&root, &like, "review");
-    tasks::append_log(
-        &root,
-        &like,
-        concat!(
-            r#"{"type":"finish","id":"e2","by":"claude-A","at":"2026-12-01T11:00:00Z","round":1,"changed":"Like holds user_id and post_id","check":{"command":"pytest tests/test_posts.py","exit":0,"tail":"13 passed"}}"#,
-            "\n"
-        ),
-    );
-    let save = p.id("k1b2");
-    tasks::set_state(&root, &save, "doing");
-    tasks::patch_task(&root, &save, |t| {
-        format!(
-            "{t}\n[claim]\nwho = \"claude-A\"\nworktree = \"/work/likes\"\nbranch = \"likes\"\nsince = 2026-12-01T10:00:00Z\n"
-        )
-    });
-    tasks::append_log(
-        &root,
-        &save,
-        concat!(
-            r#"{"type":"ask","id":"e2","by":"claude-A","at":"2026-12-01T10:30:00Z","text":"may a user like their own post?","options":["yes","no"],"pick":1,"why":"the plan does not say","kind":"question"}"#,
-            "\n"
-        ),
-    );
-    let count = p.id("k1b3");
-    tasks::append_log(
-        &root,
-        &count,
-        concat!(
-            r#"{"type":"claim","id":"e2","by":"claude-B","at":"2026-12-01T10:00:00Z","who":"claude-B","worktree":"/work/likes-2","branch":"likes-counts"}"#,
-            "\n",
-            r#"{"type":"handoff","id":"e3","by":"claude-B","at":"2026-12-01T10:40:00Z","why":"out-of-context","next":"write test_count_likes first","tried":"a SQL count: the store is a dictionary","watch-out":"a post that does not exist"}"#,
-            "\n",
-        ),
-    );
+    tasks::the_work_by_hand(&root, &p.id("k1b1"), &p.id("k1b2"), &p.id("k1b3"));
     p
 }
 // ------------------------------------------------------------------------------------------------------------ harness

@@ -38,6 +38,10 @@
 //!
 //! - [`act`]: `approve`, `send-back`, `drop` and `delete` as a state machine with no disk, the arrows as data, and what each would write.
 //!
+//! The first screens (TK21) are asked for views, built from what the reads above build:
+//!
+//! - [`serve`]: the rows of the TASKS tree and the panel of one task, ready to draw; what the core keeps of them between two asks.
+//!
 //! Nothing outside this folder knows these formats (`storage/02` §7, rule 6).
 
 pub mod act;
@@ -53,6 +57,7 @@ pub mod log;
 pub mod place;
 pub mod plan;
 pub mod plan_file;
+pub mod serve;
 pub mod similar;
 pub mod store;
 pub mod task;

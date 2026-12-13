@@ -12,12 +12,11 @@ use crate::cli::nodes::NodeError;
 use crate::cli::{Failure, Global, out};
 use crate::tasks::brief::{self, OutlineRow, Style, Tone};
 use crate::tasks::id::TaskId;
-use crate::tasks::log::{Log, Record};
+use crate::tasks::log::Log;
+use crate::tasks::serve::{NO_TASKS, log_words, time_of};
 use crate::tasks::told::{self, Source};
 use crate::tasks::turn::{self, Row};
 
-/// What every read says when there is no store: one line, and nothing is made.
-const NO_TASKS: &str = "no tasks yet: `vnoc task plan --file …` or `vnoc task add`";
 
 fn no_tasks(global: &Global, command: &'static str) -> Result<(), Failure> {
     if global.json {
@@ -66,11 +65,6 @@ fn table(rows: &[Vec<String>]) -> Vec<String> {
             line.trim_end().to_string()
         })
         .collect()
-}
-
-fn time_of(at: &str) -> String {
-    // `2026-12-01T09:00:00Z` → `2026-12-01 09:00`
-    at.get(..16).map_or(at.to_string(), |t| t.replace('T', " "))
 }
 
 // ------------------------------------------------------------------------------------------------------------------ list
@@ -525,89 +519,6 @@ fn show_log(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
         text.push_str(&format!("line {} was not read: {}\n", p.line, p.why));
     }
     out::text(&text)
-}
-
-/// A record as one line: its type, and what it says.
-fn log_words(record: &Record) -> String {
-    let join = |parts: &[Option<String>]| -> String {
-        parts
-            .iter()
-            .flatten()
-            .cloned()
-            .collect::<Vec<_>>()
-            .join(" · ")
-    };
-    match record {
-        Record::Made(r) => format!(
-            "made · {}",
-            serde_json::to_value(r.how).map_or(String::new(), |v| v
-                .as_str()
-                .unwrap_or_default()
-                .to_string())
-        ),
-        Record::Note(r) => format!("note · {}", r.text),
-        Record::State(r) => format!(
-            "state · {} → {}{}",
-            r.from,
-            r.to,
-            r.why
-                .as_ref()
-                .map(|w| format!(" · {w}"))
-                .unwrap_or_default()
-        ),
-        Record::Claim(r) => format!(
-            "claim · {}{}",
-            r.who,
-            r.branch
-                .as_ref()
-                .map(|b| format!(" on {b}"))
-                .unwrap_or_default()
-        ),
-        Record::Release(r) => format!(
-            "release · {}",
-            serde_json::to_value(r.how).map_or(String::new(), |v| v
-                .as_str()
-                .unwrap_or_default()
-                .to_string())
-        ),
-        Record::Ask(r) => format!("ask · {}", r.text),
-        Record::Answer(r) => format!(
-            "answer · {}",
-            join(&[
-                r.pick.map(|p| format!("option {p}")),
-                r.option.clone(),
-                r.text.clone(),
-                r.why.clone()
-            ])
-        ),
-        Record::Finish(r) => format!(
-            "finish · round {}{}",
-            r.round,
-            r.changed
-                .as_ref()
-                .map(|c| format!(" · {c}"))
-                .unwrap_or_default()
-        ),
-        Record::Handoff(r) => format!(
-            "handoff · {}",
-            join(&[r.next.as_ref().map(|n| format!("next: {n}"))])
-        ),
-        Record::SentBack(r) => format!("sent back · {}", r.text),
-        Record::Touch(r) => format!(
-            "touch · {} {}",
-            serde_json::to_value(r.how).map_or(String::new(), |v| v
-                .as_str()
-                .unwrap_or_default()
-                .to_string()),
-            r.touch.node
-        ),
-        Record::Seen(r) => format!("seen · {}", r.node),
-        Record::Passed(r) => format!("passed · {} nodes", r.nodes.len()),
-        Record::Reopen(r) => format!("reopen · round {} · {}", r.round, r.why),
-        Record::Recheck(r) => format!("recheck · exit {}", r.exit),
-        Record::Read(r) => format!("read · up to {}", r.upto),
-        Record::Other => String::new(),
-    }
 }
 
 // ------------------------------------------------------------------------------------------------------------------ turn

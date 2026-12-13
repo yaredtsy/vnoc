@@ -3,6 +3,8 @@
 //!
 //! VS-D67 condition 3: unknown notifications and unknown requests plus a full lifecycle, and the core is still alive.
 
+#[path = "common/tasks.rs"]
+mod tasks;
 #[path = "common/testdir.rs"]
 mod testdir;
 
@@ -5694,5 +5696,504 @@ fn a_read_of_the_tour_answered_after_a_move_has_the_place_of_the_move() {
         "the read was answered after the move, and says where the core was before it: {}",
         answers[&read]["place"]
     );
+    core.finish();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------- tasks (TK21)
+
+/// Miniblog in a temp repository outside this one (its own `git init`, so that the store is in its `.git`), with no plan yet.
+fn tasks_project(label: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("vnoc-tasks-core-{label}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    testdir::remove_at_end(&dir);
+    tasks::miniblog_copy(
+        &dir,
+        &repo_root().join("crates/vnoc/tests/fixtures/miniblog"),
+    );
+    dunce::canonicalize(dir).unwrap()
+}
+
+/// `vnoc task <args>` in the project, as another process; `agent`: the session of an agent (else `--as you`).
+fn vnoc_task(root: &Path, args: &[&str], input: &str, agent: Option<&str>) -> std::process::Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_vnoc"));
+    command
+        .current_dir(root)
+        .env_remove("VNOC_DRIVERS")
+        .env_remove("CLAUDECODE")
+        .env_remove("AI_AGENT")
+        .env_remove("VNOC_AGENT")
+        .env_remove("CLAUDE_CODE_SESSION_ID")
+        .arg("--driver")
+        .arg(driver_path())
+        .arg("task")
+        .args(args);
+    match agent {
+        Some(session) => {
+            command
+                .env("CLAUDECODE", "1")
+                .env("CLAUDE_CODE_SESSION_ID", session);
+        }
+        None if !matches!(args.first(), Some(&("show" | "list" | "turn" | "outline"))) => {
+            command.args(["--as", "you"]);
+        }
+        None => {}
+    }
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
+    child.wait_with_output().unwrap()
+}
+
+fn plan_file(name: &str) -> String {
+    std::fs::read_to_string(
+        repo_root()
+            .join("crates/vnoc/tests/fixtures/miniblog-plan")
+            .join(name),
+    )
+    .unwrap()
+}
+
+/// Plans one file of the fixture (its `TOP` is the project task). Gives the ids it made, each as `<file>:<key>`.
+fn plan_one(root: &Path, file: &str, top: &str, agent: Option<&str>) -> Vec<(String, String)> {
+    let body = plan_file(&format!("{file}.toml")).replace("\"TOP\"", &format!("\"{top}\""));
+    let out = vnoc_task(root, &["plan", "--file", "-", "--json"], &body, agent);
+    assert!(
+        out.status.success(),
+        "plan {file}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+    value["answer"]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                format!("{file}:{}", t["key"].as_str().unwrap_or("")),
+                t["id"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+/// The whole of Miniblog's plan, as `task.rs` makes it: the top task, likes by you (approved), follows and rename by an agent (proposed). The ids, each as `<file>:<key>`.
+fn plan_miniblog(root: &Path) -> Vec<(String, String)> {
+    let mut ids = plan_one(root, "miniblog", "", None);
+    let top = ids[0].1.clone();
+    ids.extend(plan_one(root, "likes", &top, None));
+    ids.extend(plan_one(root, "follows", &top, Some("session-b")));
+    ids.extend(plan_one(root, "rename", &top, Some("session-b")));
+    ids
+}
+
+fn id_of<'a>(ids: &'a [(String, String)], name: &str) -> &'a str {
+    &ids.iter()
+        .find(|(n, _)| n == name)
+        .unwrap_or_else(|| panic!("no task {name}"))
+        .1
+}
+
+/// A core on the project with its first build done, looking at the store every 100 ms.
+fn tasks_core(root: &Path) -> (Core, u64) {
+    let mut core =
+        Core::start_with_env(Some(driver_path()), root, &[("VNOC_TASKS_POLL_MS", "100")]);
+    let structure = core.request("vnoc/structure", Value::Null).unwrap();
+    let revision = structure["revision"].as_u64().unwrap();
+    core.wait_for("vnoc/indexChanged");
+    (core, revision)
+}
+
+impl Core {
+    /// Waits for `vnoc/tasksChanged` until one says the store is at `rev` (a plan is several writes: each is a move, and a poll may see any of them).
+    fn wait_for_tasks_rev(&mut self, rev: u64) -> u64 {
+        loop {
+            let told = self.wait_for("vnoc/tasksChanged")["rev"].as_u64().unwrap();
+            if told >= rev {
+                return told;
+            }
+        }
+    }
+}
+
+fn store_rev(root: &Path) -> u64 {
+    std::fs::read_to_string(tasks::store_dir(root).join("rev"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap()
+}
+
+/// The lines of the rows, as a page draws them: depth, mark, number, role, line, right.
+fn tree_lines(tree: &Value) -> Vec<String> {
+    tree["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            format!(
+                "{}{} {} {} {}{}",
+                "  ".repeat(r["depth"].as_u64().unwrap() as usize),
+                r["mark"].as_str().unwrap(),
+                r["number"].as_str().unwrap_or(""),
+                r["role"].as_str().unwrap_or(""),
+                r["line"].as_str().unwrap(),
+                r["right"]["text"]
+                    .as_str()
+                    .map_or(String::new(), |t| format!("   [{t}]")),
+            )
+        })
+        .collect()
+}
+
+/// Miniblog planned, with the work a few leaves have by hand (a review, a claim and a question, a handoff); every time fixed.
+fn tasks_planned(label: &str) -> (PathBuf, Vec<(String, String)>) {
+    let root = tasks_project(label);
+    let ids = plan_miniblog(&root);
+    tasks::fix_times(&root);
+    tasks::the_work_by_hand(
+        &root,
+        id_of(&ids, "likes:like"),
+        id_of(&ids, "likes:save"),
+        id_of(&ids, "likes:count"),
+    );
+    (root, ids)
+}
+
+#[test]
+fn tasks_with_no_store_is_no_rows_and_makes_no_folder_and_a_plan_from_another_process_is_tasks_changed_and_never_index_changed()
+ {
+    let root = tasks_project("tree");
+    let (mut core, revision) = tasks_core(&root);
+    let none = core.request("vnoc/tasks", Value::Null).unwrap();
+    assert_eq!(none["store"], false);
+    assert_eq!(none["rows"], json!([]));
+    assert!(none["message"].as_str().unwrap().contains("vnoc task plan"));
+    let nobody = core.request("vnoc/task", json!({ "id": "abcd" })).unwrap();
+    assert_eq!(nobody["store"], false);
+    assert_eq!(nobody["task"], Value::Null);
+    core.settle();
+    assert!(!root.join(".git/vnoc").exists(), "a read makes no folder");
+    assert_eq!(core.saw("vnoc/tasksChanged"), 0);
+
+    // a plan, in another process
+    plan_miniblog(&root);
+    let told = core.wait_for_tasks_rev(store_rev(&root));
+    assert!(told >= 1);
+    core.settle();
+    let tree = core.request("vnoc/tasks", Value::Null).unwrap();
+    assert_eq!(tree["store"], true);
+    assert_eq!(tree["rev"].as_u64().unwrap(), store_rev(&root));
+    let tops: Vec<String> = tree_lines(&tree)
+        .into_iter()
+        .filter(|l| !l.starts_with(' '))
+        .collect();
+    assert_eq!(
+        tops,
+        [
+            "⊘ 1  Add likes",
+            "◇ 2  Follow users   [proposed]",
+            "◇ 3  Rename Post.body to text   [proposed]",
+        ]
+    );
+    // the store moved and nothing else did: not the index's revision, and no update
+    assert_eq!(core.saw("vnoc/indexChanged"), 0, "a task is not the index");
+    let structure = core.request("vnoc/structure", Value::Null).unwrap();
+    assert_eq!(structure["revision"].as_u64().unwrap(), revision);
+    core.finish();
+}
+
+#[test]
+fn the_tree_is_the_units_each_with_its_parts_its_leaves_and_a_ripple_under_its_leaf() {
+    let (root, _) = tasks_planned("rows");
+    let (mut core, _) = tasks_core(&root);
+    let tree = core.request("vnoc/tasks", Value::Null).unwrap();
+    let lines = tree_lines(&tree);
+    let likes: Vec<&String> = lines.iter().take_while(|l| !l.starts_with("◇ 2")).collect();
+    assert_eq!(
+        likes,
+        [
+            "◎ 1  Add likes",
+            "  ○ 1.0  new folders and files",
+            "    ○ 1.0.1 + likes.py",
+            "  ◎ 1.1  Store likes",
+            "    ◎ 1.1.1 + Like",
+            "    ◐ 1.1.2 + save_like   [claude-A]",
+            "    ⊘ 1.1.3 + count_likes   [needs 1.0.1 +1]",
+            "  ⊘ 1.2  Show them",
+            "    ⊘ 1.2.1 + like_post   [needs 1.1.2]",
+            "      ⊘ 1.2.1↳  ripple · with · 0 of 1",
+            "    ⊘ 1.2.2 ✎ rank_posts   [needs 1.1.3]",
+        ]
+    );
+    let rows = tree["rows"].as_array().unwrap();
+    let of = |line: &str| rows.iter().find(|r| r["line"] == line).unwrap();
+    assert_eq!(of("Add likes")["kind"], "unit");
+    assert_eq!(of("Store likes")["kind"], "part");
+    assert_eq!(of("save_like")["kind"], "leaf");
+    assert_eq!(of("ripple · with · 0 of 1")["kind"], "ripple");
+    assert_eq!(of("Store likes")["parent"], of("Add likes")["id"]);
+    assert_eq!(of("Add likes")["parent"], Value::Null);
+    assert_eq!(of("Store likes")["has_children"], true);
+    assert_eq!(of("save_like")["has_children"], false);
+    assert_eq!(of("like_post")["has_children"], true, "its ripple");
+    assert_eq!(
+        (&of("Add likes")["done"], &of("Add likes")["all"]),
+        (&json!(0), &json!(6))
+    );
+    core.finish();
+}
+
+#[test]
+fn task_gives_every_part_of_the_brief_that_show_json_gives_and_its_log_oldest_first() {
+    let (root, ids) = tasks_planned("panel");
+    let (mut core, _) = tasks_core(&root);
+    for name in [
+        "likes:likes",
+        "likes:store",
+        "likes:save",
+        "likes:router",
+        "likes:count",
+    ] {
+        let id = id_of(&ids, name);
+        let panel = core.request("vnoc/task", json!({ "id": id })).unwrap();
+        assert_eq!(panel["store"], true);
+        let task = &panel["task"];
+        assert_eq!(task["row"]["id"], json!(id), "{name}");
+        let shown = vnoc_task(&root, &["show", id, "--json"], "", None);
+        assert!(
+            shown.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&shown.stderr)
+        );
+        let mut said: Value = serde_json::from_slice(&shown.stdout).unwrap();
+        let object = said.as_object_mut().unwrap();
+        object.remove("schema");
+        object.remove("command");
+        assert_eq!(
+            task["brief"], said,
+            "{name}: the panel's brief is `show --json`"
+        );
+        assert_eq!(
+            task["handover"],
+            format!("Work on task {id}: run `vnoc task show {id}` first")
+        );
+    }
+    // a leaf: its parts are lines, in the brief's order, and PLAN and UNDER IT are left to the page's own places
+    let save = core
+        .request("vnoc/task", json!({ "id": id_of(&ids, "likes:save") }))
+        .unwrap();
+    let names: Vec<&str> = save["task"]["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(&names[..2], ["WRITE", "CONTEXT"], "{names:?}");
+    assert_eq!(
+        save["task"]["words"], "keep one like, a second from the same user does nothing",
+        "a leaf with no plan.md is its why"
+    );
+    assert!(!names.contains(&"PLAN") && !names.contains(&"UNDER IT"));
+    let write = &save["task"]["parts"][0]["lines"][0];
+    assert!(
+        write
+            .as_str()
+            .unwrap()
+            .starts_with("+ blog/store/likes.py::save_like"),
+        "{write}"
+    );
+    let log: Vec<(&str, &str)> = save["task"]["log"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| (e["kind"].as_str().unwrap(), e["by"].as_str().unwrap()))
+        .collect();
+    assert_eq!(log, [("made", "you"), ("ask", "claude-A")]);
+    assert_eq!(
+        save["task"]["log"][1]["text"],
+        "may a user like their own post?"
+    );
+    // a part: its children as rows
+    let store = core
+        .request("vnoc/task", json!({ "id": id_of(&ids, "likes:store") }))
+        .unwrap();
+    let kids: Vec<&str> = store["task"]["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["line"].as_str().unwrap())
+        .collect();
+    assert_eq!(kids, ["Like", "save_like", "count_likes"]);
+    assert_eq!(store["task"]["dropped"], json!([]));
+    assert_eq!(store["task"]["under"], "Miniblog › 1 Add likes");
+    // an id that is no task
+    let none = core.request("vnoc/task", json!({ "id": "zzzz" })).unwrap();
+    assert_eq!(
+        (none["store"].clone(), none["task"].clone()),
+        (json!(true), Value::Null)
+    );
+    core.finish();
+}
+
+#[test]
+fn a_drop_in_another_process_is_tasks_changed_the_rows_go_and_the_parent_counts_them() {
+    let (root, ids) = tasks_planned("drop");
+    let (mut core, _) = tasks_core(&root);
+    let before = core.request("vnoc/tasks", Value::Null).unwrap();
+    assert_eq!(tree_lines(&before).len(), 18);
+    let follows = id_of(&ids, "follows:follows");
+    let out = vnoc_task(
+        &root,
+        &["drop", id_of(&ids, "follows:test"), "not needed"],
+        "",
+        None,
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    core.wait_for_tasks_rev(store_rev(&root));
+    let after = core.request("vnoc/tasks", Value::Null).unwrap();
+    let lines = tree_lines(&after);
+    assert_eq!(lines.len(), 17, "{lines:?}");
+    assert!(lines.iter().all(|l| !l.contains("test_feed_follows")));
+    let unit = after["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == json!(follows))
+        .unwrap();
+    assert_eq!((&unit["dropped"], &unit["all"]), (&json!(1), &json!(2)));
+    // the panel of the parent lists what was dropped under it
+    let panel = core.request("vnoc/task", json!({ "id": follows })).unwrap();
+    let gone: Vec<&str> = panel["task"]["dropped"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["line"].as_str().unwrap())
+        .collect();
+    assert_eq!(gone, ["test_feed_follows"]);
+    assert_eq!(panel["task"]["dropped"][0]["mark"], "✕");
+    // a dropped unit is no row, and the tree says how many
+    let out = vnoc_task(
+        &root,
+        &["drop", id_of(&ids, "rename:rename"), "later"],
+        "",
+        None,
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    core.wait_for_tasks_rev(store_rev(&root));
+    let tree = core.request("vnoc/tasks", Value::Null).unwrap();
+    assert_eq!(tree["dropped"], 1);
+    assert!(tree_lines(&tree).iter().all(|l| !l.contains("Rename Post")));
+    core.finish();
+}
+
+#[test]
+fn asking_twice_reads_no_store_file_when_rev_did_not_move_and_a_read_writes_nothing() {
+    let (root, ids) = tasks_planned("kept");
+    let before = tasks::snapshot(&root);
+    let (mut core, _) = tasks_core(&root);
+    let likes = id_of(&ids, "likes:likes");
+    let first = core.request("vnoc/tasks", Value::Null).unwrap();
+    let panel = core.request("vnoc/task", json!({ "id": likes })).unwrap();
+    assert_eq!(
+        tasks::snapshot(&root),
+        before,
+        "a read writes nothing to the store"
+    );
+    // a task file changed by hand, and `rev` left as it was: the answers are the ones made from the files as they were
+    tasks::patch_task(&root, likes, |t| {
+        t.replace("title = \"Add likes\"", "title = \"Add LIKES\"")
+    });
+    assert_eq!(core.request("vnoc/tasks", Value::Null).unwrap(), first);
+    assert_eq!(
+        core.request("vnoc/task", json!({ "id": likes })).unwrap(),
+        panel
+    );
+    core.settle();
+    assert_eq!(core.saw("vnoc/tasksChanged"), 0, "nothing moved");
+    // `rev` moved: the files are read again, and the editor is told
+    std::fs::write(
+        tasks::store_dir(&root).join("rev"),
+        (store_rev(&root) + 1).to_string(),
+    )
+    .unwrap();
+    core.wait_for("vnoc/tasksChanged");
+    let second = core.request("vnoc/tasks", Value::Null).unwrap();
+    assert_eq!(second["rows"][0]["line"], "Add LIKES");
+    assert_eq!(second["rev"].as_u64().unwrap(), store_rev(&root));
+    let again = core.request("vnoc/task", json!({ "id": likes })).unwrap();
+    assert_eq!(again["task"]["row"]["line"], "Add LIKES");
+    core.settle();
+    assert_eq!(core.saw("vnoc/tasksChanged"), 0, "told once for one move");
+    core.finish();
+}
+
+/// Ids as the goldens have them: `<file>:<key>`, wherever the id stands as a word.
+fn stable_ids(text: &str, ids: &[(String, String)]) -> String {
+    let mut out = String::new();
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    'next: while i < chars.len() {
+        for (name, id) in ids {
+            let n = id.chars().count();
+            let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric());
+            if i + n <= chars.len()
+                && chars[i..i + n].iter().collect::<String>() == *id
+                && !word(i.checked_sub(1).and_then(|j| chars.get(j)))
+                && !word(chars.get(i + n))
+            {
+                out.push_str(name);
+                i += n;
+                continue 'next;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+fn golden(name: &str, view: &Value, ids: &[(String, String)]) {
+    let path = repo_root().join("crates/vnoc/tests/golden").join(name);
+    let actual = stable_ids(&(serde_json::to_string_pretty(view).unwrap() + "\n"), ids);
+    if std::env::var_os("VNOC_BLESS").is_some() {
+        std::fs::write(&path, &actual).unwrap();
+    }
+    let expected = std::fs::read_to_string(&path)
+        .unwrap_or_else(|_| panic!("tests/golden/{name} (VNOC_BLESS=1 writes it)"));
+    assert_eq!(
+        actual, expected,
+        "`{name}` changed: bless it on purpose (VNOC_BLESS=1), read it, and say so in the commit"
+    );
+}
+
+#[test]
+fn the_tree_and_the_panels_are_the_golden_files() {
+    let (root, ids) = tasks_planned("golden");
+    let (mut core, _) = tasks_core(&root);
+    let mut tree = core.request("vnoc/tasks", Value::Null).unwrap();
+    tree["rev"] = json!(0); // the number of writes is not what is kept
+    golden("task-tree.json", &tree, &ids);
+    for (file, name) in [
+        ("task-panel.json", "likes:save"),
+        ("task-panel-parent.json", "likes:store"),
+        ("task-panel-ripple.json", "likes:router ripple"),
+    ] {
+        let panel = core
+            .request("vnoc/task", json!({ "id": id_of(&ids, name) }))
+            .unwrap();
+        golden(file, &panel, &ids);
+    }
     core.finish();
 }
