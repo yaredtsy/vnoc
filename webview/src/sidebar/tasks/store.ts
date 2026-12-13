@@ -1,23 +1,46 @@
 // The TASKS tree as the host gave it (the core's rows, in the core's order), and which task is selected: asked once when the page starts, then again whenever the core says the store moved
-// (`tasksChanged`). Nothing is sorted or counted here. Which rows are unfolded is the page's own (the core cannot know what you opened).
+// (`tasksChanged`). *Your turn* is asked the same way, and once a minute (how long a row has waited moves). Nothing is sorted or counted here. Which rows are unfolded is the page's own (the core cannot know what you opened).
 
 import { create } from "zustand";
 
-import type { TasksTree } from "@vnoc/shared/tasks.ts";
+import type { TaskButton, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
 import { on, request } from "../../host.ts";
+
+/** Which list the section shows: every unit (`all`), or what waits for you (`turn`). */
+export type Filter = "all" | "turn";
 
 interface Held {
   /** null until the first answer */
   tree: TasksTree | null;
+  /** *Your turn* as the core made it; null until the first answer */
+  turn: TasksTurn | null;
+  filter: Filter;
   /** the task the panel shows; the host holds it */
   selected: string | null;
   /** the rows that are unfolded */
   open: ReadonlySet<string>;
 }
 
-export const useTasks = create<Held>(() => ({ tree: null, selected: null, open: new Set() }));
+export const useTasks = create<Held>(() => ({ tree: null, turn: null, filter: "all", selected: null, open: new Set() }));
 
 let asked = 0;
+let askedTurn = 0;
+
+/** Asks the host for *Your turn* again; the newest ask is the one taken, and a failed ask keeps what is drawn. */
+export function loadTurn(): void {
+  const mine = ++askedTurn;
+  request("tasksTurn").then(
+    (turn) => mine === askedTurn && useTasks.setState({ turn }),
+    () => {},
+  );
+}
+
+export const setFilter = (filter: Filter) => useTasks.setState({ filter });
+
+/** A button was clicked, on a row of *Your turn* or in a panel: the host asks what the button says to ask, sends the verb to the core and says what came back. */
+export function doButton(id: string, button: TaskButton): void {
+  void request("taskDo", { id, button }).catch(() => {});
+}
 
 /** Asks the host for the rows again. Only the newest ask is taken: a slow answer to an older one never replaces a newer. A failed ask keeps what is drawn (the core is starting again, or stopped). */
 export function loadTree(): void {
@@ -44,9 +67,15 @@ export function selectTask(id: string | null): void {
 }
 
 loadTree();
+loadTurn();
+// how long a row has waited moves with the clock, and the store does not
+setInterval(loadTurn, 60_000);
 request("taskSelected").then(
   ({ id }) => useTasks.setState({ selected: id }),
   () => {},
 );
-on("tasksChanged", loadTree);
+on("tasksChanged", () => {
+  loadTree();
+  loadTurn();
+});
 on("taskSelected", ({ id }) => useTasks.setState({ selected: id }));

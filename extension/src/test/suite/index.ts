@@ -8,8 +8,8 @@ import { CORE_STOPPED, type Running, core, forgetUnanswered, markStopped, noAnsw
 const SUITES = ["limits", "skeleton", "bar", "session", "sidebar", "attention", "refactor", "calls", "edit", "search", "cli", "bend", "tour"];
 /** Suites that need a window of their own, with a core that is slow on purpose (`runTest.ts` starts it with `VNOC_WINDOW=held`): in no other window, and no other suite in that one. */
 const HELD = ["waits"];
-/** Suites that need a window of their own on Miniblog (`runTest.ts` starts it with `VNOC_WINDOW=tasks`): in no other window, and no other suite in that one. */
-const TASKS = ["tasks"];
+/** Suites that need a window of their own on Miniblog (`runTest.ts` starts each with `VNOC_WINDOW=<its name>`): in no other window, and no other suite in that one. */
+const TASKS = ["tasks", "turn"];
 
 /**
  * Suites that do not pass alone, and what they need first (found by running each suite alone). `attention` and `calls` wait for the host to read the structure,
@@ -24,7 +24,7 @@ const NEEDS: Record<string, string[]> = { attention: ["session"], calls: ["sessi
  */
 function chosen(): string[] {
   if (process.env.VNOC_WINDOW === "held") return HELD;
-  if (process.env.VNOC_WINDOW === "tasks") return TASKS;
+  if (process.env.VNOC_WINDOW === "tasks" || process.env.VNOC_WINDOW === "turn") return [process.env.VNOC_WINDOW];
   const asked = (process.env.VNOC_SUITE ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const unknown = asked.filter((s) => !SUITES.includes(s) && !HELD.includes(s) && !TASKS.includes(s));
   if (unknown.length > 0) throw new Error(`VNOC_SUITE names no suite: ${unknown.join(", ")} (they are ${[...SUITES, ...HELD, ...TASKS].join(", ")})`);

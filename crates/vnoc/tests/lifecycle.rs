@@ -6197,3 +6197,361 @@ fn the_tree_and_the_panels_are_the_golden_files() {
     }
     core.finish();
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------- tasks (TK24)
+
+/// Miniblog's three plans, all by an agent: three plans that nobody approved. The ids, each as `<file>:<key>`.
+fn plan_proposed(root: &Path) -> Vec<(String, String)> {
+    let mut ids = plan_one(root, "miniblog", "", None);
+    let top = ids[0].1.clone();
+    for file in ["likes", "follows", "rename"] {
+        ids.extend(plan_one(root, file, &top, Some("session-b")));
+    }
+    ids
+}
+
+fn tasks_proposed(label: &str) -> (PathBuf, Vec<(String, String)>) {
+    let root = tasks_project(label);
+    let ids = plan_proposed(&root);
+    tasks::fix_times(&root);
+    (root, ids)
+}
+
+/// The verbs of the buttons a panel or a row has.
+fn verbs_of(buttons: &Value) -> Vec<String> {
+    buttons
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["verb"].as_str().unwrap().to_string())
+        .collect()
+}
+
+fn stored_state(root: &Path, id: &str) -> String {
+    std::fs::read_to_string(tasks::task_dir(root, id).join("task.toml"))
+        .unwrap()
+        .lines()
+        .find_map(|l| l.strip_prefix("state = "))
+        .map(|s| s.trim_matches('"').to_string())
+        .unwrap_or_default()
+}
+
+#[test]
+fn your_turn_lists_the_three_plans_with_their_buttons_and_the_panel_of_a_proposed_unit_has_its_summary_its_widest_ripples_and_its_verbs()
+ {
+    let (root, ids) = tasks_proposed("turn");
+    let (mut core, _) = tasks_core(&root);
+    let mut turn = core.request("vnoc/tasksTurn", Value::Null).unwrap();
+    assert_eq!(turn["count"], 3);
+    let lines: Vec<&str> = turn["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["line"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        lines,
+        ["Add likes", "Follow users", "Rename Post.body to text"]
+    );
+    for row in turn["rows"].as_array().unwrap() {
+        assert_eq!(row["kind"], "proposed");
+        assert_eq!(verbs_of(&row["buttons"]), ["look"]);
+        assert!(row["waited"].as_str().unwrap().ends_with(" days"), "{row}");
+    }
+    // the time a row has waited is the clock's: a golden file holds a fixed one
+    turn["rev"] = json!(0);
+    for row in turn["rows"].as_array_mut().unwrap() {
+        row["waited"] = json!("N days");
+    }
+    golden("task-turn.json", &turn, &ids);
+    // the panel of a proposed unit: its summary, its widest ripples, its verbs in the order they are drawn
+    let likes = core
+        .request("vnoc/task", json!({ "id": id_of(&ids, "likes:likes") }))
+        .unwrap();
+    let panel = &likes["task"];
+    assert_eq!(
+        verbs_of(&panel["buttons"]),
+        ["approve", "approve-without", "send-back", "delete", "drop"]
+    );
+    assert!(
+        panel["plan"]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("6 steps · changes "),
+        "{}",
+        panel["plan"]
+    );
+    let rename = core
+        .request("vnoc/task", json!({ "id": id_of(&ids, "rename:rename") }))
+        .unwrap();
+    let wide = &rename["task"]["widest"][0];
+    assert_eq!(wide["nodes"], 4);
+    assert!(
+        wide["said"]
+            .as_str()
+            .unwrap()
+            .starts_with("a renamed field breaks every user"),
+        "{wide}"
+    );
+    // a task in the middle of a proposed unit has no Approve; an open leaf has Drop only once approved
+    let save = core
+        .request("vnoc/task", json!({ "id": id_of(&ids, "likes:save") }))
+        .unwrap();
+    assert_eq!(verbs_of(&save["task"]["buttons"]), ["send-back", "drop"]);
+    golden("task-panel-proposed.json", &likes, &ids);
+    core.finish();
+}
+
+#[test]
+fn a_click_is_the_verb_of_the_command_by_you_a_refusal_has_every_reason_and_writes_nothing_and_a_verb_is_tasks_changed_never_index_changed()
+ {
+    let (root, ids) = tasks_proposed("do");
+    let (mut core, revision) = tasks_core(&root);
+    let likes = id_of(&ids, "likes:likes");
+    let follows = id_of(&ids, "follows:follows");
+    let rename = id_of(&ids, "rename:rename");
+    core.request("vnoc/tasksTurn", Value::Null).unwrap();
+    // a refusal: a task in the middle of a proposed unit. Every reason, the command's own text, and nothing written
+    let before = tasks::snapshot(&root);
+    let save = id_of(&ids, "likes:save");
+    let refused = core
+        .request("vnoc/tasksDo", json!({ "verb": "approve", "id": save }))
+        .unwrap();
+    assert_eq!(refused["ok"], false);
+    assert!(
+        refused["text"]
+            .as_str()
+            .unwrap()
+            .contains("in the middle of a proposed plan"),
+        "{refused}"
+    );
+    assert!(
+        refused["refusals"][0]["fix"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("approve Add likes ({likes})")),
+        "{refused}"
+    );
+    assert_eq!(tasks::snapshot(&root), before, "a refusal writes nothing");
+    // leaving out `1.1 Store likes` is refused with the need that names it
+    let store = id_of(&ids, "likes:store");
+    let refused = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "approve", "id": likes, "without": [store] }),
+        )
+        .unwrap();
+    assert_eq!(refused["ok"], false);
+    assert!(
+        refused["text"].as_str().unwrap().contains("save_like"),
+        "{refused}"
+    );
+    assert_eq!(tasks::snapshot(&root), before);
+    // leaving out `1.2 Show them` approves the rest
+    let show = id_of(&ids, "likes:show");
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "approve-without", "id": likes, "without": [show] }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    assert!(
+        done["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("approved: Add likes"),
+        "{done}"
+    );
+    assert_eq!(stored_state(&root, id_of(&ids, "likes:like")), "todo");
+    assert_eq!(stored_state(&root, show), "dropped");
+    // by you: the log says so
+    let log = std::fs::read_to_string(tasks::task_dir(&root, likes).join("log.jsonl")).unwrap();
+    assert!(log.contains("\"by\":\"you\""), "{log}");
+    core.wait_for_tasks_rev(store_rev(&root));
+    let turn = core.request("vnoc/tasksTurn", Value::Null).unwrap();
+    assert_eq!(turn["count"], 2, "likes left Your turn");
+    // the rename: one click
+    let done = core
+        .request("vnoc/tasksDo", json!({ "verb": "approve", "id": rename }))
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    core.wait_for_tasks_rev(store_rev(&root));
+    assert_eq!(
+        core.request("vnoc/tasksTurn", Value::Null).unwrap()["count"],
+        1
+    );
+    // a send-back with its line: it stays proposed, and its panel has the line
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "send-back", "id": follows, "line": "only the posts of users one follows" }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    assert_eq!(stored_state(&root, follows), "proposed");
+    let panel = core.request("vnoc/task", json!({ "id": follows })).unwrap();
+    let sent: Vec<String> = panel["task"]["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["name"] == "SENT BACK")
+        .flat_map(|p| {
+            p["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|l| l.as_str().unwrap().to_string())
+        })
+        .collect();
+    assert!(
+        sent.iter()
+            .any(|l| l.contains("only the posts of users one follows")),
+        "{sent:?}"
+    );
+    // a send-back with no line is refused
+    let refused = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "send-back", "id": follows, "line": " " }),
+        )
+        .unwrap();
+    assert_eq!(refused["ok"], false);
+    // a drop with its why: the row goes and the parent counts it
+    let like = id_of(&ids, "likes:like");
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "drop", "id": like, "line": "not needed" }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    assert_eq!(stored_state(&root, like), "dropped");
+    // a delete of a proposed unit: it is in the trash, and `vnoc task restore` in a terminal brings it back
+    let done = core
+        .request("vnoc/tasksDo", json!({ "verb": "delete", "id": follows }))
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    let entry = done["text"]
+        .as_str()
+        .unwrap()
+        .split("vnoc task restore ")
+        .nth(1)
+        .unwrap()
+        .lines()
+        .next()
+        .unwrap()
+        .trim()
+        .to_string();
+    core.wait_for_tasks_rev(store_rev(&root));
+    let list = vnoc_task(&root, &["list"], "", None);
+    assert!(!String::from_utf8_lossy(&list.stdout).contains("Follow users"));
+    let out = vnoc_task(&root, &["restore", &entry], "", None);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    core.wait_for_tasks_rev(store_rev(&root));
+    assert_eq!(
+        core.request("vnoc/tasksTurn", Value::Null).unwrap()["count"],
+        1
+    );
+    // a plan of one task, made by an agent with `add --unit` under the project's task: it is the top of what is proposed, and it is approved
+    let out = vnoc_task(
+        &root,
+        &[
+            "add",
+            "Count the likes of a post",
+            "--under",
+            id_of(&ids, "miniblog:miniblog"),
+            "--unit",
+            "--changes",
+            "blog/text.py::clean_text",
+            "--why",
+            "strip the tags before the count of likes is shown",
+            "--json",
+        ],
+        "",
+        Some("session-b"),
+    );
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stderr),
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let added: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let one = added["answer"]["tasks"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(stored_state(&root, &one), "proposed");
+    core.wait_for_tasks_rev(store_rev(&root));
+    let done = core
+        .request("vnoc/tasksDo", json!({ "verb": "approve", "id": one }))
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    assert_eq!(stored_state(&root, &one), "todo");
+    // a verb that is not one a button sends
+    let refused = core
+        .request("vnoc/tasksDo", json!({ "verb": "pass", "id": like }))
+        .unwrap();
+    assert_eq!(refused["ok"], false);
+    // a task is never the index changing
+    assert_eq!(
+        core.request("vnoc/structure", Value::Null).unwrap()["revision"]
+            .as_u64()
+            .unwrap(),
+        revision
+    );
+    assert_eq!(core.saw("vnoc/indexChanged"), 0);
+    core.finish();
+}
+
+#[test]
+fn your_turn_with_no_store_is_no_row_and_a_verb_with_no_store_is_refused_and_neither_makes_a_folder()
+ {
+    let root = tasks_project("turn-none");
+    let (mut core, _) = tasks_core(&root);
+    let turn = core.request("vnoc/tasksTurn", Value::Null).unwrap();
+    assert_eq!(
+        (turn["store"].clone(), turn["count"].clone()),
+        (json!(false), json!(0))
+    );
+    assert!(turn["rows"].as_array().unwrap().is_empty());
+    assert!(turn["message"].as_str().unwrap().contains("vnoc task plan"));
+    let refused = core
+        .request("vnoc/tasksDo", json!({ "verb": "approve", "id": "abcd" }))
+        .unwrap();
+    assert_eq!(refused["ok"], false);
+    assert!(
+        refused["text"]
+            .as_str()
+            .unwrap()
+            .contains("no store of tasks"),
+        "{refused}"
+    );
+    assert!(!tasks::store_dir(&root).exists(), "neither made a folder");
+    // a plan with nothing waiting for you says so in words
+    let ids = plan_miniblog(&root);
+    core.wait_for_tasks_rev(store_rev(&root));
+    let turn = core.request("vnoc/tasksTurn", Value::Null).unwrap();
+    assert_eq!(turn["count"], 2, "follows and rename");
+    for unit in ["follows:follows", "rename:rename"] {
+        let done = core
+            .request(
+                "vnoc/tasksDo",
+                json!({ "verb": "approve", "id": id_of(&ids, unit) }),
+            )
+            .unwrap();
+        assert_eq!(done["ok"], true, "{done}");
+    }
+    core.wait_for_tasks_rev(store_rev(&root));
+    let turn = core.request("vnoc/tasksTurn", Value::Null).unwrap();
+    assert_eq!(
+        (turn["count"].clone(), turn["message"].clone()),
+        (json!(0), json!("nothing waits for you"))
+    );
+    core.finish();
+}

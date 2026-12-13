@@ -1,9 +1,12 @@
 import { useEffect, useRef } from "react";
 
+import type { TaskButton } from "@vnoc/shared/tasks.ts";
 import { BarButton } from "@/components/BarButton.tsx";
 import { cn } from "@/lib/utils.ts";
 import { on, post } from "../host.ts";
 import { markColor } from "../sidebar/tasks/look.ts";
+import { doButton } from "../sidebar/tasks/store.ts";
+import { Actions } from "./panel/Actions.tsx";
 import { BriefTab } from "./panel/BriefTab.tsx";
 import { LogTab } from "./panel/LogTab.tsx";
 import { drawnOf } from "./drawn.ts";
@@ -23,6 +26,8 @@ export function TaskPanel() {
   // the extension's test suite cannot click in a webview: it sends the click
   const handover = useRef<string | null>(null);
   handover.current = answer?.task?.handover ?? null;
+  const latest = useRef<{ id: string | null; buttons: TaskButton[] }>({ id: null, buttons: [] });
+  latest.current = { id: selected, buttons: answer?.task?.buttons ?? [] };
   useEffect(
     () =>
       on("viewCommand", ({ name, key }) => {
@@ -30,6 +35,11 @@ export function TaskPanel() {
         if (key === "tab:brief" || key === "tab:log") setTab(key === "tab:log" ? "log" : "brief");
         else if (key === "close") closePanel();
         else if (key === "handover" && handover.current !== null) copyHandover(handover.current);
+        else if (key.startsWith("verb:")) {
+          // a click on one of the panel's buttons, by its verb: only a button the core gave is there to click
+          const button = latest.current.buttons.find((b) => b.verb === key.slice("verb:".length));
+          if (button && latest.current.id !== null) doButton(latest.current.id, button);
+        }
       }),
     [],
   );
@@ -72,6 +82,7 @@ export function TaskPanel() {
               {panel.under}
             </div>
           )}
+          <Actions id={selected} panel={panel} />
           <div role="tablist" aria-label="Task" className="flex h-[24px] flex-none items-end gap-3 border-b border-b-border px-3 text-[12px]">
             {(["brief", "log"] as const).map((name) => (
               <button

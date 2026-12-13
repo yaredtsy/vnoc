@@ -1094,6 +1094,41 @@ impl Request for Task {
     const METHOD: &'static str = "vnoc/task";
 }
 
+/// `vnoc/tasksTurn`: *Your turn* (`tasks::serve::TurnView`): everything that waits for you, the longest waiting first, each row with its mark, its line, how long it has
+/// waited and its button; and the count that is on the TASKS title and in the status bar. Asked again after `vnoc/tasksChanged`, and once a minute while it is drawn.
+pub enum TasksTurn {}
+
+impl Request for TasksTurn {
+    type Params = serde_json::Value;
+    /// `TurnView`
+    type Result = serde_json::Value;
+    const METHOD: &'static str = "vnoc/tasksTurn";
+}
+
+/// `vnoc/tasksDo`: one verb of yours, from a button (`approve` · `send-back` · `drop` · `delete`; `approve-without` is `approve` with `without`): the same function as the
+/// command of that name (`tasks::act`), **by you** (an act on screen is yours: an agent cannot click). The answer is the command's own text, or every reason it was refused
+/// (`tasks::serve::DoAnswer`); a refusal writes nothing. The store moving is told as ever, by `vnoc/tasksChanged`.
+pub enum TasksDo {}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct TasksDoParams {
+    pub verb: String,
+    pub id: String,
+    /// `send-back`: the line; `drop`: the why
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    /// `approve`: the tasks to leave out
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub without: Option<Vec<String>>,
+}
+
+impl Request for TasksDo {
+    type Params = TasksDoParams;
+    /// `DoAnswer`
+    type Result = serde_json::Value;
+    const METHOD: &'static str = "vnoc/tasksDo";
+}
+
 /// `vnoc/tasksChanged` (core → editor): the tasks' store moved (a plan, a verb, a hand-made file with a new `rev`), or the code the rows were made against did.
 /// The core looks once a second while a client has asked for tasks. Ask again for what is shown. Never sent with `vnoc/indexChanged` for a write of the store.
 pub enum TasksChanged {}

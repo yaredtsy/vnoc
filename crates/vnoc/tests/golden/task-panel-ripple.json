@@ -96,6 +96,7 @@
       "with": null,
       "write": []
     },
+    "buttons": [],
     "children": [],
     "dropped": [],
     "handover": "Work on task likes:router ripple: run `vnoc task show likes:router ripple` first",
@@ -134,6 +135,7 @@
         "name": "MORE"
       }
     ],
+    "plan": null,
     "row": {
       "all": null,
       "depth": 0,
@@ -152,6 +154,7 @@
       "state": "waiting"
     },
     "under": "Miniblog › 1 Add likes › 1.2 Show them › 1.2.1 like_post",
+    "widest": [],
     "words": null
   }
 }

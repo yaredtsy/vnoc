@@ -42,6 +42,29 @@ struct Refused<'a> {
     refused: &'a [Refusal],
 }
 
+/// Every reason as text, the way the command prints them: a count, then each reason with the command that would work. The screens say the same words.
+pub(crate) fn refusal_text(refusals: &[Refusal]) -> String {
+    let mut text = format!(
+        "refused: {} reason{}. Nothing was written\n",
+        refusals.len(),
+        if refusals.len() == 1 { "" } else { "s" }
+    );
+    for (i, r) in refusals.iter().enumerate() {
+        let at = r
+            .task
+            .as_deref()
+            .map_or(String::new(), |t| format!("{t}: "));
+        text.push_str(&format!("  {}. {at}{}\n", i + 1, r.why));
+        for (n, line) in r.fix.lines().enumerate() {
+            text.push_str(&format!(
+                "{}{line}\n",
+                if n == 0 { "       → " } else { "         " }
+            ));
+        }
+    }
+    text.trim_end().to_string()
+}
+
 /// Every reason, at once, on standard error; with `--json` as a value on standard output.
 fn print_refusals(global: &Global, command: &'static str, refusals: &[Refusal]) -> Failure {
     if global.json {
@@ -53,25 +76,7 @@ fn print_refusals(global: &Global, command: &'static str, refusals: &[Refusal]) 
             },
         );
     } else {
-        let mut text = format!(
-            "refused: {} reason{}. Nothing was written\n",
-            refusals.len(),
-            if refusals.len() == 1 { "" } else { "s" }
-        );
-        for (i, r) in refusals.iter().enumerate() {
-            let at = r
-                .task
-                .as_deref()
-                .map_or(String::new(), |t| format!("{t}: "));
-            text.push_str(&format!("  {}. {at}{}\n", i + 1, r.why));
-            for (n, line) in r.fix.lines().enumerate() {
-                text.push_str(&format!(
-                    "{}{line}\n",
-                    if n == 0 { "       → " } else { "         " }
-                ));
-            }
-        }
-        out::error(text.trim_end());
+        out::error(&refusal_text(refusals));
     }
     Failure::Reported
 }
@@ -87,7 +92,7 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 }
 
 /// The answer as text: what happened, and what to do next.
-fn answer_text(plan: &Plan, done: &Done, trash: Option<&TrashEntry>) -> String {
+pub(crate) fn answer_text(plan: &Plan, done: &Done, trash: Option<&TrashEntry>) -> String {
     let mut out = String::new();
     match &done.report {
         Report::Approve {

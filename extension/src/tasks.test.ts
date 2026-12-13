@@ -11,6 +11,8 @@ function holder(answers: ((method: string, params?: object) => unknown)[] = []) 
   const said: { name: string; data: unknown }[] = [];
   const asked: { method: string; params?: object }[] = [];
   let canvas = 0;
+  let sections = 0;
+  const bar: (number | null)[] = [];
   const deps: TasksDeps = {
     request: async (method, params) => {
       asked.push({ method, params });
@@ -18,11 +20,13 @@ function holder(answers: ((method: string, params?: object) => unknown)[] = []) 
       if (!answer) throw new Error("nothing was to be asked");
       return answer(method, params);
     },
-    emit: <E extends "tasksChanged" | "taskSelected">(name: E, data: Events[E]) => void said.push({ name, data }),
+    emit: <E extends "tasksChanged" | "taskSelected" | "tasksShow">(name: E, data: Events[E]) => void said.push({ name, data }),
     showCanvas: () => void canvas++,
     sleep: async () => {},
+    statusBar: (count) => void bar.push(count),
+    showSection: () => void sections++,
   };
-  return { tasks: new Tasks(deps), said, asked, canvasCount: () => canvas };
+  return { tasks: new Tasks(deps), said, asked, bar, canvasCount: () => canvas, sectionCount: () => sections };
 }
 
 test("the tree and a panel are the core's answers as they come, asked of the methods that give them", async () => {
@@ -62,4 +66,37 @@ test("the store moved: the pages are told to ask again", () => {
   const { tasks, said } = holder();
   tasks.changed(7);
   assert.deepEqual(said, [{ name: "tasksChanged", data: { rev: 7 } }]);
+});
+
+const turn = (count: number) => ({ store: true, rev: 1, message: null, count, rows: [] });
+
+test("the status bar has the core's count, and none when nothing waits for you", async () => {
+  const { tasks, bar, asked } = holder([() => turn(3), () => turn(0), () => ({ ...turn(0), store: false })]);
+  await tasks.refresh();
+  assert.equal(tasks.count(), 3);
+  await tasks.refresh();
+  await tasks.refresh();
+  assert.deepEqual(bar, [3, null, null]);
+  assert.deepEqual(asked.map((a) => a.method), ["vnoc/tasksTurn", "vnoc/tasksTurn", "vnoc/tasksTurn"]);
+});
+
+test("a store that moved asks the count again, and the pages are told first", async () => {
+  const { tasks, bar, said } = holder([() => turn(2)]);
+  tasks.changed(7);
+  assert.deepEqual(said, [{ name: "tasksChanged", data: { rev: 7 } }]);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(bar, [2]);
+});
+
+test("a core that does not answer leaves the bar as it was", async () => {
+  const { tasks, bar } = holder([() => Promise.reject(new Error("the core is not running"))]);
+  await tasks.refresh();
+  assert.deepEqual(bar, []);
+});
+
+test("a click in the status bar shows the section on Your turn", () => {
+  const { tasks, said, sectionCount } = holder();
+  tasks.showTurn();
+  assert.equal(sectionCount(), 1);
+  assert.deepEqual(said, [{ name: "tasksShow", data: { filter: "turn" } }]);
 });

@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+// Makes the Miniblog the TASKS screens are tried on by hand (docs/29-tasks/build/01 §2: a step that changes a screen ends by running this), and prints the one line that opens it.
+//
+//   pnpm tasks:try
+//
+// It makes `../vnoc-tasks-try/miniblog` fresh: a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository, and its store made by the built `vnoc task plan` on
+// `crates/vnoc/tests/fixtures/miniblog-plan/`: the project's task by you, then the three plans (likes, follows, rename) by an agent, as `extension/src/test/suite/turn.test.ts` starts. Three plans
+// nobody approved: *Your turn* lists three. `../vnoc-tasks-try/profile` is the window's own settings (`vnoc.drivers`: the release drivers). It writes nothing anywhere else, and the repository's own
+// files are not touched.
+//
+// Needs the debug core (`cargo build -p vnoc`, which the extension's development build starts), the release Python driver (`cargo build --release` in `drivers/python`) and the extension built
+// (`pnpm build`); it says which is missing.
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const out = resolve(root, "..", "vnoc-tasks-try");
+const fixtures = join(root, "crates/vnoc/tests/fixtures");
+
+/** The programs it needs, as paths: the core, the Python driver, VS Code. A missing one is an error that says what to run. */
+export function programs() {
+  const exe = process.platform === "win32" ? ".exe" : "";
+  const found = {
+    core: join(root, "target/debug", `vnoc${exe}`),
+    driver: process.env.VNOC_DRIVER || join(root, "drivers/python/target/release", `vnoc-driver-python${exe}`),
+    code: process.env.VSCODE_EXECUTABLE || ["/Applications/Visual Studio Code.app/Contents/MacOS/Code"].find(existsSync) || "code",
+  };
+  const missing = [];
+  if (!existsSync(found.core)) missing.push(`${found.core}: build it with \`cargo build -p vnoc\``);
+  if (!existsSync(found.driver)) missing.push(`${found.driver}: build it with \`cargo build --release\` in drivers/python (or set VNOC_DRIVER)`);
+  if (!existsSync(join(root, "extension/dist")) && !existsSync(join(root, "extension/out"))) missing.push("the extension: build it with `pnpm build`");
+  if (missing.length > 0) throw new Error(`tasks:try needs what is not built yet:\n  ${missing.join("\n  ")}`);
+  return found;
+}
+
+const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=V-NOC try", "-c", "user.email=try@vnoc.invalid", "-c", "commit.gpgsign=false", ...args], { cwd, stdio: "ignore" });
+
+/** `vnoc task plan --file -` on a plan file of the fixture, as you or as an agent's session (`agent`: proposed, a plan nobody approved). Gives the id of the first task it made. */
+function plan(p, workspace, file, top, agent) {
+  const body = readFileSync(join(fixtures, "miniblog-plan", `${file}.toml`), "utf8").replaceAll('"TOP"', `"${top}"`);
+  // yours is not an agent's, whatever runs this: the variables an agent's session has are the command's own
+  const env = { ...process.env, VNOC_DRIVER: "", VNOC_DRIVERS: "" };
+  for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "VNOC_AGENT"]) delete env[name];
+  if (agent) Object.assign(env, { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "tasks-try" });
+  const run = spawnSync(p.core, ["--driver", p.driver, "task", "plan", "--file", "-", "--json", ...(agent ? [] : ["--as", "you"])], { cwd: workspace, input: body, encoding: "utf8", env });
+  if (run.status !== 0) throw new Error(`vnoc task plan ${file}: ${run.stderr}${run.stdout}`);
+  return JSON.parse(run.stdout).answer.tasks[0].id;
+}
+
+/** Makes the workspace and the window's profile, fresh. Gives the line that opens it. */
+export function make() {
+  const p = programs();
+  const workspace = join(out, "miniblog");
+  const profile = join(out, "profile");
+  rmSync(workspace, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  cpSync(join(fixtures, "miniblog"), workspace, { recursive: true });
+  git(workspace, "init", "-q");
+  git(workspace, "add", "-A");
+  git(workspace, "commit", "-q", "-m", "fixture");
+  const top = plan(p, workspace, "miniblog", "", false);
+  for (const file of ["likes", "follows", "rename"]) plan(p, workspace, file, top, true);
+  mkdirSync(join(profile, "User"), { recursive: true });
+  writeFileSync(join(profile, "User/settings.json"), `${JSON.stringify({ "vnoc.drivers": [p.driver], "workbench.startupEditor": "none", "telemetry.telemetryLevel": "off" }, null, 2)}\n`);
+  return `env -u ELECTRON_RUN_AS_NODE "${p.code}" --user-data-dir="${profile}" --extensionDevelopmentPath="${join(root, "extension")}" --disable-extensions --disable-workspace-trust --skip-welcome --skip-release-notes "${workspace}"`;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const line = make();
+    console.log(`Miniblog is ready in ${join(out, "miniblog")}: three plans nobody approved.\nTo open it in the development build, with the release drivers:\n\n${line}\n`);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
+}

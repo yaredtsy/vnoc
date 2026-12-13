@@ -1,0 +1,323 @@
+{
+  "message": null,
+  "store": true,
+  "task": {
+    "brief": {
+      "check": "pytest",
+      "children": [
+        {
+          "done": 0,
+          "id": "likes:new folders and files",
+          "label": "1.0",
+          "leaves": 1,
+          "shown": "proposed",
+          "title": "new folders and files"
+        },
+        {
+          "done": 0,
+          "id": "likes:store",
+          "label": "1.1",
+          "leaves": 3,
+          "shown": "proposed",
+          "title": "Store likes"
+        },
+        {
+          "done": 0,
+          "id": "likes:show",
+          "label": "1.2",
+          "leaves": 2,
+          "shown": "proposed",
+          "title": "Show them"
+        }
+      ],
+      "context": [],
+      "docs": {
+        "list": [
+          {
+            "at": "docs/likes.md",
+            "because": "this task",
+            "name": "likes",
+            "why": "what a like is, and what it is not"
+          },
+          {
+            "at": "docs/style.md",
+            "because": "this task",
+            "name": "style",
+            "why": "how every part of the blog is written"
+          },
+          {
+            "at": "https://example.com/api-notes",
+            "because": "this task",
+            "name": "api-notes",
+            "why": "the notes of the client's team"
+          }
+        ],
+        "unknown": []
+      },
+      "handoff": null,
+      "head": {
+        "glyph": "▣",
+        "id": "likes:likes",
+        "kind": "feature",
+        "label": "1",
+        "leaf": false,
+        "number": "1",
+        "shown": "proposed",
+        "step": false,
+        "title": "Add likes",
+        "unit": "Add likes"
+      },
+      "leave": null,
+      "more": [
+        "vnoc task show likes:likes --log · --plan · --rules",
+        "vnoc task show miniblog:miniblog",
+        "vnoc task outline likes:likes"
+      ],
+      "plan": "People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n\nThe feed ranks by likes.\n",
+      "ripple": [],
+      "rules": {
+        "code": [],
+        "cut": false,
+        "lines": 3,
+        "ripple": [],
+        "work": [
+          {
+            "because": "the project task",
+            "collapsed": false,
+            "from": "this work: Miniblog",
+            "lines": [
+              "stage files by path",
+              "never touch tests/snapshots by hand"
+            ],
+            "title": null
+          },
+          {
+            "because": "this task",
+            "collapsed": false,
+            "from": "this work: Add likes",
+            "lines": [
+              "a like is never deleted by a post's author"
+            ],
+            "title": null
+          }
+        ]
+      },
+      "skills": [],
+      "under": {
+        "line": "A small blog: posts, comments and a feed. Python, with a TypeScript client.",
+        "path": [
+          {
+            "id": "miniblog:miniblog",
+            "label": "miniblog:miniblog",
+            "title": "Miniblog"
+          }
+        ],
+        "project": true
+      },
+      "waits": [],
+      "with": {
+        "agent": "claude",
+        "model": "sonnet"
+      },
+      "write": []
+    },
+    "buttons": [
+      {
+        "ask": null,
+        "label": "Approve",
+        "primary": true,
+        "verb": "approve"
+      },
+      {
+        "ask": {
+          "choices": [
+            {
+              "id": "likes:new folders and files",
+              "label": "1.0 new folders and files"
+            },
+            {
+              "id": "likes:store",
+              "label": "1.1 Store likes"
+            },
+            {
+              "id": "likes:show",
+              "label": "1.2 Show them"
+            }
+          ],
+          "kind": "pick",
+          "prompt": "What is left out is dropped, with what is under it. Pick none to approve all.",
+          "title": "Approve 1 Add likes without…"
+        },
+        "label": "Approve without…",
+        "primary": false,
+        "verb": "approve-without"
+      },
+      {
+        "ask": {
+          "kind": "line",
+          "prompt": "What should change? One line: it is the first thing its agent reads.",
+          "title": "Send back 1 Add likes"
+        },
+        "label": "Send back",
+        "primary": false,
+        "verb": "send-back"
+      },
+      {
+        "ask": {
+          "kind": "confirm",
+          "text": "Delete Add likes and its 10 tasks? It goes to the trash: `vnoc task restore` brings it back.",
+          "yes": "Delete"
+        },
+        "label": "Delete",
+        "primary": false,
+        "verb": "delete"
+      },
+      {
+        "ask": {
+          "kind": "line",
+          "prompt": "Why is it dropped? One line: the plan keeps it.",
+          "title": "Drop 1 Add likes"
+        },
+        "label": "Drop",
+        "primary": false,
+        "verb": "drop"
+      }
+    ],
+    "children": [
+      {
+        "all": 1,
+        "depth": 0,
+        "done": 0,
+        "dropped": 0,
+        "has_children": true,
+        "held_by": null,
+        "id": "likes:new folders and files",
+        "kind": "part",
+        "line": "new folders and files",
+        "mark": "◇",
+        "number": "1.0",
+        "parent": "likes:likes",
+        "right": null,
+        "role": null,
+        "state": "proposed"
+      },
+      {
+        "all": 3,
+        "depth": 0,
+        "done": 0,
+        "dropped": 0,
+        "has_children": true,
+        "held_by": null,
+        "id": "likes:store",
+        "kind": "part",
+        "line": "Store likes",
+        "mark": "◇",
+        "number": "1.1",
+        "parent": "likes:likes",
+        "right": null,
+        "role": null,
+        "state": "proposed"
+      },
+      {
+        "all": 2,
+        "depth": 0,
+        "done": 0,
+        "dropped": 0,
+        "has_children": true,
+        "held_by": null,
+        "id": "likes:show",
+        "kind": "part",
+        "line": "Show them",
+        "mark": "◇",
+        "number": "1.2",
+        "parent": "likes:likes",
+        "right": null,
+        "role": null,
+        "state": "proposed"
+      }
+    ],
+    "dropped": [],
+    "handover": "Work on task likes:likes: run `vnoc task show likes:likes` first",
+    "log": [
+      {
+        "at": "2026-12-01T09:30:00Z",
+        "by": "claude-A",
+        "id": "e1",
+        "kind": "made",
+        "text": "plan",
+        "when": "2026-12-01 09:30"
+      }
+    ],
+    "log_problems": [],
+    "parts": [
+      {
+        "lines": [
+          "pytest"
+        ],
+        "name": "CHECK"
+      },
+      {
+        "lines": [
+          "this work: Miniblog       stage files by path",
+          "                          never touch tests/snapshots by hand   ← the project task",
+          "this work: Add likes      a like is never deleted by a post's author   ← this task"
+        ],
+        "name": "RULES"
+      },
+      {
+        "lines": [
+          "docs/likes.md                  what a like is, and what it is not   this task",
+          "docs/style.md                  how every part of the blog is written   this task",
+          "https://example.com/api-notes  the notes of the client's team   this task"
+        ],
+        "name": "DOCS"
+      },
+      {
+        "lines": [
+          "claude · sonnet"
+        ],
+        "name": "WITH"
+      },
+      {
+        "lines": [
+          "vnoc task show likes:likes --log · --plan · --rules",
+          "vnoc task show miniblog:miniblog",
+          "vnoc task outline likes:likes"
+        ],
+        "name": "MORE"
+      }
+    ],
+    "plan": {
+      "adds": 0,
+      "changes": 1,
+      "creates": 5,
+      "reads": 5,
+      "removes": 0,
+      "steps": 6,
+      "text": "6 steps · changes 1 node · creates 5 · reads 5"
+    },
+    "row": {
+      "all": 6,
+      "depth": 0,
+      "done": 0,
+      "dropped": 0,
+      "has_children": true,
+      "held_by": null,
+      "id": "likes:likes",
+      "kind": "unit",
+      "line": "Add likes",
+      "mark": "◇",
+      "number": "1",
+      "parent": "miniblog:miniblog",
+      "right": {
+        "kind": "proposed",
+        "text": "proposed"
+      },
+      "role": null,
+      "state": "proposed"
+    },
+    "under": "Miniblog",
+    "widest": [],
+    "words": "People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n\nThe feed ranks by likes.\n"
+  }
+}

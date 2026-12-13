@@ -29,7 +29,11 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TasksTree: { rows: { type: "TaskRow", list: true } },
   TaskRow: { right: { type: "TaskRight" } },
   TaskAnswer: { task: { type: "TaskPanel" } },
-  TaskPanel: { row: { type: "TaskRow" }, parts: { type: "TaskPart", list: true }, children: { type: "TaskRow", list: true }, dropped: { type: "TaskRow", list: true }, log: { type: "TaskLogEntry", list: true } },
+  TaskPanel: { row: { type: "TaskRow" }, parts: { type: "TaskPart", list: true }, children: { type: "TaskRow", list: true }, dropped: { type: "TaskRow", list: true }, log: { type: "TaskLogEntry", list: true }, plan: { type: "TaskPlanSummary" }, widest: { type: "TaskWideRipple", list: true }, buttons: { type: "TaskButton", list: true } },
+  TaskButton: { ask: { type: "TaskAsk" } },
+  TaskAsk: { choices: { type: "TaskChoice", list: true } },
+  TasksTurn: { rows: { type: "TaskTurnRow", list: true } },
+  TaskTurnRow: { buttons: { type: "TaskButton", list: true } },
 };
 
 const problems: string[] = [];
@@ -68,7 +72,7 @@ test("task-tree.json is a TasksTree, every row a TaskRow", () => {
 });
 
 test("the task-panel goldens are TaskAnswers, a TaskPanel in each", () => {
-  for (const name of ["task-panel.json", "task-panel-parent.json", "task-panel-ripple.json"]) {
+  for (const name of ["task-panel.json", "task-panel-parent.json", "task-panel-ripple.json", "task-panel-proposed.json"]) {
     const golden = read(name);
     check("TaskAnswer", golden, name);
     assert.ok(golden.task, `${name} has a task`);
@@ -76,4 +80,21 @@ test("the task-panel goldens are TaskAnswers, a TaskPanel in each", () => {
   assert.deepEqual(problems, []);
   assert.ok(read("task-panel-parent.json").task.children.length > 0, "a parent's panel has its children as rows");
   assert.ok(read("task-panel.json").task.log.length > 0, "a log entry is in a golden");
+});
+
+test("task-turn.json is a TasksTurn, every row a TaskTurnRow with its button", () => {
+  const golden = read("task-turn.json");
+  check("TasksTurn", golden, "task-turn.json");
+  assert.deepEqual(problems, []);
+  assert.equal(golden.count, golden.rows.length);
+  assert.ok(golden.rows.every((r: any) => r.buttons.length > 0), "every row has a button");
+});
+
+test("a proposed unit's panel has its summary, its widest ripples, and every kind of button with what it asks", () => {
+  const panel = read("task-panel-proposed.json").task;
+  assert.equal(panel.plan.steps > 0, true);
+  assert.deepEqual(panel.buttons.map((b: any) => b.verb), ["approve", "approve-without", "send-back", "delete", "drop"]);
+  assert.deepEqual(panel.buttons.map((b: any) => b.ask?.kind ?? null), [null, "pick", "line", "confirm", "line"]);
+  assert.equal(panel.buttons.filter((b: any) => b.primary).length, 1, "the screen leads with one");
+  assert.deepEqual(problems, []);
 });

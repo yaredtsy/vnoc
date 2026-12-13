@@ -83,8 +83,8 @@ const NO_THROTTLING = ["--disable-backgrounding-occluded-windows", "--disable-re
 /** The suites that run in a window of their own, with a core whose first build is held past the time a request may wait, and whose count of a tour's calls never ends (`suite/waits.test.ts`). */
 const HELD = ["waits"];
 
-/** The suites that run in a window of their own on Miniblog, with a plan made by the suite (`suite/tasks.test.ts`). */
-const TASKS = ["tasks"];
+/** The suites that run in a window of their own on Miniblog, with a plan made by the suite (`suite/tasks.test.ts`, and `suite/turn.test.ts`: Your turn and your verbs, on three plans nobody approved). `VNOC_SUITE=tasks` runs both. */
+const TASKS = ["tasks", "turn"];
 
 /**
  * `VNOC_TEST_DRIVERS` (paths, separated as PATH is) is the drivers the window's core reads the code with: written as the setting `vnoc.drivers` in the window's own profile, so a build that has only the
@@ -120,12 +120,12 @@ async function main() {
   const asked = (process.env.VNOC_SUITE ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const main = asked.length === 0 || asked.some((s) => !HELD.includes(s) && !TASKS.includes(s));
   const held = asked.length === 0 || asked.some((s) => HELD.includes(s));
-  const tasks = asked.length === 0 || asked.some((s) => TASKS.includes(s));
+  const tasksWindows = TASKS.filter((name) => asked.length === 0 || asked.includes(name) || asked.includes("tasks"));
   const failed: unknown[] = [];
   // the ordinary window first (all its suites); then the one whose core is held. A failure in the first does not stop the second
   if (main) await window(tmp, "main", {}).catch((e) => failed.push(e));
   // the tasks' window: Miniblog, whose plan the suite makes with the built `vnoc task plan`
-  if (tasks) await window(tmp, "tasks", { VNOC_WINDOW: "tasks" }).catch((e) => failed.push(e));
+  for (const name of tasksWindows) await window(tmp, name, { VNOC_WINDOW: name }).catch((e) => failed.push(e));
   if (held) await window(tmp, "held", { VNOC_WINDOW: "held", VNOC_WAIT_LIMIT_MS: "2000", VNOC_HOLD_FIRST_BUILD_MS: "12000", VNOC_HOLD_TOUR_CALLS_MS: "900000" }).catch((e) => failed.push(e));
   if (failed.length > 0) throw failed[0];
 }

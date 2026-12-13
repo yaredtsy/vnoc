@@ -74,6 +74,60 @@ export interface TaskPart {
   lines: string[];
 }
 
+/** What a button asks before it sends its verb (VS Code's input box at the top of the window; Escape cancels). `kind` says which: `line` (one line of words), `pick` (some of the task's children), `confirm` (one yes). */
+export interface TaskAsk {
+  kind: "line" | "pick" | "confirm";
+  /** `line` and `pick`: the box's title; absent for `confirm` */
+  title?: string;
+  /** `line` and `pick`: what the box says */
+  prompt?: string;
+  /** `pick`: what may be picked */
+  choices?: TaskChoice[];
+  /** `confirm`: the question, and the button that says yes */
+  text?: string;
+  yes?: string;
+}
+
+/** One thing a pick offers: a task's id and its words. */
+export interface TaskChoice {
+  id: string;
+  label: string;
+}
+
+/** One button of a task or of a row of *Your turn*: the verb it sends back, its words, whether the screen leads with it, and what is asked first. */
+export interface TaskButton {
+  /** `approve` · `approve-without` · `send-back` · `delete` · `drop`, and `look` (select the task: no verb of the store) */
+  verb: string;
+  label: string;
+  primary: boolean;
+  ask: TaskAsk | null;
+}
+
+/** What a proposed plan would do, counted by the core: `4 steps · changes 6 nodes · creates 1 · reads 3`. */
+export interface TaskPlanSummary {
+  steps: number;
+  changes: number;
+  creates: number;
+  adds: number;
+  removes: number;
+  reads: number;
+  /** the line to draw: a count of nothing is left out */
+  text: string;
+}
+
+/** A ripple that reaches many nodes, shown above Approve. */
+export interface TaskWideRipple {
+  id: string;
+  /** `1.2.1↳` */
+  number: string | null;
+  /** the leaf it hangs on */
+  leaf: string;
+  nodes: number;
+  why: string | null;
+  /** the line the plan gave for `wide-ripple` */
+  said: string | null;
+}
+
 /** One task as its panel draws it. */
 export interface TaskPanel {
   /** its own row (depth 0): the number, the mark, the line, the state, who has it */
@@ -92,6 +146,12 @@ export interface TaskPanel {
   children: TaskRow[];
   /** a parent: the ones that were dropped */
   dropped: TaskRow[];
+  /** a proposed task: what the plan would do */
+  plan: TaskPlanSummary | null;
+  /** a proposed task: its ripples with the most nodes, widest first */
+  widest: TaskWideRipple[];
+  /** the verbs of yours the task has now, in the order they are drawn: the page draws these and only these */
+  buttons: TaskButton[];
   /** oldest first */
   log: TaskLogEntry[];
   /** the lines of the log that were not read */
@@ -103,6 +163,53 @@ export interface TaskAnswer {
   store: boolean;
   message: string | null;
   task: TaskPanel | null;
+}
+
+/** One thing that waits for you, as *Your turn* draws it. */
+export interface TaskTurnRow {
+  id: string;
+  number: string | null;
+  /** `proposed` · `review` · `question` · `proposal` */
+  kind: "proposed" | "review" | "question" | "proposal";
+  /** `◇` a plan · `◎` a review · `?` a question or a proposal */
+  mark: string;
+  line: string;
+  /** what it is, in a few words: `a plan · 4 steps · changes 6 nodes` */
+  about: string;
+  /** UTC, when it began to wait */
+  since: string | null;
+  /** how long it has waited: `18 min`, `2 h`, `3 days` */
+  waited: string | null;
+  /** the leaves that wait for this one */
+  holds_up: number;
+  /** what its button sends: `look` selects the task, and its panel has the verbs */
+  buttons: TaskButton[];
+}
+
+/** `vnoc/tasksTurn`: everything that waits for you, the longest waiting first, and how many. */
+export interface TasksTurn {
+  store: boolean;
+  /** the store's `rev` the rows were made from; 0 with no store */
+  rev: number;
+  /** with no store: what to say instead of rows */
+  message: string | null;
+  /** the number on the TASKS title and in the status bar */
+  count: number;
+  rows: TaskTurnRow[];
+}
+
+/** One reason a verb was refused, and the command that would work. */
+export interface TaskRefusal {
+  task: string | null;
+  why: string;
+  fix: string;
+}
+
+/** `vnoc/tasksDo`: what the command said, or every reason it was refused (nothing is written then). */
+export interface TaskDoAnswer {
+  ok: boolean;
+  text: string;
+  refusals: TaskRefusal[];
 }
 
 /** What the core sends (`vnoc/tasksChanged`): the store moved, or the code the rows were made against did. Ask again for what is shown. */

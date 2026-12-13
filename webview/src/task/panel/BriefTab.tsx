@@ -22,6 +22,17 @@ export function BriefTab({ panel }: { panel: TaskPanel }) {
         </div>
       )}
       <div data-part="parts" className="min-w-0 flex-[3] overflow-y-auto px-3 py-2">
+        {panel.widest.length > 0 && (
+          <div data-part="widest" className="mb-2">
+            <Label>Widest ripples</Label>
+            {panel.widest.map((w) => (
+              <div key={w.id} data-part="wide" className="text-[12px] leading-[17px]">
+                <span className="tabular-nums">{w.number}</span> {w.leaf} · {w.nodes} nodes{w.why !== null && ` · ${w.why}`}
+                {w.said !== null && <span className="block pl-3 text-muted-foreground">“{w.said}”</span>}
+              </div>
+            ))}
+          </div>
+        )}
         {panel.parts.map((part) => (
           <div key={part.name} data-part={`part:${part.name}`} className="mb-2">
             <Label>{part.name}</Label>

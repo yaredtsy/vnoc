@@ -19,6 +19,8 @@ import { callLookup } from "@vnoc/shared/calls.ts";
 import { slowdown } from "@vnoc/shared/slowdown.ts";
 import { createHandlers } from "./relay";
 import { SessionStore } from "./session";
+import type { TaskButton } from "@vnoc/shared/tasks.ts";
+import { TaskActions } from "./taskActions";
 import { Tasks } from "./tasks";
 import { Tours, tourContext, vnocIsAbove } from "./tours";
 import { stoppable } from "@vnoc/shared/tourWriting.ts";
@@ -180,6 +182,12 @@ export function activate(ctx: vscode.ExtensionContext) {
   tourItem.name = "V-NOC Tour";
   tourItem.command = "vnoc.tourStatus";
   tourItem.tooltip = "The tour: show it, stop writing it, or stop playing it";
+  // the status bar item of *Your turn* (TK24): `$(checklist) 3`, hidden when nothing waits for you; a click shows the TASKS section on *Your turn*
+  const tasksItem = vscode.window.createStatusBarItem("vnoc.tasks", vscode.StatusBarAlignment.Left, 49);
+  tasksItem.name = "V-NOC Your turn";
+  tasksItem.command = "vnoc.tasksTurn";
+  let tasksStatus: string | null = null;
+  let tasksAsked = false;
   // the one notification (W11): a tour started being written and the canvas is not showing a tour. Nothing opens by itself. The suite cannot click a button of a notification
   const noticed: { id: string; open: () => Promise<void> }[] = [];
   let statusText: string | null = null;
@@ -219,6 +227,42 @@ export function activate(ctx: vscode.ExtensionContext) {
     emit: (name, data) => panels.emit(name, data),
     showCanvas: () => void panels.showCanvas({ preserveFocus: true }),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    // the count of what waits for you, in the status bar (TK24): the core's number, hidden when it is none; a click shows the TASKS section on *Your turn*
+    statusBar: (count) => {
+      tasksStatus = count === null ? null : `$(checklist) ${count}`;
+      if (count === null) tasksItem.hide();
+      else {
+        tasksItem.text = tasksStatus!;
+        tasksItem.tooltip = `${count} ${count === 1 ? "thing waits" : "things wait"} for you: show Your turn`;
+        tasksItem.show();
+      }
+    },
+    showSection: () => void vscode.commands.executeCommand("vnoc.structure.focus"),
+  });
+  // what a click on a button of a task does: the host asks what the button says to ask (the input box at the top of the window), sends the verb to the core and says what came back (`taskActions.ts`).
+  // The suite cannot click a message's button or type in an input box: it queues the answers (`answerTaskMessages`, `answerTaskInputs`, `answerTaskPicks`), and reads what was said
+  const taskSaid: { level: Level; text: string; buttons: string[] }[] = [];
+  let taskMessageAnswers: (string | undefined)[] | null = null;
+  let taskInputAnswers: (string | undefined)[] | null = null;
+  let taskPickAnswers: (string[] | undefined)[] | null = null;
+  const taskActions = new TaskActions({
+    request: (method, params) => c.request(method, params),
+    say: async (level, text, buttons) => {
+      taskSaid.push({ level, text, buttons });
+      if (taskMessageAnswers !== null) return taskMessageAnswers.shift();
+      const show = level === "info" ? vscode.window.showInformationMessage : level === "warn" ? vscode.window.showWarningMessage : vscode.window.showErrorMessage;
+      return level === "warn" ? vscode.window.showWarningMessage(text, { modal: true }, ...buttons) : show(text, ...buttons);
+    },
+    input: async (options) => (taskInputAnswers !== null ? taskInputAnswers.shift() : vscode.window.showInputBox({ title: options.title, prompt: options.prompt, ignoreFocusOut: true })),
+    pick: async (items, options) => {
+      if (taskPickAnswers !== null) return taskPickAnswers.shift();
+      const picked = await vscode.window.showQuickPick(
+        items.map((i) => ({ label: i.label, id: i.id })),
+        { title: options.title, placeHolder: options.prompt, canPickMany: true, ignoreFocusOut: true },
+      );
+      return picked?.map((p) => p.id);
+    },
+    select: (id) => tasks.select(id),
   });
   // what the user does to a tour from a menu or a button: the messages say what the core answered (`tourActions.ts`). The suite cannot click a message's button or a QuickPick: it queues
   // the answers (`answerTourMessages`, `answerTourPicks`), and reads what was said
@@ -377,6 +421,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     command: async (name) => void (await (name === "openFolder" ? vscode.commands.executeCommand("workbench.action.files.openFolder") : vscode.commands.executeCommand("vnoc.refreshStructure"))),
     tours,
     tasks,
+    taskActions,
   });
   panels = new Surfaces(
     ctx,
@@ -413,6 +458,8 @@ export function activate(ctx: vscode.ExtensionContext) {
   // Registered synchronously, before anything is awaited: on restart VS Code waits for these serializers (S1).
   ctx.subscriptions.push(
     tourItem,
+    tasksItem,
+    vscode.commands.registerCommand("vnoc.tasksTurn", () => tasks.showTurn()),
     // a click on the status bar item: the canvas, with the tour that is open active
     // a click on the status bar item (TR23a): what can be done to the open tour; **Show Tour** is the click it was
     vscode.commands.registerCommand("vnoc.tourStatus", async () => {
@@ -502,6 +549,11 @@ export function activate(ctx: vscode.ExtensionContext) {
     c.onTasksChanged(({ rev }) => tasks.changed(rev)),
     // what the session points at may be gone (a focused node you deleted: you are one step back, not looking at nothing)
     c.onStructure((structure) => {
+      // the count of *Your turn* for the status bar: asked once the core has read the project (until then it said to ask again)
+      if (!tasksAsked) {
+        tasksAsked = true;
+        void tasks.refresh();
+      }
       if (attention.update(structure)) {
         void vscode.commands.executeCommand("setContext", "vnoc.hasAttention", attention.hasAttention);
         void vscode.commands.executeCommand("setContext", "vnoc.hasMissing", attention.hasMissing);
@@ -676,6 +728,19 @@ export function activate(ctx: vscode.ExtensionContext) {
     openTourPickWords: () => commands.tourPick.picksDescribed,
     /** every state of the canvas's doc panel (the bar's `ⓘ`), in order */
     docPanel: () => docPanelPosts,
+    /** the status bar's text for *Your turn* (`$(checklist) 3`), or null when it is hidden */
+    tasksStatus: () => tasksStatus,
+    /** what a click on the status bar item does */
+    tasksStatusClick: () => tasks.showTurn(),
+    /** every message a button's act said (`level`, its `text`, its `buttons`), in time order; with answers queued the message is not shown, and each is answered with the next one (`undefined`: dismissed) */
+    taskMessages: () => taskSaid,
+    answerTaskMessages: (answers: (string | undefined)[] | null) => void (taskMessageAnswers = answers),
+    /** the input box of a send-back and of a drop: the line typed (`undefined`: Escape); `null`: VS Code's own */
+    answerTaskInputs: (answers: (string | undefined)[] | null) => void (taskInputAnswers = answers),
+    /** the pick of **Approve without…**: the ids of the tasks picked (`undefined`: Escape); `null`: VS Code's own */
+    answerTaskPicks: (answers: (string[] | undefined)[] | null) => void (taskPickAnswers = answers),
+    /** a button of a task, as a click on it does (the verb and what it asks, as the core gave them); the suite sends one the core did not offer, to see the refusal */
+    taskDo: (id: string, button: TaskButton) => taskActions.act(id, button),
     /** every drawing of the sidebar's TASKS section, in order */
     tasksDrawn: () => tasksPosts,
     /** every drawing of the canvas's task panel, in order */

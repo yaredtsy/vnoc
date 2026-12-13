@@ -119,6 +119,18 @@
         }
       ]
     },
+    "buttons": [
+      {
+        "ask": {
+          "kind": "line",
+          "prompt": "Why is it dropped? One line: the plan keeps it.",
+          "title": "Drop 1.1.2 save_like"
+        },
+        "label": "Drop",
+        "primary": false,
+        "verb": "drop"
+      }
+    ],
     "children": [],
     "dropped": [],
     "handover": "Work on task likes:save: run `vnoc task show likes:save` first",
@@ -189,6 +201,7 @@
         "name": "MORE"
       }
     ],
+    "plan": null,
     "row": {
       "all": null,
       "depth": 0,
@@ -210,6 +223,7 @@
       "state": "doing"
     },
     "under": "Miniblog › 1 Add likes › 1.1 Store likes",
+    "widest": [],
     "words": "keep one like, a second from the same user does nothing"
   }
 }

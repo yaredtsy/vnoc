@@ -8,7 +8,7 @@
 pub mod notes;
 mod plan;
 mod read;
-mod you;
+pub(crate) mod you;
 
 use std::collections::BTreeMap;
 

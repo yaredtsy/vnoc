@@ -1,0 +1,65 @@
+{
+  "count": 3,
+  "message": null,
+  "rev": 0,
+  "rows": [
+    {
+      "about": "a plan · 6 steps · changes 1 node · creates 5 · reads 5",
+      "buttons": [
+        {
+          "ask": null,
+          "label": "Look",
+          "primary": true,
+          "verb": "look"
+        }
+      ],
+      "holds_up": 0,
+      "id": "likes:likes",
+      "kind": "proposed",
+      "line": "Add likes",
+      "mark": "◇",
+      "number": "1",
+      "since": "2026-12-01T09:30:00Z",
+      "waited": "N days"
+    },
+    {
+      "about": "a plan · 3 steps · changes 1 node · creates 1 · adds to 1 · reads 2",
+      "buttons": [
+        {
+          "ask": null,
+          "label": "Look",
+          "primary": true,
+          "verb": "look"
+        }
+      ],
+      "holds_up": 0,
+      "id": "follows:follows",
+      "kind": "proposed",
+      "line": "Follow users",
+      "mark": "◇",
+      "number": "2",
+      "since": "2026-12-01T09:30:00Z",
+      "waited": "N days"
+    },
+    {
+      "about": "a plan · 1 step · changes 1 node",
+      "buttons": [
+        {
+          "ask": null,
+          "label": "Look",
+          "primary": true,
+          "verb": "look"
+        }
+      ],
+      "holds_up": 0,
+      "id": "rename:rename",
+      "kind": "proposed",
+      "line": "Rename Post.body to text",
+      "mark": "◇",
+      "number": "3",
+      "since": "2026-12-01T09:30:00Z",
+      "waited": "N days"
+    }
+  ],
+  "store": true
+}

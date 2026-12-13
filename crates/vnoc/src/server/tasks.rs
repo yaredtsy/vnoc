@@ -1,7 +1,8 @@
-//! `vnoc/tasks`, `vnoc/task` and `vnoc/tasksChanged` (`docs/29-tasks/build/05` TK21): the TASKS tree and one task's panel, asked of the core, and told when the
-//! store moved. What a request answers is `tasks::serve`'s view; this file opens the store, finds the stamp the views are kept under, and starts the poll.
+//! `vnoc/tasks`, `vnoc/task`, `vnoc/tasksTurn`, `vnoc/tasksDo` and `vnoc/tasksChanged` (`docs/29-tasks/build/05` TK21, TK24): the TASKS tree, one task's panel and *Your turn*,
+//! asked of the core; one verb of yours, done; and told when the store moved. What a request answers is `tasks::serve`'s view; this file opens the store, finds the stamp the views are kept under, and starts the poll.
 //!
-//! A task never moves the index's revision: nothing here asks for an update, takes the project's write lock or writes to the store. The core looks at the
+//! A task never moves the index's revision: nothing here asks for an update or takes the project's write lock, and only `vnoc/tasksDo` writes to the store, with the
+//! functions of the commands, under the store's lock. The core looks at the
 //! store's `rev` once a second (one `stat`, one short read) from the first ask on; the screens hear `vnoc/tasksChanged` when it moved, or when the code the
 //! rows were made against did (a ghost the code has now is another row).
 
@@ -12,16 +13,19 @@ use std::time::Duration;
 use async_lsp::ResponseError;
 
 use super::{Core, State, blocking, internal, open_project, ready_project, test_millis};
-use crate::cli::task::notes;
+use crate::cli::task::{notes, you};
 use crate::index::Index;
 use crate::protocol;
+use crate::tasks::act::{self, Verb, Who};
 use crate::tasks::code::IndexCode;
 use crate::tasks::compute::compute;
 use crate::tasks::id::TaskId;
 use crate::tasks::place::Place;
-use crate::tasks::serve::{self, Stamp, TaskAnswer};
-use crate::tasks::store::Store;
+use crate::tasks::plan_file::Refusal;
+use crate::tasks::serve::{self, DoAnswer, DoRefusal, Stamp, TaskAnswer};
+use crate::tasks::store::{Store, StoreError, TrashEntry};
 use crate::tasks::told::ListNotes;
+use crate::tours::time;
 use crate::watchdog::timed;
 
 /// How often the core looks at `rev` while a client has asked for tasks.
@@ -38,6 +42,7 @@ fn open_store(state: &State) -> Result<Store, ResponseError> {
 enum Ask {
     Tree,
     Panel(String),
+    Turn,
 }
 
 /// Answers a request: the view kept under the stamp of the store now, or made from the store and the index.
@@ -58,11 +63,13 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
         let view = match &ask {
             Ask::Tree => serde_json::to_value(serve::no_store()),
             Ask::Panel(_) => serde_json::to_value(TaskAnswer::no_store()),
+            Ask::Turn => serde_json::to_value(serve::no_store_turn()),
         }
         .map_err(internal)?;
         return Ok(match ask {
             Ask::Tree => state.tasks.tree(None, || view),
             Ask::Panel(id) => state.tasks.panel(&id, None, || view),
+            Ask::Turn => state.tasks.turn(None, 0, || view),
         });
     }
     ready_project(&state).await?;
@@ -78,6 +85,12 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
             Ask::Panel(id) => {
                 let made = || make_panel(&store, project, &index, stamp, &id);
                 state.tasks.panel(&id, stamp, made)
+            }
+            Ask::Turn => {
+                let now = now_seconds();
+                state.tasks.turn(stamp, now / 60, || {
+                    make_turn(&store, project, &index, stamp, now)
+                })
             }
         };
         Ok(view)
@@ -155,6 +168,31 @@ fn make_panel(
     )
 }
 
+fn now_seconds() -> i64 {
+    time::parse(&time::now()).unwrap_or(0)
+}
+
+fn make_turn(
+    store: &Store,
+    project: &crate::project::Project,
+    index: &Index,
+    stamp: Option<Stamp>,
+    now: i64,
+) -> serde_json::Value {
+    let rev = stamp.map_or(0, |s| s.rev);
+    with_reading(
+        store,
+        project,
+        index,
+        |loaded, computed, _, _| {
+            let logs = serve::turn_logs(&loaded.plan, store);
+            let view = serve::turn(&loaded.plan, computed, &logs, now, rev);
+            serde_json::to_value(view).unwrap_or_default()
+        },
+        false,
+    )
+}
+
 /// `vnoc/tasks`: the rows of the tree.
 pub(super) fn tasks(
     core: &mut Core,
@@ -174,6 +212,149 @@ pub(super) fn task(
     let core = core.clone();
     timed("task", async move {
         Ok(answer(&core, Ask::Panel(params.id)).await?.as_ref().clone())
+    })
+}
+
+/// `vnoc/tasksTurn`: *Your turn*.
+pub(super) fn tasks_turn(
+    core: &mut Core,
+    _: serde_json::Value,
+) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
+    let core = core.clone();
+    timed("tasksTurn", async move {
+        Ok(answer(&core, Ask::Turn).await?.as_ref().clone())
+    })
+}
+
+/// A refusal as the screen is told it: every reason, and the text the command would print.
+fn refused(refusals: &[Refusal]) -> DoAnswer {
+    DoAnswer {
+        ok: false,
+        text: you::refusal_text(refusals),
+        refusals: refusals
+            .iter()
+            .map(|r| DoRefusal {
+                task: r.task.clone(),
+                why: r.why.clone(),
+                fix: r.fix.clone(),
+            })
+            .collect(),
+    }
+}
+
+/// One verb of yours, as the command of that name does it: read the store, ask [`act::act`], and write what it says under the store's lock, **by you**.
+fn do_verb(state: &State, params: &protocol::TasksDoParams) -> Result<DoAnswer, ResponseError> {
+    let project = open_project(state)?;
+    let store = open_store(state)?;
+    if !store.exists() {
+        return Ok(refused(&[Refusal::new(
+            None,
+            "there is no store of tasks here yet",
+            "`vnoc task plan` makes one",
+        )]));
+    }
+    let index = state.index.read().unwrap_or_else(|e| e.into_inner());
+    let ids = |texts: &[String]| -> Result<Vec<TaskId>, DoAnswer> {
+        texts
+            .iter()
+            .map(|t| {
+                TaskId::parse(t).map_err(|_| {
+                    refused(&[Refusal::new(
+                        Some(t),
+                        format!("`{t}` is no task id"),
+                        "see `vnoc task list --all`",
+                    )])
+                })
+            })
+            .collect()
+    };
+    let id = match ids(std::slice::from_ref(&params.id)) {
+        Ok(mut found) => found.remove(0),
+        Err(refusal) => return Ok(refusal),
+    };
+    let verb = match params.verb.as_str() {
+        "approve" | "approve-without" => {
+            let without = match ids(params.without.as_deref().unwrap_or_default()) {
+                Ok(found) => found,
+                Err(refusal) => return Ok(refusal),
+            };
+            Verb::Approve { id, without }
+        }
+        "send-back" => Verb::SendBack {
+            on: act::proposal_of(&store.read_log(&id)),
+            line: params.line.clone().unwrap_or_default(),
+            id,
+        },
+        "drop" => Verb::Drop {
+            id,
+            why: params.line.clone().unwrap_or_default(),
+        },
+        "delete" => Verb::Delete { id },
+        other => {
+            return Ok(refused(&[Refusal::new(
+                None,
+                format!("`{other}` is not a verb of yours that a button sends"),
+                "approve · send-back · drop · delete",
+            )]));
+        }
+    };
+    let who = Who::You { through: None };
+    Ok(with_reading(
+        &store,
+        project,
+        &index,
+        |loaded, computed, _, _| {
+            let done = match act::act(&loaded.plan, computed, &who, &verb) {
+                Ok(done) => done,
+                Err(refusals) => return refused(&refusals),
+            };
+            let mut writer = store.clone();
+            let now = time::now();
+            match writer.write::<Option<TrashEntry>, StoreError>(|change| done.write(change, &now))
+            {
+                Ok((trash, _)) => DoAnswer {
+                    ok: true,
+                    text: you::answer_text(&loaded.plan, &done, trash.as_ref()),
+                    refusals: Vec::new(),
+                },
+                Err(e @ (StoreError::Refused(_) | StoreError::NoSuchTask(_))) => {
+                    refused(&[Refusal::new(
+                        None,
+                        e.to_string(),
+                        "look again: `vnoc task list --all`",
+                    )])
+                }
+                Err(e) => refused(&[Refusal::new(
+                    None,
+                    format!("the store could not be written: {e}"),
+                    "look again: `vnoc task list --all`",
+                )]),
+            }
+        },
+        false,
+    ))
+}
+
+/// `vnoc/tasksDo`: one verb of yours.
+pub(super) fn tasks_do(
+    core: &mut Core,
+    params: protocol::TasksDoParams,
+) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
+    let core = core.clone();
+    timed("tasksDo", async move {
+        let state = core.state.clone();
+        open_project(&state)?;
+        core.watch_tasks();
+        ready_project(&state).await?;
+        let answered = {
+            let state = state.clone();
+            blocking(move || do_verb(&state, &params)).await??
+        };
+        // the screens hear it now, and not at the next look of the poll
+        if answered.ok {
+            core.tasks_tick().await;
+        }
+        serde_json::to_value(answered).map_err(internal)
     })
 }
 

@@ -3,10 +3,14 @@
 //! log are decided here, from what `list` and `show` are made of ([`brief`], [`compute`]).
 //!
 //! Nothing here writes: the views are built from what [`Plan`], [`Computed`] and the logs say, and a store that is not there is a view with no row.
+//! **The buttons are the core's too** (TK24, `screens/01` §6): [`buttons`] asks [`act::act`] whether each of your verbs would be accepted on the task, so a button is
+//! there exactly when the verb works, and what a click sends is the verb back (`vnoc/tasksDo`, `server/tasks.rs`).
 //!
 //! - [`tree`] is the rows: the units, each with what is under it, depth first, every row with its parent and its depth so that the page folds and unfolds
 //!   with no walk of its own. A draft is a row; a dropped task is none (its parent's row counts it).
-//! - [`panel`] is one task: its row, the brief as data and its parts as lines, its children and the ones dropped under it, its log.
+//! - [`panel`] is one task: its row, the brief as data and its parts as lines, its children and the ones dropped under it, its log; for a proposed one the
+//!   plan's summary line and its widest ripples; for every one its buttons.
+//! - [`turn`] is *Your turn*: the rows of [`super::turn::your_turn`], each with its mark, its line, how long it has waited and its button, and their count.
 //! - [`Stamp`] and [`Kept`] are what the core keeps between two asks: the views are made again only when `rev` or the code moved.
 
 use std::collections::{BTreeMap, HashMap};
@@ -15,6 +19,7 @@ use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
+use super::act::{self, Verb, Who};
 use super::brief::{self, Brief, Ctx, Part};
 use super::code::Code;
 use super::compute::{Computed, Shown};
@@ -22,7 +27,12 @@ use super::id::TaskId;
 use super::log::{Log, Record};
 use super::plan::{Plan, Problem};
 use super::store::Store;
+use super::task::{Role, Stored};
 use super::told::Notes;
+use super::turn::{self, Kind};
+
+/// What *Your turn* says when it has no row (the words of `vnoc task turn`).
+pub const NOTHING_WAITS: &str = "nothing waits for you";
 
 /// What every read says when there is no store: one line, and nothing is made.
 pub const NO_TASKS: &str = "no tasks yet: `vnoc task plan --file …` or `vnoc task add`";
@@ -368,6 +378,12 @@ pub struct PanelView {
     pub children: Vec<RowView>,
     /// a parent: the ones that were dropped
     pub dropped: Vec<RowView>,
+    /// a proposed task: what the plan would do, in one line (`4 steps · changes 6 nodes · creates 1 · reads 3`)
+    pub plan: Option<PlanSummary>,
+    /// a proposed task: its ripples with the most nodes, each with its why and the line it gave for `wide-ripple` (`screens/01` §3)
+    pub widest: Vec<WideRipple>,
+    /// the verbs of yours the task has now, in the order they are drawn: the page draws these and only these
+    pub buttons: Vec<Button>,
     /// oldest first
     pub log: Vec<LogEntry>,
     /// the lines of the log that were not read
@@ -443,6 +459,7 @@ pub fn panel(
 }
 
 fn panel_of(plan: &Plan, computed: &Computed, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
+    let proposed = act::stored_of(plan, id) == Stored::Proposed && !is_ripple_of(plan, id);
     let mut logs = BTreeMap::new();
     logs.insert(id.clone(), log.clone());
     let draw = Draw {
@@ -478,6 +495,13 @@ fn panel_of(plan: &Plan, computed: &Computed, brief: Brief, id: &TaskId, log: &L
         brief,
         children,
         dropped,
+        plan: proposed.then(|| plan_summary(plan, id)),
+        widest: if proposed {
+            widest_ripples(plan, id)
+        } else {
+            Vec::new()
+        },
+        buttons: buttons(plan, computed, id),
         log: entries(log),
         log_problems: log
             .problems
@@ -586,6 +610,434 @@ pub fn log_words(record: &Record) -> String {
     }
 }
 
+// ------------------------------------------------------------------------------------------------------------------ your verbs, as buttons
+
+/// What a button asks before it sends its verb (`build/01` §6, TK24: VS Code's input box at the top of the window; Escape cancels).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Ask {
+    /// one line of words, Enter sends: the line of a send-back, the why of a drop
+    Line { title: String, prompt: String },
+    /// a pick of some of the task's children, to leave out
+    Pick {
+        title: String,
+        prompt: String,
+        choices: Vec<Choice>,
+    },
+    /// one question, answered yes or Escape
+    Confirm { text: String, yes: String },
+}
+
+/// One of the things a pick offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Choice {
+    pub id: String,
+    pub label: String,
+}
+
+/// One button: the verb it sends back, its label, and what is asked first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Button {
+    /// `approve` · `approve-without` · `send-back` · `delete` · `drop`, and `look` (select the task: no verb of the store)
+    pub verb: &'static str,
+    pub label: String,
+    /// the one the screen leads with
+    pub primary: bool,
+    pub ask: Option<Ask>,
+}
+
+fn is_ripple_of(plan: &Plan, id: &TaskId) -> bool {
+    plan.task(id).is_some_and(|n| n.file.is_ripple())
+}
+
+/// A task as a sentence in a title or a label: its number and its line (`1.1 Store likes`).
+fn numbered(plan: &Plan, id: &TaskId) -> String {
+    match plan.number(id) {
+        Some(n) => format!("{n} {}", brief::title_of(plan, id)),
+        None => brief::title_of(plan, id),
+    }
+}
+
+/// Every task under `id` (a leaf is itself), and what its dropped ones are not: how many tasks go to the trash with a unit.
+fn live_tree(plan: &Plan, id: &TaskId) -> Vec<TaskId> {
+    act::tree_of(plan, id)
+        .into_iter()
+        .filter(|t| act::stored_of(plan, t) != Stored::Dropped)
+        .collect()
+}
+
+/// **The buttons of a task**: each of your verbs that [`act::act`] would accept now, in the order they are drawn: Approve · Approve without… · Send back · Delete
+/// (a proposed task), then Drop (an open one). The answer is asked of the verb's own function, so a button and the refusal of its verb cannot disagree
+/// (`model/00`). A ripple has none: it goes with its leaf.
+pub fn buttons(plan: &Plan, computed: &Computed, id: &TaskId) -> Vec<Button> {
+    if plan.task(id).is_none() || is_ripple_of(plan, id) {
+        return Vec::new();
+    }
+    let you = Who::You { through: None };
+    let works = |verb: Verb| act::act(plan, computed, &you, &verb).is_ok();
+    let at = act::stored_of(plan, id);
+    let name = numbered(plan, id);
+    let mut out = Vec::new();
+    if at == Stored::Proposed {
+        if works(Verb::Approve {
+            id: id.clone(),
+            without: Vec::new(),
+        }) {
+            out.push(Button {
+                verb: "approve",
+                label: "Approve".to_string(),
+                primary: true,
+                ask: None,
+            });
+            // what may be left out: the tasks directly under it that are still a proposal or a draft
+            let choices: Vec<Choice> = plan
+                .children(id)
+                .iter()
+                .filter(|c| {
+                    !is_ripple_of(plan, c)
+                        && matches!(act::stored_of(plan, c), Stored::Proposed | Stored::Draft)
+                })
+                .map(|c| Choice {
+                    id: c.to_string(),
+                    label: numbered(plan, c),
+                })
+                .collect();
+            // a part to leave out of several: with one there is nothing left to approve
+            if choices.len() >= 2 {
+                out.push(Button {
+                    verb: "approve-without",
+                    label: "Approve without…".to_string(),
+                    primary: false,
+                    ask: Some(Ask::Pick {
+                        title: format!("Approve {name} without…"),
+                        prompt: "What is left out is dropped, with what is under it. Pick none to approve all.".to_string(),
+                        choices,
+                    }),
+                });
+            }
+        }
+        if works(Verb::SendBack {
+            id: id.clone(),
+            line: "x".to_string(),
+            on: act::proposal_of(&Log::default()),
+        }) {
+            out.push(Button {
+                verb: "send-back",
+                label: "Send back".to_string(),
+                primary: false,
+                ask: Some(Ask::Line {
+                    title: format!("Send back {name}"),
+                    prompt: "What should change? One line: it is the first thing its agent reads."
+                        .to_string(),
+                }),
+            });
+        }
+        if works(Verb::Delete { id: id.clone() }) {
+            out.push(Button {
+                verb: "delete",
+                label: "Delete".to_string(),
+                primary: false,
+                ask: Some(Ask::Confirm {
+                    text: format!(
+                        "Delete {} and its {} tasks? It goes to the trash: `vnoc task restore` brings it back.",
+                        brief::title_of(plan, id),
+                        live_tree(plan, id).len() - 1
+                    ),
+                    yes: "Delete".to_string(),
+                }),
+            });
+        }
+    }
+    // what is open is dropped; what is done stays in the plan (a done leaf is dropped by the command, not from a button)
+    if at != Stored::Done
+        && works(Verb::Drop {
+            id: id.clone(),
+            why: "x".to_string(),
+        })
+    {
+        out.push(Button {
+            verb: "drop",
+            label: "Drop".to_string(),
+            primary: false,
+            ask: Some(Ask::Line {
+                title: format!("Drop {name}"),
+                prompt: "Why is it dropped? One line: the plan keeps it.".to_string(),
+            }),
+        });
+    }
+    out
+}
+
+/// What a proposed plan would do, counted over the leaves under it that are not dropped: its steps, the nodes it changes, creates, adds to, removes, and reads.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PlanSummary {
+    pub steps: usize,
+    pub changes: usize,
+    pub creates: usize,
+    pub adds: usize,
+    pub removes: usize,
+    pub reads: usize,
+    /// `4 steps · changes 6 nodes · creates 1 · reads 3`: a count of nothing is left out
+    pub text: String,
+}
+
+/// The summary of the plan under `id`.
+pub fn plan_summary(plan: &Plan, id: &TaskId) -> PlanSummary {
+    let leaves: Vec<TaskId> = live_tree(plan, id)
+        .into_iter()
+        .filter(|t| !is_ripple_of(plan, t) && plan.children(t).is_empty())
+        .collect();
+    let nodes = |role: Role| -> usize {
+        let mut seen: Vec<String> = Vec::new();
+        for leaf in &leaves {
+            for touch in plan.touches(leaf) {
+                let node = touch.node.to_string();
+                if touch.role == role && !seen.contains(&node) {
+                    seen.push(node);
+                }
+            }
+        }
+        seen.len()
+    };
+    let (changes, creates, adds, removes, reads) = (
+        nodes(Role::Changes),
+        nodes(Role::Creates),
+        nodes(Role::Adds),
+        nodes(Role::Removes),
+        nodes(Role::Reads),
+    );
+    let steps = leaves.len();
+    let mut parts = vec![format!(
+        "{steps} {}",
+        if steps == 1 { "step" } else { "steps" }
+    )];
+    if changes > 0 {
+        parts.push(format!(
+            "changes {changes} {}",
+            if changes == 1 { "node" } else { "nodes" }
+        ));
+    }
+    for (word, n) in [
+        ("creates", creates),
+        ("adds to", adds),
+        ("removes", removes),
+        ("reads", reads),
+    ] {
+        if n > 0 {
+            parts.push(format!("{word} {n}"));
+        }
+    }
+    PlanSummary {
+        steps,
+        changes,
+        creates,
+        adds,
+        removes,
+        reads,
+        text: parts.join(" · "),
+    }
+}
+
+/// A ripple that reaches many nodes, shown above Approve so that abuse is one glance (`screens/01` §3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WideRipple {
+    pub id: String,
+    /// `1.2.1↳`
+    pub number: Option<String>,
+    /// the leaf it hangs on
+    pub leaf: String,
+    pub nodes: usize,
+    pub why: Option<String>,
+    /// the line the plan gave for `wide-ripple`
+    pub said: Option<String>,
+}
+
+/// How many wide ripples a plan's panel shows.
+const WIDEST: usize = 3;
+
+/// The ripples under `id` with the most nodes (two at least), widest first.
+pub fn widest_ripples(plan: &Plan, id: &TaskId) -> Vec<WideRipple> {
+    let mut ripples: Vec<WideRipple> = live_tree(plan, id)
+        .into_iter()
+        .filter(|t| is_ripple_of(plan, t))
+        .filter_map(|t| {
+            let node = plan.task(&t)?;
+            let nodes = node
+                .file
+                .touches
+                .iter()
+                .filter(|x| x.skip.is_none())
+                .count();
+            (nodes >= 2).then(|| WideRipple {
+                id: t.to_string(),
+                number: plan.number(&t).map(str::to_string),
+                leaf: plan
+                    .parent(&t)
+                    .map_or_else(String::new, |l| numbered(plan, l)),
+                nodes,
+                why: node.file.why.clone(),
+                said: node.file.ok.get("wide-ripple").map(str::to_string),
+            })
+        })
+        .collect();
+    // widest first; a tie keeps the plan's order
+    ripples.sort_by(|a, b| b.nodes.cmp(&a.nodes));
+    ripples.truncate(WIDEST);
+    ripples
+}
+
+// ------------------------------------------------------------------------------------------------------------------ Your turn
+
+/// One thing that waits for you, as the list draws it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TurnRowView {
+    pub id: String,
+    pub number: Option<String>,
+    /// `proposed` · `review` · `question` · `proposal`: what it is (`turn.rs`)
+    pub kind: &'static str,
+    /// `◇` a plan · `◎` a review · `?` a question or a proposal
+    pub mark: &'static str,
+    pub line: String,
+    /// what it is, in a few words: `a plan · 4 steps · changes 6 nodes`
+    pub about: String,
+    /// UTC, when it began to wait
+    pub since: Option<String>,
+    /// how long it has waited: `18 min`, `2 h`, `3 days`; none when nothing says since when
+    pub waited: Option<String>,
+    /// the leaves that wait for this one
+    pub holds_up: usize,
+    /// what its button sends: `look` selects the task, and its panel has the verbs
+    pub buttons: Vec<Button>,
+}
+
+/// *Your turn*: the rows, the longest waiting first (`turn.rs` sorted them), and their count.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TurnView {
+    pub store: bool,
+    /// the store's `rev` these rows were made from; `0` with no store
+    pub rev: u64,
+    pub message: Option<String>,
+    /// the number of rows: on the TASKS title and in the status bar
+    pub count: usize,
+    pub rows: Vec<TurnRowView>,
+}
+
+/// *Your turn* of a project with no store: nothing waits, and what to say.
+pub fn no_store_turn() -> TurnView {
+    TurnView {
+        store: false,
+        rev: 0,
+        message: Some(NO_TASKS.to_string()),
+        count: 0,
+        rows: Vec::new(),
+    }
+}
+
+/// `18 min`, `2 h`, `3 days`: whole units of the time between `since` and `now` (seconds since 1970); under a minute, `<1 min`.
+pub fn waited_words(since: i64, now: i64) -> String {
+    let seconds = (now - since).max(0);
+    match seconds {
+        0..=59 => "<1 min".to_string(),
+        60..=3599 => format!("{} min", seconds / 60),
+        3600..=86_399 => format!("{} h", seconds / 3600),
+        _ => {
+            let days = seconds / 86_400;
+            format!("{days} {}", if days == 1 { "day" } else { "days" })
+        }
+    }
+}
+
+/// The logs *Your turn* reads: those of the tasks that are not done or dropped (`storage/01` §4).
+pub fn turn_logs(plan: &Plan, store: &Store) -> BTreeMap<TaskId, Log> {
+    plan.depth_first()
+        .into_iter()
+        .filter(|id| !matches!(act::stored_of(plan, id), Stored::Done | Stored::Dropped))
+        .map(|id| {
+            let log = store.read_log(&id);
+            (id, log)
+        })
+        .collect()
+}
+
+/// The view of *Your turn*, at `now` (seconds since 1970).
+pub fn turn(
+    plan: &Plan,
+    computed: &Computed,
+    logs: &BTreeMap<TaskId, Log>,
+    now: i64,
+    rev: u64,
+) -> TurnView {
+    let rows: Vec<TurnRowView> = turn::your_turn(plan, computed, logs)
+        .into_iter()
+        .map(|row| {
+            let id = &row.task;
+            let (mark, about) = match row.kind {
+                Kind::Proposed => ("◇", format!("a plan · {}", plan_summary(plan, id).text)),
+                Kind::Review => ("◎", "a leaf in review".to_string()),
+                Kind::Question => (
+                    "?",
+                    match (&row.text, row.options.len()) {
+                        (Some(text), 0) => format!("question · {text}"),
+                        (Some(text), n) => format!("question · {text} · {n} options"),
+                        (None, _) => "a question".to_string(),
+                    },
+                ),
+                Kind::Proposal => (
+                    "?",
+                    format!("a proposal · {}", row.text.clone().unwrap_or_default()),
+                ),
+            };
+            TurnRowView {
+                id: id.to_string(),
+                number: plan.number(id).map(str::to_string),
+                kind: row.kind.as_str(),
+                mark,
+                line: brief::title_of(plan, id),
+                about,
+                waited: row
+                    .since
+                    .as_deref()
+                    .and_then(crate::tours::time::parse)
+                    .map(|since| waited_words(since, now)),
+                since: row.since,
+                holds_up: row.holds_up,
+                buttons: vec![Button {
+                    verb: "look",
+                    label: "Look".to_string(),
+                    primary: true,
+                    ask: None,
+                }],
+            }
+        })
+        .collect();
+    TurnView {
+        store: true,
+        rev,
+        message: rows.is_empty().then(|| NOTHING_WAITS.to_string()),
+        count: rows.len(),
+        rows,
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------------------ one verb of yours
+
+/// What `vnoc/tasksDo` answers: what the command said, or every reason it was refused. Nothing is written when `ok` is false.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DoAnswer {
+    pub ok: bool,
+    /// the command's own answer text; for a refusal, its reasons as the command prints them
+    pub text: String,
+    pub refusals: Vec<DoRefusal>,
+}
+
+/// One reason a verb was refused, and the command that would work.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DoRefusal {
+    pub task: Option<String>,
+    pub why: String,
+    pub fix: String,
+}
+
 // ------------------------------------------------------------------------------------------------------------------ keeping the views
 
 /// What a view was made from: the store's `rev`, and the index's revision (a ghost that the code now has is a different row). **A task never moves the
@@ -607,6 +1059,8 @@ pub fn stamp(store: &Store, code: u64) -> Option<Stamp> {
 
 type Kept1 = Option<(Option<Stamp>, Arc<serde_json::Value>)>;
 type KeptPanels = (Option<Stamp>, HashMap<String, Arc<serde_json::Value>>);
+/// *Your turn* is kept under the stamp and the minute it was made in: how long a row has waited is words that move.
+type KeptTurn = Option<(Option<Stamp>, i64, Arc<serde_json::Value>)>;
 
 /// The views the core has made and the stamp each was made under, so that asking twice reads no store file when nothing moved; and what the editor was
 /// last told, so that the core says `vnoc/tasksChanged` once for each move.
@@ -614,6 +1068,7 @@ type KeptPanels = (Option<Stamp>, HashMap<String, Arc<serde_json::Value>>);
 pub struct Kept {
     tree: Mutex<Kept1>,
     panels: Mutex<KeptPanels>,
+    turn: Mutex<KeptTurn>,
     told: Mutex<Option<Option<Stamp>>>,
     /// the poll of `rev` is running
     pub watching: AtomicBool,
@@ -634,6 +1089,26 @@ impl Kept {
         }
         let view = Arc::new(make());
         *kept = Some((stamp, view.clone()));
+        self.told_now(stamp);
+        view
+    }
+
+    /// *Your turn* under `stamp`, in the minute `minute`: kept as the tree is, and made again when a minute has passed (its waiting times moved).
+    pub fn turn(
+        &self,
+        stamp: Option<Stamp>,
+        minute: i64,
+        make: impl FnOnce() -> serde_json::Value,
+    ) -> Arc<serde_json::Value> {
+        let mut kept = self.turn.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, when, view)) = kept.as_ref()
+            && *at == stamp
+            && *when == minute
+        {
+            return view.clone();
+        }
+        let view = Arc::new(make());
+        *kept = Some((stamp, minute, view.clone()));
         self.told_now(stamp);
         view
     }
@@ -901,6 +1376,182 @@ mod tests {
         assert_eq!(entries[1].by, "claude-A");
         assert_eq!(entries[1].kind, "note");
         assert_eq!(entries[1].text, "the store is a dictionary");
+    }
+
+    fn verbs(plan: &Plan, computed: &Computed, id: &TaskId) -> Vec<&'static str> {
+        buttons(plan, computed, id).iter().map(|b| b.verb).collect()
+    }
+
+    /// A proposed unit of two parts: *Store* has two leaves and a ripple of three nodes, *Show* has one leaf; and a unit of another project's plan that is approved.
+    fn proposed() -> (Rows, TaskId) {
+        let mut r = Rows::new();
+        let top = r.top("Minicart");
+        let unit = r.raw(
+            Some(&top),
+            None,
+            "title = \"Likes\"\nunit = true\nstate = \"proposed\"\n",
+            &[],
+        );
+        let store = r.raw(
+            Some(&unit),
+            None,
+            "title = \"Store\"\nstate = \"proposed\"\n",
+            &[],
+        );
+        let first = r.leaf(
+            &store,
+            "proposed",
+            &[
+                T::creates("blog/models/like.py::Like", "one like"),
+                T::reads("blog/models/post.py::Post", "what a post is"),
+            ],
+        );
+        r.leaf(
+            &store,
+            "proposed",
+            &[T::changes("blog/feed.py::rank_posts", "rank by likes")],
+        );
+        r.ripple(
+            &first,
+            "with",
+            "proposed",
+            &[
+                T::adds("blog/api/app.py::create_app", "register it"),
+                T::changes("blog/feed.py::build_feed", "show the count"),
+                T::changes("blog/text.py::clean_text", "keep the count"),
+            ],
+        );
+        let show = r.raw(
+            Some(&unit),
+            None,
+            "title = \"Show\"\nstate = \"proposed\"\n",
+            &[],
+        );
+        r.leaf(
+            &show,
+            "proposed",
+            &[T::changes("blog/feed.py::build_feed", "the page")],
+        );
+        (r, unit)
+    }
+
+    #[test]
+    fn the_top_of_what_is_proposed_has_approve_without_send_back_delete_and_drop_and_a_task_in_the_middle_has_no_approve()
+     {
+        let (rows, _) = proposed();
+        let plan = rows.plan();
+        let code = ListCode::parse(CODE);
+        let computed = compute(&plan, &code);
+        let unit = n(&plan, "1");
+        assert_eq!(
+            verbs(&plan, &computed, &unit),
+            ["approve", "approve-without", "send-back", "delete", "drop"]
+        );
+        let all = buttons(&plan, &computed, &unit);
+        assert!(all[0].primary && all[0].ask.is_none());
+        let Some(Ask::Pick { choices, .. }) = &all[1].ask else {
+            panic!("a pick")
+        };
+        assert_eq!(
+            choices.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(),
+            ["1.1 Store", "1.2 Show"]
+        );
+        let Some(Ask::Confirm { text, .. }) = &all[3].ask else {
+            panic!("a confirm")
+        };
+        assert!(text.starts_with("Delete Likes and its "), "{text}");
+        assert!(matches!(&all[2].ask, Some(Ask::Line { .. })));
+        assert!(matches!(&all[4].ask, Some(Ask::Line { .. })));
+        // in the middle of the plan: refused by `approve`, so no button; it may be sent back and dropped
+        let middle = n(&plan, "1.1.1");
+        assert_eq!(verbs(&plan, &computed, &middle), ["send-back", "drop"]);
+        // a ripple has none
+        assert!(buttons(&plan, &computed, &n(&plan, "1.1.1↳")).is_empty());
+    }
+
+    #[test]
+    fn an_approved_open_task_has_drop_only_and_a_done_one_has_none() {
+        let (rows, _) = plan();
+        let plan = rows.plan();
+        let code = ListCode::parse(CODE);
+        let computed = compute(&plan, &code);
+        assert_eq!(verbs(&plan, &computed, &n(&plan, "1")), ["drop"]);
+        assert_eq!(verbs(&plan, &computed, &n(&plan, "1.1.2")), ["drop"]);
+        assert!(
+            buttons(&plan, &computed, &n(&plan, "1.1.1")).is_empty(),
+            "done"
+        );
+    }
+
+    #[test]
+    fn a_plan_says_its_steps_and_what_it_changes_creates_adds_and_reads_and_names_its_widest_ripples()
+     {
+        let (rows, _) = proposed();
+        let plan = rows.plan();
+        let unit = n(&plan, "1");
+        let summary = plan_summary(&plan, &unit);
+        // three leaves: Like (creates, reads Post), rank_posts, build_feed
+        assert_eq!(
+            summary.text,
+            "3 steps · changes 2 nodes · creates 1 · reads 1"
+        );
+        assert_eq!((summary.steps, summary.reads), (3, 1));
+        let wide = widest_ripples(&plan, &unit);
+        assert_eq!(wide.len(), 1);
+        assert_eq!(
+            (wide[0].nodes, wide[0].number.as_deref()),
+            (3, Some("1.1.1↳"))
+        );
+        assert_eq!(wide[0].why.as_deref(), Some("what hangs on the leaf"));
+    }
+
+    #[test]
+    fn your_turn_is_the_plan_nobody_approved_with_its_line_its_waiting_and_a_button_and_a_count() {
+        let (rows, _) = plan();
+        let plan = rows.plan();
+        let code = ListCode::parse(CODE);
+        let computed = compute(&plan, &code);
+        let id = n(&plan, "2");
+        let logs = {
+            let mut m = BTreeMap::new();
+            m.insert(
+                id.clone(),
+                log::read(
+                    "{\"type\":\"made\",\"id\":\"e1\",\"by\":\"claude-C\",\"at\":\"2026-12-01T09:00:00Z\",\"how\":\"plan\"}\n",
+                ),
+            );
+            m
+        };
+        let now = crate::tours::time::parse("2026-12-01T09:18:30Z").unwrap();
+        let view = turn(&plan, &computed, &logs, now, 5);
+        assert_eq!((view.store, view.count, view.rev), (true, 1, 5));
+        let row = &view.rows[0];
+        assert_eq!(
+            (row.kind, row.mark, row.line.as_str()),
+            ("proposed", "◇", "Follow users")
+        );
+        assert_eq!(row.about, "a plan · 1 step · changes 1 node");
+        assert_eq!(row.waited.as_deref(), Some("18 min"));
+        assert_eq!(
+            row.buttons.iter().map(|b| b.verb).collect::<Vec<_>>(),
+            ["look"]
+        );
+        let none = no_store_turn();
+        assert_eq!((none.store, none.count, none.rows.len()), (false, 0, 0));
+    }
+
+    #[test]
+    fn how_long_a_row_has_waited_is_in_whole_units() {
+        assert_eq!(waited_words(100, 130), "<1 min");
+        assert_eq!(waited_words(0, 18 * 60 + 30), "18 min");
+        assert_eq!(waited_words(0, 2 * 3600 + 59), "2 h");
+        assert_eq!(waited_words(0, 86_400), "1 day");
+        assert_eq!(waited_words(0, 3 * 86_400), "3 days");
+        assert_eq!(
+            waited_words(500, 100),
+            "<1 min",
+            "a clock that moved back is not negative"
+        );
     }
 
     #[test]

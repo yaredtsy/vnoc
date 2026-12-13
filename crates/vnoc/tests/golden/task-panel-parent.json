@@ -111,6 +111,18 @@
       "with": null,
       "write": []
     },
+    "buttons": [
+      {
+        "ask": {
+          "kind": "line",
+          "prompt": "Why is it dropped? One line: the plan keeps it.",
+          "title": "Drop 1.1 Store likes"
+        },
+        "label": "Drop",
+        "primary": false,
+        "verb": "drop"
+      }
+    ],
     "children": [
       {
         "all": null,
@@ -213,6 +225,7 @@
         "name": "MORE"
       }
     ],
+    "plan": null,
     "row": {
       "all": 3,
       "depth": 0,
@@ -231,6 +244,7 @@
       "state": "review"
     },
     "under": "Miniblog › 1 Add likes",
+    "widest": [],
     "words": "Where a like lives, and how it is counted.\n"
   }
 }

@@ -2,7 +2,7 @@ import type { CallTreeResult, CodeResult, Draft, EditDiffParams, EditSaveParams,
 import type { ContextId, Session } from "@vnoc/shared/session.ts";
 import type { AsWritten, Place, StopId, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourUnreadable, TourView } from "@vnoc/shared/tours.ts";
 
-import type { TaskAnswer, TasksTree } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskButton, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
 
 import { asksAgain } from "./askAgain.ts";
 import type { Docs } from "./docs";
@@ -77,9 +77,12 @@ export interface Deps {
   tasks: {
     tree(): Promise<TasksTree>;
     panel(id: string): Promise<TaskAnswer>;
+    turn(): Promise<TasksTurn>;
     selected(): string | null;
     select(id: string | null): void;
   };
+  /** what a click on a button of a task does (`taskActions.ts`): the host asks what the button says to ask, sends the verb to the core, and says what came back */
+  taskActions: { act(id: string, button: TaskButton): Promise<void> };
   /** **Ask for a Tour…**: the canvas page comes up with the ask dialog, filled in from a node or a row's tour */
   openAsk(from: { key?: string; tour?: TourId }): void;
   /** what the user does to a tour from a button (`tourActions.ts`): the host asks, saves, writes and says what happened */
@@ -159,6 +162,8 @@ export function createHandlers(d: Deps): Handlers {
     showTours: ({ key, context }) => d.showTours(key, context),
     tasks: () => d.tasks.tree(),
     task: ({ id }) => d.tasks.panel(id),
+    tasksTurn: () => d.tasks.turn(),
+    taskDo: async ({ id, button }) => d.taskActions.act(id, button),
     taskSelected: async () => ({ id: d.tasks.selected() }),
     taskSelect: async ({ id }) => d.tasks.select(id),
   };
