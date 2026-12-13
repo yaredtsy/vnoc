@@ -282,8 +282,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | | how you move a task | the tree | **decided**: drag a row onto another row (under it) or between two rows (beside them); a *Move to…* in the row's menu does the same from the keyboard |
 | | where a deleted plan is restored | the TASKS `⋯` menu | **decided**: *Restore a deleted plan…*: a quick pick of the trash's entries, newest first, each with its title, its count of tasks and when it was deleted |
 | | the big plan that increment 1 loads | the by-hand test of increment 1 | a project of yours in Python or TypeScript, planned by an agent with `plan --file`: a hundred tasks or more |
-| **TK38** | where the agent's brief is shown, "one click away" | the panel | a link *As the agent reads it* at the panel's foot, opening a read-only editor tab (`vnoc-task:/<id>/brief.txt`, the file system TK24a made): the dock is 260 px high |
-| | who says the legend's words | the tree's answer | the core (P1: it says every word); the page only draws them |
+| **TK38** | who says the legend's words | the tree's answer | the core (P1: it says every word); the page only draws them |
 | | the task card (`screens/02` §4): built here, or with its first user | `look/*` | with its first user, the Overview (B2): a part nobody draws is not tested by a look |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 
