@@ -111,7 +111,7 @@ crates/vnoc/src/tasks/
 ├── edit.rs         add · edit · move · need · export · import            TK5
 ├── act.rs          the state machine, no disk · close · answer           TK6
 ├── work.rs         next · note · step · touch · finish · hand-back       TK7
-├── inbox.rs        what the holder has not read · read first             TK7
+├── inbox.rs        what the holder has not read · read first             TK19
 ├── check_run.rs    running a check                                       TK7
 ├── commits.rs      commit points: the tasks with commit · the message    TK7
 ├── ghosts.rs       ghosts as entries for search and the tree             TK9
@@ -204,8 +204,8 @@ the traps of `stories/02` §2: the lock file is a lock for no dependencies, writ
 | TK5a | a ripple says the word its nodes name (`names`); the rename plan lists every real user of `Post.body` |
 | TK6 | `approve`, `send-back`, `drop`: a plan becomes work |
 | TK6a | `cargo test -p vnoc --test stories`: stories 1 to 3, run by the model, print the texts that were read and kept; generated stories hold every rule of `model/00` §8 |
-| TK7 | an agent's whole loop but questions: `next`, `note`, `touch`, `finish`, `hand-back`; the inbox |
-| TK8 | `ask` and `answer`; `pass` and `send-back` on a leaf; `stop` |
+| TK7 | an agent's whole loop but questions: `next`, `note`, `touch`, `finish`, `hand-back` |
+| TK8 | `ask` and `answer`; `pass` and `send-back` on a leaf |
 | TK9 | `vnoc find` and `vnoc tree --planned` show ghosts |
 | TK10 | `vnoc agent install` writes the third skill; `vnoc guide task` |
 | TK10a | the same stories, run through the commands in a temp repository, print the same texts |
@@ -219,7 +219,7 @@ the traps of `stories/02` §2: the lock file is a lock for no dependencies, writ
 | TK17a | two units that add to one node both run to the end; the second to land gets a merge leaf, before or after its own work |
 | TK17b | a branch nobody planned is in the tree, with what it meets |
 | TK18 | quiet; `vnoc task check` |
-| TK19 | hooks for Claude Code; the guard, and git's own hook for every agent |
+| TK19 | hooks for Claude Code, and the inbox they deliver; `stop`; the guard, and git's own hook for every agent |
 | TK19a | stories with two branches, through the commands |
 | **TK20** | **stop 2.** Two agents, measured: story 3 |
 
@@ -238,8 +238,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK4** | nothing | | |
 | **TK5** | a crash before the journal's rename leaves `.journal.json.tmp-…` in the store, and nothing deletes it (TK2a) | `store.rs`: the next writer, under the lock | **decided**: deleted by the next writer ([`../storage/02`](../storage/02-the-files.md) §5) |
 | **TK6** | nothing | | |
-| **TK7** | **F8** what the holder of a dropped task is told | one more must-read in `inbox.rs` | a must-read, as `stop` is |
-| | does LEARNED reach a task of another unit that reads the node it was learned on (the primer's card 9c) | `Computed::learned` | no: it stops at the unit, and a note crosses it |
+| **TK7** | does LEARNED reach a task of another unit that reads the node it was learned on (the primer's card 9c) | `Computed::learned` | no: it stops at the unit, and a note crosses it |
 | **TK8** | **F7** an option of a question that carries an act (`drop`) | the `ask` record's options | an option may name `drop` |
 | | `sent-back`'s `instead` has no type in [`../storage/02`](../storage/02-the-files.md) §4 (TK1 keeps it as the JSON that was written) | `log.rs` `SentBack`; its row and example line in storage/02 §4 | **decided**: `{"option":"…"}` or `{"pick":n}`, the choice an answer holds. The row and its example line are written in TK8's commit, with the code: TK1's tests read the examples |
 | **TK10** | **F6** a wrong order: a read, or `need` | one line of the skill, and [`../model/08`](../model/08-done-and-wrong.md) §7 #6 | a read when the node is used; `need` for what the code cannot say |
@@ -252,6 +251,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK17** | **F2** a finished leaf that did not create its node · **G5** a file renamed by the leaf that created it, before it lands | what the reader's row says; whether a round asks *the same?* | a line on the reader, family `stuck` · yes |
 | | a function moved between two files shows as removed and created, also with an ID (TK0 check 4: the match is made file by file) | `built.rs` | one more pass over the two lists, by ID: *moved*, as [`../model/01`](../model/01-task-and-touch.md) §3 already says of a removal |
 | **TK17a** | **G6** a file that cannot be merged by keeping both | a line of the merge leaf's brief | with B6: *make it again* |
+| **TK19** | **F8** what the holder of a dropped task is told | one more must-read in `inbox.rs` | a must-read, as `stop` is (written into TK19) |
 | **TK20** | **Q8** trial merges | measured by hand at the trial | measure first |
 | **TK21** | **Q4** which screens first | the order of the screens | **decided**: the tree and the panel (increment 1), then *Your turn*, review, ghosts, each with its increment (§1) |
 | | how the screens follow the store | `vnoc/tasksChanged` | **decided**: the core reads the store's `rev` (one `stat`) once a second while a task screen is open, and sends `vnoc/tasksChanged` when it moved. A watcher may replace it after TK0 check 2; the screens hear `tasksChanged` either way |

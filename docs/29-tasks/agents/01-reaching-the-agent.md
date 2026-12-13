@@ -36,8 +36,9 @@ What has to reach it:
 
 ## 2. Way 1: the inbox
 
-**Every `vnoc task` command an agent runs prints first what it has not read.** Nothing to build but the rule, and it works in every
-agent that has a shell.
+**Every `vnoc task` command an agent runs prints first what it has not read.** It works in every agent that has a shell. **It is built
+with the hooks (TK19)**, which put the same messages in front of the agent between its tool uses: one inbox, two ways in. Before them,
+what concerns a leaf is in its brief (`next`, `show`): a send-back's line is its first part.
 
 ```
 $ vnoc task note "moved the body into the try"
@@ -122,8 +123,8 @@ own agent). When it comes, `vnoc mcp` gets the task verbs with everything else.
 
 | Way | Phase | Then a message reaches the agent |
 |---|---|---|
-| **1 the inbox** | 1 (TK7) | at its next command |
-| **2 hooks** | 2 (TK19), Claude Code first | within one tool use; and it cannot stop holding a leaf |
+| before them: **the brief** | from TK4 | when it runs `next` or `show` |
+| **1 the inbox** and **2 hooks** | together, TK19, Claude Code first | at its next command, and within one tool use; and it cannot stop holding a leaf |
 | **3 wait** | 4 (TK31) | while it listens |
 | **4 run** | 4 (TK30) | even when it is gone |
 

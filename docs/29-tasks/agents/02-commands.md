@@ -62,7 +62,7 @@ commands
 | Rule | Why |
 |---|---|
 | **a command with no id means the leaf in hand** (`here.toml`): `note`, `touch`, `finish`, `hand-back`, `ask` | an agent in a worktree types the least possible; and cannot write to a leaf it does not hold |
-| every command prints the inbox first ([`01`](01-reaching-the-agent.md) §2) | |
+| every command prints the inbox first ([`01`](01-reaching-the-agent.md) §2), from TK19, with the hooks | |
 | **a text that breaks a rule is refused when it is written, with every reason at once** (tours D9) | the agent is in a loop with a shell: it reads the refusal and sends it again |
 | `--json` on every command, with `"schema": 1` | as the rest of `vnoc` |
 | long texts come from a file or standard input: `--body-file <f>\|-` wherever a `"<text>"` is | an agent's quoting breaks on the third backtick |
@@ -268,7 +268,7 @@ Each is one record, `by: "you"`.
 | `answer` | a question | the leaf is ready again; whoever takes it reads the answer first |
 | `answer` | a question: an agent's, the core's, a leaf that is one | an `answer` record; it is kept |
 | `keep` · `drop` | an experiment · any task | [`../model/03`](../model/03-needs-flags-experiments.md) §5 |
-| `stop` | a claimed task | a `stop` in its holder's inbox; its next write is refused until it hands back |
+| `stop` | a claimed task | a `stop` in its holder's inbox; its next write is refused until it hands back. Built with the hooks (TK19) |
 
 `drop` says what stays, and changes no code ([`../model/06`](../model/06-edge-cases.md) E4):
 
@@ -289,7 +289,7 @@ The ones `vnoc` has (`cli/mod.rs`), and one more:
 | `0` | done |
 | `1` | nothing: nothing ready, nothing arrived, or `check` found something for a person |
 | `2` | refused: the text or the plan breaks a rule. Every reason is printed |
-| `3` | **read first**: a message that must not be missed is in the inbox. Printed; run the command again after |
+| `3` | **read first**: a message that must not be missed is in the inbox. Printed; run the command again after. From TK19, with the hooks |
 
 ## 8. The skill
 

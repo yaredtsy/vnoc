@@ -8,7 +8,7 @@ phase 1                                     one checkout, the command line only
 ├── TK4   reading                           list · show (the brief) · turn
 ├── TK5   writing a plan                    plan --file · add · edit · move · need · export · import
 ├── TK6   your verbs on a plan              approve · send-back · drop · delete · restore
-├── TK7   the work verbs, and the inbox     next · note · step · touch · finish · hand-back · take · give
+├── TK7   the work verbs                    next · note · step · touch · finish · hand-back · take · give
 ├── TK8   questions and review              ask · answer · pass · send-back a leaf · stop
 ├── TK9   ghosts in find and tree
 ├── TK10  the skill, the guide, install
@@ -552,7 +552,7 @@ Commit: `tasks TK6a: stories run on the model, written and generated, against th
 
 ---
 
-### TK7 The work verbs, and the inbox
+### TK7 The work verbs
 
 **First, from increment 2's review**, one commit: the summary of a plan and the rows of *Your turn* count **leaves** (*6 leaves*), not *steps* (a step is a task whose leaves one agent takes together: [`../model/00`](../model/00-one-rule.md) §9); `drop`'s `--help` says what `drop` does now (a done leaf only when named). Commit: `tasks TK24: a plan's summary counts leaves; drop's help`.
 
@@ -560,10 +560,9 @@ Commit: `tasks TK6a: stories run on the model, written and generated, against th
 |---|---|
 | `tasks/work.rs` | **a ripple in the loop:** `next` on a leaf with a `with` ripple gives both in one brief, and `finish` finishes both; an `after` ripple is given by `next` once its leaf is in review or done, and has its own `finish`; `skip <node> "<why>"`; `touch … --tie` adds a node to the ripple in hand. In this phase a node's mark is `○` or `–`: `✓` is read from the code in TK17 |
 | `tasks/work.rs` | `next(unit?)`: the claim under the lock (read the unit's `task.toml` again inside it: a claim there → `Refusal::Held { who, since }`), the name (`--as`, else `<agent>-<letter>`), `here.toml`, the leaf: the first ready one in the plan's order, after those that most others wait for ([`../model/02`](../model/02-ghosts-and-new-code.md) §5); `note` (with `--ran`, `--got`: what was done and what came of it), `touch` (the why checked; the address found, or a ghost for `creates`; needs computed again and printed), `finish` (the three texts; the check; state `review`; the next ready leaf named in the answer; `--nothing "<why>"`: done with nothing changed, said; `--left-out "…" --as-task`: a leaf is proposed after this one, on the same node, with that line as its why), an agent's `need` between leaves of the unit it holds (loops refused), `hand_back` (the six reasons; `waiting` lets go of the leaf and keeps the unit; `next` required), `take(id)` (yours: you take a task, or take one over: the old holder gets a `release` with `taken-over` and a handoff with no words), `give(id, name)` |
-| `tasks/inbox.rs` | `unread(here, logs) -> Vec<Message>`: records of the held tasks, by someone else, after the last `read`; `must_read(messages) -> bool` (`sent-back`, `stop`, **a change by someone else to the plan of the leaf in hand**: its touches, its ripple, and `plan.md`, by a hash kept in `here.toml` when the leaf was taken; and from TK12 on the situations); `mark_read` |
 | `tasks/check_run.rs` | run a check from the worktree's root: the exit code, the last 20 lines, a time limit (`[tasks] check-timeout`, default 10 minutes); a leaf without one: *not checked*; the parent's check when its last leaf finishes ([`../model/01`](../model/01-task-and-touch.md) §5) |
-| `cli/task/work.rs`, `cli/out.rs` | the commands; **every `vnoc task` command prints the inbox first**; exit `3` |
-| golden `task-next.txt`, `.json`, `task-next-nothing.txt`, `task-inbox.txt`, `task-finish.txt`, `task-read-first.txt` | |
+| `cli/task/work.rs` | the commands. What the agent must read first (the inbox, *read first*, exit `3`) is built with the hooks, TK19 ([`../agents/01`](../agents/01-reaching-the-agent.md) §2); until then what concerns a leaf is in its brief |
+| golden `task-next.txt`, `.json`, `task-next-nothing.txt`, `task-finish.txt` | |
 
 Tests:
 
@@ -583,13 +582,11 @@ Tests:
   makes one proposed leaf right after it; an agent's `need` on a leaf of another unit is refused.
 - `hand-back` without `--next` is refused; with it: the leaf is `todo` and ready, its brief starts with HANDOFF, the claim on the
   unit is let go.
-- the inbox: a `send-back` by you is printed on top of the agent's next command, once; **`note` then exits `3` and writes nothing**;
-  after `show <id>` it writes.
+- a leaf you sent back and the agent takes again: its brief starts with SENT BACK and your line.
 - the names: `claude-A`, then `claude-B` in a second worktree; `--as`.
 - **one worktree, one unit:** `next <root2>` in a worktree that holds another unit is refused, with who and what; after `hand-back`
   of everything it held, it works.
-- you edit `plan.md` of the leaf in hand (the file, by hand): the agent's next `note` exits `3` with *the plan of 2.3 changed*.
-- `take` over a held unit: the old `here.toml` (another worktree's) is left; its next command there says *taken over by you*.
+- `take` over a held unit: the claim is yours; the old `here.toml` (another worktree's) is left as it is.
 
 **The whole plan**, in this step: **a step.** `next` on a subtask marked `step` gives the whole subtask: one claim, one brief with
 its leaves in order; `note`s name the leaf they are about; **one `finish`** for all of it, which **closes** the step (`tasks::act::close`, the one function for a leaf, a step and a unit,
@@ -609,11 +606,9 @@ the two steps are the points, each with its own message; `commit = true` makes `
 left uncommitted; a leaf with `commit` is a point of its own; a plan with no mark: the one line, and no `finish` says *commit
 now*.
 
-**What a task is told**, in this step: the hash kept when a leaf is taken covers everything it is told, so **a rule that
-changed, on a node or on a task above, is a must-read** for its holder, with what changed and where; a rule note's `check:` is
-run at `finish` for a leaf that writes under that node, beside the leaf's own. Tests: a task's `rules.md` edited while a leaf
-under it is in hand: the leaf's next `note` exits `3` with the new line and its source; a rule note with a check that fails:
-`finish` says so, naming the note.
+**What a task is told**, in this step: a rule note's `check:` is run at `finish` for a leaf that writes under that node, beside the
+leaf's own (a rule that changed while a leaf is in hand is told to its holder with the hooks, TK19). Test: a rule note with a check
+that fails: `finish` says so, naming the note.
 
 **What is learned goes up** ([`../model/07`](../model/07-plans-and-tasks.md) §4.5), in this step: `Computed::learned(task)`: the `unexpected`
 and `left-out` lines of the finish records of the tasks that closed beside it and under its parents, inside its unit, newest
@@ -622,7 +617,7 @@ the mark `learned`. `hand-back --why too-big`: the leaf's state is `draft`, its 
 on it gives the job of splitting it. Tests: 2.1 finishes with an unexpected line: 2.2's brief has it, a leaf of another unit
 does not; a draft beside it is marked; a leaf handed back as too big is never ready, and after `plan --under` its subtasks are.
 
-Commit: `tasks TK7: next, note, step, touch, finish, hand-back: an agent's loop, and what it must read first`
+Commit: `tasks TK7: next, note, step, touch, finish, hand-back: an agent's loop`
 
 ---
 
@@ -630,11 +625,11 @@ Commit: `tasks TK7: next, note, step, touch, finish, hand-back: an agent's loop,
 
 | Files | What |
 |---|---|
-| `tasks/act.rs` | `ask` (at least two options, a pick, a why; `kind`), `answer(id, option \| text)`, `pass(id)`, `send_back` for a leaf in review and for an answer, `stop(id)`; **the reviewer** ([`../model/08`](../model/08-done-and-wrong.md) §6): `reviewers_of(task)` by the walk of `told.rs`: the stages, in order; `close` runs a `command` stage and records its result; a failed stage is a `sent-back` with its line, and the next `finish` starts at the first stage again; a stage `by = "agent"` is read as `you`, and the task's row says so; `pass` by an agent is refused (S12 holds; an agent's stage and `review(id)` are built after stop 2, [`05`](05-phases-3-to-5.md)); with no stage, `close` passes the task unless something needs a look |
+| `tasks/act.rs` | `ask` (at least two options, a pick, a why; `kind`), `answer(id, option \| text)`, `pass(id)`, `send_back` for a leaf in review and for an answer; **the reviewer** ([`../model/08`](../model/08-done-and-wrong.md) §6): `reviewers_of(task)` by the walk of `told.rs`: the stages, in order; `close` runs a `command` stage and records its result; a failed stage is a `sent-back` with its line, and the next `finish` starts at the first stage again; a stage `by = "agent"` is read as `you`, and the task's row says so; `pass` by an agent is refused (S12 holds; an agent's stage and `review(id)` are built after stop 2, [`05`](05-phases-3-to-5.md)); with no stage, `close` passes the task unless something needs a look |
 | `tasks/act.rs`, `tasks/work.rs` | **going back** ([`../model/08`](../model/08-done-and-wrong.md)): `reopen(leaf, why)` by the holder of its unit: a `reopen` record with the next round, the leaf in hand beside the one held, `finish` closes the round; `--replan --why-now`: the why changes through `check`, the log keeps `was` and `now`; refused on a leaf that has landed (*make a task that fixes it: `vnoc task add … --fixes <id>`*) and on a leaf of another unit (*leave a note: `vnoc task note --on <id>`*); `send_back` on a passed leaf; `pass(task)` on any task that has closed: it passes everything under it that is not passed yet (on a unit: the closing review); `[tasks] review` (`unit` · `step` · `leaf`): under `unit` a finished leaf is on *Your turn* only when its check failed |
 | `tasks/work.rs` | after `ask` the leaf is let go, the unit is not; `next` then gives the next ready leaf |
 | `tasks/turn.rs` | questions with `holds n` (how many leaves wait behind it), the most blocking first |
-| `cli/task/work.rs`, `cli/task/you.rs` | `ask`, `answer`, `pass`, `stop` |
+| `cli/task/work.rs`, `cli/task/you.rs` | `ask`, `answer`, `pass` (`stop` is built with the hooks, TK19) |
 | golden `task-ask.txt`, `task-turn-full.txt`, `task-show-answered.txt` | |
 
 Tests: `ask` with one option is refused; the leaf is *needs you* in `list` and on `turn`; the agent's `next` gives another leaf;
@@ -642,8 +637,7 @@ Tests: `ask` with one option is refused; the leaf is *needs you* in `list` and o
 allow list does that), and the record says `by: "you, through claude"` when TK0 check 5 found the environment's sign (else this
 line of the test is left out and the README's D22 says so); `pass` writes each written node's hash (`tours/hash.rs`) in a `passed`
 record and makes the leaf `done`; a parent whose leaves are all done is done; **your pass in a checkout an agent holds** (`here.toml` names it; your command has a terminal): it works, `by: "you"`; a pass with no terminal and no `--as`: refused, naming `--as you`; `send-back` on a leaf in review makes it `doing` for
-the holder of its unit, `todo` when nobody holds it; `stop`: the holder's next write exits `3` with *hand it back*, and only
-`hand-back`, `finish` and `show` work; `reopen` of a finished leaf of the unit in hand: it is in review with `×2` after its
+the holder of its unit, `todo` when nobody holds it; `reopen` of a finished leaf of the unit in hand: it is in review with `×2` after its
 second `finish`, and its log has both finish notes; `reopen` with no why is refused; on a leaf of another unit, and on one that
 landed (TK13 makes that state; here: a leaf marked so by the test): refused, each with the command to use instead; `--replan`
 changes the why, and `show --log` has the old one; `send-back` on a passed leaf makes it `doing` again; `pass <unit>` with one
@@ -665,7 +659,7 @@ same verb and the same record for a meeting and a drift: no `settle`, no `drift`
 node, tagged `rule`, by the attach flow, and is taken out of the task ([`../model/09`](../model/09-context-rules-skills.md) §4). `pass <unit>` lists the task rules
 not kept. Tests: kept on `app/models/`: a leaf of another unit under that folder is told it.
 
-Commit: `tasks TK8: ask and answer, pass and send back, stop; reopen a finished leaf; pass a unit`
+Commit: `tasks TK8: ask and answer, pass and send back; reopen a finished leaf; pass a unit`
 
 ---
 
