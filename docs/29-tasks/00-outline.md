@@ -82,10 +82,11 @@ phase 0   checks                TK0          no product code. Eight answers · s
 phase 1   files and commands    TK1 – TK11   one checkout. STOP: a real agent plans and works a feature from the command line
 phase 2   two worktrees         TK12 – TK20  settings · flags · experiments · drift · as built · at the merge · beats · hooks
                                              STOP: two agents, two worktrees, you are told where they meet
-phase 3   the screens           TK21 – TK28  tree · panel · Your turn · ghosts · review · answer
+phase 3   the screens           TK21 – TK28  tree · panel · Your turn · edit · the look · the Tasks page · ghosts · order and backlog
+                                             · board · review · answer (screens/02 §10)
                                              STOP: the first build. You run a day of real work on it
 phase 4   starting agents       TK29 – TK32  a worktree per unit · run, with agent and model · wait · the Agents view
-phase 5   the page, and beyond  TK33 – TK37  board · backlog · timeline · insights · the ref · joined leaves
+phase 5   beyond                TK36 – TK37  one task for both · the ref · generated boards and saved views
 ```
 
 How it is tested: stories, written and generated, the same ones run four ways as more is built: on paper (phase 0), by the model
@@ -100,14 +101,13 @@ written when the phase before has been used, because it will change them (as 27 
 |---|---|
 | phase 1 | tell your agent "plan this as tasks", read the plan in a terminal, approve it, and have the agent work it leaf by leaf, leaving notes and a finish note. One agent, one checkout |
 | phase 2 | run a second agent in a second worktree on a second unit, and be told on which node they meet; mark a unit as an experiment; be told when a pull changed a node a task was about to change; see what an agent built beside what it planned |
-| phase 3 | do all of that without a terminal: the tree in the sidebar, one task in the panel, planned code dashed on the canvas, one list of what waits for you |
+| phase 3 | do all of that without a terminal: the tree in the sidebar, one task in the panel, the Tasks page (the project on one screen, the plan as a table, its order, the backlog, the board), planned code dashed on the canvas, one list of what waits for you |
 | phase 4 | press `▶` and have V-NOC make the worktree and start the agent you picked, with the model you picked |
-| phase 5 | see all the work on a board, rank what is next, look back over a day, share the plan with another machine |
+| phase 5 | share the plan with another machine; settle a flag with one task for both |
 
 ## What hangs on no branch (cut from the first build)
 
-*One task for both* and *Split Again* · agents settling a flag by talking · generated boards and saved views · the timeline and the
-insights · the backlog's rank · Linear's eight (P1 – P8) · a unit mirrored to a GitHub issue. Each is in the
+*One task for both* and *Split Again* · agents settling a flag by talking · generated boards and saved views · Linear's eight (P1 – P8) · a unit mirrored to a GitHub issue. Each is in the
 brainstorm and comes back in phase 5 or after, when the loop above is used every day.
 
 **Designed here, built after stop 2 (TK20):** a change passed down by one reader, with its hold · the ladder of leads · `object` ·

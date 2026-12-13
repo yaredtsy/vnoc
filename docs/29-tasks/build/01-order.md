@@ -26,21 +26,32 @@ are read before the next increment starts, and may change which one it is.
 | **1 see** | open the TASKS tree in the sidebar, and one task's panel. Nothing can be changed there yet | TK21 (the requests of the tree and the panel only), TK22, TK23 | [`05`](05-phases-3-to-5.md) | load a plan of a hundred tasks or more, of a project of yours. Find one task. Read its brief. Say what you looked for and did not find |
 | **2 decide** | approve, send back and drop on screen; the list *Your turn* | TK24 | [`05`](05-phases-3-to-5.md) | approve one plan on screen and one in a terminal; send one back with a line |
 | **3 edit** | on screen: add a task, edit its title, why and plan, move it, restore a deleted one | TK24a | [`05`](05-phases-3-to-5.md) | reshape a plan on screen: add a leaf, edit a why, move a task under another parent |
-| **4 planned code** | see the code a plan will make: ghosts in the structure and on the canvas, `▣ n` on real nodes, the selected task lighting its nodes | TK9, TK25 | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | open a plan of new code and find where each piece will be |
-| **5 work** | watch an agent take leaves and finish them; the tree follows | TK7, the first page of the skill (of TK10) | [`03`](03-phase-1-files-and-commands.md) | give a small approved plan to a real agent and watch. Note each time you had to open a terminal |
-| **6 answer, review** | answer a question and review a leaf, on screen | TK8, TK26 | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | answer one question; pass one leaf; send one back |
+| **4 the look** | read a task's panel drawn from its parts, not from the lines a terminal prints; one look for a task on every surface (marks, chips, rows, cards), and a legend | piece A | [`05`](05-phases-3-to-5.md) | open three tasks. Can you read a brief without reading every word? |
+| **5 the page** | open **V-NOC Tasks**: the focus, the List, search; the panel on its right | piece B1 | [`05`](05-phases-3-to-5.md) | load a plan of a hundred tasks or more. Find three tasks: by focus, by search, by group |
+| **6 overview** | the Overview: where the project, or one part of it, stands, on one screen | piece B2 | [`05`](05-phases-3-to-5.md) | say where the project stands from the Overview alone |
+| **7 planned code** | see the code a plan will make: ghosts in the structure and on the canvas, `▣ n` on real nodes, the selected task lighting its nodes; from a node, its tasks | TK9, TK25 (piece C) | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | open a plan of new code and find where each piece will be. Pick a file and say what is planned in it |
+| **8 order, backlog** | see what comes after what, and the longest chain; write ideas and rank them | piece D | [`05`](05-phases-3-to-5.md) | write five ideas, rank them, have one planned. From the Order, say which leaf to start first and why |
+| **9 work** | watch an agent take leaves and finish them on the Board; take one yourself by a drag | TK7, the first page of the skill (of TK10), piece E | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | give a small approved plan to a real agent and watch the cards move. Note each time you had to open a terminal |
+| **10 answer, review** | answer a question and review a leaf, on the page | TK8, TK26, piece F | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | answer one question; pass one leaf; send one back, without leaving the page |
 | **■ stop 1** | **a feature of a real project of yours: planned by an agent, worked leaf by leaf, reviewed on screen, in one checkout** | the rest of TK10, TK6a, TK10a, TK11 with TK28, then TK11a | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | a day of real work is the test. It says whether to go on, and with what |
-| **7 and on** | one piece of two worktrees at a time, each with its screen: the settings (TK12, and their page of TK27) · branches and flags (TK13, TK14, and the flag of TK27) · drift (TK16, and its strip of TK27) · as built (TK17) · experiments, the merge, work with no task, beats, hooks (the rest of [`04`](04-phase-2-two-worktrees.md)) | TK12 – TK19a | [`04`](04-phase-2-two-worktrees.md), [`05`](05-phases-3-to-5.md) | chosen and ordered from what stop 1 showed. A piece nobody missed is not built |
+| **11 and on** | the Timeline, the Insights and the Agents view (piece G), once a day of real work gives them something to draw; then one piece of two worktrees at a time, each with its screen: the settings (TK12, and their page of TK27) · branches and flags (TK13, TK14, and the flag of TK27) · drift (TK16, and its strip of TK27) · as built (TK17, and the Insights' *planned and as built*) · experiments, the merge, work with no task, beats (and the Agents' *quiet*), hooks (the rest of [`04`](04-phase-2-two-worktrees.md)) | piece G, TK12 – TK19a | [`04`](04-phase-2-two-worktrees.md), [`05`](05-phases-3-to-5.md) | after a day of real work: read back what happened from the Timeline alone. The rest chosen and ordered from what stop 1 showed. A piece nobody missed is not built |
 | **■ stop 2** | **two agents in two worktrees; you are told where they meet, what drifted, and what each built against its plan** | TK20 | [`04`](04-phase-2-two-worktrees.md) | story 3, with two real agents |
 | **starting agents** | `▶` makes the worktree and starts the agent and model you picked | TK29 – TK32 | [`05`](05-phases-3-to-5.md) | |
-| **the page, and beyond** | the board, the backlog, the timeline; another machine | TK33 – TK37 | [`05`](05-phases-3-to-5.md) | |
+| **beyond** | the answers that were cut; another machine; generated boards and saved views | TK36, TK37 | [`05`](05-phases-3-to-5.md) | |
 
 ```
- done           1 see          2 decide   3 edit    4 planned code   5 work        6 answer, review   ■ stop 1
- TK0 … TK6  ─▶  TK21 TK22  ─▶  TK24   ─▶  TK24a  ─▶  TK9 TK25     ─▶  TK7       ─▶  TK8 TK26       ─▶  TK10 TK6a TK10a
-                TK23                                                  skill p.1                         TK11 + TK28
-                you look       you look   you look   you look         you look      you look           a day of real work
+ done           1 see          2 decide   3 edit    4 the look   5 the page   6 overview
+ TK0 … TK6  ─▶  TK21 TK22  ─▶  TK24   ─▶  TK24a  ─▶  piece A   ─▶  piece B1  ─▶  piece B2  ─┐
+                TK23                                                                       │
+                you look       you look   you look   you look     you look     you look    │
+  ┌────────────────────────────────────────────────────────────────────────────────────────┘
+  └─▶  7 planned code   8 order, backlog   9 work             10 answer, review   ■ stop 1
+       TK9 TK25      ─▶ piece D         ─▶ TK7, skill p.1  ─▶ TK8 TK26        ─▶  TK10 TK6a TK10a
+       piece C                             piece E            piece F             TK11 + TK28
+       you look         you look           you look           you look            a day of real work
 ```
+
+The pieces A to G and their order are [`../screens/02`](../screens/02-the-screens-plan.md) §10.
 
 A step keeps its number and its text; only its place in the order is here. A step of the screens is written out, in the form of
 [`03`](03-phase-1-files-and-commands.md), when its increment is next.
@@ -256,14 +267,14 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK17a** | **G6** a file that cannot be merged by keeping both | a line of the merge leaf's brief | with B6: *make it again* |
 | **TK19** | **F8** what the holder of a dropped task is told | one more must-read in `inbox.rs` | a must-read, as `stop` is (written into TK19) |
 | **TK20** | **Q8** trial merges | measured by hand at the trial | measure first |
-| **TK21** | **Q4** which screens first | the order of the screens | **decided**: the tree and the panel (increment 1), then *Your turn*, review, ghosts, each with its increment (§1) |
+| **TK21** | which screens first | the order of the screens | **decided**: the tree and the panel (increment 1), then the order of §1: the pieces of [`../screens/02`](../screens/02-the-screens-plan.md) §10, each with its increment |
 | | how the screens follow the store | `vnoc/tasksChanged` | **decided**: the core reads the store's `rev` (one `stat`) once a second while a task screen is open, and sends `vnoc/tasksChanged` when it moved. A watcher may replace it after TK0 check 2; the screens hear `tasksChanged` either way |
-| **TK22** | the filter of the tree (*All · Mine · On the selected node · Your turn*) | the section's head | **decided**: *All* only in increment 1; *Your turn* comes with increment 2, *On the selected node* with 4 (planned code), *Mine* with 5 (work) |
-| | drafts and dropped tasks in the tree (the playground puts both in the backlog, which waits for phase 5) | the rows | **decided**: a draft is a row, `◌ draft`, because the rough layer of a plan must be seen; a dropped task is no row: its parent's row says `2 dropped`, and the parent's panel lists them |
+| **TK22** | the filter of the tree (*All · Mine · On the selected node · Your turn*) | the section's head | **decided**: *All* only in increment 1; *Your turn* comes with increment 2, *On the selected node* with 7 (planned code), *Mine* with 9 (work) |
+| | drafts and dropped tasks in the tree (the playground puts both in the backlog, which is piece D) | the rows | **decided**: a draft is a row, `◌ draft`, because the rough layer of a plan must be seen; a dropped task is no row: its parent's row says `2 dropped`, and the parent's panel lists them |
 | **TK23** | where the panel is | `App.tsx` | **decided**: the dock under the canvas, in the MAIN context, while a task is selected; ✕ closes it. A task is not a context of its own until the blueprint (after) |
 | | `✎ Edit plan` (the playground opens `plan.md` in an editor tab) | the panel's head | **decided**: not in increment 1: a `plan.md` saved by hand is a store change with no log record (S6). It comes with a command that writes it (`vnoc task edit --plan`) |
 | **TK24** | TK6's two fixes (a `done` leaf may be dropped; `approve` takes the top of what is proposed): owed as TK7's first commit, and **Approve** on screen needs the second | where the fixes are built | **decided**: the first commit of TK24's prompt, moved from TK7 |
-| | where *Your turn* is (the playground: the page's bar, the tree's filter, the status bar; the page waits for phase 5) | the TASKS section | **decided**: the tree's filter *All · Your turn*, the count on the TASKS title and in the status bar; a click in the status bar shows the section on *Your turn* |
+| | where *Your turn* is (the playground: the page's bar, the tree's filter, the status bar) | the TASKS section | **decided**: the tree's filter *All · Your turn*, the count on the TASKS title and in the status bar; a click in the status bar shows the section on *Your turn* |
 | | where you type the line of a send-back and the why of a drop | the host | **decided**: VS Code's input box at the top of the window: one line, Enter sends, Escape cancels |
 | | Delete in this increment (the playground's proposed plan has it) | the panel of a proposed unit | **decided**: in, with one confirm (*Delete Add likes and its 11 tasks? It goes to the trash: `vnoc task restore` brings it back*); restore stays a command |
 | **TK24a** | how you edit a task's plan (`plan.md`, a few lines to a page of markdown) | the host | **decided**: an editor tab of the plan (`vnoc-task:` document, markdown): saving it sends the text to `edit --body-file`; the core writes it and its log record |

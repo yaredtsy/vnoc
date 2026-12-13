@@ -30,7 +30,7 @@ model = "sonnet"          # any text that program accepts. V-NOC does not check 
 | nothing set: the agent's own default | the field is a wish, not a need |
 | the model is free text; the screen offers what was used before in this store, and what `[tasks.agents.<name>] models = […]` lists | models change every month; a list in V-NOC would be wrong by the next release |
 | an agent may set `[run]` in its plan file (`agent`, `model` on a task); it is shown on the proposal, and you approve it with the rest | "the planner thinks 2.2 is hard" is useful; it is still your yes |
-| **one more pair, for planning**: `[tasks.run.plan] agent`, `model` in the settings | *Plan it ▶* on an idea (phase 5) is a different job from working a leaf. Task Master has the same split: a main, a research and a fallback model ([`../research/01`](../research/01-other-tools.md) §C) |
+| **one more pair, for planning**: `[tasks.run.plan] agent`, `model` in the settings | *Plan it ▶* on an idea (the Backlog, [`../screens/02`](../screens/02-the-screens-plan.md) §5.5) is a different job from working a leaf. Task Master has the same split: a main, a research and a fallback model ([`../research/01`](../research/01-other-tools.md) §C) |
 
 **The same two fields name an agent that reviews** (built after stop 2; until then a stage `by = "agent"` is read as `you`). `[[reviewer]]` on a task lists the stages of its review, in order
 ([`../model/08`](../model/08-done-and-wrong.md) §6):

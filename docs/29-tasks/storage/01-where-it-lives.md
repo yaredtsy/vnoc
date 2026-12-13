@@ -128,7 +128,7 @@ SQLite in the ref with the folder structure, or is the folder enough?
 What is read when: the tree, the states, the flags need every `task.toml` (small). `list`, `next` and `turn` also read the logs of the
 tasks that are not done, dropped or landed: *needs you* is an open question in a log, and a closed task has none. Any other log is
 read only for the task that is shown.
-The timeline (phase 5) needs every log: that is the first thing that might want a cache.
+The timeline ([`../screens/02`](../screens/02-the-screens-plan.md) §10, G) needs every log: that is the first thing that might want a cache.
 
 **Measured** (TK0 check 8, `tasks_checks store`, release build, macOS arm64, 2026-12-09; a store of `n` folders, each a `task.toml` of 8
 touches (about 1.3 KB) and a `log.jsonl` of 50 lines; read every file, parse with `toml_edit`, fold into a tree with a roll-up of the

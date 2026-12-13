@@ -69,7 +69,7 @@ One loop, on one machine, with the agents you already run:
 
 | In the first build (phases 0 – 3) | Out, until that works in real use |
 |---|---|
-| tasks in a tree, a leaf on a node, touches with a role and a **why**; a leaf's side effects as its **ripple** | the Tasks page: board, backlog, timeline, insights |
+| tasks in a tree, a leaf on a node, touches with a role and a **why**; a leaf's side effects as its **ripple** | a task as a context of its own on the canvas (the blueprint) |
 | a plan held as tasks: drafts shaped in place, steps, units, leaves that write no code | boards generated from fields, saved views |
 | ghosts: planned code in the tree, the canvas and **in search** | *one task for both* and *Split Again* as answers to a flag |
 | needs computed from what a leaf reads; ready and waiting; what a parent waits for | two agents talking on a flag |
@@ -79,6 +79,7 @@ One loop, on one machine, with the agents you already run:
 | **one settings table** for who decides what: fifteen families, three presets | a unit mirrored to a GitHub issue |
 | planned and as built, and review: stages by a command and by you | **after stop 2 (TK20):** a change passed down by one reader, with its hold · the ladder of leads · `object` |
 | the sidebar tree, the task panel, *Your turn*, ghosts on the canvas | **after stop 2:** an agent as a stage of a review |
+| **the Tasks page** ([`screens/02`](screens/02-the-screens-plan.md)): Overview, List, Order, Backlog, Board before stop 1; Timeline, Insights, Agents after it | |
 
 ## 2. The decisions
 
@@ -146,7 +147,6 @@ Yours to call. None of them stops TK0 or TK1; the step that needs each is named.
 | # | Question | My pick | The other choice | Needed by |
 |---|---|---|---|---|
 | **Q3** | May an agent build on a leaf of its own branch that you have not reviewed? | **Yes** (the name `unreviewed-need`: shown) | no | TK12 |
-| **Q4** | The first screens: sidebar tree, panel, *Your turn*, ghosts. The Tasks page after | **Yes** ([`screens/01`](screens/01-first-screens.md)) | the page first | TK21 |
 | **Q5** | Which open edge cases go into the first build? | **Four**: a mass change (C4) · files that never flag (B6) · what `drop` says of the code that stays (E4) · the same plan twice (E11) ([`model/06`](model/06-edge-cases.md) §G) | none yet; or more | TK5, TK6, TK12, TK16 |
 | **Q8** | Trial merges between open branches (`git merge-tree`), to find conflicts no touch declared | **Measure first**: once, by hand, at the second trial (TK20); build it only if flags missed real conflicts | build it in phase 2 | TK20 |
 

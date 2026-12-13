@@ -33,7 +33,7 @@ Three things it changes:
 
 | Change | Why |
 |---|---|
-| **the Tasks page is built now**, and not in phase 5 | V-NOC tasks is for planning a project and managing it. Whether that works on screen is what the build must answer first (D26), and a tree in a narrow sidebar cannot answer it |
+| **the Tasks page is built before stop 1** | V-NOC tasks is for planning a project and managing it. Whether that works on screen is what the build must answer first (D26), and a tree in a narrow sidebar cannot answer it |
 | **two views are new**: the Overview (§5.1) and the Order (§5.4); and the List (§5.2) is a view of its own | the playground has a board for the work and a backlog for ideas, and nothing that shows the whole project at once or the sequence of a plan |
 | **the look is a rule** (§4), not a by-product | the first panel was built from the text the command line prints, and reads like a terminal |
 
@@ -432,22 +432,24 @@ The step numbers are for [`../build/05`](../build/05-phases-3-to-5.md) to write 
 | # | Piece | Needs from the core | By hand, you |
 |---|---|---|---|
 | **A** | **the look** (§4) and **the panel** drawn from data (§6); the legend | nothing new: the panel already gets its parts as data | open three tasks. Can you read a brief without reading every word? |
-| **B** | **the page: the frame, the focus, the Overview and the List** (§5, §5.1, §5.2); the panel on its right; search; the empty and problem states of §9 | what is under a focus; size and last change on a row; next up, stuck, lately and busy nodes, each computed from what is stored today | load a plan of a hundred tasks or more. Say where the project stands from the Overview alone. Find three tasks: by focus, by search, by group |
+| **B1** | **the page: the frame, the focus and the List** (§5, §5.2); the panel on its right; search; the empty and problem states of §9 | what is under a focus; size, last change, kind and labels on a row | load a plan of a hundred tasks or more. Find three tasks: by focus, by search, by group |
+| **B2** | **the Overview** (§5.1) | next up, stuck, lately and busy nodes, each computed from what is stored today | say where the project stands from the Overview alone |
 | **C** | **tasks on the code** (§7), and **from a node** (§8) | TK9 (ghosts as entries), the tasks of a node | open a plan of new code. Find where each piece will be. Pick a file and say what is planned in it |
 | **D** | **planning: the Order and the Backlog** (§5.4, §5.5) | the order and the longest chain (computed today); an idea as a draft, its rank | write five ideas, rank them, have one planned. From the Order, say which leaf to start first and why |
 | **E** | **the Board**, with the work verbs (§5.3) | TK7: taking and finishing make *Doing* and *Done* | give a small plan to an agent and watch the cards move. Take one leaf yourself by a drag |
 | **F** | **review and questions on the page**: the two tinted columns filled; pass and send back by a drag; the panel's Review | TK8, TK26 | answer one question and pass one leaf without leaving the page |
 | **G** | **the Timeline, the Insights, the Agents** (§5.6 – §5.8) | the logs of real work; TK17 for *as built*; TK18 for *quiet* | after a day of real work: read back what happened from the Timeline alone |
 
-A is first because every later piece is drawn with its parts. B is before C because finding your way in a big project is the first
+A is first because every later piece is drawn with its parts. B is two increments, so the page is used by hand before the Overview is
+built on it. B is before C because finding your way in a big project is the first
 thing to learn, and it needs almost nothing new from the core. D is before E because planning can be judged before any agent runs.
-G is last because it has nothing to draw until work has been done.
+G is last, after stop 1, because it has nothing to draw until work has been done. Where each piece sits among the other steps is
+[`../build/01`](../build/01-order.md) §1.
 
 ## 11. Open: yours to decide
 
 | # | Question | My pick |
 |---|---|---|
-| 1 | Is this order (§10) the one you want: the page and its Overview first, the board with the work verbs? | yes |
 | 2 | **No dates, no estimates, no priority field** (§9). Most project tools have them. Here size is computed and the backlog's order is the priority | keep it so for the first build, and see at stop 1 whether you missed a date |
 | 3 | **A top task is how a release, a goal or an area is held** (§2). No separate thing called a milestone | yes: one tree |
 | 4 | **An idea is a draft unit** with a title and a few lines (§5.5), so the backlog can be built from what the store has | yes. `idea` as a state of its own, if a draft turns out to mean two things |

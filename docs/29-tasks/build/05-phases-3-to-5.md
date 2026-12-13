@@ -5,7 +5,8 @@ phases 3 to 5
 ├── after stop 2: the plan passed down, and reviewed by an agent
 ├── phase 3: the screens          TK21 – TK28    STOP 3: the first build
 ├── phase 4: starting agents      TK29 – TK32
-├── phase 5: the page, and beyond TK33 – TK37
+├── the Tasks page               pieces A to G of screens/02 §10
+├── phase 5: beyond               TK36 – TK37
 └── what is not scheduled
 ```
 
@@ -40,7 +41,7 @@ the job again; with `go-on`, nothing is held.
 
 ## Phase 3: the screens
 
-On the same branch. The design is the playground's ([`../screens/01`](../screens/01-first-screens.md)); the rule is P1: the core
+On the same branch. The design is the playground's ([`../screens/01`](../screens/01-first-screens.md)) and [`../screens/02`](../screens/02-the-screens-plan.md), which wins where they differ; the rule is P1: the core
 answers with a view that is ready to draw. **The steps below are not built in a row**: each is built in its increment, beside the
 step of the core it shows ([`01`](01-order.md) §1). TK21 is built first for the tree and the panel only, and each later screen adds
 its own request to it. TK27 is three screens, each built with its piece: the settings with TK12, the flag with TK14, the drift strip
@@ -130,7 +131,7 @@ What the text above leaves open, settled while TK21 – TK23 were built (a look,
 
 ## Increment 2, written out: decide (TK24)
 
-Your verbs on screen: approve, send back, drop, delete; the list *Your turn*. A question is answered in increment 6 (TK8 builds
+Your verbs on screen: approve, send back, drop, delete; the list *Your turn*. A question is answered in increment 10 (TK8 builds
 `answer`), so it is not here. Every act on screen is yours: an agent cannot click.
 
 ### TK24 Your turn, and your verbs on screen
@@ -229,22 +230,35 @@ What the text above leaves open, settled while TK24a was built (a look, a word, 
 | **TK29** | **`vnoc task start <unit>`:** a branch and a worktree for a unit, by the settings (`[tasks] place`: a worktree, a branch in this checkout, or nothing; `[tasks] worktrees`: where); `--here`; a landed unit's row offers the command that removes its worktree, to copy. V-NOC removes nothing | [`../agents/03`](../agents/03-agent-and-model.md) §3 |
 | **TK30** | **`vnoc task run <id>`**, and `▶` doing it: the table of agents as data (TK0 check 5's cells; your own rows in the settings); in VS Code's terminal by default, without a window as a setting; the session's id kept; a run that ended with a leaf in hand writes the handoff's read half; **Stop…** on a running agent | the same; 27's way B |
 | **TK31** | **`vnoc task wait`**, and the skill's listening loop; the answer to a question, a sent-back leaf and a met need reach an agent that listens. Built with 27's `tour wait`, whichever comes first: one loop, two prompts | [`../agents/01`](../agents/01-reaching-the-agent.md) §4; 27 §6 |
-| **TK32** | **the Agents view:** one card for each agent (the claims, the beats, the log); the live line and the steps inside a leaf where the agent's output gives them (Linear's P1, P2); **Open** its worktree (P8); *handed, not taken yet* (P3) | the playground 07 §11, 10 |
+| **TK32** | **the Agents view, with `run`:** its first form is piece G (the claims, the beats, the log); here it adds the live line and the steps inside a leaf where the agent's output gives them (Linear's P1, P2); **Open** its worktree (P8); *handed, not taken yet* (P3) | the playground 07 §11, 10 |
 
-After TK30, `▶` with *Plan it* on a title is the same act with another prompt and the planning model: it is added there if phase
-5's backlog is not started yet.
+After TK30, *Plan it ▶* on an idea of the Backlog (piece D, which copies its line) starts the planning agent and model: the same act
+as `▶`, with another prompt.
 
-## Phase 5: the page, and beyond
+## The Tasks page: pieces A to G
 
-In the order they are likely to be wanted. Each is a small plan of its own when its turn comes.
+The page and the look of [`../screens/02`](../screens/02-the-screens-plan.md) are built in its order (§10), each piece in its
+increment ([`01`](01-order.md) §1), A to F before stop 1 and G after it. Each piece is written out here, in the form of the
+increments above, when it is next.
+
+| Piece | What | Increment |
+|---|---|---|
+| **A** | the look (§4) and the panel drawn from its parts as data (§6); the legend | 4 |
+| **B1** | the page: the frame, the focus, the List (§5, §5.2), search, the panel on its right; the empty and problem states of §9 | 5 |
+| **B2** | the Overview (§5.1) | 6 |
+| **C** | tasks on the code (§7) and from a node (§8): TK9 and TK25 | 7 |
+| **D** | the Order and the Backlog (§5.4, §5.5) | 8 |
+| **E** | the Board, with the work verbs (§5.3), built with TK7 | 9 |
+| **F** | review and questions on the page, with TK8 and TK26 | 10 |
+| **G** | the Timeline, the Insights, the Agents (§5.6 – §5.8) | after stop 1 |
+
+## Phase 5: beyond
 
 | Step | What | The playground |
 |---|---|---|
-| **TK33** | **the Tasks page:** a tab; the frame, the focus, the board by state; the panel standing on its right; `hide done` (P6) | 07 §1 – §3 |
-| **TK34** | **the backlog:** `idea` and `about` touches arrive; the line; rank by drag; *Plan it ▶*; a planned idea shows what it would meet. Then generated boards and saved views | 07 §4, §5 |
-| **TK35** | **the timeline and the insights,** drawn from the logs that were written since TK1. The first place a cache of the logs may be wanted ([`../storage/01`](../storage/01-where-it-lives.md) §4) | 07 §6, §7 |
 | **TK36** | **the two answers that were cut:** *one task for both* with *Split Again* (and with it *pull forward*, [`../model/02`](../model/02-ghosts-and-new-code.md) §5); *ask the agents*: two listening agents settling a flag between them | 01 §6.1 |
 | **TK37** | **another machine:** `vnoc task push` and `pull` through `refs/vnoc/tasks`; the merge by lines; claims from another machine shown as such | [`../storage/01`](../storage/01-where-it-lives.md) §5 |
+| | generated boards and saved views, after the List's *group by* has been used | 07 §4 |
 
 ## What is not scheduled
 

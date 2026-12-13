@@ -82,11 +82,9 @@ every open situation whose answer is `you` or `confirm`, plus the three things t
 
 | Screen | The playground | Phase |
 |---|---|---|
-| the Agents view | 07 §11 | 4, with `run` and beats |
-| the Tasks page: the frame, the focus, the board | 07 §1 – §3 | 5 |
-| the backlog; ideas; the line | 07 §5 | 5 |
+| the Agents view | 07 §11 | after stop 1 ([`02`](02-the-screens-plan.md) §10, G); with `run` in 4 |
+| the Tasks page: every view, in the order of [`02`](02-the-screens-plan.md) §10 | 07 | 3, increments 4 to 10; the Timeline, the Insights, the Agents after stop 1 |
 | generated boards, saved views | 07 §4 | 5 |
-| the timeline, the insights | 07 §6, §7 | 5 |
 | the blueprint as a context | 02 §3 | 5 |
 
 Everything they draw is written from phase 1 on (the log has every time; the claim has every agent). Building them later loses no
