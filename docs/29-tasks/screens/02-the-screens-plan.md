@@ -355,14 +355,16 @@ One task, in full. Under the canvas it lies down; on the page it stands on the r
 
 | Part | Drawn as |
 |---|---|
+| **sent back** and **handoff** | first, above the why, only when there is one: your line of a send-back, with when; what an agent left when it handed the task back (next, tried, watch out, its branch). They are what a person reads first, as in the agent's brief |
 | **why** and **plan** | the why as one line; `plan.md` rendered. `✎` edits them (TK24a) |
-| **touches** | one row each: role, node, why. A click selects the node on the canvas. A ghost says its state |
+| **touches** | one row each: role, node, why. A click selects the node on the canvas. A ghost says its state. A leaf's ripple: its nodes indented under the write, each with its tie and why |
 | **waits for** · **waited for by** | task rows. A click selects that task. Each says the reason in a few words |
 | **check** | one code chip, and its last result when there is one (TK7) |
 | **rules** | a list; where each rule comes from is a dim tag at its right |
 | **documents** | links; one line of what each is |
 | **from connected tasks** | **after the core** (the user, 2026-12-13): what other tasks learned on the nodes this one touches, each with where it comes from ([`../model/07`](../model/07-plans-and-tasks.md) §4.5, [`../build/05`](../build/05-phases-3-to-5.md) *What is not scheduled*). No step builds it now |
-| **fields** | id, kind, labels, who made it and when; the id can be copied |
+| **fields** | id, kind, labels, who made it and when; the skills that hold and which agent and model (`[run]`); the id can be copied |
+| not drawn | what only the agent needs: LEAVE, rest of file, MORE, a context's command. They are in *As the agent reads it* |
 | **a parent** | its plan; then *Under it*: its children as task rows with their bars; the count of what was dropped |
 | **the head** | number, role, node or title, state; under it where it is in the plan and who has it, and its due date with the task it comes from (`due Dec 20, from Add likes`); `▶` hands it to an agent; your verbs for its state, the first one filled |
 
