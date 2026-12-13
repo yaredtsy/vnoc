@@ -69,7 +69,7 @@ still open are rows of [`01`](01-order.md) §6, on the step they block.
 
 | Files | What |
 |---|---|
-| `tasks/serve.rs` | the two views, ready to draw (P1, [`../screens/01`](../screens/01-first-screens.md) §6), built from what `list` and `show` already build (`brief.rs`, `turn.rs`): **the rows of the tree** (each task: id, number, mark, the line, the right-side text, `done/all` on a parent, whether it has children; a ripple's row under its leaf) and **the panel of one task** (the brief's parts as data, as `show --json`; the log's entries, each with its time, who and its text; for a parent, its children as rows) |
+| `tasks/serve.rs` | the two views, ready to draw (P1, [`../screens/01`](../screens/01-first-screens.md) §6), built from what `list` and `show` already build (`brief.rs`, `turn.rs`): **the rows of the tree** (each task: id, number, mark, the line, the right-side text, `done/all` and how many were dropped on a parent, whether it has children; a draft is a row; a dropped task is none; a ripple's row under its leaf) and **the panel of one task** (the brief's parts as data, as `show --json`; the log's entries, each with its time, who and its text; for a parent, its children as rows, and the ones dropped under it) |
 | `protocol.rs`, `server/tasks.rs`, `server/mod.rs` | `vnoc/tasks` (the rows), `vnoc/task { id }` (the panel); the notification `vnoc/tasksChanged` when the store's `rev` moved, found as the row of [`01`](01-order.md) §6 says. **A task never moves the index's revision** (tours D12, for tasks). A read never writes to the store |
 | `docs/29-tasks/design/` | `vnoc_playground/tasks/` copied in, as the tours' design was ([`../screens/01`](../screens/01-first-screens.md) §1); not edited from then on |
 
