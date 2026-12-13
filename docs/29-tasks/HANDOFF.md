@@ -1,6 +1,7 @@
 # 29. Handoff: planning and reviewing the tasks build
 
-For the agent that takes this over (Opus). Written 2026-12-09. Read this file first, then the files of §3.
+For the agent that takes this over (Opus). Read this file first, then the files of §3. **§6 and §7 say where the build stands and
+what to do first** (last written 2026-12-13).
 
 ## 1. Your role
 
@@ -50,6 +51,9 @@ These are the user's own rules, learned the hard way. They hold for every messag
 | **The plan says only what is true now.** Rewrite; never keep "was", "changed on", "moved from" | a builder reads it as the design |
 | **If two of their messages seem to disagree, say so and ask which holds** | |
 | **Push back when you disagree, with the reason** | they want a partner, not a typist |
+| **Short replies (`yes`, `okay`, `continue`) approve your last proposal exactly as written.** `continue to the next task` means go on even if a by-hand pass is not done | they move fast; do not block on notes they chose to skip |
+| **They relay Fable by pasting.** A paste may be partial: if it says "as above" or names a thing you cannot find, say so and ask; never guess | |
+| **What to build now (the user, 2026-12-13): CRUD and the screens.** Side effects, edge cases and guards against the agent come after the core: pick the answer with no new code, write one row under *later* in `build/05`, move on. Prove the screens and a big plan first | memory: *tasks-simple-now-ui-first* |
 
 Git:
 
@@ -105,7 +109,8 @@ Rules that every prompt carries:
 | **the order** | **by increments** ([`build/01`](build/01-order.md) §1, D26): a thing is built with its screen and the user tests it by hand before the next. **Next is increment 1, before TK7:** TK21 for the tree and the panel only, TK22, TK23, read-only, written out in `build/05` (*Increment 1, written out*); its rows of `build/01` §6 are decided; its prompt is in §7. After each increment the user's by-hand notes become rows of `build/01` §6 |
 | **increment 1** | built and reviewed: TK21 `345296e`, TK22 `3babe2c`, TK23 `f6e6779`, what it settled `2069afd` (a table in `build/05`). The user's by-hand notes are not in yet (the user chose to go on): when they come, each becomes a row of `build/01` §6 |
 | **increment 2** | built and reviewed: TK6's fixes `cd4baa0`, TK24 `381882b`, what it settled `4d2bf02` (a table in `build/05`). `tools/tasks-try` leaves Miniblog ready in `../vnoc-tasks-try/miniblog`. Owed, as TK7's first commit: *leaves* not *steps* in a plan's summary; `drop`'s `--help`. The user's by-hand notes of increments 1 and 2 are not in yet |
-| **next: increment 3, edit** | the order is now (user, 2026-12-13): 3 edit (TK24a) · 4 planned code (TK9, TK25) · 5 work (TK7) · 6 answer, review (TK8, TK26) · stop 1. CRUD and the screens first; side effects and edge cases (what is learned, what a change sets off) after the core. TK24a is written out in `build/05`, its rows decided; its prompt is in §7. The disk had 1.8 GB free: the user frees space before the next prompt |
+| **increment 3** | built and reviewed: the fixes owed by increment 2 `e9843c6`, TK24a `d9cbfb8`, what it settled `64c0d87` (a table in `build/05`). **Owed, as the first commit of the next screen step:** the core remembers what it last told the editor in one slot, so a look by anything else can hide a change from the page (the coder made its test wait; the core was not fixed): send `tasksChanged` whenever `rev` moved since that window last heard |
+| **the screens' plan** | Fable's [`screens/02`](screens/02-the-screens-plan.md) (`18aaba55`, the user's ask): the Tasks page with eight views, one look, the panel as a person's view, the order A to G (§10). **Not yet agreed by the user: its six questions (§11) come first.** Piece A is the panel drawn from its parts as data (the user's screenshot of increment 2 asked for it) |
 | **guarding against the agent** | no new rule and no new code now (hooks come later): the answer with no code, one row under *later, with hooks*, and go on. These need not go to Fable |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
 | TK4 and on | each has rows in `build/01` §6 |
@@ -137,61 +142,43 @@ the top of a file as a node of its own · automatic trial merges · many tagged 
 Open and not blocking a step: where rules, skills and documents go when a task is done (one *Keep*) · the four questions of
 `agents/06` §9 · the hold's trigger (a typo would hold every agent): the user wants a story before it goes into the plan.
 
-## 7. The prompt for the next step: increment 3 (TK24a, editing on screen)
+## 7. What to do first, in this order
 
-Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
+Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`): increment 3's is the last, at `8a438bd2`.
 
-```
-You are implementing increment 3 of docs/29-tasks in the vnoc repo: TK24a (making and changing
-tasks on screen), after one small commit of fixes owed by increment 2.
-Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
-On the branch: TK1 to TK6, increments 1 and 2 (TK21 to TK24, 381882b), and the plan's edits after them.
+1. **The disk.** It had 999 MB free after increment 3 (the coder deleted `target/debug/incremental` to finish). Nothing more can be
+   built until the user frees a few GB. Ask; never delete anything yourself.
+2. **Fable's six questions** of [`screens/02`](screens/02-the-screens-plan.md) §11, **one at a time**, each explained with Miniblog
+   and the pick (Fable's, and yours if it differs). The user has not said yes to the order of §10 yet: question 1 is that order.
+3. **Then write pieces A to G of `screens/02` §10 out as steps in `build/05`**, one at a time, in the form increments 1 to 3 have
+   there (files, tests, commit; a table of settled things after each is built), and fit them into `build/01` §1 (the increments
+   table and its drawing: today it says 4 planned code, 5 work, 6 answer and review; `screens/02` §10 orders A to G, and the user
+   decides). Each step's open choices become rows of `build/01` §6, brought one at a time.
+   - **Piece A** is the panel and the look of `screens/02` §4, §6 (WHY, PLAN, TOUCHES, WAITS FOR, WAITED FOR BY, CHECK, RULES,
+     DOCUMENTS, FIELDS; no agent-only lines such as LEAVE or rest of file; no summary on a leaf; the agent's brief one click away),
+     the shared parts (state mark, role mark, a node's name, the bar, chips, task row and card) and the legend. Its first commit is
+     the one-slot `tasksChanged` fix of §6.
+   - **The core requests the Overview and the Order need** (what is under a focus, size and last change on a row, kind and labels
+     on a row, next up, stuck, lately, busy nodes, the longest chain) are computed in `crates/vnoc/src/tasks/`, never in
+     TypeScript (P1).
+   - **Checked against the model** (2026-12-13): an idea as a draft unit ranked by place needs nothing new stored; a task's kind and
+     labels are stored but **not yet on the core's rows** (`RowView` in `serve.rs` has the row's kind, unit/part/leaf, not the
+     user's): piece B adds them; *from connected tasks* (`screens/02` §6) is **after the core**: no step builds it.
+4. **The user's by-hand notes** of increments 1 to 3 are not in yet. When they come, each becomes a row of `build/01` §6, agreed with
+   them, before the next screen step's prompt. `tools/tasks-try` (`pnpm tasks:try`) makes `../vnoc-tasks-try/miniblog` fresh and
+   prints the line that opens it.
 
-Read first:
-  docs/29-tasks/build/05-phases-3-to-5.md, "Increment 3, written out" (all of it), and
-    "Increment 1, as built" and "Increment 2, as built" (what was settled: follow it)
-  docs/29-tasks/build/01-order.md §2 (the rules of every step, tools/tasks-try among them) and
-    in §6 the rows of TK24a (all decided)
-  docs/29-tasks/build/03-phase-1-files-and-commands.md, the first paragraph of TK7 (the fixes
-    owed by increment 2)
-  docs/29-tasks/design/02-screens.md §2 (the tree: drag, `+`) and §4 (the dock)
-  docs/29-tasks/agents/02-commands.md §4 (what a plan's task must have) and §6 (your verbs)
-  crates/vnoc/src/tasks/edit.rs, plan_file/, act.rs, serve.rs, cli/task/plan.rs, you.rs,
-  server/tasks.rs, extension/src/tasks.ts, taskActions.ts, webview/src/sidebar/tasks/,
-  webview/src/task/ as increment 2 left them
+Lessons from reviewing TK0 to increment 3 (apply them):
 
-Commit 1: the fixes of TK7's first paragraph (a plan's summary and Your turn count leaves, not
-  steps; drop's --help). Commit: `tasks TK24: a plan's summary counts leaves; drop's help`
-Commit 2: TK24a, the files and tests of its section.
-  Commit: `tasks TK24a: making and changing tasks on screen`
-
-Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
-and the line. Do not choose a rule of the model. Where you settle something the docs leave open
-(a look, a word, a size), write it in a table "Increment 3, as built" in build/05, in a `docs:`
-commit at the end.
-
-Rules:
-- No logic in TypeScript (P1): which edits a task allows, its numbers after a move, and every
-  refusal come from the core. The page and the host send the edit and draw the answer.
-- Every change goes through the commands' own functions (add, edit, move, restore), by you:
-  nothing writes a file of the store but tasks/. A read never writes to the store.
-- A finding needs evidence: the test or the command, and its output.
-- Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
-- Checks after each commit: cargo test -p vnoc --lib tasks; cargo test -p vnoc --test task
-  (VNOC_DRIVER set to the release Python driver); for TK24a the lifecycle tests you add, the unit
-  tests of shared/, webview/ and extension/ you touch, and the window suites VNOC_SUITE=tasks
-  with the release drivers, as increment 2 ran them. After the last commit, once: cargo clippy
-  -p vnoc --all-targets -- -D warnings and the unit tests of shared/, webview/, extension/ (not
-  every window suite). Do not build debug drivers. Do not run cargo fmt or prettier on files
-  outside this step. The disk is small: say how much is free at the start and at the end.
-- At the end, run tools/tasks-try and leave ../vnoc-tasks-try/miniblog as it makes it.
-- Do not push.
-
-Report at the end: per commit, what each file does; screenshots of adding a leaf (the quick pick),
-of a task's plan open in an editor tab, and of the tree after a move (tools/media); the tests and
-their results; the line tools/tasks-try printed; every place where the docs were silent or
-disagreed, with the file and the line, and what you settled; anything you could not run.
-```
+- Check a coder's interpretation against the docs' pictures and examples, not only the line it cites.
+- A format printed byte for byte needs a worked example line in the doc. `storage/02` §2, §4, §5's examples are read by TK1's tests
+  at compile time: never add or change a fenced example there without the code that matches it, in the same commit.
+- When a test passes, read what it sets up. Before a prompt, check its test list asks only for what exists at that step (a verb of
+  a later step, a name that the fixture already has, a count the fixture does not give).
+- Run what you can yourself (`cargo test -p vnoc --lib tasks`; `--test task` with `VNOC_DRIVER` set to the release Python driver)
+  when the disk allows, and `git show --stat` every commit. Look at the screenshots a screen step reports.
+- The fixture is Miniblog (`crates/vnoc/tests/fixtures/miniblog`, its plans in `miniblog-plan/`: likes, follows, the rename, under
+  the top task `miniblog.toml`). The rename is of the field only (`Post.to_dict` keeps the key `body`); its ripple is four users.
 
 ## 8. What goes to Fable, and what does not
 

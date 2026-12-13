@@ -79,6 +79,8 @@ A step keeps its number and its text; only its place in the order is here. A ste
   and read before they are committed.
 - A step that settles a `[check]` or a `[measure]` writes the answer into the file that asked, in the same commit or a `docs:` commit
   after.
+- **A step of a screen names the section of `design/` or of [`../screens/02`](../screens/02-the-screens-plan.md) it must look like**,
+  its report has a screenshot of what was built, and the review puts the two side by side ([`../screens/02`](../screens/02-the-screens-plan.md) §4).
 - **A step that changes a screen ends by running `tools/tasks-try`** (from TK24): a copy of Miniblog with its plans, left ready in
   `../vnoc-tasks-try/miniblog`, and the one line that opens it in the dev build. The report gives that line, so the screen can be
   tried by hand on the data the tests used.

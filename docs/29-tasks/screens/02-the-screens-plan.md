@@ -353,7 +353,7 @@ One task, in full. Under the canvas it lies down; on the page it stands on the r
 | **check** | one code chip, and its last result when there is one (TK7) |
 | **rules** | a list; where each rule comes from is a dim tag at its right |
 | **documents** | links; one line of what each is |
-| **from connected tasks** | what other tasks learned on the nodes this one touches, each with where it comes from ([`../model/07`](../model/07-plans-and-tasks.md) §4.5) |
+| **from connected tasks** | **after the core** (the user, 2026-12-13): what other tasks learned on the nodes this one touches, each with where it comes from ([`../model/07`](../model/07-plans-and-tasks.md) §4.5, [`../build/05`](../build/05-phases-3-to-5.md) *What is not scheduled*). No step builds it now |
 | **fields** | id, kind, labels, who made it and when; the id can be copied |
 | **a parent** | its plan; then *Under it*: its children as task rows with their bars; the count of what was dropped |
 | **the head** | number, role, node or title, state; under it where it is in the plan and who has it; `▶` hands it to an agent; your verbs for its state, the first one filled |
