@@ -137,14 +137,23 @@ fn answer_text(plan: &Plan, done: &Done, trash: Option<&TrashEntry>) -> String {
             task,
             open_dropped,
             done_kept,
+            done_dropped,
             waiting,
             stays,
             ..
         } => {
+            // a done leaf that was named goes; under a parent, what is done stays
+            let went = if *done_dropped > 0 {
+                "1 done task dropped".to_string()
+            } else {
+                format!(
+                    "{} dropped",
+                    plural(*open_dropped, "open task", "open tasks")
+                )
+            };
             out.push_str(&format!(
-                "dropped: {} · {} dropped, {done_kept} done kept.",
+                "dropped: {} · {went}, {done_kept} done kept.",
                 name(plan, task),
-                plural(*open_dropped, "open task", "open tasks"),
             ));
             if waiting.is_empty() {
                 out.push_str(" Nobody was waiting on it.\n");

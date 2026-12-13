@@ -2047,10 +2047,16 @@ fn a_branch_whose_parent_is_still_proposed_is_refused_and_the_parents_approval_t
     assert_eq!(code(&out), 2);
     let said = p.said(&out);
     assert!(
-        said.contains("still proposed") && said.contains("approve") && said.contains("first"),
+        said.contains("in the middle of a proposed plan")
+            && said.contains("approve Three parts (t-trio)"),
         "{said}"
     );
     assert_eq!(stored(&p, "t-b"), "proposed", "nothing was written");
+    // a leaf of that branch is refused with the same top, and not its parent
+    let out = yours(&p, &["task", "approve", &leaves[0]], By::You);
+    assert_eq!(code(&out), 2);
+    let said = p.said(&out);
+    assert!(said.contains("approve Three parts (t-trio)"), "{said}");
     // the unit's approval is everything under it that is proposed: B and its leaves too; the drafts stay
     let said = yours_ok(&p, &["task", "approve", "t-trio"]);
     assert!(said.contains("still a draft"), "{said}");
@@ -2305,11 +2311,20 @@ fn drop_on_a_leaf_a_done_leaf_and_a_task_with_no_line_is_refused_with_what_would
     let out = yours(&p, &["task", "drop", "k1b3"], By::You);
     assert_eq!(code(&out), 2);
     assert!(p.said(&out).contains("says why"), "{}", p.said(&out));
+    // a done leaf is dropped while it has not landed (`model/01` §2); the node it wrote is what stays
     tasks::set_state(&p.root, &p.real("k1b1"), "done");
-    let out = yours(&p, &["task", "drop", "k1b1", "no"], By::You);
-    assert_eq!(code(&out), 2);
-    assert!(p.said(&out).contains("is done"), "{}", p.said(&out));
-    assert_eq!(stored(&p, "k1b1"), "done");
+    std::fs::write(
+        p.root.join("blog/models/like.py"),
+        "class Like:\n    def __init__(self, user_id, post_id):\n        self.user_id = user_id\n        self.post_id = post_id\n",
+    )
+    .unwrap();
+    let said = yours_ok(&p, &["task", "drop", "k1b1", "no"]);
+    assert!(said.contains("1 done task dropped, 0 done kept"), "{said}");
+    assert!(
+        said.contains("blog/models/like.py::Like") && said.contains("done"),
+        "{said}"
+    );
+    assert_eq!(stored(&p, "k1b1"), "dropped");
     // a leaf alone
     let said = yours_ok(&p, &["task", "drop", "k1b3", "not needed"]);
     assert!(said.contains("1 open task dropped, 0 done kept"), "{said}");
@@ -2321,6 +2336,51 @@ fn drop_on_a_leaf_a_done_leaf_and_a_task_with_no_line_is_refused_with_what_would
     let out = yours(&p, &["task", "drop", "k1b2", "no"], By::Nobody);
     assert_eq!(code(&out), 2);
     assert!(p.said(&out).contains("--as you"), "{}", p.said(&out));
+}
+
+#[test]
+fn a_task_in_the_middle_of_a_proposed_unit_is_refused_naming_the_top_and_a_plan_of_one_task_made_by_add_is_approved()
+ {
+    let p = project("approve-top");
+    // 2.1 of the follows unit (f2w0) is proposed under a proposed unit
+    let out = yours(&p, &["task", "approve", "f2w1"], By::You);
+    assert_eq!(code(&out), 2);
+    let said = p.said(&out);
+    assert!(said.contains("approve Follow users (f2w0)"), "{said}");
+    assert_eq!(stored(&p, "f2w1"), "proposed", "nothing was written");
+    // a plan of one task, made by an agent with `add`: it is the top of what is proposed
+    let out = p.run(&[
+        "task",
+        "add",
+        "Count the likes of a post",
+        "--changes",
+        "blog/feed.py::build_feed",
+        "--why",
+        "show the number of likes a post has beside it",
+        "--as",
+        "claude-A",
+    ]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let listed = p.json(&["task", "list", "--all"]);
+    let one = listed["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["title"] == "Count the likes of a post")
+        .map(|t| t["id"].as_str().unwrap().to_string())
+        .expect("the task made by add is listed");
+    let state_of = |id: &str| {
+        let file = std::fs::read_to_string(tasks::task_dir(&p.root, &p.real(id)).join("task.toml"))
+            .unwrap();
+        file.lines()
+            .find_map(|l| l.strip_prefix("state = "))
+            .map(|s| s.trim_matches('"').to_string())
+            .unwrap_or_default()
+    };
+    assert_eq!(state_of(&one), "proposed");
+    let out = yours(&p, &["task", "approve", &one], By::You);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert_eq!(state_of(&one), "todo");
 }
 
 #[test]

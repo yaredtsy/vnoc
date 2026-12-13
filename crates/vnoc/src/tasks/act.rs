@@ -14,6 +14,7 @@ use std::collections::HashSet;
 
 use serde::Serialize;
 
+use super::brief::title_of;
 use super::compute::{Computed, NeedKind};
 use super::ghost_tree::Presence;
 use super::here::{By, Env, Kind as ByKind};
@@ -138,8 +139,9 @@ const fn arrow(from: Stored, to: Stored, verb: VerbName) -> Arrow {
     }
 }
 
-/// The arrows of this step, as data. `proposed → proposed` is *sent back*. `done` has no arrow to `dropped`: in this phase nothing reads whether it has
-/// landed (`model/01` §2: *anything not landed*), so what is done stays. `delete` is not a state change: it moves a unit to the trash.
+/// The arrows of this step, as data. `proposed → proposed` is *sent back*. `done → dropped` is an arrow too (`model/01` §2: *anything not landed*): nothing
+/// has landed yet, so a done leaf named to `drop` goes, and its nodes are listed as what stays. A parent's drop keeps the leaves under it that are done
+/// (`agents/02` §6's answer: *1 done kept*). `delete` is not a state change: it moves a unit to the trash.
 pub const ARROWS: &[Arrow] = &[
     arrow(Stored::Proposed, Stored::Todo, VerbName::Approve),
     arrow(Stored::Proposed, Stored::Proposed, VerbName::SendBack),
@@ -148,6 +150,7 @@ pub const ARROWS: &[Arrow] = &[
     arrow(Stored::Todo, Stored::Dropped, VerbName::Drop),
     arrow(Stored::Doing, Stored::Dropped, VerbName::Drop),
     arrow(Stored::Review, Stored::Dropped, VerbName::Drop),
+    arrow(Stored::Done, Stored::Dropped, VerbName::Drop),
 ];
 
 /// The arrow a verb has from a state, if it has one.
@@ -200,12 +203,6 @@ pub fn no_arrow(verb: VerbName, from: Stored, label: &str, id: &TaskId) -> (Stri
         (VerbName::SendBack, Dropped) => (
             format!("{label} is dropped: there is nothing to send back"),
             "plan it again: `vnoc task plan --file <file>`".to_string(),
-        ),
-        (VerbName::Drop, Done) => (
-            format!(
-                "{label} is done, and what it wrote stays in the code: nothing here can tell that it has not landed"
-            ),
-            "to take its code out: plan a removal, or use git".to_string(),
         ),
         (VerbName::Drop, Dropped) => (
             format!("{label} is dropped already"),
@@ -318,6 +315,8 @@ pub enum Report {
         open_dropped: usize,
         /// the leaves that were done under it, and stay
         done_kept: usize,
+        /// a done leaf that was named, and went (`model/01` §2)
+        done_dropped: usize,
         /// the tasks that are dropped, the target first
         dropped: Vec<TaskId>,
         waiting: Vec<Waiting>,
@@ -385,6 +384,12 @@ fn is_ripple(plan: &Plan, id: &TaskId) -> bool {
 
 fn is_leaf(plan: &Plan, id: &TaskId) -> bool {
     !is_ripple(plan, id) && plan.children(id).is_empty()
+}
+
+/// A task as a sentence names it: its key, or its title, and its id: `Add likes (k1a0)`.
+fn named(plan: &Plan, id: &TaskId) -> String {
+    let key = plan.task(id).and_then(|n| n.file.key.clone());
+    format!("{} ({id})", key.unwrap_or_else(|| title_of(plan, id)))
 }
 
 fn one(r: Refusal) -> Vec<Refusal> {
@@ -460,34 +465,43 @@ fn approve(
         let (why, fix) = no_arrow(VerbName::Approve, state, &label, id);
         return Err(refuse(id, plan, why, fix));
     }
-    // a branch is approved after what it hangs under
-    if let Some(parent) = plan.parent(id) {
-        match stored_of(plan, parent) {
-            Stored::Proposed => {
-                return Err(refuse(
-                    id,
-                    plan,
-                    format!(
-                        "{label} hangs under {}, which is still proposed: approve {} first",
-                        said(plan, parent),
-                        plan.label(parent)
-                    ),
-                    format!("`vnoc task approve {parent}`"),
-                ));
-            }
-            Stored::Dropped => {
-                return Err(refuse(
-                    id,
-                    plan,
-                    format!(
-                        "{label} hangs under {}, which is dropped",
-                        said(plan, parent)
-                    ),
-                    "plan it again under a task that is not".to_string(),
-                ));
-            }
-            _ => {}
+    // what is approved is **the top of what is proposed**: a unit, or a branch whose parent is not proposed (`agents/02` §6). A task in the middle of a
+    // proposed plan is refused, naming that top
+    if let Some(parent) = plan.parent(id)
+        && stored_of(plan, parent) == Stored::Dropped
+    {
+        return Err(refuse(
+            id,
+            plan,
+            format!(
+                "{label} hangs under {}, which is dropped",
+                said(plan, parent)
+            ),
+            "plan it again under a task that is not".to_string(),
+        ));
+    }
+    // it climbs while what it hangs under is proposed and is part of a unit: a unit is a top, and so is a task under what is above units (the project's task
+    // holds words and rules, `model/00` §4: it is never what is approved)
+    let mut top = id.clone();
+    while let Some(parent) = plan.parent(&top) {
+        if stored_of(plan, parent) != Stored::Proposed || plan.unit_of(parent).is_none() {
+            break;
         }
+        top = parent.clone();
+    }
+    if top != *id {
+        return Err(refuse(
+            id,
+            plan,
+            format!(
+                "{label} is in the middle of a proposed plan: a plan is approved from its top, {}, which is still proposed",
+                said(plan, &top)
+            ),
+            format!(
+                "approve {}: `vnoc task approve {top}`; to leave this part out, `vnoc task approve {top} --without {id}`",
+                named(plan, &top)
+            ),
+        ));
     }
     let tree = tree_of(plan, id);
     let tree_set: HashSet<&TaskId> = tree.iter().collect();
@@ -721,15 +735,20 @@ fn drop_task(
     let tree = tree_of(plan, id);
     // the leaves that are open go; the leaves that are done stay
     let leaves: Vec<&TaskId> = tree.iter().filter(|t| is_leaf(plan, t)).collect();
+    // a done leaf goes only when it is the one named: under a parent, what is done stays
+    let named_done = is_leaf(plan, id) && state == Stored::Done;
     let open: Vec<&TaskId> = leaves
         .iter()
         .copied()
-        .filter(|t| arrow_of(stored_of(plan, t), VerbName::Drop).is_some())
+        .filter(|t| {
+            let at = stored_of(plan, t);
+            arrow_of(at, VerbName::Drop).is_some() && (at != Stored::Done || *t == id)
+        })
         .collect();
     let done: Vec<&TaskId> = leaves
         .iter()
         .copied()
-        .filter(|t| stored_of(plan, t) == Stored::Done)
+        .filter(|t| stored_of(plan, t) == Stored::Done && *t != id)
         .collect();
     if open.is_empty() {
         return Err(refuse(
@@ -746,7 +765,8 @@ fn drop_task(
             open_set.contains(t)
         } else if is_ripple(plan, t) {
             let leaf_goes = plan.parent(t).is_some_and(|l| open_set.contains(l));
-            leaf_goes && !matches!(stored_of(plan, t), Stored::Done | Stored::Dropped)
+            let at = stored_of(plan, t);
+            leaf_goes && at != Stored::Dropped && (at != Stored::Done || named_done)
         } else {
             // a parent goes with the first leaf under it that goes; the target always goes
             t == id
@@ -844,8 +864,9 @@ fn drop_task(
         trash: None,
         report: Report::Drop {
             task: id.clone(),
-            open_dropped: open.len(),
+            open_dropped: open.len() - usize::from(named_done),
             done_kept: done.len(),
+            done_dropped: usize::from(named_done),
             dropped,
             waiting,
             stays,
@@ -1124,11 +1145,7 @@ mod tests {
             (VerbName::Drop, Todo, Ok(Dropped)),
             (VerbName::Drop, Doing, Ok(Dropped)),
             (VerbName::Drop, Review, Ok(Dropped)),
-            (
-                VerbName::Drop,
-                Done,
-                Err("is done, and what it wrote stays in the code"),
-            ),
+            (VerbName::Drop, Done, Ok(Dropped)),
             (VerbName::Drop, Dropped, Err("is dropped already")),
         ];
         for (name, state, expected) in table {
@@ -1498,7 +1515,25 @@ mod tests {
         .expect_err("approve the unit first");
         let text = said(&e);
         assert!(
-            text.contains("still proposed") && text.contains("approve") && text.contains("first"),
+            text.contains("in the middle of a proposed plan") && text.contains("approve Likes ("),
+            "{text}"
+        );
+        // a leaf deep in it is refused with the same top, not its parent
+        let leaf = n(&plan, "1.1.2");
+        let unit = n(&plan, "1");
+        let e = run(
+            &plan,
+            &you(),
+            &Verb::Approve {
+                id: leaf,
+                without: Vec::new(),
+            },
+        )
+        .expect_err("a leaf in the middle of a proposed unit");
+        let text = said(&e);
+        assert!(
+            text.contains(&format!("approve Likes ({unit})"))
+                && text.contains(&format!("vnoc task approve {unit}")),
             "{text}"
         );
         // a ripple is approved with its leaf
@@ -1513,6 +1548,66 @@ mod tests {
         )
         .expect_err("ripple");
         assert!(said(&e).contains("approved with its leaf"), "{}", said(&e));
+    }
+
+    /// The project's task is proposed (an agent's plan split it): it is above the units, and what is approved is the unit, or one task that hangs on it.
+    #[test]
+    fn a_unit_under_a_proposed_project_task_is_a_top_and_so_is_a_task_that_hangs_on_it_with_no_unit()
+     {
+        let mut r = Rows::new();
+        let top = r.raw(
+            None,
+            None,
+            "title = \"Miniblog\"\nstate = \"proposed\"\n",
+            &[],
+        );
+        let unit = r.raw(
+            Some(&top),
+            None,
+            "title = \"Likes\"\nunit = true\nstate = \"proposed\"\n",
+            &[],
+        );
+        let inner = r.leaf(
+            &unit,
+            "proposed",
+            &[T::changes("blog/feed.py::rank_posts", "rank by likes")],
+        );
+        // a plan of one task, made with `add`: it hangs on the project's task and is no part of a unit
+        let one = r.leaf(
+            &top,
+            "proposed",
+            &[T::changes("blog/feed.py::build_feed", "the page")],
+        );
+        let plan = r.plan();
+        let approve = |id: &TaskId| {
+            run(
+                &plan,
+                &you(),
+                &Verb::Approve {
+                    id: id.clone(),
+                    without: Vec::new(),
+                },
+            )
+        };
+        let done = approve(&unit).expect("a unit is the top of what is proposed");
+        let Report::Approve { todo, .. } = &done.report else {
+            panic!()
+        };
+        assert!(todo.contains(&unit) && todo.contains(&inner), "{todo:?}");
+        assert!(
+            !todo.contains(&top),
+            "the project's task is not approved with it"
+        );
+        let done = approve(&one).expect("a plan of one task is approved");
+        let Report::Approve { todo, .. } = &done.report else {
+            panic!()
+        };
+        assert_eq!(todo, &vec![one.clone()]);
+        // a task in the middle of the unit is refused, naming the unit and not the project
+        let e = approve(&inner).expect_err("in the middle");
+        let said = said(&e);
+        assert!(said.contains(&format!("approve Likes ({unit})")), "{said}");
+        assert!(!said.contains("Miniblog"), "{said}");
     }
 
     #[test]
@@ -1651,6 +1746,46 @@ mod tests {
                 ("blog/models/user.py::User", Some("1.1"), Stored::Done),
                 ("blog/feed.py::build_feed", Some("1.2"), Stored::Doing),
             ]
+        );
+    }
+
+    #[test]
+    fn a_done_leaf_may_be_dropped_while_it_has_not_landed_and_its_node_is_what_stays() {
+        let (plan, _) = started_unit();
+        let leaf = n(&plan, "1.1");
+        let done = run(
+            &plan,
+            &you(),
+            &Verb::Drop {
+                id: leaf.clone(),
+                why: "the follow field is not wanted after all".to_string(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            done.moves
+                .iter()
+                .map(|m| (m.id.clone(), m.from, m.to))
+                .collect::<Vec<_>>(),
+            vec![(leaf, Stored::Done, Stored::Dropped)]
+        );
+        let Report::Drop {
+            open_dropped,
+            done_kept,
+            done_dropped,
+            stays,
+            ..
+        } = &done.report
+        else {
+            panic!()
+        };
+        assert_eq!((*open_dropped, *done_kept, *done_dropped), (0, 0, 1));
+        assert_eq!(
+            stays
+                .iter()
+                .map(|s| (s.node.as_str(), s.number.as_deref(), s.was))
+                .collect::<Vec<_>>(),
+            vec![("blog/models/user.py::User", Some("1.1"), Stored::Done)]
         );
     }
 
