@@ -8,6 +8,8 @@ import { CORE_STOPPED, type Running, core, forgetUnanswered, markStopped, noAnsw
 const SUITES = ["limits", "skeleton", "bar", "session", "sidebar", "attention", "refactor", "calls", "edit", "search", "cli", "bend", "tour"];
 /** Suites that need a window of their own, with a core that is slow on purpose (`runTest.ts` starts it with `VNOC_WINDOW=held`): in no other window, and no other suite in that one. */
 const HELD = ["waits"];
+/** Suites that need a window of their own on Miniblog (`runTest.ts` starts it with `VNOC_WINDOW=tasks`): in no other window, and no other suite in that one. */
+const TASKS = ["tasks"];
 
 /**
  * Suites that do not pass alone, and what they need first (found by running each suite alone). `attention` and `calls` wait for the host to read the structure,
@@ -22,12 +24,13 @@ const NEEDS: Record<string, string[]> = { attention: ["session"], calls: ["sessi
  */
 function chosen(): string[] {
   if (process.env.VNOC_WINDOW === "held") return HELD;
+  if (process.env.VNOC_WINDOW === "tasks") return TASKS;
   const asked = (process.env.VNOC_SUITE ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  const unknown = asked.filter((s) => !SUITES.includes(s) && !HELD.includes(s));
-  if (unknown.length > 0) throw new Error(`VNOC_SUITE names no suite: ${unknown.join(", ")} (they are ${[...SUITES, ...HELD].join(", ")})`);
-  if (asked.length > 0 && asked.every((s) => HELD.includes(s))) return [];
+  const unknown = asked.filter((s) => !SUITES.includes(s) && !HELD.includes(s) && !TASKS.includes(s));
+  if (unknown.length > 0) throw new Error(`VNOC_SUITE names no suite: ${unknown.join(", ")} (they are ${[...SUITES, ...HELD, ...TASKS].join(", ")})`);
+  if (asked.length > 0 && asked.every((s) => HELD.includes(s) || TASKS.includes(s))) return [];
   if (asked.length === 0) return SUITES;
-  const wanted = new Set(asked.filter((s) => !HELD.includes(s)).flatMap((s) => [s, ...(NEEDS[s] ?? [])]));
+  const wanted = new Set(asked.filter((s) => !HELD.includes(s) && !TASKS.includes(s)).flatMap((s) => [s, ...(NEEDS[s] ?? [])]));
   return SUITES.filter((s) => wanted.has(s));
 }
 
@@ -119,7 +122,7 @@ function diagnose(api: Api, title: string, message: string): void {
   };
   show("logTail", false);
   show("webviewErrors", false);
-  for (const name of ["stageDrawn", "toursDrawn", "sidebarPosts"]) show(name, true);
+  for (const name of ["stageDrawn", "toursDrawn", "tasksDrawn", "sidebarPosts"]) show(name, true);
   lines.push("::endgroup::");
   console.log(lines.join("\n"));
 }

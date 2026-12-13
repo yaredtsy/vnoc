@@ -19,6 +19,7 @@ import { callLookup } from "@vnoc/shared/calls.ts";
 import { slowdown } from "@vnoc/shared/slowdown.ts";
 import { createHandlers } from "./relay";
 import { SessionStore } from "./session";
+import { Tasks } from "./tasks";
 import { Tours, tourContext, vnocIsAbove } from "./tours";
 import { stoppable } from "@vnoc/shared/tourWriting.ts";
 import { type Level, TourActions } from "./tourActions";
@@ -103,6 +104,8 @@ const pinDialogPosts: Extract<Notes, { type: "pinDialog" }>[] = [];
 const askDialogPosts: Extract<Notes, { type: "askDialog" }>[] = [];
 /** What the sidebar's TOURS section drew, each time it changed (for the test suite). */
 const toursPosts: Extract<Notes, { type: "toursDrawn" }>[] = [];
+/** What the sidebar's TASKS section drew, each time it changed (for the test suite). */
+const tasksPosts: Extract<Notes, { type: "tasksDrawn" }>[] = [];
 /** The nodes that showed `▶ N`, by surface, as each page last said (for the test suite). */
 const tourChipPosts: Extract<Notes, { type: "tourChips" }>[] = [];
 /** What the cards drew of their code (for the test suite). */
@@ -207,6 +210,13 @@ export function activate(ctx: vscode.ExtensionContext) {
     },
     log: (text) => output.appendLine(text),
     trail: (tour, what) => trail(tour, what),
+  });
+  // the tasks: the host asks the core for the tree and for one task's panel, holds which task is selected, and tells the pages when the core says the store moved (`tasks.ts`)
+  const tasks = new Tasks({
+    request: (method, params) => c.request(method, params),
+    emit: (name, data) => panels.emit(name, data),
+    showCanvas: () => void panels.showCanvas({ preserveFocus: true }),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   });
   // what the user does to a tour from a menu or a button: the messages say what the core answered (`tourActions.ts`). The suite cannot click a message's button or a QuickPick: it queues
   // the answers (`answerTourMessages`, `answerTourPicks`), and reads what was said
@@ -364,6 +374,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     showDoc: (params) => commands.showDoc(params),
     command: async (name) => void (await (name === "openFolder" ? vscode.commands.executeCommand("workbench.action.files.openFolder") : vscode.commands.executeCommand("vnoc.refreshStructure"))),
     tours,
+    tasks,
   });
   panels = new Surfaces(
     ctx,
@@ -485,6 +496,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     // a tour's file changed, or another process moved a place: the open tour and the list are asked for again, or the place is taken
     c.onToursChanged(({ ids }) => tours.toursChanged(ids)),
     c.onTourPlaceChanged(({ id, place }) => tours.placeChanged(id, place)),
+    // the tasks' store moved (or the code under the rows): the pages ask again
+    c.onTasksChanged(({ rev }) => tasks.changed(rev)),
     // what the session points at may be gone (a focused node you deleted: you are one step back, not looking at nothing)
     c.onStructure((structure) => {
       if (attention.update(structure)) {
@@ -500,6 +513,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     c.onRestarted(() => {
       callTrees.restarted();
       tours.restarted(); // the new core does not know a window shows a tour
+      tasks.changed(0); // nor what the pages were last given of tasks
     }),
     { dispose: () => tours.dispose() }, // the core is told the tour is not shown any more, before it is stopped
     { dispose: () => void c.stop() },
@@ -660,6 +674,14 @@ export function activate(ctx: vscode.ExtensionContext) {
     openTourPickWords: () => commands.tourPick.picksDescribed,
     /** every state of the canvas's doc panel (the bar's `ⓘ`), in order */
     docPanel: () => docPanelPosts,
+    /** every drawing of the sidebar's TASKS section, in order */
+    tasksDrawn: () => tasksPosts,
+    /** the task the host holds as selected (a click on a row), or null */
+    taskSelected: () => tasks.selected(),
+    /** a click in the TASKS section (`fold`, `unfold`, `row:<id>`, `open:<id>`, `shut:<id>`, `key:<Key>`), as the page handles it */
+    tasksClick: (what: string) => panels.emit("viewCommand", { name: "tasksClick", key: what }),
+    /** selects a task, as a click on its row does; null closes the panel */
+    taskSelect: (id: string | null) => tasks.select(id),
     /** every drawing of the sidebar's TOURS section, in order */
     toursDrawn: () => toursPosts,
     /** every report of the nodes that show `▶ N` (the cards of the canvas, the rows of the structure that are drawn): the node's id, its count and the chip's tooltip */
@@ -793,6 +815,9 @@ function onNote(note: Notes, store: SessionStore, output: vscode.OutputChannel, 
       break;
     case "toursDrawn":
       toursPosts.push(note);
+      break;
+    case "tasksDrawn":
+      tasksPosts.push(note);
       break;
     case "tourChips":
       tourChipPosts.push(note);

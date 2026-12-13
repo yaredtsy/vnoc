@@ -2,6 +2,8 @@ import type { CallTreeResult, CodeResult, Draft, EditDiffParams, EditSaveParams,
 import type { ContextId, Session } from "@vnoc/shared/session.ts";
 import type { AsWritten, Place, StopId, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourUnreadable, TourView } from "@vnoc/shared/tours.ts";
 
+import type { TaskAnswer, TasksTree } from "@vnoc/shared/tasks.ts";
+
 import { asksAgain } from "./askAgain.ts";
 import type { Docs } from "./docs";
 
@@ -70,6 +72,13 @@ export interface Deps {
     takeDialog(): { id: TourId; title: string | null } | null;
     /** where **Ask for a Tour…** was chosen in the host, once (see `Requests.tourAskTake`) */
     takeAsk(): { key?: string; tour?: TourId } | null;
+  };
+  /** the host's holder of tasks (`extension/src/tasks.ts`): the core's tree and one task's panel, and the task that is selected */
+  tasks: {
+    tree(): Promise<TasksTree>;
+    panel(id: string): Promise<TaskAnswer>;
+    selected(): string | null;
+    select(id: string | null): void;
   };
   /** **Ask for a Tour…**: the canvas page comes up with the ask dialog, filled in from a node or a row's tour */
   openAsk(from: { key?: string; tour?: TourId }): void;
@@ -148,6 +157,10 @@ export function createHandlers(d: Deps): Handlers {
     tourCheckAll: async () => void (await d.tourActions.checkAll()),
     openTour: () => d.openTour(),
     showTours: ({ key, context }) => d.showTours(key, context),
+    tasks: () => d.tasks.tree(),
+    task: ({ id }) => d.tasks.panel(id),
+    taskSelected: async () => ({ id: d.tasks.selected() }),
+    taskSelect: async ({ id }) => d.tasks.select(id),
   };
 }
 

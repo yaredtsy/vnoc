@@ -11,6 +11,7 @@ import { SearchBox } from "./SearchBox.tsx";
 import { SearchResults, resultId } from "./SearchResults.tsx";
 import { sidebarBody } from "./sidebarBody.ts";
 import { States } from "./States.tsx";
+import { TasksSection } from "./tasks/TasksSection.tsx";
 import { ToursSection } from "./tours/ToursSection.tsx";
 import { useSearch } from "./useSearch.ts";
 
@@ -71,6 +72,8 @@ export function Sidebar() {
         )}
         {/* the TOURS section: under the panels (and not under a search's results, which fill the view) */}
         {body === "ready" && structure && !search.searching && <ToursSection />}
+        {/* the TASKS section: under TOURS */}
+        {body === "ready" && structure && !search.searching && <TasksSection />}
       </div>
     </TooltipProvider>
   );

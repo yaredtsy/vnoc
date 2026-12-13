@@ -34,6 +34,23 @@ function crlfAll(dir: string): void {
   }
 }
 
+/** Runs `git` in `workspace` with an identity the runners do not have (the repositories of the suite are made here). */
+const gitIn = (workspace: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=V-NOC test", "-c", "user.email=test@vnoc.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: workspace, stdio: "ignore" });
+
+/** A copy of Miniblog (`crates/vnoc/tests/fixtures/miniblog`, the project the tasks' plans are about), made a git repository: the `tasks` suite's folder. Its plan is made by the suite. */
+function makeMiniblog(tmp: string, name: string): string {
+  const repo = path.resolve(__dirname, "../../..");
+  const workspace = path.join(tmp, name);
+  fs.cpSync(path.join(repo, "crates/vnoc/tests/fixtures/miniblog"), workspace, { recursive: true });
+  gitIn(workspace, "init", "-q");
+  gitIn(workspace, "config", "user.name", "V-NOC test");
+  gitIn(workspace, "config", "user.email", "test@vnoc.invalid");
+  gitIn(workspace, "config", "commit.gpgsign", "false");
+  gitIn(workspace, "add", "-A");
+  gitIn(workspace, "commit", "-q", "-m", "fixture");
+  return workspace;
+}
+
 /** A copy of the fixtures, as a git repository: one window's folder. */
 function makeWorkspace(tmp: string, name: string): string {
   const root = path.resolve(__dirname, "../..");
@@ -66,11 +83,26 @@ const NO_THROTTLING = ["--disable-backgrounding-occluded-windows", "--disable-re
 /** The suites that run in a window of their own, with a core whose first build is held past the time a request may wait, and whose count of a tour's calls never ends (`suite/waits.test.ts`). */
 const HELD = ["waits"];
 
+/** The suites that run in a window of their own on Miniblog, with a plan made by the suite (`suite/tasks.test.ts`). */
+const TASKS = ["tasks"];
+
+/**
+ * `VNOC_TEST_DRIVERS` (paths, separated as PATH is) is the drivers the window's core reads the code with: written as the setting `vnoc.drivers` in the window's own profile, so a build that has only the
+ * release drivers runs the suite (the extension otherwise looks for `drivers/<language>/target/debug`). Unset: the window finds them as it always did.
+ */
+function writeSettings(userData: string): void {
+  const drivers = (process.env.VNOC_TEST_DRIVERS ?? "").split(path.delimiter).filter(Boolean);
+  if (drivers.length === 0) return;
+  fs.mkdirSync(path.join(userData, "User"), { recursive: true });
+  fs.writeFileSync(path.join(userData, "User", "settings.json"), JSON.stringify({ "vnoc.drivers": drivers }, null, 2));
+}
+
 /** One window, one run of its suites. `env` is for the suites and, through the extension, for the core. */
 async function window(tmp: string, name: string, env: Record<string, string>): Promise<void> {
   const root = path.resolve(__dirname, "../..");
-  const workspace = makeWorkspace(tmp, `ws-${name}`);
+  const workspace = TASKS.includes(name) ? makeMiniblog(tmp, `ws-${name}`) : makeWorkspace(tmp, `ws-${name}`);
   const userData = path.join(tmp, `user-${name}`);
+  writeSettings(userData);
   await runTests({
     vscodeExecutablePath: await vscodeExecutable(),
     extensionDevelopmentPath: root,
@@ -86,11 +118,14 @@ async function main() {
   delete process.env.ELECTRON_RUN_AS_NODE; // a terminal inside an Electron app sets it; VS Code then runs the workspace folder as a script
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-ext-"));
   const asked = (process.env.VNOC_SUITE ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  const main = asked.length === 0 || asked.some((s) => !HELD.includes(s));
+  const main = asked.length === 0 || asked.some((s) => !HELD.includes(s) && !TASKS.includes(s));
   const held = asked.length === 0 || asked.some((s) => HELD.includes(s));
+  const tasks = asked.length === 0 || asked.some((s) => TASKS.includes(s));
   const failed: unknown[] = [];
   // the ordinary window first (all its suites); then the one whose core is held. A failure in the first does not stop the second
   if (main) await window(tmp, "main", {}).catch((e) => failed.push(e));
+  // the tasks' window: Miniblog, whose plan the suite makes with the built `vnoc task plan`
+  if (tasks) await window(tmp, "tasks", { VNOC_WINDOW: "tasks" }).catch((e) => failed.push(e));
   if (held) await window(tmp, "held", { VNOC_WINDOW: "held", VNOC_WAIT_LIMIT_MS: "2000", VNOC_HOLD_FIRST_BUILD_MS: "12000", VNOC_HOLD_TOUR_CALLS_MS: "900000" }).catch((e) => failed.push(e));
   if (failed.length > 0) throw failed[0];
 }

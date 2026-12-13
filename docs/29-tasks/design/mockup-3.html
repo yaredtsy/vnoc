@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>V-NOC tasks: mockup 3, the Tasks page</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Tasks, mockup 3 (tasks/09-mockup-3.md): the Tasks page at 11:08, 2026-11-26. Fake project (minicart). Nothing moves by itself.
+  FIRST CUT: Board (generated views, three drags), Backlog (rank, start), Timeline (three lane choices), Insights, panel (Brief/Log/Review,
+  handoff note), Your turn (Answer works), side by side with a small canvas.
+  SECOND CUT (2026-11-27, 09 §7): tasks are nested (root > part > leaf); the page has a FOCUS (crumbs, [←], ⌖ or double-click a parent):
+  the board opens on the roots and you go in one level at a time; Backlog and the tree unfold; ⌖ = Focus, ⊞ = Open in Canvas. Icons: VS Code codicons from a CDN (needs a network).
+-->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@vscode/codicons@0.0.36/dist/codicon.css">
+<style>
+:root {
+  --bg:#1e1e1e; --side:#252526; --activity:#333; --border:#3c3c3c; --fg:#ccc; --dim:#9d9d9d; --widget:#252526; --focus:#007fd4;
+  --sel:#04395e; --hover:#2a2d2e; --btn2:#3a3d41; --blue:#3794ff; --err:#f48771; --warn:#cca700; --ok:#89d185; --card:#2b2b2d;
+  --yours:#3794ff14; --toolbar-hover:#5a5d5e50; --class:#ee9d28; --function:#b180d7; --file:#75beff; --folder:#dcb67a;
+  --aA:#3794ff; --aB:#89d185; --aD:#ee9d28; --aC:#b180d7; --aY:#cccccc;
+}
+body.light {
+  --bg:#fff; --side:#f3f3f3; --activity:#2c2c2c; --border:#d4d4d4; --fg:#3b3b3b; --dim:#717171; --widget:#fff; --focus:#0090f1;
+  --sel:#cfe3f7; --hover:#e8e8e8; --btn2:#e0e0e0; --blue:#0066bf; --err:#e51400; --warn:#bf8803; --ok:#2e8b3a; --card:#f6f6f6;
+  --yours:#0066bf12; --toolbar-hover:#b8b8b850; --class:#c27a05; --function:#8250c8; --file:#1a7fc4; --folder:#b8860b;
+  --aA:#0066bf; --aB:#2e8b3a; --aD:#c27a05; --aC:#8250c8; --aY:#333;
+}
+* { box-sizing:border-box; }
+html,body { height:100%; margin:0; }
+body { background:var(--bg); color:var(--fg); font:13px/1.4 -apple-system,"Segoe UI",system-ui,sans-serif; overflow:hidden; }
+button,input,select { font:inherit; color:inherit; } button { background:none; border:0; padding:0; cursor:pointer; }
+.mono,code { font-family:"SF Mono",Menlo,Consolas,monospace; } code { font-size:12px; background:#ffffff12; padding:0 3px; border-radius:3px; }
+.codicon { font-size:16px; line-height:1; vertical-align:middle; }
+.dim { color:var(--dim); } .sp { flex:1; }
+.k-class { color:var(--class); } .k-function { color:var(--function); } .k-file { color:var(--file); }
+#app { display:grid; grid-template-columns:48px 300px 1fr; grid-template-rows:minmax(0,1fr) 28px 22px; height:100vh; }
+#activity { background:var(--activity); display:flex; flex-direction:column; align-items:center; padding-top:4px; }
+#activity .a { width:48px; height:48px; display:grid; place-items:center; color:#858585; position:relative; } #activity .a .codicon { font-size:24px; }
+#activity .a.on { color:#fff; } #activity .a.on::before { content:""; position:absolute; left:0; top:0; bottom:0; width:2px; background:#fff; }
+#status { grid-column:1/-1; background:#007acc; color:#fff; display:flex; align-items:center; padding:0 10px; gap:14px; font-size:12px; }
+#status button { padding:0 6px; border-radius:3px; height:16px; } #status button:hover,#status button.on { background:#fff3; }
+#strip { grid-column:1/-1; background:var(--side); border-top:1px solid var(--border); display:flex; align-items:center; gap:10px; padding:0 10px; font-size:12px; color:var(--dim); }
+#strip button { padding:1px 8px; border-radius:3px; } #strip button.on { background:var(--sel); color:var(--fg); }
+/* sidebar */
+#side { background:var(--side); border-right:1px solid var(--border); display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+.sec { height:30px; display:flex; align-items:center; padding:0 8px 0 14px; font-size:11px; text-transform:uppercase; letter-spacing:.3px; color:var(--dim); gap:6px; }
+.sec .name { color:var(--fg); } .ib { width:22px; height:22px; border-radius:4px; display:grid; place-items:center; } .ib:hover { background:var(--toolbar-hover); }
+.chip { font-size:11px; text-transform:none; letter-spacing:0; border-radius:9px; padding:0 7px; background:var(--btn2); } .chip.on { background:var(--focus); color:#fff; }
+#tree { flex:1; overflow:auto; padding-bottom:8px; }
+.tr { height:22px; display:flex; align-items:center; gap:5px; cursor:pointer; white-space:nowrap; padding-right:8px; } .tr:hover { background:var(--hover); } .tr.sel { background:var(--sel); }
+.tr .m { width:14px; text-align:center; flex:none; } .tr .t { overflow:hidden; text-overflow:ellipsis; flex:1; } .tr .d { color:var(--dim); font-size:11px; }
+.m-done { color:var(--ok); } .m-doing { color:var(--blue); } .m-review,.m-needs,.m-prop { color:var(--warn); } .m-waiting { color:var(--dim); }
+/* editor */
+#editor { display:flex; flex-direction:column; min-width:0; min-height:0; }
+#tabs { height:35px; background:var(--side); display:flex; align-items:stretch; border-bottom:1px solid var(--border); flex:none; }
+.tab { display:flex; align-items:center; gap:6px; padding:0 14px; border-right:1px solid var(--border); color:var(--dim); cursor:pointer; font-size:13px; }
+.tab.on { background:var(--bg); color:var(--fg); box-shadow:inset 0 1px 0 var(--focus); } body.side .tab { cursor:default; }
+#groups { flex:1; display:flex; min-height:0; }
+#pageG { flex:2; min-width:0; display:flex; flex-direction:column; position:relative; } #canvasG { flex:1; min-width:0; border-left:1px solid var(--border); display:flex; flex-direction:column; background:var(--bg); }
+body:not(.side) #pageG.off, body:not(.side) #canvasG.off { display:none; } body:not(.side) #canvasG { border-left:0; flex:1; }
+#bar { min-height:38px; flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; padding:5px 10px; border-bottom:1px solid var(--border); }
+.seg { display:flex; flex:none; border:1px solid var(--border); border-radius:4px; overflow:hidden; } .seg button { padding:3px 9px; white-space:nowrap; } .seg button.on { background:var(--focus); color:#fff; } .seg button:not(.on):hover { background:var(--hover); }
+.pill { border:1px solid var(--border); border-radius:4px; padding:3px 9px; display:flex; align-items:center; gap:4px; white-space:nowrap; flex:none; } .pill:hover { background:var(--hover); }
+.yt { background:var(--yours); border-color:var(--blue); color:var(--blue); font-weight:600; } .yt.on { background:var(--blue); color:#fff; }
+#q { display:flex; align-items:center; gap:5px; border:1px solid var(--border); border-radius:4px; padding:0 7px; height:26px; width:170px; min-width:110px; flex:0 1 170px; } #q:focus-within { border-color:var(--focus); }
+#q input { flex:1; min-width:0; background:none; border:0; outline:0; }
+#body { flex:1; display:flex; min-height:0; }
+#view { flex:1; overflow:auto; padding:12px 14px 40px; min-width:0; position:relative; }
+#panel { width:360px; flex:none; border-left:1px solid var(--border); background:var(--side); overflow:auto; display:none; } #panel.on { display:block; }
+/* board */
+.gen { display:flex; gap:12px; align-items:center; font-size:12px; color:var(--dim); margin-bottom:10px; flex-wrap:wrap; } .gen select { background:var(--bg); border:1px solid var(--border); border-radius:3px; padding:1px 4px; }
+.bgrid { display:grid; gap:8px 10px; align-items:start; }
+.colh { font-size:11px; text-transform:uppercase; letter-spacing:.3px; color:var(--dim); padding:3px 6px; border-bottom:2px solid var(--border); display:flex; gap:6px; } .colh b { color:var(--fg); }
+.colh.yours { border-bottom-color:var(--blue); color:var(--blue); } .colh .tag { text-transform:none; letter-spacing:0; margin-left:auto; font-size:10px; }
+.rowh { padding:4px 6px 0 0; font-size:12px; } .rowh .nm { font-weight:600; cursor:pointer; display:flex; gap:4px; align-items:center; } .rowh .bar { font-size:11px; color:var(--dim); margin-top:2px; }
+.cell { min-height:44px; display:flex; flex-direction:column; gap:6px; padding:3px; border-radius:5px; } .cell.yours { background:var(--yours); } .cell.over { outline:2px dashed var(--focus); }
+.bd { background:var(--card); border:1px solid var(--border); border-radius:5px; padding:5px 8px; cursor:pointer; min-width:0; } .bd:hover { border-color:var(--dim); }
+.bd.sel { border-color:var(--focus); box-shadow:0 0 0 1px var(--focus); } .bd.lit { border-color:var(--warn); } .bd.wait { opacity:.55; } .bd.dragging { opacity:.3; }
+.b1 { display:flex; gap:5px; align-items:center; } .b1 .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; } .b2 { font-size:11px; color:var(--dim); margin-top:1px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.role { font-weight:700; width:12px; text-align:center; } .role.c { color:var(--ok); } .role.m { color:var(--warn); }
+.fl { color:var(--err); font-weight:700; } .qm { color:var(--blue); font-weight:700; } .ag { font-weight:700; } .ag-A { color:var(--aA); } .ag-B { color:var(--aB); } .ag-D { color:var(--aD); } .ag-C { color:var(--aC); }
+.fold { cursor:pointer; user-select:none; } .propline { grid-column:2/-1; border:1px dashed var(--border); border-radius:5px; padding:6px 10px; display:flex; gap:10px; align-items:center; }
+.btn { background:var(--btn2); border-radius:3px; padding:2px 10px; } .btn:hover { background:var(--toolbar-hover); } .btn.pri { background:var(--focus); color:#fff; }
+/* backlog */
+.bl h4 { margin:14px 0 4px; font-size:11px; text-transform:uppercase; letter-spacing:.3px; color:var(--dim); font-weight:600; }
+.rr { display:flex; align-items:center; gap:10px; padding:5px 8px; border-radius:4px; cursor:pointer; } .rr:hover { background:var(--hover); } .rr.sel { background:var(--sel); } .rr.over { box-shadow:0 -2px 0 var(--focus); }
+.rr .t { flex:2; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .rr .c { flex:1; min-width:0; color:var(--dim); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.line { border-top:2px solid var(--focus); margin:12px 0 0; position:relative; text-align:center; height:0; } .line span { position:relative; top:-9px; background:var(--bg); padding:0 10px; font-size:11px; color:var(--focus); }
+.line.over { border-top-color:var(--ok); } .line.over span { color:var(--ok); }
+/* timeline */
+.tl { display:grid; grid-template-columns:190px 1fr 190px; gap:0; font-size:12px; }
+.tl .lab { padding:8px 8px 0 0; } .tl .trk { position:relative; height:44px; border-bottom:1px solid var(--border); } .tl .right { padding:8px 0 0 10px; color:var(--dim); border-bottom:1px solid var(--border); }
+.tl .gl { position:absolute; top:0; bottom:0; border-left:1px dotted var(--border); } .tl .now { position:absolute; top:0; bottom:0; border-left:2px solid var(--err); z-index:2; }
+.tb2 { position:absolute; top:12px; height:20px; border-radius:3px; display:flex; align-items:center; justify-content:flex-end; padding:0 4px; font-size:11px; color:#000; cursor:pointer; overflow:hidden; white-space:nowrap; font-weight:600; }
+.tb2:hover { filter:brightness(1.15); outline:1px solid var(--fg); } .tb2.sel { outline:2px solid var(--focus); }
+.hatch { background:repeating-linear-gradient(45deg,var(--blue) 0 3px,transparent 3px 7px) !important; color:var(--fg) !important; justify-content:flex-start; opacity:.7; border:1px solid var(--blue); }
+.tmark { position:absolute; top:10px; font-size:14px; color:var(--aY); cursor:default; transform:translateX(-50%); }
+/* insights */
+.nums { display:flex; gap:22px; margin-bottom:12px; font-size:13px; } .nums b { font-size:18px; display:block; }
+.cards4 { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; } .ic4 { border:1px solid var(--border); border-radius:6px; padding:10px 12px; background:var(--card); min-width:0; } .ic4.wide { grid-column:1/-1; }
+.ic4 h5 { margin:0 0 8px; font-size:11px; text-transform:uppercase; letter-spacing:.3px; color:var(--dim); font-weight:600; } .li { display:flex; gap:8px; padding:2px 0; } .li .sp { border-bottom:1px dotted var(--border); margin-bottom:5px; }
+.busy { display:grid; grid-template-columns:1fr 1fr; gap:4px 24px; } .busy div { cursor:pointer; padding:2px 4px; border-radius:3px; } .busy div:hover { background:var(--hover); }
+/* panel */
+.ph { padding:10px 12px 6px; } .ph h3 { margin:0; font-size:14px; display:flex; gap:6px; align-items:center; } .ptabs { display:flex; gap:2px; padding:0 8px; border-bottom:1px solid var(--border); }
+.ptabs button { padding:5px 10px; color:var(--dim); border-bottom:2px solid transparent; } .ptabs button.on { color:var(--fg); border-bottom-color:var(--focus); }
+.pb { padding:8px 12px 30px; } .pb h6 { margin:12px 0 4px; font-size:11px; text-transform:uppercase; letter-spacing:.3px; color:var(--dim); font-weight:600; display:flex; }
+.banner { margin:8px 12px 0; padding:6px 10px; background:#cca70022; border:1px solid var(--warn); border-radius:5px; display:flex; gap:8px; align-items:center; font-size:12px; }
+.tch { display:flex; gap:6px; align-items:center; padding:1px 0; } .tch .sp { flex:1; } .tch .go { opacity:.7; cursor:pointer; padding:0 3px; } .tch .go:hover { opacity:1; color:var(--blue); }
+.lg { padding:5px 0; border-bottom:1px solid var(--border); } .lg .w { color:var(--dim); font-size:11px; }
+/* your turn overlay */
+#yt { position:absolute; inset:0; background:var(--bg); z-index:20; padding:14px 18px; overflow:auto; display:none; } #yt.on { display:block; }
+.yr { display:flex; align-items:center; gap:10px; padding:7px 8px; border-bottom:1px solid var(--border); } .yr:hover { background:var(--hover); } .yr .mk { width:18px; text-align:center; font-weight:700; color:var(--blue); }
+.qcard { border:1px solid var(--blue); border-radius:6px; padding:12px 14px; margin:10px 0; background:var(--card); } .qcard label { display:block; padding:3px 0; cursor:pointer; } .qcard .pick { color:var(--dim); font-size:12px; margin-left:22px; }
+/* canvas stub */
+#cv { flex:1; overflow:auto; padding:12px; } .fcard { border:1px solid var(--border); border-radius:6px; margin-bottom:10px; background:var(--card); }
+.fcard.ghost { border-style:dashed; opacity:.85; } .fcard .fh { padding:4px 8px; border-bottom:1px solid var(--border); display:flex; gap:6px; align-items:center; }
+.nrow { padding:2px 8px 2px 14px; display:flex; gap:6px; align-items:center; cursor:pointer; border-left:3px solid transparent; } .nrow:hover { background:var(--hover); }
+.nrow.ring { border-left-color:var(--warn); background:#cca7001c; box-shadow:inset 0 0 0 1px var(--warn); } .nrow.read { box-shadow:inset 0 0 0 1px var(--dim); } .nrow .sp { flex:1; }
+.tm { font-size:11px; color:var(--dim); } .lens { margin:0 12px; padding:5px 8px; font-size:12px; color:var(--warn); }
+/* modal, menu, toast */
+#modal { position:fixed; inset:0; background:#0007; display:none; place-items:center; z-index:50; } #modal.on { display:grid; }
+#mbox { background:var(--widget); border:1px solid var(--border); border-radius:8px; padding:16px 18px; width:min(640px,92vw); max-height:86vh; overflow:auto; box-shadow:0 8px 40px #0008; }
+#mbox h3 { margin:0 0 8px; } #mbox input[type=text] { width:100%; background:var(--bg); border:1px solid var(--border); border-radius:3px; padding:4px 6px; margin:6px 0; } .mrow { display:flex; gap:8px; justify-content:flex-end; margin-top:12px; }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:14px; } .two h6 { margin:0 0 6px; font-size:11px; text-transform:uppercase; color:var(--dim); } .two > div { border:1px solid var(--border); border-radius:5px; padding:8px 10px; } .two p { margin:4px 0 8px; }
+#menu { position:fixed; z-index:40; background:var(--widget); border:1px solid var(--border); border-radius:5px; padding:4px 0; box-shadow:0 4px 20px #0008; display:none; min-width:200px; } .mi { padding:3px 14px; cursor:pointer; } .mi:hover { background:var(--sel); } .mi.hd { color:var(--dim); font-size:11px; cursor:default; } .mi.hd:hover { background:none; }
+#toast { position:fixed; left:50%; bottom:60px; transform:translateX(-50%); background:#000d; color:#fff; padding:7px 16px; border-radius:5px; opacity:0; pointer-events:none; transition:opacity .2s; z-index:60; max-width:70vw; } #toast.on { opacity:1; }
+.empty { color:var(--dim); font-style:italic; padding:6px; }
+/* agents */
+.agrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:12px; }
+.acard { border:1px solid var(--border); border-radius:6px; background:var(--card); padding:10px 12px; min-width:0; } .acard.st-waiting { border-color:var(--blue); } .acard.st-stopped { opacity:.8; }
+.ah { display:flex; gap:7px; align-items:center; font-size:14px; } .adot { width:10px; height:10px; border-radius:50%; flex:none; }
+.ast { font-size:12px; color:var(--dim); font-weight:600; } .st-working .ast { color:var(--ok); } .st-waiting .ast { color:var(--blue); }
+.arow { margin-top:4px; font-size:12px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.alab { font-size:10.5px; text-transform:uppercase; letter-spacing:.3px; color:var(--dim); margin:9px 0 2px; }
+.lchip { display:inline-block; border:1px solid var(--border); border-radius:4px; padding:0 6px; cursor:pointer; white-space:nowrap; margin:1px 0; color:var(--fg); max-width:100%; overflow:hidden; text-overflow:ellipsis; vertical-align:middle; } .lchip:hover { border-color:var(--dim); } .lchip.sel { border-color:var(--focus); }
+.atrk { position:relative; height:18px; background:var(--bg); border-radius:3px; } .atrk i { position:absolute; top:4px; height:10px; border-radius:2px; cursor:pointer; } .atrk em { position:absolute; top:3px; font-size:9.5px; line-height:12px; font-style:normal; font-weight:700; color:#000; transform:translateX(3px); pointer-events:none; z-index:1; } .atrk em.free { color:var(--dim); font-weight:400; }
+.alast { font-size:12px; color:var(--dim); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.afoot { display:flex; gap:8px; align-items:center; margin-top:10px; font-size:12px; color:var(--dim); flex-wrap:wrap; }
+/* focus: crumbs, parent cards */
+#crumbs { height:28px; flex:none; display:flex; align-items:center; gap:6px; padding:0 10px; border-bottom:1px solid var(--border); font-size:12px; }
+.cr { cursor:pointer; padding:1px 5px; border-radius:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--dim); } .cr:hover { background:var(--hover); } .cr.on { color:var(--fg); font-weight:600; }
+#crumbs .ib[disabled] { opacity:.3; cursor:default; }
+.bd.par { padding:7px 9px; } .segbar { display:flex; gap:2px; margin:5px 0 3px; } .segbar i { flex:1; height:5px; border-radius:2px; }
+.go { cursor:pointer; opacity:.6; } .go:hover { opacity:1; color:var(--blue); }
+.tr .tgo { visibility:hidden; padding:0 3px; } .tr:hover .tgo { visibility:visible; } .tr.foc .t { color:var(--blue); }
+.rr .fold { width:12px; flex:none; } .rowh .nm span { min-width:0; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="activity"><div class="a"><i class="codicon codicon-files"></i></div><div class="a"><i class="codicon codicon-search"></i></div><div class="a"><i class="codicon codicon-source-control"></i></div><div class="a on"><i class="codicon codicon-type-hierarchy"></i></div></div>
+  <div id="side">
+    <div class="sec"><span class="name">V-NOC · Tasks</span><span class="sp"></span><span class="chip" id="fYT">Your turn 5</span><button class="ib" data-act="openPage" title="Open the Tasks page"><i class="codicon codicon-layout"></i></button></div>
+    <div id="tree"></div>
+  </div>
+  <div id="editor">
+    <div id="tabs"><div class="tab" data-tab="page"><i class="codicon codicon-checklist"></i> V-NOC Tasks</div><div class="tab" data-tab="canvas"><i class="codicon codicon-type-hierarchy"></i> V-NOC canvas</div></div>
+    <div id="groups">
+      <div id="pageG"><div id="bar"></div><div id="crumbs"></div><div id="body"><div id="view"></div><div id="panel"></div></div><div id="yt"></div></div>
+      <div id="canvasG"><div class="sec"><span class="name">Canvas · lens</span><span class="sp"></span><span id="lensTxt" class="dim" style="text-transform:none"></span></div><div id="cv"></div></div>
+    </div>
+  </div>
+  <div id="strip"><span>Layout:</span><button data-layout="tabs">tabs</button><button data-layout="side" class="on">side by side</button><span class="sp"></span><span>11:08 · 2026-11-26 · nothing moves by itself</span><button data-theme="dark" class="on">Dark</button><button data-theme="light">Light</button></div>
+  <div id="status"><span><i class="codicon codicon-git-branch" style="font-size:13px"></i> main</span><button data-act="yt" id="sbYT"></button></div>
+</div>
+<div id="modal"><div id="mbox"></div></div><div id="menu"></div><div id="toast"></div>
+
+<script>
+"use strict";
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const md=t=>esc(t).replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>").replace(/`([^`]+)`/g,"<code>$1</code>");
+const ic=n=>`<i class="codicon codicon-${n}"></i>`;
+const NOW=128; // minutes after 09:00
+const hm=m=>{m=Math.round(m);return String(9+Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");};
+const t2m=s=>{const[h,m]=s.split(":").map(Number);return (h-9)*60+m;};
+const dur=m=>m>=60?`${Math.floor(m/60)} h ${m%60} min`:`${m} min`;
+
+/* ---------- the fixture ---------- */
+const NODES={ // key -> [display, kind, file]
+  "Discount":["Discount","class","app/discounts.py"],"find_discount":["find_discount","fn","app/discounts.py"],
+  "OrderRequest":["OrderRequest","class","app/models.py"],"OrderRequest.total":["OrderRequest.total","fn","app/models.py"],
+  "checkout_order":["checkout_order","fn","app/checkout.py"],"cancel_checkout":["cancel_checkout","fn","app/checkout.py"],
+  "CompletedOrder":["CompletedOrder","class","app/orders.py"],"create_order":["create_order","fn","app/orders.py"],
+  "charge_payment":["charge_payment","fn","app/payments.py"],"retry_charge":["retry_charge","fn","app/payments.py"],
+  "test_cancel_on_error":["test_cancel_on_error","fn","tests/test_checkout.py"],"test_expired_code":["test_expired_code","fn","tests/test_discounts.py"]};
+const GHOST={Discount:"on a branch",find_discount:"on a branch","test_cancel_on_error":"planned","test_expired_code":"planned"};
+const ROOT={
+ A:{id:"A",title:"Add discount codes",kind:"feature",who:"A",wt:"discount-codes",check:"pytest tests/",plan:"A customer can type one discount code at checkout. A known code lowers the total by its percentage; an unknown code stops the order before anything is reserved or charged. The code is kept on the finished order."},
+ B:{id:"B",title:"Give the stock back on any payment error",kind:"bug",who:"D",was:"B",wt:"fix-stock-leak",check:"pytest tests/test_checkout.py",plan:"checkout_order gives the reserved units back only when the payment times out. Any other error leaves them reserved for ever. Catch every error, give the stock back, raise it again."},
+ C:{id:"C",title:"Clean up logging",kind:"chore",proposed:true,by:"C",at:"10:50",steps:4,plan:"One logger name, no debug prints, the order id at the start of checkout, a log line for each retry."},
+ E:{id:"E",title:"Expire a discount code",kind:"feature",who:null,wt:"expire-codes",check:"pytest tests/",plan:"A code stops working after its date. Meets Add discount codes."}};
+const L=[ // leaves
+ {id:"1.1",root:"A",role:"+",node:"Discount",state:"done",who:"A",plan:"A dataclass: code, percent. Nothing else: no expiry, no usage count yet.",reads:[]},
+ {id:"1.2",root:"A",role:"+",node:"find_discount",state:"review",who:"A",min:60,ch:"ok",plan:"find_discount(code) returns the Discount or None. Codes are compared without case. A dict in the module holds two codes for the demo.",reads:["Discount"]},
+ {id:"2.1",root:"A",role:"✎",node:"OrderRequest",state:"needs",who:"A",min:46,q:true,plan:"Add a field for the code, last, so existing callers and tests keep working.",reads:[]},
+ {id:"2.2",root:"A",role:"✎",node:"OrderRequest.total",state:"doing",who:"A",min:44,plan:"Take the percentage off before rounding. A code that is not found changes nothing here: refusing it is checkout's job (2.3).",reads:["Discount","find_discount"]},
+ {id:"2.3",root:"A",role:"✎",node:"checkout_order",state:"ready",fl:"F1",plan:"Look the code up before reserving stock. An unknown code is a ValueError, like \"out of stock\": nothing is reserved, nothing is charged.",reads:["find_discount"]},
+ {id:"3.1",root:"A",role:"✎",node:"CompletedOrder",state:"ready",plan:"Add discount_code: str | None.",reads:[]},
+ {id:"3.2",root:"A",role:"✎",node:"create_order",state:"ready",plan:"Copy the code from the request. The total is already the lowered one.",reads:["OrderRequest"]},
+ {id:"B.1",root:"B",role:"✎",node:"checkout_order",state:"doing",who:"D",min:28,ho:1,fl:"F1",ch:"fail",plan:"Catch Exception, not only TimeoutError; call cancel_checkout; raise again. Keep the order of the steps.",reads:["charge_payment"],found:["cancel_checkout"]},
+ {id:"B.2",root:"B",role:"✎",node:"retry_charge",state:"done",who:"B",fl:"F2",plan:"Wait a little longer before each new attempt. Still two attempts.",reads:["OrderRequest.total"]},
+ {id:"B.3",root:"B",role:"+",node:"test_cancel_on_error",state:"waiting",need:"B.1",plan:"A payment that raises RuntimeError: the stock must be what it was before.",reads:["checkout_order"]},
+ {id:"C.1",root:"C",role:"✎",node:"send_charge",prop:1},{id:"C.2",root:"C",role:"✎",node:"reserve_stock",prop:1},{id:"C.3",root:"C",role:"✎",node:"checkout_order",prop:1},{id:"C.4",root:"C",role:"✎",node:"retry_charge",prop:1}];
+NODES.send_charge=["send_charge","fn","app/gateway.py"];NODES.reserve_stock=["reserve_stock","fn","app/inventory.py"];
+const FLAGS=[{id:"F1",node:"checkout_order",a:"2.3",b:"B.1",t:"both change it · 2.3 and B.1"},{id:"F2",node:"OrderRequest.total",a:"2.2",b:"B.2",t:"read while changed · B.2 and 2.2"}];
+const STATE={ready:["Todo","○"],waiting:["Todo","⊘"],doing:["Doing","◐"],needs:["Needs you","?"],review:["Review","◎"],done:["Done","✓"]};
+const mcls={ready:"",waiting:"m-waiting",doing:"m-doing",needs:"m-needs",review:"m-review",done:"m-done"};
+// bars for the timeline: [leaf, agent, start, end, endmark, node, root]
+const BARS=[["1.1","A","09:14","09:36","◎✓"],["1.2","A","09:37","10:08","◎"],["2.1","A","10:09","10:22","?"],["2.2","A","10:24","11:08","◐"],["B.2","B","09:10","09:34","◎✓"],["B.1","B","09:36","10:31","↩"],["B.1","D","10:40","11:08","◐"]]
+  .map(([id,ag,s,e,m])=>({id,ag,s:t2m(s),e:t2m(e),m}));
+const LOG=[ // time, who, text, tasks[]
+ ["09:02","you","made **Give the stock back…**, gave it to agent B",["B"]],["09:05","A","proposed **Add discount codes**, 7 leaves",["A"]],["09:10","B","took B.2",["B.2"]],
+ ["09:12","you","approved agent A's plan",["A"]],["09:14","A","took 1.1",["1.1"]],["09:34","B","finished B.2",["B.2"]],["09:36","A","finished 1.1",["1.1"]],["09:36","B","took B.1",["B.1"]],["09:37","A","took 1.2",["1.2"]],
+ ["09:40","you","passed 1.1 and B.2",["1.1","B.2"]],["10:08","A","finished 1.2. **Changed:** find_discount in `app/discounts.py`, and a dict with WELCOME10 and HALF50. **Left out:** nothing. **Unexpected:** nothing. Check passes",["1.2"]],
+ ["10:09","A","took 2.1",["2.1"]],["10:22","A","asked on 2.1: which name for the new field?",["2.1"]],["10:24","A","took 2.2",["2.2"]],
+ ["10:29","B","step on B.1: \"Moved the body into the try. Ran the check: 1 failing.\"",["B.1"]],["10:31","B","handed B.1 back, out of context",["B.1"]],["10:40","you","gave B.1 to agent D",["B.1"]],
+ ["10:41","D","note on B.1: \"Read the handoff. Moving check_stock and reserve_stock out of the try.\"",["B.1"]],["10:50","C","proposed **Clean up logging**",["C"]]];
+const IDEAS=[
+ {id:"i1",title:"Expire a discount code",kind:"feature",planned:true,steps:"3 steps · 3 nodes · 2 files",meets:"Add discount codes",leaves:[["E.1","✎","Discount"],["E.2","✎","find_discount"],["E.3","+","test_expired_code"]]},
+ {id:"i2",title:"Refund an order",kind:"feature"},{id:"i3",title:"Keep the stock in a database",kind:"chore",about:"~ app/inventory.py"},{id:"i4",title:"Limit checkout to 5 a minute",kind:"feature",about:"~ api.py::checkout"}];
+
+/* ---------- state ---------- */
+const S={tab:"page",layout:"side",view:"board",sel:null,ptab:"brief",q:"",scope:"all",
+  gen:{name:"By state",cols:"state",rows:"task",where:null},show:"level",focus:null,tfold:new Set(),bopen:new Set(),fold:new Set(),yt:false,answered:false,rootsApproved:false,ideas:[...IDEAS],lanes:"task",treeYT:false,lit:null,hlNode:null,qopen:false};
+const leaf=id=>L.find(l=>l.id===id), isLeafId=id=>!!leaf(id);
+const nm=l=>NODES[l.node][0], fileOf=l=>NODES[l.node][2];
+const real=()=>L.filter(l=>!l.prop);
+/* the tree of tasks: root > part > leaf. Root A has three parts; root B's children are leaves. */
+const PART={
+ "1":{id:"1",root:"A",title:"Store and look up codes",plan:"Codes live in one new file, in memory, like the stock in `inventory.py`. No database in this step."},
+ "2":{id:"2",root:"A",title:"Apply a discount",plan:"The request carries the code; the total knows about it; checkout refuses a code it cannot find."},
+ "3":{id:"3",root:"A",title:"Record it on the order",plan:"The finished order says which code was used, so a refund can be right later."}};
+const isPar=id=>!!(ROOT[id]||PART[id]);
+const partOf=l=>l.root==="A"?l.id.split(".")[0]:null;
+const parentOf=id=>ROOT[id]?null:PART[id]?PART[id].root:(partOf(leaf(id))||leaf(id).root);
+const pathOf=id=>{const p=[];while(id){p.unshift(id);id=parentOf(id);}return p;};
+const roots=()=>["A","B"].concat(S.started?["E"]:[]);
+const kids=id=>id==null?roots():ROOT[id]?(id==="A"?["1","2","3"]:L.filter(l=>l.root===id&&!l.prop).map(l=>l.id)):PART[id]?L.filter(l=>l.root===PART[id].root&&partOf(l)===id).map(l=>l.id):[];
+const under=id=>id==null?real().filter(l=>roots().includes(l.root)):ROOT[id]?L.filter(l=>l.root===id&&!l.prop):PART[id]?L.filter(l=>l.root===PART[id].root&&partOf(l)===id):[leaf(id)];
+const ttl=id=>ROOT[id]?ROOT[id].title:PART[id]?id+" "+PART[id].title:`${id} ${leaf(id).role} ${nm(leaf(id))}`;
+const ORDER=["needs","review","doing","waiting","ready","done"]; // a parent shows the state that most needs a look
+const stateOf=id=>{if(!isPar(id))return leaf(id).state;const ss=under(id).map(l=>l.state);return ORDER.find(x=>ss.includes(x))||"ready";};
+const childIn=(l,f)=>{const p=pathOf(l.id);return p[f==null?0:p.indexOf(f)+1];};
+const SEGC={done:"var(--ok)",review:"var(--function)",needs:"var(--class)",doing:"var(--blue)",waiting:"var(--border)",ready:"var(--border)"};
+const segbar=id=>{const ls=under(id);return `<div class="segbar">${["done","review","needs","doing","waiting","ready"].flatMap(x=>ls.filter(l=>l.state===x)).map(l=>`<i style="background:${SEGC[l.state]}" title="${l.id} ${l.state==="needs"?"needs you":l.state}"></i>`).join("")}</div>`;};
+function setFocus(id){ if(id&&!isPar(id))return; if(id&&ROOT[id]&&ROOT[id].proposed&&!S.rootsApproved){toast("A proposed plan is not work yet: approve it first.");return;} S.focus=id||null;S.tab="page";S.yt=false;render(); }
+function renderCrumbs(){
+  const p=S.focus?pathOf(S.focus):[];
+  $("#crumbs").innerHTML=`<button class="ib" data-act="up" ${S.focus?"":"disabled"} title="Up one level (Backspace)">${ic("arrow-left")}</button><span class="cr ${S.focus?"":"on"}" data-act="focus" data-id="">⌖ All tasks</span>${p.map((id,i)=>`<span class="dim">›</span><span class="cr ${i===p.length-1?"on":""}" data-act="focus" data-id="${id}">${esc(ttl(id))}</span>`).join("")}<span class="sp"></span><span class="dim">${S.focus?under(S.focus).length+" leaves under it":roots().length+" roots · "+under(null).length+" leaves"}</span>`;
+}
+const waitMin=()=>[["1.2","review",60],["2.1","question",46]];
+function yourTurn(){const o=[];
+  const l12=leaf("1.2"),l21=leaf("2.1");
+  if(l12.state==="review")o.push({k:"◎",id:"1.2",t:"+ find_discount",d:"review · agent A · check passes",min:60,btn:"Review"});
+  if(l21.state==="needs")o.push({k:"?",id:"2.1",t:"✎ OrderRequest",d:"question · agent A · 3 options",min:46,btn:"Answer"});
+  if(!S.rootsApproved)o.push({k:"◇",id:"C",t:"Clean up logging",d:"a plan · agent C · 4 steps · ! 1",min:18,btn:"Look"});
+  o.push({k:"!",id:"F1",t:"checkout_order",d:"both change it · 2.3 and B.1",btn:"Settle"},{k:"!",id:"F2",t:"OrderRequest.total",d:"read while changed · B.2 and 2.2",btn:"Settle"});
+  return o.sort((a,b)=>(b.min||0)-(a.min||0));}
+function toast(m){const e=$("#toast");e.textContent=m;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),2600);}
+function modal(html){$("#mbox").innerHTML=html;$("#modal").classList.add("on");}
+function closeModal(){$("#modal").classList.remove("on");}
+function logAdd(who,text,tasks){LOG.push([hm(NOW),who,text,tasks]);}
+const rootOpen=r=>L.some(l=>l.root===r&&!l.prop)||ROOT[r].proposed;
+const ag=a=>a?`<span class="ag ag-${a}">${a}</span>`:"";
+
+/* ---------- sidebar ---------- */
+function renderTree(){
+  const rows=[], mine=l=>["review","needs"].includes(l.state);
+  const row=(id,d)=>{
+    const pad=`padding-left:${6+d*14}px`;
+    if(isPar(id)){
+      const ls=under(id); if(S.treeYT&&!ls.some(mine))return;
+      const done=ls.filter(l=>l.state==="done").length,open=!S.tfold.has(id),st=stateOf(id);
+      rows.push(`<div class="tr ${S.sel===id?"sel":""} ${S.focus===id?"foc":""}" style="${pad}" data-act="sel" data-id="${id}" data-par="1" title="Double-click: focus the page on it"><span class="m fold" data-act="tfold" data-id="${id}">${open?"▾":"▸"}</span><span class="t">${d?esc(ttl(id)):`<b>${esc(ttl(id))}</b>`}</span><span class="tgo go" data-act="focus" data-id="${id}" title="Focus the page on it">⌖</span><span class="d">${st==="needs"?'<span class="qm">?</span> ':st==="review"?'<span class="m-review">◎</span> ':""}${done}/${ls.length}</span></div>`);
+      if(open)kids(id).forEach(k=>row(k,d+1));
+    } else { const l=leaf(id); if(S.treeYT&&!mine(l))return;
+      rows.push(`<div class="tr ${S.sel===l.id?"sel":""}" style="${pad}" data-act="sel" data-id="${l.id}"><span class="m ${mcls[l.state]}">${STATE[l.state][1]}</span><span class="t"><span class="dim">${l.id}</span> ${l.role} ${esc(nm(l))}</span><span class="d">${l.fl?'<span class="fl">!</span> ':""}${l.ho?"↩1 ":""}${l.who?ag(l.who):""}</span></div>`);}
+  };
+  roots().forEach(r=>row(r,0));
+  if(!S.rootsApproved)rows.push(`<div class="tr ${S.sel==="C"?"sel":""}" style="padding-left:6px" data-act="selroot" data-id="C"><span class="m m-prop">◇</span><span class="t"><b>Clean up logging</b></span><span class="d">proposed</span></div>`);
+  $("#tree").innerHTML=rows.join("");
+  const n=yourTurn().length;$("#fYT").textContent="Your turn "+n;$("#fYT").classList.toggle("on",S.treeYT);
+  $("#sbYT").innerHTML=`V-NOC ◐ ${real().filter(l=>l.state==="doing").length} · your turn ${n}`;
+}
+
+/* ---------- page bar ---------- */
+function renderBar(){
+  const v=["Board","Agents","Backlog","Timeline","Insights"];
+  const showGen=S.view==="board"||S.view==="backlog";
+  $("#bar").innerHTML=`<div class="seg">${v.map((x,i)=>`<button class="${S.view===x.toLowerCase()?"on":""}" data-act="view" data-v="${x.toLowerCase()}">${x}</button>`).join("")}</div>
+  ${showGen?`<button class="pill" data-act="viewMenu">view: ${esc(S.view==="board"?S.gen.name:"Ranked")} ${ic("chevron-down")}</button>`:""}
+  <button class="pill" data-act="scopeMenu">code: ${{all:"All",focus:"Under MAIN's focus",node:"On the selected node"}[S.scope]} ${ic("chevron-down")}</button>
+  <label id="q">${ic("search")}<input placeholder="Search tasks… ( / )" value="${esc(S.q)}" spellcheck="false"></label><span class="sp"></span>
+  <button class="pill yt ${S.yt?"on":""}" data-act="yt">Your turn ${yourTurn().length}</button><button class="ib" data-act="plus" title="A new idea">${ic("add")}</button>`;
+}
+function visible(l){
+  if(S.q){const q=S.q.toLowerCase();if(!(`${l.id} ${nm(l)} ${ROOT[l.root].title} ${partOf(l)?PART[partOf(l)].title:""} ${ROOT[l.root].kind} ${l.who||""} ${fileOf(l)}`.toLowerCase().includes(q)))return false;}
+  if(S.scope==="focus")return fileOf(l)==="app/checkout.py";
+  if(S.scope==="node"){const s=S.sel&&leaf(S.sel);return s?l.node===s.node:true;}
+  return true;
+}
+
+/* ---------- board ---------- */
+function colsFor(){
+  if(S.gen.cols==="state")return["Todo","Doing","Needs you","Review","Done"].map(c=>({k:c,l:c,yours:c==="Needs you"||c==="Review"}));
+  if(S.gen.cols==="agent")return["A","B","D","nobody"].map(c=>({k:c,l:c==="nobody"?"nobody":"agent "+c}));
+  if(S.gen.cols==="kind")return["feature","bug","chore"].map(c=>({k:c,l:c}));
+  return kids(S.focus).filter(k=>S.gen.where!=="ready"||under(k).some(l=>l.state==="ready")).map(c=>({k:c,l:ttl(c)}));
+}
+const colOf=l=>S.gen.cols==="state"?STATE[l.state][0]:S.gen.cols==="agent"?(l.who&&l.state!=="done"?l.who:"nobody"):S.gen.cols==="kind"?ROOT[l.root].kind:childIn(l,S.focus);
+function rowsFor(ls){
+  const r=S.gen.rows;
+  if(r==="none"||(r==="task"&&!kids(S.focus).some(isPar)))return[{k:"",l:"",ls}];
+  const key=l=>r==="task"?childIn(l,S.focus):r==="agent"?(l.who||"nobody"):fileOf(l);
+  let keys=[...new Set(ls.map(key))]; if(r==="file")keys.sort(); if(r==="task")keys=kids(S.focus).filter(k=>keys.includes(k));
+  return keys.map(k=>({k,l:r==="task"?ttl(k):r==="agent"?(k==="nobody"?"nobody":"agent "+k):k,ls:ls.filter(l=>key(l)===k)}));
+}
+function card(l){
+  const wait=l.state==="waiting",stale=l.state==="done";
+  return `<div class="bd ${wait?"wait":""} ${S.sel===l.id?"sel":""} ${S.lit&&S.lit===l.node&&S.sel!==l.id?"lit":""}" draggable="true" data-act="sel" data-id="${l.id}" data-node="${l.node}">
+   <div class="b1"><b class="role ${l.role==="+"?"c":"m"}">${l.role}</b><span class="ic ${NODES[l.node][1]==="class"?"k-class":"k-function"}">${ic(NODES[l.node][1]==="class"?"symbol-class":"symbol-method")}</span><span class="nm">${esc(nm(l))}</span>${l.fl?'<span class="fl" title="a flag">!</span>':""}<span class="go" title="Open in Canvas" data-act="loc" data-id="${l.id}">⊞</span></div>
+   <div class="b2"><span>${l.id}</span>${wait?`<span>⊘ ${l.need}</span>`:""}${l.who&&!stale?ag(l.who):""}${l.min&&!stale?`<span>${l.min}m</span>`:""}${l.q?'<span class="qm">?</span>':""}${l.ho?"<span>↩1</span>":""}${l.ch==="ok"?'<span style="color:var(--ok)">✓ch</span>':l.ch==="fail"?'<span class="fl">✗ch</span>':""}</div></div>`;
+}
+function pcard(id){ // a parent: a root or a part
+  const ls=under(id),d=ls.filter(l=>l.state==="done").length,k=kids(id),cnt=x=>ls.filter(l=>l.state===x).length;
+  const fl=FLAGS.filter(f=>ls.some(l=>l.id===f.a||l.id===f.b)).length, who=[...new Set(ls.filter(l=>l.who&&l.state!=="done").map(l=>l.who))];
+  return `<div class="bd par ${S.sel===id?"sel":""}" data-act="sel" data-id="${id}" data-par="1" title="Double-click, or ⌖: focus on it">
+   <div class="b1"><span class="dim">${ic("list-tree")}</span><span class="nm"><b>${esc(ttl(id))}</b></span><span class="go" title="Focus: show what is under it" data-act="focus" data-id="${id}">⌖</span></div>
+   ${segbar(id)}
+   <div class="b2"><span>${d}/${ls.length}</span><span>${k.length} ${k.some(isPar)?"tasks":"leaves"}</span>${who.map(ag).join("")}${cnt("needs")?`<span class="qm">? ${cnt("needs")}</span>`:""}${cnt("review")?`<span style="color:var(--function)">◎ ${cnt("review")}</span>`:""}${fl?`<span class="fl">! ${fl}</span>`:""}${ls.some(l=>l.ho)?"<span>↩1</span>":""}</div></div>`;
+}
+function renderBoard(){
+  const stateCols=S.gen.cols==="state", level=S.show==="level"&&stateCols;
+  let ls=under(S.focus).filter(visible);
+  if(S.gen.where==="ready")ls=ls.filter(l=>l.state==="ready");
+  const cols=colsFor(), n=cols.length, late=(a,b)=>(a.state==="waiting")-(b.state==="waiting");
+  const todoTag=`<span class="tag">ready ${ls.filter(l=>l.state==="ready").length} · ⊘ ${ls.filter(l=>l.state==="waiting").length}</span>`;
+  let h=`<div class="gen"><span>where <b>${S.gen.where==="ready"?"state=ready":"all"}</b></span>
+   <span>columns <select data-g="cols">${["state","agent","kind","task"].map(o=>`<option ${S.gen.cols===o?"selected":""}>${o}</option>`).join("")}</select></span>
+   <span>rows <select data-g="rows">${["task","agent","file","none"].map(o=>`<option ${!level&&S.gen.rows===o?"selected":""}>${o}</option>`).join("")}${level?"<option selected>—</option>":""}</select></span>
+   <span>show <select data-g="show"><option value="level" ${level?"selected":""}>this level</option><option value="leaves" ${level?"":"selected"}>leaves</option></select></span>
+   <span class="sp"></span>${stateCols?`<span>${level&&kids(S.focus).some(isPar)?"double-click a card, or ⌖, to go in":"drag a leaf: Review → Done · Review → Doing · Todo → Doing"}</span>`:""}</div>`;
+  if(level){
+    const ks=kids(S.focus).filter(k=>under(k).some(l=>ls.includes(l))), colK=k=>STATE[stateOf(k)][0], allLeaves=!ks.some(isPar);
+    h+=`<div class="bgrid" style="grid-template-columns:repeat(${n},minmax(${allLeaves?130:175}px,1fr))">`;
+    cols.forEach(c=>{const cnt=ks.filter(k=>colK(k)===c.k).length;
+      h+=`<div class="colh ${c.yours&&cnt?"yours":""}"><b>${esc(c.l)}</b> ${cnt}${c.k==="Todo"&&allLeaves?todoTag:c.yours?`<span class="tag">your turn</span>`:""}</div>`;});
+    cols.forEach(c=>{const cs=ks.filter(k=>colK(k)===c.k).sort((a,b)=>(stateOf(a)==="waiting")-(stateOf(b)==="waiting"));
+      h+=`<div class="cell ${c.yours?"yours":""}" data-col="${esc(c.k)}">${cs.map(k=>isPar(k)?pcard(k):card(leaf(k))).join("")}</div>`;});
+    if(S.focus==null&&!S.rootsApproved&&!S.q)h+=`<div class="propline" style="grid-column:1/-1"><span class="m-prop">◇</span><b>Clean up logging</b><span class="dim">proposed by agent C · 4 steps · <span class="fl">!</span> 1</span><span class="sp"></span><button class="btn pri" data-act="yt">Approve…</button></div>`;
+    h+=`</div>`;
+  } else {
+    const rows=rowsFor(ls), hasRows=!(rows.length===1&&rows[0].k===""), tk=S.gen.rows==="task"&&hasRows;
+    h+=`<div class="bgrid" style="grid-template-columns:${hasRows?"170px ":""}repeat(${n},minmax(130px,1fr))">`;
+    if(hasRows)h+=`<div></div>`;
+    cols.forEach(c=>{const cnt=ls.filter(l=>colOf(l)===c.k).length;
+      h+=`<div class="colh ${c.yours&&cnt?"yours":""}"><b>${esc(c.l)}</b> ${cnt}${c.k==="Todo"?todoTag:c.yours?`<span class="tag">your turn</span>`:""}</div>`;});
+    rows.forEach(r=>{
+      const fold=S.fold.has(r.k);
+      if(hasRows){
+        const all=tk?under(r.k):[], done=all.filter(l=>l.state==="done").length, R=ROOT[r.k];
+        h+=`<div class="rowh"><div class="nm"><span class="fold" data-act="fold" data-k="${esc(r.k)}">${fold?"▸":"▾"}</span><span style="overflow:hidden;text-overflow:ellipsis;flex:1">${esc(r.l)}</span>${tk&&isPar(r.k)?`<span class="go" data-act="focus" data-id="${r.k}" title="Focus on it">⌖</span>`:""}</div>${tk?`<div class="bar">${done}/${all.length}${R?` · ${R.who?ag(R.who):""}${R.was?" ↩1":""} · ${R.wt}`:""}</div>${segbar(r.k)}`:""}</div>`;
+      }
+      if(fold){h+=`<div style="grid-column:2/-1;color:var(--dim);padding:6px">${r.ls.length} leaves, folded</div>`;return;}
+      cols.forEach(c=>{h+=`<div class="cell ${c.yours?"yours":""}" data-col="${esc(c.k)}" data-row="${esc(r.k)}">${r.ls.filter(l=>colOf(l)===c.k).sort(late).map(card).join("")}</div>`;});
+    });
+    h+=`</div>`;
+  }
+  if(S.focus==null)h+=`<div style="margin-top:14px"><button class="btn" data-act="view" data-v="backlog">Backlog ${S.ideas.length} ›</button></div>`;
+  return h;
+}
+function dropOn(id,col){
+  const l=leaf(id),from=l.state;
+  if(S.gen.cols!=="state"){ if(S.gen.cols==="agent")toast("On this board a drop would hand the task to that agent (a picture here)."); else toast("Drag between states needs the By state board."); return; }
+  if(from==="review"&&col==="Done"){l.state="done";delete l.min;logAdd("you","passed "+id,[id]);toast(id+" passed.");}
+  else if(from==="review"&&col==="Doing"){modal(`<h3>Send ${id} back</h3><div class="dim">Agent ${l.who} reads your line.</div><input type="text" id="mline" placeholder="Why? e.g. also handle the empty code" autofocus><div class="mrow"><button class="btn" data-act="mclose">Cancel</button><button class="btn pri" data-act="sendback" data-id="${id}">Send back</button></div>`);return;}
+  else if((from==="ready")&&col==="Doing"){modal(`<h3>Hand ${id} to…</h3>${["A","B","D"].map(a=>`<div><label><input type="radio" name="who" value="${a}" ${a==="A"?"checked":""}> agent ${a}</label></div>`).join("")}<div><label><input type="radio" name="who" value="you"> I take it myself</label></div><div class="mrow"><button class="btn" data-act="mclose">Cancel</button><button class="btn pri" data-act="handto" data-id="${id}">Hand over</button></div>`);return;}
+  else {toast(from==="waiting"?id+" waits for "+l.need+": it cannot move yet.":"Not a drag you make: the card goes back.");return;}
+  render();
+}
+
+/* ---------- backlog ---------- */
+function renderBacklog(){
+  const brow=(id,d)=>{
+    const ls=under(id),dn=ls.filter(l=>l.state==="done").length,pad=`padding-left:${8+d*20}px`;
+    if(!isPar(id)){const l=leaf(id);
+      return `<div class="rr ${S.sel===id?"sel":""}" style="${pad}" data-act="sel" data-id="${id}"><span class="fold"></span><span class="${mcls[l.state]}">${STATE[l.state][1]}</span><span class="t">${l.id} ${l.role} ${esc(nm(l))}</span><span class="c">${l.who&&l.state!=="done"?ag(l.who)+" · ":""}${l.state==="needs"?"needs you":l.state}${l.need?" · ⊘ "+l.need:""}</span><span class="c">${esc(fileOf(l))}</span><span class="c">${l.fl?'<span class="fl">!</span> ':""}${l.q&&l.state==="needs"?'<span class="qm">?</span>':""}</span></div>`;}
+    const open=S.bopen.has(id),R=ROOT[id],st=stateOf(id);
+    return `<div class="rr ${S.sel===id?"sel":""}" style="${pad}" data-act="sel" data-id="${id}" data-par="1"><span class="fold" data-act="bfold" data-id="${id}">${open?"▾":"▸"}</span><span class="${mcls[st]}">${STATE[st][1]}</span><span class="t">${d?esc(ttl(id)):`<b>${esc(ttl(id))}</b>`}</span><span class="c">${R?R.kind+" · ":""}${dn}/${ls.length}${R?" · "+ag(R.who||"")+(R.was?" ↩1":""):""}</span><span class="c">${new Set(ls.map(l=>l.node)).size} nodes · ${new Set(ls.map(fileOf)).size} files</span><span class="c">${ls.some(l=>l.fl)?'<span class="fl">!</span> ':""}${ls.some(l=>l.q&&l.state==="needs")?'<span class="qm">?</span> ':""}<span class="go" data-act="focus" data-id="${id}" title="Focus on it">⌖</span></span></div>`+(open?kids(id).map(k=>brow(k,d+1)).join(""):"");};
+  let h=`<div class="bl"><h4>▾ NOW · ${S.focus?"under "+esc(ttl(S.focus)):roots().length+" roots"} · ${under(S.focus).length} leaves${S.focus?"":" · 2 agents"} <span style="text-transform:none;float:right">▸ unfolds a task: root, part, leaf</span></h4>${kids(S.focus).map(k=>brow(k,0)).join("")}
+   ${S.rootsApproved?"":`<h4>▾ PROPOSED 1 <span style="text-transform:none;float:right">an agent's plan: your yes</span></h4><div class="rr" data-act="selroot" data-id="C"><span class="m-prop">◇</span><span class="t"><b>Clean up logging</b></span><span class="c">chore · 4 steps · by C</span><span class="c">6 nodes · 5 files</span><span class="c"><span class="fl">!</span> 1</span><button class="btn pri" data-act="yt">Approve…</button></div>`}
+   <div class="line" id="theLine"><span>the line · drag an idea up to start it</span></div><h4>▾ NEXT · drag to rank</h4>`;
+  S.ideas.forEach((i,k)=>{h+=`<div class="rr" draggable="true" data-idea="${i.id}"><span class="dim">${k+1}</span><span class="dim">◌</span><span class="t">${esc(i.title)}</span><span class="c">${i.kind} · ${i.planned?"planned · "+i.steps:"not planned"}${i.about?" · "+i.about:""}${i.planned?` · <b style="color:var(--warn)">meets ${i.meets}</b>`:""}</span>${i.planned?"":`<button class="btn" data-act="planit" data-id="${i.id}">Plan it ▶</button>`}</div>`;});
+  h+=`<div class="rr dim" data-act="plus">+ Add an idea…</div><h4 class="fold">▸ DROPPED 1</h4><div class="dim" style="padding-left:8px;font-size:12px">Send an email when stock is low · 2026-11-25 · "not now"</div></div>`;
+  return h;
+}
+function startIdea(i){
+  const R=ROOT.E;R.who=null;S.started=true;
+  i.leaves.forEach(([id,role,node])=>L.push({id,root:"E",role,node,state:"ready",plan:"Part of "+i.title+".",reads:[]}));
+  S.ideas=S.ideas.filter(x=>x!==i);logAdd("you","started **Expire a discount code**",["E"]);toast("Started: its 3 leaves are ready on the board.");
+}
+
+/* ---------- timeline ---------- */
+function renderTimeline(){
+  const U=under(S.focus), bars=BARS.filter(b=>U.some(l=>l.id===b.id)), T=S.lanes==="task";
+  const key=b=>T?childIn(leaf(b.id),S.focus):S.lanes==="agent"?b.ag:leaf(b.id).node;
+  const lanes=T?kids(S.focus):[...new Set(bars.map(key))];
+  const lab=k=>T?ttl(k):S.lanes==="agent"?"agent "+k:NODES[k][0];
+  const sub=k=>T&&ROOT[k]?ROOT[k].wt:"";
+  const pct=m=>(m/NOW*100).toFixed(2)+"%";
+  const colr=a=>`var(--a${a})`;
+  const grid=[0,30,60,90,120].map(m=>`<div class="gl" style="left:${pct(m)}"></div>`).join("")+`<div class="now" style="left:100%"></div>`;
+  const left=k=>BARS.filter(b=>key(b)===k&&b.m==="◐").length?"":"";
+  const rightOf=k=>{ if(!T)return ""; return under(k).filter(l=>["ready","waiting"].includes(l.state)).map(l=>l.id+(l.fl?" !":"")+(l.state==="waiting"?" ⊘ "+l.need:"")).join("   ");};
+  let h=`<div class="gen"><span>lanes <select data-g="lanes">${[["task","by task"],["agent","by agent"],["node","by node"]].map(([v,t])=>`<option value="${v}" ${S.lanes===v?"selected":""}>${t}</option>`).join("")}</select></span><span>zoom: an hour (a day and a week are pictures)</span></div>
+  <div class="tl"><div></div><div style="position:relative;height:20px;color:var(--dim);font-size:11px">${[0,30,60,90,120].map(m=>`<span style="position:absolute;left:${pct(m)};transform:translateX(-50%)">${hm(m)}</span>`).join("")}<span style="position:absolute;right:0;color:var(--err)">11:08 now</span></div><div class="dim" style="padding-left:10px;font-size:11px">${T?"left, in order":""}</div>`;
+  lanes.forEach(k=>{
+    h+=`<div class="lab"><b>${esc(lab(k))}</b>${T&&isPar(k)?` <span class="go" data-act="focus" data-id="${k}" title="Focus on it">⌖</span>`:""}<div class="dim" style="font-size:11px">${esc(sub(k))}</div></div><div class="trk">${grid}${bars.filter(b=>key(b)===k).map(b=>{const l=leaf(b.id);
+      return `<div class="tb2 ${S.sel===b.id?"sel":""}" style="left:${pct(b.s)};width:${pct(b.e-b.s)};background:${colr(b.ag)}" data-act="sel" data-id="${b.id}" title="${b.id} · agent ${b.ag} · ${hm(b.s)}–${hm(b.e)}">${b.id}${b.ag==="D"&&b.id==="B.1"?" D":""} ${b.m}</div>`;}).join("")}</div><div class="right">${esc(rightOf(k))}</div>`;});
+  // waiting for you
+  const inU=id=>U.some(l=>l.id===id);
+  const w=[["1.2 review",t2m("10:08"),leaf("1.2").state==="review"&&inU("1.2")],["2.1 question",t2m("10:22"),leaf("2.1").state==="needs"&&inU("2.1")],["◇ Clean up logging",t2m("10:50"),!S.rootsApproved&&S.focus==null]];
+  h+=`<div class="lab"><b>waiting for you</b><div class="dim" style="font-size:11px">the lane to make shorter</div></div><div class="trk" style="height:${22+w.filter(x=>x[2]).length*22}px">${grid}${w.filter(x=>x[2]).map((x,i)=>`<div class="tb2 hatch" style="left:${pct(x[1])};width:${pct(NOW-x[1])};top:${8+i*22}px">${x[0]} · ${NOW-x[1]} min</div>`).join("")}</div><div class="right"></div>`;
+  // you
+  const you=LOG.filter(e=>e[1]==="you"&&(S.focus==null||e[3].some(t=>inU(t)||pathOf(S.focus).includes(t))));
+  h+=`<div class="lab"><b>you</b></div><div class="trk">${grid}${you.map(e=>`<span class="tmark" style="left:${pct(t2m(e[0]))}" title="${e[0]} ${esc(e[2].replace(/\*\*/g,""))}">▲</span>`).join("")}</div><div class="right"></div>`;
+  h+=`</div><div class="dim" style="margin-top:10px;font-size:12px">Right of <i>now</i> is an order, not dates: nobody estimated anything. Bars: ◎ finished · ↩ handed back · ? asked · ◐ still going · ✓ you passed it. ▲ your clicks.</div>`;
+  return h;
+}
+
+/* ---------- agents ---------- */
+const AG={A:{root:"A",stats:" · 1 question",built:"2/2"},D:{root:"B",stats:"",built:"–"},B:{root:"B",gone:"handed B.1 back at 10:31 · out of context",stats:" · 1 handed back",built:"1/2"},C:{root:"C",stats:" · 1 plan",built:"–"}};
+function agentInfo(a){
+  const mine=real().filter(l=>l.who===a), now=mine.filter(l=>l.state==="doing"), waits=mine.filter(l=>["needs","review"].includes(l.state));
+  const r=AG[a].root, holds=ROOT[r].who===a, next=holds?under(r).filter(l=>["ready","waiting"].includes(l.state)):[];
+  const plan=a==="C"&&!S.rootsApproved, log=LOG.filter(e=>e[1]===a), bars=BARS.filter(b=>b.ag===a);
+  const st=now.length?"working":waits.length||plan?"waiting for you":AG[a].gone?"stopped":"idle";
+  return {a,r,holds,now,waits,next,plan,st,last:log[log.length-1],bars,fin:bars.filter(b=>b.m.includes("◎")).length};
+}
+function renderAgents(){
+  const U=under(S.focus), inU=l=>U.includes(l);
+  const list=["A","D","B","C"].map(agentInfo).filter(i=>S.focus==null||i.now.concat(i.waits,i.next).some(inU)||i.bars.some(b=>U.some(l=>l.id===b.id)));
+  const n=x=>list.filter(i=>i.st===x).length, free=roots().filter(r=>!ROOT[r].who), freeN=free.reduce((t,r)=>t+under(r).filter(l=>l.state==="ready").length,0);
+  const pct=m=>(m/NOW*100).toFixed(2)+"%";
+  const chip=l=>`<span class="lchip ${S.sel===l.id?"sel":""}" data-act="sel" data-id="${l.id}"><span class="${mcls[l.state]}">${STATE[l.state][1]}</span> ${l.id} ${l.role} ${esc(nm(l))}${l.fl?' <span class="fl">!</span>':""}${l.state==="waiting"?` <span class="dim">⊘ ${l.need}</span>`:""}</span>`;
+  const rchip=r=>`<span class="lchip ${S.sel===r?"sel":""}" data-act="sel" data-id="${r}" data-par="1" title="Double-click: focus on it">${esc(ROOT[r].title)}</span>`;
+  let h=`<div class="nums"><div><b>${n("working")}</b>working</div><div><b>${n("waiting for you")}</b>waiting for you</div><div><b>0</b>quiet</div><div><b>${n("stopped")}</b>stopped</div><div><b>${n("idle")}</b>idle</div><div><b>${freeN}</b>ready, no one has</div></div><div class="agrid">`;
+  list.forEach(i=>{const a=i.a,R=ROOT[i.r],mark={working:"◐","waiting for you":"?",stopped:"↩",idle:"○"}[i.st];
+    h+=`<div class="acard st-${i.st.split(" ")[0]}"><div class="ah"><span class="adot" style="background:var(--a${a})"></span><b>agent ${a}</b><span class="dim" style="font-size:12px">via you</span><span class="sp"></span><span class="ast">${mark} ${i.st}</span></div>
+     <div class="arow"><span class="dim">${ic("git-branch")} ${R.wt||"no worktree yet"}</span>${rchip(i.r)}${i.holds?"":R.proposed?"":`<span class="dim">now with agent ${R.who}</span>`}</div>
+     ${i.holds?segbar(i.r):""}
+     <div class="alab">Now</div><div>${i.now.length?i.now.map(l=>chip(l)+` <span class="dim">${l.min||0} min</span>`).join("<br>")
+        :i.plan?`<span class="dim">proposed a plan at 10:50 · 4 steps · <span class="fl">!</span> 1 · nothing starts before your yes</span>`
+        :AG[a].gone?`<span class="dim">${AG[a].gone}</span> <button class="btn" data-act="handoff">Read the handoff ›</button>`
+        :i.waits.length?`<span class="dim">nothing: all it has waits for you</span>`:`<span class="dim">nothing</span>`}</div>
+     <div class="alab">Today · 09:00 to now</div><div class="atrk">${i.bars.map(b=>`<i style="left:${pct(b.s)};width:${pct(b.e-b.s)};background:var(--a${a})" data-act="sel" data-id="${b.id}" title="${b.id} · ${hm(b.s)}–${hm(b.e)} ${b.m}"></i><em style="left:${pct(b.s)}">${b.id}</em>`).join("")||(i.plan?`<em class="free" style="left:${pct(t2m("10:50"))}">◇ plan</em>`:"")}</div>
+     ${i.waits.length||i.plan?`<div class="alab" style="color:var(--blue)">Waits for you</div><div>${i.waits.map(l=>`${chip(l)} <span class="dim">${l.min||0} min</span> <button class="btn ${l.state==="needs"?"pri":""}" data-act="${l.state==="needs"?"answer":"ytgo"}" data-id="${l.id}" data-b="Review">${l.state==="needs"?"Answer":"Review"}</button>`).join("<br>")}${i.plan?`${rchip("C")} <span class="dim">18 min</span> <button class="btn" data-act="ytgo" data-id="C" data-b="Look">Look</button>`:""}</div>`:""}
+     ${i.next.length?`<div class="alab">Next, in order</div><div>${i.next.map(chip).join(' <span class="dim">→</span> ')}</div>`:""}
+     <div class="alab">Last word</div><div class="alast">${i.last?i.last[0]+" · "+md(i.last[2]):"—"}</div>
+     <div class="afoot"><span>today: ${i.fin} finished${AG[a].stats} · as built ${AG[a].built}</span><span class="sp"></span>${i.now.length?`<button class="btn" data-act="alog" data-id="${i.now[0].id}">Log</button><button class="btn" data-act="stub" data-m="Stop…: agent ${a} is asked to hand back. It writes the handoff note and the leaf is ready again, with its branch. A picture here.">Stop…</button>`:""}${i.st!=="stopped"&&!i.plan?`<button class="btn" data-act="stub" data-m="Give it a task: pick a ready leaf or a root. A picture here; on the board it is the drag Todo → Doing.">Give it a task</button>`:""}</div></div>`;});
+  free.forEach(r=>{h+=`<div class="acard"><div class="ah"><span class="adot" style="background:var(--dim)"></span><b>no one</b><span class="sp"></span><span class="ast">${under(r).filter(l=>l.state==="ready").length} ready</span></div><div class="arow">${rchip(r)}</div>${segbar(r)}<div class="alab">Ready, in order</div><div>${under(r).filter(l=>l.state==="ready").map(chip).join(' <span class="dim">→</span> ')}</div><div class="afoot"><span class="sp"></span><button class="btn pri" data-act="stub" data-m="Hand to an agent: a picture here.">Hand to an agent ▶</button></div></div>`;});
+  return h+`</div><div class="dim" style="margin-top:12px;font-size:12px">One card for each agent: what it is on, what of its work waits for you, what it will take next, and its last word. Nothing here is typed in: it is the claims and the log.</div>`;
+}
+
+/* ---------- insights ---------- */
+function renderInsights(){
+  const rl=under(S.focus),open=rl.filter(l=>l.state!=="done").length,ready=rl.filter(l=>l.state==="ready").length,doing=rl.filter(l=>l.state==="doing").length;
+  const inF=id=>S.focus==null||(id[0]==="F"?FLAGS.filter(f=>f.id===id).some(f=>rl.some(l=>l.id===f.a||l.id===f.b)):rl.some(l=>l.id===id)), yt=yourTurn().filter(r=>inF(r.id)), yn=yt.length;
+  const W=300,H=110,x=m=>(m/NOW*W).toFixed(1),y=v=>(H-8-v/10*(H-22)).toFixed(1);
+  const total=rl.length;
+  const planned=`M${x(0)},${y(0)} L${x(2)},${y(0)} L${x(2)},${y(3)} L${x(12)},${y(3)} L${x(12)},${y(10)} L${W},${y(10)}`;
+  const done=`M${x(0)},${y(0)} L${x(40)},${y(0)} L${x(40)},${y(2)} L${W},${y(2)}`;
+  const wl=yt.filter(r=>r.min);
+  return `<div class="nums">${S.focus?`<div class="dim">under<b style="font-size:13px;color:var(--fg);padding-top:5px">${esc(ttl(S.focus))}</b></div>`:""}<div><b>${open}</b>open</div><div><b>${ready}</b>ready</div><div><b>${doing}</b>doing</div><div><b>${yn}</b>your turn</div><div><b>0</b>quiet</div><div><b>${rl.filter(l=>l.ho).length}</b>handed over</div></div>${S.focus?'<div class="dim" style="font-size:12px;margin-bottom:8px">The numbers and <i>Waiting for you</i> follow the focus. The other three pictures are drawn for all tasks in this mockup.</div>':""}
+  <div class="cards4">
+   <div class="ic4"><h5>Done against planned</h5><svg viewBox="0 0 ${W} ${H}" width="100%"><path d="${planned}" fill="none" stroke="var(--dim)" stroke-width="2"/><path d="${done}" fill="none" stroke="var(--ok)" stroke-width="2"/><text x="${W-4}" y="${y(10)-4}" text-anchor="end" fill="var(--dim)" font-size="10">planned 10</text><text x="${W-4}" y="${y(2)-4}" text-anchor="end" fill="var(--ok)" font-size="10">done 2</text><text x="0" y="${H}" fill="var(--dim)" font-size="10">09:00</text><text x="${W}" y="${H}" text-anchor="end" fill="var(--dim)" font-size="10">11:08</text></svg><div class="dim" style="font-size:11px">The top line steps up when a plan is approved.</div></div>
+   <div class="ic4"><h5>Waiting for you</h5>${wl.map(r=>`<div class="li"><span>${r.k} ${esc(r.id.length<4?r.id+" "+r.d.split(" ·")[0]:r.t)}</span><span class="sp"></span><b>${r.min} min</b></div>`).join("")||'<div class="empty">nothing waits</div>'}<div class="dim" style="margin-top:8px;font-size:12px">today: ${4+(S.answered?1:0)} answered · median 6 min<br><b style="color:var(--fg)">longest ${wl.length?wl[0].min+" min (open)":"0"}</b></div></div>
+   <div class="ic4"><h5>Planned and as built</h5><div class="dim" style="font-size:11px">of 4 leaves built</div><div class="li"><span>as planned</span><span class="sp"></span><b>3</b></div><div class="li"><span>+ a node not planned</span><span class="sp"></span><b>1</b> <span class="dim">B.1</span></div><div class="li"><span>planned, not touched</span><span class="sp"></span><b>0</b></div><div class="dim" style="margin-top:8px;font-size:12px">by agent  A 2/2 · B 1/2 · D –</div></div>
+   <div class="ic4 wide"><h5>Busy nodes</h5><div class="busy"><div data-act="gotoNode" data-n="checkout_order"><span class="k-function">ƒ</span> checkout_order <span class="dim">3 tasks · 1 flag · 1 handoff</span></div><div data-act="gotoNode" data-n="OrderRequest.total"><span class="k-function">ƒ</span> OrderRequest.total <span class="dim">2 tasks · 1 flag</span></div><div data-act="gotoNode" data-n="OrderRequest"><span class="k-class">◆</span> OrderRequest <span class="dim">2 tasks · 1 question</span></div><div data-act="gotoNode" data-n="find_discount"><span class="k-function">ƒ</span> find_discount <span class="dim">3 tasks</span></div></div></div>
+  </div>`;
+}
+
+/* ---------- panel ---------- */
+function touches(l){
+  const t=[`<div class="tch"><b class="role ${l.role==="+"?"c":"m"}">${l.role}</b>${esc(nm(l))}${GHOST[l.node]?`<span class="dim">ghost · ${GHOST[l.node]}</span>`:""}<span class="sp"></span><span class="go" data-act="loc" data-id="${l.id}" title="Open in Canvas">⊞</span>${GHOST[l.node]?"":`<span class="go" data-act="code" data-id="${l.id}" title="Go to code">↗</span>`}</div>`];
+  (l.reads||[]).forEach(r=>t.push(`<div class="tch"><span class="dim role">·</span>${esc(NODES[r][0])}<span class="sp"></span></div>`));
+  (l.found||[]).forEach(r=>t.push(`<div class="tch"><b class="role m">✎</b>${esc(NODES[r][0])}<span class="sp"></span><span class="fl" style="font-size:11px">found, not in the plan</span></div>`));
+  return t.join("");
+}
+function renderPanel(){
+  const p=$("#panel");
+  if(!S.sel){p.classList.remove("on");p.innerHTML="";return;}
+  p.classList.add("on");
+  const isRoot=isPar(S.sel), l=isRoot?null:leaf(S.sel), P=ROOT[S.sel]||PART[S.sel], R=isRoot?ROOT[P.root||P.id]:ROOT[l.root];
+  const title=ttl(S.sel), canFocus=isRoot&&!(P.proposed&&!S.rootsApproved);
+  const st=isRoot?(P.proposed&&!S.rootsApproved?"◇ proposed":STATE[stateOf(S.sel)][1]+" "+(ROOT[S.sel]?"root":"part")+" · "+kids(S.sel).length+" inside"):STATE[l.state][1]+" "+(l.state==="needs"?"needs you":l.state);
+  let h=`<div class="ph"><h3><span style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(title)}</span><span class="dim" style="font-size:12px;font-weight:400">${st}</span><button class="ib" data-act="closeP" title="Esc">${ic("close")}</button></h3>
+   <div class="dim" style="font-size:12px;margin-top:3px">${isRoot?`${R.kind}${R.wt?" · "+R.wt:""}`:`${l.who&&l.state!=="done"?"agent "+l.who+" via you · ":""}${R.wt} ${l.min&&l.state!=="done"?"· "+l.min+" min":""}`} <span style="float:right">${canFocus?`<button class="btn" data-act="focus" data-id="${S.sel}" style="margin-right:6px" title="Show what is under it">⌖ Focus</button>`:""}${ic("play")} ${ic("ellipsis")}</span></div></div>
+   <div class="ptabs">${["brief","log","review"].map(t=>`<button class="${S.ptab===t?"on":""}" data-act="ptab" data-t="${t}">${{brief:"Brief",log:"Log "+logFor().length,review:"Review"}[t]}</button>`).join("")}</div>`;
+  if(l&&l.id==="B.1")h+=`<div class="banner">↩ <span>handed over once · B → D · 10:40</span><span class="sp"></span><button class="btn" data-act="handoff">Read it ›</button></div>`;
+  if(l&&l.id==="2.1"&&l.state==="needs")h+=`<div class="banner" style="border-color:var(--blue);background:var(--yours)">? <span>agent A asked 46 min ago</span><span class="sp"></span><button class="btn pri" data-act="answer">Answer</button></div>`;
+  h+=`<div class="pb">`;
+  if(S.ptab==="brief"){
+    h+=`<h6>Plan</h6><div>${md(isRoot?P.plan:l.plan)}</div>`;
+    if(isRoot){h+=`<h6>Inside</h6>${kids(S.sel).map(k=>{const st=stateOf(k),u=under(k);return `<div class="tr" data-act="sel" data-id="${k}"><span class="m ${mcls[st]}">${STATE[st][1]}</span><span class="t">${esc(ttl(k))}</span>${isPar(k)?`<span class="d">${u.filter(x=>x.state==="done").length}/${u.length}</span>`:""}</div>`;}).join("")||'<div class="empty">its 4 steps are not work until you approve</div>'}`;
+      h+=`<h6>Check</h6><code>${R.check||"—"}</code>`;}
+    else{
+      h+=`<h6>Touches</h6>${touches(l)}`;
+      if(l.state==="waiting")h+=`<h6>Needs</h6><div>⊘ ${l.need} creates a node this leaf reads, by hand</div>`;
+      h+=`<h6>Check</h6><code>${R.check}</code>${l.ch==="fail"?'<div style="margin-top:3px"><span class="fl">✗ 1 failing</span> · run 10:29 by agent B <button class="btn" style="float:right" data-act="stub" data-m="Run: a picture here">Run</button></div>':l.ch==="ok"?'<div style="margin-top:3px;color:var(--ok)">✓ passes · run 10:08</div>':""}`;
+      const fl=FLAGS.filter(f=>f.a===l.id||f.b===l.id);
+      if(fl.length)h+=`<h6>Flags</h6>${fl.map(f=>`<div class="tch"><span class="fl">!</span> ${f.t}<span class="sp"></span><button class="btn" data-act="stub" data-m="Settle: mockup 4">Settle</button></div>`).join("")}`;
+      h+=`<h6>Fields</h6><div class="mono" style="font-size:11.5px;line-height:1.7">id k${l.id.replace(".","")}f3<br>kind ${R.kind} · root ${esc(R.title)}<br>branch ${R.wt}${l.state!=="ready"?" @ 3fa9c1e":""}<br>size 1 node · handed over ${l.ho||0}<br>labels area=checkout <span class="dim">+ label</span></div>`;
+    }
+  } else if(S.ptab==="log"){
+    const ev=logFor().slice().reverse();
+    h+=ev.length?ev.map(e=>`<div class="lg"><div class="w">${e[0]} · ${e[1]==="you"?"you":"agent "+e[1]}</div><div>${md(e[2])}</div></div>`).join(""):'<div class="empty">nothing yet</div>';
+    h+=`<div style="margin-top:10px"><input type="text" disabled placeholder="Say something… (a picture)" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:3px;padding:4px 6px"></div>`;
+  } else {
+    if(!l||["ready","waiting"].includes(l.state))h+=`<div class="empty">Nothing built yet. The review appears once there is something built.</div>`;
+    else h+=`<h6>Planned and as built</h6><div class="tch"><b style="color:var(--ok)">✓</b>${l.role} ${esc(nm(l))}<span class="sp"></span><span class="dim">as planned</span></div>${(l.found||[]).map(f=>`<div class="tch"><b class="fl">!</b>✎ ${f}<span class="sp"></span><span class="dim">not in the plan</span></div>`).join("")}<h6>Check</h6>${l.ch==="ok"?"✓ passes":l.ch==="fail"?'<span class="fl">✗ 1 failing: test_checkout_out_of_stock</span>':"not run yet"}${l.state==="review"?'<div style="margin-top:12px;display:flex;gap:8px"><button class="btn pri" data-act="pass" data-id="'+l.id+'">Pass</button><button class="btn" data-act="stub" data-m="Send back: drag Review → Doing on the board">Send back…</button></div>':""}`;
+  }
+  p.innerHTML=h+"</div>";
+}
+function logFor(){ if(!S.sel)return[]; const ids=isPar(S.sel)?[S.sel,...under(S.sel).map(l=>l.id)]:[S.sel]; return LOG.filter(e=>e[3].some(t=>ids.includes(t))); }
+
+/* ---------- your turn ---------- */
+function renderYT(){
+  const y=$("#yt");y.classList.toggle("on",S.yt);if(!S.yt)return;
+  const rows=yourTurn();
+  let h=`<div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0">YOUR TURN ${rows.length}</h3><span class="dim">longest first</span><span class="sp"></span><button class="ib" data-act="yt">${ic("close")}</button></div>`;
+  if(S.qopen&&leaf("2.1").state==="needs")h+=`<div class="qcard"><div class="dim">? QUESTION · 2.1 ✎ OrderRequest · agent A via you · 10:22 · waiting 46 min · <b>holds 2</b></div>
+   <p>OrderRequest is also the body of POST /checkout: <code>api.py::checkout</code> takes it as it is. So the new field is in the API from this leaf on. The plan calls it <code>code</code>; 3.1 calls it <code>discount_code</code> on the finished order.</p>
+   <label><input type="radio" name="opt" value="discount_code on both" checked> <code>discount_code</code> on both <span class="pick">← agent A would pick this: "a field in an API is hard to rename later, and <code>code</code> alone says little"</span></label>
+   <label><input type="radio" name="opt" value="code on the request, discount_code on the order"> <code>code</code> on the request, <code>discount_code</code> on the order</label>
+   <label><input type="radio" name="opt" value="your own words"> Something else: <input type="text" style="width:60%" placeholder="…"></label>
+   <div style="margin-top:8px"><button class="btn pri" data-act="sendAnswer">Answer</button> <button class="btn" data-act="qclose">Not now</button> <span class="dim" style="margin-left:8px">meanwhile agent A went on with 2.2</span></div></div>`;
+  h+=rows.map(r=>`<div class="yr"><span class="mk">${r.k}</span><span style="flex:1"><b>${r.id.length<4&&!r.id.startsWith("F")?r.id+" ":""}${esc(r.t)}</b> <span class="dim">${r.d}</span></span><span class="dim">${r.min?r.min+" min":""}</span><button class="btn ${r.btn==="Answer"?"pri":""}" data-act="ytgo" data-id="${r.id}" data-b="${r.btn}">${r.btn}</button></div>`).join("");
+  h+=`<div class="dim" style="margin-top:14px;font-size:12px">Review, Look and Settle select the task and open the panel; Answer works here.</div>`;
+  y.innerHTML=h;
+}
+
+/* ---------- canvas stub ---------- */
+const FILES=[["app/checkout.py",["checkout_order","cancel_checkout"]],["app/models.py",["OrderRequest","OrderRequest.total"]],["app/discounts.py",["Discount","find_discount"],1],["app/orders.py",["CompletedOrder","create_order"]],["app/payments.py",["charge_payment","retry_charge"]]];
+function renderCanvas(){
+  const selLeaf=S.sel&&!isPar(S.sel)?leaf(S.sel):null, lens=S.sel||S.focus, reads=selLeaf?(selLeaf.reads||[]):[];
+  const ring=new Set(selLeaf?[selLeaf.node]:lens&&isPar(lens)?under(lens).map(l=>l.node):S.hlNode?[S.hlNode]:[]);
+  const name=lens?(selLeaf?selLeaf.id:ttl(lens)):"";
+  $("#lensTxt").textContent=lens?"lens on "+name:"";
+  $("#cv").innerHTML=(lens?`<div class="lens">lens on <b>${esc(name)}</b> · ringed: what it writes${selLeaf?" · outlined: what it reads":""}</div>`:"")+FILES.map(([f,ns,gh])=>`<div class="fcard ${gh?"ghost":""}"><div class="fh"><span class="k-file">${ic("file")}</span><b>${f.split("/")[1]}</b>${gh?'<span class="dim">ghost · on a branch</span>':""}</div>${ns.map(n=>{
+    const ts=real().filter(l=>l.node===n&&l.state!=="done");
+    return `<div class="nrow ${ring.has(n)?"ring":""} ${reads.includes(n)?"read":""}" data-act="nodeclick" data-n="${n}"><span class="${NODES[n][1]==="class"?"k-class":"k-function"}">${ic(NODES[n][1]==="class"?"symbol-class":"symbol-method")}</span>${esc(NODES[n][0])}<span class="sp"></span>${ts.map(t=>`<span class="tm"><span class="${mcls[t.state]}">${STATE[t.state][1]}</span> ${t.id}</span>`).join(" ")}</div>`;}).join("")}</div>`).join("");
+}
+
+/* ---------- render ---------- */
+function render(){
+  document.body.classList.toggle("side",S.layout==="side");
+  $$("[data-layout]").forEach(b=>b.classList.toggle("on",b.dataset.layout===S.layout));
+  $$(".tab").forEach(t=>t.classList.toggle("on",S.layout==="side"||t.dataset.tab===S.tab));
+  $("#pageG").classList.toggle("off",S.layout==="tabs"&&S.tab!=="page");$("#canvasG").classList.toggle("off",S.layout==="tabs"&&S.tab!=="canvas");
+  renderTree();renderBar();renderCrumbs();
+  $("#view").innerHTML={board:renderBoard,agents:renderAgents,backlog:renderBacklog,timeline:renderTimeline,insights:renderInsights}[S.view]();
+  renderPanel();renderYT();renderCanvas();
+  if(S._focusQ){const i=$("#q input");i&&i.focus();S._focusQ=false;}
+}
+function select(id,opts={}){S.sel=id;if(opts.tab)S.ptab=opts.tab;else if(S.ptab==="review"&&isPar(id))S.ptab="brief";render();}
+
+/* ---------- events ---------- */
+document.addEventListener("click",e=>{
+  const mi=e.target.closest(".mi");if(mi&&mi._f){mi._f();$("#menu").style.display="none";return;}
+  if(!e.target.closest("#menu"))$("#menu").style.display="none";
+  const t=e.target.closest("[data-act],[data-layout],[data-theme],[data-tab]");if(!t)return;
+  if(t.dataset.layout){S.layout=t.dataset.layout;render();return;}
+  if(t.dataset.theme){document.body.classList.toggle("light",t.dataset.theme==="light");$$("[data-theme]").forEach(b=>b.classList.toggle("on",b===t));return;}
+  if(t.dataset.tab&&!t.dataset.act){if(S.layout==="tabs"){S.tab=t.dataset.tab;render();}return;}
+  const a=t.dataset.act,id=t.dataset.id;
+  switch(a){
+   case"view":S.view=t.dataset.v;S.yt=false;render();break;
+   case"yt":S.yt=!S.yt;S.tab="page";render();break;
+   case"openPage":S.tab="page";render();break;
+   case"sel":{const now=Date.now(); // a second click on the same parent within 400 ms is a double-click: focus
+     if(t.dataset.par&&S._lc===id&&now-S._lt<400){S._lc=null;setFocus(id);break;} S._lc=id;S._lt=now;select(id);break;}
+   case"focus":setFocus(id||null);break;
+   case"alog":select(id,{tab:"log"});break;
+   case"up":setFocus(S.focus?parentOf(S.focus):null);break;
+   case"tfold":S.tfold.has(id)?S.tfold.delete(id):S.tfold.add(id);render();break;
+   case"bfold":S.bopen.has(id)?S.bopen.delete(id):S.bopen.add(id);render();break;
+   case"selroot":select(id);break;
+   case"loc":e.stopPropagation();S.sel=id;S.tab="canvas";if(S.layout==="side"){render();}else{render();}toast("Canvas opened on "+id+" (⊞).");break;
+   case"code":e.stopPropagation();toast("Go to Code: "+nm(leaf(id))+" in "+fileOf(leaf(id)));break;
+   case"closeP":S.sel=null;render();break;
+   case"ptab":S.ptab=t.dataset.t;render();break;
+   case"fold":{const k=t.dataset.k;S.fold.has(k)?S.fold.delete(k):S.fold.add(k);render();break;}
+   case"viewMenu":{const r=t.getBoundingClientRect();if(S.view==="backlog"){toast("The backlog is one list: ranked by drag.");break;}
+     menu(r.left,r.bottom,[["hd","Generated boards"],...[["By state","state","task","level"],["By agent","agent","none","leaves"],["By file","state","file","leaves"],["Ready","task","none","leaves"]].map(([n,c,rw,sh])=>[n,()=>{S.gen={name:n,cols:c,rows:rw,where:n==="Ready"?"ready":null};S.show=sh;render();}])]);break;}
+   case"scopeMenu":{const r=t.getBoundingClientRect();menu(r.left,r.bottom,[["All",()=>{S.scope="all";render();}],["Under MAIN's focus (app/checkout.py)",()=>{S.scope="focus";render();}],["On the selected node",()=>{S.scope="node";render();}]]);break;}
+   case"fold2":break;
+   case"plus":toast("+ a new idea: a message in this mockup.");break;
+   case"planit":toast("Plan it ▶: hands the idea to an agent. A message here.");break;
+   case"stub":toast(t.dataset.m);break;
+   case"mclose":closeModal();break;
+   case"handoff":modal(handoffHTML());break;
+   case"sendback":{const l=leaf(id),line=$("#mline").value||"(no line)";l.state="doing";l.min=0;logAdd("you",`sent ${id} back to agent ${l.who}: "${line}"`,[id]);closeModal();toast(id+" is back to agent "+l.who+".");render();break;}
+   case"handto":{const l=leaf(id),w=($("input[name=who]:checked")||{}).value;l.state="doing";l.min=0;l.who=w==="you"?"Y":w;if(w==="you")l.who=null;logAdd("you","gave "+id+" to "+(w==="you"?"yourself":"agent "+w),[id]);closeModal();toast(id+" is doing.");render();break;}
+   case"pass":{const l=leaf(id);l.state="done";logAdd("you","passed "+id,[id]);toast(id+" passed.");render();break;}
+   case"answer":S.yt=true;S.qopen=true;render();break;
+   case"qclose":S.qopen=false;render();break;
+   case"sendAnswer":{const v=($("input[name=opt]:checked")||{}).value;const l=leaf("2.1");l.state="ready";l.q=false;delete l.who;delete l.min;S.answered=true;S.qopen=false;
+     logAdd("you","answered on 2.1: **"+v+"**",["2.1"]);toast("Answered. 2.1 is ready; agent A or the next one reads your answer first.");render();break;}
+   case"ytgo":{const b=t.dataset.b;if(b==="Answer"){S.qopen=true;render();break;}
+     if(id==="C"){select("C");S.yt=false;render();break;}
+     if(id.startsWith("F")){const f=FLAGS.find(x=>x.id===id);S.yt=false;select(f.a);break;}
+     S.yt=false;select(id,{tab:b==="Review"?"review":"brief"});break;}
+   case"gotoNode":{const n=t.dataset.n;S.hlNode=n;S.tab="canvas";if(S.layout==="tabs")S.layout="side";render();toast("Revealed "+NODES[n][0]+" on the canvas.");break;}
+   case"nodeclick":{const n=t.dataset.n,l=real().filter(x=>x.node===n&&x.state!=="done");S.hlNode=n;if(l.length)S.sel=l[0].id;render();break;}
+  }
+});
+function menu(x,y,items){const m=$("#menu");m.innerHTML="";items.forEach(([t,f])=>{const d=document.createElement("div");d.className="mi"+(t==="hd"?" hd":"");d.textContent=t==="hd"?f:t;if(t!=="hd")d._f=f;m.appendChild(d);});m.style.left=Math.min(x,innerWidth-260)+"px";m.style.top=y+"px";m.style.display="block";}
+document.addEventListener("change",e=>{const g=e.target.dataset.g;if(!g)return;const v=e.target.value;
+  if(g==="lanes")S.lanes=v;else if(g==="show"){S.show=v;if(v==="level"){S.gen.cols="state";S.gen.name="By state";}}
+  else{if(v==="—")return;S.gen[g]=v;S.gen.name="Custom";if(g==="rows"||v!=="state")S.show="leaves";}render();});
+document.addEventListener("input",e=>{if(e.target.closest("#q")){S.q=e.target.value;S._focusQ=true;const pos=e.target.selectionStart;render();const i=$("#q input");i.setSelectionRange(pos,pos);}});
+document.addEventListener("mouseover",e=>{const c=e.target.closest(".bd");const n=c?c.dataset.node:null;if(n!==S.lit){S.lit=n;$$(".bd").forEach(x=>x.classList.toggle("lit",!!n&&x.dataset.node===n&&!x.classList.contains("sel")&&x!==c));}});
+/* drag: board cards and backlog ideas */
+let dragId=null,dragIdea=null;
+document.addEventListener("dragstart",e=>{const c=e.target.closest(".bd"),r=e.target.closest("[data-idea]");if(c){dragId=c.dataset.id;c.classList.add("dragging");e.dataTransfer.setData("text/plain",dragId);}else if(r){dragIdea=r.dataset.idea;e.dataTransfer.setData("text/plain",dragIdea);}});
+document.addEventListener("dragend",()=>{dragId=dragIdea=null;$$(".dragging,.over").forEach(x=>x.classList.remove("dragging","over"));});
+document.addEventListener("dragover",e=>{if(e.target.closest(".cell")&&dragId||(dragIdea&&(e.target.closest("[data-idea],#theLine,.bl h4,.bl .rr")))){e.preventDefault();$$(".over").forEach(x=>x.classList.remove("over"));const t=e.target.closest(".cell,[data-idea],#theLine");t&&t.classList.add("over");}});
+document.addEventListener("drop",e=>{
+  if(dragId){const c=e.target.closest(".cell");if(c){e.preventDefault();dropOn(dragId,c.dataset.col);}}
+  else if(dragIdea){e.preventDefault();const i=S.ideas.find(x=>x.id===dragIdea),r=e.target.closest("[data-idea]");
+    if(r){const j=S.ideas.find(x=>x.id===r.dataset.idea);if(j!==i){S.ideas=S.ideas.filter(x=>x!==i);S.ideas.splice(S.ideas.indexOf(j),0,i);render();}}
+    else{ if(i.planned)startIdea(i);else toast("Plan it first: a not-planned idea cannot cross the line.");render(); }}
+});
+document.addEventListener("keydown",e=>{
+  const typing=/INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
+  if(e.key==="Escape"){if($("#modal").classList.contains("on"))closeModal();else if(S.yt){S.yt=false;S.qopen=false;render();}else if(S.sel){S.sel=null;render();}else if(S.q){S.q="";render();}if(typing)e.target.blur();return;}
+  if(typing||e.metaKey||e.ctrlKey)return;
+  if("12345".includes(e.key)&&e.key){S.view=["board","agents","backlog","timeline","insights"][+e.key-1];S.yt=false;render();}
+  else if(e.key==="/"){e.preventDefault();$("#q input").focus();}
+  else if(e.key==="y"||e.key==="Y"){S.yt=!S.yt;render();}
+  else if(e.key==="Backspace"&&S.focus){setFocus(parentOf(S.focus));}
+  else if(e.key==="Enter"&&S.sel&&isPar(S.sel)){setFocus(S.sel);}
+});
+$("#fYT").addEventListener("click",()=>{S.treeYT=!S.treeYT;render();});
+$("#modal").addEventListener("click",e=>{if(e.target.id==="modal")closeModal();});
+function handoffHTML(){return `<h3>↩ HANDOFF · B.1 ✎ checkout_order</h3><div class="dim">agent B via you → agent D · 10:31 · why: out of context</div><div class="two" style="margin-top:10px">
+ <div><h6>Read from the code and the log</h6><p><b>leaves</b> B.2 ✓ done · B.1 half · B.3 not started</p><p><b>branch</b> fix-stock-leak @ 3fa9c1e<br>1 file not committed: app/checkout.py</p><p><b>as built</b><br>✓ ✎ checkout_order — as planned<br><span class="fl">!</span> ✎ cancel_checkout — <b>not in the plan</b></p><p><b>check</b> <span class="fl">✗</span> pytest tests/test_checkout.py<br>1 failing: test_checkout_out_of_stock</p><p><b>open</b> ! F1 with 2.3 (agent A) · no question open</p><p><b>last step</b> 10:29 "moved the body into the try; ran the check: 1 failing"</p></div>
+ <div><h6>Written by agent B</h6><p><b>NEXT</b><br>Put check_stock and reserve_stock back outside the try, so only a failed payment gives stock back. Then run the check.</p><p><b>TRIED, DID NOT WORK</b><br>The whole body inside one try: "out of stock" then also runs cancel_checkout, and stock that was never reserved is given back.</p><p><b>WATCH OUT</b><br>2.3 (agent A) will add a check at the top of this function. F1 is not settled.</p></div></div>
+ <div class="mrow"><button class="btn pri" data-act="mclose">Close</button></div>`;}
+render();
+</script>
+</body>
+</html>

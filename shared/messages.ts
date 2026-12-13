@@ -2,6 +2,7 @@
 // (docs/10-ui-rework/01-state.md §4). Types only: nothing here runs, so any side can import it.
 
 import type { ContextId, Intent, Session } from "./session";
+import type { TaskAnswer, TasksTree } from "./tasks";
 import type { AsWritten, Place, SettingChoice, StopId, TourAskAnswer, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourSettingsAnswer, TourUnreadable, TourView } from "./tours";
 
 export type Kind = "folder" | "file" | "class" | "function";
@@ -402,6 +403,14 @@ export interface Requests {
   tourCounts: { params: void; result: { counts: Record<string, number> } };
   /** `▶ N` and **Show Tours**: select the node (in `context`), switch the TOURS section to **On the selected node**, show the section. The host does it: the card is on the canvas and the section is in the sidebar */
   showTours: { params: { key: string; context: ContextId }; result: void };
+  /** The rows of the TASKS tree (`vnoc/tasks`): the units, each with what is under it, as the core made them. A page asks once when it starts, and again on each `tasksChanged` */
+  tasks: { params: void; result: TasksTree };
+  /** One task's panel (`vnoc/task`): its row, its brief as lines, its children, its log; `task: null` when the store has no such task. Asked for the selected task, and again on each `tasksChanged` */
+  task: { params: { id: string }; result: TaskAnswer };
+  /** The task the host holds as selected, or null: a page asks once when it starts, then listens for the `taskSelected` event */
+  taskSelected: { params: void; result: { id: string | null } };
+  /** Selects a task (a click on its row), or closes the panel (`null`, the ✕). The host holds it, tells every page, and brings the canvas up when a task is selected: the panel is in it */
+  taskSelect: { params: { id: string | null }; result: void };
   /** The calls of a tour's written stops that are not on the tour (`vnoc/tourCalls`): the card's `+N`. The core keeps it until the tour's file or a stop's file changes; the page asks when the tour's map is drawn and on each `tour` event */
   tourCalls: { params: { id: TourId }; result: TourCallsAnswer };
   /** ■ Stop (`vnoc tour halt`'s act): the core writes the halt; the agent answers it at its next command. The host asks for the tour again, and the state says `stopping`, then `stopped` */
@@ -449,7 +458,7 @@ export interface Events {
   /** the whole session, every time it changes: whole snapshots cannot get out of step, and `seq` drops one that arrives late */
   session: Session;
   /** a menu entry that changes only what the canvas draws (not the session): show a card's code, fit the view, start an edit of a card (it shows its code first). `checkKeys`, `setDraft` and `save` are for the extension's test suite: it cannot press keys in a webview. `saveFile` is the Save button of "Save `<file>` to edit here" on a card; `showDocPanel` opens the canvas's doc panel; `docEdit`, `docSetDraft` and `docSave` (`key`: the doc's path) are Edit, typing and Save in a doc panel, on whichever page shows that doc */
-  viewCommand: { name: "showCode" | "hideCode" | "fitView" | "edit" | "checkKeys" | "setDraft" | "save" | "showDocPanel" | "docEdit" | "docSetDraft" | "docSave" | "saveFile" | "setSearch" | "focusSearch" | "searchKey" | "stageKey" | "stageClick" | "canvasWidth" | "pinDialog" | "askDialog" | "toursClick" | "setView" | "mapClick" | "showTours"; key?: string; text?: string; seq?: number };
+  viewCommand: { name: "showCode" | "hideCode" | "fitView" | "edit" | "checkKeys" | "setDraft" | "save" | "showDocPanel" | "docEdit" | "docSetDraft" | "docSave" | "saveFile" | "setSearch" | "focusSearch" | "searchKey" | "stageKey" | "stageClick" | "canvasWidth" | "pinDialog" | "askDialog" | "toursClick" | "setView" | "mapClick" | "showTours" | "tasksClick"; key?: string; text?: string; seq?: number };
   /** a call tree arrived: the entry's card shows it in its "Calls" section */
   callTree: { key: string; result: CallTreeResult };
   /** what the host is doing about the call tree of this entry: the canvas draws a spinner for `loading` and a retry for `failed`; `idle` is "nothing in flight" */
@@ -480,6 +489,10 @@ export interface Events {
   tourDeleted: { ids: TourId[]; tokens: string[]; words: string };
   /** the open tour, again: it changed, or its place did (the host took the core's answer). The whole view, with the place in it; `unreadable` when the file cannot be read now. `null`: no tour is open */
   tour: { id: TourId; view: TourView | TourUnreadable } | { id: null; view: null };
+  /** the tasks' store moved, or the code the rows were made against did (`vnoc/tasksChanged`): ask again for what is shown */
+  tasksChanged: { rev: number };
+  /** the selected task, again (a click, the ✕, or the task went); null: none */
+  taskSelected: { id: string | null };
 }
 
 /** webview → extension, no answer. */
@@ -497,6 +510,7 @@ export type Notes =
   | { type: "keysChecked"; found: boolean; target: string; taken: string[]; hosts: number } // the answer to the viewCommand `checkKeys`: the page dispatched keys at the editor of a code card (`found`: there was one, `target`: its tag, `hosts`: how many code areas the page had, editor made or not), and these were taken by something other than the editor (React Flow's Space, say): the extension's test suite uses it
   | { type: "searchDrawn"; query: string; ids: string[]; docs: string[]; total: number; notes: string[]; ms: number; trip: number } // the STRUCTURE view drew the rows of an answer (`query`: the box's text it answers, `ids`: the node rows in order, `docs`: the doc rows' `doc_path`s in order, `total`: how many matched before the limit, `notes`: the lines drawn under the box about its filters, `ms`: from the change of the box to the draw, `trip`: from sending the request to the draw): the extension's test suite uses it
   | { type: "docsShown"; pinned: string | null; node: string | null; doc: string | null } // the docs tab shows this: `pinned`: the node it is held on (a Missing node's carries `MISSING_PIN`), `node`: the node it draws, `doc`: the doc's path (null: none yet): the extension's test suite uses it
+  | { type: "tasksDrawn"; folded: boolean; count: number; empty: string | null; selected: string | null; dropped: string | null; rows: { id: string; number: string | null; mark: string; role: string | null; line: string; right: string | null; count: string | null; dropped: string | null; depth: number; open: boolean | null; selected: boolean }[] } // the sidebar's TASKS section drew this (`count`: the units it names in its header, `empty`: the sentence of an empty tree, `rows`: each row drawn, the core's words as they were drawn (`count`: `1/7`, `dropped`: `2 dropped`, `open`: null for a row nothing is under), `dropped`: the line that counts dropped units): the extension's test suite uses it
   | { type: "docPanel"; open: boolean; node: string | null } // the canvas's doc panel (the bar's ⓘ) opened or closed, and the node it shows: the extension's test suite uses it
   | { type: "searchDim"; query: string; dimmed: string[] } // the canvas applied an answer of `searchCards` (`query`: the text it answers, `dimmed`: the ids of the cards it dimmed, the selected one never among them; a call card with no key is dimmed), and once with `dimmed: []` when the search ended: the extension's test suite uses it
   | { type: "searchFocused"; focused: boolean; text: string } // the STRUCTURE view handled the view command `focusSearch` (*V-NOC: Search…*): `focused`: the cursor is in the box now, `text`: what the box holds: the extension's test suite uses it
