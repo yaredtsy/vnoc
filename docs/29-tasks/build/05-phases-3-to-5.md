@@ -252,6 +252,41 @@ increments above, when it is next.
 | **F** | review and questions on the page, with TK8 and TK26 | 10 |
 | **G** | the Timeline, the Insights, the Agents (§5.6 – §5.8); a due date's line on the Timeline | after stop 1 |
 
+## Increment 4, written out: the look (TK38, piece A)
+
+A task is read the same way on every surface, and the panel is drawn for a person: from its parts as data, never from the lines the
+command line prints. What it must look like is [`../screens/02`](../screens/02-the-screens-plan.md) §4 (the parts, the rules) and §6
+(the panel), and the playground's [`../design/02`](../design/02-screens.md) §4. Nothing new is stored; the core serves what it already
+computes in another shape. The choices still open are rows of [`01`](01-order.md) §6, on TK38.
+
+### TK38 The look, and the panel drawn from data
+
+**First, the fix owed by increment 3** (`tasks/serve.rs`, `server/tasks.rs`), one commit: what the editor was last told (`Kept.told`) is
+moved only by the poll and by a write's own notice, and by the first answer while it is empty; a request no longer moves it. Tests: a
+store change, then a `vnoc/tasks` from another asker, then the poll's next look: `vnoc/tasksChanged` is sent; with no change, nothing is
+sent. Commit: `tasks: a look at the core no longer hides a change from the page`.
+
+| Files | What |
+|---|---|
+| `tasks/serve.rs` | **the panel's sections, as data**, in the order of `screens/02` §6, each only when it has something: **why** (one line) · **plan** (`plan.md`, as `words` is now) · **touches** (each: role, node, the node's kind (`function` · `class` · `file` · `folder`: from the code for a real node, `node-kind` for a ghost), its file, why, and where it is: *here* or *planned n.n*; a leaf's ripple as its nodes under its write) · **waits for** and **waited for by** (task rows, each with its reason in a few words: *reads `save_like`*) · **check** (the command) · **rules** (each line and where it is from) · **documents** (name or path, why) · **fields** (id, kind, labels, who made it and when). SENT BACK and HANDOFF as the rows of §6 decide. The parts that are the agent's only (LEAVE, rest of file, MORE, a context's command) are not among them. **The agent's brief**: the text `vnoc task show <id>` prints, whole, for the panel's link. **A parent's bar**: on each row of a unit or a part, how many leaves under it are in each state, in the bar's order. **The legend**: the nine marks and the five roles with their words, on the tree's answer. `brief::parts` stays for `show`; the panel's `parts` goes |
+| `shared/tasks.ts`, `crates/vnoc/tests/golden/task-panel*.json`, `task-tree.json` | the types, and the goldens made again (`VNOC_BLESS=1`) and read before they are committed |
+| `webview/src/task/look/*` | **the shared parts of `screens/02` §4**, one component each: the state mark, the role mark, a node's name (the kind's icon and colour the canvas uses, then the name; the full address in the tooltip; a long address cut in the middle, `screens/02` §9), the bar, a chip (with the one count the core gives today, `↩ n`; the others come with their steps), the task row. `sidebar/tasks/look.ts` and `TaskRowView.tsx` move here. **Words in the window's font; only addresses, commands and ids in the editor's.** Every colour a theme variable |
+| `webview/src/task/panel/*`, `TaskPanel.tsx` | the Brief tab drawn from the sections with those parts: a section's name small and dim, its rows as rows, not as text blocks. The head as `screens/02` §6 says. The plan's edit, the title's and the whys' edits (TK24a) stay where they work now. **As the agent reads it**: one link, as the rows of §6 decide |
+| `webview/src/sidebar/tasks/*` | the tree's rows, *Under it* and *Your turn* use the one task row; a parent's row has its bar; `?` in the head of TASKS opens the legend |
+| `extension/src/test/suite/tasks.test.ts`, `tasksedit.test.ts` | the suites read the sections where they read the parts' lines |
+
+Tests: `serve.rs`, on the Miniblog plans: the panel of `1.1.2 + save_like` has touches `creates save_like` (a function, in
+`blog/store/likes.py`, planned) and `reads Like` (a class, *planned 1.1.1*); waits for `1.0.1 + likes.py` (*creates its file*) and `1.1.1 + Like` (*reads `Like`*), as `vnoc task show` has them; waited for by
+`1.2.1 + like_post` (*reads `save_like`*); no section has LEAVE or MORE; its agent's brief is `vnoc task show`'s text byte for byte; a
+part's bar adds up to its `done/all`; the legend has nine marks and five roles. The window suite: the same task's panel shows those rows,
+and nothing in it but addresses, commands and ids is in the editor's font; a send-back's line still shows; `?` opens the legend; *As the
+agent reads it* shows the brief. `pnpm -r test` for the parts.
+
+At the end, `tools/tasks-try`, its line in the report, and a screenshot of three panels (a leaf, a parent, a proposed unit) and of the
+legend: the review puts them beside `screens/02` §6.
+
+Commit: `tasks TK38: one look for a task; the panel drawn from its parts`.
+
 ## Phase 5: beyond
 
 | Step | What | The playground |

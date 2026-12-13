@@ -26,7 +26,7 @@ are read before the next increment starts, and may change which one it is.
 | **1 see** | open the TASKS tree in the sidebar, and one task's panel. Nothing can be changed there yet | TK21 (the requests of the tree and the panel only), TK22, TK23 | [`05`](05-phases-3-to-5.md) | load a plan of a hundred tasks or more, of a project of yours. Find one task. Read its brief. Say what you looked for and did not find |
 | **2 decide** | approve, send back and drop on screen; the list *Your turn* | TK24 | [`05`](05-phases-3-to-5.md) | approve one plan on screen and one in a terminal; send one back with a line |
 | **3 edit** | on screen: add a task, edit its title, why and plan, move it, restore a deleted one | TK24a | [`05`](05-phases-3-to-5.md) | reshape a plan on screen: add a leaf, edit a why, move a task under another parent |
-| **4 the look** | read a task's panel drawn from its parts, not from the lines a terminal prints; one look for a task on every surface (marks, chips, rows, cards), and a legend | piece A | [`05`](05-phases-3-to-5.md) | open three tasks. Can you read a brief without reading every word? |
+| **4 the look** | read a task's panel drawn from its parts, not from the lines a terminal prints; one look for a task on every surface (marks, chips, rows), and a legend | TK38 (piece A) | [`05`](05-phases-3-to-5.md) | open three tasks. Can you read a brief without reading every word? |
 | **5 the page** | open **V-NOC Tasks**: the focus, the List, search; the panel on its right | piece B1 | [`05`](05-phases-3-to-5.md) | load a plan of a hundred tasks or more. Find three tasks: by focus, by search, by group |
 | **6 overview** | the Overview: where the project, or one part of it, stands, on one screen | piece B2 | [`05`](05-phases-3-to-5.md) | say where the project stands from the Overview alone, and what you looked for that is not there |
 | **7 planned code** | see the code a plan will make: ghosts in the structure and on the canvas, `▣ n` on real nodes, the selected task lighting its nodes; from a node, its tasks | TK9, TK25 (piece C) | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | open a plan of new code and find where each piece will be. Pick a file and say what is planned in it |
@@ -41,7 +41,7 @@ are read before the next increment starts, and may change which one it is.
 
 ```
  done           1 see          2 decide   3 edit    4 the look   5 the page   6 overview
- TK0 … TK6  ─▶  TK21 TK22  ─▶  TK24   ─▶  TK24a  ─▶  piece A   ─▶  piece B1  ─▶  piece B2  ─┐
+ TK0 … TK6  ─▶  TK21 TK22  ─▶  TK24   ─▶  TK24a  ─▶  TK38      ─▶  piece B1  ─▶  piece B2  ─┐
                 TK23                                                                       │
                 you look       you look   you look   you look     you look     you look    │
   ┌────────────────────────────────────────────────────────────────────────────────────────┘
@@ -282,6 +282,10 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | | how you move a task | the tree | **decided**: drag a row onto another row (under it) or between two rows (beside them); a *Move to…* in the row's menu does the same from the keyboard |
 | | where a deleted plan is restored | the TASKS `⋯` menu | **decided**: *Restore a deleted plan…*: a quick pick of the trash's entries, newest first, each with its title, its count of tasks and when it was deleted |
 | | the big plan that increment 1 loads | the by-hand test of increment 1 | a project of yours in Python or TypeScript, planned by an agent with `plan --file`: a hundred tasks or more |
+| **TK38** | SENT BACK, HANDOFF, a leaf's RIPPLE, SKILLS and WITH: parts of the agent's brief that `screens/02` §6 does not place | the panel's sections | SENT BACK and HANDOFF first, above WHY (what a person must read first, as in the brief); the ripple's nodes under the write in TOUCHES; SKILLS and WITH in FIELDS |
+| | where the agent's brief is shown, "one click away" | the panel | a link *As the agent reads it* at the panel's foot, opening a read-only editor tab (`vnoc-task:/<id>/brief.txt`, the file system TK24a made): the dock is 260 px high |
+| | who says the legend's words | the tree's answer | the core (P1: it says every word); the page only draws them |
+| | the task card (`screens/02` §4): built here, or with its first user | `look/*` | with its first user, the Overview (B2): a part nobody draws is not tested by a look |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 
 Not blocking any step: **G1** (story 3's start), and the first-build floor of `path` ([`../agents/06`](../agents/06-context-and-seams.md) §9, 1).

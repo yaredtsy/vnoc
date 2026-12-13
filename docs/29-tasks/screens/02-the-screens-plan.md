@@ -440,7 +440,7 @@ The step numbers are for [`../build/05`](../build/05-phases-3-to-5.md) to write 
 
 | # | Piece | Needs from the core | By hand, you |
 |---|---|---|---|
-| **A** | **the look** (§4) and **the panel** drawn from data (§6); the legend | nothing new: the panel already gets its parts as data | open three tasks. Can you read a brief without reading every word? |
+| **A** | **the look** (§4) and **the panel** drawn from data (§6); the legend | nothing new is stored: the panel's sections as data (today they reach the page as the command line's lines), a parent's counts by state, the legend's words | open three tasks. Can you read a brief without reading every word? |
 | **B1** | **the page: the frame, the focus and the List** (§5, §5.2); the panel on its right; search; the empty and problem states of §9 | what is under a focus; size, last change, kind and labels on a row | load a plan of a hundred tasks or more. Find three tasks: by focus, by search, by group |
 | **B2** | **the Overview** (§5.1) | next up, stuck, lately and busy nodes, each computed from what is stored today | say where the project stands from the Overview alone |
 | **C** | **tasks on the code** (§7), and **from a node** (§8) | TK9 (ghosts as entries), the tasks of a node | open a plan of new code. Find where each piece will be. Pick a file and say what is planned in it |
