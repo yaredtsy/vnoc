@@ -13,7 +13,7 @@ first screens
 ## 1. The rule
 
 The brainstorm's `02-screens.md` and `07-tasks-page.md` (in `vnoc_playground/tasks/`) are the design of the screens, and its three mockups are how it was judged. They are not
-redrawn here. When phase 3 starts (TK21), `vnoc_playground/tasks/` is copied into this folder as `design/`, as the tours' design was
+redrawn here. When the first screen is built (TK21, increment 1 of [`../build/01`](../build/01-order.md) §1), `vnoc_playground/tasks/` is copied into this folder as `design/`, as the tours' design was
 (`26-tours/design/`), and from then on it is not edited: a change to what the screen does is written in this file.
 
 ## 2. What is built in phase 3

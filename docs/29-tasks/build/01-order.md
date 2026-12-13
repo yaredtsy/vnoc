@@ -2,7 +2,7 @@
 
 ```
 order of work
-├── 1. the phases, and where each stops
+├── 1. the increments, and what you do by hand after each
 ├── 2. rules for every step
 ├── 3. the module                    where each thing goes in crates/vnoc/src/tasks/
 ├── 4. the fixture
@@ -10,38 +10,43 @@ order of work
 └── 6. what must be decided before which step
 ```
 
-On the branch `tasks-plan`, the one this folder is written on, with `main` merged into it. Each step is one commit and leaves the branch green. Phases 1 and 2 touch `crates/` and `skills/`
-only; nothing on screen changes until TK21. The order is D26: the files are the part that cannot change later, so agents use them for
-real (TK11, TK20) before any page depends on them.
+On the branch `tasks-plan`, the one this folder is written on, with `main` merged into it. Each step is one commit and leaves the branch green.
+The order is D26: **a thing is built with its screen, and you use it by hand before the next thing is started.** The screens draw
+what the core gives them (P1), so a file's format may still change under them until TK11.
 
-## 1. The phases
+## 1. The increments
 
-| Phase | Steps | File | Stops when |
-|---|---|---|---|
-| **0 checks** | TK0 | [`02`](02-phase-0-checks.md) | eight answers are written into this folder, and stories 1 to 3 are run on paper. No product code |
-| **1 files and commands** | TK1 – TK11, then TK11a | [`03`](03-phase-1-files-and-commands.md) | **a real agent plans a feature as tasks and works it, leaf by leaf, from the command line; you approve and review in a terminal** |
-| **2 two worktrees** | TK12 – TK20, with TK17a and TK17b | [`04`](04-phase-2-two-worktrees.md) | **two agents in two worktrees; you are told where they meet, what drifted, and what each built against its plan** |
-| **3 the screens** | TK21 – TK28 | [`05`](05-phases-3-to-5.md) | **the first build: the tree, the panel, Your turn, ghosts on the canvas. You run a day of real work on it** |
-| **4 starting agents** | TK29 – TK32 | [`05`](05-phases-3-to-5.md) | `▶` makes the worktree and starts the agent and model you picked |
-| **5 the page, and beyond** | TK33 – TK37 | [`05`](05-phases-3-to-5.md) | the board, the backlog, the timeline; another machine |
+An **increment** is one thing you can do that you could not do before, built through every layer it needs: the core, the command,
+the screen. It ends with **you, by hand**: you use it, and what was slow, unclear or missing is written as rows of §6. Those rows
+are read before the next increment starts, and may change which one it is.
+
+| # | You can | Steps | File | By hand, you |
+|---|---|---|---|---|
+| done | write a plan as one file, read it, approve it, send it back, drop it, from a terminal | TK0 – TK6 | [`02`](02-phase-0-checks.md), [`03`](03-phase-1-files-and-commands.md) | |
+| **1 see** | open the TASKS tree in the sidebar, and one task's panel. Nothing can be changed there yet | TK21 (the requests of the tree and the panel only), TK22, TK23 | [`05`](05-phases-3-to-5.md) | load a plan of a hundred tasks or more, of a project of yours. Find one task. Read its brief. Say what you looked for and did not find |
+| **2 decide** | approve, send back and drop on screen; the list *Your turn* | TK24 | [`05`](05-phases-3-to-5.md) | approve one plan on screen and one in a terminal; send one back with a line |
+| **3 work** | watch an agent take leaves and finish them; the tree follows | TK7, the first page of the skill (of TK10) | [`03`](03-phase-1-files-and-commands.md) | give a small approved plan to a real agent and watch. Note each time you had to open a terminal |
+| **4 answer, review** | answer a question and review a leaf, on screen | TK8, TK26 | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | answer one question; pass one leaf; send one back |
+| **5 planned code** | see the code a plan will make, in the structure and on the canvas | TK9, TK25 | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | open a plan of new code and find where each piece will be |
+| **■ stop 1** | **a feature of a real project of yours: planned by an agent, worked leaf by leaf, reviewed on screen, in one checkout** | the rest of TK10, TK6a, TK10a, TK11 with TK28, then TK11a | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | a day of real work is the test. It says whether to go on, and with what |
+| **6 and on** | one piece of two worktrees at a time, each with its screen: the settings (TK12, and their page of TK27) · branches and flags (TK13, TK14, and the flag of TK27) · drift (TK16, and its strip of TK27) · as built (TK17) · experiments, the merge, work with no task, beats, hooks (the rest of [`04`](04-phase-2-two-worktrees.md)) | TK12 – TK19a | [`04`](04-phase-2-two-worktrees.md), [`05`](05-phases-3-to-5.md) | chosen and ordered from what stop 1 showed. A piece nobody missed is not built |
+| **■ stop 2** | **two agents in two worktrees; you are told where they meet, what drifted, and what each built against its plan** | TK20 | [`04`](04-phase-2-two-worktrees.md) | story 3, with two real agents |
+| **starting agents** | `▶` makes the worktree and starts the agent and model you picked | TK29 – TK32 | [`05`](05-phases-3-to-5.md) | |
+| **the page, and beyond** | the board, the backlog, the timeline; another machine | TK33 – TK37 | [`05`](05-phases-3-to-5.md) | |
+
+```
+ done           1 see          2 decide   3 work        4 answer, review   5 planned code   ■ stop 1
+ TK0 … TK6  ─▶  TK21 TK22  ─▶  TK24   ─▶  TK7       ─▶  TK8 TK26       ─▶  TK9 TK25     ─▶  TK10 TK6a TK10a
+                TK23                      skill p.1                                         TK11 + TK28
+                you look       you look   you look      you look           you look         a day of real work
+```
+
+A step keeps its number and its text; only its place in the order is here. A step of the screens is written out, in the form of
+[`03`](03-phase-1-files-and-commands.md), when its increment is next.
 
 **Stories** ([`../stories/01`](../stories/01-stories.md)), written and generated, are how the design is tested, and three small steps are theirs:
-**TK6a** the model's runner (no disk), **TK10a** the commands' runner (before the first trial), **TK19a** the same with branches
-(before the second). From TK7 on, a step's own test is a story where one fits.
-
-Phase 1 is written out step by step, and phase 2 nearly so. Phases 3 to 5 are tables: their files and tests are written when phase
-2 has been used, because the two trials will change them (as 27 waited for 26's trial).
-
-```
- TK0 ─▶ TK1 ─▶ TK2 ─▶ TK3 ─▶ TK4 ─▶ TK5 ─▶ TK6 ─▶ TK7 ─▶ TK8 ─▶ TK9 ─▶ TK10 ─▶ TK11 ■ stop 1
-        records store  needs  read   plan   your   work   ask    ghosts skill    trial
-        fold           ghosts        file   verbs  inbox  review in find
-                                                                                   │
- ■ stop 2  TK20 ◀─ TK19 ◀─ TK18 ◀─ TK17 ◀─ TK16 ◀─ TK15 ◀─ TK14 ◀─ TK13 ◀─ TK12 ◀──┘
-           trial   hooks   beats   as      drift   experi- flags   git:    the
-           2 agents        quiet   built           ments           branch  settings
-                                                                   base    table
-```
+**TK6a** the model's runner (no disk), **TK10a** the commands' runner, both before stop 1, and **TK19a** the same with branches
+(before stop 2). The events of a story are added to the runner by the step that builds their verb, or by TK6a for the verbs built before it.
 
 ## 2. Rules for every step
 
@@ -245,7 +250,9 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | | a function moved between two files shows as removed and created, also with an ID (TK0 check 4: the match is made file by file) | `built.rs` | one more pass over the two lists, by ID: *moved*, as [`../model/01`](../model/01-task-and-touch.md) §3 already says of a removal |
 | **TK17a** | **G6** a file that cannot be merged by keeping both | a line of the merge leaf's brief | with B6: *make it again* |
 | **TK20** | **Q8** trial merges | measured by hand at the trial | measure first |
-| **TK21** | **Q4** which screens first | phase 3's order | the tree, the panel, *Your turn*, ghosts |
+| **TK21** | **Q4** which screens first | the order of the screens | **decided**: the tree and the panel (increment 1), then *Your turn*, review, ghosts, each with its increment (§1) |
+| | how the screens follow the store (TK0 check 2, by hand, not done) | `vnoc/tasksChanged` | asked again every second or two while a task screen is open. A watcher, if check 2 says it works outside the opened folder |
+| | the big plan that increment 1 loads | the by-hand test of increment 1 | a project of yours in Python or TypeScript, planned by an agent with `plan --file`: a hundred tasks or more |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 
 Not blocking any step: **G1** (story 3's start), and the first-build floor of `path` ([`../agents/06`](../agents/06-context-and-seams.md) §9, 1).

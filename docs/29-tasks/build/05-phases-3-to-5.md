@@ -9,9 +9,9 @@ phases 3 to 5
 └── what is not scheduled
 ```
 
-Tables, on purpose. Each step's files, tests and commit message are written when the phase before it has been used: the two trials
-(TK11, TK20) will say what the screens must show first, and that list does not exist yet. The `docs:` commit that closes a phase
-writes the next one out, in the form of [`03`](03-phase-1-files-and-commands.md).
+Tables, on purpose. A step's files, tests and commit message are written out, in the form of
+[`03`](03-phase-1-files-and-commands.md), when its increment is next ([`01`](01-order.md) §1): what you found by hand in the
+increment before it says what the screen must show first.
 
 ## After stop 2: the plan passed down, and reviewed by an agent
 
@@ -41,7 +41,10 @@ the job again; with `go-on`, nothing is held.
 ## Phase 3: the screens
 
 On the same branch. The design is the playground's ([`../screens/01`](../screens/01-first-screens.md)); the rule is P1: the core
-answers with a view that is ready to draw.
+answers with a view that is ready to draw. **The steps below are not built in a row**: each is built in its increment, beside the
+step of the core it shows ([`01`](01-order.md) §1). TK21 is built first for the tree and the panel only, and each later screen adds
+its own request to it. TK27 is three screens, each built with its piece: the settings with TK12, the flag with TK14, the drift strip
+with TK16. TK28 is the by-hand day of stop 1, with TK11.
 
 | Step | What | Leans on |
 |---|---|---|
