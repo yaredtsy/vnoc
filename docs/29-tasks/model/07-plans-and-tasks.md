@@ -233,7 +233,7 @@ is the quiet mark, and nothing waits. What follows is the design for more agents
 | **while it is not passed down, the tasks under it are held at a break**: work in hand goes on · `finish` waits · `next` gives no new leaf under the changed task. Each says why: *"the plan of Miniblog changed and is being passed down"* (`[tasks] on-change = "hold"`, the default; `"go-on"` holds nothing) | an agent is not stopped in the middle of a step, and nothing is closed, committed or started on the old words |
 | **an agent whose plan was changed may object, once**, with a why (`vnoc task object "<why>"`). It is a question like any other: it starts at the lead above that task and goes up the ladder below (the name `objected`) | agree, or say why not, and someone decides. Agents that answer each other back cost much and seldom end |
 
-**Up: what is learned goes up.** When a task returns, its result is put back beside the parent's plan, and what is left of that
+**Up: what is learned goes up** (built after the core: [`../build/05`](../build/05-phases-3-to-5.md), *What is not scheduled*, where its sharing across units is designed). When a task returns, its result is put back beside the parent's plan, and what is left of that
 plan is looked at again ([`../research/02`](../research/02-methods.md)).
 
 | Rule | Why |

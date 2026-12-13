@@ -52,6 +52,7 @@ with TK16. TK28 is the by-hand day of stop 1, with TK11.
 | **TK22** | **the TASKS tree** in the sidebar's webview: units first, folded; the marks, the numbers, the right-side text; the filter. Select, unfold, `⌖` later. The window suite `VNOC_SUITE=tasks` starts here | the playground 02 §2 |
 | **TK23** | **the task panel** in the dock's place: Brief · Log; a line to say something in a log; `✎` opens `plan.md` in an editor tab (a real file of the store: it can be edited and saved like any file) | 02 §4, 07 §8 |
 | **TK24** | **Your turn, and your verbs on screen:** the list; approve a plan (with *without…*), send back with a line, answer a question in one click, drop; the count on the TASKS title and in the status bar | 08 §6, 02 §8 |
+| **TK24a** | **editing on screen:** `+` on a row adds a child (a leaf with its role, node and why, or a part with a title); the panel edits a task's title, a touch's why, and its plan (through `vnoc task edit --plan`, so the log records it); a row dragged under another parent or among its siblings is `move`; a deleted unit restored. All by TK5's and TK6's commands, by you | TK5 (`add`, `edit`, `move`), TK6 (`restore`) |
 | **TK25** | **ghosts and marks:** dashed rows in the structure and dashed cards on the canvas, with their state and their why; `▣ n` on a real node; selecting a task lights its nodes on the canvas (the lens); `Show Planned Nodes` | 02 §5, 05 §3 |
 | **TK26** | **review:** the Review tab; Pass, Send back, **Show the changes** (VS Code's diff of the leaf's nodes, the surprising ones first) | 02 §7 |
 | **TK27** | **a flag, drift, and the settings:** the two leaves side by side with their whys and the answers; an agent's proposal with Confirm; the drift strip with Still right; Keep and Drop on an experiment; the settings page (the table, a preset picker, the levels as tabs); `[run]` as two dropdowns, and `▶` copying the line | 02 §6, [`../screens/01`](../screens/01-first-screens.md) §3 |
@@ -129,7 +130,7 @@ What the text above leaves open, settled while TK21 – TK23 were built (a look,
 
 ## Increment 2, written out: decide (TK24)
 
-Your verbs on screen: approve, send back, drop, delete; the list *Your turn*. A question is answered in increment 4 (TK8 builds
+Your verbs on screen: approve, send back, drop, delete; the list *Your turn*. A question is answered in increment 6 (TK8 builds
 `answer`), so it is not here. Every act on screen is yours: an agent cannot click.
 
 ### TK24 Your turn, and your verbs on screen
@@ -209,6 +210,7 @@ In the order they are likely to be wanted. Each is a small plan of its own when 
 | a touch that *may* change a node (the contingent scope of Claim Plane) | `read-while-changed` flags that are noise in TK20's numbers |
 | a spec doc on a ghost | the first plan where a `why` is not enough to build from |
 | hooks for a second agent | a user of that agent, and hooks in that agent |
+| **what is learned goes up and across** (D43, [`../model/07`](../model/07-plans-and-tasks.md) §4.5), and what a change sets off elsewhere | after the core (CRUD and the screens). Designed with Fable and the user: a learned line (`unexpected`, `left out` of `finish`) belongs to a node, the leaf's write node or the one `finish --on <address>` names, never guessed from the words; every task that touches that node sees it, in any unit, with its source and state (*from likes 1.1.2 · passed*; *landed* from TK13); the newest five for a brief's nodes, then *n more* and the command; a part of its own in the panel, *from connected tasks*; delivered as an update by the hooks. The finish record's `on` is added with the code that reads it, as `storage/02` §4's examples require |
 | **later, with hooks:** a plan approved by the session that wrote it. A known agent program's `approve` is *you, through <agent>* (D22): its tool asks you, unless its permissions are bypassed. Nothing stops it now | the hooks of TK19, or a plan approved by its own agent in real use |
 | a unit mirrored to a GitHub issue; a tour made from a task | the playground's "later" (03 §4), unchanged |
 | MCP | 21.08 §1's three conditions, unchanged |

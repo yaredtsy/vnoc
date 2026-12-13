@@ -610,12 +610,10 @@ now*.
 leaf's own (a rule that changed while a leaf is in hand is told to its holder with the hooks, TK19). Test: a rule note with a check
 that fails: `finish` says so, naming the note.
 
-**What is learned goes up** ([`../model/07`](../model/07-plans-and-tasks.md) §4.5), in this step: `Computed::learned(task)`: the `unexpected`
-and `left-out` lines of the finish records of the tasks that closed beside it and under its parents, inside its unit, newest
-first; the brief's LEARNED part prints them (nothing is stored for it); a draft beside a task that closed with such a line has
-the mark `learned`. `hand-back --why too-big`: the leaf's state is `draft`, its handoff is appended to its `plan.md`, its write and each node of its ripple become `about` touches with `was`, its ripple task is dropped, the split must answer each of them (EXPECTED; written, or `not-given` with a why), and `next`
-on it gives the job of splitting it. Tests: 2.1 finishes with an unexpected line: 2.2's brief has it, a leaf of another unit
-does not; a draft beside it is marked; a leaf handed back as too big is never ready, and after `plan --under` its subtasks are.
+**A leaf too big** ([`../model/08`](../model/08-done-and-wrong.md) §7), in this step: `hand-back --why too-big`: the leaf's state is `draft`, its handoff is appended to its `plan.md`, its write and each node of its ripple become `about` touches with `was`, its ripple task is dropped, the split must answer each of them (EXPECTED; written, or `not-given` with a why), and `next`
+on it gives the job of splitting it. The `unexpected` and `left-out` lines of `finish` are kept in its record; what is learned is
+shown to other tasks after the core ([`05`](05-phases-3-to-5.md), *What is not scheduled*). Tests: a leaf handed back as too big is never
+ready, and after `plan --under` its subtasks are.
 
 Commit: `tasks TK7: next, note, step, touch, finish, hand-back: an agent's loop`
 
