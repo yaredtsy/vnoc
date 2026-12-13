@@ -251,7 +251,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK17a** | **G6** a file that cannot be merged by keeping both | a line of the merge leaf's brief | with B6: *make it again* |
 | **TK20** | **Q8** trial merges | measured by hand at the trial | measure first |
 | **TK21** | **Q4** which screens first | the order of the screens | **decided**: the tree and the panel (increment 1), then *Your turn*, review, ghosts, each with its increment (§1) |
-| | how the screens follow the store (TK0 check 2, by hand, not done) | `vnoc/tasksChanged` | asked again every second or two while a task screen is open. A watcher, if check 2 says it works outside the opened folder |
+| | how the screens follow the store | `vnoc/tasksChanged` | **decided**: the core reads the store's `rev` (one `stat`) once a second while a task screen is open, and sends `vnoc/tasksChanged` when it moved. A watcher may replace it after TK0 check 2; the screens hear `tasksChanged` either way |
 | **TK22** | the filter of the tree (*All · Mine · On the selected node · Your turn*) in a read-only increment | the section's head | *All* only; each other filter comes with the increment that makes it mean something |
 | | drafts and dropped tasks in the tree (the playground puts both in the backlog, which waits for phase 5) | the rows | a draft is a row, `◌ draft`, because the rough layer of a plan must be seen; a dropped task is no row, and the unit's row says `2 dropped` |
 | **TK23** | where the panel is | `App.tsx` | the dock under the canvas, in the MAIN context, while a task is selected; a task is not a context of its own until the blueprint (after) |
