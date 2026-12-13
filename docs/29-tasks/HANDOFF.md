@@ -178,6 +178,76 @@ Lessons from reviewing TK0 to increment 3 (apply them):
 - The fixture is Miniblog (`crates/vnoc/tests/fixtures/miniblog`, its plans in `miniblog-plan/`: likes, follows, the rename, under
   the top task `miniblog.toml`). The rename is of the field only (`Post.to_dict` keeps the key `body`); its ripple is four users.
 
+### The prompt of increment 4 (TK38), given 2026-12-13
+
+```
+You are implementing increment 4 of docs/29-tasks in the vnoc repo: TK38 (one look for a task;
+the panel drawn from its parts), after one small commit of a fix owed by increment 3.
+Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
+On the branch: TK1 to TK6, increments 1 to 3 (TK21 to TK24a, d9cbfb8), and the plan's edits
+after them.
+
+Read first:
+  docs/29-tasks/build/05-phases-3-to-5.md, "Increment 4, written out" (all of it), and
+    "Increment 1, as built", "Increment 2, as built", "Increment 3, as built" (what was
+    settled: follow it; the last row of increment 3's table is the fix of commit 1)
+  docs/29-tasks/build/01-order.md §2 (the rules of every step, tools/tasks-try among them);
+    §6's row of TK38 says nothing is open
+  docs/29-tasks/screens/02-the-screens-plan.md §4 (the parts and the rules of the look), §6
+    (the panel: what it must look like), §9 (a long title, a long address)
+  docs/29-tasks/design/02-screens.md §4 (the dock), for the look
+  docs/29-tasks/agents/02-commands.md §3 (the brief: what each part is)
+  crates/vnoc/src/tasks/serve.rs, brief.rs, server/tasks.rs, shared/tasks.ts,
+  extension/src/tasks.ts, taskActions.ts, webview/src/task/, webview/src/sidebar/tasks/,
+  webview/src/node-card/kinds.ts (the kinds' icons and colours the canvas uses), as
+  increment 3 left them
+
+Commit 1: what the editor was last told (Kept.told in serve.rs) is moved only by the poll, by a
+  write's own notice, and by the first answer while it is empty; a request no longer moves it.
+  The tests of the first paragraph of TK38.
+  Commit: `tasks: a look at the core no longer hides a change from the page`
+Commit 2: TK38, the files and tests of its section.
+  Commit: `tasks TK38: one look for a task; the panel drawn from its parts`
+
+Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
+and the line. Do not choose a rule of the model. Where you settle something the docs leave open
+(a look, a word, a size), write it in a table "Increment 4, as built" in build/05, in a `docs:`
+commit at the end.
+
+Rules:
+- No logic in TypeScript (P1): every word, count, reason, node kind and the legend's words come
+  from the core. The page chooses only how a field is drawn.
+- Nothing is stored that is not stored now. `vnoc task show` and its goldens do not change: the
+  panel's sections are a new shape of what brief.rs already computes, and `brief::parts` stays
+  for the command line.
+- One component for each part of screens/02 §4, used on every surface that shows a task: no
+  surface draws a task its own way. Words in the window's font; only addresses, commands and
+  ids in the editor's. Every colour a variable of the editor's theme.
+- The edits of increment 3 (the title, a why, the plan) keep working where they are.
+- A finding needs evidence: the test or the command, and its output.
+- Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
+- Checks after each commit: cargo test -p vnoc --lib tasks; cargo test -p vnoc --test task
+  (VNOC_DRIVER set to the release Python driver, drivers/python/target/release); the lifecycle
+  tests you add; the unit tests of shared/, webview/ and extension/ you touch; the window suites
+  VNOC_SUITE=tasks with the release drivers, as increment 3 ran them. Goldens are made again with
+  VNOC_BLESS=1 and read before they are committed. After the last commit, once: cargo clippy
+  -p vnoc --all-targets -- -D warnings and the unit tests of shared/, webview/, extension/ (not
+  every window suite). Do not build debug drivers. Do not run cargo fmt or prettier on files
+  outside this step.
+- The disk is small: say how much is free at the start and at the end. If it fills, you may
+  delete target/debug/incremental of this worktree and nothing else, and say so; if that is not
+  enough, stop and report.
+- At the end, run tools/tasks-try and leave ../vnoc-tasks-try/miniblog as it makes it.
+- Do not push.
+
+Report at the end: per commit, what each file does; screenshots (tools/media) of three panels on
+tools/tasks-try's Miniblog (the leaf 1.1.2 save_like, the part 1.1 Store likes, the proposed unit
+3 Rename Post.body to text), of the legend, and of the agent's brief in its editor tab; the tests
+and their results; the line tools/tasks-try printed; every place where the docs were silent or
+disagreed, with the file and the line, and what you settled; anything you could not run; the
+disk at the start and at the end.
+```
+
 ## 8. What goes to Fable, and what does not
 
 The user wants only the high-level questions to reach Fable. Everything else is yours.
