@@ -10,12 +10,13 @@ use vnoc_search::Limits;
 use super::args::FindArgs;
 use super::nodes::{Lookup, doc_path, id_of, kind_word};
 use super::out::{self, Render};
-use super::project::open_from;
+use super::project::{Opened, open_from};
 use super::show::{MissingView, missing_view};
 use super::{Failure, Format, Global, style};
 use crate::node_ref::Found;
 use crate::protocol::SearchNode;
 use crate::search::{self, CorpusSlot};
+use crate::tasks::ghosts::{self, GhostEntry};
 
 /// The command's own limits: a model reads every row, where the box's 200 and 50 suit a list a person scrolls (03 §5).
 const NODES: usize = 20;
@@ -62,6 +63,7 @@ pub async fn run(global: &Global, args: &FindArgs) -> Result<(), Failure> {
                     .map(|r| [r.start.line + 1, r.end.line + 1]),
                 node_id: node.and_then(id_of).map(|id| id.to_string()),
                 hit,
+                planned: None,
             }
         })
         .collect();
@@ -88,17 +90,27 @@ pub async fn run(global: &Global, args: &FindArgs) -> Result<(), Failure> {
                 snippet_match: doc.snippet_match,
                 tags: doc.tags,
                 author: doc.author,
+                planned: None,
             }
         })
         .collect();
+    // the code a plan will make, after the code's (model/02 §4): the same query over the ghosts' own corpus; none when there is no store
+    let planned = if args.no_planned {
+        Planned::default()
+    } else {
+        planned(&opened, &found.query, limits)
+    };
+    let (mut nodes, mut docs) = (nodes, docs);
+    nodes.extend(planned.nodes);
+    docs.extend(planned.docs);
     let find = Find {
         schema: 1,
         command: "find",
         reference,
         nodes: if args.docs { Vec::new() } else { nodes },
-        nodes_total: answer.nodes_total,
+        nodes_total: answer.nodes_total + planned.nodes_total,
         docs: if args.nodes { Vec::new() } else { docs },
-        docs_total: answer.docs_total,
+        docs_total: answer.docs_total + planned.docs_total,
         notes: answer.notes,
         show_nodes: !args.docs,
         show_docs: !args.nodes,
@@ -106,6 +118,107 @@ pub async fn run(global: &Global, args: &FindArgs) -> Result<(), Failure> {
     match global.format {
         Some(format) => out::raw(&find.lines(format)),
         None => out::render(&find, global),
+    }
+}
+
+/// What the plan adds to a row that is of code that is not written yet: the row is **planned**, and says whose it is.
+#[derive(Serialize, Clone)]
+struct Mark {
+    /// always `true`: the keys of a mark are on planned rows only
+    planned: bool,
+    /// the leaf that creates it: its id, as `vnoc task show` takes it
+    task: Option<String>,
+    number: Option<String>,
+    /// `planned · 1.1.3`
+    words: String,
+    /// who has the leaf
+    who: Option<String>,
+    /// what it is for: the why of the leaf
+    why: Option<String>,
+}
+
+/// The ghosts a query found: rows to put after the code's, and how many there were before the limits.
+#[derive(Default)]
+struct Planned {
+    nodes: Vec<NodeRow>,
+    nodes_total: usize,
+    docs: Vec<DocRow>,
+    docs_total: usize,
+}
+
+fn planned(opened: &Opened, query: &vnoc_search::Query, limits: Limits) -> Planned {
+    let entries = {
+        let index = opened.index.read().unwrap();
+        ghosts::of_project(&opened.project, &index)
+    };
+    if entries.is_empty() {
+        return Planned::default();
+    }
+    let (corpus, _) = search::ghost_corpus(&entries, opened.project.prefix());
+    let results = vnoc_search::run(&corpus, query, None, limits);
+    let answer = search::answer(0, &corpus, query, results);
+    let by_address: std::collections::HashMap<String, &GhostEntry> =
+        entries.iter().map(|e| (e.address.to_string(), e)).collect();
+    let mark_of = |id: &str| -> Option<Mark> {
+        let entry = by_address.get(id)?;
+        let mut words = entry.words();
+        if let Some(who) = &entry.who {
+            words.push_str(&format!(" · {who}"));
+        }
+        Some(Mark {
+            planned: true,
+            task: entry.leaf.as_ref().map(ToString::to_string),
+            number: entry.numbers.first().cloned(),
+            words,
+            who: entry.who.clone(),
+            why: entry.line.clone(),
+        })
+    };
+    let location = |path: &str, id: &str| -> String {
+        match id.split_once("::") {
+            Some((_, name)) => format!("{path}::{name}"),
+            None => path.to_string(),
+        }
+    };
+    let nodes = answer
+        .nodes
+        .into_iter()
+        .map(|hit| NodeRow {
+            location: location(&hit.path, &hit.id),
+            lines: None,
+            node_id: None,
+            planned: mark_of(&hit.id),
+            hit,
+        })
+        .collect();
+    let docs = answer
+        .docs
+        .into_iter()
+        .filter_map(|doc| {
+            let id = doc.node.clone()?;
+            Some(DocRow {
+                path: String::new(),
+                location: location(&doc.node_path, &id),
+                node: doc.node,
+                node_id: String::new(),
+                node_kind: doc.node_kind.map(kind_word),
+                missing: false,
+                file: doc.file,
+                title: doc.title,
+                title_match: doc.title_match,
+                snippet: doc.snippet,
+                snippet_match: doc.snippet_match,
+                tags: Vec::new(),
+                author: None,
+                planned: mark_of(&id),
+            })
+        })
+        .collect();
+    Planned {
+        nodes,
+        nodes_total: answer.nodes_total,
+        docs,
+        docs_total: answer.docs_total,
     }
 }
 
@@ -128,6 +241,9 @@ struct NodeRow {
     /// 1-based, both ends included; `null` for a file or a folder
     lines: Option<[u32; 2]>,
     node_id: Option<String>,
+    /// code that is not written yet: what the plan says of it. Left out of the JSON for the code's own rows
+    #[serde(flatten)]
+    planned: Option<Mark>,
 }
 
 /// A doc the query found: the protocol's row with the doc's file as the commands print it (relative to the root, absolute when `.vnoc/` is not
@@ -153,6 +269,9 @@ struct DocRow {
     /// the doc's `author:`; left out of `--json` when it has none
     #[serde(skip_serializing_if = "Option::is_none")]
     author: Option<String>,
+    /// the why of a leaf that will create the node: the plan's words, not a doc of the code
+    #[serde(flatten)]
+    planned: Option<Mark>,
 }
 
 /// What `find` answers.
@@ -216,13 +335,14 @@ impl Find {
                 text.push('\n');
             }
         };
-        for row in &self.nodes {
+        // code that is not written yet has no place to paste into `show` and no file
+        for row in self.nodes.iter().filter(|r| r.planned.is_none()) {
             match format {
                 Format::Id => add(row.location.clone()),
                 Format::Path => add(row.hit.path.clone()),
             }
         }
-        for row in &self.docs {
+        for row in self.docs.iter().filter(|r| r.planned.is_none()) {
             match format {
                 // a Missing node, or one whose code was not read, has no location to paste
                 Format::Id if row.node.is_some() => add(row.location.clone()),
@@ -277,6 +397,9 @@ impl Render for Find {
                     style::paint(style::dim(), kind_word(row.hit.kind)),
                     style::paint(style::location(), &row.location)
                 ));
+                if let Some(mark) = &row.planned {
+                    text.push_str(&format!("   {}", style::paint(style::dim(), &mark.words)));
+                }
                 if let Some([a, b]) = row.lines {
                     text.push_str(&format!(
                         "   {}",
@@ -316,9 +439,13 @@ impl Render for Find {
                         style::paint(style::dim(), format!("[{}]", row.tags.join(", ")))
                     )
                 };
+                // a ghost's doc is the why of the leaf: its head is what the plan says of it, and it has no file
+                let title = match &row.planned {
+                    Some(mark) => style::paint(style::dim(), &mark.words),
+                    None => style::paint(style::title(), &row.title),
+                };
                 text.push_str(&format!(
-                    "  {}{tags}  {} {missing}{}\n",
-                    style::paint(style::title(), &row.title),
+                    "  {title}{tags}  {} {missing}{}\n",
                     style::paint(style::dim(), "on"),
                     style::paint(style::location(), &row.location)
                 ));
@@ -328,7 +455,9 @@ impl Render for Find {
                         highlight(&row.snippet, &row.snippet_match)
                     ));
                 }
-                text.push_str(&format!("    {}\n", style::paint(style::dim(), &row.path)));
+                if row.planned.is_none() {
+                    text.push_str(&format!("    {}\n", style::paint(style::dim(), &row.path)));
+                }
             }
             text.push_str(&Find::more(self.docs.len(), self.docs_total, quiet));
         }

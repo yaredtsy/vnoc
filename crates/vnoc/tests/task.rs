@@ -2738,3 +2738,195 @@ fn show_with_a_date_is_the_golden_file_and_a_later_date_of_a_child_is_a_quiet_ma
     assert_eq!(value["due"]["after"]["task"], "Add likes");
     assert_eq!(value["due"]["after"]["day"], "2026-12-20");
 }
+
+// ------------------------------------------------------------------------------------------------------------ TK9: ghosts in find and tree
+
+#[test]
+fn find_lists_planned_code_after_the_code_marked_with_its_task() {
+    let p = shared();
+    let said = p.ok(&["find", "count_l"]);
+    assert!(
+        said.contains("blog/store/likes.py::count_likes   planned · 1.1.3"),
+        "{said}"
+    );
+    golden("find-planned.txt", &said);
+    // the code first, then what is not written: `save_` is `save_post`, `save_comment`, `save_user`, then `save_like`
+    let order: Vec<String> = p.json(&["find", "save_", "--nodes"])["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| {
+            format!(
+                "{}{}",
+                n["name"].as_str().unwrap(),
+                if n["planned"] == true {
+                    " (planned)"
+                } else {
+                    ""
+                }
+            )
+        })
+        .collect();
+    assert_eq!(
+        order.last().map(String::as_str),
+        Some("save_like (planned)"),
+        "{order:?}"
+    );
+    assert!(
+        order[..order.len() - 1]
+            .iter()
+            .all(|n| !n.ends_with("(planned)")),
+        "{order:?}"
+    );
+    assert!(order.contains(&"save_post".to_string()), "{order:?}");
+}
+
+#[test]
+fn find_finds_a_ghost_by_the_why_of_its_leaf() {
+    let p = shared();
+    let said = p.ok(&["find", "how many likes a post has"]);
+    assert!(
+        said.contains("planned · 1.1.3  on blog/store/likes.py::count_likes"),
+        "{said}"
+    );
+    assert!(said.contains("zero when it **has** none"), "{said}");
+    // a ghost has no file: its doc is the plan's words
+    assert!(!said.contains(".git"), "{said}");
+}
+
+#[test]
+fn find_no_planned_is_the_code_alone_and_find_json_marks_a_ghost_with_its_task() {
+    let p = shared();
+    assert_eq!(p.ok(&["find", "count_l", "--no-planned"]), "no matches\n");
+    let json = p.json(&["find", "count_l"]);
+    golden_json("find-planned.json", &json);
+    let row = &json["nodes"][0];
+    assert_eq!(row["planned"], true, "{row}");
+    assert_eq!(row["task"], "k1b3", "the task is the leaf that creates it");
+    assert_eq!(row["number"], "1.1.3");
+    assert_eq!(row["words"], "planned · 1.1.3");
+    assert!(row["lines"].is_null() && row["node_id"].is_null(), "{row}");
+    assert_eq!(json["nodes_total"], 1);
+    // a row of the code has none of these keys
+    let real = p.json(&["find", "get_post"]);
+    assert!(real["nodes"][0].get("planned").is_none(), "{real}");
+    // ids and paths are for what is written
+    assert_eq!(p.ok(&["find", "count_l", "--format", "id"]), "");
+}
+
+#[test]
+fn tree_planned_draws_a_ghost_file_dashed_with_its_nodes_under_the_real_children() {
+    let p = shared();
+    let tree = p.ok(&["tree", "blog/store", "--planned"]);
+    golden("tree-planned.txt", &tree);
+    let lines: Vec<&str> = tree.lines().collect();
+    let at = |needle: &str| lines.iter().position(|l| l.contains(needle)).unwrap();
+    assert!(
+        at("users.py") < at("likes.py"),
+        "after the real children: {tree}"
+    );
+    assert!(
+        lines[at("likes.py")].contains("┄") && lines[at("likes.py")].contains("planned · 1.0.1"),
+        "{tree}"
+    );
+    // (the fixture's work by hand has claude-A holding `save_like`)
+    assert_eq!(
+        lines[at("likes.py") + 1],
+        "    ┄ save_like  planned · 1.1.2 · claude-A"
+    );
+    assert_eq!(
+        lines[at("likes.py") + 2],
+        "    ┄ count_likes  planned · 1.1.3"
+    );
+    // a ghost is never counted: the folder says what the code has
+    assert!(
+        lines[0].starts_with("store/  5 files · 2 classes · 17 functions"),
+        "{tree}"
+    );
+    // without the flag, nothing planned
+    assert!(!p.ok(&["tree", "blog/store"]).contains("likes.py"));
+}
+
+#[test]
+fn tree_planned_only_is_what_the_plan_makes_under_the_folders_it_stands_in() {
+    let p = shared();
+    let tree = p.ok(&["tree", "--planned-only"]);
+    let planned: Vec<&str> = tree
+        .lines()
+        .filter(|l| l.contains('┄'))
+        .map(str::trim_start)
+        .collect();
+    assert_eq!(
+        planned,
+        [
+            "┄ likes.py  created by 1.2.1",
+            "┄ like_post  planned · 1.2.1",
+            "┄ like.py  created by 1.1.1",
+            "┄ class Like  planned · 1.1.1",
+            "┄ likes.py  planned · 1.0.1",
+            "┄ save_like  planned · 1.1.2 · claude-A",
+            "┄ count_likes  planned · 1.1.3",
+            "┄ test_feed_follows  planned · 2.3",
+        ],
+        "{tree}"
+    );
+    assert!(
+        !tree.contains("save_post"),
+        "only the code a plan makes: {tree}"
+    );
+    // a ghost may be a start; a path gives the tree under it
+    let under = p.ok(&["tree", "blog/store/likes.py", "--planned-only"]);
+    assert!(under.starts_with("┄ likes.py"), "{under}");
+    assert!(under.contains("┄ count_likes"), "{under}");
+    // the JSON rows say so
+    let json = p.json(&["tree", "blog/store", "--planned-only"]);
+    let planned: Vec<&Value> = json["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["planned"] == true)
+        .collect();
+    assert_eq!(planned.len(), 3, "{json}");
+    assert_eq!(planned[1]["task"], "k1b2");
+}
+
+#[test]
+fn a_dropped_leafs_ghost_is_not_listed_and_the_ghost_is_gone_when_the_code_is_written() {
+    let p = project("ghost-gone");
+    assert!(p.ok(&["find", "count_l"]).contains("planned"));
+    yours_ok(&p, &["task", "drop", "k1b3", "not needed"]);
+    // the file's own line still says `count_likes`, and it is a ghost; the dropped leaf's function is no row
+    assert!(
+        !p.ok(&["find", "count_l"])
+            .contains("blog/store/likes.py::count_likes"),
+    );
+    assert!(
+        !p.ok(&["tree", "blog/store", "--planned"])
+            .contains("count_likes")
+    );
+    // the code is written: `save_like` is a real result, listed once, with no mark
+    std::fs::write(
+        p.root.join("blog/store/likes.py"),
+        "def save_like(user_id, post_id):\n    return None\n",
+    )
+    .unwrap();
+    let said = p.ok(&["find", "save_like"]);
+    assert_eq!(said.matches("save_like").count(), 1, "{said}");
+    assert!(!said.contains("planned"), "{said}");
+    let tree = p.ok(&["tree", "blog/store", "--planned"]);
+    assert_eq!(tree.matches("save_like").count(), 1, "{tree}");
+    assert!(
+        !tree.contains("┄ save_like") && !tree.contains("┄ likes.py"),
+        "{tree}"
+    );
+}
+
+#[test]
+fn a_project_with_no_store_has_no_ghosts_and_the_flags_change_nothing() {
+    let root = scratch("no-store-ghosts");
+    tasks::miniblog_copy(&root, &tests_dir().join("fixtures/miniblog"));
+    let bare = ok(&root, &["tree", "blog/store"]);
+    assert_eq!(ok(&root, &["tree", "blog/store", "--planned"]), bare);
+    assert_eq!(ok(&root, &["find", "save_like"]), "no matches\n");
+    assert!(!root.join(".git/vnoc").exists(), "a read makes no folder");
+}

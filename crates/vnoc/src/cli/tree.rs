@@ -1,7 +1,7 @@
 //! `vnoc tree [<node>…]` (03 §4): the structure of the project as rows, printed. The rows are `index::tree_view`'s; this file resolves the
 //! starts (as `show` does), computes the `--where` set, and prints. Two spaces a level, no box drawing.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use serde_json::json;
@@ -14,6 +14,8 @@ use super::out::{self, Render};
 use super::project::open_from;
 use super::{Failure, Format, Global, style};
 use crate::index::{Counts, Kind, KindSel, Lookups, Node, Row, TreeOptions, tree_view};
+use crate::tasks::address::Kind as PlannedKind;
+use crate::tasks::ghosts::{self, GhostEntry};
 
 pub async fn run(global: &Global, args: &TreeArgs) -> Result<(), Failure> {
     let opened = open_from(global).await?;
@@ -22,13 +24,34 @@ pub async fn run(global: &Global, args: &TreeArgs) -> Result<(), Failure> {
     } else {
         expand(&args.nodes)?
     };
-    let lookup = Lookup::new(&opened, starts.len());
+    let mut lookup = Lookup::new(&opened, starts.len());
+
+    // the code a plan will make, put into the tree after the real children of what it stands in (`--planned`, `--planned-only`)
+    let (planned, entries) = if args.planned || args.planned_only {
+        let entries = {
+            let index = opened.index.read().unwrap();
+            ghosts::of_project(&opened.project, &index)
+        };
+        (
+            graft(&mut lookup.tree, &entries, opened.project.prefix()),
+            entries,
+        )
+    } else {
+        (Planned::default(), Vec::new())
+    };
 
     let kinds: Vec<KindSel> = args.kind.iter().map(|k| select(*k)).collect();
-    let keep = args
+    let mut keep = args
         .where_
         .as_deref()
-        .map(|query| wanted_ids(&lookup, query));
+        .map(|query| wanted_ids(&lookup, query, &entries, opened.project.prefix()));
+    if args.planned_only {
+        // only what a plan will make: the ghosts that the query also finds, or all of them
+        keep = Some(match keep {
+            Some(found) => found.intersection(&planned.ids).cloned().collect(),
+            None => planned.ids.clone(),
+        });
+    }
     // a filter asks which nodes, not how deep: with --where or --kind the depth is all, unless it is given
     let filtered = keep.is_some() || !kinds.is_empty();
     let depth = match args.depth {
@@ -78,11 +101,22 @@ pub async fn run(global: &Global, args: &TreeArgs) -> Result<(), Failure> {
             limit: remaining,
             only_wanted: style.flat,
             parent_kind: lookup.tree.parent_kind_of(&start.id),
+            ghosts: (!planned.ids.is_empty()).then_some(&planned.ids),
         };
         let view = tree_view(start, &options, &lookups);
         remaining = remaining.saturating_sub(view.rows.len());
         let part = Tree {
-            rows: view.rows,
+            rows: view
+                .rows
+                .into_iter()
+                .map(|row| TreeRow {
+                    mark: row
+                        .planned
+                        .then(|| planned.marks.get(&row.location).cloned())
+                        .flatten(),
+                    row,
+                })
+                .collect(),
             cut: view.cut,
             ..Tree::new(style)
         };
@@ -93,9 +127,11 @@ pub async fn run(global: &Global, args: &TreeArgs) -> Result<(), Failure> {
             let lines: String = part
                 .rows
                 .iter()
+                // a node that is not written has no place to paste into `show` and no file
+                .filter(|row| !row.row.planned)
                 .map(|row| match format {
-                    Format::Id => format!("{}\n", row.location),
-                    Format::Path => format!("{}\n", file_of(row)),
+                    Format::Id => format!("{}\n", row.row.location),
+                    Format::Path => format!("{}\n", file_of(&row.row)),
                 })
                 .collect();
             out::raw(&lines)?;
@@ -132,10 +168,17 @@ pub async fn run(global: &Global, args: &TreeArgs) -> Result<(), Failure> {
                 );
                 all.report(arg, error, global);
             }
-            Err(error) => {
-                failed = true;
-                all.report(arg, error, global);
-            }
+            // a node a plan will make is not in the index: found in the tree it was put into
+            Err(error) => match planned.at(&lookup.tree, arg) {
+                Some(node) => {
+                    let part = one(node)?;
+                    merge(&mut all, part);
+                }
+                None => {
+                    failed = true;
+                    all.report(arg, error, global);
+                }
+            },
         }
     }
     if global.json {
@@ -158,8 +201,14 @@ fn select(kind: KindArg) -> KindSel {
     }
 }
 
-/// The ids of the tree's nodes the query finds, by name or by one of their docs: doc 20's `matches`, asked once for every id.
-fn wanted_ids(lookup: &Lookup, text: &str) -> HashSet<String> {
+/// The ids of the tree's nodes the query finds, by name or by one of their docs: doc 20's `matches`, asked once for every id. The ghosts put into the tree
+/// are asked of their own corpus, and found by the same words.
+fn wanted_ids(
+    lookup: &Lookup,
+    text: &str,
+    entries: &[GhostEntry],
+    prefix: &str,
+) -> HashSet<String> {
     let query = vnoc_search::parse(text);
     for note in &query.notes {
         out::note(note);
@@ -174,11 +223,131 @@ fn wanted_ids(lookup: &Lookup, text: &str) -> HashSet<String> {
         stack.extend(&node.children);
     }
     let hits = matches(lookup.corpus(), &query, None, &ids);
-    ids.into_iter()
+    let mut found: HashSet<String> = ids
+        .into_iter()
         .zip(hits)
         .filter(|(_, hit)| *hit)
         .map(|(id, _)| id.to_string())
-        .collect()
+        .collect();
+    if !entries.is_empty() {
+        let (corpus, of) = crate::search::ghost_corpus(entries, prefix);
+        let ghost_ids: Vec<String> = of
+            .iter()
+            .map(|&at| entries[at].address.to_string())
+            .collect();
+        let refs: Vec<&str> = ghost_ids.iter().map(String::as_str).collect();
+        let hits = matches(&corpus, &query, None, &refs);
+        found.extend(
+            ghost_ids
+                .iter()
+                .zip(hits)
+                .filter(|(_, hit)| *hit)
+                .map(|(id, _)| id.clone()),
+        );
+    }
+    found
+}
+
+/// What the plan says of a ghost row.
+#[derive(Serialize, Clone)]
+struct Mark {
+    /// the leaf that creates it: its id, as `vnoc task show` takes it
+    task: Option<String>,
+    number: Option<String>,
+    /// `planned · 1.1.3`
+    words: String,
+    who: Option<String>,
+    /// what it is for: the why of the leaf
+    why: Option<String>,
+}
+
+/// The ghosts that were put into the tree: their ids, and what the plan says of each by the place a row has.
+#[derive(Default)]
+struct Planned {
+    ids: HashSet<String>,
+    marks: HashMap<String, Mark>,
+}
+
+impl Planned {
+    /// The ghost an argument names: its id, as a path or `path::name`, when it was put into the tree.
+    fn at<'t>(&self, tree: &'t Node, arg: &str) -> Option<&'t Node> {
+        let want = arg.trim_end_matches('/');
+        fn find<'t>(node: &'t Node, ids: &HashSet<String>, want: &str) -> Option<&'t Node> {
+            if ids.contains(&node.id) && node.id == want {
+                return Some(node);
+            }
+            node.children.iter().find_map(|c| find(c, ids, want))
+        }
+        find(tree, &self.ids, want)
+    }
+}
+
+fn find_mut<'t>(node: &'t mut Node, id: &str) -> Option<&'t mut Node> {
+    if node.id == id {
+        return Some(node);
+    }
+    node.children.iter_mut().find_map(|c| find_mut(c, id))
+}
+
+/// Puts the ghosts into `tree`, each after the real children of the node it stands in, in the plan's order (`entries` is in it, a ghost's parent first).
+/// A ghost outside the opened folder, or whose parent is nowhere in the tree, is left out.
+fn graft(tree: &mut Node, entries: &[GhostEntry], prefix: &str) -> Planned {
+    let mut planned = Planned::default();
+    for entry in entries {
+        let repo_path = entry.address.path.as_str();
+        let path = if prefix.is_empty() {
+            repo_path.to_string()
+        } else {
+            match repo_path
+                .strip_prefix(prefix)
+                .and_then(|p| p.strip_prefix('/'))
+            {
+                Some(rest) => rest.to_string(),
+                None => continue,
+            }
+        };
+        let kind = match &entry.kind {
+            PlannedKind::Folder => Kind::Folder,
+            PlannedKind::File => Kind::File,
+            PlannedKind::Class => Kind::Class,
+            PlannedKind::Function => Kind::Function,
+            PlannedKind::Other(_) => continue,
+        };
+        let id = entry.address.to_string();
+        let Some(parent) = find_mut(tree, &entry.parent_id()) else {
+            continue;
+        };
+        let node = Node {
+            id: id.clone(),
+            kind,
+            name: entry.name.clone(),
+            path,
+            qualname: entry.address.name.clone(),
+            range: None,
+            syntax_error: false,
+            node_id: None,
+            docs: 0,
+            link: None,
+            children: Vec::new(),
+        };
+        let mut words = entry.words();
+        if let Some(who) = &entry.who {
+            words.push_str(&format!(" · {who}"));
+        }
+        planned.marks.insert(
+            node.location(),
+            Mark {
+                task: entry.leaf.as_ref().map(ToString::to_string),
+                number: entry.numbers.first().cloned(),
+                words,
+                who: entry.who.clone(),
+                why: entry.line.clone(),
+            },
+        );
+        planned.ids.insert(id);
+        parent.children.push(node);
+    }
+    planned
 }
 
 /// The source file of a row: the part of its location before `::`.
@@ -200,13 +369,22 @@ struct Style {
 struct Tree {
     schema: u32,
     command: &'static str,
-    rows: Vec<Row>,
+    rows: Vec<TreeRow>,
     cut: usize,
     /// arguments that named nothing, when some did not (the text has them on standard error, in place)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     errors: Vec<serde_json::Value>,
     #[serde(skip)]
     style: Style,
+}
+
+/// A row of the tree, and for a node a plan will make, what the plan says of it.
+#[derive(Serialize)]
+struct TreeRow {
+    #[serde(flatten)]
+    row: Row,
+    #[serde(flatten)]
+    mark: Option<Mark>,
 }
 
 impl Tree {
@@ -256,7 +434,8 @@ fn counts_text(c: &Counts) -> String {
 }
 
 impl Tree {
-    fn row_text(&self, row: &Row) -> String {
+    fn row_text(&self, line: &TreeRow) -> String {
+        let row = &line.row;
         // the row's parts, after the name: what is below it, its lines, then its own docs. One rule for the separators: a part after the first is
         // introduced by ` · `, and the node's own docs always are (`· 2 docs`, also when they are the only part)
         let mut parts: Vec<String> = Vec::new();
@@ -282,6 +461,14 @@ impl Tree {
                 format!(" · {own}")
             });
         }
+        if let Some(mark) = &line.mark {
+            // what the plan says of a node that is not written: the state and the leaf
+            tail.push_str(&format!(
+                "{}{}",
+                if tail.is_empty() { "" } else { " · " },
+                style::paint(style::dim(), &mark.words)
+            ));
+        }
         if !tail.is_empty() {
             tail.insert_str(0, "  ");
         }
@@ -303,7 +490,16 @@ impl Tree {
                 style::paint(style::location(), &row.location)
             );
         }
-        let indent = "  ".repeat(row.depth);
+        let indent = if row.planned {
+            // dashed: a node that is not in the code
+            format!(
+                "{}{} ",
+                "  ".repeat(row.depth),
+                style::paint(style::dim(), "┄")
+            )
+        } else {
+            "  ".repeat(row.depth)
+        };
         let label = match row.kind {
             Kind::Folder => format!("{}/", row.name),
             Kind::File => row.name.clone(),
@@ -311,6 +507,7 @@ impl Tree {
             Kind::Function => format!("{}{params}", row.name),
         };
         let mut text = format!("{indent}{label}{tail}\n");
+        let indent = "  ".repeat(row.depth);
         for title in &row.titles {
             text.push_str(&format!(
                 "{indent}  {} {}\n",

@@ -18,6 +18,7 @@
 //!
 //! - [`code`]: whether a node exists, asked of a [`code::Code`] and nowhere else; [`code::IndexCode`] is the one file that touches the index.
 //! - [`ghost_tree`]: the planned nodes laid over the code, built in memory and never stored.
+//! - [`ghosts`]: the ghosts as entries a search, a tree and a structure can name (TK9), and what stands on the code (TK25a).
 //! - [`compute`]: ghosts, needs, the order inside a unit, ready and waiting, what a task waits for, a parent's state.
 //! - [`why`]: the check of a touch's why.
 //! - [`told`]: what a task is told: the code's rules, the work's rules, skills, context.
@@ -55,6 +56,7 @@ pub mod compute;
 pub mod day;
 pub mod edit;
 pub mod ghost_tree;
+pub mod ghosts;
 pub mod here;
 pub mod id;
 pub mod list;

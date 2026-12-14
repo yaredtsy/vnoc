@@ -9,7 +9,9 @@
 //! | the same address, a ghost of another unit | accepts, and says so (the flag *both create it* comes in TK14) |
 //! | the same name elsewhere, real or planned | `similar`: accepted only when the task answers it, `ok = { similar = "…" }` |
 //!
-//! "Real" is the [`Code`] in this step, and a name is looked up through the index's names ([`Code::nodes_named`]); search joins in TK9.
+//! "Real" is the [`Code`], and a name is looked up through the index's names ([`Code::nodes_named`]); a planned name is looked up in the ghost tree. TK9 put the
+//! ghosts into search (`ghosts::entries`, `search::ghost_corpus`) for `find` and `tree`, which rank by tiers: here the rule is the **exact** name, so the two
+//! lookups stay as they were (build/05, *Increment 7, as built*).
 
 use super::address::{Address, Kind};
 use super::code::Code;

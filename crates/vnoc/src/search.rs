@@ -14,6 +14,9 @@ use crate::index::{self, Index, Kind, Node};
 use crate::node_ref::{self, Found};
 use crate::project::Project;
 use crate::protocol::{SearchDoc, SearchNode, SearchResult};
+use crate::tasks::address::Kind as PlannedKind;
+use crate::tasks::code::split_name;
+use crate::tasks::ghosts::GhostEntry;
 use crate::userdata::DocTexts;
 
 fn kind_in(kind: Kind) -> vnoc_search::Kind {
@@ -185,6 +188,71 @@ pub fn kept<K: PartialEq, T>(
             made
         }
     }
+}
+
+/// The ghosts of the plan as a corpus of their own (`docs/29-tasks/model/02` §4, `build/03` TK9): the same entries the code's nodes are, so the six tiers of a name
+/// and the words of a doc rank them as they rank code, and the line of the leaf that creates one (its why) is its doc.
+///
+/// **A ghost is a hit of this corpus and never of the code's**: the planned mark is which corpus a hit came from, so `vnoc-search`'s entry carries none. The caller
+/// searches the two with one query and puts the ghosts after the code. A ghost's id is its address, as a node's tree id is; its place is below the opened
+/// folder (`prefix`), and one outside it is left out. The second answer is, for each node of the corpus, which of `entries` it is.
+pub fn ghost_corpus(entries: &[GhostEntry], prefix: &str) -> (Corpus, Vec<usize>) {
+    let mut nodes = Vec::new();
+    let mut docs = Vec::new();
+    let mut of = Vec::new();
+    for (at, entry) in entries.iter().enumerate() {
+        let kind = match &entry.kind {
+            PlannedKind::Folder => vnoc_search::Kind::Folder,
+            PlannedKind::File => vnoc_search::Kind::File,
+            PlannedKind::Class => vnoc_search::Kind::Class,
+            PlannedKind::Function => vnoc_search::Kind::Function,
+            PlannedKind::Other(_) => continue,
+        };
+        let repo_path = entry.address.path.as_str();
+        let path = if prefix.is_empty() {
+            repo_path.to_string()
+        } else {
+            match repo_path
+                .strip_prefix(prefix)
+                .and_then(|p| p.strip_prefix('/'))
+            {
+                Some(rest) => rest.to_string(),
+                None => continue,
+            }
+        };
+        let id = entry.address.to_string();
+        let qualname = entry.address.name.clone();
+        let index = nodes.len();
+        nodes.push(NodeEntry {
+            id: id.clone(),
+            kind,
+            name: entry.name.clone(),
+            qualname: qualname.clone(),
+            path: path.clone(),
+            line: None,
+            in_class: kind == vnoc_search::Kind::Function
+                && qualname.as_deref().is_some_and(|n| split_name(n).len() > 1),
+            docs: 0,
+        });
+        of.push(at);
+        if let Some(line) = &entry.line {
+            docs.push(DocEntry {
+                node: Some(index),
+                node_id: id,
+                node_name: entry.name.clone(),
+                node_kind: Some(kind),
+                node_path: path,
+                missing: false,
+                file: String::new(),
+                doc_path: String::new(),
+                title: String::new(),
+                body: line.clone(),
+                tags: Vec::new(),
+                author: None,
+            });
+        }
+    }
+    (Corpus::new(nodes, docs), of)
 }
 
 /// The kept corpus with what it was made for: the index revision and the doc-text generation.
@@ -586,6 +654,55 @@ mod tests {
         assert_eq!(name("a/b.py", "run.<locals>.step"), "step");
         assert_eq!(name("a/b.py", ""), "b.py");
         assert_eq!(name("a/dir", ""), "dir");
+    }
+
+    fn ghost(address: &str, kind: PlannedKind, line: Option<&str>) -> GhostEntry {
+        let address = crate::tasks::address::Address::parse(address).unwrap();
+        GhostEntry {
+            name: crate::tasks::ghosts::short_of(&address),
+            address,
+            kind,
+            parent: None,
+            line: line.map(str::to_string),
+            creators: Vec::new(),
+            leaf: None,
+            numbers: vec!["1.1".into()],
+            who: None,
+            implied: false,
+            waiting: Vec::new(),
+            readers: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn ghosts_are_a_corpus_of_their_own_found_by_name_and_by_the_why_of_their_leaf() {
+        let entries = [
+            ghost("sub/store.py", PlannedKind::File, None),
+            ghost(
+                "sub/store.py::Store.count_likes",
+                PlannedKind::Function,
+                Some("how many likes a post has"),
+            ),
+            ghost("elsewhere/x.py::far", PlannedKind::Function, None),
+        ];
+        let (corpus, of) = ghost_corpus(&entries, "sub");
+        assert_eq!(of, [0, 1], "a ghost outside the opened folder is left out");
+        let ids: Vec<&str> = corpus.nodes().iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids, ["sub/store.py", "sub/store.py::Store.count_likes"]);
+        let method = &corpus.nodes()[1];
+        assert_eq!(method.name, "count_likes");
+        assert_eq!(method.qualname.as_deref(), Some("Store.count_likes"));
+        assert_eq!(method.path, "store.py", "shown from the opened folder");
+        assert!(method.in_class);
+        let ask = |text: &str| {
+            let query = parse(text);
+            vnoc_search::run(&corpus, &query, None, vnoc_search::Limits::default())
+        };
+        assert_eq!(ask("count_l").nodes.len(), 1);
+        let by_why = ask("how many likes");
+        assert!(by_why.nodes.is_empty(), "the name has none of the words");
+        assert_eq!(by_why.docs.len(), 1);
+        assert_eq!(corpus.docs()[by_why.docs[0].index].node, Some(1));
     }
 
     /// By hand: `cargo test -p vnoc --release --lib -- --ignored --nocapture search`. 04 §2's measurement.

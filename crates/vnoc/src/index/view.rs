@@ -34,6 +34,9 @@ pub struct TreeOptions<'a> {
     pub only_wanted: bool,
     /// the kind of the start's parent, to tell a method from a function when the start is one
     pub parent_kind: Option<Kind>,
+    /// the ids of nodes that are **planned** and not in the code, put into the tree by the caller (`vnoc tree --planned`): their rows say so, and **they are
+    /// never counted** in what a row says is below it (`model/02` §4: a ghost is not code). `None`: the tree is the code's alone
+    pub ghosts: Option<&'a HashSet<String>>,
 }
 
 /// A lookup of something the tree's nodes do not carry.
@@ -74,6 +77,9 @@ pub struct Row {
     /// 1-based, both ends included
     pub lines: Option<[u32; 2]>,
     pub docs: usize,
+    /// a node a plan will make: it is not in the code yet
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub planned: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub titles: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -122,7 +128,7 @@ fn rows_of(
     let cut_here = !below && !node.children.is_empty();
     let start_container = depth == 0 && matches!(node.kind, Kind::Folder | Kind::File);
     let counts = (cut_here || (start_container && !node.children.is_empty()))
-        .then(|| counts_below(node))
+        .then(|| counts_below(node, options.ghosts))
         .filter(|c| *c != Counts::default());
     let row = Row {
         depth,
@@ -133,6 +139,7 @@ fn rows_of(
         location: node.location(),
         lines: node.range.map(|r| [r.start.line + 1, r.end.line + 1]),
         docs: node.docs,
+        planned: options.ghosts.is_some_and(|g| g.contains(&node.id)),
         titles: match lookups.titles {
             Some(titles) if node.docs > 0 => titles(node),
             _ => Vec::new(),
@@ -159,22 +166,28 @@ fn wanted(node: &Node, parent_kind: Option<Kind>, options: &TreeOptions) -> bool
         && options.keep.is_none_or(|keep| keep.contains(&node.id))
 }
 
-/// What is under `node`, not counting `node` itself.
-fn counts_below(node: &Node) -> Counts {
+/// What is under `node`, not counting `node` itself, and not counting a ghost or what is under one.
+fn counts_below(node: &Node, ghosts: Option<&HashSet<String>>) -> Counts {
+    fn add(node: &Node, ghosts: Option<&HashSet<String>>, counts: &mut Counts) {
+        if ghosts.is_some_and(|g| g.contains(&node.id)) {
+            return;
+        }
+        match node.kind {
+            Kind::Folder => counts.folders += 1,
+            Kind::File => counts.files += 1,
+            Kind::Class => counts.classes += 1,
+            Kind::Function => counts.functions += 1,
+        }
+        counts.docs += node.docs;
+        for child in &node.children {
+            add(child, ghosts, counts);
+        }
+    }
     let mut counts = Counts::default();
     for child in &node.children {
-        let [folders, files, classes, functions] = child.counts();
-        counts.folders += folders;
-        counts.files += files;
-        counts.classes += classes;
-        counts.functions += functions;
-        counts.docs += total_docs(child);
+        add(child, ghosts, &mut counts);
     }
     counts
-}
-
-fn total_docs(node: &Node) -> usize {
-    node.docs + node.children.iter().map(total_docs).sum::<usize>()
 }
 
 #[cfg(test)]
@@ -267,6 +280,7 @@ mod tests {
             limit: 200,
             only_wanted: false,
             parent_kind: None,
+            ghosts: None,
         }
     }
 
@@ -630,5 +644,72 @@ mod tests {
         assert_eq!(tree.parent_kind_of("billing"), Some(Kind::Folder));
         assert_eq!(tree.parent_kind_of("/"), None);
         assert_eq!(tree.parent_kind_of("nope"), None);
+    }
+
+    #[test]
+    fn a_planned_node_has_a_row_that_says_so_and_is_never_counted() {
+        let mut root = tree();
+        let billing = root
+            .children
+            .iter_mut()
+            .find(|n| n.id == "billing")
+            .unwrap();
+        billing.children.push(node(
+            "billing/refund.py",
+            Kind::File,
+            "refund.py",
+            0,
+            vec![node(
+                "billing/refund.py::refund",
+                Kind::Function,
+                "refund",
+                0,
+                vec![],
+            )],
+        ));
+        let ghosts: HashSet<String> = ["billing/refund.py", "billing/refund.py::refund"]
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        let with = |depth, ghosts: Option<&HashSet<String>>| {
+            tree_view(
+                &root,
+                &TreeOptions {
+                    depth,
+                    ghosts,
+                    ..options()
+                },
+                &Lookups::default(),
+            )
+        };
+        let view = with(None, Some(&ghosts));
+        let planned: Vec<&str> = view
+            .rows
+            .iter()
+            .filter(|r| r.planned)
+            .map(|r| r.name.as_str())
+            .collect();
+        assert_eq!(planned, ["refund.py", "refund"]);
+        // cut at the folder: what is below it is the code's, the ghosts are not in it
+        let cut = with(Some(1), Some(&ghosts));
+        let none = with(Some(1), None);
+        let counts = |v: &View| {
+            v.rows
+                .iter()
+                .find(|r| r.name == "billing")
+                .unwrap()
+                .counts
+                .clone()
+        };
+        assert_eq!(
+            counts(&cut).unwrap().files + 1,
+            counts(&none).unwrap().files
+        );
+        assert_eq!(
+            counts(&cut).unwrap().functions + 1,
+            counts(&none).unwrap().functions
+        );
+        // with none given, nothing is planned, and a row has no such key in the JSON
+        assert!(with(None, None).rows.iter().all(|r| !r.planned));
     }
 }

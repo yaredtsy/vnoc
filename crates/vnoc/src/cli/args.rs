@@ -1184,6 +1184,9 @@ pub struct FindArgs {
     /// Only the docs.
     #[arg(long)]
     pub docs: bool,
+    /// Leave out the code a plan will make: by default the nodes and notes of planned code are listed after the code's, each marked `planned` with its task.
+    #[arg(long)]
+    pub no_planned: bool,
 }
 
 #[derive(Debug, Args)]
@@ -1430,6 +1433,12 @@ pub struct TreeArgs {
     /// At most this many rows.
     #[arg(long, value_name = "N", default_value_t = 200)]
     pub limit: usize,
+    /// Add the code a plan will make, dashed, after the real children of the node it stands under, each with its state and its task.
+    #[arg(long, conflicts_with = "planned_only")]
+    pub planned: bool,
+    /// Only the code a plan will make, under the nodes that it stands in.
+    #[arg(long)]
+    pub planned_only: bool,
 }
 
 /// The nodes a command takes: any number, named in any of the four ways.

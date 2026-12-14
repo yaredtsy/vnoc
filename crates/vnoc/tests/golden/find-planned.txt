@@ -1,0 +1,7 @@
+nodes (1)
+  function  blog/store/likes.py::count_likes   planned · 1.1.3
+docs (2)
+  planned · 1.0.1  on blog/store/likes.py
+    holds save_**like**, **count**_**likes**
+  planned · 1.2.1  on blog/api/likes.py::like_post
+    POST /posts/<id>/**like**: one **like**, then the **count**
