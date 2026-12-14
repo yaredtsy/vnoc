@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>V-NOC tasks · the panel: three layouts</title>
+<!--
+  A mockup, not product code (docs/29-tasks/screens/02 §6). Three layouts of one task's panel, drawn from the real data of
+  tools/tasks-try's Miniblog (vnoc task show, 2026-12-14). Open it in a browser. Each layout is drawn twice for the leaf
+  1.1.2 save_like: in the dock under the canvas (wide, 290 px high) and on the Tasks page (narrow, tall); then the part
+  1.1 Store likes and the proposed unit 3 Rename Post.body to text on the page.
+-->
+<style>
+  :root {
+    --bg: #1f1f1f; --panel: #181818; --fg: #cccccc; --muted: #9d9d9d; --dim: #6e6e6e; --border: #2b2b2b; --line: #303030;
+    --hover: #2a2d2e; --accent: #0078d4; --warn: #cca700; --err: #f14c4c; --ok: #73c991;
+    --fn: #b180d7; --cls: #ee9d28; --file: #cccccc;
+    --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --mono: Menlo, Monaco, "SF Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111; color: var(--fg); font: 13px/1.45 var(--ui); padding: 24px 32px 80px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 48px 0 4px; padding-top: 16px; border-top: 1px solid #333; }
+  h3 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 18px 0 6px; text-transform: uppercase; letter-spacing: .06em; }
+  p.note { color: var(--muted); max-width: 900px; margin: 4px 0; }
+  .row-of { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+
+  /* the two places the panel stands */
+  .dock { width: 1180px; height: 290px; background: var(--panel); border: 1px solid var(--border); display: flex; flex-direction: column; }
+  .side { width: 420px; height: 760px; background: var(--panel); border: 1px solid var(--border); display: flex; flex-direction: column; }
+  .body { flex: 1; min-height: 0; overflow: auto; }
+
+  /* the head: the same in every layout */
+  .head { padding: 8px 12px 6px; border-bottom: 1px solid var(--border); }
+  .head .l1 { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .head .l1 .num { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .head .l1 .title { font-weight: 600; }
+  .head .l1 .grow { flex: 1; }
+  .head .l2 { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .head .l2 .grow { flex: 1; }
+  .head .l3 { display: none; }
+  .side .head .l2 .sum, .side .head .l2 .btn { display: none; }
+  .side .head .l3 { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--muted); font-size: 12px; }
+  .side .head .l3 .grow { flex: 1; }
+  .btn { white-space: nowrap; border: 1px solid #3c3c3c; background: #2b2b2b; color: var(--fg); border-radius: 3px; padding: 2px 10px; font: 12px var(--ui); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tabs { display: flex; gap: 16px; padding: 0 12px; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .tabs span { padding: 5px 0; color: var(--muted); }
+  .tabs span.on { color: var(--fg); border-bottom: 1px solid var(--accent); }
+  .foot { border-top: 1px solid var(--border); padding: 4px 12px; font-size: 12px; color: var(--muted); }
+
+  /* the shared parts */
+  .mark { color: var(--muted); width: 14px; display: inline-block; text-align: center; }
+  .role { color: var(--muted); width: 12px; display: inline-block; text-align: center; }
+  .node { font-family: var(--mono); font-size: 12.5px; }
+  .node.fn { color: var(--fn); } .node.cls { color: var(--cls); } .node.file { color: var(--file); }
+  .ico { display: inline-block; width: 14px; text-align: center; color: var(--muted); font-size: 11px; }
+  .path { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .chip { font-size: 11px; color: var(--muted); border: 1px solid #3a3a3a; border-radius: 9px; padding: 0 7px; white-space: nowrap; }
+  .chip.warn { color: var(--warn); border-color: #5c4d00; }
+  .why { color: var(--muted); }
+  .tag { color: var(--dim); font-size: 11.5px; white-space: nowrap; }
+  .bar { display: inline-block; width: 48px; height: 4px; border-radius: 2px; background: #3a3a3a; vertical-align: middle; }
+  .muted { color: var(--muted); }
+  code.inline { font-family: var(--mono); font-size: 12px; background: #2a2a2a; padding: 0 4px; border-radius: 3px; }
+
+  /* ===== A: blocks ===== */
+  .A .cols { display: flex; height: 100%; }
+  .A .left { flex: 2; padding: 10px 14px; border-right: 1px solid var(--border); overflow: auto; }
+  .A .right { flex: 3; padding: 4px 14px 10px; overflow: auto; }
+  .side .A .cols { flex-direction: column; height: auto; }
+  .side .A .left { border-right: none; border-bottom: 1px solid var(--border); }
+  .A .block { padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
+  .A .block:last-child { border-bottom: none; }
+  .A .bh { display: flex; align-items: baseline; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
+  .A .bh .n { font-weight: 400; color: var(--dim); }
+  .A .r { display: flex; align-items: baseline; gap: 6px; padding: 2px 0; }
+  .A .r .grow { flex: 1; min-width: 0; }
+  .A .sub { padding: 0 0 4px 32px; font-size: 12px; }
+  .A .words { font-size: 14px; line-height: 1.5; }
+
+  /* ===== B: reading order ===== */
+  .B { padding: 10px 16px 14px; }
+  .dock .B { column-width: 360px; column-gap: 32px; column-fill: auto; height: 100%; }
+  .B .sec { break-inside: avoid; margin-bottom: 14px; }
+  .B .label { font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
+  .B .why-big { font-size: 15px; line-height: 1.45; color: var(--fg); }
+  .B .plan { color: var(--fg); }
+  .B table { border-collapse: collapse; width: 100%; }
+  .B td { padding: 3px 6px 3px 0; vertical-align: top; }
+  .B td.r { width: 14px; color: var(--muted); }
+  .B td.s { text-align: right; white-space: nowrap; }
+  .B .twhy { font-size: 12px; color: var(--muted); padding-bottom: 6px; }
+  .B .chain { display: grid; grid-template-columns: 1fr; gap: 4px; }
+  .B .cr { white-space: nowrap; }
+  .B .chain .col { background: #1e1e1e; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; }
+  .B .chain .col h4 { margin: 0 0 4px; font-size: 11px; color: var(--dim); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  .B .chain .arrow { color: var(--dim); align-self: center; }
+  .B .chain .arrow { text-align: center; }
+  .B .chain .this { align-self: center; font-size: 12px; color: var(--muted); }
+  .B .cr { padding: 2px 0; }
+  .B .cr .why { font-size: 12px; padding-left: 20px; }
+  .B details { border-top: 1px solid var(--line); padding-top: 6px; }
+  .B summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .B .more-row { display: flex; gap: 8px; padding: 2px 0; }
+  .B .more-row .grow { flex: 1; }
+  .B .urgent { border-left: 2px solid var(--warn); padding: 4px 10px; background: #2a2510; margin-bottom: 12px; }
+
+  /* ===== C: words and tabs ===== */
+  .C { display: flex; height: 100%; }
+  .side .C { flex-direction: column; height: auto; }
+  .C .words { flex: 2; padding: 10px 14px; border-right: 1px solid var(--border); overflow: auto; }
+  .side .C .words { border-right: none; border-bottom: 1px solid var(--border); }
+  .C .words .lbl { font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; margin: 0 0 2px; }
+  .C .words .w { font-size: 14px; margin-bottom: 10px; }
+  .C .pane { flex: 3; display: flex; flex-direction: column; min-width: 0; }
+  .C .seg { display: flex; gap: 2px; padding: 8px 12px 0; }
+  .C .seg label { font-size: 12px; padding: 3px 10px; border-radius: 3px; color: var(--muted); cursor: pointer; }
+  .C .seg label .n { color: var(--dim); margin-left: 4px; }
+  .C .seg input { display: none; }
+  .C .seg input:checked + label { background: #37373d; color: var(--fg); }
+  .C .views { padding: 8px 14px 10px; overflow: auto; flex: 1; }
+  .C .v { display: none; }
+  .C .r { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; }
+  .C .r .grow { flex: 1; min-width: 0; }
+  .C .sub { padding: 0 0 6px 32px; font-size: 12px; }
+  .C .grp { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; margin: 6px 0 2px; }
+</style>
+</head>
+<body>
+<h1>The task panel: three layouts</h1>
+<p class="note">A mockup to choose from, not product code. The words and tasks are Miniblog's, as <code class="inline">vnoc task show</code> gives them. The head (number, name, state, where it is, the buttons) is the same in all three: only the body changes.</p>
+<p class="note">Each layout: the leaf <b>1.1.2 save_like</b> in the dock under the canvas (wide and short), then on the Tasks page (narrow and tall); and on the page, the part <b>1.1 Store likes</b> and the proposed unit <b>3 Rename Post.body to text</b>.</p>
+<div id="out"></div>
+
+<script>
+// ---------------------------------------------------------------- the data (vnoc task show, tools/tasks-try's Miniblog)
+const leaf = {
+  kind: "leaf", mark: "◇", num: "1.1.2", role: "+", name: "save_like", nk: "fn", state: "proposed",
+  path: "Miniblog › 1 Add likes › 1.1 Store likes", who: "nobody has it", summary: "1 leaf · creates 1 · reads 1",
+  buttons: ["Send back", "Drop"],
+  why: "keep one like, a second from the same user does nothing",
+  plan: null,
+  touches: [
+    { role: "+", name: "save_like", nk: "fn", file: "blog/store/likes.py", why: "keep one like, a second from the same user does nothing", place: "planned" },
+    { role: "·", name: "Like", nk: "cls", file: "blog/models/like.py", why: "what a like holds", place: "planned 1.1.1" },
+  ],
+  waits: [
+    { mark: "◇", num: "1.0.1", role: "+", name: "likes.py", nk: "file", reason: "creates its file" },
+    { mark: "◇", num: "1.1.1", role: "+", name: "Like", nk: "cls", reason: "reads Like" },
+  ],
+  waitedBy: [
+    { mark: "◇", num: "1.2.1", role: "+", name: "like_post", nk: "fn", reason: "reads save_like" },
+    { mark: "◇", num: "1.1.3", role: "+", name: "count_likes", nk: "fn", reason: "same file, after it" },
+  ],
+  check: null,
+  rules: [
+    { text: "stage files by path", from: "the project" },
+    { text: "never touch tests/snapshots by hand", from: "the project" },
+    { text: "a like is never deleted by a post's author", from: "Add likes" },
+  ],
+  docs: [{ path: "docs/style.md", why: "how every part of the blog is written", from: "Add likes" }],
+  fields: [["id", "91n0"], ["made by", "claude-A · 2026-12-14 15:35"]],
+};
+const part = {
+  kind: "part", mark: "◇", num: "1.1", role: null, name: "Store likes", state: "proposed",
+  path: "Miniblog › 1 Add likes", who: "", summary: "3 leaves · creates 3 · reads 3", buttons: ["Send back", "Drop"],
+  why: null, plan: "Where a like lives, and how it is counted.",
+  under: [
+    { mark: "◇", num: "1.1.1", role: "+", name: "Like", nk: "cls", right: "" },
+    { mark: "◇", num: "1.1.2", role: "+", name: "save_like", nk: "fn", right: "needs 1.0.1 +1" },
+    { mark: "◇", num: "1.1.3", role: "+", name: "count_likes", nk: "fn", right: "needs 1.0.1 +2" },
+  ],
+  touches: [], waits: [], waitedBy: [],
+  check: "pytest tests/test_posts.py",
+  rules: leaf.rules, docs: leaf.docs, fields: [["id", "ycpz"], ["kind", "step: taken together"], ["made by", "claude-A · 2026-12-14 15:35"]],
+};
+const unit = {
+  kind: "unit", mark: "◇", num: "3", role: null, name: "Rename Post.body to text", state: "proposed",
+  path: "Miniblog", who: "", summary: "1 leaf · changes 1 node", buttons: ["Approve", "Send back", "Delete", "Drop"],
+  why: null, plan: "The field <code class='inline'>body</code> of a post becomes <code class='inline'>text</code>, everywhere it is used.",
+  widest: { num: "3.1", leaf: "Post", nodes: 4, why: "everything that reads or writes a post's body must say text",
+    said: "a renamed field breaks every user at once: the code does not run with the old name left in",
+    nodes_list: [
+      { role: "✎", name: "update_post", file: "blog/api/posts.py", why: "it writes post.body from the request" },
+      { role: "✎", name: "show_post", file: "blog/api/posts.py", why: "it reads post.body for the answer" },
+      { role: "✎", name: "search_posts", file: "blog/store/posts.py", why: "it looks for the word in post.body" },
+      { role: "✎", name: "rank_posts", file: "blog/feed.py", why: "it orders posts by the length of post.body" },
+    ] },
+  under: [{ mark: "◇", num: "3.1", role: "✎", name: "Post", nk: "cls", right: "ripple · 4 nodes" }],
+  touches: [], waits: [], waitedBy: [], check: null,
+  rules: leaf.rules.slice(0, 2), docs: [], fields: [["id", "rh90"], ["kind", "refactor"], ["made by", "claude-A · 2026-12-14 15:35"]],
+};
+
+// ---------------------------------------------------------------- shared parts
+const icon = (nk) => nk === "fn" ? "ƒ" : nk === "cls" ? "◆" : nk === "file" ? "▤" : "";
+const nodeName = (name, nk) => `<span class="ico">${icon(nk)}</span><span class="node ${nk}">${name}</span>`;
+const taskRow = (t) => `<span class="mark">${t.mark}</span> <span class="muted">${t.num}</span> ${t.role ? `<span class="role">${t.role}</span>` : ""}${nodeName(t.name, t.nk)}`;
+
+function head(t) {
+  const title = t.kind === "leaf" ? `<span class="role">${t.role}</span>${nodeName(t.name, t.nk)}` : `<span class="title">${t.name}</span>`;
+  const btns = t.buttons.map((b, i) => `<span class="btn ${b === "Approve" ? "primary" : ""}">${b}</span>`).join(" ");
+  return `<div class="head">
+    <div class="l1"><span class="mark">${t.mark}</span><span class="num">${t.num}</span>${title}<span class="muted">✎</span><span class="grow"></span><span class="muted">${t.mark} ${t.state}</span><span class="muted">▶</span><span class="muted">✕</span></div>
+    <div class="l2"><span>${t.path}${t.who ? " · " + t.who : ""}</span><span class="grow"></span><span class="sum">${t.summary}</span>${btns}</div>
+    <div class="l3"><span>${t.summary}</span><span class="grow"></span>${btns}</div>
+  </div><div class="tabs"><span class="on">Brief</span><span>Log</span></div>`;
+}
+const foot = `<div class="foot">As the agent reads it ↗</div>`;
+
+// ---------------------------------------------------------------- A: blocks
+function A(t) {
+  const block = (name, n, inner) => inner ? `<div class="block"><div class="bh">${name}${n ? `<span class="n">${n}</span>` : ""}</div>${inner}</div>` : "";
+  const left = [
+    t.why ? `<div class="bh">Why</div><div class="words" style="margin-bottom:10px">${t.why}</div>` : "",
+    `<div class="bh">Plan</div><div class="words">${t.plan ?? '<span class="muted">No plan yet.</span>'}</div><div style="text-align:right;margin-top:8px" class="muted">✎ Edit plan</div>`,
+  ].join("");
+  const touches = t.touches.map((x) => `<div class="r"><span class="role">${x.role}</span>${nodeName(x.name, x.nk)}<span class="path">${x.file}</span><span class="grow"></span><span class="chip">${x.place}</span></div><div class="sub why">${x.why}</div>`).join("");
+  const rows = (list) => list.map((x) => `<div class="r">${taskRow(x)}<span class="grow"></span><span class="why">${x.reason ?? x.right ?? ""}</span></div>`).join("");
+  const widest = t.widest ? `<div class="r"><span class="muted">${t.widest.num}↳</span> ${t.widest.leaf} · ${t.widest.nodes} nodes</div><div class="sub why">${t.widest.why}<br>“${t.widest.said}”</div>` : "";
+  const right = [
+    block("Widest ripple", "", widest),
+    block("Touches", t.touches.length, touches),
+    block("Under it", t.under?.length, t.under ? rows(t.under) : ""),
+    block("Waits for", t.waits.length, rows(t.waits)),
+    block("Waited for by", t.waitedBy.length, rows(t.waitedBy)),
+    block("Check", "", t.check ? `<code class="inline">${t.check}</code> <span class="muted">not run yet</span>` : ""),
+    block("Rules", t.rules.length, t.rules.map((r) => `<div class="r"><span class="grow">${r.text}</span><span class="tag">${r.from}</span></div>`).join("")),
+    block("Documents", t.docs.length, t.docs.map((d) => `<div class="r"><span class="node file">${d.path}</span><span class="grow why">${d.why}</span><span class="tag">${d.from}</span></div>`).join("")),
+    block("Fields", "", t.fields.map(([k, v]) => `<div class="r"><span class="muted" style="width:64px">${k}</span><span>${v}</span></div>`).join("")),
+  ].join("");
+  return `<div class="A" style="height:100%"><div class="cols"><div class="left">${left}</div><div class="right">${right}</div></div></div>`;
+}
+
+// ---------------------------------------------------------------- B: reading order
+function B(t) {
+  const sec = (label, inner) => inner ? `<div class="sec"><div class="label">${label}</div>${inner}</div>` : "";
+  const parts = [];
+  if (t.why) parts.push(`<div class="sec"><div class="why-big">${t.why}</div></div>`);
+  parts.push(sec("Plan", `<div class="plan">${t.plan ?? '<span class="muted">No plan yet.</span> <span class="muted">· ✎ Edit plan</span>'}</div>`));
+  if (t.widest) {
+    const w = t.widest;
+    parts.push(sec(`Ripple · ${w.nodes} nodes change with ${w.num} ${w.leaf}`,
+      `<div class="why" style="margin-bottom:4px">${w.why}</div><table>${w.nodes_list.map((n) => `<tr><td class="r">${n.role}</td><td>${nodeName(n.name, "fn")} <span class="path">${n.file}</span><div class="twhy">${n.why}</div></td></tr>`).join("")}</table><div class="why" style="font-style:italic">“${w.said}”</div>`));
+  }
+  if (t.touches.length) parts.push(sec("Code", `<table>${t.touches.map((x) => `<tr><td class="r">${x.role}</td><td>${nodeName(x.name, x.nk)} <span class="path">${x.file}</span><div class="twhy">${x.why}</div></td><td class="s"><span class="chip">${x.place}</span></td></tr>`).join("")}</table>`));
+  if (t.under) parts.push(sec(`Under it · ${t.under.length}`, t.under.map((x) => `<div class="cr">${taskRow(x)} <span class="why" style="float:right">${x.right}</span></div>`).join("")));
+  if (t.waits.length || t.waitedBy.length) {
+    const col = (h, list) => `<div class="col"><h4>${h}</h4>${list.map((x) => `<div class="cr">${taskRow(x)}<div class="why">${x.reason}</div></div>`).join("")}</div>`;
+    parts.push(sec("Order", `<div class="chain">${col("first", t.waits)}<div class="arrow">↓ <span class="this">this task</span> ↓</div>${col("then", t.waitedBy)}</div>`));
+  }
+  if (t.check) parts.push(sec("Check", `<code class="inline">${t.check}</code> <span class="muted">not run yet</span>`));
+  const more = [
+    ...t.rules.map((r) => `<div class="more-row"><span class="muted">rule</span><span class="grow">${r.text}</span><span class="tag">${r.from}</span></div>`),
+    ...t.docs.map((d) => `<div class="more-row"><span class="muted">doc</span><span class="grow"><span class="node file">${d.path}</span> <span class="why">${d.why}</span></span><span class="tag">${d.from}</span></div>`),
+    ...t.fields.map(([k, v]) => `<div class="more-row"><span class="muted">${k}</span><span class="grow">${v}</span></div>`),
+  ].join("");
+  parts.push(`<div class="sec"><details><summary>More · ${t.rules.length} rule${t.rules.length === 1 ? '' : 's'}${t.docs.length ? ` · ${t.docs.length} document${t.docs.length === 1 ? '' : 's'}` : ''} · fields</summary>${more}</details></div>`);
+  return `<div class="B">${parts.join("")}</div>`;
+}
+
+// ---------------------------------------------------------------- C: words and tabs
+let cid = 0;
+function C(t) {
+  const id = `c${cid++}`;
+  const words = [
+    t.why ? `<div class="lbl">Why</div><div class="w">${t.why}</div>` : "",
+    `<div class="lbl">Plan</div><div class="w">${t.plan ?? '<span class="muted">No plan yet.</span>'}</div><div class="muted" style="font-size:12px">✎ Edit plan</div>`,
+  ].join("");
+  const code = t.touches.length
+    ? t.touches.map((x) => `<div class="r"><span class="role">${x.role}</span>${nodeName(x.name, x.nk)}<span class="path">${x.file}</span><span class="grow"></span><span class="chip">${x.place}</span></div><div class="sub why">${x.why}</div>`).join("")
+    : t.widest ? `<div class="grp">ripple of ${t.widest.num} ${t.widest.leaf} · ${t.widest.nodes} nodes</div><div class="why" style="margin-bottom:4px">${t.widest.why}</div>` + t.widest.nodes_list.map((n) => `<div class="r"><span class="role">${n.role}</span>${nodeName(n.name, "fn")}<span class="path">${n.file}</span></div><div class="sub why">${n.why}</div>`).join("")
+    : t.under ? t.under.map((x) => `<div class="r">${taskRow(x)}<span class="grow"></span><span class="why">${x.right}</span></div>`).join("") : "";
+  const order = (t.waits.length || t.waitedBy.length)
+    ? `<div class="grp">waits for</div>${t.waits.map((x) => `<div class="r">${taskRow(x)}<span class="grow"></span><span class="why">${x.reason}</span></div>`).join("")}<div class="grp">waited for by</div>${t.waitedBy.map((x) => `<div class="r">${taskRow(x)}<span class="grow"></span><span class="why">${x.reason}</span></div>`).join("")}`
+    : t.under ? `<div class="grp">under it, in order</div>` + t.under.map((x) => `<div class="r">${taskRow(x)}<span class="grow"></span><span class="why">${x.right}</span></div>`).join("") : `<span class="muted">Waits for nothing.</span>`;
+  const rules = t.rules.map((r) => `<div class="r"><span class="grow">${r.text}</span><span class="tag">${r.from}</span></div>`).join("") +
+    (t.check ? `<div class="grp">check</div><code class="inline">${t.check}</code> <span class="muted">not run yet</span>` : "");
+  const more = t.docs.map((d) => `<div class="r"><span class="node file">${d.path}</span><span class="grow why">${d.why}</span><span class="tag">${d.from}</span></div>`).join("") +
+    `<div class="grp">fields</div>` + t.fields.map(([k, v]) => `<div class="r"><span class="muted" style="width:64px">${k}</span><span>${v}</span></div>`).join("");
+  const nCode = t.touches.length || t.widest?.nodes || t.under?.length || 0;
+  const nOrder = t.waits.length + t.waitedBy.length || t.under?.length || 0;
+  const tabs = [["Code", nCode, code], ["Order", nOrder, order], ["Rules", t.rules.length, rules], ["More", t.docs.length, more]];
+  const seg = tabs.map(([n, c], i) => `<input type="radio" name="${id}" id="${id}${i}" ${i === 0 ? "checked" : ""}><label for="${id}${i}">${n}<span class="n">${c || ""}</span></label>`).join("");
+  const views = tabs.map(([, , html], i) => `<div class="v" data-for="${id}${i}">${html}</div>`).join("");
+  return `<div class="C"><div class="words">${words}</div><div class="pane"><div class="seg">${seg}</div><div class="views">${views}</div></div></div>`;
+}
+
+// ---------------------------------------------------------------- draw
+const layouts = [
+  ["A", "Blocks", "Each section is its own block: a heading with its count, space, a thin line. The same order as today, separated and calmer.", A],
+  ["B", "Reading order", "One column in the order a person reads: the why in large text, the plan, then Code (each touch with its why under it), then Order (first → this → then), then More, folded: rules, documents, fields. In the dock the column flows across.", B],
+  ["C", "Words and tabs", "The words on the left; on the right small tabs, Code · Order · Rules · More, one at a time. Less to scroll in the dock. Click the tabs.", C],
+];
+const out = document.getElementById("out");
+for (const [key, name, idea, draw] of layouts) {
+  out.insertAdjacentHTML("beforeend", `<h2>${key}. ${name}</h2><p class="note">${idea}</p>
+    <h3>In the dock, under the canvas: 1.1.2 save_like</h3>
+    <div class="dock">${head(leaf)}<div class="body">${draw(leaf)}</div>${foot}</div>
+    <h3>On the Tasks page, on the right</h3>
+    <div class="row-of">
+      <div class="side">${head(leaf)}<div class="body">${draw(leaf)}</div>${foot}</div>
+      <div class="side">${head(part)}<div class="body">${draw(part)}</div>${foot}</div>
+      <div class="side">${head(unit)}<div class="body">${draw(unit)}</div>${foot}</div>
+    </div>`);
+}
+// the tabs of C: show the checked one
+function syncTabs() {
+  document.querySelectorAll(".C .v").forEach((v) => { v.style.display = document.getElementById(v.dataset.for).checked ? "block" : "none"; });
+}
+document.addEventListener("change", syncTabs);
+syncTabs();
+</script>
+</body>
+</html>
