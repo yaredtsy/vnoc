@@ -2,10 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { BarButton } from "@/components/BarButton.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
 import { cn } from "@/lib/utils.ts";
 import type { TasksFrame } from "@vnoc/shared/tasks.ts";
 import { on, post, request } from "../host.ts";
 import { doButton, selectTask, useTasks } from "../sidebar/tasks/store.ts";
+import { useSession } from "../state/session.ts";
+import { focusedNode, selectedNode } from "../task/codeNode.ts";
 import { Legend } from "../task/look/Legend.tsx";
 import { TaskPanel } from "../task/TaskPanel.tsx";
 import { blocksOf } from "../task/blocks.ts";
@@ -15,7 +18,7 @@ import { ListView } from "./ListView.tsx";
 import { drawnOverview } from "./overview/drawn.ts";
 import { OverviewView } from "./overview/OverviewView.tsx";
 import { drawnOf } from "./report.ts";
-import { askForSearch, frameOf, holdWidth, loadList, setCursor, setFocus, setGroup, setHidden, setLegend, setOpen, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, up, usePage } from "./store.ts";
+import { askForSearch, frameOf, holdWidth, loadList, setCursor, setCode, setFocus, setGroup, setHidden, setLegend, setOpen, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, up, usePage } from "./store.ts";
 import { nextSort } from "./columns.ts";
 import { windowOf } from "./window.ts";
 import { YourTurn } from "./YourTurn.tsx";
@@ -34,6 +37,9 @@ export function TasksPage() {
   const frame = frameOf({ kept, list, overview });
   const selected = useTasks((s) => s.selected);
   const turn = useTasks((s) => s.turn);
+  // the code the views follow (`code ▾`): the canvas's focus, or the selected node
+  const haveNode = useSession((s) => selectedNode(s) !== null);
+  const haveFocus = useSession((s) => focusedNode(s) !== null);
   const panelAnswer = useTaskPanel((s) => s.answer);
   const dismissed = useTaskPanel((s) => s.dismissed);
   const [wide, setWide] = useState(typeof window === "undefined" ? 1200 : window.innerWidth);
@@ -47,7 +53,9 @@ export function TasksPage() {
   const [height, setHeight] = useState(480);
   const open = useMemo(() => new Set(kept.open), [kept.open]);
   const searching = search.trim() !== "";
-  const items: Item[] = useMemo(() => (list && list.store ? itemsOf(list, open, searching) : []), [list, open, searching]);
+  // a search and a filter on a node (`code ▾`) show what they found with its parents above it, all unfolded: its place is what the parents say
+  const unfolded = searching || (list?.on ?? null) !== null;
+  const items: Item[] = useMemo(() => (list && list.store ? itemsOf(list, open, unfolded) : []), [list, open, unfolded]);
   const rows = useMemo(() => rowsOf(items), [items]);
   const tree = list !== null && isTree(list);
   const width = heldWidth ?? wide;
@@ -185,6 +193,8 @@ export function TasksPage() {
             return void now.doKey(arg);
           case "view":
             return setView(arg === "list" ? "list" : "overview");
+          case "code":
+            return setCode(arg === "focus" || arg === "node" ? arg : "all");
           case "drafts":
             return showDrafts();
           case "boxscroll": {
@@ -267,6 +277,27 @@ export function TasksPage() {
             ))}
         </nav>
         <span className="min-w-0 flex-1" />
+        {/* `code ▾`: which code the views follow (screens/02 §5, §8). What it filters by is said, and one click clears it: `On blog/feed.py::rank_posts ✕` */}
+        {kept.code !== "all" && (
+          <span data-part="on-code" className="flex min-w-0 items-center gap-0.5 truncate font-[family-name:var(--editor-font)] text-[11px]">
+            {(kept.code === "node" ? haveNode : haveFocus) ? (list?.on?.words ?? "") : kept.code === "node" ? "no node selected" : "no focus on the canvas"}
+            <BarButton icon="close" label="Show the tasks on all the code" data-part="clear-code" className="size-[18px] flex-none" onClick={() => setCode("all")} />
+          </span>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="xs" data-part="code-menu" className="flex-none" />}>code: {kept.code === "all" ? "All" : kept.code === "focus" ? "Under the focus" : "On the node"} ▾</DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem data-code="all" onClick={() => setCode("all")}>
+              All
+            </DropdownMenuItem>
+            <DropdownMenuItem data-code="focus" onClick={() => setCode("focus")}>
+              Under the canvas's focus
+            </DropdownMenuItem>
+            <DropdownMenuItem data-code="node" onClick={() => setCode("node")}>
+              On the selected node
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <input
           ref={searchBox}
           type="search"
@@ -333,7 +364,7 @@ export function TasksPage() {
                     <ListView list={list} items={items} selected={selected} cursor={cursor} onSelect={select} onZoom={zoom} scroller={scroller} width={null} />
                     {rows.length === 0 && (
                       <p data-part="none" className="px-4 py-3 text-[13px] text-muted-foreground">
-                        {searching ? `No task matches “${search.trim()}”.` : "Nothing under this task."}
+                        {searching ? `No task matches “${search.trim()}”.` : (list.on?.none ?? "Nothing under this task.")}
                       </p>
                     )}
                   </>

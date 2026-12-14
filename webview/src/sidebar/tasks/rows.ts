@@ -22,6 +22,11 @@ export function visibleRows(rows: readonly TaskRow[], open: ReadonlySet<string>)
   return shown;
 }
 
+/** The rows of an answer about a node, all unfolded (each task is shown with its parents above it, so its place is clear) but the ones `shut`: the set `visibleRows` takes as `open`. */
+export function unfolded(rows: readonly TaskRow[], shut: ReadonlySet<string>): Set<string> {
+  return new Set(rows.filter((r) => r.has_children && !shut.has(r.id)).map((r) => r.id));
+}
+
 /** What a key does to the tree: the row that has the focus moves, a row folds or unfolds, or a row is selected. */
 export type TaskKey = { type: "focus"; index: number } | { type: "open"; id: string } | { type: "shut"; id: string } | { type: "select"; id: string } | { type: "add"; id: string } | { type: "moveTo"; id: string } | null;
 

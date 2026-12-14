@@ -1,6 +1,6 @@
 import type { Events, StructureResult } from "@vnoc/shared/messages";
 import { graftGhosts } from "@vnoc/shared/ghosts.ts";
-import type { TaskAnswer, TaskNodes, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOverview, TasksOverviewParams, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskNodes, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOverview, TasksOverviewParams, TasksTree, TasksTreeParams, TasksTurn } from "@vnoc/shared/tasks.ts";
 
 import { askUntilAnswered } from "./askAgain.ts";
 
@@ -49,9 +49,9 @@ export class Tasks {
     this.deps = deps;
   }
 
-  /** The rows of the tree, as the core made them. The core says to ask again while the first build is not done: asked again until it answers. */
-  tree(): Promise<TasksTree> {
-    return askUntilAnswered(() => this.deps.request("vnoc/tasks") as Promise<TasksTree>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
+  /** The rows of the tree, as the core made them; with `node`, only the open tasks that touch it. The core says to ask again while the first build is not done: asked again until it answers. */
+  tree(params: TasksTreeParams = {}): Promise<TasksTree> {
+    return askUntilAnswered(() => this.deps.request("vnoc/tasks", params.node ? { node: params.node } : undefined) as Promise<TasksTree>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
   }
 
   /** One task's panel, as the core made it. */

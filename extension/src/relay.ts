@@ -2,7 +2,7 @@ import type { CallTreeResult, CodeResult, Draft, EditDiffParams, EditSaveParams,
 import type { ContextId, Session } from "@vnoc/shared/session.ts";
 import type { AsWritten, Place, StopId, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourUnreadable, TourView } from "@vnoc/shared/tours.ts";
 
-import type { TaskAnswer, TaskButton, TaskNodes, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskButton, TaskNodes, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "@vnoc/shared/tasks.ts";
 
 import { asksAgain } from "./askAgain.ts";
 import type { Docs } from "./docs";
@@ -77,7 +77,7 @@ export interface Deps {
   };
   /** the host's holder of tasks (`extension/src/tasks.ts`): the core's tree and one task's panel, and the task that is selected */
   tasks: {
-    tree(): Promise<TasksTree>;
+    tree(params?: TasksTreeParams): Promise<TasksTree>;
     panel(id: string): Promise<TaskAnswer>;
     turn(): Promise<TasksTurn>;
     selected(): string | null;
@@ -130,6 +130,10 @@ export interface Deps {
   openChange(path: string): Promise<void>;
   /** `▶ N` and **Show Tours**: the node is selected in its context, the TOURS section shows its tours */
   showTours(key: string, context: ContextId): Promise<void>;
+  /** `▣ n` and **Tasks on This Node**: the node is selected in its context, the TASKS section shows the tasks on it */
+  showTasks(key: string, context: ContextId): Promise<void>;
+  /** **New Task Here…** on a node: the host asks an idea or a leaf, and sends the core's `add` */
+  newTaskHere(key: string): Promise<void>;
 }
 
 export function createHandlers(d: Deps): Handlers {
@@ -188,7 +192,9 @@ export function createHandlers(d: Deps): Handlers {
     tourCheckAll: async () => void (await d.tourActions.checkAll()),
     openTour: () => d.openTour(),
     showTours: ({ key, context }) => d.showTours(key, context),
-    tasks: () => d.tasks.tree(),
+    showTasks: ({ key, context }) => d.showTasks(key, context),
+    newTaskHere: ({ key }) => d.newTaskHere(key),
+    tasks: (params) => d.tasks.tree(params ?? {}),
     task: ({ id }) => d.tasks.panel(id),
     tasksTurn: () => d.tasks.turn(),
     taskDo: async ({ id, button }) => d.taskActions.act(id, button),

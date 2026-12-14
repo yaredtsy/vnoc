@@ -154,8 +154,8 @@ test("08 §9.2: every call entry tests `surface == canvas`, and names the canvas
   }
 });
 
-test("08 §1: the groups, in this order everywhere: 1_nav · 2_open · 3_calls · 4_code · 5_docs · 6_tours · 9_copy", () => {
-  const ORDER = ["1_nav", "2_open", "3_calls", "4_code", "5_docs", "6_tours", "9_copy"];
+test("08 §1: the groups, in this order everywhere: 1_nav · 2_open · 3_calls · 4_code · 5_docs · 6_tours · 7_tasks · 9_copy", () => {
+  const ORDER = ["1_nav", "2_open", "3_calls", "4_code", "5_docs", "6_tours", "7_tasks", "9_copy"];
   for (const [name, menu] of [["node", nodeMenu], ["call", callMenu]] as const) {
     for (const e of menu) assert.ok(ORDER.includes(e.group!.split("@")[0]), `${name} entry ${e.command}: group ${e.group}`);
   }
@@ -199,6 +199,18 @@ test("08 §1: a node has the same menu on a row and on its card, in every state,
       }
     }
   }
+});
+
+test("Tasks on This Node and New Task Here… are in a node's menu on a card and a row, whatever the node, and not on a call card (docs/29-tasks/screens/02 §8)", () => {
+  for (const kind of kinds) {
+    for (const surface of ["canvas", "sidebar"] as const) {
+      const names = shown(nodeMenu, context(surface, facts(kind)));
+      assert.ok(names.includes("tasksOnNode") && names.includes("newTaskHere"), `${surface} ${kind}`);
+    }
+  }
+  const call = context("canvas", facts("function", { id: 'call:["a.py::f","b.py::g"]', key: "b.py::g", role: "call", call: { sites: [{}] } }));
+  assert.equal(shown(nodeMenu, call).includes("tasksOnNode"), false, "a call card");
+  assert.deepEqual(menus["vnoc.editorMenu"].slice(-2).map((e) => e.command), ["vnoc.tasksOnNode", "vnoc.newTaskHere"]);
 });
 
 test("Show Tours is in a node's menu on a card and on a row, only when the node is on tours; a call card does not have it", () => {
@@ -251,10 +263,10 @@ test("08 §3: the sidebar has no call rows: a call context on the sidebar's surf
 // ── 4. VS Code's menus ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The commands that accept a `vscode.Uri` (an editor's, a tab's or the Explorer's right-click gives one): `Commands.nodeFor` reads it. */
-const ACCEPT_URI = ["vnoc.revealInSidebar", "vnoc.openInCanvas", "vnoc.focus", "vnoc.showCalls", "vnoc.showDocs", "vnoc.addDoc", "vnoc.attachMissingDocHere", "vnoc.writeId"];
+const ACCEPT_URI = ["vnoc.revealInSidebar", "vnoc.openInCanvas", "vnoc.focus", "vnoc.showCalls", "vnoc.showDocs", "vnoc.addDoc", "vnoc.attachMissingDocHere", "vnoc.writeId", "vnoc.tasksOnNode", "vnoc.newTaskHere"];
 
 test("08 §4: the editor's and the Explorer's V-NOC submenus are the entries listed there, no more, and name only commands that accept a Uri", () => {
-  assert.deepEqual(menus["vnoc.editorMenu"].map((e) => e.command), ["vnoc.revealInSidebar", "vnoc.openInCanvas", "vnoc.focus", "vnoc.showCalls", "vnoc.showDocs", "vnoc.addDoc", "vnoc.attachMissingDocHere", "vnoc.writeId"]);
+  assert.deepEqual(menus["vnoc.editorMenu"].map((e) => e.command), ["vnoc.revealInSidebar", "vnoc.openInCanvas", "vnoc.focus", "vnoc.showCalls", "vnoc.showDocs", "vnoc.addDoc", "vnoc.attachMissingDocHere", "vnoc.writeId", "vnoc.tasksOnNode", "vnoc.newTaskHere"]);
   assert.deepEqual(menus["vnoc.explorerMenu"].map((e) => e.command), ["vnoc.revealInSidebar", "vnoc.openInCanvas", "vnoc.focus", "vnoc.showDocs", "vnoc.addDoc"]);
   for (const sub of ["vnoc.editorMenu", "vnoc.explorerMenu"]) for (const e of menus[sub]) assert.ok(ACCEPT_URI.includes(e.command!), `${sub}: ${e.command} is not known to accept a Uri`);
   // the conditional ones

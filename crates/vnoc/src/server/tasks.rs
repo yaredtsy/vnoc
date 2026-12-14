@@ -25,7 +25,7 @@ use crate::tasks::edit::{self, AddSpec, EditSpec, MoveTo};
 use crate::tasks::ghosts;
 use crate::tasks::here::{self, Env};
 use crate::tasks::id::TaskId;
-use crate::tasks::list::{self, ListAsk};
+use crate::tasks::list::{self, ListAsk, NodeAsk};
 use crate::tasks::overview::{self, OverviewAsk};
 use crate::tasks::place::Place;
 use crate::tasks::plan_file::{Checked, Ctx, Intent, Refusal};
@@ -49,6 +49,8 @@ fn open_store(state: &State) -> Result<Store, ResponseError> {
 /// What a request asks for.
 enum Ask {
     Tree,
+    /// the tree about a node: only the tasks that touch it
+    TreeOn(Address),
     Panel(String),
     Turn,
     List(ListAsk),
@@ -75,7 +77,7 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
     };
     if none.is_some() {
         let view = match &ask {
-            Ask::Tree => serde_json::to_value(serve::no_store()),
+            Ask::Tree | Ask::TreeOn(_) => serde_json::to_value(serve::no_store()),
             Ask::Panel(_) => serde_json::to_value(TaskAnswer::no_store()),
             Ask::Turn => serde_json::to_value(serve::no_store_turn()),
             Ask::List(ask) => serde_json::to_value(list::no_store(ask, day::today(), &folder)),
@@ -88,6 +90,7 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
         .map_err(internal)?;
         return Ok(match ask {
             Ask::Tree => state.tasks.tree(None, || view),
+            Ask::TreeOn(node) => state.tasks.tree_on(&node.to_string(), None, || view),
             Ask::Panel(id) => state.tasks.panel(&id, None, Day(0), || view),
             Ask::Turn => state.tasks.turn(None, 0, || view),
             Ask::List(ask) => state.tasks.list(&ask.key(), None, day::today(), || view),
@@ -106,6 +109,9 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
             Ask::Tree => state
                 .tasks
                 .tree(stamp, || make_tree(&store, project, &index, stamp)),
+            Ask::TreeOn(node) => state.tasks.tree_on(&node.to_string(), stamp, || {
+                make_tree_on(&store, project, &index, stamp, &node)
+            }),
             Ask::Panel(id) => {
                 let today = day::today();
                 let made = || make_panel(&store, project, &index, today, &id);
@@ -181,6 +187,35 @@ fn make_tree(
         |loaded, computed, _, _| {
             let logs = serve::claimed_logs(&loaded.plan, store);
             let view = serve::tree(&loaded.plan, &loaded.problems, computed, &logs, rev);
+            serde_json::to_value(view).unwrap_or_default()
+        },
+        false,
+    )
+}
+
+fn make_tree_on(
+    store: &Store,
+    project: &crate::project::Project,
+    index: &Index,
+    stamp: Option<Stamp>,
+    node: &Address,
+) -> serde_json::Value {
+    let rev = stamp.map_or(0, |s| s.rev);
+    with_reading(
+        store,
+        project,
+        index,
+        |loaded, computed, _, _| {
+            let logs = serve::claimed_logs(&loaded.plan, store);
+            let view = serve::tree_on(
+                &loaded.plan,
+                &loaded.problems,
+                computed,
+                &logs,
+                rev,
+                node,
+                project.prefix(),
+            );
             serde_json::to_value(view).unwrap_or_default()
         },
         false,
@@ -419,6 +454,7 @@ pub(super) fn tasks_list(
             params.group.as_deref(),
             params.sort.as_ref().map(|s| (s.by.as_str(), s.desc)),
             params.show.as_deref(),
+            node_of(&core, params.node.as_deref())?,
         )
         .map_err(|why| ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, why))?;
         Ok(answer(&core, Ask::List(ask)).await?.as_ref().clone())
@@ -428,12 +464,38 @@ pub(super) fn tasks_list(
 /// `vnoc/tasks`: the rows of the tree.
 pub(super) fn tasks(
     core: &mut Core,
-    _: serde_json::Value,
+    params: serde_json::Value,
 ) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
     let core = core.clone();
     timed("tasks", async move {
-        Ok(answer(&core, Ask::Tree).await?.as_ref().clone())
+        let params: protocol::TasksParams = if params.is_null() {
+            protocol::TasksParams::default()
+        } else {
+            serde_json::from_value(params).map_err(|e| {
+                ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, e.to_string())
+            })?
+        };
+        let ask = match node_of(&core, params.node.as_deref())? {
+            Some(node) => Ask::TreeOn(node.address),
+            None => Ask::Tree,
+        };
+        Ok(answer(&core, ask).await?.as_ref().clone())
     })
+}
+
+/// The node a request is about, as an address: none for no node, the root (`/`) or an empty text; a text that is no address is refused. With the opened folder, as the structure shows paths from it.
+fn node_of(core: &Core, text: Option<&str>) -> Result<Option<NodeAsk>, ResponseError> {
+    let Some(text) = text.filter(|t| !t.is_empty() && *t != "/") else {
+        return Ok(None);
+    };
+    let address = Address::parse(text).map_err(|e| {
+        ResponseError::new(
+            async_lsp::ErrorCode::INVALID_PARAMS,
+            format!("`{text}` is no address: {e}"),
+        )
+    })?;
+    let prefix = open_project(&core.state)?.prefix().to_string();
+    Ok(Some(NodeAsk { address, prefix }))
 }
 
 /// `vnoc/task`: the panel of one task.
@@ -616,13 +678,32 @@ fn do_edit(
     index: &Index,
     params: &protocol::TasksDoParams,
 ) -> Result<DoAnswer, ResponseError> {
-    let id = match task_id(&params.id) {
-        Ok(id) => id,
-        Err(refusal) => return Ok(refusal),
-    };
     let loaded = store.read();
     let plan = &loaded.plan;
     let code = IndexCode::new(project, index);
+    // an idea about a node (`New Task Here…`) names no task: it is a draft under the one above the units, which the plan knows
+    let id = if params.verb == "add" && params.about.is_some() && params.id.is_empty() {
+        let computed = compute(plan, &code);
+        match plan
+            .roots()
+            .iter()
+            .find(|r| computed.item(r).is_some_and(|i| i.unit.is_none()))
+        {
+            Some(top) => top.clone(),
+            None => {
+                return Ok(refused(&[Refusal::new(
+                    None,
+                    "an idea is a draft under the task above the units, and this plan has none",
+                    "`vnoc task add --under <id> \"the idea\"`",
+                )]));
+            }
+        }
+    } else {
+        match task_id(&params.id) {
+            Ok(id) => id,
+            Err(refusal) => return Ok(refusal),
+        }
+    };
     let tree = index.tree(&project.name(), project.prefix());
     let notes = notes::load(project, &tree, plan, store);
     let you = here::by(
@@ -675,6 +756,7 @@ fn do_edit(
                     write: role.zip(params.node.clone()),
                     node_kind: params.node_kind.clone(),
                     why: params.why.clone(),
+                    about: params.about.iter().map(|n| (n.clone(), None)).collect(),
                     ..AddSpec::default()
                 },
             )

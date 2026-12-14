@@ -20,7 +20,7 @@ const rows = (list: TasksList): TaskListRow[] => list.groups.flatMap((g) => g.ro
 test("a kept state is read defensively: what is wrong in it is the default, and an unknown column is not hidden", () => {
   assert.deepEqual(readKept(null), DEFAULT_STATE);
   assert.deepEqual(readKept("nonsense"), DEFAULT_STATE);
-  assert.deepEqual(readKept({ focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size", "number", 3], open: ["a", 1, "b"] }), { view: "overview", focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size"], open: ["a", "b"] });
+  assert.deepEqual(readKept({ focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size", "number", 3], open: ["a", 1, "b"] }), { view: "overview", focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size"], open: ["a", "b"], code: "all" });
   assert.deepEqual(readKept({ focus: "", group: 7, show: "weird", sort: { by: 1 } }), DEFAULT_STATE);
 });
 

@@ -50,12 +50,15 @@ export function drawnOf(seen: Seen): Drawn {
     open: r.has_children ? seen.open.has(r.id) : null,
     selected: r.id === seen.selected,
     matched: r.matched,
+    touch: r.touch?.words ?? null,
   });
   return {
     type: "tasksPageDrawn",
     view: kept.view,
     overview: seen.overview,
     focus: frame?.focus ?? null,
+    code: kept.code,
+    on: list?.on?.words ?? null,
     crumbs: frame ? crumbWords(frame) : [],
     back: frame !== null && frame.focus !== null,
     summary: list?.summary ?? "",

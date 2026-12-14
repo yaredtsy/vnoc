@@ -12,11 +12,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::Serialize;
 
+use super::address::Address;
 use super::brief::{self, DueLine};
 use super::compute::{Computed, Counts, DueMark, Shown};
 use super::day::Day;
+use super::ghosts::How;
 use super::id::TaskId;
 use super::log::Log;
+use super::onnode::{self, OnNodeView, TouchView};
 use super::plan::{Plan, Problem};
 use super::sections;
 use super::serve::{BarPiece, Draw, Legend, NO_TASKS, RowKind, RowView, bar_of, legend};
@@ -128,6 +131,13 @@ pub struct Sort {
     pub desc: bool,
 }
 
+/// A node the List is asked about (`screens/02` §8): only the open tasks that touch it. `prefix` is the opened folder, as `vnoc/tasksOnCode` has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NodeAsk {
+    pub address: Address,
+    pub prefix: String,
+}
+
 /// What a request for the List asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListAsk {
@@ -139,6 +149,8 @@ pub struct ListAsk {
     pub sort: Option<Sort>,
     /// every level as a tree, or the leaves alone
     pub leaves_only: bool,
+    /// only the open tasks that touch this node
+    pub node: Option<NodeAsk>,
 }
 
 impl ListAsk {
@@ -149,6 +161,7 @@ impl ListAsk {
         group: Option<&str>,
         sort: Option<(&str, bool)>,
         show: Option<&str>,
+        node: Option<NodeAsk>,
     ) -> Result<ListAsk, String> {
         Ok(ListAsk {
             focus: match focus.filter(|f| !f.is_empty()) {
@@ -169,13 +182,14 @@ impl ListAsk {
                 "leaves" => true,
                 other => return Err(format!("`{other}` is not a way to show: all · leaves")),
             },
+            node,
         })
     }
 
     /// The ask as one text: what the core keeps an answer under.
     pub fn key(&self) -> String {
         format!(
-            "{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}",
             self.focus
                 .as_ref()
                 .map_or(String::new(), ToString::to_string),
@@ -186,7 +200,10 @@ impl ListAsk {
                 if s.desc { "-" } else { "" },
                 s.by.word()
             )),
-            if self.leaves_only { "leaves" } else { "all" }
+            if self.leaves_only { "leaves" } else { "all" },
+            self.node
+                .as_ref()
+                .map_or(String::new(), |n| n.address.to_string())
         )
     }
 }
@@ -344,6 +361,9 @@ pub struct ListView {
     pub legend: Legend,
     /// the day *late* and *due soon* were computed against
     pub today: String,
+    /// asked about a node: what the rows are filtered by and how many tasks touch it; none when it was not asked
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on: Option<OnNodeView>,
 }
 
 /// The List of a project with no store.
@@ -371,6 +391,7 @@ pub fn no_store(ask: &ListAsk, today: Day, folder: &str) -> ListView {
         problems_line: None,
         legend: legend(),
         today: today.to_string(),
+        on: None,
     }
 }
 
@@ -464,6 +485,8 @@ pub(super) struct Maker<'a> {
     pub(super) items: HashMap<TaskId, Item>,
     /// the tasks to draw, when there is a search: what it found and the tasks above that
     keep: Option<BTreeSet<TaskId>>,
+    /// when asked about a node: how each task touches it, and the tasks that are shown with the way they are first (`onnode`)
+    on: Option<(HashMap<TaskId, TouchView>, HashMap<TaskId, How>)>,
 }
 
 impl Maker<'_> {
@@ -673,6 +696,10 @@ impl Maker<'_> {
 
     fn kept(&self, id: &TaskId) -> bool {
         self.keep.as_ref().is_none_or(|k| k.contains(id))
+            && self
+                .on
+                .as_ref()
+                .is_none_or(|(_, ranked)| ranked.contains_key(id))
     }
 
     // ---- sorting
@@ -713,6 +740,12 @@ impl Maker<'_> {
     }
 
     fn sorted(&self, mut ids: Vec<TaskId>) -> Vec<TaskId> {
+        // about a node, with no column asked for: the tasks that write first, then those that read, then the ripples (`screens/02` §8)
+        if self.ask.sort.is_none()
+            && let Some((_, ranked)) = &self.on
+        {
+            ids.sort_by_key(|id| ranked.get(id).copied());
+        }
         if let Some(sort) = self.ask.sort {
             ids.sort_by(|a, b| {
                 let ordering = self.compare(sort.by, a, b);
@@ -733,6 +766,19 @@ impl Maker<'_> {
         let mut row = self.items[id].row.clone();
         row.row.depth = depth;
         row.row.parent = parent.map(ToString::to_string);
+        if let Some((touching, _)) = &self.on {
+            // a leaf that is on the node by its ripple, in a flat list, says so (in the tree the ripple is its own row)
+            let flat = self.ask.leaves_only || self.ask.group != Group::Plan;
+            row.row.touch = touching.get(id).cloned().or_else(|| {
+                flat.then(|| {
+                    self.plan()
+                        .ripples(id)
+                        .iter()
+                        .find_map(|r| touching.get(r).cloned())
+                })
+                .flatten()
+            });
+        }
         row
     }
 
@@ -843,6 +889,7 @@ pub(super) fn gather<'a>(
         today,
         items: HashMap::new(),
         keep: None,
+        on: None,
     };
     let mut order = 0;
     let mut under = Agg::default();
@@ -922,6 +969,11 @@ pub fn list(
         None => draw.tops().0,
     };
     let (mut maker, _) = gather(draw, ask, today, &tops);
+    if let Some(node) = &ask.node {
+        let touching = onnode::touching(plan, computed, &node.address, &node.prefix);
+        let ranked = onnode::ranked(plan, &touching);
+        maker.on = Some((touching, ranked));
+    }
     // every task under the focus, in the plan's order
     let mut scope: Vec<TaskId> = maker.items.keys().cloned().collect();
     scope.sort_by_key(|id| maker.items[id].order);
@@ -1024,6 +1076,12 @@ pub fn list(
         }),
         legend: legend(),
         today: today.to_string(),
+        on: ask.node.as_ref().map(|node| {
+            let count = maker.on.as_ref().map_or(0, |(t, _)| {
+                t.keys().filter(|id| maker.items.contains_key(*id)).count()
+            });
+            OnNodeView::of(&node.address, count, &node.prefix)
+        }),
     }
 }
 

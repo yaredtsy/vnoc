@@ -7,8 +7,8 @@ import type { TaskButton, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
 import { on, request } from "../../host.ts";
 import { ON_PAGE } from "../../task/where.ts";
 
-/** Which list the section shows: every unit (`all`), or what waits for you (`turn`). */
-export type Filter = "all" | "turn";
+/** Which list the section shows: every unit (`all`), only the tasks that touch the selected node (`node`, `screens/02` §8), or what waits for you (`turn`). */
+export type Filter = "all" | "node" | "turn";
 
 interface Held {
   /** null until the first answer */
@@ -16,6 +16,8 @@ interface Held {
   /** *Your turn* as the core made it; null until the first answer */
   turn: TasksTurn | null;
   filter: Filter;
+  /** the tree about a node, as the core made it: only the open tasks that touch the node it was asked for; null until it answers. `node` is what it was asked for */
+  onTree: { node: string; tree: TasksTree } | null;
   /** the task the panel shows; the host holds it */
   selected: string | null;
   /** the rows that are unfolded */
@@ -24,10 +26,13 @@ interface Held {
 
 // the Tasks page uses this store for *Your turn* and the selection; it draws no tree, so it does not ask for one
 
-export const useTasks = create<Held>(() => ({ tree: null, turn: null, filter: "all", selected: null, open: new Set() }));
+export const useTasks = create<Held>(() => ({ tree: null, turn: null, filter: "all", onTree: null, selected: null, open: new Set() }));
 
 let asked = 0;
 let askedTurn = 0;
+let askedOn = 0;
+/** the node the tree about a node was last asked for: asked again for it when the store moves */
+let wantedOn: string | null = null;
 
 /** Asks the host for *Your turn* again; the newest ask is the one taken, and a failed ask keeps what is drawn. */
 export function loadTurn(): void {
@@ -39,6 +44,20 @@ export function loadTurn(): void {
 }
 
 export const setFilter = (filter: Filter) => useTasks.setState({ filter });
+
+/**
+ * Asks the host for the tree about `node` (null: none is wanted, what was held is let go). Only the newest ask is taken; a failed ask keeps what is drawn. The core says which tasks touch it, how, in what order and which
+ * parents stand above them.
+ */
+export function loadOnNode(node: string | null): void {
+  wantedOn = node;
+  const mine = ++askedOn;
+  if (node === null) return void useTasks.setState({ onTree: null });
+  request("tasks", { node }).then(
+    (tree) => mine === askedOn && useTasks.setState({ onTree: { node, tree } }),
+    () => {},
+  );
+}
 
 /** A button was clicked, on a row of *Your turn* or in a panel: the host asks what the button says to ask, sends the verb to the core and says what came back. */
 export function doButton(id: string, button: TaskButton): void {
@@ -125,5 +144,6 @@ request("taskSelected").then(
 on("tasksChanged", () => {
   if (!ON_PAGE) loadTree();
   loadTurn();
+  if (wantedOn !== null) loadOnNode(wantedOn);
 });
 on("taskSelected", ({ id }) => useTasks.setState({ selected: id }));

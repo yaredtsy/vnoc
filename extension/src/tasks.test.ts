@@ -34,6 +34,14 @@ function holder(answers: ((method: string, params?: object) => unknown)[] | ((me
   return { tasks: new Tasks(deps), said, asked, bar, pages, canvasCount: () => canvas, sectionCount: () => sections, recomposed: () => recomposed, planned };
 }
 
+test("the tree about a node is asked of the core with the node, and the whole tree with none", async () => {
+  const tree = { store: true, rev: 3, message: null, rows: [], dropped: 0, problems: [] };
+  const { tasks, asked } = holder([() => tree, () => tree]);
+  await tasks.tree({ node: "blog/store" });
+  await tasks.tree();
+  assert.deepEqual(asked, [{ method: "vnoc/tasks", params: { node: "blog/store" } }, { method: "vnoc/tasks", params: undefined }]);
+});
+
 test("the tree and a panel are the core's answers as they come, asked of the methods that give them", async () => {
   const tree = { store: true, rev: 3, message: null, rows: [], dropped: 0, problems: [] };
   const answer = { store: true, message: null, task: null };

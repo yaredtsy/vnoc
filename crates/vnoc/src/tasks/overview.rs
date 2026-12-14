@@ -508,6 +508,7 @@ pub fn overview(
         group: list::Group::Plan,
         sort: None,
         leaves_only: false,
+        node: None,
     };
     let (maker, under) = gather(
         Draw {
@@ -1023,7 +1024,7 @@ mod tests {
             &computed,
             &none,
             3,
-            &ListAsk::from_words(None, None, None, None, None).unwrap(),
+            &ListAsk::from_words(None, None, None, None, None, None).unwrap(),
             today(),
         );
         assert_eq!(v.head.bar, list.bar);

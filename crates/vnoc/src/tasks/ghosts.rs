@@ -264,21 +264,32 @@ pub enum How {
 /// The touches of one open leaf, as the Overview's *busy nodes* and the marks on the code count them (one function for both): its own, then those of its
 /// ripples (a ripple's nodes are its leaf's). A touch a ripple marks `skip` is none.
 pub(super) fn leaf_touches<'p>(plan: &'p Plan, leaf: &TaskId) -> Vec<(&'p Touch, How)> {
+    leaf_touch_sources(plan, leaf)
+        .into_iter()
+        .map(|(touch, how, _)| (touch, how))
+        .collect()
+}
+
+/// [`leaf_touches`], and for a ripple's touch the ripple it is of (the row `screens/02` §8 says `↳ ripple of 3.1` on).
+pub(super) fn leaf_touch_sources<'p>(
+    plan: &'p Plan,
+    leaf: &TaskId,
+) -> Vec<(&'p Touch, How, Option<&'p TaskId>)> {
     let own = plan.touches(leaf).iter().map(|t| {
         let how = match t.role {
             Role::Reads => How::Reads,
             Role::About => How::About,
             _ => How::Writes,
         };
-        (t, how)
+        (t, how, None)
     });
-    let ripples = plan
-        .ripples(leaf)
-        .iter()
-        .flat_map(|r| plan.touches(r))
-        .map(|t| (t, How::Ripple));
+    let ripples = plan.ripples(leaf).iter().flat_map(|r| {
+        plan.touches(r)
+            .iter()
+            .map(move |t| (t, How::Ripple, Some(r)))
+    });
     own.chain(ripples)
-        .filter(|(t, _)| t.skip.is_none())
+        .filter(|(t, _, _)| t.skip.is_none())
         .collect()
 }
 
@@ -399,7 +410,7 @@ fn kind_words(kind: &Kind) -> String {
 }
 
 /// Whether an address is `under` (or is it): everything inside a folder, a file or a class.
-fn is_in(address: &Address, under: Option<&Address>) -> bool {
+pub(super) fn is_in(address: &Address, under: Option<&Address>) -> bool {
     under.is_none_or(|u| address == u || inside(address, u))
 }
 
@@ -558,7 +569,7 @@ pub fn on_code(
 }
 
 /// A repo path as the structure shows it: from the opened folder.
-fn shown_path(repo_path: &str, prefix: &str) -> String {
+pub(super) fn shown_path(repo_path: &str, prefix: &str) -> String {
     if prefix.is_empty() {
         return repo_path.to_string();
     }
@@ -569,7 +580,7 @@ fn shown_path(repo_path: &str, prefix: &str) -> String {
         .to_string()
 }
 
-fn is_under_prefix(address: &Address, prefix: &str) -> bool {
+pub(super) fn is_under_prefix(address: &Address, prefix: &str) -> bool {
     prefix.is_empty()
         || address
             .path

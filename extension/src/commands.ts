@@ -228,7 +228,7 @@ export class Commands {
   }
 
   /** The context a menu entry is about: the one the card or the row is in (`contextId`, from `nodeContext`), else the active one. */
-  private contextOf(arg: unknown): ContextId {
+  contextOf(arg: unknown): ContextId {
     const id = typeof arg === "object" && arg !== null && "contextId" in arg ? (arg as { contextId: unknown }).contextId : undefined;
     return typeof id === "string" && id in this.store.get().contexts ? id : this.store.get().active;
   }
@@ -461,6 +461,20 @@ export class Commands {
     await this.showSidebar();
     await this.panels.whenSidebarDrew(5000); // an event sent to a page that has not started is lost
     this.panels.emit("viewCommand", { name: "showTours" });
+  }
+
+  /**
+   * `▣ n` and **Tasks on This Node** (`screens/02` §8): the node is selected in its own context (which becomes the active one: the filter follows the active context's selection), the TASKS section
+   * is switched to **On the selected node** and shown. A tour context has no selection of this kind: the node is selected in MAIN instead.
+   */
+  async showTasksOf(key: string, context: ContextId): Promise<void> {
+    if (!this.core.tree) await this.core.loadStructure();
+    const where = this.store.get().contexts[context]?.kind === "tour" || !this.store.get().contexts[context] ? MAIN : context;
+    this.store.dispatch({ type: "activate", id: where }, where);
+    this.store.dispatch({ type: "select", id: key }, where);
+    await this.showSidebar();
+    await this.panels.whenSidebarDrew(5000); // an event sent to a page that has not started is lost
+    this.panels.emit("tasksShow", { filter: "node" });
   }
 
   /** **Reveal Root in Main** on a tour's row: MAIN selects the tour's first stop and is the context the canvas draws. The tour stays where it was. A root with no node in the tree has nothing to reveal. */

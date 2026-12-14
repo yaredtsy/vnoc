@@ -104,7 +104,21 @@ export function Row({ row, domId, start, contextId, selected, highlighted, curso
         {description && <span className={cn("ml-2 flex-none text-[0.92em]", selected ? "opacity-80" : "text-muted-foreground")}>{description}</span>}
         {parts && (
           <span className={cn("ml-2 flex flex-none items-center gap-1.5 text-[0.92em] not-italic", selected ? "opacity-80" : "text-muted-foreground")} title={parts.tip || undefined} data-part="marks">
-            {parts.chip && <span>{parts.chip}</span>}
+            {parts.chip && (
+              // `▣ n` selects the node and sets the TASKS filter to it (`screens/02` §8)
+              <button
+                type="button"
+                tabIndex={-1}
+                data-part="marks-chip"
+                className="rounded-sm hover:bg-toolbar-hover"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void request("showTasks", { key: row.id, context: contextId }).catch(() => {});
+                }}
+              >
+                {parts.chip}
+              </button>
+            )}
             {parts.changes && <span>{parts.changes}</span>}
             {parts.planned && <span>{parts.planned}</span>}
           </span>

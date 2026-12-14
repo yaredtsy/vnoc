@@ -227,3 +227,37 @@ test("*As the agent reads it* opens the brief's tab, and its text is the core's,
   await h.actions.readBrief("ab12");
   assert.deepEqual(h.sent.map((s) => s.method), ["vnoc/task", "vnoc/task"], "each read asks the core: what is open is never the old text");
 });
+
+const partRow = (id: string, number: string, depth: number, kind: TaskRow["kind"], add: boolean): TaskRow =>
+  ({ id, number, parent: null, depth, kind, mark: "◇", state: "proposed", role: null, line: id, right: null, done: null, all: null, dropped: 0, has_children: true, node: null, bar: [], chips: [], held_by: null, allows: { add, title: true, why: false, plan: true, rules: true, moves: true } }) as TaskRow;
+
+test("New Task Here asks an idea or a leaf first; an idea is a draft about the node, sent with no task for the core to find the top one; Escape sends nothing", async () => {
+  const h = host({ choose: ["idea", undefined], input: ["Cache the feed", "x"] });
+  await h.actions.newHere("blog/feed.py::build_feed");
+  assert.deepEqual(h.chosen[0].map((c) => c.id), ["idea", "leaf"]);
+  assert.deepEqual(h.sent, [{ method: "vnoc/tasksDo", params: { verb: "add", id: "", title: "Cache the feed", about: "blog/feed.py::build_feed" } }]);
+  await h.actions.newHere("blog/feed.py::build_feed");
+  assert.equal(h.sent.length, 1, "Escape at the first question sends nothing");
+});
+
+test("New Task Here, a leaf: the part is asked (only a part that takes a child), then what it does to the node; the node is the one it was chosen on", async () => {
+  const rows = [partRow("u1", "1", 0, "unit", true), partRow("p1", "1.1", 1, "part", true), partRow("l1", "1.1.1", 2, "leaf", false), partRow("r1", "1.1.1↳", 3, "ripple", false)];
+  const h = host({ rows, choose: ["leaf", "p1", "changes"], input: ["rank by likes"] });
+  await h.actions.newHere("blog/feed.py::rank_posts");
+  assert.deepEqual(h.chosen[1].map((c) => c.id), ["u1", "p1"], "a leaf and a ripple take none");
+  assert.deepEqual(h.sent[0].params, { verb: "add", id: "p1", role: "changes", node: "blog/feed.py::rank_posts", why: "rank by likes" });
+});
+
+test("New Task Here, a leaf that creates: the node is typed, starting from the node it was chosen on, and what it makes is asked", async () => {
+  const h = host({ rows: [partRow("p1", "1.1", 1, "part", true)], choose: ["leaf", "p1", "creates", "function"], input: ["blog/store/likes.py::drop_like", "remove a like"] });
+  await h.actions.newHere("blog/store/likes.py");
+  assert.equal((h.inputs[0] as { value?: string }).value, "blog/store/likes.py");
+  assert.deepEqual(h.sent[0].params, { verb: "add", id: "p1", role: "creates", node: "blog/store/likes.py::drop_like", node_kind: "function", why: "remove a like" });
+});
+
+test("New Task Here, a leaf, with no part to put it under: says so and sends nothing", async () => {
+  const h = host({ rows: [], choose: ["leaf"] });
+  await h.actions.newHere("blog/feed.py");
+  assert.equal(h.sent.length, 0);
+  assert.match(h.said[0].text, /No part of a plan takes a leaf/);
+});

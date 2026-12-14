@@ -2,7 +2,7 @@
 // (docs/10-ui-rework/01-state.md §4). Types only: nothing here runs, so any side can import it.
 
 import type { ContextId, Intent, Session } from "./session";
-import type { OnCodeDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTurn } from "./tasks";
+import type { OnCodeDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
 import type { AsWritten, Place, SettingChoice, StopId, TourAskAnswer, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourSettingsAnswer, TourUnreadable, TourView } from "./tours";
 
 export type Kind = "folder" | "file" | "class" | "function";
@@ -403,10 +403,14 @@ export interface Requests {
   tourCode: { params: { id: TourId; stop: StopId }; result: AsWritten | null };
   /** How many tours pass through each node, by the structure's key (`vnoc/tourCounts`): the `▶ N` on a card and a row. The host holds it and sends the `tourCounts` event when it changes; a page asks once when it starts */
   tourCounts: { params: void; result: { counts: Record<string, number> } };
+  /** `▣ n` and **Tasks on This Node** (docs/29-tasks/screens/02 §8): select the node (in `context`), switch the TASKS section to **On the selected node**, show the section. The host does it, as it does for the tours */
+  showTasks: { params: { key: string; context: ContextId }; result: void };
+  /** **New Task Here…** (docs/29-tasks/screens/02 §8), from the TASKS section where *nothing planned here* says it: the host asks *an idea about this node* or *a leaf on it*, as the node's menu does */
+  newTaskHere: { params: { key: string }; result: void };
   /** `▶ N` and **Show Tours**: select the node (in `context`), switch the TOURS section to **On the selected node**, show the section. The host does it: the card is on the canvas and the section is in the sidebar */
   showTours: { params: { key: string; context: ContextId }; result: void };
   /** The rows of the TASKS tree (`vnoc/tasks`): the units, each with what is under it, as the core made them. A page asks once when it starts, and again on each `tasksChanged` */
-  tasks: { params: void; result: TasksTree };
+  tasks: { params: TasksTreeParams | void; result: TasksTree };
   /** One task's panel (`vnoc/task`): its row, its brief as lines, its children, its log; `task: null` when the store has no such task. Asked for the selected task, and again on each `tasksChanged` */
   task: { params: { id: string }; result: TaskAnswer };
   /** *Your turn* (`vnoc/tasksTurn`): everything that waits for you, the longest waiting first, each row with its button, and the count. A page asks once when it starts, again on each `tasksChanged`, and once a minute while it draws the list (how long a row has waited moves) */
@@ -532,7 +536,7 @@ export interface Events {
   /** the Tasks page was told where to be: focused on a task, or with *Your turn* open over the List (a page that is being opened learns it from its own element, as the docs tab learns its node) */
   tasksPage: { focus?: string; turn?: boolean };
   /** the status bar's count was clicked: the TASKS section shows *Your turn* (the page unfolds it and sets the filter) */
-  tasksShow: { filter: "turn" };
+  tasksShow: { filter: "turn" | "node" };
   /** **Show Planned Nodes** was switched, or the ghosts the host holds changed: ask `tasksOnCode` again (the structure itself comes again as `indexChanged`: the host lays the ghosts into it) */
   onCodeChanged: { shown: boolean };
 }
@@ -561,6 +565,10 @@ export type Notes =
       overview: OverviewDrawn | null;
       /** the focus as drawn: its id, null at *All tasks* */
       focus: string | null;
+      /** `code ▾` as drawn: `all` · `focus` · `node` */
+      code: "all" | "focus" | "node";
+      /** what the code filter says it filters by, as the core said it (`On blog/store`); null when none is on */
+      on: string | null;
       /** the head's words: the project's name, then each task above the focus and the focus: `Miniblog`, `1 Add likes`. At the top it is the name alone, a title and not a link */
       crumbs: string[];
       /** the `[←]` is drawn: only when there is a focus */
@@ -599,7 +607,7 @@ export type Notes =
       rowsTotal: number;
       rowsDrawn: number;
       /** the rows that were drawn, in order (not the ones below the screen) */
-      rows: { id: string; number: string | null; line: string; state: string; size: string; due: string | null; kind: string | null; changed: string | null; depth: number; open: boolean | null; selected: boolean; matched: boolean }[];
+      rows: { id: string; number: string | null; line: string; state: string; size: string; due: string | null; kind: string | null; changed: string | null; depth: number; open: boolean | null; selected: boolean; matched: boolean; touch: string | null }[];
       /** the page is narrower than the width at which its panel goes under the rows */
       narrow: boolean;
       /** the legend (`?`) is open */
@@ -607,7 +615,7 @@ export type Notes =
       /** the panel's head, when it is open: the number and the line of the task */
       panelHead: string | null;
     } // the Tasks page drew this: the extension's test suite uses it
-  | { type: "tasksDrawn"; folded: boolean; filter: "all" | "turn"; yourTurn: number | null; turn: { id: string; number: string | null; mark: string; line: string; about: string; waited: string | null; button: string }[]; count: number; empty: string | null; selected: string | null; dropped: string | null; legend: { marks: { mark: string; state: string; words: string }[]; roles: { mark: string; role: string; words: string }[] } | null; rows: { id: string; number: string | null; mark: string; role: string | null; line: string; node: string | null; bar: string[]; chips: string[]; right: string | null; count: string | null; dropped: string | null; depth: number; open: boolean | null; selected: boolean; controls: string[]; shown: { name: string; bar: boolean; right: string | null } | null }[]; width: number } // the sidebar's TASKS section drew this (`legend`: what `?` lists while it is open, the core's words; `node`: the address a leaf's node name is drawn from, `bar`: a parent's bar as `n state`, `chips`: `↩ 1`) (`width`: the tree as wide as drawn, in px; `shown` of a row: the characters of its name that show, whether its bar is drawn, the text of its right side that shows, read from the page as laid out) (`filter`: the list it shows, `yourTurn`: the count on its title, `turn`: *Your turn*'s rows as drawn when that is the filter, `count`: the units it names in its header, `empty`: the sentence of an empty tree, `rows`: each row drawn, the core's words as they were drawn (`count`: `1/7`, `dropped`: `2 dropped`, `open`: null for a row nothing is under, `controls`: what the row draws on its hover, from the core's `allows`: `add` (the `+`) and `move` (the menu and the drag)), `dropped`: the line that counts dropped units): the extension's test suite uses it
+  | { type: "tasksDrawn"; folded: boolean; filter: "all" | "node" | "turn"; on: string | null; yourTurn: number | null; turn: { id: string; number: string | null; mark: string; line: string; about: string; waited: string | null; button: string }[]; count: number; empty: string | null; selected: string | null; dropped: string | null; legend: { marks: { mark: string; state: string; words: string }[]; roles: { mark: string; role: string; words: string }[] } | null; rows: { id: string; number: string | null; mark: string; role: string | null; line: string; node: string | null; bar: string[]; chips: string[]; right: string | null; count: string | null; dropped: string | null; depth: number; open: boolean | null; selected: boolean; controls: string[]; touch: string | null; shown: { name: string; bar: boolean; right: string | null } | null }[]; width: number } // the sidebar's TASKS section drew this (`legend`: what `?` lists while it is open, the core's words; `node`: the address a leaf's node name is drawn from, `bar`: a parent's bar as `n state`, `chips`: `↩ 1`) (`width`: the tree as wide as drawn, in px; `shown` of a row: the characters of its name that show, whether its bar is drawn, the text of its right side that shows, read from the page as laid out) (`filter`: the list it shows, `on`: what the **On the selected node** list says it is filtered by (`On blog/store`), `touch`: how a row touches that node as drawn (`· reads 1.2.1`), `yourTurn`: the count on its title, `turn`: *Your turn*'s rows as drawn when that is the filter, `count`: the units it names in its header, `empty`: the sentence of an empty tree, `rows`: each row drawn, the core's words as they were drawn (`count`: `1/7`, `dropped`: `2 dropped`, `open`: null for a row nothing is under, `controls`: what the row draws on its hover, from the core's `allows`: `add` (the `+`) and `move` (the menu and the drag)), `dropped`: the line that counts dropped units): the extension's test suite uses it
   | {
       type: "taskDrawn";
       id: string | null;

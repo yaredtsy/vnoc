@@ -131,7 +131,7 @@ export function ListView({ list, items, selected, cursor, onSelect, onZoom, scro
                 template={template}
                 hidden={hidden}
                 tree={tree}
-                open={open.has(item.row.id)}
+                open={list.on != null || open.has(item.row.id)}
                 selected={item.row.id === selected}
                 cursor={item.row.id === cursor}
                 onSelect={() => onSelect(item.row.id)}

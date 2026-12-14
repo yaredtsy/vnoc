@@ -5,7 +5,7 @@ import type { TasksListParams, TasksOverviewParams, TasksPageState } from "@vnoc
 /** The columns that can be hidden: number, task and state stay (a narrow window keeps them). */
 export const HIDEABLE = ["who", "size", "due", "kind", "changed"] as const;
 
-export const DEFAULT_STATE: TasksPageState = { view: "overview", focus: null, group: "plan", show: "all", sort: null, hidden: [], open: [] };
+export const DEFAULT_STATE: TasksPageState = { view: "overview", focus: null, group: "plan", show: "all", sort: null, hidden: [], open: [], code: "all" };
 
 /** What was kept, read defensively: a state written by a newer or older version, or by hand, never breaks the page. */
 export function readKept(raw: unknown): TasksPageState {
@@ -22,12 +22,14 @@ export function readKept(raw: unknown): TasksPageState {
     sort: sort && typeof sort.by === "string" ? { by: sort.by, desc: sort.desc === true } : null,
     hidden: strings(r.hidden).filter((c) => (HIDEABLE as readonly string[]).includes(c)),
     open: strings(r.open),
+    code: r.code === "focus" || r.code === "node" ? r.code : "all",
   };
 }
 
-/** The core's ask for what the page shows: the focus, the search, the group, the sort and the levels. */
-export function askOf(state: TasksPageState, search: string): TasksListParams {
+/** The core's ask for what the page shows: the focus, the search, the group, the sort and the levels, and the node of the code it follows (`code ▾`). */
+export function askOf(state: TasksPageState, search: string, node: string | null = null): TasksListParams {
   const ask: TasksListParams = { group: state.group, show: state.show };
+  if (node !== null) ask.node = node;
   if (state.focus !== null) ask.focus = state.focus;
   if (search.trim() !== "") ask.search = search.trim();
   if (state.sort !== null) ask.sort = { by: state.sort.by as NonNullable<TasksListParams["sort"]>["by"], desc: state.sort.desc };

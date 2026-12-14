@@ -651,6 +651,7 @@ pub async fn add(global: &Global, args: &TaskAddArgs) -> Result<(), Failure> {
                     kind: args.kind.clone(),
                     plan: plan_text,
                     unit: args.unit,
+                    about: Vec::new(),
                 },
             ))
         },

@@ -1071,7 +1071,15 @@ impl Notification for TourPlaceChanged {
 /// row, and the words to say; nothing is made. Waits for the first build (a row says whether a node is there). Asked again after `vnoc/tasksChanged`.
 pub enum Tasks {}
 
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct TasksParams {
+    /// only the open tasks that touch this node (a tree id: a file or a folder counts everything in it, a class its methods), each with its parents and how it touches; none is the whole tree
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+}
+
 impl Request for Tasks {
+    /// `TasksParams`, or nothing: a client that asks for the whole tree sends no params
     type Params = serde_json::Value;
     /// `TreeView`
     type Result = serde_json::Value;
@@ -1115,6 +1123,9 @@ pub struct TasksListParams {
     /// `all` (every level, as a tree) or `leaves`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show: Option<String>,
+    /// only the open tasks that touch this node (a tree id), each saying how; none is every task
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -1233,6 +1244,9 @@ pub struct TasksDoParams {
     /// `add` of a `creates`: what it makes: `function` · `class` · `file` · `folder`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node_kind: Option<String>,
+    /// `add` of an idea about a node (`New Task Here…`): the node (an address). With no `id` the idea is a draft under the plan's top task; the core finds it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
     /// `move`: the task it goes under; `before` and `after`: the sibling it goes beside
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub under: Option<String>,

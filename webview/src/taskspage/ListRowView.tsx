@@ -65,6 +65,11 @@ export function ListRowView({ row, top, template, hidden, tree, open, selected, 
             <span data-part="line" title={row.line} className={cn("min-w-0 truncate", unit && "font-bold", dim && "text-muted-foreground", row.node !== null && "font-[family-name:var(--editor-font)]")}>
               {row.node !== null ? <NodeName node={row.node} className="flex" /> : row.line}
             </span>
+            {row.touch && (
+              <span data-part="touch" title={`touches ${row.touch.node}`} className="flex-none text-[11px] text-muted-foreground">
+                {row.touch.words}
+              </span>
+            )}
             <Bar pieces={row.bar} />
             {row.all !== null && row.done !== null && (
               <span data-part="count" className="flex-none text-[11px] text-muted-foreground tabular-nums">

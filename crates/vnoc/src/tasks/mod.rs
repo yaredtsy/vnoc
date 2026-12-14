@@ -61,6 +61,7 @@ pub mod here;
 pub mod id;
 pub mod list;
 pub mod log;
+pub mod onnode;
 pub mod overview;
 pub mod place;
 pub mod plan;

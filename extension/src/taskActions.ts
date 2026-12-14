@@ -33,7 +33,7 @@ export interface TaskActionDeps {
   /** a message, with the buttons it offers; the answer is the button clicked, or undefined when it was dismissed */
   say(level: Level, text: string, buttons: string[]): Promise<string | undefined>;
   /** one line in the input box at the top of the window; undefined: Escape */
-  input(options: { title: string; prompt: string }): Promise<string | undefined>;
+  input(options: { title: string; prompt: string; value?: string }): Promise<string | undefined>;
   /** some of the choices, picked in a list; undefined: Escape */
   pick(items: { id: string; label: string }[], options: { title: string; prompt: string }): Promise<string[] | undefined>;
   /** the task's panel opens: what `look` does */
@@ -126,6 +126,55 @@ export class TaskActions {
     const why = await d.input({ title: "Add a leaf", prompt: `Why: what does it do to ${node}? One line` });
     if (why === undefined) return;
     await this.send({ verb: "add", id: parent, role, node, ...(nodeKind === undefined ? {} : { node_kind: nodeKind }), why }, "Add");
+  }
+
+  /**
+   * **New Task Here…** in a node's menu (`screens/02` §8): asks first, *an idea about this node* (a draft under the plan's top task, `about` the node: the core finds the top task and writes it by you) or *a leaf on it*
+   * (TK24a's add: the part asked, what it does to the node, the why; the node is filled in). Escape cancels at any step, and nothing is written before the last answer.
+   */
+  async newHere(node: string): Promise<void> {
+    const d = this.deps;
+    const what = await d.choose(
+      [
+        { id: "idea", label: "An idea about this node", description: "a draft in the backlog, about it" },
+        { id: "leaf", label: "A leaf on it", description: "one write on it, under a part of a plan" },
+      ],
+      { title: "New Task Here", prompt: node },
+    );
+    if (what === undefined) return;
+    if (what === "idea") {
+      const title = await d.input({ title: "An idea about this node", prompt: `The idea, in a line: about ${node}` });
+      if (title === undefined) return;
+      await this.send({ verb: "add", id: "", title, about: node }, "New Task Here");
+      return;
+    }
+    const parts = (await d.rows()).filter((r) => (r.kind === "unit" || r.kind === "part") && r.allows.add);
+    if (parts.length === 0) return void (await d.say("info", "No part of a plan takes a leaf: plan the work first (`vnoc task plan`).", []));
+    const parent = await d.choose(
+      parts.map((r) => ({ id: r.id, label: `${"  ".repeat(r.depth)}${r.number ?? ""} ${r.line}`.trim() })),
+      { title: "A leaf on this node", prompt: "Under which part?" },
+    );
+    if (parent === undefined) return;
+    const role = await d.choose(
+      ROLES.map(([id, label, description]) => ({ id, label, description })),
+      { title: "A leaf on this node", prompt: `What does it do to ${node}?` },
+    );
+    if (role === undefined) return;
+    let target = node;
+    let nodeKind: string | undefined;
+    if (role === "creates") {
+      const typed = await d.input({ title: "A leaf that creates", prompt: "The node it makes: `path::name`, or the path of a file or a folder", value: node });
+      if (typed === undefined) return;
+      target = typed;
+      nodeKind = await d.choose(
+        KINDS.map(([id, label]) => ({ id, label })),
+        { title: "A leaf that creates", prompt: `What is ${target}?` },
+      );
+      if (nodeKind === undefined) return;
+    }
+    const why = await d.input({ title: "A leaf on this node", prompt: `Why: what does it do to ${target}? One line` });
+    if (why === undefined) return;
+    await this.send({ verb: "add", id: parent, role, node: target, ...(nodeKind === undefined ? {} : { node_kind: nodeKind }), why }, "New Task Here");
   }
 
   /** The title or a touch's why edited in the panel (Enter keeps): sent as the core's `edit`. */

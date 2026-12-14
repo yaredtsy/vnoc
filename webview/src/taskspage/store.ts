@@ -5,6 +5,8 @@ import { create } from "zustand";
 
 import type { TasksFrame, TasksList, TasksOverview, TasksPageState } from "@vnoc/shared/tasks.ts";
 import { on, request } from "../host.ts";
+import { useSession } from "../state/session.ts";
+import { focusedNode, selectedNode } from "../task/codeNode.ts";
 import { DEFAULT_STATE, askOf, askOverviewOf, readKept } from "./state.ts";
 
 interface Held {
@@ -59,7 +61,7 @@ export function loadList(): void {
     );
     return;
   }
-  request("tasksList", askOf(kept, search)).then(
+  request("tasksList", askOf(kept, search, codeNode(kept.code))).then(
     (list) => {
       if (mine !== asked) return;
       if (gone(list)) usePage.setState((s) => ({ kept: { ...s.kept, focus: null }, list, overview: null }));
@@ -85,7 +87,15 @@ function change(patch: Partial<TasksPageState>, ask = true): void {
   if (ask) loadList();
 }
 
+/** The node of the code the page follows (`code ▾`): the canvas's focus, or the selected node; none for *All* and where the window has none (no focus is the whole project). */
+export function codeNode(code: TasksPageState["code"]): string | null {
+  const session = useSession.getState();
+  return code === "focus" ? focusedNode(session) : code === "node" ? selectedNode(session) : null;
+}
+
 export const setView = (view: "overview" | "list") => change({ view });
+/** `code ▾`: which code the views follow. Only the List follows it, so choosing one while the Overview shows goes to the List (as typing in the search does). */
+export const setCode = (code: TasksPageState["code"]) => change(code !== "all" && usePage.getState().kept.view === "overview" ? { code, view: "list" } : { code });
 /** *n drafts, not planned yet*: the List grouped by state, where they are one group (until the Backlog). */
 export const showDrafts = () => change({ view: "list", group: "state" });
 export const setFocus = (focus: string | null) => (usePage.setState({ cursor: null }), change({ focus }));
@@ -148,4 +158,11 @@ request("tasksPageState", {}).then(
   },
 );
 on("tasksChanged", loadList);
+// the code the page follows moves with the window: the selection, the canvas's focus
+useSession.subscribe((now, before) => {
+  const { code } = usePage.getState().kept;
+  if (code === "all") return;
+  const [a, b] = code === "focus" ? [focusedNode(now), focusedNode(before)] : [selectedNode(now), selectedNode(before)];
+  if (a !== b) loadList();
+});
 on("tasksPage", told);

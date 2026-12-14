@@ -113,7 +113,14 @@ export function NodeFooter({ node, contextId }: { node: Placed; contextId: strin
       <div className="flex min-h-[21px] flex-[0_1_auto] items-center gap-0.5 pr-1.5 text-muted-foreground" style={{ height: FOOTER_H, paddingLeft: NAME_X - CHIP_PAD }}>
         {chips.filter((c) => c.kind !== "calls").map(draw)}
         {parts?.chip && (
-          <ChipView tip={parts.tip || "open tasks"} onClick={() => toggleMarks(node.id)}>
+          // a click opens the card to a line for each task (`TK25`), and selects the node and sets the TASKS filter to it (`screens/02` §8, `TK25b`)
+          <ChipView
+            tip={parts.tip || "open tasks"}
+            onClick={() => {
+              toggleMarks(node.id);
+              void request("showTasks", { key: node.id, context: contextId }).catch(() => {});
+            }}
+          >
             <span data-part="marks-chip">{parts.chip}</span>
           </ChipView>
         )}

@@ -28,6 +28,15 @@ interface Api {
   webviewErrors(): string[];
   cli: { binaryPath(): string | undefined; driverPaths(): string[] };
   request<T>(method: string, params?: object): Promise<T>;
+  showTasks(key: string, context: string): Promise<void>;
+  newTaskHere(key: string): Promise<void>;
+  answerTaskChoices(answers: (string | undefined)[] | null): void;
+  answerTaskInputs(answers: (string | undefined)[] | null): void;
+  answerTaskMessages(answers: (string | undefined)[] | null): void;
+  tasksDrawn(): Extract<Notes, { type: "tasksDrawn" }>[];
+  tasksClick(what: string): void;
+  tasksPageDrawn(): Extract<Notes, { type: "tasksPageDrawn" }>[];
+  tasksPageClick(what: string): void;
 }
 let api: Api;
 
@@ -188,5 +197,85 @@ suite("the plan on the canvas", () => {
     walk(raw.root);
     assert.ok(!names.has(SAVE), "the code has no such node");
     assert.ok(canvas()!.ghosts.length > 0, "and the canvas draws its ghost cards");
+  });
+});
+
+// ── from a node to its tasks (docs/29-tasks/build/05 TK25b) ─────────────────────────────────────────────────────────────
+
+const TASKS = () => api.tasksDrawn().at(-1);
+const touches = () => (TASKS()?.rows ?? []).filter((r) => r.touch !== null).map((r) => `${r.number ?? ""} ${r.touch}`.trim());
+const FEED = "blog/feed.py::build_feed";
+
+suite("from a node to its tasks", () => {
+  test("`▣ 2` on rank_posts sets the filter: its two tasks, the one that writes first, then the ripple; ✕ clears it", async function () {
+    this.timeout(120_000);
+    api.taskSelect(null);
+    await api.showTasks(RANK, "main");
+    await seen("the filter on rank_posts", () => TASKS()?.filter === "node" && TASKS()?.on === "On blog/feed.py::rank_posts" && touches().length === 2);
+    assert.deepStrictEqual(touches(), ["1.2.2 ✎ 1.2.2", "3.1↳ ↳ ripple of 3.1"]);
+    api.tasksClick("clearfilter");
+    await seen("the filter off", () => TASKS()?.filter === "all" && TASKS()?.on === null);
+  });
+
+  test("on blog/store: what writes it (1.0.1, 1.1.2, 1.1.3), then what reads it (1.2.1 reads save_like), then the rename's ripple; each with its parents", async function () {
+    this.timeout(120_000);
+    await api.showTasks("blog/store", "main");
+    await seen("the filter on blog/store", () => TASKS()?.on === "On blog/store" && touches().length === 6);
+    assert.deepStrictEqual(touches(), ["1.0.1 + 1.0.1", "1.1.2 + 1.1.2", "1.1.3 + 1.1.3", "1.2.1 · reads 1.2.1", "1.2.2 · reads 1.2.2", "3.1↳ ↳ ripple of 3.1"]);
+    const rows = TASKS()!.rows;
+    assert.ok(rows.some((r) => r.touch === null && r.depth === 0), "a unit above them, with no touch of its own");
+    api.tasksClick("filter:all");
+  });
+
+  test("a node with nothing planned says so, and New Task Here… is there; the filter follows the selection while it is on", async function () {
+    this.timeout(120_000);
+    await api.showTasks("blog/api/comments.py", "main");
+    await seen("nothing planned here", () => TASKS()?.on === "On blog/api/comments.py" && TASKS()?.empty === "nothing planned here");
+    assert.deepStrictEqual(TASKS()!.rows, []);
+    api.dispatch({ type: "select", id: RANK }, "main");
+    await seen("the filter followed the selection", () => TASKS()?.on === "On blog/feed.py::rank_posts" && touches().length === 2);
+    api.tasksClick("filter:all");
+  });
+
+  test("New Task Here…: an idea is a draft about the node, in its `▣`; a leaf asks the part and is a leaf on it", async function () {
+    this.timeout(180_000);
+    api.answerTaskMessages([]); // what the host says of an add is not waited for: a message is shown until it is dismissed
+    const before = marksOf(sidebar(), FEED)?.count ?? 0;
+    api.answerTaskChoices(["idea"]);
+    api.answerTaskInputs(["Cache the feed"]);
+    await api.newTaskHere(FEED);
+    await until("the idea in build_feed's mark", () => marksOf(sidebar(), FEED)?.count === before + 1, 60_000);
+    await api.showTasks(FEED, "main");
+    await seen("the idea in the filter", () => touches().some((t) => t.includes("· about")));
+    assert.ok((TASKS()?.rows ?? []).some((r) => r.line === "Cache the feed" && r.mark === "◌"), "a draft row");
+    api.tasksClick("filter:all");
+    // a leaf: the part is asked, then what it does to the node, then why
+    const follows = await idOf("Follow users");
+    api.answerTaskChoices(["leaf", follows, "adds"]);
+    api.answerTaskInputs(["a cache beside the feed"]);
+    await api.newTaskHere(FEED);
+    await until("the leaf in build_feed's mark", () => marksOf(sidebar(), FEED)?.count === before + 2, 60_000);
+    api.answerTaskChoices(null);
+    api.answerTaskInputs(null);
+    api.answerTaskMessages(null);
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+
+  test("the Tasks page's `code ▾`: On the selected node filters the List, the words say what by, and All clears it", async function () {
+    this.timeout(180_000);
+    await vscode.commands.executeCommand("vnoc.openTasks");
+    const page = () => api.tasksPageDrawn().at(-1);
+    await until("the page", () => page() !== undefined, 60_000);
+    api.dispatch({ type: "select", id: "blog/store" }, "main");
+    api.tasksPageClick("code:node");
+    const said = () => JSON.stringify({ view: page()?.view, code: page()?.code, on: page()?.on, rows: page()?.rows.map((r) => r.number), message: page()?.message, session: api.session() }).slice(0, 900);
+    await until("the List on blog/store", () => page()?.view === "list" && page()?.code === "node" && page()?.on === "On blog/store" && page()!.rows.some((r) => r.number === "1.1.2"), 60_000).catch((e) => {
+      throw new Error(`${(e as Error).message}: the page last said ${said()}`);
+    });
+    assert.ok(!page()!.rows.some((r) => r.number === "2"), "a unit with nothing on the node is not listed");
+    assert.ok(page()!.rows.some((r) => r.number === "1.1.3") && page()!.rows.some((r) => r.number === "3.1↳"), "what touches it is, with its parents above it, all unfolded");
+    assert.strictEqual(page()!.rows.find((r) => r.number === "1.1.3")?.touch, "+ 1.1.3", "and each row says how it touches the node");
+    api.tasksPageClick("code:all");
+    await until("every task again", () => page()?.code === "all" && page()?.on === null && page()!.rows.some((r) => r.number === "2"), 60_000);
   });
 });

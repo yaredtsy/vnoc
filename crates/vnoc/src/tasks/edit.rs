@@ -120,6 +120,8 @@ pub struct AddSpec {
     pub kind: Option<String>,
     pub plan: Option<String>,
     pub unit: bool,
+    /// an idea about nodes (a draft's scope): `New Task Here…` on a node (`screens/02` §8)
+    pub about: Vec<(String, Option<String>)>,
 }
 
 /// One task, by hand: a plan file of one task (so every rule is the rules of a plan).
@@ -143,6 +145,7 @@ pub fn add(ctx: &Ctx, spec: &AddSpec) -> Checked {
         node_kind: spec.node_kind.clone(),
         why: spec.why.clone(),
         unit: spec.unit,
+        about: spec.about.clone(),
         ..PlanTask::default()
     };
     let mut checked = check(

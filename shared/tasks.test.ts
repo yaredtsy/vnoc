@@ -28,9 +28,9 @@ function parseInterfaces(source: string): Map<string, { required: Set<string>; o
 
 /** The interface of each object a golden holds below the one named: which key holds which, and whether it is a list. */
 const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> = {
-  TasksTree: { rows: { type: "TaskRow", list: true }, legend: { type: "TaskLegend" } },
+  TasksTree: { rows: { type: "TaskRow", list: true }, legend: { type: "TaskLegend" }, on: { type: "TaskOnNode" } },
   TaskLegend: { marks: { type: "TaskLegendMark", list: true }, roles: { type: "TaskLegendRole", list: true } },
-  TaskRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true } },
+  TaskRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, touch: { type: "TaskTouch" } },
   TaskAnswer: { task: { type: "TaskPanel" } },
   TaskPanel: { row: { type: "TaskRow" }, sections: { type: "TaskSections" }, children: { type: "TaskRow", list: true }, dropped: { type: "TaskRow", list: true }, log: { type: "TaskLogEntry", list: true }, plan: { type: "TaskPlanSummary" }, widest: { type: "TaskWideRipple", list: true }, buttons: { type: "TaskButton", list: true } },
   TaskSections: { sent_back: { type: "TaskSentBack" }, handoff: { type: "TaskHandoffNote" }, touches: { type: "TaskTouchRow", list: true }, waits_for: { type: "TaskRelation", list: true }, waited_for_by: { type: "TaskRelation", list: true }, rules: { type: "TaskRuleRow", list: true }, documents: { type: "TaskDocumentRow", list: true }, fields: { type: "TaskFields" } },
@@ -41,9 +41,9 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TaskButton: { ask: { type: "TaskAsk" } },
   TaskAsk: { choices: { type: "TaskChoice", list: true } },
   TasksTurn: { rows: { type: "TaskTurnRow", list: true } },
-  TasksList: { crumbs: { type: "TaskCrumb", list: true }, bar: { type: "TaskBarPiece", list: true }, groups: { type: "TaskListGroup", list: true }, legend: { type: "TaskLegend" }, plan_hint: { type: "TaskPlanHint" } },
+  TasksList: { on: { type: "TaskOnNode" }, crumbs: { type: "TaskCrumb", list: true }, bar: { type: "TaskBarPiece", list: true }, groups: { type: "TaskListGroup", list: true }, legend: { type: "TaskLegend" }, plan_hint: { type: "TaskPlanHint" } },
   TaskListGroup: { rows: { type: "TaskListRow", list: true } },
-  TaskListRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, size: { type: "TaskSize" }, due: { type: "TaskDue" }, labels: { type: "TaskListLabel", list: true }, changed: { type: "TaskChanged" } },
+  TaskListRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, touch: { type: "TaskTouch" }, size: { type: "TaskSize" }, due: { type: "TaskDue" }, labels: { type: "TaskListLabel", list: true }, changed: { type: "TaskChanged" } },
   TaskTurnRow: { buttons: { type: "TaskButton", list: true } },
   TasksOverview: { crumbs: { type: "TaskCrumb", list: true }, legend: { type: "TaskLegend" }, plan_hint: { type: "TaskPlanHint" }, head: { type: "TaskOverviewHead" }, your_turn: { type: "TaskOverviewYourTurn" }, due: { type: "TaskOverviewDue" }, work: { type: "TaskOverviewWork" }, next_up: { type: "TaskOverviewNext" }, stuck: { type: "TaskOverviewStuck" }, busy: { type: "TaskOverviewBusy" }, lately: { type: "TaskOverviewLately" }, documents: { type: "TaskOverviewDocuments" } },
   TaskOverviewHead: { bar: { type: "TaskBarPiece", list: true } },
@@ -98,6 +98,18 @@ test("task-tree.json is a TasksTree, every row a TaskRow", () => {
   // the shapes the page draws: every kind of row, and every kind of right-side word, is in the golden
   assert.deepEqual([...new Set(golden.rows.map((r: any) => r.kind))].sort(), ["leaf", "part", "ripple", "unit"]);
   assert.ok(golden.rows.some((r: any) => r.right?.kind === "held") && golden.rows.some((r: any) => r.right?.kind === "needs") && golden.rows.some((r: any) => r.right?.kind === "proposed"));
+});
+
+test("the answers about a node are a TasksTree and a TasksList whose rows say how they touch it", () => {
+  const tree = read("task-tree-on-node.json");
+  check("TasksTree", tree, "task-tree-on-node.json");
+  const list = read("task-list-on-node.json");
+  check("TasksList", list, "task-list-on-node.json");
+  assert.deepEqual(problems, []);
+  assert.equal(tree.on.words, "On blog/store");
+  assert.deepEqual(tree.rows.filter((r: any) => r.touch).map((r: any) => r.touch.how), ["writes", "writes", "writes", "reads", "reads", "ripple"]);
+  assert.ok(tree.rows.some((r: any) => !r.touch), "a parent above a task that touches it has no touch of its own");
+  assert.equal(list.on.count, tree.on.count);
 });
 
 test("the task-panel goldens are TaskAnswers, a TaskPanel in each", () => {

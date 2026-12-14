@@ -72,6 +72,32 @@ export interface TaskRow {
   held_by: string | null;
   /** which edits the commands allow on it now: a control is drawn where its edit is allowed, and nowhere else */
   allows: TaskAllows;
+  /** in an answer about a node: how this task touches it; absent on the rows above such a task, and in every other answer */
+  touch?: TaskTouch;
+}
+
+/** How a task touches the node an answer is about (`screens/02` §8), said by the core. */
+export interface TaskTouch {
+  /** `writes` · `reads` · `about` · `ripple` */
+  how: "writes" | "reads" | "about" | "ripple";
+  /** the role's mark (`✎`), `·` for a read, `○` for an idea, `↳` for a ripple */
+  mark: string;
+  /** what the row says: `✎ 1.1.2` · `· reads 1.2.1` · `· about 1.4` · `↳ ripple of 3.1` */
+  words: string;
+  /** the node of the touch, as a tree id: the node asked about, or one inside it */
+  node: string;
+}
+
+/** What an answer about a node says of it: what it is filtered by, and how many tasks touch it. */
+export interface TaskOnNode {
+  /** the node, as a tree id */
+  node: string;
+  /** `On blog/feed.py::rank_posts`: what the list is filtered by; the page draws it with a ✕ */
+  words: string;
+  /** how many tasks touch it */
+  count: number;
+  /** *nothing planned here*, when none does */
+  none: string | null;
 }
 
 /** Which edits one task allows (`crates/vnoc/src/tasks/edit.rs`, `allows`): the core's answer, found by the rule the commands themselves use. */
@@ -127,6 +153,14 @@ export interface TasksTree {
   problems: string[];
   /** the marks and the roles with their words: the same words every surface uses */
   legend: TaskLegend;
+  /** asked about a node: what the rows are filtered by; absent in the whole tree */
+  on?: TaskOnNode;
+}
+
+/** What `vnoc/tasks` is asked: none is the whole tree. */
+export interface TasksTreeParams {
+  /** only the open tasks that touch this node (a tree id: a file or a folder counts everything in it, a class its methods), each with its parents and how it touches */
+  node?: string;
 }
 
 /** A date as the List draws it: the day, its short form, and where it holds from. */
@@ -224,6 +258,8 @@ export interface TasksListParams {
   sort?: { by: "number" | "task" | "state" | "who" | "size" | "due" | "kind" | "changed"; desc?: boolean };
   /** `all`: every level as a tree · `leaves` */
   show?: "all" | "leaves";
+  /** only the open tasks that touch this node (a tree id), each saying how */
+  node?: string;
 }
 
 /** What every view of the Tasks page says before its own parts: where it is, what the project is called, the files' problems and the legend. The page's head is drawn from the one that is showing. */
@@ -268,6 +304,8 @@ export interface TasksList extends TasksFrame {
   /** the keys of the labels under the focus: what *group by a label* may name */
   label_keys: string[];
   groups: TaskListGroup[];
+  /** asked about a node: what the rows are filtered by; absent otherwise */
+  on?: TaskOnNode;
 }
 
 /** What `vnoc/tasksOverview` is asked. */
@@ -906,6 +944,8 @@ export interface TasksDoParams {
   role?: string;
   node?: string;
   node_kind?: string;
+  /** `add` of an idea about a node (`New Task Here…`): the node; with an empty `id` the idea is a draft under the plan's top task */
+  about?: string;
   under?: string;
   before?: string;
   after?: string;
@@ -962,6 +1002,8 @@ export interface TasksPageState {
   hidden: string[];
   /** the rows unfolded, by id */
   open: string[];
+  /** `code ▾`: which code the views follow: all of it, what is under the canvas's focus, or the selected node */
+  code: "all" | "focus" | "node";
 }
 
 /** One part of the Overview as the page drew it, read back from the page for the extension's test suite: its count, the rows with their words as drawn, and what it says when empty. */

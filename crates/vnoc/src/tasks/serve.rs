@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 
 use super::act::{self, Verb, Who};
+use super::address::Address;
 use super::brief::{self, Brief, Ctx};
 use super::code::Code;
 use super::compute::{Computed, Counts, Shown};
@@ -28,6 +29,7 @@ use super::day::Day;
 use super::edit::{self, Allows};
 use super::id::TaskId;
 use super::log::{Log, Record};
+use super::onnode::{self, OnNodeView, TouchView};
 use super::plan::{Plan, Problem};
 use super::sections::{self, NodeRef, Sections};
 use super::store::Store;
@@ -150,6 +152,9 @@ pub struct RowView {
     pub held_by: Option<String>,
     /// which edits the commands allow on it now (`edit::allows`): a control is drawn where its edit is allowed
     pub allows: Allows,
+    /// in an answer about a node (`screens/02` §8): how this task touches it. None on the rows above such a task, and in every other answer
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub touch: Option<TouchView>,
 }
 
 /// The tree: every unit with what is under it.
@@ -168,6 +173,9 @@ pub struct TreeView {
     pub problems: Vec<String>,
     /// the marks and the roles with their words (`screens/02` §4): the same words every surface uses
     pub legend: Legend,
+    /// asked about a node: what the rows are filtered by, and how many tasks touch it. None in the whole tree
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on: Option<OnNodeView>,
 }
 
 /// One state mark with its words.
@@ -242,6 +250,7 @@ pub fn no_store() -> TreeView {
         dropped: 0,
         problems: Vec::new(),
         legend: legend(),
+        on: None,
     }
 }
 
@@ -438,6 +447,7 @@ impl Draw<'_> {
                 .and_then(|n| n.file.claim.as_ref())
                 .map(|c| c.who.clone()),
             allows: edit::allows(plan, id),
+            touch: None,
         }
     }
 
@@ -447,6 +457,62 @@ impl Draw<'_> {
         for child in self.shown_under(id) {
             self.walk(&child, Some(id), depth + 1, out);
         }
+    }
+
+    /// [`Draw::walk`] about a node: only what `ranked` has, the touching rows saying how, each level in the order of the way its tasks touch.
+    pub(super) fn walk_on(
+        &self,
+        id: &TaskId,
+        parent: Option<&TaskId>,
+        depth: usize,
+        touching: &std::collections::HashMap<TaskId, TouchView>,
+        ranked: &std::collections::HashMap<TaskId, super::ghosts::How>,
+        out: &mut Vec<RowView>,
+    ) {
+        let mut kids: Vec<TaskId> = self
+            .shown_under(id)
+            .into_iter()
+            .filter(|c| ranked.contains_key(c))
+            .collect();
+        kids.sort_by_key(|c| ranked[c]);
+        let mut row = self.row(id, parent, depth);
+        row.has_children = !kids.is_empty();
+        row.touch = touching.get(id).cloned();
+        out.push(row);
+        for kid in kids {
+            self.walk_on(&kid, Some(id), depth + 1, touching, ranked, out);
+        }
+    }
+
+    /// What stands at the top of an answer about a node: the units that have a task of it, and a task of it that is in no unit (an idea, a draft under the task above the units: the tree has
+    /// no row for it, an answer about a node does, as it is a task that touches the node).
+    pub(super) fn tops_on(
+        &self,
+        ranked: &std::collections::HashMap<TaskId, super::ghosts::How>,
+    ) -> Vec<TaskId> {
+        fn go(
+            draw: &Draw,
+            id: &TaskId,
+            ranked: &std::collections::HashMap<TaskId, super::ghosts::How>,
+            tops: &mut Vec<TaskId>,
+        ) {
+            if !ranked.contains_key(id) {
+                return;
+            }
+            let unit = draw.computed.item(id).and_then(|i| i.unit.as_ref()) == Some(id);
+            if unit || draw.plan.children(id).is_empty() {
+                tops.push(id.clone());
+                return;
+            }
+            for child in draw.plan.children(id) {
+                go(draw, child, ranked, tops);
+            }
+        }
+        let mut tops = Vec::new();
+        for root in self.plan.roots() {
+            go(self, root, ranked, &mut tops);
+        }
+        tops
     }
 
     /// The units that are the top of the tree, in the order of the plan, and how many were dropped. A task above units (the project's) is no row: its
@@ -512,6 +578,43 @@ pub fn tree(
         dropped,
         problems: problems.iter().map(ToString::to_string).collect(),
         legend: legend(),
+        on: None,
+    }
+}
+
+/// The tree about a node (`screens/02` §8): only the open tasks that touch `node`, each with its parents above it, and each touching row saying how. At every level the tasks that write
+/// stand first, then those that read, then an idea about the node, then a ripple; inside one way, the plan's order.
+pub fn tree_on(
+    plan: &Plan,
+    problems: &[Problem],
+    computed: &Computed,
+    logs: &BTreeMap<TaskId, Log>,
+    rev: u64,
+    node: &Address,
+    prefix: &str,
+) -> TreeView {
+    let draw = Draw {
+        plan,
+        computed,
+        logs,
+    };
+    let touching = onnode::touching(plan, computed, node, prefix);
+    let ranked = onnode::ranked(plan, &touching);
+    let mut tops = draw.tops_on(&ranked);
+    tops.sort_by_key(|t| ranked[t]);
+    let mut rows = Vec::new();
+    for top in &tops {
+        draw.walk_on(top, None, 0, &touching, &ranked, &mut rows);
+    }
+    TreeView {
+        store: true,
+        rev,
+        message: None,
+        rows,
+        dropped: 0,
+        problems: problems.iter().map(ToString::to_string).collect(),
+        legend: legend(),
+        on: Some(OnNodeView::of(node, touching.len(), prefix)),
     }
 }
 
@@ -1380,6 +1483,7 @@ pub struct Kept {
     overviews: Mutex<KeptOverviews>,
     on_code: Mutex<KeptKeyed>,
     nodes: Mutex<KeptKeyed>,
+    tree_on: Mutex<KeptKeyed>,
     told: Mutex<Option<Option<Stamp>>>,
     /// the poll of `rev` is running
     pub watching: AtomicBool,
@@ -1500,6 +1604,16 @@ impl Kept {
         make: impl FnOnce() -> serde_json::Value,
     ) -> Arc<serde_json::Value> {
         self.keyed(&self.on_code, ask, stamp, make)
+    }
+
+    /// The tree about a node (the node as a tree id), under `stamp`.
+    pub fn tree_on(
+        &self,
+        node: &str,
+        stamp: Option<Stamp>,
+        make: impl FnOnce() -> serde_json::Value,
+    ) -> Arc<serde_json::Value> {
+        self.keyed(&self.tree_on, node, stamp, make)
     }
 
     /// The nodes a task lights, under `stamp`.

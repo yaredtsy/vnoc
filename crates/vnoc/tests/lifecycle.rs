@@ -8597,3 +8597,215 @@ fn with_no_store_the_code_has_no_ghost_and_no_mark_and_nothing_is_made() {
     assert!(!root.join(".git/vnoc").exists(), "a read makes no folder");
     core.finish();
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------- from a node to its tasks (TK25b)
+
+/// The rows of a tree or a List answered about a node, as `depth number touch`: a row that does not touch it (a parent above one that does) has no touch.
+fn touch_lines(rows: &[Value]) -> Vec<String> {
+    rows.iter()
+        .map(|r| {
+            format!(
+                "{}{} {}",
+                "  ".repeat(r["depth"].as_u64().unwrap() as usize),
+                r["number"].as_str().unwrap_or("-"),
+                r["touch"]["words"].as_str().unwrap_or("")
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_folder_asked_about_has_the_tasks_that_write_first_then_those_that_read_then_the_ripples() {
+    let (root, _ids) = tasks_planned("on-node-folder");
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core
+        .request("vnoc/tasks", json!({ "node": "blog/store" }))
+        .unwrap();
+    assert_eq!(view["on"]["words"], "On blog/store");
+    assert_eq!(view["on"]["none"], Value::Null);
+    // each touching task with its parents above it; at every level the writes stand first, then the reads, then the ripple
+    assert_eq!(
+        touch_lines(view["rows"].as_array().unwrap()),
+        [
+            "1 ",
+            "  1.0 ",
+            "    1.0.1 + 1.0.1",
+            "  1.1 ",
+            "    1.1.2 + 1.1.2",
+            "    1.1.3 + 1.1.3",
+            "  1.2 ",
+            "    1.2.1 · reads 1.2.1",
+            "    1.2.2 · reads 1.2.2",
+            "3 ",
+            "  3.1 ",
+            "    3.1↳ ↳ ripple of 3.1",
+        ]
+    );
+    assert_eq!(view["on"]["count"], 6);
+    let mut golden_view = view.clone();
+    golden_view["rev"] = json!(0);
+    golden("task-tree-on-node.json", &golden_view, &_ids);
+    // the whole tree is still the whole tree
+    let whole = core.request("vnoc/tasks", Value::Null).unwrap();
+    assert!(whole.get("on").is_none());
+    assert!(whole["rows"].as_array().unwrap().len() > 12);
+    // a file counts what is in it, and a ghost is a node: `save_like` is read by 1.2.1
+    let ghost = core
+        .request(
+            "vnoc/tasks",
+            json!({ "node": "blog/store/likes.py::save_like" }),
+        )
+        .unwrap();
+    let lines = touch_lines(ghost["rows"].as_array().unwrap());
+    assert!(
+        lines.contains(&"    1.1.2 + 1.1.2".to_string()),
+        "{lines:?}"
+    );
+    assert!(
+        lines.contains(&"    1.2.1 · reads 1.2.1".to_string()),
+        "{lines:?}"
+    );
+    assert!(!lines.iter().any(|l| l.contains("1.1.3")), "{lines:?}");
+    core.finish();
+}
+
+#[test]
+fn a_node_asked_about_has_its_marks_count_and_a_ripple_is_a_row_of_its_own_under_its_leaf() {
+    let (root, _ids) = tasks_planned("on-node-rank");
+    let mut core = list_core(&root, "2026-12-15");
+    let marks = core.request("vnoc/tasksOnCode", json!({})).unwrap();
+    let mark = marks_of(&marks, "blog/feed.py::rank_posts").unwrap();
+    assert_eq!(mark["count"], 2);
+    let view = core
+        .request("vnoc/tasks", json!({ "node": "blog/feed.py::rank_posts" }))
+        .unwrap();
+    // what `▣ 2` counts is what the filter lists
+    assert_eq!(view["on"]["count"], mark["count"]);
+    assert_eq!(view["on"]["words"], "On blog/feed.py::rank_posts");
+    let lines = touch_lines(view["rows"].as_array().unwrap());
+    assert!(
+        lines.contains(&"    1.2.2 ✎ 1.2.2".to_string()),
+        "{lines:?}"
+    );
+    assert!(
+        lines.contains(&"    3.1↳ ↳ ripple of 3.1".to_string()),
+        "{lines:?}"
+    );
+    // a node nobody plans anything for: no row, and the words to say it
+    let none = core
+        .request("vnoc/tasks", json!({ "node": "blog/nothing.py::nothing" }))
+        .unwrap();
+    assert_eq!(none["rows"], json!([]));
+    assert_eq!(none["on"]["none"], "nothing planned here");
+    assert_eq!(none["on"]["count"], 0);
+    // a text that is no address is refused, and the root is no filter
+    assert!(
+        core.request("vnoc/tasks", json!({ "node": "::" })).is_err(),
+        "no address"
+    );
+    let root_view = core.request("vnoc/tasks", json!({ "node": "/" })).unwrap();
+    assert!(root_view.get("on").is_none());
+    core.finish();
+}
+
+#[test]
+fn the_list_asked_about_a_node_is_filtered_and_ordered_the_same_way_and_a_sort_is_still_yours() {
+    let (root, _ids) = tasks_planned("on-node-list");
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core
+        .request("vnoc/tasksList", json!({ "node": "blog/store" }))
+        .unwrap();
+    assert_eq!(view["on"]["words"], "On blog/store");
+    let mut golden_view = view.clone();
+    golden_view["rev"] = json!(0);
+    golden("task-list-on-node.json", &golden_view, &_ids);
+    let rows = view["groups"][0]["rows"].as_array().unwrap();
+    assert_eq!(
+        touch_lines(rows)
+            .into_iter()
+            .filter(|l| !l.trim_end().ends_with(' ') && !l.ends_with(' '))
+            .count(),
+        6
+    );
+    // grouped, only leaves, and a leaf on the node by its ripple says so
+    let flat = core
+        .request(
+            "vnoc/tasksList",
+            json!({ "node": "blog/store", "show": "leaves" }),
+        )
+        .unwrap();
+    let words: Vec<String> = flat["groups"][0]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            format!(
+                "{} {}",
+                r["number"].as_str().unwrap(),
+                r["touch"]["words"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(
+        words,
+        [
+            "1.0.1 + 1.0.1",
+            "1.1.2 + 1.1.2",
+            "1.1.3 + 1.1.3",
+            "1.2.1 · reads 1.2.1",
+            "1.2.2 · reads 1.2.2",
+            "3.1 ↳ ripple of 3.1",
+        ]
+    );
+    // the ask without a node has no `on` and every task
+    let all = core.request("vnoc/tasksList", json!({})).unwrap();
+    assert!(all.get("on").is_none());
+    assert!(all["groups"][0]["rows"].as_array().unwrap().len() > 12);
+    core.finish();
+}
+
+#[test]
+fn an_idea_added_about_a_node_is_a_draft_under_the_top_task_and_is_in_the_nodes_mark() {
+    let (root, _ids) = tasks_planned("on-node-idea");
+    let mut core = list_core(&root, "2026-12-15");
+    let before = core.request("vnoc/tasksOnCode", json!({})).unwrap();
+    let was =
+        marks_of(&before, "blog/feed.py::build_feed").map_or(0, |m| m["count"].as_u64().unwrap());
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "add", "id": "", "title": "Cache the feed", "about": "blog/feed.py::build_feed" }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    let after = core.request("vnoc/tasksOnCode", json!({})).unwrap();
+    let mark = marks_of(&after, "blog/feed.py::build_feed").unwrap();
+    assert_eq!(mark["count"].as_u64().unwrap(), was + 1);
+    let idea = mark["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["how"] == "about")
+        .unwrap();
+    assert_eq!(idea["state"], "draft");
+    let view = core
+        .request("vnoc/tasks", json!({ "node": "blog/feed.py::build_feed" }))
+        .unwrap();
+    let rows = view["rows"].as_array().unwrap();
+    let row = rows
+        .iter()
+        .find(|r| r["touch"]["how"] == "about")
+        .expect("the idea is a row");
+    assert_eq!(row["line"], "Cache the feed");
+    assert!(
+        row["touch"]["words"]
+            .as_str()
+            .unwrap()
+            .starts_with("· about")
+    );
+    // under the top task: the Miniblog task is the one above the units
+    let all = core.request("vnoc/tasksList", json!({})).unwrap();
+    assert_eq!(all["top"].as_str().unwrap().len(), 4);
+    // a plan with no task above its units has nowhere to put an idea
+    core.finish();
+}

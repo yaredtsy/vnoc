@@ -467,6 +467,16 @@
         "category": "V-NOC"
       },
       {
+        "command": "vnoc.tasksOnNode",
+        "title": "Tasks on This Node",
+        "category": "V-NOC"
+      },
+      {
+        "command": "vnoc.newTaskHere",
+        "title": "New Task Here…",
+        "category": "V-NOC"
+      },
+      {
         "command": "vnoc.togglePlanned",
         "title": "Show Planned Nodes",
         "category": "V-NOC",
@@ -808,6 +818,14 @@
         {
           "command": "vnoc.writeId",
           "group": "5_docs@4"
+        },
+        {
+          "command": "vnoc.tasksOnNode",
+          "group": "7_tasks@1"
+        },
+        {
+          "command": "vnoc.newTaskHere",
+          "group": "7_tasks@2"
         }
       ],
       "editor/title": [
@@ -1032,6 +1050,16 @@
           "command": "vnoc.tourAsk",
           "when": "webviewId =~ /^vnoc\\.(canvas|structure)$/ && webviewSection == 'node' && role == node",
           "group": "6_tours@2"
+        },
+        {
+          "command": "vnoc.tasksOnNode",
+          "when": "webviewId =~ /^vnoc\\.(canvas|structure)$/ && webviewSection == 'node' && role == node",
+          "group": "7_tasks@1"
+        },
+        {
+          "command": "vnoc.newTaskHere",
+          "when": "webviewId =~ /^vnoc\\.(canvas|structure)$/ && webviewSection == 'node' && role == node",
+          "group": "7_tasks@2"
         },
         {
           "command": "vnoc.tourGoToCode",

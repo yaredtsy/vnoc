@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { TaskRow } from "@vnoc/shared/tasks.ts";
 
-import { controlsOf, taskKey, visibleRows } from "./rows.ts";
+import { controlsOf, taskKey, unfolded, visibleRows } from "./rows.ts";
 
 // What the page makes of the core's rows: which are on screen, and what a key does. The rows are the core's; a table of them is enough.
 
@@ -20,6 +20,11 @@ test("folded, the units are what is on screen; unfolding shows one level at a ti
   assert.deepEqual(ids(visibleRows(ROWS, new Set())), ["likes", "follows"]);
   assert.deepEqual(ids(visibleRows(ROWS, new Set(["likes"]))), ["likes", "store", "show", "follows"]);
   assert.deepEqual(ids(visibleRows(ROWS, new Set(["likes", "store"]))), ["likes", "store", "like", "save", "show", "follows"]);
+});
+
+test("an answer about a node is all unfolded but what you folded", () => {
+  assert.deepEqual(ids(visibleRows(ROWS, unfolded(ROWS, new Set()))), ids(ROWS));
+  assert.deepEqual(ids(visibleRows(ROWS, unfolded(ROWS, new Set(["store"])))), ["likes", "store", "show", "rank", "follows", "user"]);
 });
 
 test("a row unfolded under a folded one stays hidden until what is above it is unfolded", () => {

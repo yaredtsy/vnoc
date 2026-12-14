@@ -302,7 +302,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       const show = level === "info" ? vscode.window.showInformationMessage : level === "warn" ? vscode.window.showWarningMessage : vscode.window.showErrorMessage;
       return level === "warn" ? vscode.window.showWarningMessage(text, { modal: true }, ...buttons) : show(text, ...buttons);
     },
-    input: async (options) => (taskInputAnswers !== null ? taskInputAnswers.shift() : vscode.window.showInputBox({ title: options.title, prompt: options.prompt, ignoreFocusOut: true })),
+    input: async (options) => (taskInputAnswers !== null ? taskInputAnswers.shift() : vscode.window.showInputBox({ title: options.title, prompt: options.prompt, value: options.value, ignoreFocusOut: true })),
     pick: async (items, options) => {
       if (taskPickAnswers !== null) return taskPickAnswers.shift();
       const picked = await vscode.window.showQuickPick(
@@ -461,6 +461,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     retryCalls: async (key) => callTrees.retry(key),
     rowClick: (context, id, pick) => commands.rowClick(context, id, pick),
     showTours: (key, context) => commands.showToursOf(key, context),
+    showTasks: (key, context) => commands.showTasksOf(key, context),
+    newTaskHere: (key) => taskActions.newHere(key),
     tourActions,
     openTour: async () => void (await vscode.commands.executeCommand("vnoc.openTour")),
     openChange: async (file) => {
@@ -519,6 +521,9 @@ export function activate(ctx: vscode.ExtensionContext) {
     // the status bar's item opens the Tasks page with *Your turn* over the List; `Show Your Turn` shows the TASKS section's own list
     vscode.commands.registerCommand("vnoc.tasksTurn", () => tasks.showTurn()),
     vscode.commands.registerCommand("vnoc.tasksStatus", () => tasks.showTurnOnPage()),
+    // a node's menu (card, row, editor): the tasks on it, and a new one with the node filled in (`screens/02` §8)
+    vscode.commands.registerCommand("vnoc.tasksOnNode", async (arg?: unknown, selected?: unknown) => commands.showTasksOf((await commands.nodeFor(arg, selected)).id, commands.contextOf(arg))),
+    vscode.commands.registerCommand("vnoc.newTaskHere", async (arg?: unknown, selected?: unknown) => taskActions.newHere((await commands.nodeFor(arg, selected)).id)),
     vscode.commands.registerCommand("vnoc.togglePlanned", () => tasks.setShown(!ctx.workspaceState.get<boolean>(PLANNED_KEY, true))),
     vscode.commands.registerCommand("vnoc.openTasks", (focus?: unknown) => tasks.openPage(typeof focus === "string" ? { focus } : {})),
     // a click on the status bar item: the canvas, with the tour that is open active
@@ -848,6 +853,10 @@ export function activate(ctx: vscode.ExtensionContext) {
     toursDrawn: () => toursPosts,
     /** every report of the nodes that show `▶ N` (the cards of the canvas, the rows of the structure that are drawn): the node's id, its count and the chip's tooltip */
     tourChips: () => tourChipPosts,
+    /** a click on a node's `▣ n`, as the page's request makes it (the same function as the node menu's **Tasks on This Node**) */
+    showTasks: (key: string, context: string) => commands.showTasksOf(key, context),
+    /** **New Task Here…** on a node, as the node menu makes it (the quick picks are answered by `answerTaskChoices` and the input by `answerTaskInputs`) */
+    newTaskHere: (key: string) => taskActions.newHere(key),
     /** a click on a node's `▶ N`, as the page's request makes it (the same function as the node menu's **Show Tours**) */
     showTours: (key: string, context: string) => commands.showToursOf(key, context),
     /** a click in the TOURS section (`fold`, `view:all`, `view:on`, `viewkey:<Arrow>`, `showAll`, `unfold`, `row:<tour>`, `stop:<id>`, `step:<id>`, `back`, `close`, `key:<Key>`), as the page handles it */

@@ -4,17 +4,19 @@ import { BarButton } from "@/components/BarButton.tsx";
 import { Codicon } from "@/components/Codicon.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
 import { cn } from "@/lib/utils.ts";
-import { on, post } from "../../host.ts";
+import { on, post, request } from "../../host.ts";
+import { useSession } from "../../state/session.ts";
+import { selectedNode } from "../../task/codeNode.ts";
 import { setTasksFolded, setTasksShare, useView } from "../../state/view.ts";
 import { Splitter } from "../Splitter.tsx";
 import { Legend } from "../../task/look/Legend.tsx";
 import { rowShown } from "../../task/shown.ts";
 import { TASK_ROW_H, TaskRow } from "../../task/look/TaskRow.tsx";
 import type { Place } from "./drag.ts";
-import { controlsOf, taskKey, visibleRows } from "./rows.ts";
+import { controlsOf, taskKey, unfolded, visibleRows } from "./rows.ts";
 import { DEFAULT_TASKS_SHARE, dragTasks, tasksShare } from "./split.ts";
 import { TurnRowView } from "./TurnRowView.tsx";
-import { type Filter, addTask, moveTask, moveTo, openPage, restoreTask, selectTask, setFilter, setOpen, useTasks } from "./store.ts";
+import { type Filter, addTask, loadOnNode, moveTask, moveTo, openPage, restoreTask, selectTask, setFilter, setOpen, useTasks } from "./store.ts";
 
 /** What a row drew of its name, bar and right side, read from the page as laid out (`task/shown.ts`); none when the row is not on the page. */
 const shownOf = (box: HTMLElement | null, id: string) => {
@@ -28,11 +30,12 @@ const shownOf = (box: HTMLElement | null, id: string) => {
  * plan appears, as the TOURS section does for a tour somebody else started.
  */
 export function TasksSection() {
-  const tree = useTasks((s) => s.tree);
+  const whole = useTasks((s) => s.tree);
+  const onTree = useTasks((s) => s.onTree);
   const turn = useTasks((s) => s.turn);
   const filter = useTasks((s) => s.filter);
   const selected = useTasks((s) => s.selected);
-  const open = useTasks((s) => s.open);
+  const held = useTasks((s) => s.open);
   const folded = useView((v) => v.tasksFolded);
   const share = useView((v) => v.tasksShare);
   const [cursor, setCursor] = useState(-1);
@@ -46,16 +49,35 @@ export function TasksSection() {
   // a row being dragged, and where a drop on the row under it would go (TK24a)
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<{ id: string; place: Place } | null>(null);
+  // **On the selected node** (`screens/02` §8): the filter follows the selection while it is on; the core says which tasks touch it, how, and which parents stand above them
+  const selection = useSession((s) => selectedNode(s));
+  const onNode = filter === "node";
+  useEffect(() => loadOnNode(onNode ? selection : null), [onNode, selection]);
+  // what the answer is about is the node it was asked for: a tree about the node that was selected before is not drawn under the new one
+  const about = onNode && onTree !== null && onTree.node === selection ? onTree.tree : null;
+  const tree = onNode ? about : whole;
+  // an answer about a node is all unfolded, but what you folded
+  const [shut, setShut] = useState<ReadonlySet<string>>(new Set());
+  const open = useMemo(() => (onNode && tree ? unfolded(tree.rows, shut) : held), [onNode, tree, shut, held]);
+  const setOpenRow = (id: string, to: boolean) =>
+    onNode
+      ? setShut((was) => {
+          const next = new Set(was);
+          if (to) next.delete(id);
+          else next.add(id);
+          return next;
+        })
+      : setOpen(id, to);
   const rows = useMemo(() => (tree ? visibleRows(tree.rows, open) : []), [tree, open]);
 
   // rows the page sees for the first time (a plan that appears, or one that was there when the page started) unfold the section: somebody wrote them, and they are what is wanted. After that the fold is yours
   const had = useRef(false);
   useEffect(() => {
-    if (tree === null) return;
-    const now = tree.rows.length > 0;
+    if (whole === null) return;
+    const now = whole.rows.length > 0;
     if (now && !had.current) setTasksFolded(false);
     had.current = now;
-  }, [tree]);
+  }, [whole]);
 
   const act = (index: number) => {
     const move = taskKey("Enter", index, rows, open);
@@ -70,8 +92,8 @@ export function TasksSection() {
     const move = taskKey(k, cursor, rows, open);
     if (!move) return false;
     if (move.type === "focus") setCursor(move.index);
-    else if (move.type === "open") setOpen(move.id, true);
-    else if (move.type === "shut") setOpen(move.id, false);
+    else if (move.type === "open") setOpenRow(move.id, true);
+    else if (move.type === "shut") setOpenRow(move.id, false);
     else if (move.type === "add") addTask(move.id);
     else if (move.type === "moveTo") moveTo(move.id);
     else act(cursor);
@@ -94,10 +116,12 @@ export function TasksSection() {
         if (what === "legend") setLegend((was) => !was);
         else if (what === "fold") setTasksFolded(true);
         else if (what === "unfold") setTasksFolded(false);
-        else if (kind === "filter") setFilter(id === "turn" ? "turn" : "all");
+        else if (kind === "filter") setFilter(id === "turn" ? "turn" : id === "node" ? "node" : "all");
+        else if (what === "clearfilter") setFilter("all");
+        else if (what === "newhere" && selection !== null) void request("newTaskHere", { key: selection }).catch(() => {});
         else if (kind === "turnrow") selectTask(id);
-        else if (kind === "open") setOpen(id, true);
-        else if (kind === "shut") setOpen(id, false);
+        else if (kind === "open") setOpenRow(id, true);
+        else if (kind === "shut") setOpenRow(id, false);
         else if (kind === "row") selectTask(id);
         else if (kind === "key") box.current?.focus(), latest.current.key(id);
         // the suite's window has no focus, so the host's commands cannot move the sidebar's edge: `width:<px>` holds the section at that width (a width of nothing lets it go)
@@ -110,14 +134,14 @@ export function TasksSection() {
           if (tree?.rows.find((r) => r.id === moved)?.allows.moves) moveTask(moved, place as Place, target);
         } else if (what === "restore") restoreTask();
       }),
-    [tree],
+    [tree, selection],
   );
 
-  // the status bar's count was clicked: the section shows *Your turn*
+  // the status bar's count was clicked (*Your turn*), or `▣ n` and **Tasks on This Node** were (the node is selected, and the list is the tasks on it)
   useEffect(
     () =>
-      on("tasksShow", () => {
-        setFilter("turn");
+      on("tasksShow", ({ filter: which }) => {
+        setFilter(which);
         setTasksFolded(false);
       }),
     [],
@@ -142,10 +166,11 @@ export function TasksSection() {
       type: "tasksDrawn",
       folded,
       filter,
+      on: about?.on?.words ?? null,
       yourTurn,
       turn: folded || filter !== "turn" || turn === null ? [] : turn.rows.map((r) => ({ id: r.id, number: r.number, mark: r.mark, line: r.line, about: r.about, waited: r.waited, button: r.buttons[0]?.label ?? "" })),
       count: folded ? 0 : rows.length,
-      empty: filter === "turn" ? (turn !== null && turn.rows.length === 0 ? turn.message : null) : tree !== null && !tree.store ? tree.message : null,
+      empty: filter === "turn" ? (turn !== null && turn.rows.length === 0 ? turn.message : null) : tree !== null && !tree.store ? tree.message : onNode ? (about?.on?.none ?? null) : null,
       selected,
       dropped: tree !== null && tree.dropped > 0 ? `${tree.dropped} dropped` : null,
       legend: legendOpen && tree !== null ? tree.legend : null,
@@ -167,11 +192,12 @@ export function TasksSection() {
             open: r.has_children ? open.has(r.id) : null,
             selected: r.id === selected,
             controls: controlsOf(r),
+            touch: r.touch?.words ?? null,
             shown: shownOf(box.current, r.id),
           })),
       width,
     });
-  }, [tree, rows, open, folded, selected, filter, turn, yourTurn, legendOpen, width]);
+  }, [tree, rows, open, folded, selected, filter, about, turn, yourTurn, legendOpen, width]);
 
   return (
     <section ref={section} aria-label="Tasks" data-section="tasks" className={cn("relative flex min-h-0 flex-none flex-col border-t border-t-border", !folded && "min-h-[112px] max-h-[calc(100%-112px)]")} style={{ ...(folded ? {} : { height: `${share * 100}%` }), ...(heldWidth === null ? {} : { width: heldWidth, flexShrink: 0 }) }}>
@@ -217,20 +243,34 @@ export function TasksSection() {
       {legendOpen && tree !== null && <Legend legend={tree.legend} />}
       {/* the two lists: every unit, or what waits for you (build/01 §6, TK22 and TK24) */}
       {!folded && (
-        <div role="tablist" aria-label="Show" data-part="filter" className="flex h-[22px] flex-none items-center gap-3 border-b border-b-border px-3 text-[12px]">
-          {(["all", "turn"] as const satisfies readonly Filter[]).map((name) => (
+        <div role="tablist" aria-label="Show" data-part="filter" className="flex h-[22px] flex-none items-center gap-2.5 border-b border-b-border px-3 text-[12px]">
+          {(["all", "node", "turn"] as const satisfies readonly Filter[]).map((name) => (
             <button
               key={name}
               type="button"
               role="tab"
               data-filter={name}
               aria-selected={filter === name}
-              className={cn("-mb-px border-b-2 px-0.5 pb-0.5", filter === name ? "border-b-[color:var(--ring)] font-semibold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground")}
+              title={name === "node" ? "On the selected node" : undefined}
+              className={cn("-mb-px whitespace-nowrap border-b-2 px-0.5 pb-0.5", filter === name ? "border-b-[color:var(--ring)] font-semibold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground")}
               onClick={() => setFilter(name)}
             >
-              {name === "all" ? "All" : "Your turn"}
+              {name === "all" ? "All" : name === "node" ? "On node" : "Your turn"}
             </button>
           ))}
+        </div>
+      )}
+      {/* what the list is filtered by, and one click clears it: `On blog/feed.py::rank_posts ✕` (a filter you forgot looks like missing tasks) */}
+      {!folded && onNode && (
+        <div data-part="on-node" className="flex h-[22px] flex-none items-center gap-1 border-b border-b-border px-3 text-[12px]">
+          {selection === null ? (
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">Select a node to see its tasks</span>
+          ) : (
+            <span data-part="on-words" title={about?.on?.node ?? selection} className="min-w-0 flex-1 truncate font-[family-name:var(--editor-font)] text-[11px]">
+              {about?.on?.words ?? ""}
+            </span>
+          )}
+          <BarButton icon="close" label="Show all tasks" data-part="clear-filter" className="size-[18px] flex-none" onClick={() => setFilter("all")} />
         </div>
       )}
       {!folded && (
@@ -265,6 +305,13 @@ export function TasksSection() {
             <p data-part="empty" className="px-3 py-2 text-[12px] text-muted-foreground">
               {tree.message}
             </p>
+          ) : onNode && tree.on?.none ? (
+            <div data-part="empty" className="px-3 py-2 text-[12px] text-muted-foreground">
+              <p>{tree.on.none}</p>
+              <button type="button" data-part="new-here" className="mt-1 rounded-sm px-1 text-foreground hover:bg-toolbar-hover" onClick={() => selection !== null && void request("newTaskHere", { key: selection }).catch(() => {})}>
+                New Task Here…
+              </button>
+            </div>
           ) : (
             <>
               {rows.map((r, i) => (
@@ -272,7 +319,8 @@ export function TasksSection() {
                   key={r.id}
                   face={r}
                   kind={r.kind}
-                  inTree={{ depth: r.depth, hasChildren: r.has_children, open: open.has(r.id), onToggle: () => setOpen(r.id, !open.has(r.id)) }}
+                  inTree={{ depth: r.depth, hasChildren: r.has_children, open: open.has(r.id), onToggle: () => setOpenRow(r.id, !open.has(r.id)) }}
+                  second={r.touch ? <span data-part="touch" title={`touches ${r.touch.node}`} className="truncate text-[11px] text-muted-foreground">{r.touch.words}</span> : undefined}
                   domId={`tasks-row-${i}`}
                   selected={r.id === selected}
                   focused={cursor === i}
