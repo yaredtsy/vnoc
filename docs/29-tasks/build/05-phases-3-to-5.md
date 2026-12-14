@@ -310,6 +310,31 @@ At the end, `tools/tasks-try`, its line in the report, and two screenshots of th
 
 Commit: `tasks TK38a: a row's name comes first; the legend's word for adds`.
 
+### TK38b The panel as blocks
+
+The user's by-hand pass of increments 4 and 5 found the Brief hard to read: the parts run together. **The panel is drawn as layout A of
+[`../screens/mockups/panel-layouts.html`](../screens/mockups/panel-layouts.html)** ([`../screens/02`](../screens/02-the-screens-plan.md)
+§6): each part a block with its name, its count, space and a thin line; the words on the left in the dock, one column on the page.
+
+**First, what increment 5 owed** (its *as built* table), one commit: the dock's ✕ closes only the dock's panel, the page's only the page's,
+and the task stays selected (`screens/02` §3); the core says a due date's line whole, *after <task> (<date>)* included; at the top the
+page's head shows the project's name as a title, with no `←` and no path (`screens/02` §5, *the focus*). Tests: the window suites, for each.
+Commit: `tasks: each panel closes on its own; a due date's words are the core's; the page's head at the top`.
+
+| Files | What |
+|---|---|
+| `webview/src/task/panel/*`, `webview/src/task/look/*` | the blocks of layout A, from TK38's sections: a block's head (name and count) and its rows; a plan of more than 8 lines shows them and **Show all**; a rule's source is a link (a task: select it; a node: reveal it on the canvas, as a touch's click will in piece C: until then, the node's file opens); a rule of several lines shows its first, the rest on a click. In the dock two columns (the words, the rest), on the page one |
+| `tasks/serve.rs` | a rule's source as data: the task's id, or the node's address (TK38 gives its words only); a plan's line count |
+| `extension/src/test/suite/tasks.test.ts`, `taskspage.test.ts` | the blocks read as the page draws them |
+
+Tests: the window suites: the panel of `1.1.2 save_like` has the blocks *Why, Plan, Touches 2, Waits for 2, Waited for by 2, Rules 3,
+Documents 1, Fields* in that order; a click on the rule's source *Add likes* selects Add likes; a plan of 12 lines shows 8 and **Show all**.
+
+At the end, `tools/tasks-try --big`, its line in the report, and screenshots of the same three panels as the mockup (`save_like` in the
+dock and on the page, `1.1 Store likes`, `3 Rename Post.body to text` on the page): the review puts each beside the mockup.
+
+Commit: `tasks TK38b: the panel as blocks`.
+
 ### Increment 4, as built: what the steps settled
 
 What the text above leaves open, settled while the fix and TK38 were built (a look, a word, a size, or a reading of two lines that did not say the same). A line the by-hand pass may change. No row is a rule of the model.
@@ -409,9 +434,9 @@ Written from TK33's report and the diff (`ba12fc6`, `99eed2e`, `fb44991`). A lin
 | `compute`'s speed | for a plan of a thousand tasks: a parent's leaves are found in one pass over the leaves (was every leaf for every parent), and a need is found by a map (was a search of the whole list). The same answers; `compute` of 1 000 tasks from 190 ms to 53 ms |
 | the List's columns | when the page is narrow, the last columns go by themselves, in the order *changed, kind, due, size, who*; number, task and state stay |
 | the status bar and *Show Your Turn* | the status bar's item opens the page with *Your turn* open; the command *Show Your Turn* still shows the TASKS section on *Your turn* |
-| ✕ on the two panels | **not yet as `screens/02` §3 says**: the page's ✕ closes the page's panel and the task stays selected; the dock's ✕ still clears the selection, so it closes the page's panel too. Owed, as the first commit of increment 6 |
+| ✕ on the two panels | **not yet as `screens/02` §3 says**: the page's ✕ closes the page's panel and the task stays selected; the dock's ✕ still clears the selection, so it closes the page's panel too. Owed: TK38b's first commit |
 | a due date's words | the page joins `after <task> (<date>)` from the core's parts (`taskspage/due.ts`): the word *after* is the page's. Owed with the ✕, so that the core says the line whole |
-| the head at the top | **owed, as the first commit of increment 6** (the user's by-hand pass): at the top the head shows `← All tasks`, which reads as being inside a task. `screens/02` §5, *the focus*: no path and no `←` at the top, the project's name as a title; focused, the path starts with it |
+| the head at the top | **owed: TK38b's first commit** (the user's by-hand pass): at the top the head shows `← All tasks`, which reads as being inside a task. `screens/02` §5, *the focus*: no path and no `←` at the top, the project's name as a title; focused, the path starts with it |
 | not built | `code ▾` (it is piece C's) |
 | also made right in TK33b | the help line of the positionals of `task add`, `edit` and eight other task commands (a test of `args.rs` had failed since TK24a); a lifecycle test that read the panel's keys from before TK38 |
 | `tools/tasks-try --big` | about 225 tasks: four made-up units of new code beside Miniblog's three plans, two of them with a `due`; the same tasks every run (but ids and times). `tools/tasks-try/shots.mjs` takes the screenshots again |

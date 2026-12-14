@@ -325,6 +325,8 @@ has the claims; with the beats (TK18) it knows who is quiet.
 
 One task, in full. Under the canvas it lies down; on the page it stands on the right. Tabs: **Brief · Log · Review**.
 
+**Its look is layout A of [`mockups/panel-layouts.html`](mockups/panel-layouts.html)** (the user, 2026-12-14): each part below is a block of its own, with its name, its count, space and a thin line, in this order. In the dock the words (sent back, handoff, why, plan) stand on the left and the other blocks on the right; on the page they are one column.
+
 ```
 ┌ 1.2  + ƒ save_like ───────────────────────────── ○ ready ┐
 │ Add likes › 1 Store likes · nobody has it         ▶  ⋯   │
@@ -356,11 +358,11 @@ One task, in full. Under the canvas it lies down; on the page it stands on the r
 | Part | Drawn as |
 |---|---|
 | **sent back** and **handoff** | first, above the why, only when there is one: your line of a send-back, with when; what an agent left when it handed the task back (next, tried, watch out, its branch). They are what a person reads first, as in the agent's brief |
-| **why** and **plan** | the why as one line; `plan.md` rendered. `✎` edits them (TK24a) |
+| **why** and **plan** | the why as one line, whole; `plan.md` rendered, open: a plan longer than 8 lines shows them and **Show all**. `✎` edits them (TK24a) |
 | **touches** | one row each: role, node, why. A click selects the node on the canvas. A ghost says its state. A leaf's ripple: its nodes indented under the write, each with its tie and why |
 | **waits for** · **waited for by** | task rows. A click selects that task. Each says the reason in a few words |
 | **check** | one code chip, and its last result when there is one (TK7) |
-| **rules** | a list; where each rule comes from is a dim tag at its right |
+| **rules** | a list, open, one line per rule (a rule note of several lines: its first, and the rest on a click); where each comes from is a dim tag at its right, and **a link**: a task's title selects that task, a node reveals it on the canvas |
 | **documents** | links; one line of what each is |
 | **from connected tasks** | **after the core** (the user, 2026-12-13): what other tasks learned on the nodes this one touches, each with where it comes from ([`../model/07`](../model/07-plans-and-tasks.md) §4.5, [`../build/05`](../build/05-phases-3-to-5.md) *What is not scheduled*). No step builds it now |
 | **fields** | id, kind, labels, who made it and when; the skills that hold and which agent and model (`[run]`); the id can be copied |
