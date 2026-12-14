@@ -650,7 +650,7 @@ Commit: `tasks TK34a: the core answers the Order: lanes, columns, needs, the lon
 
 | Files | What |
 |---|---|
-| `tasks/backlog.rs` (new), `server/tasks.rs`, `protocol.rs` | `vnoc/tasksBacklog { focus? }`, ready to draw, one ranked list for each top task (`screens/02` §5.5): **above the line** the units in work and every plan that waits for your yes, a planned idea too (the line is *planned or not*); **below the line** the ideas (draft units directly under a top task), in their order among their siblings, each with its kind, *not planned* or its size, the nodes it is about (`~`), and **Plan it ▶**'s line; **dropped**, with its why. The words and the line to copy are the core's |
+| `tasks/backlog.rs` (new), `server/tasks.rs`, `protocol.rs` | `vnoc/tasksBacklog { focus? }`, ready to draw, one ranked list for each top task (`screens/02` §5.5): **above the line** the units in work and every plan that waits for your yes, a planned idea too (the line is *planned or not*); **below the line** the ideas (draft units directly under a top task), in their order among their siblings, each with its kind, *not planned* or its size, the nodes it is about (`~`), and **Plan it ▶**'s line (*Plan task <id> as tasks: run `vnoc guide task`, then `vnoc task show <id>`*); **dropped**, with its why. The words and the line to copy are the core's |
 | `shared/tasks.ts`, golden `task-backlog.json` | the types, checked against the golden |
 
 Tests (`lifecycle.rs`): on Miniblog with three ideas added under the top task by `add` (*Comments can be edited*, *Tags on a post* about

@@ -117,7 +117,7 @@ Rules that every prompt carries:
 | **increment 6** | built and reviewed: TK33c `076e292` (the core answers the Overview), TK33d `0201f47` (the Overview, the task card), as built `7cb9161`. Three lines of TK33c's tests in `build/05` were wrong (the reviewer's: what the test fixture plans, `Post`'s count, an `approved` record) and are rewritten to what is true. **Not settled: the 200 ms budget** of the List and the Overview failed in a release build with the machine busy (load 8 to 9; the List was 182 ms when TK33b measured it): to be measured again on a quiet machine. The user's by-hand pass: the parts run together: **TK33e**, each part a box that scrolls by itself, the name drawn once. And *stuck* is what will not move unless someone acts (the user: waiting is the plan working), in TK33e |
 | **TK33e** | built and reviewed: `804745d` (the Overview's parts as boxes, each scrolling by itself; the name drawn once; *stuck* is what will not move), its rows `e1216dc`. On `--big` nothing is stuck. **A repeated flake**: the window test *a click on a rule's source selects the task it is from* (`tasks.test.ts`) failed in two of five runs here and once in four in TK38b, with no change near it: a row for `docs/28` (reliable tests) when that work resumes. Next: the user's by-hand pass, then piece C written out |
 | **increment 7** | piece C. **First part built and reviewed:** TK9 `cbb574f`, TK25a `22abfcd`, TK25 `1bda5bb`, as built `8fdf9ab` (TK9's [check]: `vnoc-search` unchanged, ghosts are a corpus of their own). Ghosts in the structure and on the canvas, `▣ n`, the lens, Show Planned Nodes: as `screens/02` §7. `similar.rs` stays an exact-name lookup (build/03 TK9 rewritten); a ghost's `plan.md` in search is a *later* row. The three main-window failures (skeleton, bend) need the Bend driver, as in every step since TK33. **Second part built and reviewed:** TK25b `f701fa1`, as built `643f7d7` (the filter *On node*, `code ▾`, Tasks on This Node, New Task Here). TK25b's test list missed `1.2.2`, which reads `count_likes` in `blog/store` (the reviewer's). **Next: the user's by-hand pass of piece C**; to raise in it: a filtered row's second line repeats its own number (`+ 1.1.2` under `1.1.2 + save_like`); an idea under the top task has no row in the TASKS tree (it lists units) |
-| **increment 8** | piece D written out: **TK34a** (the core answers the Order), **TK34b** (the core answers the Backlog), **TK34** (both views); its tests from `vnoc task show`'s needs. Its two open rows in `build/01` §6 (TK34b) |
+| **increment 8** | piece D written out: **TK34a** (the core answers the Order), **TK34b** (the core answers the Backlog), **TK34** (both views); its tests from `vnoc task show`'s needs. Both rows of TK34b decided (the line is *planned or not*; Plan it's line); its prompt in §7 |
 | **guarding against the agent** | no new rule and no new code now (hooks come later): the answer with no code, one row under *later, with hooks*, and go on. These need not go to Fable |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
 | TK4 and on | each has rows in `build/01` §6 |
@@ -632,6 +632,60 @@ Task Here's quick pick; where they differ from screens/02 §8; the tests and the
 line tools/tasks-try printed; every place where the docs were silent or disagreed, with the file
 and the line, and what you settled; anything you could not run or deleted; the disk at the
 start and at the end.
+```
+
+### The prompt of increment 8 (TK34a, TK34b, TK34), given 2026-12-15
+
+```
+You are implementing increment 8 of docs/29-tasks in the vnoc repo: TK34a (the core answers the
+Order), TK34b (the core answers the Backlog) and TK34 (the Order and the Backlog on the page).
+Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
+On the branch: increments 1 to 7 (TK25b f701fa1 is the last code), and the plan's edits after.
+
+Read first:
+  docs/29-tasks/build/05-phases-3-to-5.md, "Increment 8, written out" (all of it), and the
+    "as built" tables of increments 5 to 7
+  docs/29-tasks/build/01-order.md §2 (the rules of every step); §6's rows of TK34b (nothing open)
+  docs/29-tasks/screens/02-the-screens-plan.md §5.4 (the Order), §5.5 (the Backlog), §4, §5
+  docs/29-tasks/model/03-needs-flags-experiments.md §1 (needs: what they are, `from`, by hand),
+    model/07-plans-and-tasks.md §4.1 (the draft), model/00-one-rule.md §4 (commit points)
+  crates/vnoc/src/tasks/compute.rs (needs, waited_for_by), list.rs, overview.rs, edit.rs,
+  serve.rs, server/tasks.rs, protocol.rs, shared/tasks.ts, webview/src/taskspage/,
+  webview/src/task/look/, extension/src/test/suite/taskspage.test.ts
+
+Commit 1: `tasks TK34a: the core answers the Order: lanes, columns, needs, the longest chain`
+Commit 2: `tasks TK34b: the core answers the Backlog: the line, ideas ranked, Plan it`
+Commit 3: `tasks TK34: the Order and the Backlog`
+Then a `docs:` commit: a table "Increment 8, as built" in build/05 for what you settled, and
+TK34a's [measure] where it asks. It is part of the step.
+
+Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
+and the line. Do not choose a rule of the model.
+
+Rules:
+- No logic in TypeScript (P1): columns, arrows and their reasons, the longest chain, the line
+  and the ranks are the core's. A drag sends `move`; the page draws the answer.
+- A finding needs evidence: the test or the command, and its output.
+- Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
+- Checks after each commit: cargo test -p vnoc --lib tasks; cargo test -p vnoc --test task and
+  --test lifecycle (VNOC_DRIVER set to the release Python driver); the unit tests of shared/,
+  webview/ and extension/ you touch; from commit 3, the window suites VNOC_SUITE=tasks with the
+  release drivers. Goldens are made again with VNOC_BLESS=1 and read before they are committed.
+  After the last commit, once: cargo clippy -p vnoc --all-targets -- -D warnings and the unit
+  tests of shared/, webview/, extension/. Do not build debug drivers. Do not run cargo fmt or
+  prettier on files outside this step.
+- The disk is small: say how much is free at the start and at the end. Delete nothing but
+  target/debug/incremental of this worktree, and only if the disk fills; say so.
+- At the end, run tools/tasks-try --big and leave ../vnoc-tasks-try/miniblog as it makes it.
+- Do not push.
+
+Report at the end: per commit, what each file does; the [measure] (an Order of 1 000 tasks);
+screenshots (tools/media) on tools/tasks-try --big's Miniblog: the Order at the top and focused
+on likes (an arrow selected, its reason shown), the Backlog with three ideas, one dragged to
+the top; where they differ from screens/02 §5.4, §5.5; the tests and their results; the line
+tools/tasks-try printed; every place where the docs were silent or disagreed, with the file and
+the line, and what you settled; anything you could not run or deleted; the disk at the start
+and at the end.
 ```
 
 ## 8. What goes to Fable, and what does not
