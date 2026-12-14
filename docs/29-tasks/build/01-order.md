@@ -286,7 +286,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK33** | nothing | | |
 | **TK33c** | nothing | | |
 | **TK25a** | nothing | | |
-| **TK25** | *only its nodes* (`screens/02` §7: a switch that hides what the task does not touch) | the canvas's bar | after the core: one row under *later* in `05`; the lens dims |
+| **TK25** | nothing | | |
 | **TK25b** | what *New Task Here…* adds | the node menus | a quick pick: *an idea about this node* (a draft under the top task, its scope `about` the node) or *a leaf on it* (TK24a's add, the part asked, the node filled in) |
 | | *Task History* in a node's menu (`screens/02` §8: every task that ever touched it) | the node menus | with the Timeline, piece G |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
