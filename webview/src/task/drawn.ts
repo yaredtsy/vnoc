@@ -25,18 +25,19 @@ export function sectionsOf(s: TaskSections | null): TaskDrawn["sections"] {
     changedSince: s.changed_since,
     why: s.why,
     plan: s.plan,
+    planLines: s.plan_lines,
     touches: s.touches.map((t) => ({ role: t.role, mark: t.mark, node: t.node.address, name: t.node.name, kind: t.node.kind, file: t.file, why: t.why, place: t.place.text, depth: t.depth, tie: t.tie, edit: t.edit })),
     waitsFor: s.waits_for.map(relationOf),
     waitedForBy: s.waited_for_by.map(relationOf),
     check: s.check,
-    rules: s.rules.map((r) => ({ text: r.text, from: r.from, address: r.address })),
+    rules: s.rules.map((r) => ({ lines: r.lines, from: r.from, source: r.source.kind === "task" ? `task:${r.source.id}` : `node:${r.source.address}` })),
     documents: s.documents.map((d) => ({ at: d.at, why: d.why, because: d.because })),
     fields: { id: s.fields.id, kind: s.fields.kind, labels: s.fields.labels.map((l) => `${l.key}=${l.value}`), made: s.fields.made && `${s.fields.made.how} by ${s.fields.made.by}`, skills: s.fields.skills.map((k) => k.name), with: s.fields.with },
   };
 }
 
-/** The note for a panel that shows `answer` (null: the core has not answered yet) on `tab`, with `copied`: the handover words were just copied. `mono`: the text drawn in the editor's font. */
-export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, copied: boolean, mono: string[]): TaskDrawn {
+/** The note for a panel that shows `answer` (null: the core has not answered yet) on `tab`, with `copied`: the handover words were just copied. `mono`: the text drawn in the editor's font. `shape`: the blocks and the plan as laid out. */
+export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, copied: boolean, mono: string[], shape: Pick<TaskDrawn, "blocks" | "planShown"> = { blocks: [], planShown: null }): TaskDrawn {
   const task = answer?.task ?? null;
   return {
     type: "taskDrawn",
@@ -58,5 +59,7 @@ export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, 
     title: task?.title ?? "",
     controls: controlsOf(task),
     mono,
+    blocks: shape.blocks,
+    planShown: shape.planShown,
   };
 }

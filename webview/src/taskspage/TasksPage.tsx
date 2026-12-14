@@ -8,6 +8,7 @@ import { on, post, request } from "../host.ts";
 import { selectTask, useTasks } from "../sidebar/tasks/store.ts";
 import { Legend } from "../task/look/Legend.tsx";
 import { TaskPanel } from "../task/TaskPanel.tsx";
+import { blocksOf } from "../task/blocks.ts";
 import { reopenPanel, useTaskPanel } from "../task/store.ts";
 import { type Item, isTree, itemsOf, pageKey, rowsOf } from "./items.ts";
 import { ListView } from "./ListView.tsx";
@@ -175,8 +176,10 @@ export function TasksPage() {
   const drawn = useMemo(() => rowsOf(items.slice(start, end)), [items, start, end]);
   const panelHead = panelShown && panelAnswer?.task ? `${panelAnswer.task.row.number ?? ""} ${panelAnswer.task.row.line}`.trim() : null;
   useEffect(() => {
-    post(drawnOf({ kept, search, list, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, open, narrow, legend: legendOpen }));
-  }, [kept, search, list, items, drawn, turnOpen, turn, selected, panelShown, panelHead, open, narrow, legendOpen]);
+    // the blocks of the panel as laid out (it is in this page, and has been drawn by now)
+    const panelBox = box.current?.querySelector("[data-part=task-panel]");
+    post(drawnOf({ kept, search, list, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, panelBlocks: panelShown && panelBox ? blocksOf(panelBox) : [], open, narrow, legend: legendOpen }));
+  }, [kept, search, list, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen]);
 
   const crumbs = list?.crumbs.filter((c) => !c.project) ?? [];
   const yours = turn?.count ?? 0;

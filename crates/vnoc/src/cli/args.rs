@@ -347,7 +347,7 @@ pub enum TaskCommand {
     /// Adds one task by hand: `vnoc task add "<title>" [--under <id>] [--creates|--changes|--adds|--removes <node> --why "…"]`.
     Add(TaskAddArgs),
     /// Changes one task: its title, plan, check, kind, due date, labels, run, review stages, a touch's why, or `--node <new address>` for a node not built yet.
-    Edit(TaskEditArgs),
+    Edit(Box<TaskEditArgs>),
     /// Moves a task: `--under <id>`, `--before <id>` or `--after <id>`.
     Move(TaskMoveArgs),
     /// A need by hand: `vnoc task need <id> --on <id> --why "…"`, or `--remove`. Most needs are computed from what a leaf reads; this is for what the code cannot say.

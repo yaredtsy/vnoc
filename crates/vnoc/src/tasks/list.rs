@@ -873,7 +873,6 @@ pub fn list(
     rev: u64,
     ask: &ListAsk,
     today: Day,
-    folder: &str,
 ) -> ListView {
     let draw = Draw {
         plan,
@@ -981,9 +980,11 @@ pub fn list(
     ListView {
         store: true,
         rev,
+        // the top task's title; a plan with none leaves it to the caller, who knows the project's folder
         project: top
             .as_ref()
-            .map_or_else(|| folder.to_string(), |t| brief::title_of(plan, t)),
+            .map(|t| brief::title_of(plan, t))
+            .unwrap_or_default(),
         message: empty.then(|| NO_TASKS.to_string()),
         plan_hint: empty.then(plan_hint),
         top: top.as_ref().map(ToString::to_string),

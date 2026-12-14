@@ -254,7 +254,7 @@ suite("edit the rules of a task", () => {
     // the task under it is told them, and says where they are from
     const save = (await tree()).rows.find((r) => r.number === "1.1.2")!;
     await open(save.id, save.line);
-    const rule = () => lastPanel()!.sections?.rules.find((r) => r.text === "never delete a like by hand");
+    const rule = () => lastPanel()!.sections?.rules.find((r) => r.lines[0] === "never delete a like by hand");
     await until("the new rule in the panel of 1.1.2", () => rule() !== undefined, 30_000);
     assert.strictEqual(rule()!.from, "Add likes", "its source is the task whose rules.md it is");
     await open(likes, "Add likes");

@@ -139,7 +139,7 @@ test("what the page tells the suite is the words it drew: crumbs, columns, group
   assert.deepEqual(crumbWords(grouped), [grouped.project, "1 Add likes"]);
   assert.deepEqual(crumbWords(all), [all.project], "at the top: the project's name alone, a title");
   const items = itemsOf(grouped, new Set(), false);
-  const drawn = drawnOf({ kept: { ...DEFAULT_STATE, group: "file", show: "leaves", hidden: ["kind"] }, search: "", list: grouped, items, drawn: rowsOf(items).slice(0, 3), turnOpen: false, turnCount: 2, selected: null, panel: null, panelHead: null, open: new Set(), narrow: false, legend: false });
+  const drawn = drawnOf({ kept: { ...DEFAULT_STATE, group: "file", show: "leaves", hidden: ["kind"] }, search: "", list: grouped, items, drawn: rowsOf(items).slice(0, 3), turnOpen: false, turnCount: 2, selected: null, panel: null, panelHead: null, panelBlocks: [], open: new Set(), narrow: false, legend: false });
   assert.deepEqual(drawn.columns, ["#", "Task", "State", "Who / waits for", "Size", "Due", "Changed"]);
   assert.equal(drawn.rowsDrawn, 3);
   assert.equal(drawn.rowsTotal, rows(grouped).length);

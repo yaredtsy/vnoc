@@ -228,6 +228,15 @@
         "state": "waiting"
       }
     ],
+    "counts": {
+      "documents": 1,
+      "dropped": 0,
+      "rules": 3,
+      "touches": 0,
+      "under": 3,
+      "waited_for_by": 0,
+      "waits_for": 0
+    },
     "dropped": [],
     "handover": "Work on task likes:store: run `vnoc task show likes:store` first",
     "holder": null,
@@ -314,21 +323,38 @@
       },
       "handoff": null,
       "plan": "Where a like lives, and how it is counted.\n",
+      "plan_head": null,
+      "plan_lines": 1,
       "rules": [
         {
-          "address": false,
           "from": "the project",
-          "text": "stage files by path"
+          "lines": [
+            "stage files by path"
+          ],
+          "source": {
+            "id": "miniblog:miniblog",
+            "kind": "task"
+          }
         },
         {
-          "address": false,
           "from": "the project",
-          "text": "never touch tests/snapshots by hand"
+          "lines": [
+            "never touch tests/snapshots by hand"
+          ],
+          "source": {
+            "id": "miniblog:miniblog",
+            "kind": "task"
+          }
         },
         {
-          "address": false,
           "from": "Add likes",
-          "text": "a like is never deleted by a post's author"
+          "lines": [
+            "a like is never deleted by a post's author"
+          ],
+          "source": {
+            "id": "likes:likes",
+            "kind": "task"
+          }
         }
       ],
       "sent_back": null,

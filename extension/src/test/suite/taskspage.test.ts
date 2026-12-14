@@ -211,6 +211,11 @@ suite("The Tasks page", () => {
     api.tasksPageClick(`row:${save}`);
     await until("the panel", () => last()!.panel === save && last()!.panelHead === "1.1.2 save_like", 30_000);
     assert.strictEqual(api.taskSelected(), save, "the host holds it");
+    // the panel on the page is the blocks of layout A, as the dock's is
+    await until("the blocks", () => last()!.panelBlocks.length > 0, 30_000);
+    const blocks = last()!.panelBlocks;
+    assert.deepStrictEqual(blocks.map((b) => b.name), ["Why", "Plan", "Touches", "Waits for", "Waited for by", "Rules", "Documents", "Fields"]);
+    assert.deepStrictEqual(blocks.filter((b) => b.count !== null).map((b) => `${b.name} ${b.count}`).slice(0, 2), ["Touches 2", "Waits for 2"]);
     await until("the TASKS section has it", () => api.tasksDrawn().at(-1)?.selected === save);
     assert.strictEqual(canvasTabs().length, before, "a click selects, and never moves you to another tab");
     assert.strictEqual(last()!.rows.find((r) => r.id === save)!.selected, true);

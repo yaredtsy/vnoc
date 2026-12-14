@@ -223,7 +223,7 @@ fn make_list(
         index,
         |loaded, computed, _, _| {
             let logs = list::all_logs(&loaded.plan, store);
-            let view = list::list(
+            let mut view = list::list(
                 &loaded.plan,
                 &loaded.problems,
                 computed,
@@ -231,8 +231,10 @@ fn make_list(
                 rev,
                 ask,
                 today,
-                &project.name(),
             );
+            if view.project.is_empty() {
+                view.project = project.name();
+            }
             serde_json::to_value(view).unwrap_or_default()
         },
         false,

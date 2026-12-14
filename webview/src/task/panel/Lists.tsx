@@ -1,16 +1,23 @@
 import { BarButton } from "@/components/BarButton.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import type { TaskSections } from "@vnoc/shared/tasks.ts";
+import type { TaskPanelCounts, TaskSections } from "@vnoc/shared/tasks.ts";
+import { request } from "../../host.ts";
 import { editRules } from "../../sidebar/tasks/store.ts";
 import { Mono } from "../look/Mono.tsx";
-import { request } from "../../host.ts";
+import { toggleRule, useTaskPanel } from "../store.ts";
+import { followSource } from "./follow.ts";
 import { Line, Section } from "./Section.tsx";
 
 /** The longest document path or rule address drawn whole. */
 const LONGEST = 40;
 
-/** **Check** (the command), **Rules** (each line, where it is from as a dim tag at its right) and **Documents** (a link and one line of what each is): docs/29-tasks/screens/02 §6. */
-export function Lists({ id, sections, canEditRules }: { id: string; sections: TaskSections; canEditRules: boolean }) {
+/**
+ * **Check** (the command), **Rules** and **Documents** (docs/29-tasks/screens/02 §6, layout A). A rule is one row: its first line, and where it is from as a dim tag at its right, which is a link: a task's name
+ * selects that task, a node's address opens its file (until the canvas reveals nodes). A rule of several lines (a note) shows its first, and a click draws the rest. **✎ Edit rules** is at the head of the block, where
+ * the core allows it (`allows.rules`): the task's own `rules.md` in an editor tab; a rule from a task above is edited on that task.
+ */
+export function Lists({ id, sections, counts, canEditRules }: { id: string; sections: TaskSections; counts: TaskPanelCounts; canEditRules: boolean }) {
+  const open = useTaskPanel((s) => s.rulesOpen);
   return (
     <>
       {sections.check !== null && (
@@ -21,36 +28,55 @@ export function Lists({ id, sections, canEditRules }: { id: string; sections: Ta
         </Section>
       )}
       {(sections.rules.length > 0 || canEditRules) && (
-        <Section name="Rules" part="rules">
-          {sections.rules.length === 0 && <p className="m-0 text-[12px] text-muted-foreground">No rules yet.</p>}
-          {sections.rules.map((rule, i) => (
-            <Line key={`${i} ${rule.text}`} part="rule">
-              <span className="min-w-0 flex-1 break-words">{rule.text}</span>
-              {rule.from !== null &&
-                (rule.address ? (
-                  <Mono cut={LONGEST} className="flex-none text-[11px] text-muted-foreground">{rule.from}</Mono>
-                ) : (
-                  <span className="flex-none text-[11px] text-muted-foreground">{rule.from}</span>
-                ))}
-            </Line>
-          ))}
-          {/* `✎ Edit rules` (screens/02 §6): the task's own rules.md in an editor tab, saved through the core; a rule from a task above is edited on that task */}
-          {canEditRules && (
-            <div className="flex justify-end pt-1">
+        <Section
+          name="Rules"
+          part="rules"
+          count={sections.rules.length > 0 ? counts.rules : null}
+          action={
+            canEditRules && (
               <Button type="button" variant="ghost" size="xs" data-part="edit-rules" onClick={() => editRules(id)}>
                 ✎ Edit rules
               </Button>
-            </div>
-          )}
+            )
+          }
+        >
+          {sections.rules.length === 0 && <p className="m-0 text-[12px] text-muted-foreground">No rules yet.</p>}
+          {sections.rules.map((rule, i) => {
+            const more = rule.lines.length - 1;
+            const unfolded = open.includes(i);
+            return (
+              <div key={`${i} ${rule.lines[0]}`} data-part="rule">
+                <Line>
+                  <span data-part="rule-line" className="min-w-0 flex-1 break-words">
+                    {rule.lines[0]}
+                  </span>
+                  {more > 0 && (
+                    <button type="button" data-part="rule-more" aria-expanded={unfolded} className="flex-none text-[11px] text-muted-foreground hover:text-foreground" onClick={() => toggleRule(i)}>
+                      {unfolded ? "▾" : `▸ +${more}`}
+                    </button>
+                  )}
+                  <button type="button" data-part="rule-source" title={rule.source.kind === "node" ? rule.source.address : rule.from} className="max-w-[45%] flex-none truncate text-right text-[11.5px] text-[color:var(--panel-dim)] hover:text-foreground hover:underline" onClick={() => followSource(rule.source)}>
+                    {rule.source.kind === "node" ? <Mono cut={LONGEST}>{rule.from}</Mono> : rule.from}
+                  </button>
+                </Line>
+                {unfolded &&
+                  rule.lines.slice(1).map((line, k) => (
+                    <Line key={k} part="rule-rest" className="pl-4 text-muted-foreground">
+                      <span className="min-w-0 break-words">{line}</span>
+                    </Line>
+                  ))}
+              </div>
+            );
+          })}
         </Section>
       )}
       {sections.documents.length > 0 && (
-        <Section name="Documents" part="documents">
+        <Section name="Documents" part="documents" count={counts.documents}>
           {sections.documents.map((doc) => (
             <Line key={`${doc.at} ${doc.name}`} part="document">
               {doc.unknown ? <Mono className="flex-none">{doc.at}</Mono> : <Mono cut={LONGEST} className="flex-none">{doc.at}</Mono>}
               <span className={doc.unknown ? "min-w-0 flex-1 truncate text-[color:var(--vscode-editorWarning-foreground,#cca700)]" : "min-w-0 flex-1 truncate text-muted-foreground"}>{doc.why}</span>
-              {doc.because !== "" && <span className="flex-none text-[11px] text-muted-foreground">{doc.because}</span>}
+              {doc.because !== "" && <span className="flex-none text-[11.5px] text-[color:var(--panel-dim)]">{doc.because}</span>}
             </Line>
           ))}
         </Section>
@@ -59,37 +85,55 @@ export function Lists({ id, sections, canEditRules }: { id: string; sections: Ta
   );
 }
 
+/** One field of the Fields block: its name dim, its value after it. */
+function Field({ name, part, children }: { name: string; part: string; children: React.ReactNode }) {
+  return (
+    <Line part={part}>
+      <span className="w-[64px] flex-none text-muted-foreground">{name}</span>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-1.5">{children}</span>
+    </Line>
+  );
+}
+
 /**
- * **Fields** (docs/29-tasks/screens/02 §6): the id (copyable), the unit's kind, labels, who made it and when, the skills that hold and which agent and model (`[run]`). Words in the window's font; the id is the
- * editor's.
+ * **Fields** (docs/29-tasks/screens/02 §6): the id (copyable), the unit's kind, labels, who made it and when, the skills that hold and which agent and model (`[run]`), one to a row. Words in the window's font; the id is
+ * the editor's.
  */
 export function Fields({ sections }: { sections: TaskSections }) {
   const f = sections.fields;
   return (
     <Section name="Fields" part="fields">
-      <Line part="fields-line" className="flex-wrap">
-        <span className="text-muted-foreground">id</span>
+      <Field name="id" part="fields-line">
         <Mono>{f.id}</Mono>
         <BarButton icon="copy" label="Copy the id" data-part="copy-id" className="size-[16px]" onClick={() => void request("copyText", { text: f.id }).catch(() => {})} />
-        {f.kind !== null && <span>· {f.kind}</span>}
-        {f.labels.map((label) => (
-          <span key={label.key} data-part="label">
-            · <span className="text-muted-foreground">{label.key}</span> {label.value}
+      </Field>
+      {f.kind !== null && (
+        <Field name="kind" part="field-kind">
+          {f.kind}
+        </Field>
+      )}
+      {f.labels.map((label) => (
+        <Field key={label.key} name={label.key} part="label">
+          {label.value}
+        </Field>
+      ))}
+      {f.made !== null && (
+        <Field name="made by" part="made">
+          <span>
+            {f.made.by} <span className="text-muted-foreground tabular-nums">{f.made.when}</span> · {f.made.how}
           </span>
-        ))}
-        {f.made !== null && (
-          <span data-part="made">
-            · {f.made.how} by {f.made.by} <span className="text-muted-foreground tabular-nums">{f.made.when}</span>
-          </span>
-        )}
-        {f.with !== null && <span data-part="with">· with {f.with}</span>}
-      </Line>
+        </Field>
+      )}
+      {f.with !== null && (
+        <Field name="with" part="with">
+          {f.with}
+        </Field>
+      )}
       {f.skills.map((skill) => (
-        <Line key={skill.name} part="skill">
-          <span className="text-muted-foreground">skill</span>
+        <Field key={skill.name} name="skill" part="skill">
           <span>{skill.name}</span>
           <span className="text-[11px] text-muted-foreground">{skill.because}</span>
-        </Line>
+        </Field>
       ))}
     </Section>
   );

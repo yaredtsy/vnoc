@@ -99,6 +99,15 @@
     },
     "buttons": [],
     "children": [],
+    "counts": {
+      "documents": 1,
+      "dropped": 0,
+      "rules": 3,
+      "touches": 1,
+      "under": 0,
+      "waited_for_by": 0,
+      "waits_for": 0
+    },
     "dropped": [],
     "handover": "Work on task likes:router ripple: run `vnoc task show likes:router ripple` first",
     "holder": null,
@@ -169,21 +178,38 @@
       },
       "handoff": null,
       "plan": null,
+      "plan_head": null,
+      "plan_lines": 0,
       "rules": [
         {
-          "address": false,
           "from": "the project",
-          "text": "stage files by path"
+          "lines": [
+            "stage files by path"
+          ],
+          "source": {
+            "id": "miniblog:miniblog",
+            "kind": "task"
+          }
         },
         {
-          "address": false,
           "from": "the project",
-          "text": "never touch tests/snapshots by hand"
+          "lines": [
+            "never touch tests/snapshots by hand"
+          ],
+          "source": {
+            "id": "miniblog:miniblog",
+            "kind": "task"
+          }
         },
         {
-          "address": false,
           "from": "Add likes",
-          "text": "a like is never deleted by a post's author"
+          "lines": [
+            "a like is never deleted by a post's author"
+          ],
+          "source": {
+            "id": "likes:likes",
+            "kind": "task"
+          }
         }
       ],
       "sent_back": null,

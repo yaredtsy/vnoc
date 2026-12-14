@@ -568,6 +568,8 @@ export type Notes =
       selected: string | null;
       /** the page's panel is showing this task (null: closed) */
       panel: string | null;
+      /** the blocks of the page's panel, as drawn, in order: each one's name and count (empty while the panel is closed) */
+      panelBlocks: { name: string; count: number | null }[];
       /** the one line instead of rows: no store, no plan */
       message: string | null;
       /** the two lines of what a plan is, and the line to copy; null when it is not drawn */
@@ -603,11 +605,12 @@ export type Notes =
         changedSince: string[];
         why: string | null;
         plan: string | null;
+        planLines: number;
         touches: { role: string; mark: string; node: string; name: string; kind: string; file: string | null; why: string | null; place: string; depth: number; tie: string | null; edit: boolean }[];
         waitsFor: { number: string | null; line: string; mark: string; named: string | null; reason: string; node: string | null; more: number }[];
         waitedForBy: { number: string | null; line: string; mark: string; named: string | null; reason: string; node: string | null; more: number }[];
         check: string | null;
-        rules: { text: string; from: string | null; address: boolean }[];
+        rules: { lines: string[]; from: string; source: string }[];
         documents: { at: string; why: string; because: string }[];
         fields: { id: string; kind: string | null; labels: string[]; made: string | null; skills: string[]; with: string | null };
       } | null;
@@ -622,7 +625,11 @@ export type Notes =
       title: string;
       controls: string[];
       mono: string[];
-    } // the canvas's task panel drew this (`sections`: what the Brief tab drew from the core's sections, in its words; `mono`: the text of the panel that is set in the editor's font, read from the page as drawn: addresses, commands and ids and nothing else; `plan`: a proposed task's summary line, `widest`: its widest ripples, `buttons`: the verbs it has, in the order drawn; `id`: the selected task, null: no panel; `gone`: the core's words when the task is not in the store any more; `head`: its row's words; `under`: the line above it, `holder`: who has it; `children` and `dropped`: a parent's rows, each with its bar as `n state`; `log`: the entries, oldest first; `handover`: what `▶` copies, `copied`: it was just copied, `title`: its own title as written, `controls`: what the panel draws to edit it, from the core's `allows`: `title`, `why` (on each touch), `plan` (`✎ Edit plan`) and `rules` (`✎ Edit rules`)): the extension's test suite uses it
+      /** the blocks of the Brief tab as drawn, in order: each block's name and the count at it (null: a block with none) */
+      blocks: { name: string; count: number | null }[];
+      /** the plan as drawn: how many lines of it, and whether **Show all** is there (the plan is long and shown cut) */
+      planShown: { lines: number; showAll: boolean } | null;
+    } // the canvas's task panel drew this (`blocks`: each block of the Brief tab, read from the page as drawn; `planShown`: the lines of the plan drawn, and `Show all` when it is cut; `sections`: what the Brief tab drew from the core's sections, in its words; `mono`: the text of the panel that is set in the editor's font, read from the page as drawn: addresses, commands and ids and nothing else; `plan`: a proposed task's summary line, `widest`: its widest ripples, `buttons`: the verbs it has, in the order drawn; `id`: the selected task, null: no panel; `gone`: the core's words when the task is not in the store any more; `head`: its row's words; `under`: the line above it, `holder`: who has it; `children` and `dropped`: a parent's rows, each with its bar as `n state`; `log`: the entries, oldest first; `handover`: what `▶` copies, `copied`: it was just copied, `title`: its own title as written, `controls`: what the panel draws to edit it, from the core's `allows`: `title`, `why` (on each touch), `plan` (`✎ Edit plan`) and `rules` (`✎ Edit rules`)): the extension's test suite uses it
   | { type: "docPanel"; open: boolean; node: string | null } // the canvas's doc panel (the bar's ⓘ) opened or closed, and the node it shows: the extension's test suite uses it
   | { type: "searchDim"; query: string; dimmed: string[] } // the canvas applied an answer of `searchCards` (`query`: the text it answers, `dimmed`: the ids of the cards it dimmed, the selected one never among them; a call card with no key is dimmed), and once with `dimmed: []` when the search ended: the extension's test suite uses it
   | { type: "searchFocused"; focused: boolean; text: string } // the STRUCTURE view handled the view command `focusSearch` (*V-NOC: Search…*): `focused`: the cursor is in the box now, `text`: what the box holds: the extension's test suite uses it

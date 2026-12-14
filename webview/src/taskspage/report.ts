@@ -20,6 +20,7 @@ export interface Seen {
   selected: string | null;
   panel: string | null;
   panelHead: string | null;
+  panelBlocks: { name: string; count: number | null }[];
   open: ReadonlySet<string>;
   narrow: boolean;
   legend: boolean;
@@ -74,5 +75,6 @@ export function drawnOf(seen: Seen): Drawn {
     narrow: seen.narrow,
     legend: seen.legend,
     panelHead: seen.panelHead,
+    panelBlocks: seen.panelBlocks,
   };
 }

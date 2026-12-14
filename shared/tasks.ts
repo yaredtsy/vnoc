@@ -396,13 +396,20 @@ export interface TaskRelation {
   reason: TaskReason;
 }
 
-/** A rule: one line of it, and where it is from (on the first line of a rule). */
+/** Where a rule comes from, as data: the page makes a link of it. */
+export type TaskRuleSource =
+  /** the task whose `rules.md` it is (the project's, one above, or its own): the link selects it */
+  | { kind: "task"; id: string }
+  /** the node a note is on, and its file (null for a folder): the link opens the file, until the canvas can reveal the node */
+  | { kind: "node"; address: string; file: string | null };
+
+/** A rule: a line of a task's `rules.md`, or a note on the code (one rule of as many lines as its body), and where it is from. */
 export interface TaskRuleRow {
-  text: string;
-  /** `the project`, a task's title, or the node a note is on */
-  from: string | null;
-  /** `from` is an address */
-  address: boolean;
+  /** every line, none blank: the page draws the first, and the rest when it is clicked */
+  lines: string[];
+  /** `the project`, a task's title, `this task`, or the address of the node a note is on */
+  from: string;
+  source: TaskRuleSource;
 }
 
 /** A document the task is told to read. */
@@ -457,6 +464,10 @@ export interface TaskSections {
   why: string | null;
   /** `plan.md` */
   plan: string | null;
+  /** how many lines `plan.md` has; 0 with none */
+  plan_lines: number;
+  /** a plan of more than 8 lines: its first 8, what the panel shows until **Show all**; null for a shorter plan */
+  plan_head: string | null;
   touches: TaskTouchRow[];
   waits_for: TaskRelation[];
   waited_for_by: TaskRelation[];
@@ -465,6 +476,19 @@ export interface TaskSections {
   rules: TaskRuleRow[];
   documents: TaskDocumentRow[];
   fields: TaskFields;
+}
+
+/** How many rows each block of a panel has: the number at the block's name. The core counts. */
+export interface TaskPanelCounts {
+  touches: number;
+  waits_for: number;
+  waited_for_by: number;
+  /** a parent: the tasks under it that are not dropped */
+  under: number;
+  dropped: number;
+  /** rules: a line of a rules.md, or a note */
+  rules: number;
+  documents: number;
 }
 
 /** One task as its panel draws it. */
@@ -481,6 +505,8 @@ export interface TaskPanel {
   brief: Record<string, unknown>;
   /** what a person reads, in the order of the panel: made by the core from the brief's data */
   sections: TaskSections;
+  /** how many rows each block has, for the number at its name */
+  counts: TaskPanelCounts;
   /** what the agent reads: the text `vnoc task show <id>` prints, whole */
   agent_brief: string;
   /** the task's own `rules.md`, whole: what the editor tab of its rules shows; null when it has none */

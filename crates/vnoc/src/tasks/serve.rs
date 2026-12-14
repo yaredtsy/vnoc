@@ -532,6 +532,20 @@ pub struct LogEntry {
     pub text: String,
 }
 
+/// How many rows each block of a panel has (`screens/02` §6, layout A: a block's name has its count). The core counts; the page draws the number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct PanelCounts {
+    pub touches: usize,
+    pub waits_for: usize,
+    pub waited_for_by: usize,
+    /// a parent: the tasks under it that are not dropped
+    pub under: usize,
+    pub dropped: usize,
+    /// rules, a line of a `rules.md` or a note each
+    pub rules: usize,
+    pub documents: usize,
+}
+
 /// One task as its panel draws it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PanelView {
@@ -547,6 +561,8 @@ pub struct PanelView {
     pub brief: Brief,
     /// what a person reads, in the order of the panel (`screens/02` §6): made from the brief's data, never from the lines the command line prints
     pub sections: Sections,
+    /// how many rows each block of the panel has, for the number at the block's name
+    pub counts: PanelCounts,
     /// what the agent reads: the text `vnoc task show <id>` prints, whole
     pub agent_brief: String,
     /// the task's own `rules.md`, whole: what its editor tab shows (`vnoc-task:/<id>/rules.md`); none when it has none
@@ -650,24 +666,35 @@ fn panel_of(ctx: &Ctx, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
         logs: &logs,
     };
     let row_under = |task: &TaskId| draw.row(task, Some(id), 0);
-    let children = plan
+    let children: Vec<RowView> = plan
         .children(id)
         .iter()
         .filter(|c| !is_dropped(computed, c))
         .map(row_under)
         .collect();
-    let dropped = plan
+    let dropped: Vec<RowView> = plan
         .children(id)
         .iter()
         .filter(|c| is_dropped(computed, c))
         .map(row_under)
         .collect();
+    let sections = sections::sections(ctx, &draw, &brief, id, &edit::allows(plan, id), log);
+    let counts = PanelCounts {
+        touches: sections.touches.len(),
+        waits_for: sections.waits_for.len(),
+        waited_for_by: sections.waited_for_by.len(),
+        under: children.len(),
+        dropped: dropped.len(),
+        rules: sections.rules.len(),
+        documents: sections.documents.len(),
+    };
     PanelView {
         row: draw.row(id, plan.parent(id), 0),
         under: brief.under.as_ref().map(brief::under_line),
         handover: format!("Work on task {id}: run `vnoc task show {id}` first"),
         holder: holder_words(&draw, id),
-        sections: sections::sections(ctx, &draw, &brief, id, &edit::allows(plan, id), log),
+        sections,
+        counts,
         agent_brief: brief::print(&brief, &brief::Plain),
         own_rules: ctx.notes.task_rules(id),
         brief,
@@ -1456,8 +1483,9 @@ mod tests {
     use super::super::code::ListCode;
     use super::super::compute::compute;
     use super::super::log;
+    use super::super::sections::RuleSource;
     use super::super::testplan::{Rows, T, n};
-    use super::super::told::ListNotes;
+    use super::super::told::{ListNotes, Note};
     use super::*;
 
     const CODE: &str =
@@ -1855,6 +1883,16 @@ mod tests {
     }
 
     fn panel_of_task(rows: &Rows, number: &str) -> (PanelView, Plan) {
+        panel_with(rows, number, ListNotes::new(), None)
+    }
+
+    /// The panel of a task with notes and rules the test gives it, and a `plan.md` written in its folder.
+    fn panel_with(
+        rows: &Rows,
+        number: &str,
+        notes: ListNotes,
+        plan_text: Option<&str>,
+    ) -> (PanelView, Plan) {
         let plan = rows.plan();
         let code = ListCode::parse(CODE);
         let computed = compute(&plan, &code);
@@ -1866,11 +1904,110 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let store = Store::open(super::super::place::Place::NoGit { root: dir.clone() });
-        let notes = ListNotes::new();
         let id = n(&plan, number);
+        if let Some(text) = plan_text {
+            let folder = store.dir().join("tasks").join(id.as_str());
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("plan.md"), text).unwrap();
+        }
         let view = panel(&plan, &computed, &code, &notes, &store, &id, TODAY).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         (view, plan)
+    }
+
+    #[test]
+    fn each_line_of_a_rules_file_is_a_rule_with_its_source_as_data_and_a_note_is_one_rule_of_its_lines()
+     {
+        let (rows, top) = plan();
+        let plan = rows.plan();
+        let unit = n(&plan, "1");
+        let notes = ListNotes::new()
+            .rules(&top, "stage files by path\nnever touch snapshots by hand\n")
+            .rules(&unit, "a like is never deleted\n")
+            .note(
+                "blog/store/likes.py",
+                Note::new("Keep stores small", "first line\nsecond line\n").tagged("rule"),
+            );
+        let (panel, _) = panel_with(&rows, "1.1.2", notes, None);
+        let rules = &panel.sections.rules;
+        let said: Vec<(Vec<&str>, &str)> = rules
+            .iter()
+            .map(|r| {
+                (
+                    r.lines.iter().map(String::as_str).collect(),
+                    r.from.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                (vec!["first line", "second line"], "blog/store/likes.py"),
+                (vec!["stage files by path"], "the project"),
+                (vec!["never touch snapshots by hand"], "the project"),
+                (vec!["a like is never deleted"], "Add likes"),
+            ],
+            "a note first (the code's rules come before the work's), then each line of each rules.md, the top first"
+        );
+        assert_eq!(
+            rules[0].source,
+            RuleSource::Node {
+                address: "blog/store/likes.py".to_string(),
+                file: Some("blog/store/likes.py".to_string())
+            }
+        );
+        assert_eq!(
+            rules[1].source,
+            RuleSource::Task {
+                id: top.to_string()
+            }
+        );
+        assert_eq!(
+            rules[3].source,
+            RuleSource::Task {
+                id: unit.to_string()
+            }
+        );
+        assert_eq!(
+            panel.counts.rules, 4,
+            "the count is of rules, not of rules files"
+        );
+    }
+
+    #[test]
+    fn a_block_has_the_count_the_core_gives_and_a_long_plan_has_its_first_eight_lines() {
+        let (rows, _) = plan();
+        let (rank, _) = panel_of_task(&rows, "1.2.1");
+        let c = rank.counts;
+        assert_eq!(
+            (c.touches, c.waits_for, c.waited_for_by, c.under, c.dropped),
+            (3, 1, 0, 0, 0)
+        );
+        let (unit, _) = panel_of_task(&rows, "1");
+        assert_eq!(unit.counts.under, unit.children.len());
+        // no plan: no lines; eight lines: shown whole; twelve: the first eight, and the count
+        assert_eq!(
+            (rank.sections.plan_lines, rank.sections.plan_head),
+            (0, None)
+        );
+        let eight: String = (1..=8).map(|i| format!("line {i}\n")).collect();
+        let twelve: String = (1..=12).map(|i| format!("line {i}\n")).collect();
+        let (short, _) = panel_with(&rows, "1.2.1", ListNotes::new(), Some(&eight));
+        assert_eq!(
+            (short.sections.plan_lines, short.sections.plan_head),
+            (8, None)
+        );
+        let (long, _) = panel_with(&rows, "1.2.1", ListNotes::new(), Some(&twelve));
+        assert_eq!(long.sections.plan_lines, 12);
+        assert_eq!(
+            long.sections.plan_head.as_deref(),
+            Some("line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8")
+        );
+        assert_eq!(
+            long.sections.plan.as_deref(),
+            Some(twelve.as_str()),
+            "the whole plan is still there for Show all"
+        );
     }
 
     #[test]

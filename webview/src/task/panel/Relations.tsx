@@ -17,12 +17,12 @@ function Reason({ relation }: { relation: TaskRelation }) {
 }
 
 /** **Waits for** and **waited for by** (docs/29-tasks/screens/02 §6): task rows, each saying its reason in a few words on the right. A click selects that task. */
-export function Relations({ name, part, rows }: { name: string; part: string; rows: readonly TaskRelation[] }) {
+export function Relations({ name, part, count, rows }: { name: string; part: string; count: number; rows: readonly TaskRelation[] }) {
   if (rows.length === 0) return null;
   return (
-    <Section name={name} part={part}>
+    <Section name={name} part={part} count={count}>
       {rows.map((r) => (
-        <TaskRow key={r.row.id} list face={r.row} kind={r.row.kind} selected={false} focused={false} right={<Reason relation={r} />} onClick={() => selectTask(r.row.id)} />
+        <TaskRow key={r.row.id} list flush face={r.row} kind={r.row.kind} selected={false} focused={false} right={<Reason relation={r} />} onClick={() => selectTask(r.row.id)} />
       ))}
     </Section>
   );

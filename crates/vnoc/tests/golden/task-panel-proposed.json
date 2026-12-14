@@ -288,6 +288,15 @@
         "state": "proposed"
       }
     ],
+    "counts": {
+      "documents": 3,
+      "dropped": 0,
+      "rules": 3,
+      "touches": 0,
+      "under": 3,
+      "waited_for_by": 0,
+      "waits_for": 0
+    },
     "dropped": [],
     "handover": "Work on task likes:likes: run `vnoc task show likes:likes` first",
     "holder": null,
@@ -389,21 +398,38 @@
       },
       "handoff": null,
       "plan": "People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n\nThe feed ranks by likes.\n",
+      "plan_head": null,
+      "plan_lines": 3,
       "rules": [
         {
-          "address": false,
           "from": "the project",
-          "text": "stage files by path"
+          "lines": [
+            "stage files by path"
+          ],
+          "source": {
+            "id": "miniblog:miniblog",
+            "kind": "task"
+          }
         },
         {
-          "address": false,
           "from": "the project",
-          "text": "never touch tests/snapshots by hand"
+          "lines": [
+            "never touch tests/snapshots by hand"
+          ],
+          "source": {
+            "id": "miniblog:miniblog",
+            "kind": "task"
+          }
         },
         {
-          "address": false,
           "from": "this task",
-          "text": "a like is never deleted by a post's author"
+          "lines": [
+            "a like is never deleted by a post's author"
+          ],
+          "source": {
+            "id": "likes:likes",
+            "kind": "task"
+          }
         }
       ],
       "sent_back": null,

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils.ts";
 import { NodeName } from "./look/NodeName.tsx";
 import { StateMark } from "./look/StateMark.tsx";
 import { RoleMark } from "./look/RoleMark.tsx";
+import { blocksOf, planShownOf } from "./blocks.ts";
 import { monoTexts } from "./mono.ts";
 import { on, post } from "../host.ts";
 import { doButton, editPlan, editRules, editTask, openBrief } from "../sidebar/tasks/store.ts";
@@ -14,7 +15,8 @@ import { InPlace } from "./panel/InPlace.tsx";
 import { BriefTab } from "./panel/BriefTab.tsx";
 import { LogTab } from "./panel/LogTab.tsx";
 import { drawnOf } from "./drawn.ts";
-import { copyHandover, dismissPanel, setEditing, setTab, useTaskPanel } from "./store.ts";
+import { copyHandover, dismissPanel, setEditing, setTab, togglePlanAll, toggleRule, useTaskPanel } from "./store.ts";
+import { followSource } from "./panel/follow.ts";
 
 /**
  * The task panel (docs/29-tasks/screens/01 §2, 02 §4, 07 §8): the dock under the canvas while a task is selected. Its head is the task's row (number, role, line, state, who has it), `▶` copies the words
@@ -27,12 +29,14 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
   const tab = useTaskPanel((s) => s.tab);
   const copied = useTaskPanel((s) => s.copied);
   const editing = useTaskPanel((s) => s.editing);
+  const planAll = useTaskPanel((s) => s.planAll);
+  const rulesOpen = useTaskPanel((s) => s.rulesOpen);
   // what the suite reads of what was drawn, and which of the text drawn is in the editor's font (docs/29-tasks/screens/02 §4: addresses, commands and ids, and nothing else)
   const box = useRef<HTMLElement>(null);
   // (the panel on the Tasks page tells the suite through the page's own note)
   // a panel its own ✕ closed draws nothing, and says so: the task is still the window's selection
   const shown = selected !== null && dismissed !== selected;
-  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : []) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown]);
+  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [], box.current ? { blocks: blocksOf(box.current), planShown: planShownOf(box.current) } : undefined) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown, planAll, rulesOpen]);
   // the extension's test suite cannot click in a webview: it sends the click
   const handover = useRef<string | null>(null);
   handover.current = answer?.task?.handover ?? null;
@@ -57,7 +61,14 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
           if (touch) editTask(latest.current.id, "why", text.join(":"), touch.node.address);
         } else if (key === "brief") openBrief(latest.current.id ?? "");
         else if (key === "editplan" && held.current?.row.allows.plan && latest.current.id !== null) editPlan(latest.current.id);
-        else if (key === "editrules" && held.current?.row.allows.rules && latest.current.id !== null) editRules(latest.current.id);
+        else if (key === "showall" && held.current?.sections.plan_head != null) togglePlanAll();
+        else if (key.startsWith("rulesource:") || key.startsWith("rulemore:")) {
+          // the n-th rule of the core's list: its source is followed, or its other lines drawn
+          const [kind, n] = key.split(":");
+          const rule = held.current?.sections.rules[Number(n)];
+          if (rule && kind === "rulesource") followSource(rule.source);
+          else if (rule && rule.lines.length > 1) toggleRule(Number(n));
+        } else if (key === "editrules" && held.current?.row.allows.rules && latest.current.id !== null) editRules(latest.current.id);
         else if (key === "handover" && handover.current !== null) copyHandover(handover.current);
         else if (key.startsWith("verb:")) {
           // a click on one of the panel's buttons, by its verb: only a button the core gave is there to click
@@ -135,7 +146,7 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
               </button>
             ))}
           </div>
-          {tab === "brief" ? <BriefTab id={selected} panel={panel} /> : <LogTab panel={panel} />}
+          {tab === "brief" ? <BriefTab id={selected} panel={panel} columns={side === undefined} /> : <LogTab panel={panel} />}
         </>
       )}
     </section>

@@ -31,6 +31,8 @@
   --editor-font: var(--vscode-editor-font-family, monospace);
   --link: var(--vscode-textLink-foreground, #3794ff);
   --code-bg: var(--vscode-textCodeBlock-background, #ffffff14);
+  --panel-line: var(--vscode-editorGroup-border, var(--border)); /* the thin line between two blocks of the task panel */
+  --panel-dim: var(--vscode-disabledForeground, #6e6e6e); /* a block's count, a rule's source: dimmer than muted */
 
   /* what a node is: the stripe and the icon of a card (the colours of the Outline view) */
   --kind-folder: var(--vscode-symbolIcon-folderForeground, #4e94ce);

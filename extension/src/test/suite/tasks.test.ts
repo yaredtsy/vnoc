@@ -215,8 +215,59 @@ suite("the task panel", () => {
     assert.deepStrictEqual(Object.keys(sections()).filter((k) => /leave|more|context/i.test(k)), []);
   });
 
+  test("the panel is drawn as blocks, each with its name and its count, in the order of screens/02 §6", async function () {
+    this.timeout(60_000);
+    const save = await idOf("save_like");
+    api.tasksClick(`row:${save}`);
+    await until("the blocks of save_like", () => lastPanel()?.id === save && lastPanel()!.blocks.length > 0, 30_000);
+    const blocks = lastPanel()!.blocks.map((b) => (b.count === null ? b.name : `${b.name} ${b.count}`));
+    const s = sections();
+    assert.deepStrictEqual(
+      blocks,
+      ["Why", "Plan", `Touches ${s.touches.length}`, `Waits for ${s.waitsFor.length}`, `Waited for by ${s.waitedForBy.length}`, `Rules ${s.rules.length}`, `Documents ${s.documents.length}`, "Fields"],
+      "the words on the left, then the rest, each part with the core's count",
+    );
+    assert.deepStrictEqual([s.touches.length, s.waitsFor.length, s.rules.length], [2, 2, 3], "the core's counts for the panel of 1.1.2");
+  });
+
+  test("a click on a rule's source selects the task it is from, and a rule is a line of a rules file", async function () {
+    this.timeout(60_000);
+    const save = await idOf("save_like");
+    const likes = await idOf("Add likes");
+    api.tasksClick(`row:${save}`);
+    await until("the panel of save_like", () => lastPanel()?.id === save && lastPanel()!.sections !== null, 30_000);
+    const rules = sections().rules;
+    assert.deepStrictEqual(rules.filter((r) => r.from === "the project").map((r) => r.lines), [["stage files by path"], ["never touch tests/snapshots by hand"]], "a line each, from the project");
+    const at = rules.findIndex((r) => r.from === "Add likes");
+    assert.ok(at >= 0, JSON.stringify(rules));
+    assert.strictEqual(rules[at].source, `task:${likes}`);
+    api.tasksClick(`rulesource:${at}`);
+    await until("Add likes is selected", () => api.taskSelected() === likes && lastPanel()?.id === likes && lastPanel()!.head?.line === "Add likes", 30_000).catch((e) => {
+      throw new Error(`${e.message}: the host holds ${api.taskSelected()}, the panel is ${lastPanel()?.id} ${lastPanel()?.head?.line}, the click was rulesource:${at} of ${JSON.stringify(rules)}`);
+    });
+  });
+
+  test("a plan of more than 8 lines shows 8 and Show all; Show all shows the rest", async function () {
+    this.timeout(60_000);
+    const show = await idOf("Show them");
+    // twelve lines of a file
+    vnoc(["edit", show, "--body-file", "-"], Array.from({ length: 12 }, (_, i) => `- step ${i + 1} of showing them`).join("\n") + "\n");
+    api.tasksClick(`row:${show}`);
+    await until("the cut plan", () => lastPanel()?.id === show && lastPanel()!.planShown?.showAll === true, 30_000);
+    assert.deepStrictEqual(lastPanel()!.planShown, { lines: 8, showAll: true });
+    assert.strictEqual(sections().planLines, 12, "the core counted the lines of the file");
+    api.tasksClick("showall");
+    await until("all of it", () => lastPanel()?.planShown?.lines === 12, 30_000);
+    api.tasksClick("showall");
+    await until("cut again", () => lastPanel()?.planShown?.lines === 8, 30_000);
+    // a plan of eight lines or fewer has no Show all
+    vnoc(["edit", show, "--body-file", "-"], Array.from({ length: 8 }, (_, i) => `- step ${i + 1}`).join("\n") + "\n");
+    await until("the short plan", () => lastPanel()?.id === show && lastPanel()!.planShown?.lines === 8 && lastPanel()!.planShown?.showAll === false, 30_000);
+  });
+
   test("nothing in the panel is in the editor's font but addresses, commands and ids", async () => {
     const save = await idOf("save_like");
+    api.tasksClick(`row:${save}`);
     await until("the panel of save_like", () => lastPanel()?.id === save && lastPanel()!.mono.length > 0);
     const s = sections();
     // what the core says is an address, a command or an id: a node's name, its file, a document's path, the check, the id, the node a rule is on
@@ -226,13 +277,13 @@ suite("the task panel", () => {
       ...s.waitedForBy.flatMap((r) => [...(r.node ? [r.node] : []), ...(r.named ? [r.named] : [])]),
       ...s.documents.map((d) => d.at),
       ...(s.check ? [s.check] : []),
-      ...s.rules.filter((r) => r.address && r.from).map((r) => r.from!),
+      ...s.rules.filter((r) => r.source.startsWith("node:")).map((r) => r.from),
       s.fields.id,
     ]);
     const stray = lastPanel()!.mono.filter((text) => !allowed.has(text) && !text.includes("…"));
     assert.deepStrictEqual(stray, [], "text in the editor's font that is not an address, a command or an id");
     // and the words are not: none of the core's words is among them
-    const words = [s.why ?? "", ...s.rules.map((r) => r.text), ...s.waitsFor.map((r) => r.reason), lastPanel()!.under ?? "", lastPanel()!.holder ?? ""].filter(Boolean);
+    const words = [s.why ?? "", ...s.rules.map((r) => r.lines[0]), ...s.waitsFor.map((r) => r.reason), lastPanel()!.under ?? "", lastPanel()!.holder ?? ""].filter(Boolean);
     assert.deepStrictEqual(lastPanel()!.mono.filter((text) => words.includes(text)), [], "a word set in the editor's font");
     assert.ok(lastPanel()!.mono.length >= 3, `the probe sees the editor's font where it is used: ${JSON.stringify(lastPanel()!.mono)}`);
   });

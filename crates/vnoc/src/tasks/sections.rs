@@ -66,6 +66,9 @@ fn touch_ref(computed: &Computed, touch: &Touch) -> NodeRef {
 
 // ------------------------------------------------------------------------------------------------------------------ the sections
 
+/// How many lines of a long plan the panel shows before **Show all** (`screens/02` §6).
+pub const PLAN_SHOWN: usize = 8;
+
 /// What it was sent back with, while nothing has answered it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SentBack {
@@ -135,14 +138,27 @@ pub struct Relation {
     pub reason: Reason,
 }
 
-/// A rule: one line of it, and where it is from (on the first line of a rule).
+/// Where a rule comes from, as data: the page makes a link of it (a task: select it; a node: reveal it).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum RuleSource {
+    /// the task whose `rules.md` it is: the project's, one above, or this one's own
+    Task { id: String },
+    /// the node a rule note is on, and the file it is in (none for a folder): the click opens it until the canvas can reveal a node
+    Node {
+        address: String,
+        file: Option<String>,
+    },
+}
+
+/// A rule, and where it is from. A line of a task's `rules.md` is a rule of one line; a note on the code is one rule of as many lines as its body has.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RuleRow {
-    pub text: String,
-    /// `the project`, a task's title, or the node a note is on
-    pub from: Option<String>,
-    /// `from` is an address
-    pub address: bool,
+    /// every line of the rule, none blank, none cut (the cut at forty lines is the agent's): the page draws the first, and the rest when it is clicked
+    pub lines: Vec<String>,
+    /// where it is from, in words: `the project`, a task's title, `this task`, or the address of the node a note is on
+    pub from: String,
+    pub source: RuleSource,
 }
 
 /// A document the task is told to read.
@@ -203,6 +219,10 @@ pub struct Sections {
     pub why: Option<String>,
     /// `plan.md`
     pub plan: Option<String>,
+    /// how many lines `plan.md` has; 0 with none
+    pub plan_lines: usize,
+    /// a plan of more than [`PLAN_SHOWN`] lines: its first lines, what the panel shows until **Show all**; none for a shorter plan
+    pub plan_head: Option<String>,
     pub touches: Vec<TouchRow>,
     pub waits_for: Vec<Relation>,
     pub waited_for_by: Vec<Relation>,
@@ -247,6 +267,12 @@ pub(super) fn sections(
             .and_then(|w| w.why.clone())
             .or_else(|| node.and_then(|n| n.file.why.clone())),
         plan: brief.plan.clone(),
+        plan_lines: brief.plan.as_deref().map_or(0, |p| p.lines().count()),
+        plan_head: brief
+            .plan
+            .as_deref()
+            .filter(|p| p.lines().count() > PLAN_SHOWN)
+            .map(|p| p.lines().take(PLAN_SHOWN).collect::<Vec<_>>().join("\n")),
         touches: touches(ctx, id, allows),
         waits_for: waits_for(draw, id),
         waited_for_by: waited_for_by(draw, id),
@@ -259,7 +285,7 @@ pub(super) fn sections(
                 at: d.path.clone().or_else(|| d.url.clone()).unwrap_or_default(),
                 name: d.name.clone(),
                 why: d.why.clone(),
-                because: source_words(ctx, &d.source).0,
+                because: source_words(ctx, &d.source),
                 unknown: false,
             })
             .chain(told.unknown_docs.iter().map(|name| DocumentRow {
@@ -499,57 +525,71 @@ fn relations(draw: &Draw, needs: Vec<&Need>, waiting: bool) -> Vec<Relation> {
 
 // ------------------------------------------------------------------------------------------------------------------ rules
 
-/// Where a piece told to the task comes from, in the words the panel's dim tag has: the project, a task's title, or the node of a note. The second is whether it is an address.
-fn source_words(ctx: &Ctx, source: &Source) -> (String, bool) {
+/// Where a piece told to the task comes from, in the words the panel's dim tag has: the project, a task's title, or the node of a note.
+fn source_words(ctx: &Ctx, source: &Source) -> String {
     match source {
-        Source::Note(node) => (node.to_string(), true),
-        Source::Task { task, level } => (
-            match level {
-                Level::Project => "the project".to_string(),
-                Level::Above => brief::title_of(ctx.plan, task),
-                Level::Own => "this task".to_string(),
-            },
-            false,
-        ),
+        Source::Note(node) => node.to_string(),
+        Source::Task { task, level } => match level {
+            Level::Project => "the project".to_string(),
+            Level::Above => brief::title_of(ctx.plan, task),
+            Level::Own => "this task".to_string(),
+        },
     }
 }
 
-/// The task's rules, one row for each line, the tag of where it is from on the first line of each rule. A rule is all its lines here: the cut past forty lines is the agent's.
+/// A node as a rule's source: its address, and its file.
+fn node_source(node: &Address) -> RuleSource {
+    RuleSource::Node {
+        address: node.to_string(),
+        file: (infer_kind(node) != Kind::Folder).then(|| node.path.to_string()),
+    }
+}
+
+/// The same place as data, for the link.
+fn rule_source(source: &Source) -> RuleSource {
+    match source {
+        Source::Note(node) => node_source(node),
+        Source::Task { task, .. } => RuleSource::Task {
+            id: task.to_string(),
+        },
+    }
+}
+
+fn lines_of(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim_end)
+        .filter(|l| !l.trim().is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// The task's rules. A note on the code is one rule of its lines; each line of a task's `rules.md` is a rule of its own. A ripple's rules are rows with the node they are on.
 fn rules(ctx: &Ctx, told: &told::Told) -> Vec<RuleRow> {
     let mut rows = Vec::new();
-    // a note's body is one rule of several lines: its first carries where it is from; each line of a task's `rules.md` is a rule of its own, and has its source
-    let lines_of = |text: &str| -> Vec<String> {
-        text.lines()
-            .map(str::trim_end)
-            .filter(|l| !l.trim().is_empty())
-            .map(str::to_string)
-            .collect()
-    };
     for rule in &told.code_rules {
-        let (from, address) = source_words(ctx, &rule.source);
-        for (i, line) in lines_of(&rule.text).into_iter().enumerate() {
+        let lines = lines_of(&rule.text);
+        if !lines.is_empty() {
             rows.push(RuleRow {
-                text: line,
-                from: (i == 0).then(|| from.clone()),
-                address,
+                lines,
+                from: source_words(ctx, &rule.source),
+                source: rule_source(&rule.source),
             });
         }
     }
     for rule in &told.work_rules {
-        let (from, address) = source_words(ctx, &rule.source);
         for line in lines_of(&rule.text) {
             rows.push(RuleRow {
-                text: line,
-                from: Some(from.clone()),
-                address,
+                lines: vec![line],
+                from: source_words(ctx, &rule.source),
+                source: rule_source(&rule.source),
             });
         }
     }
     for rule in &told.ripple_rules {
         rows.push(RuleRow {
-            text: rule.title.clone(),
-            from: Some(rule.node.to_string()),
-            address: true,
+            lines: vec![rule.title.clone()],
+            from: rule.node.to_string(),
+            source: node_source(&rule.node),
         });
     }
     rows

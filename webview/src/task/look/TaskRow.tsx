@@ -111,6 +111,7 @@ export function TaskRow({
   list,
   dim: dimmed,
   strong,
+  flush,
 }: {
   face: Face;
   /** what the row is (`unit`, `part`, `leaf`, `ripple`): a unit is bold, a ripple is dim */
@@ -133,6 +134,8 @@ export function TaskRow({
   dim?: boolean;
   /** the line is bold: a unit's, and a plan that waits for you */
   strong?: boolean;
+  /** a row of a block of the panel (layout A): flush with the block's left edge, with no column for a chevron, and room for a reason on its right */
+  flush?: boolean;
 }) {
   const dim = dimmed || face.state === "done" || kind === "ripple";
   const unit = kind === "unit" || strong === true;
@@ -190,7 +193,7 @@ export function TaskRow({
         e.preventDefault();
         drag.onDrop();
       }}
-      style={{ paddingLeft: INDENT_FIRST }}
+      style={{ paddingLeft: flush ? 0 : INDENT_FIRST }}
       onClick={(e) => !(e.target as Element).closest("button") && onClick()}
     >
       {depth > 0 && <span aria-hidden data-part="depth" className={cn("-mr-1 flex-none", DEPTH)} style={{ "--depth": depth } as CSSProperties} />}
@@ -199,7 +202,7 @@ export function TaskRow({
           <Codicon name="chevron-right" className={cn("text-[16px] motion-safe:transition-transform", inTree.open && "rotate-90")} />
         </button>
       ) : (
-        <span className={cn("flex-none", NO_CHEVRON)} />
+        !flush && <span className={cn("flex-none", NO_CHEVRON)} />
       )}
       <StateMark mark={face.mark} state={face.state} />
       {second === undefined ? (
@@ -229,7 +232,7 @@ export function TaskRow({
         </span>
       )}
       {right !== undefined ? (
-        <span data-part="right" className={cn("min-w-0 max-w-[36%]", RIGHT_YIELDS, "truncate pl-1 text-[11px] text-muted-foreground")}>
+        <span data-part="right" className={cn("min-w-0", flush ? "max-w-[55%]" : "max-w-[36%]", RIGHT_YIELDS, "truncate pl-1 text-[11px] text-muted-foreground")}>
           {right}
         </span>
       ) : (

@@ -14,11 +14,13 @@ const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
   changed_since: [],
   why: "keep one like",
   plan: null,
+  plan_lines: 0,
+  plan_head: null,
   touches: [{ role: "creates", mark: "+", node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, file: "blog/store/likes.py", why: "keep one like", place: { kind: "planned", text: "planned" }, depth: 0, tie: null, skipped: null, edit: true }],
   waits_for: [{ row: row({ id: "c0", number: "1.0.1", line: "likes.py", mark: "○", state: "ready", held_by: null }), reason: { words: "creates its file", node: null, more: 0 } }],
   waited_for_by: [],
   check: null,
-  rules: [{ text: "stage files by path", from: "the project", address: false }],
+  rules: [{ lines: ["stage files by path"], from: "the project", source: { kind: "task", id: "m0a1" } }],
   documents: [],
   fields: { id: "ab12", kind: null, labels: [], made: { by: "you", when: "2026-12-01 09:30", how: "plan" }, skills: [], with: null },
   ...over,
@@ -26,7 +28,7 @@ const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
 const answer = (over: Partial<NonNullable<TaskAnswer["task"]>> = {}): TaskAnswer => ({
   store: true,
   message: null,
-  task: { row: row({}), under: "Miniblog › 1 Add likes", handover: "Work on task ab12: run `vnoc task show ab12` first", holder: "claude-A has it", brief: {}, sections: sections(), agent_brief: " 1.1.2  + save_like\n", own_rules: null, children: [], dropped: [], plan: null, widest: [], buttons: [], title: "", log: [{ id: "e1", at: "2026-12-01T09:30:00Z", when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }], log_problems: [], ...over },
+  task: { row: row({}), under: "Miniblog › 1 Add likes", handover: "Work on task ab12: run `vnoc task show ab12` first", holder: "claude-A has it", brief: {}, sections: sections(), counts: { touches: 1, waits_for: 1, waited_for_by: 0, under: 0, dropped: 0, rules: 1, documents: 0 }, agent_brief: " 1.1.2  + save_like\n", own_rules: null, children: [], dropped: [], plan: null, widest: [], buttons: [], title: "", log: [{ id: "e1", at: "2026-12-01T09:30:00Z", when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }], log_problems: [], ...over },
 });
 
 test("a panel says its head, its sections and its log as the core gave them", () => {
@@ -36,7 +38,7 @@ test("a panel says its head, its sections and its log as the core gave them", ()
   assert.equal(drawn.sections?.why, "keep one like");
   assert.deepEqual(drawn.sections?.touches.map((t) => [t.role, t.name, t.kind, t.file, t.place, t.edit]), [["creates", "save_like", "function", "blog/store/likes.py", "planned", true]]);
   assert.deepEqual(drawn.sections?.waitsFor, [{ number: "1.0.1", line: "likes.py", mark: "○", named: "save_like", reason: "creates its file", node: null, more: 0 }]);
-  assert.deepEqual(drawn.sections?.rules, [{ text: "stage files by path", from: "the project", address: false }]);
+  assert.deepEqual(drawn.sections?.rules, [{ lines: ["stage files by path"], from: "the project", source: "task:m0a1" }]);
   assert.deepEqual(drawn.log, [{ when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }]);
   assert.equal(drawn.gone, null);
   assert.equal(drawn.tab, "brief");
