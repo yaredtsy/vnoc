@@ -401,6 +401,7 @@ A plan is shown on the code it is about, so you meet it while browsing and not o
 | a ghost is never in search results as code, and never counted in a folder's `3 files`. It is counted beside it: `+2 planned` | the structure stays the truth about the code |
 | `Show Planned Nodes`, in the structure's `⋯`, on by default. Off: the code and nothing else, no ghosts and no marks | |
 | ghosts come placed from the core, under their parents in the structure's own tree | no logic in TypeScript |
+| **a ghost stands after its parent's real children**, ghosts in the plan's order, in the structure and on the canvas | the real code does not move when a plan adds or drops a ghost |
 | reads are not drawn as edges in the first build. The panel lists them, and a click reveals the node | edges for every read of `Post` would cover the canvas |
 
 ## 8. From a node to its tasks
