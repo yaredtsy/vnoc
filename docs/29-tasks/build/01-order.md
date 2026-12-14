@@ -27,7 +27,7 @@ are read before the next increment starts, and may change which one it is.
 | **2 decide** | approve, send back and drop on screen; the list *Your turn* | TK24 | [`05`](05-phases-3-to-5.md) | approve one plan on screen and one in a terminal; send one back with a line |
 | **3 edit** | on screen: add a task, edit its title, why and plan, move it, restore a deleted one | TK24a | [`05`](05-phases-3-to-5.md) | reshape a plan on screen: add a leaf, edit a why, move a task under another parent |
 | **4 the look** | read a task's panel drawn from its parts, not from the lines a terminal prints; one look for a task on every surface (marks, chips, rows), and a legend | TK38 (piece A), TK38a | [`05`](05-phases-3-to-5.md) | open three tasks. Can you read a brief without reading every word? |
-| **5 the page** | open **V-NOC Tasks**: the focus, the List, search; the panel on its right | TK33a, TK33b, TK33 (piece B1) | [`05`](05-phases-3-to-5.md) | load a plan of a hundred tasks or more. Find three tasks: by focus, by search, by group |
+| **5 the page** | open **V-NOC Tasks**: the focus, the List, search; the panel on its right | TK33a, TK33b, TK33 (piece B1) | [`05`](05-phases-3-to-5.md) | open `pnpm tasks:try --big` (about 200 tasks). Find three tasks: by focus, by search, by group |
 | **6 overview** | the Overview: where the project, or one part of it, stands, on one screen | piece B2 | [`05`](05-phases-3-to-5.md) | say where the project stands from the Overview alone, and what you looked for that is not there |
 | **7 planned code** | see the code a plan will make: ghosts in the structure and on the canvas, `▣ n` on real nodes, the selected task lighting its nodes; from a node, its tasks | TK9, TK25 (piece C) | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | open a plan of new code and find where each piece will be. Pick a file and say what is planned in it |
 | **8 order, backlog** | see what comes after what, and the longest chain; write ideas and rank them | piece D | [`05`](05-phases-3-to-5.md) | write five ideas, rank them, have one planned. From the Order, say which leaf to start first and why |
@@ -281,9 +281,9 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | | how you add a task (a leaf needs a role, a node and a why; a part a title) | the host | **decided**: VS Code's quick pick, one question at a time: a part or a leaf · for a leaf, the role (`creates`, `changes`, `adds`, `removes`) · the node (for `changes`, `adds`, `removes`: picked from the code's nodes, searched by name; for `creates`: typed) · the why or the title. Escape cancels at any step; nothing is written before the last answer |
 | | how you move a task | the tree | **decided**: drag a row onto another row (under it) or between two rows (beside them); a *Move to…* in the row's menu does the same from the keyboard |
 | | where a deleted plan is restored | the TASKS `⋯` menu | **decided**: *Restore a deleted plan…*: a quick pick of the trash's entries, newest first, each with its title, its count of tasks and when it was deleted |
-| | the big plan that increment 1 loads | the by-hand test of increment 1 | a project of yours in Python or TypeScript, planned by an agent with `plan --file`: a hundred tasks or more |
+| | the big plan the by-hand passes load | the by-hand tests | `pnpm tasks:try --big` (from TK33): Miniblog with a made-up plan of about 200 tasks beside its three plans. A project of yours, planned by an agent, is stop 1's |
 | **TK38** | nothing | | |
-| **TK33** | the plan of a hundred tasks the by-hand pass loads | `tools/tasks-try` | `pnpm tasks:try --big`: Miniblog with a generated plan of about 200 tasks (units of new code, made with `add`), beside the three plans |
+| **TK33** | nothing | | |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 
 Not blocking any step: **G1** (story 3's start), and the first-build floor of `path` ([`../agents/06`](../agents/06-context-and-seams.md) §9, 1).
