@@ -532,6 +532,64 @@ Written from TK33c's, TK33d's and TK33e's reports and the diff (`076e292d`, `020
 | TK33e: the text and the fixtures disagree | (1) *a leaf of follows that reads `Post`, which a still proposed rename leaf changes, is not stuck*: with `follows` approved that leaf is **ready**, not waiting (it has no need on `Post`: no need between units before TK14); the test says that. (2) *its giver dropped*: the giver is the dropped unit or its leaf, whichever need comes first, and the words name that task. (3) a line of the old test, *next up + stuck + the others = the leaves*, held because stuck was every waiting leaf; it is now *waiting* (the bar's) in place of *stuck*. (4) *lately* is long on `--big`'s Miniblog (8 lines) only because the plans have been made; the window suite makes its own lines (`send-back` of a proposed unit is a line each time; a draft added by hand is none: a plan made it, and *lately* has no line for a task made by a plan that is not a unit) |
 | not built | *Copy as Text* (after the core, `screens/02` §9); *stuck*'s question and unit nobody has (TK8, TK7); the chips of the family; the Overview's own `?` (the page's is the frame's); a busy node's *reveal on the canvas* (piece C: its file opens) |
 
+## Increment 7, written out: tasks on the code (TK9, TK25a, TK25, TK25b; piece C)
+
+A plan is shown on the code it is about, so you meet it while browsing ([`../screens/02`](../screens/02-the-screens-plan.md) §7, §8).
+Two prompts: **TK9, TK25a and TK25** (ghosts and marks, and the lens), then **TK25b** (from a node to its tasks), each reviewed. The
+choices still open are rows of [`01`](01-order.md) §6, on TK25a and TK25b.
+
+### TK9 Ghosts in find and tree
+
+As [`03`](03-phase-1-files-and-commands.md) TK9 says, files, tests and commit.
+
+### TK25a The core answers the code's marks
+
+| Files | What |
+|---|---|
+| `tasks/ghosts.rs`, `tasks/serve.rs`, `server/tasks.rs`, `protocol.rs` | **`vnoc/tasksOnCode { under? }`**, ready to draw (P1): **the ghosts** (TK9's entries) placed under their parents in the structure's own tree, each with its kind, name, the words of its state (`planned · 1.1.2`), who has it, its why, and its parent's address (a ghost file or folder with its ghosts under it); **the marks on real nodes**: for each node with open tasks, `▣ n` and each task's row (role, number, state, the first line of its why), and on a folder or file the count of ghosts in it (`+2 planned`); a node a leaf removes or changes says so (`−`, `✎`, `⊕` with the number). **`vnoc/taskNodes { id }`**: the nodes a task lights on the canvas (the lens: `screens/02` §7), as the rows of [`01`](01-order.md) §6 decide. Kept under the stamp and the index's revision. A ghost is never counted in a folder's `n files` |
+| `shared/tasks.ts`, goldens `task-on-code.json`, `task-nodes.json` | the types, checked against the goldens |
+
+Tests (`lifecycle.rs`, Miniblog's plans): the ghosts of likes are under `blog/models`, `blog/store`, `blog/api`, and `blog/store/likes.py` is a
+ghost file with `save_like` and `count_likes` under it; `rank_posts` has `▣ 2` (likes 1.2.2, the rename's ripple) and `Post` its marks;
+`blog/store` says `+1 planned` (the file); a dropped leaf's ghost is gone; once `blog/models/like.py` is written in the test, `Like` is a
+real node with a mark and no ghost; `taskNodes` of `1.1 Store likes` has its leaves' nodes.
+
+Commit: `tasks TK25a: the core answers the code's marks: ghosts placed, counts on real nodes, a task's nodes`.
+
+### TK25 Ghosts and marks on screen
+
+| Files | What |
+|---|---|
+| `webview/src/sidebar/*` (the structure tree) | a ghost is a dim italic row in its place, its state at the right; a ghost file or folder with its ghosts under it; `▣ n` on a real node's row; `−` struck through, `✎`, `⊕` with the number; a folder's `+2 planned` beside its count. **Show Planned Nodes** in the structure's `⋯`, on by default: off, the code and nothing else |
+| `webview/src/canvas/*`, `webview/src/node-card/*` | a ghost is a dashed card in its place (its second line: state, number, who; its why under it); a ghost file or folder a dashed box; `▣ n` in a real card's foot, opened to one line for each task; **the lens**: a selected task lights its nodes (`vnoc/taskNodes`) and dims the rest; a leaf's node is ringed and brought into view, a parent's nodes are fitted. `↗` on a ghost is dim, *not written yet* |
+| `extension/src/test/suite/tasks.test.ts` | the code's marks read as the page draws them |
+
+Tests: the window suite, on `tools/tasks-try`: `blog/store/likes.py` is a ghost row with two ghost rows under it; `rank_posts`'s row has
+`▣ 2`; Show Planned Nodes off: no ghost row and no mark; selecting `1.1.2 save_like` rings its ghost card on the canvas and dims the rest;
+selecting `1.1 Store likes` fits its three nodes; clicking `▣ 2` opens its two lines.
+
+At the end, `tools/tasks-try`, its line in the report, and screenshots: the structure tree with ghosts unfolded; the canvas at `blog/store`
+with the ghost file; the lens on `1.1 Store likes`. The review puts them beside `screens/02` §7.
+
+Commit: `tasks TK25: ghosts and marks in the structure and on the canvas; the lens`.
+
+### TK25b From a node to its tasks
+
+| Files | What |
+|---|---|
+| `tasks/serve.rs`, `server/tasks.rs` | `vnoc/tasks` and `vnoc/tasksList` take `node?`: only the open tasks that touch it (any role, a read too, a node of a ripple; a file or folder counts everything in it, a class its methods: `screens/02` §8), each with its parents, and each row saying how it touches (`✎ 2.2` · `· reads B.2` · `↳ ripple of 3.1`); the tasks that write first, then those that read, then ripples |
+| `webview/src/sidebar/tasks/*` | the filter of TASKS: *All · On the selected node · Your turn*; it says what it filters by and one click clears it (`On blog/feed.py::rank_posts ✕`); it follows the selection while on; a node with none says *nothing planned here* |
+| `webview/src/taskspage/*` | `code ▾` on the page: *All · Under the canvas's focus · On the selected node* |
+| `extension/src/*`, the node menus | `▣ n` selects the node and sets the filter; **Tasks on This Node** and **New Task Here…** in a node's menu (card, row, editor), as the rows of [`01`](01-order.md) §6 decide |
+
+Tests: the window suite: *On the selected node* at `blog/store` lists `1.1.2`, `1.1.3`, `1.0.1` and the rename's ripple through
+`search_posts`, writes first; at `rank_posts`, `1.2.2 ✎` and `↳ ripple of 3.1`; a click on `▣ 2` sets the filter; ✕ clears it; *New Task
+Here…* on `blog/feed.py::build_feed` adds what the rows of §6 say, with the node filled in.
+
+At the end, `tools/tasks-try`, its line in the report, and screenshots of the filter on a folder and on a node.
+
+Commit: `tasks TK25b: from a node to its tasks`.
+
 ## Phase 5: beyond
 
 | Step | What | The playground |

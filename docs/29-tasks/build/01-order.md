@@ -29,7 +29,7 @@ are read before the next increment starts, and may change which one it is.
 | **4 the look** | read a task's panel drawn from its parts, not from the lines a terminal prints; one look for a task on every surface (marks, chips, rows), and a legend | TK38 (piece A), TK38a | [`05`](05-phases-3-to-5.md) | open three tasks. Can you read a brief without reading every word? |
 | **5 the page** | open **V-NOC Tasks**: the focus, the List, search; the panel on its right | TK33a, TK33b, TK33 (piece B1) | [`05`](05-phases-3-to-5.md) | open `pnpm tasks:try --big` (about 200 tasks). Find three tasks: by focus, by search, by group |
 | **6 overview** | the Overview: where the project, or one part of it, stands, on one screen | TK38b (the panel as blocks, and what increment 5 owed), then TK33c, TK33d (piece B2), TK33e | [`05`](05-phases-3-to-5.md) | say where the project stands from the Overview alone, and what you looked for that is not there |
-| **7 planned code** | see the code a plan will make: ghosts in the structure and on the canvas, `▣ n` on real nodes, the selected task lighting its nodes; from a node, its tasks | TK9, TK25 (piece C) | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | open a plan of new code and find where each piece will be. Pick a file and say what is planned in it |
+| **7 planned code** | see the code a plan will make: ghosts in the structure and on the canvas, `▣ n` on real nodes, the selected task lighting its nodes; from a node, its tasks | TK9, TK25a, TK25, TK25b (piece C) | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | open a plan of new code and find where each piece will be. Pick a file and say what is planned in it |
 | **8 order, backlog** | see what comes after what, and the longest chain; write ideas and rank them | piece D | [`05`](05-phases-3-to-5.md) | write five ideas, rank them, have one planned. From the Order, say which leaf to start first and why |
 | **9 work** | watch an agent take leaves and finish them on the Board; take one yourself by a drag | TK7, the first page of the skill (of TK10), piece E | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | give a small approved plan to a real agent and watch the cards move. Note each time you had to open a terminal |
 | **10 answer, review** | answer a question and review a leaf, on the page | TK8, TK26, piece F | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | answer one question; pass one leaf; send one back, without leaving the page |
@@ -285,6 +285,12 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK38** | nothing | | |
 | **TK33** | nothing | | |
 | **TK33c** | nothing | | |
+| **TK25a** | the nodes the lens lights (`screens/02` §7: a leaf its node, a parent every node under it) | `taskNodes` | the nodes it writes and its ripples' nodes; a read is not lit (it is listed in the panel). The rest is dimmed, not hidden |
+| | which tasks a real node's `▣ n` counts | the marks | its open tasks (not done, not dropped), every role, a read too, and a ripple's node; reads after writes in its lines |
+| | where a ghost card stands among real ones on the canvas | the canvas | after its parent's real children, in the plan's order |
+| **TK25** | *only its nodes* (`screens/02` §7: a switch that hides what the task does not touch) | the canvas's bar | after the core: one row under *later* in `05`; the lens dims |
+| **TK25b** | what *New Task Here…* adds | the node menus | a quick pick: *an idea about this node* (a draft under the top task, its scope `about` the node) or *a leaf on it* (TK24a's add, the part asked, the node filled in) |
+| | *Task History* in a node's menu (`screens/02` §8: every task that ever touched it) | the node menus | with the Timeline, piece G |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 
 Not blocking any step: **G1** (story 3's start), and the first-build floor of `path` ([`../agents/06`](../agents/06-context-and-seams.md) §9, 1).

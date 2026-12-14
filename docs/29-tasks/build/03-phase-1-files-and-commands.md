@@ -671,7 +671,7 @@ Commit: `tasks TK8: ask and answer, pass and send back; reopen a finished leaf; 
 | `tasks/similar.rs` | the name lookup of TK5 now goes through search (one way to ask "is there something called this") |
 | golden `find-planned.txt`, `.json`, `tree-planned.txt` | |
 
-Tests: `vnoc find count_l` lists `ƒ count_likes  planned · 1.3`; `vnoc find "count a post's likes"` finds it by its why;
+Tests: `vnoc find count_l` lists `ƒ count_likes  planned · 1.1.3`; `vnoc find "count a post's likes"` finds it by its why;
 `--no-planned` does not; a real node of the same name is listed first; `tree --planned` shows `blog/store/likes.py` dashed with two
 nodes; a dropped task's ghost is not listed; after the code exists (the file is written in the test) the ghost is a normal result
 and is listed once; `find --json` has `"planned": true` and the task's id; **the existing golden files of `find` and `tree` do not
