@@ -626,6 +626,58 @@ Written from the report of TK25b and the diff (the commit `tasks TK25b: from a n
 | the host and the pages | the filter is *All · On node · Your turn* (the tab's words are `On node` with the title *On the selected node*: the longer one did not fit a 240 px sidebar); it follows `selectedNode(session)` (`task/codeNode.ts`: the active context's selection, no call, no tour, no root), says what it filters by with a ✕, and has all its parents unfolded. A touching row has its words on a **second line** (a right side goes under 240 px). The page keeps `code` for the workspace and asks again when the selection or the focus moves; its rows draw the words after the name. **Tasks on This Node** and **New Task Here…** are in a node's menu on a card, a row and the editor (`7_tasks`); *New Task Here…* asks *an idea about this node* or *a leaf on it*: a leaf asks the part (only a part that takes a child), what it does to the node, and for `creates` the node, starting from this one |
 | not built | the page's Overview following `code ▾`; a way to give `about` to `vnoc task add`; *Task History* (piece G); touches on a node above the selected one |
 
+## Increment 8, written out: planning (TK34a, TK34b, TK34; piece D)
+
+Two views of the page for planning, judged before any agent runs: **the Order**, what comes after what
+([`../screens/02`](../screens/02-the-screens-plan.md) §5.4), and **the Backlog**, ideas in the order you want them (§5.5). Three steps,
+one prompt. The choices still open are rows of [`01`](01-order.md) §6, on TK34b.
+
+### TK34a The core answers the Order
+
+| Files | What |
+|---|---|
+| `tasks/order.rs` (new), `server/tasks.rs`, `protocol.rs` | `vnoc/tasksOrder { focus? }`, ready to draw: **a lane** for each task one level under the focus, its leaves in the order they can be done; **a column** for each leaf: 0 *now* (ready or in work), then one more for each need it waits on, the longest way (a leaf's column is one more than the highest of what it needs); **the arrows**: each need, from the giver to the waiting leaf, with its reason in a few words (*reads `save_like`, which 1.1.2 creates*), and whether it was given by hand (`need`) or computed; **the longest chain** under the focus, its leaves, and its length in the head (*the longest chain: 4 leaves*); on each leaf, how many wait for it (as *next up* counts); a lane's commit points and its due date (D53). Kept as the List is |
+| `shared/tasks.ts`, golden `task-order.json` | the types, checked against the golden |
+
+Tests (`lifecycle.rs`, Miniblog's plans, as `vnoc task show` gives their needs): likes' lane has `1.0.1` and `1.1.1` in column 0, `1.1.2`
+in 1, `1.1.3` and `1.2.1` in 2, `1.2.2` in 3; the arrow `1.1.2 → 1.2.1` says *reads `save_like`*; the longest chain under likes is 4 leaves
+and ends at `1.2.2`; follows' and the rename's leaves wait on nothing and are all in column 0; a need given by `vnoc task need` is marked
+so. **A plan of 1 000 tasks**: one answer in under 200 ms **[measure]**.
+
+Commit: `tasks TK34a: the core answers the Order: lanes, columns, needs, the longest chain`.
+
+### TK34b The core answers the Backlog
+
+| Files | What |
+|---|---|
+| `tasks/backlog.rs` (new), `server/tasks.rs`, `protocol.rs` | `vnoc/tasksBacklog { focus? }`, ready to draw, one ranked list for each top task (`screens/02` §5.5): **above the line** the units in work and the plans that wait for your yes, as the rows of [`01`](01-order.md) §6 decide; **below the line** the ideas (draft units directly under a top task), in their order among their siblings, each with its kind, *not planned* or its size, the nodes it is about (`~`), and **Plan it ▶**'s line; **dropped**, with its why. The words and the line to copy are the core's |
+| `shared/tasks.ts`, golden `task-backlog.json` | the types, checked against the golden |
+
+Tests (`lifecycle.rs`): on Miniblog with three ideas added under the top task by `add` (*Comments can be edited*, *Tags on a post* about
+`blog/models/tag.py`, *Move the store to SQLite* about `blog/store`): they are below the line in that order, each *not planned*; `move`
+of the third before the first ranks it first; the three proposed plans are where the rows of §6 put them; an idea dropped is under
+*dropped* with its why; a draft part inside a unit is never an idea.
+
+Commit: `tasks TK34b: the core answers the Backlog: the line, ideas ranked, Plan it`.
+
+### TK34 The Order and the Backlog on the page
+
+| Files | What |
+|---|---|
+| `webview/src/taskspage/order/*` | the Order (`screens/02` §5.4): lanes and columns, *now · then · after that* and on; arrows short inside a lane and drawn in full between lanes; the longest chain drawn stronger, its length in the head; *n wait for it* on a leaf; a need by hand dashed; a commit point a mark on its lane; a due date at its lane's end; a click on a leaf selects it, on an arrow selects both ends and says its reason |
+| `webview/src/taskspage/backlog/*` | the Backlog (§5.5): the sections, the line, the ideas ranked by drag (`move`, by you), **Plan it ▶** copying its line, **+ Add an idea…** (`add`, a draft under the top task), the drafts' line of the Overview now going here |
+| `webview/src/taskspage/TasksPage.tsx` | the views bar: Overview · List · Order · Backlog; `1` – `4` |
+| `extension/src/test/suite/taskspage.test.ts` | the two views read as the page draws them |
+
+Tests: the window suite, on `tools/tasks-try`: the Order at likes has four columns and the longest chain *4 leaves*; a click on the arrow
+into `1.2.1` names `save_like`; the Backlog with three ideas: dragging the third to the top ranks it first, and the List grouped by the
+plan shows the same order; *Plan it ▶* puts its line on the clipboard; *+ Add an idea…* adds a draft below the line.
+
+At the end, `tools/tasks-try --big`, its line in the report, and screenshots: the Order at the top and focused on likes, the Backlog with
+three ideas, one dragged. The review puts them beside `screens/02` §5.4, §5.5.
+
+Commit: `tasks TK34: the Order and the Backlog`.
+
 ## Phase 5: beyond
 
 | Step | What | The playground |
