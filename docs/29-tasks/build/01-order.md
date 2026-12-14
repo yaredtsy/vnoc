@@ -288,8 +288,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK25a** | nothing | | |
 | **TK25** | nothing | | |
 | **TK25b** | nothing | | |
-| **TK34b** | where a planned idea stands (`screens/02` §5.5 says both *above the line: the plans that wait for your yes* and *a planned idea comes back proposed, still below the line; approving moves it above*) | the Backlog's sections | **every plan that waits for your yes is above the line**, a planned idea too: planning an idea takes it out of the ideas; the line is *planned or not*, and the Overview's *your turn* says the same |
-| | the line *Plan it ▶* copies | the Backlog | *Plan task <id> as tasks: run `vnoc guide task`, then `vnoc task show <id>`*, as `▶`'s line is made for work (TK23) |
+| **TK34b** | the line *Plan it ▶* copies | the Backlog | *Plan task <id> as tasks: run `vnoc guide task`, then `vnoc task show <id>`*, as `▶`'s line is made for work (TK23) |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 
 Not blocking any step: **G1** (story 3's start), and the first-build floor of `path` ([`../agents/06`](../agents/06-context-and-seams.md) §9, 1).
