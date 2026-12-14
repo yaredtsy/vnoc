@@ -76,7 +76,7 @@ task's `due`.
 | Surface | Where | Is for | Built |
 |---|---|---|---|
 | **the outline** | TASKS in the sidebar | where a task is in the plan. Folding, and jumping to another branch | yes (TK22) |
-| **the panel** | under the canvas; on the right of the Tasks page. **One component**, standing in two places | everything about one task, and your verbs on it (§6) | yes (TK23, TK24), its look in §4 |
+| **the panel** | under the canvas; on the right of the Tasks page. **One component**, standing in two places. When both are open, both show the one selected task; each closes on its own ✕ | everything about one task, and your verbs on it (§6) | yes (TK23, TK24), its look in §4 |
 | **the Tasks page** | an editor tab, **V-NOC Tasks**, that can stand beside the canvas | the project: all the work at once (§5) | §10 |
 | **the code** | the structure tree and the canvas | what the plan will make and change, in the place where it will be (§7) | §10 |
 | **the status bar** | `V-NOC ◐ 2 · your turn 5` | is anything waiting for me, from any file I am in | with TK24's count; the click opens the page on *Your turn* |
