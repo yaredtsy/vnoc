@@ -414,6 +414,7 @@ You are in the code and want to know what is planned for what you are looking at
 | the filter in the head of TASKS: **All · On the selected node · Your turn** (and *Mine* with TK7) | the outline shows only the tasks that touch the selected node, each with its parents above it so its place is clear |
 | `code ▾` on the Tasks page: **All · Under the canvas's focus · On the selected node** | every view of the page follows the code you are looking at |
 | a node's menu (card, row, editor): **Tasks on This Node** · **New Task Here…** | the first is the filter; the second adds an idea or a leaf with the node filled in |
+| **New Task Here…** | a quick pick, first: *an idea about this node* (a draft under the top task, its scope `about` the node: it is in the drafts' line, later the Backlog, and in the node's `▣`) or *a leaf on it* (TK24a's add, the part asked, the node filled in) |
 
 | Rule | Why |
 |---|---|

@@ -580,11 +580,11 @@ Commit: `tasks TK25: ghosts and marks in the structure and on the canvas; the le
 | `tasks/serve.rs`, `server/tasks.rs` | `vnoc/tasks` and `vnoc/tasksList` take `node?`: only the open tasks that touch it (any role, a read too, a node of a ripple; a file or folder counts everything in it, a class its methods: `screens/02` §8), each with its parents, and each row saying how it touches (`✎ 2.2` · `· reads B.2` · `↳ ripple of 3.1`); the tasks that write first, then those that read, then ripples |
 | `webview/src/sidebar/tasks/*` | the filter of TASKS: *All · On the selected node · Your turn*; it says what it filters by and one click clears it (`On blog/feed.py::rank_posts ✕`); it follows the selection while on; a node with none says *nothing planned here* |
 | `webview/src/taskspage/*` | `code ▾` on the page: *All · Under the canvas's focus · On the selected node* |
-| `extension/src/*`, the node menus | `▣ n` selects the node and sets the filter; **Tasks on This Node** and **New Task Here…** in a node's menu (card, row, editor), as the rows of [`01`](01-order.md) §6 decide |
+| `extension/src/*`, the node menus | `▣ n` selects the node and sets the filter; **Tasks on This Node** and **New Task Here…** in a node's menu (card, row, editor); New Task Here asks first: *an idea about this node* (a draft under the top task, `about` the node) or *a leaf on it* (TK24a's add, the part asked, the node filled in) |
 
 Tests: the window suite: *On the selected node* at `blog/store` lists `1.0.1`, `1.1.2`, `1.1.3` (writes), then `1.2.1` (it
 reads `save_like`), then the rename's ripple through `search_posts`; at `rank_posts`, `1.2.2 ✎` and `↳ ripple of 3.1`; a click on `▣ 2` sets the filter; ✕ clears it; *New Task
-Here…* on `blog/feed.py::build_feed` adds what the rows of §6 say, with the node filled in.
+Here…* on `blog/feed.py::build_feed`: *an idea* adds a draft about it under the top task, in `build_feed`'s `▣`; *a leaf* asks the part and adds a leaf on it.
 
 At the end, `tools/tasks-try`, its line in the report, and screenshots of the filter on a folder and on a node.
 
