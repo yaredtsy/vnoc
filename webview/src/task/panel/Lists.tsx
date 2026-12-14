@@ -1,5 +1,7 @@
 import { BarButton } from "@/components/BarButton.tsx";
+import { Button } from "@/components/ui/button.tsx";
 import type { TaskSections } from "@vnoc/shared/tasks.ts";
+import { editRules } from "../../sidebar/tasks/store.ts";
 import { Mono } from "../look/Mono.tsx";
 import { request } from "../../host.ts";
 import { Line, Section } from "./Section.tsx";
@@ -8,7 +10,7 @@ import { Line, Section } from "./Section.tsx";
 const LONGEST = 40;
 
 /** **Check** (the command), **Rules** (each line, where it is from as a dim tag at its right) and **Documents** (a link and one line of what each is): docs/29-tasks/screens/02 §6. */
-export function Lists({ sections }: { sections: TaskSections }) {
+export function Lists({ id, sections, canEditRules }: { id: string; sections: TaskSections; canEditRules: boolean }) {
   return (
     <>
       {sections.check !== null && (
@@ -18,8 +20,9 @@ export function Lists({ sections }: { sections: TaskSections }) {
           </Line>
         </Section>
       )}
-      {sections.rules.length > 0 && (
+      {(sections.rules.length > 0 || canEditRules) && (
         <Section name="Rules" part="rules">
+          {sections.rules.length === 0 && <p className="m-0 text-[12px] text-muted-foreground">No rules yet.</p>}
           {sections.rules.map((rule, i) => (
             <Line key={`${i} ${rule.text}`} part="rule">
               <span className="min-w-0 flex-1 break-words">{rule.text}</span>
@@ -31,6 +34,14 @@ export function Lists({ sections }: { sections: TaskSections }) {
                 ))}
             </Line>
           ))}
+          {/* `✎ Edit rules` (screens/02 §6): the task's own rules.md in an editor tab, saved through the core; a rule from a task above is edited on that task */}
+          {canEditRules && (
+            <div className="flex justify-end pt-1">
+              <Button type="button" variant="ghost" size="xs" data-part="edit-rules" onClick={() => editRules(id)}>
+                ✎ Edit rules
+              </Button>
+            </div>
+          )}
         </Section>
       )}
       {sections.documents.length > 0 && (

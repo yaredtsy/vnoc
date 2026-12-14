@@ -26,6 +26,8 @@ export interface TaskActionDeps {
   node(options: { title: string; prompt: string }): Promise<string | undefined>;
   /** the plan of a task opens in an editor tab */
   openPlan(id: string): void;
+  /** the task's own rules open in an editor tab */
+  openRules(id: string): void;
   /** the brief the agent reads opens in a read-only editor tab, read again from the core */
   openBrief(id: string): void;
   /** a message, with the buttons it offers; the answer is the button clicked, or undefined when it was dismissed */
@@ -140,6 +142,25 @@ export class TaskActions {
   async readPlan(id: string): Promise<string> {
     const answer = (await this.deps.request("vnoc/task", { id })) as { task: { brief: { plan?: string | null } } | null };
     return answer.task?.brief.plan ?? "";
+  }
+
+  /** `✎ Edit rules`: the task's own `rules.md` opens in an editor tab; saving it sends the text (`saveRules`). */
+  editRules(id: string): void {
+    this.deps.openRules(id);
+  }
+
+  /** The rules the editor tab shows: the task's own `rules.md`, as the core has it (none: empty). */
+  async readRules(id: string): Promise<string> {
+    const answer = (await this.deps.request("vnoc/task", { id })) as { task: { own_rules?: string | null } | null };
+    return answer.task?.own_rules ?? "";
+  }
+
+  /** Saving the rules' editor tab: the whole text goes to the core's `edit --rules-file`, by you. Empty takes the rules away. A refusal is said, and the save fails with it. */
+  async saveRules(id: string, text: string): Promise<void> {
+    const answer = (await this.deps.request("vnoc/tasksDo", { verb: "edit", id, rules: text })) as TaskDoAnswer;
+    if (answer.ok) return void (await this.deps.say("info", firstLine(answer.text), []));
+    await this.deps.say("error", answer.text, []);
+    throw new Error(firstLine(answer.text));
   }
 
   /** *As the agent reads it*: the text `vnoc task show <id>` prints, whole, in a read-only tab (`vnoc-task:/<id>/brief.txt`). */

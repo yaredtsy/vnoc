@@ -37,6 +37,8 @@ pub struct Allows {
     pub why: bool,
     /// `edit --body-file`: its `plan.md`
     pub plan: bool,
+    /// `edit --rules-file`: its own `rules.md` (a ripple has the rules of its leaf)
+    pub rules: bool,
     /// `move`
     pub moves: bool,
 }
@@ -90,6 +92,7 @@ pub fn allows(plan: &Plan, id: &TaskId) -> Allows {
             title: false,
             why: false,
             plan: false,
+            rules: false,
             moves: false,
         };
     };
@@ -99,6 +102,7 @@ pub fn allows(plan: &Plan, id: &TaskId) -> Allows {
         title: words,
         why: default_why_touch(&node.file).is_some(),
         plan: words,
+        rules: words,
         moves: !node.file.is_ripple(),
     }
 }
@@ -174,6 +178,8 @@ fn clone_ctx<'a>(ctx: &Ctx<'a>) -> Ctx<'a> {
 pub struct EditSpec {
     pub title: Option<String>,
     pub plan: Option<String>,
+    /// the task's own `rules.md`, whole: the text of `--rules-file`; an empty one takes the rules away
+    pub rules: Option<String>,
     pub check: Option<String>,
     pub kind: Option<String>,
     pub labels: Vec<(String, String)>,
@@ -255,6 +261,25 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
     if let Some(plan) = &spec.plan {
         records.push(Pending::Note("edited the plan".to_string()));
         texts = Some(plan.clone());
+    }
+    let mut rules_text: Option<String> = None;
+    if let Some(rules) = &spec.rules {
+        if !ctx.by.is_you() {
+            refusals.push(Refusal::new(
+                Some(&label),
+                "the rules are yours: an agent does not change what it is told",
+                format!("`vnoc task edit {id} --rules-file <file>` by you"),
+            ));
+        } else if node.file.is_ripple() {
+            refusals.push(Refusal::new(
+                Some(&label),
+                "a ripple has no rules of its own: it has its leaf's",
+                "edit the leaf's rules, or a task above it",
+            ));
+        } else {
+            records.push(Pending::Note("edited the rules".to_string()));
+            rules_text = Some(rules.clone());
+        }
     }
     if let Some(check_) = &spec.check {
         file.check = (!check_.trim().is_empty()).then(|| check_.clone());
@@ -393,6 +418,7 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
             id: id.clone(),
             file,
             plan: texts,
+            rules: rules_text,
             records,
         }],
     );
@@ -490,6 +516,7 @@ pub fn rename(
                 id: leaf.clone(),
                 file: node.file.clone(),
                 plan: None,
+                rules: None,
                 records: vec![Pending::Proposal {
                     name: "renamed".to_string(),
                     node: w.node.clone(),
@@ -517,6 +544,7 @@ pub fn rename(
         id: leaf.clone(),
         file,
         plan: None,
+        rules: None,
         records: leaf_touch
             .map(|t| vec![Pending::Touch(TouchHow::Changed, Box::new(t))])
             .unwrap_or_default(),
@@ -543,6 +571,7 @@ pub fn rename(
                 id,
                 file,
                 plan: None,
+                rules: None,
                 records,
             });
         }
@@ -655,6 +684,7 @@ pub fn move_to(ctx: &Ctx, id: &TaskId, to: &MoveTo) -> Checked {
             id: id.clone(),
             file,
             plan: None,
+            rules: None,
             records: vec![Pending::Note(format!(
                 "moved to {}",
                 match to {
@@ -726,6 +756,7 @@ pub fn need(ctx: &Ctx, id: &TaskId, on: &TaskId, why: Option<&str>, remove: bool
             id: id.clone(),
             file,
             plan: None,
+            rules: None,
             records: vec![Pending::Note(line)],
         }],
     )

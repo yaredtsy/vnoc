@@ -9,7 +9,7 @@ import { controlsOf, taskKey, visibleRows } from "./rows.ts";
 
 const row = (id: string, depth: number, parent: string | null, has_children: boolean): TaskRow => ({
   id, number: null, parent, depth, kind: depth === 0 ? "unit" : has_children ? "part" : "leaf", mark: "○", state: "ready", role: null, line: id, right: null, done: null, all: null, dropped: 0, has_children, node: null, bar: [], chips: [], held_by: null,
-  allows: { add: !(depth > 0 && !has_children), title: true, why: depth > 0 && !has_children, plan: true, moves: depth > 0 },
+  allows: { add: !(depth > 0 && !has_children), title: true, why: depth > 0 && !has_children, plan: true, rules: true, moves: depth > 0 },
 });
 
 // likes (store (like, save), show (rank)), follows (user)

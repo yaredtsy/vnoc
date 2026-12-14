@@ -197,7 +197,7 @@ suite("edit a task", () => {
     this.timeout(60_000);
     const show = await rowOf("Show them");
     await open(show.id, "Show them");
-    assert.deepStrictEqual(lastPanel()!.controls, ["title", "plan"], "a part has a title and a plan to edit, and no why");
+    assert.deepStrictEqual(lastPanel()!.controls, ["title", "plan", "rules"], "a part has a title, a plan and rules to edit, and no why");
     api.tasksClick("title:Show the counts");
     await until("the new line", () => last()!.rows.some((r) => r.line === "Show the counts") && lastPanel()!.head?.line === "Show the counts", 30_000);
     assert.strictEqual(lastPanel()!.title, "Show the counts");
@@ -231,6 +231,47 @@ suite("edit a task", () => {
     const entry = lastPanel()!.log.at(-1)!;
     assert.deepStrictEqual([entry.by, entry.kind, entry.text], ["you", "note", "edited the plan"]);
     assert.ok(!editor.document.isDirty);
+    await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+  });
+});
+
+suite("edit the rules of a task", () => {
+  test("the rules of Add likes edited in their editor tab and saved: the panel of 1.1.2 shows the new line with Add likes as its source; emptied, they are gone", async function () {
+    this.timeout(120_000);
+    const likes = (await rowOf("Add likes")).id;
+    await open(likes, "Add likes");
+    assert.ok(lastPanel()!.controls.includes("rules"), "the core allows its rules to be edited");
+    api.tasksClick("editrules");
+    await until("the rules in an editor tab", () => vscode.window.activeTextEditor?.document.uri.scheme === "vnoc-task" && vscode.window.activeTextEditor.document.uri.path === `/${likes}/rules.md`, 30_000);
+    let editor = vscode.window.activeTextEditor!;
+    // the plan file of likes gave the unit a rule: the tab shows rules.md as the core has it
+    const was = editor.document.getText();
+    assert.strictEqual(was, "a like is never deleted by a post's author\n");
+    assert.strictEqual(editor.document.languageId, "markdown");
+    await editor.edit((b) => b.insert(editor.document.positionAt(was.length), "never delete a like by hand\n"));
+    assert.ok(editor.document.isDirty);
+    assert.ok(await editor.document.save(), "the save went through the core");
+    // the task under it is told them, and says where they are from
+    const save = (await tree()).rows.find((r) => r.number === "1.1.2")!;
+    await open(save.id, save.line);
+    const rule = () => lastPanel()!.sections?.rules.find((r) => r.text === "never delete a like by hand");
+    await until("the new rule in the panel of 1.1.2", () => rule() !== undefined, 30_000);
+    assert.strictEqual(rule()!.from, "Add likes", "its source is the task whose rules.md it is");
+    await open(likes, "Add likes");
+    const entry = lastPanel()!.log.at(-1)!;
+    assert.deepStrictEqual([entry.by, entry.kind, entry.text], ["you", "note", "edited the rules"]);
+    const file = path.join(workspace(), ".git", "vnoc", "tasks", "tasks", likes, "rules.md");
+    assert.strictEqual(fs.readFileSync(file, "utf8"), `${was}never delete a like by hand\n`, "the file is rules.md, whole");
+    await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+    // emptied: the file is taken away and the line is gone from the panel of 1.1.2
+    api.tasksClick("editrules");
+    await until("the rules again", () => vscode.window.activeTextEditor?.document.uri.path === `/${likes}/rules.md` && vscode.window.activeTextEditor.document.getText() === `${was}never delete a like by hand\n`, 30_000);
+    editor = vscode.window.activeTextEditor!;
+    await editor.edit((b) => b.delete(new vscode.Range(new vscode.Position(0, 0), editor.document.positionAt(editor.document.getText().length))));
+    assert.ok(await editor.document.save());
+    assert.ok(!fs.existsSync(file), "an empty file takes rules.md away");
+    await open(save.id, save.line);
+    await until("the rule gone from the panel", () => rule() === undefined, 30_000);
     await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
   });
 });

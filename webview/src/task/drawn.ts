@@ -10,10 +10,10 @@ const rowOf = (r: TaskRow) => ({ id: r.id, number: r.number, mark: r.mark, line:
 
 const relationOf = (r: TaskRelation) => ({ number: r.row.number, line: r.row.line, mark: r.row.mark, named: r.row.node?.name ?? null, reason: r.reason.words, node: r.reason.node?.name ?? null, more: r.reason.more });
 
-/** The controls the panel draws to edit its task, as the core's `allows` has them: the title, the why of a touch, the plan. A task the core allows no edit on draws none. */
+/** The controls the panel draws to edit its task, as the core's `allows` has them: the title, the why of a touch, the plan, the rules. A task the core allows no edit on draws none. */
 export const controlsOf = (task: Pick<NonNullable<TaskAnswer["task"]>, "row"> | null): string[] => {
   const allows = task?.row.allows;
-  return allows ? [...(allows.title ? ["title"] : []), ...(allows.why ? ["why"] : []), ...(allows.plan ? ["plan"] : [])] : [];
+  return allows ? [...(allows.title ? ["title"] : []), ...(allows.why ? ["why"] : []), ...(allows.plan ? ["plan"] : []), ...(allows.rules ? ["rules"] : [])] : [];
 };
 
 /** The sections as drawn, in the words the core gave: what the suite checks the panel against. */

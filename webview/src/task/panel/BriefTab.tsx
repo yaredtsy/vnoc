@@ -82,7 +82,7 @@ export function BriefTab({ id, panel }: { id: string; panel: TaskPanel }) {
               ))}
             </Section>
           )}
-          <Lists sections={s} />
+          <Lists id={id} sections={s} canEditRules={allows.rules} />
           <Fields sections={s} />
         </div>
       </div>

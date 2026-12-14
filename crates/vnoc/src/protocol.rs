@@ -1166,6 +1166,9 @@ pub struct TasksDoParams {
     /// `edit`: the whole new `plan.md` of the task
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
+    /// `edit`: the whole new `rules.md` of the task; empty takes the rules away
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<String>,
     /// `edit` of a why: the node of the touch it is on; none is the leaf's own write
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub touch: Option<String>,

@@ -86,6 +86,8 @@ pub struct Rewritten {
     pub id: TaskId,
     pub file: TaskFile,
     pub plan: Option<String>,
+    /// its own `rules.md`, whole; empty takes the file away
+    pub rules: Option<String>,
     pub records: Vec<Pending>,
 }
 
@@ -135,6 +137,11 @@ impl Checked {
             change.put_task(&re.id, &re.file);
             if let Some(text) = &re.plan {
                 change.put_plan(&re.id, text);
+            }
+            match &re.rules {
+                Some(text) if text.trim().is_empty() => change.remove_rules(&re.id),
+                Some(text) => change.put_rules(&re.id, text),
+                None => {}
             }
             append(change, &re.id, by, now, &re.records);
         }
@@ -745,6 +752,7 @@ impl<'a> B<'a> {
                         id: k.clone(),
                         file: f.clone(),
                         plan: None,
+                        rules: None,
                         records: Vec::new(),
                     });
                 }
@@ -850,6 +858,7 @@ impl<'a> B<'a> {
                     id: p.clone(),
                     file: f.clone(),
                     plan: None,
+                    rules: None,
                     records: vec![Pending::State {
                         from: Stored::Draft,
                         to: state,
@@ -994,6 +1003,7 @@ impl<'a> B<'a> {
             id: id.clone(),
             file: done,
             plan: plan_text,
+            rules: None,
             records,
         });
         self.pending_extra(extra);
@@ -1368,6 +1378,7 @@ impl<'a> B<'a> {
                         id: reader.clone(),
                         file,
                         plan: None,
+                        rules: None,
                         records: vec![Pending::Touch(how, Box::new(t)), Pending::Note(line)],
                     });
                 }

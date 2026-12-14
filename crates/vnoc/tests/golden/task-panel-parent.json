@@ -131,6 +131,7 @@
           "add": false,
           "moves": true,
           "plan": true,
+          "rules": true,
           "title": true,
           "why": true
         },
@@ -162,6 +163,7 @@
           "add": false,
           "moves": true,
           "plan": true,
+          "rules": true,
           "title": true,
           "why": true
         },
@@ -196,6 +198,7 @@
           "add": false,
           "moves": true,
           "plan": true,
+          "rules": true,
           "title": true,
           "why": true
         },
@@ -239,6 +242,7 @@
       }
     ],
     "log_problems": [],
+    "own_rules": null,
     "plan": null,
     "row": {
       "all": 3,
@@ -246,6 +250,7 @@
         "add": true,
         "moves": true,
         "plan": true,
+        "rules": true,
         "title": true,
         "why": false
       },
@@ -317,7 +322,7 @@
         },
         {
           "address": false,
-          "from": null,
+          "from": "the project",
           "text": "never touch tests/snapshots by hand"
         },
         {

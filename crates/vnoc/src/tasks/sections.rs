@@ -517,18 +517,30 @@ fn source_words(ctx: &Ctx, source: &Source) -> (String, bool) {
 /// The task's rules, one row for each line, the tag of where it is from on the first line of each rule. A rule is all its lines here: the cut past forty lines is the agent's.
 fn rules(ctx: &Ctx, told: &told::Told) -> Vec<RuleRow> {
     let mut rows = Vec::new();
-    for rule in told.code_rules.iter().chain(&told.work_rules) {
-        let (from, address) = source_words(ctx, &rule.source);
-        for (i, line) in rule
-            .text
-            .lines()
+    // a note's body is one rule of several lines: its first carries where it is from; each line of a task's `rules.md` is a rule of its own, and has its source
+    let lines_of = |text: &str| -> Vec<String> {
+        text.lines()
             .map(str::trim_end)
             .filter(|l| !l.trim().is_empty())
-            .enumerate()
-        {
+            .map(str::to_string)
+            .collect()
+    };
+    for rule in &told.code_rules {
+        let (from, address) = source_words(ctx, &rule.source);
+        for (i, line) in lines_of(&rule.text).into_iter().enumerate() {
             rows.push(RuleRow {
-                text: line.to_string(),
+                text: line,
                 from: (i == 0).then(|| from.clone()),
+                address,
+            });
+        }
+    }
+    for rule in &told.work_rules {
+        let (from, address) = source_words(ctx, &rule.source);
+        for line in lines_of(&rule.text) {
+            rows.push(RuleRow {
+                text: line,
+                from: Some(from.clone()),
                 address,
             });
         }

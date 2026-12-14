@@ -84,6 +84,8 @@ export interface TaskAllows {
   why: boolean;
   /** its `plan.md` may be edited */
   plan: boolean;
+  /** its own `rules.md` may be edited */
+  rules: boolean;
   /** it may be moved */
   moves: boolean;
 }
@@ -481,6 +483,8 @@ export interface TaskPanel {
   sections: TaskSections;
   /** what the agent reads: the text `vnoc task show <id>` prints, whole */
   agent_brief: string;
+  /** the task's own `rules.md`, whole: what the editor tab of its rules shows; null when it has none */
+  own_rules: string | null;
   /** a parent: the tasks directly under it, as rows */
   children: TaskRow[];
   /** a parent: the ones that were dropped */
@@ -558,6 +562,8 @@ export interface TasksDoParams {
   title?: string;
   why?: string;
   body?: string;
+  /** `edit`: the whole new `rules.md`; empty takes the rules away */
+  rules?: string;
   touch?: string;
   role?: string;
   node?: string;

@@ -518,6 +518,7 @@ fn do_edit(
             &EditSpec {
                 title: params.title.clone(),
                 plan: params.body.clone(),
+                rules: params.rules.clone(),
                 why: params.why.clone(),
                 touch: params.touch.clone(),
                 ..EditSpec::default()

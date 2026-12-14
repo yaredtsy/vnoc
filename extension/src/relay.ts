@@ -96,6 +96,7 @@ export interface Deps {
     add(parent: string): Promise<void>;
     edit(id: string, field: "title" | "why", text: string, touch?: string): Promise<void>;
     editPlan(id: string): void;
+    editRules(id: string): void;
     openBrief(id: string): void;
     move(id: string, to: { under?: string; before?: string; after?: string }): Promise<void>;
     moveTo(id: string): Promise<void>;
@@ -186,6 +187,7 @@ export function createHandlers(d: Deps): Handlers {
     taskEdit: async ({ id, field, text, touch }) => d.taskActions.edit(id, field, text, touch),
     taskEditPlan: async ({ id }) => d.taskActions.editPlan(id),
     taskOpenBrief: async ({ id }) => d.taskActions.openBrief(id),
+    taskEditRules: async ({ id }) => d.taskActions.editRules(id),
     taskMove: async ({ id, ...to }) => d.taskActions.move(id, to),
     taskMoveTo: async ({ id }) => d.taskActions.moveTo(id),
     taskRestore: async () => d.taskActions.restore(),

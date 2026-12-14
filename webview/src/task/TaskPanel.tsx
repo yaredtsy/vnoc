@@ -8,7 +8,7 @@ import { StateMark } from "./look/StateMark.tsx";
 import { RoleMark } from "./look/RoleMark.tsx";
 import { monoTexts } from "./mono.ts";
 import { on, post } from "../host.ts";
-import { doButton, editPlan, editTask, openBrief } from "../sidebar/tasks/store.ts";
+import { doButton, editPlan, editRules, editTask, openBrief } from "../sidebar/tasks/store.ts";
 import { Actions } from "./panel/Actions.tsx";
 import { InPlace } from "./panel/InPlace.tsx";
 import { BriefTab } from "./panel/BriefTab.tsx";
@@ -57,6 +57,7 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
           if (touch) editTask(latest.current.id, "why", text.join(":"), touch.node.address);
         } else if (key === "brief") openBrief(latest.current.id ?? "");
         else if (key === "editplan" && held.current?.row.allows.plan && latest.current.id !== null) editPlan(latest.current.id);
+        else if (key === "editrules" && held.current?.row.allows.rules && latest.current.id !== null) editRules(latest.current.id);
         else if (key === "handover" && handover.current !== null) copyHandover(handover.current);
         else if (key.startsWith("verb:")) {
           // a click on one of the panel's buttons, by its verb: only a button the core gave is there to click

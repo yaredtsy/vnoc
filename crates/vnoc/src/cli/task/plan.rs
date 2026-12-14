@@ -660,6 +660,7 @@ pub async fn add(global: &Global, args: &TaskAddArgs) -> Result<(), Failure> {
 
 pub async fn edit(global: &Global, args: &TaskEditArgs) -> Result<(), Failure> {
     let plan_text = body(args.body_file.as_deref())?;
+    let rules_text = body(args.rules_file.as_deref())?;
     let labels: Vec<(String, String)> = args
         .labels
         .iter()
@@ -700,6 +701,7 @@ pub async fn edit(global: &Global, args: &TaskEditArgs) -> Result<(), Failure> {
                 &EditSpec {
                     title: args.title.clone(),
                     plan: plan_text,
+                    rules: rules_text,
                     check: args.check.clone(),
                     kind: args.kind.clone(),
                     labels,

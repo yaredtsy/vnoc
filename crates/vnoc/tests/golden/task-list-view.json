@@ -42,6 +42,7 @@
             "add": true,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": false
           },
@@ -113,6 +114,7 @@
             "add": true,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": false
           },
@@ -169,6 +171,7 @@
             "add": false,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": true
           },
@@ -223,6 +226,7 @@
             "add": true,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": false
           },
@@ -289,6 +293,7 @@
             "add": false,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": true
           },
@@ -343,6 +348,7 @@
             "add": false,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": true
           },
@@ -400,6 +406,7 @@
             "add": false,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": true
           },
@@ -457,6 +464,7 @@
             "add": true,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": false
           },
@@ -513,6 +521,7 @@
             "add": false,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": true
           },
@@ -570,6 +579,7 @@
             "add": false,
             "moves": false,
             "plan": false,
+            "rules": false,
             "title": false,
             "why": true
           },
@@ -620,6 +630,7 @@
             "add": false,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": true
           },
@@ -677,6 +688,7 @@
             "add": true,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": false
           },
@@ -728,6 +740,7 @@
             "add": false,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": true
           },
@@ -774,6 +787,7 @@
             "add": false,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": true
           },
@@ -820,6 +834,7 @@
             "add": false,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": true
           },
@@ -866,6 +881,7 @@
             "add": true,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": false
           },
@@ -917,6 +933,7 @@
             "add": false,
             "moves": true,
             "plan": true,
+            "rules": true,
             "title": true,
             "why": true
           },
@@ -963,6 +980,7 @@
             "add": false,
             "moves": false,
             "plan": false,
+            "rules": false,
             "title": false,
             "why": true
           },

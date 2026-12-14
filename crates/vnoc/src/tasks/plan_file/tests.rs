@@ -1251,6 +1251,7 @@ fn the_one_check_serves_a_change_of_a_task_as_it_serves_a_plan() {
             id: leaf.id.clone(),
             file,
             plan: None,
+            rules: None,
             records: Vec::new(),
         }],
     );

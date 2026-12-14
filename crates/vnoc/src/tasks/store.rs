@@ -474,6 +474,8 @@ fn taken_ids(dir: &Path) -> HashSet<TaskId> {
 enum Step {
     /// a file replaced whole
     Put { path: PathBuf, bytes: Vec<u8> },
+    /// a file taken away; done when it is not there
+    Remove { path: PathBuf },
     /// a folder moved: done when its source is there and its target is not
     Move { from: PathBuf, to: PathBuf },
     /// lines added to a log, each with its id: a line whose id the log holds is skipped
@@ -493,6 +495,8 @@ enum Step {
 pub struct Change {
     dir: PathBuf,
     texts: Vec<(TaskId, &'static str, String)>,
+    /// a task's text file taken away (`rules.md`, when its text is made empty)
+    removed: Vec<(TaskId, &'static str)>,
     tasks: Vec<(TaskId, String)>,
     appended: Vec<(TaskId, Record)>,
     /// the trash and back, in order: (`Trash`, the entry, its folders, each from the task and to the entry) …
@@ -521,6 +525,7 @@ impl Change {
         Change {
             dir: dir.to_path_buf(),
             texts: Vec::new(),
+            removed: Vec::new(),
             tasks: Vec::new(),
             appended: Vec::new(),
             moves: Vec::new(),
@@ -531,6 +536,7 @@ impl Change {
 
     pub fn is_empty(&self) -> bool {
         self.texts.is_empty()
+            && self.removed.is_empty()
             && self.names.is_none()
             && self.tasks.is_empty()
             && self.appended.is_empty()
@@ -578,7 +584,21 @@ impl Change {
         self.put_text(id, "rules.md", text);
     }
 
+    /// A task's `rules.md` taken away: a task with no rules of its own has no file (`storage/02` §3).
+    pub fn remove_rules(&mut self, id: &TaskId) {
+        self.texts
+            .retain(|(t, n, _)| !(t == id && *n == "rules.md"));
+        if !self
+            .removed
+            .iter()
+            .any(|(t, n)| t == id && *n == "rules.md")
+        {
+            self.removed.push((id.clone(), "rules.md"));
+        }
+    }
+
     fn put_text(&mut self, id: &TaskId, name: &'static str, text: &str) {
+        self.removed.retain(|(t, n)| !(t == id && *n == name));
         match self
             .texts
             .iter_mut()
@@ -753,6 +773,14 @@ impl Change {
                 bytes: text.clone().into_bytes(),
             });
         }
+        for (id, name) in &self.removed {
+            if !exists_after(id) {
+                return Err(StoreError::NoSuchTask(id.clone()));
+            }
+            steps.push(Step::Remove {
+                path: task_dir(id).join(name),
+            });
+        }
         for (id, text) in &self.tasks {
             if leaving.contains(id) {
                 return Err(StoreError::Refused(format!(
@@ -894,6 +922,9 @@ enum JournalStep {
         path: String,
         text: String,
     },
+    Remove {
+        path: String,
+    },
     Move {
         from: String,
         to: String,
@@ -947,6 +978,9 @@ fn journal_of(dir: &Path, steps: &[Step]) -> Journal {
                 path: relative(dir, path),
                 text: String::from_utf8_lossy(bytes).into_owned(),
             },
+            Step::Remove { path } => JournalStep::Remove {
+                path: relative(dir, path),
+            },
             Step::Move { from, to } => JournalStep::Move {
                 from: relative(dir, from),
                 to: relative(dir, to),
@@ -982,6 +1016,9 @@ fn steps_of(dir: &Path, journal: Journal) -> Result<Vec<Step>, StoreError> {
                 JournalStep::Put { path, text } => Step::Put {
                     path: inside(dir, &path)?,
                     bytes: text.into_bytes(),
+                },
+                JournalStep::Remove { path } => Step::Remove {
+                    path: inside(dir, &path)?,
                 },
                 JournalStep::Move { from, to } => Step::Move {
                     from: inside(dir, &from)?,
@@ -1077,6 +1114,12 @@ fn do_step(step: &Step) -> Result<(), StoreError> {
     match step {
         Step::Put { path, bytes } => atomic::write_atomic(path, bytes)
             .map_err(io_error(format!("writing {}", path.display()))),
+        Step::Remove { path } => match fs::remove_file(path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                Err(io_error(format!("removing {}", path.display()))(e))
+            }
+            _ => Ok(()),
+        },
         Step::Rev { path, rev } => atomic::write_atomic(path, rev.to_string().as_bytes())
             .map_err(io_error(format!("writing {}", path.display()))),
         Step::Move { from, to } => {
@@ -1409,6 +1452,58 @@ mod tests {
     }
 
     // ------------------------------------------------------------------------------------------------------------------------ writing
+
+    #[test]
+    fn a_rules_file_made_empty_is_taken_away_and_one_that_is_not_there_is_no_error() {
+        let (_root, mut store) = made("remove-rules");
+        let unit = id("k2b0");
+        store
+            .write(|c| {
+                c.put_task(&unit, &file(&unit_text(None, 1)));
+                c.put_rules(&unit, "no globals\n");
+                c.append(&unit, made_record(1));
+                Ok::<_, StoreError>(())
+            })
+            .unwrap();
+        let rules = store.dir().join("tasks/k2b0/rules.md");
+        assert!(rules.is_file());
+        assert_eq!(store.read_rules(&unit).as_deref(), Some("no globals\n"));
+        // the same change puts and removes: the last one holds
+        store
+            .write(|c| {
+                c.put_rules(&unit, "ignored\n");
+                c.remove_rules(&unit);
+                c.append(&unit, note(2, "edited the rules"));
+                Ok::<_, StoreError>(())
+            })
+            .unwrap();
+        assert!(!rules.exists(), "the file is gone");
+        assert_eq!(store.read_rules(&unit), None);
+        // taking away what is not there is no error and still a change
+        store
+            .write(|c| {
+                c.remove_rules(&unit);
+                c.append(&unit, note(3, "edited the rules"));
+                Ok::<_, StoreError>(())
+            })
+            .unwrap();
+        // and a rules file put again after a removal in one change is written
+        store
+            .write(|c| {
+                c.remove_rules(&unit);
+                c.put_rules(&unit, "back\n");
+                Ok::<_, StoreError>(())
+            })
+            .unwrap();
+        assert_eq!(store.read_rules(&unit).as_deref(), Some("back\n"));
+        // a task that is not there has no file to take away
+        let nobody = id("k9z9");
+        let refused = store.write(|c| {
+            c.remove_rules(&nobody);
+            Ok::<_, StoreError>(())
+        });
+        assert!(refused.is_err(), "no such task");
+    }
 
     #[test]
     fn a_change_writes_the_files_and_moves_rev_once() {

@@ -2590,6 +2590,121 @@ fn a_date_that_is_not_a_day_is_refused_and_an_agents_edit_of_a_date_is_refused()
     );
 }
 
+// ------------------------------------------------------------------------------------------------------------ the rules, by hand (TK38b)
+
+#[test]
+fn edit_rules_file_writes_the_tasks_own_rules_whole_and_its_note_and_an_empty_file_takes_them_away()
+{
+    let p = project("rules-file");
+    let unit = p.id("k1a0");
+    let rules = p
+        .root
+        .join(".git/vnoc/tasks/tasks")
+        .join(&unit)
+        .join("rules.md");
+    let given = p.root.join("rules-given.txt");
+    std::fs::write(
+        &given,
+        "never delete a like by hand\nask before adding a column\n",
+    )
+    .unwrap();
+    let out = p.run(&[
+        "task",
+        "edit",
+        "k1a0",
+        "--rules-file",
+        given.to_str().unwrap(),
+        "--as",
+        "you",
+    ]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert_eq!(
+        std::fs::read_to_string(&rules).unwrap(),
+        "never delete a like by hand\nask before adding a column\n",
+        "the file is the task's own rules.md, whole"
+    );
+    let log = p.ok(&["task", "show", "k1a0", "--log"]);
+    assert!(log.contains("edited the rules"), "{log}");
+    // what is under the unit is told them, with the unit as where they are from
+    let told = p.ok(&["task", "show", "k1b3", "--rules"]);
+    assert!(told.contains("never delete a like by hand"), "{told}");
+    assert!(told.contains("Add likes"), "{told}");
+    // a second file replaces the first, it does not add to it
+    std::fs::write(&given, "one rule only\n").unwrap();
+    let out = p.run(&[
+        "task",
+        "edit",
+        "k1a0",
+        "--rules-file",
+        given.to_str().unwrap(),
+        "--as",
+        "you",
+    ]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert_eq!(std::fs::read_to_string(&rules).unwrap(), "one rule only\n");
+    // standard input is `-`, as it is for the plan
+    let mut piped = p.command(&["task", "edit", "k1a0", "--rules-file", "-", "--as", "you"]);
+    piped.stdin(std::process::Stdio::piped());
+    let mut child = piped.spawn().unwrap();
+    std::io::Write::write_all(&mut child.stdin.take().unwrap(), b"from the pipe\n").unwrap();
+    assert!(child.wait().unwrap().success());
+    assert_eq!(std::fs::read_to_string(&rules).unwrap(), "from the pipe\n");
+    // an empty file takes them away, and the note is still written
+    std::fs::write(&given, "").unwrap();
+    let out = p.run(&[
+        "task",
+        "edit",
+        "k1a0",
+        "--rules-file",
+        given.to_str().unwrap(),
+        "--as",
+        "you",
+    ]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert!(!rules.exists(), "an empty file removes rules.md");
+    let told = p.ok(&["task", "show", "k1b3", "--rules"]);
+    assert!(!told.contains("from the pipe"), "{told}");
+    let log = p.ok(&["task", "show", "k1a0", "--log"]);
+    assert_eq!(log.matches("edited the rules").count(), 4, "{log}");
+}
+
+#[test]
+fn an_agents_rules_file_is_refused_with_whose_rules_they_are_and_nothing_is_written() {
+    let p = project("rules-file-refused");
+    let given = p.root.join("rules-given.txt");
+    std::fs::write(&given, "an agent writes its own rules\n").unwrap();
+    let rules = p
+        .root
+        .join(".git/vnoc/tasks/tasks")
+        .join(p.id("k1b3"))
+        .join("rules.md");
+    let out = as_agent(p.command(&[
+        "task",
+        "edit",
+        "k1b3",
+        "--rules-file",
+        given.to_str().unwrap(),
+    ]))
+    .output()
+    .unwrap();
+    assert_eq!(code(&out), 2, "{}", p.said(&out));
+    assert!(
+        p.said(&out).contains("the rules are yours"),
+        "{}",
+        p.said(&out)
+    );
+    assert!(
+        p.said(&out).contains("vnoc task edit"),
+        "the refusal names the command that works: {}",
+        p.said(&out)
+    );
+    assert!(!rules.exists(), "nothing was written");
+    assert!(
+        !p.ok(&["task", "show", "k1b3", "--log"])
+            .contains("edited the rules")
+    );
+}
+
 #[test]
 fn a_date_that_is_not_a_day_in_a_task_file_is_a_problem_of_the_file_and_the_rest_is_read() {
     let p = project("due-problem");

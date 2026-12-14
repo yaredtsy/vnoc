@@ -492,6 +492,9 @@ pub struct TaskEditArgs {
     /// New words for the task: a file, or `-` for standard input.
     #[arg(long, value_name = "FILE")]
     pub body_file: Option<String>,
+    /// The task's own rules, whole: a file, or `-` for standard input; an empty file takes them away. They hold for the task and everything under it. By you: an agent's is refused.
+    #[arg(long, value_name = "FILE")]
+    pub rules_file: Option<String>,
     #[arg(long)]
     pub check: Option<String>,
     #[arg(long)]

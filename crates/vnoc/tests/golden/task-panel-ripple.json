@@ -113,6 +113,7 @@
       }
     ],
     "log_problems": [],
+    "own_rules": null,
     "plan": null,
     "row": {
       "all": null,
@@ -120,6 +121,7 @@
         "add": false,
         "moves": false,
         "plan": false,
+        "rules": false,
         "title": false,
         "why": true
       },
@@ -175,7 +177,7 @@
         },
         {
           "address": false,
-          "from": null,
+          "from": "the project",
           "text": "never touch tests/snapshots by hand"
         },
         {

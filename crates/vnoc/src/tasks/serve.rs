@@ -549,6 +549,8 @@ pub struct PanelView {
     pub sections: Sections,
     /// what the agent reads: the text `vnoc task show <id>` prints, whole
     pub agent_brief: String,
+    /// the task's own `rules.md`, whole: what its editor tab shows (`vnoc-task:/<id>/rules.md`); none when it has none
+    pub own_rules: Option<String>,
     /// a parent: the tasks directly under it, as rows
     pub children: Vec<RowView>,
     /// a parent: the ones that were dropped
@@ -667,6 +669,7 @@ fn panel_of(ctx: &Ctx, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
         holder: holder_words(&draw, id),
         sections: sections::sections(ctx, &draw, &brief, id, &edit::allows(plan, id), log),
         agent_brief: brief::print(&brief, &brief::Plain),
+        own_rules: ctx.notes.task_rules(id),
         brief,
         children,
         dropped,

@@ -7,10 +7,11 @@ import { type Level, TaskActions, type TaskActionDeps, firstLine } from "./taskA
 
 // What a click does in the host, with no VS Code: the button's own ask comes first, Escape sends nothing, the core's answer is said as it came.
 
-function host(answers: { input?: (string | undefined)[]; pick?: (string[] | undefined)[]; say?: (string | undefined)[]; reply?: unknown; choose?: (string | undefined)[]; node?: (string | undefined)[]; rows?: TaskRow[]; trash?: unknown; plan?: string | null } = {}) {
+function host(answers: { input?: (string | undefined)[]; pick?: (string[] | undefined)[]; say?: (string | undefined)[]; reply?: unknown; choose?: (string | undefined)[]; node?: (string | undefined)[]; rows?: TaskRow[]; trash?: unknown; plan?: string | null; rules?: string | null } = {}) {
   const sent: { method: string; params?: object }[] = [];
   const chosen: { id: string; label: string }[][] = [];
   const opened: string[] = [];
+  const rulesOpened: string[] = [];
   const briefs: string[] = [];
   const said: { level: Level; text: string; buttons: string[] }[] = [];
   const inputs: { title: string; prompt: string }[] = [];
@@ -20,20 +21,21 @@ function host(answers: { input?: (string | undefined)[]; pick?: (string[] | unde
       sent.push({ method, params });
       if (answers.reply instanceof Error) throw answers.reply;
       if (method === "vnoc/tasksTrash") return answers.trash;
-      if (method === "vnoc/task") return { store: true, message: null, task: { brief: { plan: answers.plan ?? null }, agent_brief: " 1.1.2  + save_like\n WRITE  + blog/x.py::f\n" } };
+      if (method === "vnoc/task") return { store: true, message: null, task: { brief: { plan: answers.plan ?? null }, own_rules: answers.rules ?? null, agent_brief: " 1.1.2  + save_like\n WRITE  + blog/x.py::f\n" } };
       return answers.reply ?? { ok: true, text: "done: it\n  more words", refusals: [] };
     },
     rows: async () => answers.rows ?? [],
     choose: async (items) => (chosen.push(items), answers.choose?.shift()),
     node: async () => answers.node?.shift(),
     openPlan: (id) => void opened.push(id),
+    openRules: (id) => void rulesOpened.push(id),
     openBrief: (id) => void briefs.push(id),
     say: async (level, text, buttons) => (said.push({ level, text, buttons }), answers.say?.shift()),
     input: async (options) => (inputs.push(options), answers.input?.shift()),
     pick: async () => answers.pick?.shift(),
     select: (id) => void selected.push(id),
   };
-  return { actions: new TaskActions(deps), sent, said, inputs, selected, chosen, opened, briefs };
+  return { actions: new TaskActions(deps), sent, said, inputs, selected, chosen, opened, rulesOpened, briefs };
 }
 
 const button = (verb: string, ask: TaskAsk | null = null): TaskButton => ({ verb, label: verb, primary: false, ask });
@@ -164,6 +166,22 @@ test("the plan opens in an editor tab, and saving it sends the whole text; a ref
   assert.deepEqual(h.sent.at(-1), { method: "vnoc/tasksDo", params: { verb: "edit", id: "ab12", body: "New words.\n" } });
   const refused = host({ reply: { ok: false, text: "refused: 1 reason\n  1. no", refusals: [] } });
   await assert.rejects(refused.actions.savePlan("ab12", "x"), /refused: 1 reason/);
+  assert.equal(refused.said[0].level, "error");
+});
+
+test("the rules open in an editor tab, and saving it sends the whole text as `rules`; empty is sent as it is; a refusal fails the save with its reason", async () => {
+  const h = host({ rules: "stage files by path\n" });
+  h.actions.editRules("ab12");
+  assert.deepEqual(h.rulesOpened, ["ab12"]);
+  assert.deepEqual(h.opened, [], "the plan's tab is not the rules'");
+  assert.equal(await h.actions.readRules("ab12"), "stage files by path\n");
+  assert.equal(await host().actions.readRules("ab12"), "", "a task with no rules of its own: an empty tab");
+  await h.actions.saveRules("ab12", "no globals\n");
+  assert.deepEqual(h.sent.at(-1), { method: "vnoc/tasksDo", params: { verb: "edit", id: "ab12", rules: "no globals\n" } });
+  await h.actions.saveRules("ab12", "");
+  assert.deepEqual(h.sent.at(-1), { method: "vnoc/tasksDo", params: { verb: "edit", id: "ab12", rules: "" } });
+  const refused = host({ reply: { ok: false, text: "refused: 1 reason\n  1. no", refusals: [] } });
+  await assert.rejects(refused.actions.saveRules("ab12", "x"), /refused: 1 reason/);
   assert.equal(refused.said[0].level, "error");
 });
 

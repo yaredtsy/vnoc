@@ -65,6 +65,11 @@ export function editPlan(id: string): void {
   void request("taskEditPlan", { id }).catch(() => {});
 }
 
+/** `✎ Edit rules`: the task's own rules open in an editor tab, saved through the core. */
+export function editRules(id: string): void {
+  void request("taskEditRules", { id }).catch(() => {});
+}
+
 /** *As the agent reads it*: the brief the agent gets opens in a read-only editor tab. */
 export function openBrief(id: string): void {
   void request("taskOpenBrief", { id }).catch(() => {});

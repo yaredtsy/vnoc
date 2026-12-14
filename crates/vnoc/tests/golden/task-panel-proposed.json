@@ -191,6 +191,7 @@
           "add": true,
           "moves": true,
           "plan": true,
+          "rules": true,
           "title": true,
           "why": false
         },
@@ -224,6 +225,7 @@
           "add": true,
           "moves": true,
           "plan": true,
+          "rules": true,
           "title": true,
           "why": false
         },
@@ -257,6 +259,7 @@
           "add": true,
           "moves": true,
           "plan": true,
+          "rules": true,
           "title": true,
           "why": false
         },
@@ -299,6 +302,7 @@
       }
     ],
     "log_problems": [],
+    "own_rules": "a like is never deleted by a post's author\n",
     "plan": {
       "adds": 0,
       "changes": 1,
@@ -314,6 +318,7 @@
         "add": true,
         "moves": true,
         "plan": true,
+        "rules": true,
         "title": true,
         "why": false
       },
@@ -392,7 +397,7 @@
         },
         {
           "address": false,
-          "from": null,
+          "from": "the project",
           "text": "never touch tests/snapshots by hand"
         },
         {
