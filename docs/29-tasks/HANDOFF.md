@@ -112,6 +112,7 @@ Rules that every prompt carries:
 | **increment 3** | built and reviewed: the fixes owed by increment 2 `e9843c6`, TK24a `d9cbfb8`, what it settled `64c0d87` (a table in `build/05`). **Owed, as the first commit of the next screen step:** the core remembers what it last told the editor in one slot, so a look by anything else can hide a change from the page (the coder made its test wait; the core was not fixed): send `tasksChanged` whenever `rev` moved since that window last heard |
 | **the screens' plan** | Fable's [`screens/02`](screens/02-the-screens-plan.md) (`18aaba55`, the user's ask): the Tasks page with eight views, one look, the panel as a person's view, the order A to G (§10). **The order is agreed** (the user, 2026-12-13: it was their ask), with B in two increments, B1 and B2: it is `build/01` §1. Question 2 is answered: a due date, yes (D53); question 3: a release or an area is a top task, a second grouping is a label (§2); question 4: an idea is a draft unit, ranked among its siblings, one list per top task (§5.5); question 5: a selected folder shows the tasks of everything in it, writes first (§8); question 6, what the Overview misses, is the by-hand test of increment 6. All its questions are answered. Piece A is the panel drawn from its parts as data (the user's screenshot of increment 2 asked for it) |
 | **increment 4** | built and reviewed: the fix of the one slot `3f2fd86`, TK38 `e522ece`, TK38a `240aabe` (a row's name comes first; the legend's word for `adds`), what they settled `060da50`, `03b6d31` (a table in `build/05`). TK38's coder deleted more than its prompt allowed (build outputs only, said in its report); TK38a's deleted nothing. **Next: the user's by-hand pass of increment 4** (open three tasks: can a brief be read without reading every word?); its notes become rows of `build/01` §6. Two looks for that pass, from the as-built table: below 240 px a row has no right side and no node icon, and a leaf's mark stands left of its parent's; *Your turn*'s `Look` button does not give way at 210 px |
+| **increment 5** | piece B1, written out as **TK33a** (the due date), **TK33b** (the core answers the List), **TK33** (the page) in `build/05`; its five choices decided (`build/01` §6: nothing open). Its prompt is in §7, given 2026-12-14 |
 | **guarding against the agent** | no new rule and no new code now (hooks come later): the answer with no code, one row under *later, with hooks*, and go on. These need not go to Fable |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
 | TK4 and on | each has rows in `build/01` §6 |
@@ -290,6 +291,71 @@ Rules:
 Report at the end: what each file does; two screenshots (tools/media) of the TASKS tree on
 tools/tasks-try's Miniblog, at 210 px and at 400 px, with likes unfolded; the tests and their
 results; the line tools/tasks-try printed; anything you settled, could not run, or deleted; the
+disk at the start and at the end.
+```
+
+### The prompt of increment 5 (TK33a, TK33b, TK33), given 2026-12-14
+
+```
+You are implementing increment 5 of docs/29-tasks in the vnoc repo: TK33a (the due date),
+TK33b (the core answers the List) and TK33 (the Tasks page: the frame, the focus, the List).
+Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
+On the branch: increments 1 to 4 (TK38a 240aabe is the last code), and the plan's edits after.
+
+Read first:
+  docs/29-tasks/build/05-phases-3-to-5.md, "Increment 5, written out" (all of it), and the
+    "as built" tables of increments 1 to 4 (what was settled: follow it)
+  docs/29-tasks/build/01-order.md §2 (the rules of every step); §6's rows of TK33 (nothing open)
+  docs/29-tasks/screens/02-the-screens-plan.md §3 (one selection), §4 (the parts, the due date),
+    §5 (the frame), §5.2 (the List), §9 (empty and problem states, a big plan, the keyboard,
+    where the screen's state is kept)
+  docs/29-tasks/design/07-tasks-page.md §1, §2, for the look
+  docs/29-tasks/storage/02-the-files.md §2 (`due`), agents/02-commands.md §1 (`edit`), §3 (the
+    brief's head), §4 (the plan file), model/00-one-rule.md §7 (the walk)
+  crates/vnoc/src/tasks/ (task.rs, plan_file.rs, edit.rs, compute.rs, brief.rs, serve.rs),
+  server/tasks.rs, protocol.rs, shared/tasks.ts, extension/src/surfaces.ts, extension.ts,
+  tasks.ts, relay.ts, webview/src/task/look/, webview/src/task/panel/, tools/tasks-try/
+
+Commit 1: TK33a. Commit: `tasks TK33a: a task may have a due date`
+Commit 2: TK33b. Commit: `tasks TK33b: the core answers the List: focus, size, due, group, sort, search`
+Commit 3: TK33.  Commit: `tasks TK33: the Tasks page: the frame, the focus and the List`
+
+Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
+and the line. Do not choose a rule of the model. Where you settle something the docs leave open
+(a look, a word, a size), write it in a table "Increment 5, as built" in build/05, in a `docs:`
+commit at the end. A [measure] the step owes is written in the file that asked.
+
+Rules:
+- No logic in TypeScript (P1, screens/01 §6): focus, size, due, late, grouping, sorting and
+  search are the core's. The page sends what was asked and draws the answer.
+- The fenced examples of storage/02 §2, §4, §5 and of agents/02 §4 are read by the tests at
+  compile time: a fenced example that shows `due` goes in with the code that reads it, in the
+  same commit, and agents/02 §4's example keeps its six tasks.
+- `vnoc task show` and its goldens do not change for a task with no date.
+- "Today" is an argument of the core's computing, never read inside it: the product passes the
+  machine's local day, the tests a fixed one.
+- The page uses TK38's parts and the one task panel: no surface draws a task its own way.
+- A finding needs evidence: the test or the command, and its output.
+- Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
+- Checks after each commit: cargo test -p vnoc --lib tasks; cargo test -p vnoc --test task
+  (VNOC_DRIVER set to the release Python driver, drivers/python/target/release); the lifecycle
+  tests you add; the unit tests of shared/, webview/ and extension/ you touch; from commit 3, the
+  window suites VNOC_SUITE=tasks with the release drivers. Goldens are made again with
+  VNOC_BLESS=1 and read before they are committed. After the last commit, once: cargo clippy
+  -p vnoc --all-targets -- -D warnings and the unit tests of shared/, webview/, extension/.
+  Do not build debug drivers. Do not run cargo fmt or prettier on files outside this step.
+- The disk is small: say how much is free at the start and at the end. Delete nothing but
+  target/debug/incremental of this worktree, and only if the disk fills; say so. If that is not
+  enough, stop and report. Do not delete anything else, even a build folder.
+- At the end, run tools/tasks-try --big and leave ../vnoc-tasks-try/miniblog as it makes it.
+- Do not push.
+
+Report at the end: per commit, what each file does; the [measure] of TK33b (a List of 1 000
+tasks); screenshots (tools/media) on tools/tasks-try --big's Miniblog: the List at All tasks,
+focused on likes, grouped by file, searching `like`, with a task selected and its panel, Your
+turn dropped over the List, the window narrow with the panel under the List; the tests and their
+results; the line tools/tasks-try printed; every place where the docs were silent or disagreed,
+with the file and the line, and what you settled; anything you could not run or deleted; the
 disk at the start and at the end.
 ```
 
