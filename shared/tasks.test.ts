@@ -45,6 +45,21 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TaskListGroup: { rows: { type: "TaskListRow", list: true } },
   TaskListRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, size: { type: "TaskSize" }, due: { type: "TaskDue" }, labels: { type: "TaskListLabel", list: true }, changed: { type: "TaskChanged" } },
   TaskTurnRow: { buttons: { type: "TaskButton", list: true } },
+  TasksOverview: { crumbs: { type: "TaskCrumb", list: true }, legend: { type: "TaskLegend" }, plan_hint: { type: "TaskPlanHint" }, head: { type: "TaskOverviewHead" }, your_turn: { type: "TaskOverviewYourTurn" }, due: { type: "TaskOverviewDue" }, work: { type: "TaskOverviewWork" }, next_up: { type: "TaskOverviewNext" }, stuck: { type: "TaskOverviewStuck" }, busy: { type: "TaskOverviewBusy" }, lately: { type: "TaskOverviewLately" }, documents: { type: "TaskOverviewDocuments" } },
+  TaskOverviewHead: { bar: { type: "TaskBarPiece", list: true } },
+  TaskOverviewYourTurn: { rows: { type: "TaskTurnRow", list: true } },
+  TaskOverviewDue: { rows: { type: "TaskOverviewDueRow", list: true } },
+  TaskOverviewDueRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, due: { type: "TaskDue" } },
+  TaskOverviewWork: { rows: { type: "TaskListRow", list: true }, drafts: { type: "TaskOverviewDrafts" } },
+  TaskOverviewNext: { rows: { type: "TaskOverviewNextRow", list: true } },
+  TaskOverviewNextRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true } },
+  TaskOverviewStuck: { rows: { type: "TaskOverviewStuckRow", list: true } },
+  TaskOverviewStuckRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, waits: { type: "TaskRelation" } },
+  TaskOverviewBusy: { rows: { type: "TaskOverviewBusyRow", list: true } },
+  TaskOverviewBusyRow: { node: { type: "TaskNodeRef" } },
+  TaskOverviewLately: { rows: { type: "TaskOverviewLatelyRow", list: true } },
+  TaskOverviewLatelyRow: { task: { type: "TaskRef" } },
+  TaskOverviewDocuments: { rows: { type: "TaskOverviewDocRow", list: true } },
 };
 
 const problems: string[] = [];
@@ -141,4 +156,22 @@ test("the task-list goldens are TasksLists: every row a TaskListRow with its col
   assert.ok(grouped.groups.every((g: any) => g.key !== "" && g.count === g.rows.length));
   // the types name every key the question can carry
   assert.ok(declared.get("TasksList")!.required.has("plan_hint") && declared.get("TaskListRow")!.required.has("size"));
+});
+
+test("the task-overview goldens are TasksOverviews: every part with the keys the page draws", () => {
+  const before = problems.length;
+  for (const name of ["task-overview.json", "task-overview-focused.json"]) check("TasksOverview", read(name), name);
+  assert.deepEqual(problems.slice(before), []);
+  const top = read("task-overview.json");
+  const focused = read("task-overview-focused.json");
+  // a part that has rows is in a golden, so that its keys are checked against a real one
+  assert.ok(top.your_turn.rows.length > 0 && top.work.rows.length > 0 && top.next_up.rows.length > 0 && top.stuck.rows.length > 0 && top.busy.rows.length > 0 && top.lately.rows.length > 0 && top.due.rows.length > 0);
+  assert.ok(top.stuck.rows.every((r: any) => r.waits !== null && r.text.startsWith("needs ")));
+  assert.equal(top.head.title, "Miniblog");
+  assert.deepEqual(top.head.bar, top.head.bar.filter((p: any) => p.count > 0));
+  assert.equal(focused.focus !== null, true);
+  assert.deepEqual(focused.crumbs.map((c: any) => c.text), ["Miniblog", "1 Add likes"]);
+  assert.equal(focused.head.title, "Add likes");
+  // the types name every key a part can carry
+  assert.ok(declared.get("TasksOverview")!.required.has("documents") && declared.get("TasksFrame")!.required.has("legend"));
 });

@@ -24,6 +24,7 @@ use crate::tasks::edit::{self, AddSpec, EditSpec, MoveTo};
 use crate::tasks::here::{self, Env};
 use crate::tasks::id::TaskId;
 use crate::tasks::list::{self, ListAsk};
+use crate::tasks::overview::{self, OverviewAsk};
 use crate::tasks::place::Place;
 use crate::tasks::plan_file::{Checked, Ctx, Intent, Refusal};
 use crate::tasks::serve::{self, DoAnswer, DoRefusal, Stamp, TaskAnswer};
@@ -49,6 +50,7 @@ enum Ask {
     Panel(String),
     Turn,
     List(ListAsk),
+    Overview(OverviewAsk),
 }
 
 /// Answers a request: the view kept under the stamp of the store now, or made from the store and the index.
@@ -71,6 +73,9 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
             Ask::Panel(_) => serde_json::to_value(TaskAnswer::no_store()),
             Ask::Turn => serde_json::to_value(serve::no_store_turn()),
             Ask::List(ask) => serde_json::to_value(list::no_store(ask, day::today(), &folder)),
+            Ask::Overview(ask) => {
+                serde_json::to_value(overview::no_store(ask, day::today(), &folder))
+            }
         }
         .map_err(internal)?;
         return Ok(match ask {
@@ -78,6 +83,7 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
             Ask::Panel(id) => state.tasks.panel(&id, None, Day(0), || view),
             Ask::Turn => state.tasks.turn(None, 0, || view),
             Ask::List(ask) => state.tasks.list(&ask.key(), None, day::today(), || view),
+            Ask::Overview(ask) => state.tasks.overview(&ask.key(), None, 0, || view),
         });
     }
     ready_project(&state).await?;
@@ -105,6 +111,13 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
                 let today = day::today();
                 state.tasks.list(&ask.key(), stamp, today, || {
                     make_list(&store, project, &index, stamp, &ask, today)
+                })
+            }
+            Ask::Overview(ask) => {
+                let today = day::today();
+                let now = now_seconds();
+                state.tasks.overview(&ask.key(), stamp, now / 60, || {
+                    make_overview(&store, project, &index, stamp, &ask, today, now)
                 })
             }
         };
@@ -239,6 +252,59 @@ fn make_list(
         },
         false,
     )
+}
+
+fn make_overview(
+    store: &Store,
+    project: &crate::project::Project,
+    index: &Index,
+    stamp: Option<Stamp>,
+    ask: &OverviewAsk,
+    today: Day,
+    now: i64,
+) -> serde_json::Value {
+    let rev = stamp.map_or(0, |s| s.rev);
+    with_reading(
+        store,
+        project,
+        index,
+        |loaded, computed, _, _| {
+            let logs = list::all_logs(&loaded.plan, store);
+            let plan_text = ask.focus.as_ref().and_then(|f| store.read_plan(f));
+            let mut view = overview::overview(
+                &loaded.plan,
+                &loaded.problems,
+                computed,
+                &logs,
+                plan_text.as_deref(),
+                rev,
+                ask,
+                today,
+                now,
+            );
+            if view.project.is_empty() {
+                view.project = project.name();
+            }
+            if view.focus.is_none() && view.head.title.is_empty() {
+                view.head.title = view.project.clone();
+            }
+            serde_json::to_value(view).unwrap_or_default()
+        },
+        false,
+    )
+}
+
+/// `vnoc/tasksOverview`: the Overview of the Tasks page: where the project, or the task in focus, stands.
+pub(super) fn tasks_overview(
+    core: &mut Core,
+    params: protocol::TasksOverviewParams,
+) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
+    let core = core.clone();
+    timed("tasksOverview", async move {
+        let ask = OverviewAsk::from_words(params.focus.as_deref())
+            .map_err(|why| ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, why))?;
+        Ok(answer(&core, Ask::Overview(ask)).await?.as_ref().clone())
+    })
 }
 
 /// `vnoc/tasksList`: the List of the Tasks page: the rows under a focus, searched, grouped and sorted.

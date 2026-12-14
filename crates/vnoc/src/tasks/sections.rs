@@ -483,7 +483,7 @@ fn node_ref_of(computed: &Computed, address: &Address, held: Option<&Touch>) -> 
 }
 
 /// The tasks that `id` waits for, each with why: one row for each task, however many ways it is waited for.
-fn waits_for(draw: &Draw, id: &TaskId) -> Vec<Relation> {
+pub(super) fn waits_for(draw: &Draw, id: &TaskId) -> Vec<Relation> {
     relations(draw, draw.computed.unmet(id).collect(), true)
 }
 

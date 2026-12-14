@@ -1131,6 +1131,24 @@ impl Request for TasksList {
     const METHOD: &'static str = "vnoc/tasksList";
 }
 
+/// `vnoc/tasksOverview`: the Overview of the Tasks page (`tasks::overview::OverviewView`), ready to draw: where the project, or the task in focus, stands: the head, *your turn*, what is late or due
+/// soon, the work, next up, stuck, busy nodes, lately and the documents. Asked again after `vnoc/tasksChanged`, and once a minute while it is drawn. With no store: `store: false` and the words to say.
+pub enum TasksOverview {}
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct TasksOverviewParams {
+    /// only what is under this task; none is the project
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+}
+
+impl Request for TasksOverview {
+    type Params = TasksOverviewParams;
+    /// `OverviewView`
+    type Result = serde_json::Value;
+    const METHOD: &'static str = "vnoc/tasksOverview";
+}
+
 /// `vnoc/tasksTurn`: *Your turn* (`tasks::serve::TurnView`): everything that waits for you, the longest waiting first, each row with its mark, its line, how long it has
 /// waited and its button; and the count that is on the TASKS title and in the status bar. Asked again after `vnoc/tasksChanged`, and once a minute while it is drawn.
 pub enum TasksTurn {}

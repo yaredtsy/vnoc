@@ -42,6 +42,9 @@
 //!
 //! - [`serve`]: the rows of the TASKS tree and the panel of one task, ready to draw; what the core keeps of them between two asks.
 //!
+//! The Tasks page's views are asked for what they draw: [`list`] is the List (focus, search, group, sort) and [`overview`] the Overview, where the project, or the
+//! task in focus, stands.
+//!
 //! Nothing outside this folder knows these formats (`storage/02` §7, rule 6).
 
 pub mod act;
@@ -56,6 +59,7 @@ pub mod here;
 pub mod id;
 pub mod list;
 pub mod log;
+pub mod overview;
 pub mod place;
 pub mod plan;
 pub mod plan_file;

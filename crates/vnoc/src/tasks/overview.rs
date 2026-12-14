@@ -1,0 +1,1373 @@
+//! The Overview, ready to draw (`docs/29-tasks/screens/02-the-screens-plan.md` §5.1, `build/05` TK33c): where the project, or the task in focus, stands, on one screen.
+//! **Every part, count, order and word is made here** (P1): the page draws what it is given.
+//!
+//! The parts, in the order the page draws them: **the head** (the title, the size, one bar and the counts by state) · **your turn** · **late · due soon** · **the work**
+//! (one card for each task directly under the focus) · **next up** · **stuck** · **busy nodes** · **lately** · **documents**. A part with nothing says so in its own words
+//! (`empty`), but *late · due soon*, which is not drawn when there is none.
+//!
+//! *Under the focus* is the focus itself and everything under it (the dropped are none). At the top it is every task of the plan.
+//!
+//! A list is cut to what the screen shows ([`SHOWN`], and [`SHOWN_YOURS`] for *your turn*); its `count` is how many there are in all.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use serde::Serialize;
+
+use super::act;
+use super::brief;
+use super::compute::{Computed, DueMark, Shown, due};
+use super::day::Day;
+use super::id::TaskId;
+use super::list::{
+    self, Crumb, ListAsk, ListDue, ListRow, PlanHint, crumbs_of, gather, plan_hint, plural,
+    time_words,
+};
+use super::log::{Log, Record};
+use super::plan::{Plan, Problem};
+use super::sections::{self, NodeRef, Relation};
+use super::serve::{
+    BarPiece, Draw, Legend, NO_TASKS, NOTHING_WAITS, RowKind, RowView, TurnRowView, bar_of, legend,
+    turn_row, waited_words,
+};
+use super::task::Stored;
+use super::turn;
+
+/// How many rows each part shows (the rest is its `count`).
+pub const SHOWN: usize = 8;
+/// How many rows *your turn* shows: it is never below the fold.
+pub const SHOWN_YOURS: usize = 5;
+/// How many cards the work shows.
+pub const SHOWN_CARDS: usize = 24;
+
+// ------------------------------------------------------------------------------------------------------------------ what is asked
+
+/// What a request for the Overview asks: only where it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverviewAsk {
+    /// the task the page is focused on; none is the project
+    pub focus: Option<TaskId>,
+}
+
+impl OverviewAsk {
+    pub fn from_words(focus: Option<&str>) -> Result<OverviewAsk, String> {
+        Ok(OverviewAsk {
+            focus: match focus.filter(|f| !f.is_empty()) {
+                Some(id) => Some(TaskId::parse(id).map_err(|_| format!("`{id}` is no task id"))?),
+                None => None,
+            },
+        })
+    }
+
+    /// The ask as one text: what the core keeps an answer under.
+    pub fn key(&self) -> String {
+        self.focus
+            .as_ref()
+            .map_or(String::new(), ToString::to_string)
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------------------ what is answered
+
+/// A part: how many there are in all, the first of them, and what to say when there are none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Part<T> {
+    pub count: usize,
+    pub rows: Vec<T>,
+    pub empty: Option<String>,
+    /// what is not drawn, in words: `+ 4 more`; none when every one is
+    pub more: Option<String>,
+}
+
+/// `+ 4 more`: what a part cuts off.
+fn more_of(count: usize, shown: usize) -> Option<String> {
+    (count > shown).then(|| format!("+ {} more", count - shown))
+}
+
+fn part<T>(all: Vec<T>, shown: usize, empty: &str) -> Part<T> {
+    let count = all.len();
+    let rows: Vec<T> = all.into_iter().take(shown).collect();
+    Part {
+        count,
+        empty: rows.is_empty().then(|| empty.to_string()),
+        more: more_of(count, shown),
+        rows,
+    }
+}
+
+/// The head: what is in focus, how big it is, and where it stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Head {
+    /// the focus's title; at the top the project's name
+    pub title: String,
+    /// `3 units · 10 leaves`, or for a unit `6 leaves · 5 nodes · 3 files`
+    pub size: String,
+    /// the counts by state, in the bar's words: `3 done · 1 doing · 2 ready`
+    pub counts: String,
+    /// the one bar: the same as the List's, on every level
+    pub bar: Vec<BarPiece>,
+    pub leaves: usize,
+}
+
+/// A task named by where it is: for a link.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TaskRef {
+    pub id: String,
+    pub number: Option<String>,
+    pub line: String,
+}
+
+/// A task that is late or due soon, with its line of TK33a.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DueRow {
+    #[serde(flatten)]
+    pub row: RowView,
+    pub due: ListDue,
+    /// `late` · `due soon`
+    pub when: &'static str,
+}
+
+/// *Late · due soon*: nothing is drawn when there is none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DuePart {
+    pub count: usize,
+    pub late: usize,
+    pub soon: usize,
+    pub rows: Vec<DueRow>,
+    pub more: Option<String>,
+}
+
+/// Drafts, as one line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DraftsLine {
+    pub count: usize,
+    /// `3 drafts, not planned yet`
+    pub text: String,
+}
+
+/// The work: a card for each task directly under the focus.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WorkPart {
+    /// the cards there are
+    pub count: usize,
+    pub rows: Vec<ListRow>,
+    pub drafts: Option<DraftsLine>,
+    pub empty: Option<String>,
+    pub more: Option<String>,
+}
+
+/// A ready leaf, and how many wait for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NextRow {
+    #[serde(flatten)]
+    pub row: RowView,
+    pub waited_by: usize,
+    /// `2 wait for it`; empty when none does
+    pub words: String,
+}
+
+/// A leaf that waits, and for what.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StuckRow {
+    #[serde(flatten)]
+    pub row: RowView,
+    /// the first task it waits for, with the reason
+    pub waits: Option<Relation>,
+    /// what it waits for, in words: `needs 1.1.2 · reads save_like +1`
+    pub text: String,
+    /// since when it has waited (UTC)
+    pub since: Option<String>,
+    /// `40 min`
+    pub waited: Option<String>,
+}
+
+/// A node that open tasks meet on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BusyRow {
+    pub node: NodeRef,
+    /// the file a click opens; none for a folder
+    pub file: Option<String>,
+    pub count: usize,
+    /// `2 tasks`
+    pub words: String,
+    /// which tasks: `1.2.2 · 3`
+    pub title: String,
+}
+
+/// One line of a log: when, who, what.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LatelyRow {
+    pub at: String,
+    /// `10:44`, `yesterday`, `Dec 1`
+    pub words: String,
+    pub by: String,
+    /// `approved`, `finished`, …
+    pub what: String,
+    pub task: TaskRef,
+    /// the line whole: `you approved 1 Add likes`
+    pub text: String,
+}
+
+/// A document of the focus or of a task above it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DocRow {
+    /// `plan` (the focus's own `plan.md`) · `path` (a file of the project) · `url` (a page outside it)
+    pub kind: &'static str,
+    pub at: String,
+    pub name: Option<String>,
+    /// what it is: the document's why, or the first line of a plan
+    pub why: String,
+    /// whose it is: `this task`, `the project`, or the title of the task above
+    pub from: String,
+    pub from_id: String,
+    /// an `.html` page
+    pub html: bool,
+}
+
+/// The Overview.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OverviewView {
+    /// whether there is a store at all
+    pub store: bool,
+    pub rev: u64,
+    /// the top task's title, else the folder the project is in
+    pub project: String,
+    /// with no store, or no task: the words to say instead of the parts
+    pub message: Option<String>,
+    pub plan_hint: Option<PlanHint>,
+    /// the task above the units (the project's); none when the plan has none
+    pub top: Option<String>,
+    pub focus: Option<String>,
+    /// the focus the page asked for is not in the plan any more: this is the project
+    pub focus_gone: Option<String>,
+    pub crumbs: Vec<Crumb>,
+    pub head: Head,
+    pub your_turn: Part<TurnRowView>,
+    pub due: DuePart,
+    pub work: WorkPart,
+    pub next_up: Part<NextRow>,
+    pub stuck: Part<StuckRow>,
+    pub busy: Part<BusyRow>,
+    pub lately: Part<LatelyRow>,
+    pub documents: Part<DocRow>,
+    pub problems: Vec<String>,
+    pub problems_line: Option<String>,
+    pub legend: Legend,
+    /// the day *late* and *due soon* were computed against
+    pub today: String,
+}
+
+fn empty_head(title: &str) -> Head {
+    Head {
+        title: title.to_string(),
+        size: String::new(),
+        counts: String::new(),
+        bar: Vec::new(),
+        leaves: 0,
+    }
+}
+
+fn nothing<T>(words: &str) -> Part<T> {
+    Part {
+        count: 0,
+        rows: Vec::new(),
+        empty: Some(words.to_string()),
+        more: None,
+    }
+}
+
+const NOTHING_NEXT: &str = "nothing is ready to start";
+const NOTHING_STUCK: &str = "nothing is stuck";
+const NOTHING_BUSY: &str = "no node has two open tasks";
+const NOTHING_LATELY: &str = "nothing has happened yet";
+const NOTHING_DOCS: &str = "no document is pointed at";
+const NOTHING_UNDER: &str = "nothing under this task";
+
+/// The Overview of a project with no store: no part, and what to say.
+pub fn no_store(ask: &OverviewAsk, today: Day, folder: &str) -> OverviewView {
+    OverviewView {
+        store: false,
+        rev: 0,
+        project: folder.to_string(),
+        message: Some(NO_TASKS.to_string()),
+        plan_hint: Some(plan_hint()),
+        top: None,
+        focus: None,
+        focus_gone: ask.focus.as_ref().map(ToString::to_string),
+        crumbs: Vec::new(),
+        head: empty_head(folder),
+        your_turn: nothing(NOTHING_WAITS),
+        due: DuePart {
+            count: 0,
+            late: 0,
+            soon: 0,
+            rows: Vec::new(),
+            more: None,
+        },
+        work: WorkPart {
+            count: 0,
+            rows: Vec::new(),
+            drafts: None,
+            empty: Some(NOTHING_UNDER.to_string()),
+            more: None,
+        },
+        next_up: nothing(NOTHING_NEXT),
+        stuck: nothing(NOTHING_STUCK),
+        busy: nothing(NOTHING_BUSY),
+        lately: nothing(NOTHING_LATELY),
+        documents: nothing(NOTHING_DOCS),
+        problems: Vec::new(),
+        problems_line: None,
+        legend: legend(),
+        today: today.to_string(),
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------------------ making it
+
+/// The tasks at or under `id`, depth first, the dropped none.
+fn walk(draw: &Draw, id: &TaskId, out: &mut Vec<TaskId>) {
+    if draw.computed.shown(id) == Some(Shown::Dropped) {
+        return;
+    }
+    out.push(id.clone());
+    for child in draw.shown_under(id) {
+        walk(draw, &child, out);
+    }
+}
+
+fn is_open(computed: &Computed, id: &TaskId) -> bool {
+    !matches!(
+        computed.shown(id),
+        Some(Shown::Done | Shown::Dropped) | None
+    )
+}
+
+/// The rank of a card: what needs a look first. A draft is no card (it is one line), a dropped task is none.
+fn card_rank(shown: Option<Shown>) -> Option<usize> {
+    match shown {
+        Some(Shown::NeedsYou) => Some(0),
+        Some(Shown::Review) => Some(1),
+        Some(Shown::Doing) => Some(2),
+        Some(Shown::Ready) => Some(3),
+        Some(Shown::Waiting) => Some(4),
+        Some(Shown::Proposed) | None => Some(5),
+        Some(Shown::Done) => Some(6),
+        Some(Shown::Draft | Shown::Dropped) => None,
+    }
+}
+
+/// When a log's first record was written, and when its task was last approved.
+fn made_at(log: Option<&Log>) -> Option<&str> {
+    log?.records.iter().find_map(|r| match r {
+        Record::Made(m) => Some(m.head.at.as_str()),
+        _ => None,
+    })
+}
+
+fn approved_at(log: Option<&Log>) -> Option<&str> {
+    log?.records.iter().rev().find_map(|r| match r {
+        Record::State(s) if s.to == Stored::Todo && s.from == Stored::Proposed => {
+            Some(s.head.at.as_str())
+        }
+        _ => None,
+    })
+}
+
+/// What a record says, as one verb; none for a record that is only a trace of another (`finish` is `state → review`, `passed` is `state → done`, and the approval of a unit is written on each task under it).
+fn verb_of(record: &Record, is_unit: bool) -> Option<String> {
+    Some(match record {
+        Record::Made(m) => match m.how {
+            super::log::How::Plan if is_unit => "proposed".to_string(),
+            super::log::How::Plan => return None,
+            super::log::How::Add => "added".to_string(),
+        },
+        Record::State(s) if s.from == s.to => return None,
+        Record::State(s) => match (s.from, s.to) {
+            // approving a unit writes the same record on each task under it: the unit's is the act, the others are its trace
+            (Stored::Proposed, Stored::Todo) if is_unit => "approved".to_string(),
+            (Stored::Proposed, Stored::Todo) => return None,
+            // a draft that was given subtasks (`plan --under`): it became the plan
+            (Stored::Draft, _) => "planned".to_string(),
+            (_, Stored::Doing) => "took".to_string(),
+            (_, Stored::Review) => "finished".to_string(),
+            (_, Stored::Done) => "passed".to_string(),
+            (_, Stored::Dropped) => "dropped".to_string(),
+            (_, Stored::Proposed) => "proposed again".to_string(),
+            (_, to) => format!("moved to {}", to.as_str()),
+        },
+        Record::Ask(_) => "asked about".to_string(),
+        Record::Answer(_) => "answered".to_string(),
+        Record::SentBack(_) => "sent back".to_string(),
+        Record::Handoff(_) => "handed over".to_string(),
+        Record::Reopen(_) => "reopened".to_string(),
+        Record::Note(_) => "noted on".to_string(),
+        _ => return None,
+    })
+}
+
+/// A task as a link: its id, its number and its words.
+fn task_ref(plan: &Plan, id: &TaskId) -> TaskRef {
+    TaskRef {
+        id: id.to_string(),
+        number: plan.number(id).map(str::to_string),
+        line: brief::title_of(plan, id),
+    }
+}
+
+/// The file of a node's address: none for a folder.
+fn file_of(node: &NodeRef) -> Option<String> {
+    (node.kind != "folder").then(|| {
+        node.address
+            .split("::")
+            .next()
+            .unwrap_or(&node.address)
+            .to_string()
+    })
+}
+
+/// The Overview at `today`, with `now` (seconds since 1970) for how long things have waited. `logs` are the logs of every task; `plan_text` is the focus's `plan.md`.
+#[allow(clippy::too_many_arguments)]
+pub fn overview(
+    plan: &Plan,
+    problems: &[Problem],
+    computed: &Computed,
+    logs: &BTreeMap<TaskId, Log>,
+    plan_text: Option<&str>,
+    rev: u64,
+    ask: &OverviewAsk,
+    today: Day,
+    now: i64,
+) -> OverviewView {
+    let draw = Draw {
+        plan,
+        computed,
+        logs,
+    };
+    let focus = ask
+        .focus
+        .as_ref()
+        .filter(|f| plan.task(f).is_some() && computed.shown(f) != Some(Shown::Dropped))
+        .cloned();
+    let focus_gone = ask
+        .focus
+        .as_ref()
+        .filter(|f| Some(*f) != focus.as_ref())
+        .map(ToString::to_string);
+    let (tops, _) = draw.tops();
+    let children: Vec<TaskId> = match &focus {
+        Some(f) => draw.shown_under(f),
+        None => tops.clone(),
+    };
+    let top = plan
+        .roots()
+        .iter()
+        .find(|r| computed.item(r).is_some_and(|i| i.unit.is_none()))
+        .cloned();
+
+    // everything at or under the focus, in the plan's order
+    let order: HashMap<TaskId, usize> = plan
+        .depth_first()
+        .into_iter()
+        .enumerate()
+        .map(|(i, id)| (id, i))
+        .collect();
+    let mut scope: Vec<TaskId> = Vec::new();
+    match &focus {
+        Some(f) => walk(&draw, f, &mut scope),
+        None => {
+            for root in plan.roots() {
+                walk(&draw, root, &mut scope);
+            }
+        }
+    }
+    let in_scope: HashSet<&TaskId> = scope.iter().collect();
+    let leaves: Vec<&TaskId> = scope
+        .iter()
+        .filter(|id| draw.kind_of(id) == RowKind::Leaf)
+        .collect();
+
+    // the head, and what the work's cards are made from
+    let list_ask = ListAsk {
+        focus: None,
+        search: String::new(),
+        group: list::Group::Plan,
+        sort: None,
+        leaves_only: false,
+    };
+    let (maker, under) = gather(
+        Draw {
+            plan,
+            computed,
+            logs,
+        },
+        &list_ask,
+        today,
+        &children,
+    );
+    let counts = match &focus {
+        Some(f) => computed.counts(f),
+        None => list::sum_counts(computed, &tops),
+    };
+    let bar = bar_of(counts);
+    let units = children
+        .iter()
+        .filter(|c| draw.kind_of(c) == RowKind::Unit)
+        .count();
+    let size = if units > 0 {
+        format!(
+            "{} · {}",
+            plural(units, "unit", "units"),
+            plural(counts.leaves(), "leaf", "leaves")
+        )
+    } else {
+        let mut parts = vec![plural(counts.leaves(), "leaf", "leaves")];
+        if !under.nodes.is_empty() {
+            parts.push(plural(under.nodes.len(), "node", "nodes"));
+        }
+        if !under.files.is_empty() {
+            parts.push(plural(under.files.len(), "file", "files"));
+        }
+        parts.join(" · ")
+    };
+    let title = match &focus {
+        Some(f) => brief::title_of(plan, f),
+        None => top
+            .as_ref()
+            .map(|t| brief::title_of(plan, t))
+            .unwrap_or_default(),
+    };
+    let head = Head {
+        title,
+        size,
+        counts: bar
+            .iter()
+            .map(|p| format!("{} {}", p.count, p.state))
+            .collect::<Vec<_>>()
+            .join(" · "),
+        bar,
+        leaves: counts.leaves(),
+    };
+
+    // your turn: what waits for a person, under the focus
+    let yours: Vec<TurnRowView> = turn::your_turn(plan, computed, logs)
+        .into_iter()
+        .filter(|row| {
+            in_scope.contains(&row.task)
+                && !matches!(
+                    act::stored_of(plan, &row.task),
+                    Stored::Done | Stored::Dropped
+                )
+        })
+        .map(|row| turn_row(plan, &row, now))
+        .collect();
+    let your_turn = Part {
+        count: yours.len(),
+        empty: yours.is_empty().then(|| NOTHING_WAITS.to_string()),
+        more: more_of(yours.len(), SHOWN_YOURS),
+        rows: yours.into_iter().take(SHOWN_YOURS).collect(),
+    };
+
+    // late, then due soon: each on the task that carries the date
+    let mut dated: Vec<(bool, Day, usize, TaskId)> = Vec::new();
+    for id in &scope {
+        let Some(d) = due(plan, computed, id, today) else {
+            continue;
+        };
+        if d.from != *id {
+            continue;
+        }
+        let late = match d.mark {
+            Some(DueMark::Late) => true,
+            Some(DueMark::Soon) => false,
+            None => continue,
+        };
+        dated.push((!late, d.day, order[id], id.clone()));
+    }
+    dated.sort_by_key(|(soon, day, at, _)| (*soon, *day, *at));
+    let late_count = dated.iter().filter(|(soon, ..)| !soon).count();
+    let due_rows: Vec<DueRow> = dated
+        .iter()
+        .take(SHOWN)
+        .filter_map(|(soon, _, _, id)| {
+            let line = brief::due_line(plan, computed, id, today)?;
+            Some(DueRow {
+                row: draw.row(id, plan.parent(id), 0),
+                due: ListDue::of(line),
+                when: if *soon { "due soon" } else { "late" },
+            })
+        })
+        .collect();
+    let due_part = DuePart {
+        more: more_of(dated.len(), SHOWN),
+        count: dated.len(),
+        late: late_count,
+        soon: dated.len() - late_count,
+        rows: due_rows,
+    };
+
+    // the work: the cards, those in work first, then the proposed; drafts are one line
+    let mut cards: Vec<(usize, usize, &TaskId)> = Vec::new();
+    let mut drafts = 0;
+    for (at, child) in children.iter().enumerate() {
+        match card_rank(computed.shown(child)) {
+            Some(rank) => cards.push((rank, at, child)),
+            None if computed.shown(child) == Some(Shown::Draft) => drafts += 1,
+            None => {}
+        }
+    }
+    cards.sort_by_key(|(rank, at, _)| (*rank, *at));
+    let work = WorkPart {
+        more: more_of(cards.len(), SHOWN_CARDS),
+        count: cards.len(),
+        empty: (cards.is_empty() && drafts == 0).then(|| NOTHING_UNDER.to_string()),
+        rows: cards
+            .iter()
+            .take(SHOWN_CARDS)
+            .map(|(_, _, id)| maker.row_at(id, 0, None))
+            .collect(),
+        drafts: (drafts > 0).then(|| DraftsLine {
+            count: drafts,
+            text: format!("{}, not planned yet", plural(drafts, "draft", "drafts")),
+        }),
+    };
+
+    // next up: the ready leaves, the one most others wait for first, then the plan's order
+    let mut ready: Vec<(usize, usize, &TaskId)> = leaves
+        .iter()
+        .copied()
+        .filter(|id| computed.shown(id) == Some(Shown::Ready))
+        .map(|id| (computed.waited_for_by(id).len(), order[id], id))
+        .collect();
+    ready.sort_by_key(|(waited, at, _)| (std::cmp::Reverse(*waited), *at));
+    let next_up = Part {
+        more: more_of(ready.len(), SHOWN),
+        count: ready.len(),
+        empty: ready.is_empty().then(|| NOTHING_NEXT.to_string()),
+        rows: ready
+            .iter()
+            .take(SHOWN)
+            .map(|(waited, _, id)| NextRow {
+                row: draw.row(id, plan.parent(id), 0),
+                waited_by: *waited,
+                words: match waited {
+                    0 => String::new(),
+                    1 => "1 waits for it".to_string(),
+                    n => format!("{n} wait for it"),
+                },
+            })
+            .collect(),
+    };
+
+    // stuck: the leaves that wait, the longest first. A leaf has waited since it was made, or since its unit was approved, whichever is later
+    let mut waiting: Vec<(Option<String>, usize, &TaskId)> = leaves
+        .iter()
+        .copied()
+        .filter(|id| computed.shown(id) == Some(Shown::Waiting))
+        .map(|id| {
+            let unit = computed.item(id).and_then(|i| i.unit.as_ref());
+            let since = [
+                made_at(logs.get(id)),
+                unit.and_then(|u| approved_at(logs.get(u))),
+            ]
+            .into_iter()
+            .flatten()
+            .max()
+            .map(str::to_string);
+            (since, order[id], id)
+        })
+        .collect();
+    waiting.sort_by(|(a, oa, _), (b, ob, _)| match (a, b) {
+        (Some(x), Some(y)) => x.cmp(y).then(oa.cmp(ob)),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => oa.cmp(ob),
+    });
+    let stuck = Part {
+        more: more_of(waiting.len(), SHOWN),
+        count: waiting.len(),
+        empty: waiting.is_empty().then(|| NOTHING_STUCK.to_string()),
+        rows: waiting
+            .iter()
+            .take(SHOWN)
+            .map(|(since, _, id)| {
+                let waits = sections::waits_for(&draw, id).into_iter().next();
+                let text = match &waits {
+                    Some(r) => {
+                        let mut text = format!(
+                            "needs {}",
+                            r.row.number.clone().unwrap_or_else(|| r.row.line.clone())
+                        );
+                        text += &format!(" · {}", r.reason.words);
+                        if let Some(node) = &r.reason.node {
+                            text += &format!(" {}", node.name);
+                        }
+                        if r.reason.more > 0 {
+                            text += &format!(" +{}", r.reason.more);
+                        }
+                        text
+                    }
+                    None => String::new(),
+                };
+                StuckRow {
+                    row: draw.row(id, plan.parent(id), 0),
+                    waits,
+                    text,
+                    waited: since
+                        .as_deref()
+                        .and_then(crate::tours::time::parse)
+                        .map(|t| waited_words(t, now)),
+                    since: since.clone(),
+                }
+            })
+            .collect(),
+    };
+
+    // busy nodes: where two open tasks meet, any role. A ripple's nodes are its leaf's
+    let mut meets: HashMap<String, (NodeRef, Vec<TaskId>)> = HashMap::new();
+    for leaf in leaves.iter().copied().filter(|id| is_open(computed, id)) {
+        let own = plan.touches(leaf).iter();
+        let ripples = plan.ripples(leaf).iter().flat_map(|r| plan.touches(r));
+        for touch in own.chain(ripples).filter(|t| t.skip.is_none()) {
+            let key = touch.node.to_string();
+            let entry = meets.entry(key).or_insert_with(|| {
+                (
+                    sections::node_ref(
+                        computed,
+                        &touch.node,
+                        touch.id.as_ref(),
+                        touch.kind.as_ref(),
+                    ),
+                    Vec::new(),
+                )
+            });
+            if !entry.1.contains(leaf) {
+                entry.1.push(leaf.clone());
+            }
+        }
+    }
+    let mut busy: Vec<(NodeRef, Vec<TaskId>)> = meets
+        .into_values()
+        .filter(|(_, tasks)| tasks.len() >= 2)
+        .collect();
+    busy.sort_by(|(a, ta), (b, tb)| tb.len().cmp(&ta.len()).then(a.address.cmp(&b.address)));
+    let busy = Part {
+        more: more_of(busy.len(), SHOWN),
+        count: busy.len(),
+        empty: busy.is_empty().then(|| NOTHING_BUSY.to_string()),
+        rows: busy
+            .into_iter()
+            .take(SHOWN)
+            .map(|(node, mut tasks)| {
+                tasks.sort_by_key(|t| order[t]);
+                BusyRow {
+                    file: file_of(&node),
+                    count: tasks.len(),
+                    words: plural(tasks.len(), "task", "tasks"),
+                    title: tasks
+                        .iter()
+                        .map(|t| plan.label(t))
+                        .collect::<Vec<_>>()
+                        .join(" · "),
+                    node,
+                }
+            })
+            .collect(),
+    };
+
+    // lately: the newest lines of the logs under the focus, from everyone
+    let mut lines: Vec<(&str, usize, usize, &str, String, &TaskId)> = Vec::new();
+    for id in &scope {
+        let Some(log) = logs.get(id) else { continue };
+        let is_unit = draw.kind_of(id) == RowKind::Unit;
+        for (at, record) in log.records.iter().enumerate() {
+            let (Some(head), Some(verb)) = (record.head(), verb_of(record, is_unit)) else {
+                continue;
+            };
+            lines.push((head.at.as_str(), order[id], at, head.by.as_str(), verb, id));
+        }
+    }
+    // times are to the second: of two lines in one second, the one written later in its log is the newer
+    lines.sort_by(|a, b| b.0.cmp(a.0).then(a.1.cmp(&b.1)).then(b.2.cmp(&a.2)));
+    let lately = Part {
+        more: more_of(lines.len(), SHOWN),
+        count: lines.len(),
+        empty: lines.is_empty().then(|| NOTHING_LATELY.to_string()),
+        rows: lines
+            .iter()
+            .take(SHOWN)
+            .map(|(at, _, _, by, what, id)| {
+                let task = task_ref(plan, id);
+                LatelyRow {
+                    at: (*at).to_string(),
+                    words: time_words(at, today),
+                    by: (*by).to_string(),
+                    text: format!(
+                        "{by} {what} {}{}",
+                        task.number
+                            .as_deref()
+                            .map_or(String::new(), |n| format!("{n} ")),
+                        task.line
+                    ),
+                    what: what.clone(),
+                    task,
+                }
+            })
+            .collect(),
+    };
+
+    // documents: the focus's own plan first, then its documents, then those of the tasks above it
+    let mut docs: Vec<DocRow> = Vec::new();
+    let chain: Vec<TaskId> = match &focus {
+        Some(f) => plan.path_to(f).into_iter().rev().collect(),
+        None => top.iter().cloned().collect(),
+    };
+    if let (Some(f), Some(text)) = (&focus, plan_text) {
+        let first = text
+            .lines()
+            .map(|l| l.trim().trim_start_matches('#').trim())
+            .find(|l| !l.is_empty())
+            .unwrap_or_default();
+        docs.push(DocRow {
+            kind: "plan",
+            at: "plan.md".to_string(),
+            name: None,
+            why: first.to_string(),
+            from: "this task".to_string(),
+            from_id: f.to_string(),
+            html: false,
+        });
+    }
+    for id in &chain {
+        let Some(node) = plan.task(id) else { continue };
+        let from = if Some(id) == focus.as_ref() {
+            "this task".to_string()
+        } else if Some(id) == top.as_ref() {
+            "the project".to_string()
+        } else {
+            brief::title_of(plan, id)
+        };
+        for d in &node.file.docs {
+            let at = d.path.clone().or_else(|| d.url.clone()).unwrap_or_default();
+            docs.push(DocRow {
+                kind: if d.path.is_some() { "path" } else { "url" },
+                html: at.ends_with(".html") || at.ends_with(".htm"),
+                at,
+                name: d.name.clone(),
+                why: d.why.clone().unwrap_or_default(),
+                from: from.clone(),
+                from_id: id.to_string(),
+            });
+        }
+    }
+    let documents = part(docs, SHOWN, NOTHING_DOCS);
+
+    let empty = tops.is_empty() && focus.is_none();
+    OverviewView {
+        store: true,
+        rev,
+        project: top
+            .as_ref()
+            .map(|t| brief::title_of(plan, t))
+            .unwrap_or_default(),
+        message: empty.then(|| NO_TASKS.to_string()),
+        plan_hint: empty.then(plan_hint),
+        top: top.as_ref().map(ToString::to_string),
+        focus: focus.as_ref().map(ToString::to_string),
+        focus_gone,
+        crumbs: match &focus {
+            Some(f) => crumbs_of(plan, computed, f),
+            None => Vec::new(),
+        },
+        head,
+        your_turn,
+        due: due_part,
+        work,
+        next_up,
+        stuck,
+        busy,
+        lately,
+        documents,
+        problems: problems.iter().map(ToString::to_string).collect(),
+        problems_line: (!problems.is_empty()).then(|| {
+            format!(
+                "{} in the files",
+                plural(problems.len(), "problem", "problems")
+            )
+        }),
+        legend: legend(),
+        today: today.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::code::ListCode;
+    use super::super::compute::compute;
+    use super::super::log;
+    use super::super::testplan::{Rows, T, n};
+    use super::*;
+
+    const CODE: &str =
+        "blog/models/post.py::Post\nblog/feed.py::rank_posts\nblog/feed.py::build_feed";
+
+    fn today() -> Day {
+        Day::parse("2026-12-14").unwrap()
+    }
+
+    fn now() -> i64 {
+        crate::tours::time::parse("2026-12-14T11:00:00Z").unwrap()
+    }
+
+    /// A project task above two units. *Add likes* (approved): *Store likes* (`Like`, then `save_like` that reads it) and *Show them* (`rank_posts` reads
+    /// `save_like`, and a draft). *Follow users* (nobody approved it) changes `rank_posts` too.
+    fn rows() -> Rows {
+        let mut r = Rows::new();
+        let top = r.top("Minicart");
+        let likes = r.unit(&top, "Add likes");
+        let store = r.group(&likes, "Store likes");
+        r.leaf(
+            &store,
+            "todo",
+            &[T::creates("blog/models/like.py::Like", "one like")],
+        );
+        r.leaf(
+            &store,
+            "todo",
+            &[
+                T::creates("blog/store/likes.py::save_like", "keep a like"),
+                T::reads("blog/models/like.py::Like", "what it holds"),
+            ],
+        );
+        let show = r.group(&likes, "Show them");
+        r.leaf(
+            &show,
+            "todo",
+            &[
+                T::changes("blog/feed.py::rank_posts", "rank by likes"),
+                T::reads("blog/store/likes.py::save_like", "to count"),
+            ],
+        );
+        r.draft(&show, "think about paging");
+        let follows = r.unit(&top, "Follow users");
+        r.leaf(
+            &follows,
+            "proposed",
+            &[T::changes(
+                "blog/feed.py::rank_posts",
+                "only followed users",
+            )],
+        );
+        r
+    }
+
+    fn view_of(rows: &Rows, logs: &[(&TaskId, &str)], focus: Option<&TaskId>) -> OverviewView {
+        let plan = rows.plan();
+        let code = ListCode::parse(CODE);
+        let computed = compute(&plan, &code);
+        let mut by: BTreeMap<TaskId, String> = BTreeMap::new();
+        for (id, line) in logs {
+            let text = by.entry((*id).clone()).or_default();
+            text.push_str(line);
+            text.push('\n');
+        }
+        let logs: BTreeMap<TaskId, Log> = by
+            .into_iter()
+            .map(|(id, text)| (id, log::read(&text)))
+            .collect();
+        overview(
+            &plan,
+            &[],
+            &computed,
+            &logs,
+            None,
+            3,
+            &OverviewAsk {
+                focus: focus.cloned(),
+            },
+            today(),
+            now(),
+        )
+    }
+
+    fn lines(rows: &[RowView]) -> Vec<String> {
+        rows.iter()
+            .map(|r| {
+                format!(
+                    "{} {} {}",
+                    r.mark,
+                    r.number.clone().unwrap_or_default(),
+                    r.line
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_head_counts_what_is_under_the_focus_as_the_list_does() {
+        let rows = rows();
+        let plan = rows.plan();
+        let v = view_of(&rows, &[], None);
+        assert_eq!(v.head.title, "Minicart");
+        assert_eq!(v.head.size, "2 units · 5 leaves");
+        assert_eq!(v.head.leaves, 5);
+        let code = ListCode::parse(CODE);
+        let computed = compute(&plan, &code);
+        let none = BTreeMap::new();
+        let list = list::list(
+            &plan,
+            &[],
+            &computed,
+            &none,
+            3,
+            &ListAsk::from_words(None, None, None, None, None).unwrap(),
+            today(),
+        );
+        assert_eq!(v.head.bar, list.bar);
+        // focused on a unit: the unit's title, and its leaves, nodes and files
+        let likes = n(&plan, "1");
+        let v = view_of(&rows, &[], Some(&likes));
+        assert_eq!(v.head.title, "Add likes");
+        assert_eq!(v.head.size, "4 leaves · 3 nodes · 3 files");
+        assert_eq!(v.focus.as_deref(), Some(likes.as_str()));
+        assert_eq!(v.crumbs.last().unwrap().text, "1 Add likes");
+    }
+
+    #[test]
+    fn the_work_is_a_card_for_each_task_under_the_focus_and_drafts_are_one_line() {
+        let rows = rows();
+        let plan = rows.plan();
+        let top = view_of(&rows, &[], None);
+        let cards: Vec<(&str, &str)> = top
+            .work
+            .rows
+            .iter()
+            .map(|c| (c.row.line.as_str(), c.row.state.as_str()))
+            .collect();
+        // in work first, then the proposed
+        assert_eq!(
+            cards,
+            [("Add likes", "waiting"), ("Follow users", "proposed")]
+        );
+        assert_eq!(top.work.rows[0].size.text, "3 nodes · 3 files");
+        assert!(top.work.drafts.is_none());
+        let likes = n(&plan, "1");
+        let v = view_of(&rows, &[], Some(&likes));
+        assert_eq!(
+            v.work
+                .rows
+                .iter()
+                .map(|c| c.row.line.as_str())
+                .collect::<Vec<_>>(),
+            ["Store likes", "Show them"]
+        );
+        let show = n(&plan, "1.2");
+        let v = view_of(&rows, &[], Some(&show));
+        assert_eq!(
+            v.work.drafts.as_ref().unwrap().text,
+            "1 draft, not planned yet"
+        );
+        assert_eq!(v.work.rows.len(), 1);
+    }
+
+    #[test]
+    fn next_up_is_the_ready_leaves_the_one_most_others_wait_for_first() {
+        let rows = rows();
+        let v = view_of(&rows, &[], None);
+        // only `Like` is ready; `save_like` waits for it, and `rank_posts` for `save_like`
+        assert_eq!(
+            lines(
+                &v.next_up
+                    .rows
+                    .iter()
+                    .map(|r| r.row.clone())
+                    .collect::<Vec<_>>()
+            ),
+            ["○ 1.1.1 Like"]
+        );
+        assert_eq!(v.next_up.rows[0].waited_by, 1);
+        assert_eq!(v.next_up.rows[0].words, "1 waits for it");
+        assert_eq!(v.next_up.count, 1);
+    }
+
+    #[test]
+    fn stuck_is_the_leaves_that_wait_with_what_they_wait_for_the_longest_first() {
+        let rows = rows();
+        let plan = rows.plan();
+        let like = n(&plan, "1.1.1");
+        let save = n(&plan, "1.1.2");
+        let rank = n(&plan, "1.2.1");
+        let likes = n(&plan, "1");
+        let v = view_of(
+            &rows,
+            &[
+                (
+                    &likes,
+                    r#"{"type":"state","id":"e1","by":"you","at":"2026-12-14T10:00:00Z","from":"proposed","to":"todo"}"#,
+                ),
+                (
+                    &save,
+                    r#"{"type":"made","id":"e2","by":"claude-A","at":"2026-12-14T10:20:00Z","how":"add"}"#,
+                ),
+            ],
+            None,
+        );
+        let _ = like;
+        let stuck: Vec<(&str, &str)> = v
+            .stuck
+            .rows
+            .iter()
+            .map(|r| (r.row.line.as_str(), r.text.as_str()))
+            .collect();
+        // `rank_posts` has waited since the unit was approved (10:00), `save_like` since it was made (10:20)
+        assert_eq!(rank.to_string(), v.stuck.rows[0].row.id);
+        assert_eq!(
+            stuck,
+            [
+                ("rank_posts", "needs 1.1.2 · reads save_like"),
+                ("save_like", "needs 1.1.1 · reads Like"),
+            ]
+        );
+        assert_eq!(v.stuck.rows[0].waited.as_deref(), Some("1 h"));
+        assert_eq!(v.stuck.rows[1].waited.as_deref(), Some("40 min"));
+        assert_eq!(
+            v.stuck.rows[0].waits.as_ref().unwrap().row.id,
+            save.to_string()
+        );
+    }
+
+    #[test]
+    fn busy_nodes_are_where_two_open_tasks_meet_with_any_role() {
+        let rows = rows();
+        let v = view_of(&rows, &[], None);
+        let busy: Vec<(&str, usize, &str)> = v
+            .busy
+            .rows
+            .iter()
+            .map(|b| (b.node.name.as_str(), b.count, b.title.as_str()))
+            .collect();
+        // `rank_posts`: changed by 1.2.1 and by 2.1. `Like` and `save_like` are each in two leaves of one unit (a create and a read)
+        assert!(busy.contains(&("rank_posts", 2, "1.2.1 · 2.1")), "{busy:?}");
+        assert!(
+            busy.contains(&("save_like", 2, "1.1.2 · 1.2.1")),
+            "{busy:?}"
+        );
+        assert_eq!(v.busy.rows[0].words, "2 tasks");
+        assert!(v.busy.rows[0].file.is_some());
+        // a task that is done holds no node busy
+        let plan = rows.plan();
+        let mut rows = rows;
+        rows.restate(&n(&plan, "2.1"), "done");
+        let v = view_of(&rows, &[], None);
+        assert!(v.busy.rows.iter().all(|b| b.node.name != "rank_posts"));
+    }
+
+    #[test]
+    fn late_and_due_soon_are_on_the_task_that_carries_the_date_and_not_on_what_is_under_it() {
+        let mut rows = rows();
+        let plan = rows.plan();
+        rows.due(&n(&plan, "1"), "2026-12-20");
+        rows.due(&n(&plan, "2"), "2026-12-13");
+        let v = view_of(&rows, &[], None);
+        let got: Vec<(&str, &str, &str)> = v
+            .due
+            .rows
+            .iter()
+            .map(|d| (d.row.line.as_str(), d.when, d.due.text.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("Follow users", "late", "Dec 13 · late"),
+                ("Add likes", "due soon", "Dec 20 · due soon"),
+            ]
+        );
+        assert_eq!((v.due.count, v.due.late, v.due.soon), (2, 1, 1));
+        // seven days ahead is soon, the eighth is not
+        let mut rows = self::rows();
+        rows.due(&n(&plan, "1"), "2026-12-22");
+        assert_eq!(view_of(&rows, &[], None).due.count, 0);
+        let mut rows = self::rows();
+        rows.due(&n(&plan, "1"), "2026-12-21");
+        assert_eq!(view_of(&rows, &[], None).due.soon, 1);
+    }
+
+    #[test]
+    fn lately_is_the_newest_records_from_everyone_with_a_word_for_each() {
+        let rows = rows();
+        let plan = rows.plan();
+        let likes = n(&plan, "1");
+        let follows = n(&plan, "2");
+        let like = n(&plan, "1.1.1");
+        let v = view_of(
+            &rows,
+            &[
+                (
+                    &likes,
+                    r#"{"type":"made","id":"e1","by":"claude-a","at":"2026-12-14T10:40:00Z","how":"plan"}"#,
+                ),
+                (
+                    &likes,
+                    r#"{"type":"state","id":"e2","by":"you","at":"2026-12-14T10:42:00Z","from":"proposed","to":"todo"}"#,
+                ),
+                (
+                    &follows,
+                    r#"{"type":"made","id":"e3","by":"claude-b","at":"2026-12-13T09:00:00Z","how":"plan"}"#,
+                ),
+                (
+                    &like,
+                    r#"{"type":"made","id":"e4","by":"claude-a","at":"2026-12-14T10:40:00Z","how":"plan"}"#,
+                ),
+                (
+                    &like,
+                    r#"{"type":"state","id":"e6","by":"you","at":"2026-12-14T10:42:00Z","from":"proposed","to":"todo"}"#,
+                ),
+                (
+                    &like,
+                    r#"{"type":"seen","id":"e5","by":"claude-a","at":"2026-12-14T10:50:00Z","node":"blog/models/like.py::Like","hash":"x"}"#,
+                ),
+            ],
+            None,
+        );
+        let got: Vec<(&str, &str)> = v
+            .lately
+            .rows
+            .iter()
+            .map(|r| (r.words.as_str(), r.text.as_str()))
+            .collect();
+        // a `made` of a leaf made by a plan is its unit's, the approval written on a leaf is its unit's, a `seen` is a trace: none is a line
+        assert_eq!(
+            got,
+            [
+                ("10:42", "you approved 1 Add likes"),
+                ("10:40", "claude-a proposed 1 Add likes"),
+                ("yesterday", "claude-b proposed 2 Follow users"),
+            ]
+        );
+        assert_eq!(v.lately.rows[0].task.id, likes.to_string());
+        assert_eq!(v.lately.more, None);
+        // focused on the second unit: only its lines
+        let v = view_of(
+            &rows,
+            &[
+                (
+                    &follows,
+                    r#"{"type":"made","id":"e3","by":"claude-b","at":"2026-12-13T09:00:00Z","how":"plan"}"#,
+                ),
+                (
+                    &likes,
+                    r#"{"type":"state","id":"e2","by":"you","at":"2026-12-14T10:42:00Z","from":"proposed","to":"todo"}"#,
+                ),
+            ],
+            Some(&follows),
+        );
+        assert_eq!(v.lately.count, 1);
+    }
+
+    #[test]
+    fn your_turn_has_what_waits_for_you_under_the_focus_and_how_many_in_all() {
+        let rows = rows();
+        let plan = rows.plan();
+        let v = view_of(&rows, &[], None);
+        assert_eq!(v.your_turn.count, 1);
+        assert_eq!(v.your_turn.rows[0].line, "Follow users");
+        let likes = n(&plan, "1");
+        let v = view_of(&rows, &[], Some(&likes));
+        assert_eq!(v.your_turn.count, 0);
+        assert_eq!(v.your_turn.empty.as_deref(), Some(NOTHING_WAITS));
+        // focused on the plan itself: it waits for you, so it is in it
+        let follows = n(&plan, "2");
+        assert_eq!(view_of(&rows, &[], Some(&follows)).your_turn.count, 1);
+    }
+
+    #[test]
+    fn documents_are_the_focuss_and_those_above_it_with_the_plan_first() {
+        let mut rows = rows();
+        let plan = rows.plan();
+        let top = plan.roots()[0].clone();
+        rows.also(&top, "[[doc]]\npath = \"docs/style.md\"\nwhy = \"how the blog is written\"\n\n[[doc]]\nurl = \"https://example.com/api\"\nname = \"api\"\nwhy = \"their routes\"");
+        let likes = n(&plan, "1");
+        rows.also(
+            &likes,
+            "[[doc]]\npath = \"docs/likes.html\"\nwhy = \"what a like is\"",
+        );
+        let plan = rows.plan();
+        let code = ListCode::parse(CODE);
+        let computed = compute(&plan, &code);
+        let none = BTreeMap::new();
+        let ask = OverviewAsk {
+            focus: Some(likes.clone()),
+        };
+        let v = overview(
+            &plan,
+            &[],
+            &computed,
+            &none,
+            Some("# Likes\n\nA like is one user on one post."),
+            1,
+            &ask,
+            today(),
+            now(),
+        );
+        let got: Vec<(&str, &str, &str, &str)> = v
+            .documents
+            .rows
+            .iter()
+            .map(|d| (d.kind, d.at.as_str(), d.why.as_str(), d.from.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("plan", "plan.md", "Likes", "this task"),
+                ("path", "docs/likes.html", "what a like is", "this task"),
+                (
+                    "path",
+                    "docs/style.md",
+                    "how the blog is written",
+                    "the project"
+                ),
+                (
+                    "url",
+                    "https://example.com/api",
+                    "their routes",
+                    "the project"
+                ),
+            ]
+        );
+        assert!(v.documents.rows[1].html && !v.documents.rows[2].html);
+        // at the top: the project's own
+        let v = overview(
+            &plan,
+            &[],
+            &computed,
+            &none,
+            None,
+            1,
+            &OverviewAsk { focus: None },
+            today(),
+            now(),
+        );
+        assert_eq!(v.documents.count, 2);
+        // none: it says so
+        let bare = view_of(&self::rows(), &[], None);
+        assert_eq!(bare.documents.empty.as_deref(), Some(NOTHING_DOCS));
+    }
+
+    #[test]
+    fn a_focus_that_is_gone_is_the_project_and_a_plan_with_no_task_says_so() {
+        let rows = rows();
+        let plan = rows.plan();
+        let gone = TaskId::parse("zzzz").unwrap();
+        let v = view_of(&rows, &[], Some(&gone));
+        assert_eq!(v.focus, None);
+        assert_eq!(v.focus_gone.as_deref(), Some("zzzz"));
+        assert_eq!(v.head.title, "Minicart");
+        let _ = plan;
+        let none = Rows::new();
+        let v = view_of(&none, &[], None);
+        assert_eq!(v.message.as_deref(), Some(NO_TASKS));
+        assert!(v.plan_hint.is_some());
+        let v = no_store(&OverviewAsk { focus: None }, today(), "folder");
+        assert!(!v.store);
+        assert_eq!(v.head.title, "folder");
+    }
+}

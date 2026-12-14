@@ -226,9 +226,9 @@ export interface TasksListParams {
   show?: "all" | "leaves";
 }
 
-/** `vnoc/tasksList`: the List, ready to draw. The core searched, grouped and sorted it. */
-export interface TasksList {
-  /** false: there is no store, and `groups` is empty */
+/** What every view of the Tasks page says before its own parts: where it is, what the project is called, the files' problems and the legend. The page's head is drawn from the one that is showing. */
+export interface TasksFrame {
+  /** false: there is no store, and the view has nothing to draw but `message` */
   store: boolean;
   rev: number;
   /** what the head says at the top, as a title (the first piece of the path when focused): the top task's title when the plan has one, else the project's folder */
@@ -240,10 +240,21 @@ export interface TasksList {
   top: string | null;
   /** the focus as the core has it; null at *All tasks* */
   focus: string | null;
-  /** the focus the page asked for is not in the plan any more: the list is at *All tasks* */
+  /** the focus the page asked for is not in the plan any more: the view is at *All tasks* */
   focus_gone: string | null;
   /** from the top to the focus, the focus last; empty at *All tasks* */
   crumbs: TaskCrumb[];
+  /** what is wrong in the files, as `list` says it */
+  problems: string[];
+  /** the quiet line over the view that opens them: `2 problems in the files`; null when there are none */
+  problems_line: string | null;
+  legend: TaskLegend;
+  /** the day *late* and *due soon* were computed against */
+  today: string;
+}
+
+/** `vnoc/tasksList`: the List, ready to draw. The core searched, grouped and sorted it. */
+export interface TasksList extends TasksFrame {
   /** `6 leaves · 1 doing · 1 review` */
   summary: string;
   bar: TaskBarPiece[];
@@ -257,12 +268,190 @@ export interface TasksList {
   /** the keys of the labels under the focus: what *group by a label* may name */
   label_keys: string[];
   groups: TaskListGroup[];
-  problems: string[];
-  /** the quiet line over the rows that opens them: `2 problems in the files`; null when there are none */
-  problems_line: string | null;
-  legend: TaskLegend;
-  /** the day *late* and *due soon* were computed against */
-  today: string;
+}
+
+/** What `vnoc/tasksOverview` is asked. */
+export interface TasksOverviewParams {
+  /** only what is under this task; none is the project */
+  focus?: string;
+}
+
+/** The head of the Overview: what is in focus, how big it is, and where it stands. */
+export interface TaskOverviewHead {
+  /** the focus's title; at the top the project's name */
+  title: string;
+  /** `3 units · 10 leaves`, or for a unit `6 leaves · 5 nodes · 3 files` */
+  size: string;
+  /** the counts by state, in the bar's words: `3 done · 1 doing · 2 ready` */
+  counts: string;
+  /** the one bar: the same as the List's, on every level */
+  bar: TaskBarPiece[];
+  leaves: number;
+}
+
+/** A task named by where it is: for a link. */
+export interface TaskRef {
+  id: string;
+  number: string | null;
+  line: string;
+}
+
+/** *Your turn*, the first rows of it under the focus. `count` is how many there are in all. */
+export interface TaskOverviewYourTurn {
+  count: number;
+  rows: TaskTurnRow[];
+  /** the words to say when there is none */
+  empty: string | null;
+  /** what is not drawn, in words: `+ 4 more`; null when every one is */
+  more: string | null;
+}
+
+/** A task that is late or due soon, with its line of the due date. */
+export interface TaskOverviewDueRow extends TaskRow {
+  due: TaskDue;
+  /** `late` · `due soon` */
+  when: "late" | "due soon";
+}
+
+/** *Late · due soon*: nothing is drawn when there is none. */
+export interface TaskOverviewDue {
+  count: number;
+  late: number;
+  soon: number;
+  rows: TaskOverviewDueRow[];
+  /** what is not drawn, in words: `+ 4 more`; null when every one is */
+  more: string | null;
+}
+
+/** Drafts, as one line. */
+export interface TaskOverviewDrafts {
+  count: number;
+  /** `3 drafts, not planned yet` */
+  text: string;
+}
+
+/** The work: a card for each task directly under the focus, those in work first, then the proposed. */
+export interface TaskOverviewWork {
+  /** the cards there are (the rows are the first of them) */
+  count: number;
+  rows: TaskListRow[];
+  drafts: TaskOverviewDrafts | null;
+  empty: string | null;
+  /** what is not drawn, in words: `+ 4 more`; null when every one is */
+  more: string | null;
+}
+
+/** A ready leaf, and how many wait for it. */
+export interface TaskOverviewNextRow extends TaskRow {
+  waited_by: number;
+  /** `2 wait for it`; empty when none does */
+  words: string;
+}
+
+export interface TaskOverviewNext {
+  count: number;
+  rows: TaskOverviewNextRow[];
+  empty: string | null;
+  /** what is not drawn, in words: `+ 4 more`; null when every one is */
+  more: string | null;
+}
+
+/** A leaf that waits, and for what. */
+export interface TaskOverviewStuckRow extends TaskRow {
+  /** the first task it waits for, with the reason */
+  waits: TaskRelation | null;
+  /** what it waits for, in words: `needs 1.1.2 · reads save_like +1` */
+  text: string;
+  /** since when it has waited (UTC) */
+  since: string | null;
+  /** `40 min` */
+  waited: string | null;
+}
+
+export interface TaskOverviewStuck {
+  count: number;
+  rows: TaskOverviewStuckRow[];
+  empty: string | null;
+  /** what is not drawn, in words: `+ 4 more`; null when every one is */
+  more: string | null;
+}
+
+/** A node that two or more open tasks meet on. */
+export interface TaskOverviewBusyRow {
+  node: TaskNodeRef;
+  /** the file a click opens; null for a folder */
+  file: string | null;
+  count: number;
+  /** `2 tasks` */
+  words: string;
+  /** which tasks: `1.2.2 · 3` */
+  title: string;
+}
+
+export interface TaskOverviewBusy {
+  count: number;
+  rows: TaskOverviewBusyRow[];
+  empty: string | null;
+  /** what is not drawn, in words: `+ 4 more`; null when every one is */
+  more: string | null;
+}
+
+/** One line of a log: when, who, what. */
+export interface TaskOverviewLatelyRow {
+  /** UTC, as written */
+  at: string;
+  /** `10:44`, `yesterday`, `Dec 1` */
+  words: string;
+  by: string;
+  /** `approved`, `finished`, … */
+  what: string;
+  task: TaskRef;
+  /** the line whole: `you approved 1 Add likes` */
+  text: string;
+}
+
+export interface TaskOverviewLately {
+  count: number;
+  rows: TaskOverviewLatelyRow[];
+  empty: string | null;
+  /** what is not drawn, in words: `+ 4 more`; null when every one is */
+  more: string | null;
+}
+
+/** A document of the focus or of a task above it. */
+export interface TaskOverviewDocRow {
+  /** `plan` (the focus's own `plan.md`) · `path` (a file of the project) · `url` (a page outside it) */
+  kind: "plan" | "path" | "url";
+  at: string;
+  name: string | null;
+  /** what it is: the document's why, or the first line of a plan */
+  why: string;
+  /** whose it is: `this task`, `the project`, or the title of the task above */
+  from: string;
+  from_id: string;
+  /** an `.html` page */
+  html: boolean;
+}
+
+export interface TaskOverviewDocuments {
+  count: number;
+  rows: TaskOverviewDocRow[];
+  empty: string | null;
+  /** what is not drawn, in words: `+ 4 more`; null when every one is */
+  more: string | null;
+}
+
+/** `vnoc/tasksOverview`: where the project, or the task in focus, stands, ready to draw. Every part, count, order and word is the core's. */
+export interface TasksOverview extends TasksFrame {
+  head: TaskOverviewHead;
+  your_turn: TaskOverviewYourTurn;
+  due: TaskOverviewDue;
+  work: TaskOverviewWork;
+  next_up: TaskOverviewNext;
+  stuck: TaskOverviewStuck;
+  busy: TaskOverviewBusy;
+  lately: TaskOverviewLately;
+  documents: TaskOverviewDocuments;
 }
 
 /** One record of a task's log. */

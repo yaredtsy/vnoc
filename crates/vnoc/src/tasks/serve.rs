@@ -1243,6 +1243,55 @@ pub fn turn_logs(plan: &Plan, store: &Store) -> BTreeMap<TaskId, Log> {
         .collect()
 }
 
+/// One thing that waits for you, as a list draws it, at `now` (seconds since 1970). *Your turn* and the Overview's part of it are made by this.
+pub(super) fn turn_row(plan: &Plan, row: &turn::Row, now: i64) -> TurnRowView {
+    let id = &row.task;
+    let (mark, state, about) = match row.kind {
+        Kind::Proposed => (
+            "◇",
+            "proposed",
+            format!("a plan · {}", plan_summary(plan, id).text),
+        ),
+        Kind::Review => ("◎", "review", "a leaf in review".to_string()),
+        Kind::Question => (
+            "?",
+            "needs you",
+            match (&row.text, row.options.len()) {
+                (Some(text), 0) => format!("question · {text}"),
+                (Some(text), n) => format!("question · {text} · {n} options"),
+                (None, _) => "a question".to_string(),
+            },
+        ),
+        Kind::Proposal => (
+            "?",
+            "needs you",
+            format!("a proposal · {}", row.text.clone().unwrap_or_default()),
+        ),
+    };
+    TurnRowView {
+        id: id.to_string(),
+        number: plan.number(id).map(str::to_string),
+        kind: row.kind.as_str(),
+        mark,
+        state,
+        line: brief::title_of(plan, id),
+        about,
+        waited: row
+            .since
+            .as_deref()
+            .and_then(crate::tours::time::parse)
+            .map(|since| waited_words(since, now)),
+        since: row.since.clone(),
+        holds_up: row.holds_up,
+        buttons: vec![Button {
+            verb: "look",
+            label: "Look".to_string(),
+            primary: true,
+            ask: None,
+        }],
+    }
+}
+
 /// The view of *Your turn*, at `now` (seconds since 1970).
 pub fn turn(
     plan: &Plan,
@@ -1253,53 +1302,7 @@ pub fn turn(
 ) -> TurnView {
     let rows: Vec<TurnRowView> = turn::your_turn(plan, computed, logs)
         .into_iter()
-        .map(|row| {
-            let id = &row.task;
-            let (mark, state, about) = match row.kind {
-                Kind::Proposed => (
-                    "◇",
-                    "proposed",
-                    format!("a plan · {}", plan_summary(plan, id).text),
-                ),
-                Kind::Review => ("◎", "review", "a leaf in review".to_string()),
-                Kind::Question => (
-                    "?",
-                    "needs you",
-                    match (&row.text, row.options.len()) {
-                        (Some(text), 0) => format!("question · {text}"),
-                        (Some(text), n) => format!("question · {text} · {n} options"),
-                        (None, _) => "a question".to_string(),
-                    },
-                ),
-                Kind::Proposal => (
-                    "?",
-                    "needs you",
-                    format!("a proposal · {}", row.text.clone().unwrap_or_default()),
-                ),
-            };
-            TurnRowView {
-                id: id.to_string(),
-                number: plan.number(id).map(str::to_string),
-                kind: row.kind.as_str(),
-                mark,
-                state,
-                line: brief::title_of(plan, id),
-                about,
-                waited: row
-                    .since
-                    .as_deref()
-                    .and_then(crate::tours::time::parse)
-                    .map(|since| waited_words(since, now)),
-                since: row.since,
-                holds_up: row.holds_up,
-                buttons: vec![Button {
-                    verb: "look",
-                    label: "Look".to_string(),
-                    primary: true,
-                    ask: None,
-                }],
-            }
-        })
+        .map(|row| turn_row(plan, &row, now))
         .collect();
     TurnView {
         store: true,
@@ -1356,6 +1359,9 @@ type KeptTurn = Option<(Option<Stamp>, i64, Arc<serde_json::Value>)>;
 /// The Lists, each under the ask it answers: they are kept under the stamp and the day (a date's *late* moves at midnight). A few are kept, the page asks the same one again.
 type KeptLists = (Option<Stamp>, Day, Vec<(String, Arc<serde_json::Value>)>);
 
+/// The Overviews, each under the ask it answers: kept under the stamp and the minute (how long a row has waited is words that move, and a day's end is a minute's end).
+type KeptOverviews = (Option<Stamp>, i64, Vec<(String, Arc<serde_json::Value>)>);
+
 /// How many different asks of the List are kept at once.
 const KEPT_LISTS: usize = 8;
 
@@ -1368,6 +1374,7 @@ pub struct Kept {
     panels: Mutex<KeptPanels>,
     turn: Mutex<KeptTurn>,
     lists: Mutex<KeptLists>,
+    overviews: Mutex<KeptOverviews>,
     told: Mutex<Option<Option<Stamp>>>,
     /// the poll of `rev` is running
     pub watching: AtomicBool,
@@ -1423,6 +1430,29 @@ impl Kept {
         let mut kept = self.lists.lock().unwrap_or_else(|e| e.into_inner());
         if kept.0 != stamp || kept.1 != today {
             *kept = (stamp, today, Vec::new());
+        } else if let Some((_, view)) = kept.2.iter().find(|(a, _)| a == ask) {
+            return view.clone();
+        }
+        let view = Arc::new(make());
+        if kept.2.len() >= KEPT_LISTS {
+            kept.2.remove(0);
+        }
+        kept.2.push((ask.to_string(), view.clone()));
+        self.told_first(stamp);
+        view
+    }
+
+    /// The Overview asked as `ask`, under `stamp` and in the minute `minute`: the one kept when it was made under the same, else made by `make` and kept.
+    pub fn overview(
+        &self,
+        ask: &str,
+        stamp: Option<Stamp>,
+        minute: i64,
+        make: impl FnOnce() -> serde_json::Value,
+    ) -> Arc<serde_json::Value> {
+        let mut kept = self.overviews.lock().unwrap_or_else(|e| e.into_inner());
+        if kept.0 != stamp || kept.1 != minute {
+            *kept = (stamp, minute, Vec::new());
         } else if let Some((_, view)) = kept.2.iter().find(|(a, _)| a == ask) {
             return view.clone();
         }

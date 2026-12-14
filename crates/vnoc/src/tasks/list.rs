@@ -247,7 +247,7 @@ pub struct ListDue {
 }
 
 impl ListDue {
-    fn of(line: DueLine) -> ListDue {
+    pub(super) fn of(line: DueLine) -> ListDue {
         let mut text = line.short.clone();
         if let Some(mark) = line.mark {
             text += &format!(" · {mark}");
@@ -295,7 +295,7 @@ pub struct PlanHint {
     pub copy: String,
 }
 
-fn plan_hint() -> PlanHint {
+pub(super) fn plan_hint() -> PlanHint {
     PlanHint {
         lines: vec![
             "A plan is a project's work cut into tasks: each one changes a node of the code, and says why.".to_string(),
@@ -387,12 +387,12 @@ fn sort_word(ask: &ListAsk) -> Option<String> {
 
 /// What is known of a task and of what is under it: one pass, bottom up.
 #[derive(Debug, Clone, Default)]
-struct Agg {
-    leaves: usize,
-    nodes: BTreeSet<String>,
-    files: BTreeSet<String>,
+pub(super) struct Agg {
+    pub(super) leaves: usize,
+    pub(super) nodes: BTreeSet<String>,
+    pub(super) files: BTreeSet<String>,
     /// the newest `at` of a record
-    changed: Option<String>,
+    pub(super) changed: Option<String>,
 }
 
 impl Agg {
@@ -424,7 +424,7 @@ fn folder_of(address: &str, kind: &str) -> String {
     }
 }
 
-fn plural(n: usize, one: &str, many: &str) -> String {
+pub(super) fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
@@ -444,7 +444,7 @@ fn state_rank(shown: Option<Shown>) -> usize {
 }
 
 /// Everything the page is told of one task and the keys it is sorted and grouped by.
-struct Item {
+pub(super) struct Item {
     row: ListRow,
     /// the position in the plan: the order of *number*
     order: usize,
@@ -457,11 +457,11 @@ struct Item {
     agg: Agg,
 }
 
-struct Maker<'a> {
-    draw: Draw<'a>,
+pub(super) struct Maker<'a> {
+    pub(super) draw: Draw<'a>,
     ask: &'a ListAsk,
     today: Day,
-    items: HashMap<TaskId, Item>,
+    pub(super) items: HashMap<TaskId, Item>,
     /// the tasks to draw, when there is a search: what it found and the tasks above that
     keep: Option<BTreeSet<TaskId>>,
 }
@@ -607,15 +607,9 @@ impl Maker<'_> {
     }
 
     fn changed(&self, at: &str) -> Changed {
-        let words = match crate::tours::time::parse(at).map(Day::of_time) {
-            Some(day) if day == self.today => at.get(11..16).unwrap_or(at).to_string(),
-            Some(day) if day.plus(1) == self.today => "yesterday".to_string(),
-            Some(day) => day.short(),
-            None => at.to_string(),
-        };
         Changed {
             at: at.to_string(),
-            words,
+            words: time_words(at, self.today),
         }
     }
 
@@ -735,7 +729,7 @@ impl Maker<'_> {
     // ---- rows
 
     /// `id`'s row, as it is drawn at `depth` (the tree) or flat (depth 0).
-    fn row_at(&self, id: &TaskId, depth: usize, parent: Option<&TaskId>) -> ListRow {
+    pub(super) fn row_at(&self, id: &TaskId, depth: usize, parent: Option<&TaskId>) -> ListRow {
         let mut row = self.items[id].row.clone();
         row.row.depth = depth;
         row.row.parent = parent.map(ToString::to_string);
@@ -826,8 +820,41 @@ impl Maker<'_> {
     }
 }
 
+/// A time as a row says it: `10:44` for today, `yesterday`, else `Dec 1`.
+pub(super) fn time_words(at: &str, today: Day) -> String {
+    match crate::tours::time::parse(at).map(Day::of_time) {
+        Some(day) if day == today => at.get(11..16).unwrap_or(at).to_string(),
+        Some(day) if day.plus(1) == today => "yesterday".to_string(),
+        Some(day) => day.short(),
+        None => at.to_string(),
+    }
+}
+
+/// What the List and the Overview know of the tasks under `tops`: one pass, bottom up. Gives the maker, and what is under all of `tops` added up.
+pub(super) fn gather<'a>(
+    draw: Draw<'a>,
+    ask: &'a ListAsk,
+    today: Day,
+    tops: &[TaskId],
+) -> (Maker<'a>, Agg) {
+    let mut maker = Maker {
+        draw,
+        ask,
+        today,
+        items: HashMap::new(),
+        keep: None,
+    };
+    let mut order = 0;
+    let mut under = Agg::default();
+    for top in tops {
+        let a = maker.make(top, &mut order);
+        under.add(&a);
+    }
+    (maker, under)
+}
+
 /// The sum of what a list of tasks counts.
-fn sum_counts(computed: &Computed, ids: &[TaskId]) -> Counts {
+pub(super) fn sum_counts(computed: &Computed, ids: &[TaskId]) -> Counts {
     let mut sum = Counts::default();
     for id in ids {
         let c = computed.counts(id);
@@ -894,19 +921,7 @@ pub fn list(
         Some(f) => draw.shown_under(f),
         None => draw.tops().0,
     };
-    let mut maker = Maker {
-        draw,
-        ask,
-        today,
-        items: HashMap::new(),
-        keep: None,
-    };
-    let mut order = 0;
-    let mut under_focus = Agg::default();
-    for top in &tops {
-        let a = maker.make(top, &mut order);
-        under_focus.add(&a);
-    }
+    let (mut maker, _) = gather(draw, ask, today, &tops);
     // every task under the focus, in the plan's order
     let mut scope: Vec<TaskId> = maker.items.keys().cloned().collect();
     scope.sort_by_key(|id| maker.items[id].order);
@@ -1012,7 +1027,7 @@ pub fn list(
     }
 }
 
-fn crumbs_of(plan: &Plan, computed: &Computed, focus: &TaskId) -> Vec<Crumb> {
+pub(super) fn crumbs_of(plan: &Plan, computed: &Computed, focus: &TaskId) -> Vec<Crumb> {
     plan.path_to(focus)
         .iter()
         .enumerate()

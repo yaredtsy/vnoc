@@ -7728,3 +7728,359 @@ fn the_list_is_the_golden_file_at_all_tasks_and_grouped_by_file_under_likes() {
     golden("task-list-grouped.json", &grouped, &ids);
     core.finish();
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------- the Overview (TK33c)
+
+fn overview_rows(part: &Value) -> Vec<&Value> {
+    part["rows"].as_array().unwrap().iter().collect()
+}
+
+fn overview_lines(part: &Value) -> Vec<String> {
+    overview_rows(part)
+        .iter()
+        .map(|r| {
+            format!(
+                "{} {}",
+                r["number"].as_str().unwrap_or(""),
+                r["line"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn the_overview_at_the_top_has_the_heads_counts_of_the_list_and_what_waits_for_you() {
+    let (root, ids) = tasks_planned("overview-top");
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    let list = core.request("vnoc/tasksList", json!({})).unwrap();
+    let turn = core.request("vnoc/tasksTurn", Value::Null).unwrap();
+    assert_eq!(view["store"], true);
+    assert_eq!(view["focus"], Value::Null);
+    assert_eq!(view["head"]["title"], "Miniblog");
+    // the head's counts are the List's
+    assert_eq!(view["head"]["bar"], list["bar"]);
+    assert_eq!(view["head"]["leaves"], 10);
+    assert_eq!(view["head"]["size"], "3 units · 10 leaves");
+    // your turn is *Your turn*: the same rows, the longest waiting first
+    assert_eq!(view["your_turn"]["count"], turn["count"]);
+    let yours: Vec<&str> = overview_rows(&view["your_turn"])
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    let theirs: Vec<&str> = turn["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .take(yours.len())
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(yours, theirs);
+    assert!(view["your_turn"]["count"].as_u64().unwrap() >= 2);
+    // the work: a card for each unit, in work first, then the proposed
+    let cards: Vec<String> = overview_rows(&view["work"])
+        .iter()
+        .map(|r| {
+            format!(
+                "{} {}",
+                r["line"].as_str().unwrap(),
+                r["state"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(cards.len(), 3, "{cards:?}");
+    assert!(cards[0].starts_with("Add likes"), "{cards:?}");
+    assert!(
+        cards[1].ends_with("proposed") && cards[2].ends_with("proposed"),
+        "{cards:?}"
+    );
+    assert!(view["work"]["drafts"].is_null());
+    // busy nodes: where two open tasks meet, any role
+    let busy: Vec<(String, u64)> = overview_rows(&view["busy"])
+        .iter()
+        .map(|b| {
+            (
+                b["node"]["name"].as_str().unwrap().to_string(),
+                b["count"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert!(busy.contains(&("rank_posts".to_string(), 2)), "{busy:?}");
+    // `Post`: the rename changes it, follows 2.2 reads it, and likes 1.1.1 reads it (likes.toml): three, where build/05 says two
+    assert!(busy.contains(&("Post".to_string(), 3)), "{busy:?}");
+    // a part with nothing says so in the core's words; late · due soon has no row without a date
+    assert_eq!(view["due"]["count"], 0);
+    assert_eq!(view["legend"]["marks"].as_array().unwrap().len(), 9);
+    // the same ask again is kept: the same answer
+    assert_eq!(core.request("vnoc/tasksOverview", json!({})).unwrap(), view);
+    let _ = ids;
+    core.finish();
+}
+
+#[test]
+fn next_up_has_the_ready_leaves_of_what_is_approved_the_most_waited_for_first_and_stuck_has_what_waits()
+ {
+    let (root, ids) = tasks_planned("overview-next");
+    for unit in ["follows:follows", "rename:rename"] {
+        let out = vnoc_task(&root, &["approve", id_of(&ids, unit)], "", None);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    let next = overview_rows(&view["next_up"]);
+    assert!(!next.is_empty(), "{view}");
+    // every row is a ready leaf, and the one most others wait for comes first
+    let waited: Vec<u64> = next
+        .iter()
+        .map(|r| r["waited_by"].as_u64().unwrap())
+        .collect();
+    assert!(waited.windows(2).all(|w| w[0] >= w[1]), "{waited:?}");
+    assert!(
+        next.iter()
+            .all(|r| r["state"] == "ready" && r["kind"] == "leaf")
+    );
+    for row in &next {
+        let n = row["waited_by"].as_u64().unwrap();
+        let words = row["words"].as_str().unwrap();
+        assert_eq!(words.is_empty(), n == 0, "{row}");
+    }
+    // stuck: the leaves that wait, each with what it waits for
+    let stuck = overview_rows(&view["stuck"]);
+    assert!(!stuck.is_empty(), "{view}");
+    for row in &stuck {
+        assert_eq!(row["state"], "waiting");
+        assert!(row["text"].as_str().unwrap().starts_with("needs "), "{row}");
+        assert!(row["waits"]["row"]["id"].is_string(), "{row}");
+    }
+    assert_eq!(
+        view["next_up"]["count"].as_u64().unwrap()
+            + view["stuck"]["count"].as_u64().unwrap()
+            + view["head"]["bar"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(
+                    |p| ["doing", "review", "needs you", "done", "proposed", "draft"]
+                        .contains(&p["state"].as_str().unwrap())
+                )
+                .map(|p| p["count"].as_u64().unwrap())
+                .sum::<u64>(),
+        10
+    );
+    core.finish();
+}
+
+#[test]
+fn focused_on_likes_the_overview_has_only_likes_parts_and_a_date_is_late_the_day_after_it() {
+    let (root, ids) = tasks_planned("overview-focus");
+    let likes = id_of(&ids, "likes:likes").to_string();
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core
+        .request("vnoc/tasksOverview", json!({ "focus": likes }))
+        .unwrap();
+    assert_eq!(view["focus"], likes);
+    assert_eq!(view["head"]["title"], "Add likes");
+    assert_eq!(view["head"]["leaves"], 6);
+    let crumbs: Vec<&str> = view["crumbs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(crumbs, ["Miniblog", "1 Add likes"]);
+    // its parts are the cards: only what is under likes
+    let cards = overview_lines(&view["work"]);
+    assert!(cards.iter().all(|c| c.starts_with("1.")), "{cards:?}");
+    assert!(cards.len() >= 3, "{cards:?}");
+    // nothing of the other units is in any part
+    for part in ["your_turn", "next_up", "stuck", "busy", "lately"] {
+        for row in overview_rows(&view[part]) {
+            let text = row.to_string();
+            assert!(
+                !text.contains("Follow users") && !text.contains("Rename Post.body"),
+                "{part}: {text}"
+            );
+        }
+    }
+    core.finish();
+    // a unit with a date six days ahead is due soon, and late the day after it
+    let out = vnoc_task(&root, &["edit", &likes, "--due", "2026-12-21"], "", None);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    assert_eq!(view["due"]["soon"], 1, "{}", view["due"]);
+    assert_eq!(view["due"]["rows"][0]["line"], "Add likes");
+    assert_eq!(view["due"]["rows"][0]["when"], "due soon");
+    assert_eq!(view["due"]["rows"][0]["due"]["text"], "Dec 21 · due soon");
+    core.finish();
+    let mut core = list_core(&root, "2026-12-22");
+    let view = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    assert_eq!(
+        (view["due"]["late"].clone(), view["due"]["soon"].clone()),
+        (json!(1), json!(0))
+    );
+    assert_eq!(view["due"]["rows"][0]["when"], "late");
+    core.finish();
+}
+
+#[test]
+fn lately_is_the_newest_records_first_and_a_plan_written_by_another_process_is_in_your_turn_once_the_core_is_told()
+ {
+    let root = tasks_project("overview-lately");
+    let mut core = list_core(&root, "2026-12-15");
+    let none = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    assert_eq!(none["store"], false);
+    assert!(none["message"].as_str().unwrap().contains("no tasks yet"));
+    assert_eq!(none["plan_hint"]["lines"].as_array().unwrap().len(), 2);
+    let ids = plan_miniblog(&root);
+    core.wait_for_tasks_rev(store_rev(&root));
+    let view = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    assert_eq!(view["your_turn"]["count"], 2, "follows and rename");
+    // *lately*: the plans' own records, the newest first, from everyone
+    let lately = overview_rows(&view["lately"]);
+    let whats: Vec<&str> = lately.iter().map(|r| r["what"].as_str().unwrap()).collect();
+    // a plan by you is approved as it is made: it has no `approved` record, and the top task, a draft until it was given units, `planned`
+    assert!(
+        whats.contains(&"proposed") && whats.contains(&"planned") && !whats.contains(&"approved"),
+        "{whats:?}"
+    );
+    let ats: Vec<&str> = lately.iter().map(|r| r["at"].as_str().unwrap()).collect();
+    assert!(ats.windows(2).all(|w| w[0] >= w[1]), "{ats:?}");
+    // approving is news: the next ask has one record more at the top (a time is to the second: the approval is not in the second the plans were made in)
+    let before = view["lately"]["count"].as_u64().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "approve", "id": id_of(&ids, "follows:follows") }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    core.wait_for_tasks_rev(store_rev(&root));
+    let view = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    assert_eq!(view["your_turn"]["count"], 1);
+    assert_eq!(view["lately"]["count"].as_u64().unwrap(), before + 1);
+    assert_eq!(view["lately"]["rows"][0]["what"], "approved");
+    assert_eq!(view["lately"]["rows"][0]["by"], "you");
+    core.finish();
+}
+
+#[test]
+fn the_overview_is_the_golden_file_at_the_top_and_focused_on_likes() {
+    let (root, ids) = tasks_planned("overview-golden");
+    let likes = id_of(&ids, "likes:likes").to_string();
+    let out = vnoc_task(&root, &["edit", &likes, "--due", "2026-12-20"], "", None);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    tasks::fix_times(&root);
+    let mut core = list_core(&root, "2026-12-15");
+    let mut top = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    top["rev"] = json!(0);
+    scrub_waited(&mut top);
+    golden("task-overview.json", &top, &ids);
+    let mut focused = core
+        .request("vnoc/tasksOverview", json!({ "focus": likes }))
+        .unwrap();
+    focused["rev"] = json!(0);
+    scrub_waited(&mut focused);
+    golden("task-overview-focused.json", &focused, &ids);
+    core.finish();
+}
+
+/// How long a thing has waited moves with the clock: the golden holds the times, not the words made from them.
+fn scrub_waited(view: &mut Value) {
+    match view {
+        Value::Object(map) => {
+            for (key, value) in map.iter_mut() {
+                if key == "waited" && value.is_string() {
+                    *value = json!("<waited>");
+                } else {
+                    scrub_waited(value);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(scrub_waited),
+        _ => {}
+    }
+}
+
+#[test]
+fn a_plan_of_a_thousand_tasks_is_one_overview_in_the_time_a_list_may_take_and_asking_again_reads_no_task_file()
+ {
+    let root = tasks_project("overview-1000");
+    let out = vnoc_task(
+        &root,
+        &["plan", "--file", "-"],
+        &thousand_tasks_plan(),
+        None,
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let count = std::fs::read_dir(tasks::store_dir(&root).join("tasks"))
+        .unwrap()
+        .count();
+    assert!(count >= 1000, "{count} tasks");
+    let mut core = list_core(&root, "2026-12-15");
+    let started = std::time::Instant::now();
+    let first = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    let cold = started.elapsed();
+    assert!(
+        first["head"]["leaves"].as_u64().unwrap() >= 1000,
+        "{}",
+        first["head"]
+    );
+    // another focus is made from the store once more
+    let unit = first["work"]["rows"][0]["id"].as_str().unwrap().to_string();
+    let started = std::time::Instant::now();
+    let inside = core
+        .request("vnoc/tasksOverview", json!({ "focus": unit }))
+        .unwrap();
+    let another = started.elapsed();
+    assert_eq!(inside["focus"], unit);
+    // the same ask again: kept
+    let started = std::time::Instant::now();
+    let again = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    let kept = started.elapsed();
+    eprintln!(
+        "[measure] overview of {count} tasks: the first answer {cold:?}, another focus {another:?}, the same ask again {kept:?}"
+    );
+    assert_eq!(again, first);
+    // reads no task file: a task file changed by hand under the same `rev` is not seen
+    let id = std::fs::read_dir(tasks::store_dir(&root).join("tasks"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .to_string();
+    tasks::patch_task(&root, &id, |t| format!("{t}\nunknown_key = 1\n"));
+    assert_eq!(
+        core.request("vnoc/tasksOverview", json!({})).unwrap(),
+        first
+    );
+    let budget = if cfg!(debug_assertions) {
+        std::time::Duration::from_secs(5)
+    } else {
+        std::time::Duration::from_millis(200)
+    };
+    assert!(
+        cold < budget,
+        "[measure] one overview of {count} tasks took {cold:?}; the budget is {budget:?}"
+    );
+    core.finish();
+}
