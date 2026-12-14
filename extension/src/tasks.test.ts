@@ -49,19 +49,23 @@ test("the core's ask again is asked again, and any other refusal is the caller's
   await assert.rejects(refused.tasks.tree(), /not running/);
 });
 
-test("a selected task is told to the pages once, and brings the canvas up; the ✕ closes it", () => {
+test("a selected task is told to the pages, and brings the canvas up; the same task clicked again outside the page is told again, for a panel that was closed; the task going is told", () => {
   const { tasks, said, canvasCount } = holder();
   assert.equal(tasks.selected(), null);
   tasks.select("ab12");
   tasks.select("ab12");
   assert.equal(tasks.selected(), "ab12");
-  assert.deepEqual(said, [{ name: "taskSelected", data: { id: "ab12" } }], "the same task is not news");
-  assert.equal(canvasCount(), 2, "the canvas comes up whenever a task is selected, as the click on a selected row wants the panel back");
+  assert.deepEqual(said, [{ name: "taskSelected", data: { id: "ab12" } }, { name: "taskSelected", data: { id: "ab12" } }], "a panel's ✕ keeps the task selected: its row again is news to that panel");
+  assert.equal(canvasCount(), 2, "the canvas comes up whenever a task is selected");
+  // a click on the page selects and says where it was; the same task again there says nothing new
+  tasks.select("cd34", "page");
+  tasks.select("cd34", "page");
+  assert.deepEqual(said.slice(2), [{ name: "taskSelected", data: { id: "cd34", from: "page" } }]);
+  assert.equal(canvasCount(), 2, "a click on the page brings nothing up");
   tasks.select(null);
   assert.equal(tasks.selected(), null);
-  assert.equal(said.length, 2);
-  assert.deepEqual(said[1], { name: "taskSelected", data: { id: null } });
-  assert.equal(canvasCount(), 2, "closing does not open anything");
+  assert.deepEqual(said.at(-1), { name: "taskSelected", data: { id: null } });
+  assert.equal(canvasCount(), 2, "the task going opens nothing");
 });
 
 test("the store moved: the pages are told to ask again", () => {
@@ -108,7 +112,7 @@ test("a click on the Tasks page selects and brings nothing else up; the status b
   tasks.select("ab12", "page");
   assert.equal(tasks.selected(), "ab12");
   assert.equal(canvasCount(), 0, "nothing opens by itself: a click selects, and never moves you to another tab");
-  assert.deepEqual(said, [{ name: "taskSelected", data: { id: "ab12" } }], "the other surfaces are told");
+  assert.deepEqual(said, [{ name: "taskSelected", data: { id: "ab12", from: "page" } }], "the other surfaces are told, and where the click was");
   tasks.showTurnOnPage();
   tasks.openPage({ focus: "k1a0" });
   assert.deepEqual(pages, [{ turn: true }, { focus: "k1a0" }]);

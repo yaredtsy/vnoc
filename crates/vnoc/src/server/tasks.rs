@@ -54,7 +54,7 @@ enum Ask {
 /// Answers a request: the view kept under the stamp of the store now, or made from the store and the index.
 async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, ResponseError> {
     let state = core.state.clone();
-    open_project(&state)?;
+    let folder = open_project(&state)?.name();
     core.watch_tasks();
     // with no store there is nothing to compute and no index to wait for
     let none = {
@@ -70,7 +70,7 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
             Ask::Tree => serde_json::to_value(serve::no_store()),
             Ask::Panel(_) => serde_json::to_value(TaskAnswer::no_store()),
             Ask::Turn => serde_json::to_value(serve::no_store_turn()),
-            Ask::List(ask) => serde_json::to_value(list::no_store(ask, day::today())),
+            Ask::List(ask) => serde_json::to_value(list::no_store(ask, day::today(), &folder)),
         }
         .map_err(internal)?;
         return Ok(match ask {
@@ -231,6 +231,7 @@ fn make_list(
                 rev,
                 ask,
                 today,
+                &project.name(),
             );
             serde_json::to_value(view).unwrap_or_default()
         },

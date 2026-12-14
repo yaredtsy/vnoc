@@ -14,7 +14,7 @@ import { InPlace } from "./panel/InPlace.tsx";
 import { BriefTab } from "./panel/BriefTab.tsx";
 import { LogTab } from "./panel/LogTab.tsx";
 import { drawnOf } from "./drawn.ts";
-import { closePanel, copyHandover, dismissPanel, setEditing, setTab, useTaskPanel } from "./store.ts";
+import { copyHandover, dismissPanel, setEditing, setTab, useTaskPanel } from "./store.ts";
 
 /**
  * The task panel (docs/29-tasks/screens/01 §2, 02 §4, 07 §8): the dock under the canvas while a task is selected. Its head is the task's row (number, role, line, state, who has it), `▶` copies the words
@@ -30,7 +30,9 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
   // what the suite reads of what was drawn, and which of the text drawn is in the editor's font (docs/29-tasks/screens/02 §4: addresses, commands and ids, and nothing else)
   const box = useRef<HTMLElement>(null);
   // (the panel on the Tasks page tells the suite through the page's own note)
-  useEffect(() => (side === undefined ? post(drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [])) : undefined), [selected, answer, tab, copied, editing, side]);
+  // a panel its own ✕ closed draws nothing, and says so: the task is still the window's selection
+  const shown = selected !== null && dismissed !== selected;
+  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : []) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown]);
   // the extension's test suite cannot click in a webview: it sends the click
   const handover = useRef<string | null>(null);
   handover.current = answer?.task?.handover ?? null;
@@ -45,7 +47,7 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
         // the dock answers the suite's `tasksClick`, the page's panel its `tasksPageClick`: one click is not two
         if (name !== (side === undefined ? "tasksClick" : "tasksPageClick") || !key) return;
         if (key === "tab:brief" || key === "tab:log") setTab(key === "tab:log" ? "log" : "brief");
-        else if (key === "close") (side === undefined ? closePanel : dismissPanel)();
+        else if (key === "close") dismissPanel();
         // an edit made in place, as typing in the box and Enter does: `title:<text>`, `why:<n>:<text>` (the n-th touch), `editplan`
         else if (key.startsWith("title:") && held.current?.row.allows.title && latest.current.id !== null) editTask(latest.current.id, "title", key.slice("title:".length));
         else if (key.startsWith("why:") && held.current?.row.allows.why && latest.current.id !== null) {
@@ -64,8 +66,8 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
       }),
     [side],
   );
-  // the page's ✕ closed this task's panel there; the selection is still the window's
-  if (selected === null || (side !== undefined && dismissed === selected)) return null;
+  // this surface's ✕ closed this task's panel here; the selection is still the window's
+  if (!shown) return null;
   const panel = answer?.task ?? null;
   const row = panel?.row ?? null;
   return (
@@ -103,7 +105,7 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
             </span>
           </>
         )}
-        <BarButton icon="close" label="Close the task" data-part="close" onClick={side === undefined ? closePanel : dismissPanel} />
+        <BarButton icon="close" label="Close the task" data-part="close" onClick={dismissPanel} />
       </div>
       {panel && (
         <>

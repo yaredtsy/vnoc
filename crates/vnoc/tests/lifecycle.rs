@@ -7146,6 +7146,10 @@ fn the_list_at_all_tasks_has_every_task_of_the_three_units_in_the_plans_order_an
     assert_eq!(view["store"], true);
     assert_eq!(view["focus"], Value::Null);
     assert_eq!(view["crumbs"], json!([]));
+    assert_eq!(
+        view["project"], "Miniblog",
+        "the head at the top says the top task's title"
+    );
     // every task the tree has, in its order, each at its depth
     let as_tree: Vec<String> = tree["rows"]
         .as_array()
@@ -7499,6 +7503,60 @@ fn a_units_size_counts_its_distinct_nodes_once_and_a_date_is_shown_where_it_is_w
 }
 
 #[test]
+fn the_head_says_the_folder_when_the_plan_has_no_top_task() {
+    let root = tasks_project("list-head");
+    let plan = "[[task]]\nkey = \"u\"\ntitle = \"Solo\"\nunit = true\n\n[[task]]\nkey = \"l\"\nunder = \"u\"\ntitle = \"Make f\"\ncreates = \"blog/gen/solo.py::f\"\nnode-kind = \"function\"\nwhy = \"makes the one function the solo unit is for\"\n";
+    let out = vnoc_task(&root, &["plan", "--file", "-"], plan, None);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core.request("vnoc/tasksList", json!({})).unwrap();
+    assert_eq!(
+        view["top"],
+        Value::Null,
+        "a plan of one unit has no top task"
+    );
+    assert_eq!(
+        view["project"],
+        root.file_name().unwrap().to_string_lossy().as_ref()
+    );
+    core.finish();
+}
+
+#[test]
+fn a_date_is_said_whole_by_the_core_late_from_above_and_after_its_parents() {
+    let (root, ids) = tasks_planned("list-due-words");
+    let likes = id_of(&ids, "likes:likes").to_string();
+    let save = id_of(&ids, "likes:save").to_string();
+    for (task, day) in [(&likes, "2026-12-20"), (&save, "2026-12-30")] {
+        let out = vnoc_task(&root, &["edit", task, "--due", day], "", None);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let mut core = list_core(&root, "2026-12-21");
+    let view = core.request("vnoc/tasksList", json!({})).unwrap();
+    let unit = &list_row(&view, "1")["due"];
+    assert_eq!(unit["text"], "Dec 20 · late");
+    assert_eq!(unit["title"], "due 2026-12-20");
+    let own = &list_row(&view, "1.1.2")["due"];
+    assert_eq!(
+        own["text"], "Dec 30 · after Add likes (Dec 20)",
+        "a child due after its parent: the core says so, whole"
+    );
+    assert_eq!(own["title"], "due 2026-12-30");
+    let above = &list_row(&view, "1.1.3")["due"];
+    assert_eq!(above["text"], "Dec 20 · late");
+    assert_eq!(above["title"], "due 2026-12-20, from Add likes");
+    core.finish();
+}
+
+#[test]
 fn asking_the_list_again_reads_no_task_file_and_a_change_of_the_store_makes_it_again() {
     let (root, ids) = tasks_planned("list-kept");
     let likes = id_of(&ids, "likes:likes");
@@ -7538,6 +7596,11 @@ fn the_list_of_a_folder_with_no_store_is_one_line_and_makes_no_folder() {
     let (mut core, _) = tasks_core(&root);
     let view = core.request("vnoc/tasksList", json!({})).unwrap();
     assert_eq!(view["store"], false);
+    assert_eq!(
+        view["project"],
+        root.file_name().unwrap().to_string_lossy().as_ref(),
+        "with no store the head says the project's folder"
+    );
     assert_eq!(view["groups"], json!([]));
     assert!(
         view["message"].as_str().unwrap().contains("no tasks yet"),

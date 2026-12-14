@@ -293,15 +293,25 @@ suite("the task panel", () => {
     await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
   });
 
-  test("closing it leaves the canvas as it was", async () => {
+  test("closing it leaves the canvas as it was, and the task stays selected; its row again brings the panel back", async function () {
+    this.timeout(60_000);
     const tabs = canvasTabs().length;
     const session = JSON.stringify(api.session());
+    const task = api.taskSelected()!;
+    assert.ok(task, "a task is selected");
     api.tasksClick("close");
     await until("the panel to close", () => lastPanel()?.id === null && lastPanel()!.head === null);
-    assert.strictEqual(api.taskSelected(), null, "the host holds no task");
+    assert.strictEqual(api.taskSelected(), task, "the ✕ closes this panel only: the window's selection is the task still");
+    assert.strictEqual(api.tasksDrawn().at(-1)?.selected, task, "its row in TASKS is still the selected one");
     assert.strictEqual(canvasTabs().length, tabs, "the canvas tab is still there");
     assert.strictEqual(JSON.stringify(api.session()), session, "the session is as it was: a task is not a context");
     assert.deepStrictEqual(api.webviewErrors(), [], "no page showed an error");
+    // the row of the same task, clicked again: the panel that was closed is there again
+    api.tasksClick(`row:${task}`);
+    await until("the panel again", () => lastPanel()?.id === task && lastPanel()!.head !== null, 30_000);
+    // and closed again, for the test that follows
+    api.tasksClick("close");
+    await until("closed again", () => lastPanel()?.id === null);
   });
 });
 

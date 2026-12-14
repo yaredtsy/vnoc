@@ -25,9 +25,9 @@ export interface Seen {
   legend: boolean;
 }
 
-/** The crumbs' words: `All tasks`, then each task above the focus and the focus. */
+/** The head's words: the project's name (the core's), then each task above the focus and the focus. */
 export function crumbWords(list: TasksList): string[] {
-  return ["All tasks", ...list.crumbs.filter((c) => !c.project).map((c) => c.text)];
+  return [list.project, ...list.crumbs.filter((c) => !c.project).map((c) => c.text)];
 }
 
 export function drawnOf(seen: Seen): Drawn {
@@ -50,6 +50,7 @@ export function drawnOf(seen: Seen): Drawn {
     type: "tasksPageDrawn",
     focus: list?.focus ?? null,
     crumbs: list ? crumbWords(list) : [],
+    back: list !== null && list.focus !== null,
     summary: list?.summary ?? "",
     group: list?.group ?? kept.group,
     show: list?.show ?? kept.show,

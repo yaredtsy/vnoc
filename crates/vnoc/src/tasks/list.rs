@@ -235,6 +235,34 @@ pub struct Label {
     pub value: String,
 }
 
+/// A date as the List draws it: the date's own parts, and the words, said whole by the core (the page joins nothing).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ListDue {
+    #[serde(flatten)]
+    pub line: DueLine,
+    /// the line: `Dec 20`, `Dec 20 · late`, `Dec 30 · after Add likes (Dec 20)`
+    pub text: String,
+    /// the hover: where the date comes from: `due 2026-12-20, from Add likes`
+    pub title: String,
+}
+
+impl ListDue {
+    fn of(line: DueLine) -> ListDue {
+        let mut text = line.short.clone();
+        if let Some(mark) = line.mark {
+            text += &format!(" · {mark}");
+        }
+        if let Some(after) = &line.after {
+            text += &format!(" · after {} ({})", after.task, after.short);
+        }
+        let title = match &line.from {
+            Some(from) => format!("due {}, from {from}", line.day),
+            None => format!("due {}", line.day),
+        };
+        ListDue { line, text, title }
+    }
+}
+
 /// One row of the List.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ListRow {
@@ -242,7 +270,7 @@ pub struct ListRow {
     pub row: RowView,
     pub size: Size,
     /// its date, drawn: on the task that carries it, and below it only when late (`screens/02` §4). None where nothing is drawn
-    pub due: Option<DueLine>,
+    pub due: Option<ListDue>,
     /// the unit's word for it (feature, bug): stored on units
     pub unit_kind: Option<String>,
     pub labels: Vec<Label>,
@@ -283,6 +311,8 @@ pub struct ListView {
     /// whether there is a store at all
     pub store: bool,
     pub rev: u64,
+    /// what the page's head says at the top, as a title: the top task's title when the plan has one, else the folder the project is in (`screens/02` §5, *the focus*)
+    pub project: String,
     /// with no store, or no task: the words to say instead of rows
     pub message: Option<String>,
     pub plan_hint: Option<PlanHint>,
@@ -317,10 +347,11 @@ pub struct ListView {
 }
 
 /// The List of a project with no store.
-pub fn no_store(ask: &ListAsk, today: Day) -> ListView {
+pub fn no_store(ask: &ListAsk, today: Day, folder: &str) -> ListView {
     ListView {
         store: false,
         rev: 0,
+        project: folder.to_string(),
         message: Some(NO_TASKS.to_string()),
         plan_hint: Some(plan_hint()),
         top: None,
@@ -504,7 +535,8 @@ impl Maker<'_> {
         let due_line = brief::due_line(self.plan(), self.computed(), id, self.today);
         let due_shown = due_line
             .clone()
-            .filter(|d| d.from.is_none() || d.mark == Some(brief::LATE));
+            .filter(|d| d.from.is_none() || d.mark == Some(brief::LATE))
+            .map(ListDue::of);
         let due = super::compute::due(self.plan(), self.computed(), id, self.today);
         let size = match kind {
             RowKind::Unit | RowKind::Part => Size {
@@ -841,6 +873,7 @@ pub fn list(
     rev: u64,
     ask: &ListAsk,
     today: Day,
+    folder: &str,
 ) -> ListView {
     let draw = Draw {
         plan,
@@ -940,16 +973,20 @@ pub fn list(
         }
     }
     let empty = total == 0 && focus.is_none();
+    let top = plan
+        .roots()
+        .iter()
+        .find(|r| computed.item(r).is_some_and(|i| i.unit.is_none()))
+        .cloned();
     ListView {
         store: true,
         rev,
+        project: top
+            .as_ref()
+            .map_or_else(|| folder.to_string(), |t| brief::title_of(plan, t)),
         message: empty.then(|| NO_TASKS.to_string()),
         plan_hint: empty.then(plan_hint),
-        top: plan
-            .roots()
-            .iter()
-            .find(|r| computed.item(r).is_some_and(|i| i.unit.is_none()))
-            .map(ToString::to_string),
+        top: top.as_ref().map(ToString::to_string),
         focus: focus.as_ref().map(ToString::to_string),
         focus_gone,
         crumbs,

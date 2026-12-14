@@ -208,19 +208,28 @@ export function TasksPage() {
         </button>
       </div>
       <div className="relative flex h-[30px] flex-none items-center gap-1.5 border-b border-b-border px-2 text-[12px]" data-part="nav">
-        <BarButton icon="arrow-left" label="Up one level" data-part="up" disabled={list === null || list.focus === null} onClick={up} />
+        {/* at the top: the project's name as a title, no `←` and no path; focused: `[←] Miniblog › 1 Add likes`, the name the way back (screens/02 §5, *the focus*) */}
+        {list !== null && list.focus !== null && <BarButton icon="arrow-left" label="Up one level" data-part="up" onClick={up} />}
         <nav aria-label="Focus" data-part="crumbs" className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap">
-          <button type="button" data-crumb="all" className={cn("flex-none hover:underline", crumbs.length === 0 && "font-semibold")} onClick={() => setFocus(null)}>
-            All tasks
-          </button>
-          {crumbs.map((c, i) => (
-            <span key={c.id} className="flex min-w-0 items-center gap-1">
-              <span className="text-muted-foreground">›</span>
-              <button type="button" data-crumb={c.id} title={c.text} className={cn("min-w-0 truncate hover:underline", i === crumbs.length - 1 && "font-semibold")} onClick={() => setFocus(c.id)}>
-                {c.text}
-              </button>
+          {list === null ? null : list.focus === null ? (
+            <span data-part="title" className="min-w-0 truncate font-semibold">
+              {list.project}
             </span>
-          ))}
+          ) : (
+            <button type="button" data-crumb="all" className={cn("min-w-0 truncate hover:underline", crumbs.length === 0 && "font-semibold")} onClick={() => setFocus(null)}>
+              {list.project}
+            </button>
+          )}
+          {list !== null &&
+            list.focus !== null &&
+            crumbs.map((c, i) => (
+              <span key={c.id} className="flex min-w-0 items-center gap-1">
+                <span className="text-muted-foreground">›</span>
+                <button type="button" data-crumb={c.id} title={c.text} className={cn("min-w-0 truncate hover:underline", i === crumbs.length - 1 && "font-semibold")} onClick={() => setFocus(c.id)}>
+                  {c.text}
+                </button>
+              </span>
+            ))}
         </nav>
         <span className="min-w-0 flex-1" />
         <input

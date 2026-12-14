@@ -122,21 +122,22 @@ test("a plan of a thousand rows draws the rows on screen and a few beyond, and a
   assert.equal(scrollTo(2, 1000, 480), 2 * ROW_H, "above: its top");
 });
 
-test("a date is said as the core says it, and coloured by its mark: late, due soon, or quiet; a date from above says where from", () => {
+test("a date is said as the core says it, whole, and coloured by its mark: late, due soon, or quiet", () => {
   const rowsWithDue = rows(all).filter((r) => r.due !== null);
   assert.ok(rowsWithDue.length > 0);
   const unit = rowsWithDue.find((r) => r.due!.from === null)!;
   assert.deepEqual(dueLook(unit.due!), { text: "Dec 20 · late", tone: "late", title: "due 2026-12-20" });
   const below = rowsWithDue.find((r) => r.due!.from !== null)!;
   assert.equal(dueLook(below.due!).title, "due 2026-12-20, from Add likes");
-  assert.equal(dueLook({ day: "2026-12-30", short: "Dec 30", mark: null, from: null, after: null }).tone, "quiet");
-  assert.equal(dueLook({ day: "2026-12-18", short: "Dec 18", mark: "due soon", from: null, after: null }).tone, "soon");
-  assert.equal(dueLook({ day: "2026-12-30", short: "Dec 30", mark: null, from: null, after: { task: "Add likes", day: "2026-12-20", short: "Dec 20" } }).text, "Dec 30 · after Add likes (Dec 20)");
+  // the page joins nothing: the line is the core's `text`, as it came
+  const said = { day: "2026-12-30", short: "Dec 30", mark: null, from: null, after: { task: "Add likes", day: "2026-12-20", short: "Dec 20" }, text: "Dec 30 · after Add likes (Dec 20)", title: "due 2026-12-30" };
+  assert.deepEqual(dueLook(said), { text: "Dec 30 · after Add likes (Dec 20)", tone: "quiet", title: "due 2026-12-30" });
+  assert.equal(dueLook({ ...said, mark: "due soon", text: "Dec 30 · due soon" }).tone, "soon");
 });
 
 test("what the page tells the suite is the words it drew: crumbs, columns, groups and the rows on screen", () => {
-  assert.deepEqual(crumbWords(grouped), ["All tasks", "1 Add likes"]);
-  assert.deepEqual(crumbWords(all), ["All tasks"]);
+  assert.deepEqual(crumbWords(grouped), [grouped.project, "1 Add likes"]);
+  assert.deepEqual(crumbWords(all), [all.project], "at the top: the project's name alone, a title");
   const items = itemsOf(grouped, new Set(), false);
   const drawn = drawnOf({ kept: { ...DEFAULT_STATE, group: "file", show: "leaves", hidden: ["kind"] }, search: "", list: grouped, items, drawn: rowsOf(items).slice(0, 3), turnOpen: false, turnCount: 2, selected: null, panel: null, panelHead: null, open: new Set(), narrow: false, legend: false });
   assert.deepEqual(drawn.columns, ["#", "Task", "State", "Who / waits for", "Size", "Due", "Changed"]);

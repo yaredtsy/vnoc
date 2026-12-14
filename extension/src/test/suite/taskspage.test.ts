@@ -22,6 +22,8 @@ interface Api {
   tasksPageKept(): TasksPageState | null;
   tasksPageForget(): Thenable<void>;
   tasksDrawn(): Extract<Notes, { type: "tasksDrawn" }>[];
+  taskDrawn(): Extract<Notes, { type: "taskDrawn" }>[];
+  tasksClick(what: string): void;
   taskSelected(): string | null;
   taskSelect(id: string | null): void;
   tasksStatusClick(): void;
@@ -70,6 +72,8 @@ function bigPlan(top: string): string {
 }
 
 const last = (): Drawn | undefined => api.tasksPageDrawn().at(-1);
+/** The panel under the canvas, as it last drew itself: its `id` is null while it is closed. */
+const dock = () => api.taskDrawn().at(-1);
 const list = (params: object = {}) => api.request<TasksList>("vnoc/tasksList", params);
 /** The id of the task with this number (the core's own List says it). */
 const idOfNumber = async (number: string): Promise<string> => {
@@ -106,6 +110,7 @@ suite("The Tasks page", () => {
     assert.strictEqual(tabs().length, 1);
     assert.strictEqual(tabs()[0].label, "V-NOC Tasks");
     assert.ok(last()!.message!.includes("no tasks yet"), `the message: ${last()!.message}`);
+    assert.deepStrictEqual(last()!.crumbs, [path.basename(workspace())], "with no plan the head says the folder the project is in");
     assert.strictEqual(last()!.hint!.lines.length, 2);
     assert.strictEqual(last()!.hint!.copy, "Plan this as tasks: run `vnoc guide task` first");
     assert.strictEqual(last()!.rowsTotal, 0);
@@ -121,7 +126,8 @@ suite("The Tasks page", () => {
     const drawn = last()!;
     assert.deepStrictEqual(drawn.rows.map((r) => r.line), ["Add likes", "Follow users"], "units, and nothing under them yet");
     assert.deepStrictEqual(drawn.columns, ["#", "Task", "State", "Who / waits for", "Size", "Due", "Kind", "Changed"]);
-    assert.deepStrictEqual(drawn.crumbs, ["All tasks"]);
+    assert.deepStrictEqual(drawn.crumbs, ["Miniblog"], "at the top: the project's name, as the top task has it, and no path");
+    assert.strictEqual(drawn.back, false, "no ← at the top");
     assert.ok(drawn.summary.startsWith("9 leaves"), drawn.summary);
     assert.strictEqual(drawn.group, "plan");
     assert.strictEqual(drawn.show, "all");
@@ -143,15 +149,17 @@ suite("The Tasks page", () => {
     await until("folded again", () => !last()!.rows.some((r) => r.number === "1.1"));
   });
 
-  test("focus on likes shows only its tasks and the crumbs; Backspace goes back to All tasks", async () => {
+  test("focus on likes shows only its tasks and the crumbs; Backspace goes back to the top", async () => {
     api.tasksPageClick(`focus:${likes}`);
     await until("the focus", () => last()!.focus === likes && last()!.rows.length > 0);
-    assert.deepStrictEqual(last()!.crumbs, ["All tasks", "1 Add likes"]);
+    assert.deepStrictEqual(last()!.crumbs, ["Miniblog", "1 Add likes"], "focused, the path starts with the name");
+    assert.strictEqual(last()!.back, true, "and there is a way back");
     assert.ok(last()!.rows.every((r) => r.number!.startsWith("1.")), JSON.stringify(last()!.rows.map((r) => r.number)));
     assert.ok(last()!.summary.startsWith("6 leaves"), last()!.summary);
     api.tasksPageClick("key:Backspace");
     await until("back at All tasks", () => last()!.focus === null && last()!.rows.some((r) => r.number === "2"));
-    assert.deepStrictEqual(last()!.crumbs, ["All tasks"]);
+    assert.deepStrictEqual(last()!.crumbs, ["Miniblog"]);
+    assert.strictEqual(last()!.back, false);
   });
 
   test("search keeps what the core found and its parents; clearing it brings the plan back", async () => {
@@ -224,6 +232,27 @@ suite("The Tasks page", () => {
     assert.strictEqual(last()!.rows.find((r) => r.id === store)?.selected, true);
   });
 
+  test("each panel closes on its own ✕: the dock's leaves the page's open, the page's leaves the dock's, and the task stays selected", async function () {
+    this.timeout(90_000);
+    const save = await idOfNumber("1.1.2");
+    api.taskSelect(save);
+    await until("both panels show it", () => last()!.panel === save && dock()?.id === save && dock()!.head !== null, 30_000);
+    api.tasksClick("close");
+    await until("the dock's panel is closed", () => dock()?.id === null && dock()!.head === null);
+    assert.strictEqual(last()!.panel, save, "the page's panel is open still");
+    assert.strictEqual(api.taskSelected(), save, "the selection is the window's");
+    api.tasksPageClick("panel:close");
+    await until("the page's panel is closed", () => last()!.panel === null);
+    assert.strictEqual(api.taskSelected(), save, "still");
+    assert.strictEqual(last()!.selected, save, "and the page still has its row selected");
+    // a click outside the page on the same task brings the dock's panel back, and not the page's
+    api.taskSelect(save);
+    await until("the dock's panel again", () => dock()?.id === save && dock()!.head !== null, 30_000);
+    assert.strictEqual(last()!.panel, null, "the page's panel opens on a click on the page");
+    api.tasksPageClick(`row:${save}`);
+    await until("the page's panel again", () => last()!.panel === save);
+  });
+
   test("Your turn drops over the List with the plan nobody approved; Look selects the task and closes the list", async function () {
     this.timeout(60_000);
     api.tasksPageClick("focus:");
@@ -256,7 +285,7 @@ suite("The Tasks page", () => {
     const before = api.tasksPageDrawn().length;
     await vscode.commands.executeCommand("vnoc.openTasks");
     await until("drawn again", () => api.tasksPageDrawn().length > before && last()!.focus === likes && last()!.group === "state", 30_000);
-    assert.deepStrictEqual(last()!.crumbs, ["All tasks", "1 Add likes"]);
+    assert.deepStrictEqual(last()!.crumbs, ["Miniblog", "1 Add likes"]);
   });
 
   test("`⌖` and the status bar open the page where they were asked to: focused, or on Your turn", async function () {
@@ -264,7 +293,7 @@ suite("The Tasks page", () => {
     api.tasksPageClose();
     await until("closed", () => !api.tasksPageIsOpen());
     api.tasksPageOpen({ focus: await idOfNumber("2") });
-    await until("focused on follows", () => api.tasksPageIsOpen() && last()?.crumbs.join() === "All tasks,2 Follow users", 30_000);
+    await until("focused on follows", () => api.tasksPageIsOpen() && last()?.crumbs.join() === "Miniblog,2 Follow users", 30_000);
     api.tasksPageClick("focus:");
     await until("All tasks", () => last()!.focus === null);
     if (last()!.turnOpen) api.tasksPageClick("turn");

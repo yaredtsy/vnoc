@@ -139,6 +139,10 @@ export interface TaskDue {
   from: string | null;
   /** the parent whose date is earlier, when this task's own is after it (*due after Add likes (Dec 20)*) */
   after: { task: string; day: string; short: string } | null;
+  /** the line, said whole by the core: `Dec 20`, `Dec 20 · late`, `Dec 30 · after Add likes (Dec 20)` */
+  text: string;
+  /** the hover: where the date holds from: `due 2026-12-20, from Add likes` */
+  title: string;
 }
 
 /** How big a task is: computed from what is under it, never typed. */
@@ -225,6 +229,8 @@ export interface TasksList {
   /** false: there is no store, and `groups` is empty */
   store: boolean;
   rev: number;
+  /** what the head says at the top, as a title (the first piece of the path when focused): the top task's title when the plan has one, else the project's folder */
+  project: string;
   /** with no store, or no task: what to say instead of rows */
   message: string | null;
   plan_hint: TaskPlanHint | null;

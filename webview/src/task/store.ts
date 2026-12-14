@@ -19,7 +19,7 @@ interface Held {
   tab: Tab;
   /** the handover words were copied a moment ago */
   copied: boolean;
-  /** the Tasks page's own ✕ closed its panel for this task (the selection is the window's, and stays): the dock under the canvas is not affected */
+  /** this surface's own ✕ closed its panel for this task (the selection is the window's, and stays): the other panel is not affected */
   dismissed: string | null;
 }
 
@@ -41,16 +41,11 @@ export function loadPanel(): void {
   );
 }
 
-/** The ✕ of the Tasks page's panel: it closes there only, and the task stays selected for every other surface (screens/02 §3: each closes on its own ✕). */
+/** The ✕ of a panel, in the dock or on the Tasks page: it closes there only, and the task stays selected for every other surface (screens/02 §3: each closes on its own ✕). */
 export const dismissPanel = () => useTaskPanel.setState((s) => ({ dismissed: s.selected }));
 
 /** A click on the row of the task whose panel was closed on the page: it opens again. */
 export const reopenPanel = () => useTaskPanel.setState({ dismissed: null });
-
-/** The ✕: the host closes the panel and tells every page. */
-export function closePanel(): void {
-  void request("taskSelect", { id: null }).catch(() => {});
-}
 
 /** A row of a parent's panel: its task is the selected one. */
 export function selectTask(id: string): void {
@@ -70,10 +65,12 @@ export function copyHandover(text: string): void {
   );
 }
 
-function selectedNow(id: string | null): void {
+function selectedNow(id: string | null, from?: "page"): void {
   // another task is a new panel: the Brief tab, and none of the old task's words until the core answers
   const same = useTaskPanel.getState().selected === id;
-  useTaskPanel.setState(same ? { selected: id } : { selected: id, answer: null, tab: "brief", editing: null, dismissed: null });
+  // the same task clicked again, outside the page, opens the dock's panel that its ✕ closed; the page's panel opens on a click on the page (`reopenPanel`)
+  const reopen = !ON_PAGE && from !== "page";
+  useTaskPanel.setState(same ? (reopen ? { selected: id, dismissed: null } : { selected: id }) : { selected: id, answer: null, tab: "brief", editing: null, dismissed: null });
   loadPanel();
 }
 
@@ -81,5 +78,5 @@ request("taskSelected").then(
   ({ id }) => selectedNow(id),
   () => {},
 );
-on("taskSelected", ({ id }) => selectedNow(id));
+on("taskSelected", ({ id, from }) => selectedNow(id, from));
 on("tasksChanged", loadPanel);

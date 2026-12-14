@@ -1,5 +1,5 @@
 // A due date as the List draws it (docs/29-tasks/screens/02 §4): `Dec 20` on the task that carries it, *due soon* and *late* in the theme's warning and error colours; under it, a row shows a date only
-// when it is late (and says whose it is), and a child due after its parent is dim: *due after Add likes*. The words are the core's (`TaskDue`); here is only the colour and how they join.
+// when it is late (and says whose it is), and a child due after its parent is dim: *due after Add likes*. The words are the core's, whole (`TaskDue.text` and `title`); here is only the colour.
 
 import type { TaskDue } from "@vnoc/shared/tasks.ts";
 
@@ -13,11 +13,8 @@ export interface DueLook {
 }
 
 export function dueLook(due: TaskDue): DueLook {
-  const marked = due.mark === null ? due.short : `${due.short} · ${due.mark}`;
-  const text = due.after !== null ? `${marked} · after ${due.after.task} (${due.after.short})` : marked;
   const tone = due.mark === "late" ? "late" : due.mark === "due soon" ? "soon" : "quiet";
-  const title = due.from !== null ? `due ${due.day}, from ${due.from}` : `due ${due.day}`;
-  return { text, tone, title };
+  return { text: due.text, tone, title: due.title };
 }
 
 /** The colour of a tone: variables of the editor's theme. */

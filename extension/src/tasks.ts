@@ -93,13 +93,16 @@ export class Tasks {
     return this.chosen;
   }
 
-  /** A click on a row, or the panel's ✕. A task that is selected brings the canvas up: the panel is in it. The same task again says nothing new, but the canvas still comes up. */
+  /**
+   * A click on a row (or the task going, `null`). A task that is selected brings the canvas up: the panel is in it. Each panel closes on its own ✕ and the task stays selected (`screens/02` §3), so the same task
+   * clicked again is news to a panel that was closed: it is told again, with where the click was, and opens where it was not on the page.
+   */
   select(id: string | null, from: "page" | "elsewhere" = "elsewhere"): void {
     const was = this.chosen;
     this.chosen = id;
     // a click on the Tasks page stays on the page: it selects, and brings nothing else up (screens/02 §3: *nothing opens by itself*)
     if (id !== null && from !== "page") this.deps.showCanvas();
-    if (id !== was) this.deps.emit("taskSelected", { id });
+    if (id !== was || (id !== null && from !== "page")) this.deps.emit("taskSelected", from === "page" ? { id, from } : { id });
   }
 
   /** The core said the store moved (`vnoc/tasksChanged`), or it was started again: the pages ask for what they show. */

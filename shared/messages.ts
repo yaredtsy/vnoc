@@ -433,7 +433,7 @@ export interface Requests {
   taskRestore: { params: void; result: void };
   /** The task the host holds as selected, or null: a page asks once when it starts, then listens for the `taskSelected` event */
   taskSelected: { params: void; result: { id: string | null } };
-  /** Selects a task (a click on its row), or closes the panel (`null`, the ✕). The host holds it, tells every page, and brings the canvas up when a task is selected: the panel is in it, unless the click was on the Tasks page (`from: "page"`): that one stays there */
+  /** Selects a task (a click on its row), or none (`null`: the task went; the ✕ of a panel does not send it, each panel closes on its own). The host holds it, tells every page, and brings the canvas up when a task is selected: the panel is in it, unless the click was on the Tasks page (`from: "page"`): that one stays there */
   taskSelect: { params: { id: string | null; from?: "page" }; result: void };
   /** The calls of a tour's written stops that are not on the tour (`vnoc/tourCalls`): the card's `+N`. The core keeps it until the tour's file or a stop's file changes; the page asks when the tour's map is drawn and on each `tour` event */
   tourCalls: { params: { id: TourId }; result: TourCallsAnswer };
@@ -515,8 +515,8 @@ export interface Events {
   tour: { id: TourId; view: TourView | TourUnreadable } | { id: null; view: null };
   /** the tasks' store moved, or the code the rows were made against did (`vnoc/tasksChanged`): ask again for what is shown */
   tasksChanged: { rev: number };
-  /** the selected task, again (a click, the ✕, or the task went); null: none */
-  taskSelected: { id: string | null };
+  /** the selected task, again (a click, or the task went); null: none. A click that is not on the Tasks page says it again for the task that is selected already: a panel whose ✕ closed it opens again. `from: "page"`: the click was on the page, which opens its own panel */
+  taskSelected: { id: string | null; from?: "page" };
   /** the Tasks page was told where to be: focused on a task, or with *Your turn* open over the List (a page that is being opened learns it from its own element, as the docs tab learns its node) */
   tasksPage: { focus?: string; turn?: boolean };
   /** the status bar's count was clicked: the TASKS section shows *Your turn* (the page unfolds it and sets the filter) */
@@ -542,8 +542,10 @@ export type Notes =
       type: "tasksPageDrawn";
       /** the focus as drawn: its id, null at *All tasks* */
       focus: string | null;
-      /** the crumbs' words: `All tasks`, `Add likes`, `1.1 Store likes` */
+      /** the head's words: the project's name, then each task above the focus and the focus: `Miniblog`, `1 Add likes`. At the top it is the name alone, a title and not a link */
       crumbs: string[];
+      /** the `[←]` is drawn: only when there is a focus */
+      back: boolean;
       /** the line over the rows: `6 leaves · 1 doing · …` */
       summary: string;
       group: string;
