@@ -296,14 +296,12 @@ export interface TaskRef {
   line: string;
 }
 
-/** *Your turn*, the first rows of it under the focus. `count` is how many there are in all. */
+/** *Your turn* under the focus: every row, longest waiting first. `count` is how many there are, as the box's head says. */
 export interface TaskOverviewYourTurn {
   count: number;
   rows: TaskTurnRow[];
   /** the words to say when there is none */
   empty: string | null;
-  /** what is not drawn, in words: `+ 4 more`; null when every one is */
-  more: string | null;
 }
 
 /** A task that is late or due soon, with its line of the due date. */
@@ -319,8 +317,6 @@ export interface TaskOverviewDue {
   late: number;
   soon: number;
   rows: TaskOverviewDueRow[];
-  /** what is not drawn, in words: `+ 4 more`; null when every one is */
-  more: string | null;
 }
 
 /** Drafts, as one line. */
@@ -332,13 +328,11 @@ export interface TaskOverviewDrafts {
 
 /** The work: a card for each task directly under the focus, those in work first, then the proposed. */
 export interface TaskOverviewWork {
-  /** the cards there are (the rows are the first of them) */
+  /** the cards there are (every one is in `rows`) */
   count: number;
   rows: TaskListRow[];
   drafts: TaskOverviewDrafts | null;
   empty: string | null;
-  /** what is not drawn, in words: `+ 4 more`; null when every one is */
-  more: string | null;
 }
 
 /** A ready leaf, and how many wait for it. */
@@ -352,16 +346,16 @@ export interface TaskOverviewNext {
   count: number;
   rows: TaskOverviewNextRow[];
   empty: string | null;
-  /** what is not drawn, in words: `+ 4 more`; null when every one is */
-  more: string | null;
 }
 
-/** A leaf that waits, and for what. */
+/** A leaf that will not move unless someone acts, and what would move it. */
 export interface TaskOverviewStuckRow extends TaskRow {
-  /** the first task it waits for, with the reason */
-  waits: TaskRelation | null;
-  /** what it waits for, in words: `needs 1.1.2 · reads save_like +1` */
+  /** the task the words name (the plan to approve, the draft to plan, the dropped task): a click on the words selects it */
+  waits: TaskRef | null;
+  /** what would move it, in words: `needs your yes on Follow users` */
   text: string;
+  /** why the leaf waits for it, in the panel's words: `reads Post +1` */
+  why: string;
   /** since when it has waited (UTC) */
   since: string | null;
   /** `40 min` */
@@ -372,8 +366,6 @@ export interface TaskOverviewStuck {
   count: number;
   rows: TaskOverviewStuckRow[];
   empty: string | null;
-  /** what is not drawn, in words: `+ 4 more`; null when every one is */
-  more: string | null;
 }
 
 /** A node that two or more open tasks meet on. */
@@ -392,8 +384,6 @@ export interface TaskOverviewBusy {
   count: number;
   rows: TaskOverviewBusyRow[];
   empty: string | null;
-  /** what is not drawn, in words: `+ 4 more`; null when every one is */
-  more: string | null;
 }
 
 /** One line of a log: when, who, what. */
@@ -414,8 +404,6 @@ export interface TaskOverviewLately {
   count: number;
   rows: TaskOverviewLatelyRow[];
   empty: string | null;
-  /** what is not drawn, in words: `+ 4 more`; null when every one is */
-  more: string | null;
 }
 
 /** A document of the focus or of a task above it. */
@@ -437,8 +425,6 @@ export interface TaskOverviewDocuments {
   count: number;
   rows: TaskOverviewDocRow[];
   empty: string | null;
-  /** what is not drawn, in words: `+ 4 more`; null when every one is */
-  more: string | null;
 }
 
 /** `vnoc/tasksOverview`: where the project, or the task in focus, stands, ready to draw. Every part, count, order and word is the core's. */
@@ -848,13 +834,18 @@ export interface OverviewDrawnPart {
   rows: { id: string | null; text: string }[];
   /** the line of an empty part; null when it has rows */
   empty: string | null;
-  /** the line that says there are more than the rows (`+ 4 more`); null when all are drawn */
-  more: string | null;
+  /** the part's box as laid out, in px: the whole box's height; the rows' scroll area, its content and how far it is scrolled; the first row's height. null where the part is not drawn */
+  box: { height: number; body: number; content: number; scrolled: number; row: number } | null;
 }
 
 /** The Overview as the page drew it. */
 export interface OverviewDrawn {
+  /** the name the page's head line shows: the project's, or the focus's */
   title: string;
+  /** how many places draw it: one, the head line's (the Overview's own head draws none) */
+  titles: number;
+  /** the Overview's own scroll box: how high it is and how high what is in it is. The page does not scroll when the two are equal */
+  scroll: { height: number; content: number };
   size: string;
   counts: string;
   /** the parts, in the order they stand in the page: by name */

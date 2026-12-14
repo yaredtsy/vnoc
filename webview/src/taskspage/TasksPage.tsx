@@ -41,6 +41,9 @@ export function TasksPage() {
   const box = useRef<HTMLDivElement>(null);
   const searchBox = useRef<HTMLInputElement>(null);
   const [top, setTop] = useState(0);
+  // for the suite: the page held to a height (the window it stands for), and a box that was scrolled (the report is made again)
+  const [heldHeight, setHeldHeight] = useState<number | null>(null);
+  const [boxMoved, setBoxMoved] = useState(0);
   const [height, setHeight] = useState(480);
   const open = useMemo(() => new Set(kept.open), [kept.open]);
   const searching = search.trim() !== "";
@@ -176,12 +179,21 @@ export function TasksPage() {
             return;
           case "width":
             return holdWidth(arg === "" ? null : Number(arg));
+          case "height":
+            return setHeldHeight(arg === "" ? null : Number(arg));
           case "key":
             return void now.doKey(arg);
           case "view":
             return setView(arg === "list" ? "list" : "overview");
           case "drafts":
             return showDrafts();
+          case "boxscroll": {
+            // `boxscroll:<part>:<px>`: a long box scrolled by itself, as a wheel over it would
+            const [part, px] = arg.split(":");
+            const body = box.current?.querySelector(`[data-overview="${part}"] [data-part=box-body]`);
+            if (body) body.scrollTop = Number(px);
+            return requestAnimationFrame(() => setBoxMoved((n) => n + 1));
+          }
           case "add":
             return void request("taskAdd", { id: now.selected ?? now.frame?.top ?? "" }).catch(() => {});
         }
@@ -197,7 +209,7 @@ export function TasksPage() {
     // the blocks of the panel as laid out (it is in this page, and has been drawn by now)
     const panelBox = box.current?.querySelector("[data-part=task-panel]");
     post(drawnOf({ kept, search, list, frame, overview: view === "overview" && overview !== null ? drawnOverview(box.current) : null, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, panelBlocks: panelShown && panelBox ? blocksOf(panelBox) : [], open, narrow, legend: legendOpen }));
-  }, [kept, search, list, overview, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen]);
+  }, [kept, search, list, overview, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen, heldHeight, boxMoved]);
 
   const crumbs = frame?.crumbs.filter((c) => !c.project) ?? [];
   const yours = turn?.count ?? 0;
@@ -207,7 +219,7 @@ export function TasksPage() {
       data-part="tasks-page"
       tabIndex={-1}
       className="relative flex h-screen min-w-0 flex-col bg-background text-foreground outline-none"
-      style={heldWidth === null ? undefined : { width: heldWidth }}
+      style={heldWidth === null && heldHeight === null ? undefined : { width: heldWidth ?? undefined, height: heldHeight ?? undefined }}
       onKeyDown={(e) => {
         if (e.altKey || e.ctrlKey || e.metaKey) return;
         const inField = (e.target as HTMLElement).closest("input, textarea, [contenteditable]");
@@ -235,11 +247,11 @@ export function TasksPage() {
         {frame !== null && frame.focus !== null && <BarButton icon="arrow-left" label="Up one level" data-part="up" onClick={up} />}
         <nav aria-label="Focus" data-part="crumbs" className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap">
           {frame === null ? null : frame.focus === null ? (
-            <span data-part="title" className="min-w-0 truncate font-semibold">
+            <span data-part="title" data-title className="min-w-0 truncate font-semibold">
               {frame.project}
             </span>
           ) : (
-            <button type="button" data-crumb="all" className={cn("min-w-0 truncate hover:underline", crumbs.length === 0 && "font-semibold")} onClick={() => setFocus(null)}>
+            <button type="button" data-crumb="all" data-title={crumbs.length === 0 ? "" : undefined} className={cn("min-w-0 truncate hover:underline", crumbs.length === 0 && "font-semibold")} onClick={() => setFocus(null)}>
               {frame.project}
             </button>
           )}
@@ -248,7 +260,7 @@ export function TasksPage() {
             crumbs.map((c, i) => (
               <span key={c.id} className="flex min-w-0 items-center gap-1">
                 <span className="text-muted-foreground">›</span>
-                <button type="button" data-crumb={c.id} title={c.text} className={cn("min-w-0 truncate hover:underline", i === crumbs.length - 1 && "font-semibold")} onClick={() => setFocus(c.id)}>
+                <button type="button" data-crumb={c.id} data-title={i === crumbs.length - 1 ? "" : undefined} title={c.text} className={cn("min-w-0 truncate hover:underline", i === crumbs.length - 1 && "font-semibold")} onClick={() => setFocus(c.id)}>
                   {c.text}
                 </button>
               </span>

@@ -152,7 +152,10 @@ suite("The Tasks page", () => {
     assert.strictEqual(o.work.count, 2);
     // what has nothing says so in the core's words
     assert.strictEqual(o.documents.empty, core.documents.empty);
-    assert.ok(o.nextUp.rows.length > 0 && o.stuck.rows.length > 0 && o.lately.rows.length > 0);
+    assert.ok(o.nextUp.rows.length > 0 && o.lately.rows.length > 0);
+    // stuck is what will not move unless someone acts: here every leaf that waits waits for one that can move
+    assert.strictEqual(o.stuck.rows.length, 0);
+    assert.strictEqual(o.stuck.empty, "nothing is stuck");
     assert.strictEqual(o.drafts, null);
     assert.strictEqual(drawn.panel, null, "the panel is closed until a task is selected");
   });
@@ -160,8 +163,9 @@ suite("The Tasks page", () => {
   test("focusing a card of the work shows that unit's Overview; 2 is the List with the same focus; 1 and Backspace come back", async function () {
     this.timeout(60_000);
     api.tasksPageClick(`focus:${likes}`);
-    await until("the Overview of likes", () => last()!.focus === likes && last()!.overview?.title === "Add likes", 30_000);
+    await until("the Overview of likes", () => last()!.focus === likes && last()!.overview?.title === "1 Add likes", 30_000);
     assert.deepStrictEqual(last()!.crumbs, ["Miniblog", "1 Add likes"]);
+    assert.strictEqual(last()!.overview!.titles, 1, "the focus is named once: by the page's head line");
     assert.strictEqual(last()!.back, true);
     const o = last()!.overview!;
     assert.strictEqual(o.size, "6 leaves · 7 nodes · 5 files");
@@ -172,7 +176,7 @@ suite("The Tasks page", () => {
     await until("the List with the same focus", () => last()!.view === "list" && last()!.focus === likes && last()!.rows.length > 0 && last()!.overview === null, 30_000);
     assert.ok(last()!.rows.every((r) => r.number!.startsWith("1.")), JSON.stringify(last()!.rows.map((r) => r.number)));
     api.tasksPageClick("key:1");
-    await until("the Overview again", () => last()!.view === "overview" && last()!.overview?.title === "Add likes", 30_000);
+    await until("the Overview again", () => last()!.view === "overview" && last()!.overview?.title === "1 Add likes", 30_000);
     api.tasksPageClick("key:Backspace");
     await until("the project's Overview", () => last()!.focus === null && last()!.overview?.title === "Miniblog", 30_000);
     // the view and the focus are kept for the workspace
@@ -381,6 +385,45 @@ suite("The Tasks page", () => {
     api.tasksPageClick("scroll:2400");
     await until("other rows", () => last()!.rows.length > 0 && last()!.rows[0].id !== first, 30_000);
     assert.ok(last()!.rowsDrawn < last()!.rowsTotal / 2, `${last()!.rowsDrawn} drawn of ${last()!.rowsTotal}`);
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+
+  test("the Overview's parts are boxes: lately has every row, no higher than eight rows, and scrolls by itself; the page does not scroll, and the project's name is drawn once", async function () {
+    this.timeout(180_000);
+    api.tasksPageClick("focus:");
+    api.tasksPageClick("view:overview");
+    // the window of 1 400 × 900, less its title bar, the tab strip and the status bar: the page is held to what is left of it
+    api.tasksPageClick("width:1400");
+    api.tasksPageClick("height:800");
+    // *lately* needs more than eight lines to scroll: each time a plan is sent back is a line
+    const follows = await idOfNumber("2");
+    for (let i = (await overviewOf()).lately.count; i < 14; i++) vnoc(["send-back", follows, `not yet, the ${i}th time`]);
+    const core = await overviewOf();
+    assert.ok(core.lately.count >= 14, `the core has ${core.lately.count} lines of lately`);
+    assert.strictEqual(core.lately.rows.length, core.lately.count, "the core sends every row");
+    await until(`the Overview with the ${core.lately.count} lines of lately (drawn: ${last()?.overview?.lately.rows.length}, view ${last()?.view}, focus ${last()?.focus})`, () => last()?.overview?.lately.rows.length === core.lately.count, 60_000);
+    const o = last()!.overview!;
+    assert.strictEqual(o.lately.count, core.lately.rows.length, "every line, not the first few and a count of the rest");
+    assert.deepStrictEqual(o.lately.rows.map((r) => r.text), core.lately.rows.map((r) => `${r.words}${r.text}`), "each line as the core worded it: its time, then its words");
+    const box = o.lately.box!;
+    assert.ok(box.row > 0 && box.body <= 8 * box.row + 1, `lately's rows are ${box.body} px high, a row is ${box.row} px: at most eight rows`);
+    assert.ok(box.content > box.body, `lately has ${box.content} px of rows in a box of ${box.body}: it scrolls`);
+    assert.strictEqual(box.scrolled, 0);
+    // every part is a box: the same, the rows inside it
+    for (const part of [o.yourTurn, o.work, o.nextUp, o.stuck, o.busy, o.documents]) assert.ok(part.box !== null && part.box.body <= part.box.height, JSON.stringify(part.box));
+    // the page itself does not scroll at the top of the Overview
+    assert.ok(o.scroll.content <= o.scroll.height + 1, `the Overview is ${o.scroll.content} px in a page of ${o.scroll.height}: it scrolls`);
+    // the project's name is drawn once, by the head line
+    assert.strictEqual(o.titles, 1);
+    assert.strictEqual(o.title, "Miniblog");
+    assert.deepStrictEqual(o.parts.slice(0, 2), ["your-turn", "work"]);
+    // the long box scrolls by itself, and the page stays still
+    api.tasksPageClick(`boxscroll:lately:${Math.floor((box.content - box.body) / 2)}`);
+    await until("lately scrolled half way", () => last()!.overview!.lately.box!.scrolled > 0, 30_000);
+    assert.ok(last()!.overview!.scroll.content <= last()!.overview!.scroll.height + 1, "the page did not scroll");
+    assert.strictEqual(last()!.overview!.work.box!.scrolled, 0, "no other box moved");
+    api.tasksPageClick("width:");
+    api.tasksPageClick("height:");
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 

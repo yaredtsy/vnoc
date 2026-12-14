@@ -7848,17 +7848,20 @@ fn next_up_has_the_ready_leaves_of_what_is_approved_the_most_waited_for_first_an
         let words = row["words"].as_str().unwrap();
         assert_eq!(words.is_empty(), n == 0, "{row}");
     }
-    // stuck: the leaves that wait, each with what it waits for
-    let stuck = overview_rows(&view["stuck"]);
-    assert!(!stuck.is_empty(), "{view}");
-    for row in &stuck {
-        assert_eq!(row["state"], "waiting");
-        assert!(row["text"].as_str().unwrap().starts_with("needs "), "{row}");
-        assert!(row["waits"]["row"]["id"].is_string(), "{row}");
-    }
+    // stuck is what will not move unless someone acts: on Miniblog's plans every leaf that waits waits for one that can move (no need between units before TK14), so nothing is
+    assert_eq!(view["stuck"]["count"], 0, "{}", view["stuck"]);
+    assert_eq!(view["stuck"]["empty"], "nothing is stuck");
+    let waiting: u64 = view["head"]["bar"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["state"] == "waiting")
+        .map(|p| p["count"].as_u64().unwrap())
+        .sum();
+    assert!(waiting > 0, "{}", view["head"]);
     assert_eq!(
         view["next_up"]["count"].as_u64().unwrap()
-            + view["stuck"]["count"].as_u64().unwrap()
+            + waiting
             + view["head"]["bar"]
                 .as_array()
                 .unwrap()
@@ -7928,6 +7931,185 @@ fn focused_on_likes_the_overview_has_only_likes_parts_and_a_date_is_late_the_day
         (json!(1), json!(0))
     );
     assert_eq!(view["due"]["rows"][0]["when"], "late");
+    core.finish();
+}
+
+/// A plan the test writes, from text: the ids of its tasks, each as `<key>`.
+fn plan_text(root: &Path, body: &str, agent: Option<&str>) -> Vec<(String, String)> {
+    let out = vnoc_task(root, &["plan", "--file", "-", "--json"], body, agent);
+    assert!(
+        out.status.success(),
+        "plan: {}{}",
+        String::from_utf8_lossy(&out.stderr),
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+    value["answer"]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["key"].as_str().unwrap_or("").to_string(),
+                t["id"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn on_miniblogs_plans_a_leaf_that_reads_what_a_proposed_unit_changes_is_not_stuck_and_nothing_is() {
+    let (root, ids) = tasks_planned("overview-stuck-miniblog");
+    // follows is approved; rename, which changes `Post`, is still proposed
+    let out = vnoc_task(
+        &root,
+        &["approve", id_of(&ids, "follows:follows")],
+        "",
+        None,
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut core = list_core(&root, "2026-12-15");
+    let feed = id_of(&ids, "follows:feed").to_string();
+    // the leaf of follows that reads `Post`, which the proposed rename changes, has no need on it (no need between units before TK14): it is ready, and not stuck
+    let list = core
+        .request(
+            "vnoc/tasksList",
+            json!({ "focus": id_of(&ids, "follows:follows"), "show": "leaves" }),
+        )
+        .unwrap();
+    let state = list_rows(&list)
+        .into_iter()
+        .find(|r| r["id"] == feed.as_str())
+        .map(|r| r["state"].clone());
+    assert_eq!(state, Some(json!("ready")), "{list}");
+    let view = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    assert_eq!(view["stuck"]["count"], 0, "{}", view["stuck"]);
+    assert_eq!(view["stuck"]["rows"], json!([]));
+    assert_eq!(view["stuck"]["empty"], "nothing is stuck");
+    core.finish();
+}
+
+#[test]
+fn a_leaf_that_waits_for_a_unit_nobody_approved_is_stuck_with_the_yes_it_needs_and_is_not_once_it_is_approved_or_when_its_giver_is_dropped_it_says_so()
+ {
+    let root = tasks_project("overview-stuck");
+    let top = plan_text(&root, "[[task]]\nkey = \"shop\"\ntitle = \"Shop\"\n", None)[0]
+        .1
+        .clone();
+    // Tag posts, by an agent: proposed. Its leaf creates `Badge`
+    let beta = plan_text(
+        &root,
+        &format!(
+            "[[task]]\nkey = \"beta\"\nunder = \"{top}\"\ntitle = \"Tag posts\"\nunit = true\nplan = \'\'\'A post has tags.\'\'\'\n\n[[task]]\nkey = \"tag\"\nunder = \"beta\"\ncreates = \"blog/models/badge.py::Badge\"\nnode-kind = \"class\"\nwhy = \"a badge a post can carry, as a tag\"\n"
+        ),
+        Some("session-b"),
+    );
+    let beta_unit = id_of(&beta, "beta").to_string();
+    // Count tags, by you: approved. Its leaf reads `Badge`, `from` that unit
+    let alpha = plan_text(
+        &root,
+        &format!(
+            "[[task]]\nkey = \"alpha\"\nunder = \"{top}\"\ntitle = \"Count tags\"\nunit = true\nplan = \'\'\'How many posts a tag has.\'\'\'\n\n[[task]]\nkey = \"count\"\nunder = \"alpha\"\ncreates = \"blog/tags.py::count_tags\"\nnode-kind = \"function\"\nwhy = \"how many posts a tag has\"\n\n[[task.reads]]\nnode = \"blog/models/badge.py::Badge\"\nwhy = \"what it counts\"\nfrom = \"{beta_unit}\"\n"
+        ),
+        None,
+    );
+    let count = id_of(&alpha, "count").to_string();
+    tasks::fix_times(&root);
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    // the golden: a stuck row has every key the page draws
+    let mut kept = view.clone();
+    kept["rev"] = json!(0);
+    scrub_waited(&mut kept);
+    let mut names = vec![("shop".to_string(), top.clone())];
+    names.extend(beta.iter().map(|(k, id)| (format!("beta:{k}"), id.clone())));
+    names.extend(
+        alpha
+            .iter()
+            .map(|(k, id)| (format!("alpha:{k}"), id.clone())),
+    );
+    golden("task-overview-stuck.json", &kept, &names);
+    let stuck = overview_rows(&view["stuck"]);
+    assert_eq!(stuck.len(), 1, "{}", view["stuck"]);
+    assert_eq!(stuck[0]["id"], count.as_str());
+    assert_eq!(stuck[0]["state"], "waiting");
+    assert_eq!(stuck[0]["text"], "needs your yes on Tag posts");
+    // a click on the words goes to what would move it: the unit to approve
+    assert_eq!(stuck[0]["waits"]["id"], beta_unit.as_str());
+    assert_eq!(view["stuck"]["count"], 1);
+
+    // approved, it can move: nothing is stuck
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "approve", "id": beta_unit }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    core.wait_for_tasks_rev(store_rev(&root));
+    let view = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    assert_eq!(view["stuck"]["count"], 0, "{}", view["stuck"]);
+    core.finish();
+
+    // its giver dropped: it will not move either
+    let out = vnoc_task(&root, &["drop", &beta_unit, "not now"], "", None);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    let stuck = overview_rows(&view["stuck"]);
+    assert_eq!(stuck.len(), 1, "{}", view["stuck"]);
+    assert_eq!(stuck[0]["id"], count.as_str());
+    let text = stuck[0]["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("needs ") && text.ends_with(", which was dropped"),
+        "{text}"
+    );
+    assert!(stuck[0]["waits"]["id"].is_string());
+    core.finish();
+}
+
+#[test]
+fn a_chain_of_waiting_leaves_is_not_stuck_and_a_part_has_every_row() {
+    // the thousand's plan (the chain of `--big`): every leaf of a part writes one file, so each waits for the one before it, in an approved unit
+    let root = tasks_project("overview-chain");
+    let out = vnoc_task(
+        &root,
+        &["plan", "--file", "-"],
+        &thousand_tasks_plan(),
+        None,
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    let waiting: u64 = view["head"]["bar"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["state"] == "waiting")
+        .map(|p| p["count"].as_u64().unwrap())
+        .sum();
+    assert!(waiting > 100, "{}", view["head"]);
+    assert_eq!(view["stuck"]["count"], 0, "{}", view["stuck"]);
+    // *lately*: every record, not the first few and a count of the rest
+    let lately = &view["lately"];
+    assert_eq!(
+        lately["rows"].as_array().unwrap().len() as u64,
+        lately["count"].as_u64().unwrap()
+    );
+    assert!(lately["count"].as_u64().unwrap() > 8, "{lately}");
+    assert!(lately.get("more").is_none());
     core.finish();
 }
 

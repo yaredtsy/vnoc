@@ -1,0 +1,367 @@
+{
+  "busy": {
+    "count": 1,
+    "empty": null,
+    "rows": [
+      {
+        "count": 2,
+        "file": "blog/models/badge.py",
+        "node": {
+          "address": "blog/models/badge.py::Badge",
+          "kind": "class",
+          "name": "Badge"
+        },
+        "title": "1.1 · 2.1",
+        "words": "2 tasks"
+      }
+    ]
+  },
+  "crumbs": [],
+  "documents": {
+    "count": 0,
+    "empty": "no document is pointed at",
+    "rows": []
+  },
+  "due": {
+    "count": 0,
+    "late": 0,
+    "rows": [],
+    "soon": 0
+  },
+  "focus": null,
+  "focus_gone": null,
+  "head": {
+    "bar": [
+      {
+        "count": 1,
+        "mark": "⊘",
+        "state": "waiting"
+      },
+      {
+        "count": 1,
+        "mark": "◇",
+        "state": "proposed"
+      }
+    ],
+    "counts": "1 waiting · 1 proposed",
+    "leaves": 2,
+    "size": "2 units · 2 leaves",
+    "title": "Shop"
+  },
+  "lately": {
+    "count": 3,
+    "empty": null,
+    "rows": [
+      {
+        "at": "2026-12-01T09:30:00Z",
+        "by": "claude-A",
+        "task": {
+          "id": "shop",
+          "line": "Shop",
+          "number": null
+        },
+        "text": "claude-A planned Shop",
+        "what": "planned",
+        "words": "Dec 1"
+      },
+      {
+        "at": "2026-12-01T09:30:00Z",
+        "by": "claude-A",
+        "task": {
+          "id": "beta:beta",
+          "line": "Tag posts",
+          "number": "1"
+        },
+        "text": "claude-A proposed 1 Tag posts",
+        "what": "proposed",
+        "words": "Dec 1"
+      },
+      {
+        "at": "2026-12-01T09:30:00Z",
+        "by": "you",
+        "task": {
+          "id": "alpha:alpha",
+          "line": "Count tags",
+          "number": "2"
+        },
+        "text": "you proposed 2 Count tags",
+        "what": "proposed",
+        "words": "Dec 1"
+      }
+    ]
+  },
+  "legend": {
+    "marks": [
+      {
+        "mark": "◇",
+        "state": "proposed",
+        "words": "a plan nobody has approved yet"
+      },
+      {
+        "mark": "○",
+        "state": "ready",
+        "words": "its needs are met: an agent may take it"
+      },
+      {
+        "mark": "⊘",
+        "state": "waiting",
+        "words": "waits for another task to finish"
+      },
+      {
+        "mark": "◐",
+        "state": "doing",
+        "words": "an agent has it"
+      },
+      {
+        "mark": "?",
+        "state": "needs you",
+        "words": "waits for your answer"
+      },
+      {
+        "mark": "◎",
+        "state": "review",
+        "words": "finished, and waits for your review"
+      },
+      {
+        "mark": "✓",
+        "state": "done",
+        "words": "finished and passed"
+      },
+      {
+        "mark": "◌",
+        "state": "draft",
+        "words": "a rough idea: it has no write of its own yet"
+      },
+      {
+        "mark": "✕",
+        "state": "dropped",
+        "words": "taken out of the plan"
+      }
+    ],
+    "roles": [
+      {
+        "mark": "+",
+        "role": "creates",
+        "words": "makes a node that is not in the code yet"
+      },
+      {
+        "mark": "✎",
+        "role": "changes",
+        "words": "changes a node that is there"
+      },
+      {
+        "mark": "⊕",
+        "role": "adds",
+        "words": "puts something more into a node that is there, and takes nothing away"
+      },
+      {
+        "mark": "−",
+        "role": "removes",
+        "words": "removes a node"
+      },
+      {
+        "mark": "·",
+        "role": "reads",
+        "words": "only reads a node, to know what it is"
+      }
+    ]
+  },
+  "message": null,
+  "next_up": {
+    "count": 0,
+    "empty": "nothing is ready to start",
+    "rows": []
+  },
+  "plan_hint": null,
+  "problems": [],
+  "problems_line": null,
+  "project": "Shop",
+  "rev": 0,
+  "store": true,
+  "stuck": {
+    "count": 1,
+    "empty": null,
+    "rows": [
+      {
+        "all": null,
+        "allows": {
+          "add": false,
+          "moves": true,
+          "plan": true,
+          "rules": true,
+          "title": true,
+          "why": true
+        },
+        "bar": [],
+        "chips": [],
+        "depth": 0,
+        "done": null,
+        "dropped": 0,
+        "has_children": false,
+        "held_by": null,
+        "id": "alpha:count",
+        "kind": "leaf",
+        "line": "count_tags",
+        "mark": "⊘",
+        "node": {
+          "address": "blog/tags.py::count_tags",
+          "kind": "function",
+          "name": "count_tags"
+        },
+        "number": "2.1",
+        "parent": "alpha:alpha",
+        "right": {
+          "kind": "needs",
+          "text": "needs 1.1"
+        },
+        "role": "+",
+        "since": "2026-12-01T09:30:00Z",
+        "state": "waiting",
+        "text": "needs your yes on Tag posts",
+        "waited": "<waited>",
+        "waits": {
+          "id": "beta:beta",
+          "line": "Tag posts",
+          "number": "1"
+        },
+        "why": "reads Badge"
+      }
+    ]
+  },
+  "today": "2026-12-15",
+  "top": "shop",
+  "work": {
+    "count": 2,
+    "drafts": null,
+    "empty": null,
+    "rows": [
+      {
+        "all": 1,
+        "allows": {
+          "add": true,
+          "moves": true,
+          "plan": true,
+          "rules": true,
+          "title": true,
+          "why": false
+        },
+        "bar": [
+          {
+            "count": 1,
+            "mark": "⊘",
+            "state": "waiting"
+          }
+        ],
+        "changed": {
+          "at": "2026-12-01T09:30:00Z",
+          "words": "Dec 1"
+        },
+        "chips": [],
+        "depth": 0,
+        "done": 0,
+        "dropped": 0,
+        "due": null,
+        "has_children": true,
+        "held_by": null,
+        "id": "alpha:alpha",
+        "kind": "unit",
+        "labels": [],
+        "line": "Count tags",
+        "mark": "⊘",
+        "matched": true,
+        "node": null,
+        "number": "2",
+        "parent": null,
+        "right": null,
+        "role": null,
+        "size": {
+          "files": 1,
+          "folder": null,
+          "leaves": 1,
+          "nodes": 1,
+          "text": "1 node · 1 file"
+        },
+        "state": "waiting",
+        "unit_kind": null
+      },
+      {
+        "all": 1,
+        "allows": {
+          "add": true,
+          "moves": true,
+          "plan": true,
+          "rules": true,
+          "title": true,
+          "why": false
+        },
+        "bar": [
+          {
+            "count": 1,
+            "mark": "◇",
+            "state": "proposed"
+          }
+        ],
+        "changed": {
+          "at": "2026-12-01T09:30:00Z",
+          "words": "Dec 1"
+        },
+        "chips": [],
+        "depth": 0,
+        "done": 0,
+        "dropped": 0,
+        "due": null,
+        "has_children": true,
+        "held_by": null,
+        "id": "beta:beta",
+        "kind": "unit",
+        "labels": [],
+        "line": "Tag posts",
+        "mark": "◇",
+        "matched": true,
+        "node": null,
+        "number": "1",
+        "parent": null,
+        "right": {
+          "kind": "proposed",
+          "text": "proposed"
+        },
+        "role": null,
+        "size": {
+          "files": 1,
+          "folder": null,
+          "leaves": 1,
+          "nodes": 1,
+          "text": "1 node · 1 file"
+        },
+        "state": "proposed",
+        "unit_kind": null
+      }
+    ]
+  },
+  "your_turn": {
+    "count": 1,
+    "empty": null,
+    "rows": [
+      {
+        "about": "a plan · 1 leaf · creates 1",
+        "buttons": [
+          {
+            "ask": null,
+            "label": "Look",
+            "primary": true,
+            "verb": "look"
+          }
+        ],
+        "holds_up": 0,
+        "id": "beta:beta",
+        "kind": "proposed",
+        "line": "Tag posts",
+        "mark": "◇",
+        "number": "1",
+        "since": "2026-12-01T09:30:00Z",
+        "state": "proposed",
+        "waited": "<waited>"
+      }
+    ]
+  }
+}

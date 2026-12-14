@@ -54,7 +54,7 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TaskOverviewNext: { rows: { type: "TaskOverviewNextRow", list: true } },
   TaskOverviewNextRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true } },
   TaskOverviewStuck: { rows: { type: "TaskOverviewStuckRow", list: true } },
-  TaskOverviewStuckRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, waits: { type: "TaskRelation" } },
+  TaskOverviewStuckRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, waits: { type: "TaskRef" } },
   TaskOverviewBusy: { rows: { type: "TaskOverviewBusyRow", list: true } },
   TaskOverviewBusyRow: { node: { type: "TaskNodeRef" } },
   TaskOverviewLately: { rows: { type: "TaskOverviewLatelyRow", list: true } },
@@ -160,13 +160,19 @@ test("the task-list goldens are TasksLists: every row a TaskListRow with its col
 
 test("the task-overview goldens are TasksOverviews: every part with the keys the page draws", () => {
   const before = problems.length;
-  for (const name of ["task-overview.json", "task-overview-focused.json"]) check("TasksOverview", read(name), name);
+  for (const name of ["task-overview.json", "task-overview-focused.json", "task-overview-stuck.json"]) check("TasksOverview", read(name), name);
   assert.deepEqual(problems.slice(before), []);
   const top = read("task-overview.json");
   const focused = read("task-overview-focused.json");
   // a part that has rows is in a golden, so that its keys are checked against a real one
-  assert.ok(top.your_turn.rows.length > 0 && top.work.rows.length > 0 && top.next_up.rows.length > 0 && top.stuck.rows.length > 0 && top.busy.rows.length > 0 && top.lately.rows.length > 0 && top.due.rows.length > 0);
-  assert.ok(top.stuck.rows.every((r: any) => r.waits !== null && r.text.startsWith("needs ")));
+  assert.ok(top.your_turn.rows.length > 0 && top.work.rows.length > 0 && top.next_up.rows.length > 0 && top.busy.rows.length > 0 && top.lately.rows.length > 0 && top.due.rows.length > 0);
+  // Miniblog has nothing stuck (every leaf that waits waits for one that can move); the golden of a plan with a leaf that waits for a unit nobody approved has the row
+  assert.deepEqual([top.stuck.count, top.stuck.rows, top.stuck.empty], [0, [], "nothing is stuck"]);
+  const stuck = read("task-overview-stuck.json");
+  assert.ok(stuck.stuck.rows.length > 0 && stuck.stuck.rows.every((r: any) => r.waits !== null && r.text.startsWith("needs ") && typeof r.why === "string"));
+  // a part has every row and no cut: the count is the rows
+  for (const part of ["your_turn", "next_up", "stuck", "busy", "lately", "documents"]) assert.equal(top[part].rows.length, top[part].count, part);
+  assert.ok(!("more" in top.lately) && !("more" in top.due));
   assert.equal(top.head.title, "Miniblog");
   assert.deepEqual(top.head.bar, top.head.bar.filter((p: any) => p.count > 0));
   assert.equal(focused.focus !== null, true);
