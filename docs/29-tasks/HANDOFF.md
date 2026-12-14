@@ -111,7 +111,7 @@ Rules that every prompt carries:
 | **increment 2** | built and reviewed: TK6's fixes `cd4baa0`, TK24 `381882b`, what it settled `4d2bf02` (a table in `build/05`). `tools/tasks-try` leaves Miniblog ready in `../vnoc-tasks-try/miniblog`. Owed, as TK7's first commit: *leaves* not *steps* in a plan's summary; `drop`'s `--help`. The user's by-hand notes of increments 1 and 2 are not in yet |
 | **increment 3** | built and reviewed: the fixes owed by increment 2 `e9843c6`, TK24a `d9cbfb8`, what it settled `64c0d87` (a table in `build/05`). **Owed, as the first commit of the next screen step:** the core remembers what it last told the editor in one slot, so a look by anything else can hide a change from the page (the coder made its test wait; the core was not fixed): send `tasksChanged` whenever `rev` moved since that window last heard |
 | **the screens' plan** | Fable's [`screens/02`](screens/02-the-screens-plan.md) (`18aaba55`, the user's ask): the Tasks page with eight views, one look, the panel as a person's view, the order A to G (§10). **The order is agreed** (the user, 2026-12-13: it was their ask), with B in two increments, B1 and B2: it is `build/01` §1. Question 2 is answered: a due date, yes (D53); question 3: a release or an area is a top task, a second grouping is a label (§2); question 4: an idea is a draft unit, ranked among its siblings, one list per top task (§5.5); question 5: a selected folder shows the tasks of everything in it, writes first (§8); question 6, what the Overview misses, is the by-hand test of increment 6. All its questions are answered. Piece A is the panel drawn from its parts as data (the user's screenshot of increment 2 asked for it) |
-| **increment 4** | piece A, written out as **TK38** in `build/05`; its four choices decided and in `screens/02` §4, §6 (`build/01` §6: nothing open). **Next: its prompt**, in the form of increment 3's. Its first commit is the one-slot fix above |
+| **increment 4** | TK38 built and reviewed: the fix of the one slot `3f2fd86`, TK38 `e522ece`, what it settled `060da50` (a table in `build/05`). The review found the sidebar's rows cut to nothing (the bar takes the name's room) and a wrong legend word for `adds`: **TK38a** fixes both (the user: the name comes first). Its prompt is below. The coder of TK38 deleted more than its prompt allowed (all of `target/debug`, the Python driver's debug target, the release drivers' `incremental`): build outputs only, said in its report; the next prompts keep the rule. The user's by-hand pass of increment 4 comes after TK38a |
 | **guarding against the agent** | no new rule and no new code now (hooks come later): the answer with no code, one row under *later, with hooks*, and go on. These need not go to Fable |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
 | TK4 and on | each has rows in `build/01` §6 |
@@ -245,6 +245,51 @@ tools/tasks-try's Miniblog (the leaf 1.1.2 save_like, the part 1.1 Store likes, 
 3 Rename Post.body to text), of the legend, and of the agent's brief in its editor tab; the tests
 and their results; the line tools/tasks-try printed; every place where the docs were silent or
 disagreed, with the file and the line, and what you settled; anything you could not run; the
+disk at the start and at the end.
+```
+
+### The prompt of TK38a, given 2026-12-14
+
+```
+You are implementing TK38a of docs/29-tasks in the vnoc repo: two fixes found in the review of
+TK38 (a row's name comes first; the legend's word for adds).
+Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
+On the branch: increments 1 to 4 (TK38 e522ece and its as-built table 060da50), and the plan's
+edits after them.
+
+Read first:
+  docs/29-tasks/build/05-phases-3-to-5.md, "TK38a" (all of it) and "Increment 4, as built"
+  docs/29-tasks/screens/02-the-screens-plan.md §4 (the task row: the name comes first)
+  docs/29-tasks/model/01-task-and-touch.md §3 (what adds is)
+  docs/29-tasks/build/01-order.md §2 (the rules of every step)
+  ../vnoc-tasks-try/shots/*.png (TK38's screenshots: the sidebar rows cut to nothing)
+  webview/src/task/look/, tasks/serve.rs (legend), extension/src/test/suite/tasks.test.ts
+
+One commit: `tasks TK38a: a row's name comes first; the legend's word for adds`
+Then, only if you settled something the docs leave open, a row in the table "Increment 4, as
+built" in build/05, in a `docs:` commit.
+
+Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
+and the line. Do not choose a rule of the model.
+
+Rules:
+- No logic in TypeScript beyond the drawing: which parts a narrow row hides is a look, decided
+  by the row's width; every word stays the core's.
+- A finding needs evidence: the test or the command, and its output.
+- Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
+- Checks: cargo test -p vnoc --lib tasks; the golden test the legend changes; the unit tests of
+  webview/ and extension/ you touch; the window suites VNOC_SUITE=tasks with the release drivers.
+  After the commit, once: cargo clippy -p vnoc --all-targets -- -D warnings.
+  Do not build debug drivers. Do not run cargo fmt or prettier on files outside this step.
+- The disk is small: say how much is free at the start and at the end. Delete nothing but
+  target/debug/incremental of this worktree, and only if the disk fills; say so. If that is not
+  enough, stop and report. Do not delete anything else, even a build folder.
+- At the end, run tools/tasks-try and leave ../vnoc-tasks-try/miniblog as it makes it.
+- Do not push.
+
+Report at the end: what each file does; two screenshots (tools/media) of the TASKS tree on
+tools/tasks-try's Miniblog, at 210 px and at 400 px, with likes unfolded; the tests and their
+results; the line tools/tasks-try printed; anything you settled, could not run, or deleted; the
 disk at the start and at the end.
 ```
 

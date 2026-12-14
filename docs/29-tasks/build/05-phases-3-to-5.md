@@ -288,6 +288,28 @@ legend: the review puts them beside `screens/02` §6.
 
 Commit: `tasks TK38: one look for a task; the panel drawn from its parts`.
 
+### TK38a The name comes first; the legend's word for `adds`
+
+Two fixes found in TK38's review. **A narrow row** (the sidebar at about 210 px: `1 Add ...`, `3 |`, `1.1.2 + ( needs 1.0...` in TK38's
+screenshots) gives up space in this order: the bar first, then the right side is cut; the name or title is never cut below 12 characters
+([`../screens/02`](../screens/02-the-screens-plan.md) §4, the task row). A wide row draws everything, as TK38 does. **The legend**
+(`serve::legend`) says of `⊕ adds` what [`../model/01`](../model/01-task-and-touch.md) §3 says: it puts something more into a node and
+takes nothing away.
+
+| Files | What |
+|---|---|
+| `webview/src/task/look/TaskRow.tsx`, `Bar.tsx` | the order in which a row gives up space; drawn by the row's own width, so the tree, *Under it* and *Your turn* follow one rule |
+| `tasks/serve.rs`, `crates/vnoc/tests/golden/task-tree.json` | the legend's word for `adds`; the golden made again and read |
+| `extension/src/test/suite/tasks.test.ts` | the test below |
+
+Tests: the window suite, with the sidebar at 210 px: every row of Miniblog's tree shows at least the first 12 characters of its name or
+title (`Add likes`, `save_like`, `Rename Post.body to text` cut after 12), read from the page as drawn; widened to 400 px, the parents'
+bars are drawn. The legend's `adds` row says *takes nothing away*.
+
+At the end, `tools/tasks-try`, its line in the report, and two screenshots of the TASKS tree on it, at 210 px and at 400 px.
+
+Commit: `tasks TK38a: a row's name comes first; the legend's word for adds`.
+
 ### Increment 4, as built: what the steps settled
 
 What the text above leaves open, settled while the fix and TK38 were built (a look, a word, a size, or a reading of two lines that did not say the same). A line the by-hand pass may change. No row is a rule of the model.

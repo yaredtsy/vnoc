@@ -105,7 +105,7 @@ screen that draws a task its own way is a mistake of the step.
 | **a node's name** | the kind's icon and colour the canvas already uses (class, function, file, folder), then the name. The full address in the tooltip. **The only text in the editor's font**, with commands and ids | a leaf, a touch, a need |
 | **the bar** | one piece for each leaf under a parent, coloured by state | a parent's card and row |
 | **a chip** | a small count with its mark: `! 2` flags · `? 1` a question · `◎ 1` a review · `↩ 1` sent back · `▣ 2` tasks on a node | cards, rows, nodes |
-| **a task row** | mark · number · role · name or title · right side (who has it, or what it waits for) | the outline, the list, *Under it* in the panel, *Your turn* |
+| **a task row** | mark · number · role · name or title · right side (who has it, or what it waits for). **The name comes first**: when the row is narrow, the bar goes first, then the right side is cut; a name is never cut below 12 characters | the outline, the list, *Under it* in the panel, *Your turn* |
 | **a task card** | the row, on two lines, with the bar for a parent. Built with its first user, the Overview (B2) | the board, the overview |
 | **a due date** | `due Dec 20` on the task that carries it; *due soon* and *late* in the theme's warning and error colours. Under it, a row shows a date only when it is late or has its own. A child due after its parent: a dim *due after Add likes (Dec 20)* | a task row and card, the panel's head |
 
