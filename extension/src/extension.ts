@@ -429,6 +429,10 @@ export function activate(ctx: vscode.ExtensionContext) {
     drafts: (page) => draftCopy.drafts(page),
     callTrees: () => callTrees.all(),
     openAt: (path, range) => commands.openAt(path, range),
+    openUrl: async (url) => {
+      // only a page: a link in a plan is not a command
+      if (/^https?:\/\//i.test(url)) await vscode.env.openExternal(vscode.Uri.parse(url));
+    },
     session: () => store.get(),
     stageTicket: () => sentSeq,
     pickCallSite: (sites) => commands.pickCallSite(sites),

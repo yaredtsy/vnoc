@@ -825,8 +825,10 @@ export interface TasksCoreNotifications {
   "vnoc/tasksChanged": { rev: number };
 }
 
-/** What the Tasks page keeps for the workspace, in the extension's own state and never in the store: the focus, the group, the sort, the columns it hides and the rows it has unfolded. */
+/** What the Tasks page keeps for the workspace, in the extension's own state and never in the store: the view, the focus, the group, the sort, the columns it hides and the rows it has unfolded. */
 export interface TasksPageState {
+  /** the view on the bar: the Overview first, then the List */
+  view: "overview" | "list";
   /** the focused task; null: *All tasks* */
   focus: string | null;
   /** `plan` · `state` · `file` · `who` · `kind` · `label:<key>` · `due` */
@@ -837,4 +839,36 @@ export interface TasksPageState {
   hidden: string[];
   /** the rows unfolded, by id */
   open: string[];
+}
+
+/** One part of the Overview as the page drew it, read back from the page for the extension's test suite: its count, the rows with their words as drawn, and what it says when empty. */
+export interface OverviewDrawnPart {
+  /** how many there are in all, as the part's head says; null where the part has none */
+  count: number | null;
+  rows: { id: string | null; text: string }[];
+  /** the line of an empty part; null when it has rows */
+  empty: string | null;
+  /** the line that says there are more than the rows (`+ 4 more`); null when all are drawn */
+  more: string | null;
+}
+
+/** The Overview as the page drew it. */
+export interface OverviewDrawn {
+  title: string;
+  size: string;
+  counts: string;
+  /** the parts, in the order they stand in the page: by name */
+  parts: string[];
+  /** the page draws the parts in one column (narrow) or two */
+  columns: 1 | 2;
+  yourTurn: OverviewDrawnPart;
+  due: OverviewDrawnPart;
+  work: OverviewDrawnPart;
+  /** the drafts' one line, as drawn */
+  drafts: string | null;
+  nextUp: OverviewDrawnPart;
+  stuck: OverviewDrawnPart;
+  busy: OverviewDrawnPart;
+  lately: OverviewDrawnPart;
+  documents: OverviewDrawnPart;
 }

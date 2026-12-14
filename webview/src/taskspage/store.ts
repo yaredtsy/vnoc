@@ -3,16 +3,18 @@
 
 import { create } from "zustand";
 
-import type { TasksList, TasksPageState } from "@vnoc/shared/tasks.ts";
+import type { TasksFrame, TasksList, TasksOverview, TasksPageState } from "@vnoc/shared/tasks.ts";
 import { on, request } from "../host.ts";
-import { DEFAULT_STATE, askOf, readKept } from "./state.ts";
+import { DEFAULT_STATE, askOf, askOverviewOf, readKept } from "./state.ts";
 
 interface Held {
   /** what is kept for the workspace */
   kept: TasksPageState;
   search: string;
-  /** the core's List; null until it answers */
+  /** the core's List; null until it answers, and while the Overview is the view */
   list: TasksList | null;
+  /** the core's Overview; null until it answers, and while the List is the view */
+  overview: TasksOverview | null;
   /** *Your turn* drops over the List */
   turnOpen: boolean;
   legendOpen: boolean;
@@ -28,21 +30,40 @@ interface Held {
   ready: boolean;
 }
 
-export const usePage = create<Held>(() => ({ kept: { ...DEFAULT_STATE }, search: "", list: null, turnOpen: false, legendOpen: false, cursor: null, heldWidth: null, searchAsk: 0, problemsOpen: false, ready: false }));
+export const usePage = create<Held>(() => ({ kept: { ...DEFAULT_STATE }, search: "", list: null, overview: null, turnOpen: false, legendOpen: false, cursor: null, heldWidth: null, searchAsk: 0, problemsOpen: false, ready: false }));
 
 let asked = 0;
 
-/** Asks the core for the List of what is asked now. Only the newest ask is taken; a failed ask keeps what is drawn (the core is starting again, or stopped). */
+/** What every view says first, from the one that is showing (until its answer comes, from the one that was: the focus is the same): the head of the page is drawn from it. */
+export const frameOf = (s: Pick<Held, "kept" | "list" | "overview">): TasksFrame | null => (s.kept.view === "overview" ? (s.overview ?? s.list) : (s.list ?? s.overview));
+
+/**
+ * Asks the core for the view that is showing, for what is asked now (the Overview: the focus; the List: the focus, the search, the group, the sort). Only the newest ask is taken; a failed ask keeps what is drawn (the
+ * core is starting again, or stopped). The answer of the view that is not showing is let go: it is asked again when that view is.
+ */
 export function loadList(): void {
   const { kept, search, ready } = usePage.getState();
   if (!ready) return;
   const mine = ++asked;
+  // the focus the page held is not in the plan any more: the view is at *All tasks*, and the page says so by going there
+  const gone = (frame: TasksFrame): boolean => frame.focus_gone !== null && usePage.getState().kept.focus !== null;
+  if (kept.view === "overview") {
+    request("tasksOverview", askOverviewOf(kept)).then(
+      (overview) => {
+        if (mine !== asked) return;
+        if (gone(overview)) usePage.setState((s) => ({ kept: { ...s.kept, focus: null }, overview, list: null }));
+        else usePage.setState({ overview, list: null });
+        if (overview.focus_gone !== null) keep();
+      },
+      () => {},
+    );
+    return;
+  }
   request("tasksList", askOf(kept, search)).then(
     (list) => {
       if (mine !== asked) return;
-      // the focus the page held is not in the plan any more: the list is at *All tasks*, and the page says so by going there
-      if (list.focus_gone !== null && usePage.getState().kept.focus !== null) usePage.setState((s) => ({ kept: { ...s.kept, focus: null }, list }));
-      else usePage.setState({ list });
+      if (gone(list)) usePage.setState((s) => ({ kept: { ...s.kept, focus: null }, list, overview: null }));
+      else usePage.setState({ list, overview: null });
       if (list.focus_gone !== null) keep();
     },
     () => {},
@@ -64,6 +85,9 @@ function change(patch: Partial<TasksPageState>, ask = true): void {
   if (ask) loadList();
 }
 
+export const setView = (view: "overview" | "list") => change({ view });
+/** *n drafts, not planned yet*: the List grouped by state, where they are one group (until the Backlog). */
+export const showDrafts = () => change({ view: "list", group: "state" });
 export const setFocus = (focus: string | null) => (usePage.setState({ cursor: null }), change({ focus }));
 export const setGroup = (group: string) => change({ group });
 export const setShow = (show: "all" | "leaves") => change({ show });
@@ -82,8 +106,10 @@ export function setOpen(id: string, open: boolean): void {
   change({ open: [...now] }, false);
 }
 
+/** The search is the List's: typing in it while the Overview shows goes there, and it keeps the focus. */
 export function setSearch(search: string): void {
   usePage.setState({ search });
+  if (search.trim() !== "" && usePage.getState().kept.view === "overview") return setView("list");
   loadList();
 }
 
@@ -96,9 +122,9 @@ export const askForSearch = () => usePage.setState((s) => ({ searchAsk: s.search
 
 /** `Backspace` and `[←]`: one level up. The crumbs are the path from the top (the project's task first, the focus last). */
 export function up(): void {
-  const list = usePage.getState().list;
-  if (!list || list.focus === null) return;
-  const path = list.crumbs.filter((c) => !c.project);
+  const frame = frameOf(usePage.getState());
+  if (!frame || frame.focus === null) return;
+  const path = frame.crumbs.filter((c) => !c.project);
   setFocus(path.length >= 2 ? path[path.length - 2].id : null);
 }
 

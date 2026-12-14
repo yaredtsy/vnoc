@@ -125,3 +125,15 @@ test("the List is asked of the core with what the page asked, and handed back as
   assert.equal(got, view as never);
   assert.deepEqual(asked, [{ method: "vnoc/tasksList", params: { focus: "k1a0", group: "file", show: "leaves" } }]);
 });
+
+test("the Overview is asked of the core for where the page is, and handed back as it came; the core's ask again is asked again", async () => {
+  const view = { store: true, rev: 4, head: { title: "Miniblog" } };
+  const again = Object.assign(new Error("the index is being read"), { data: { askAgain: true } });
+  const { tasks, asked } = holder([() => Promise.reject(again), () => view]);
+  const got = await tasks.overview({ focus: "k1a0" });
+  assert.equal(got, view as never);
+  assert.deepEqual(asked, [
+    { method: "vnoc/tasksOverview", params: { focus: "k1a0" } },
+    { method: "vnoc/tasksOverview", params: { focus: "k1a0" } },
+  ]);
+});

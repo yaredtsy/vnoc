@@ -1,11 +1,11 @@
 // What the Tasks page keeps for the workspace, and what it asks the core (docs/29-tasks/screens/02 §5). Pure: the store reads and writes these, the tests read them.
 
-import type { TasksListParams, TasksPageState } from "@vnoc/shared/tasks.ts";
+import type { TasksListParams, TasksOverviewParams, TasksPageState } from "@vnoc/shared/tasks.ts";
 
 /** The columns that can be hidden: number, task and state stay (a narrow window keeps them). */
 export const HIDEABLE = ["who", "size", "due", "kind", "changed"] as const;
 
-export const DEFAULT_STATE: TasksPageState = { focus: null, group: "plan", show: "all", sort: null, hidden: [], open: [] };
+export const DEFAULT_STATE: TasksPageState = { view: "overview", focus: null, group: "plan", show: "all", sort: null, hidden: [], open: [] };
 
 /** What was kept, read defensively: a state written by a newer or older version, or by hand, never breaks the page. */
 export function readKept(raw: unknown): TasksPageState {
@@ -14,6 +14,8 @@ export function readKept(raw: unknown): TasksPageState {
   const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
   const sort = r.sort as { by?: unknown; desc?: unknown } | null | undefined;
   return {
+    // the Overview is the first view; what was kept before views were two is read as it
+    view: r.view === "list" ? "list" : "overview",
     focus: typeof r.focus === "string" && r.focus !== "" ? r.focus : null,
     group: typeof r.group === "string" && r.group !== "" ? r.group : "plan",
     show: r.show === "leaves" ? "leaves" : "all",
@@ -30,4 +32,9 @@ export function askOf(state: TasksPageState, search: string): TasksListParams {
   if (search.trim() !== "") ask.search = search.trim();
   if (state.sort !== null) ask.sort = { by: state.sort.by as NonNullable<TasksListParams["sort"]>["by"], desc: state.sort.desc };
   return ask;
+}
+
+/** The core's ask for the Overview: only where it is. */
+export function askOverviewOf(state: TasksPageState): TasksOverviewParams {
+  return state.focus !== null ? { focus: state.focus } : {};
 }

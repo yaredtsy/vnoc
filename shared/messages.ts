@@ -2,7 +2,7 @@
 // (docs/10-ui-rework/01-state.md §4). Types only: nothing here runs, so any side can import it.
 
 import type { ContextId, Intent, Session } from "./session";
-import type { TaskAnswer, TaskButton, TasksList, TasksListParams, TasksPageState, TasksTree, TasksTurn } from "./tasks";
+import type { OverviewDrawn, TaskAnswer, TaskButton, TasksList, TasksListParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTurn } from "./tasks";
 import type { AsWritten, Place, SettingChoice, StopId, TourAskAnswer, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourSettingsAnswer, TourUnreadable, TourView } from "./tours";
 
 export type Kind = "folder" | "file" | "class" | "function";
@@ -411,7 +411,11 @@ export interface Requests {
   tasksTurn: { params: void; result: TasksTurn };
   /** The List of the Tasks page (`vnoc/tasksList`): the rows under a focus, searched, grouped and sorted by the core, ready to draw. The page asks again on each `tasksChanged` */
   tasksList: { params: TasksListParams; result: TasksList };
-  /** The Tasks page, as the page keeps it for the workspace (the focus, the group, the sort, the hidden columns, what is unfolded): with `set`, keeps it; without, gives what was kept (null: nothing yet). It is the extension's own state, never the store's */
+  /** The Overview of the Tasks page (`vnoc/tasksOverview`): where the project, or the task in focus, stands, every part ready to draw. The page asks again on each `tasksChanged`, and once a minute while it draws it (how long a row has waited moves) */
+  tasksOverview: { params: TasksOverviewParams; result: TasksOverview };
+  /** A page outside the project (`http` or `https`) opens in the browser: a document of a task that is a `url` */
+  openUrl: { params: { url: string }; result: void };
+  /** The Tasks page, as the page keeps it for the workspace (the view, the focus, the group, the sort, the hidden columns, what is unfolded): with `set`, keeps it; without, gives what was kept (null: nothing yet). It is the extension's own state, never the store's */
   tasksPageState: { params: { set?: TasksPageState }; result: TasksPageState | null };
   /** `⊞` on the title of TASKS, and `⌖` on a row: the Tasks page comes up (an editor tab beside the canvas), on the List, focused on `focus` and with *Your turn* open over it when `turn` */
   tasksPageOpen: { params: { focus?: string; turn?: boolean }; result: void };
@@ -542,6 +546,10 @@ export type Notes =
   | { type: "docsShown"; pinned: string | null; node: string | null; doc: string | null } // the docs tab shows this: `pinned`: the node it is held on (a Missing node's carries `MISSING_PIN`), `node`: the node it draws, `doc`: the doc's path (null: none yet): the extension's test suite uses it
   | {
       type: "tasksPageDrawn";
+      /** the view on screen */
+      view: "overview" | "list";
+      /** the Overview as drawn: null while the List shows, or before the core has answered */
+      overview: OverviewDrawn | null;
       /** the focus as drawn: its id, null at *All tasks* */
       focus: string | null;
       /** the head's words: the project's name, then each task above the focus and the focus: `Miniblog`, `1 Add likes`. At the top it is the name alone, a title and not a link */

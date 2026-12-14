@@ -3,17 +3,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BarButton } from "@/components/BarButton.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/utils.ts";
-import type { TasksList } from "@vnoc/shared/tasks.ts";
+import type { TasksFrame } from "@vnoc/shared/tasks.ts";
 import { on, post, request } from "../host.ts";
-import { selectTask, useTasks } from "../sidebar/tasks/store.ts";
+import { doButton, selectTask, useTasks } from "../sidebar/tasks/store.ts";
 import { Legend } from "../task/look/Legend.tsx";
 import { TaskPanel } from "../task/TaskPanel.tsx";
 import { blocksOf } from "../task/blocks.ts";
 import { reopenPanel, useTaskPanel } from "../task/store.ts";
 import { type Item, isTree, itemsOf, pageKey, rowsOf } from "./items.ts";
 import { ListView } from "./ListView.tsx";
+import { drawnOverview } from "./overview/drawn.ts";
+import { OverviewView } from "./overview/OverviewView.tsx";
 import { drawnOf } from "./report.ts";
-import { askForSearch, holdWidth, setCursor, setFocus, setGroup, setHidden, setLegend, setOpen, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, toggleColumn, up, usePage } from "./store.ts";
+import { askForSearch, frameOf, holdWidth, loadList, setCursor, setFocus, setGroup, setHidden, setLegend, setOpen, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, up, usePage } from "./store.ts";
 import { nextSort } from "./columns.ts";
 import { windowOf } from "./window.ts";
 import { YourTurn } from "./YourTurn.tsx";
@@ -22,11 +24,14 @@ import { YourTurn } from "./YourTurn.tsx";
 const NARROW = 900;
 
 /**
- * **The Tasks page** (docs/29-tasks/screens/02 §5): an editor tab. The bar of views (the List alone: a view that is not built is not on the bar), the line of the focus (`[←]`, the crumbs, search, *Your turn*, `?`, `+`),
- * the view, and the panel of the selected task on its right (under the view when the page is narrow). It draws what the core gave (`vnoc/tasksList`) and holds the page's own state (the focus, the sort, the folds), which is kept for the workspace.
+ * **The Tasks page** (docs/29-tasks/screens/02 §5): an editor tab. The bar of views (the Overview, then the List: a view that is not built is not on the bar), the line of the focus (`[←]`, the crumbs, search, *Your turn*, `?`, `+`),
+ * the view, and the panel of the selected task on its right (under the view when the page is narrow). It draws what the core gave (`vnoc/tasksOverview`, `vnoc/tasksList`) and holds the page's own state (the view, the focus, the sort,
+ * the folds), which is kept for the workspace.
  */
 export function TasksPage() {
-  const { kept, search, list, turnOpen, legendOpen, cursor, heldWidth, searchAsk, problemsOpen } = usePage();
+  const { kept, search, list, overview, turnOpen, legendOpen, cursor, heldWidth, searchAsk, problemsOpen } = usePage();
+  const view = kept.view;
+  const frame = frameOf({ kept, list, overview });
   const selected = useTasks((s) => s.selected);
   const turn = useTasks((s) => s.turn);
   const panelAnswer = useTaskPanel((s) => s.answer);
@@ -63,6 +68,12 @@ export function TasksPage() {
     return () => (el.removeEventListener("scroll", read), watch.disconnect());
   }, [list?.store, items.length === 0]);
   useEffect(() => void (searchAsk > 0 && searchBox.current?.focus()), [searchAsk]);
+  // how long a row has waited moves: the Overview is asked again once a minute while it is the view
+  useEffect(() => {
+    if (view !== "overview") return;
+    const again = setInterval(loadList, 60_000);
+    return () => clearInterval(again);
+  }, [view]);
 
   const select = (id: string) => {
     setCursor(id);
@@ -102,6 +113,9 @@ export function TasksPage() {
       case "legend":
         setLegend(!legendOpen);
         break;
+      case "view":
+        setView(action.view);
+        break;
       case "escape":
         if (turnOpen) setTurnOpen(false);
         else if (legendOpen) setLegend(false);
@@ -113,8 +127,8 @@ export function TasksPage() {
   };
 
   // the extension's test suite cannot click in a webview: it sends the click
-  const latest = useRef({ rows, items, list, doKey, turnOpen, legendOpen, problemsOpen, selected, turn });
-  latest.current = { rows, items, list, doKey, turnOpen, legendOpen, problemsOpen, selected, turn };
+  const latest = useRef({ rows, items, list, frame, doKey, turnOpen, legendOpen, problemsOpen, selected, turn });
+  latest.current = { rows, items, list, frame, doKey, turnOpen, legendOpen, problemsOpen, selected, turn };
   useEffect(
     () =>
       on("viewCommand", ({ name, key }) => {
@@ -164,8 +178,12 @@ export function TasksPage() {
             return holdWidth(arg === "" ? null : Number(arg));
           case "key":
             return void now.doKey(arg);
+          case "view":
+            return setView(arg === "list" ? "list" : "overview");
+          case "drafts":
+            return showDrafts();
           case "add":
-            return void request("taskAdd", { id: now.selected ?? now.list?.top ?? "" }).catch(() => {});
+            return void request("taskAdd", { id: now.selected ?? now.frame?.top ?? "" }).catch(() => {});
         }
       }),
     [],
@@ -178,10 +196,10 @@ export function TasksPage() {
   useEffect(() => {
     // the blocks of the panel as laid out (it is in this page, and has been drawn by now)
     const panelBox = box.current?.querySelector("[data-part=task-panel]");
-    post(drawnOf({ kept, search, list, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, panelBlocks: panelShown && panelBox ? blocksOf(panelBox) : [], open, narrow, legend: legendOpen }));
-  }, [kept, search, list, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen]);
+    post(drawnOf({ kept, search, list, frame, overview: view === "overview" && overview !== null ? drawnOverview(box.current) : null, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, panelBlocks: panelShown && panelBox ? blocksOf(panelBox) : [], open, narrow, legend: legendOpen }));
+  }, [kept, search, list, overview, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen]);
 
-  const crumbs = list?.crumbs.filter((c) => !c.project) ?? [];
+  const crumbs = frame?.crumbs.filter((c) => !c.project) ?? [];
   const yours = turn?.count ?? 0;
   return (
     <div
@@ -204,27 +222,29 @@ export function TasksPage() {
         if (doKey(e.key)) e.preventDefault();
       }}
     >
-      {/* the views: only the List is built, and a view that is not built is not on the bar */}
+      {/* the views, in the order of the bar: the Overview, then the List (`1`, `2`). A view that is not built is not on the bar */}
       <div role="tablist" aria-label="Views" data-part="views" className="flex h-[26px] flex-none items-end gap-3 border-b border-b-border px-3 text-[12px]">
-        <button type="button" role="tab" aria-selected data-view="list" className="-mb-px border-b-2 border-b-[color:var(--ring)] px-0.5 pb-0.5 font-semibold text-foreground">
-          List
-        </button>
+        {(["overview", "list"] as const).map((v) => (
+          <button key={v} type="button" role="tab" aria-selected={view === v} data-view={v} className={cn("-mb-px border-b-2 px-0.5 pb-0.5", view === v ? "border-b-[color:var(--ring)] font-semibold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground")} onClick={() => setView(v)}>
+            {v === "overview" ? "Overview" : "List"}
+          </button>
+        ))}
       </div>
       <div className="relative flex h-[30px] flex-none items-center gap-1.5 border-b border-b-border px-2 text-[12px]" data-part="nav">
         {/* at the top: the project's name as a title, no `←` and no path; focused: `[←] Miniblog › 1 Add likes`, the name the way back (screens/02 §5, *the focus*) */}
-        {list !== null && list.focus !== null && <BarButton icon="arrow-left" label="Up one level" data-part="up" onClick={up} />}
+        {frame !== null && frame.focus !== null && <BarButton icon="arrow-left" label="Up one level" data-part="up" onClick={up} />}
         <nav aria-label="Focus" data-part="crumbs" className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap">
-          {list === null ? null : list.focus === null ? (
+          {frame === null ? null : frame.focus === null ? (
             <span data-part="title" className="min-w-0 truncate font-semibold">
-              {list.project}
+              {frame.project}
             </span>
           ) : (
             <button type="button" data-crumb="all" className={cn("min-w-0 truncate hover:underline", crumbs.length === 0 && "font-semibold")} onClick={() => setFocus(null)}>
-              {list.project}
+              {frame.project}
             </button>
           )}
-          {list !== null &&
-            list.focus !== null &&
+          {frame !== null &&
+            frame.focus !== null &&
             crumbs.map((c, i) => (
               <span key={c.id} className="flex min-w-0 items-center gap-1">
                 <span className="text-muted-foreground">›</span>
@@ -249,44 +269,63 @@ export function TasksPage() {
           Your turn{yours > 0 ? ` ${yours}` : ""}
         </Button>
         <BarButton icon="question" label="What the marks mean" data-part="legend-button" aria-pressed={legendOpen} onClick={() => setLegend(!legendOpen)} />
-        <BarButton icon="add" label="Add a task" data-part="add" onClick={() => void request("taskAdd", { id: selected ?? list?.top ?? "" }).catch(() => {})} disabled={list === null || !list.store || (selected === null && list.top === null)} />
+        <BarButton icon="add" label="Add a task" data-part="add" onClick={() => void request("taskAdd", { id: selected ?? frame?.top ?? "" }).catch(() => {})} disabled={frame === null || !frame.store || (selected === null && frame.top === null)} />
       </div>
       {/* the two lists that drop over the view from the head: over the page, not inside its bar */}
       {turnOpen && <YourTurn turn={turn} selected={selected} onClose={() => setTurnOpen(false)} />}
-      {legendOpen && list !== null && (
+      {legendOpen && frame !== null && (
         <div className="absolute top-[58px] right-2 z-30 w-[380px] [&>div]:static [&>div]:max-h-[60vh]">
-          <Legend legend={list.legend} />
+          <Legend legend={frame.legend} />
         </div>
       )}
       <div className={cn("flex min-h-0 min-w-0 flex-1", narrow ? "flex-col" : "flex-row")}>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-part="view">
-          {list === null ? null : !list.store ? (
+          {frame === null ? null : !frame.store ? (
             <p data-part="message" className="px-4 py-3 text-[13px] text-muted-foreground">
-              {list.message}
+              {frame.message}
             </p>
-          ) : list.message !== null && list.total === 0 ? (
-            <Empty list={list} />
+          ) : frame.message !== null && (view === "overview" || list?.total === 0) ? (
+            <Empty frame={frame} />
           ) : (
             <>
-              {list.problems_line !== null && (
+              {frame.problems_line !== null && (
                 <div className="flex-none px-3 py-1 text-[11px] text-[color:var(--vscode-editorWarning-foreground,#cca700)]" data-part="problems-line">
                   <button type="button" aria-expanded={problemsOpen} className="hover:underline" onClick={() => setProblemsOpen(!problemsOpen)}>
-                    {list.problems_line}
+                    {frame.problems_line}
                   </button>
                   {problemsOpen && (
                     <ul data-part="problems" className="mt-0.5 text-muted-foreground">
-                      {list.problems.map((p) => (
+                      {frame.problems.map((p) => (
                         <li key={p}>{p}</li>
                       ))}
                     </ul>
                   )}
                 </div>
               )}
-              <ListView list={list} items={items} selected={selected} cursor={cursor} onSelect={select} onZoom={zoom} scroller={scroller} width={null} />
-              {rows.length === 0 && (
-                <p data-part="none" className="px-4 py-3 text-[13px] text-muted-foreground">
-                  {searching ? `No task matches “${search.trim()}”.` : "Nothing under this task."}
-                </p>
+              {view === "overview" ? (
+                overview !== null && (
+                  <OverviewView
+                    view={overview}
+                    selected={selected}
+                    actions={{
+                      select,
+                      focus: zoom,
+                      press: (id, button) => (button.verb === "look" ? select(id) : doButton(id, button)),
+                      drafts: showDrafts,
+                    }}
+                  />
+                )
+              ) : (
+                list !== null && (
+                  <>
+                    <ListView list={list} items={items} selected={selected} cursor={cursor} onSelect={select} onZoom={zoom} scroller={scroller} width={null} />
+                    {rows.length === 0 && (
+                      <p data-part="none" className="px-4 py-3 text-[13px] text-muted-foreground">
+                        {searching ? `No task matches “${search.trim()}”.` : "Nothing under this task."}
+                      </p>
+                    )}
+                  </>
+                )
               )}
             </>
           )}
@@ -298,13 +337,13 @@ export function TasksPage() {
 }
 
 /** *No plan yet* (screens/02 §9): what a plan is in two lines, and the line to hand an agent, with a button that copies it. */
-function Empty({ list }: { list: TasksList }) {
+function Empty({ frame }: { frame: TasksFrame }) {
   const [copied, setCopied] = useState(false);
-  const hint = list.plan_hint;
+  const hint = frame.plan_hint;
   return (
     <div data-part="no-plan" className="flex flex-col gap-2 px-4 py-4 text-[13px]">
       <p data-part="message" className="text-muted-foreground">
-        {list.message}
+        {frame.message}
       </p>
       {hint && (
         <>

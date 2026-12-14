@@ -1,0 +1,49 @@
+import type { ReactNode } from "react";
+
+import { BarButton } from "@/components/BarButton.tsx";
+import { cn } from "@/lib/utils.ts";
+import { type Face, TaskRow } from "./TaskRow.tsx";
+import { markColor } from "./marks.ts";
+
+/** What a card says under its row, besides the task: its size, and its date with the colour of its tone. Every word is the core's (`size.text`, `due.text`); the page chooses the colour. */
+export interface CardMeta {
+  /** `5 nodes · 3 files`, or the leaf's folder; empty: nothing */
+  size: string;
+  due: { text: string; title: string; color: string | undefined } | null;
+}
+
+/**
+ * **The task card** (docs/29-tasks/screens/02 §4): the task row on two lines, with the bar for a parent. The first line is the row (mark, number, role, name, the bar, `done/all`, who has it); the second is what it
+ * is: the state's word, its size and its date. It is one more part of the one look, built with its first user, the Overview, and it is the Board's card later. A click selects, and a double-click or `⌖` on a parent
+ * goes in (the focus). A card is never narrower than its number and mark: the page lays cards out in a grid that does not shrink them below that.
+ */
+export function TaskCard({ face, kind, meta, selected, onClick, onFocus }: { face: Face; kind: string; meta: CardMeta; selected: boolean; onClick: () => void; onFocus?: () => void }): ReactNode {
+  const color = markColor(face.state);
+  // the state's word is on the second line: a right word that only says it again (`proposed`, `draft`) is left off, for the name's room
+  const first: Face = face.right !== null && (face.right.kind === "proposed" || face.right.kind === "draft") ? { ...face, right: null } : face;
+  return (
+    <div data-part="task-card" data-task={face.id} data-kind={kind} className={cn("min-w-0 overflow-hidden rounded-md border bg-card", selected ? "border-[color:var(--ring)]" : "border-border")} onDoubleClick={(e) => !(e.target as Element).closest("button") && onFocus?.()}>
+      <TaskRow
+        list
+        plainBar
+        face={first}
+        kind={kind}
+        selected={selected}
+        focused={false}
+        onClick={onClick}
+        after={onFocus && <BarButton icon="target" label={`Focus the page on ${face.number ?? ""} ${face.line}`.trim()} data-part="focus" className="size-[18px] flex-none" onClick={onFocus} />}
+      />
+      <span data-part="card-meta" className="flex min-w-0 flex-wrap items-center gap-x-1.5 px-2 pb-1 pl-[34px] text-[11px] text-muted-foreground">
+        <span data-part="card-state" className={cn(color === undefined && "text-muted-foreground")} style={color === undefined ? undefined : { color }}>
+          {face.state}
+        </span>
+        {meta.size !== "" && <span data-part="card-size">· {meta.size}</span>}
+        {meta.due !== null && (
+          <span data-part="card-due" title={meta.due.title} style={meta.due.color === undefined ? undefined : { color: meta.due.color }}>
+            · {meta.due.text}
+          </span>
+        )}
+      </span>
+    </div>
+  );
+}

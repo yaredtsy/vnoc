@@ -2,7 +2,7 @@ import type { CallTreeResult, CodeResult, Draft, EditDiffParams, EditSaveParams,
 import type { ContextId, Session } from "@vnoc/shared/session.ts";
 import type { AsWritten, Place, StopId, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourUnreadable, TourView } from "@vnoc/shared/tours.ts";
 
-import type { TaskAnswer, TaskButton, TasksList, TasksListParams, TasksPageState, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskButton, TasksList, TasksListParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
 
 import { asksAgain } from "./askAgain.ts";
 import type { Docs } from "./docs";
@@ -38,6 +38,8 @@ export interface Deps {
   callTrees(): Record<string, CallTreeResult>;
   /** opens a file below the opened folder at a range */
   openAt(path: string, range: Range): Promise<void>;
+  /** opens a page outside the project in the browser */
+  openUrl(url: string): Promise<void>;
   session(): Session;
   /** the last ticket the test api gave a stage action (0 before any) */
   stageTicket(): number;
@@ -82,6 +84,8 @@ export interface Deps {
     select(id: string | null, from?: "page" | "elsewhere"): void;
     /** the List of the Tasks page, as the core made it for this ask */
     list(params: TasksListParams): Promise<TasksList>;
+    /** the Overview of the Tasks page, as the core made it for this focus */
+    overview(params: TasksOverviewParams): Promise<TasksOverview>;
     /** the Tasks page comes up */
     openPage(opts: { focus?: string; turn?: boolean }): void;
   };
@@ -145,6 +149,7 @@ export function createHandlers(d: Deps): Handlers {
     drafts: async ({ page }) => ({ drafts: d.drafts(page) }),
     callTrees: async () => d.callTrees(),
     openAt: ({ path, range }) => d.openAt(path, range),
+    openUrl: ({ url }) => d.openUrl(url),
     session: async () => d.session(),
     stageTicket: async () => d.stageTicket(),
     pickCallSite: ({ sites }) => d.pickCallSite(sites),
@@ -194,6 +199,7 @@ export function createHandlers(d: Deps): Handlers {
     taskSelected: async () => ({ id: d.tasks.selected() }),
     taskSelect: async ({ id, from }) => d.tasks.select(id, from),
     tasksList: (params) => d.tasks.list(params ?? {}),
+    tasksOverview: (params) => d.tasks.overview(params ?? {}),
     tasksPageState: async ({ set } = {}) => {
       if (set) d.tasksPageState.set(set);
       return d.tasksPageState.get();

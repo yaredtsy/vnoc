@@ -112,6 +112,7 @@ export function TaskRow({
   dim: dimmed,
   strong,
   flush,
+  plainBar,
 }: {
   face: Face;
   /** what the row is (`unit`, `part`, `leaf`, `ripple`): a unit is bold, a ripple is dim */
@@ -136,6 +137,8 @@ export function TaskRow({
   strong?: boolean;
   /** a row of a block of the panel (layout A): flush with the block's left edge, with no column for a chevron, and room for a reason on its right */
   flush?: boolean;
+  /** the bar is drawn whatever the row's width: a card's is (it is the card's second part), a row's is the first to go */
+  plainBar?: boolean;
 }) {
   const dim = dimmed || face.state === "done" || kind === "ripple";
   const unit = kind === "unit" || strong === true;
@@ -213,7 +216,7 @@ export function TaskRow({
           {second}
         </span>
       )}
-      <Bar pieces={face.bar} />
+      <Bar pieces={face.bar} plain={plainBar} />
       {face.all !== null && face.done !== null && (
         <span data-part="count" className={cn("flex-none text-[11px] text-muted-foreground tabular-nums", RIGHT_SIDE)}>
           {face.done}/{face.all}

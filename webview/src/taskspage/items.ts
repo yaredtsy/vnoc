@@ -49,11 +49,13 @@ export type PageKey =
   | { type: "turn" }
   | { type: "legend" }
   | { type: "escape" }
+  | { type: "view"; view: "overview" | "list" }
   | null;
 
 /**
  * `↑` `↓` `Home` `End` move over the rows (never past the first or last); `→` unfolds a folded parent and goes into an unfolded one, `←` folds an unfolded one and goes to the parent of a folded one (a tree only);
- * `Enter` selects the row, and on a row that is selected already, focuses there when it is a parent; `Backspace` goes one level up; `/` searches; `Y` opens *Your turn*; `?` the legend; `Esc` closes what is open.
+ * `Enter` selects the row, and on a row that is selected already, focuses there when it is a parent; `Backspace` goes one level up; `/` searches; `Y` opens *Your turn*; `?` the legend; `Esc` closes what is open;
+ * `1` and `2` are the views, in the order of the bar: the Overview, the List.
  * `rows` are the rows on screen, `at` the one the keys are on (-1: none), `selected` the one that is selected.
  */
 export function pageKey(key: string, rows: readonly TaskListRow[], at: number, selected: string | null, open: ReadonlySet<string>, tree: boolean): PageKey {
@@ -80,6 +82,10 @@ export function pageKey(key: string, rows: readonly TaskListRow[], at: number, s
       return row.id === selected && row.has_children ? { type: "zoom", id: row.id } : { type: "select", id: row.id };
     case " ":
       return row ? { type: "select", id: row.id } : null;
+    case "1":
+      return { type: "view", view: "overview" };
+    case "2":
+      return { type: "view", view: "list" };
     case "Backspace":
       return { type: "up" };
     case "/":

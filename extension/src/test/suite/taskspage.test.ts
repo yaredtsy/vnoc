@@ -5,7 +5,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 
 import type { Notes } from "@vnoc/shared/messages";
-import type { TasksList, TasksPageState } from "@vnoc/shared/tasks.ts";
+import type { TasksList, TasksOverview, TasksPageState, TasksTurn } from "@vnoc/shared/tasks.ts";
 import { canvasTabs, guarded, soft, until } from "./util";
 
 // The Tasks page, in a real window, on Miniblog (docs/29-tasks/build/05 TK33; `runTest.ts` gives this suite a window of its own, a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository).
@@ -75,6 +75,11 @@ const last = (): Drawn | undefined => api.tasksPageDrawn().at(-1);
 /** The panel under the canvas, as it last drew itself: its `id` is null while it is closed. */
 const dock = () => api.taskDrawn().at(-1);
 const list = (params: object = {}) => api.request<TasksList>("vnoc/tasksList", params);
+const overviewOf = (params: object = {}) => api.request<TasksOverview>("vnoc/tasksOverview", params);
+const day = (ahead: number): string => {
+  const d = new Date(Date.now() + ahead * 86_400_000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 /** The id of the task with this number (the core's own List says it). */
 const idOfNumber = async (number: string): Promise<string> => {
   const rows = (await list({ show: "leaves" })).groups.flatMap((g) => g.rows);
@@ -117,11 +122,67 @@ suite("The Tasks page", () => {
     assert.strictEqual(fs.existsSync(path.join(workspace(), ".git", "vnoc")), false, "looking makes no folder");
   });
 
-  test("a plan written in a terminal appears without a click, the units folded, with the columns of the List", async function () {
+  test("the page opens on the Overview, and a plan written in a terminal appears in it without a click", async function () {
     this.timeout(120_000);
     top = plan("miniblog");
     likes = plan("likes", top);
     plan("follows", top, true);
+    await until("the Overview of the three units", () => last()?.overview?.work.rows.length === 2 && last()!.message === null, 60_000);
+    const drawn = last()!;
+    const o = drawn.overview!;
+    assert.strictEqual(drawn.view, "overview", "the first time, the Overview");
+    assert.strictEqual(tabs().length, 1);
+    assert.deepStrictEqual(drawn.crumbs, ["Miniblog"], "at the top: the project's name and no path");
+    assert.strictEqual(drawn.back, false);
+    assert.strictEqual(o.title, "Miniblog");
+    assert.strictEqual(o.size, "2 units · 9 leaves");
+    assert.ok(o.counts.includes("proposed"), o.counts);
+    // the parts, in the order of the page: the left column, then the right; *late · due soon* only with a date
+    assert.deepStrictEqual(o.parts, ["your-turn", "work", "lately", "next-up", "stuck", "busy", "documents"]);
+    // *your turn* is the core's: the plan nobody approved, with its count
+    const turn = await api.request<TasksTurn>("vnoc/tasksTurn");
+    assert.strictEqual(o.yourTurn.count, turn.count);
+    assert.strictEqual(o.yourTurn.count, 1);
+    assert.deepStrictEqual(o.yourTurn.rows.map((r) => r.id), turn.rows.map((r) => r.id));
+    assert.ok(o.yourTurn.rows[0].text.includes("Follow users"), o.yourTurn.rows[0].text);
+    // the work: a card for each unit, in work first, then the proposed
+    const core = await overviewOf();
+    assert.deepStrictEqual(o.work.rows.map((r) => r.id), core.work.rows.map((r) => r.id));
+    assert.ok(o.work.rows[0].text.includes("Add likes") && o.work.rows[1].text.includes("Follow users"), JSON.stringify(o.work.rows));
+    assert.strictEqual(o.work.count, 2);
+    // what has nothing says so in the core's words
+    assert.strictEqual(o.documents.empty, core.documents.empty);
+    assert.ok(o.nextUp.rows.length > 0 && o.stuck.rows.length > 0 && o.lately.rows.length > 0);
+    assert.strictEqual(o.drafts, null);
+    assert.strictEqual(drawn.panel, null, "the panel is closed until a task is selected");
+  });
+
+  test("focusing a card of the work shows that unit's Overview; 2 is the List with the same focus; 1 and Backspace come back", async function () {
+    this.timeout(60_000);
+    api.tasksPageClick(`focus:${likes}`);
+    await until("the Overview of likes", () => last()!.focus === likes && last()!.overview?.title === "Add likes", 30_000);
+    assert.deepStrictEqual(last()!.crumbs, ["Miniblog", "1 Add likes"]);
+    assert.strictEqual(last()!.back, true);
+    const o = last()!.overview!;
+    assert.strictEqual(o.size, "6 leaves · 7 nodes · 5 files");
+    assert.ok(o.work.rows.length >= 2 && o.work.rows.every((r) => /\b1\.\d/.test(r.text)), JSON.stringify(o.work.rows));
+    assert.strictEqual(o.yourTurn.count, 0, "the plan that waits for you is another unit's");
+    assert.strictEqual(o.yourTurn.empty, "nothing waits for you");
+    api.tasksPageClick("key:2");
+    await until("the List with the same focus", () => last()!.view === "list" && last()!.focus === likes && last()!.rows.length > 0 && last()!.overview === null, 30_000);
+    assert.ok(last()!.rows.every((r) => r.number!.startsWith("1.")), JSON.stringify(last()!.rows.map((r) => r.number)));
+    api.tasksPageClick("key:1");
+    await until("the Overview again", () => last()!.view === "overview" && last()!.overview?.title === "Add likes", 30_000);
+    api.tasksPageClick("key:Backspace");
+    await until("the project's Overview", () => last()!.focus === null && last()!.overview?.title === "Miniblog", 30_000);
+    // the view and the focus are kept for the workspace
+    api.tasksPageClick("view:list");
+    await until("the List", () => last()!.view === "list" && last()!.rows.length > 0, 30_000);
+    await until("kept", () => api.tasksPageKept()?.view === "list", 30_000);
+  });
+
+  test("the List: the units folded, with its columns", async function () {
+    this.timeout(120_000);
     await until("the three units", () => last()?.rows.map((r) => r.number).join() === "1,2" && last()!.message === null, 60_000);
     const drawn = last()!;
     assert.deepStrictEqual(drawn.rows.map((r) => r.line), ["Add likes", "Follow users"], "units, and nothing under them yet");
@@ -320,6 +381,23 @@ suite("The Tasks page", () => {
     api.tasksPageClick("scroll:2400");
     await until("other rows", () => last()!.rows.length > 0 && last()!.rows[0].id !== first, 30_000);
     assert.ok(last()!.rowsDrawn < last()!.rowsTotal / 2, `${last()!.rowsDrawn} drawn of ${last()!.rowsTotal}`);
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+
+  test("a plan run in a terminal appears in your turn without a click, and a date three days ahead puts its unit in late · due soon", async function () {
+    this.timeout(180_000);
+    api.tasksPageClick("focus:");
+    api.tasksPageClick("view:overview");
+    await until("the project's Overview", () => last()!.view === "overview" && last()!.focus === null && last()!.overview?.title === "Miniblog", 60_000);
+    const before = last()!.overview!.yourTurn.count!;
+    plan("rename", top, true);
+    await until("the plan is in your turn", () => last()!.overview?.yourTurn.count === before + 1, 60_000);
+    assert.ok(last()!.overview!.yourTurn.rows.some((r) => r.text.includes("Rename Post.body to text")), JSON.stringify(last()!.overview!.yourTurn.rows));
+    assert.ok(!last()!.overview!.parts.includes("due"), "no date: the part is not drawn");
+    vnoc(["edit", likes, "--due", day(3)]);
+    await until("late · due soon", () => last()!.overview?.parts.includes("due") === true && last()!.overview!.due.rows.length === 1, 60_000);
+    assert.ok(last()!.overview!.due.rows[0].text.includes("Add likes"), JSON.stringify(last()!.overview!.due.rows));
+    assert.ok(last()!.overview!.due.rows[0].text.includes("due soon"), JSON.stringify(last()!.overview!.due.rows));
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 });

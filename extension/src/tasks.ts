@@ -1,5 +1,5 @@
 import type { Events } from "@vnoc/shared/messages";
-import type { TaskAnswer, TasksList, TasksListParams, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TasksList, TasksListParams, TasksOverview, TasksOverviewParams, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
 
 import { askUntilAnswered } from "./askAgain.ts";
 
@@ -9,7 +9,7 @@ import { askUntilAnswered } from "./askAgain.ts";
 /** What the holder needs from the host. */
 export interface TasksDeps {
   /** a request to the core */
-  request(method: "vnoc/tasks" | "vnoc/task" | "vnoc/tasksTurn" | "vnoc/tasksList", params?: object): Promise<unknown>;
+  request(method: "vnoc/tasks" | "vnoc/task" | "vnoc/tasksTurn" | "vnoc/tasksList" | "vnoc/tasksOverview", params?: object): Promise<unknown>;
   /** to every open page */
   emit<E extends "tasksChanged" | "taskSelected" | "tasksShow">(name: E, data: Events[E]): void;
   /** the status bar's count of what waits for you: null with nothing (or no store), so that the item goes */
@@ -52,6 +52,11 @@ export class Tasks {
   /** The List of the Tasks page, as the core made it for this ask: its rows are searched, grouped and sorted by the core. */
   list(params: TasksListParams): Promise<TasksList> {
     return askUntilAnswered(() => this.deps.request("vnoc/tasksList", params) as Promise<TasksList>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
+  }
+
+  /** The Overview of the Tasks page, as the core made it for this focus: every part ready to draw. */
+  overview(params: TasksOverviewParams): Promise<TasksOverview> {
+    return askUntilAnswered(() => this.deps.request("vnoc/tasksOverview", params) as Promise<TasksOverview>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
   }
 
   /** What was last told of the count of *Your turn*: the number on the status bar's item. */

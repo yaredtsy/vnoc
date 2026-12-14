@@ -1,7 +1,7 @@
 // What the page tells the host's test suite of what it drew (the note `tasksPageDrawn`): the words of the screen, as they were drawn. Pure: it reads the state and the rows drawn.
 
 import type { Notes } from "@vnoc/shared/messages.ts";
-import type { TaskListRow, TasksList, TasksPageState } from "@vnoc/shared/tasks.ts";
+import type { OverviewDrawn, TaskListRow, TasksFrame, TasksList, TasksPageState } from "@vnoc/shared/tasks.ts";
 import { shownColumns } from "./columns.ts";
 import { dueLook } from "./due.ts";
 import type { Item } from "./items.ts";
@@ -12,6 +12,10 @@ export interface Seen {
   kept: TasksPageState;
   search: string;
   list: TasksList | null;
+  /** what every view says first, from the view that is showing */
+  frame: TasksFrame | null;
+  /** the Overview as the page drew it: null while it is not showing */
+  overview: OverviewDrawn | null;
   items: readonly Item[];
   /** the rows of `items` that were drawn (the others are off screen) */
   drawn: readonly TaskListRow[];
@@ -27,12 +31,12 @@ export interface Seen {
 }
 
 /** The head's words: the project's name (the core's), then each task above the focus and the focus. */
-export function crumbWords(list: TasksList): string[] {
-  return [list.project, ...list.crumbs.filter((c) => !c.project).map((c) => c.text)];
+export function crumbWords(frame: TasksFrame): string[] {
+  return [frame.project, ...frame.crumbs.filter((c) => !c.project).map((c) => c.text)];
 }
 
 export function drawnOf(seen: Seen): Drawn {
-  const { list, kept } = seen;
+  const { list, kept, frame } = seen;
   const rowWords = (r: TaskListRow) => ({
     id: r.id,
     number: r.number,
@@ -49,9 +53,11 @@ export function drawnOf(seen: Seen): Drawn {
   });
   return {
     type: "tasksPageDrawn",
-    focus: list?.focus ?? null,
-    crumbs: list ? crumbWords(list) : [],
-    back: list !== null && list.focus !== null,
+    view: kept.view,
+    overview: seen.overview,
+    focus: frame?.focus ?? null,
+    crumbs: frame ? crumbWords(frame) : [],
+    back: frame !== null && frame.focus !== null,
     summary: list?.summary ?? "",
     group: list?.group ?? kept.group,
     show: list?.show ?? kept.show,
@@ -65,9 +71,9 @@ export function drawnOf(seen: Seen): Drawn {
     turnCount: seen.turnCount,
     selected: seen.selected,
     panel: seen.panel,
-    message: list === null ? null : list.store ? (list.message ?? null) : (list.message ?? null),
-    hint: list?.plan_hint ?? null,
-    problems: list?.problems_line ?? null,
+    message: frame?.message ?? null,
+    hint: frame?.plan_hint ?? null,
+    problems: frame?.problems_line ?? null,
     groups: seen.items.flatMap((i) => (i.kind === "head" ? [{ title: i.title, count: i.count }] : [])),
     rowsTotal: seen.items.filter((i) => i.kind === "row").length,
     rowsDrawn: seen.drawn.length,
