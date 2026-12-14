@@ -5,6 +5,7 @@ import { create } from "zustand";
 
 import type { TaskButton, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
 import { on, request } from "../../host.ts";
+import { ON_PAGE } from "../../task/where.ts";
 
 /** Which list the section shows: every unit (`all`), or what waits for you (`turn`). */
 export type Filter = "all" | "turn";
@@ -20,6 +21,8 @@ interface Held {
   /** the rows that are unfolded */
   open: ReadonlySet<string>;
 }
+
+// the Tasks page uses this store for *Your turn* and the selection; it draws no tree, so it does not ask for one
 
 export const useTasks = create<Held>(() => ({ tree: null, turn: null, filter: "all", selected: null, open: new Set() }));
 
@@ -40,6 +43,11 @@ export const setFilter = (filter: Filter) => useTasks.setState({ filter });
 /** A button was clicked, on a row of *Your turn* or in a panel: the host asks what the button says to ask, sends the verb to the core and says what came back. */
 export function doButton(id: string, button: TaskButton): void {
   void request("taskDo", { id, button }).catch(() => {});
+}
+
+/** `⊞` on the title of TASKS, and `⌖` on a parent's row: the Tasks page comes up (an editor tab), focused on the task when one is given. */
+export function openPage(focus?: string): void {
+  void request("tasksPageOpen", focus === undefined ? {} : { focus }).catch(() => {});
 }
 
 /** `+` on a row: the host asks what the new task is, one question at a time, and the core adds it under this one. */
@@ -96,12 +104,12 @@ export function setOpen(id: string, open: boolean): void {
   });
 }
 
-/** A click on a row, or Enter: the host selects the task, tells every page, and brings the panel up. */
+/** A click on a row, or Enter: the host selects the task, tells every page, and brings the panel up. On the Tasks page the click selects and nothing else comes up (`from: "page"`). */
 export function selectTask(id: string | null): void {
-  void request("taskSelect", { id }).catch(() => {});
+  void request("taskSelect", ON_PAGE ? { id, from: "page" } : { id }).catch(() => {});
 }
 
-loadTree();
+if (!ON_PAGE) loadTree();
 loadTurn();
 // how long a row has waited moves with the clock, and the store does not
 setInterval(loadTurn, 60_000);
@@ -110,7 +118,7 @@ request("taskSelected").then(
   () => {},
 );
 on("tasksChanged", () => {
-  loadTree();
+  if (!ON_PAGE) loadTree();
   loadTurn();
 });
 on("taskSelected", ({ id }) => useTasks.setState({ selected: id }));

@@ -2,7 +2,7 @@
 // (docs/10-ui-rework/01-state.md §4). Types only: nothing here runs, so any side can import it.
 
 import type { ContextId, Intent, Session } from "./session";
-import type { TaskAnswer, TaskButton, TasksTree, TasksTurn } from "./tasks";
+import type { TaskAnswer, TaskButton, TasksList, TasksListParams, TasksPageState, TasksTree, TasksTurn } from "./tasks";
 import type { AsWritten, Place, SettingChoice, StopId, TourAskAnswer, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourSettingsAnswer, TourUnreadable, TourView } from "./tours";
 
 export type Kind = "folder" | "file" | "class" | "function";
@@ -409,6 +409,12 @@ export interface Requests {
   task: { params: { id: string }; result: TaskAnswer };
   /** *Your turn* (`vnoc/tasksTurn`): everything that waits for you, the longest waiting first, each row with its button, and the count. A page asks once when it starts, again on each `tasksChanged`, and once a minute while it draws the list (how long a row has waited moves) */
   tasksTurn: { params: void; result: TasksTurn };
+  /** The List of the Tasks page (`vnoc/tasksList`): the rows under a focus, searched, grouped and sorted by the core, ready to draw. The page asks again on each `tasksChanged` */
+  tasksList: { params: TasksListParams; result: TasksList };
+  /** The Tasks page, as the page keeps it for the workspace (the focus, the group, the sort, the hidden columns, what is unfolded): with `set`, keeps it; without, gives what was kept (null: nothing yet). It is the extension's own state, never the store's */
+  tasksPageState: { params: { set?: TasksPageState }; result: TasksPageState | null };
+  /** `⊞` on the title of TASKS, and `⌖` on a row: the Tasks page comes up (an editor tab beside the canvas), on the List, focused on `focus` and with *Your turn* open over it when `turn` */
+  tasksPageOpen: { params: { focus?: string; turn?: boolean }; result: void };
   /** A button of a task, or of a row of *Your turn*, was clicked: the host asks what the button says to ask (a line in VS Code's input box, a pick, one yes), sends the verb to the core (`vnoc/tasksDo`, by you) and shows the answer or the refusal as a message. `look` only selects the task. The page then hears `tasksChanged` */
   taskDo: { params: { id: string; button: TaskButton }; result: void };
   /** `+` on a row (docs/29-tasks/build/05 TK24a): a task is added under it. The host asks, one question at a time (a part or a leaf, what it does to its node, the node, the why or the title), and sends the core's `add`, by you. Escape cancels at any step */
@@ -427,8 +433,8 @@ export interface Requests {
   taskRestore: { params: void; result: void };
   /** The task the host holds as selected, or null: a page asks once when it starts, then listens for the `taskSelected` event */
   taskSelected: { params: void; result: { id: string | null } };
-  /** Selects a task (a click on its row), or closes the panel (`null`, the ✕). The host holds it, tells every page, and brings the canvas up when a task is selected: the panel is in it */
-  taskSelect: { params: { id: string | null }; result: void };
+  /** Selects a task (a click on its row), or closes the panel (`null`, the ✕). The host holds it, tells every page, and brings the canvas up when a task is selected: the panel is in it, unless the click was on the Tasks page (`from: "page"`): that one stays there */
+  taskSelect: { params: { id: string | null; from?: "page" }; result: void };
   /** The calls of a tour's written stops that are not on the tour (`vnoc/tourCalls`): the card's `+N`. The core keeps it until the tour's file or a stop's file changes; the page asks when the tour's map is drawn and on each `tour` event */
   tourCalls: { params: { id: TourId }; result: TourCallsAnswer };
   /** ■ Stop (`vnoc tour halt`'s act): the core writes the halt; the agent answers it at its next command. The host asks for the tour again, and the state says `stopping`, then `stopped` */
@@ -476,7 +482,7 @@ export interface Events {
   /** the whole session, every time it changes: whole snapshots cannot get out of step, and `seq` drops one that arrives late */
   session: Session;
   /** a menu entry that changes only what the canvas draws (not the session): show a card's code, fit the view, start an edit of a card (it shows its code first). `checkKeys`, `setDraft` and `save` are for the extension's test suite: it cannot press keys in a webview. `saveFile` is the Save button of "Save `<file>` to edit here" on a card; `showDocPanel` opens the canvas's doc panel; `docEdit`, `docSetDraft` and `docSave` (`key`: the doc's path) are Edit, typing and Save in a doc panel, on whichever page shows that doc */
-  viewCommand: { name: "showCode" | "hideCode" | "fitView" | "edit" | "checkKeys" | "setDraft" | "save" | "showDocPanel" | "docEdit" | "docSetDraft" | "docSave" | "saveFile" | "setSearch" | "focusSearch" | "searchKey" | "stageKey" | "stageClick" | "canvasWidth" | "pinDialog" | "askDialog" | "toursClick" | "setView" | "mapClick" | "showTours" | "tasksClick"; key?: string; text?: string; seq?: number };
+  viewCommand: { name: "showCode" | "hideCode" | "fitView" | "edit" | "checkKeys" | "setDraft" | "save" | "showDocPanel" | "docEdit" | "docSetDraft" | "docSave" | "saveFile" | "setSearch" | "focusSearch" | "searchKey" | "stageKey" | "stageClick" | "canvasWidth" | "pinDialog" | "askDialog" | "toursClick" | "setView" | "mapClick" | "showTours" | "tasksClick" | "tasksPageClick"; key?: string; text?: string; seq?: number };
   /** a call tree arrived: the entry's card shows it in its "Calls" section */
   callTree: { key: string; result: CallTreeResult };
   /** what the host is doing about the call tree of this entry: the canvas draws a spinner for `loading` and a retry for `failed`; `idle` is "nothing in flight" */
@@ -511,6 +517,8 @@ export interface Events {
   tasksChanged: { rev: number };
   /** the selected task, again (a click, the ✕, or the task went); null: none */
   taskSelected: { id: string | null };
+  /** the Tasks page was told where to be: focused on a task, or with *Your turn* open over the List (a page that is being opened learns it from its own element, as the docs tab learns its node) */
+  tasksPage: { focus?: string; turn?: boolean };
   /** the status bar's count was clicked: the TASKS section shows *Your turn* (the page unfolds it and sets the filter) */
   tasksShow: { filter: "turn" };
 }
@@ -530,6 +538,52 @@ export type Notes =
   | { type: "keysChecked"; found: boolean; target: string; taken: string[]; hosts: number } // the answer to the viewCommand `checkKeys`: the page dispatched keys at the editor of a code card (`found`: there was one, `target`: its tag, `hosts`: how many code areas the page had, editor made or not), and these were taken by something other than the editor (React Flow's Space, say): the extension's test suite uses it
   | { type: "searchDrawn"; query: string; ids: string[]; docs: string[]; total: number; notes: string[]; ms: number; trip: number } // the STRUCTURE view drew the rows of an answer (`query`: the box's text it answers, `ids`: the node rows in order, `docs`: the doc rows' `doc_path`s in order, `total`: how many matched before the limit, `notes`: the lines drawn under the box about its filters, `ms`: from the change of the box to the draw, `trip`: from sending the request to the draw): the extension's test suite uses it
   | { type: "docsShown"; pinned: string | null; node: string | null; doc: string | null } // the docs tab shows this: `pinned`: the node it is held on (a Missing node's carries `MISSING_PIN`), `node`: the node it draws, `doc`: the doc's path (null: none yet): the extension's test suite uses it
+  | {
+      type: "tasksPageDrawn";
+      /** the focus as drawn: its id, null at *All tasks* */
+      focus: string | null;
+      /** the crumbs' words: `All tasks`, `Add likes`, `1.1 Store likes` */
+      crumbs: string[];
+      /** the line over the rows: `6 leaves · 1 doing · …` */
+      summary: string;
+      group: string;
+      show: string;
+      /** `number`, `-changed`: as the core says it; null: the plan's order */
+      sort: string | null;
+      search: string;
+      /** with a search: how many rows it found */
+      found: number | null;
+      total: number;
+      /** the columns drawn, by their head's word, in order */
+      columns: string[];
+      /** the columns the page was told to hide */
+      hidden: string[];
+      /** *Your turn* is open over the List, and the count on its button */
+      turnOpen: boolean;
+      turnCount: number | null;
+      selected: string | null;
+      /** the page's panel is showing this task (null: closed) */
+      panel: string | null;
+      /** the one line instead of rows: no store, no plan */
+      message: string | null;
+      /** the two lines of what a plan is, and the line to copy; null when it is not drawn */
+      hint: { lines: string[]; copy: string } | null;
+      /** the quiet line over the rows: `2 tasks could not be read` */
+      problems: string | null;
+      /** the heads of the groups, with their counts */
+      groups: { title: string; count: number }[];
+      /** how many rows there are to draw, and how many were drawn (a plan of a thousand draws what is on screen) */
+      rowsTotal: number;
+      rowsDrawn: number;
+      /** the rows that were drawn, in order (not the ones below the screen) */
+      rows: { id: string; number: string | null; line: string; state: string; size: string; due: string | null; kind: string | null; changed: string | null; depth: number; open: boolean | null; selected: boolean; matched: boolean }[];
+      /** the page is narrower than the width at which its panel goes under the rows */
+      narrow: boolean;
+      /** the legend (`?`) is open */
+      legend: boolean;
+      /** the panel's head, when it is open: the number and the line of the task */
+      panelHead: string | null;
+    } // the Tasks page drew this: the extension's test suite uses it
   | { type: "tasksDrawn"; folded: boolean; filter: "all" | "turn"; yourTurn: number | null; turn: { id: string; number: string | null; mark: string; line: string; about: string; waited: string | null; button: string }[]; count: number; empty: string | null; selected: string | null; dropped: string | null; legend: { marks: { mark: string; state: string; words: string }[]; roles: { mark: string; role: string; words: string }[] } | null; rows: { id: string; number: string | null; mark: string; role: string | null; line: string; node: string | null; bar: string[]; chips: string[]; right: string | null; count: string | null; dropped: string | null; depth: number; open: boolean | null; selected: boolean; controls: string[]; shown: { name: string; bar: boolean; right: string | null } | null }[]; width: number } // the sidebar's TASKS section drew this (`legend`: what `?` lists while it is open, the core's words; `node`: the address a leaf's node name is drawn from, `bar`: a parent's bar as `n state`, `chips`: `↩ 1`) (`width`: the tree as wide as drawn, in px; `shown` of a row: the characters of its name that show, whether its bar is drawn, the text of its right side that shows, read from the page as laid out) (`filter`: the list it shows, `yourTurn`: the count on its title, `turn`: *Your turn*'s rows as drawn when that is the filter, `count`: the units it names in its header, `empty`: the sentence of an empty tree, `rows`: each row drawn, the core's words as they were drawn (`count`: `1/7`, `dropped`: `2 dropped`, `open`: null for a row nothing is under, `controls`: what the row draws on its hover, from the core's `allows`: `add` (the `+`) and `move` (the menu and the drag)), `dropped`: the line that counts dropped units): the extension's test suite uses it
   | {
       type: "taskDrawn";

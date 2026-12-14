@@ -137,8 +137,8 @@ export interface TaskDue {
   mark: string | null;
   /** the title of the task above that carries the date; null when the task carries it itself */
   from: string | null;
-  /** the title of the parent whose date is earlier, when this task's own is after it (*due after <parent>*) */
-  after: string | null;
+  /** the parent whose date is earlier, when this task's own is after it (*due after Add likes (Dec 20)*) */
+  after: { task: string; day: string; short: string } | null;
 }
 
 /** How big a task is: computed from what is under it, never typed. */
@@ -228,6 +228,8 @@ export interface TasksList {
   /** with no store, or no task: what to say instead of rows */
   message: string | null;
   plan_hint: TaskPlanHint | null;
+  /** the task above the units (the project's), where `+` puts a new unit; null when the plan has none */
+  top: string | null;
   /** the focus as the core has it; null at *All tasks* */
   focus: string | null;
   /** the focus the page asked for is not in the plan any more: the list is at *All tasks* */
@@ -248,6 +250,8 @@ export interface TasksList {
   label_keys: string[];
   groups: TaskListGroup[];
   problems: string[];
+  /** the quiet line over the rows that opens them: `2 problems in the files`; null when there are none */
+  problems_line: string | null;
   legend: TaskLegend;
   /** the day *late* and *due soon* were computed against */
   today: string;
@@ -592,4 +596,18 @@ export interface TaskDoAnswer {
 /** What the core sends (`vnoc/tasksChanged`): the store moved, or the code the rows were made against did. Ask again for what is shown. */
 export interface TasksCoreNotifications {
   "vnoc/tasksChanged": { rev: number };
+}
+
+/** What the Tasks page keeps for the workspace, in the extension's own state and never in the store: the focus, the group, the sort, the columns it hides and the rows it has unfolded. */
+export interface TasksPageState {
+  /** the focused task; null: *All tasks* */
+  focus: string | null;
+  /** `plan` · `state` · `file` · `who` · `kind` · `label:<key>` · `due` */
+  group: string;
+  show: "all" | "leaves";
+  sort: { by: string; desc: boolean } | null;
+  /** the columns hidden: `who`, `size`, `due`, `kind`, `changed` (number, task and state stay) */
+  hidden: string[];
+  /** the rows unfolded, by id */
+  open: string[];
 }

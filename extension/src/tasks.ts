@@ -1,5 +1,5 @@
 import type { Events } from "@vnoc/shared/messages";
-import type { TaskAnswer, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TasksList, TasksListParams, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
 
 import { askUntilAnswered } from "./askAgain.ts";
 
@@ -9,7 +9,7 @@ import { askUntilAnswered } from "./askAgain.ts";
 /** What the holder needs from the host. */
 export interface TasksDeps {
   /** a request to the core */
-  request(method: "vnoc/tasks" | "vnoc/task" | "vnoc/tasksTurn", params?: object): Promise<unknown>;
+  request(method: "vnoc/tasks" | "vnoc/task" | "vnoc/tasksTurn" | "vnoc/tasksList", params?: object): Promise<unknown>;
   /** to every open page */
   emit<E extends "tasksChanged" | "taskSelected" | "tasksShow">(name: E, data: Events[E]): void;
   /** the status bar's count of what waits for you: null with nothing (or no store), so that the item goes */
@@ -18,6 +18,8 @@ export interface TasksDeps {
   showSection(): void;
   /** brings the canvas up without taking the keyboard: the panel is in it */
   showCanvas(): void;
+  /** brings the Tasks page up (an editor tab), told where to be */
+  showPage(opts: { focus?: string; turn?: boolean }): void;
   /** waits `ms` (the host's timer) */
   sleep(ms: number): Promise<void>;
 }
@@ -47,6 +49,11 @@ export class Tasks {
     return askUntilAnswered(() => this.deps.request("vnoc/tasksTurn") as Promise<TasksTurn>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
   }
 
+  /** The List of the Tasks page, as the core made it for this ask: its rows are searched, grouped and sorted by the core. */
+  list(params: TasksListParams): Promise<TasksList> {
+    return askUntilAnswered(() => this.deps.request("vnoc/tasksList", params) as Promise<TasksList>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
+  }
+
   /** What was last told of the count of *Your turn*: the number on the status bar's item. */
   count(): number {
     return this.yours;
@@ -65,7 +72,17 @@ export class Tasks {
     }
   }
 
-  /** A click in the status bar: the section comes up on *Your turn*. */
+  /** A click in the status bar: the Tasks page comes up with *Your turn* open over the List (`screens/02` §3). */
+  showTurnOnPage(): void {
+    this.deps.showPage({ turn: true });
+  }
+
+  /** `⊞` on the title of TASKS, `⌖` on a row, `V-NOC: Open Tasks`: the Tasks page comes up, focused where it was asked to be. */
+  openPage(opts: { focus?: string; turn?: boolean } = {}): void {
+    this.deps.showPage(opts);
+  }
+
+  /** The TASKS section comes up on *Your turn* (the command `Show Your Turn`). */
   showTurn(): void {
     this.deps.showSection();
     this.deps.emit("tasksShow", { filter: "turn" });
@@ -77,10 +94,11 @@ export class Tasks {
   }
 
   /** A click on a row, or the panel's ✕. A task that is selected brings the canvas up: the panel is in it. The same task again says nothing new, but the canvas still comes up. */
-  select(id: string | null): void {
+  select(id: string | null, from: "page" | "elsewhere" = "elsewhere"): void {
     const was = this.chosen;
     this.chosen = id;
-    if (id !== null) this.deps.showCanvas();
+    // a click on the Tasks page stays on the page: it selects, and brings nothing else up (screens/02 §3: *nothing opens by itself*)
+    if (id !== null && from !== "page") this.deps.showCanvas();
     if (id !== was) this.deps.emit("taskSelected", { id });
   }
 

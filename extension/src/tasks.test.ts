@@ -12,6 +12,7 @@ function holder(answers: ((method: string, params?: object) => unknown)[] = []) 
   const asked: { method: string; params?: object }[] = [];
   let canvas = 0;
   let sections = 0;
+  const pages: { focus?: string; turn?: boolean }[] = [];
   const bar: (number | null)[] = [];
   const deps: TasksDeps = {
     request: async (method, params) => {
@@ -22,11 +23,12 @@ function holder(answers: ((method: string, params?: object) => unknown)[] = []) 
     },
     emit: <E extends "tasksChanged" | "taskSelected" | "tasksShow">(name: E, data: Events[E]) => void said.push({ name, data }),
     showCanvas: () => void canvas++,
+    showPage: (opts) => void pages.push(opts),
     sleep: async () => {},
     statusBar: (count) => void bar.push(count),
     showSection: () => void sections++,
   };
-  return { tasks: new Tasks(deps), said, asked, bar, canvasCount: () => canvas, sectionCount: () => sections };
+  return { tasks: new Tasks(deps), said, asked, bar, pages, canvasCount: () => canvas, sectionCount: () => sections };
 }
 
 test("the tree and a panel are the core's answers as they come, asked of the methods that give them", async () => {
@@ -99,4 +101,23 @@ test("a click in the status bar shows the section on Your turn", () => {
   tasks.showTurn();
   assert.equal(sectionCount(), 1);
   assert.deepEqual(said, [{ name: "tasksShow", data: { filter: "turn" } }]);
+});
+
+test("a click on the Tasks page selects and brings nothing else up; the status bar opens the page on Your turn", () => {
+  const { tasks, said, canvasCount, pages } = holder();
+  tasks.select("ab12", "page");
+  assert.equal(tasks.selected(), "ab12");
+  assert.equal(canvasCount(), 0, "nothing opens by itself: a click selects, and never moves you to another tab");
+  assert.deepEqual(said, [{ name: "taskSelected", data: { id: "ab12" } }], "the other surfaces are told");
+  tasks.showTurnOnPage();
+  tasks.openPage({ focus: "k1a0" });
+  assert.deepEqual(pages, [{ turn: true }, { focus: "k1a0" }]);
+});
+
+test("the List is asked of the core with what the page asked, and handed back as it came", async () => {
+  const view = { store: true, rev: 4, groups: [] };
+  const { tasks, asked } = holder([() => view]);
+  const got = await tasks.list({ focus: "k1a0", group: "file", show: "leaves" });
+  assert.equal(got, view as never);
+  assert.deepEqual(asked, [{ method: "vnoc/tasksList", params: { focus: "k1a0", group: "file", show: "leaves" } }]);
 });

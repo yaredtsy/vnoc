@@ -24,7 +24,7 @@ interface Api {
   taskDrawn(): PanelDrawn[];
   tasksClick(what: string): void;
   tasksStatus(): string | null;
-  tasksStatusClick(): void;
+  tasksShowTurn(): void;
   taskMessages(): Said[];
   answerTaskMessages(answers: (string | undefined)[] | null): void;
   answerTaskInputs(answers: (string | undefined)[] | null): void;
@@ -121,10 +121,10 @@ suite("Your turn", () => {
     assert.ok(rows[0].about.includes("leaves"), `likes says its leaves: ${rows[0].about}`);
   });
 
-  test("a click on the status bar item shows the section on Your turn", async () => {
+  test("the command Show Your Turn shows the section on Your turn", async () => {
     api.tasksClick("filter:all");
     await until("the whole tree", () => last()?.filter === "all");
-    api.tasksStatusClick();
+    api.tasksShowTurn();
     await until("Your turn", () => last()?.filter === "turn" && last()!.folded === false);
   });
 

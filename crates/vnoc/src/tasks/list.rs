@@ -286,6 +286,8 @@ pub struct ListView {
     /// with no store, or no task: the words to say instead of rows
     pub message: Option<String>,
     pub plan_hint: Option<PlanHint>,
+    /// the task above the units (the project's), where `+` puts a new unit; none when the plan has no task above its units
+    pub top: Option<String>,
     /// the focus as the core has it; none at *All tasks*
     pub focus: Option<String>,
     /// the focus the page asked for is not in the plan any more (it was deleted): the list is at *All tasks*
@@ -307,6 +309,8 @@ pub struct ListView {
     pub groups: Vec<ListGroup>,
     /// what is wrong in the files, as `list` says it
     pub problems: Vec<String>,
+    /// the quiet line over the rows that opens them: `2 problems in the files`; none when there are none
+    pub problems_line: Option<String>,
     pub legend: Legend,
     /// the day *late* and *due soon* were computed against
     pub today: String,
@@ -319,6 +323,7 @@ pub fn no_store(ask: &ListAsk, today: Day) -> ListView {
         rev: 0,
         message: Some(NO_TASKS.to_string()),
         plan_hint: Some(plan_hint()),
+        top: None,
         focus: None,
         focus_gone: ask.focus.as_ref().map(ToString::to_string),
         crumbs: Vec::new(),
@@ -332,6 +337,7 @@ pub fn no_store(ask: &ListAsk, today: Day) -> ListView {
         label_keys: Vec::new(),
         groups: Vec::new(),
         problems: Vec::new(),
+        problems_line: None,
         legend: legend(),
         today: today.to_string(),
     }
@@ -939,6 +945,11 @@ pub fn list(
         rev,
         message: empty.then(|| NO_TASKS.to_string()),
         plan_hint: empty.then(plan_hint),
+        top: plan
+            .roots()
+            .iter()
+            .find(|r| computed.item(r).is_some_and(|i| i.unit.is_none()))
+            .map(ToString::to_string),
         focus: focus.as_ref().map(ToString::to_string),
         focus_gone,
         crumbs,
@@ -952,6 +963,12 @@ pub fn list(
         label_keys: label_keys.into_iter().collect(),
         groups,
         problems: problems.iter().map(ToString::to_string).collect(),
+        problems_line: (!problems.is_empty()).then(|| {
+            format!(
+                "{} in the files",
+                plural(problems.len(), "problem", "problems")
+            )
+        }),
         legend: legend(),
         today: today.to_string(),
     }

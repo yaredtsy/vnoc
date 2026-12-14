@@ -13,10 +13,13 @@ export type Mode = "canvas" | "docs";
 
 export const CANVAS = "vnoc.canvas";
 export const DOCS = "vnoc.docs";
+/** The Tasks page: an editor tab of its own (docs/29-tasks/screens/02 §5). It is the one bundle's third mode, `data-mode="tasks"`. */
+export const TASKS_PAGE = "vnoc.tasks";
 
 export class Surfaces {
   private canvasPanel: vscode.WebviewPanel | undefined;
   private docsPanel: vscode.WebviewPanel | undefined;
+  private tasksPanel: vscode.WebviewPanel | undefined;
   private readonly sidebarSlot: SidebarSlot<vscode.WebviewView>;
 
   constructor(
@@ -40,6 +43,10 @@ export class Surfaces {
     return this.docsPanel;
   }
 
+  get tasksPage(): vscode.WebviewPanel | undefined {
+    return this.tasksPanel;
+  }
+
   get sidebar(): vscode.WebviewView | undefined {
     return this.sidebarSlot.view;
   }
@@ -48,6 +55,7 @@ export class Surfaces {
   emit<E extends keyof Events>(name: E, data: Events[E]): void {
     this.canvasPanel?.webview.postMessage(event(name, data));
     this.docsPanel?.webview.postMessage(event(name, data));
+    this.tasksPanel?.webview.postMessage(event(name, data));
     this.sidebarSlot.view?.webview.postMessage(event(name, data));
   }
 
@@ -96,6 +104,37 @@ export class Surfaces {
       return this.docsPanel;
     }
     return this.adopt("docs", vscode.window.createWebviewPanel(DOCS, "V-NOC docs", { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, this.options()), pinTo, doc);
+  }
+
+  /**
+   * The one Tasks page. Opened again, it is shown again and told where to be (`focus`: a task to focus on; `turn`: *Your turn* open over the List); a new tab learns both from its own element, so
+   * that no message can be lost before it listens. One page at a time.
+   */
+  showTasksPage(opts: { focus?: string; turn?: boolean } = {}): vscode.WebviewPanel {
+    if (this.tasksPanel) {
+      this.tasksPanel.reveal(undefined, false);
+      if (opts.focus !== undefined || opts.turn) this.tasksPanel.webview.postMessage(event("tasksPage", opts));
+      return this.tasksPanel;
+    }
+    return this.adoptTasksPage(vscode.window.createWebviewPanel(TASKS_PAGE, "V-NOC Tasks", { viewColumn: vscode.ViewColumn.Active }, this.options()), opts);
+  }
+
+  /** The Tasks page VS Code restored after a restart: it asks the host for what it kept. */
+  restoreTasksPage(panel: vscode.WebviewPanel): void {
+    panel.webview.options = this.options();
+    this.adoptTasksPage(panel, {});
+  }
+
+  private adoptTasksPage(panel: vscode.WebviewPanel, opts: { focus?: string; turn?: boolean }): vscode.WebviewPanel {
+    this.tasksPanel = panel;
+    panel.iconPath = { light: vscode.Uri.joinPath(this.ctx.extensionUri, "media", "tab-light.svg"), dark: vscode.Uri.joinPath(this.ctx.extensionUri, "media", "tab-dark.svg") };
+    panel.onDidDispose(() => {
+      if (this.tasksPanel === panel) this.tasksPanel = undefined;
+    });
+    const attributes = `data-mode="tasks"${opts.focus !== undefined ? ` data-focus="${escapeAttribute(opts.focus)}"` : ""}${opts.turn ? ` data-turn="true"` : ""}`;
+    panel.webview.html = this.html(panel.webview, { script: "assets/index.js", css: "assets/index.css", attributes });
+    panel.webview.onDidReceiveMessage((m: RequestMessage | Notes) => void this.receive(panel.webview, m, () => panel.dispose()));
+    return panel;
   }
 
   /** A tab VS Code restored after a restart. */

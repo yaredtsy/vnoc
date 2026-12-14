@@ -1,0 +1,33 @@
+// What the Tasks page keeps for the workspace, and what it asks the core (docs/29-tasks/screens/02 §5). Pure: the store reads and writes these, the tests read them.
+
+import type { TasksListParams, TasksPageState } from "@vnoc/shared/tasks.ts";
+
+/** The columns that can be hidden: number, task and state stay (a narrow window keeps them). */
+export const HIDEABLE = ["who", "size", "due", "kind", "changed"] as const;
+
+export const DEFAULT_STATE: TasksPageState = { focus: null, group: "plan", show: "all", sort: null, hidden: [], open: [] };
+
+/** What was kept, read defensively: a state written by a newer or older version, or by hand, never breaks the page. */
+export function readKept(raw: unknown): TasksPageState {
+  if (typeof raw !== "object" || raw === null) return { ...DEFAULT_STATE };
+  const r = raw as Record<string, unknown>;
+  const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  const sort = r.sort as { by?: unknown; desc?: unknown } | null | undefined;
+  return {
+    focus: typeof r.focus === "string" && r.focus !== "" ? r.focus : null,
+    group: typeof r.group === "string" && r.group !== "" ? r.group : "plan",
+    show: r.show === "leaves" ? "leaves" : "all",
+    sort: sort && typeof sort.by === "string" ? { by: sort.by, desc: sort.desc === true } : null,
+    hidden: strings(r.hidden).filter((c) => (HIDEABLE as readonly string[]).includes(c)),
+    open: strings(r.open),
+  };
+}
+
+/** The core's ask for what the page shows: the focus, the search, the group, the sort and the levels. */
+export function askOf(state: TasksPageState, search: string): TasksListParams {
+  const ask: TasksListParams = { group: state.group, show: state.show };
+  if (state.focus !== null) ask.focus = state.focus;
+  if (search.trim() !== "") ask.search = search.trim();
+  if (state.sort !== null) ask.sort = { by: state.sort.by as NonNullable<TasksListParams["sort"]>["by"], desc: state.sort.desc };
+  return ask;
+}

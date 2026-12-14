@@ -58,6 +58,8 @@ export interface RowActions {
   /** the core's `allows.add` and `allows.moves` of this row */
   add: boolean;
   moves: boolean;
+  /** `⌖` on a parent: the Tasks page opens focused on it (the outline itself stays whole) */
+  onFocus?: () => void;
 }
 
 /** One row's height, and what each level of depth indents it by (the structure's rows: 22 px, 8 before the first level). */
@@ -239,8 +241,9 @@ export function TaskRow({
       )}
       {after}
       {/* on a row's hover (screens/02 §2): `+` a task under it, and its menu; each only where the core allows the edit */}
-      {actions && (actions.add || actions.moves) && (
+      {actions && (actions.add || actions.moves || (actions.onFocus && inTree?.hasChildren)) && (
         <span data-part="row-actions" className={cn("absolute inset-y-0 right-0 hidden items-center pr-1 pl-2 group-focus-within/row:flex group-hover/row:flex", selected ? "bg-[color:var(--list-inactive-bg)]" : "bg-[color:var(--list-hover-bg)]")}>
+          {actions.onFocus && inTree?.hasChildren && <BarButton icon="target" label={`Focus the Tasks page on ${face.number ?? ""} ${face.line}`.trim()} data-part="focus" className="size-[18px]" onClick={actions.onFocus} />}
           {actions.add && <BarButton icon="add" label={`Add a task under ${face.number ?? ""} ${face.line}`.trim()} data-part="add" className="size-[18px]" onClick={actions.onAdd} />}
           {actions.moves && (
             <DropdownMenu>

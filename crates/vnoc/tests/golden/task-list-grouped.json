@@ -475,11 +475,13 @@
   "message": null,
   "plan_hint": null,
   "problems": [],
+  "problems_line": null,
   "rev": 0,
   "show": "leaves",
   "sort": "task",
   "store": true,
   "summary": "6 leaves · 1 doing · 1 review · 1 ready · 3 waiting",
   "today": "2026-12-21",
+  "top": "miniblog:miniblog",
   "total": 10
 }

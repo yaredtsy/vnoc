@@ -1,0 +1,291 @@
+import * as assert from "assert";
+import { spawnSync } from "child_process";
+import * as fs from "fs";
+import * as path from "path";
+import * as vscode from "vscode";
+
+import type { Notes } from "@vnoc/shared/messages";
+import type { TasksList, TasksPageState } from "@vnoc/shared/tasks.ts";
+import { canvasTabs, guarded, soft, until } from "./util";
+
+// The Tasks page, in a real window, on Miniblog (docs/29-tasks/build/05 TK33; `runTest.ts` gives this suite a window of its own, a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository).
+// The plans are made by the built `vnoc task plan`, in another process, as a terminal would. The suite cannot see the page, so it reads what the page posts (`tasksPageDrawn`: the words it drew, the rows
+// that were on screen) and presses through the host (`tasksPageClick`).
+
+type Drawn = Extract<Notes, { type: "tasksPageDrawn" }>;
+interface Api {
+  tasksPageDrawn(): Drawn[];
+  tasksPageOpen(opts?: { focus?: string; turn?: boolean }): void;
+  tasksPageIsOpen(): boolean;
+  tasksPageClose(): void;
+  tasksPageClick(what: string): void;
+  tasksPageKept(): TasksPageState | null;
+  tasksPageForget(): Thenable<void>;
+  tasksDrawn(): Extract<Notes, { type: "tasksDrawn" }>[];
+  taskSelected(): string | null;
+  taskSelect(id: string | null): void;
+  tasksStatusClick(): void;
+  sidebarOpen(): boolean;
+  webviewErrors(): string[];
+  cli: { binaryPath(): string | undefined; driverPaths(): string[] };
+  request<T>(method: string, params?: object): Promise<T>;
+}
+let api: Api;
+
+// the hooks of this file wait for the core: when it has stopped answering they stand aside (`soft`), and each test fails at once
+const suiteSetup = (fn: (this: Mocha.Context) => unknown) => globalThis.suiteSetup(soft(fn));
+
+const workspace = () => vscode.workspace.workspaceFolders![0].uri.fsPath;
+const planFile = (name: string) => fs.readFileSync(path.join(vscode.extensions.getExtension("vnoc.vnoc")!.extensionPath, "..", "crates/vnoc/tests/fixtures/miniblog-plan", name), "utf8");
+
+/** `vnoc task <args>` in the workspace, as a terminal runs it. `agent`: the command is an agent's, not yours. */
+function vnoc(args: string[], input = "", agent = false): string {
+  const driver = api.cli.driverPaths().find((p) => p.includes("python"));
+  const as = agent ? [] : ["--as", "you"];
+  const env: NodeJS.ProcessEnv = { ...process.env, VNOC_DRIVER: "", VNOC_DRIVERS: "" };
+  for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "VNOC_AGENT"]) delete env[name];
+  if (agent) Object.assign(env, { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "the-suite" });
+  const run = spawnSync(api.cli.binaryPath()!, ["--driver", driver!, "task", ...args, ...as], { cwd: workspace(), encoding: "utf8", input, timeout: 120_000, env });
+  assert.strictEqual(run.status, 0, `vnoc task ${args.join(" ")}: ${run.stderr}${run.stdout}`);
+  return run.stdout;
+}
+
+/** Plans one file of the fixture under the project's top task. Gives the id of the first task it made. */
+function plan(file: string, top?: string, agent = false): string {
+  const body = planFile(`${file}.toml`).replaceAll('"TOP"', `"${top ?? ""}"`);
+  return JSON.parse(vnoc(["plan", "--file", "-", "--json"], body, agent)).answer.tasks[0].id;
+}
+
+/** A plan of 4 units of 5 parts of 10 leaves each (about 225 tasks): each leaf makes a function of its own. */
+function bigPlan(top: string): string {
+  const out: string[] = [];
+  for (let u = 0; u < 4; u++) {
+    out.push(`[[task]]\nkey = "u${u}"\nunder = "${top}"\ntitle = "Unit ${u + 1}"\nunit = true\nkind = "feature"\n`);
+    for (let p = 0; p < 5; p++) {
+      out.push(`[[task]]\nkey = "u${u}p${p}"\nunder = "u${u}"\ntitle = "Part ${p + 1}"\n`);
+      for (let l = 0; l < 10; l++) out.push(`[[task]]\nkey = "u${u}p${p}l${l}"\nunder = "u${u}p${p}"\ncreates = "blog/big/u${u}p${p}.py::u${u}_p${p}_leaf_${l}"\nnode-kind = "function"\nwhy = "makes step ${l + 1} of part ${p + 1} of unit ${u + 1}"\n`);
+    }
+  }
+  return out.join("\n");
+}
+
+const last = (): Drawn | undefined => api.tasksPageDrawn().at(-1);
+const list = (params: object = {}) => api.request<TasksList>("vnoc/tasksList", params);
+/** The id of the task with this number (the core's own List says it). */
+const idOfNumber = async (number: string): Promise<string> => {
+  const rows = (await list({ show: "leaves" })).groups.flatMap((g) => g.rows);
+  const parents = (await list({})).groups.flatMap((g) => g.rows);
+  const row = [...parents, ...rows].find((r) => r.number === number);
+  assert.ok(row, `the core has no task numbered ${number}`);
+  return row.id;
+};
+const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith("vnoc.tasks"));
+
+suiteSetup(async function () {
+  this.timeout(120_000);
+  api = guarded(await vscode.extensions.getExtension("vnoc.vnoc")!.activate());
+  await vscode.commands.executeCommand("vnoc.structure.focus");
+  await until("the STRUCTURE page to exist", () => api.sidebarOpen(), 30_000);
+  await until("the TASKS section to draw", () => api.tasksDrawn().length > 0, 30_000);
+});
+
+suiteTeardown(async () => {
+  api?.tasksPageClose();
+  await api?.tasksPageForget();
+});
+
+suite("The Tasks page", () => {
+  let top = "";
+  let likes = "";
+
+  test("on a folder with no plan the page says what a plan is in two lines and gives the line to hand an agent", async function () {
+    this.timeout(60_000);
+    await api.tasksPageForget();
+    await vscode.commands.executeCommand("vnoc.openTasks");
+    await until("the page to draw", () => api.tasksPageIsOpen() && last() !== undefined && last()!.message !== null, 30_000);
+    assert.strictEqual(tabs().length, 1);
+    assert.strictEqual(tabs()[0].label, "V-NOC Tasks");
+    assert.ok(last()!.message!.includes("no tasks yet"), `the message: ${last()!.message}`);
+    assert.strictEqual(last()!.hint!.lines.length, 2);
+    assert.strictEqual(last()!.hint!.copy, "Plan this as tasks: run `vnoc guide task` first");
+    assert.strictEqual(last()!.rowsTotal, 0);
+    assert.strictEqual(fs.existsSync(path.join(workspace(), ".git", "vnoc")), false, "looking makes no folder");
+  });
+
+  test("a plan written in a terminal appears without a click, the units folded, with the columns of the List", async function () {
+    this.timeout(120_000);
+    top = plan("miniblog");
+    likes = plan("likes", top);
+    plan("follows", top, true);
+    await until("the three units", () => last()?.rows.map((r) => r.number).join() === "1,2" && last()!.message === null, 60_000);
+    const drawn = last()!;
+    assert.deepStrictEqual(drawn.rows.map((r) => r.line), ["Add likes", "Follow users"], "units, and nothing under them yet");
+    assert.deepStrictEqual(drawn.columns, ["#", "Task", "State", "Who / waits for", "Size", "Due", "Kind", "Changed"]);
+    assert.deepStrictEqual(drawn.crumbs, ["All tasks"]);
+    assert.ok(drawn.summary.startsWith("9 leaves"), drawn.summary);
+    assert.strictEqual(drawn.group, "plan");
+    assert.strictEqual(drawn.show, "all");
+    assert.strictEqual(drawn.panel, null, "the panel is closed until a task is selected");
+    assert.strictEqual(drawn.rows[0].kind, "feature");
+    assert.ok(drawn.rows[0].size.includes("nodes"), `size: ${drawn.rows[0].size}`);
+    assert.strictEqual(drawn.rows.every((r) => r.open === false), true, "every unit is folded");
+  });
+
+  test("unfolding a unit shows its parts, one level at a time", async () => {
+    api.tasksPageClick(`open:${likes}`);
+    await until("the parts of likes", () => last()!.rows.some((r) => r.number === "1.1"));
+    assert.ok(!last()!.rows.some((r) => r.number === "1.1.2"), "not their leaves");
+    const part = await idOfNumber("1.1");
+    api.tasksPageClick(`open:${part}`);
+    await until("the leaves of 1.1", () => last()!.rows.some((r) => r.number === "1.1.2"));
+    assert.strictEqual(last()!.rows.find((r) => r.number === "1.1.2")!.line, "save_like");
+    api.tasksPageClick(`shut:${likes}`);
+    await until("folded again", () => !last()!.rows.some((r) => r.number === "1.1"));
+  });
+
+  test("focus on likes shows only its tasks and the crumbs; Backspace goes back to All tasks", async () => {
+    api.tasksPageClick(`focus:${likes}`);
+    await until("the focus", () => last()!.focus === likes && last()!.rows.length > 0);
+    assert.deepStrictEqual(last()!.crumbs, ["All tasks", "1 Add likes"]);
+    assert.ok(last()!.rows.every((r) => r.number!.startsWith("1.")), JSON.stringify(last()!.rows.map((r) => r.number)));
+    assert.ok(last()!.summary.startsWith("6 leaves"), last()!.summary);
+    api.tasksPageClick("key:Backspace");
+    await until("back at All tasks", () => last()!.focus === null && last()!.rows.some((r) => r.number === "2"));
+    assert.deepStrictEqual(last()!.crumbs, ["All tasks"]);
+  });
+
+  test("search keeps what the core found and its parents; clearing it brings the plan back", async () => {
+    api.tasksPageClick("search:count");
+    await until("the search", () => last()!.found !== null && last()!.search === "count");
+    assert.ok(last()!.found! >= 1 && last()!.found! < last()!.total, `found ${last()!.found} of ${last()!.total}`);
+    assert.ok(last()!.rows.some((r) => r.line === "count_likes" && r.matched));
+    assert.ok(last()!.rows.some((r) => r.number === "1.1" && !r.matched), "its part is kept, and is not a find");
+    api.tasksPageClick("search:qqqqq");
+    await until("nothing found", () => last()!.found === 0 && last()!.rows.length === 0);
+    api.tasksPageClick("search:");
+    await until("the plan again", () => last()!.found === null && last()!.rows.length >= 2);
+  });
+
+  test("group by the node's file lists a head for each file, with its count, and leaves only", async () => {
+    api.tasksPageClick("group:file");
+    await until("the groups", () => last()!.group === "file" && last()!.groups.length > 1);
+    const file = last()!.groups.find((g) => g.title === "blog/store/likes.py");
+    assert.ok(file && file.count >= 3, JSON.stringify(last()!.groups));
+    assert.ok(last()!.rows.every((r) => r.depth === 0), "a flat list");
+    api.tasksPageClick("group:plan");
+    await until("the plan again", () => last()!.group === "plan" && last()!.groups.length === 0);
+  });
+
+  test("a column's head sorts, and a hidden column is not drawn; both are kept for the workspace", async function () {
+    this.timeout(60_000);
+    api.tasksPageClick("sort:task");
+    api.tasksPageClick("sort:task");
+    await until("sorted by task, descending", () => last()!.sort === "-task");
+    assert.deepStrictEqual(last()!.rows.filter((r) => r.depth === 0).map((r) => r.line), ["Follow users", "Add likes"]);
+    api.tasksPageClick("sort:task");
+    await until("not sorted", () => last()!.sort === null);
+    api.tasksPageClick("hide:size");
+    await until("size is gone", () => !last()!.columns.includes("Size"));
+    assert.deepStrictEqual(last()!.hidden, ["size"]);
+    await until("kept", () => api.tasksPageKept()?.hidden.join() === "size");
+    api.tasksPageClick("hide:size");
+    await until("size is back", () => last()!.columns.includes("Size"));
+  });
+
+  test("a click on a row selects it everywhere and opens the page's panel, and nothing else comes up", async function () {
+    this.timeout(60_000);
+    const before = canvasTabs().length;
+    const save = await idOfNumber("1.1.2");
+    api.tasksPageClick("focus:" + likes);
+    await until("the focus", () => last()!.rows.some((r) => r.number === "1.1.2") || last()!.focus === likes);
+    api.tasksPageClick(`open:${await idOfNumber("1.1")}`);
+    await until("the leaf is there", () => last()!.rows.some((r) => r.number === "1.1.2"));
+    api.tasksPageClick(`row:${save}`);
+    await until("the panel", () => last()!.panel === save && last()!.panelHead === "1.1.2 save_like", 30_000);
+    assert.strictEqual(api.taskSelected(), save, "the host holds it");
+    await until("the TASKS section has it", () => api.tasksDrawn().at(-1)?.selected === save);
+    assert.strictEqual(canvasTabs().length, before, "a click selects, and never moves you to another tab");
+    assert.strictEqual(last()!.rows.find((r) => r.id === save)!.selected, true);
+  });
+
+  test("the page's ✕ closes its panel and the task stays selected; the same row again opens it", async () => {
+    const save = api.taskSelected()!;
+    api.tasksPageClick("panel:close");
+    await until("the panel is closed", () => last()!.panel === null);
+    assert.strictEqual(api.taskSelected(), save, "the selection is the window's");
+    api.tasksPageClick(`row:${save}`);
+    await until("the panel again", () => last()!.panel === save);
+  });
+
+  test("a task selected in the TASKS section is selected on the page, and the other way", async () => {
+    const store = await idOfNumber("1.1.3");
+    api.taskSelect(store);
+    await until("the page follows", () => last()!.selected === store && last()!.panel === store, 30_000);
+    assert.strictEqual(last()!.rows.find((r) => r.id === store)?.selected, true);
+  });
+
+  test("Your turn drops over the List with the plan nobody approved; Look selects the task and closes the list", async function () {
+    this.timeout(60_000);
+    api.tasksPageClick("focus:");
+    await until("All tasks", () => last()!.focus === null);
+    api.tasksPageClick("turn");
+    await until("the list", () => last()!.turnOpen && last()!.turnCount === 1, 30_000);
+    const follows = await idOfNumber("2");
+    api.tasksPageClick(`look:${follows}`);
+    await until("selected, and closed", () => !last()!.turnOpen && last()!.selected === follows && last()!.panel === follows, 30_000);
+    assert.strictEqual(last()!.focus, null, "the view keeps its focus");
+  });
+
+  test("the page's panel goes under the rows when the page is narrow, and beside them when it is wide", async () => {
+    api.tasksPageClick("width:600");
+    await until("narrow", () => last()!.narrow && last()!.panel !== null);
+    api.tasksPageClick("width:1400");
+    await until("wide", () => !last()!.narrow && last()!.panel !== null);
+    api.tasksPageClick("width:"); // the page's own width again
+  });
+
+  test("closing the page and opening it again comes back to the same focus, group and fold", async function () {
+    this.timeout(60_000);
+    api.tasksPageClick(`focus:${likes}`);
+    await until("the focus", () => last()!.focus === likes);
+    api.tasksPageClick("group:state");
+    await until("the group", () => last()!.group === "state");
+    await until("kept", () => api.tasksPageKept()?.focus === likes && api.tasksPageKept()?.group === "state", 30_000);
+    api.tasksPageClose();
+    await until("closed", () => !api.tasksPageIsOpen());
+    const before = api.tasksPageDrawn().length;
+    await vscode.commands.executeCommand("vnoc.openTasks");
+    await until("drawn again", () => api.tasksPageDrawn().length > before && last()!.focus === likes && last()!.group === "state", 30_000);
+    assert.deepStrictEqual(last()!.crumbs, ["All tasks", "1 Add likes"]);
+  });
+
+  test("`⌖` and the status bar open the page where they were asked to: focused, or on Your turn", async function () {
+    this.timeout(60_000);
+    api.tasksPageClose();
+    await until("closed", () => !api.tasksPageIsOpen());
+    api.tasksPageOpen({ focus: await idOfNumber("2") });
+    await until("focused on follows", () => api.tasksPageIsOpen() && last()?.crumbs.join() === "All tasks,2 Follow users", 30_000);
+    api.tasksPageClick("focus:");
+    await until("All tasks", () => last()!.focus === null);
+    if (last()!.turnOpen) api.tasksPageClick("turn");
+    await until("Your turn closed", () => !last()!.turnOpen);
+    api.tasksStatusClick();
+    await until("Your turn is open", () => last()!.turnOpen, 30_000);
+  });
+
+  test("a plan of two hundred tasks is drawn only for what is on screen", async function () {
+    this.timeout(180_000);
+    await vscode.commands.executeCommand("vnoc.openTasks");
+    vnoc(["plan", "--file", "-"], bigPlan(top));
+    api.tasksPageClick("focus:");
+    api.tasksPageClick("group:plan");
+    api.tasksPageClick("show:leaves");
+    await until("the leaves", () => last()!.show === "leaves" && last()!.rowsTotal >= 200, 90_000);
+    assert.ok(last()!.rowsDrawn > 0 && last()!.rowsDrawn < last()!.rowsTotal / 2, `${last()!.rowsDrawn} drawn of ${last()!.rowsTotal}`);
+    const first = last()!.rows[0].id;
+    api.tasksPageClick("scroll:2400");
+    await until("other rows", () => last()!.rows.length > 0 && last()!.rows[0].id !== first, 30_000);
+    assert.ok(last()!.rowsDrawn < last()!.rowsTotal / 2, `${last()!.rowsDrawn} drawn of ${last()!.rowsTotal}`);
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+});

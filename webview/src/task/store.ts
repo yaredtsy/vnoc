@@ -5,6 +5,7 @@ import { create } from "zustand";
 
 import type { TaskAnswer } from "@vnoc/shared/tasks.ts";
 import { on, request } from "../host.ts";
+import { ON_PAGE } from "./where.ts";
 
 export type Tab = "brief" | "log";
 
@@ -18,9 +19,11 @@ interface Held {
   tab: Tab;
   /** the handover words were copied a moment ago */
   copied: boolean;
+  /** the Tasks page's own ✕ closed its panel for this task (the selection is the window's, and stays): the dock under the canvas is not affected */
+  dismissed: string | null;
 }
 
-export const useTaskPanel = create<Held>(() => ({ editing: null, selected: null, answer: null, tab: "brief", copied: false }));
+export const useTaskPanel = create<Held>(() => ({ editing: null, selected: null, answer: null, tab: "brief", copied: false, dismissed: null }));
 
 /** A field of the panel opens in a box (the pencil beside it), or closes (Enter kept it, Escape cancelled). */
 export const setEditing = (editing: string | null) => useTaskPanel.setState({ editing });
@@ -38,6 +41,12 @@ export function loadPanel(): void {
   );
 }
 
+/** The ✕ of the Tasks page's panel: it closes there only, and the task stays selected for every other surface (screens/02 §3: each closes on its own ✕). */
+export const dismissPanel = () => useTaskPanel.setState((s) => ({ dismissed: s.selected }));
+
+/** A click on the row of the task whose panel was closed on the page: it opens again. */
+export const reopenPanel = () => useTaskPanel.setState({ dismissed: null });
+
 /** The ✕: the host closes the panel and tells every page. */
 export function closePanel(): void {
   void request("taskSelect", { id: null }).catch(() => {});
@@ -45,7 +54,7 @@ export function closePanel(): void {
 
 /** A row of a parent's panel: its task is the selected one. */
 export function selectTask(id: string): void {
-  void request("taskSelect", { id }).catch(() => {});
+  void request("taskSelect", ON_PAGE ? { id, from: "page" } : { id }).catch(() => {});
 }
 
 export const setTab = (tab: Tab) => useTaskPanel.setState({ tab });
@@ -64,7 +73,7 @@ export function copyHandover(text: string): void {
 function selectedNow(id: string | null): void {
   // another task is a new panel: the Brief tab, and none of the old task's words until the core answers
   const same = useTaskPanel.getState().selected === id;
-  useTaskPanel.setState(same ? { selected: id } : { selected: id, answer: null, tab: "brief", editing: null });
+  useTaskPanel.setState(same ? { selected: id } : { selected: id, answer: null, tab: "brief", editing: null, dismissed: null });
   loadPanel();
 }
 

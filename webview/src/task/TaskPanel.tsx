@@ -14,21 +14,23 @@ import { InPlace } from "./panel/InPlace.tsx";
 import { BriefTab } from "./panel/BriefTab.tsx";
 import { LogTab } from "./panel/LogTab.tsx";
 import { drawnOf } from "./drawn.ts";
-import { closePanel, copyHandover, setEditing, setTab, useTaskPanel } from "./store.ts";
+import { closePanel, copyHandover, dismissPanel, setEditing, setTab, useTaskPanel } from "./store.ts";
 
 /**
  * The task panel (docs/29-tasks/screens/01 §2, 02 §4, 07 §8): the dock under the canvas while a task is selected. Its head is the task's row (number, role, line, state, who has it), `▶` copies the words
  * that hand it to an agent, ✕ closes it. Two tabs: **Brief** (the plan, and the brief's other parts) and **Log** (oldest first). It draws what `vnoc/task` gave and decides nothing.
  */
-export function TaskPanel() {
+export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
   const selected = useTaskPanel((s) => s.selected);
+  const dismissed = useTaskPanel((s) => s.dismissed);
   const answer = useTaskPanel((s) => s.answer);
   const tab = useTaskPanel((s) => s.tab);
   const copied = useTaskPanel((s) => s.copied);
   const editing = useTaskPanel((s) => s.editing);
   // what the suite reads of what was drawn, and which of the text drawn is in the editor's font (docs/29-tasks/screens/02 §4: addresses, commands and ids, and nothing else)
   const box = useRef<HTMLElement>(null);
-  useEffect(() => post(drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [])), [selected, answer, tab, copied, editing]);
+  // (the panel on the Tasks page tells the suite through the page's own note)
+  useEffect(() => (side === undefined ? post(drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [])) : undefined), [selected, answer, tab, copied, editing, side]);
   // the extension's test suite cannot click in a webview: it sends the click
   const handover = useRef<string | null>(null);
   handover.current = answer?.task?.handover ?? null;
@@ -40,9 +42,10 @@ export function TaskPanel() {
   useEffect(
     () =>
       on("viewCommand", ({ name, key }) => {
-        if (name !== "tasksClick" || !key) return;
+        // the dock answers the suite's `tasksClick`, the page's panel its `tasksPageClick`: one click is not two
+        if (name !== (side === undefined ? "tasksClick" : "tasksPageClick") || !key) return;
         if (key === "tab:brief" || key === "tab:log") setTab(key === "tab:log" ? "log" : "brief");
-        else if (key === "close") closePanel();
+        else if (key === "close") (side === undefined ? closePanel : dismissPanel)();
         // an edit made in place, as typing in the box and Enter does: `title:<text>`, `why:<n>:<text>` (the n-th touch), `editplan`
         else if (key.startsWith("title:") && held.current?.row.allows.title && latest.current.id !== null) editTask(latest.current.id, "title", key.slice("title:".length));
         else if (key.startsWith("why:") && held.current?.row.allows.why && latest.current.id !== null) {
@@ -59,13 +62,14 @@ export function TaskPanel() {
           if (button && latest.current.id !== null) doButton(latest.current.id, button);
         }
       }),
-    [],
+    [side],
   );
-  if (selected === null) return null;
+  // the page's ✕ closed this task's panel there; the selection is still the window's
+  if (selected === null || (side !== undefined && dismissed === selected)) return null;
   const panel = answer?.task ?? null;
   const row = panel?.row ?? null;
   return (
-    <section ref={box} aria-label="Task" data-part="task-panel" className="relative flex h-[290px] min-h-0 flex-none flex-col border-t border-t-[color:var(--vscode-panel-border,var(--border))] bg-[color:var(--vscode-panel-background,var(--background))] text-foreground">
+    <section ref={box} aria-label="Task" data-part="task-panel" className={cn("relative flex min-h-0 flex-none flex-col border-[color:var(--vscode-panel-border,var(--border))] bg-[color:var(--vscode-panel-background,var(--background))] text-foreground", side === "right" ? "h-full w-[420px] border-l" : "h-[290px] border-t")}>
       <div className="flex h-[26px] flex-none items-center gap-2 px-3 whitespace-nowrap" data-part="head">
         {row ? (
           <>
@@ -99,7 +103,7 @@ export function TaskPanel() {
             </span>
           </>
         )}
-        <BarButton icon="close" label="Close the task" data-part="close" onClick={closePanel} />
+        <BarButton icon="close" label="Close the task" data-part="close" onClick={side === undefined ? closePanel : dismissPanel} />
       </div>
       {panel && (
         <>

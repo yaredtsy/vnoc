@@ -2,7 +2,7 @@ import type { CallTreeResult, CodeResult, Draft, EditDiffParams, EditSaveParams,
 import type { ContextId, Session } from "@vnoc/shared/session.ts";
 import type { AsWritten, Place, StopId, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourUnreadable, TourView } from "@vnoc/shared/tours.ts";
 
-import type { TaskAnswer, TaskButton, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskButton, TasksList, TasksListParams, TasksPageState, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
 
 import { asksAgain } from "./askAgain.ts";
 import type { Docs } from "./docs";
@@ -79,7 +79,16 @@ export interface Deps {
     panel(id: string): Promise<TaskAnswer>;
     turn(): Promise<TasksTurn>;
     selected(): string | null;
-    select(id: string | null): void;
+    select(id: string | null, from?: "page" | "elsewhere"): void;
+    /** the List of the Tasks page, as the core made it for this ask */
+    list(params: TasksListParams): Promise<TasksList>;
+    /** the Tasks page comes up */
+    openPage(opts: { focus?: string; turn?: boolean }): void;
+  };
+  /** what the Tasks page keeps for the workspace (the extension's own state): the focus, the group, the sort, the columns hidden, the rows unfolded */
+  tasksPageState: {
+    get(): TasksPageState | null;
+    set(state: TasksPageState): void;
   };
   /** what a click on a button of a task does (`taskActions.ts`): the host asks what the button says to ask, sends the verb to the core, and says what came back */
   taskActions: {
@@ -181,7 +190,13 @@ export function createHandlers(d: Deps): Handlers {
     taskMoveTo: async ({ id }) => d.taskActions.moveTo(id),
     taskRestore: async () => d.taskActions.restore(),
     taskSelected: async () => ({ id: d.tasks.selected() }),
-    taskSelect: async ({ id }) => d.tasks.select(id),
+    taskSelect: async ({ id, from }) => d.tasks.select(id, from),
+    tasksList: (params) => d.tasks.list(params ?? {}),
+    tasksPageState: async ({ set } = {}) => {
+      if (set) d.tasksPageState.set(set);
+      return d.tasksPageState.get();
+    },
+    tasksPageOpen: async (opts) => d.tasks.openPage(opts ?? {}),
   };
 }
 

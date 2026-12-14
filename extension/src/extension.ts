@@ -14,12 +14,12 @@ import { DRAFT_SCHEME, DraftDocs } from "./draftDocs";
 import { Docs } from "./docs";
 import { coreStopped, facts, helpAndFeedback, reportIssue } from "./help";
 import { LogTee } from "./report";
-import { CANVAS, DOCS, Surfaces } from "./surfaces";
+import { CANVAS, DOCS, Surfaces, TASKS_PAGE } from "./surfaces";
 import { callLookup } from "@vnoc/shared/calls.ts";
 import { slowdown } from "@vnoc/shared/slowdown.ts";
 import { createHandlers } from "./relay";
 import { SessionStore } from "./session";
-import type { TaskButton } from "@vnoc/shared/tasks.ts";
+import type { TaskButton, TasksPageState } from "@vnoc/shared/tasks.ts";
 import { TaskActions } from "./taskActions";
 import { pickNode } from "./pickNode";
 import { TASK_SCHEME, TaskPlanFiles, briefUri, planUri } from "./taskPlanFiles";
@@ -110,6 +110,10 @@ const askDialogPosts: Extract<Notes, { type: "askDialog" }>[] = [];
 const toursPosts: Extract<Notes, { type: "toursDrawn" }>[] = [];
 /** What the sidebar's TASKS section drew, each time it changed (for the test suite). */
 const tasksPosts: Extract<Notes, { type: "tasksDrawn" }>[] = [];
+/** The key the Tasks page keeps its state under, for the workspace. */
+const TASKS_PAGE_KEY = "vnoc.tasksPage.v1";
+/** What the Tasks page drew, each time it changed (for the test suite). */
+const tasksPagePosts: Extract<Notes, { type: "tasksPageDrawn" }>[] = [];
 /** What the canvas's task panel drew, each time it changed (for the test suite). */
 const taskPosts: Extract<Notes, { type: "taskDrawn" }>[] = [];
 /** The nodes that showed `▶ N`, by surface, as each page last said (for the test suite). */
@@ -187,7 +191,7 @@ export function activate(ctx: vscode.ExtensionContext) {
   // the status bar item of *Your turn* (TK24): `$(checklist) 3`, hidden when nothing waits for you; a click shows the TASKS section on *Your turn*
   const tasksItem = vscode.window.createStatusBarItem("vnoc.tasks", vscode.StatusBarAlignment.Left, 49);
   tasksItem.name = "V-NOC Your turn";
-  tasksItem.command = "vnoc.tasksTurn";
+  tasksItem.command = "vnoc.tasksStatus";
   let tasksStatus: string | null = null;
   let tasksAsked = false;
   // the one notification (W11): a tour started being written and the canvas is not showing a tour. Nothing opens by itself. The suite cannot click a button of a notification
@@ -228,6 +232,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     request: (method, params) => c.request(method, params),
     emit: (name, data) => panels.emit(name, data),
     showCanvas: () => void panels.showCanvas({ preserveFocus: true }),
+    showPage: (opts) => void panels.showTasksPage(opts),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     // the count of what waits for you, in the status bar (TK24): the core's number, hidden when it is none; a click shows the TASKS section on *Your turn*
     statusBar: (count) => {
@@ -235,7 +240,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       if (count === null) tasksItem.hide();
       else {
         tasksItem.text = tasksStatus!;
-        tasksItem.tooltip = `${count} ${count === 1 ? "thing waits" : "things wait"} for you: show Your turn`;
+        tasksItem.tooltip = `${count} ${count === 1 ? "thing waits" : "things wait"} for you: open Tasks on Your turn`;
         tasksItem.show();
       }
     },
@@ -445,6 +450,10 @@ export function activate(ctx: vscode.ExtensionContext) {
     command: async (name) => void (await (name === "openFolder" ? vscode.commands.executeCommand("workbench.action.files.openFolder") : vscode.commands.executeCommand("vnoc.refreshStructure"))),
     tours,
     tasks,
+    tasksPageState: {
+      get: () => ctx.workspaceState.get<TasksPageState>(TASKS_PAGE_KEY) ?? null,
+      set: (state) => void ctx.workspaceState.update(TASKS_PAGE_KEY, state),
+    },
     taskActions,
   });
   panels = new Surfaces(
@@ -483,7 +492,10 @@ export function activate(ctx: vscode.ExtensionContext) {
   ctx.subscriptions.push(
     tourItem,
     tasksItem,
+    // the status bar's item opens the Tasks page with *Your turn* over the List; `Show Your Turn` shows the TASKS section's own list
     vscode.commands.registerCommand("vnoc.tasksTurn", () => tasks.showTurn()),
+    vscode.commands.registerCommand("vnoc.tasksStatus", () => tasks.showTurnOnPage()),
+    vscode.commands.registerCommand("vnoc.openTasks", (focus?: unknown) => tasks.openPage(typeof focus === "string" ? { focus } : {})),
     // a click on the status bar item: the canvas, with the tour that is open active
     // a click on the status bar item (TR23a): what can be done to the open tour; **Show Tour** is the click it was
     vscode.commands.registerCommand("vnoc.tourStatus", async () => {
@@ -503,6 +515,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     }),
     vscode.window.registerWebviewPanelSerializer(CANVAS, { deserializeWebviewPanel: async (panel) => panels.restore("canvas", panel) }),
     vscode.window.registerWebviewPanelSerializer(DOCS, { deserializeWebviewPanel: async (panel) => panels.restore("docs", panel) }),
+    vscode.window.registerWebviewPanelSerializer(TASKS_PAGE, { deserializeWebviewPanel: async (panel) => panels.restoreTasksPage(panel) }),
     // the STRUCTURE view: a webview view (registered here, synchronously, so a restored side bar finds its provider)
     registerSidebar(panels),
     attentionTree,
@@ -757,7 +770,9 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** the status bar's text for *Your turn* (`$(checklist) 3`), or null when it is hidden */
     tasksStatus: () => tasksStatus,
     /** what a click on the status bar item does */
-    tasksStatusClick: () => tasks.showTurn(),
+    tasksStatusClick: () => tasks.showTurnOnPage(),
+    /** the command `Show Your Turn`: the TASKS section's own list */
+    tasksShowTurn: () => tasks.showTurn(),
     /** every message a button's act said (`level`, its `text`, its `buttons`), in time order; with answers queued the message is not shown, and each is answered with the next one (`undefined`: dismissed) */
     taskMessages: () => taskSaid,
     answerTaskMessages: (answers: (string | undefined)[] | null) => void (taskMessageAnswers = answers),
@@ -773,12 +788,28 @@ export function activate(ctx: vscode.ExtensionContext) {
     tasksDrawn: () => tasksPosts,
     /** every drawing of the canvas's task panel, in order */
     taskDrawn: () => taskPosts,
+    /** every drawing of the Tasks page, in order */
+    tasksPageDrawn: () => tasksPagePosts,
+    /** opens the Tasks page as the command does (`focus`: a task; `turn`: with *Your turn* open) */
+    tasksPageOpen: (opts?: { focus?: string; turn?: boolean }) => tasks.openPage(opts ?? {}),
+    /** whether the Tasks page is open */
+    tasksPageIsOpen: () => panels.tasksPage !== undefined,
+    /** closes the Tasks page, as its tab's ✕ does */
+    tasksPageClose: () => panels.tasksPage?.dispose(),
+    /** a click on the Tasks page (`row:<id>`, `sort:<column>`, `group:<by>`, `show:<all|leaves>`, `search:<text>`, `focus:<id>`, `up`, `turn`, `look:<id>`, `hide:<column>`, `legend`, `fold:<id>`, `key:<Key>`, `panel:close`, `scroll:<px>`, `width:<px>`), as the page handles it */
+    tasksPageClick: (what: string) => panels.tasksPage?.webview.postMessage({ type: "event", name: "viewCommand", data: { name: "tasksPageClick", key: what } }),
+    /** what the Tasks page kept for the workspace */
+    tasksPageKept: () => ctx.workspaceState.get<TasksPageState>(TASKS_PAGE_KEY) ?? null,
+    /** forgets what the Tasks page kept (the suite starts each test from the same page) */
+    tasksPageForget: () => ctx.workspaceState.update(TASKS_PAGE_KEY, undefined),
     /** the task the host holds as selected (a click on a row), or null */
     taskSelected: () => tasks.selected(),
     /** a click in the TASKS section (`fold`, `unfold`, `row:<id>`, `open:<id>`, `shut:<id>`, `key:<Key>`; the panel's `tab:brief`, `tab:log`, `handover`, `close`), as the page handles it */
     tasksClick: (what: string) => panels.emit("viewCommand", { name: "tasksClick", key: what }),
     /** selects a task, as a click on its row does; null closes the panel */
     taskSelect: (id: string | null) => tasks.select(id),
+    /** selects a task as a click on the Tasks page does: nothing else comes up */
+    taskSelectOnPage: (id: string | null) => tasks.select(id, "page"),
     /** every drawing of the sidebar's TOURS section, in order */
     toursDrawn: () => toursPosts,
     /** every report of the nodes that show `▶ N` (the cards of the canvas, the rows of the structure that are drawn): the node's id, its count and the chip's tooltip */
@@ -915,6 +946,9 @@ function onNote(note: Notes, store: SessionStore, output: vscode.OutputChannel, 
       break;
     case "tasksDrawn":
       tasksPosts.push(note);
+      break;
+    case "tasksPageDrawn":
+      tasksPagePosts.push(note);
       break;
     case "taskDrawn":
       taskPosts.push(note);

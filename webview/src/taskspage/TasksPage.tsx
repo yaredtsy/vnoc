@@ -1,0 +1,325 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { BarButton } from "@/components/BarButton.tsx";
+import { Button } from "@/components/ui/button.tsx";
+import { cn } from "@/lib/utils.ts";
+import type { TasksList } from "@vnoc/shared/tasks.ts";
+import { on, post, request } from "../host.ts";
+import { selectTask, useTasks } from "../sidebar/tasks/store.ts";
+import { Legend } from "../task/look/Legend.tsx";
+import { TaskPanel } from "../task/TaskPanel.tsx";
+import { reopenPanel, useTaskPanel } from "../task/store.ts";
+import { type Item, isTree, itemsOf, pageKey, rowsOf } from "./items.ts";
+import { ListView } from "./ListView.tsx";
+import { drawnOf } from "./report.ts";
+import { askForSearch, holdWidth, setCursor, setFocus, setGroup, setHidden, setLegend, setOpen, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, toggleColumn, up, usePage } from "./store.ts";
+import { nextSort } from "./columns.ts";
+import { windowOf } from "./window.ts";
+import { YourTurn } from "./YourTurn.tsx";
+
+/** The page's width under which its panel goes under the rows (screens/02 §9). */
+const NARROW = 900;
+
+/**
+ * **The Tasks page** (docs/29-tasks/screens/02 §5): an editor tab. The bar of views (the List alone: a view that is not built is not on the bar), the line of the focus (`[←]`, the crumbs, search, *Your turn*, `?`, `+`),
+ * the view, and the panel of the selected task on its right (under the view when the page is narrow). It draws what the core gave (`vnoc/tasksList`) and holds the page's own state (the focus, the sort, the folds), which is kept for the workspace.
+ */
+export function TasksPage() {
+  const { kept, search, list, turnOpen, legendOpen, cursor, heldWidth, searchAsk, problemsOpen } = usePage();
+  const selected = useTasks((s) => s.selected);
+  const turn = useTasks((s) => s.turn);
+  const panelAnswer = useTaskPanel((s) => s.answer);
+  const dismissed = useTaskPanel((s) => s.dismissed);
+  const [wide, setWide] = useState(typeof window === "undefined" ? 1200 : window.innerWidth);
+  const scroller = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const [top, setTop] = useState(0);
+  const [height, setHeight] = useState(480);
+  const open = useMemo(() => new Set(kept.open), [kept.open]);
+  const searching = search.trim() !== "";
+  const items: Item[] = useMemo(() => (list && list.store ? itemsOf(list, open, searching) : []), [list, open, searching]);
+  const rows = useMemo(() => rowsOf(items), [items]);
+  const tree = list !== null && isTree(list);
+  const width = heldWidth ?? wide;
+  const narrow = width < NARROW;
+  const panelShown = selected !== null && dismissed !== selected;
+
+  useEffect(() => {
+    const measure = () => setWide(window.innerWidth);
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  // the rows' scroll box, as laid out, for what the page tells the suite it drew
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const read = () => (setTop(el.scrollTop), setHeight(el.clientHeight));
+    read();
+    el.addEventListener("scroll", read);
+    const watch = new ResizeObserver(read);
+    watch.observe(el);
+    return () => (el.removeEventListener("scroll", read), watch.disconnect());
+  }, [list?.store, items.length === 0]);
+  useEffect(() => void (searchAsk > 0 && searchBox.current?.focus()), [searchAsk]);
+
+  const select = (id: string) => {
+    setCursor(id);
+    reopenPanel();
+    selectTask(id);
+  };
+  const zoom = (id: string) => setFocus(id);
+  const doKey = (key: string): boolean => {
+    const at = cursor === null ? -1 : rows.findIndex((r) => r.id === cursor);
+    const action = pageKey(key, rows, at, selected, open, tree);
+    if (action === null) return false;
+    switch (action.type) {
+      case "focusRow":
+        setCursor(action.id);
+        break;
+      case "open":
+        setOpen(action.id, true);
+        break;
+      case "shut":
+        setOpen(action.id, false);
+        break;
+      case "select":
+        select(action.id);
+        break;
+      case "zoom":
+        zoom(action.id);
+        break;
+      case "up":
+        up();
+        break;
+      case "search":
+        askForSearch();
+        break;
+      case "turn":
+        setTurnOpen(!turnOpen);
+        break;
+      case "legend":
+        setLegend(!legendOpen);
+        break;
+      case "escape":
+        if (turnOpen) setTurnOpen(false);
+        else if (legendOpen) setLegend(false);
+        else if (searching) setSearch("");
+        else useTaskPanel.setState((s) => ({ dismissed: s.selected }));
+        break;
+    }
+    return true;
+  };
+
+  // the extension's test suite cannot click in a webview: it sends the click
+  const latest = useRef({ rows, items, list, doKey, turnOpen, legendOpen, problemsOpen, selected, turn });
+  latest.current = { rows, items, list, doKey, turnOpen, legendOpen, problemsOpen, selected, turn };
+  useEffect(
+    () =>
+      on("viewCommand", ({ name, key }) => {
+        if (name !== "tasksPageClick" || !key) return;
+        const now = latest.current;
+        const [verb, ...rest] = key.split(":");
+        const arg = rest.join(":");
+        switch (verb) {
+          case "row":
+            return select(arg);
+          case "open":
+            return setOpen(arg, true);
+          case "shut":
+            return setOpen(arg, false);
+          case "focus":
+            return setFocus(arg === "" ? null : arg);
+          case "up":
+            return up();
+          case "sort": {
+            const kept = usePage.getState().kept;
+            return setSort(nextSort(kept.sort, arg));
+          }
+          case "group":
+            return setGroup(arg);
+          case "show":
+            return setShow(arg === "leaves" ? "leaves" : "all");
+          case "search":
+            return setSearch(arg);
+          case "turn":
+            return setTurnOpen(!now.turnOpen);
+          case "look":
+            return (select(arg), setTurnOpen(false));
+          case "hide":
+            return toggleColumn(arg);
+          case "columns":
+            return setHidden(arg === "" ? [] : arg.split(","));
+          case "legend":
+            return setLegend(!now.legendOpen);
+          case "problems":
+            return setProblemsOpen(!now.problemsOpen);
+          case "panel":
+            return arg === "close" ? useTaskPanel.setState((s) => ({ dismissed: s.selected })) : undefined;
+          case "scroll":
+            if (scroller.current) scroller.current.scrollTop = Number(arg);
+            return;
+          case "width":
+            return holdWidth(arg === "" ? null : Number(arg));
+          case "key":
+            return void now.doKey(arg);
+          case "add":
+            return void request("taskAdd", { id: now.selected ?? now.list?.top ?? "" }).catch(() => {});
+        }
+      }),
+    [],
+  );
+
+  // what the suite reads of the page: what was drawn, in its words
+  const { start, end } = windowOf(items.length, top, height);
+  const drawn = useMemo(() => rowsOf(items.slice(start, end)), [items, start, end]);
+  const panelHead = panelShown && panelAnswer?.task ? `${panelAnswer.task.row.number ?? ""} ${panelAnswer.task.row.line}`.trim() : null;
+  useEffect(() => {
+    post(drawnOf({ kept, search, list, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, open, narrow, legend: legendOpen }));
+  }, [kept, search, list, items, drawn, turnOpen, turn, selected, panelShown, panelHead, open, narrow, legendOpen]);
+
+  const crumbs = list?.crumbs.filter((c) => !c.project) ?? [];
+  const yours = turn?.count ?? 0;
+  return (
+    <div
+      ref={box}
+      data-part="tasks-page"
+      tabIndex={-1}
+      className="relative flex h-screen min-w-0 flex-col bg-background text-foreground outline-none"
+      style={heldWidth === null ? undefined : { width: heldWidth }}
+      onKeyDown={(e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        const inField = (e.target as HTMLElement).closest("input, textarea, [contenteditable]");
+        if (inField) {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            (e.target as HTMLElement).blur();
+            if (searching) setSearch("");
+          }
+          return;
+        }
+        if (doKey(e.key)) e.preventDefault();
+      }}
+    >
+      {/* the views: only the List is built, and a view that is not built is not on the bar */}
+      <div role="tablist" aria-label="Views" data-part="views" className="flex h-[26px] flex-none items-end gap-3 border-b border-b-border px-3 text-[12px]">
+        <button type="button" role="tab" aria-selected data-view="list" className="-mb-px border-b-2 border-b-[color:var(--ring)] px-0.5 pb-0.5 font-semibold text-foreground">
+          List
+        </button>
+      </div>
+      <div className="relative flex h-[30px] flex-none items-center gap-1.5 border-b border-b-border px-2 text-[12px]" data-part="nav">
+        <BarButton icon="arrow-left" label="Up one level" data-part="up" disabled={list === null || list.focus === null} onClick={up} />
+        <nav aria-label="Focus" data-part="crumbs" className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap">
+          <button type="button" data-crumb="all" className={cn("flex-none hover:underline", crumbs.length === 0 && "font-semibold")} onClick={() => setFocus(null)}>
+            All tasks
+          </button>
+          {crumbs.map((c, i) => (
+            <span key={c.id} className="flex min-w-0 items-center gap-1">
+              <span className="text-muted-foreground">›</span>
+              <button type="button" data-crumb={c.id} title={c.text} className={cn("min-w-0 truncate hover:underline", i === crumbs.length - 1 && "font-semibold")} onClick={() => setFocus(c.id)}>
+                {c.text}
+              </button>
+            </span>
+          ))}
+        </nav>
+        <span className="min-w-0 flex-1" />
+        <input
+          ref={searchBox}
+          type="search"
+          data-part="search"
+          aria-label="Search tasks"
+          placeholder="Search tasks… ( / )"
+          value={search}
+          className="h-[22px] w-[200px] min-w-[80px] rounded-[5px] border border-border bg-input px-2 text-[12px] outline-none focus:border-[color:var(--ring)]"
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <Button type="button" variant={turnOpen ? "secondary" : "ghost"} size="xs" data-part="turn-button" aria-expanded={turnOpen} className="flex-none" onClick={() => setTurnOpen(!turnOpen)}>
+          Your turn{yours > 0 ? ` ${yours}` : ""}
+        </Button>
+        <BarButton icon="question" label="What the marks mean" data-part="legend-button" aria-pressed={legendOpen} onClick={() => setLegend(!legendOpen)} />
+        <BarButton icon="add" label="Add a task" data-part="add" onClick={() => void request("taskAdd", { id: selected ?? list?.top ?? "" }).catch(() => {})} disabled={list === null || !list.store || (selected === null && list.top === null)} />
+      </div>
+      {/* the two lists that drop over the view from the head: over the page, not inside its bar */}
+      {turnOpen && <YourTurn turn={turn} selected={selected} onClose={() => setTurnOpen(false)} />}
+      {legendOpen && list !== null && (
+        <div className="absolute top-[58px] right-2 z-30 w-[380px] [&>div]:static [&>div]:max-h-[60vh]">
+          <Legend legend={list.legend} />
+        </div>
+      )}
+      <div className={cn("flex min-h-0 min-w-0 flex-1", narrow ? "flex-col" : "flex-row")}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-part="view">
+          {list === null ? null : !list.store ? (
+            <p data-part="message" className="px-4 py-3 text-[13px] text-muted-foreground">
+              {list.message}
+            </p>
+          ) : list.message !== null && list.total === 0 ? (
+            <Empty list={list} />
+          ) : (
+            <>
+              {list.problems_line !== null && (
+                <div className="flex-none px-3 py-1 text-[11px] text-[color:var(--vscode-editorWarning-foreground,#cca700)]" data-part="problems-line">
+                  <button type="button" aria-expanded={problemsOpen} className="hover:underline" onClick={() => setProblemsOpen(!problemsOpen)}>
+                    {list.problems_line}
+                  </button>
+                  {problemsOpen && (
+                    <ul data-part="problems" className="mt-0.5 text-muted-foreground">
+                      {list.problems.map((p) => (
+                        <li key={p}>{p}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+              <ListView list={list} items={items} selected={selected} cursor={cursor} onSelect={select} onZoom={zoom} scroller={scroller} width={null} />
+              {rows.length === 0 && (
+                <p data-part="none" className="px-4 py-3 text-[13px] text-muted-foreground">
+                  {searching ? `No task matches “${search.trim()}”.` : "Nothing under this task."}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+        {panelShown && <TaskPanel side={narrow ? "under" : "right"} />}
+      </div>
+    </div>
+  );
+}
+
+/** *No plan yet* (screens/02 §9): what a plan is in two lines, and the line to hand an agent, with a button that copies it. */
+function Empty({ list }: { list: TasksList }) {
+  const [copied, setCopied] = useState(false);
+  const hint = list.plan_hint;
+  return (
+    <div data-part="no-plan" className="flex flex-col gap-2 px-4 py-4 text-[13px]">
+      <p data-part="message" className="text-muted-foreground">
+        {list.message}
+      </p>
+      {hint && (
+        <>
+          {hint.lines.map((l) => (
+            <p key={l} data-part="hint-line">
+              {l}
+            </p>
+          ))}
+          <div className="flex items-center gap-2">
+            <code data-part="hint-copy" className="rounded bg-[color:var(--card-badge-bg)] px-2 py-1 font-[family-name:var(--editor-font)] text-[12px]">
+              {hint.copy}
+            </code>
+            <BarButton
+              icon={copied ? "check" : "copy"}
+              label={copied ? "Copied" : "Copy the line"}
+              data-part="hint-copy-button"
+              onClick={() =>
+                void request("copyText", { text: hint.copy }).then(
+                  () => (setCopied(true), setTimeout(() => setCopied(false), 2000)),
+                  () => {},
+                )
+              }
+            />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+

@@ -1061,11 +1061,13 @@
   "message": null,
   "plan_hint": null,
   "problems": [],
+  "problems_line": null,
   "rev": 0,
   "show": "all",
   "sort": null,
   "store": true,
   "summary": "10 leaves · 1 doing · 1 review · 1 ready · 3 waiting · 4 proposed",
   "today": "2026-12-21",
+  "top": "miniblog:miniblog",
   "total": 18
 }

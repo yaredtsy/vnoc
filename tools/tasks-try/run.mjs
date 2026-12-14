@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Makes the Miniblog the TASKS screens are tried on by hand (docs/29-tasks/build/01 §2: a step that changes a screen ends by running this), and prints the one line that opens it.
 //
-//   pnpm tasks:try
+//   pnpm tasks:try            Miniblog and its three plans
+//   pnpm tasks:try --big      beside them, a made-up plan of about 200 tasks (units of new code under `blog/gen/`, parts and leaves, some with a date), the same every time
 //
 // It makes `../vnoc-tasks-try/miniblog` fresh: a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository, and its store made by the built `vnoc task plan` on
 // `crates/vnoc/tests/fixtures/miniblog-plan/`: the project's task by you, then the three plans (likes, follows, rename) by an agent, as `extension/src/test/suite/turn.test.ts` starts. Three plans
@@ -16,7 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const out = resolve(root, "..", "vnoc-tasks-try");
+const out = process.env.VNOC_TRY_DIR ? resolve(process.env.VNOC_TRY_DIR) : resolve(root, "..", "vnoc-tasks-try");
 const fixtures = join(root, "crates/vnoc/tests/fixtures");
 
 /** The programs it needs, as paths: the core, the Python driver, VS Code. A missing one is an error that says what to run. */
@@ -49,8 +50,33 @@ function plan(p, workspace, file, top, agent) {
   return JSON.parse(run.stdout).answer.tasks[0].id;
 }
 
-/** Makes the workspace and the window's profile, fresh. Gives the line that opens it. */
-export function make() {
+/**
+ * A made-up plan of about 200 tasks, the same every time (the ids and the times are the store's): four units of new code under `blog/gen/`, five parts each, ten leaves in each part. A leaf *creates* a function in a
+ * file of its part, so every name is its own. Two units carry a date (`2026-12-20`, `2027-01-15`), and one leaf its own, later than its unit's. It is a plan file, run once by you: `plan --file -`.
+ */
+export function bigPlan(top) {
+  const units = [
+    { key: "search", title: "Search the blog", kind: "feature", due: "2026-12-20" },
+    { key: "tags", title: "Tag posts", kind: "feature", due: "2027-01-15" },
+    { key: "export", title: "Export a blog", kind: "chore" },
+    { key: "stats", title: "Count what is read", kind: "feature" },
+  ];
+  const out = [];
+  for (const [u, unit] of units.entries()) {
+    out.push(`[[task]]\nkey = "${unit.key}"\nunder = "${top}"\ntitle = "${unit.title}"\nunit = true\nkind = "${unit.kind}"\n${unit.due ? `due = "${unit.due}"\n` : ""}`);
+    for (let p = 0; p < 5; p++) {
+      out.push(`[[task]]\nkey = "${unit.key}-${p}"\nunder = "${unit.key}"\ntitle = "${unit.title}, part ${p + 1}"\n`);
+      for (let l = 0; l < 10; l++) {
+        const own = u === 0 && p === 0 && l === 0 ? 'due = "2027-02-01"\n' : "";
+        out.push(`[[task]]\nkey = "${unit.key}-${p}-${l}"\nunder = "${unit.key}-${p}"\ncreates = "blog/gen/${unit.key}_${p}.py::${unit.key}_${p}_step_${l}"\nnode-kind = "function"\nwhy = "step ${l + 1} of part ${p + 1} of ${unit.title.toLowerCase()}"\n${own}`);
+      }
+    }
+  }
+  return out.join("\n");
+}
+
+/** Makes the workspace and the window's profile, fresh. Gives the line that opens it. `big`: with the plan of about 200 tasks beside Miniblog's three. */
+export function make({ big = false } = {}) {
   const p = programs();
   const workspace = join(out, "miniblog");
   const profile = join(out, "profile");
@@ -63,6 +89,12 @@ export function make() {
   git(workspace, "commit", "-q", "-m", "fixture");
   const top = plan(p, workspace, "miniblog", "", false);
   for (const file of ["likes", "follows", "rename"]) plan(p, workspace, file, top, true);
+  if (big) {
+    const env = { ...process.env, VNOC_DRIVER: "", VNOC_DRIVERS: "" };
+    for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "VNOC_AGENT"]) delete env[name];
+    const run = spawnSync(p.core, ["--driver", p.driver, "task", "plan", "--file", "-", "--json", "--as", "you"], { cwd: workspace, input: bigPlan(top), encoding: "utf8", env });
+    if (run.status !== 0) throw new Error(`vnoc task plan (the big plan): ${run.stderr}${run.stdout}`);
+  }
   mkdirSync(join(profile, "User"), { recursive: true });
   writeFileSync(join(profile, "User/settings.json"), `${JSON.stringify({ "vnoc.drivers": [p.driver], "workbench.startupEditor": "none", "telemetry.telemetryLevel": "off" }, null, 2)}\n`);
   return `env -u ELECTRON_RUN_AS_NODE "${p.code}" --user-data-dir="${profile}" --extensionDevelopmentPath="${join(root, "extension")}" --disable-extensions --disable-workspace-trust --skip-welcome --skip-release-notes "${workspace}"`;
@@ -70,8 +102,9 @@ export function make() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const line = make();
-    console.log(`Miniblog is ready in ${join(out, "miniblog")}: three plans nobody approved.\nTo open it in the development build, with the release drivers:\n\n${line}\n`);
+    const big = process.argv.includes("--big");
+    const line = make({ big });
+    console.log(`Miniblog is ready in ${join(out, "miniblog")}: three plans nobody approved${big ? ", and a made-up plan of about 200 tasks (four units under Miniblog)" : ""}.\nTo open it in the development build, with the release drivers:\n\n${line}\n`);
   } catch (e) {
     console.error(e.message);
     process.exit(1);

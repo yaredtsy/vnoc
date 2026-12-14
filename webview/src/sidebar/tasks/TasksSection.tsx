@@ -14,7 +14,7 @@ import type { Place } from "./drag.ts";
 import { controlsOf, taskKey, visibleRows } from "./rows.ts";
 import { DEFAULT_TASKS_SHARE, dragTasks, tasksShare } from "./split.ts";
 import { TurnRowView } from "./TurnRowView.tsx";
-import { type Filter, addTask, moveTask, moveTo, restoreTask, selectTask, setFilter, setOpen, useTasks } from "./store.ts";
+import { type Filter, addTask, moveTask, moveTo, openPage, restoreTask, selectTask, setFilter, setOpen, useTasks } from "./store.ts";
 
 /** What a row drew of its name, bar and right side, read from the page as laid out (`task/shown.ts`); none when the row is not on the page. */
 const shownOf = (box: HTMLElement | null, id: string) => {
@@ -200,6 +200,8 @@ export function TasksSection() {
             </span>
           )}
         </button>
+        {/* `⊞`: the Tasks page, an editor tab (screens/02 §5) */}
+        <BarButton icon="layout" label="Open Tasks" data-part="open-page" className="size-[18px] normal-case" onClick={() => openPage()} />
         {/* `?`: the marks and the roles with their words (screens/02 §4) */}
         <BarButton icon="question" label="What the marks mean" data-part="legend-button" aria-pressed={legendOpen} className="size-[18px] normal-case" onClick={() => setLegend((was) => !was)} />
         {/* the section's menu (TK24a): a deleted plan comes back from the trash */}
@@ -278,7 +280,7 @@ export function TasksSection() {
                     setCursor(i);
                     selectTask(r.id);
                   }}
-                  actions={{ onAdd: () => addTask(r.id), onMoveTo: () => moveTo(r.id), add: r.allows.add, moves: r.allows.moves }}
+                  actions={{ onAdd: () => addTask(r.id), onMoveTo: () => moveTo(r.id), add: r.allows.add, moves: r.allows.moves, onFocus: () => openPage(r.id) }}
                   drag={{
                     active: dragging !== null && dragging !== r.id,
                     mark: dragging !== null && over?.id === r.id ? over.place : null,
