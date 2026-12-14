@@ -61,7 +61,7 @@ Two jobs, and the questions of each. Every view below answers some of them; a qu
 
 | Level | Is | Example | Where you see it first |
 |---|---|---|---|
-| the project | everything in the store | Miniblog | Overview at *All tasks* |
+| the project | everything in the store | Miniblog | Overview at the top |
 | a top task | a goal, an area or a release that holds units. It is never worked itself | *Readers can react to posts* | a row of the Overview; a group of the Backlog |
 | a unit | what is approved, worked and reviewed as one, by one agent on one branch | *Add likes* | a card of the Board |
 | a part | a step of a unit | *1 Store likes* | a row of the List |
@@ -125,7 +125,7 @@ An editor tab. It is opened by `⊞` on the title of TASKS, by the status bar, a
 ```
 ┌ V-NOC Tasks ──────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ [ Overview │ List │ Board │ Order │ Backlog │ Timeline │ Insights │ Agents ]                                  │
-│ [←]  ⌖ All tasks › Add likes › 1 Store likes           code: All ▾   Search tasks… ( / )   Your turn 5   ?  + │
+│ [←]  ⌖ Miniblog › Add likes › 1 Store likes            code: All ▾   Search tasks… ( / )   Your turn 5   ?  + │
 ├─────────────────────────────────────────────────────────────────────────────────┬─────────────────────────────┤
 │  the view                                                                       │  the panel (§6): the        │
 │                                                                                 │  selected task. Closed      │
@@ -136,7 +136,7 @@ An editor tab. It is opened by `⊞` on the title of TASKS, by the status bar, a
 | Thing | Rule |
 |---|---|
 | **the views** | pictures of **one** list of tasks. The focus, the code filter, the search, the selection and the panel stay when you switch. A view that is not built yet is not on the bar |
-| **the focus** | the second line is a path of tasks. Empty: *All tasks*. Focus a top task: its units. A unit: its parts. A part: its leaves. **Every view shows only what is under the focus.** `[←]` and `Backspace` go one level up; a crumb jumps to it |
+| **the focus** | the second line is a path of tasks. **At the top there is no path and no `[←]`**: the line shows the project's name as a title, not a link (`Miniblog · 7 units · 231 leaves`): the top task's title when the store has one, else the repository's folder. Focused, the path starts with that name, the way back: `[←] Miniblog › Add likes`. Focus a top task: its units. A unit: its parts. A part: its leaves. **Every view shows only what is under the focus.** `[←]` and `Backspace` go one level up; a crumb jumps to it |
 | what the focus is for | a big project. Four hundred leaves are fifteen cards, and you open the one you care about. `⌖` on a row of the outline focuses the page there; the outline itself stays whole |
 | `code ▾` | which code: All · Under the canvas's focus · On the selected node (§8) |
 | search | title, number, id, node name, label. It filters the view and keeps the parents of what it found |
@@ -147,7 +147,7 @@ An editor tab. It is opened by `⊞` on the title of TASKS, by the status bar, a
 ### 5.1 Overview
 
 **The general view: what you see when you open the page, and the home of whatever is in focus.** It is one screen that answers
-*where are we* without a click. At *All tasks* it is the project; focused on a unit it is that unit.
+*where are we* without a click. At the top it is the project; focused on a unit it is that unit.
 
 ```
  Miniblog                                         3 units · 10 leaves      ▰▰▰▱▱▱▱▱▱▱  3 done · 1 doing · 2 ready · 4 waiting
@@ -185,7 +185,7 @@ An editor tab. It is opened by `⊞` on the title of TASKS, by the status bar, a
 The plan as a table. It is the view for reading and for finding, and it works before any agent has taken a leaf.
 
 ```
- ⌖ All tasks › Add likes                                    6 leaves · 1 done · 1 ready            group: the plan ▾   show: all ▾
+ ⌖ Miniblog › Add likes                                     6 leaves · 1 done · 1 ready            group: the plan ▾   show: all ▾
    #      Task                             State        Who / waits for    Size                 Kind      Changed
  ▾ 1      Store likes                      ▰▱▱ 1/3                         3 nodes · 2 files    feature   today
    1.1    + ◆ Like                         ✓ done       claude-a           blog/models                    10:44
@@ -209,7 +209,7 @@ The plan as a table. It is the view for reading and for finding, and it works be
 Where the work is. Columns are states; **a card is a task one level under the focus**.
 
 ```
- ⌖ All tasks                                                                          3 units · 10 leaves
+ Miniblog                                                                             3 units · 10 leaves
    Todo 1                Doing 1                 Needs you 1           Review 0         Done 0
                                                  ▒ yours               ▒ yours
    ┌─────────────────┐   ┌───────────────────┐   ┌──────────────────┐
@@ -236,7 +236,7 @@ The board needs states to show. Before TK7 it has only Todo and the proposed lin
 What comes after what. **Order, not time**: nobody estimated anything. A due date is only a mark at the end of a lane.
 
 ```
- ⌖ All tasks                                                   now │ then                         │ after that
+ Miniblog                                                      now │ then                         │ after that
  Add likes       ✓ 1.1 Like ─▶ ◐ 1.2 save_like ───────────────────▶│ ○ 2.1 like_post ─────────────▶│ ○ 2.2 rank_posts
                               └▶ ⊘ 1.3 count_likes ─────────────────┼──────────────────────────────▶┘
  Follow users    ◇ B.1 User ──────────────────────────────────────▶│ ◇ B.2 build_feed ─▶ ◇ B.3 test

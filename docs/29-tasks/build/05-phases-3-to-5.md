@@ -369,7 +369,7 @@ Commit: `tasks TK33a: a task may have a due date`.
 | `tasks/serve.rs`, `protocol.rs`, `server/tasks.rs` | `vnoc/tasksList { focus?, search?, group, sort?, show }`: the rows of the List, ready to draw (P1: [`../screens/01`](../screens/01-first-screens.md) §6: sorting, grouping and searching are the core's). **The focus**: only what is under that task, and the path from the top to it (the crumbs). **The rows**: every level, as a tree (`show: all`) or the leaves alone (`show: leaves`); each is TK38's row with more columns: **size** (a parent: its leaves, the distinct nodes they write and their files; a leaf: its node's folder) · **due** (the rule of `screens/02` §4: on the task that carries it, and below it only when late or its own) · **kind and labels** (stored on units: on their rows) · **changed** (the newest log record under it, as a time). **Group by**: the plan · state · the node's file · who has it · kind · a label · due (*late · this week · later · none*); each group a head with its count. **Sort** by a column, inside each parent, or over all when flat. **Search**: title, number, id, node name, label; the rows found and their parents. Kept as the tree is (`Kept`), under the stamp and the day |
 | `shared/tasks.ts`, a golden `task-list-view.json` | the types, checked against the golden |
 
-Tests (`lifecycle.rs`, the real Python driver, Miniblog's plans): the List at *All tasks* has every task of the three units, in the plan's
+Tests (`lifecycle.rs`, the real Python driver, Miniblog's plans): the List at the top has every task of the three units, in the plan's
 order; focused on `1` (likes) it has only likes' tasks and the crumbs `Miniblog › 1 Add likes`; `show: leaves` has the 10 leaves and no
 part; grouped by the node's file, `blog/store/likes.py` holds `save_like`, `count_likes` and `1.0.1`, the leaf that creates it; search `like` keeps `1.1.2` and its parents
 and not `2.2 build_feed`; sorted by number descending inside each parent; a unit's size counts its distinct nodes once; a unit with
@@ -388,12 +388,12 @@ Commit: `tasks TK33b: the core answers the List: focus, size, due, group, sort, 
 | `tools/tasks-try/` | `--big`: beside Miniblog's three plans, a made-up plan of about 200 tasks (units of new code under `blog/gen/`, parts and leaves, made with `add`, some with a `due`), the same every time; without `--big`, as now |
 | `extension/src/test/suite/taskspage.test.ts` | a window suite `taskspage` (`VNOC_SUITE=tasks` runs it after the others), on `tools/tasks-try`'s Miniblog |
 
-Tests: the window suite: `V-NOC: Open Tasks` opens the page on the List at *All tasks*; focus `1`, then `Backspace`: back at *All tasks*;
+Tests: the window suite: `V-NOC: Open Tasks` opens the page on the List at the top; focus `1`, then `Backspace`: back at the top;
 search `like`: the rows the core gave; group by file; a click on `1.1.2` selects it in TASKS and opens the page's panel; a `plan` run in a
 terminal appears without a click; closing and opening the page comes back to the same focus and group; the page on a folder with no store
 says so in one line; `tasks:try --big` run twice gives the same tasks (but ids and times), about 200 of them. `pnpm -r test` for the page's parts.
 
-At the end, `tools/tasks-try`, its line in the report, and screenshots (`tools/media`): the List at *All tasks*, focused on likes, grouped
+At the end, `tools/tasks-try`, its line in the report, and screenshots (`tools/media`): the List at the top, focused on likes, grouped
 by file, with a task selected and its panel; and the window narrow, the panel under the List. The review puts them beside `screens/02`
 §5.2 and `design/07` §2.
 
@@ -411,6 +411,7 @@ Written from TK33's report and the diff (`ba12fc6`, `99eed2e`, `fb44991`). A lin
 | the status bar and *Show Your Turn* | the status bar's item opens the page with *Your turn* open; the command *Show Your Turn* still shows the TASKS section on *Your turn* |
 | ✕ on the two panels | **not yet as `screens/02` §3 says**: the page's ✕ closes the page's panel and the task stays selected; the dock's ✕ still clears the selection, so it closes the page's panel too. Owed, as the first commit of increment 6 |
 | a due date's words | the page joins `after <task> (<date>)` from the core's parts (`taskspage/due.ts`): the word *after* is the page's. Owed with the ✕, so that the core says the line whole |
+| the head at the top | **owed, as the first commit of increment 6** (the user's by-hand pass): at the top the head shows `← All tasks`, which reads as being inside a task. `screens/02` §5, *the focus*: no path and no `←` at the top, the project's name as a title; focused, the path starts with it |
 | not built | `code ▾` (it is piece C's) |
 | also made right in TK33b | the help line of the positionals of `task add`, `edit` and eight other task commands (a test of `args.rs` had failed since TK24a); a lifecycle test that read the panel's keys from before TK38 |
 | `tools/tasks-try --big` | about 225 tasks: four made-up units of new code beside Miniblog's three plans, two of them with a `due`; the same tasks every run (but ids and times). `tools/tasks-try/shots.mjs` takes the screenshots again |
