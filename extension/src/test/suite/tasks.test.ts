@@ -163,6 +163,8 @@ suite("the legend", () => {
     // the same words the core sent with the tree
     const core = (await tree()).legend;
     assert.deepStrictEqual(legend, core);
+    // `adds` is a write that puts something more into a node and takes nothing away (`model/01` §3)
+    assert.ok(legend.roles.find((r) => r.role === "adds")!.words.includes("takes nothing away"), "the legend's word for adds");
     api.tasksClick("legend");
     await until("the legend to close", () => last()?.legend === null);
   });
@@ -299,6 +301,54 @@ suite("the task panel", () => {
     assert.strictEqual(api.taskSelected(), null, "the host holds no task");
     assert.strictEqual(canvasTabs().length, tabs, "the canvas tab is still there");
     assert.strictEqual(JSON.stringify(api.session()), session, "the session is as it was: a task is not a context");
+    assert.deepStrictEqual(api.webviewErrors(), [], "no page showed an error");
+  });
+});
+
+suite("a narrow tree", () => {
+  const settle = (ms = 400) => new Promise((resolve) => setTimeout(resolve, ms));
+  /** Holds the tree at about `target` px (the page does it: the host's commands that move the sidebar's edge do nothing in a window that has no focus) and waits for the page to say it was drawn so. */
+  async function sidebarAbout(target: number | null) {
+    api.tasksClick(`width:${target ?? ""}`);
+    if (target === null) return;
+    await until(`the tree to be drawn ${target} px wide`, () => Math.abs(last()!.width - target) <= 16);
+    await settle(400);
+  }
+  const first = (line: string) => line.slice(0, 12);
+
+  test("at about 210 px every row shows the first 12 characters of its name or title, and no bar is drawn; at 400 px the parents' bars are", async function () {
+    this.timeout(180_000);
+    try {
+      // everything unfolded
+      for (let again = 0; again < 8 && last()!.rows.some((r) => r.open === false); again++) {
+        api.tasksClick(`open:${last()!.rows.find((r) => r.open === false)!.id}`);
+        await settle(250);
+      }
+      assert.ok(last()!.rows.every((r) => r.open !== false), "every parent is unfolded");
+      assert.ok(last()!.rows.some((r) => r.depth === 2), "the leaves are on screen");
+
+      await sidebarAbout(210);
+      const narrow = last()!;
+      assert.ok(narrow.width <= 240, `the tree is narrow: ${narrow.width} px`);
+      for (const r of narrow.rows) {
+        assert.ok(r.shown, `row ${r.number} was measured`);
+        const want = Math.min(12, r.line.length);
+        assert.ok(r.shown.name.length >= want, `${r.number} ${r.line} shows ${JSON.stringify(r.shown.name)} at ${narrow.width} px: the first ${want} characters are ${JSON.stringify(first(r.line))}`);
+        assert.ok(r.line.startsWith(r.shown.name), `${r.number} shows the beginning of its name: ${JSON.stringify(r.shown.name)}`);
+        assert.strictEqual(r.shown.bar, false, `${r.number} draws no bar at ${narrow.width} px`);
+      }
+      assert.ok(narrow.rows.some((r) => r.bar.length > 0), "the core still gives its bars: the page chooses what to draw");
+
+      await sidebarAbout(400);
+      const wide = last()!;
+      assert.ok(wide.width >= 370, `the tree is wide: ${wide.width} px`);
+      const parents = wide.rows.filter((r) => r.bar.length > 0);
+      assert.ok(parents.length >= 3, "there are parents with bars");
+      for (const r of parents) assert.strictEqual(r.shown!.bar, true, `${r.number} ${r.line} draws its bar at ${wide.width} px`);
+      for (const r of wide.rows) assert.strictEqual(r.shown!.name, r.line, `${r.number} shows its whole name at ${wide.width} px`);
+    } finally {
+      await sidebarAbout(null);
+    }
     assert.deepStrictEqual(api.webviewErrors(), [], "no page showed an error");
   });
 });

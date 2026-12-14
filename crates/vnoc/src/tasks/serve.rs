@@ -221,7 +221,10 @@ pub fn legend() -> Legend {
         roles: vec![
             role(Role::Creates, "makes a node that is not in the code yet"),
             role(Role::Changes, "changes a node that is there"),
-            role(Role::Adds, "adds to a node that other leaves add to too"),
+            role(
+                Role::Adds,
+                "puts something more into a node that is there, and takes nothing away",
+            ),
             role(Role::Removes, "removes a node"),
             role(Role::Reads, "only reads a node, to know what it is"),
         ],
@@ -1863,6 +1866,9 @@ mod tests {
             );
             assert!(legend.marks.iter().all(|m| !m.words.is_empty()));
             assert!(legend.roles.iter().all(|r| !r.words.is_empty()));
+            // `adds` is a write that puts something more into a node and takes nothing away (`model/01` §3), not a word about other leaves
+            let adds = legend.roles.iter().find(|r| r.role == "adds").unwrap();
+            assert!(adds.words.contains("takes nothing away"), "{}", adds.words);
         }
     }
 

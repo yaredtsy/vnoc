@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { BarButton } from "@/components/BarButton.tsx";
 import { Codicon } from "@/components/Codicon.tsx";
@@ -12,6 +12,7 @@ import { NodeName } from "./NodeName.tsx";
 import { RoleMark } from "./RoleMark.tsx";
 import { StateMark } from "./StateMark.tsx";
 import { rightClass } from "./marks.ts";
+import { ROOM, keptChars } from "./room.ts";
 
 /** What a row of any surface is drawn from: the core's `TaskRow` has all of it; a row of *Your turn* has the part that applies. Nothing in it is made on the page. */
 export interface Face {
@@ -61,8 +62,23 @@ export interface RowActions {
 
 /** One row's height, and what each level of depth indents it by (the structure's rows: 22 px, 8 before the first level). */
 export const TASK_ROW_H = 22;
-const INDENT = 14;
 const INDENT_FIRST = 6;
+
+/**
+ * **What a narrow row gives up, and in what order** (docs/29-tasks/screens/02 §4: *the name comes first*; TK38a). It is the row's own width and a look; every word stays the core's. A wide row draws everything. Then:
+ * 1. **the bar goes** (a row under 300 px: `Bar`); the right word takes the shortage before the name does (its shrink is a thousand times the name's), down to nothing;
+ * 2. a row under 240 px (`@max-[240px]`: a sidebar at about 210 px) **has no right side at all**: no bar, no `done/all`, no chips, no word. And to keep 12 characters of a node's name three levels down: the node's **icon** goes (its colour
+ *    stays), a leaf's **empty chevron column** goes, a depth is **6 px** and no longer 14, a parent's chevron column is 12 px and not 16, and the buttons a hovered row has float over its end;
+ * 3. **the name is never cut below 12 characters**: its minimum is the name itself when it has 12 or fewer, else 13 characters of its own font (`room.ts`): the twelfth and the ellipsis that says it was cut.
+ */
+// (whole class names, as written: the stylesheet is made from the names found in the source, not from strings put together)
+const RIGHT_YIELDS = "shrink-[1000] @max-[240px]/row:hidden";
+/** the right side's other parts: what takes room after the name and goes with the right word */
+const RIGHT_SIDE = "@max-[240px]/row:hidden";
+/** the chevron's column, and what a depth is, narrow and wide: a depth is a spacer in the row so that the row's own width decides it */
+const CHEVRON = "size-4 @max-[240px]/row:w-3";
+const NO_CHEVRON = "size-4 @max-[240px]/row:hidden";
+const DEPTH = "w-[calc(var(--depth)*14px)] @max-[240px]/row:w-[calc(var(--depth)*6px)]";
 
 /** Where a row is in a tree: how deep, whether something is under it, and whether that is unfolded. A row of a list has none. */
 export interface InTree {
@@ -119,6 +135,20 @@ export function TaskRow({
   const dim = dimmed || face.state === "done" || kind === "ripple";
   const unit = kind === "unit" || strong === true;
   const depth = inTree?.depth ?? 0;
+  // the number, the role and the name: what a row is. The name is never cut below 12 characters (see `nameRoom`)
+  const head = (
+    <>
+      {face.number !== null && (
+        <span data-part="number" className="flex-none text-[11px] text-muted-foreground tabular-nums">
+          {face.number}
+        </span>
+      )}
+      {face.role !== null && <RoleMark mark={face.role} />}
+      <span data-part="line" title={face.line} className={cn("flex-auto truncate", second === undefined ? (face.node !== null ? ROOM.node : ROOM.text) : "min-w-0", unit && "font-bold", dim && "text-muted-foreground", face.node !== null && "font-[family-name:var(--editor-font)]")} style={second === undefined ? ({ "--chars": keptChars(face.node?.name ?? face.line) } as CSSProperties) : undefined}>
+        {face.node !== null ? <NodeName node={face.node} className="flex" /> : face.line}
+      </span>
+    </>
+  );
   return (
     <div
       role={list ? "listitem" : "treeitem"}
@@ -131,7 +161,7 @@ export function TaskRow({
       data-kind={kind}
       title={`${face.number ?? ""} ${face.line} · ${face.state} · ${face.id}`.trim()}
       className={cn(
-        "group/row flex flex-none cursor-pointer items-center gap-1 border-l-2 pr-2 text-[13px]",
+        "group/row @container/row relative flex flex-none cursor-pointer items-center gap-1 border-l-2 pr-2 text-[13px]",
         second === undefined ? "h-[22px] leading-[22px]" : "min-h-[38px] py-0.5",
         selected ? "border-l-[color:var(--ring)] bg-[color:var(--list-inactive-bg)] text-[color:var(--list-inactive-fg)]" : "border-l-transparent hover:bg-[color:var(--list-hover-bg)]",
         focused && "group-focus-within:outline group-focus-within:outline-1 group-focus-within:-outline-offset-1 group-focus-within:outline-[color:var(--ring)]",
@@ -158,52 +188,51 @@ export function TaskRow({
         e.preventDefault();
         drag.onDrop();
       }}
-      style={{ paddingLeft: INDENT_FIRST + depth * INDENT }}
+      style={{ paddingLeft: INDENT_FIRST }}
       onClick={(e) => !(e.target as Element).closest("button") && onClick()}
     >
+      {depth > 0 && <span aria-hidden data-part="depth" className={cn("-mr-1 flex-none", DEPTH)} style={{ "--depth": depth } as CSSProperties} />}
       {inTree?.hasChildren ? (
-        <button type="button" tabIndex={-1} aria-hidden data-part="chevron" className="flex size-4 flex-none items-center justify-center rounded-sm hover:bg-toolbar-hover" onClick={inTree.onToggle}>
+        <button type="button" tabIndex={-1} aria-hidden data-part="chevron" className={cn("flex flex-none items-center justify-center rounded-sm hover:bg-toolbar-hover", CHEVRON)} onClick={inTree.onToggle}>
           <Codicon name="chevron-right" className={cn("text-[16px] motion-safe:transition-transform", inTree.open && "rotate-90")} />
         </button>
       ) : (
-        <span className="size-4 flex-none" />
+        <span className={cn("flex-none", NO_CHEVRON)} />
       )}
       <StateMark mark={face.mark} state={face.state} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex min-w-0 items-center gap-1">
-          {face.number !== null && (
-            <span data-part="number" className="flex-none text-[11px] text-muted-foreground tabular-nums">
-              {face.number}
-            </span>
-          )}
-          {face.role !== null && <RoleMark mark={face.role} />}
-          <span data-part="line" title={face.line} className={cn("min-w-0 flex-1 truncate", unit && "font-bold", dim && "text-muted-foreground")}>
-            {face.node !== null ? <NodeName node={face.node} /> : face.line}
-          </span>
+      {second === undefined ? (
+        head
+      ) : (
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 items-center gap-1">{head}</span>
+          {second}
         </span>
-        {second}
-      </span>
+      )}
       <Bar pieces={face.bar} />
       {face.all !== null && face.done !== null && (
-        <span data-part="count" className="flex-none text-[11px] text-muted-foreground tabular-nums">
+        <span data-part="count" className={cn("flex-none text-[11px] text-muted-foreground tabular-nums", RIGHT_SIDE)}>
           {face.done}/{face.all}
         </span>
       )}
       {face.dropped > 0 && (
-        <span data-part="dropped" className="flex-none text-[11px] text-muted-foreground">
+        <span data-part="dropped" className={cn("flex-none text-[11px] text-muted-foreground", RIGHT_SIDE)}>
           {face.dropped} dropped
         </span>
       )}
-      {face.chips.map((chip) => (
-        <Chip key={chip.mark} chip={chip} />
-      ))}
+      {face.chips.length > 0 && (
+        <span className={cn("flex flex-none gap-1", RIGHT_SIDE)}>
+          {face.chips.map((chip) => (
+            <Chip key={chip.mark} chip={chip} />
+          ))}
+        </span>
+      )}
       {right !== undefined ? (
-        <span data-part="right" className="min-w-0 max-w-[36%] truncate pl-1 text-[11px] text-muted-foreground">
+        <span data-part="right" className={cn("min-w-0 max-w-[36%]", RIGHT_YIELDS, "truncate pl-1 text-[11px] text-muted-foreground")}>
           {right}
         </span>
       ) : (
         face.right !== null && (
-          <span data-part="right" data-right={face.right.kind} className={cn("min-w-0 max-w-[36%] truncate pl-1 text-[11px]", rightClass(face.right.kind))}>
+          <span data-part="right" data-right={face.right.kind} className={cn("min-w-0 max-w-[36%]", RIGHT_YIELDS, "truncate pl-1 text-[11px]", rightClass(face.right.kind))}>
             {face.right.text}
           </span>
         )
@@ -211,7 +240,7 @@ export function TaskRow({
       {after}
       {/* on a row's hover (screens/02 §2): `+` a task under it, and its menu; each only where the core allows the edit */}
       {actions && (actions.add || actions.moves) && (
-        <span data-part="row-actions" className="hidden flex-none items-center group-focus-within/row:flex group-hover/row:flex">
+        <span data-part="row-actions" className={cn("absolute inset-y-0 right-0 hidden items-center pr-1 pl-2 group-focus-within/row:flex group-hover/row:flex", selected ? "bg-[color:var(--list-inactive-bg)]" : "bg-[color:var(--list-hover-bg)]")}>
           {actions.add && <BarButton icon="add" label={`Add a task under ${face.number ?? ""} ${face.line}`.trim()} data-part="add" className="size-[18px]" onClick={actions.onAdd} />}
           {actions.moves && (
             <DropdownMenu>

@@ -19,7 +19,7 @@ export function NodeName({ node, className }: { node: TaskNodeRef; className?: s
   const style = styleOf(node.kind);
   return (
     <span data-part="node" data-kind={node.kind} title={node.address} className={cn("inline-flex min-w-0 items-center gap-1", className)}>
-      <Codicon name={kindIcon(node.kind in KINDS ? (node.kind as Kind) : "file", false)} className="flex-none text-[13px]" />
+      <Codicon name={kindIcon(node.kind in KINDS ? (node.kind as Kind) : "file", false)} className="flex-none text-[13px] @max-[240px]/row:hidden!" />
       <span data-mono className="min-w-0 truncate font-[family-name:var(--editor-font)]" style={{ color: style.color }}>
         {cutMiddle(node.name, LONGEST)}
       </span>

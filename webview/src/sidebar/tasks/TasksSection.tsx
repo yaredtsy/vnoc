@@ -8,12 +8,19 @@ import { on, post } from "../../host.ts";
 import { setTasksFolded, setTasksShare, useView } from "../../state/view.ts";
 import { Splitter } from "../Splitter.tsx";
 import { Legend } from "../../task/look/Legend.tsx";
+import { rowShown } from "../../task/shown.ts";
 import { TASK_ROW_H, TaskRow } from "../../task/look/TaskRow.tsx";
 import type { Place } from "./drag.ts";
 import { controlsOf, taskKey, visibleRows } from "./rows.ts";
 import { DEFAULT_TASKS_SHARE, dragTasks, tasksShare } from "./split.ts";
 import { TurnRowView } from "./TurnRowView.tsx";
 import { type Filter, addTask, moveTask, moveTo, restoreTask, selectTask, setFilter, setOpen, useTasks } from "./store.ts";
+
+/** What a row drew of its name, bar and right side, read from the page as laid out (`task/shown.ts`); none when the row is not on the page. */
+const shownOf = (box: HTMLElement | null, id: string) => {
+  const row = box?.querySelector(`[data-task="${id}"]`);
+  return row ? rowShown(row) : null;
+};
 
 /**
  * The TASKS section (docs/29-tasks/screens/02 §2, build/05 TK22): under TOURS. Folded it says its name; open it is the units the core gave, each folded, and what is under one a level at a time.
@@ -31,6 +38,8 @@ export function TasksSection() {
   const [cursor, setCursor] = useState(-1);
   // `?` in the head: the legend of the marks, open or not
   const [legendOpen, setLegend] = useState(false);
+  // a width the suite holds the section at; none in use
+  const [heldWidth, setHeldWidth] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
   const dragFrom = useRef(0);
@@ -91,6 +100,8 @@ export function TasksSection() {
         else if (kind === "shut") setOpen(id, false);
         else if (kind === "row") selectTask(id);
         else if (kind === "key") box.current?.focus(), latest.current.key(id);
+        // the suite's window has no focus, so the host's commands cannot move the sidebar's edge: `width:<px>` holds the section at that width (a width of nothing lets it go)
+        else if (kind === "width") setHeldWidth(Number(id) > 0 ? Number(id) : null);
         // a click on a control a row draws, and a drop: only where the row has the control (the core's `allows`); `drop:<id>:<place>:<target>`
         else if (kind === "add" && tree?.rows.find((r) => r.id === id)?.allows.add) addTask(id);
         else if (kind === "moveto" && tree?.rows.find((r) => r.id === id)?.allows.moves) moveTo(id);
@@ -113,6 +124,17 @@ export function TasksSection() {
   );
 
   const yourTurn = turn !== null && turn.store && turn.count > 0 ? turn.count : null;
+
+  // the tree's width, as it is drawn: a row gives up its parts by it (`TaskRow`), and the suite reads what showed
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (el === null) return;
+    const watch = new ResizeObserver(() => setWidth(el.clientWidth));
+    watch.observe(el);
+    setWidth(el.clientWidth);
+    return () => watch.disconnect();
+  }, [folded]);
 
   // what the suite reads of what was drawn
   useEffect(() => {
@@ -145,12 +167,14 @@ export function TasksSection() {
             open: r.has_children ? open.has(r.id) : null,
             selected: r.id === selected,
             controls: controlsOf(r),
+            shown: shownOf(box.current, r.id),
           })),
+      width,
     });
-  }, [tree, rows, open, folded, selected, filter, turn, yourTurn, legendOpen]);
+  }, [tree, rows, open, folded, selected, filter, turn, yourTurn, legendOpen, width]);
 
   return (
-    <section ref={section} aria-label="Tasks" data-section="tasks" className={cn("relative flex min-h-0 flex-none flex-col border-t border-t-border", !folded && "min-h-[112px] max-h-[calc(100%-112px)]")} style={folded ? undefined : { height: `${share * 100}%` }}>
+    <section ref={section} aria-label="Tasks" data-section="tasks" className={cn("relative flex min-h-0 flex-none flex-col border-t border-t-border", !folded && "min-h-[112px] max-h-[calc(100%-112px)]")} style={{ ...(folded ? {} : { height: `${share * 100}%` }), ...(heldWidth === null ? {} : { width: heldWidth, flexShrink: 0 }) }}>
       {/* the splitter between what is above and the section: drag it, double-click for the default; its size is kept per window */}
       {!folded && (
         <Splitter

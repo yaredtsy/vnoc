@@ -62,7 +62,7 @@
       {
         "mark": "⊕",
         "role": "adds",
-        "words": "adds to a node that other leaves add to too"
+        "words": "puts something more into a node that is there, and takes nothing away"
       },
       {
         "mark": "−",
