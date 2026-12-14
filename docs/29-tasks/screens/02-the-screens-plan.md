@@ -175,7 +175,7 @@ An editor tab. It is opened by `⊞` on the title of TASKS, by the status bar, a
 | **late · due soon** | the tasks under the focus that are late, then the ones due within 7 days, each with its date | under *Your turn*; not drawn when there is none |
 | **the work** | one row for each task directly under the focus: mark, title, state, bar, who has it, size. Proposed ones after the ones in work; drafts as one line that goes to the backlog | a click selects; `⌖` or a double-click goes in |
 | **next up** | the ready leaves under the focus, the one most others wait for first: the order `next` gives an agent | "what can start now" is the most asked question of a plan |
-| **stuck** | what waits, and for what, longest first: a leaf that needs another, a leaf with an open question, a unit nobody has | each row names the thing it waits for, and a click goes there |
+| **stuck** | what waits, and for what, longest first: a leaf that needs another, a leaf with an open question, a unit nobody has | each row names the thing it waits for, and a click goes there. Each kind comes with what it needs: a leaf that waits, now; a leaf with an open question, with TK8; a unit nobody has, with TK7 (before it nobody has any) |
 | **busy nodes** | the nodes with the most open tasks under the focus | where two tasks meet is where a plan goes wrong. A click reveals the node |
 | **lately** | the newest lines of the logs under the focus, from everyone | "what happened while I was away" without opening a task |
 | **documents** | the documents of the focused task and of the tasks above it ([`../model/07`](../model/07-plans-and-tasks.md) §4.4), each with its line of what it is. Focused on a unit: its plan text first | a click opens it; an `.html` document opens as a page |

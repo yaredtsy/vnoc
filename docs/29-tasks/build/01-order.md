@@ -284,8 +284,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | | the big plan the by-hand passes load | the by-hand tests | `pnpm tasks:try --big` (from TK33): Miniblog with a made-up plan of about 200 tasks beside its three plans. A project of yours, planned by an agent, is stop 1's |
 | **TK38** | nothing | | |
 | **TK33** | nothing | | |
-| **TK33c** | *stuck* before work exists (`screens/02` §5.1 names three kinds: a leaf that needs another, a leaf with an open question, a unit nobody has) | `overview.rs` | the leaves that wait, with what they wait for, now; a question with TK8, a unit nobody has with TK7 (before TK7 nobody has any) |
-| | drafts in *the work* (the backlog is piece D) | the work | one line, *n drafts, not planned yet*, that switches to the List grouped by state; with piece D it goes to the Backlog |
+| **TK33c** | drafts in *the work* (the backlog is piece D) | the work | one line, *n drafts, not planned yet*, that switches to the List grouped by state; with piece D it goes to the Backlog |
 | | *Copy as Text* (`screens/02` §9) on the Overview and the List | the page | after the core: one row under *later* in `05` |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 
