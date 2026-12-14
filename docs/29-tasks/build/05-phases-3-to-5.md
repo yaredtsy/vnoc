@@ -494,17 +494,17 @@ box** ([`../screens/02`](../screens/02-the-screens-plan.md) §5.1, *its look*).
 
 | Files | What |
 |---|---|
-| `tasks/overview.rs`, the golden `task-overview*.json` | every row of a part, not the first few and a count of the rest; the head's count stays |
+| `tasks/overview.rs`, the golden `task-overview*.json` | every row of a part, not the first few and a count of the rest; the head's count stays. **Stuck** is what will not move unless someone acts (`screens/02` §5.1, the user): a leaf waiting for a proposed, draft or dropped task, each row with what would move it; not a leaf waiting for one that can move |
 | `webview/src/taskspage/overview/*`, `TasksPage.tsx` | each part a box: an edge, its head (name, count), its rows; at most about eight rows high, scrolling inside past that; the two columns side by side, one when narrow; the page's head line and the Overview's title drawn once |
 | `extension/src/test/suite/taskspage.test.ts` | the boxes read as the page draws them |
 
-Tests: the window suite, on `tools/tasks-try --big`: *stuck*'s box has all its rows, is no higher than eight rows, and scrolls; the page
+Tests: `lifecycle.rs`: on Miniblog's plans, a leaf of follows that reads `Post`, which a still proposed rename leaf changes, is not stuck (no need between units before TK14); a leaf under an approved unit waiting for a leaf of a proposed plan is stuck, with *needs your yes on <plan>*; its giver dropped, it is stuck with *needs <task>, which was dropped*; `--big`'s chain of waiting leaves is not stuck. The window suite, on `tools/tasks-try --big`: *lately*'s box has all its rows, is no higher than eight rows, and scrolls; the page
 itself does not scroll at the top of the Overview in a window of 1 400 × 900; the project's name is drawn once.
 
-At the end, `tools/tasks-try --big`, its line in the report, and screenshots: the Overview at the top, with *stuck* scrolled half way, and
-narrow.
+At the end, `tools/tasks-try --big`, its line in the report, and screenshots: the Overview at the top, with a long box scrolled half way,
+and narrow.
 
-Commit: `tasks TK33e: the Overview's parts as boxes, each scrolling by itself`.
+Commit: `tasks TK33e: the Overview's parts as boxes, each scrolling by itself; stuck is what will not move`.
 
 ### Increment 6, as built: what the steps settled
 
