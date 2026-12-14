@@ -283,8 +283,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | | where a deleted plan is restored | the TASKS `⋯` menu | **decided**: *Restore a deleted plan…*: a quick pick of the trash's entries, newest first, each with its title, its count of tasks and when it was deleted |
 | | the big plan that increment 1 loads | the by-hand test of increment 1 | a project of yours in Python or TypeScript, planned by an agent with `plan --file`: a hundred tasks or more |
 | **TK38** | nothing | | |
-| **TK33** | what the status bar's item opens (today: TASKS in the sidebar, on *Your turn*) | `extension.ts` | the page, with *Your turn* open over the List (`screens/02` §3) |
-| | *Your turn* on the page (`screens/02` §5: *Your turn 5* in the head) | the frame | a list that drops over the view from the head: TK38's rows, longest waiting first, each with *Look*; a click selects and closes it |
+| **TK33** | *Your turn* on the page (`screens/02` §5: *Your turn 5* in the head) | the frame | a list that drops over the view from the head: TK38's rows, longest waiting first, each with *Look*; a click selects and closes it |
 | | the dock's panel and the page's panel, both open | the host | both show the one selected task; each closes on its own ✕ |
 | | several rows selected, for *drop* and *move* (`screens/02` §5.2) | the List | after the core: one row under *later* in `05`; a row's menu and the panel act on one task |
 | | the plan of a hundred tasks the by-hand pass loads | `tools/tasks-try` | `pnpm tasks:try --big`: Miniblog with a generated plan of about 200 tasks (units of new code, made with `add`), beside the three plans |
