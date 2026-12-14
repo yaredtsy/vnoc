@@ -582,8 +582,8 @@ Commit: `tasks TK25: ghosts and marks in the structure and on the canvas; the le
 | `webview/src/taskspage/*` | `code ▾` on the page: *All · Under the canvas's focus · On the selected node* |
 | `extension/src/*`, the node menus | `▣ n` selects the node and sets the filter; **Tasks on This Node** and **New Task Here…** in a node's menu (card, row, editor), as the rows of [`01`](01-order.md) §6 decide |
 
-Tests: the window suite: *On the selected node* at `blog/store` lists `1.1.2`, `1.1.3`, `1.0.1` and the rename's ripple through
-`search_posts`, writes first; at `rank_posts`, `1.2.2 ✎` and `↳ ripple of 3.1`; a click on `▣ 2` sets the filter; ✕ clears it; *New Task
+Tests: the window suite: *On the selected node* at `blog/store` lists `1.0.1`, `1.1.2`, `1.1.3` (writes), then `1.2.1` (it
+reads `save_like`), then the rename's ripple through `search_posts`; at `rank_posts`, `1.2.2 ✎` and `↳ ripple of 3.1`; a click on `▣ 2` sets the filter; ✕ clears it; *New Task
 Here…* on `blog/feed.py::build_feed` adds what the rows of §6 say, with the node filled in.
 
 At the end, `tools/tasks-try`, its line in the report, and screenshots of the filter on a folder and on a node.
