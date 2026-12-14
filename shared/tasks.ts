@@ -127,6 +127,132 @@ export interface TasksTree {
   legend: TaskLegend;
 }
 
+/** A date as the List draws it: the day, its short form, and where it holds from. */
+export interface TaskDue {
+  /** `2026-12-20` */
+  day: string;
+  /** `Dec 20` */
+  short: string;
+  /** `late` · `due soon`; null for a date that is neither */
+  mark: string | null;
+  /** the title of the task above that carries the date; null when the task carries it itself */
+  from: string | null;
+  /** the title of the parent whose date is earlier, when this task's own is after it (*due after <parent>*) */
+  after: string | null;
+}
+
+/** How big a task is: computed from what is under it, never typed. */
+export interface TaskSize {
+  /** a parent: the leaves under it (the dropped not counted); a leaf: 1 */
+  leaves: number;
+  /** the distinct nodes those leaves write */
+  nodes: number;
+  /** the distinct files those nodes are in */
+  files: number;
+  /** a leaf: the folder of its node */
+  folder: string | null;
+  /** what the column says: `7 nodes · 5 files`, or the leaf's folder */
+  text: string;
+}
+
+/** The newest record of any log under a task. */
+export interface TaskChanged {
+  /** `2026-12-01T09:30:00Z` */
+  at: string;
+  /** `10:44` for today, `yesterday`, else `Dec 1` */
+  words: string;
+}
+
+/** One label of a unit. */
+export interface TaskListLabel {
+  key: string;
+  value: string;
+}
+
+/** One row of the List: the tree's row, with the columns of the table. */
+export interface TaskListRow extends TaskRow {
+  size: TaskSize;
+  /** its date, where it is drawn: on the task that carries it, and below it only when late */
+  due: TaskDue | null;
+  /** the unit's word for it (feature, bug) */
+  unit_kind: string | null;
+  labels: TaskListLabel[];
+  changed: TaskChanged | null;
+  /** false for a parent that is only there because something under it was found */
+  matched: boolean;
+}
+
+/** A head with its count, and the rows under it. At *the plan* there is one group, with no title. */
+export interface TaskListGroup {
+  key: string;
+  title: string;
+  count: number;
+  rows: TaskListRow[];
+}
+
+/** One step of the path from the top to the focus. */
+export interface TaskCrumb {
+  id: string;
+  number: string | null;
+  title: string;
+  /** `1 Add likes`: as the brief says a task above */
+  text: string;
+  /** the task above the units: the page says *All tasks* in its place */
+  project: boolean;
+}
+
+/** What a plan is, and the line to hand an agent, said where there are no tasks. */
+export interface TaskPlanHint {
+  lines: string[];
+  copy: string;
+}
+
+/** What `vnoc/tasksList` is asked. */
+export interface TasksListParams {
+  /** only what is under this task; none is *All tasks* */
+  focus?: string;
+  /** title, number, id, node name, label */
+  search?: string;
+  /** `plan` · `state` · `file` · `who` · `kind` · `label:<key>` · `due` */
+  group?: string;
+  sort?: { by: "number" | "task" | "state" | "who" | "size" | "due" | "kind" | "changed"; desc?: boolean };
+  /** `all`: every level as a tree · `leaves` */
+  show?: "all" | "leaves";
+}
+
+/** `vnoc/tasksList`: the List, ready to draw. The core searched, grouped and sorted it. */
+export interface TasksList {
+  /** false: there is no store, and `groups` is empty */
+  store: boolean;
+  rev: number;
+  /** with no store, or no task: what to say instead of rows */
+  message: string | null;
+  plan_hint: TaskPlanHint | null;
+  /** the focus as the core has it; null at *All tasks* */
+  focus: string | null;
+  /** the focus the page asked for is not in the plan any more: the list is at *All tasks* */
+  focus_gone: string | null;
+  /** from the top to the focus, the focus last; empty at *All tasks* */
+  crumbs: TaskCrumb[];
+  /** `6 leaves · 1 doing · 1 review` */
+  summary: string;
+  bar: TaskBarPiece[];
+  /** the tasks under the focus, before a search */
+  total: number;
+  /** with a search: how many rows it found */
+  found: number | null;
+  group: string;
+  show: string;
+  sort: string | null;
+  /** the keys of the labels under the focus: what *group by a label* may name */
+  label_keys: string[];
+  groups: TaskListGroup[];
+  problems: string[];
+  legend: TaskLegend;
+  /** the day *late* and *due soon* were computed against */
+  today: string;
+}
+
 /** One record of a task's log. */
 export interface TaskLogEntry {
   id: string;

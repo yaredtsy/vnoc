@@ -20,7 +20,7 @@ mod tours;
 use calls::{call_tree, has_calls};
 use docs::{attach, docs, locate, relink, restore_plan, trash, trash_info, trash_list, write_id};
 use index::{languages, project_info, search, search_cards, structure};
-use tasks::{task, tasks, tasks_do, tasks_trash, tasks_turn};
+use tasks::{task, tasks, tasks_do, tasks_list, tasks_trash, tasks_turn};
 use tours::{
     debug_counts, debug_reset_tours, tour, tour_ask, tour_calls, tour_code, tour_counts,
     tour_delete, tour_delete_finished, tour_edit, tour_export, tour_go, tour_halt, tour_ids,
@@ -247,6 +247,7 @@ pub fn router(client: ClientSocket) -> Router<Core> {
         .request::<protocol::Tasks, _>(tasks)
         .request::<protocol::Task, _>(task)
         .request::<protocol::TasksTurn, _>(tasks_turn)
+        .request::<protocol::TasksList, _>(tasks_list)
         .request::<protocol::TasksDo, _>(tasks_do)
         .request::<protocol::TasksTrash, _>(tasks_trash)
         .notification::<FilesChanged>(files_changed)

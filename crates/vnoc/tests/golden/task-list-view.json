@@ -1,0 +1,1071 @@
+{
+  "bar": [
+    {
+      "count": 1,
+      "mark": "◐",
+      "state": "doing"
+    },
+    {
+      "count": 1,
+      "mark": "◎",
+      "state": "review"
+    },
+    {
+      "count": 1,
+      "mark": "○",
+      "state": "ready"
+    },
+    {
+      "count": 3,
+      "mark": "⊘",
+      "state": "waiting"
+    },
+    {
+      "count": 4,
+      "mark": "◇",
+      "state": "proposed"
+    }
+  ],
+  "crumbs": [],
+  "focus": null,
+  "focus_gone": null,
+  "found": null,
+  "group": "plan",
+  "groups": [
+    {
+      "count": 18,
+      "key": "",
+      "rows": [
+        {
+          "all": 6,
+          "allows": {
+            "add": true,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": false
+          },
+          "bar": [
+            {
+              "count": 1,
+              "mark": "◐",
+              "state": "doing"
+            },
+            {
+              "count": 1,
+              "mark": "◎",
+              "state": "review"
+            },
+            {
+              "count": 1,
+              "mark": "○",
+              "state": "ready"
+            },
+            {
+              "count": 3,
+              "mark": "⊘",
+              "state": "waiting"
+            }
+          ],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 0,
+          "done": 0,
+          "dropped": 0,
+          "due": {
+            "after": null,
+            "day": "2026-12-20",
+            "from": null,
+            "mark": "late",
+            "short": "Dec 20"
+          },
+          "has_children": true,
+          "held_by": null,
+          "id": "likes:likes",
+          "kind": "unit",
+          "labels": [],
+          "line": "Add likes",
+          "mark": "◎",
+          "matched": true,
+          "node": null,
+          "number": "1",
+          "parent": null,
+          "right": null,
+          "role": null,
+          "size": {
+            "files": 5,
+            "folder": null,
+            "leaves": 6,
+            "nodes": 7,
+            "text": "7 nodes · 5 files"
+          },
+          "state": "review",
+          "unit_kind": "feature"
+        },
+        {
+          "all": 1,
+          "allows": {
+            "add": true,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": false
+          },
+          "bar": [
+            {
+              "count": 1,
+              "mark": "○",
+              "state": "ready"
+            }
+          ],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 1,
+          "done": 0,
+          "dropped": 0,
+          "due": {
+            "after": null,
+            "day": "2026-12-20",
+            "from": "Add likes",
+            "mark": "late",
+            "short": "Dec 20"
+          },
+          "has_children": true,
+          "held_by": null,
+          "id": "likes:new folders and files",
+          "kind": "part",
+          "labels": [],
+          "line": "new folders and files",
+          "mark": "○",
+          "matched": true,
+          "node": null,
+          "number": "1.0",
+          "parent": "likes:likes",
+          "right": null,
+          "role": null,
+          "size": {
+            "files": 1,
+            "folder": null,
+            "leaves": 1,
+            "nodes": 1,
+            "text": "1 node · 1 file"
+          },
+          "state": "ready",
+          "unit_kind": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 2,
+          "done": null,
+          "dropped": 0,
+          "due": {
+            "after": null,
+            "day": "2026-12-20",
+            "from": "Add likes",
+            "mark": "late",
+            "short": "Dec 20"
+          },
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:+ blog/store/likes.py",
+          "kind": "leaf",
+          "labels": [],
+          "line": "likes.py",
+          "mark": "○",
+          "matched": true,
+          "node": {
+            "address": "blog/store/likes.py",
+            "kind": "file",
+            "name": "likes.py"
+          },
+          "number": "1.0.1",
+          "parent": "likes:new folders and files",
+          "right": null,
+          "role": "+",
+          "size": {
+            "files": 1,
+            "folder": "blog/store",
+            "leaves": 1,
+            "nodes": 1,
+            "text": "blog/store"
+          },
+          "state": "ready",
+          "unit_kind": null
+        },
+        {
+          "all": 3,
+          "allows": {
+            "add": true,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": false
+          },
+          "bar": [
+            {
+              "count": 1,
+              "mark": "◐",
+              "state": "doing"
+            },
+            {
+              "count": 1,
+              "mark": "◎",
+              "state": "review"
+            },
+            {
+              "count": 1,
+              "mark": "⊘",
+              "state": "waiting"
+            }
+          ],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 1,
+          "done": 0,
+          "dropped": 0,
+          "due": {
+            "after": null,
+            "day": "2026-12-20",
+            "from": "Add likes",
+            "mark": "late",
+            "short": "Dec 20"
+          },
+          "has_children": true,
+          "held_by": null,
+          "id": "likes:store",
+          "kind": "part",
+          "labels": [],
+          "line": "Store likes",
+          "mark": "◎",
+          "matched": true,
+          "node": null,
+          "number": "1.1",
+          "parent": "likes:likes",
+          "right": null,
+          "role": null,
+          "size": {
+            "files": 2,
+            "folder": null,
+            "leaves": 3,
+            "nodes": 3,
+            "text": "3 nodes · 2 files"
+          },
+          "state": "review",
+          "unit_kind": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 2,
+          "done": null,
+          "dropped": 0,
+          "due": {
+            "after": null,
+            "day": "2026-12-20",
+            "from": "Add likes",
+            "mark": "late",
+            "short": "Dec 20"
+          },
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:like",
+          "kind": "leaf",
+          "labels": [],
+          "line": "Like",
+          "mark": "◎",
+          "matched": true,
+          "node": {
+            "address": "blog/models/like.py::Like",
+            "kind": "class",
+            "name": "Like"
+          },
+          "number": "1.1.1",
+          "parent": "likes:store",
+          "right": null,
+          "role": "+",
+          "size": {
+            "files": 1,
+            "folder": "blog/models",
+            "leaves": 1,
+            "nodes": 1,
+            "text": "blog/models"
+          },
+          "state": "review",
+          "unit_kind": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 2,
+          "done": null,
+          "dropped": 0,
+          "due": {
+            "after": null,
+            "day": "2026-12-20",
+            "from": "Add likes",
+            "mark": "late",
+            "short": "Dec 20"
+          },
+          "has_children": false,
+          "held_by": "claude-A",
+          "id": "likes:save",
+          "kind": "leaf",
+          "labels": [],
+          "line": "save_like",
+          "mark": "◐",
+          "matched": true,
+          "node": {
+            "address": "blog/store/likes.py::save_like",
+            "kind": "function",
+            "name": "save_like"
+          },
+          "number": "1.1.2",
+          "parent": "likes:store",
+          "right": {
+            "kind": "held",
+            "text": "claude-A"
+          },
+          "role": "+",
+          "size": {
+            "files": 1,
+            "folder": "blog/store",
+            "leaves": 1,
+            "nodes": 1,
+            "text": "blog/store"
+          },
+          "state": "doing",
+          "unit_kind": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 2,
+          "done": null,
+          "dropped": 0,
+          "due": {
+            "after": null,
+            "day": "2026-12-20",
+            "from": "Add likes",
+            "mark": "late",
+            "short": "Dec 20"
+          },
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:count",
+          "kind": "leaf",
+          "labels": [],
+          "line": "count_likes",
+          "mark": "⊘",
+          "matched": true,
+          "node": {
+            "address": "blog/store/likes.py::count_likes",
+            "kind": "function",
+            "name": "count_likes"
+          },
+          "number": "1.1.3",
+          "parent": "likes:store",
+          "right": {
+            "kind": "needs",
+            "text": "needs 1.0.1 +1"
+          },
+          "role": "+",
+          "size": {
+            "files": 1,
+            "folder": "blog/store",
+            "leaves": 1,
+            "nodes": 1,
+            "text": "blog/store"
+          },
+          "state": "waiting",
+          "unit_kind": null
+        },
+        {
+          "all": 2,
+          "allows": {
+            "add": true,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": false
+          },
+          "bar": [
+            {
+              "count": 2,
+              "mark": "⊘",
+              "state": "waiting"
+            }
+          ],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 1,
+          "done": 0,
+          "dropped": 0,
+          "due": {
+            "after": null,
+            "day": "2026-12-20",
+            "from": "Add likes",
+            "mark": "late",
+            "short": "Dec 20"
+          },
+          "has_children": true,
+          "held_by": null,
+          "id": "likes:show",
+          "kind": "part",
+          "labels": [],
+          "line": "Show them",
+          "mark": "⊘",
+          "matched": true,
+          "node": null,
+          "number": "1.2",
+          "parent": "likes:likes",
+          "right": null,
+          "role": null,
+          "size": {
+            "files": 3,
+            "folder": null,
+            "leaves": 2,
+            "nodes": 3,
+            "text": "3 nodes · 3 files"
+          },
+          "state": "waiting",
+          "unit_kind": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 2,
+          "done": null,
+          "dropped": 0,
+          "due": {
+            "after": null,
+            "day": "2026-12-20",
+            "from": "Add likes",
+            "mark": "late",
+            "short": "Dec 20"
+          },
+          "has_children": true,
+          "held_by": null,
+          "id": "likes:router",
+          "kind": "leaf",
+          "labels": [],
+          "line": "like_post",
+          "mark": "⊘",
+          "matched": true,
+          "node": {
+            "address": "blog/api/likes.py::like_post",
+            "kind": "function",
+            "name": "like_post"
+          },
+          "number": "1.2.1",
+          "parent": "likes:show",
+          "right": {
+            "kind": "needs",
+            "text": "needs 1.1.2"
+          },
+          "role": "+",
+          "size": {
+            "files": 2,
+            "folder": "blog/api",
+            "leaves": 1,
+            "nodes": 2,
+            "text": "blog/api"
+          },
+          "state": "waiting",
+          "unit_kind": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": false,
+            "plan": false,
+            "title": false,
+            "why": true
+          },
+          "bar": [],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 3,
+          "done": null,
+          "dropped": 0,
+          "due": {
+            "after": null,
+            "day": "2026-12-20",
+            "from": "Add likes",
+            "mark": "late",
+            "short": "Dec 20"
+          },
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:router ripple",
+          "kind": "ripple",
+          "labels": [],
+          "line": "ripple · with · 0 of 1",
+          "mark": "⊘",
+          "matched": true,
+          "node": null,
+          "number": "1.2.1↳",
+          "parent": "likes:router",
+          "right": null,
+          "role": null,
+          "size": {
+            "files": 1,
+            "folder": null,
+            "leaves": 0,
+            "nodes": 1,
+            "text": "1 node"
+          },
+          "state": "waiting",
+          "unit_kind": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 2,
+          "done": null,
+          "dropped": 0,
+          "due": {
+            "after": null,
+            "day": "2026-12-20",
+            "from": "Add likes",
+            "mark": "late",
+            "short": "Dec 20"
+          },
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:rank",
+          "kind": "leaf",
+          "labels": [],
+          "line": "rank_posts",
+          "mark": "⊘",
+          "matched": true,
+          "node": {
+            "address": "blog/feed.py::rank_posts",
+            "kind": "function",
+            "name": "rank_posts"
+          },
+          "number": "1.2.2",
+          "parent": "likes:show",
+          "right": {
+            "kind": "needs",
+            "text": "needs 1.1.3"
+          },
+          "role": "✎",
+          "size": {
+            "files": 1,
+            "folder": "blog",
+            "leaves": 1,
+            "nodes": 1,
+            "text": "blog"
+          },
+          "state": "waiting",
+          "unit_kind": null
+        },
+        {
+          "all": 3,
+          "allows": {
+            "add": true,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": false
+          },
+          "bar": [
+            {
+              "count": 3,
+              "mark": "◇",
+              "state": "proposed"
+            }
+          ],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 0,
+          "done": 0,
+          "dropped": 0,
+          "due": null,
+          "has_children": true,
+          "held_by": null,
+          "id": "follows:follows",
+          "kind": "unit",
+          "labels": [],
+          "line": "Follow users",
+          "mark": "◇",
+          "matched": true,
+          "node": null,
+          "number": "2",
+          "parent": null,
+          "right": {
+            "kind": "proposed",
+            "text": "proposed"
+          },
+          "role": null,
+          "size": {
+            "files": 3,
+            "folder": null,
+            "leaves": 3,
+            "nodes": 3,
+            "text": "3 nodes · 3 files"
+          },
+          "state": "proposed",
+          "unit_kind": "feature"
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 1,
+          "done": null,
+          "dropped": 0,
+          "due": null,
+          "has_children": false,
+          "held_by": null,
+          "id": "follows:user",
+          "kind": "leaf",
+          "labels": [],
+          "line": "User",
+          "mark": "◇",
+          "matched": true,
+          "node": {
+            "address": "blog/models/user.py::User",
+            "kind": "class",
+            "name": "User"
+          },
+          "number": "2.1",
+          "parent": "follows:follows",
+          "right": null,
+          "role": "⊕",
+          "size": {
+            "files": 1,
+            "folder": "blog/models",
+            "leaves": 1,
+            "nodes": 1,
+            "text": "blog/models"
+          },
+          "state": "proposed",
+          "unit_kind": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 1,
+          "done": null,
+          "dropped": 0,
+          "due": null,
+          "has_children": false,
+          "held_by": null,
+          "id": "follows:feed",
+          "kind": "leaf",
+          "labels": [],
+          "line": "build_feed",
+          "mark": "◇",
+          "matched": true,
+          "node": {
+            "address": "blog/feed.py::build_feed",
+            "kind": "function",
+            "name": "build_feed"
+          },
+          "number": "2.2",
+          "parent": "follows:follows",
+          "right": null,
+          "role": "✎",
+          "size": {
+            "files": 1,
+            "folder": "blog",
+            "leaves": 1,
+            "nodes": 1,
+            "text": "blog"
+          },
+          "state": "proposed",
+          "unit_kind": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 1,
+          "done": null,
+          "dropped": 0,
+          "due": null,
+          "has_children": false,
+          "held_by": null,
+          "id": "follows:test",
+          "kind": "leaf",
+          "labels": [],
+          "line": "test_feed_follows",
+          "mark": "◇",
+          "matched": true,
+          "node": {
+            "address": "tests/test_feed.py::test_feed_follows",
+            "kind": "function",
+            "name": "test_feed_follows"
+          },
+          "number": "2.3",
+          "parent": "follows:follows",
+          "right": null,
+          "role": "+",
+          "size": {
+            "files": 1,
+            "folder": "tests",
+            "leaves": 1,
+            "nodes": 1,
+            "text": "tests"
+          },
+          "state": "proposed",
+          "unit_kind": null
+        },
+        {
+          "all": 1,
+          "allows": {
+            "add": true,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": false
+          },
+          "bar": [
+            {
+              "count": 1,
+              "mark": "◇",
+              "state": "proposed"
+            }
+          ],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 0,
+          "done": 0,
+          "dropped": 0,
+          "due": null,
+          "has_children": true,
+          "held_by": null,
+          "id": "rename:rename",
+          "kind": "unit",
+          "labels": [],
+          "line": "Rename Post.body to text",
+          "mark": "◇",
+          "matched": true,
+          "node": null,
+          "number": "3",
+          "parent": null,
+          "right": {
+            "kind": "proposed",
+            "text": "proposed"
+          },
+          "role": null,
+          "size": {
+            "files": 4,
+            "folder": null,
+            "leaves": 1,
+            "nodes": 5,
+            "text": "5 nodes · 4 files"
+          },
+          "state": "proposed",
+          "unit_kind": "refactor"
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 1,
+          "done": null,
+          "dropped": 0,
+          "due": null,
+          "has_children": true,
+          "held_by": null,
+          "id": "rename:post",
+          "kind": "leaf",
+          "labels": [],
+          "line": "Post",
+          "mark": "◇",
+          "matched": true,
+          "node": {
+            "address": "blog/models/post.py::Post",
+            "kind": "class",
+            "name": "Post"
+          },
+          "number": "3.1",
+          "parent": "rename:rename",
+          "right": null,
+          "role": "✎",
+          "size": {
+            "files": 4,
+            "folder": "blog/models",
+            "leaves": 1,
+            "nodes": 5,
+            "text": "blog/models"
+          },
+          "state": "proposed",
+          "unit_kind": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": false,
+            "plan": false,
+            "title": false,
+            "why": true
+          },
+          "bar": [],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 2,
+          "done": null,
+          "dropped": 0,
+          "due": null,
+          "has_children": false,
+          "held_by": null,
+          "id": "rename:post ripple",
+          "kind": "ripple",
+          "labels": [],
+          "line": "ripple · with · 0 of 4",
+          "mark": "◇",
+          "matched": true,
+          "node": null,
+          "number": "3.1↳",
+          "parent": "rename:post",
+          "right": null,
+          "role": null,
+          "size": {
+            "files": 3,
+            "folder": null,
+            "leaves": 0,
+            "nodes": 4,
+            "text": "4 nodes"
+          },
+          "state": "proposed",
+          "unit_kind": null
+        }
+      ],
+      "title": ""
+    }
+  ],
+  "label_keys": [],
+  "legend": {
+    "marks": [
+      {
+        "mark": "◇",
+        "state": "proposed",
+        "words": "a plan nobody has approved yet"
+      },
+      {
+        "mark": "○",
+        "state": "ready",
+        "words": "its needs are met: an agent may take it"
+      },
+      {
+        "mark": "⊘",
+        "state": "waiting",
+        "words": "waits for another task to finish"
+      },
+      {
+        "mark": "◐",
+        "state": "doing",
+        "words": "an agent has it"
+      },
+      {
+        "mark": "?",
+        "state": "needs you",
+        "words": "waits for your answer"
+      },
+      {
+        "mark": "◎",
+        "state": "review",
+        "words": "finished, and waits for your review"
+      },
+      {
+        "mark": "✓",
+        "state": "done",
+        "words": "finished and passed"
+      },
+      {
+        "mark": "◌",
+        "state": "draft",
+        "words": "a rough idea: it has no write of its own yet"
+      },
+      {
+        "mark": "✕",
+        "state": "dropped",
+        "words": "taken out of the plan"
+      }
+    ],
+    "roles": [
+      {
+        "mark": "+",
+        "role": "creates",
+        "words": "makes a node that is not in the code yet"
+      },
+      {
+        "mark": "✎",
+        "role": "changes",
+        "words": "changes a node that is there"
+      },
+      {
+        "mark": "⊕",
+        "role": "adds",
+        "words": "puts something more into a node that is there, and takes nothing away"
+      },
+      {
+        "mark": "−",
+        "role": "removes",
+        "words": "removes a node"
+      },
+      {
+        "mark": "·",
+        "role": "reads",
+        "words": "only reads a node, to know what it is"
+      }
+    ]
+  },
+  "message": null,
+  "plan_hint": null,
+  "problems": [],
+  "rev": 0,
+  "show": "all",
+  "sort": null,
+  "store": true,
+  "summary": "10 leaves · 1 doing · 1 review · 1 ready · 3 waiting · 4 proposed",
+  "today": "2026-12-21",
+  "total": 18
+}

@@ -377,7 +377,7 @@ pub enum TaskCommand {
 
 #[derive(Debug, Args)]
 pub struct TaskApproveArgs {
-    #[arg(value_name = "ID")]
+    #[arg(value_name = "ID", help = "the proposed task, or the start of its id")]
     pub id: String,
     /// Leave these out: dropped first, with what is under them.
     #[arg(long, value_name = "ID", num_args = 1..)]
@@ -388,7 +388,7 @@ pub struct TaskApproveArgs {
 
 #[derive(Debug, Args)]
 pub struct TaskSendBackArgs {
-    #[arg(value_name = "ID")]
+    #[arg(value_name = "ID", help = "the proposed task, or the start of its id")]
     pub id: String,
     /// What to change: required.
     #[arg(value_name = "LINE")]
@@ -399,7 +399,7 @@ pub struct TaskSendBackArgs {
 
 #[derive(Debug, Args)]
 pub struct TaskDropArgs {
-    #[arg(value_name = "ID")]
+    #[arg(value_name = "ID", help = "the task, or the start of its id")]
     pub id: String,
     /// Why: required. The plan keeps it.
     #[arg(value_name = "WHY")]
@@ -410,7 +410,10 @@ pub struct TaskDropArgs {
 
 #[derive(Debug, Args)]
 pub struct TaskDeleteArgs {
-    #[arg(value_name = "UNIT")]
+    #[arg(
+        value_name = "UNIT",
+        help = "the unit to delete: its id, or the start of it"
+    )]
     pub unit: String,
     #[arg(long = "as", value_name = "NAME")]
     pub as_name: Option<String>,
@@ -446,6 +449,7 @@ pub struct TaskPlanArgs {
 
 #[derive(Debug, Args)]
 pub struct TaskAddArgs {
+    /// What the task is called: a leaf may have none (`""`).
     #[arg(value_name = "TITLE")]
     pub title: String,
     /// The task it hangs on.
@@ -481,7 +485,7 @@ pub struct TaskAddArgs {
 
 #[derive(Debug, Args)]
 pub struct TaskEditArgs {
-    #[arg(value_name = "ID")]
+    #[arg(value_name = "ID", help = "the task, or the start of its id")]
     pub id: String,
     #[arg(long)]
     pub title: Option<String>,
@@ -519,7 +523,7 @@ pub struct TaskEditArgs {
 
 #[derive(Debug, Args)]
 pub struct TaskMoveArgs {
-    #[arg(value_name = "ID")]
+    #[arg(value_name = "ID", help = "the task to move, or the start of its id")]
     pub id: String,
     #[arg(long, value_name = "ID", conflicts_with_all = ["before", "after"])]
     pub under: Option<String>,
@@ -533,7 +537,10 @@ pub struct TaskMoveArgs {
 
 #[derive(Debug, Args)]
 pub struct TaskNeedArgs {
-    #[arg(value_name = "ID")]
+    #[arg(
+        value_name = "ID",
+        help = "the task that waits, or the start of its id"
+    )]
     pub id: String,
     /// The task it waits for.
     #[arg(long, value_name = "ID")]
@@ -556,7 +563,10 @@ pub struct TaskExportArgs {
 
 #[derive(Debug, Args)]
 pub struct TaskImportArgs {
-    #[arg(value_name = "FILE")]
+    #[arg(
+        value_name = "FILE",
+        help = "a unit file, as `vnoc task export` made it"
+    )]
     pub file: String,
     #[arg(long)]
     pub dry_run: bool,

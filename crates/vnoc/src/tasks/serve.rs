@@ -92,7 +92,7 @@ const BAR: [Shown; 8] = [
     Shown::Draft,
 ];
 
-fn bar_of(counts: Counts) -> Vec<BarPiece> {
+pub(super) fn bar_of(counts: Counts) -> Vec<BarPiece> {
     BAR.iter()
         .map(|&shown| {
             let count = match shown {
@@ -288,7 +288,7 @@ impl Draw<'_> {
     }
 
     /// The tasks directly under `id` that a row is made of: its children that are not dropped, and a leaf's ripples.
-    fn shown_under(&self, id: &TaskId) -> Vec<TaskId> {
+    pub(super) fn shown_under(&self, id: &TaskId) -> Vec<TaskId> {
         let plan = self.plan;
         plan.children(id)
             .iter()
@@ -451,7 +451,7 @@ impl Draw<'_> {
 
     /// The units that are the top of the tree, in the order of the plan, and how many were dropped. A task above units (the project's) is no row: its
     /// units are, as `vnoc task list` has it.
-    fn tops(&self) -> (Vec<TaskId>, usize) {
+    pub(super) fn tops(&self) -> (Vec<TaskId>, usize) {
         fn go(draw: &Draw, id: &TaskId, tops: &mut Vec<TaskId>, dropped: &mut usize) {
             let unit = draw.computed.item(id).and_then(|i| i.unit.as_ref()) == Some(id);
             if unit {
@@ -1323,6 +1323,11 @@ type Kept1 = Option<(Option<Stamp>, Arc<serde_json::Value>)>;
 type KeptPanels = (Option<Stamp>, Day, HashMap<String, Arc<serde_json::Value>>);
 /// *Your turn* is kept under the stamp and the minute it was made in: how long a row has waited is words that move.
 type KeptTurn = Option<(Option<Stamp>, i64, Arc<serde_json::Value>)>;
+/// The Lists, each under the ask it answers: they are kept under the stamp and the day (a date's *late* moves at midnight). A few are kept, the page asks the same one again.
+type KeptLists = (Option<Stamp>, Day, Vec<(String, Arc<serde_json::Value>)>);
+
+/// How many different asks of the List are kept at once.
+const KEPT_LISTS: usize = 8;
 
 /// The views the core has made and the stamp each was made under, so that asking twice reads no store file when nothing moved; and what the editor was
 /// last told, so that the core says `vnoc/tasksChanged` once for each move. What it was told is moved by the poll, by a write's own notice
@@ -1332,6 +1337,7 @@ pub struct Kept {
     tree: Mutex<Kept1>,
     panels: Mutex<KeptPanels>,
     turn: Mutex<KeptTurn>,
+    lists: Mutex<KeptLists>,
     told: Mutex<Option<Option<Stamp>>>,
     /// the poll of `rev` is running
     pub watching: AtomicBool,
@@ -1372,6 +1378,29 @@ impl Kept {
         }
         let view = Arc::new(make());
         *kept = Some((stamp, minute, view.clone()));
+        self.told_first(stamp);
+        view
+    }
+
+    /// The List asked as `ask`, under `stamp` and the day: the one kept when it was made under the same, else made by `make` and kept.
+    pub fn list(
+        &self,
+        ask: &str,
+        stamp: Option<Stamp>,
+        today: Day,
+        make: impl FnOnce() -> serde_json::Value,
+    ) -> Arc<serde_json::Value> {
+        let mut kept = self.lists.lock().unwrap_or_else(|e| e.into_inner());
+        if kept.0 != stamp || kept.1 != today {
+            *kept = (stamp, today, Vec::new());
+        } else if let Some((_, view)) = kept.2.iter().find(|(a, _)| a == ask) {
+            return view.clone();
+        }
+        let view = Arc::new(make());
+        if kept.2.len() >= KEPT_LISTS {
+            kept.2.remove(0);
+        }
+        kept.2.push((ask.to_string(), view.clone()));
         self.told_first(stamp);
         view
     }

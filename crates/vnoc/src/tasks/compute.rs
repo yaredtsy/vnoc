@@ -16,7 +16,7 @@
 //! under it (what is set on a task holds for everything under it). A need is *met* when the leaf it is on is in `review` or `done`, and when that leaf
 //! writes no code (a question, a thing done by hand), when it is `done`: answered, or passed.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 use super::address::{Address, Kind};
 use super::code::{Code, Lie, chain, inside, lie, split_name};
@@ -399,6 +399,8 @@ struct Builder<'p, 'c> {
     unresolved: BTreeMap<TaskId, Vec<Address>>,
     order: BTreeMap<TaskId, usize>,
     under: BTreeMap<TaskId, Vec<TaskId>>,
+    /// where in `needs` each (holder, on, kind) is: one need for each, found without walking the list (the square of a thousand tasks' needs)
+    need_at: HashMap<(TaskId, TaskId, NeedKind), usize>,
 }
 
 impl Builder<'_, '_> {
@@ -419,9 +421,9 @@ impl Builder<'_, '_> {
             return;
         }
         let at = self
-            .needs
-            .iter()
-            .position(|n| n.holder == *holder && n.on == *on && n.kind == kind);
+            .need_at
+            .get(&(holder.clone(), on.clone(), kind))
+            .copied();
         match at {
             Some(i) => {
                 if let Some(node) = node
@@ -430,14 +432,18 @@ impl Builder<'_, '_> {
                     self.needs[i].nodes.push(node.clone());
                 }
             }
-            None => self.needs.push(Need {
-                holder: holder.clone(),
-                on: on.clone(),
-                kind,
-                nodes: node.cloned().into_iter().collect(),
-                why: why.map(str::to_string),
-                met: false,
-            }),
+            None => {
+                self.need_at
+                    .insert((holder.clone(), on.clone(), kind), self.needs.len());
+                self.needs.push(Need {
+                    holder: holder.clone(),
+                    on: on.clone(),
+                    kind,
+                    nodes: node.cloned().into_iter().collect(),
+                    why: why.map(str::to_string),
+                    met: false,
+                });
+            }
         }
     }
 
@@ -958,6 +964,7 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
         unresolved: BTreeMap::new(),
         order,
         under,
+        need_at: HashMap::new(),
     };
     b.needs_from_ghosts(&marks);
     b.typed_and_after();
@@ -1021,17 +1028,20 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
             },
         );
     }
-    // a parent is its leaves added up, and shows the state that most needs a look
+    // a parent is its leaves added up, and shows the state that most needs a look. The leaves under each task, found in one pass over the leaves (a walk of
+    // every leaf for every parent is the square of the plan: 200 ms for a thousand tasks)
+    let mut all_under: BTreeMap<TaskId, Vec<TaskId>> = BTreeMap::new();
+    for leaf in plan.leaf_ids() {
+        for above in plan.path_to(&leaf) {
+            all_under.entry(above).or_default().push(leaf.clone());
+        }
+    }
     for id in plan.depth_first() {
         if plan.children(&id).is_empty() {
             continue;
         }
         let mut counts = Counts::default();
-        for leaf in plan
-            .leaf_ids()
-            .iter()
-            .filter(|l| plan.path_to(l).contains(&id))
-        {
+        for leaf in all_under.get(&id).into_iter().flatten() {
             counts.add(items[leaf].shown);
         }
         let shown = match plan.state(&id) {

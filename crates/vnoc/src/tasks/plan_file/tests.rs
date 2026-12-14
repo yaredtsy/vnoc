@@ -2007,10 +2007,8 @@ fn nothing_hangs_on_a_leaf_or_a_ripple_and_a_ripple_has_no_words_of_its_own() {
 
 #[test]
 fn a_date_in_a_plan_file_is_written_on_its_task_and_one_that_is_not_a_day_is_refused() {
-    let text = format!(
-        "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\nunit = true\ndue = \"2026-12-20\"\n\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"\ndue = \"2026-12-10\"\n"
-    );
-    let c = run(&text);
+    let text = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\nunit = true\ndue = \"2026-12-20\"\n\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"\ndue = \"2026-12-10\"\n";
+    let c = run(text);
     accepted(&c);
     let unit = c.new.iter().find(|n| n.file.unit).unwrap();
     let leaf = c.new.iter().find(|n| n.file.has_write()).unwrap();
@@ -2059,7 +2057,7 @@ fn a_date_in_a_plan_file_is_written_on_its_task_and_one_that_is_not_a_day_is_ref
         "{refusals:?}"
     );
     // a date is part of what a plan is: the same plan with another date is not "the same plan sent twice"
-    let by_agent = run_in(&text, &empty(), &agent(), Intent::New);
+    let by_agent = run_in(text, &empty(), &agent(), Intent::New);
     let plan = fold(
         by_agent
             .new
@@ -2067,7 +2065,7 @@ fn a_date_in_a_plan_file_is_written_on_its_task_and_one_that_is_not_a_day_is_ref
             .map(|n| (n.id.clone(), n.file.clone()))
             .collect(),
     );
-    let again = run_in(&text, &plan, &agent(), Intent::New);
+    let again = run_in(text, &plan, &agent(), Intent::New);
     assert!(
         again.already.is_some() && again.new.is_empty(),
         "the same plan"

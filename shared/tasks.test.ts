@@ -12,10 +12,12 @@ const declared = parseInterfaces(readFileSync(new URL("tasks.ts", here), "utf8")
 /** `Name -> { required, optional }` for each `export interface` of a source, from its properties written two spaces in. */
 function parseInterfaces(source: string): Map<string, { required: Set<string>; optional: Set<string> }> {
   const found = new Map<string, { required: Set<string>; optional: Set<string> }>();
-  for (const match of source.matchAll(/^export interface (\w+)[^{]*\{\n([\s\S]*?)\n\}/gm)) {
-    const required = new Set<string>();
-    const optional = new Set<string>();
-    for (const line of match[2].split("\n")) {
+  for (const match of source.matchAll(/^export interface (\w+)( extends (\w+))?[^{]*\{\n([\s\S]*?)\n\}/gm)) {
+    // `extends` takes the keys of the interface above it, which is written before it
+    const base = match[3] ? found.get(match[3]) : undefined;
+    const required = new Set<string>(base?.required);
+    const optional = new Set<string>(base?.optional);
+    for (const line of match[4].split("\n")) {
       const property = /^ {2}(\w+)(\?)?:/.exec(line);
       if (property) (property[2] ? optional : required).add(property[1]);
     }
@@ -39,6 +41,9 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TaskButton: { ask: { type: "TaskAsk" } },
   TaskAsk: { choices: { type: "TaskChoice", list: true } },
   TasksTurn: { rows: { type: "TaskTurnRow", list: true } },
+  TasksList: { crumbs: { type: "TaskCrumb", list: true }, bar: { type: "TaskBarPiece", list: true }, groups: { type: "TaskListGroup", list: true }, legend: { type: "TaskLegend" }, plan_hint: { type: "TaskPlanHint" } },
+  TaskListGroup: { rows: { type: "TaskListRow", list: true } },
+  TaskListRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, size: { type: "TaskSize" }, due: { type: "TaskDue" }, labels: { type: "TaskListLabel", list: true }, changed: { type: "TaskChanged" } },
   TaskTurnRow: { buttons: { type: "TaskButton", list: true } },
 };
 
@@ -114,4 +119,26 @@ test("a proposed unit's panel has its summary, its widest ripples, and every kin
   assert.deepEqual(panel.buttons.map((b: any) => b.ask?.kind ?? null), [null, "pick", "line", "confirm", "line"]);
   assert.equal(panel.buttons.filter((b: any) => b.primary).length, 1, "the screen leads with one");
   assert.deepEqual(problems, []);
+});
+
+test("the task-list goldens are TasksLists: every row a TaskListRow with its columns", () => {
+  const before = problems.length;
+  for (const name of ["task-list-view.json", "task-list-grouped.json"]) {
+    const golden = read(name);
+    check("TasksList", golden, name);
+    assert.ok(golden.groups.length > 0, name);
+  }
+  assert.deepEqual(problems.slice(before), []);
+  const all = read("task-list-view.json");
+  const rows = all.groups.flatMap((g: any) => g.rows);
+  // a unit carries its date itself; below it a date is shown only because it is late
+  assert.ok(rows.some((r: any) => r.due && r.due.from === null && r.due.mark === "late"));
+  assert.ok(rows.some((r: any) => r.due && r.due.from !== null && r.due.mark === "late"));
+  assert.ok(rows.some((r: any) => r.size.folder !== null) && rows.some((r: any) => r.size.folder === null));
+  assert.ok(rows.some((r: any) => r.unit_kind === "feature"));
+  const grouped = read("task-list-grouped.json");
+  assert.deepEqual(grouped.crumbs.map((c: any) => c.text), ["Miniblog", "1 Add likes"]);
+  assert.ok(grouped.groups.every((g: any) => g.key !== "" && g.count === g.rows.length));
+  // the types name every key the question can carry
+  assert.ok(declared.get("TasksList")!.required.has("plan_hint") && declared.get("TaskListRow")!.required.has("size"));
 });

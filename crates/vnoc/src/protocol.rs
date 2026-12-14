@@ -1094,6 +1094,43 @@ impl Request for Task {
     const METHOD: &'static str = "vnoc/task";
 }
 
+/// `vnoc/tasksList`: the List of the Tasks page (`tasks::list::ListView`), ready to draw: the rows under the focus, searched, grouped and sorted by the core. Asked again after
+/// `vnoc/tasksChanged`. With no store: `store: false`, no row, and the words to say.
+pub enum TasksList {}
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct TasksListParams {
+    /// only what is under this task; none is *All tasks*
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+    /// title, number, id, node name, label
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<String>,
+    /// `plan` · `state` · `file` · `who` · `kind` · `label:<key>` · `due`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// sorted by a column: `number` · `task` · `state` · `who` · `size` · `due` · `kind` · `changed`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<TasksListSort>,
+    /// `all` (every level, as a tree) or `leaves`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct TasksListSort {
+    pub by: String,
+    #[serde(default)]
+    pub desc: bool,
+}
+
+impl Request for TasksList {
+    type Params = TasksListParams;
+    /// `ListView`
+    type Result = serde_json::Value;
+    const METHOD: &'static str = "vnoc/tasksList";
+}
+
 /// `vnoc/tasksTurn`: *Your turn* (`tasks::serve::TurnView`): everything that waits for you, the longest waiting first, each row with its mark, its line, how long it has
 /// waited and its button; and the count that is on the TASKS title and in the status bar. Asked again after `vnoc/tasksChanged`, and once a minute while it is drawn.
 pub enum TasksTurn {}

@@ -54,6 +54,7 @@ pub mod edit;
 pub mod ghost_tree;
 pub mod here;
 pub mod id;
+pub mod list;
 pub mod log;
 pub mod place;
 pub mod plan;

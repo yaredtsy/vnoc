@@ -23,6 +23,7 @@ use crate::tasks::day::{self, Day};
 use crate::tasks::edit::{self, AddSpec, EditSpec, MoveTo};
 use crate::tasks::here::{self, Env};
 use crate::tasks::id::TaskId;
+use crate::tasks::list::{self, ListAsk};
 use crate::tasks::place::Place;
 use crate::tasks::plan_file::{Checked, Ctx, Intent, Refusal};
 use crate::tasks::serve::{self, DoAnswer, DoRefusal, Stamp, TaskAnswer};
@@ -47,6 +48,7 @@ enum Ask {
     Tree,
     Panel(String),
     Turn,
+    List(ListAsk),
 }
 
 /// Answers a request: the view kept under the stamp of the store now, or made from the store and the index.
@@ -68,12 +70,14 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
             Ask::Tree => serde_json::to_value(serve::no_store()),
             Ask::Panel(_) => serde_json::to_value(TaskAnswer::no_store()),
             Ask::Turn => serde_json::to_value(serve::no_store_turn()),
+            Ask::List(ask) => serde_json::to_value(list::no_store(ask, day::today())),
         }
         .map_err(internal)?;
         return Ok(match ask {
             Ask::Tree => state.tasks.tree(None, || view),
             Ask::Panel(id) => state.tasks.panel(&id, None, Day(0), || view),
             Ask::Turn => state.tasks.turn(None, 0, || view),
+            Ask::List(ask) => state.tasks.list(&ask.key(), None, day::today(), || view),
         });
     }
     ready_project(&state).await?;
@@ -95,6 +99,12 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
                 let now = now_seconds();
                 state.tasks.turn(stamp, now / 60, || {
                     make_turn(&store, project, &index, stamp, now)
+                })
+            }
+            Ask::List(ask) => {
+                let today = day::today();
+                state.tasks.list(&ask.key(), stamp, today, || {
+                    make_list(&store, project, &index, stamp, &ask, today)
                 })
             }
         };
@@ -196,6 +206,55 @@ fn make_turn(
         },
         false,
     )
+}
+
+fn make_list(
+    store: &Store,
+    project: &crate::project::Project,
+    index: &Index,
+    stamp: Option<Stamp>,
+    ask: &ListAsk,
+    today: Day,
+) -> serde_json::Value {
+    let rev = stamp.map_or(0, |s| s.rev);
+    with_reading(
+        store,
+        project,
+        index,
+        |loaded, computed, _, _| {
+            let logs = list::all_logs(&loaded.plan, store);
+            let view = list::list(
+                &loaded.plan,
+                &loaded.problems,
+                computed,
+                &logs,
+                rev,
+                ask,
+                today,
+            );
+            serde_json::to_value(view).unwrap_or_default()
+        },
+        false,
+    )
+}
+
+/// `vnoc/tasksList`: the List of the Tasks page: the rows under a focus, searched, grouped and sorted.
+pub(super) fn tasks_list(
+    core: &mut Core,
+    params: protocol::TasksListParams,
+) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
+    let core = core.clone();
+    timed("tasksList", async move {
+        let ask = ListAsk::from_words(
+            params.focus.as_deref(),
+            params.search.as_deref(),
+            params.group.as_deref(),
+            params.sort.as_ref().map(|s| (s.by.as_str(), s.desc)),
+            params.show.as_deref(),
+        )
+        .map_err(|why| ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, why))?;
+        Ok(answer(&core, Ask::List(ask)).await?.as_ref().clone())
+    })
 }
 
 /// `vnoc/tasks`: the rows of the tree.

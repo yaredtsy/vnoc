@@ -6833,8 +6833,8 @@ fn a_title_a_why_and_a_plan_edited_on_screen_are_logged_by_you_and_a_move_renumb
         .unwrap();
     assert_eq!(done["ok"], true, "{done}");
     let panel = core.request("vnoc/task", json!({ "id": like })).unwrap();
-    assert_eq!(panel["task"]["touches"][0]["why"], why);
-    assert_eq!(panel["task"]["touches"][0]["role"], "creates");
+    assert_eq!(panel["task"]["sections"]["touches"][0]["why"], why);
+    assert_eq!(panel["task"]["sections"]["touches"][0]["role"], "creates");
     // a part has no write, so no why: refused, and nothing written
     let before = tasks::snapshot(&root);
     let refused = core
@@ -6860,7 +6860,7 @@ fn a_title_a_why_and_a_plan_edited_on_screen_are_logged_by_you_and_a_move_renumb
     assert_eq!(done["ok"], true, "{done}");
     let panel = core.request("vnoc/task", json!({ "id": likes })).unwrap();
     assert_eq!(panel["task"]["brief"]["plan"], text);
-    assert_eq!(panel["task"]["words"], text);
+    assert_eq!(panel["task"]["sections"]["plan"], text);
     let entry = panel["task"]["log"]
         .as_array()
         .unwrap()
@@ -7078,5 +7078,590 @@ fn your_turn_with_no_store_is_no_row_and_a_verb_with_no_store_is_refused_and_nei
         (turn["count"].clone(), turn["message"].clone()),
         (json!(0), json!("nothing waits for you"))
     );
+    core.finish();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------- the List (TK33b)
+
+/// A core on the project with its first build done, a day fixed, and the poll slow (a List test does not wait for a change).
+fn list_core(root: &Path, today: &str) -> Core {
+    let mut core = Core::start_with_env(
+        Some(driver_path()),
+        root,
+        &[("VNOC_TASKS_POLL_MS", "100"), ("VNOC_TODAY", today)],
+    );
+    core.request("vnoc/structure", Value::Null).unwrap();
+    core.wait_for("vnoc/indexChanged");
+    core
+}
+
+/// The rows of a List as a page reads them: `number line`, with the depth as two spaces each.
+fn list_lines(view: &Value) -> Vec<String> {
+    view["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|g| g["rows"].as_array().unwrap().iter())
+        .map(|r| {
+            format!(
+                "{}{} {}",
+                "  ".repeat(r["depth"].as_u64().unwrap() as usize),
+                r["number"].as_str().unwrap_or(""),
+                r["line"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+fn list_rows(view: &Value) -> Vec<&Value> {
+    view["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|g| g["rows"].as_array().unwrap().iter())
+        .collect()
+}
+
+fn list_row<'a>(view: &'a Value, number: &str) -> &'a Value {
+    list_rows(view)
+        .into_iter()
+        .find(|r| r["number"] == number)
+        .unwrap_or_else(|| panic!("no row {number} in {:?}", list_lines(view)))
+}
+
+fn list_numbers(view: &Value) -> Vec<String> {
+    list_rows(view)
+        .iter()
+        .map(|r| r["number"].as_str().unwrap_or("").to_string())
+        .collect()
+}
+
+#[test]
+fn the_list_at_all_tasks_has_every_task_of_the_three_units_in_the_plans_order_and_focus_goes_in_one_level()
+ {
+    let (root, ids) = tasks_planned("list-all");
+    let mut core = list_core(&root, "2026-12-15");
+    let tree = core.request("vnoc/tasks", Value::Null).unwrap();
+    let view = core.request("vnoc/tasksList", json!({})).unwrap();
+    assert_eq!(view["store"], true);
+    assert_eq!(view["focus"], Value::Null);
+    assert_eq!(view["crumbs"], json!([]));
+    // every task the tree has, in its order, each at its depth
+    let as_tree: Vec<String> = tree["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            format!(
+                "{}{} {}",
+                "  ".repeat(r["depth"].as_u64().unwrap() as usize),
+                r["number"].as_str().unwrap_or(""),
+                r["line"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(list_lines(&view), as_tree);
+    assert_eq!(view["total"].as_u64().unwrap() as usize, as_tree.len());
+    assert_eq!(
+        view["summary"], "10 leaves · 1 doing · 1 review · 1 ready · 3 waiting · 4 proposed",
+        "{}",
+        view["summary"]
+    );
+    // a row is TK38's row, with more columns
+    let save = list_row(&view, "1.1.2");
+    assert_eq!(save["line"], "save_like");
+    assert_eq!(save["role"], "+");
+    assert_eq!(save["size"]["text"], "blog/store");
+    assert_eq!(save["state"], "doing");
+    assert_eq!(save["allows"]["why"], true);
+    let tops: Vec<&str> = list_rows(&view)
+        .iter()
+        .filter(|r| r["depth"] == 0)
+        .map(|r| r["line"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        tops,
+        ["Add likes", "Follow users", "Rename Post.body to text"]
+    );
+
+    // focused on likes: only its tasks, one level down, and the way from the top
+    let likes = id_of(&ids, "likes:likes");
+    let focused = core
+        .request("vnoc/tasksList", json!({ "focus": likes }))
+        .unwrap();
+    assert_eq!(focused["focus"], likes);
+    let crumbs: Vec<&str> = focused["crumbs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(crumbs.join(" › "), "Miniblog › 1 Add likes");
+    assert_eq!(focused["crumbs"][0]["project"], true);
+    assert_eq!(focused["crumbs"][1]["project"], false);
+    let numbers = list_numbers(&focused);
+    assert!(numbers.iter().all(|n| n.starts_with("1.")), "{numbers:?}");
+    assert!(
+        !numbers.contains(&"1".to_string()),
+        "the focus is the head of the page, not a row"
+    );
+    assert_eq!(
+        list_rows(&focused)[0]["depth"],
+        0,
+        "depth is from the focus"
+    );
+    assert_eq!(
+        focused["summary"], "6 leaves · 1 doing · 1 review · 1 ready · 3 waiting",
+        "{}",
+        focused["summary"]
+    );
+    // a part: its leaves
+    let store_part = id_of(&ids, "likes:store");
+    let part = core
+        .request("vnoc/tasksList", json!({ "focus": store_part }))
+        .unwrap();
+    assert_eq!(
+        list_numbers(&part)
+            .iter()
+            .filter(|n| n.matches('.').count() == 2)
+            .count(),
+        list_rows(&part).len()
+            - list_rows(&part)
+                .iter()
+                .filter(|r| r["kind"] == "ripple")
+                .count()
+    );
+    // a task that is not there any more: the list is at All tasks, and says the focus is gone
+    let gone = core
+        .request("vnoc/tasksList", json!({ "focus": "zzzz" }))
+        .unwrap();
+    assert_eq!(gone["focus"], Value::Null);
+    assert_eq!(gone["focus_gone"], "zzzz");
+    assert_eq!(list_lines(&gone), as_tree);
+    // a word that is not one of the ways is refused with the ways there are
+    let refused = core.request("vnoc/tasksList", json!({ "group": "colour" }));
+    assert!(refused.is_err(), "{refused:?}");
+    core.finish();
+}
+
+#[test]
+fn show_leaves_is_the_ten_leaves_and_no_part_and_a_group_by_file_holds_what_is_written_in_it() {
+    let (root, ids) = tasks_planned("list-leaves");
+    let mut core = list_core(&root, "2026-12-15");
+    let leaves = core
+        .request("vnoc/tasksList", json!({ "show": "leaves" }))
+        .unwrap();
+    let rows = list_rows(&leaves);
+    assert_eq!(rows.len(), 10, "{:?}", list_lines(&leaves));
+    assert!(rows.iter().all(|r| r["kind"] == "leaf" && r["depth"] == 0));
+    // grouped by the node's file
+    let by_file = core
+        .request("vnoc/tasksList", json!({ "group": "file" }))
+        .unwrap();
+    let group = by_file["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["key"] == "blog/store/likes.py")
+        .expect("a group for blog/store/likes.py");
+    let held: Vec<String> = group["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            format!(
+                "{} {}",
+                r["number"].as_str().unwrap(),
+                r["line"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(group["count"], 3);
+    assert!(
+        held.iter().any(|h| h.ends_with("save_like"))
+            && held.iter().any(|h| h.ends_with("count_likes"))
+            && held.iter().any(|h| h.starts_with("1.0.1 ")),
+        "{held:?}"
+    );
+    // every leaf is in exactly one group, the heads say how many, and the groups are in the order of their files
+    let total: u64 = by_file["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["count"].as_u64().unwrap())
+        .sum();
+    assert_eq!(total, 10);
+    let keys: Vec<&str> = by_file["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["key"].as_str().unwrap())
+        .collect();
+    let mut sorted = keys.clone();
+    sorted.sort();
+    assert_eq!(keys, sorted);
+    // by state: what needs a look first
+    let by_state = core
+        .request("vnoc/tasksList", json!({ "group": "state" }))
+        .unwrap();
+    let titles: Vec<&str> = by_state["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles.first(), Some(&"review"), "{titles:?}");
+    assert_eq!(titles.last(), Some(&"proposed"), "{titles:?}");
+    // by who: a claim names who, the others are nobody's
+    let by_who = core
+        .request("vnoc/tasksList", json!({ "group": "who" }))
+        .unwrap();
+    let who: Vec<&str> = by_who["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(who.last(), Some(&"nobody"), "{who:?}");
+    // by kind: the unit's word, and its leaves with it
+    let by_kind = core
+        .request("vnoc/tasksList", json!({ "group": "kind" }))
+        .unwrap();
+    assert_eq!(
+        by_kind["groups"][0]["title"], "feature",
+        "{}",
+        by_kind["groups"]
+    );
+    let _ = ids;
+    core.finish();
+}
+
+#[test]
+fn search_keeps_what_it_finds_and_the_tasks_above_it_and_sort_goes_inside_each_parent() {
+    let (root, ids) = tasks_planned("list-search");
+    let mut core = list_core(&root, "2026-12-15");
+    let found = core
+        .request("vnoc/tasksList", json!({ "search": "count" }))
+        .unwrap();
+    let numbers = list_numbers(&found);
+    assert!(numbers.contains(&"1.1.3".to_string()), "{numbers:?}");
+    // its parents are kept, and are not themselves a find
+    assert!(numbers.contains(&"1.1".to_string()) && numbers.contains(&"1".to_string()));
+    assert_eq!(list_row(&found, "1.1")["matched"], false);
+    assert_eq!(list_row(&found, "1.1.3")["matched"], true);
+    assert!(
+        !list_rows(&found).iter().any(|r| r["line"] == "build_feed"),
+        "{:?}",
+        list_lines(&found)
+    );
+    assert!(found["found"].as_u64().unwrap() < found["total"].as_u64().unwrap());
+    // a number finds the task and what is under it; an id finds the task
+    let by_number = core
+        .request("vnoc/tasksList", json!({ "search": "1.1" }))
+        .unwrap();
+    assert!(list_numbers(&by_number).contains(&"1.1.2".to_string()));
+    let by_id = core
+        .request(
+            "vnoc/tasksList",
+            json!({ "search": id_of(&ids, "likes:save") }),
+        )
+        .unwrap();
+    assert_eq!(by_id["found"], 1);
+    // a search for nothing is no row, and says so by its count
+    let none = core
+        .request("vnoc/tasksList", json!({ "search": "qqqqq" }))
+        .unwrap();
+    assert_eq!(
+        (none["found"].clone(), list_rows(&none).len()),
+        (json!(0), 0)
+    );
+
+    // sorted by number, descending, inside each parent: the units, and each unit's parts, and each part's leaves, the last first
+    let plain = core.request("vnoc/tasksList", json!({})).unwrap();
+    let down = core
+        .request(
+            "vnoc/tasksList",
+            json!({ "sort": { "by": "number", "desc": true } }),
+        )
+        .unwrap();
+    let units = |v: &Value| -> Vec<String> {
+        list_rows(v)
+            .iter()
+            .filter(|r| r["depth"] == 0)
+            .map(|r| r["number"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(units(&plain), ["1", "2", "3"]);
+    assert_eq!(units(&down), ["3", "2", "1"]);
+    let likes_parts = |v: &Value| -> Vec<String> {
+        list_rows(v)
+            .iter()
+            .filter(|r| r["depth"] == 1 && r["number"].as_str().unwrap().starts_with("1."))
+            .map(|r| r["number"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let mut reversed = likes_parts(&plain);
+    reversed.reverse();
+    assert_eq!(likes_parts(&down), reversed);
+    // a row still sits under its own parent: depth first
+    let lines = list_lines(&down);
+    let at = |text: &str| lines.iter().position(|l| l.trim() == text).unwrap();
+    assert!(
+        at("3 Rename Post.body to text") < at("2 Follow users")
+            && at("2 Follow users") < at("1 Add likes"),
+        "{lines:?}"
+    );
+    // sorted by task: the titles, a to z; flat over all
+    let by_task = core
+        .request(
+            "vnoc/tasksList",
+            json!({ "show": "leaves", "sort": { "by": "task" } }),
+        )
+        .unwrap();
+    let names: Vec<String> = list_rows(&by_task)
+        .iter()
+        .map(|r| r["line"].as_str().unwrap().to_lowercase())
+        .collect();
+    let mut sorted = names.clone();
+    sorted.sort();
+    assert_eq!(names, sorted);
+    core.finish();
+}
+
+#[test]
+fn a_units_size_counts_its_distinct_nodes_once_and_a_date_is_shown_where_it_is_written_and_below_it_only_when_late()
+ {
+    let (root, ids) = tasks_planned("list-due");
+    let likes = id_of(&ids, "likes:likes").to_string();
+    // a date, by you, on the unit: written as `edit --due` writes it
+    let out = vnoc_task(&root, &["edit", &likes, "--due", "2026-12-20"], "", None);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core.request("vnoc/tasksList", json!({})).unwrap();
+    let unit = list_row(&view, "1");
+    assert_eq!(unit["due"]["day"], "2026-12-20");
+    assert_eq!(unit["due"]["short"], "Dec 20");
+    assert_eq!(unit["due"]["mark"], "due soon");
+    assert!(unit["due"]["from"].is_null(), "the unit carries it itself");
+    let leaf = list_row(&view, "1.1.2");
+    assert!(
+        leaf["due"].is_null(),
+        "below the unit, a date is shown only when late: {leaf}"
+    );
+    // the size of a unit: its leaves, the distinct nodes they write (a ripple's too), the files they are in
+    let size = &unit["size"];
+    assert_eq!(size["leaves"], 6);
+    let nodes = size["nodes"].as_u64().unwrap();
+    let files = size["files"].as_u64().unwrap();
+    assert!(nodes >= 6 && files >= 3 && files <= nodes, "{size}");
+    assert_eq!(size["text"], format!("{nodes} nodes · {files} files"));
+    // a part's nodes are in its unit's, and the unit's are the union: no node twice
+    let sum: u64 = ["1.0", "1.1", "1.2"]
+        .iter()
+        .filter_map(|n| list_rows(&view).into_iter().find(|r| r["number"] == *n))
+        .map(|r| r["size"]["nodes"].as_u64().unwrap())
+        .sum();
+    assert!(
+        nodes <= sum,
+        "the unit counts a node once: {nodes} of {sum}"
+    );
+    core.finish();
+    // the same plan on the 21st: the unit and its open leaves are late; a done leaf is not
+    tasks::set_state(&root, id_of(&ids, "likes:like"), "done");
+    let mut core = list_core(&root, "2026-12-21");
+    let view = core.request("vnoc/tasksList", json!({})).unwrap();
+    assert_eq!(list_row(&view, "1")["due"]["mark"], "late");
+    let leaf = list_row(&view, "1.1.3");
+    assert_eq!(leaf["due"]["mark"], "late", "{leaf}");
+    assert_eq!(leaf["due"]["from"], "Add likes");
+    assert!(
+        list_row(&view, "1.1.1")["due"].is_null(),
+        "a done leaf is never late: {}",
+        list_row(&view, "1.1.1")
+    );
+    // by due: late first
+    let by_due = core
+        .request("vnoc/tasksList", json!({ "group": "due" }))
+        .unwrap();
+    let heads: Vec<&str> = by_due["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(heads.first(), Some(&"late"), "{heads:?}");
+    assert_eq!(heads.last(), Some(&"none"), "{heads:?}");
+    core.finish();
+}
+
+#[test]
+fn asking_the_list_again_reads_no_task_file_and_a_change_of_the_store_makes_it_again() {
+    let (root, ids) = tasks_planned("list-kept");
+    let likes = id_of(&ids, "likes:likes");
+    let (mut core, _) = tasks_core(&root);
+    let first = core
+        .request("vnoc/tasksList", json!({ "group": "state" }))
+        .unwrap();
+    // a task file changed by hand and `rev` left as it was: the answer is the one made from the files as they were
+    tasks::patch_task(&root, likes, |t| {
+        t.replace("title = \"Add likes\"", "title = \"Add LIKES\"")
+    });
+    assert_eq!(
+        core.request("vnoc/tasksList", json!({ "group": "state" }))
+            .unwrap(),
+        first
+    );
+    // another ask is made from the files as they are now: the answers are kept for each ask, under the one stamp
+    let other = core.request("vnoc/tasksList", json!({})).unwrap();
+    assert_eq!(other["groups"][0]["rows"][0]["line"], "Add LIKES");
+    // `rev` moved: the same ask is made again
+    std::fs::write(
+        tasks::store_dir(&root).join("rev"),
+        (store_rev(&root) + 1).to_string(),
+    )
+    .unwrap();
+    core.wait_for("vnoc/tasksChanged");
+    let again = core
+        .request("vnoc/tasksList", json!({ "group": "state" }))
+        .unwrap();
+    assert_ne!(again["rev"], first["rev"]);
+    core.finish();
+}
+
+#[test]
+fn the_list_of_a_folder_with_no_store_is_one_line_and_makes_no_folder() {
+    let root = tasks_project("list-none");
+    let (mut core, _) = tasks_core(&root);
+    let view = core.request("vnoc/tasksList", json!({})).unwrap();
+    assert_eq!(view["store"], false);
+    assert_eq!(view["groups"], json!([]));
+    assert!(
+        view["message"].as_str().unwrap().contains("no tasks yet"),
+        "{view}"
+    );
+    assert_eq!(
+        view["plan_hint"]["copy"],
+        "Plan this as tasks: run `vnoc guide task` first"
+    );
+    assert_eq!(view["plan_hint"]["lines"].as_array().unwrap().len(), 2);
+    assert!(!tasks::store_dir(&root).exists(), "a read makes no folder");
+    core.finish();
+}
+
+/// A plan of ten units, ten parts each, nine leaves each (each part makes a file of its own: the core adds the leaf that creates it): about a thousand tasks.
+fn thousand_tasks_plan() -> String {
+    let mut text = String::from("[[task]]\nkey = \"big\"\ntitle = \"Big\"\n");
+    for u in 0..10 {
+        text += &format!(
+            "\n[[task]]\nkey = \"u{u}\"\nunder = \"big\"\ntitle = \"Unit {u}\"\nunit = true\n"
+        );
+        for p in 0..10 {
+            text += &format!(
+                "\n[[task]]\nkey = \"u{u}p{p}\"\nunder = \"u{u}\"\ntitle = \"Part {p}\"\n"
+            );
+            for l in 0..9 {
+                text += &format!(
+                    "\n[[task]]\nkey = \"u{u}p{p}l{l}\"\nunder = \"u{u}p{p}\"\ncreates = \"blog/gen/u{u}p{p}.py::step_{u}_{p}_{l}\"\nnode-kind = \"function\"\nwhy = \"makes step {l} of part {p} of unit {u}\"\n"
+                );
+            }
+        }
+    }
+    text
+}
+
+#[test]
+fn a_plan_of_a_thousand_tasks_is_one_answer_in_the_time_a_list_may_take_and_asking_again_reads_no_task_file()
+ {
+    let root = tasks_project("list-1000");
+    let planned = std::time::Instant::now();
+    let out = vnoc_task(
+        &root,
+        &["plan", "--file", "-"],
+        &thousand_tasks_plan(),
+        None,
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    eprintln!("[measure] plan of the thousand: {:?}", planned.elapsed());
+    let count = std::fs::read_dir(tasks::store_dir(&root).join("tasks"))
+        .unwrap()
+        .count();
+    assert!(count >= 1000, "{count} tasks");
+    let mut core = list_core(&root, "2026-12-15");
+    let started = std::time::Instant::now();
+    let first = core.request("vnoc/tasksList", json!({})).unwrap();
+    let cold = started.elapsed();
+    assert_eq!(
+        first["total"].as_u64().unwrap() as usize,
+        count - 1,
+        "every task but the top one"
+    );
+    // a different ask is made from the store once more: the same stamp, the files read again
+    let started = std::time::Instant::now();
+    let grouped = core.request("vnoc/tasksList", json!({ "group": "file", "search": "step_3", "sort": { "by": "changed", "desc": true } })).unwrap();
+    let another = started.elapsed();
+    assert!(grouped["found"].as_u64().unwrap() > 0);
+    // the same ask again: kept
+    let started = std::time::Instant::now();
+    let again = core.request("vnoc/tasksList", json!({})).unwrap();
+    let kept = started.elapsed();
+    eprintln!(
+        "[measure] {count} tasks: the first answer {cold:?}, another ask {another:?}, the same ask again {kept:?}"
+    );
+    assert_eq!(again, first);
+    // reads no task file: a task file changed by hand under the same `rev` is not seen
+    let id = std::fs::read_dir(tasks::store_dir(&root).join("tasks"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .file_name()
+        .to_string_lossy()
+        .to_string();
+    tasks::patch_task(&root, &id, |t| format!("{t}\nunknown_key = 1\n"));
+    assert_eq!(core.request("vnoc/tasksList", json!({})).unwrap(), first);
+    // the budget of `build/05` TK33b is for the product, a release build; a debug build is several times slower, and only guards against a plan that takes seconds
+    let budget = if cfg!(debug_assertions) {
+        std::time::Duration::from_secs(5)
+    } else {
+        std::time::Duration::from_millis(200)
+    };
+    assert!(
+        cold < budget,
+        "[measure] one answer for {count} tasks took {cold:?}; the budget is {budget:?}"
+    );
+    core.finish();
+}
+
+#[test]
+fn the_list_is_the_golden_file_at_all_tasks_and_grouped_by_file_under_likes() {
+    let (root, ids) = tasks_planned("list-golden");
+    let likes = id_of(&ids, "likes:likes").to_string();
+    let out = vnoc_task(&root, &["edit", &likes, "--due", "2026-12-20"], "", None);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    tasks::fix_times(&root);
+    let mut core = list_core(&root, "2026-12-21");
+    let mut all = core.request("vnoc/tasksList", json!({})).unwrap();
+    all["rev"] = json!(0); // the number of writes is not what is kept
+    golden("task-list-view.json", &all, &ids);
+    let mut grouped = core
+        .request(
+            "vnoc/tasksList",
+            json!({ "focus": likes, "group": "file", "show": "leaves", "sort": { "by": "task" } }),
+        )
+        .unwrap();
+    grouped["rev"] = json!(0);
+    golden("task-list-grouped.json", &grouped, &ids);
     core.finish();
 }
