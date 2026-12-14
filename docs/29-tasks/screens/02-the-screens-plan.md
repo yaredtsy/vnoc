@@ -423,7 +423,7 @@ You are in the code and want to know what is planned for what you are looking at
 | in the filtered list, **the tasks that write come first**, then the ones that only read, then a ripple's | what will change the code is on top; the order is the core's, as every order is |
 | the filter says what it is filtering by, and one click clears it: `On blog/feed.py::rank_posts ✕` | a filter you forgot looks like missing tasks |
 | the filter follows the selection while it is on. A node with no tasks shows *nothing planned here*, and **New Task Here…** | |
-| done tasks are not shown by it. **Task History**, in the node's menu, is every task that ever touched the node, with the Timeline | |
+| done tasks are not shown by it. **Task History**, in the node's menu, is every task that ever touched the node, with the Timeline. Built with the Timeline, piece G (§10) |
 
 ## 9. What is easy to forget
 

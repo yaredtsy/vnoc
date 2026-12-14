@@ -669,7 +669,7 @@ Commit: `tasks TK8: ask and answer, pass and send back; reopen a finished leaf; 
 | `search.rs` (the core's side of `vnoc-search`) | ghosts join the corpus of names with a `planned` mark, and their why joins the doc text ([`../model/02`](../model/02-ghosts-and-new-code.md) §4). `crates/vnoc-search` itself changes only if its entry type cannot carry a mark **[check]** in this step: read `vnoc-search/src/names.rs` and `docs.rs` first, and write here which it is |
 | | **[check] answered (TK9, 2026-12-14): the entry type cannot carry a mark, and does not need to.** `NodeEntry` and `DocEntry` (`vnoc-search/src/lib.rs`) have no field for one, and `names.rs` and `docs.rs` rank by tiers and BM25 over what they are given. The ghosts are a corpus of their own (`search::ghost_corpus`), searched with the same query by the same `run`, and their hits are put after the code's: *which corpus a hit came from is the mark*. `vnoc-search` is unchanged |
 | `cli/find.rs`, `cli/tree.rs` | `find`: ghosts under the real nodes, `--no-planned`; `tree [<path>] --planned` and `--planned-only` |
-| `tasks/similar.rs` | the name lookup of TK5 now goes through search (one way to ask "is there something called this") |
+| `tasks/similar.rs` | unchanged: TK5's lookup is by the exact name, and search ranks by tiers, so going through it would change which plans are accepted (seen by TK9's coder, 2026-12-14) |
 | golden `find-planned.txt`, `.json`, `tree-planned.txt` | |
 
 Tests: `vnoc find count_l` lists `ƒ count_likes  planned · 1.1.3`; `vnoc find "count a post's likes"` finds it by its why;

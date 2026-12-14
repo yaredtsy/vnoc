@@ -287,7 +287,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK33c** | nothing | | |
 | **TK25a** | nothing | | |
 | **TK25** | nothing | | |
-| **TK25b** | *Task History* in a node's menu (`screens/02` §8: every task that ever touched it) | the node menus | with the Timeline, piece G |
+| **TK25b** | nothing | | |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 
 Not blocking any step: **G1** (story 3's start), and the first-build floor of `path` ([`../agents/06`](../agents/06-context-and-seams.md) §9, 1).

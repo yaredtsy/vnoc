@@ -639,5 +639,7 @@ Written from the report of TK9, TK25a and TK25 and the diff (`cbb574f4`, `22abfc
 | several rows of the List selected at once, for *drop* and *move* (`screens/02` §5.2): `drop` and `move` of a list of tasks in one write | a by-hand pass that misses it; until then a verb acts on one task, and a parent carries what is under it |
 | *Copy as Text* on the Overview and the List (`screens/02` §9): what is on screen as plain text, for a message | after the core (the user, 2026-12-14), when a by-hand pass misses it |
 | *only its nodes* on the canvas (`screens/02` §7): while a task is selected, what it does not touch is hidden, not dimmed | after the core (the user, 2026-12-14), when the lens's dimming is not enough on a big canvas |
+| a ghost's leaf's `plan.md` as doc text in search, ranked under its why ([`../model/02`](../model/02-ghosts-and-new-code.md) §4) | TK9 did not build it: `vnoc-search` cannot be told *ranked under* without changing it. When a search for a planned node misses what its plan says |
+| *Task History* in a node's menu (`screens/02` §8) | with the Timeline, piece G (the user, 2026-12-14): before work is done a node has no history |
 
 Back: [`../README.md`](../README.md)
