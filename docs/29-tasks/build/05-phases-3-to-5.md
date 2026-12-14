@@ -510,5 +510,6 @@ Commit: `tasks TK33d: the Overview`.
 | MCP | 21.08 §1's three conditions, unchanged |
 | a drivers' rule for folders (a package needs `__init__.py`) | the first plan that gets it wrong |
 | several rows of the List selected at once, for *drop* and *move* (`screens/02` §5.2): `drop` and `move` of a list of tasks in one write | a by-hand pass that misses it; until then a verb acts on one task, and a parent carries what is under it |
+| *Copy as Text* on the Overview and the List (`screens/02` §9): what is on screen as plain text, for a message | after the core (the user, 2026-12-14), when a by-hand pass misses it |
 
 Back: [`../README.md`](../README.md)

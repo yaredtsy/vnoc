@@ -284,7 +284,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | | the big plan the by-hand passes load | the by-hand tests | `pnpm tasks:try --big` (from TK33): Miniblog with a made-up plan of about 200 tasks beside its three plans. A project of yours, planned by an agent, is stop 1's |
 | **TK38** | nothing | | |
 | **TK33** | nothing | | |
-| **TK33c** | *Copy as Text* (`screens/02` §9) on the Overview and the List | the page | after the core: one row under *later* in `05` |
+| **TK33c** | nothing | | |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 
 Not blocking any step: **G1** (story 3's start), and the first-build floor of `path` ([`../agents/06`](../agents/06-context-and-seams.md) §9, 1).

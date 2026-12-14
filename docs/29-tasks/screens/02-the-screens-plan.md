@@ -432,7 +432,7 @@ You are in the code and want to know what is planned for what you are looking at
 | **the keyboard** | `1` – `8` the views · arrows move · `Enter` selects, then focuses · `Backspace` up · `/` search · `Y` Your turn · `Esc` closes the panel. Every button is reachable by Tab and has a name for a screen reader |
 | **a narrow window** | the page's panel goes under the view below a width. A card never gets narrower than its number and mark |
 | **handing a task to an agent** | `▶` on a row, a card and the panel copies *"Work on task k7f3: run `vnoc task show k7f3` first"*. The id can be copied from the same menu |
-| **sharing a view of the project** | `Copy as Text` on the Overview and the List: what is on screen, as plain text, for a message or a document |
+| **sharing a view of the project** | `Copy as Text` on the Overview and the List: what is on screen, as plain text, for a message or a document. Built after the core ([`../build/05`](../build/05-phases-3-to-5.md), *What is not scheduled*) |
 | **where the screen state is kept** | per workspace, in the extension's own state, never in the store |
 | **more than one window** on one repository | each follows the store by itself; nothing is locked by a window |
 | **commands in the palette** | `V-NOC: Open Tasks` · `Show Your Turn` · `New Task…` · `Tasks on This Node` · `Show Planned Nodes` |
