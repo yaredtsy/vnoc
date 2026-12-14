@@ -128,7 +128,7 @@ crates/vnoc/src/tasks/
 ├── inbox.rs        what the holder has not read · read first             TK19
 ├── check_run.rs    running a check                                       TK7
 ├── commits.rs      commit points: the tasks with commit · the message    TK7
-├── ghosts.rs       ghosts as entries for search and the tree             TK9
+├── ghosts.rs       ghosts as entries · what stands on the code · the lens  TK9, TK25a
 ├── when.rs         families · names · presets · the floors               TK5 (a stub: what `balanced` says), TK12
 ├── git.rs          every call of git                                     TK13
 ├── flags.rs        the five planned meetings · their answers             TK14
