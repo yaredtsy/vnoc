@@ -581,6 +581,58 @@ disagreed, with the file and the line, and what you settled; anything you could 
 deleted; the disk at the start and at the end.
 ```
 
+### The prompt of increment 7, second part (TK25b), given 2026-12-15
+
+```
+You are implementing the second part of increment 7 of docs/29-tasks in the vnoc repo: TK25b
+(from a node to its tasks).
+Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
+On the branch: increments 1 to 6, TK33e, and increment 7's first part (TK25 1bda5bb is the
+last code), and the plan's edits after.
+
+Read first:
+  docs/29-tasks/build/05-phases-3-to-5.md, "TK25b" (all of it), and "Increment 7 (first
+    part), as built"
+  docs/29-tasks/build/01-order.md §2 (the rules of every step); §6's row of TK25b (nothing open)
+  docs/29-tasks/screens/02-the-screens-plan.md §8 (from a node to its tasks: every row), §3
+    (one selection), §5 (the page's `code ▾`)
+  docs/29-tasks/model/03-needs-flags-experiments.md §3 (a touch counts on the nodes above it)
+  crates/vnoc/src/tasks/ghosts.rs, serve.rs, list.rs, edit.rs, server/tasks.rs, shared/tasks.ts,
+  extension/src/tasks.ts, taskActions.ts, webview/src/sidebar/tasks/, webview/src/taskspage/,
+  the node menus (webview/src/node-card/, webview/src/sidebar/Row.tsx, extension's editor menu)
+
+One commit: `tasks TK25b: from a node to its tasks`
+Then a `docs:` commit: rows in "Increment 7, as built" in build/05 for what you settled. It is
+part of the step.
+
+Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
+and the line. Do not choose a rule of the model.
+
+Rules:
+- No logic in TypeScript (P1): which tasks touch a node, how each touches it, and their order
+  are the core's.
+- An idea added by New Task Here is a draft made by `add`, by you; a leaf is TK24a's add.
+- A finding needs evidence: the test or the command, and its output.
+- Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
+- Checks: cargo test -p vnoc --lib tasks; cargo test -p vnoc --test task and --test lifecycle
+  (VNOC_DRIVER set to the release Python driver); the unit tests of shared/, webview/ and
+  extension/ you touch; the window suites VNOC_SUITE=tasks with the release drivers. Goldens are
+  made again with VNOC_BLESS=1 and read before they are committed. After the commit, once:
+  cargo clippy -p vnoc --all-targets -- -D warnings. Do not build debug drivers. Do not run
+  cargo fmt or prettier on files outside this step.
+- The disk is small: say how much is free at the start and at the end. Delete nothing but
+  target/debug/incremental of this worktree, and only if the disk fills; say so.
+- At the end, run tools/tasks-try and leave ../vnoc-tasks-try/miniblog as it makes it.
+- Do not push.
+
+Report at the end: what each file does; screenshots (tools/media) on tools/tasks-try's
+Miniblog: TASKS filtered on blog/store, on rank_posts, the page's `code ▾` on a node, and New
+Task Here's quick pick; where they differ from screens/02 §8; the tests and their results; the
+line tools/tasks-try printed; every place where the docs were silent or disagreed, with the file
+and the line, and what you settled; anything you could not run or deleted; the disk at the
+start and at the end.
+```
+
 ## 8. What goes to Fable, and what does not
 
 The user wants only the high-level questions to reach Fable. Everything else is yours.
