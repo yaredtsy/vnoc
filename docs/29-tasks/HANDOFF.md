@@ -112,7 +112,7 @@ Rules that every prompt carries:
 | **increment 3** | built and reviewed: the fixes owed by increment 2 `e9843c6`, TK24a `d9cbfb8`, what it settled `64c0d87` (a table in `build/05`). **Owed, as the first commit of the next screen step:** the core remembers what it last told the editor in one slot, so a look by anything else can hide a change from the page (the coder made its test wait; the core was not fixed): send `tasksChanged` whenever `rev` moved since that window last heard |
 | **the screens' plan** | Fable's [`screens/02`](screens/02-the-screens-plan.md) (`18aaba55`, the user's ask): the Tasks page with eight views, one look, the panel as a person's view, the order A to G (§10). **The order is agreed** (the user, 2026-12-13: it was their ask), with B in two increments, B1 and B2: it is `build/01` §1. Question 2 is answered: a due date, yes (D53); question 3: a release or an area is a top task, a second grouping is a label (§2); question 4: an idea is a draft unit, ranked among its siblings, one list per top task (§5.5); question 5: a selected folder shows the tasks of everything in it, writes first (§8); question 6, what the Overview misses, is the by-hand test of increment 6. All its questions are answered. Piece A is the panel drawn from its parts as data (the user's screenshot of increment 2 asked for it) |
 | **increment 4** | built and reviewed: the fix of the one slot `3f2fd86`, TK38 `e522ece`, TK38a `240aabe` (a row's name comes first; the legend's word for `adds`), what they settled `060da50`, `03b6d31` (a table in `build/05`). TK38's coder deleted more than its prompt allowed (build outputs only, said in its report); TK38a's deleted nothing. **Next: the user's by-hand pass of increment 4** (open three tasks: can a brief be read without reading every word?); its notes become rows of `build/01` §6. Two looks for that pass, from the as-built table: below 240 px a row has no right side and no node icon, and a leaf's mark stands left of its parent's; *Your turn*'s `Look` button does not give way at 210 px |
-| **increment 5** | built and reviewed: TK33a `ba12fc6` (the due date), TK33b `99eed2e` (the core answers the List; 1 122 tasks in 182 ms), TK33 `fb44991` (the page); what it settled is a table in `build/05`, written by the reviewer (the coder did not). **Owed, as TK38b's first commit:** the dock's ✕ closes only the dock's panel (`screens/02` §3: each closes on its own); the core says a due date's *after <task> (<date>)* whole. And, from the user's by-hand pass: at the top the page's head shows the project's name as a title, with no `←` and no path (`screens/02` §5, *the focus*). The user's by-hand pass is done (2026-12-14): the head at the top (owed above), and the Brief is messy: three layouts mocked up (`screens/mockups/panel-layouts.html`), the user chose **A, blocks**: **TK38b** builds it, after those owed fixes. Next: the question of *Edit rules* (no command writes `rules.md`), then TK38b's prompt, then B2 written out |
+| **increment 5** | built and reviewed: TK33a `ba12fc6` (the due date), TK33b `99eed2e` (the core answers the List; 1 122 tasks in 182 ms), TK33 `fb44991` (the page); what it settled is a table in `build/05`, written by the reviewer (the coder did not). **Owed, as TK38b's first commit:** the dock's ✕ closes only the dock's panel (`screens/02` §3: each closes on its own); the core says a due date's *after <task> (<date>)* whole. And, from the user's by-hand pass: at the top the page's head shows the project's name as a title, with no `←` and no path (`screens/02` §5, *the focus*). The user's by-hand pass is done (2026-12-14): the head at the top (owed above), and the Brief is messy: three layouts mocked up (`screens/mockups/panel-layouts.html`), the user chose **A, blocks**: **TK38b** builds it, after those owed fixes. *Edit rules* agreed (`edit --rules-file`, TK38b's second commit). TK38b's prompt is in §7. Then B2 written out |
 | **guarding against the agent** | no new rule and no new code now (hooks come later): the answer with no code, one row under *later, with hooks*, and go on. These need not go to Fable |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
 | TK4 and on | each has rows in `build/01` §6 |
@@ -357,6 +357,64 @@ turn dropped over the List, the window narrow with the panel under the List; the
 results; the line tools/tasks-try printed; every place where the docs were silent or disagreed,
 with the file and the line, and what you settled; anything you could not run or deleted; the
 disk at the start and at the end.
+```
+
+### The prompt of TK38b, given 2026-12-14
+
+```
+You are implementing TK38b of docs/29-tasks in the vnoc repo: the task panel as blocks (the
+layout the user chose from a mockup), after two smaller commits: what increment 5 owed, and
+editing a task's rules.
+Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
+On the branch: increments 1 to 5 (TK33 fb44991 is the last code), and the plan's edits after.
+
+Read first:
+  docs/29-tasks/build/05-phases-3-to-5.md, "TK38b" (all of it), and the "as built" tables of
+    increments 4 and 5 (what was settled; the rows marked owed are commit 1)
+  docs/29-tasks/screens/mockups/panel-layouts.html: open it in a browser. Layout A is what is
+    built. Its words are tools/tasks-try's Miniblog
+  docs/29-tasks/screens/02-the-screens-plan.md §3 (one selection, each panel's ✕), §5 (the
+    focus: the head at the top), §6 (the panel: every block, in order)
+  docs/29-tasks/agents/02-commands.md §1 (`edit`, `--rules-file`), storage/02-the-files.md §3
+    (`rules.md`)
+  docs/29-tasks/build/01-order.md §2 (the rules of every step)
+  crates/vnoc/src/tasks/ (edit.rs, serve.rs, sections.rs, day.rs, list.rs), cli/args.rs,
+  server/tasks.rs, shared/tasks.ts, extension/src/tasks.ts, taskActions.ts, taskPlanFiles.ts,
+  webview/src/task/, webview/src/taskspage/
+
+Commit 1: `tasks: each panel closes on its own; a due date's words are the core's; the page's head at the top`
+Commit 2: `tasks: your rules edited, on screen and with edit --rules-file`
+Commit 3: `tasks TK38b: the panel as blocks`
+
+Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
+and the line. Do not choose a rule of the model. Where you settle something the docs leave open
+(a look, a word, a size), write it in the table "Increment 4, as built" in build/05, in a
+`docs:` commit at the end. This commit is part of the step: the report says where it is.
+
+Rules:
+- No logic in TypeScript (P1): every word, count and source is the core's; the page draws.
+- Layout A is the look: put your screenshots beside the mockup's and say where they differ.
+- A finding needs evidence: the test or the command, and its output.
+- Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
+- Checks after each commit: cargo test -p vnoc --lib tasks; cargo test -p vnoc --test task
+  (VNOC_DRIVER set to the release Python driver); the unit tests of shared/, webview/ and
+  extension/ you touch; the window suites VNOC_SUITE=tasks with the release drivers. Goldens
+  are made again with VNOC_BLESS=1 and read before they are committed. After the last commit,
+  once: cargo clippy -p vnoc --all-targets -- -D warnings and the unit tests of shared/,
+  webview/, extension/. Do not build debug drivers. Do not run cargo fmt or prettier on files
+  outside this step.
+- The disk is small: say how much is free at the start and at the end. Delete nothing but
+  target/debug/incremental of this worktree, and only if the disk fills; say so.
+- At the end, run tools/tasks-try --big and leave ../vnoc-tasks-try/miniblog as it makes it.
+- Do not push.
+
+Report at the end: per commit, what each file does; screenshots (tools/media) of the mockup's
+four panels as built (1.1.2 save_like in the dock and on the page, 1.1 Store likes and
+3 Rename Post.body to text on the page), of the rules' editor tab, and of the page's head at
+the top and focused; where they differ from the mockup; the tests and their results; the line
+tools/tasks-try printed; every place where the docs were silent or disagreed, with the file and
+the line, and what you settled; anything you could not run or deleted; the disk at the start
+and at the end.
 ```
 
 ## 8. What goes to Fable, and what does not
