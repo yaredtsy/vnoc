@@ -337,6 +337,67 @@ What the text above leaves open, settled while the fix and TK38 were built (a lo
 | the window suite (TK38a) | the host's commands that move the sidebar's edge (`workbench.action.increaseViewWidth` and the others) **do nothing in the suite's window**: `window.state.focused` is false there, and the tree stayed 282 px after every one (logged). The page takes `tasksClick("width:<px>")` and holds the TASKS section at that width (`width:` alone lets it go), as it takes the other presses. `tasksDrawn` has `width` (the tree's width) and, on each row, `shown` (`name`: the characters of the name on screen, measured against the row's edge with an ellipsis's room taken off when it is cut; `bar`: drawn; `right`: its text on screen), read from the page as laid out (`task/shown.ts`). The new test failed with TK38's row (`1 draws no bar at 195 px`). The tree at 210 px is 207 px by a real drag of the sash (`tools/media`); its 195 in the suite is the section held at 210 with its scrollbar |
 | seen, not changed | (the first, a leaf's name cut hard at 210 px by its right word, TK38a fixed.) The legend's card is as high as the TASKS section and scrolls. *Your turn* at 210 px: its button (`Look`, 88 px) is after the name and does not give way, so `Rename Post.body to text` shows 11 characters and the ellipsis; a depth beyond three levels at 210 px scrolls sideways. `rustfmt` shows differences in files outside this step (`crates/vnoc/examples/tasks_checks.rs`): not touched |
 
+## Increment 5, written out: the page (TK33a, TK33b, TK33; piece B1)
+
+The Tasks page, with one view, the List: the frame, the focus, search, the panel on its right; and the due date (D53), from the file to
+the List's column. What it must look like is [`../screens/02`](../screens/02-the-screens-plan.md) §5 (the frame), §5.2 (the List), §9
+(the empty and problem states, a big plan, the keyboard), and the playground's [`../design/07`](../design/07-tasks-page.md) §1, §2.
+Three steps, each one commit. The choices still open are rows of [`01`](01-order.md) §6, on TK33.
+
+### TK33a The due date
+
+| Files | What |
+|---|---|
+| `tasks/task.rs`, `storage/02` §2 | `due = "YYYY-MM-DD"` read and written back; a value that is not a day is a problem of the file. **The fenced example of `storage/02` §2 that shows it is added in this commit** (TK1's tests read those examples) |
+| `tasks/plan_file.rs`, `agents/02` §4 | `due` on any task of a plan file; refused when it is not a day |
+| `tasks/edit.rs`, `cli/task/plan.rs`, `cli/args.rs` | `edit <id> --due <date>` and `--due none`, by you; an agent's is refused as every edit but `--node` is (`agents/02` §1). The note `edit` writes: `due was none, now 2026-12-20` |
+| `tasks/compute.rs` | `due_of(task)`: the nearest `due` at or above it (a ripple: its leaf's), with the task it comes from; `late` and `due soon` (7 days) against **today, given as an argument** (the machine's local day in the product, a fixed day in tests); *due after <parent> (<date>)* for a child whose own date is after its parent's |
+| `tasks/brief.rs` | the head's line `due 2026-12-20, from Add likes`, and `· late` or `· due soon` (`agents/02` §3), only when there is a date |
+
+Tests (unit, on plans as tables; and `--test task`): a date read and printed back byte for byte; `2026-13-01` refused in a file and in a
+plan file; `edit --due` writes it and its note, `--due none` removes it; an agent's `edit --due` refused; a leaf under a unit due
+2026-12-20 has that date *from* the unit; a leaf with its own later date has the quiet mark; with today 2026-12-21 an open leaf is late and
+a done one is not; with today 2026-12-15 it is due soon. `show` of a task with no date is unchanged (its goldens do not move); one golden
+with a date.
+
+Commit: `tasks TK33a: a task may have a due date`.
+
+### TK33b The core answers the List
+
+| Files | What |
+|---|---|
+| `tasks/serve.rs`, `protocol.rs`, `server/tasks.rs` | `vnoc/tasksList { focus?, search?, group, sort?, show }`: the rows of the List, ready to draw (P1: [`../screens/01`](../screens/01-first-screens.md) §6: sorting, grouping and searching are the core's). **The focus**: only what is under that task, and the path from the top to it (the crumbs). **The rows**: every level, as a tree (`show: all`) or the leaves alone (`show: leaves`); each is TK38's row with more columns: **size** (a parent: its leaves, the distinct nodes they write and their files; a leaf: its node's folder) · **due** (the rule of `screens/02` §4: on the task that carries it, and below it only when late or its own) · **kind and labels** (stored on units: on their rows) · **changed** (the newest log record under it, as a time). **Group by**: the plan · state · the node's file · who has it · kind · a label · due (*late · this week · later · none*); each group a head with its count. **Sort** by a column, inside each parent, or over all when flat. **Search**: title, number, id, node name, label; the rows found and their parents. Kept as the tree is (`Kept`), under the stamp and the day |
+| `shared/tasks.ts`, a golden `task-list-view.json` | the types, checked against the golden |
+
+Tests (`lifecycle.rs`, the real Python driver, Miniblog's plans): the List at *All tasks* has every task of the three units, in the plan's
+order; focused on `1` (likes) it has only likes' tasks and the crumbs `Miniblog › 1 Add likes`; `show: leaves` has the 10 leaves and no
+part; grouped by the node's file, `blog/store/likes.py` holds `save_like`, `count_likes` and `1.0.1`, the leaf that creates it; search `like` keeps `1.1.2` and its parents
+and not `2.2 build_feed`; sorted by number descending inside each parent; a unit's size counts its distinct nodes once; a unit with
+`due` 2026-12-20 shows its date and its leaves do not, until today is past it. **A plan of 1 000 tasks** (made by the test with `add`):
+one answer in under 200 ms **[measure]**, and asking again with nothing moved reads no task file.
+
+Commit: `tasks TK33b: the core answers the List: focus, size, due, group, sort, search`.
+
+### TK33 The Tasks page
+
+| Files | What |
+|---|---|
+| `extension/src/surfaces.ts`, `extension.ts`, `package.json` | **V-NOC Tasks**, an editor tab beside the canvas and the docs (its own webview panel, kept across a reload as theirs are). Opened by `⊞` on the title of TASKS, by `V-NOC: Open Tasks`, and by the status bar's item, as the rows of [`01`](01-order.md) §6 decide. One page at a time |
+| `extension/src/tasks.ts`, `relay.ts` | the page asks `vnoc/tasksList` and asks again on `tasksChanged`; **the one selection** (`screens/02` §3) is held in the host: a click on the page selects the task in TASKS and in the dock, and the other way |
+| `webview/src/taskspage/*` (a new page) | **the frame** (`screens/02` §5): the bar of views, with the List alone on it · `[←]`, the crumbs, `Backspace` one level up · search (`/`) · *Your turn n* · `?` the legend (TK38's) · `+` (TK24a's add: a child of the selected task, or a unit under the top) · the panel (TK38's component) on the right, closed until a task is selected; under the view below a width. **The List** (§5.2): TK38's rows as a table: number · task · state · who has it or what it waits for · size · due · kind and labels · changed; a column's head sorts; *group* and *show* menus; a column can be hidden; rows drawn only when on screen. `⌖` on a parent's row, a double-click or `Enter` focuses there. **Kept for the workspace**: the focus, the sort, the group, the hidden columns, what is folded (`screens/02` §5). **The states of §9**: no plan (two lines and the line to copy), no store (one line), `n tasks could not be read` above the rows. Every word the core's |
+| `extension/src/test/suite/taskspage.test.ts` | a window suite `taskspage` (`VNOC_SUITE=tasks` runs it after the others), on `tools/tasks-try`'s Miniblog |
+
+Tests: the window suite: `V-NOC: Open Tasks` opens the page on the List at *All tasks*; focus `1`, then `Backspace`: back at *All tasks*;
+search `like`: the rows the core gave; group by file; a click on `1.1.2` selects it in TASKS and opens the page's panel; a `plan` run in a
+terminal appears without a click; closing and opening the page comes back to the same focus and group; the page on a folder with no store
+says so in one line. `pnpm -r test` for the page's parts.
+
+At the end, `tools/tasks-try`, its line in the report, and screenshots (`tools/media`): the List at *All tasks*, focused on likes, grouped
+by file, with a task selected and its panel; and the window narrow, the panel under the List. The review puts them beside `screens/02`
+§5.2 and `design/07` §2.
+
+Commit: `tasks TK33: the Tasks page: the frame, the focus and the List`.
+
 ## Phase 5: beyond
 
 | Step | What | The playground |

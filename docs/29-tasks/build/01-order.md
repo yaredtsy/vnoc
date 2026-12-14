@@ -27,7 +27,7 @@ are read before the next increment starts, and may change which one it is.
 | **2 decide** | approve, send back and drop on screen; the list *Your turn* | TK24 | [`05`](05-phases-3-to-5.md) | approve one plan on screen and one in a terminal; send one back with a line |
 | **3 edit** | on screen: add a task, edit its title, why and plan, move it, restore a deleted one | TK24a | [`05`](05-phases-3-to-5.md) | reshape a plan on screen: add a leaf, edit a why, move a task under another parent |
 | **4 the look** | read a task's panel drawn from its parts, not from the lines a terminal prints; one look for a task on every surface (marks, chips, rows), and a legend | TK38 (piece A), TK38a | [`05`](05-phases-3-to-5.md) | open three tasks. Can you read a brief without reading every word? |
-| **5 the page** | open **V-NOC Tasks**: the focus, the List, search; the panel on its right | piece B1 | [`05`](05-phases-3-to-5.md) | load a plan of a hundred tasks or more. Find three tasks: by focus, by search, by group |
+| **5 the page** | open **V-NOC Tasks**: the focus, the List, search; the panel on its right | TK33a, TK33b, TK33 (piece B1) | [`05`](05-phases-3-to-5.md) | load a plan of a hundred tasks or more. Find three tasks: by focus, by search, by group |
 | **6 overview** | the Overview: where the project, or one part of it, stands, on one screen | piece B2 | [`05`](05-phases-3-to-5.md) | say where the project stands from the Overview alone, and what you looked for that is not there |
 | **7 planned code** | see the code a plan will make: ghosts in the structure and on the canvas, `▣ n` on real nodes, the selected task lighting its nodes; from a node, its tasks | TK9, TK25 (piece C) | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | open a plan of new code and find where each piece will be. Pick a file and say what is planned in it |
 | **8 order, backlog** | see what comes after what, and the longest chain; write ideas and rank them | piece D | [`05`](05-phases-3-to-5.md) | write five ideas, rank them, have one planned. From the Order, say which leaf to start first and why |
@@ -283,6 +283,11 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | | where a deleted plan is restored | the TASKS `⋯` menu | **decided**: *Restore a deleted plan…*: a quick pick of the trash's entries, newest first, each with its title, its count of tasks and when it was deleted |
 | | the big plan that increment 1 loads | the by-hand test of increment 1 | a project of yours in Python or TypeScript, planned by an agent with `plan --file`: a hundred tasks or more |
 | **TK38** | nothing | | |
+| **TK33** | what the status bar's item opens (today: TASKS in the sidebar, on *Your turn*) | `extension.ts` | the page, with *Your turn* open over the List (`screens/02` §3) |
+| | *Your turn* on the page (`screens/02` §5: *Your turn 5* in the head) | the frame | a list that drops over the view from the head: TK38's rows, longest waiting first, each with *Look*; a click selects and closes it |
+| | the dock's panel and the page's panel, both open | the host | both show the one selected task; each closes on its own ✕ |
+| | several rows selected, for *drop* and *move* (`screens/02` §5.2) | the List | after the core: one row under *later* in `05`; a row's menu and the panel act on one task |
+| | the plan of a hundred tasks the by-hand pass loads | `tools/tasks-try` | `pnpm tasks:try --big`: Miniblog with a generated plan of about 200 tasks (units of new code, made with `add`), beside the three plans |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 
 Not blocking any step: **G1** (story 3's start), and the first-build floor of `path` ([`../agents/06`](../agents/06-context-and-seams.md) §9, 1).
