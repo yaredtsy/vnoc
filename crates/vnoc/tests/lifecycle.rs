@@ -9069,3 +9069,287 @@ fn the_order_is_the_golden_file_and_a_plan_of_a_thousand_tasks_is_one_answer_in_
     );
     core.finish();
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------- the Backlog (TK34b)
+
+/// Miniblog with its three plans all proposed by an agent (nobody approved one), and three ideas added under the top task: the second and third about a node.
+fn backlog_project(label: &str) -> (PathBuf, Vec<(String, String)>, Core, [String; 3]) {
+    let root = tasks_project(label);
+    let mut ids = plan_one(&root, "miniblog", "", None);
+    let top = ids[0].1.clone();
+    for file in ["likes", "follows", "rename"] {
+        ids.extend(plan_one(&root, file, &top, Some("session-a")));
+    }
+    let mut core = list_core(&root, "2026-12-15");
+    let mut add = |title: &str, about: Option<&str>| {
+        let mut params = json!({ "verb": "add", "id": top, "title": title });
+        if let Some(about) = about {
+            params = json!({ "verb": "add", "id": "", "title": title, "about": about });
+        }
+        let done = core.request("vnoc/tasksDo", params).unwrap();
+        assert_eq!(done["ok"], true, "{done}");
+    };
+    add("Comments can be edited", None);
+    add("Tags on a post", Some("blog/models/tag.py"));
+    add("Move the store to SQLite", Some("blog/store"));
+    // the ideas' ids, as the Backlog has them: the tasks of its NEXT, in the order they were added
+    let view = core.request("vnoc/tasksBacklog", json!({})).unwrap();
+    let next: Vec<String> = backlog_section(&view, "next").unwrap()["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap().to_string())
+        .collect();
+    let [one, two, three]: [String; 3] = next.try_into().expect("three ideas");
+    (root, ids, core, [one, two, three])
+}
+
+fn backlog_section<'a>(view: &'a Value, key: &str) -> Option<&'a Value> {
+    view["lists"][0]["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["key"] == key)
+}
+
+fn backlog_lines(view: &Value, key: &str) -> Vec<String> {
+    backlog_section(view, key).map_or(Vec::new(), |s| {
+        s["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["line"].as_str().unwrap().to_string())
+            .collect()
+    })
+}
+
+#[test]
+fn three_ideas_are_below_the_line_in_their_order_not_planned_and_a_move_ranks_one_first() {
+    let (_root, _ids, mut core, [one, two, three]) = backlog_project("backlog-ideas");
+    let view = core.request("vnoc/tasksBacklog", json!({})).unwrap();
+    assert_eq!(view["store"], true);
+    let next = backlog_section(&view, "next").unwrap();
+    assert_eq!(next["line_above"], true);
+    assert_eq!(
+        backlog_lines(&view, "next"),
+        [
+            "Comments can be edited",
+            "Tags on a post",
+            "Move the store to SQLite"
+        ]
+    );
+    let rows = next["rows"].as_array().unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|r| r["rank"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    assert!(
+        rows.iter()
+            .all(|r| r["words"] == "not planned" && r["idea"] == true)
+    );
+    // what each is about (`~`), and the line that hands it to an agent
+    assert_eq!(rows[0]["about"], json!([]));
+    assert_eq!(rows[1]["about"][0]["address"], "blog/models/tag.py");
+    assert_eq!(rows[2]["about"][0]["address"], "blog/store");
+    assert_eq!(
+        rows[1]["plan_it"],
+        format!("Plan task {two} as tasks: run `vnoc guide task`, then `vnoc task show {two}`")
+    );
+    // the three proposed plans are above the line, not among the ideas
+    let proposed = backlog_lines(&view, "proposed");
+    assert_eq!(
+        proposed,
+        ["Add likes", "Follow users", "Rename Post.body to text"]
+    );
+    assert!(backlog_section(&view, "in_work").is_none());
+    assert_eq!(
+        backlog_section(&view, "proposed").unwrap()["line_above"],
+        false
+    );
+    assert_eq!(view["lists"][0]["owner"]["title"], "Miniblog");
+    assert_eq!(view["lists"][0]["add_under"], view["top"]);
+    assert_eq!(view["head"]["counts"], "3 proposed · 3 ideas");
+    // the third before the first ranks it first
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "move", "id": three, "before": one }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    let moved = core.request("vnoc/tasksBacklog", json!({})).unwrap();
+    assert_eq!(
+        backlog_lines(&moved, "next"),
+        [
+            "Move the store to SQLite",
+            "Comments can be edited",
+            "Tags on a post"
+        ]
+    );
+    let _ = (one, two);
+    core.finish();
+}
+
+#[test]
+fn a_planned_idea_is_above_the_line_a_dropped_one_has_its_why_and_a_draft_part_is_never_an_idea() {
+    let (root, ids, mut core, [one, two, three]) = backlog_project("backlog-planned");
+    // an idea split by a plan written under it, by an agent: proposed, above the line, and no longer among the ideas
+    let split = format!(
+        "[[task]]\nkey = \"{two}\"\nplan = \"Tags on a post, and a page for each tag.\"\n[[task]]\nkey = \"t0\"\ntitle = \"Show a tag\"\nunit = true\n[[task]]\nkey = \"t1\"\nunder = \"t0\"\ncreates = \"blog/api/tags.py::show_tag\"\nnode-kind = \"function\"\nwhy = \"the page of one tag\"\n"
+    );
+    let out = vnoc_task(
+        &root,
+        &["plan", "--file", "-", "--under", &two],
+        &split,
+        Some("session-b"),
+    );
+    assert!(
+        out.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&out.stderr),
+        String::from_utf8_lossy(&out.stdout)
+    );
+    // one idea dropped, with a why
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "drop", "id": three, "line": "SQLite is for later" }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    // a draft part inside a unit: added under a part of likes
+    let part = id_of(&ids, "likes:show").to_string();
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "add", "id": part, "title": "Paging of likes" }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    core.wait_for_tasks_rev(store_rev(&root));
+    let view = core.request("vnoc/tasksBacklog", json!({})).unwrap();
+    assert_eq!(backlog_lines(&view, "next"), ["Comments can be edited"]);
+    assert_eq!(
+        backlog_lines(&view, "proposed"),
+        [
+            "Add likes",
+            "Follow users",
+            "Rename Post.body to text",
+            "Tags on a post"
+        ]
+    );
+    let dropped = backlog_section(&view, "dropped").unwrap();
+    assert_eq!(dropped["folded"], true);
+    assert_eq!(dropped["rows"][0]["line"], "Move the store to SQLite");
+    assert_eq!(dropped["rows"][0]["why"], "SQLite is for later");
+    assert_eq!(dropped["rows"][0]["plan_it"], Value::Null);
+    // the draft part is in no section
+    let everything: Vec<String> = ["in_work", "proposed", "next", "dropped", "done"]
+        .iter()
+        .flat_map(|k| backlog_lines(&view, k))
+        .collect();
+    assert!(
+        !everything.contains(&"Paging of likes".to_string()),
+        "{everything:?}"
+    );
+    let _ = one;
+    // approving the planned idea moves it to IN WORK
+    let done = core
+        .request("vnoc/tasksDo", json!({ "verb": "approve", "id": two }))
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    let after = core.request("vnoc/tasksBacklog", json!({})).unwrap();
+    assert_eq!(backlog_lines(&after, "in_work"), ["Tags on a post"]);
+    core.finish();
+}
+
+#[test]
+fn the_backlog_is_the_golden_file_and_a_plan_without_a_top_task_has_a_list_of_its_units_and_no_place_for_an_idea()
+ {
+    let (_root, mut ids, mut core, [one, two, three]) = backlog_project("backlog-golden");
+    // the ideas' ids are made when the test runs: the golden names them
+    ids.push(("idea:comments".to_string(), one));
+    ids.push(("idea:tags".to_string(), two));
+    ids.push(("idea:sqlite".to_string(), three));
+    let mut view = core.request("vnoc/tasksBacklog", json!({})).unwrap();
+    view["rev"] = json!(0);
+    golden("task-backlog.json", &view, &ids);
+    // below the units there is no backlog
+    let likes = id_of(&ids, "likes:likes").to_string();
+    let inside = core
+        .request("vnoc/tasksBacklog", json!({ "focus": likes }))
+        .unwrap();
+    assert_eq!(inside["lists"], json!([]));
+    assert!(
+        inside["empty"]
+            .as_str()
+            .unwrap()
+            .contains("a unit has no ideas")
+    );
+    core.finish();
+
+    // a plan whose root is a unit: the list is of the unit, and an idea has nowhere to go
+    let root = tasks_project("backlog-no-top");
+    let one = "[[task]]\nkey = \"solo\"\ntitle = \"Solo feature\"\nunit = true\n[[task]]\nkey = \"s1\"\nunder = \"solo\"\ncreates = \"blog/solo.py::solo\"\nnode-kind = \"function\"\nwhy = \"the one thing\"\n";
+    let out = vnoc_task(&root, &["plan", "--file", "-"], one, None);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core.request("vnoc/tasksBacklog", json!({})).unwrap();
+    assert_eq!(view["lists"][0]["owner"], Value::Null);
+    assert_eq!(view["lists"][0]["add_under"], Value::Null);
+    assert!(
+        view["lists"][0]["add_refused"]
+            .as_str()
+            .unwrap()
+            .contains("has none")
+    );
+    assert_eq!(backlog_lines(&view, "in_work"), ["Solo feature"]);
+    core.finish();
+}
+
+#[test]
+fn a_plan_of_a_thousand_tasks_is_one_backlog_in_the_time_a_list_may_take() {
+    let root = tasks_project("backlog-1000");
+    let out = vnoc_task(
+        &root,
+        &["plan", "--file", "-"],
+        &thousand_tasks_plan(),
+        None,
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let count = std::fs::read_dir(tasks::store_dir(&root).join("tasks"))
+        .unwrap()
+        .count();
+    let mut core = list_core(&root, "2026-12-15");
+    let started = std::time::Instant::now();
+    let first = core.request("vnoc/tasksBacklog", json!({})).unwrap();
+    let cold = started.elapsed();
+    assert_eq!(first["lists"][0]["sections"][0]["count"], 10, "ten units");
+    let started = std::time::Instant::now();
+    let again = core.request("vnoc/tasksBacklog", json!({})).unwrap();
+    let kept = started.elapsed();
+    eprintln!(
+        "[measure] backlog of {count} tasks: the first answer {cold:?}, the same ask again {kept:?}"
+    );
+    assert_eq!(again, first);
+    let budget = if cfg!(debug_assertions) {
+        std::time::Duration::from_secs(5)
+    } else {
+        std::time::Duration::from_millis(200)
+    };
+    assert!(
+        cold < budget,
+        "[measure] one backlog of {count} tasks took {cold:?}; the budget is {budget:?}"
+    );
+    core.finish();
+}

@@ -21,8 +21,8 @@ use calls::{call_tree, has_calls};
 use docs::{attach, docs, locate, relink, restore_plan, trash, trash_info, trash_list, write_id};
 use index::{languages, project_info, search, search_cards, structure};
 use tasks::{
-    task, task_nodes, tasks, tasks_do, tasks_list, tasks_on_code, tasks_order, tasks_overview,
-    tasks_trash, tasks_turn,
+    task, task_nodes, tasks, tasks_backlog, tasks_do, tasks_list, tasks_on_code, tasks_order,
+    tasks_overview, tasks_trash, tasks_turn,
 };
 use tours::{
     debug_counts, debug_reset_tours, tour, tour_ask, tour_calls, tour_code, tour_counts,
@@ -253,6 +253,7 @@ pub fn router(client: ClientSocket) -> Router<Core> {
         .request::<protocol::TasksList, _>(tasks_list)
         .request::<protocol::TasksOverview, _>(tasks_overview)
         .request::<protocol::TasksOrder, _>(tasks_order)
+        .request::<protocol::TasksBacklog, _>(tasks_backlog)
         .request::<protocol::TasksOnCode, _>(tasks_on_code)
         .request::<protocol::TaskNodes, _>(task_nodes)
         .request::<protocol::TasksDo, _>(tasks_do)

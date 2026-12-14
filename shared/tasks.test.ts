@@ -63,6 +63,10 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TasksOrder: { crumbs: { type: "TaskCrumb", list: true }, legend: { type: "TaskLegend" }, plan_hint: { type: "TaskPlanHint" }, head: { type: "TaskOrderHead" }, columns: { type: "TaskOrderColumn", list: true }, lanes: { type: "TaskOrderLane", list: true }, arrows: { type: "TaskOrderArrow", list: true } },
   TaskOrderLane: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, due: { type: "TaskDue" }, commits: { type: "TaskOrderCommit", list: true }, leaves: { type: "TaskOrderLeaf", list: true } },
   TaskOrderLeaf: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, outside: { type: "TaskOrderOutside", list: true } },
+  TasksBacklog: { crumbs: { type: "TaskCrumb", list: true }, legend: { type: "TaskLegend" }, plan_hint: { type: "TaskPlanHint" }, head: { type: "TaskBacklogHead" }, lists: { type: "TaskBacklogList", list: true } },
+  TaskBacklogList: { owner: { type: "TaskBacklogOwner" }, sections: { type: "TaskBacklogSection", list: true } },
+  TaskBacklogSection: { rows: { type: "TaskBacklogRow", list: true } },
+  TaskBacklogRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, size: { type: "TaskSize" }, due: { type: "TaskDue" }, labels: { type: "TaskListLabel", list: true }, changed: { type: "TaskChanged" }, about: { type: "TaskNodeRef", list: true } },
   TasksOnCode: { ghosts: { type: "TaskGhost", list: true }, marks: { type: "TaskNodeMarks", list: true } },
   TaskNodeMarks: { tasks: { type: "TaskMarkRow", list: true }, changes: { type: "TaskChange", list: true } },
   TaskNodes: { nodes: { type: "TaskLitNode", list: true } },
@@ -205,6 +209,22 @@ test("the task-order goldens are TasksOrders: lanes, columns and arrows with the
   assert.ok(top.lanes.some((l: any) => l.due !== null && l.commits.length > 0));
   assert.ok(read("task-order-hand.json").arrows.some((a: any) => a.by_hand && a.between));
   assert.ok(read("task-order-outside.json").lanes.some((l: any) => l.leaves.some((x: any) => x.outside.length > 0)));
+});
+
+test("the task-backlog golden is a TasksBacklog: sections above the line, ideas ranked below it", () => {
+  const before = problems.length;
+  const golden = read("task-backlog.json");
+  check("TasksBacklog", golden, "task-backlog.json");
+  assert.deepEqual(problems.slice(before), []);
+  const sections = golden.lists[0].sections;
+  assert.deepEqual(sections.map((s: any) => s.key), ["proposed", "next"]);
+  // the line is over the first section that is not above it, and over no other
+  assert.deepEqual(sections.map((s: any) => s.line_above), [false, true]);
+  const next = sections.find((s: any) => s.key === "next");
+  assert.deepEqual(next.rows.map((r: any) => r.rank), [1, 2, 3]);
+  assert.ok(next.rows.every((r: any) => r.idea && r.words === "not planned" && r.plan_it.startsWith("Plan task ")));
+  assert.ok(next.rows.some((r: any) => r.about.length > 0));
+  assert.ok(golden.lists[0].add_under !== null && golden.lists[0].owner.project);
 });
 
 test("the task-overview goldens are TasksOverviews: every part with the keys the page draws", () => {

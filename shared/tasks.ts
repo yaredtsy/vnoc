@@ -582,6 +582,82 @@ export interface TasksOrder extends TasksFrame {
   empty: string | null;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------- the Backlog (TK34b)
+
+/** What `vnoc/tasksBacklog` is asked. */
+export interface TasksBacklogParams {
+  /** only the list of this task, when it is above units; none is the project */
+  focus?: string;
+}
+
+/** One row of a Backlog section: the task as the List draws it, and what the Backlog adds. */
+export interface TaskBacklogRow extends TaskListRow {
+  /** an idea: its place among the ideas, from 1 */
+  rank: number | null;
+  /** a draft directly under the top task: it may be dragged */
+  idea: boolean;
+  /** `not planned` for an idea, else how big the plan is: `3 leaves` */
+  words: string;
+  /** the nodes an idea is about (`~`) */
+  about: TaskNodeRef[];
+  /** the line that hands an idea to an agent to plan, to copy; null for what is planned */
+  plan_it: string | null;
+  /** a dropped task: why */
+  why: string | null;
+}
+
+/** A section of a list: IN WORK · PROPOSED · NEXT · DROPPED · DONE. */
+export interface TaskBacklogSection {
+  key: "in_work" | "proposed" | "next" | "dropped" | "done";
+  /** `IN WORK` · `PROPOSED` · `NEXT` · `DROPPED` · `DONE` */
+  title: string;
+  /** `2 units · 7 leaves`, `a plan: your yes`, `drag to rank` */
+  note: string | null;
+  count: number;
+  /** the line is drawn over this section */
+  line_above: boolean;
+  /** drawn folded: what is finished or dropped */
+  folded: boolean;
+  rows: TaskBacklogRow[];
+  /** what to say when there is no row */
+  empty: string | null;
+}
+
+/** The top task a list is of. */
+export interface TaskBacklogOwner {
+  id: string;
+  title: string;
+  /** the project's own task */
+  project: boolean;
+}
+
+/** One ranked list: the sections of one top task. */
+export interface TaskBacklogList {
+  /** null: the plan has no task above its units */
+  owner: TaskBacklogOwner | null;
+  /** *+ Add an idea…* puts a draft under this task (`vnoc/tasksDo` `add`); null when there is none */
+  add_under: string | null;
+  /** why there is no *+ Add an idea…* */
+  add_refused: string | null;
+  sections: TaskBacklogSection[];
+}
+
+/** The head of the Backlog. */
+export interface TaskBacklogHead {
+  title: string;
+  /** `2 in work · 1 proposed · 3 ideas` */
+  counts: string;
+  ideas: number;
+}
+
+/** `vnoc/tasksBacklog`: what to do next, ready to draw. Every section, row, rank and word is the core's; a drag sends `move`. */
+export interface TasksBacklog extends TasksFrame {
+  head: TaskBacklogHead;
+  lists: TaskBacklogList[];
+  /** what to say when there is no list */
+  empty: string | null;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------- tasks on the code (TK25a)
 
 /** What `vnoc/tasksOnCode` is asked. */

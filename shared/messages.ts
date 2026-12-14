@@ -2,7 +2,7 @@
 // (docs/10-ui-rework/01-state.md §4). Types only: nothing here runs, so any side can import it.
 
 import type { ContextId, Intent, Session } from "./session";
-import type { OnCodeDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
+import type { OnCodeDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TasksList, TasksBacklog, TasksBacklogParams, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
 import type { AsWritten, Place, SettingChoice, StopId, TourAskAnswer, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourSettingsAnswer, TourUnreadable, TourView } from "./tours";
 
 export type Kind = "folder" | "file" | "class" | "function";
@@ -421,6 +421,8 @@ export interface Requests {
   tasksOverview: { params: TasksOverviewParams; result: TasksOverview };
   /** The Order of the Tasks page (`vnoc/tasksOrder`): what comes after what under a focus: lanes, columns, the needs between leaves as arrows with their reasons, the longest chain. The page asks again on each `tasksChanged` */
   tasksOrder: { params: TasksOrderParams; result: TasksOrder };
+  /** The Backlog of the Tasks page (`vnoc/tasksBacklog`): one ranked list for each top task: the plans in work and waiting for your yes above the line, the ideas below it in the order you want them, the dropped. A drag sends `tasksDo` `move`. The page asks again on each `tasksChanged` */
+  tasksBacklog: { params: TasksBacklogParams; result: TasksBacklog };
   /** What the plan puts on the code (`vnoc/tasksOnCode`): the ghosts, placed, and the marks on the nodes of the code. With **Show Planned Nodes** off the host answers none. A page asks once when it starts, and again on each `tasksChanged` and `onCodeChanged` */
   tasksOnCode: { params: TasksOnCodeParams | void; result: TasksOnCode };
   /** The nodes a task lights on the canvas (`vnoc/taskNodes`): the lens. Asked for the selected task, and again on each `tasksChanged` */

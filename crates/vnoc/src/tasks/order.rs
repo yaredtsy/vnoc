@@ -197,6 +197,14 @@ fn head(title: &str, lanes: usize, leaves: usize, length: usize, chain: Vec<Stri
 
 // ------------------------------------------------------------------------------------------------------------------ making it
 
+/// Whether a task is an idea (`screens/02` §5.5): a draft that stands directly under a task above the units, with the mark `unit` or without it. It is the Backlog's, never a lane.
+pub(super) fn is_idea(plan: &Plan, computed: &Computed, id: &TaskId) -> bool {
+    computed.shown(id) == Some(Shown::Draft)
+        && plan
+            .parent(id)
+            .is_some_and(|p| computed.item(p).is_some_and(|i| i.unit.is_none()))
+}
+
 /// The leaves of the work at or under `id`, in the plan's order: no subtasks, not a ripple, not dropped.
 fn open_leaves(plan: &Plan, computed: &Computed, id: &TaskId, out: &mut Vec<TaskId>) {
     if computed.shown(id) == Some(Shown::Dropped) {
@@ -233,12 +241,18 @@ fn units_under(plan: &Plan, computed: &Computed, id: &TaskId, out: &mut Vec<Task
 fn lanes_of(draw: &Draw, focus: Option<&TaskId>) -> Vec<TaskId> {
     let (plan, computed) = (draw.plan, draw.computed);
     match focus {
-        None => draw.tops().0,
+        None => draw
+            .tops()
+            .0
+            .into_iter()
+            .filter(|t| !is_idea(plan, computed, t))
+            .collect(),
         Some(f) => {
             let above_units = computed.item(f).is_some_and(|i| i.unit.is_none());
             if above_units {
                 let mut units = Vec::new();
                 units_under(plan, computed, f, &mut units);
+                units.retain(|u| !is_idea(plan, computed, u));
                 return units;
             }
             let kids: Vec<TaskId> = plan

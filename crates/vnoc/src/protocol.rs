@@ -1179,6 +1179,24 @@ impl Request for TasksOrder {
     const METHOD: &'static str = "vnoc/tasksOrder";
 }
 
+/// `vnoc/tasksBacklog`: the Backlog of the Tasks page (`tasks::backlog::BacklogView`), ready to draw: one ranked list for each top task. Above the line the plans in work and those that wait for your yes; below it the ideas, in
+/// the order you want them, each with the line that hands it to an agent to plan; the dropped, with why. A drag sends `vnoc/tasksDo` `move`. Asked again after `vnoc/tasksChanged`. With no store: `store: false` and the words to say.
+pub enum TasksBacklog {}
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct TasksBacklogParams {
+    /// only the list of this task, when it is above units; none is the project
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+}
+
+impl Request for TasksBacklog {
+    type Params = TasksBacklogParams;
+    /// `BacklogView`
+    type Result = serde_json::Value;
+    const METHOD: &'static str = "vnoc/tasksBacklog";
+}
+
 /// `vnoc/tasksOnCode`: what the plan puts on the code (`tasks::ghosts::OnCodeView`), ready to draw: the ghosts, each placed under its parent in the structure's own tree, and the marks
 /// on the nodes of the code (`▣ n` and its lines, `✎` `⊕` `−`, `+2 planned`). Asked again after `vnoc/tasksChanged`. A task never moves the index's revision, and a ghost is never counted as
 /// code. With no store: `store: false` and nothing else.

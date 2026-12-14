@@ -18,6 +18,7 @@ use crate::index::Index;
 use crate::protocol;
 use crate::tasks::act::{self, Verb, Who};
 use crate::tasks::address::Address;
+use crate::tasks::backlog::{self, BacklogAsk};
 use crate::tasks::code::IndexCode;
 use crate::tasks::compute::compute;
 use crate::tasks::day::{self, Day};
@@ -57,6 +58,7 @@ enum Ask {
     List(ListAsk),
     Overview(OverviewAsk),
     Order(OrderAsk),
+    Backlog(BacklogAsk),
     /// what the plan puts on the code, under a node or everywhere
     OnCode(Option<Address>),
     /// the nodes a task lights
@@ -87,6 +89,9 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
                 serde_json::to_value(overview::no_store(ask, day::today(), &folder))
             }
             Ask::Order(ask) => serde_json::to_value(order::no_store(ask, day::today(), &folder)),
+            Ask::Backlog(ask) => {
+                serde_json::to_value(backlog::no_store(ask, day::today(), &folder))
+            }
             Ask::OnCode(_) => serde_json::to_value(ghosts::no_store()),
             Ask::Nodes(_) => serde_json::to_value(ghosts::no_task_nodes(false)),
         }
@@ -99,6 +104,7 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
             Ask::List(ask) => state.tasks.list(&ask.key(), None, day::today(), || view),
             Ask::Overview(ask) => state.tasks.overview(&ask.key(), None, 0, || view),
             Ask::Order(ask) => state.tasks.order(&ask.key(), None, day::today(), || view),
+            Ask::Backlog(ask) => state.tasks.backlog(&ask.key(), None, day::today(), || view),
             Ask::OnCode(under) => state.tasks.on_code(&on_code_key(&under), None, || view),
             Ask::Nodes(id) => state.tasks.task_nodes(&id.to_string(), None, || view),
         });
@@ -144,6 +150,12 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
                 let today = day::today();
                 state.tasks.order(&ask.key(), stamp, today, || {
                     make_order(&store, project, &index, stamp, &ask, today)
+                })
+            }
+            Ask::Backlog(ask) => {
+                let today = day::today();
+                state.tasks.backlog(&ask.key(), stamp, today, || {
+                    make_backlog(&store, project, &index, stamp, &ask, today)
                 })
             }
             Ask::OnCode(under) => state.tasks.on_code(&on_code_key(&under), stamp, || {
@@ -382,6 +394,41 @@ fn make_order(
     )
 }
 
+fn make_backlog(
+    store: &Store,
+    project: &crate::project::Project,
+    index: &Index,
+    stamp: Option<Stamp>,
+    ask: &BacklogAsk,
+    today: Day,
+) -> serde_json::Value {
+    let rev = stamp.map_or(0, |s| s.rev);
+    with_reading(
+        store,
+        project,
+        index,
+        |loaded, computed, _, _| {
+            let mut view = backlog::backlog(
+                &loaded.plan,
+                &loaded.problems,
+                computed,
+                &|id| store.read_log(id),
+                rev,
+                ask,
+                today,
+            );
+            if view.frame.project.is_empty() {
+                view.frame.project = project.name();
+            }
+            if view.frame.focus.is_none() && view.head.title.is_empty() {
+                view.head.title = view.frame.project.clone();
+            }
+            serde_json::to_value(view).unwrap_or_default()
+        },
+        false,
+    )
+}
+
 fn on_code_key(under: &Option<Address>) -> String {
     under.as_ref().map_or(String::new(), ToString::to_string)
 }
@@ -488,6 +535,19 @@ pub(super) fn tasks_order(
         let ask = OrderAsk::from_words(params.focus.as_deref())
             .map_err(|why| ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, why))?;
         Ok(answer(&core, Ask::Order(ask)).await?.as_ref().clone())
+    })
+}
+
+/// `vnoc/tasksBacklog`: the Backlog of the Tasks page: the plans above the line, the ideas ranked below it.
+pub(super) fn tasks_backlog(
+    core: &mut Core,
+    params: protocol::TasksBacklogParams,
+) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
+    let core = core.clone();
+    timed("tasksBacklog", async move {
+        let ask = BacklogAsk::from_words(params.focus.as_deref())
+            .map_err(|why| ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, why))?;
+        Ok(answer(&core, Ask::Backlog(ask)).await?.as_ref().clone())
     })
 }
 

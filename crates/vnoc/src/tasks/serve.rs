@@ -1485,6 +1485,7 @@ pub struct Kept {
     lists: Mutex<KeptLists>,
     overviews: Mutex<KeptOverviews>,
     orders: Mutex<KeptDaily>,
+    backlogs: Mutex<KeptDaily>,
     on_code: Mutex<KeptKeyed>,
     nodes: Mutex<KeptKeyed>,
     tree_on: Mutex<KeptKeyed>,
@@ -1610,6 +1611,17 @@ impl Kept {
         make: impl FnOnce() -> serde_json::Value,
     ) -> Arc<serde_json::Value> {
         self.daily(&self.orders, ask, stamp, today, make)
+    }
+
+    /// The Backlog asked as `ask`, under `stamp` and the day, kept as the Order is.
+    pub fn backlog(
+        &self,
+        ask: &str,
+        stamp: Option<Stamp>,
+        today: Day,
+        make: impl FnOnce() -> serde_json::Value,
+    ) -> Arc<serde_json::Value> {
+        self.daily(&self.backlogs, ask, stamp, today, make)
     }
 
     fn keyed(
