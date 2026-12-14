@@ -419,5 +419,6 @@ Commit: `tasks TK33: the Tasks page: the frame, the focus and the List`.
 | a unit mirrored to a GitHub issue; a tour made from a task | the playground's "later" (03 §4), unchanged |
 | MCP | 21.08 §1's three conditions, unchanged |
 | a drivers' rule for folders (a package needs `__init__.py`) | the first plan that gets it wrong |
+| several rows of the List selected at once, for *drop* and *move* (`screens/02` §5.2): `drop` and `move` of a list of tasks in one write | a by-hand pass that misses it; until then a verb acts on one task, and a parent carries what is under it |
 
 Back: [`../README.md`](../README.md)

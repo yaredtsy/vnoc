@@ -202,7 +202,7 @@ The plan as a table. It is the view for reading and for finding, and it works be
 | **group by**: the plan · state · the node's file · who has it · kind · a label · due (late · this week · later · none) | "what is ready", "what is in this file", "what has claude-a", "the bugs", each in one click. Saved views come later ([`../design/07`](../design/07-tasks-page.md) §4) |
 | columns can be hidden; the choice is kept | a narrow window keeps number, task and state |
 | the rows are drawn only for what is on screen | a plan of a thousand tasks scrolls like one of ten |
-| your verbs are in the selected row's menu and in the panel, the same ones (TK24, TK24a). Several rows can be selected for *drop* and *move* | one way to act, on every surface |
+| your verbs are in the selected row's menu and in the panel, the same ones (TK24, TK24a). A verb acts on one task; moving or dropping a parent carries what is under it. Several rows selected at once come later ([`../build/05`](../build/05-phases-3-to-5.md), *What is not scheduled*) | one way to act, on every surface |
 
 ### 5.3 Board
 
