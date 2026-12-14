@@ -180,6 +180,11 @@ An editor tab. It is opened by `⊞` on the title of TASKS, by the status bar, a
 | **lately** | the newest lines of the logs under the focus, from everyone | "what happened while I was away" without opening a task |
 | **documents** | the documents of the focused task and of the tasks above it ([`../model/07`](../model/07-plans-and-tasks.md) §4.4), each with its line of what it is. Focused on a unit: its plan text first | a click opens it; an `.html` document opens as a page |
 
+**Its look** (the user, 2026-12-14): **each part is a box with a visible edge**, its name and count in its head. A box is at most about
+eight rows high; a longer part **scrolls inside its box** and the page stays still, so the Overview stays one screen. The core sends
+every row of a part; the count in the head says how many there are. The page's head and the Overview's title are one line: the
+project's name, or the focus, is shown once.
+
 ### 5.2 List
 
 The plan as a table. It is the view for reading and for finding, and it works before any agent has taken a leaf.

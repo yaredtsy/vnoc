@@ -487,6 +487,25 @@ review puts them beside `screens/02` §5.1.
 
 Commit: `tasks TK33d: the Overview`.
 
+### TK33e The Overview's boxes
+
+The user's by-hand pass of increment 6: the parts run together. **Each part is a box with a visible edge; a long part scrolls inside its
+box** ([`../screens/02`](../screens/02-the-screens-plan.md) §5.1, *its look*).
+
+| Files | What |
+|---|---|
+| `tasks/overview.rs`, the golden `task-overview*.json` | every row of a part, not the first few and a count of the rest; the head's count stays |
+| `webview/src/taskspage/overview/*`, `TasksPage.tsx` | each part a box: an edge, its head (name, count), its rows; at most about eight rows high, scrolling inside past that; the two columns side by side, one when narrow; the page's head line and the Overview's title drawn once |
+| `extension/src/test/suite/taskspage.test.ts` | the boxes read as the page draws them |
+
+Tests: the window suite, on `tools/tasks-try --big`: *stuck*'s box has all its rows, is no higher than eight rows, and scrolls; the page
+itself does not scroll at the top of the Overview in a window of 1 400 × 900; the project's name is drawn once.
+
+At the end, `tools/tasks-try --big`, its line in the report, and screenshots: the Overview at the top, with *stuck* scrolled half way, and
+narrow.
+
+Commit: `tasks TK33e: the Overview's parts as boxes, each scrolling by itself`.
+
 ### Increment 6, as built: what the steps settled
 
 Written from TK33c's and TK33d's reports and the diff (`076e292d`, `0201f47b`). A line the by-hand pass may change. No row is a rule of the model. The first block is where the text above and the fixtures or the other docs did not agree.
