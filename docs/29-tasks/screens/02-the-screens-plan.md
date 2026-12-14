@@ -394,7 +394,7 @@ A plan is shown on the code it is about, so you meet it while browsing and not o
 
 | Rule | Why |
 |---|---|
-| **the lens**: a selected task lights its nodes and dims the rest. A leaf: its node, ringed and brought into view. A parent: every node under it, and the canvas fits them. Nothing selected: nothing is dim, and every node with an open task shows its marks | a task is a selection, not a place to enter |
+| **the lens**: a selected task lights its nodes and dims the rest. **Its nodes are what it writes, and its ripples' nodes**; what it only reads is not lit (the panel lists it, and a click reveals it). A leaf: its node, ringed and brought into view. A parent: every node under it, and the canvas fits them. Nothing selected: nothing is dim, and every node with an open task shows its marks | a task is a selection, not a place to enter |
 | **only its nodes**, a switch on the canvas's bar while a task is selected: what the task does not touch is hidden | the playground's blueprint, one click away and back |
 | a ghost can be selected and focused like a node. It has no code: `↗` is dim, *not written yet* | |
 | a ghost is never in search results as code, and never counted in a folder's `3 files`. It is counted beside it: `+2 planned` | the structure stays the truth about the code |

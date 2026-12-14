@@ -285,8 +285,7 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK38** | nothing | | |
 | **TK33** | nothing | | |
 | **TK33c** | nothing | | |
-| **TK25a** | the nodes the lens lights (`screens/02` §7: a leaf its node, a parent every node under it) | `taskNodes` | the nodes it writes and its ripples' nodes; a read is not lit (it is listed in the panel). The rest is dimmed, not hidden |
-| | which tasks a real node's `▣ n` counts | the marks | its open tasks (not done, not dropped), every role, a read too, and a ripple's node; reads after writes in its lines |
+| **TK25a** | which tasks a real node's `▣ n` counts | the marks | its open tasks (not done, not dropped), every role, a read too, and a ripple's node; reads after writes in its lines |
 | | where a ghost card stands among real ones on the canvas | the canvas | after its parent's real children, in the plan's order |
 | **TK25** | *only its nodes* (`screens/02` §7: a switch that hides what the task does not touch) | the canvas's bar | after the core: one row under *later* in `05`; the lens dims |
 | **TK25b** | what *New Task Here…* adds | the node menus | a quick pick: *an idea about this node* (a draft under the top task, its scope `about` the node) or *a leaf on it* (TK24a's add, the part asked, the node filled in) |
