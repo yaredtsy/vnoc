@@ -473,6 +473,53 @@ and the line, and what you settled; anything you could not run or deleted; the d
 start and at the end.
 ```
 
+### The prompt of TK33e, given 2026-12-14
+
+```
+You are implementing TK33e of docs/29-tasks in the vnoc repo: the Overview's parts as boxes,
+each scrolling by itself, and stuck as what will not move unless someone acts. Both come from
+the user's by-hand pass of increment 6.
+Work in the worktree ../vnoc-tasks-plan, on the branch tasks-plan. Do not create a branch.
+On the branch: increments 1 to 6 (TK33d 0201f47 is the last code), and the plan's edits after.
+
+Read first:
+  docs/29-tasks/build/05-phases-3-to-5.md, "TK33e" (all of it), and "Increment 6, as built"
+  docs/29-tasks/screens/02-the-screens-plan.md §5.1 (its look; the stuck row)
+  docs/29-tasks/model/03-needs-flags-experiments.md §1 (needs, `from`, what a parent waits for)
+  docs/29-tasks/build/01-order.md §2 (the rules of every step)
+  crates/vnoc/src/tasks/overview.rs, compute.rs, webview/src/taskspage/overview/,
+  webview/src/taskspage/TasksPage.tsx, extension/src/test/suite/taskspage.test.ts
+  ../vnoc-tasks-try/shots/tk33d-*.png (the Overview as increment 6 left it)
+
+One commit: `tasks TK33e: the Overview's parts as boxes, each scrolling by itself; stuck is what will not move`
+Then a `docs:` commit: rows in "Increment 6, as built" for what you settled. It is part of the step.
+
+Where the docs are wrong, silent, or disagree with each other: STOP and say so, with the file
+and the line. Do not choose a rule of the model.
+
+Rules:
+- No logic in TypeScript (P1): which leaves are stuck, and the words of what would move each,
+  are the core's.
+- A finding needs evidence: the test or the command, and its output.
+- Stage files by explicit path. Never `git add .` or `git add docs`. Do not touch docs/futureplan/.
+- Checks: cargo test -p vnoc --lib tasks; cargo test -p vnoc --test lifecycle (VNOC_DRIVER set
+  to the release Python driver); the unit tests of shared/ and webview/ you touch; the window
+  suites VNOC_SUITE=tasks with the release drivers. Goldens are made again with VNOC_BLESS=1 and
+  read before they are committed. After the commit, once: cargo clippy -p vnoc --all-targets
+  -- -D warnings. Do not build debug drivers. Do not run cargo fmt or prettier on files outside
+  this step.
+- The disk is small: say how much is free at the start and at the end. Delete nothing but
+  target/debug/incremental of this worktree, and only if the disk fills; say so.
+- At the end, run tools/tasks-try --big and leave ../vnoc-tasks-try/miniblog as it makes it.
+- Do not push.
+
+Report at the end: what each file does; screenshots (tools/media) on tools/tasks-try --big's
+Miniblog: the Overview at the top, with a long box scrolled half way, and narrow; the tests and
+their results; the line tools/tasks-try printed; every place where the docs were silent or
+disagreed, with the file and the line, and what you settled; anything you could not run or
+deleted; the disk at the start and at the end.
+```
+
 ## 8. What goes to Fable, and what does not
 
 The user wants only the high-level questions to reach Fable. Everything else is yours.
