@@ -8809,3 +8809,263 @@ fn an_idea_added_about_a_node_is_a_draft_under_the_top_task_and_is_in_the_nodes_
     // a plan with no task above its units has nowhere to put an idea
     core.finish();
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------- the Order (TK34a)
+
+/// The leaves of an Order's lanes as `number → column`.
+fn order_columns(view: &Value) -> std::collections::BTreeMap<String, u64> {
+    view["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|l| l["leaves"].as_array().unwrap().iter())
+        .map(|l| {
+            (
+                l["number"].as_str().unwrap().to_string(),
+                l["column"].as_u64().unwrap(),
+            )
+        })
+        .collect()
+}
+
+/// The arrow into the leaf numbered `to` from the one numbered `from`.
+fn order_arrow<'a>(view: &'a Value, ids: &[(String, String)], from: &str, to: &str) -> &'a Value {
+    let number_of = |id: &str| -> String {
+        view["lanes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|l| l["leaves"].as_array().unwrap().iter())
+            .find(|l| l["id"] == id)
+            .map(|l| l["number"].as_str().unwrap().to_string())
+            .unwrap_or_default()
+    };
+    let _ = ids;
+    view["arrows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| {
+            number_of(a["from"].as_str().unwrap()) == from
+                && number_of(a["to"].as_str().unwrap()) == to
+        })
+        .unwrap_or_else(|| panic!("no arrow {from} → {to}: {}", view["arrows"]))
+}
+
+#[test]
+fn the_order_of_likes_has_four_columns_the_longest_chain_ends_at_the_ranking_and_every_wait_has_its_reason()
+ {
+    let root = tasks_project("order-likes");
+    let ids = plan_miniblog(&root);
+    let likes = id_of(&ids, "likes:likes").to_string();
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core
+        .request("vnoc/tasksOrder", json!({ "focus": likes }))
+        .unwrap();
+    assert_eq!(view["store"], true);
+    assert_eq!(view["focus"], likes.as_str());
+    // 1.0.1 makes the file the others write into; 1.1.1 makes `Like`: both go first
+    let columns = order_columns(&view);
+    let col = |n: &str| columns[n];
+    assert_eq!((col("1.0.1"), col("1.1.1")), (0, 0), "{columns:?}");
+    assert_eq!(col("1.1.2"), 1, "{columns:?}");
+    assert_eq!((col("1.1.3"), col("1.2.1")), (2, 2), "{columns:?}");
+    assert_eq!(col("1.2.2"), 3, "{columns:?}");
+    let titles: Vec<&str> = view["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["now", "then", "after that", "after that +1"]);
+    // the arrow from save_like to like_post says what is read, and who makes it
+    let arrow = order_arrow(&view, &ids, "1.1.2", "1.2.1");
+    assert_eq!(arrow["reason"], "reads `save_like`, which 1.1.2 creates");
+    assert_eq!(
+        arrow["sentence"],
+        "1.2.1 reads `save_like`, which 1.1.2 creates"
+    );
+    assert_eq!(arrow["by_hand"], false);
+    assert_eq!(
+        arrow["between"], true,
+        "from the lane of Store likes to Show them"
+    );
+    // inside a lane: two leaves that write into one new file go in an order
+    let inside = order_arrow(&view, &ids, "1.1.2", "1.1.3");
+    assert_eq!(inside["between"], false);
+    assert_eq!(inside["kind"], "order");
+    assert_eq!(inside["reason"], "goes after 1.1.2: both write `likes.py`");
+    // the longest chain: four leaves, to the ranking
+    assert_eq!(view["head"]["chain_length"], 4);
+    assert_eq!(view["head"]["chain_words"], "the longest chain: 4 leaves");
+    let chain = view["head"]["chain"].as_array().unwrap();
+    assert_eq!(chain.len(), 4);
+    let last = view["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|l| l["leaves"].as_array().unwrap().iter())
+        .find(|l| l["id"] == chain[3])
+        .unwrap();
+    assert_eq!(last["number"], "1.2.2");
+    // the leaf most others wait for says so: save_like is waited for by count_likes (it writes after it) and like_post
+    let waited: Vec<(String, u64)> = view["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|l| l["leaves"].as_array().unwrap().iter())
+        .map(|l| {
+            (
+                l["number"].as_str().unwrap().to_string(),
+                l["waited_for"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert!(waited.contains(&("1.1.2".to_string(), 2)), "{waited:?}");
+    // the lanes: the parts of likes, the step that makes its folders and files first
+    let lanes: Vec<&str> = view["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["line"].as_str().unwrap())
+        .collect();
+    assert_eq!(lanes, ["new folders and files", "Store likes", "Show them"]);
+    // the commit point of the step `Store likes` is on its lane, after its last leaf
+    let store = &view["lanes"][1];
+    assert_eq!(store["commits"][0]["text"], "commit 1: after 1.1.3");
+    assert_eq!(store["commits"][0]["message"], "likes: store them");
+    core.finish();
+}
+
+#[test]
+fn what_nobody_waits_for_is_all_in_the_first_column_and_a_need_by_hand_is_drawn_so_between_lanes() {
+    let root = tasks_project("order-hand");
+    let ids = plan_miniblog(&root);
+    let mut core = list_core(&root, "2026-12-15");
+    let top = core.request("vnoc/tasksOrder", json!({})).unwrap();
+    assert_eq!(top["head"]["title"], "Miniblog");
+    // the three plans: follows and the rename wait for nothing
+    let columns = order_columns(&top);
+    for number in ["2.1", "2.2", "2.3", "3.1", "3.2", "3.3", "3.4", "3.5"] {
+        if let Some(col) = columns.get(number) {
+            assert_eq!(*col, 0, "{number}: {columns:?}");
+        }
+    }
+    let rename = id_of(&ids, "rename:rename").to_string();
+    let only = core
+        .request("vnoc/tasksOrder", json!({ "focus": rename }))
+        .unwrap();
+    assert!(
+        order_columns(&only).values().all(|c| *c == 0),
+        "{:?}",
+        order_columns(&only)
+    );
+    assert_eq!(only["head"]["chain_length"], 0);
+    assert_eq!(only["head"]["chain_words"], "nothing waits for anything");
+    // `vnoc task need`: the first leaf of follows waits for likes' `Like`, by hand
+    let out = vnoc_task(
+        &root,
+        &[
+            "need",
+            id_of(&ids, "follows:user"),
+            "--on",
+            id_of(&ids, "likes:like"),
+            "--why",
+            "not before likes",
+        ],
+        "",
+        None,
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let view = core.request("vnoc/tasksOrder", json!({})).unwrap();
+    let columns = order_columns(&view);
+    assert_eq!(columns["2.1"], 1, "{columns:?}");
+    let arrow = order_arrow(&view, &ids, "1.1.1", "2.1");
+    assert_eq!(arrow["by_hand"], true);
+    assert_eq!(arrow["kind"], "typed");
+    assert_eq!(arrow["between"], true, "from the lane of likes to follows'");
+    assert_eq!(arrow["reason"], "by hand: not before likes");
+    // under follows alone, what it waits for is outside, and said on the leaf
+    let follows = id_of(&ids, "follows:follows").to_string();
+    let inside = core
+        .request("vnoc/tasksOrder", json!({ "focus": follows }))
+        .unwrap();
+    assert_eq!(order_columns(&inside)["2.1"], 0);
+    let leaf = &inside["lanes"][0]["leaves"][0];
+    assert_eq!(leaf["number"], "2.1");
+    assert_eq!(leaf["outside"][0]["number"], "1.1.1");
+    let mut hand = view.clone();
+    hand["rev"] = json!(0);
+    golden("task-order-hand.json", &hand, &ids);
+    let mut inside = inside;
+    inside["rev"] = json!(0);
+    golden("task-order-outside.json", &inside, &ids);
+    core.finish();
+}
+
+#[test]
+fn the_order_is_the_golden_file_and_a_plan_of_a_thousand_tasks_is_one_answer_in_the_time_a_list_may_take()
+ {
+    let root = tasks_project("order-golden");
+    let ids = plan_miniblog(&root);
+    let likes = id_of(&ids, "likes:likes").to_string();
+    let out = vnoc_task(&root, &["edit", &likes, "--due", "2026-12-20"], "", None);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut core = list_core(&root, "2026-12-21");
+    let mut top = core.request("vnoc/tasksOrder", json!({})).unwrap();
+    top["rev"] = json!(0); // the number of writes is not what is kept
+    golden("task-order.json", &top, &ids);
+    core.finish();
+
+    let root = tasks_project("order-1000");
+    let out = vnoc_task(
+        &root,
+        &["plan", "--file", "-"],
+        &thousand_tasks_plan(),
+        None,
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let count = std::fs::read_dir(tasks::store_dir(&root).join("tasks"))
+        .unwrap()
+        .count();
+    assert!(count >= 1000, "{count} tasks");
+    let mut core = list_core(&root, "2026-12-15");
+    let started = std::time::Instant::now();
+    let first = core.request("vnoc/tasksOrder", json!({})).unwrap();
+    let cold = started.elapsed();
+    assert!(
+        first["head"]["leaves"].as_u64().unwrap() >= 1000,
+        "{}",
+        first["head"]
+    );
+    let started = std::time::Instant::now();
+    let again = core.request("vnoc/tasksOrder", json!({})).unwrap();
+    let kept = started.elapsed();
+    eprintln!(
+        "[measure] order of {count} tasks: the first answer {cold:?}, the same ask again {kept:?}, chain {}",
+        first["head"]["chain_length"]
+    );
+    assert_eq!(again, first);
+    let budget = if cfg!(debug_assertions) {
+        std::time::Duration::from_secs(5)
+    } else {
+        std::time::Duration::from_millis(200)
+    };
+    assert!(
+        cold < budget,
+        "[measure] one order of {count} tasks took {cold:?}; the budget is {budget:?}"
+    );
+    core.finish();
+}

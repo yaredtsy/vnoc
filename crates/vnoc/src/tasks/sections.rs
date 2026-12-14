@@ -404,7 +404,7 @@ fn touches(ctx: &Ctx, id: &TaskId, allows: &Allows) -> Vec<TouchRow> {
 // ------------------------------------------------------------------------------------------------------------------ waits for, waited for by
 
 /// What a leaf does to a node, as a verb.
-fn verb_of(role: Role) -> &'static str {
+pub(super) fn verb_of(role: Role) -> &'static str {
     match role {
         Role::Reads => "reads",
         Role::Changes => "changes",

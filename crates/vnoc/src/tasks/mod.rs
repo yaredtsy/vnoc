@@ -44,7 +44,7 @@
 //! - [`serve`]: the rows of the TASKS tree and the panel of one task, ready to draw; what the core keeps of them between two asks.
 //!
 //! The Tasks page's views are asked for what they draw: [`list`] is the List (focus, search, group, sort) and [`overview`] the Overview, where the project, or the
-//! task in focus, stands.
+//! task in focus, stands; [`order`] is the Order, what comes after what, and the longest chain.
 //!
 //! Nothing outside this folder knows these formats (`storage/02` §7, rule 6).
 
@@ -55,6 +55,7 @@ pub mod code;
 pub mod compute;
 pub mod day;
 pub mod edit;
+pub mod frame;
 pub mod ghost_tree;
 pub mod ghosts;
 pub mod here;
@@ -62,6 +63,7 @@ pub mod id;
 pub mod list;
 pub mod log;
 pub mod onnode;
+pub mod order;
 pub mod overview;
 pub mod place;
 pub mod plan;

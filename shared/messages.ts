@@ -2,7 +2,7 @@
 // (docs/10-ui-rework/01-state.md §4). Types only: nothing here runs, so any side can import it.
 
 import type { ContextId, Intent, Session } from "./session";
-import type { OnCodeDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
+import type { OnCodeDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
 import type { AsWritten, Place, SettingChoice, StopId, TourAskAnswer, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourSettingsAnswer, TourUnreadable, TourView } from "./tours";
 
 export type Kind = "folder" | "file" | "class" | "function";
@@ -419,6 +419,8 @@ export interface Requests {
   tasksList: { params: TasksListParams; result: TasksList };
   /** The Overview of the Tasks page (`vnoc/tasksOverview`): where the project, or the task in focus, stands, every part ready to draw. The page asks again on each `tasksChanged`, and once a minute while it draws it (how long a row has waited moves) */
   tasksOverview: { params: TasksOverviewParams; result: TasksOverview };
+  /** The Order of the Tasks page (`vnoc/tasksOrder`): what comes after what under a focus: lanes, columns, the needs between leaves as arrows with their reasons, the longest chain. The page asks again on each `tasksChanged` */
+  tasksOrder: { params: TasksOrderParams; result: TasksOrder };
   /** What the plan puts on the code (`vnoc/tasksOnCode`): the ghosts, placed, and the marks on the nodes of the code. With **Show Planned Nodes** off the host answers none. A page asks once when it starts, and again on each `tasksChanged` and `onCodeChanged` */
   tasksOnCode: { params: TasksOnCodeParams | void; result: TasksOnCode };
   /** The nodes a task lights on the canvas (`vnoc/taskNodes`): the lens. Asked for the selected task, and again on each `tasksChanged` */

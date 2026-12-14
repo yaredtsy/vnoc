@@ -478,6 +478,110 @@ export interface TasksOverview extends TasksFrame {
   documents: TaskOverviewDocuments;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------- the Order (TK34a)
+
+/** What `vnoc/tasksOrder` is asked. */
+export interface TasksOrderParams {
+  /** only what is under this task; none is the project */
+  focus?: string;
+}
+
+/** A column of the Order: its number and its word (*now*, *then*, *after that*, *after that +1*). */
+export interface TaskOrderColumn {
+  index: number;
+  title: string;
+}
+
+/** A task a leaf waits for that is not under the focus. */
+export interface TaskOrderOutside {
+  id: string;
+  number: string | null;
+  /** `2 Follow users` */
+  line: string;
+  /** `reads Post, which 2.1 creates` */
+  reason: string;
+}
+
+/** A leaf in its lane: the row, and where it stands in the order. */
+export interface TaskOrderLeaf extends TaskRow {
+  column: number;
+  /** how many leaves wait for this one (the same count as *next up*) */
+  waited_for: number;
+  /** `3 wait for it`; null for none */
+  waited_words: string | null;
+  /** on the longest chain */
+  chain: boolean;
+  outside: TaskOrderOutside[];
+}
+
+/** A commit point on a lane: where the work will be saved. */
+export interface TaskOrderCommit {
+  number: number;
+  task: string;
+  /** the leaf that closes it: the last of its leaves in the lane */
+  after: string;
+  after_number: string | null;
+  message: string;
+  /** `commit 1: after 1.1.3` */
+  text: string;
+}
+
+/** A lane: a task one level under the focus, with its leaves in the order they can be done. */
+export interface TaskOrderLane extends TaskRow {
+  /** its date, as the List says it */
+  due: TaskDue | null;
+  commits: TaskOrderCommit[];
+  leaves: TaskOrderLeaf[];
+}
+
+/** A need between two leaves, with its reason. */
+export interface TaskOrderArrow {
+  /** the leaf that is waited for */
+  from: string;
+  /** the leaf that waits */
+  to: string;
+  from_lane: string;
+  to_lane: string;
+  /** from one lane to another */
+  between: boolean;
+  /** given by hand (`vnoc task need`): drawn dashed */
+  by_hand: boolean;
+  /** `ghost` · `giver` · `order` · `removal` · `typed` */
+  kind: string;
+  /** the one waited for is closed */
+  met: boolean;
+  /** on the longest chain */
+  chain: boolean;
+  /** `reads save_like, which 1.1.2 creates` */
+  reason: string;
+  /** the whole: `1.2.1 reads save_like, which 1.1.2 creates` */
+  sentence: string;
+}
+
+/** The head of the Order. */
+export interface TaskOrderHead {
+  title: string;
+  /** `3 lanes · 11 leaves` */
+  size: string;
+  leaves: number;
+  /** in leaves; 0 when nothing waits for anything */
+  chain_length: number;
+  /** `the longest chain: 4 leaves`, or `nothing waits for anything` */
+  chain_words: string;
+  /** the leaves of the chain, first to last */
+  chain: string[];
+}
+
+/** `vnoc/tasksOrder`: what comes after what, ready to draw. Every lane, column, arrow, reason and count is the core's. */
+export interface TasksOrder extends TasksFrame {
+  head: TaskOrderHead;
+  columns: TaskOrderColumn[];
+  lanes: TaskOrderLane[];
+  arrows: TaskOrderArrow[];
+  /** what to say when there is no lane */
+  empty: string | null;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------- tasks on the code (TK25a)
 
 /** What `vnoc/tasksOnCode` is asked. */

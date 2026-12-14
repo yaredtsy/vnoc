@@ -1160,6 +1160,25 @@ impl Request for TasksOverview {
     const METHOD: &'static str = "vnoc/tasksOverview";
 }
 
+/// `vnoc/tasksOrder`: the Order of the Tasks page (`tasks::order::OrderView`), ready to draw: what comes after what. A lane for each task one level under the focus, its leaves in columns (*now*, *then*,
+/// *after that* …), the needs between them as arrows with their reasons, the longest chain, how many wait for each leaf, a lane's commit points and its date. Asked again after `vnoc/tasksChanged`. With no store:
+/// `store: false` and the words to say.
+pub enum TasksOrder {}
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct TasksOrderParams {
+    /// only what is under this task; none is the project
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+}
+
+impl Request for TasksOrder {
+    type Params = TasksOrderParams;
+    /// `OrderView`
+    type Result = serde_json::Value;
+    const METHOD: &'static str = "vnoc/tasksOrder";
+}
+
 /// `vnoc/tasksOnCode`: what the plan puts on the code (`tasks::ghosts::OnCodeView`), ready to draw: the ghosts, each placed under its parent in the structure's own tree, and the marks
 /// on the nodes of the code (`▣ n` and its lines, `✎` `⊕` `−`, `+2 planned`). Asked again after `vnoc/tasksChanged`. A task never moves the index's revision, and a ghost is never counted as
 /// code. With no store: `store: false` and nothing else.

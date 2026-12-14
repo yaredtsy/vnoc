@@ -1,0 +1,285 @@
+{
+  "arrows": [],
+  "columns": [
+    {
+      "index": 0,
+      "title": "now"
+    }
+  ],
+  "crumbs": [
+    {
+      "id": "miniblog:miniblog",
+      "number": null,
+      "project": true,
+      "text": "Miniblog",
+      "title": "Miniblog"
+    },
+    {
+      "id": "follows:follows",
+      "number": "2",
+      "project": false,
+      "text": "2 Follow users",
+      "title": "Follow users"
+    }
+  ],
+  "empty": null,
+  "focus": "follows:follows",
+  "focus_gone": null,
+  "head": {
+    "chain": [],
+    "chain_length": 0,
+    "chain_words": "nothing waits for anything",
+    "leaves": 3,
+    "size": "1 lane · 3 leaves",
+    "title": "Follow users"
+  },
+  "lanes": [
+    {
+      "all": 3,
+      "allows": {
+        "add": true,
+        "moves": true,
+        "plan": true,
+        "rules": true,
+        "title": true,
+        "why": false
+      },
+      "bar": [
+        {
+          "count": 3,
+          "mark": "◇",
+          "state": "proposed"
+        }
+      ],
+      "chips": [],
+      "commits": [],
+      "depth": 0,
+      "done": 0,
+      "dropped": 0,
+      "due": null,
+      "has_children": true,
+      "held_by": null,
+      "id": "follows:follows",
+      "kind": "unit",
+      "leaves": [
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "chain": false,
+          "chips": [],
+          "column": 0,
+          "depth": 0,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "follows:user",
+          "kind": "leaf",
+          "line": "User",
+          "mark": "◇",
+          "node": {
+            "address": "blog/models/user.py::User",
+            "kind": "class",
+            "name": "User"
+          },
+          "number": "2.1",
+          "outside": [
+            {
+              "id": "likes:like",
+              "line": "1.1.1 Like",
+              "number": "1.1.1",
+              "reason": "by hand: not before likes"
+            }
+          ],
+          "parent": "follows:follows",
+          "right": {
+            "kind": "needs",
+            "text": "needs 1.1.1"
+          },
+          "role": "⊕",
+          "state": "proposed",
+          "waited_for": 0,
+          "waited_words": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "chain": false,
+          "chips": [],
+          "column": 0,
+          "depth": 0,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "follows:feed",
+          "kind": "leaf",
+          "line": "build_feed",
+          "mark": "◇",
+          "node": {
+            "address": "blog/feed.py::build_feed",
+            "kind": "function",
+            "name": "build_feed"
+          },
+          "number": "2.2",
+          "outside": [],
+          "parent": "follows:follows",
+          "right": null,
+          "role": "✎",
+          "state": "proposed",
+          "waited_for": 0,
+          "waited_words": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "chain": false,
+          "chips": [],
+          "column": 0,
+          "depth": 0,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "follows:test",
+          "kind": "leaf",
+          "line": "test_feed_follows",
+          "mark": "◇",
+          "node": {
+            "address": "tests/test_feed.py::test_feed_follows",
+            "kind": "function",
+            "name": "test_feed_follows"
+          },
+          "number": "2.3",
+          "outside": [],
+          "parent": "follows:follows",
+          "right": null,
+          "role": "+",
+          "state": "proposed",
+          "waited_for": 0,
+          "waited_words": null
+        }
+      ],
+      "line": "Follow users",
+      "mark": "◇",
+      "node": null,
+      "number": "2",
+      "parent": "miniblog:miniblog",
+      "right": {
+        "kind": "proposed",
+        "text": "proposed"
+      },
+      "role": null,
+      "state": "proposed"
+    }
+  ],
+  "legend": {
+    "marks": [
+      {
+        "mark": "◇",
+        "state": "proposed",
+        "words": "a plan nobody has approved yet"
+      },
+      {
+        "mark": "○",
+        "state": "ready",
+        "words": "its needs are met: an agent may take it"
+      },
+      {
+        "mark": "⊘",
+        "state": "waiting",
+        "words": "waits for another task to finish"
+      },
+      {
+        "mark": "◐",
+        "state": "doing",
+        "words": "an agent has it"
+      },
+      {
+        "mark": "?",
+        "state": "needs you",
+        "words": "waits for your answer"
+      },
+      {
+        "mark": "◎",
+        "state": "review",
+        "words": "finished, and waits for your review"
+      },
+      {
+        "mark": "✓",
+        "state": "done",
+        "words": "finished and passed"
+      },
+      {
+        "mark": "◌",
+        "state": "draft",
+        "words": "a rough idea: it has no write of its own yet"
+      },
+      {
+        "mark": "✕",
+        "state": "dropped",
+        "words": "taken out of the plan"
+      }
+    ],
+    "roles": [
+      {
+        "mark": "+",
+        "role": "creates",
+        "words": "makes a node that is not in the code yet"
+      },
+      {
+        "mark": "✎",
+        "role": "changes",
+        "words": "changes a node that is there"
+      },
+      {
+        "mark": "⊕",
+        "role": "adds",
+        "words": "puts something more into a node that is there, and takes nothing away"
+      },
+      {
+        "mark": "−",
+        "role": "removes",
+        "words": "removes a node"
+      },
+      {
+        "mark": "·",
+        "role": "reads",
+        "words": "only reads a node, to know what it is"
+      }
+    ]
+  },
+  "message": null,
+  "plan_hint": null,
+  "problems": [],
+  "problems_line": null,
+  "project": "Miniblog",
+  "rev": 0,
+  "store": true,
+  "today": "2026-12-15",
+  "top": "miniblog:miniblog"
+}

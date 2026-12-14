@@ -1236,7 +1236,7 @@ impl<'c> Computed<'c> {
     }
 
     /// Whether a leaf has not started: one that is in hand, in review or done does not wait for what it was waiting for.
-    fn not_started(&self, holder: &TaskId) -> bool {
+    pub(super) fn not_started(&self, holder: &TaskId) -> bool {
         !matches!(
             self.shown(holder),
             Some(Shown::Doing | Shown::Review | Shown::Done | Shown::Dropped)

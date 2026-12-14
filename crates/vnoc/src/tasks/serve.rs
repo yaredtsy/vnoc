@@ -1465,6 +1465,9 @@ type KeptLists = (Option<Stamp>, Day, Vec<(String, Arc<serde_json::Value>)>);
 /// The Overviews, each under the ask it answers: kept under the stamp and the minute (how long a row has waited is words that move, and a day's end is a minute's end).
 type KeptOverviews = (Option<Stamp>, i64, Vec<(String, Arc<serde_json::Value>)>);
 
+/// The views that carry a day, each under the ask it answers: the Order and the Backlog (a date's *late* moves at midnight). A few are kept.
+type KeptDaily = (Option<Stamp>, Day, Vec<(String, Arc<serde_json::Value>)>);
+
 /// What is on the code, each ask under the stamp: the index's revision is in it (a ghost the code has now is no ghost), and a few are kept.
 type KeptKeyed = (Option<Stamp>, Vec<(String, Arc<serde_json::Value>)>);
 
@@ -1481,6 +1484,7 @@ pub struct Kept {
     turn: Mutex<KeptTurn>,
     lists: Mutex<KeptLists>,
     overviews: Mutex<KeptOverviews>,
+    orders: Mutex<KeptDaily>,
     on_code: Mutex<KeptKeyed>,
     nodes: Mutex<KeptKeyed>,
     tree_on: Mutex<KeptKeyed>,
@@ -1572,6 +1576,40 @@ impl Kept {
         kept.2.push((ask.to_string(), view.clone()));
         self.told_first(stamp);
         view
+    }
+
+    fn daily(
+        &self,
+        slot: &Mutex<KeptDaily>,
+        ask: &str,
+        stamp: Option<Stamp>,
+        today: Day,
+        make: impl FnOnce() -> serde_json::Value,
+    ) -> Arc<serde_json::Value> {
+        let mut kept = slot.lock().unwrap_or_else(|e| e.into_inner());
+        if kept.0 != stamp || kept.1 != today {
+            *kept = (stamp, today, Vec::new());
+        } else if let Some((_, view)) = kept.2.iter().find(|(a, _)| a == ask) {
+            return view.clone();
+        }
+        let view = Arc::new(make());
+        if kept.2.len() >= KEPT_LISTS {
+            kept.2.remove(0);
+        }
+        kept.2.push((ask.to_string(), view.clone()));
+        self.told_first(stamp);
+        view
+    }
+
+    /// The Order asked as `ask`, under `stamp` and the day: the one kept when it was made under the same, else made by `make` and kept.
+    pub fn order(
+        &self,
+        ask: &str,
+        stamp: Option<Stamp>,
+        today: Day,
+        make: impl FnOnce() -> serde_json::Value,
+    ) -> Arc<serde_json::Value> {
+        self.daily(&self.orders, ask, stamp, today, make)
     }
 
     fn keyed(

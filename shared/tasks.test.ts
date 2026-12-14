@@ -60,6 +60,9 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TaskOverviewLately: { rows: { type: "TaskOverviewLatelyRow", list: true } },
   TaskOverviewLatelyRow: { task: { type: "TaskRef" } },
   TaskOverviewDocuments: { rows: { type: "TaskOverviewDocRow", list: true } },
+  TasksOrder: { crumbs: { type: "TaskCrumb", list: true }, legend: { type: "TaskLegend" }, plan_hint: { type: "TaskPlanHint" }, head: { type: "TaskOrderHead" }, columns: { type: "TaskOrderColumn", list: true }, lanes: { type: "TaskOrderLane", list: true }, arrows: { type: "TaskOrderArrow", list: true } },
+  TaskOrderLane: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, due: { type: "TaskDue" }, commits: { type: "TaskOrderCommit", list: true }, leaves: { type: "TaskOrderLeaf", list: true } },
+  TaskOrderLeaf: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, outside: { type: "TaskOrderOutside", list: true } },
   TasksOnCode: { ghosts: { type: "TaskGhost", list: true }, marks: { type: "TaskNodeMarks", list: true } },
   TaskNodeMarks: { tasks: { type: "TaskMarkRow", list: true }, changes: { type: "TaskChange", list: true } },
   TaskNodes: { nodes: { type: "TaskLitNode", list: true } },
@@ -185,6 +188,23 @@ test("task-on-code.json is a TasksOnCode and task-nodes.json a TaskNodes: ghosts
   // a ghost stands after its parent: a parent that is a ghost is before it in the list
   const at = new Map<string, number>(onCode.ghosts.map((g: any, i: number) => [g.id, i]));
   for (const g of onCode.ghosts) if (at.has(g.parent)) assert.ok(at.get(g.parent)! < at.get(g.id)!, g.id);
+});
+
+test("the task-order goldens are TasksOrders: lanes, columns and arrows with the keys the page draws", () => {
+  const before = problems.length;
+  for (const name of ["task-order.json", "task-order-hand.json", "task-order-outside.json"]) check("TasksOrder", read(name), name);
+  assert.deepEqual(problems.slice(before), []);
+  const top = read("task-order.json");
+  assert.deepEqual(top.columns.map((c: any) => c.title), ["now", "then", "after that", "after that +1"]);
+  assert.equal(top.head.chain_words, "the longest chain: 4 leaves");
+  assert.equal(top.head.chain.length, top.head.chain_length);
+  // every arrow joins two leaves of the lanes, and the leaves are in the order of their columns
+  const leaves = new Map<string, any>(top.lanes.flatMap((l: any) => l.leaves).map((l: any) => [l.id, l]));
+  for (const a of top.arrows) assert.ok(leaves.has(a.from) && leaves.has(a.to), a.sentence);
+  for (const lane of top.lanes) assert.deepEqual(lane.leaves.map((l: any) => l.column), [...lane.leaves.map((l: any) => l.column)].sort((a: number, b: number) => a - b));
+  assert.ok(top.lanes.some((l: any) => l.due !== null && l.commits.length > 0));
+  assert.ok(read("task-order-hand.json").arrows.some((a: any) => a.by_hand && a.between));
+  assert.ok(read("task-order-outside.json").lanes.some((l: any) => l.leaves.some((x: any) => x.outside.length > 0)));
 });
 
 test("the task-overview goldens are TasksOverviews: every part with the keys the page draws", () => {
