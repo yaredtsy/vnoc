@@ -374,7 +374,7 @@ order; focused on `1` (likes) it has only likes' tasks and the crumbs `Miniblog 
 part; grouped by the node's file, `blog/store/likes.py` holds `save_like`, `count_likes` and `1.0.1`, the leaf that creates it; search `like` keeps `1.1.2` and its parents
 and not `2.2 build_feed`; sorted by number descending inside each parent; a unit's size counts its distinct nodes once; a unit with
 `due` 2026-12-20 shows its date and its leaves do not, until today is past it. **A plan of 1 000 tasks** (made by the test with `add`):
-one answer in under 200 ms **[measure]**, and asking again with nothing moved reads no task file.
+one answer in under 200 ms **[measure]**, and asking again with nothing moved reads no task file. **Measured** (TK33b, macOS arm64, a release build): a plan of 1 122 tasks, the first answer in 182 ms; `compute` of 1 000 tasks 53 ms.
 
 Commit: `tasks TK33b: the core answers the List: focus, size, due, group, sort, search`.
 
@@ -398,6 +398,22 @@ by file, with a task selected and its panel; and the window narrow, the panel un
 §5.2 and `design/07` §2.
 
 Commit: `tasks TK33: the Tasks page: the frame, the focus and the List`.
+
+### Increment 5, as built: what the steps settled
+
+Written from TK33's report and the diff (`ba12fc6`, `99eed2e`, `fb44991`). A line the by-hand pass may change.
+
+| Where | What was settled |
+|---|---|
+| the machine's local day | `tasks/day.rs`: `today()` is the local day, through `localtime_r` on Unix (a new dependency, `libc`, for Unix only) and the system's call on Windows; every computing below takes the day as an argument |
+| `compute`'s speed | for a plan of a thousand tasks: a parent's leaves are found in one pass over the leaves (was every leaf for every parent), and a need is found by a map (was a search of the whole list). The same answers; `compute` of 1 000 tasks from 190 ms to 53 ms |
+| the List's columns | when the page is narrow, the last columns go by themselves, in the order *changed, kind, due, size, who*; number, task and state stay |
+| the status bar and *Show Your Turn* | the status bar's item opens the page with *Your turn* open; the command *Show Your Turn* still shows the TASKS section on *Your turn* |
+| ✕ on the two panels | **not yet as `screens/02` §3 says**: the page's ✕ closes the page's panel and the task stays selected; the dock's ✕ still clears the selection, so it closes the page's panel too. Owed, as the first commit of increment 6 |
+| a due date's words | the page joins `after <task> (<date>)` from the core's parts (`taskspage/due.ts`): the word *after* is the page's. Owed with the ✕, so that the core says the line whole |
+| not built | `code ▾` (it is piece C's) |
+| also made right in TK33b | the help line of the positionals of `task add`, `edit` and eight other task commands (a test of `args.rs` had failed since TK24a); a lifecycle test that read the panel's keys from before TK38 |
+| `tools/tasks-try --big` | about 225 tasks: four made-up units of new code beside Miniblog's three plans, two of them with a `due`; the same tasks every run (but ids and times). `tools/tasks-try/shots.mjs` takes the screenshots again |
 
 ## Phase 5: beyond
 
