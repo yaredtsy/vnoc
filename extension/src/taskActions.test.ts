@@ -261,3 +261,13 @@ test("New Task Here, a leaf, with no part to put it under: says so and sends not
   assert.equal(h.sent.length, 0);
   assert.match(h.said[0].text, /No part of a plan takes a leaf/);
 });
+
+test("an idea is one line in the input box, added as a draft under the top task; Escape and an empty line send nothing", async () => {
+  const h = host({ input: ["  Comments can be edited ", undefined, "   "] });
+  await h.actions.addIdea("top1");
+  assert.deepEqual(h.inputs, [{ title: "Add an idea", prompt: "The idea, one line" }]);
+  assert.deepEqual(h.sent, [{ method: "vnoc/tasksDo", params: { verb: "add", id: "top1", title: "Comments can be edited" } }]);
+  await h.actions.addIdea("top1");
+  await h.actions.addIdea("top1");
+  assert.equal(h.sent.length, 1, "Escape and a blank line: nothing was sent");
+});

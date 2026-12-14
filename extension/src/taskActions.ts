@@ -84,6 +84,13 @@ export class TaskActions {
     return answer.ok;
   }
 
+  /** *+ Add an idea…* on the Backlog (`screens/02` §5.5): one line, and a draft is added under the top task, at the bottom of NEXT. Escape cancels; nothing is written before the line. */
+  async addIdea(owner: string): Promise<void> {
+    const title = await this.deps.input({ title: "Add an idea", prompt: "The idea, one line" });
+    if (title === undefined || title.trim() === "") return;
+    await this.send({ verb: "add", id: owner, title: title.trim() }, "Add");
+  }
+
   /**
    * `+` on a row: a task is added under it, one question at a time (`build/01` §6, TK24a): a part or a leaf · for a leaf, what it does to its node · the node (for `changes`, `adds` and `removes` picked from the code
    * by name; for `creates` typed, and what it makes) · the why, or for a part the title. Escape cancels at any step, and nothing is written before the last answer.

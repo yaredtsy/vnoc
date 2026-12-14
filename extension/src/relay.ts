@@ -2,7 +2,7 @@ import type { CallTreeResult, CodeResult, Draft, EditDiffParams, EditSaveParams,
 import type { ContextId, Session } from "@vnoc/shared/session.ts";
 import type { AsWritten, Place, StopId, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourUnreadable, TourView } from "@vnoc/shared/tours.ts";
 
-import type { TaskAnswer, TaskButton, TaskNodes, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskButton, TaskNodes, TasksBacklog, TasksBacklogParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "@vnoc/shared/tasks.ts";
 
 import { asksAgain } from "./askAgain.ts";
 import type { Docs } from "./docs";
@@ -86,6 +86,10 @@ export interface Deps {
     list(params: TasksListParams): Promise<TasksList>;
     /** the Overview of the Tasks page, as the core made it for this focus */
     overview(params: TasksOverviewParams): Promise<TasksOverview>;
+    /** the Order of the Tasks page, as the core made it for this focus */
+    order(params: TasksOrderParams): Promise<TasksOrder>;
+    /** the Backlog of the Tasks page, as the core made it for this focus */
+    backlog(params: TasksBacklogParams): Promise<TasksBacklog>;
     /** the Tasks page comes up */
     openPage(opts: { focus?: string; turn?: boolean }): void;
     /** what the plan puts on the code: the ghosts and the marks, none while **Show Planned Nodes** is off */
@@ -102,6 +106,8 @@ export interface Deps {
   taskActions: {
     act(id: string, button: TaskButton): Promise<void>;
     add(parent: string): Promise<void>;
+    /** *+ Add an idea…* on the Backlog: the idea in one line, a draft under the top task `owner` */
+    addIdea(owner: string): Promise<void>;
     edit(id: string, field: "title" | "why", text: string, touch?: string): Promise<void>;
     editPlan(id: string): void;
     editRules(id: string): void;
@@ -199,6 +205,7 @@ export function createHandlers(d: Deps): Handlers {
     tasksTurn: () => d.tasks.turn(),
     taskDo: async ({ id, button }) => d.taskActions.act(id, button),
     taskAdd: async ({ id }) => d.taskActions.add(id),
+    taskAddIdea: async ({ id }) => d.taskActions.addIdea(id),
     taskEdit: async ({ id, field, text, touch }) => d.taskActions.edit(id, field, text, touch),
     taskEditPlan: async ({ id }) => d.taskActions.editPlan(id),
     taskOpenBrief: async ({ id }) => d.taskActions.openBrief(id),
@@ -210,6 +217,8 @@ export function createHandlers(d: Deps): Handlers {
     taskSelect: async ({ id, from }) => d.tasks.select(id, from),
     tasksList: (params) => d.tasks.list(params ?? {}),
     tasksOverview: (params) => d.tasks.overview(params ?? {}),
+    tasksOrder: (params) => d.tasks.order(params ?? {}),
+    tasksBacklog: (params) => d.tasks.backlog(params ?? {}),
     tasksOnCode: (params) => d.tasks.onCode(params ?? {}),
     taskNodes: ({ id }) => d.tasks.taskNodes(id),
     tasksPageState: async ({ set } = {}) => {

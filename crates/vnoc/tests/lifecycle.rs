@@ -9169,6 +9169,14 @@ fn three_ideas_are_below_the_line_in_their_order_not_planned_and_a_move_ranks_on
         false
     );
     assert_eq!(view["lists"][0]["owner"]["title"], "Miniblog");
+    // the Overview's line of drafts counts the ideas and sends its click to the Backlog
+    let overview = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    assert_eq!(overview["work"]["drafts"]["count"], 3);
+    assert_eq!(overview["work"]["drafts"]["to"], "backlog");
+    assert_eq!(
+        overview["work"]["drafts"]["text"],
+        "3 drafts, not planned yet"
+    );
     assert_eq!(view["lists"][0]["add_under"], view["top"]);
     assert_eq!(view["head"]["counts"], "3 proposed · 3 ideas");
     // the third before the first ranks it first

@@ -149,6 +149,20 @@ fn is_owner(plan: &Plan, computed: &Computed, id: &TaskId) -> bool {
         && computed.item(id).is_some_and(|i| i.unit.is_none())
 }
 
+/// The top tasks whose lists a focus has: at the top the roots above units, focused the focus when it is above units too, below the units none.
+pub(super) fn owners_of(plan: &Plan, computed: &Computed, focus: Option<&TaskId>) -> Vec<TaskId> {
+    match focus {
+        Some(f) if is_owner(plan, computed, f) => vec![f.clone()],
+        Some(_) => Vec::new(),
+        None => plan
+            .roots()
+            .iter()
+            .filter(|r| is_owner(plan, computed, r))
+            .cloned()
+            .collect(),
+    }
+}
+
 /// Which section a task directly under an owner stands in.
 fn section_of(computed: &Computed, plan: &Plan, id: &TaskId) -> &'static str {
     match computed.shown(id) {
@@ -193,16 +207,7 @@ pub fn backlog(
     let (focus, focus_gone) = focus_of(plan, computed, ask);
 
     // the tops of the lists: the roots above units, or the focus when it is above units too
-    let owners: Vec<TaskId> = match &focus {
-        Some(f) if is_owner(plan, computed, f) => vec![f.clone()],
-        Some(_) => Vec::new(),
-        None => plan
-            .roots()
-            .iter()
-            .filter(|r| is_owner(plan, computed, r))
-            .cloned()
-            .collect(),
-    };
+    let owners = owners_of(plan, computed, focus.as_ref());
     // a plan whose roots are units has no task to put an idea under: its list is of the units alone
     let loose: Vec<TaskId> = match &focus {
         None if owners.is_empty() => draw.tops().0,

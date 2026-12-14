@@ -362,6 +362,8 @@ export interface TaskOverviewDrafts {
   count: number;
   /** `3 drafts, not planned yet` */
   text: string;
+  /** where its click goes: `backlog` for ideas (drafts under the project or a release), `list` for the draft parts of a unit */
+  to: "backlog" | "list";
 }
 
 /** The work: a card for each task directly under the focus, those in work first, then the proposed. */
@@ -1170,8 +1172,8 @@ export interface TasksCoreNotifications {
 
 /** What the Tasks page keeps for the workspace, in the extension's own state and never in the store: the view, the focus, the group, the sort, the columns it hides and the rows it has unfolded. */
 export interface TasksPageState {
-  /** the view on the bar: the Overview first, then the List */
-  view: "overview" | "list";
+  /** the view on the bar: the Overview, the List, the Order, the Backlog */
+  view: "overview" | "list" | "order" | "backlog";
   /** the focused task; null: *All tasks* */
   focus: string | null;
   /** `plan` · `state` · `file` · `who` · `kind` · `label:<key>` · `due` */
@@ -1195,6 +1197,88 @@ export interface OverviewDrawnPart {
   empty: string | null;
   /** the part's box as laid out, in px: the whole box's height; the rows' scroll area, its content and how far it is scrolled; the first row's height. null where the part is not drawn */
   box: { height: number; body: number; content: number; scrolled: number; row: number } | null;
+}
+
+/** A leaf of the Order as the page drew it: where it stands, in its words. */
+export interface OrderDrawnLeaf {
+  id: string;
+  number: string | null;
+  /** the node, or the title, as drawn */
+  line: string;
+  column: number;
+  /** `3 wait for it`; null when none */
+  waited: string | null;
+  chain: boolean;
+  /** drawn ringed: the end of the arrow that was clicked */
+  ringed: boolean;
+  /** what it also waits for outside what is in view, as drawn */
+  outside: string[];
+}
+
+/** An arrow of the Order as the page drew it. */
+export interface OrderDrawnArrow {
+  from: string;
+  to: string;
+  chain: boolean;
+  byHand: boolean;
+  between: boolean;
+  met: boolean;
+  /** drawn dashed */
+  dashed: boolean;
+  /** drawn stronger: on the longest chain */
+  strong: boolean;
+}
+
+/** The Order as the page drew it. */
+export interface OrderDrawn {
+  /** the head's words: `the longest chain: 4 leaves` */
+  chain: string;
+  size: string;
+  /** the columns' words, in order */
+  columns: string[];
+  lanes: { id: string; number: string | null; line: string; due: string | null; commits: string[]; leaves: OrderDrawnLeaf[] }[];
+  arrows: OrderDrawnArrow[];
+  /** the arrow that was clicked: the words the page says of it; null when none */
+  picked: string | null;
+  /** what it says in place of lanes */
+  empty: string | null;
+}
+
+/** One row of the Backlog as the page drew it. */
+export interface BacklogDrawnRow {
+  id: string;
+  rank: number | null;
+  number: string | null;
+  line: string;
+  words: string;
+  about: string[];
+  /** `Plan it ▶` is drawn */
+  planIt: boolean;
+  why: string | null;
+  draggable: boolean;
+  selected: boolean;
+}
+
+/** One section of the Backlog as the page drew it. */
+export interface BacklogDrawnSection {
+  key: string;
+  title: string;
+  note: string | null;
+  count: number;
+  folded: boolean;
+  /** the line is drawn over this section */
+  lineAbove: boolean;
+  rows: BacklogDrawnRow[];
+}
+
+/** The Backlog as the page drew it. */
+export interface BacklogDrawn {
+  counts: string;
+  /** one entry for each list: the top task it is of (null: none), whether *+ Add an idea…* is drawn, and its sections in the order they stand */
+  lists: { owner: string | null; add: boolean; sections: BacklogDrawnSection[] }[];
+  /** the last line copied by *Plan it ▶*; null before one */
+  copied: string | null;
+  empty: string | null;
 }
 
 /** The Overview as the page drew it. */

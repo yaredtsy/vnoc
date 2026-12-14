@@ -78,6 +78,7 @@ pub fn focus_of(
 
 /// The frame of a project with a store. `empty`: the plan has no task under the focus, so the page says so in the project's words. The project's name is the
 /// top task's title; a plan with none leaves it to the caller, who knows the folder.
+#[allow(clippy::too_many_arguments)]
 pub fn frame(
     plan: &Plan,
     problems: &[Problem],

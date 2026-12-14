@@ -3,7 +3,7 @@
 
 import { create } from "zustand";
 
-import type { TasksFrame, TasksList, TasksOverview, TasksPageState } from "@vnoc/shared/tasks.ts";
+import type { TasksBacklog, TasksFrame, TasksList, TasksOrder, TasksOverview, TasksPageState } from "@vnoc/shared/tasks.ts";
 import { on, request } from "../host.ts";
 import { useSession } from "../state/session.ts";
 import { focusedNode, selectedNode } from "../task/codeNode.ts";
@@ -15,8 +15,12 @@ interface Held {
   search: string;
   /** the core's List; null until it answers, and while the Overview is the view */
   list: TasksList | null;
-  /** the core's Overview; null until it answers, and while the List is the view */
+  /** the core's Overview; null until it answers, and while another view shows */
   overview: TasksOverview | null;
+  /** the core's Order; null until it answers, and while another view shows */
+  order: TasksOrder | null;
+  /** the core's Backlog; null until it answers, and while another view shows */
+  backlog: TasksBacklog | null;
   /** *Your turn* drops over the List */
   turnOpen: boolean;
   legendOpen: boolean;
@@ -30,18 +34,25 @@ interface Held {
   problemsOpen: boolean;
   /** the kept state has been read: the first ask waits for it */
   ready: boolean;
+  /** the Order's arrow that was clicked: both its ends are ringed and its reason said */
+  picked: { from: string; to: string } | null;
+  /** the line *Plan it ▶* last copied */
+  copied: string | null;
 }
 
-export const usePage = create<Held>(() => ({ kept: { ...DEFAULT_STATE }, search: "", list: null, overview: null, turnOpen: false, legendOpen: false, cursor: null, heldWidth: null, searchAsk: 0, problemsOpen: false, ready: false }));
+export const usePage = create<Held>(() => ({ kept: { ...DEFAULT_STATE }, search: "", list: null, overview: null, order: null, backlog: null, turnOpen: false, legendOpen: false, cursor: null, heldWidth: null, searchAsk: 0, problemsOpen: false, ready: false, picked: null, copied: null }));
 
 let asked = 0;
 
 /** What every view says first, from the one that is showing (until its answer comes, from the one that was: the focus is the same): the head of the page is drawn from it. */
-export const frameOf = (s: Pick<Held, "kept" | "list" | "overview">): TasksFrame | null => (s.kept.view === "overview" ? (s.overview ?? s.list) : (s.list ?? s.overview));
+export const frameOf = (s: Pick<Held, "kept" | "list" | "overview" | "order" | "backlog">): TasksFrame | null => s[s.kept.view] ?? s.overview ?? s.list ?? s.order ?? s.backlog;
+
+/** The answers of the views, all empty: a view that shows keeps its own, and the others are let go (they are asked again when they show). */
+const NONE: Pick<Held, "list" | "overview" | "order" | "backlog"> = { list: null, overview: null, order: null, backlog: null };
 
 /**
- * Asks the core for the view that is showing, for what is asked now (the Overview: the focus; the List: the focus, the search, the group, the sort). Only the newest ask is taken; a failed ask keeps what is drawn (the
- * core is starting again, or stopped). The answer of the view that is not showing is let go: it is asked again when that view is.
+ * Asks the core for the view that is showing, for what is asked now (the Overview, the Order and the Backlog: the focus; the List: the focus, the search, the group, the sort). Only the newest ask is taken; a failed ask keeps
+ * what is drawn (the core is starting again, or stopped). The answer of a view that is not showing is let go: it is asked again when that view is.
  */
 export function loadList(): void {
   const { kept, search, ready } = usePage.getState();
@@ -49,27 +60,22 @@ export function loadList(): void {
   const mine = ++asked;
   // the focus the page held is not in the plan any more: the view is at *All tasks*, and the page says so by going there
   const gone = (frame: TasksFrame): boolean => frame.focus_gone !== null && usePage.getState().kept.focus !== null;
-  if (kept.view === "overview") {
-    request("tasksOverview", askOverviewOf(kept)).then(
-      (overview) => {
-        if (mine !== asked) return;
-        if (gone(overview)) usePage.setState((s) => ({ kept: { ...s.kept, focus: null }, overview, list: null }));
-        else usePage.setState({ overview, list: null });
-        if (overview.focus_gone !== null) keep();
-      },
-      () => {},
-    );
-    return;
+  const take = (patch: Partial<typeof NONE>, frame: TasksFrame): void => {
+    if (mine !== asked) return;
+    if (gone(frame)) usePage.setState((s) => ({ ...NONE, ...patch, kept: { ...s.kept, focus: null } }));
+    else usePage.setState({ ...NONE, ...patch });
+    if (frame.focus_gone !== null) keep();
+  };
+  switch (kept.view) {
+    case "overview":
+      return void request("tasksOverview", askOverviewOf(kept)).then((overview) => take({ overview }, overview), () => {});
+    case "order":
+      return void request("tasksOrder", askOverviewOf(kept)).then((order) => take({ order }, order), () => {});
+    case "backlog":
+      return void request("tasksBacklog", askOverviewOf(kept)).then((backlog) => take({ backlog }, backlog), () => {});
+    case "list":
+      return void request("tasksList", askOf(kept, search, codeNode(kept.code))).then((list) => take({ list }, list), () => {});
   }
-  request("tasksList", askOf(kept, search, codeNode(kept.code))).then(
-    (list) => {
-      if (mine !== asked) return;
-      if (gone(list)) usePage.setState((s) => ({ kept: { ...s.kept, focus: null }, list, overview: null }));
-      else usePage.setState({ list, overview: null });
-      if (list.focus_gone !== null) keep();
-    },
-    () => {},
-  );
 }
 
 let keeping: ReturnType<typeof setTimeout> | undefined;
@@ -93,12 +99,15 @@ export function codeNode(code: TasksPageState["code"]): string | null {
   return code === "focus" ? focusedNode(session) : code === "node" ? selectedNode(session) : null;
 }
 
-export const setView = (view: "overview" | "list") => change({ view });
+export const setView = (view: TasksPageState["view"]) => (usePage.setState({ picked: null }), change({ view }));
+/** A click on an arrow of the Order, or on the page under it. */
+export const pickArrow = (picked: { from: string; to: string } | null) => usePage.setState({ picked });
+export const setCopied = (copied: string | null) => usePage.setState({ copied });
 /** `code ▾`: which code the views follow. Only the List follows it, so choosing one while the Overview shows goes to the List (as typing in the search does). */
 export const setCode = (code: TasksPageState["code"]) => change(code !== "all" && usePage.getState().kept.view === "overview" ? { code, view: "list" } : { code });
-/** *n drafts, not planned yet*: the List grouped by state, where they are one group (until the Backlog). */
-export const showDrafts = () => change({ view: "list", group: "state" });
-export const setFocus = (focus: string | null) => (usePage.setState({ cursor: null }), change({ focus }));
+/** *n drafts, not planned yet*: where the core says they are, `to`: the Backlog for ideas, the List grouped by state for a draft part of a unit. */
+export const showDrafts = (to: "backlog" | "list") => change(to === "backlog" ? { view: "backlog" } : { view: "list", group: "state" });
+export const setFocus = (focus: string | null) => (usePage.setState({ cursor: null, picked: null }), change({ focus }));
 export const setGroup = (group: string) => change({ group });
 export const setShow = (show: "all" | "leaves") => change({ show });
 export const setSort = (sort: { by: string; desc: boolean } | null) => change({ sort });

@@ -1,7 +1,7 @@
 // What the page tells the host's test suite of what it drew (the note `tasksPageDrawn`): the words of the screen, as they were drawn. Pure: it reads the state and the rows drawn.
 
 import type { Notes } from "@vnoc/shared/messages.ts";
-import type { OverviewDrawn, TaskListRow, TasksFrame, TasksList, TasksPageState } from "@vnoc/shared/tasks.ts";
+import type { BacklogDrawn, OrderDrawn, OverviewDrawn, TaskListRow, TasksFrame, TasksList, TasksPageState } from "@vnoc/shared/tasks.ts";
 import { shownColumns } from "./columns.ts";
 import { dueLook } from "./due.ts";
 import type { Item } from "./items.ts";
@@ -16,6 +16,10 @@ export interface Seen {
   frame: TasksFrame | null;
   /** the Overview as the page drew it: null while it is not showing */
   overview: OverviewDrawn | null;
+  /** the Order as the page drew it: null while it is not showing */
+  order: OrderDrawn | null;
+  /** the Backlog as the page drew it: null while it is not showing */
+  backlog: BacklogDrawn | null;
   items: readonly Item[];
   /** the rows of `items` that were drawn (the others are off screen) */
   drawn: readonly TaskListRow[];
@@ -56,6 +60,8 @@ export function drawnOf(seen: Seen): Drawn {
     type: "tasksPageDrawn",
     view: kept.view,
     overview: seen.overview,
+    order: seen.order,
+    backlog: seen.backlog,
     focus: frame?.focus ?? null,
     code: kept.code,
     on: list?.on?.words ?? null,

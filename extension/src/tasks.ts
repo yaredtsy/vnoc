@@ -1,6 +1,6 @@
 import type { Events, StructureResult } from "@vnoc/shared/messages";
 import { graftGhosts } from "@vnoc/shared/ghosts.ts";
-import type { TaskAnswer, TaskNodes, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOverview, TasksOverviewParams, TasksTree, TasksTreeParams, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskNodes, TasksBacklog, TasksBacklogParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksTree, TasksTreeParams, TasksTurn } from "@vnoc/shared/tasks.ts";
 
 import { askUntilAnswered } from "./askAgain.ts";
 
@@ -10,7 +10,7 @@ import { askUntilAnswered } from "./askAgain.ts";
 /** What the holder needs from the host. */
 export interface TasksDeps {
   /** a request to the core */
-  request(method: "vnoc/tasks" | "vnoc/task" | "vnoc/tasksTurn" | "vnoc/tasksList" | "vnoc/tasksOverview" | "vnoc/tasksOnCode" | "vnoc/taskNodes", params?: object): Promise<unknown>;
+  request(method: "vnoc/tasks" | "vnoc/task" | "vnoc/tasksTurn" | "vnoc/tasksList" | "vnoc/tasksOverview" | "vnoc/tasksOrder" | "vnoc/tasksBacklog" | "vnoc/tasksOnCode" | "vnoc/taskNodes", params?: object): Promise<unknown>;
   /** to every open page */
   emit<E extends "tasksChanged" | "taskSelected" | "tasksShow" | "onCodeChanged">(name: E, data: Events[E]): void;
   /** **Show Planned Nodes**: on by default, kept for the workspace */
@@ -72,6 +72,16 @@ export class Tasks {
   /** The Overview of the Tasks page, as the core made it for this focus: every part ready to draw. */
   overview(params: TasksOverviewParams): Promise<TasksOverview> {
     return askUntilAnswered(() => this.deps.request("vnoc/tasksOverview", params) as Promise<TasksOverview>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
+  }
+
+  /** The Order of the Tasks page, as the core made it for this focus: lanes, columns, arrows with their reasons, the longest chain. */
+  order(params: TasksOrderParams): Promise<TasksOrder> {
+    return askUntilAnswered(() => this.deps.request("vnoc/tasksOrder", params) as Promise<TasksOrder>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
+  }
+
+  /** The Backlog of the Tasks page, as the core made it for this focus: the plans above the line, the ideas ranked below it. */
+  backlog(params: TasksBacklogParams): Promise<TasksBacklog> {
+    return askUntilAnswered(() => this.deps.request("vnoc/tasksBacklog", params) as Promise<TasksBacklog>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
   }
 
   /** What the plan puts on the code, as the core made it; none of it when **Show Planned Nodes** is off. With `under`, only what is in that node. */

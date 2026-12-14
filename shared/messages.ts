@@ -2,7 +2,7 @@
 // (docs/10-ui-rework/01-state.md §4). Types only: nothing here runs, so any side can import it.
 
 import type { ContextId, Intent, Session } from "./session";
-import type { OnCodeDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TasksList, TasksBacklog, TasksBacklogParams, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
+import type { BacklogDrawn, OnCodeDrawn, OrderDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TasksList, TasksBacklog, TasksBacklogParams, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
 import type { AsWritten, Place, SettingChoice, StopId, TourAskAnswer, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourSettingsAnswer, TourUnreadable, TourView } from "./tours";
 
 export type Kind = "folder" | "file" | "class" | "function";
@@ -437,6 +437,8 @@ export interface Requests {
   taskDo: { params: { id: string; button: TaskButton }; result: void };
   /** `+` on a row (docs/29-tasks/build/05 TK24a): a task is added under it. The host asks, one question at a time (a part or a leaf, what it does to its node, the node, the why or the title), and sends the core's `add`, by you. Escape cancels at any step */
   taskAdd: { params: { id: string }; result: void };
+  /** *+ Add an idea…* on the Backlog: the host asks for the idea in one line and adds a draft under the top task `id` (`vnoc/tasksDo` `add`, by you) */
+  taskAddIdea: { params: { id: string }; result: void };
   /** The panel's title or a touch's why was edited in place (Enter keeps): the host sends the core's `edit`, by you, and says what came back. `touch`: the node of the touch whose why it is; none for the title */
   taskEdit: { params: { id: string; field: "title" | "why"; text: string; touch?: string }; result: void };
   /** `✎ Edit plan`: the task's `plan.md` opens in an editor tab; saving it sends the text to the core's `edit`, by you */
@@ -564,9 +566,13 @@ export type Notes =
   | {
       type: "tasksPageDrawn";
       /** the view on screen */
-      view: "overview" | "list";
-      /** the Overview as drawn: null while the List shows, or before the core has answered */
+      view: "overview" | "list" | "order" | "backlog";
+      /** the Overview as drawn: null while another view shows, or before the core has answered */
       overview: OverviewDrawn | null;
+      /** the Order as drawn: null while another view shows */
+      order: OrderDrawn | null;
+      /** the Backlog as drawn: null while another view shows */
+      backlog: BacklogDrawn | null;
       /** the focus as drawn: its id, null at *All tasks* */
       focus: string | null;
       /** `code ▾` as drawn: `all` · `focus` · `node` */

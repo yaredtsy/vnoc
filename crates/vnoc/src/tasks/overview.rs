@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::Serialize;
 
 use super::act;
+use super::backlog::owners_of;
 use super::brief;
 use super::compute::{Computed, DueMark, Shown, due};
 use super::day::Day;
@@ -27,6 +28,7 @@ use super::list::{
     time_words,
 };
 use super::log::{Log, Record};
+use super::order::is_idea;
 use super::plan::{Plan, Problem};
 use super::sections::{self, NodeRef};
 use super::serve::{
@@ -128,6 +130,8 @@ pub struct DraftsLine {
     pub count: usize,
     /// `3 drafts, not planned yet`
     pub text: String,
+    /// where its click goes: `backlog` when they are ideas (drafts under the project, or a release), `list` for the draft parts of a unit
+    pub to: &'static str,
 }
 
 /// The work: a card for each task directly under the focus.
@@ -628,6 +632,16 @@ pub fn overview(
             None => {}
         }
     }
+    // above the units the drafts are ideas, and their line goes to the Backlog: the ideas directly under the top task, which are not among the units (an unmarked draft is no top)
+    let owners = owners_of(plan, computed, focus.as_ref());
+    let to = if owners.is_empty() { "list" } else { "backlog" };
+    if !owners.is_empty() {
+        drafts = owners
+            .iter()
+            .flat_map(|o| plan.children(o))
+            .filter(|c| is_idea(plan, computed, c))
+            .count();
+    }
     cards.sort_by_key(|(rank, at, _)| (*rank, *at));
     let work = WorkPart {
         count: cards.len(),
@@ -639,6 +653,7 @@ pub fn overview(
         drafts: (drafts > 0).then(|| DraftsLine {
             count: drafts,
             text: format!("{}, not planned yet", plural(drafts, "draft", "drafts")),
+            to,
         }),
     };
 
@@ -1071,6 +1086,8 @@ mod tests {
             v.work.drafts.as_ref().unwrap().text,
             "1 draft, not planned yet"
         );
+        // a draft part of a unit is no idea: its line goes to the List, as it did before the Backlog
+        assert_eq!(v.work.drafts.as_ref().unwrap().to, "list");
         assert_eq!(v.work.rows.len(), 1);
     }
 

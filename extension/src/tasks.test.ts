@@ -149,6 +149,18 @@ test("the Overview is asked of the core for where the page is, and handed back a
   ]);
 });
 
+test("the Order and the Backlog are asked of the core for where the page is, and handed back as they came", async () => {
+  const order = { store: true, rev: 4, head: { chain_length: 4 } };
+  const backlog = { store: true, rev: 4, lists: [] };
+  const { tasks, asked } = holder([() => order, () => backlog]);
+  assert.equal(await tasks.order({ focus: "k1a0" }), order as never);
+  assert.equal(await tasks.backlog({}), backlog as never);
+  assert.deepEqual(asked, [
+    { method: "vnoc/tasksOrder", params: { focus: "k1a0" } },
+    { method: "vnoc/tasksBacklog", params: {} },
+  ]);
+});
+
 // ---------------------------------------------------------------------------------------------------------------------------------- tasks on the code (TK25)
 
 const ghost = (id: string, parent: string) => ({ id, parent, kind: "function", name: id.split("::").pop()!, path: id.split("::")[0], qualname: null, state: "planned", number: "1.1", words: "planned · 1.1", who: null, why: null, task: "abcd", implied: false, read_by: [], waited_by: [] });

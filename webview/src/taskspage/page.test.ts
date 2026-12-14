@@ -36,10 +36,12 @@ test("the Overview asks the core for where it is, and nothing of the List's", ()
   assert.deepEqual(askOverviewOf({ ...DEFAULT_STATE, focus: "k1a0", group: "file", sort: { by: "due", desc: true } }), { focus: "k1a0" });
 });
 
-test("1 and 2 are the views, in the order of the bar", () => {
+test("1 to 4 are the views, in the order of the bar", () => {
   assert.deepEqual(pageKey("1", [], -1, null, new Set(), true), { type: "view", view: "overview" });
   assert.deepEqual(pageKey("2", [], -1, null, new Set(), true), { type: "view", view: "list" });
-  assert.equal(pageKey("3", [], -1, null, new Set(), true), null, "a view that is not built has no key");
+  assert.deepEqual(pageKey("3", [], -1, null, new Set(), true), { type: "view", view: "order" });
+  assert.deepEqual(pageKey("4", [], -1, null, new Set(), true), { type: "view", view: "backlog" });
+  assert.equal(pageKey("5", [], -1, null, new Set(), true), null, "a view that is not built has no key");
 });
 
 test("the ask has what was kept and the search, and leaves out what is not set", () => {
@@ -157,11 +159,18 @@ test("what the page tells the suite is the words it drew: crumbs, columns, group
   assert.deepEqual(crumbWords(grouped), [grouped.project, "1 Add likes"]);
   assert.deepEqual(crumbWords(all), [all.project], "at the top: the project's name alone, a title");
   const items = itemsOf(grouped, new Set(), false);
-  const drawn = drawnOf({ kept: { ...DEFAULT_STATE, group: "file", show: "leaves", hidden: ["kind"] }, search: "", list: grouped, frame: grouped, overview: null, items, drawn: rowsOf(items).slice(0, 3), turnOpen: false, turnCount: 2, selected: null, panel: null, panelHead: null, panelBlocks: [], open: new Set(), narrow: false, legend: false });
+  const drawn = drawnOf({ kept: { ...DEFAULT_STATE, group: "file", show: "leaves", hidden: ["kind"] }, search: "", list: grouped, frame: grouped, overview: null, order: null, backlog: null, items, drawn: rowsOf(items).slice(0, 3), turnOpen: false, turnCount: 2, selected: null, panel: null, panelHead: null, panelBlocks: [], open: new Set(), narrow: false, legend: false });
   assert.deepEqual(drawn.columns, ["#", "Task", "State", "Who / waits for", "Size", "Due", "Changed"]);
   assert.equal(drawn.rowsDrawn, 3);
   assert.equal(drawn.rowsTotal, rows(grouped).length);
   assert.deepEqual(drawn.groups.map((g) => g.title), grouped.groups.map((g) => g.title));
   assert.equal(drawn.rows[0].line, rows(grouped)[0].node?.name ?? rows(grouped)[0].line, "a node is named by its name");
   assert.equal(drawn.turnCount, 2);
+});
+
+test("the four views are what was kept, and one that is none of them is the Overview; every view is asked only where the page is", () => {
+  for (const view of ["overview", "list", "order", "backlog"] as const) assert.equal(readKept({ view }).view, view);
+  assert.equal(readKept({ view: "board" }).view, "overview");
+  assert.deepEqual(askOverviewOf({ ...DEFAULT_STATE, focus: "k1a0", view: "order" }), { focus: "k1a0" });
+  assert.deepEqual(askOverviewOf({ ...DEFAULT_STATE, view: "backlog" }), {});
 });

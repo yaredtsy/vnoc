@@ -6,22 +6,29 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from "@/lib/utils.ts";
 import type { TasksFrame } from "@vnoc/shared/tasks.ts";
 import { on, post, request } from "../host.ts";
-import { doButton, selectTask, useTasks } from "../sidebar/tasks/store.ts";
+import { doButton, moveTask, selectTask, useTasks } from "../sidebar/tasks/store.ts";
 import { useSession } from "../state/session.ts";
 import { focusedNode, selectedNode } from "../task/codeNode.ts";
 import { Legend } from "../task/look/Legend.tsx";
 import { TaskPanel } from "../task/TaskPanel.tsx";
 import { blocksOf } from "../task/blocks.ts";
 import { reopenPanel, useTaskPanel } from "../task/store.ts";
+import { BacklogView } from "./backlog/BacklogView.tsx";
+import { drawnBacklog } from "./backlog/drawn.ts";
 import { type Item, isTree, itemsOf, pageKey, rowsOf } from "./items.ts";
 import { ListView } from "./ListView.tsx";
+import { drawnOrder } from "./order/drawn.ts";
+import { OrderView } from "./order/OrderView.tsx";
 import { drawnOverview } from "./overview/drawn.ts";
 import { OverviewView } from "./overview/OverviewView.tsx";
 import { drawnOf } from "./report.ts";
-import { askForSearch, frameOf, holdWidth, loadList, setCursor, setCode, setFocus, setGroup, setHidden, setLegend, setOpen, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, up, usePage } from "./store.ts";
+import { askForSearch, frameOf, holdWidth, loadList, pickArrow, setCopied, setCursor, setCode, setFocus, setGroup, setHidden, setLegend, setOpen, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, up, usePage } from "./store.ts";
 import { nextSort } from "./columns.ts";
 import { windowOf } from "./window.ts";
 import { YourTurn } from "./YourTurn.tsx";
+
+/** The bar of views, in order, with their words: `1` to `4` are these. */
+const VIEWS = { overview: "Overview", list: "List", order: "Order", backlog: "Backlog" } as const;
 
 /** The page's width under which its panel goes under the rows (screens/02 §9). */
 const NARROW = 900;
@@ -32,9 +39,9 @@ const NARROW = 900;
  * the folds), which is kept for the workspace.
  */
 export function TasksPage() {
-  const { kept, search, list, overview, turnOpen, legendOpen, cursor, heldWidth, searchAsk, problemsOpen } = usePage();
+  const { kept, search, list, overview, order, backlog, picked, copied, turnOpen, legendOpen, cursor, heldWidth, searchAsk, problemsOpen } = usePage();
   const view = kept.view;
-  const frame = frameOf({ kept, list, overview });
+  const frame = frameOf({ kept, list, overview, order, backlog });
   const selected = useTasks((s) => s.selected);
   const turn = useTasks((s) => s.turn);
   // the code the views follow (`code ▾`): the canvas's focus, or the selected node
@@ -92,6 +99,15 @@ export function TasksPage() {
     selectTask(id);
   };
   const zoom = (id: string) => setFocus(id);
+  /** *Plan it ▶*: the core's line for the idea goes to the clipboard (`id`, with the Backlog the page has: the line is the row's own) */
+  const planIt = (id: string, from: typeof backlog, line?: string) => {
+    const text = line ?? from?.lists.flatMap((l) => l.sections).flatMap((s) => s.rows).find((r) => r.id === id)?.plan_it ?? null;
+    if (text === null) return;
+    void request("copyText", { text }).then(
+      () => setCopied(text),
+      () => {},
+    );
+  };
   const doKey = (key: string): boolean => {
     const at = cursor === null ? -1 : rows.findIndex((r) => r.id === cursor);
     const action = pageKey(key, rows, at, selected, open, tree);
@@ -138,8 +154,8 @@ export function TasksPage() {
   };
 
   // the extension's test suite cannot click in a webview: it sends the click
-  const latest = useRef({ rows, items, list, frame, doKey, turnOpen, legendOpen, problemsOpen, selected, turn });
-  latest.current = { rows, items, list, frame, doKey, turnOpen, legendOpen, problemsOpen, selected, turn };
+  const latest = useRef({ rows, items, list, frame, doKey, turnOpen, legendOpen, problemsOpen, selected, turn, backlog });
+  latest.current = { rows, items, list, frame, doKey, turnOpen, legendOpen, problemsOpen, selected, turn, backlog };
   useEffect(
     () =>
       on("viewCommand", ({ name, key }) => {
@@ -192,11 +208,26 @@ export function TasksPage() {
           case "key":
             return void now.doKey(arg);
           case "view":
-            return setView(arg === "list" ? "list" : "overview");
+            return setView(arg === "list" || arg === "order" || arg === "backlog" ? arg : "overview");
+          case "arrow": {
+            // `arrow:<from>:<to>`: a click on an arrow of the Order; `arrow:` with nothing clears it
+            const [from, to] = arg.split(":");
+            return pickArrow(from && to ? { from, to } : null);
+          }
+          case "plan":
+            return planIt(arg, now.backlog);
+          case "idea":
+            return void request("taskAddIdea", { id: arg }).catch(() => {});
+          case "moveidea": {
+            // `moveidea:<id>:<before|after>:<target>`: the drop of a drag
+            const [id, place, target] = arg.split(":");
+            if (id && target && (place === "before" || place === "after")) moveTask(id, place, target);
+            return;
+          }
           case "code":
             return setCode(arg === "focus" || arg === "node" ? arg : "all");
           case "drafts":
-            return showDrafts();
+            return showDrafts(arg === "list" ? "list" : "backlog");
           case "boxscroll": {
             // `boxscroll:<part>:<px>`: a long box scrolled by itself, as a wheel over it would
             const [part, px] = arg.split(":");
@@ -218,8 +249,8 @@ export function TasksPage() {
   useEffect(() => {
     // the blocks of the panel as laid out (it is in this page, and has been drawn by now)
     const panelBox = box.current?.querySelector("[data-part=task-panel]");
-    post(drawnOf({ kept, search, list, frame, overview: view === "overview" && overview !== null ? drawnOverview(box.current) : null, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, panelBlocks: panelShown && panelBox ? blocksOf(panelBox) : [], open, narrow, legend: legendOpen }));
-  }, [kept, search, list, overview, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen, heldHeight, boxMoved]);
+    post(drawnOf({ kept, search, list, frame, overview: view === "overview" && overview !== null ? drawnOverview(box.current) : null, order: view === "order" && order !== null ? drawnOrder(box.current) : null, backlog: view === "backlog" && backlog !== null ? drawnBacklog(box.current, copied) : null, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, panelBlocks: panelShown && panelBox ? blocksOf(panelBox) : [], open, narrow, legend: legendOpen }));
+  }, [kept, search, list, overview, order, backlog, picked, copied, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen, heldHeight, boxMoved]);
 
   const crumbs = frame?.crumbs.filter((c) => !c.project) ?? [];
   const yours = turn?.count ?? 0;
@@ -244,11 +275,11 @@ export function TasksPage() {
         if (doKey(e.key)) e.preventDefault();
       }}
     >
-      {/* the views, in the order of the bar: the Overview, then the List (`1`, `2`). A view that is not built is not on the bar */}
+      {/* the views, in the order of the bar: the Overview, the List, the Order, the Backlog (`1` to `4`). A view that is not built is not on the bar */}
       <div role="tablist" aria-label="Views" data-part="views" className="flex h-[26px] flex-none items-end gap-3 border-b border-b-border px-3 text-[12px]">
-        {(["overview", "list"] as const).map((v) => (
+        {(["overview", "list", "order", "backlog"] as const).map((v) => (
           <button key={v} type="button" role="tab" aria-selected={view === v} data-view={v} className={cn("-mb-px border-b-2 px-0.5 pb-0.5", view === v ? "border-b-[color:var(--ring)] font-semibold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground")} onClick={() => setView(v)}>
-            {v === "overview" ? "Overview" : "List"}
+            {VIEWS[v]}
           </button>
         ))}
       </div>
@@ -327,7 +358,7 @@ export function TasksPage() {
             <p data-part="message" className="px-4 py-3 text-[13px] text-muted-foreground">
               {frame.message}
             </p>
-          ) : frame.message !== null && (view === "overview" || list?.total === 0) ? (
+          ) : frame.message !== null && (view !== "list" || list?.total === 0) ? (
             <Empty frame={frame} />
           ) : (
             <>
@@ -356,6 +387,17 @@ export function TasksPage() {
                       press: (id, button) => (button.verb === "look" ? select(id) : doButton(id, button)),
                       drafts: showDrafts,
                     }}
+                  />
+                )
+              ) : view === "order" ? (
+                order !== null && <OrderView view={order} selected={selected} picked={picked} actions={{ select, focus: zoom, pick: pickArrow, drawn: () => setBoxMoved((n) => n + 1) }} />
+              ) : view === "backlog" ? (
+                backlog !== null && (
+                  <BacklogView
+                    view={backlog}
+                    selected={selected}
+                    copied={copied}
+                    actions={{ select, move: (id, place, target) => moveTask(id, place, target), planIt: (id, line) => planIt(id, backlog, line), addIdea: (under) => void request("taskAddIdea", { id: under }).catch(() => {}) }}
                   />
                 )
               ) : (

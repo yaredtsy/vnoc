@@ -5,7 +5,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 
 import type { Notes } from "@vnoc/shared/messages";
-import type { TasksList, TasksOverview, TasksPageState, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TasksBacklog, TasksList, TasksOrder, TasksOverview, TasksPageState, TasksTurn } from "@vnoc/shared/tasks.ts";
 import { canvasTabs, guarded, soft, until } from "./util";
 
 // The Tasks page, in a real window, on Miniblog (docs/29-tasks/build/05 TK33; `runTest.ts` gives this suite a window of its own, a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository).
@@ -31,6 +31,7 @@ interface Api {
   webviewErrors(): string[];
   cli: { binaryPath(): string | undefined; driverPaths(): string[] };
   request<T>(method: string, params?: object): Promise<T>;
+  answerTaskInputs(answers: (string | undefined)[] | null): void;
 }
 let api: Api;
 
@@ -441,6 +442,122 @@ suite("The Tasks page", () => {
     await until("late · due soon", () => last()!.overview?.parts.includes("due") === true && last()!.overview!.due.rows.length === 1, 60_000);
     assert.ok(last()!.overview!.due.rows[0].text.includes("Add likes"), JSON.stringify(last()!.overview!.due.rows));
     assert.ok(last()!.overview!.due.rows[0].text.includes("due soon"), JSON.stringify(last()!.overview!.due.rows));
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+
+  test("the Order at likes has four columns and the longest chain of four leaves; a click on a leaf selects it and a click on the arrow into 1.2.1 names save_like", async function () {
+    this.timeout(120_000);
+    api.tasksPageClick("view:overview");
+    api.tasksPageClick(`focus:${likes}`);
+    api.tasksPageClick("key:3");
+    await until("the Order of likes", () => last()!.view === "order" && last()!.order !== null && last()!.focus === likes && last()!.order!.lanes.length > 0, 60_000);
+    const o = last()!.order!;
+    const core = await api.request<TasksOrder>("vnoc/tasksOrder", { focus: likes });
+    assert.deepStrictEqual(o.columns, ["now", "then", "after that", "after that +1"], "four columns, the core's words");
+    assert.strictEqual(o.chain, "the longest chain: 4 leaves");
+    assert.deepStrictEqual(o.lanes.map((l) => l.id), core.lanes.map((l) => l.id));
+    // each leaf stands in the column the core gave it, and the page counted nothing
+    const drawnColumns = o.lanes.flatMap((l) => l.leaves).map((l) => `${l.number}:${l.column}`);
+    const coreColumns = core.lanes.flatMap((l) => l.leaves).map((l) => `${l.number}:${l.column}`);
+    assert.deepStrictEqual(drawnColumns, coreColumns);
+    assert.ok(drawnColumns.includes("1.1.1:0") && drawnColumns.includes("1.1.2:1") && drawnColumns.includes("1.2.2:3"), drawnColumns.join());
+    const waited = o.lanes.flatMap((l) => l.leaves).find((l) => l.number === "1.1.2")!;
+    assert.ok(waited.waited !== null && waited.waited.includes("wait for it"), `1.1.2: ${waited.waited}`);
+    // the longest chain is drawn stronger, an arrow of it dashed never
+    assert.ok(o.arrows.length >= 5 && o.arrows.every((a) => a.byHand === a.dashed), JSON.stringify(o.arrows));
+    assert.ok(o.arrows.some((a) => a.chain && a.strong) && o.arrows.every((a) => a.chain === a.strong));
+    // a click on a leaf selects it, and the panel opens
+    const rank = await idOfNumber("1.2.2");
+    api.tasksPageClick(`row:${rank}`);
+    await until("the leaf selected", () => last()!.selected === rank && last()!.panel === rank, 30_000);
+    // a click on the arrow into 1.2.1 rings both its ends and names save_like
+    const [save, like] = [await idOfNumber("1.1.2"), await idOfNumber("1.2.1")];
+    api.tasksPageClick(`arrow:${save}:${like}`);
+    await until("the arrow's reason", () => last()!.order?.picked !== null && last()!.order!.picked!.includes("save_like"), 30_000);
+    assert.strictEqual(last()!.order!.picked, "1.2.1 reads `save_like`, which 1.1.2 creates");
+    const ends = last()!.order!.lanes.flatMap((l) => l.leaves).filter((l) => l.ringed).map((l) => l.number);
+    assert.deepStrictEqual(ends.sort(), ["1.1.2", "1.2.1"]);
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+
+  test("a need by hand is drawn dashed between two lanes, and a plan run in a terminal moves the Order without a click", async function () {
+    this.timeout(120_000);
+    api.tasksPageClick("focus:");
+    await until("the Order at the top", () => last()!.view === "order" && last()!.focus === null && last()!.order !== null && last()!.order!.lanes.length >= 2, 60_000);
+    const [giver, holder] = [await idOfNumber("1.1.1"), await idOfNumber("2.1")];
+    vnoc(["need", holder, "--on", giver, "--why", "not before likes"]);
+    await until("the arrow by hand", () => last()!.order!.arrows.some((a) => a.from === giver && a.to === holder), 60_000);
+    const arrow = last()!.order!.arrows.find((a) => a.from === giver && a.to === holder)!;
+    assert.deepStrictEqual([arrow.byHand, arrow.dashed, arrow.between], [true, true, true], "by hand: dashed; between two lanes: drawn in full");
+    api.tasksPageClick(`arrow:${giver}:${holder}`);
+    await until("its reason", () => last()!.order!.picked === "2.1 by hand: not before likes", 30_000);
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+
+  test("the Backlog: three ideas below the line in order, one dragged to the top ranks first, Plan it copies its line, an idea is added below the line", async function () {
+    this.timeout(180_000);
+    const add = async (title: string, about?: string) => {
+      const done = await api.request<{ ok: boolean; text: string }>("vnoc/tasksDo", about === undefined ? { verb: "add", id: top, title } : { verb: "add", id: "", title, about });
+      assert.ok(done.ok, done.text);
+    };
+    await add("Comments can be edited");
+    await add("Tags on a post", "blog/models/tag.py");
+    await add("Move the store to SQLite", "blog/store");
+    api.tasksPageClick("view:backlog");
+    const lines = (): string[] => last()?.backlog?.lists[0]?.sections.find((s) => s.key === "next")?.rows.map((r) => r.line) ?? [];
+    await until("the Backlog with three ideas", () => last()!.view === "backlog" && lines().length === 3, 60_000);
+    const b = last()!.backlog!;
+    const sections = b.lists[0].sections;
+    // above the line: the plan in work and the plans that wait for your yes; the line is over NEXT
+    assert.deepStrictEqual(sections.map((s) => s.key), ["in_work", "proposed", "next"]);
+    assert.deepStrictEqual(sections.map((s) => s.lineAbove), [false, false, true]);
+    assert.strictEqual(sections[0].rows[0].line, "Add likes", "the plan in work comes first (the units of the 200-task plan are in work too)");
+    assert.ok(sections[1].rows.some((r) => r.line === "Follow users") && sections[1].rows.some((r) => r.line === "Rename Post.body to text"), JSON.stringify(sections[1].rows));
+    assert.deepStrictEqual(lines(), ["Comments can be edited", "Tags on a post", "Move the store to SQLite"]);
+    const next = sections[2];
+    assert.deepStrictEqual(next.rows.map((r) => r.rank), [1, 2, 3]);
+    assert.ok(next.rows.every((r) => r.words === "not planned" && r.planIt && r.draggable), JSON.stringify(next.rows));
+    assert.deepStrictEqual(next.rows[1].about, ["blog/models/tag.py"]);
+    assert.strictEqual(b.lists[0].add, true, "+ Add an idea… is drawn");
+    const core = await api.request<TasksBacklog>("vnoc/tasksBacklog", {});
+    assert.deepStrictEqual(next.rows.map((r) => r.id), core.lists[0].sections.find((s) => s.key === "next")!.rows.map((r) => r.id));
+    // the third dragged to the top: the drop is the core's `move`, and the page draws the new order
+    const [first, third] = [next.rows[0].id, next.rows[2].id];
+    api.tasksPageClick(`moveidea:${third}:before:${first}`);
+    await until("the third ranked first", () => lines()[0] === "Move the store to SQLite", 60_000);
+    assert.deepStrictEqual(lines(), ["Move the store to SQLite", "Comments can be edited", "Tags on a post"]);
+    assert.deepStrictEqual(last()!.backlog!.lists[0].sections[2].rows.map((r) => r.rank), [1, 2, 3]);
+    const moved = await api.request<TasksBacklog>("vnoc/tasksBacklog", {});
+    assert.deepStrictEqual(moved.lists[0].sections.find((s) => s.key === "next")!.rows.map((r) => r.line), lines(), "the core ranks as the page draws");
+    // Plan it ▶ puts the core's line on the clipboard
+    const tags = last()!.backlog!.lists[0].sections[2].rows[2].id;
+    api.tasksPageClick(`plan:${tags}`);
+    const want = `Plan task ${tags} as tasks: run \`vnoc guide task\`, then \`vnoc task show ${tags}\``;
+    await until("the line copied", () => last()!.backlog?.copied === want, 30_000);
+    assert.strictEqual(await vscode.env.clipboard.readText(), want);
+    // + Add an idea… asks for the idea in the input box and adds a draft below the line
+    api.answerTaskInputs(["Export a blog as a zip"]);
+    api.tasksPageClick(`idea:${top}`);
+    await until("the idea below the line", () => lines().length === 4, 60_000);
+    assert.strictEqual(lines()[3], "Export a blog as a zip", "at the bottom of NEXT");
+    api.answerTaskInputs(null);
+    // the Overview's line of drafts counts the ideas and goes to the Backlog
+    api.tasksPageClick("view:overview");
+    await until("the Overview's drafts line", () => last()!.overview?.drafts === "▸ 4 drafts, not planned yet" || (last()!.overview?.drafts ?? "").includes("4 drafts"), 60_000);
+    api.tasksPageClick("drafts:backlog");
+    await until("the Backlog from the drafts' line", () => last()!.view === "backlog" && lines().length === 4, 60_000);
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+
+  test("a focus below the units has no backlog, and the views are kept for the workspace", async function () {
+    this.timeout(60_000);
+    api.tasksPageClick(`focus:${likes}`);
+    await until("the Backlog of a unit", () => last()!.view === "backlog" && last()!.focus === likes && last()!.backlog?.empty !== null, 60_000);
+    assert.ok(last()!.backlog!.empty!.includes("a unit has no ideas"), String(last()!.backlog!.empty));
+    api.tasksPageClick("focus:");
+    api.tasksPageClick("key:3");
+    await until("kept", () => api.tasksPageKept()?.view === "order", 30_000);
+    api.tasksPageClick("view:overview");
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 });

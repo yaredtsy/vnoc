@@ -1,6 +1,6 @@
 // What the Tasks page keeps for the workspace, and what it asks the core (docs/29-tasks/screens/02 §5). Pure: the store reads and writes these, the tests read them.
 
-import type { TasksListParams, TasksOverviewParams, TasksPageState } from "@vnoc/shared/tasks.ts";
+import type { TasksBacklogParams, TasksListParams, TasksOrderParams, TasksOverviewParams, TasksPageState } from "@vnoc/shared/tasks.ts";
 
 /** The columns that can be hidden: number, task and state stay (a narrow window keeps them). */
 export const HIDEABLE = ["who", "size", "due", "kind", "changed"] as const;
@@ -14,8 +14,8 @@ export function readKept(raw: unknown): TasksPageState {
   const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
   const sort = r.sort as { by?: unknown; desc?: unknown } | null | undefined;
   return {
-    // the Overview is the first view; what was kept before views were two is read as it
-    view: r.view === "list" ? "list" : "overview",
+    // the Overview is the first view; what was kept before is read as it
+    view: r.view === "list" || r.view === "order" || r.view === "backlog" ? r.view : "overview",
     focus: typeof r.focus === "string" && r.focus !== "" ? r.focus : null,
     group: typeof r.group === "string" && r.group !== "" ? r.group : "plan",
     show: r.show === "leaves" ? "leaves" : "all",
@@ -36,7 +36,7 @@ export function askOf(state: TasksPageState, search: string, node: string | null
   return ask;
 }
 
-/** The core's ask for the Overview: only where it is. */
-export function askOverviewOf(state: TasksPageState): TasksOverviewParams {
+/** The core's ask for the Overview, the Order and the Backlog: only where the page is. */
+export function askOverviewOf(state: TasksPageState): TasksOverviewParams & TasksOrderParams & TasksBacklogParams {
   return state.focus !== null ? { focus: state.focus } : {};
 }

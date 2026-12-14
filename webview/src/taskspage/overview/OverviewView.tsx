@@ -19,8 +19,8 @@ export interface OverviewActions {
   focus(id: string): void;
   /** a button of a row of *your turn*: *Look* selects, the others send the core's verb */
   press(id: string, button: TaskButton): void;
-  /** *n drafts, not planned yet*: the List grouped by state, until the Backlog */
-  drafts(): void;
+  /** *n drafts, not planned yet*: where the core says (`to`): the Backlog for ideas, the List grouped by state for the draft parts of a unit */
+  drafts(to: "backlog" | "list"): void;
 }
 
 const openAt = (path: string) => void request("openAt", { path, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } } }).catch(() => {});
@@ -101,7 +101,7 @@ export function OverviewView({ view, selected, actions }: { view: TasksOverview;
           })}
         </div>
         {view.work.drafts !== null && (
-          <button type="button" data-part="drafts" className="flex items-center gap-1 text-left text-[12px] text-muted-foreground hover:underline" onClick={actions.drafts}>
+          <button type="button" data-part="drafts" className="flex items-center gap-1 text-left text-[12px] text-muted-foreground hover:underline" onClick={() => actions.drafts(view.work.drafts!.to)}>
             <span aria-hidden>▸</span>
             {view.work.drafts.text}
           </button>
