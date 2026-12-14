@@ -10,6 +10,10 @@ import { dispatch, useSession } from "../state/session.ts";
 import { useData } from "../state/data.ts";
 import { checkKeys } from "../node-card/keyCheck.ts";
 import { cardRef, saveDraft, saveFile, typeIn } from "../state/edit.ts";
+import { selectGhostTask, toggleMarks, useOnCode } from "../state/onCode.ts";
+import { canvasNote } from "../state/planned.ts";
+import { MAIN } from "@vnoc/shared/session.ts";
+import { pathTo } from "@vnoc/shared/tree.ts";
 import { rememberViewport, reportViewport, savedViewport } from "../state/viewports.ts";
 import { pulse, requestCodeFocus, setCodeOpen, useView } from "../state/view.ts";
 import { doubleClickIntent } from "./cardClicks.ts";
@@ -129,7 +133,8 @@ function OnScreenReport({ laid, selected }: { laid: Layout; selected: string | n
   useEffect(() => {
     const timer = setTimeout(() => {
       const visible = new Set(onScreenIds(laid.nodes.map((p) => ({ id: p.id, x: p.x, y: p.y, w: p.width, h: cardHeight(p) })), { x, y, zoom }, { width, height }));
-      const report = cardsReport(laid.nodes, visible, selected);
+      // a node a plan will make is no code: the host has no calls to probe for it
+      const report = cardsReport(laid.nodes.filter((p) => !useOnCode.getState().ghosts.has(p.id)), visible, selected);
       const same = `${report.keys.join("\n")}\n\n${report.onScreen.join("\n")}`;
       if (same === last.current) return;
       last.current = same;
@@ -137,6 +142,67 @@ function OnScreenReport({ laid, selected }: { laid: Layout; selected: string | n
     }, SETTLE_MS);
     return () => clearTimeout(timer);
   }, [laid, selected, x, y, zoom, width, height]);
+  return null;
+}
+
+/**
+ * The selected task's lens (`screens/02` §7): its leaf's node is brought into view and ringed (the session's reveal, which opens what is above it), and a parent's nodes are fitted: what is above each is opened,
+ * then the camera frames them. The dimming is the cards' own (`lensOf`). Each selection is done once.
+ */
+function LensCamera({ laid, context }: { laid: Layout; context: string }) {
+  const { fitView } = useReactFlow();
+  const lit = useOnCode((s) => s.lit);
+  const root = useData((s) => s.structure?.root ?? null);
+  const framed = useRef("");
+  const opened = useRef("");
+  useEffect(() => {
+    if (!lit || lit.task === null || lit.nodes.length === 0 || !root) {
+      framed.current = "";
+      opened.current = "";
+      return;
+    }
+    const key = `${lit.task}:${lit.nodes.map((n) => n.id).join(",")}`;
+    if (framed.current === key) return;
+    const known = (id: string) => pathTo(root, id) !== null;
+    if (lit.mode === "ring" && lit.ring !== null) {
+      // the node is in the tree once the host has laid the plan's ghosts into it: until then wait for the structure
+      if (!known(lit.ring)) return;
+      framed.current = key;
+      dispatch({ type: "reveal", id: lit.ring, canvas: true }, context);
+      return;
+    }
+    const wanted = lit.nodes.map((n) => n.id).filter(known);
+    const drawn = new Set(laid.nodes.map((p) => p.id));
+    if (wanted.some((id) => !drawn.has(id)) && opened.current !== key) {
+      opened.current = key;
+      const above = wanted.flatMap((id) => (pathTo(root, id) ?? []).slice(1, -1).map((n) => n.id));
+      if (above.length > 0) return void dispatch({ type: "expand", ids: [...new Set(above)] }, context);
+    }
+    const present = wanted.filter((id) => drawn.has(id));
+    if (present.length === 0) return;
+    framed.current = key;
+    const timer = setTimeout(() => void fitView({ nodes: present.map((id) => ({ id })), duration: motionMs(300, prefersReducedMotion()), maxZoom: 1.2 }), 80);
+    return () => clearTimeout(timer);
+  }, [lit, laid, root, context, fitView]);
+  return null;
+}
+
+/** What the canvas drew of the plan on the code, for the test suite: its ghost cards, the marks on its cards, and the lens. The main context's drawing only. */
+function OnCodeReport({ laid, context }: { laid: Layout; context: string }) {
+  const ghosts = useOnCode((s) => s.ghosts);
+  const marks = useOnCode((s) => s.marks);
+  const open = useOnCode((s) => s.open);
+  const lit = useOnCode((s) => s.lit);
+  const litIds = useOnCode((s) => s.litIds);
+  const last = useRef("");
+  useEffect(() => {
+    if (context !== MAIN) return;
+    const note = canvasNote(laid.nodes, ghosts, marks, open, lit, litIds);
+    const text = JSON.stringify(note);
+    if (text === last.current || (last.current === "" && note.ghosts.length === 0 && note.marks.length === 0 && note.lens === null)) return;
+    last.current = text;
+    post({ type: "onCodeDrawn", ...note });
+  }, [laid, ghosts, marks, open, lit, litIds, context]);
   return null;
 }
 
@@ -155,6 +221,7 @@ function ViewCommands({ laid }: { laid: Layout }) {
         void setViewport({ x, y, zoom }, { duration: 0 });
       }
       else if (name === "checkKeys") post({ type: "keysChecked", ...checkKeys() });
+      else if (name === "openMarks" && key) toggleMarks(key); // the suite cannot click `▣ n`: this is the click
       else if (key && (name === "edit" || name === "setDraft" || name === "save" || name === "saveFile")) {
         const card = cards.current.find((p) => p.id === key);
         if (!card) return;
@@ -185,7 +252,12 @@ function ViewCommands({ laid }: { laid: Layout }) {
 const FIT_OPTIONS = { maxZoom: 1 }; // a context of one card (a new EXPLORE) would otherwise open at React Flow's limit, 200 %
 
 // Module-level, so they are the same function on every render: React Flow re-renders every card when one of its props changes.
-const onNodeClick = (_: unknown, node: { id: string }) => dispatch({ type: "select", id: node.id });
+const onNodeClick = (_: unknown, node: { id: string }) => {
+  dispatch({ type: "select", id: node.id });
+  // a node a plan will make: the leaf that makes it is the selected task (screens/02 §3)
+  const ghost = useOnCode.getState().ghosts.get(node.id);
+  if (ghost) selectGhostTask(ghost);
+};
 const onNodeDoubleClick = (_: unknown, node: { data: unknown }) => dispatch(doubleClickIntent(node.data as Placed));
 
 /**
@@ -253,6 +325,8 @@ export function Canvas({ laid, context, at }: { laid: Layout; context: string; a
       <CenterOn laid={laid} context={context} />
       <OnScreenReport laid={laid} selected={selected} />
       <ViewCommands laid={laid} />
+      <LensCamera laid={laid} context={context} />
+      <OnCodeReport laid={laid} context={context} />
     </ReactFlow>
   );
 }

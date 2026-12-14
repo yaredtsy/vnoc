@@ -294,6 +294,9 @@ pub struct GhostView {
     /// `folder` · `file` · `class` · `function`
     pub kind: String,
     pub name: String,
+    /// where its file or folder is, from the opened folder (a node's `path` in the structure); `qualname`: for a class or a function, its name in the file
+    pub path: String,
+    pub qualname: Option<String>,
     /// `planned`, until a ghost is on a branch (TK13) or in an experiment (TK15)
     pub state: &'static str,
     /// the leaf that creates it: `1.1.2`; none for a ghost nothing creates and nothing writes into
@@ -381,6 +384,9 @@ pub fn no_store() -> OnCodeView {
     }
 }
 
+/// What is gathered of one node of the code: its lines (how, the task's place in the plan, the line), what changes it, and whether a leaf removes it.
+type OnNode = (Vec<(How, usize, MarkRow)>, Vec<Change>, bool);
+
 fn first_line(text: &str) -> Option<String> {
     text.lines()
         .map(str::trim)
@@ -439,6 +445,8 @@ pub fn on_code(
                 parent: e.parent_id(prefix),
                 kind: kind_words(&e.kind),
                 name: e.name.clone(),
+                path: shown_path(e.address.path.as_str(), prefix),
+                qualname: e.address.name.clone(),
                 state: PLANNED,
                 number: e.numbers.first().cloned(),
                 words,
@@ -453,7 +461,7 @@ pub fn on_code(
         .collect();
 
     // the marks: each open leaf once on each node it touches, in the best way it has it
-    let mut on: BTreeMap<String, (Vec<(How, usize, MarkRow)>, Vec<Change>, bool)> = BTreeMap::new();
+    let mut on: BTreeMap<String, OnNode> = BTreeMap::new();
     let order: HashMap<TaskId, usize> = plan
         .depth_first()
         .into_iter()
@@ -547,6 +555,18 @@ pub fn on_code(
         ghosts,
         marks,
     }
+}
+
+/// A repo path as the structure shows it: from the opened folder.
+fn shown_path(repo_path: &str, prefix: &str) -> String {
+    if prefix.is_empty() {
+        return repo_path.to_string();
+    }
+    repo_path
+        .strip_prefix(prefix)
+        .and_then(|p| p.strip_prefix('/'))
+        .unwrap_or(repo_path)
+        .to_string()
 }
 
 fn is_under_prefix(address: &Address, prefix: &str) -> bool {

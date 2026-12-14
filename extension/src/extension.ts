@@ -114,6 +114,10 @@ const tasksPosts: Extract<Notes, { type: "tasksDrawn" }>[] = [];
 const TASKS_PAGE_KEY = "vnoc.tasksPage.v1";
 /** What the Tasks page drew, each time it changed (for the test suite). */
 const tasksPagePosts: Extract<Notes, { type: "tasksPageDrawn" }>[] = [];
+/** The key **Show Planned Nodes** is kept under, for the workspace: on until it is switched off. */
+const PLANNED_KEY = "vnoc.showPlanned.v1";
+/** What each surface drew of the plan on the code, each time it changed (for the test suite). */
+const onCodePosts: Extract<Notes, { type: "onCodeDrawn" }>[] = [];
 /** What the canvas's task panel drew, each time it changed (for the test suite). */
 const taskPosts: Extract<Notes, { type: "taskDrawn" }>[] = [];
 /** The nodes that showed `▶ N`, by surface, as each page last said (for the test suite). */
@@ -245,7 +249,22 @@ export function activate(ctx: vscode.ExtensionContext) {
       }
     },
     showSection: () => void vscode.commands.executeCommand("vnoc.structure.focus"),
+    // **Show Planned Nodes** (`screens/02` §7): on until it is switched off; the structure the host holds is made again with the ghosts, and the pages read it again
+    plannedShown: {
+      get: () => ctx.workspaceState.get<boolean>(PLANNED_KEY, true),
+      set: (on) => {
+        void ctx.workspaceState.update(PLANNED_KEY, on);
+        void vscode.commands.executeCommand("setContext", "vnoc.plannedShown", on);
+      },
+    },
+    recompose: () =>
+      void c.recompose().then((structure) => {
+        if (structure) panels.emit("indexChanged", { revision: 0 });
+      }),
   });
+  // every structure the core sends has the plan's ghosts laid into it, after the real children of what they stand in (the session's tree and the pages' are this one)
+  c.compose = (structure) => tasks.compose(structure);
+  void vscode.commands.executeCommand("setContext", "vnoc.plannedShown", ctx.workspaceState.get<boolean>(PLANNED_KEY, true));
   // what a click on a button of a task does: the host asks what the button says to ask (the input box at the top of the window), sends the verb to the core and says what came back (`taskActions.ts`).
   // The suite cannot click a message's button or type in an input box: it queues the answers (`answerTaskMessages`, `answerTaskInputs`, `answerTaskPicks`), and reads what was said
   const taskSaid: { level: Level; text: string; buttons: string[] }[] = [];
@@ -500,6 +519,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     // the status bar's item opens the Tasks page with *Your turn* over the List; `Show Your Turn` shows the TASKS section's own list
     vscode.commands.registerCommand("vnoc.tasksTurn", () => tasks.showTurn()),
     vscode.commands.registerCommand("vnoc.tasksStatus", () => tasks.showTurnOnPage()),
+    vscode.commands.registerCommand("vnoc.togglePlanned", () => tasks.setShown(!ctx.workspaceState.get<boolean>(PLANNED_KEY, true))),
     vscode.commands.registerCommand("vnoc.openTasks", (focus?: unknown) => tasks.openPage(typeof focus === "string" ? { focus } : {})),
     // a click on the status bar item: the canvas, with the tour that is open active
     // a click on the status bar item (TR23a): what can be done to the open tour; **Show Tour** is the click it was
@@ -811,6 +831,15 @@ export function activate(ctx: vscode.ExtensionContext) {
     taskSelected: () => tasks.selected(),
     /** a click in the TASKS section (`fold`, `unfold`, `row:<id>`, `open:<id>`, `shut:<id>`, `key:<Key>`; the panel's `tab:brief`, `tab:log`, `handover`, `close`), as the page handles it */
     tasksClick: (what: string) => panels.emit("viewCommand", { name: "tasksClick", key: what }),
+    /** what each surface last drew of the plan on the code (`surface`: `sidebar` or `canvas`) */
+    onCodeDrawn: (surface: "sidebar" | "canvas") => onCodePosts.filter((p) => p.surface === surface).at(-1) ?? null,
+    /** every drawing of the plan on the code, in order */
+    onCodeDrawings: () => onCodePosts,
+    /** **Show Planned Nodes**, switched on or off as the command does */
+    plannedShown: () => ctx.workspaceState.get<boolean>(PLANNED_KEY, true),
+    setPlannedShown: (on: boolean) => tasks.setShown(on),
+    /** a click on `▣ n` of the card with this id: the lines of its tasks open or close */
+    openMarks: (key: string) => panels.emit("viewCommand", { name: "openMarks", key }),
     /** selects a task, as a click on its row does; null closes the panel */
     taskSelect: (id: string | null) => tasks.select(id),
     /** selects a task as a click on the Tasks page does: nothing else comes up */
@@ -954,6 +983,9 @@ function onNote(note: Notes, store: SessionStore, output: vscode.OutputChannel, 
       break;
     case "tasksPageDrawn":
       tasksPagePosts.push(note);
+      break;
+    case "onCodeDrawn":
+      onCodePosts.push(note);
       break;
     case "taskDrawn":
       taskPosts.push(note);

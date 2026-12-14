@@ -524,3 +524,18 @@ test("a call card's code view is as tall as its callee's lines too", () => {
   assert.equal(call.role, "call");
   assert.equal(cardHeight(call), CARD_H + codeViewHeight(6));
 });
+
+test("a card whose `▣ n` is opened is as tall as its lines, and a node the plan will make has none", () => {
+  const root = n("/", "folder", [n("a.py", "file", [n("a.py::f", "function"), { ...n("a.py::g", "function"), planned: true }])]);
+  const rows = (id: string) => (id === "a.py::f" || id === "a.py::g" ? 3 : 0);
+  const shut = layout(root, new Set(["a.py"]));
+  const open = layout(root, new Set(["a.py"]), new Set(), undefined, undefined, root, undefined, undefined, rows);
+  const f = open.nodes.find((p) => p.id === "a.py::f")!;
+  assert.equal(f.taskRows, 3);
+  assert.equal(cardHeight(f), CARD_H + siteListHeight(3));
+  assert.equal(shut.nodes.find((p) => p.id === "a.py::f")!.taskRows, 0);
+  assert.equal(open.nodes.find((p) => p.id === "a.py::g")!.taskRows, 0, "a ghost has no marks");
+  // the cards under it start lower by the lines
+  const g = open.nodes.find((p) => p.id === "a.py::g")!;
+  assert.equal(g.y, f.y + cardHeight(f) + (ROW_H - CARD_H));
+});

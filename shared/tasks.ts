@@ -457,6 +457,9 @@ export interface TaskGhost {
   /** `folder` · `file` · `class` · `function` */
   kind: string;
   name: string;
+  /** where its file or folder is, from the opened folder (a node's `path` in the structure); `qualname`: for a class or a function, its name in the file */
+  path: string;
+  qualname: string | null;
   /** `planned`, until a ghost is on a branch or in an experiment */
   state: string;
   /** the leaf that creates it: `1.1.2`; none when nothing creates it and nothing writes into it */
@@ -561,6 +564,17 @@ export interface TaskNodes {
   /** the node to ring and bring into view, in `ring` mode */
   ring: string | null;
   nodes: TaskLitNode[];
+}
+
+/** What a surface drew of the plan on the code, read back from the page for the extension's test suite: the ghosts it draws, the nodes that show a mark, and on the canvas what the lens did. */
+export interface OnCodeDrawn {
+  surface: "sidebar" | "canvas";
+  /** the ghost rows of the structure, in the list's order with their depth, or the ghost cards of the canvas */
+  ghosts: { id: string; depth: number; words: string }[];
+  /** the nodes that show a mark: `▣ n` (and the lines it opens to, as drawn), a struck-through name, `✎ 1.2.2`, `+2 planned` */
+  marks: { id: string; count: number; removed: boolean; changes: string[]; planned: string | null; lines: string[] }[];
+  /** the canvas only: the selected task's lens as drawn; null while no task is selected, and on the sidebar */
+  lens: { task: string; mode: string; lit: string[]; ringed: string | null; dimmed: string[] } | null;
 }
 
 /** One record of a task's log. */

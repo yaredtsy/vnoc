@@ -2,7 +2,7 @@
 // (docs/10-ui-rework/01-state.md §4). Types only: nothing here runs, so any side can import it.
 
 import type { ContextId, Intent, Session } from "./session";
-import type { OverviewDrawn, TaskAnswer, TaskButton, TasksList, TasksListParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTurn } from "./tasks";
+import type { OnCodeDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTurn } from "./tasks";
 import type { AsWritten, Place, SettingChoice, StopId, TourAskAnswer, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourSettingsAnswer, TourUnreadable, TourView } from "./tours";
 
 export type Kind = "folder" | "file" | "class" | "function";
@@ -35,6 +35,8 @@ export interface TreeNode {
   /** how the node was found again: the ID is in the code ("marker"), or only the stored path and name matched ("name") */
   link: "marker" | "name" | null;
   children: TreeNode[];
+  /** a node a plan will make, laid into the tree by the host (`ghosts.ts`): it is not code. It has no range, no docs, no calls, and `↗` on it says *not written yet*. The core never sends it */
+  planned?: true;
 }
 
 /** A documented node nothing in the code matches any more (Needs Attention). The anchor is as `node.toml` says it. */
@@ -413,6 +415,10 @@ export interface Requests {
   tasksList: { params: TasksListParams; result: TasksList };
   /** The Overview of the Tasks page (`vnoc/tasksOverview`): where the project, or the task in focus, stands, every part ready to draw. The page asks again on each `tasksChanged`, and once a minute while it draws it (how long a row has waited moves) */
   tasksOverview: { params: TasksOverviewParams; result: TasksOverview };
+  /** What the plan puts on the code (`vnoc/tasksOnCode`): the ghosts, placed, and the marks on the nodes of the code. With **Show Planned Nodes** off the host answers none. A page asks once when it starts, and again on each `tasksChanged` and `onCodeChanged` */
+  tasksOnCode: { params: TasksOnCodeParams | void; result: TasksOnCode };
+  /** The nodes a task lights on the canvas (`vnoc/taskNodes`): the lens. Asked for the selected task, and again on each `tasksChanged` */
+  taskNodes: { params: TaskNodesParams; result: TaskNodes };
   /** A page outside the project (`http` or `https`) opens in the browser: a document of a task that is a `url` */
   openUrl: { params: { url: string }; result: void };
   /** The Tasks page, as the page keeps it for the workspace (the view, the focus, the group, the sort, the hidden columns, what is unfolded): with `set`, keeps it; without, gives what was kept (null: nothing yet). It is the extension's own state, never the store's */
@@ -488,7 +494,7 @@ export interface Events {
   /** the whole session, every time it changes: whole snapshots cannot get out of step, and `seq` drops one that arrives late */
   session: Session;
   /** a menu entry that changes only what the canvas draws (not the session): show a card's code, fit the view, start an edit of a card (it shows its code first). `checkKeys`, `setDraft` and `save` are for the extension's test suite: it cannot press keys in a webview. `saveFile` is the Save button of "Save `<file>` to edit here" on a card; `showDocPanel` opens the canvas's doc panel; `docEdit`, `docSetDraft` and `docSave` (`key`: the doc's path) are Edit, typing and Save in a doc panel, on whichever page shows that doc */
-  viewCommand: { name: "showCode" | "hideCode" | "fitView" | "edit" | "checkKeys" | "setDraft" | "save" | "showDocPanel" | "docEdit" | "docSetDraft" | "docSave" | "saveFile" | "setSearch" | "focusSearch" | "searchKey" | "stageKey" | "stageClick" | "canvasWidth" | "pinDialog" | "askDialog" | "toursClick" | "setView" | "mapClick" | "showTours" | "tasksClick" | "tasksPageClick"; key?: string; text?: string; seq?: number };
+  viewCommand: { name: "showCode" | "hideCode" | "fitView" | "edit" | "checkKeys" | "setDraft" | "save" | "showDocPanel" | "docEdit" | "docSetDraft" | "docSave" | "saveFile" | "setSearch" | "focusSearch" | "searchKey" | "stageKey" | "stageClick" | "canvasWidth" | "pinDialog" | "askDialog" | "toursClick" | "setView" | "mapClick" | "showTours" | "tasksClick" | "tasksPageClick" | "openMarks"; key?: string; text?: string; seq?: number };
   /** a call tree arrived: the entry's card shows it in its "Calls" section */
   callTree: { key: string; result: CallTreeResult };
   /** what the host is doing about the call tree of this entry: the canvas draws a spinner for `loading` and a retry for `failed`; `idle` is "nothing in flight" */
@@ -527,6 +533,8 @@ export interface Events {
   tasksPage: { focus?: string; turn?: boolean };
   /** the status bar's count was clicked: the TASKS section shows *Your turn* (the page unfolds it and sets the filter) */
   tasksShow: { filter: "turn" };
+  /** **Show Planned Nodes** was switched, or the ghosts the host holds changed: ask `tasksOnCode` again (the structure itself comes again as `indexChanged`: the host lays the ghosts into it) */
+  onCodeChanged: { shown: boolean };
 }
 
 /** webview → extension, no answer. */
@@ -539,6 +547,7 @@ export type Notes =
   | { type: "draftsDrawn"; count: number; label: string } // the bar's "N unsaved drafts" chip changed (`count` 0, `label` "": no chip): the extension's test suite uses it
   | { type: "warned"; level: "none" | "warning" | "error"; text: string } // the bar's ⚠ changed: the extension's test suite uses it
   | { type: "sidebarRendered"; context: string; rows: number; selected: string | null; inView: boolean; drawn: boolean; height: number } // one panel of the STRUCTURE view drew (`context`: whose panel): how many rows, which one is selected (the active context's, or null), whether the list is scrolled to it (`inView`: read from the element), whether its row is in the page (`drawn`: the virtualizer put it there; a different fact), and how high the list is in px (0: the view is hidden or not laid out, and nothing can be in view). The extension's test suite uses it
+  | ({ type: "onCodeDrawn" } & OnCodeDrawn) // a surface drew the plan on the code: its ghosts, its marks, and on the canvas the lens (the extension's test suite uses it)
   | { type: "codeShown"; key: string; dirty: boolean; text: string } // a card drew the code it read (`key`: the card's id; `text`: as Monaco shows it, the first line's indent taken off the others; `dirty`: whether the card showed its "unsaved in editor" mark when it drew): the extension's test suite uses it
   | { type: "editState"; key: string; state: "closed" | "reading" | "editing" | "saving" | "conflict" | "gone"; elsewhere: boolean; mark: string | null } // a card's code is in this state (`key`: the card's id; posted when it shows its code and whenever the state or `elsewhere` changes; `elsewhere`: the card says "Being edited in another card", or the doc panel "Already being edited in the canvas"; `mark`: which line is above the code, `saveFirst`, `saving`, `elsewhere`, `state`, `notice`, `refusal`, `busy`, or null): the extension's test suite uses it
   | { type: "keysChecked"; found: boolean; target: string; taken: string[]; hosts: number } // the answer to the viewCommand `checkKeys`: the page dispatched keys at the editor of a code card (`found`: there was one, `target`: its tag, `hosts`: how many code areas the page had, editor made or not), and these were taken by something other than the editor (React Flow's Space, say): the extension's test suite uses it

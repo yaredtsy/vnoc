@@ -7,28 +7,31 @@ import { Tasks, type TasksDeps } from "./tasks.ts";
 
 // What the host's holder of tasks does that needs no VS Code: it asks the core and passes the answer as it is, holds the selection, tells the pages.
 
-function holder(answers: ((method: string, params?: object) => unknown)[] = []) {
+function holder(answers: ((method: string, params?: object) => unknown)[] | ((method: string, params?: object) => unknown) = [], planned = { shown: true }) {
   const said: { name: string; data: unknown }[] = [];
   const asked: { method: string; params?: object }[] = [];
   let canvas = 0;
   let sections = 0;
   const pages: { focus?: string; turn?: boolean }[] = [];
   const bar: (number | null)[] = [];
+  let recomposed = 0;
   const deps: TasksDeps = {
     request: async (method, params) => {
       asked.push({ method, params });
-      const answer = answers.shift();
+      const answer = typeof answers === "function" ? answers : answers.shift();
       if (!answer) throw new Error("nothing was to be asked");
       return answer(method, params);
     },
-    emit: <E extends "tasksChanged" | "taskSelected" | "tasksShow">(name: E, data: Events[E]) => void said.push({ name, data }),
+    emit: <E extends "tasksChanged" | "taskSelected" | "tasksShow" | "onCodeChanged">(name: E, data: Events[E]) => void said.push({ name, data }),
+    plannedShown: { get: () => planned.shown, set: (on) => void (planned.shown = on) },
+    recompose: () => void recomposed++,
     showCanvas: () => void canvas++,
     showPage: (opts) => void pages.push(opts),
     sleep: async () => {},
     statusBar: (count) => void bar.push(count),
     showSection: () => void sections++,
   };
-  return { tasks: new Tasks(deps), said, asked, bar, pages, canvasCount: () => canvas, sectionCount: () => sections };
+  return { tasks: new Tasks(deps), said, asked, bar, pages, canvasCount: () => canvas, sectionCount: () => sections, recomposed: () => recomposed, planned };
 }
 
 test("the tree and a panel are the core's answers as they come, asked of the methods that give them", async () => {
@@ -136,4 +139,56 @@ test("the Overview is asked of the core for where the page is, and handed back a
     { method: "vnoc/tasksOverview", params: { focus: "k1a0" } },
     { method: "vnoc/tasksOverview", params: { focus: "k1a0" } },
   ]);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------- tasks on the code (TK25)
+
+const ghost = (id: string, parent: string) => ({ id, parent, kind: "function", name: id.split("::").pop()!, path: id.split("::")[0], qualname: null, state: "planned", number: "1.1", words: "planned · 1.1", who: null, why: null, task: "abcd", implied: false, read_by: [], waited_by: [] });
+const onCode = (ghosts: ReturnType<typeof ghost>[]) => ({ store: true, rev: 1, ghosts, marks: [{ id: "blog/feed.py::rank", count: 1, tasks: [], changes: [], removed: false, planned: 0, planned_words: null }] });
+const structure = (): any => ({ root: { id: "/", kind: "folder", name: "r", path: "", qualname: null, range: null, syntax_error: false, node_id: null, docs: 0, link: null, children: [{ id: "blog/feed.py", kind: "file", name: "feed.py", path: "blog/feed.py", qualname: null, range: null, syntax_error: false, node_id: null, docs: 0, link: null, children: [] }] }, revision: 1 });
+
+test("the structure is made with the ghosts laid in, and the core is asked once for them until the store or the code moves", async () => {
+  const { tasks, asked } = holder([() => onCode([ghost("blog/feed.py::new_one", "blog/feed.py")])]);
+  const composed = await tasks.compose(structure());
+  assert.deepEqual(composed.root.children[0].children.map((c: any) => c.id), ["blog/feed.py::new_one"]);
+  await tasks.compose(structure());
+  assert.equal(asked.length, 1, "held: nothing moved");
+  assert.equal((await tasks.onCode()).ghosts.length, 1);
+  assert.equal(asked.length, 1);
+});
+
+test("Show Planned Nodes off: the structure is the code's, and the pages are given no ghost and no mark; on again, the structure is made again and the pages told", async () => {
+  const { tasks, said, recomposed, planned } = holder([() => onCode([ghost("blog/feed.py::new_one", "blog/feed.py")])]);
+  assert.equal((await tasks.onCode()).ghosts.length, 1);
+  tasks.setShown(false);
+  assert.equal(planned.shown, false);
+  assert.equal(recomposed(), 1, "the structure the host holds is made again");
+  assert.deepEqual(said.at(-1), { name: "onCodeChanged", data: { shown: false } });
+  const s = structure();
+  assert.equal(await tasks.compose(s), s, "no graft: the same structure");
+  const off = await tasks.onCode();
+  assert.deepEqual([off.ghosts, off.marks], [[], []]);
+  tasks.setShown(true);
+  assert.equal(recomposed(), 2);
+  assert.equal((await tasks.compose(structure())).root.children[0].children.length, 1);
+});
+
+test("a move of the store that puts a ghost somewhere else makes the structure again, and one that does not, does not", async () => {
+  let ghosts = [ghost("blog/feed.py::a", "blog/feed.py")];
+  const { tasks, recomposed, said } = holder((method) => (method === "vnoc/tasksOnCode" ? onCode(ghosts) : { store: true, count: 0, rows: [] }));
+  await tasks.compose(structure());
+  tasks.changed(2);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(recomposed(), 0, "the same ghosts in the same places");
+  ghosts = [ghost("blog/feed.py::a", "blog/feed.py"), ghost("blog/feed.py::b", "blog/feed.py")];
+  tasks.changed(3);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(recomposed(), 1);
+  assert.ok(said.some((m) => m.name === "onCodeChanged"));
+});
+
+test("a core that cannot say leaves the structure as the code has it", async () => {
+  const { tasks } = holder([() => Promise.reject(new Error("the core is not running"))]);
+  const s = structure();
+  assert.equal(await tasks.compose(s), s);
 });

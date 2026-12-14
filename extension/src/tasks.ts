@@ -1,5 +1,6 @@
-import type { Events } from "@vnoc/shared/messages";
-import type { TaskAnswer, TasksList, TasksListParams, TasksOverview, TasksOverviewParams, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { Events, StructureResult } from "@vnoc/shared/messages";
+import { graftGhosts } from "@vnoc/shared/ghosts.ts";
+import type { TaskAnswer, TaskNodes, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOverview, TasksOverviewParams, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
 
 import { askUntilAnswered } from "./askAgain.ts";
 
@@ -9,9 +10,13 @@ import { askUntilAnswered } from "./askAgain.ts";
 /** What the holder needs from the host. */
 export interface TasksDeps {
   /** a request to the core */
-  request(method: "vnoc/tasks" | "vnoc/task" | "vnoc/tasksTurn" | "vnoc/tasksList" | "vnoc/tasksOverview", params?: object): Promise<unknown>;
+  request(method: "vnoc/tasks" | "vnoc/task" | "vnoc/tasksTurn" | "vnoc/tasksList" | "vnoc/tasksOverview" | "vnoc/tasksOnCode" | "vnoc/taskNodes", params?: object): Promise<unknown>;
   /** to every open page */
-  emit<E extends "tasksChanged" | "taskSelected" | "tasksShow">(name: E, data: Events[E]): void;
+  emit<E extends "tasksChanged" | "taskSelected" | "tasksShow" | "onCodeChanged">(name: E, data: Events[E]): void;
+  /** **Show Planned Nodes**: on by default, kept for the workspace */
+  plannedShown: { get(): boolean; set(on: boolean): void };
+  /** the ghosts moved (or are shown or hidden): the structure the host holds is made again with them, and the pages ask for it */
+  recompose(): void;
   /** the status bar's count of what waits for you: null with nothing (or no store), so that the item goes */
   statusBar(count: number | null): void;
   /** brings the sidebar's TASKS section into view: a click in the status bar */
@@ -24,8 +29,18 @@ export interface TasksDeps {
   sleep(ms: number): Promise<void>;
 }
 
+/** What the plan puts on the code when **Show Planned Nodes** is off: nothing, and no node of the code has a mark. */
+function nothing(held: TasksOnCode | null): TasksOnCode {
+  return { store: held?.store ?? false, rev: held?.rev ?? 0, ghosts: [], marks: [] };
+}
+
 export class Tasks {
   private chosen: string | null = null;
+  /** what the core last said the plan puts on the code, whole; null: not asked since the store or the code moved */
+  private held: TasksOnCode | null = null;
+  private loading: Promise<TasksOnCode | null> | null = null;
+  /** the ghosts the structure was last made with: where they stand, not what they say */
+  private laid = "";
   private yours = 0;
   private asked = 0;
   private readonly deps: TasksDeps;
@@ -57,6 +72,59 @@ export class Tasks {
   /** The Overview of the Tasks page, as the core made it for this focus: every part ready to draw. */
   overview(params: TasksOverviewParams): Promise<TasksOverview> {
     return askUntilAnswered(() => this.deps.request("vnoc/tasksOverview", params) as Promise<TasksOverview>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
+  }
+
+  /** What the plan puts on the code, as the core made it; none of it when **Show Planned Nodes** is off. With `under`, only what is in that node. */
+  async onCode(params: TasksOnCodeParams = {}): Promise<TasksOnCode> {
+    const whole = await this.wholeOnCode();
+    if (!this.plannedShown()) return nothing(whole);
+    if (params.under) return askUntilAnswered(() => this.deps.request("vnoc/tasksOnCode", params) as Promise<TasksOnCode>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
+    return whole ?? nothing(null);
+  }
+
+  /** The nodes a task lights on the canvas, as the core made them. */
+  taskNodes(id: string): Promise<TaskNodes> {
+    return askUntilAnswered(() => this.deps.request("vnoc/taskNodes", { id }) as Promise<TaskNodes>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
+  }
+
+  private plannedShown(): boolean {
+    return this.deps.plannedShown.get();
+  }
+
+  /** What the core says the plan puts on the code, asked once and held until the store or the code moves; null when the core cannot say (not running, or too old). */
+  private wholeOnCode(): Promise<TasksOnCode | null> {
+    if (this.held) return Promise.resolve(this.held);
+    this.loading ??= askUntilAnswered(() => this.deps.request("vnoc/tasksOnCode", {}) as Promise<TasksOnCode>, () => true, { sleep: (ms) => this.deps.sleep(ms) }).then(
+      (view) => (this.held = view),
+      () => null,
+    ).finally(() => {
+      this.loading = null;
+    });
+    return this.loading;
+  }
+
+  /** Where the held ghosts stand, as one text: the structure is made again only when it moves. */
+  private layout(): string {
+    return JSON.stringify(this.held?.ghosts.map((g) => [g.id, g.parent, g.kind, g.name, g.path]) ?? []);
+  }
+
+  /** A structure the core sent, with the plan's ghosts laid into it, after the real children of what they stand in. Its code is not changed. */
+  async compose(structure: StructureResult): Promise<StructureResult> {
+    if (!this.plannedShown()) {
+      this.laid = "";
+      return structure;
+    }
+    const view = await this.wholeOnCode();
+    this.laid = this.layout();
+    return view && view.ghosts.length > 0 ? { ...structure, root: graftGhosts(structure.root, view.ghosts) } : structure;
+  }
+
+  /** **Show Planned Nodes**, on or off: the structure is made again, and the pages ask for what they draw over it. */
+  setShown(on: boolean): void {
+    this.deps.plannedShown.set(on);
+    this.laid = "";
+    this.deps.recompose();
+    this.deps.emit("onCodeChanged", { shown: on });
   }
 
   /** What was last told of the count of *Your turn*: the number on the status bar's item. */
@@ -112,7 +180,20 @@ export class Tasks {
 
   /** The core said the store moved (`vnoc/tasksChanged`), or it was started again: the pages ask for what they show. */
   changed(rev: number): void {
+    this.held = null;
     this.deps.emit("tasksChanged", { rev });
     void this.refresh();
+    void this.moved();
+  }
+
+  /** The store or the code moved: if the ghosts now stand elsewhere than the structure was made with, it is made again. */
+  private async moved(): Promise<void> {
+    if (!this.plannedShown()) return;
+    const was = this.laid;
+    await this.wholeOnCode();
+    if (this.layout() !== was && (was !== "" || this.layout() !== "[]")) {
+      this.deps.recompose();
+      this.deps.emit("onCodeChanged", { shown: true });
+    }
   }
 }

@@ -278,7 +278,7 @@ export interface Wanted {
  * Who owns a call tree (`ownsCalls`: the canvas draws its calls under it): a function, and a class only when it has no `__init__` of its own (R7: a class's own calls are under its `__init__` row; a class
  * with an inherited `__init__` and no child of its own is its own entry, because its tree is what the inherited one calls, 14 §10.1).
  */
-export const ownsCalls = (n: TreeNode | undefined): n is TreeNode => n !== undefined && (n.kind === "function" || (n.kind === "class" && !n.children.some((c) => c.name === "__init__")));
+export const ownsCalls = (n: TreeNode | undefined): n is TreeNode => n !== undefined && n.planned !== true && (n.kind === "function" || (n.kind === "class" && !n.children.some((c) => c.name === "__init__")));
 const isEntry = ownsCalls;
 
 /**

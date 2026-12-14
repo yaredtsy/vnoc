@@ -7,6 +7,7 @@ import { findNode } from "@vnoc/shared/tree.ts";
 import { CARD_W, CODE_H, type Layout, codeCardWidth, codeViewHeight, layout } from "@/canvas/layout.ts";
 import { codeCharWidth } from "@/node-card/charWidth.ts";
 import { useCalls } from "@/state/calls.ts";
+import { useOnCode } from "@/state/onCode.ts";
 import { openOf } from "@vnoc/shared/session.ts";
 import { useSession } from "@/state/session.ts";
 import { type CodeSize, useView } from "@/state/view.ts";
@@ -32,6 +33,10 @@ export function useFocusedView(structure: StructureResult | null) {
   const sizes = useView((v) => v.codeSize);
   const trees = useCalls((s) => s.trees);
   const probes = useCalls((s) => s.probes);
+  // a card whose `▣ n` is opened is as tall as its lines: the layout counts them (one for each open task)
+  const marksOpen = useOnCode((s) => s.open);
+  const marks = useOnCode((s) => s.marks);
+  const taskRows = useMemo(() => (id: string): number => (marksOpen.has(id) ? (marks.get(id)?.tasks.length ?? 0) : 0), [marksOpen, marks]);
   const states = useCalls((s) => s.states);
 
   const expanded = useMemo<ReadonlySet<string>>(() => new Set(openList), [openList]);
@@ -42,7 +47,7 @@ export function useFocusedView(structure: StructureResult | null) {
   const top = root && focusId ? findNode(root, focusId) ?? null : null;
   // what a function, class or call card knows about its calls: its tree, what the host is doing, or a probe's count (05 §3.1)
   const callsFor = useMemo(() => (key: string, drawn?: readonly string[]) => callsOf({ trees, probes, states }, key, drawn), [trees, probes, states]);
-  const laid = useMemo<Layout | null>(() => (root ? layout(top ?? root, expanded, codeOpen, callsFor, sitesOpen, root, codeWidthOf(sizes), codeHeightOf(sizes)) : null), [root, expanded, top, codeOpen, callsFor, sitesOpen, sizes]);
+  const laid = useMemo<Layout | null>(() => (root ? layout(top ?? root, expanded, codeOpen, callsFor, sitesOpen, root, codeWidthOf(sizes), codeHeightOf(sizes), taskRows) : null), [root, expanded, top, codeOpen, callsFor, sitesOpen, sizes, taskRows]);
   // the doc panel follows the active context's selection (a selected call: its callee, and who calls it), else its focused node
   const subject = useMemo(() => (root ? docSubject({ contexts, active }, root, (call) => callFacts(trees, call)) : { node: null, calledBy: null }), [root, contexts, active, trees]);
 

@@ -7,6 +7,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils.ts";
 import { FOOTER_H, LINE_H, type Placed } from "../canvas/layout.ts";
 import { request } from "../host.ts";
+import { toggleMarks, useMarks } from "../state/onCode.ts";
+import { markParts } from "../state/planned.ts";
 import { useTourCounts, toursOf } from "../state/tourCounts.ts";
 import { useView } from "../state/view.ts";
 import { chevronAction } from "./chevronAction.ts";
@@ -100,6 +102,8 @@ export function NodeFooter({ node, contextId }: { node: Placed; contextId: strin
     }
   };
   const tours = useTourCounts((s) => toursOf(s.counts, node.key));
+  // what the plan says of this node (a card of the code, not a call card): `▣ n` opens to a line for each task, what changes it, what is planned in it
+  const parts = markParts(useMarks(node.role === "node" ? node.id : ""));
   const chips = footerChips(node, { selected: hidesSelected, cursor: hidesCursor }, tours);
   return (
     <>
@@ -108,6 +112,13 @@ export function NodeFooter({ node, contextId }: { node: Placed; contextId: strin
       {/* 23 px; the card's own 1 px border is inside its 80, so with nothing taller above, the footer gives up the last 2 */}
       <div className="flex min-h-[21px] flex-[0_1_auto] items-center gap-0.5 pr-1.5 text-muted-foreground" style={{ height: FOOTER_H, paddingLeft: NAME_X - CHIP_PAD }}>
         {chips.filter((c) => c.kind !== "calls").map(draw)}
+        {parts?.chip && (
+          <ChipView tip={parts.tip || "open tasks"} onClick={() => toggleMarks(node.id)}>
+            <span data-part="marks-chip">{parts.chip}</span>
+          </ChipView>
+        )}
+        {parts?.changes && <ChipView tip="a task changes, adds to or removes it">{parts.changes}</ChipView>}
+        {parts?.planned && <ChipView tip="what a plan will make in it, and has not yet">{parts.planned}</ChipView>}
         <span className="min-w-0 flex-1" />
         {chips.filter((c) => c.kind === "calls").map(draw)}
       </div>

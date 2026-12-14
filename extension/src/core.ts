@@ -69,8 +69,12 @@ export class Core {
   /** Resolves when the core is running. Everything that talks to it awaits this first (S1: never block activate()). */
   readonly ready: Promise<void>;
 
-  /** The last structure the core sent. The editor menus look the node at the cursor up here. */
+  /** The last structure the core sent, with the plan's ghosts laid into it (`compose`). The editor menus look the node at the cursor up here, and the session's tree is this one. */
   tree: TreeNode | undefined;
+  /** Lays the plan's ghosts into a structure the core sent (`tasks.ts`): set by the extension. Without it the structure is the code's alone. */
+  compose: ((structure: StructureResult) => Promise<StructureResult>) | undefined;
+  /** The last structure as the core sent it, before `compose` */
+  private raw: StructureResult | undefined;
   /** The Missing nodes of the last structure: "Attach a Missing Doc Here…" lists them. */
   missing: MissingNode[] = [];
   /** The absolute path of the git root. Node ids and the paths in `vnoc/attach` start there. */
@@ -214,7 +218,18 @@ export class Core {
   /** The structure of the opened folder; the canvas, the docs tab and the sidebar all read it through here. It waits for the core's first build. */
   async loadStructure(): Promise<StructureResult> {
     if (!vscode.workspace.workspaceFolders?.[0]) throw new Error("Open a folder first: V-NOC shows the code of the folder you opened.");
-    const structure = await this.request<StructureResult>("vnoc/structure");
+    const raw = await this.request<StructureResult>("vnoc/structure");
+    this.raw = raw;
+    return this.arrived(this.compose ? await this.compose(raw) : raw);
+  }
+
+  /** The last structure again, with the ghosts as they are now: the plan moved, the code did not. `undefined` before the first structure. */
+  async recompose(): Promise<StructureResult | undefined> {
+    if (!this.raw || !this.compose) return undefined;
+    return this.arrived(await this.compose(this.raw));
+  }
+
+  private arrived(structure: StructureResult): StructureResult {
     this.tree = structure.root;
     this.gitRoot = structure.git_root;
     this.missing = structure.missing;

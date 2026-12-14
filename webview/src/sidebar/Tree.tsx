@@ -3,6 +3,9 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import type { ContextId } from "@vnoc/shared/session.ts";
 import { post, request } from "../host.ts";
+import { MAIN } from "@vnoc/shared/session.ts";
+import { selectGhostTask, useOnCode } from "../state/onCode.ts";
+import { sidebarNote } from "../state/planned.ts";
 import { dispatch } from "../state/session.ts";
 import { toursOf, useTourCounts } from "../state/tourCounts.ts";
 import { act, clickRow } from "./actions.ts";
@@ -77,6 +80,19 @@ export function Tree({ context, rows, selected, cursor, highlight, onList, onTab
     reported.current = key;
     post(note);
   }, [rows.length, selected, index, offset, drawnRange, context, height]);
+
+  // what the plan puts on the code, as the list has it (the test suite reads it): the ghost rows and the nodes that show a mark. The whole list, not what the virtualizer has in the page
+  const ghosts = useOnCode((s) => s.ghosts);
+  const marks = useOnCode((s) => s.marks);
+  const planned = useRef("");
+  useEffect(() => {
+    if (context !== MAIN) return;
+    const note = sidebarNote(rows, ghosts, marks);
+    const text = JSON.stringify(note);
+    if (text === planned.current || (planned.current === "" && note.ghosts.length === 0 && note.marks.length === 0)) return;
+    planned.current = text;
+    post({ type: "onCodeDrawn", ...note });
+  }, [rows, ghosts, marks, context]);
 
   // the rows that are drawn and show `▶ N`: what the extension's test suite reads
   const counts = useTourCounts((s) => s.counts);
@@ -165,9 +181,13 @@ export function Tree({ context, rows, selected, cursor, highlight, onList, onTab
               treeFocused={focused}
               onClick={() => {
                 scroller.current?.focus({ preventScroll: true });
-                clickRow(context, row.id);
+                // a node a plan will make has no code to open: its click selects it, and the leaf that makes it is the selected task (screens/02 §3)
+                const ghost = ghosts.get(row.id);
+                if (!ghost) return clickRow(context, row.id);
+                act(context, { type: "select", id: row.id });
+                selectGhostTask(ghost);
               }}
-              onDoubleClick={() => (row.node.kind === "folder" ? act(context, { type: "toggle", id: row.id }) : void request("goToCode", { key: row.id }).catch(() => {}))}
+              onDoubleClick={() => (row.node.kind === "folder" || ghosts.has(row.id) ? act(context, { type: "toggle", id: row.id }) : void request("goToCode", { key: row.id }).catch(() => {}))}
               onToggle={() => act(context, { type: "toggle", id: row.id })}
               onContextMenu={() => act(context, { type: "select", id: row.id })}
               onHover={(on) => hover(on ? row.id : null)}

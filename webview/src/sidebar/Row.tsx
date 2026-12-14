@@ -5,6 +5,8 @@ import { ActionStrip } from "../node-card/ActionStrip.tsx";
 import { KINDS, kindIcon } from "../node-card/kinds.ts";
 import { nodeContext } from "../node-card/nodeContext.ts";
 import { request } from "../host.ts";
+import { useGhost, useMarks } from "../state/onCode.ts";
+import { ghostTip, markParts } from "../state/planned.ts";
 import { toursOf, useTourCounts } from "../state/tourCounts.ts";
 import { activate } from "./actions.ts";
 import { toursChipText, toursChipTip } from "./tours/onView.ts";
@@ -49,6 +51,9 @@ export function Row({ row, domId, start, contextId, selected, highlighted, curso
   const description = rowDescription(node);
   const hover = hoverParts(node);
   const tours = useTourCounts((s) => toursOf(s.counts, row.id));
+  // what the plan puts here (`screens/02` §7): a node it will make is a dim italic row with its state at the right; a node of the code may show `▣ n`, what changes it, what is planned in it
+  const ghost = useGhost(row.id);
+  const parts = markParts(useMarks(row.id));
   const line = (
     <div
       role="treeitem"
@@ -59,8 +64,9 @@ export function Row({ row, domId, start, contextId, selected, highlighted, curso
       aria-setsize={row.setSize}
       aria-posinset={row.posInSet}
       aria-label={rowLabel(row, { selected, cursor })}
-      data-vscode-context={nodeContext({ node: rowFacts(row), contextId, isFocusRoot: row.focusRoot, surface: "sidebar", tours })}
-      className={rowClasses({ selected, highlighted, treeFocused })}
+      data-vscode-context={ghost ? undefined : nodeContext({ node: rowFacts(row), contextId, isFocusRoot: row.focusRoot, surface: "sidebar", tours })}
+      data-planned={ghost ? "" : undefined}
+      className={cn(rowClasses({ selected, highlighted, treeFocused }), ghost && "italic opacity-70")}
       style={{ top: start, height: ROW_H, paddingLeft: INDENT_FIRST + row.depth * INDENT }}
       onClick={(e) => !(e.target as Element).closest("button") && onClick()}
       onDoubleClick={(e) => !(e.target as Element).closest("button") && onDoubleClick()}
@@ -94,8 +100,16 @@ export function Row({ row, domId, start, contextId, selected, highlighted, curso
         <span className="mx-1 flex size-4 flex-none items-center justify-center" style={{ color: KINDS[node.kind].color }}>
           <Codicon name={kindIcon(node.kind, row.inClass)} className="text-[16px]" />
         </span>
-        <span className={nameClasses(node.syntax_error)}>{node.name}</span>
+        <span className={cn(nameClasses(node.syntax_error), parts?.removed && "line-through")}>{node.name}</span>
         {description && <span className={cn("ml-2 flex-none text-[0.92em]", selected ? "opacity-80" : "text-muted-foreground")}>{description}</span>}
+        {parts && (
+          <span className={cn("ml-2 flex flex-none items-center gap-1.5 text-[0.92em] not-italic", selected ? "opacity-80" : "text-muted-foreground")} title={parts.tip || undefined} data-part="marks">
+            {parts.chip && <span>{parts.chip}</span>}
+            {parts.changes && <span>{parts.changes}</span>}
+            {parts.planned && <span>{parts.planned}</span>}
+          </span>
+        )}
+        {ghost && <span className={cn("ml-auto flex-none pl-2 text-[0.92em] not-italic", selected ? "opacity-80" : "text-muted-foreground")} data-part="state">{ghost.words}</span>}
         {tours > 0 && (
           <button
             type="button"
@@ -113,25 +127,32 @@ export function Row({ row, domId, start, contextId, selected, highlighted, curso
           </button>
         )}
         {cursor && (
-          <span className={cn("flex-none pl-2 text-[color:var(--card-cursor)]", tours === 0 && "ml-auto")} title="the cursor is here">
+          <span className={cn("flex-none pl-2 text-[color:var(--card-cursor)]", tours === 0 && !ghost && "ml-auto")} title="the cursor is here">
             ●
           </span>
         )}
-        <div className="absolute inset-y-0 right-0 hidden items-center bg-[var(--row-bg)] pl-1 group-hover:flex data-[on=true]:flex" data-on={selected}>
-          <ActionStrip node={{ id: row.id, key: row.id, role: "node", kind: node.kind, range: node.range, codeOpen: false, path: node.path }} contextId={contextId} focusRoot={row.focusRoot} selected={selected} surface="sidebar" before={() => activate(contextId)} />
-        </div>
+        {!ghost && (
+          <div className="absolute inset-y-0 right-0 hidden items-center bg-[var(--row-bg)] pl-1 group-hover:flex data-[on=true]:flex" data-on={selected}>
+            <ActionStrip node={{ id: row.id, key: row.id, role: "node", kind: node.kind, range: node.range, codeOpen: false, path: node.path }} contextId={contextId} focusRoot={row.focusRoot} selected={selected} surface="sidebar" before={() => activate(contextId)} />
+          </div>
+        )}
       </TooltipTrigger>
       <TooltipContent side="right" align="start" arrow={false} className="border border-[color:var(--hover-border)] bg-[color:var(--hover-bg)] text-[length:var(--font-size)] text-[color:var(--hover-fg)]">
-        <span>
-          <b>{hover.name}</b> · {hover.kind} · <span className="font-[family-name:var(--editor-font)]">{hover.where}</span>
-          {hover.docs && <> · {hover.docs}</>}
-          {hover.link && (
-            <>
-              {" "}
-              · <i>{hover.link}</i>
-            </>
-          )}
-        </span>
+        {ghost ? (
+          <span className="whitespace-pre-line">{ghostTip(ghost)}</span>
+        ) : (
+          <span>
+            <b>{hover.name}</b> · {hover.kind} · <span className="font-[family-name:var(--editor-font)]">{hover.where}</span>
+            {hover.docs && <> · {hover.docs}</>}
+            {hover.link && (
+              <>
+                {" "}
+                · <i>{hover.link}</i>
+              </>
+            )}
+            {parts?.tip && <span className="block whitespace-pre-line">{parts.tip}</span>}
+          </span>
+        )}
       </TooltipContent>
     </Tooltip>
   );

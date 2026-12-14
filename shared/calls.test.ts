@@ -378,6 +378,8 @@ test("ownsCalls: a function, or a class with no __init__ of its own; not a file,
   assert.equal(ownsCalls(entry("W", "class", [named(entry("W.__init__", "function"), "__init__")])), false);
   assert.equal(ownsCalls(entry("a.py", "file")), false);
   assert.equal(ownsCalls(undefined), false);
+  // a node a plan will make is no code: there are no calls to ask the core for
+  assert.equal(ownsCalls({ ...entry("g", "function"), planned: true }), false);
 });
 
 test("a call site as a choice of the list: the line, the file only when it is not the caller's, and the line's text", () => {

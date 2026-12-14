@@ -35,3 +35,14 @@
 
 /* the footer's spinner turns; with reduced motion it stands still (09 §Reduce motion) */
 @media (prefers-reduced-motion: reduce) { .codicon-modifier-spin { animation: none; } }
+
+/* what a plan will make (docs/29-tasks/screens/02 §7): a dashed card in its place; a file or a folder a dashed box. Nothing in it is code, so nothing is drawn as the code is */
+.node-card.ghost { border-style: dashed; background: transparent; opacity: 0.85; }
+.node-card.ghost.ghost-box { background: color-mix(in srgb, var(--card) 35%, transparent); }
+.node-card.ghost .node-header { font-style: italic; }
+/* a node a leaf will remove: dim, its name struck through (NodeHeader) */
+.node-card.removed { opacity: 0.6; }
+/* the selected task's lens: its nodes are lit, the node to look at is ringed, and the rest is dim; nothing moves */
+.node-card.lens-dim { opacity: 0.3; }
+.node-card.lens-ring { outline: 2px solid var(--card-selected); outline-offset: 3px; }
+.node-card.lens-lit:not(.lens-ring) { outline: 1px solid var(--card-selected); outline-offset: 2px; }
