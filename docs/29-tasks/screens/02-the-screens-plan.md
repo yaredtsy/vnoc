@@ -388,6 +388,7 @@ A plan is shown on the code it is about, so you meet it while browsing and not o
 | **a ghost**: a node a leaf will create | a dim italic row in its place, its state at the right: `planned` · `on <branch>` (TK13) · `experiment` (TK15). Hover: the leaf, its why, who has it | a dashed card in its place. Its second line: the state, the leaf's number, who has it. Its why under it |
 | **a ghost file or folder** | the same, with its ghosts under it. One nobody was given a leaf for: `created by the first of 1.1, 1.2` | a dashed box |
 | **a real node with open tasks** | `▣ 2` on its row | `▣ 2` in the card's foot. Opened (`▣`), one line for each leaf: role, number, state, the first lines of its why |
+| **what `▣ n` counts** | its open tasks (not done, not dropped), every role, a read too, and a ripple that has the node; its lines put the tasks that write it first, then those that read it. The same count as the Overview's *busy nodes* | the same |
 | **a node a leaf will remove** | its row struck through, `−` and the leaf's number | the card with `−`, dim, struck through |
 | **a node a leaf changes or adds to** | `✎` or `⊕` and the leaf's number | the same on the card |
 | **a ripple's nodes** | no mark of their own until the leaf is selected | small marks joined to the leaf's node, or one chip `+9 · 6 ✓` |
