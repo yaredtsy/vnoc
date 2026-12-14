@@ -19,6 +19,7 @@ use crate::protocol;
 use crate::tasks::act::{self, Verb, Who};
 use crate::tasks::code::IndexCode;
 use crate::tasks::compute::compute;
+use crate::tasks::day::{self, Day};
 use crate::tasks::edit::{self, AddSpec, EditSpec, MoveTo};
 use crate::tasks::here::{self, Env};
 use crate::tasks::id::TaskId;
@@ -71,7 +72,7 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
         .map_err(internal)?;
         return Ok(match ask {
             Ask::Tree => state.tasks.tree(None, || view),
-            Ask::Panel(id) => state.tasks.panel(&id, None, || view),
+            Ask::Panel(id) => state.tasks.panel(&id, None, Day(0), || view),
             Ask::Turn => state.tasks.turn(None, 0, || view),
         });
     }
@@ -86,8 +87,9 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
                 .tasks
                 .tree(stamp, || make_tree(&store, project, &index, stamp)),
             Ask::Panel(id) => {
-                let made = || make_panel(&store, project, &index, stamp, &id);
-                state.tasks.panel(&id, stamp, made)
+                let today = day::today();
+                let made = || make_panel(&store, project, &index, today, &id);
+                state.tasks.panel(&id, stamp, today, made)
             }
             Ask::Turn => {
                 let now = now_seconds();
@@ -150,7 +152,7 @@ fn make_panel(
     store: &Store,
     project: &crate::project::Project,
     index: &Index,
-    _stamp: Option<Stamp>,
+    today: Day,
     id: &str,
 ) -> serde_json::Value {
     with_reading(
@@ -158,9 +160,9 @@ fn make_panel(
         project,
         index,
         |loaded, computed, code, notes| {
-            let found = TaskId::parse(id)
-                .ok()
-                .and_then(|task| serve::panel(&loaded.plan, computed, code, notes, store, &task));
+            let found = TaskId::parse(id).ok().and_then(|task| {
+                serve::panel(&loaded.plan, computed, code, notes, store, &task, today)
+            });
             let answer = match found {
                 Some(task) => TaskAnswer::of(task),
                 None => TaskAnswer::no_task(id),

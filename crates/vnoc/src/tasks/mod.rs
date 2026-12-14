@@ -49,6 +49,7 @@ pub mod address;
 pub mod brief;
 pub mod code;
 pub mod compute;
+pub mod day;
 pub mod edit;
 pub mod ghost_tree;
 pub mod here;

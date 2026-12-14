@@ -34,6 +34,10 @@ ctrlc = { version = "3", default-features = false }
 # the hash of a tour's stop (`tours/hash.rs`); the conformance test hashes the text it applied with it too. A crate vnoc-domain already builds
 blake3 = "1"
 
+# the machine's local day (`tasks/day.rs`): `localtime_r`
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(not(unix))'.dependencies]
 tokio-util = { version = "0.7", features = ["compat"] }
 

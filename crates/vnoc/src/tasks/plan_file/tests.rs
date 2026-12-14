@@ -125,6 +125,11 @@ fn the_example_of_the_plan_file_and_its_inline_spelling_give_the_same_tasks() {
         .expect("the example");
     let file = parse(block).unwrap_or_else(|r| panic!("the example is refused: {r:?}"));
     assert_eq!(file.tasks.len(), 6, "{file:?}");
+    assert_eq!(
+        file.tasks[0].due.as_deref(),
+        Some("2026-12-20"),
+        "the unit's date"
+    );
     assert_eq!(file.tasks[3].reads.len(), 1);
     assert_eq!(file.tasks[4].ripples.len(), 1);
     assert_eq!(file.tasks[4].ripples[0].nodes.len(), 1);
@@ -1995,5 +2000,204 @@ fn nothing_hangs_on_a_leaf_or_a_ripple_and_a_ripple_has_no_words_of_its_own() {
         refused_with(&title, "no title or plan of its own"),
         "{:?}",
         reasons(&title)
+    );
+}
+
+// ------------------------------------------------------------------------------------------------------------------ due
+
+#[test]
+fn a_date_in_a_plan_file_is_written_on_its_task_and_one_that_is_not_a_day_is_refused() {
+    let text = format!(
+        "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\nunit = true\ndue = \"2026-12-20\"\n\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"\ndue = \"2026-12-10\"\n"
+    );
+    let c = run(&text);
+    accepted(&c);
+    let unit = c.new.iter().find(|n| n.file.unit).unwrap();
+    let leaf = c.new.iter().find(|n| n.file.has_write()).unwrap();
+    assert_eq!(unit.file.due.as_deref(), Some("2026-12-20"));
+    assert_eq!(leaf.file.due.as_deref(), Some("2026-12-10"));
+    assert!(
+        unit.file.print().contains("due = \"2026-12-20\"\n"),
+        "{}",
+        unit.file.print()
+    );
+    // a TOML date with no quotes is a day too
+    let bare = text.replace("due = \"2026-12-20\"", "due = 2026-12-20");
+    assert_eq!(
+        run(&bare)
+            .new
+            .iter()
+            .find(|n| n.file.unit)
+            .unwrap()
+            .file
+            .due
+            .as_deref(),
+        Some("2026-12-20")
+    );
+    // not a day: refused with the reason, in the file and in a plan made of it
+    for bad in ["2026-13-01", "2026-02-30", "soon"] {
+        let refusals = parse(&text.replace("2026-12-20", bad)).unwrap_err();
+        assert_eq!(refusals.len(), 1, "{bad}: {refusals:?}");
+        assert!(
+            refusals[0]
+                .why
+                .contains(&format!("`due = \"{bad}\"` is not a day")),
+            "{}",
+            refusals[0].why
+        );
+        assert!(
+            refusals[0].fix.contains("2026-12-20"),
+            "{}",
+            refusals[0].fix
+        );
+    }
+    let refusals = parse("[[task]]\nkey = \"a\"\ndue = 20261220\n").unwrap_err();
+    assert!(
+        refusals
+            .iter()
+            .any(|r| r.why.contains("`due` must be text")),
+        "{refusals:?}"
+    );
+    // a date is part of what a plan is: the same plan with another date is not "the same plan sent twice"
+    let by_agent = run_in(&text, &empty(), &agent(), Intent::New);
+    let plan = fold(
+        by_agent
+            .new
+            .iter()
+            .map(|n| (n.id.clone(), n.file.clone()))
+            .collect(),
+    );
+    let again = run_in(&text, &plan, &agent(), Intent::New);
+    assert!(
+        again.already.is_some() && again.new.is_empty(),
+        "the same plan"
+    );
+    let moved = run_in(
+        &text.replace("2026-12-20", "2026-12-21"),
+        &plan,
+        &agent(),
+        Intent::New,
+    );
+    assert!(moved.already.is_none(), "another date is another plan");
+}
+
+#[test]
+fn edit_due_writes_the_date_and_its_note_and_none_takes_it_off_and_an_agent_is_refused() {
+    let first = run(&one_leaf(
+        "changes = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"",
+    ));
+    let plan = fold(
+        first
+            .new
+            .iter()
+            .map(|n| (n.id.clone(), n.file.clone()))
+            .collect(),
+    );
+    let unit = first.new.iter().find(|n| n.file.unit).unwrap().id.clone();
+    let (code, you, agent) = (code(), you(), agent());
+    let set = |ctx: &Ctx, text: &str| {
+        crate::tasks::edit::edit(
+            ctx,
+            &unit,
+            &crate::tasks::edit::EditSpec {
+                due: Some(text.to_string()),
+                ..crate::tasks::edit::EditSpec::default()
+            },
+        )
+    };
+    let c = set(&ctx(&plan, &code, &you, Intent::New), "2026-12-20");
+    accepted(&c);
+    assert_eq!(c.rewritten.len(), 1);
+    assert_eq!(c.rewritten[0].file.due.as_deref(), Some("2026-12-20"));
+    let notes: Vec<String> = c.rewritten[0]
+        .records
+        .iter()
+        .filter_map(|r| match r {
+            Pending::Note(text) => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notes, ["due was none, now 2026-12-20"]);
+    // another date, then none
+    let plan2 = fold(
+        plan.depth_first()
+            .into_iter()
+            .map(|id| {
+                let mut file = plan.task(&id).unwrap().file.clone();
+                if id == unit {
+                    file.due = Some("2026-12-20".to_string());
+                }
+                (id, file)
+            })
+            .collect(),
+    );
+    let c = set(&ctx(&plan2, &code, &you, Intent::New), "2027-01-05");
+    assert!(
+        matches!(&c.rewritten[0].records[0], Pending::Note(t) if t == "due was 2026-12-20, now 2027-01-05"),
+        "{:?}",
+        c.rewritten[0].records
+    );
+    let c = set(&ctx(&plan2, &code, &you, Intent::New), "none");
+    accepted(&c);
+    assert_eq!(c.rewritten[0].file.due, None);
+    assert!(
+        matches!(&c.rewritten[0].records[0], Pending::Note(t) if t == "due was 2026-12-20, now none")
+    );
+    // the same date again changes nothing, and writes no note
+    let c = set(&ctx(&plan2, &code, &you, Intent::New), "2026-12-20");
+    accepted(&c);
+    assert!(
+        c.rewritten.iter().all(|r| r.records.is_empty()),
+        "{:?}",
+        c.rewritten[0].records
+    );
+    // not a day: every reason, nothing written
+    let c = set(&ctx(&plan, &code, &you, Intent::New), "2026-13-01");
+    assert!(
+        refused_with(&c, "is not a day") && c.rewritten.is_empty(),
+        "{:?}",
+        reasons(&c)
+    );
+    // an agent's is refused, and says whose a date is
+    let c = set(&ctx(&plan, &code, &agent, Intent::New), "2026-12-20");
+    assert!(
+        refused_with(&c, "a date is yours") && c.rewritten.is_empty(),
+        "{:?}",
+        reasons(&c)
+    );
+    // a ripple has its leaf's
+    let leaf = first
+        .new
+        .iter()
+        .find(|n| n.file.has_write())
+        .unwrap()
+        .id
+        .clone();
+    let ripple_plan = {
+        let mut files: Vec<_> = plan
+            .depth_first()
+            .into_iter()
+            .map(|id| (id.clone(), plan.task(&id).unwrap().file.clone()))
+            .collect();
+        let mut ripple = TaskFile::parse(&format!(
+            "type = \"ripple\"\nof = \"{leaf}\"\nmode = \"with\"\nwhy = \"x\"\nstate = \"todo\"\n[[touch]]\nrole = \"changes\"\nnode = \"blog/feed.py::build_feed\"\ntie = \"caller\"\n"
+        ))
+        .unwrap();
+        ripple.state = Some(Stored::Todo);
+        files.push((TaskId::parse("r001").unwrap(), ripple));
+        fold(files)
+    };
+    let c = crate::tasks::edit::edit(
+        &ctx(&ripple_plan, &code, &you, Intent::New),
+        &TaskId::parse("r001").unwrap(),
+        &crate::tasks::edit::EditSpec {
+            due: Some("2026-12-20".to_string()),
+            ..crate::tasks::edit::EditSpec::default()
+        },
+    );
+    assert!(
+        refused_with(&c, "a ripple has no date of its own"),
+        "{:?}",
+        reasons(&c)
     );
 }

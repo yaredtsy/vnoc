@@ -13,7 +13,8 @@ use serde::Serialize;
 
 use super::address::Address;
 use super::code::{Code, Found, infer_kind};
-use super::compute::{Computed, Shown};
+use super::compute::{self, Computed, DueMark, Shown};
+use super::day::Day;
 use super::ghost_tree::Presence;
 use super::id::TaskId;
 use super::log::{Log, Record};
@@ -40,6 +41,8 @@ pub struct Ctx<'a> {
     pub plans: &'a BTreeMap<TaskId, String>,
     /// the logs that were read: a task whose log is not here has an empty one
     pub logs: &'a BTreeMap<TaskId, Log>,
+    /// today: **given** (`build/05` TK33a): the machine's local day in the product, a fixed day in a test. A brief reads no clock
+    pub today: Day,
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the data
@@ -48,6 +51,9 @@ pub struct Ctx<'a> {
 pub struct Brief {
     pub head: Head,
     pub under: Option<Under>,
+    /// when it must be done, from itself or from a task above, and whether that is late or soon; only when there is a date
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due: Option<DueLine>,
     /// what you said no with, while nothing has answered it (`model/05` §5): the brief of a task that was sent back starts with it
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sent_back: Option<SentBackLine>,
@@ -106,6 +112,53 @@ pub struct Under {
     pub line: Option<String>,
     /// the top is above units: a project task
     pub project: bool,
+}
+
+/// A task's date as it is said: the day, where it comes from, and what is computed of it (`storage/02` §2, `screens/02` §4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DueLine {
+    /// `2026-12-20`
+    pub day: String,
+    /// `Dec 20`
+    pub short: String,
+    /// the date is written on a task above, whose title this is; none when it is the task's own
+    pub from: Option<String>,
+    /// `late` or `due soon`: only for a task that is not finished
+    pub mark: Option<&'static str>,
+    /// the task's own date is after the one above it: *due after Add likes (Dec 20)*
+    pub after: Option<DueAfter>,
+}
+
+/// The date above a task's own that it is later than.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DueAfter {
+    /// the title of the task that carries the earlier date
+    pub task: String,
+    pub day: String,
+    pub short: String,
+}
+
+/// The words of the marks of a date.
+pub const LATE: &str = "late";
+pub const DUE_SOON: &str = "due soon";
+
+/// The date that holds for `task`, said (`None` when it has none, and nothing above it has).
+pub fn due_line(plan: &Plan, computed: &Computed, task: &TaskId, today: Day) -> Option<DueLine> {
+    let d = compute::due(plan, computed, task, today)?;
+    Some(DueLine {
+        day: d.day.to_string(),
+        short: d.day.short(),
+        from: (d.from != *task).then(|| title_of(plan, &d.from)),
+        mark: d.mark.map(|m| match m {
+            DueMark::Late => LATE,
+            DueMark::Soon => DUE_SOON,
+        }),
+        after: d.after.map(|(above, day)| DueAfter {
+            task: title_of(plan, &above),
+            day: day.to_string(),
+            short: day.short(),
+        }),
+    })
 }
 
 /// The line you sent a task back with.
@@ -469,7 +522,9 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         })
         .collect();
 
+    let due = due_line(plan, ctx.computed, task, ctx.today);
     Some(Brief {
+        due,
         head,
         under,
         sent_back: sent_back(ctx, task),
@@ -907,6 +962,18 @@ pub fn under_line(under: &Under) -> String {
         .join(" › ")
 }
 
+/// `2026-12-20, from Add likes · late`: the date as the brief's `due` line says it (the line's own word, `due`, comes before it).
+pub fn due_text(due: &DueLine) -> String {
+    let mut text = due.day.clone();
+    if let Some(from) = &due.from {
+        text += &format!(", from {from}");
+    }
+    if let Some(mark) = due.mark {
+        text += &format!(" · {mark}");
+    }
+    text
+}
+
 /// The brief as text, laid out as `agents/02` §3 draws it.
 pub fn print(brief: &Brief, style: &dyn Style) -> String {
     let mut out = String::new();
@@ -942,6 +1009,13 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
         if let Some(line) = &under.line {
             out.push_str(&format!("        {line}\n"));
         }
+    }
+    if let Some(due) = &brief.due {
+        out.push_str(&format!(
+            " {} {}\n",
+            style.paint(Tone::Dim, "due"),
+            due_text(due)
+        ));
     }
     out.push('\n');
     for p in parts(brief) {
@@ -1609,6 +1683,7 @@ mod tests {
             notes,
             plans: &plans,
             logs: &logs,
+            today: Day::parse("2026-12-01").unwrap(),
         };
         make(&ctx, &leaf).unwrap()
     }

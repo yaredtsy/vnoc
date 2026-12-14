@@ -134,6 +134,7 @@ pub async fn with_world<T>(
             notes: &notes,
             plans: &plans,
             logs: &logs,
+            today: crate::tasks::day::today(),
         },
         store: &store,
         who,

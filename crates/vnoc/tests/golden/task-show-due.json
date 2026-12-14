@@ -1,0 +1,185 @@
+{
+  "check": null,
+  "children": [],
+  "command": "task show",
+  "context": [
+    {
+      "by": "1.1.1",
+      "command": "vnoc show blog/models/like.py::Like",
+      "node": "blog/models/like.py::Like",
+      "notes": [],
+      "whereabouts": "planned",
+      "why": "what a like holds"
+    },
+    {
+      "by": null,
+      "command": "vnoc show blog/store/base.py::Store",
+      "node": "blog/store/base.py::Store",
+      "notes": [
+        "put returns the id",
+        "Why a dictionary"
+      ],
+      "whereabouts": "here",
+      "why": "the store's own shape, to follow"
+    }
+  ],
+  "docs": {
+    "list": [
+      {
+        "at": "docs/style.md",
+        "because": "the task above",
+        "name": "style",
+        "why": "how every part of the blog is written"
+      }
+    ],
+    "unknown": []
+  },
+  "due": {
+    "after": {
+      "day": "2026-12-20",
+      "short": "Dec 20",
+      "task": "Add likes"
+    },
+    "day": "2026-12-28",
+    "from": null,
+    "mark": null,
+    "short": "Dec 28"
+  },
+  "handoff": {
+    "at": "2026-12-01T10:40:00Z",
+    "branch": "likes-counts",
+    "by": "claude-B",
+    "next": "write test_count_likes first",
+    "tried": "a SQL count: the store is a dictionary",
+    "watch_out": "a post that does not exist",
+    "why": "out-of-context"
+  },
+  "head": {
+    "glyph": "+",
+    "id": "k1b3",
+    "kind": null,
+    "label": "1.1.3",
+    "leaf": true,
+    "number": "1.1.3",
+    "shown": "waiting",
+    "step": false,
+    "title": "count_likes",
+    "unit": "Add likes"
+  },
+  "leave": "everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"",
+  "more": [
+    "vnoc task show k1b3 --log · --plan · --rules",
+    "vnoc task show k1b0"
+  ],
+  "plan": "Count the likes of one post. A post that has none has zero, not an error.\n",
+  "ripple": [],
+  "rules": {
+    "code": [
+      {
+        "because": "a note on blog: Layout",
+        "collapsed": false,
+        "from": "blog",
+        "lines": [
+          "Tests live in tests/, one file per part.",
+          "One folder per part of the blog."
+        ],
+        "title": "Layout"
+      },
+      {
+        "because": "a note on blog/store: Stores",
+        "collapsed": false,
+        "from": "blog/store",
+        "lines": [
+          "A store is a class with put, get and all.",
+          "Nothing outside blog/store/ reads the dictionary."
+        ],
+        "title": "Stores"
+      }
+    ],
+    "cut": false,
+    "lines": 7,
+    "ripple": [],
+    "work": [
+      {
+        "because": "the project task",
+        "collapsed": false,
+        "from": "this work: Miniblog",
+        "lines": [
+          "stage files by path",
+          "never touch tests/snapshots by hand"
+        ],
+        "title": null
+      },
+      {
+        "because": "the task above",
+        "collapsed": false,
+        "from": "this work: Add likes",
+        "lines": [
+          "a like is never deleted by a post's author"
+        ],
+        "title": null
+      }
+    ]
+  },
+  "schema": 1,
+  "skills": [
+    {
+      "because": "from the rules of blog/store",
+      "name": "store-contract"
+    }
+  ],
+  "under": {
+    "line": "A small blog: posts, comments and a feed. Python, with a TypeScript client.",
+    "path": [
+      {
+        "id": "m0a1",
+        "label": "m0a1",
+        "title": "Miniblog"
+      },
+      {
+        "id": "k1a0",
+        "label": "1",
+        "title": "Add likes"
+      },
+      {
+        "id": "k1b0",
+        "label": "1.1",
+        "title": "Store likes"
+      }
+    ],
+    "project": true
+  },
+  "waits": [
+    {
+      "held_by": null,
+      "nodes": [
+        "blog/store/likes.py"
+      ],
+      "on": "1.0.1",
+      "on_id": "k1s1",
+      "shown": "ready",
+      "why": null
+    },
+    {
+      "held_by": "claude-A",
+      "nodes": [
+        "blog/store/likes.py"
+      ],
+      "on": "1.1.2",
+      "on_id": "k1b2",
+      "shown": "doing",
+      "why": null
+    }
+  ],
+  "with": null,
+  "write": [
+    {
+      "implied": null,
+      "node": "blog/store/likes.py::count_likes",
+      "notes": [],
+      "rest_of_file": "rest of blog/store/likes.py, as far as this needs (imports)",
+      "role": "creates",
+      "why": "how many likes a post has, zero when it has none"
+    }
+  ]
+}

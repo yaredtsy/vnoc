@@ -11,6 +11,7 @@ use serde::Serialize;
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, value};
 
 use super::address::Address;
+use super::day::{Day, NOT_A_DAY};
 use super::id::TaskId;
 use super::log::TouchHow;
 use super::plan::Plan;
@@ -184,6 +185,8 @@ pub struct EditSpec {
     pub touch: Option<String>,
     /// the new address of a node that is not built yet
     pub node: Option<String>,
+    /// `due`: a day `YYYY-MM-DD`, or `none` to take it off (`storage/02` §2). A date is yours: an agent's is refused
+    pub due: Option<String>,
 }
 
 fn reviewer(text: &str) -> Result<Reviewer, String> {
@@ -258,6 +261,48 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
     }
     if let Some(kind) = &spec.kind {
         file.kind = (!kind.trim().is_empty()).then(|| kind.clone());
+    }
+    if let Some(due) = &spec.due {
+        if !ctx.by.is_you() {
+            refusals.push(Refusal::new(
+                Some(&label),
+                "a date is yours: an agent does not change when a task is due",
+                format!("`vnoc task edit {id} --due {due}` by you"),
+            ));
+        } else if node.file.is_ripple() {
+            refusals.push(Refusal::new(
+                Some(&label),
+                "a ripple has no date of its own: it has its leaf's",
+                "give the date to the leaf, or a task above it",
+            ));
+        } else {
+            let wanted = match due.trim() {
+                "none" => Ok(None),
+                text => match Day::parse(text) {
+                    Some(_) => Ok(Some(text.to_string())),
+                    None => Err(Refusal::new(
+                        Some(&label),
+                        format!("`--due {due}` {NOT_A_DAY}"),
+                        format!(
+                            "`vnoc task edit {id} --due 2026-12-20`, or `--due none` to take the date off"
+                        ),
+                    )),
+                },
+            };
+            match wanted {
+                Ok(new) => {
+                    if new != file.due {
+                        records.push(Pending::Note(format!(
+                            "due was {}, now {}",
+                            file.due.as_deref().unwrap_or("none"),
+                            new.as_deref().unwrap_or("none")
+                        )));
+                        file.due = new;
+                    }
+                }
+                Err(refusal) => refusals.push(refusal),
+            }
+        }
     }
     for (k, v) in &spec.labels {
         let mut words = file.labels.0.clone();
@@ -763,6 +808,9 @@ pub fn export(plan: &Plan, unit: Option<&TaskId>, plans: &BTreeMap<TaskId, Strin
         }
         if !f.title.is_empty() {
             t["title"] = value(f.title.as_str());
+        }
+        if let Some(d) = &f.due {
+            t["due"] = value(d.as_str());
         }
         if let Some(k) = &f.kind {
             t["kind"] = value(k.as_str());

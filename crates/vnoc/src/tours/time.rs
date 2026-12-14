@@ -59,7 +59,7 @@ pub fn parse(text: &str) -> Option<i64> {
 }
 
 /// The day (counted from 1970-01-01) of a date: the other way round of [`civil_from_days`].
-fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+pub(crate) fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let year = year - i64::from(month <= 2);
     let era = year.div_euclid(400);
     let year_of_era = year.rem_euclid(400);

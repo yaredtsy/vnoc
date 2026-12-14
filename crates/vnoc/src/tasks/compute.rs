@@ -20,6 +20,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use super::address::{Address, Kind};
 use super::code::{Code, Lie, chain, inside, lie, split_name};
+use super::day::Day;
 use super::ghost_tree::{GhostTree, Mark, Presence, is_dropped, marks, owner_of};
 use super::id::TaskId;
 use super::plan::Plan;
@@ -284,6 +285,68 @@ pub fn meets(a: &Touch, b: &Touch) -> bool {
         Lie::SecondInFirst => whole(a),
         Lie::Apart => false,
     }
+}
+
+// ------------------------------------------------------------------------------------------------------------------ due
+
+/// A date is *due soon* when it is today or within this many days after (`storage/02` §2).
+pub const DUE_SOON_DAYS: i64 = 7;
+
+/// How near a date is, for a task that is not finished.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DueMark {
+    /// today is past the date
+    Late,
+    /// the date is today or within [`DUE_SOON_DAYS`]
+    Soon,
+}
+
+/// The date that holds for a task (`model/00` §7: the nearest wins), and what is computed of it. Never stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Due {
+    pub day: Day,
+    /// the task that carries the date: the task itself, or the nearest one above it (a ripple: its leaf, or above)
+    pub from: TaskId,
+    /// `late` or `due soon` against the day it was asked for; none for a task that is done or dropped
+    pub mark: Option<DueMark>,
+    /// the task has a date of its own and it is after the one above it: the task that carries that one, and its day (*due after Add likes (Dec 20)*)
+    pub after: Option<(TaskId, Day)>,
+}
+
+/// The nearest `due` at or above a task, and the task it is written on. A ripple has its leaf's: its path goes through the leaf.
+pub fn due_of(plan: &Plan, task: &TaskId) -> Option<(Day, TaskId)> {
+    plan.path_to(task).into_iter().rev().find_map(|id| {
+        plan.task(&id)
+            .and_then(|n| n.file.due_day())
+            .map(|day| (day, id))
+    })
+}
+
+/// A task's date, with what is late or soon in it against `today`, which is **given**: the machine's local day in the product, a fixed day in a test.
+/// `None` when neither the task nor anything above it has a date.
+pub fn due(plan: &Plan, computed: &Computed, task: &TaskId, today: Day) -> Option<Due> {
+    let (day, from) = due_of(plan, task)?;
+    let open = !matches!(computed.shown(task), Some(Shown::Done | Shown::Dropped));
+    let mark = if !open {
+        None
+    } else if today > day {
+        Some(DueMark::Late)
+    } else if day.since(today) <= DUE_SOON_DAYS {
+        Some(DueMark::Soon)
+    } else {
+        None
+    };
+    let after = (from == *task)
+        .then(|| plan.parent(task).and_then(|p| due_of(plan, p)))
+        .flatten()
+        .filter(|(above, _)| day > *above)
+        .map(|(above, by)| (by, above));
+    Some(Due {
+        day,
+        from,
+        mark,
+        after,
+    })
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the result
@@ -4166,6 +4229,143 @@ mod tests {
         assert_eq!(
             render(&plan, &c.waits_on(&plan, &u2)),
             "likes › 1.1 · 1 wait · 0 ready"
+        );
+    }
+
+    // ---- due
+
+    fn day(text: &str) -> Day {
+        Day::parse(text).unwrap()
+    }
+
+    /// `Miniblog` › `Add likes` (a unit) › `1 Store likes` (a part) › a leaf and its ripple; the dates are set by the caller.
+    fn dated() -> (Rows, TaskId, TaskId, TaskId, TaskId, TaskId) {
+        let mut rows = Rows::new();
+        let top = rows.top("Miniblog");
+        let unit = rows.unit(&top, "Add likes");
+        let part = rows.group(&unit, "Store likes");
+        let leaf = rows.leaf(
+            &part,
+            "todo",
+            &[T::changes(
+                "blog/store/posts.py::save_post",
+                "keep the likes of a post",
+            )],
+        );
+        let ripple = rows.ripple(
+            &leaf,
+            "with",
+            "todo",
+            &[T::changes("blog/api/posts.py::create_post", "passes the likes").tie("caller")],
+        );
+        (rows, top, unit, part, leaf, ripple)
+    }
+
+    #[test]
+    fn a_task_has_the_nearest_date_at_or_above_it_and_says_which_task_it_is_from() {
+        let (mut rows, top, unit, part, leaf, ripple) = dated();
+        rows.due(&unit, "2026-12-20");
+        let plan = rows.plan();
+        let code = miniblog();
+        let c = compute(&plan, &code);
+        let today = day("2026-12-01");
+        // nothing above the unit has a date
+        assert_eq!(due(&plan, &c, &top, today), None);
+        for id in [&unit, &part, &leaf, &ripple] {
+            let d = due(&plan, &c, id, today).unwrap();
+            assert_eq!((d.day, d.from.clone()), (day("2026-12-20"), unit.clone()));
+            assert_eq!(d.mark, None, "eleven days away is neither soon nor late");
+            assert_eq!(d.after, None);
+        }
+        // a date of its own wins, and a ripple has its leaf's
+        let (mut rows, _, unit, _, leaf, ripple) = dated();
+        rows.due(&unit, "2026-12-20");
+        rows.due(&leaf, "2026-12-10");
+        let plan = rows.plan();
+        let code = miniblog();
+        let c = compute(&plan, &code);
+        let d = due(&plan, &c, &ripple, today).unwrap();
+        assert_eq!((d.day, d.from), (day("2026-12-10"), leaf.clone()));
+        assert_eq!(
+            due_of(&plan, &leaf),
+            Some((day("2026-12-10"), leaf.clone()))
+        );
+        assert_eq!(
+            due(&plan, &c, &leaf, today).unwrap().after,
+            None,
+            "earlier than its unit: nothing to say"
+        );
+    }
+
+    #[test]
+    fn a_child_due_after_its_parent_has_the_quiet_mark_and_the_parent_is_named() {
+        let (mut rows, _, unit, part, leaf, _) = dated();
+        rows.due(&unit, "2026-12-20");
+        rows.due(&leaf, "2026-12-28");
+        let plan = rows.plan();
+        let code = miniblog();
+        let c = compute(&plan, &code);
+        let today = day("2026-12-01");
+        let d = due(&plan, &c, &leaf, today).unwrap();
+        assert_eq!(d.day, day("2026-12-28"));
+        assert_eq!(d.from, leaf);
+        assert_eq!(
+            d.after,
+            Some((unit.clone(), day("2026-12-20"))),
+            "the nearest date above it"
+        );
+        // the part has no date of its own: it has the unit's, and is not after anything
+        assert_eq!(due(&plan, &c, &part, today).unwrap().after, None);
+        // the same day is not after
+        let (mut rows, _, unit, _, leaf, _) = dated();
+        rows.due(&unit, "2026-12-20");
+        rows.due(&leaf, "2026-12-20");
+        let plan = rows.plan();
+        let code = miniblog();
+        let c = compute(&plan, &code);
+        assert_eq!(due(&plan, &c, &leaf, today).unwrap().after, None);
+    }
+
+    #[test]
+    fn late_and_due_soon_are_against_the_day_that_is_given_and_a_done_task_is_neither() {
+        let (mut rows, _, unit, _, leaf, _) = dated();
+        rows.due(&unit, "2026-12-20");
+        let plan = rows.plan();
+        let code = miniblog();
+        let c = compute(&plan, &code);
+        let mark = |today: &str| due(&plan, &c, &leaf, day(today)).unwrap().mark;
+        assert_eq!(mark("2026-12-21"), Some(DueMark::Late), "the day after");
+        assert_eq!(mark("2027-03-01"), Some(DueMark::Late));
+        assert_eq!(
+            mark("2026-12-20"),
+            Some(DueMark::Soon),
+            "the day itself is not late yet"
+        );
+        assert_eq!(mark("2026-12-15"), Some(DueMark::Soon));
+        assert_eq!(mark("2026-12-13"), Some(DueMark::Soon), "seven days away");
+        assert_eq!(mark("2026-12-12"), None, "eight days away");
+        // a done leaf is never late, and not soon either
+        let (mut rows, _, unit, _, leaf, _) = dated();
+        rows.due(&unit, "2026-12-20");
+        rows.restate(&leaf, "done");
+        // another leaf of the unit is still open, so the unit is not done with the first
+        rows.leaf(
+            &unit,
+            "todo",
+            &[T::changes(
+                "blog/feed.py::rank_posts",
+                "rank the posts by their likes",
+            )],
+        );
+        let plan = rows.plan();
+        let code = miniblog();
+        let c = compute(&plan, &code);
+        let d = due(&plan, &c, &leaf, day("2026-12-21")).unwrap();
+        assert_eq!((d.day, d.mark), (day("2026-12-20"), None));
+        // its unit is not done: it is late
+        assert_eq!(
+            due(&plan, &c, &unit, day("2026-12-21")).unwrap().mark,
+            Some(DueMark::Late)
         );
     }
 }

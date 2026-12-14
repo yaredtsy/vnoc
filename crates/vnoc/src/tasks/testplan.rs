@@ -219,6 +219,16 @@ impl Rows {
         file.push('\n');
     }
 
+    /// Gives a task already in the rows a date (`due = "2026-12-20"`), at the top of its file, before any table.
+    pub fn due(&mut self, id: &TaskId, day: &str) {
+        let (_, file) = self
+            .files
+            .iter_mut()
+            .find(|(i, _)| i == id)
+            .expect("a task of the rows");
+        file.insert_str(0, &format!("due = \"{day}\"\n"));
+    }
+
     /// Sets the stored state of a task already in the rows.
     pub fn restate(&mut self, id: &TaskId, state: &str) {
         let (_, file) = self

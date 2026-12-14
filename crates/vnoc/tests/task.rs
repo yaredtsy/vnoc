@@ -43,6 +43,9 @@ const STABLE: &[(&str, &str)] = &[
     ("rename:post ripple", "d3r2"),
 ];
 
+/// The day every command of these tests runs on.
+const TODAY: &str = "2026-12-15";
+
 /// A copy of Miniblog with its store, and the ids of the store.
 #[derive(Clone)]
 struct Project {
@@ -277,6 +280,8 @@ fn vnoc(cwd: &Path, args: &[&str]) -> Command {
         .env_remove("NO_COLOR")
         .env_remove("CLICOLOR")
         .env_remove("CLICOLOR_FORCE")
+        // today is a fixed day, never the machine's (`build/05` TK33a)
+        .env("VNOC_TODAY", TODAY)
         .stdin(Stdio::null());
     cmd.arg("--driver").arg(driver_path()).args(args);
     cmd
@@ -2504,4 +2509,117 @@ fn your_verbs_print_json_with_schema_1_and_make_no_store_where_there_is_none() {
         text(&out.stderr)
     );
     assert!(!root.join(".git/vnoc").exists());
+}
+
+// ------------------------------------------------------------------------------------------------------------ the due date (TK33a)
+
+fn as_agent(mut command: Command) -> Command {
+    command
+        .env("CLAUDECODE", "1")
+        .env("CLAUDE_CODE_SESSION_ID", "session-a");
+    command
+}
+
+#[test]
+fn edit_due_writes_the_date_and_its_note_and_show_says_it_and_none_takes_it_off() {
+    let p = project("due");
+    // nothing says a date until one is written
+    let bare = p.ok(&["task", "show", "k1b3"]);
+    assert!(!bare.contains("due"), "{bare}");
+    assert!(p.json(&["task", "show", "k1b3"]).get("due").is_none());
+    let out = p.run(&["task", "edit", "k1a0", "--due", "2026-12-20", "--as", "you"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    // the leaf has the unit's date, from the unit, and it is due soon on the 15th
+    let shown = p.ok(&["task", "show", "k1b3"]);
+    assert!(
+        shown.contains(" due 2026-12-20, from Add likes · due soon\n"),
+        "{shown}"
+    );
+    let value = p.json(&["task", "show", "k1b3"]);
+    assert_eq!(value["due"]["day"], "2026-12-20");
+    assert_eq!(value["due"]["from"], "Add likes");
+    assert_eq!(value["due"]["mark"], "due soon");
+    // the unit's own line has no `from`
+    let unit = p.ok(&["task", "show", "k1a0"]);
+    assert!(unit.contains(" due 2026-12-20 · due soon\n"), "{unit}");
+    // the same leaf on the 21st is late, and on the 1st it is neither
+    let mut late = p.command(&["task", "show", "k1b3"]);
+    late.env("VNOC_TODAY", "2026-12-21");
+    assert!(text(&late.output().unwrap().stdout).contains("· late\n"));
+    let mut far = p.command(&["task", "show", "k1b3"]);
+    far.env("VNOC_TODAY", "2026-12-01");
+    let far = text(&far.output().unwrap().stdout);
+    assert!(far.contains(" due 2026-12-20, from Add likes\n"), "{far}");
+    // the log says what it was and what it is
+    let log = p.ok(&["task", "show", "k1a0", "--log"]);
+    assert!(log.contains("due was none, now 2026-12-20"), "{log}");
+    // none takes it off, and says so
+    let out = p.run(&["task", "edit", "k1a0", "--due", "none", "--as", "you"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert!(!p.ok(&["task", "show", "k1b3"]).contains("due"));
+    let log = p.ok(&["task", "show", "k1a0", "--log"]);
+    assert!(log.contains("due was 2026-12-20, now none"), "{log}");
+}
+
+#[test]
+fn a_date_that_is_not_a_day_is_refused_and_an_agents_edit_of_a_date_is_refused() {
+    let p = project("due-refused");
+    let out = p.run(&["task", "edit", "k1a0", "--due", "2026-13-01", "--as", "you"]);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("is not a day"), "{}", p.said(&out));
+    let out = p.run(&["task", "edit", "k1a0", "--due", "soon", "--as", "you"]);
+    assert_eq!(code(&out), 2);
+    // an agent's date is refused, with whose it is
+    let out = as_agent(p.command(&["task", "edit", "k1b3", "--due", "2026-12-30"]))
+        .output()
+        .unwrap();
+    assert_eq!(code(&out), 2, "{}", p.said(&out));
+    assert!(p.said(&out).contains("a date is yours"), "{}", p.said(&out));
+    assert!(
+        !p.ok(&["task", "show", "k1b3"]).contains("due"),
+        "nothing was written"
+    );
+    // a plan file with a bad date is refused with its reason, nothing is written
+    let body = "[[task]]\nkey = \"d\"\ntitle = \"Dated\"\nunit = true\ndue = \"2026-02-30\"\n";
+    let out = p.plan_body(body, By::You, &["--dry-run"]);
+    assert_eq!(code(&out), 2, "{}", p.said(&out));
+    assert!(
+        p.said(&out).contains("`due = \"2026-02-30\"` is not a day"),
+        "{}",
+        p.said(&out)
+    );
+}
+
+#[test]
+fn a_date_that_is_not_a_day_in_a_task_file_is_a_problem_of_the_file_and_the_rest_is_read() {
+    let p = project("due-problem");
+    let file = p
+        .root
+        .join(".git/vnoc/tasks/tasks")
+        .join(p.id("k1a0"))
+        .join("task.toml");
+    let text_before = std::fs::read_to_string(&file).unwrap();
+    // at the top: after a `[[table]]` the key would be that table's
+    std::fs::write(&file, format!("due = \"2026-13-01\"\n{text_before}")).unwrap();
+    let listed = p.ok(&["task", "list"]);
+    assert!(listed.contains("is not a day"), "{listed}");
+    assert!(
+        listed.contains("Add likes"),
+        "the rest of the plan is read: {listed}"
+    );
+    assert!(!p.ok(&["task", "show", "k1b3"]).contains("due"));
+}
+
+#[test]
+fn show_with_a_date_is_the_golden_file_and_a_later_date_of_a_child_is_a_quiet_mark() {
+    let p = project("due-golden");
+    for (task, day) in [("k1a0", "2026-12-20"), ("k1b3", "2026-12-28")] {
+        let out = p.run(&["task", "edit", task, "--due", day, "--as", "you"]);
+        assert_eq!(code(&out), 0, "{}", p.said(&out));
+    }
+    golden("task-show-due.txt", &p.ok(&["task", "show", "k1b3"]));
+    golden_json("task-show-due.json", &p.json(&["task", "show", "k1b3"]));
+    let value = p.json(&["task", "show", "k1b3"]);
+    assert_eq!(value["due"]["after"]["task"], "Add likes");
+    assert_eq!(value["due"]["after"]["day"], "2026-12-20");
 }

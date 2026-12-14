@@ -346,7 +346,7 @@ pub enum TaskCommand {
     Plan(TaskPlanArgs),
     /// Adds one task by hand: `vnoc task add "<title>" [--under <id>] [--creates|--changes|--adds|--removes <node> --why "…"]`.
     Add(TaskAddArgs),
-    /// Changes one task: its title, plan, check, kind, labels, run, review stages, a touch's why, or `--node <new address>` for a node not built yet.
+    /// Changes one task: its title, plan, check, kind, due date, labels, run, review stages, a touch's why, or `--node <new address>` for a node not built yet.
     Edit(TaskEditArgs),
     /// Moves a task: `--under <id>`, `--before <id>` or `--after <id>`.
     Move(TaskMoveArgs),
@@ -492,6 +492,9 @@ pub struct TaskEditArgs {
     pub check: Option<String>,
     #[arg(long)]
     pub kind: Option<String>,
+    /// When it must be done: a day, `2026-12-20`; `none` takes the date off. It holds for everything under the task. A date is yours: an agent's is refused.
+    #[arg(long, value_name = "DAY")]
+    pub due: Option<String>,
     /// `key=value`; with an empty value the label goes.
     #[arg(long = "label", value_name = "KEY=VALUE")]
     pub labels: Vec<String>,

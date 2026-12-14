@@ -17,6 +17,7 @@ use toml_edit::{Array, ArrayOfTables, Datetime, DocumentMut, Item, Table, Value}
 use vnoc_domain::{NodeId, RepoPath};
 
 use super::address::{Address, Kind};
+use super::day::{Day, NOT_A_DAY};
 use super::id::TaskId;
 use crate::tours::hash::Hash;
 use crate::tours::record::Commit;
@@ -763,6 +764,8 @@ pub struct TaskFile {
     pub key: Option<String>,
     /// on a unit, your word for it: feature, bug
     pub kind: Option<String>,
+    /// `due = "2026-12-20"`: when it must be done, a day with no time (`storage/02` §2). Always a day: a value that is not one is a problem of the file
+    pub due: Option<String>,
     pub check: Option<String>,
     pub commit: Option<CommitMark>,
     pub step: bool,
@@ -908,6 +911,7 @@ impl TaskFile {
             state: get(&root, "state", p),
             key: get(&root, "key", p),
             kind: get(&root, "kind", p),
+            due: get(&root, "due", p),
             check: get(&root, "check", p),
             commit: get(&root, "commit", p),
             step: get(&root, "step", p).unwrap_or(false),
@@ -940,6 +944,12 @@ impl TaskFile {
             slots: Slots::default(),
             crlf: false,
         };
+        if let Some(due) = &file.due
+            && Day::parse(due).is_none()
+        {
+            p.push(format!("`due = \"{due}\"` {NOT_A_DAY}"));
+            file.due = None;
+        }
         if is_ripple && file.of.is_none() {
             p.push("a ripple has `of`: the leaf it hangs on".to_string());
         }
@@ -1012,6 +1022,11 @@ impl TaskFile {
         self.task_type == TaskType::Ripple
     }
 
+    /// Its own `due`, as a day.
+    pub fn due_day(&self) -> Option<Day> {
+        self.due.as_deref().and_then(Day::parse)
+    }
+
     /// Every key that is written, in the order it is written in a new file.
     fn fields(&self) -> Vec<(String, J)> {
         let mut m: Vec<(String, J)> = Vec::new();
@@ -1046,6 +1061,7 @@ impl TaskFile {
         some(&mut m, "state", &self.state);
         some(&mut m, "key", &self.key);
         some(&mut m, "kind", &self.kind);
+        some(&mut m, "due", &self.due);
         some(&mut m, "check", &self.check);
         some(&mut m, "commit", &self.commit);
         flag(&mut m, "step", self.step);
@@ -1297,6 +1313,11 @@ pub(crate) mod tests {
 
         let unit = file(&blocks[5]);
         assert_eq!(unit.kind.as_deref(), Some("bug"));
+        assert_eq!(unit.due.as_deref(), Some("2026-12-20"));
+        assert_eq!(
+            unit.due_day().map(|d| d.to_string()).as_deref(),
+            Some("2026-12-20")
+        );
         assert_eq!(unit.run.as_ref().unwrap().model.as_deref(), Some("sonnet"));
         assert_eq!(unit.lead.as_ref().unwrap().model.as_deref(), Some("opus"));
         let stages: Vec<&ReviewBy> = unit
@@ -1952,5 +1973,56 @@ why  = "to see what it returns"
         let mut g = f.clone();
         g.state = Some(Stored::Doing);
         assert_eq!(g.print(), text.replace("\"todo\"", "\"doing\""));
+    }
+
+    // ---- `due`
+
+    #[test]
+    fn a_date_is_read_and_printed_back_byte_for_byte_and_set_and_taken_off() {
+        let text = "id = \"k2b0\"\ndue = \"2026-12-20\"   # the release\nstate = \"todo\"\n";
+        let f = file(text);
+        assert_eq!(f.problems, Vec::<String>::new());
+        assert_eq!(f.due.as_deref(), Some("2026-12-20"));
+        assert_eq!(f.print(), text, "as it was written, with its comment");
+        let mut g = f.clone();
+        g.due = Some("2027-01-05".to_string());
+        assert_eq!(
+            g.print(),
+            "id = \"k2b0\"\ndue = \"2027-01-05\"   # the release\nstate = \"todo\"\n"
+        );
+        g.due = None;
+        assert_eq!(g.print(), "id = \"k2b0\"\nstate = \"todo\"\n");
+        // a task with no date keeps no key, and a new file writes it after `kind`
+        let mut h = file("kind = \"bug\"\ncheck = \"pytest\"\n");
+        h.due = Some("2026-12-20".to_string());
+        assert_eq!(
+            h.print(),
+            "kind = \"bug\"\ncheck = \"pytest\"\ndue = \"2026-12-20\"\n"
+        );
+    }
+
+    #[test]
+    fn a_value_that_is_not_a_day_is_a_problem_of_the_file_and_is_kept() {
+        for bad in ["2026-13-01", "2026-02-30", "soon", "2026-12-20T09:00:00Z"] {
+            let text = format!("id = \"k2b0\"\ndue = \"{bad}\"\n");
+            let f = file(&text);
+            assert_eq!(f.due, None, "{bad}");
+            assert_eq!(f.problems.len(), 1, "{bad}: {:?}", f.problems);
+            assert!(
+                f.problems[0].contains(&format!("`due = \"{bad}\"` is not a day")),
+                "{:?}",
+                f.problems
+            );
+            assert_eq!(f.print(), text, "the file is not rewritten by reading it");
+        }
+        // a number is not a day either
+        let f = file("due = 20261220\n");
+        assert_eq!(f.due, None);
+        assert_eq!(f.problems.len(), 1, "{:?}", f.problems);
+        // a date TOML knows (no quotes) is a day, and stays as it was written
+        let g = file("due = 2026-12-20\n");
+        assert_eq!(g.problems, Vec::<String>::new());
+        assert_eq!(g.due.as_deref(), Some("2026-12-20"));
+        assert_eq!(g.print(), "due = 2026-12-20\n");
     }
 }

@@ -708,6 +708,7 @@ pub async fn edit(global: &Global, args: &TaskEditArgs) -> Result<(), Failure> {
                     why: args.why.clone(),
                     touch: args.touch.clone(),
                     node: None,
+                    due: args.due.clone(),
                 },
             ))
         },

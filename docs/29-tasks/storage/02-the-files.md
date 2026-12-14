@@ -171,6 +171,7 @@ A unit has, besides: `kind = "bug"`, `[labels]`, and needs given by hand. `[run]
 
 ```toml
 kind = "bug"
+due  = "2026-12-20"          # when it must be done: a day, no time (below)
 
 [run]
 agent = "claude"

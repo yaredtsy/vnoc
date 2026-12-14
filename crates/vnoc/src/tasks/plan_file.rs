@@ -19,6 +19,7 @@ use toml_edit::{DocumentMut, Item, Value as TomlValue};
 
 use super::address::{Address, Kind};
 use super::code::{Code, Found};
+use super::day::{Day, NOT_A_DAY};
 use super::id::TaskId;
 use super::task::{Role, Stored};
 
@@ -98,6 +99,8 @@ pub struct PlanTask {
     pub under: Option<String>,
     pub title: String,
     pub kind: Option<String>,
+    /// `due = "YYYY-MM-DD"`: when it must be done (`storage/02` §2); always a day, as read
+    pub due: Option<String>,
     pub check: Option<String>,
     pub plan: Option<String>,
     pub rules: Option<String>,
@@ -148,6 +151,7 @@ const TASK_KEYS: &[&str] = &[
     "under",
     "title",
     "kind",
+    "due",
     "check",
     "plan",
     "rules",
@@ -482,6 +486,18 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
             "under" => task.under = r.text(k, v),
             "title" => task.title = r.text(k, v).unwrap_or_default(),
             "kind" => task.kind = r.text(k, v),
+            "due" => {
+                if let Some(text) = r.text(k, v) {
+                    if Day::parse(&text).is_some() {
+                        task.due = Some(text);
+                    } else {
+                        r.refuse(
+                            format!("`due = \"{text}\"` {NOT_A_DAY}"),
+                            "write `due = \"2026-12-20\"`: the day it must be done".to_string(),
+                        );
+                    }
+                }
+            }
             "check" => task.check = r.text(k, v),
             "plan" => task.plan = r.text(k, v),
             "rules" => task.rules = r.text(k, v),

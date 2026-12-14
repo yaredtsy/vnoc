@@ -24,6 +24,7 @@ use super::act::{self, Verb, Who};
 use super::brief::{self, Brief, Ctx};
 use super::code::Code;
 use super::compute::{Computed, Counts, Shown};
+use super::day::Day;
 use super::edit::{self, Allows};
 use super::id::TaskId;
 use super::log::{Log, Record};
@@ -608,6 +609,7 @@ pub fn panel(
     notes: &dyn Notes,
     store: &Store,
     id: &TaskId,
+    today: Day,
 ) -> Option<PanelView> {
     plan.task(id)?;
     let log = store.read_log(id);
@@ -629,6 +631,7 @@ pub fn panel(
         notes,
         plans: &plans,
         logs: &logs,
+        today,
     };
     let brief = brief::make(&ctx, id)?;
     Some(panel_of(&ctx, brief, id, &log))
@@ -1316,7 +1319,8 @@ pub fn stamp(store: &Store, code: u64) -> Option<Stamp> {
 }
 
 type Kept1 = Option<(Option<Stamp>, Arc<serde_json::Value>)>;
-type KeptPanels = (Option<Stamp>, HashMap<String, Arc<serde_json::Value>>);
+/// Panels are kept under the stamp and the day: a date's *late* moves at midnight.
+type KeptPanels = (Option<Stamp>, Day, HashMap<String, Arc<serde_json::Value>>);
 /// *Your turn* is kept under the stamp and the minute it was made in: how long a row has waited is words that move.
 type KeptTurn = Option<(Option<Stamp>, i64, Arc<serde_json::Value>)>;
 
@@ -1377,16 +1381,17 @@ impl Kept {
         &self,
         id: &str,
         stamp: Option<Stamp>,
+        today: Day,
         make: impl FnOnce() -> serde_json::Value,
     ) -> Arc<serde_json::Value> {
         let mut kept = self.panels.lock().unwrap_or_else(|e| e.into_inner());
-        if kept.0 != stamp {
-            *kept = (stamp, HashMap::new());
-        } else if let Some(view) = kept.1.get(id) {
+        if kept.0 != stamp || kept.1 != today {
+            *kept = (stamp, today, HashMap::new());
+        } else if let Some(view) = kept.2.get(id) {
             return view.clone();
         }
         let view = Arc::new(make());
-        kept.1.insert(id.to_string(), view.clone());
+        kept.2.insert(id.to_string(), view.clone());
         self.told_first(stamp);
         view
     }
@@ -1425,6 +1430,9 @@ mod tests {
 
     const CODE: &str =
         "blog/models/post.py::Post\nblog/feed.py::rank_posts\nblog/feed.py::build_feed";
+
+    /// The day the tests ask at: a fixed one, never the machine's.
+    const TODAY: Day = Day(20_800);
 
     /// A project task above a unit of two parts: *Store* (two leaves, the second waiting for the first) and *Show* (one leaf and its ripple), a draft, and a
     /// second unit that nobody approved.
@@ -1608,9 +1616,9 @@ mod tests {
         let store = Store::open(super::super::place::Place::NoGit { root: dir.clone() });
         let notes = ListNotes::new();
         let unknown = TaskId::parse("zzzz").unwrap();
-        assert!(panel(&plan, &computed, &code, &notes, &store, &unknown).is_none());
+        assert!(panel(&plan, &computed, &code, &notes, &store, &unknown, TODAY).is_none());
         let likes = n(&plan, "1");
-        let view = panel(&plan, &computed, &code, &notes, &store, &likes).unwrap();
+        let view = panel(&plan, &computed, &code, &notes, &store, &likes, TODAY).unwrap();
         assert_eq!(view.row.line, "Add likes");
         let kids: Vec<&str> = view.children.iter().map(|r| r.line.as_str()).collect();
         assert_eq!(kids, ["Store likes", "Show them"]);
@@ -1828,7 +1836,7 @@ mod tests {
         let store = Store::open(super::super::place::Place::NoGit { root: dir.clone() });
         let notes = ListNotes::new();
         let id = n(&plan, number);
-        let view = panel(&plan, &computed, &code, &notes, &store, &id).unwrap();
+        let view = panel(&plan, &computed, &code, &notes, &store, &id, TODAY).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         (view, plan)
     }
@@ -2006,7 +2014,7 @@ mod tests {
         kept.tree(a, json);
         // the store moved, and another asker looks before the poll does: the views are made again, and the editor was told nothing
         kept.tree(b, json);
-        kept.panel("k7f3", b, json);
+        kept.panel("k7f3", b, TODAY, json);
         kept.turn(b, 0, json);
         assert!(kept.moved(b), "the poll's next look still has the news");
         assert!(!kept.moved(b), "told once");
@@ -2019,7 +2027,7 @@ mod tests {
     fn the_first_answer_says_where_the_store_was_and_only_while_nothing_was_told() {
         let kept = Kept::default();
         let json = || serde_json::json!({});
-        kept.panel("k7f3", None, json);
+        kept.panel("k7f3", None, TODAY, json);
         assert!(!kept.moved(None), "told: no store");
         assert!(
             kept.moved(Some(Stamp { rev: 1, code: 0 })),

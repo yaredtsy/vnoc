@@ -136,6 +136,7 @@ The form is a flat list of `[[task]]` tables with keys the agent makes up; `unde
 key   = "unit"
 title = "Add discount codes"
 kind  = "feature"
+due   = "2026-12-20"
 check = "pytest"
 plan  = '''
 A code typed at checkout takes a percentage off the total. Unknown codes are refused before stock is reserved.

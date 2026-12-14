@@ -665,6 +665,9 @@ impl<'a> B<'a> {
             t.kind,
             t.unit as u8 + 2 * t.step as u8
         );
+        if let Some(due) = &t.due {
+            line += &format!(" | due {due}");
+        }
         if let Some((role, node)) = &t.write {
             line += &format!(
                 " | {} {} | {}",
@@ -771,6 +774,7 @@ impl<'a> B<'a> {
             file.state = Some(state);
             file.check = task.check.clone();
             file.kind = task.kind.clone();
+            file.due = task.due.clone();
             file.unit = task.unit;
             file.step = task.step;
             file.commit = task.commit.clone();
@@ -1694,6 +1698,9 @@ fn sig_plan(plan: &Plan, id: &TaskId, depth: usize, out: &mut Vec<String>) {
         f.kind,
         f.unit as u8 + 2 * f.step as u8
     );
+    if let Some(due) = &f.due {
+        line += &format!(" | due {due}");
+    }
     if let Some(w) = f.write() {
         line += &format!(
             " | {} {} | {}",
