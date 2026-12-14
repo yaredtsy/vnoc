@@ -321,6 +321,8 @@ and the task stays selected (`screens/02` §3); the core says a due date's line 
 page's head shows the project's name as a title, with no `←` and no path (`screens/02` §5, *the focus*). Tests: the window suites, for each.
 Commit: `tasks: each panel closes on its own; a due date's words are the core's; the page's head at the top`.
 
+**Then, editing rules**, one commit: `vnoc task edit <id> --rules-file <file>` writes the task's own `rules.md` whole, by you (an agent's is refused, as every edit but `--node`: [`../agents/02`](../agents/02-commands.md) §1), with the note `edited the rules`; an empty file removes it. On screen, **✎ Edit rules** on the Rules block opens `vnoc-task:/<id>/rules.md` in an editor tab, saved through it, as TK24a's plan tab is; `allows.rules` says where. Tests: the command writes the file and its note; an agent's is refused; the window suite edits Add likes' rules in the tab and the panel of `1.1.2` shows the new line with *Add likes* as its source. Commit: `tasks: your rules edited, on screen and with edit --rules-file`.
+
 | Files | What |
 |---|---|
 | `webview/src/task/panel/*`, `webview/src/task/look/*` | the blocks of layout A, from TK38's sections: a block's head (name and count) and its rows; a plan of more than 8 lines shows them and **Show all**; a rule's source is a link (a task: select it; a node: reveal it on the canvas, as a touch's click will in piece C: until then, the node's file opens); a rule of several lines shows its first, the rest on a click. In the dock two columns (the words, the rest), on the page one |

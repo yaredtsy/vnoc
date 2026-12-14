@@ -362,7 +362,7 @@ One task, in full. Under the canvas it lies down; on the page it stands on the r
 | **touches** | one row each: role, node, why. A click selects the node on the canvas. A ghost says its state. A leaf's ripple: its nodes indented under the write, each with its tie and why |
 | **waits for** · **waited for by** | task rows. A click selects that task. Each says the reason in a few words |
 | **check** | one code chip, and its last result when there is one (TK7) |
-| **rules** | a list, open, one line per rule (a rule note of several lines: its first, and the rest on a click); where each comes from is a dim tag at its right, and **a link**: a task's title selects that task, a node reveals it on the canvas |
+| **rules** | a list, open, one line per rule (a rule note of several lines: its first, and the rest on a click); where each comes from is a dim tag at its right, and **a link**: a task's title selects that task, a node reveals it on the canvas. **✎ Edit rules** opens the task's own `rules.md` in an editor tab, saved through `edit --rules-file` (as the plan is); a rule from a task above is edited on that task, a rule note on the code with the notes |
 | **documents** | links; one line of what each is |
 | **from connected tasks** | **after the core** (the user, 2026-12-13): what other tasks learned on the nodes this one touches, each with where it comes from ([`../model/07`](../model/07-plans-and-tasks.md) §4.5, [`../build/05`](../build/05-phases-3-to-5.md) *What is not scheduled*). No step builds it now |
 | **fields** | id, kind, labels, who made it and when; the skills that hold and which agent and model (`[run]`); the id can be copied |
