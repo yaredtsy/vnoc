@@ -1149,6 +1149,40 @@ impl Request for TasksOverview {
     const METHOD: &'static str = "vnoc/tasksOverview";
 }
 
+/// `vnoc/tasksOnCode`: what the plan puts on the code (`tasks::ghosts::OnCodeView`), ready to draw: the ghosts, each placed under its parent in the structure's own tree, and the marks
+/// on the nodes of the code (`▣ n` and its lines, `✎` `⊕` `−`, `+2 planned`). Asked again after `vnoc/tasksChanged`. A task never moves the index's revision, and a ghost is never counted as
+/// code. With no store: `store: false` and nothing else.
+pub enum TasksOnCode {}
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct TasksOnCodeParams {
+    /// only what is in this node (a tree id) and the node itself; none is the whole project
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub under: Option<String>,
+}
+
+impl Request for TasksOnCode {
+    type Params = TasksOnCodeParams;
+    /// `OnCodeView`
+    type Result = serde_json::Value;
+    const METHOD: &'static str = "vnoc/tasksOnCode";
+}
+
+/// `vnoc/taskNodes`: the nodes one task lights on the canvas (`tasks::ghosts::TaskNodesView`): what it writes and its ripples' nodes, for a parent everything under it; not what it only reads.
+pub enum TaskNodes {}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct TaskNodesParams {
+    pub id: String,
+}
+
+impl Request for TaskNodes {
+    type Params = TaskNodesParams;
+    /// `TaskNodesView`
+    type Result = serde_json::Value;
+    const METHOD: &'static str = "vnoc/taskNodes";
+}
+
 /// `vnoc/tasksTurn`: *Your turn* (`tasks::serve::TurnView`): everything that waits for you, the longest waiting first, each row with its mark, its line, how long it has
 /// waited and its button; and the count that is on the TASKS title and in the status bar. Asked again after `vnoc/tasksChanged`, and once a minute while it is drawn.
 pub enum TasksTurn {}

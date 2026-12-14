@@ -8266,3 +8266,334 @@ fn a_plan_of_a_thousand_tasks_is_one_overview_in_the_time_a_list_may_take_and_as
     );
     core.finish();
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------- tasks on the code (TK25a)
+
+/// The ghosts of an answer of `vnoc/tasksOnCode` as `id <- parent`, in the order given.
+fn ghost_lines(view: &Value) -> Vec<String> {
+    view["ghosts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| {
+            format!(
+                "{} <- {}",
+                g["id"].as_str().unwrap(),
+                g["parent"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+fn marks_of<'a>(view: &'a Value, id: &str) -> Option<&'a Value> {
+    view["marks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == id)
+}
+
+fn ghost_of<'a>(view: &'a Value, id: &str) -> Option<&'a Value> {
+    view["ghosts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["id"] == id)
+}
+
+/// `number role how` of each line of a node's mark, in the order given.
+fn mark_lines(marks: &Value) -> Vec<String> {
+    marks["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            format!(
+                "{} {} {}",
+                t["number"].as_str().unwrap(),
+                t["role"].as_str().unwrap(),
+                t["how"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn the_ghosts_of_likes_stand_under_their_parents_and_a_real_node_has_its_marks() {
+    let (root, ids) = tasks_planned("on-code");
+    let mut core = list_core(&root, "2026-12-15");
+    let revision = core.request("vnoc/structure", Value::Null).unwrap()["revision"].clone();
+    let view = core.request("vnoc/tasksOnCode", json!({})).unwrap();
+    assert_eq!(view["store"], true);
+    let lines = ghost_lines(&view);
+    // the ghosts of likes are under blog/models, blog/store and blog/api; the file is before what is in it
+    for want in [
+        "blog/models/like.py <- blog/models",
+        "blog/models/like.py::Like <- blog/models/like.py",
+        "blog/store/likes.py <- blog/store",
+        "blog/store/likes.py::save_like <- blog/store/likes.py",
+        "blog/store/likes.py::count_likes <- blog/store/likes.py",
+        "blog/api/likes.py <- blog/api",
+        "blog/api/likes.py::like_post <- blog/api/likes.py",
+        "tests/test_feed.py::test_feed_follows <- tests/test_feed.py",
+    ] {
+        assert!(lines.contains(&want.to_string()), "{want}: {lines:?}");
+    }
+    assert_eq!(lines.len(), 8, "{lines:?}");
+    let at = |id: &str| lines.iter().position(|l| l.starts_with(id)).unwrap();
+    assert!(at("blog/store/likes.py <-") < at("blog/store/likes.py::save_like"));
+    assert!(
+        at("blog/store/likes.py::save_like") < at("blog/store/likes.py::count_likes"),
+        "in the plan's order: {lines:?}"
+    );
+    // what a ghost says of itself
+    let file = ghost_of(&view, "blog/store/likes.py").unwrap();
+    assert_eq!(file["kind"], "file");
+    assert_eq!(file["words"], "planned · 1.0.1");
+    assert_eq!(file["implied"], false);
+    assert_eq!(file["why"], "holds save_like, count_likes");
+    let save = ghost_of(&view, "blog/store/likes.py::save_like").unwrap();
+    assert_eq!(save["words"], "planned · 1.1.2 · claude-A");
+    assert_eq!(save["who"], "claude-A");
+    assert_eq!(save["state"], "planned");
+    assert_eq!(save["task"].as_str().unwrap(), id_of(&ids, "likes:save"));
+    assert_eq!(save["read_by"], json!(["1.2.1"]), "like_post reads it");
+    let like_file = ghost_of(&view, "blog/models/like.py").unwrap();
+    assert_eq!(like_file["implied"], true);
+    assert_eq!(like_file["words"], "created by 1.1.1");
+
+    // `rank_posts`: likes 1.2.2 changes it, and the rename's ripple has it (its leaf is 3.1)
+    let rank = marks_of(&view, "blog/feed.py::rank_posts").unwrap();
+    assert_eq!(rank["count"], 2);
+    assert_eq!(
+        mark_lines(rank),
+        ["1.2.2 changes writes", "3.1 changes ripple"]
+    );
+    assert_eq!(
+        rank["changes"],
+        json!([{ "mark": "✎", "number": "1.2.2", "task": id_of(&ids, "likes:rank") }]),
+        "a ripple has no mark of its own on the node"
+    );
+    assert_eq!(rank["tasks"][0]["why"], "rank by the count of likes");
+    // `Post`: a read of likes 1.1.1, one of follows, a change of the rename; the writer first
+    let post = marks_of(&view, "blog/models/post.py::Post").unwrap();
+    assert_eq!(post["count"], 3);
+    assert_eq!(mark_lines(post)[0], "3.1 changes writes");
+    assert!(
+        mark_lines(post)[1..].iter().all(|l| l.ends_with(" reads")),
+        "{post}"
+    );
+    // a folder says what is planned in it, and a ghost is never counted as code
+    let store = marks_of(&view, "blog/store").unwrap();
+    assert_eq!(
+        (store["planned"].as_u64(), store["planned_words"].as_str()),
+        (Some(1), Some("+1 planned"))
+    );
+    assert_eq!(store["count"], 0);
+    assert_eq!(marks_of(&view, "blog").unwrap()["planned"], 3);
+    assert_eq!(
+        marks_of(&view, "blog/store/likes.py"),
+        None,
+        "a ghost has no mark"
+    );
+    // the code is the code's: the structure says what it did, and no task moved its revision
+    let after = core.request("vnoc/structure", Value::Null).unwrap();
+    assert_eq!(after["revision"], revision);
+    assert_eq!(
+        after["stats"]["files"].as_u64(),
+        Some(26),
+        "no ghost is a file of the structure"
+    );
+    core.settle();
+    assert_eq!(core.saw("vnoc/indexChanged"), 0);
+    core.finish();
+}
+
+#[test]
+fn the_on_code_view_is_the_golden_file_and_a_node_inside_asks_only_for_what_is_in_it() {
+    let (root, ids) = tasks_planned("on-code-golden");
+    let mut core = list_core(&root, "2026-12-15");
+    let mut view = core.request("vnoc/tasksOnCode", json!({})).unwrap();
+    view["rev"] = json!(0);
+    golden("task-on-code.json", &view, &ids);
+    let mut nodes = core
+        .request(
+            "vnoc/taskNodes",
+            json!({ "id": id_of(&ids, "likes:store") }),
+        )
+        .unwrap();
+    nodes["rev"] = json!(0);
+    golden("task-nodes.json", &nodes, &ids);
+    // under a folder: its ghosts, its marks, and the folder itself
+    let under = core
+        .request("vnoc/tasksOnCode", json!({ "under": "blog/store" }))
+        .unwrap();
+    assert_eq!(
+        ghost_lines(&under),
+        [
+            "blog/store/likes.py <- blog/store",
+            "blog/store/likes.py::save_like <- blog/store/likes.py",
+            "blog/store/likes.py::count_likes <- blog/store/likes.py",
+        ]
+    );
+    let ids_of_marks: Vec<&str> = under["marks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_str().unwrap())
+        .collect();
+    assert!(
+        ids_of_marks
+            .iter()
+            .all(|id| *id == "blog/store" || id.starts_with("blog/store/")),
+        "{ids_of_marks:?}"
+    );
+    assert!(
+        ids_of_marks.contains(&"blog/store/base.py::Store"),
+        "{ids_of_marks:?}"
+    );
+    core.finish();
+}
+
+#[test]
+fn a_dropped_leafs_ghost_is_gone_and_once_the_code_is_written_the_node_is_real_with_its_marks() {
+    let (root, ids) = tasks_planned("on-code-moves");
+    let mut core = list_core(&root, "2026-12-15");
+    let before = core.request("vnoc/tasksOnCode", json!({})).unwrap();
+    assert!(ghost_of(&before, "blog/store/likes.py::count_likes").is_some());
+    // a drop is a write to the store: the view is made again, the code's revision is the same
+    let revision = core.request("vnoc/structure", Value::Null).unwrap()["revision"].clone();
+    let out = vnoc_task(
+        &root,
+        &["drop", id_of(&ids, "likes:count"), "not needed"],
+        "",
+        None,
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    core.wait_for("vnoc/tasksChanged");
+    let after = core.request("vnoc/tasksOnCode", json!({})).unwrap();
+    assert!(ghost_of(&after, "blog/store/likes.py::count_likes").is_none());
+    assert!(ghost_of(&after, "blog/store/likes.py::save_like").is_some());
+    assert_eq!(
+        core.request("vnoc/structure", Value::Null).unwrap()["revision"],
+        revision
+    );
+
+    // `Like` is written: a real node with a mark, and no ghost
+    assert!(ghost_of(&after, "blog/models/like.py::Like").is_some());
+    assert!(marks_of(&after, "blog/models/like.py::Like").is_none());
+    let file = root.join("blog/models/like.py");
+    std::fs::write(
+        &file,
+        "class Like:\n    def __init__(self, user_id, post_id):\n        self.user_id = user_id\n        self.post_id = post_id\n",
+    )
+    .unwrap();
+    core.notify("vnoc/filesChanged", json!({ "paths": [file] }));
+    core.wait_for("vnoc/indexChanged");
+    let written = core.request("vnoc/tasksOnCode", json!({})).unwrap();
+    assert!(
+        ghost_of(&written, "blog/models/like.py::Like").is_none(),
+        "{:?}",
+        ghost_lines(&written)
+    );
+    assert!(ghost_of(&written, "blog/models/like.py").is_none());
+    let like = marks_of(&written, "blog/models/like.py::Like").unwrap();
+    assert_eq!(
+        like["count"], 2,
+        "1.1.1 creates it and save_like reads it: {like}"
+    );
+    assert_eq!(mark_lines(like)[0], "1.1.1 creates writes");
+    // the folder's count of planned things went down with it
+    assert_eq!(
+        marks_of(&written, "blog/models").map_or(0, |m| m["planned"].as_u64().unwrap()),
+        0
+    );
+    core.finish();
+}
+
+#[test]
+fn a_task_lights_what_it_writes_and_its_ripples_and_not_what_it_reads() {
+    let (root, ids) = tasks_planned("task-nodes");
+    let mut core = list_core(&root, "2026-12-15");
+    let nodes_of = |core: &mut Core, key: &str| -> Value {
+        core.request("vnoc/taskNodes", json!({ "id": id_of(&ids, key) }))
+            .unwrap()
+    };
+    let lit = |view: &Value| -> Vec<String> {
+        view["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    // a parent: everything its leaves write, and the canvas fits them
+    let store = nodes_of(&mut core, "likes:store");
+    assert_eq!(store["mode"], "fit");
+    assert_eq!(
+        lit(&store),
+        [
+            "blog/models/like.py::Like",
+            "blog/store/likes.py::save_like",
+            "blog/store/likes.py::count_likes"
+        ]
+    );
+    assert!(
+        store["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|n| n["ghost"] == true)
+    );
+    // a leaf: its node, ringed; `count_likes` is only read by `rank`
+    let rank = nodes_of(&mut core, "likes:rank");
+    assert_eq!(rank["mode"], "ring");
+    assert_eq!(rank["ring"], "blog/feed.py::rank_posts");
+    assert_eq!(lit(&rank), ["blog/feed.py::rank_posts"]);
+    assert_eq!(rank["nodes"][0]["ghost"], false);
+    // a leaf with a ripple: its node, then the ripple's
+    let router = nodes_of(&mut core, "likes:router");
+    assert_eq!(router["ring"], "blog/api/likes.py::like_post");
+    assert_eq!(
+        lit(&router),
+        [
+            "blog/api/likes.py::like_post",
+            "blog/api/app.py::create_app"
+        ]
+    );
+    assert_eq!(router["nodes"][1]["ripple"], true);
+    assert_eq!(router["nodes"][1]["mark"], "⊕");
+    // the rename: Post, and every node its ripple has (`update_post` and the others)
+    let rename = nodes_of(&mut core, "rename:post");
+    assert_eq!(rename["ring"], "blog/models/post.py::Post");
+    assert!(lit(&rename).len() > 3, "{:?}", lit(&rename));
+    assert!(lit(&rename).contains(&"blog/feed.py::rank_posts".to_string()));
+    // a task the store does not have
+    let none = core
+        .request("vnoc/taskNodes", json!({ "id": "zzzz" }))
+        .unwrap();
+    assert_eq!(none["task"], Value::Null);
+    assert_eq!(none["nodes"], json!([]));
+    core.finish();
+}
+
+#[test]
+fn with_no_store_the_code_has_no_ghost_and_no_mark_and_nothing_is_made() {
+    let root = tasks_project("on-code-none");
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core.request("vnoc/tasksOnCode", json!({})).unwrap();
+    assert_eq!(view["store"], false);
+    assert_eq!(view["ghosts"], json!([]));
+    assert_eq!(view["marks"], json!([]));
+    let nodes = core
+        .request("vnoc/taskNodes", json!({ "id": "abcd" }))
+        .unwrap();
+    assert_eq!(nodes["store"], false);
+    core.settle();
+    assert!(!root.join(".git/vnoc").exists(), "a read makes no folder");
+    core.finish();
+}

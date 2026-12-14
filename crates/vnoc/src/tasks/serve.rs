@@ -253,7 +253,7 @@ pub(super) struct Draw<'a> {
     pub(super) logs: &'a BTreeMap<TaskId, Log>,
 }
 
-fn mark_of(shown: Shown) -> &'static str {
+pub(super) fn mark_of(shown: Shown) -> &'static str {
     match shown {
         Shown::Draft => "◌",
         Shown::Proposed => "◇",
@@ -1362,6 +1362,9 @@ type KeptLists = (Option<Stamp>, Day, Vec<(String, Arc<serde_json::Value>)>);
 /// The Overviews, each under the ask it answers: kept under the stamp and the minute (how long a row has waited is words that move, and a day's end is a minute's end).
 type KeptOverviews = (Option<Stamp>, i64, Vec<(String, Arc<serde_json::Value>)>);
 
+/// What is on the code, each ask under the stamp: the index's revision is in it (a ghost the code has now is no ghost), and a few are kept.
+type KeptKeyed = (Option<Stamp>, Vec<(String, Arc<serde_json::Value>)>);
+
 /// How many different asks of the List are kept at once.
 const KEPT_LISTS: usize = 8;
 
@@ -1375,6 +1378,8 @@ pub struct Kept {
     turn: Mutex<KeptTurn>,
     lists: Mutex<KeptLists>,
     overviews: Mutex<KeptOverviews>,
+    on_code: Mutex<KeptKeyed>,
+    nodes: Mutex<KeptKeyed>,
     told: Mutex<Option<Option<Stamp>>>,
     /// the poll of `rev` is running
     pub watching: AtomicBool,
@@ -1463,6 +1468,48 @@ impl Kept {
         kept.2.push((ask.to_string(), view.clone()));
         self.told_first(stamp);
         view
+    }
+
+    fn keyed(
+        &self,
+        slot: &Mutex<KeptKeyed>,
+        ask: &str,
+        stamp: Option<Stamp>,
+        make: impl FnOnce() -> serde_json::Value,
+    ) -> Arc<serde_json::Value> {
+        let mut kept = slot.lock().unwrap_or_else(|e| e.into_inner());
+        if kept.0 != stamp {
+            *kept = (stamp, Vec::new());
+        } else if let Some((_, view)) = kept.1.iter().find(|(a, _)| a == ask) {
+            return view.clone();
+        }
+        let view = Arc::new(make());
+        if kept.1.len() >= KEPT_LISTS {
+            kept.1.remove(0);
+        }
+        kept.1.push((ask.to_string(), view.clone()));
+        self.told_first(stamp);
+        view
+    }
+
+    /// What is on the code, asked as `ask` (the node it is under, or nothing), under `stamp`.
+    pub fn on_code(
+        &self,
+        ask: &str,
+        stamp: Option<Stamp>,
+        make: impl FnOnce() -> serde_json::Value,
+    ) -> Arc<serde_json::Value> {
+        self.keyed(&self.on_code, ask, stamp, make)
+    }
+
+    /// The nodes a task lights, under `stamp`.
+    pub fn task_nodes(
+        &self,
+        id: &str,
+        stamp: Option<Stamp>,
+        make: impl FnOnce() -> serde_json::Value,
+    ) -> Arc<serde_json::Value> {
+        self.keyed(&self.nodes, id, stamp, make)
     }
 
     /// The panel of `id` under `stamp`, kept as the tree is. Panels of an older stamp are let go.

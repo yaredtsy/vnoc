@@ -314,7 +314,7 @@ fn graft(tree: &mut Node, entries: &[GhostEntry], prefix: &str) -> Planned {
             PlannedKind::Other(_) => continue,
         };
         let id = entry.address.to_string();
-        let Some(parent) = find_mut(tree, &entry.parent_id()) else {
+        let Some(parent) = find_mut(tree, &entry.parent_id(prefix)) else {
             continue;
         };
         let node = Node {

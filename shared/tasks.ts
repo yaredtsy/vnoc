@@ -440,6 +440,129 @@ export interface TasksOverview extends TasksFrame {
   documents: TaskOverviewDocuments;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------- tasks on the code (TK25a)
+
+/** What `vnoc/tasksOnCode` is asked. */
+export interface TasksOnCodeParams {
+  /** only what is in this node (a tree id) and the node itself; none is the whole project */
+  under?: string;
+}
+
+/** A node a plan will make, placed: where it stands in the structure's own tree, and what its row and its card say. A ghost is never code (`screens/02` §7). */
+export interface TaskGhost {
+  /** its tree id: its address, as a node's is */
+  id: string;
+  /** the tree id of the node it stands under (`/` is the opened folder): a node of the code, or a ghost that is before it in the list */
+  parent: string;
+  /** `folder` · `file` · `class` · `function` */
+  kind: string;
+  name: string;
+  /** `planned`, until a ghost is on a branch or in an experiment */
+  state: string;
+  /** the leaf that creates it: `1.1.2`; none when nothing creates it and nothing writes into it */
+  number: string | null;
+  /** the words of its row and the second line of its card: `planned · 1.1.2 · claude-A`; one nothing creates: `created by 1.1.1` */
+  words: string;
+  who: string | null;
+  /** what it is for: the why of the leaf that creates it */
+  why: string | null;
+  /** the leaf, as `vnoc/task` takes it */
+  task: string | null;
+  /** no leaf creates it */
+  implied: boolean;
+  /** the numbers of the leaves that read it, and of those that wait for it */
+  read_by: string[];
+  waited_by: string[];
+}
+
+/** One open task on a node of the code: a line of its `▣ n`. */
+export interface TaskMarkRow {
+  task: string;
+  number: string | null;
+  /** the touch's role: `creates` · `changes` · `adds` · `removes` · `reads` · `about` */
+  role: string;
+  /** `+` · `✎` · `⊕` · `−` · `·` · `○` */
+  mark: string;
+  /** how the task has the node: `writes` · `reads` · `about` · `ripple` */
+  how: string;
+  /** the state's word, and its mark */
+  state: string;
+  state_mark: string;
+  /** the first line of the touch's why */
+  why: string | null;
+}
+
+/** A leaf that changes, adds to or removes a node: said on the node itself. */
+export interface TaskChange {
+  /** `✎` · `⊕` · `−` */
+  mark: string;
+  number: string | null;
+  task: string;
+}
+
+/** What the plan says of a node that is in the code. */
+export interface TaskNodeMarks {
+  /** the node's tree id */
+  id: string;
+  /** `▣ n`: its open tasks, every role, a read too and a ripple that has it; each task once */
+  count: number;
+  /** one line for each, the tasks that write first */
+  tasks: TaskMarkRow[];
+  /** the leaves that change it, add to it or remove it */
+  changes: TaskChange[];
+  /** an open leaf removes it: the row is struck through */
+  removed: boolean;
+  /** a folder or a file: how many things a plan will make in it, each one that stands under code */
+  planned: number;
+  /** `+2 planned`; none when there is nothing */
+  planned_words: string | null;
+}
+
+/** `vnoc/tasksOnCode`: what the plan puts on the code, ready to draw. Where a ghost stands, what a mark counts and says are the core's. */
+export interface TasksOnCode {
+  /** whether there is a store at all */
+  store: boolean;
+  /** the store's `rev` this was made from */
+  rev: number;
+  /** every ghost, each after the one it stands under; put each after its parent's real children, in this order */
+  ghosts: TaskGhost[];
+  /** every node of the code with something to say, by id */
+  marks: TaskNodeMarks[];
+}
+
+/** What `vnoc/taskNodes` is asked. */
+export interface TaskNodesParams {
+  id: string;
+}
+
+/** A node a task lights on the canvas. */
+export interface TaskLitNode {
+  /** its tree id */
+  id: string;
+  kind: string;
+  /** a ghost: not in the code yet */
+  ghost: boolean;
+  /** what the leaf does to it: `+` · `✎` · `⊕` · `−` */
+  mark: string;
+  /** a ripple's node, not the leaf's own */
+  ripple: boolean;
+  /** the leaf that lights it, and its number */
+  task: string;
+  number: string | null;
+}
+
+/** `vnoc/taskNodes`: the nodes a task lights on the canvas (the lens): what it writes and its ripples' nodes, for a parent everything under it; not what it only reads. */
+export interface TaskNodes {
+  store: boolean;
+  /** the task asked for; none when the store has no such task */
+  task: string | null;
+  /** `ring` (a leaf: its node, ringed and brought into view) or `fit` (a parent: the canvas fits its nodes) */
+  mode: string;
+  /** the node to ring and bring into view, in `ring` mode */
+  ring: string | null;
+  nodes: TaskLitNode[];
+}
+
 /** One record of a task's log. */
 export interface TaskLogEntry {
   id: string;

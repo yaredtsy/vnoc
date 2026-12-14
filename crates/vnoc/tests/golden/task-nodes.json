@@ -1,0 +1,36 @@
+{
+  "mode": "fit",
+  "nodes": [
+    {
+      "ghost": true,
+      "id": "blog/models/like.py::Like",
+      "kind": "class",
+      "mark": "+",
+      "number": "1.1.1",
+      "ripple": false,
+      "task": "likes:like"
+    },
+    {
+      "ghost": true,
+      "id": "blog/store/likes.py::save_like",
+      "kind": "function",
+      "mark": "+",
+      "number": "1.1.2",
+      "ripple": false,
+      "task": "likes:save"
+    },
+    {
+      "ghost": true,
+      "id": "blog/store/likes.py::count_likes",
+      "kind": "function",
+      "mark": "+",
+      "number": "1.1.3",
+      "ripple": false,
+      "task": "likes:count"
+    }
+  ],
+  "rev": 0,
+  "ring": null,
+  "store": true,
+  "task": "likes:store"
+}

@@ -20,6 +20,7 @@ use super::act;
 use super::brief;
 use super::compute::{Computed, DueMark, Shown, due};
 use super::day::Day;
+use super::ghosts::{is_open, leaf_touches};
 use super::id::TaskId;
 use super::list::{
     self, Crumb, ListAsk, ListDue, ListRow, PlanHint, crumbs_of, gather, plan_hint, plural,
@@ -316,13 +317,6 @@ fn walk(draw: &Draw, id: &TaskId, out: &mut Vec<TaskId>) {
     for child in draw.shown_under(id) {
         walk(draw, &child, out);
     }
-}
-
-fn is_open(computed: &Computed, id: &TaskId) -> bool {
-    !matches!(
-        computed.shown(id),
-        Some(Shown::Done | Shown::Dropped) | None
-    )
 }
 
 /// The rank of a card: what needs a look first. A draft is no card (it is one line), a dropped task is none.
@@ -741,9 +735,7 @@ pub fn overview(
     // busy nodes: where two open tasks meet, any role. A ripple's nodes are its leaf's
     let mut meets: HashMap<String, (NodeRef, Vec<TaskId>)> = HashMap::new();
     for leaf in leaves.iter().copied().filter(|id| is_open(computed, id)) {
-        let own = plan.touches(leaf).iter();
-        let ripples = plan.ripples(leaf).iter().flat_map(|r| plan.touches(r));
-        for touch in own.chain(ripples).filter(|t| t.skip.is_none()) {
+        for (touch, _) in leaf_touches(plan, leaf) {
             let key = touch.node.to_string();
             let entry = meets.entry(key).or_insert_with(|| {
                 (

@@ -17,10 +17,12 @@ use crate::cli::task::{notes, plan as plan_answer, you};
 use crate::index::Index;
 use crate::protocol;
 use crate::tasks::act::{self, Verb, Who};
+use crate::tasks::address::Address;
 use crate::tasks::code::IndexCode;
 use crate::tasks::compute::compute;
 use crate::tasks::day::{self, Day};
 use crate::tasks::edit::{self, AddSpec, EditSpec, MoveTo};
+use crate::tasks::ghosts;
 use crate::tasks::here::{self, Env};
 use crate::tasks::id::TaskId;
 use crate::tasks::list::{self, ListAsk};
@@ -51,6 +53,10 @@ enum Ask {
     Turn,
     List(ListAsk),
     Overview(OverviewAsk),
+    /// what the plan puts on the code, under a node or everywhere
+    OnCode(Option<Address>),
+    /// the nodes a task lights
+    Nodes(TaskId),
 }
 
 /// Answers a request: the view kept under the stamp of the store now, or made from the store and the index.
@@ -76,6 +82,8 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
             Ask::Overview(ask) => {
                 serde_json::to_value(overview::no_store(ask, day::today(), &folder))
             }
+            Ask::OnCode(_) => serde_json::to_value(ghosts::no_store()),
+            Ask::Nodes(_) => serde_json::to_value(ghosts::no_task_nodes(false)),
         }
         .map_err(internal)?;
         return Ok(match ask {
@@ -84,6 +92,8 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
             Ask::Turn => state.tasks.turn(None, 0, || view),
             Ask::List(ask) => state.tasks.list(&ask.key(), None, day::today(), || view),
             Ask::Overview(ask) => state.tasks.overview(&ask.key(), None, 0, || view),
+            Ask::OnCode(under) => state.tasks.on_code(&on_code_key(&under), None, || view),
+            Ask::Nodes(id) => state.tasks.task_nodes(&id.to_string(), None, || view),
         });
     }
     ready_project(&state).await?;
@@ -120,6 +130,12 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
                     make_overview(&store, project, &index, stamp, &ask, today, now)
                 })
             }
+            Ask::OnCode(under) => state.tasks.on_code(&on_code_key(&under), stamp, || {
+                make_on_code(&store, project, &index, stamp, under.as_ref())
+            }),
+            Ask::Nodes(id) => state.tasks.task_nodes(&id.to_string(), stamp, || {
+                make_task_nodes(&store, project, &index, &id)
+            }),
         };
         Ok(view)
     })
@@ -292,6 +308,89 @@ fn make_overview(
         },
         false,
     )
+}
+
+fn on_code_key(under: &Option<Address>) -> String {
+    under.as_ref().map_or(String::new(), ToString::to_string)
+}
+
+fn make_on_code(
+    store: &Store,
+    project: &crate::project::Project,
+    index: &Index,
+    stamp: Option<Stamp>,
+    under: Option<&Address>,
+) -> serde_json::Value {
+    let rev = stamp.map_or(0, |s| s.rev);
+    with_reading(
+        store,
+        project,
+        index,
+        |loaded, computed, _, _| {
+            let view = ghosts::on_code(&loaded.plan, computed, rev, under, project.prefix());
+            serde_json::to_value(view).unwrap_or_default()
+        },
+        false,
+    )
+}
+
+fn make_task_nodes(
+    store: &Store,
+    project: &crate::project::Project,
+    index: &Index,
+    id: &TaskId,
+) -> serde_json::Value {
+    with_reading(
+        store,
+        project,
+        index,
+        |loaded, computed, _, _| {
+            let view = ghosts::task_nodes(&loaded.plan, computed, id, project.prefix());
+            serde_json::to_value(view).unwrap_or_default()
+        },
+        false,
+    )
+}
+
+/// `vnoc/tasksOnCode`: the ghosts, placed, and the marks on the code.
+pub(super) fn tasks_on_code(
+    core: &mut Core,
+    params: protocol::TasksOnCodeParams,
+) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
+    let core = core.clone();
+    timed("tasksOnCode", async move {
+        let under = match params
+            .under
+            .as_deref()
+            .filter(|u| !u.is_empty() && *u != "/")
+        {
+            Some(text) => Some(Address::parse(text).map_err(|e| {
+                ResponseError::new(
+                    async_lsp::ErrorCode::INVALID_PARAMS,
+                    format!("`{text}` is no address: {e}"),
+                )
+            })?),
+            None => None,
+        };
+        Ok(answer(&core, Ask::OnCode(under)).await?.as_ref().clone())
+    })
+}
+
+/// `vnoc/taskNodes`: the nodes a task lights on the canvas.
+pub(super) fn task_nodes(
+    core: &mut Core,
+    params: protocol::TaskNodesParams,
+) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
+    let core = core.clone();
+    timed("taskNodes", async move {
+        let id = TaskId::parse(&params.id).map_err(|_| {
+            ResponseError::new(
+                async_lsp::ErrorCode::INVALID_PARAMS,
+                format!("`{}` is no task id", params.id),
+            )
+        })?;
+        Ok(answer(&core, Ask::Nodes(id)).await?.as_ref().clone())
+    })
 }
 
 /// `vnoc/tasksOverview`: the Overview of the Tasks page: where the project, or the task in focus, stands.

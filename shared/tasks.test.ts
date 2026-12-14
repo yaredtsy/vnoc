@@ -60,6 +60,9 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TaskOverviewLately: { rows: { type: "TaskOverviewLatelyRow", list: true } },
   TaskOverviewLatelyRow: { task: { type: "TaskRef" } },
   TaskOverviewDocuments: { rows: { type: "TaskOverviewDocRow", list: true } },
+  TasksOnCode: { ghosts: { type: "TaskGhost", list: true }, marks: { type: "TaskNodeMarks", list: true } },
+  TaskNodeMarks: { tasks: { type: "TaskMarkRow", list: true }, changes: { type: "TaskChange", list: true } },
+  TaskNodes: { nodes: { type: "TaskLitNode", list: true } },
 };
 
 const problems: string[] = [];
@@ -156,6 +159,20 @@ test("the task-list goldens are TasksLists: every row a TaskListRow with its col
   assert.ok(grouped.groups.every((g: any) => g.key !== "" && g.count === g.rows.length));
   // the types name every key the question can carry
   assert.ok(declared.get("TasksList")!.required.has("plan_hint") && declared.get("TaskListRow")!.required.has("size"));
+});
+
+test("task-on-code.json is a TasksOnCode and task-nodes.json a TaskNodes: ghosts placed, marks on real nodes, the nodes a task lights", () => {
+  const onCode = read("task-on-code.json");
+  check("TasksOnCode", onCode, "task-on-code.json");
+  check("TaskNodes", read("task-nodes.json"), "task-nodes.json");
+  assert.ok(onCode.ghosts.length > 0 && onCode.marks.length > 0);
+  // every shape the page draws has a value in the golden, so its keys are checked against a real one
+  assert.ok(onCode.ghosts.some((g: any) => g.implied) && onCode.ghosts.some((g: any) => g.who));
+  assert.ok(onCode.marks.some((m: any) => m.tasks.some((t: any) => t.how === "ripple")) && onCode.marks.some((m: any) => m.planned_words));
+  assert.ok(onCode.marks.some((m: any) => m.changes.length > 0));
+  // a ghost stands after its parent: a parent that is a ghost is before it in the list
+  const at = new Map<string, number>(onCode.ghosts.map((g: any, i: number) => [g.id, i]));
+  for (const g of onCode.ghosts) if (at.has(g.parent)) assert.ok(at.get(g.parent)! < at.get(g.id)!, g.id);
 });
 
 test("the task-overview goldens are TasksOverviews: every part with the keys the page draws", () => {
