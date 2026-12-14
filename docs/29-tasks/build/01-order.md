@@ -28,7 +28,7 @@ are read before the next increment starts, and may change which one it is.
 | **3 edit** | on screen: add a task, edit its title, why and plan, move it, restore a deleted one | TK24a | [`05`](05-phases-3-to-5.md) | reshape a plan on screen: add a leaf, edit a why, move a task under another parent |
 | **4 the look** | read a task's panel drawn from its parts, not from the lines a terminal prints; one look for a task on every surface (marks, chips, rows), and a legend | TK38 (piece A), TK38a | [`05`](05-phases-3-to-5.md) | open three tasks. Can you read a brief without reading every word? |
 | **5 the page** | open **V-NOC Tasks**: the focus, the List, search; the panel on its right | TK33a, TK33b, TK33 (piece B1) | [`05`](05-phases-3-to-5.md) | open `pnpm tasks:try --big` (about 200 tasks). Find three tasks: by focus, by search, by group |
-| **6 overview** | the Overview: where the project, or one part of it, stands, on one screen | TK38b (the panel as blocks, and what increment 5 owed), then piece B2 | [`05`](05-phases-3-to-5.md) | say where the project stands from the Overview alone, and what you looked for that is not there |
+| **6 overview** | the Overview: where the project, or one part of it, stands, on one screen | TK38b (the panel as blocks, and what increment 5 owed), then TK33c, TK33d (piece B2) | [`05`](05-phases-3-to-5.md) | say where the project stands from the Overview alone, and what you looked for that is not there |
 | **7 planned code** | see the code a plan will make: ghosts in the structure and on the canvas, `▣ n` on real nodes, the selected task lighting its nodes; from a node, its tasks | TK9, TK25 (piece C) | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | open a plan of new code and find where each piece will be. Pick a file and say what is planned in it |
 | **8 order, backlog** | see what comes after what, and the longest chain; write ideas and rank them | piece D | [`05`](05-phases-3-to-5.md) | write five ideas, rank them, have one planned. From the Order, say which leaf to start first and why |
 | **9 work** | watch an agent take leaves and finish them on the Board; take one yourself by a drag | TK7, the first page of the skill (of TK10), piece E | [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md) | give a small approved plan to a real agent and watch the cards move. Note each time you had to open a terminal |
@@ -284,6 +284,9 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | | the big plan the by-hand passes load | the by-hand tests | `pnpm tasks:try --big` (from TK33): Miniblog with a made-up plan of about 200 tasks beside its three plans. A project of yours, planned by an agent, is stop 1's |
 | **TK38** | nothing | | |
 | **TK33** | nothing | | |
+| **TK33c** | *stuck* before work exists (`screens/02` §5.1 names three kinds: a leaf that needs another, a leaf with an open question, a unit nobody has) | `overview.rs` | the leaves that wait, with what they wait for, now; a question with TK8, a unit nobody has with TK7 (before TK7 nobody has any) |
+| | drafts in *the work* (the backlog is piece D) | the work | one line, *n drafts, not planned yet*, that switches to the List grouped by state; with piece D it goes to the Backlog |
+| | *Copy as Text* (`screens/02` §9) on the Overview and the List | the page | after the core: one row under *later* in `05` |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 
 Not blocking any step: **G1** (story 3's start), and the first-build floor of `path` ([`../agents/06`](../agents/06-context-and-seams.md) §9, 1).

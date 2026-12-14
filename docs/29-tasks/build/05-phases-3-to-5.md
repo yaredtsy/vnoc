@@ -450,6 +450,43 @@ Written from TK33's report and the diff (`ba12fc6`, `99eed2e`, `fb44991`). A lin
 | also made right in TK33b | the help line of the positionals of `task add`, `edit` and eight other task commands (a test of `args.rs` had failed since TK24a); a lifecycle test that read the panel's keys from before TK38 |
 | `tools/tasks-try --big` | about 225 tasks: four made-up units of new code beside Miniblog's three plans, two of them with a `due`; the same tasks every run (but ids and times). `tools/tasks-try/shots.mjs` takes the screenshots again |
 
+## Increment 6, written out: the Overview (TK33c, TK33d; piece B2)
+
+The page's first view: where the project, or the task in focus, stands, on one screen. What it must look like is
+[`../screens/02`](../screens/02-the-screens-plan.md) §5.1 (its parts and their rules) and §4 (the task card). Two steps, each one commit.
+The choices still open are rows of [`01`](01-order.md) §6, on TK33c.
+
+### TK33c The core answers the Overview
+
+| Files | What |
+|---|---|
+| `tasks/overview.rs` (new), `server/tasks.rs`, `protocol.rs` | `vnoc/tasksOverview { focus? }`, the parts of `screens/02` §5.1 for what is under the focus, ready to draw, each with its words and counts: **the head** (the focus's title, or the project's name at the top; its size; one bar and the counts by state, as the List's head has them) · **your turn** (the first rows of *Your turn* under the focus, longest waiting first, and how many in all) · **late · due soon** (the tasks under the focus that are late, then those due within 7 days, each with its line of TK33a) · **the work** (one card for each task directly under the focus: mark, title, state, bar, who has it, size; those in work first, then the proposed; drafts as one line with their count) · **next up** (the ready leaves under the focus, the one most others wait for first, `computed.waited_for_by`, then the plan's order; each with how many wait for it) · **stuck** (what waits and for what, longest waiting first, as the rows of [`01`](01-order.md) §6 decide) · **busy nodes** (the nodes with the most open tasks under the focus, any role, with the count) · **lately** (the newest records of the logs under the focus, from everyone: time, who, what) · **documents** (the focused task's and those above it, `model/07` §4.4, each with its why). A part with nothing is empty, and the page says so in its words. Kept as the List is, under the stamp and the day |
+| `shared/tasks.ts`, a golden `task-overview.json` | the types, checked against the golden |
+
+Tests (`lifecycle.rs`, the real Python driver, Miniblog's plans, the day fixed): at the top, *your turn* has the three plans and the head's
+counts equal the List's; after `approve` of likes, *next up* has its ready leaves and each says how many wait for it; **busy nodes** has
+`rank_posts` (likes 1.2.2 changes it, the rename's ripple changes it) and `Post` (the rename changes it, follows 2.2 reads it), two tasks
+each; focused on `1` it has only likes' parts; a unit with `due` six days ahead is in *due soon*, and in *late* the day after it; *lately*
+has the `made` and `approved` records, newest first. **A plan of 1 000 tasks**: one answer in under 200 ms **[measure]**.
+
+Commit: `tasks TK33c: the core answers the Overview`.
+
+### TK33d The Overview
+
+| Files | What |
+|---|---|
+| `webview/src/taskspage/overview/*` | the view of `screens/02` §5.1: the head, then two columns, *your turn*, *late · due soon*, *the work*, *lately* on the left, *next up*, *stuck*, *busy nodes*, *documents* on the right; one column when narrow. Every row is TK38's task row; the work's are **task cards** (`screens/02` §4: the row on two lines, the bar for a parent), built here in `webview/src/task/look/`. A click selects; a double-click or `⌖` on a card focuses there; a busy node's click opens its file (the canvas reveals it from piece C); a document opens |
+| `webview/src/taskspage/TasksPage.tsx` | the views bar: **Overview** first, then List; `1`, `2` switch. The view is kept for the workspace (`screens/02` §5); the first time, the Overview |
+| `extension/src/test/suite/taskspage.test.ts` | the Overview read as the page draws it |
+
+Tests: the window suite, on `tools/tasks-try --big`: the page opens on the Overview; *your turn* has 3; focusing a card of *the work*
+shows that unit's Overview; `2` switches to the List with the same focus; a `plan` run in a terminal appears in *your turn* without a click.
+
+At the end, `tools/tasks-try --big`, its line in the report, and screenshots: the Overview at the top, focused on likes, and narrow; the
+review puts them beside `screens/02` §5.1.
+
+Commit: `tasks TK33d: the Overview`.
+
 ## Phase 5: beyond
 
 | Step | What | The playground |
@@ -468,6 +505,7 @@ Written from TK33's report and the diff (`ba12fc6`, `99eed2e`, `fb44991`). A lin
 | hooks for a second agent | a user of that agent, and hooks in that agent |
 | **what is learned goes up and across** (D43, [`../model/07`](../model/07-plans-and-tasks.md) §4.5), and what a change sets off elsewhere | after the core (CRUD and the screens). Designed with Fable and the user: a learned line (`unexpected`, `left out` of `finish`) belongs to a node, the leaf's write node or the one `finish --on <address>` names, never guessed from the words; every task that touches that node sees it, in any unit, with its source and state (*from likes 1.1.2 · passed*; *landed* from TK13); the newest five for a brief's nodes, then *n more* and the command; a part of its own in the panel, *from connected tasks*; delivered as an update by the hooks. The finish record's `on` is added with the code that reads it, as `storage/02` §4's examples require |
 | **later, with hooks:** a plan approved by the session that wrote it. A known agent program's `approve` is *you, through <agent>* (D22): its tool asks you, unless its permissions are bypassed. Nothing stops it now | the hooks of TK19, or a plan approved by its own agent in real use |
+| **later, with hooks:** an agent's `edit` refused for everything but `--node` ([`../agents/02`](../agents/02-commands.md) §1). Today only `--due` and `--rules-file` refuse an agent; its `--title`, `--why`, `--body-file`, kind and labels are written (seen 2026-12-14 on a copy of Miniblog: exit 0) | the hooks of TK19, or an agent that edits a plan it should not, in real use (the user, 2026-12-14) |
 | a unit mirrored to a GitHub issue; a tour made from a task | the playground's "later" (03 §4), unchanged |
 | MCP | 21.08 §1's three conditions, unchanged |
 | a drivers' rule for folders (a package needs `__init__.py`) | the first plan that gets it wrong |
