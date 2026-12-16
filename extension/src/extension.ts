@@ -119,6 +119,8 @@ const tasksPagePosts: Extract<Notes, { type: "tasksPageDrawn" }>[] = [];
 const PLANNED_KEY = "vnoc.showPlanned.v1";
 /** What each surface drew of the plan on the code, each time it changed (for the test suite). */
 const onCodePosts: Extract<Notes, { type: "onCodeDrawn" }>[] = [];
+/** What the STRUCTURE rows were as laid out, each time it changed while the suite held a width or a row (for the test suite). */
+const structurePosts: Extract<Notes, { type: "structureShown" }>[] = [];
 /** What the canvas's task panel drew, each time it changed (for the test suite). */
 const taskPosts: Extract<Notes, { type: "taskDrawn" }>[] = [];
 /** The nodes that showed `▶ N`, by surface, as each page last said (for the test suite). */
@@ -843,6 +845,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     tasksClick: (what: string) => panels.emit("viewCommand", { name: "tasksClick", key: what }),
     /** what each surface last drew of the plan on the code (`surface`: `sidebar` or `canvas`) */
     onCodeDrawn: (surface: "sidebar" | "canvas") => onCodePosts.filter((p) => p.surface === surface).at(-1) ?? null,
+    /** what the STRUCTURE rows last were as laid out (while a width or a row is held: `tasksClick("structure:width:<px>")`, `("structure:hover:<id>")`, `("structure:hover:")`) */
+    structureShown: () => structurePosts.at(-1) ?? null,
     /** every drawing of the plan on the code, in order */
     onCodeDrawings: () => onCodePosts,
     /** **Show Planned Nodes**, switched on or off as the command does */
@@ -1000,6 +1004,9 @@ function onNote(note: Notes, store: SessionStore, output: vscode.OutputChannel, 
       break;
     case "onCodeDrawn":
       onCodePosts.push(note);
+      break;
+    case "structureShown":
+      structurePosts.push(note);
       break;
     case "taskDrawn":
       taskPosts.push(note);

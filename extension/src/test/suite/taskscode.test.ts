@@ -18,6 +18,7 @@ interface Api {
   structure(): Promise<StructureResult>;
   dispatch(intent: Intent, context?: string): void;
   onCodeDrawn(surface: "sidebar" | "canvas"): Drawn | null;
+  structureShown(): Extract<Notes, { type: "structureShown" }> | null;
   plannedShown(): boolean;
   taskSelect(id: string | null): void;
   taskSelected(): string | null;
@@ -131,6 +132,67 @@ suite("the plan on the structure", () => {
     const mark = marksOf(sidebar(), RANK)!;
     assert.deepStrictEqual(mark.changes, ["✎ 1.2.2"], "what changes it, with the leaf's number");
     assert.strictEqual(mark.removed, false);
+  });
+
+  test("a hovered row's buttons keep their room: at 460 px the words of a ghost and the `▣ 2` of rank_posts stay where they stand and the buttons meet neither; at 210 px the buttons float and a name keeps its 12 characters", async function () {
+    this.timeout(120_000);
+    const meets = (a: [number, number], b: [number, number]) => a[0] < b[1] - 0.5 && b[0] < a[1] - 0.5;
+    const rowOf = (id: string) => api.structureShown()?.rows.find((r) => r.id === id);
+    const held = async (width: number) => {
+      api.tasksClick(`structure:width:${width}`);
+      await until(`the list drawn ${width} px wide`, () => Math.abs((api.structureShown()?.width ?? 0) - width) <= 2 && (api.structureShown()?.rows.length ?? 0) > 0, 30_000);
+    };
+    try {
+      api.dispatch({ type: "expand", ids: ["blog/store/likes.py"] });
+      await seen("the ghost rows of likes", () => ghostIds(sidebar()).includes(COUNT), 30_000);
+      await held(460);
+      await until("the rows of the ghost and of rank_posts", () => rowOf(COUNT) !== undefined && rowOf(RANK) !== undefined, 30_000);
+      const before = { ghost: rowOf(COUNT)!, rank: rowOf(RANK)! };
+      // the ghost has its words and no button: nothing of it can be covered (TK25: a ghost row has no buttons, no menu)
+      assert.ok(before.ghost.boxes.state !== null, `the ghost's words are drawn: ${JSON.stringify(before.ghost)}`);
+      assert.strictEqual(before.ghost.boxes.actions, null, "a ghost row keeps no column: it has no button");
+      // rank_posts: `▣ 2` and the column kept for its three buttons (↗ · ⌖ · +), empty until hover
+      assert.ok(before.rank.boxes.marks !== null, `rank_posts's mark is drawn: ${JSON.stringify(before.rank)}`);
+      assert.ok(before.rank.boxes.actions !== null && !before.rank.boxes.actions.shown, "the column is kept, and empty until hover");
+      assert.strictEqual(before.rank.boxes.actions.at[1] - before.rank.boxes.actions.at[0], 66, "a function keeps three buttons' room, 22 px each");
+      assert.ok(!meets(before.rank.boxes.marks, before.rank.boxes.actions.at), "the mark and the column do not meet");
+      // hovered: the buttons show in their column; every part of the right side is where it was
+      for (const id of [COUNT, RANK]) {
+        api.tasksClick(`structure:hover:${id}`);
+        await until(`${id} held as hovered`, () => id === COUNT || rowOf(id)?.boxes.actions?.shown === true);
+        await new Promise((r) => setTimeout(r, 300));
+        const now = rowOf(id)!;
+        const was = id === COUNT ? before.ghost : before.rank;
+        assert.strictEqual(now.name, was.name, `${id}: the name did not change on hover`);
+        for (const part of ["description", "marks", "state", "tours", "cursor"] as const) assert.deepStrictEqual(now.boxes[part], was.boxes[part], `${id}: the ${part} did not move on hover`);
+        if (id === RANK) {
+          assert.deepStrictEqual(now.boxes.actions!.at, was.boxes.actions!.at, "the column did not move");
+          assert.ok(now.boxes.actions!.shown, "the buttons show");
+          assert.ok(!meets(now.boxes.marks!, now.boxes.actions!.at), `the buttons do not meet the mark: ${JSON.stringify(now.boxes)}`);
+        } else assert.strictEqual(now.boxes.actions, null, "a hovered ghost still has no button");
+      }
+      // at 210 px the column is not kept: the buttons float over the row's end, and a name that has nothing after it keeps its first 12 characters
+      api.tasksClick(`structure:hover:${RANK}`);
+      await held(210);
+      await until("rank_posts's buttons floating", () => rowOf(RANK)?.boxes.actions?.shown === true && (rowOf(RANK)?.boxes.actions?.at[1] ?? 0) >= 205);
+      const floating = rowOf(RANK)!.boxes.actions!;
+      assert.ok(floating.at[1] - floating.at[0] <= 66 + 8, `floating, they are as wide as they are: ${JSON.stringify(floating)}`);
+      api.tasksClick("structure:hover:");
+      // a row with nothing after its name keeps its first 12 characters, or all of it when it has fewer (the fixture has no name of more): the buttons take none of its room
+      const plain = api.structureShown()!.rows.filter((r) => r.boxes.marks === null && r.boxes.description === null && r.boxes.state === null && r.boxes.tours === null && r.boxes.cursor === null);
+      assert.ok(plain.length >= 5, `rows with nothing after the name: ${JSON.stringify(api.structureShown()!.rows.map((r) => [r.id, r.name]))}`);
+      const full = (id: string) => id.split("::").at(-1)!.split("/").at(-1)!;
+      for (const r of plain) {
+        api.tasksClick(`structure:hover:${r.id}`);
+        await until(`${r.id}'s buttons floating`, () => rowOf(r.id)?.boxes.actions?.shown === true);
+        const name = rowOf(r.id)!.name;
+        assert.ok(name.length >= Math.min(12, full(r.id).length) && full(r.id).startsWith(name), `${r.id} keeps its first 12 characters at 210 px, hovered: ${JSON.stringify(name)}`);
+      }
+    } finally {
+      api.tasksClick("structure:hover:");
+      api.tasksClick("structure:width:");
+    }
+    assert.deepStrictEqual(api.webviewErrors(), [], "no page showed an error");
   });
 
   test("Show Planned Nodes off: no ghost row and no mark; on again, they are back", async function () {

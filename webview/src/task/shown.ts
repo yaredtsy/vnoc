@@ -11,14 +11,14 @@ export interface RowShown {
 }
 
 /** The text node that holds the name: a node's name is the one in the editor's font, a title is the line's own text. */
-function nameText(line: Element): Text | null {
+export function nameText(line: Element): Text | null {
   const holder = line.querySelector("[data-mono]") ?? line;
   const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
   return walker.nextNode() as Text | null;
 }
 
 /** The characters of `text` laid out inside `box` and inside `row` (what is past the row's edge is not on screen: the tree clips it); when the text is cut, the room an ellipsis takes is not counted. */
-function fitting(text: Text, box: Element, row: Element): string {
+export function fitting(text: Text, box: Element, row: Element): string {
   const all = text.data;
   const edge = Math.min(box.getBoundingClientRect().right, row.getBoundingClientRect().right);
   const range = document.createRange();
@@ -43,7 +43,7 @@ function fitting(text: Text, box: Element, row: Element): string {
 }
 
 /** Where a part stands across the row, in px from the row's left edge: null where there is none, or where it is not laid out (a part that is not displayed has no width). */
-function across(row: Element, part: Element | null): [number, number] | null {
+export function across(row: Element, part: Element | null): [number, number] | null {
   if (part === null) return null;
   const box = part.getBoundingClientRect();
   if (box.width === 0) return null;

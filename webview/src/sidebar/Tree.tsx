@@ -2,7 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import type { ContextId } from "@vnoc/shared/session.ts";
-import { post, request } from "../host.ts";
+import { on, post, request } from "../host.ts";
 import { MAIN } from "@vnoc/shared/session.ts";
 import { selectGhostTask, useOnCode } from "../state/onCode.ts";
 import { sidebarNote } from "../state/planned.ts";
@@ -12,6 +12,7 @@ import { act, clickRow } from "./actions.ts";
 import type { FlatRow } from "./flatten.ts";
 import { isSearchKey, sidebarKey } from "./keys.ts";
 import { ROW_H, Row } from "./Row.tsx";
+import { structureRowShown } from "./shown.ts";
 import { toursChipTip } from "./tours/onView.ts";
 import { type TypeAhead, noTypeAhead, typeAhead } from "./typeAhead.ts";
 import { inView, scrollFor } from "./viewport.ts";
@@ -94,6 +95,41 @@ export function Tree({ context, rows, selected, cursor, highlight, onList, onTab
     post({ type: "onCodeDrawn", ...note });
   }, [rows, ghosts, marks, context]);
 
+  // The window suite cannot move a pointer, and the editor's window has no focus to move the sidebar's edge: `structure:hover:<id>` holds a row as hovered (its buttons show; `structure:hover:` lets it go) and `structure:width:<px>` holds the list at that
+  // width (nothing lets it go), both as keys of `tasksClick`. While either is held the page says how its rows are laid out (`structureShown`, TK25c): where each part of a row stands, and the column kept for its buttons.
+  const [heldRow, setHeldRow] = useState<string | null>(null);
+  const [heldWidth, setHeldWidth] = useState<number | null>(null);
+  const [listWidth, setListWidth] = useState(0);
+  useEffect(
+    () =>
+      on("viewCommand", ({ name, key: what }) => {
+        if (name !== "tasksClick" || !what?.startsWith("structure:")) return;
+        const rest = what.slice("structure:".length);
+        const kind = rest.split(":")[0];
+        const id = rest.slice(kind.length + 1);
+        if (kind === "hover") setHeldRow(id === "" ? null : id);
+        else if (kind === "width") setHeldWidth(Number(id) > 0 ? Number(id) : null);
+      }),
+    [],
+  );
+  useEffect(() => {
+    const el = scroller.current;
+    if (el === null) return;
+    const watch = new ResizeObserver(() => setListWidth(el.clientWidth));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const shownTold = useRef("");
+  useEffect(() => {
+    const el = scroller.current;
+    if (context !== MAIN || el === null || (heldRow === null && heldWidth === null)) return;
+    const note = { type: "structureShown" as const, context, width: el.clientWidth, rows: Array.from(el.querySelectorAll("[data-row]"), structureRowShown) };
+    const text = JSON.stringify(note);
+    if (text === shownTold.current) return;
+    shownTold.current = text;
+    post(note);
+  }, [context, heldRow, heldWidth, listWidth, rows, drawnRange, selected, ghosts, marks]);
+
   // the rows that are drawn and show `▶ N`: what the extension's test suite reads
   const counts = useTourCounts((s) => s.counts);
   const chipsReported = useRef("");
@@ -160,6 +196,7 @@ export function Tree({ context, rows, selected, cursor, highlight, onList, onTab
       aria-activedescendant={index >= 0 ? rowDomId(index) : undefined}
       tabIndex={0}
       className="group/tree min-h-0 flex-1 overflow-y-auto outline-none"
+      style={heldWidth === null ? undefined : { width: heldWidth, flexShrink: 0 }}
       onKeyDown={onKeyDown}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
@@ -179,6 +216,7 @@ export function Tree({ context, rows, selected, cursor, highlight, onList, onTab
               highlighted={row.id === highlight}
               cursor={row.id === cursor}
               treeFocused={focused}
+              held={row.id === heldRow}
               onClick={() => {
                 scroller.current?.focus({ preventScroll: true });
                 // a node a plan will make has no code to open: its click selects it, and the leaf that makes it is the selected task (screens/02 §3)
