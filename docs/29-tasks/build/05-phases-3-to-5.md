@@ -678,6 +678,23 @@ three ideas, one dragged. The review puts them beside `screens/02` §5.4, §5.5.
 
 Commit: `tasks TK34: the Order and the Backlog`.
 
+### TK34c The Order: cards over arrows, a chain in front
+
+The user's by-hand note on increment 8 ([`01`](01-order.md) §6, TK34c). The first commit of the next prompt.
+
+| Files | What |
+|---|---|
+| `tasks/order.rs`, `server/tasks.rs` | the Order's answer, asked with a selected leaf or arrow, gives **its chain**: every leaf it waits for, and what those wait for; every leaf that waits for it, and so on; and the arrows between them. For an arrow: the chain before its start and after its end. Computed here, as the longest chain is |
+| `webview/src/taskspage/order/*` | the arrows' layer is drawn **under** the cards, and a card is opaque; with a selection, the chain's cards and arrows are drawn strong and above the rest, and the rest dim; a click on empty space, or on the selected leaf again, clears it |
+
+Tests: the core: likes' chain of `1.1.2 save_like` is `1.0.1`, `1.1.1` before it and `1.1.3`, `1.2.1`, `1.2.2` after it (as the needs of
+`vnoc task show` give them), and no leaf of follows or the rename; the chain of the arrow into `1.2.1` is the same less what comes only
+through `1.1.3`. The window suite: a click on `1.1.2` rings its chain and dims follows' leaves; a click on empty space clears it; a card's
+box is above every arrow (the page reports the layers' order). Screenshots: the Order of `tools/tasks-try --big` with one leaf of a
+busy part selected, beside the user's screenshot of 2026-12-16.
+
+Commit: `tasks TK34c: the Order: cards over arrows; a selected leaf's chain in front`.
+
 ### Increment 8, as built: what the steps settled
 
 Written from the report of TK34a, TK34b and TK34 and the diff (`5c09c3f5`, `c630e267`, and TK34's commit). A line the by-hand pass may change. No row is a rule of the model; the first block is where the text and the fixtures or the other docs did not agree, or were silent.

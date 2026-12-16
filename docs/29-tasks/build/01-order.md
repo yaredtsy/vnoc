@@ -289,6 +289,8 @@ the stories ([`../stories/04`](../stories/04-story-2-the-names-move.md) §4: F, 
 | **TK25** | nothing | | |
 | **TK25b** | nothing | | |
 | **TK34b** | nothing | | |
+| **TK34c** | the user's by-hand note on the Order (2026-12-16): the arrows are drawn over the cards (`OrderView.tsx`: one layer after the lanes), so a plan with many arrows hides its cards | the Order on the page | **decided**: the cards are always above the arrows |
+| | a selected leaf's chain | the Order: the core and the page | **decided**: a click on a leaf brings its chain to the front, both ways (everything it waits for, and what those wait for; everything that waits for it, and so on): those cards and the arrows between them strong and on top, the rest dim. A click on an arrow does the same for the chain it is part of. A click on empty space, or on the selected leaf again, puts all back. **The chain is computed by the core** (P1), as the longest chain is |
 | after stop 2 | the hold's trigger (a typo holds every agent) · [`../agents/06`](../agents/06-context-and-seams.md) §9 | the step of pass-down; `path`; the seams | a story first |
 
 Not blocking any step: **G1** (story 3's start), and the first-build floor of `path` ([`../agents/06`](../agents/06-context-and-seams.md) §9, 1).

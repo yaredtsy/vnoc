@@ -117,7 +117,7 @@ Rules that every prompt carries:
 | **increment 6** | built and reviewed: TK33c `076e292` (the core answers the Overview), TK33d `0201f47` (the Overview, the task card), as built `7cb9161`. Three lines of TK33c's tests in `build/05` were wrong (the reviewer's: what the test fixture plans, `Post`'s count, an `approved` record) and are rewritten to what is true. **Not settled: the 200 ms budget** of the List and the Overview failed in a release build with the machine busy (load 8 to 9; the List was 182 ms when TK33b measured it): to be measured again on a quiet machine. The user's by-hand pass: the parts run together: **TK33e**, each part a box that scrolls by itself, the name drawn once. And *stuck* is what will not move unless someone acts (the user: waiting is the plan working), in TK33e |
 | **TK33e** | built and reviewed: `804745d` (the Overview's parts as boxes, each scrolling by itself; the name drawn once; *stuck* is what will not move), its rows `e1216dc`. On `--big` nothing is stuck. **A repeated flake**: the window test *a click on a rule's source selects the task it is from* (`tasks.test.ts`) failed in two of five runs here and once in four in TK38b, with no change near it: a row for `docs/28` (reliable tests) when that work resumes. Next: the user's by-hand pass, then piece C written out |
 | **increment 7** | piece C. **First part built and reviewed:** TK9 `cbb574f`, TK25a `22abfcd`, TK25 `1bda5bb`, as built `8fdf9ab` (TK9's [check]: `vnoc-search` unchanged, ghosts are a corpus of their own). Ghosts in the structure and on the canvas, `▣ n`, the lens, Show Planned Nodes: as `screens/02` §7. `similar.rs` stays an exact-name lookup (build/03 TK9 rewritten); a ghost's `plan.md` in search is a *later* row. The three main-window failures (skeleton, bend) need the Bend driver, as in every step since TK33. **Second part built and reviewed:** TK25b `f701fa1`, as built `643f7d7` (the filter *On node*, `code ▾`, Tasks on This Node, New Task Here). TK25b's test list missed `1.2.2`, which reads `count_likes` in `blog/store` (the reviewer's). **Next: the user's by-hand pass of piece C**; to raise in it: a filtered row's second line repeats its own number (`+ 1.1.2` under `1.1.2 + save_like`); an idea under the top task has no row in the TASKS tree (it lists units) |
-| **increment 8** | piece D built and reviewed: TK34a `5c09c3f` (the Order), TK34b `c630e26` (the Backlog), TK34 `c85c3c9` (the views), as built `4e43ffa`. The Order of likes is as `vnoc task show`'s needs give it (four columns, the longest chain 4 leaves); the Backlog ranks by drag. TK34b's test said the three plans are proposed, but the tests' Miniblog plans likes by you (the reviewer's, again). Seen: the Order at the top of `--big` is a tangle (about 11 000 arrows: its made-up parts each write files in one place). **The user's by-hand notes** (2026-12-16): a hovered row's buttons overlap its right side in TASKS; a `?` on each Overview box that says what it shows. Being agreed |
+| **increment 8** | piece D built and reviewed: TK34a `5c09c3f` (the Order), TK34b `c630e26` (the Backlog), TK34 `c85c3c9` (the views), as built `4e43ffa`. The Order of likes is as `vnoc task show`'s needs give it (four columns, the longest chain 4 leaves); the Backlog ranks by drag. TK34b's test said the three plans are proposed, but the tests' Miniblog plans likes by you (the reviewer's, again). Seen: the Order at the top of `--big` is a tangle (about 11 000 arrows: its made-up parts each write files in one place). **The user's by-hand notes** (2026-12-16): a hovered row's buttons overlap its right side in TASKS; a `?` on each Overview box that says what it shows (both being agreed); **the Order's arrows cover its cards: decided as TK34c** (`build/05`), the first commit of the next prompt |
 | **guarding against the agent** | no new rule and no new code now (hooks come later): the answer with no code, one row under *later, with hooks*, and go on. These need not go to Fable |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
 | TK4 and on | each has rows in `build/01` §6 |
@@ -151,26 +151,17 @@ Open and not blocking a step: where rules, skills and documents go when a task i
 
 ## 7. What to do first, in this order
 
-Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`): increment 3's is the last, at `8a438bd2`.
+Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
-1. **The disk.** It had 999 MB free after increment 3 (the coder deleted `target/debug/incremental` to finish). Nothing more can be
-   built until the user frees a few GB. Ask; never delete anything yourself.
-2. **Fable's questions** of `screens/02`: all answered (2026-12-13), and written into the files.
-3. **Then write pieces A to G of `screens/02` §10 out as steps in `build/05`**, one at a time, in the form increments 1 to 3 have
-   there (files, tests, commit; a table of settled things after each is built). `build/01` §1 already places them (increments 4 to 10, G after stop 1). Each step's open choices become rows of `build/01` §6, brought one at a time.
-   - **Piece A** is the panel and the look of `screens/02` §4, §6 (WHY, PLAN, TOUCHES, WAITS FOR, WAITED FOR BY, CHECK, RULES,
-     DOCUMENTS, FIELDS; no agent-only lines such as LEAVE or rest of file; no summary on a leaf; the agent's brief one click away),
-     the shared parts (state mark, role mark, a node's name, the bar, chips, task row and card) and the legend. Its first commit is
-     the one-slot `tasksChanged` fix of §6.
-   - **The core requests the Overview and the Order need** (what is under a focus, size and last change on a row, kind and labels
-     on a row, next up, stuck, lately, busy nodes, the longest chain) are computed in `crates/vnoc/src/tasks/`, never in
-     TypeScript (P1).
-   - **Checked against the model** (2026-12-13): an idea as a draft unit ranked by place needs nothing new stored; a task's kind and
-     labels are stored but **not yet on the core's rows** (`RowView` in `serve.rs` has the row's kind, unit/part/leaf, not the
-     user's): piece B adds them; *from connected tasks* (`screens/02` §6) is **after the core**: no step builds it.
-4. **The user's by-hand notes** of increments 1 to 3 are not in yet. When they come, each becomes a row of `build/01` §6, agreed with
-   them, before the next screen step's prompt. `tools/tasks-try` (`pnpm tasks:try`) makes `../vnoc-tasks-try/miniblog` fresh and
-   prints the line that opens it.
+1. **The user's two notes of 2026-12-16 still being agreed** (§6, increment 8's row), one at a time, each said back with where it
+   shows in Miniblog and a pick: a hovered TASKS row's buttons (`⌖ + ⋯`) cover its right side; a `?` on each Overview box saying what
+   it shows (its words from the core, as the page's legend). Each becomes a row of `build/01` §6 and a commit of the next prompt.
+2. **The next prompt**: TK34c first (`build/05`, decided), the agreed notes, then the next piece. `build/01` §1 places it: increment 9,
+   *work* (piece E: the Board, with TK7). Ask the user before choosing, and write the piece out in `build/05` with its open rows first.
+3. **Questions:** none open. `screens/02`'s were all answered on 2026-12-13 (`3cd8f1fb`) and are in the files.
+4. **The disk** had 9.9 GB free on 2026-12-16. Check `df -h` before each prompt; ask the user to free space below 3 GB; never delete.
+
+**One planner at a time.** Two sessions planning in this tree at once edit the same files; the user names which one plans.
 
 Lessons from reviewing TK0 to increment 3 (apply them):
 
