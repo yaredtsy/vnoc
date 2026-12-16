@@ -434,8 +434,14 @@
       ],
       "sent_back": null,
       "touches": [],
-      "waited_for_by": [],
-      "waits_for": [],
+      "waited_for_by": {
+        "flat": [],
+        "tree": []
+      },
+      "waits_for": {
+        "flat": [],
+        "tree": []
+      },
       "why": null
     },
     "title": "Add likes",

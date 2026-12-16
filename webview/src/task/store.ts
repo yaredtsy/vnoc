@@ -25,15 +25,28 @@ interface Held {
   planAll: boolean;
   /** the rules (by their place in the core's list) whose other lines were opened by a click */
   rulesOpen: number[];
+  /** how *waits for* and *waited for by* are drawn: grouped by where the tasks are, or in a line. One choice for both blocks, kept for the workspace */
+  waitsMode: "tree" | "flat";
+  /** the groups of the two blocks that are opened, as `<block>:<task id>`; a task's own panel, forgotten with it */
+  waitsOpen: string[];
 }
 
-export const useTaskPanel = create<Held>(() => ({ editing: null, selected: null, answer: null, tab: "brief", copied: false, dismissed: null, planAll: false, rulesOpen: [] }));
+export const useTaskPanel = create<Held>(() => ({ editing: null, selected: null, answer: null, tab: "brief", copied: false, dismissed: null, planAll: false, rulesOpen: [], waitsMode: "tree", waitsOpen: [] }));
 
 /** **Show all** of a plan of more than 8 lines, and **Show less**. */
 export const togglePlanAll = () => useTaskPanel.setState((s) => ({ planAll: !s.planAll }));
 
 /** A rule of several lines: its first is drawn, and a click draws the rest (or takes them away again). */
 export const toggleRule = (index: number) => useTaskPanel.setState((s) => ({ rulesOpen: s.rulesOpen.includes(index) ? s.rulesOpen.filter((i) => i !== index) : [...s.rulesOpen, index] }));
+
+/** *tree · flat* at the head of the waits blocks: both blocks change, and the choice is kept for the workspace (the dock's panel and the page's read the same). */
+export function setWaitsMode(waitsMode: "tree" | "flat"): void {
+  useTaskPanel.setState({ waitsMode });
+  void request("taskPanelState", { set: { waits: waitsMode } }).catch(() => {});
+}
+
+/** A group of the waits opens, or closes: its children are drawn one level down, and nothing under a folded group is. */
+export const toggleWait = (key: string) => useTaskPanel.setState((s) => ({ waitsOpen: s.waitsOpen.includes(key) ? s.waitsOpen.filter((k) => k !== key) : [...s.waitsOpen, key] }));
 
 /** A field of the panel opens in a box (the pencil beside it), or closes (Enter kept it, Escape cancelled). */
 export const setEditing = (editing: string | null) => useTaskPanel.setState({ editing });
@@ -80,7 +93,7 @@ function selectedNow(id: string | null, from?: "page"): void {
   const same = useTaskPanel.getState().selected === id;
   // the same task clicked again, outside the page, opens the dock's panel that its ✕ closed; the page's panel opens on a click on the page (`reopenPanel`)
   const reopen = !ON_PAGE && from !== "page";
-  useTaskPanel.setState(same ? (reopen ? { selected: id, dismissed: null } : { selected: id }) : { selected: id, answer: null, tab: "brief", editing: null, dismissed: null, planAll: false, rulesOpen: [] });
+  useTaskPanel.setState(same ? (reopen ? { selected: id, dismissed: null } : { selected: id }) : { selected: id, answer: null, tab: "brief", editing: null, dismissed: null, planAll: false, rulesOpen: [], waitsOpen: [] });
   loadPanel();
 }
 
@@ -90,3 +103,9 @@ request("taskSelected").then(
 );
 on("taskSelected", ({ id, from }) => selectedNow(id, from));
 on("tasksChanged", loadPanel);
+
+// what was kept for the workspace: read defensively, and only a flat choice changes the first (grouped) one
+request("taskPanelState", {}).then(
+  (kept) => kept?.waits === "flat" && useTaskPanel.setState({ waitsMode: "flat" }),
+  () => {},
+);

@@ -964,6 +964,36 @@ export interface TaskRelation {
   reason: TaskReason;
 }
 
+/** A line of a block of waits that is a task of its own: its row with its reason. */
+export interface TaskWaitRow extends TaskRelation {
+  kind: "row";
+}
+
+/**
+ * Tasks grouped by where they are (docs/29-tasks/screens/02 §6): the group's own task as a row, how many of the listed tasks are in it (at any depth), the core's words for it (`10 wait for this`, `waits for 3 of it`), and
+ * its items one level down, made the same way.
+ */
+export interface TaskWaitGroup {
+  kind: "group";
+  row: TaskRow;
+  count: number;
+  words: string;
+  items: TaskWaitItem[];
+}
+
+export type TaskWaitItem = TaskWaitRow | TaskWaitGroup;
+
+/** A block of the panel's waits: grouped by where the tasks are (`tree`, rows first, then groups), and the same tasks in a line (`flat`), for the switch. The count at the block's name is the flat list's. */
+export interface TaskWaits {
+  tree: TaskWaitItem[];
+  flat: TaskRelation[];
+}
+
+/** What the task panel keeps for the workspace, in the extension's own state: how its *waits for* and *waited for by* are drawn, one choice for both blocks. */
+export interface TaskPanelState {
+  waits: "tree" | "flat";
+}
+
 /** Where a rule comes from, as data: the page makes a link of it. */
 export type TaskRuleSource =
   /** the task whose `rules.md` it is (the project's, one above, or its own): the link selects it */
@@ -1037,8 +1067,8 @@ export interface TaskSections {
   /** a plan of more than 8 lines: its first 8, what the panel shows until **Show all**; null for a shorter plan */
   plan_head: string | null;
   touches: TaskTouchRow[];
-  waits_for: TaskRelation[];
-  waited_for_by: TaskRelation[];
+  waits_for: TaskWaits;
+  waited_for_by: TaskWaits;
   /** the command */
   check: string | null;
   rules: TaskRuleRow[];

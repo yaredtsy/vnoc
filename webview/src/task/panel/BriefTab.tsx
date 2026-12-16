@@ -101,8 +101,8 @@ export function BriefTab({ id, panel, columns }: { id: string; panel: TaskPanel;
               ))}
             </Section>
           )}
-          <Relations name="Waits for" part="waits-for" count={counts.waits_for} rows={s.waits_for} />
-          <Relations name="Waited for by" part="waited-for-by" count={counts.waited_for_by} rows={s.waited_for_by} />
+          <Relations name="Waits for" part="waits-for" count={counts.waits_for} waits={s.waits_for} />
+          <Relations name="Waited for by" part="waited-for-by" count={counts.waited_for_by} waits={s.waited_for_by} />
           <Lists id={id} sections={s} counts={counts} canEditRules={allows.rules} />
           <Fields sections={s} />
         </div>

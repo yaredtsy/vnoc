@@ -19,7 +19,7 @@ import { callLookup } from "@vnoc/shared/calls.ts";
 import { slowdown } from "@vnoc/shared/slowdown.ts";
 import { createHandlers } from "./relay";
 import { SessionStore } from "./session";
-import type { TaskButton, TasksPageState } from "@vnoc/shared/tasks.ts";
+import type { TaskButton, TaskPanelState, TasksPageState } from "@vnoc/shared/tasks.ts";
 import { TaskActions } from "./taskActions";
 import { pickNode } from "./pickNode";
 import { TASK_SCHEME, TaskPlanFiles, briefUri, planUri, rulesUri } from "./taskPlanFiles";
@@ -112,6 +112,7 @@ const toursPosts: Extract<Notes, { type: "toursDrawn" }>[] = [];
 const tasksPosts: Extract<Notes, { type: "tasksDrawn" }>[] = [];
 /** The key the Tasks page keeps its state under, for the workspace. */
 const TASKS_PAGE_KEY = "vnoc.tasksPage.v1";
+const TASK_PANEL_KEY = "vnoc.taskPanel.v1";
 /** What the Tasks page drew, each time it changed (for the test suite). */
 const tasksPagePosts: Extract<Notes, { type: "tasksPageDrawn" }>[] = [];
 /** The key **Show Planned Nodes** is kept under, for the workspace: on until it is switched off. */
@@ -479,6 +480,10 @@ export function activate(ctx: vscode.ExtensionContext) {
     tasksPageState: {
       get: () => ctx.workspaceState.get<TasksPageState>(TASKS_PAGE_KEY) ?? null,
       set: (state) => void ctx.workspaceState.update(TASKS_PAGE_KEY, state),
+    },
+    taskPanelState: {
+      get: () => ctx.workspaceState.get<TaskPanelState>(TASK_PANEL_KEY) ?? null,
+      set: (state) => void ctx.workspaceState.update(TASK_PANEL_KEY, state),
     },
     taskActions,
   });

@@ -26,6 +26,7 @@ interface Api {
   tasksClick(what: string): void;
   taskSelected(): string | null;
   taskSelect(id: string | null): void;
+  taskSelectOnPage(id: string | null): void;
   tasksStatusClick(): void;
   sidebarOpen(): boolean;
   webviewErrors(): string[];
@@ -386,6 +387,59 @@ suite("The Tasks page", () => {
     api.tasksPageClick("scroll:2400");
     await until("other rows", () => last()!.rows.length > 0 && last()!.rows[0].id !== first, 30_000);
     assert.ok(last()!.rowsDrawn < last()!.rowsTotal / 2, `${last()!.rowsDrawn} drawn of ${last()!.rowsTotal}`);
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+
+  test("the panel's waits are grouped by where the tasks are, a group opens one level at a time, and flat draws them all and is kept for the workspace", async function () {
+    this.timeout(180_000);
+    // the leaf that makes the new folder of the big plan: every other leaf of it waits for this one
+    const leaves = (await list({ show: "leaves" })).groups.flatMap((g) => g.rows);
+    const folder = leaves.find((r) => /^\d+\.0\.1$/.test(r.number ?? "") && r.line.includes("big"));
+    assert.ok(folder, `no leaf makes the folder: ${leaves.filter((r) => /\.0\.1$/.test(r.number ?? "")).map((r) => `${r.number} ${r.line}`).join(" | ")}`);
+    const core = (await api.request<{ task: { sections: { waited_for_by: { tree: { kind: string; items?: { row: { number: string } }[]; row: { number: string } }[]; flat: unknown[] } } } }>("vnoc/task", { id: folder.id })).task.sections.waited_for_by;
+    const topNumbers = core.tree.map((i) => i.row.number);
+    const groups = core.tree.filter((i) => i.kind === "group");
+    assert.ok(groups.length >= 2, "the other parts and units are groups");
+    assert.ok(topNumbers.length < core.flat.length / 2, `${topNumbers.length} lines for ${core.flat.length} tasks`);
+    api.taskSelectOnPage(folder.id);
+    const block = (name: string) => last()!.panelBlocks.find((b) => b.name === name)?.waits ?? null;
+    await until("the panel with its waits", () => last()!.panel === folder.id && block("Waited for by")?.items.length === topNumbers.length, 60_000);
+    // grouped first, folded: what the core grouped, in its order, and nothing under a group
+    let waits = block("Waited for by")!;
+    assert.strictEqual(waits.mode, "tree");
+    assert.deepStrictEqual(waits.items.map((i) => i.number), topNumbers);
+    assert.deepStrictEqual(waits.items.map((i) => i.group), core.tree.map((i) => i.kind === "group"));
+    assert.ok(waits.items.every((i) => i.depth === 0 && !i.open), "every group is folded");
+    assert.ok(waits.items.filter((i) => i.group).every((i) => /^\d+ wait for this$/.test(i.words ?? "")), `the core's words: ${JSON.stringify(waits.items.map((i) => i.words))}`);
+    // a group opens one level: its items, one level in, and no deeper
+    const unit = groups[groups.length - 1];
+    api.tasksPageClick(`waitsopen:${unit.row.number}`);
+    await until("the group open", () => block("Waited for by")!.items.length > topNumbers.length, 30_000);
+    waits = block("Waited for by")!;
+    const at = waits.items.findIndex((i) => i.number === unit.row.number);
+    assert.strictEqual(waits.items[at].open, true);
+    const inner = waits.items.slice(at + 1, at + 1 + unit.items!.length);
+    assert.deepStrictEqual(inner.map((i) => i.number), unit.items!.map((i) => i.row.number), "its children, as the core made them");
+    assert.ok(inner.every((i) => i.depth === 1 && !i.open), "one level in, those that are groups folded");
+    assert.strictEqual(waits.items.length, topNumbers.length + unit.items!.length, "nothing else came with it");
+    // flat: every task of the core's list, in a line
+    api.tasksPageClick("waitsmode:flat");
+    await until("flat", () => block("Waited for by")?.mode === "flat" && block("Waits for") === null, 30_000);
+    assert.strictEqual(block("Waited for by")!.items.length, core.flat.length, "every task, not a group");
+    // kept for the workspace: the page closed and opened again draws it flat
+    // (the old page's last note is still the newest until the new page says something: wait for a note made after it opened)
+    const noted = api.tasksPageDrawn().length;
+    api.tasksPageClose();
+    await until("the page closed", () => !api.tasksPageIsOpen(), 30_000);
+    await vscode.commands.executeCommand("vnoc.openTasks");
+    await until("the new page draws", () => api.tasksPageDrawn().length > noted, 60_000);
+    api.taskSelectOnPage(null);
+    api.taskSelectOnPage(folder.id);
+    await until("the panel again, flat", () => api.tasksPageDrawn().length > noted && last()?.panel === folder.id && block("Waited for by")?.mode === "flat", 60_000);
+    assert.strictEqual(block("Waited for by")!.items.length, core.flat.length);
+    // and back: the suite's other tests start grouped
+    api.tasksPageClick("waitsmode:tree");
+    await until("grouped again", () => block("Waited for by")?.mode === "tree", 30_000);
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 

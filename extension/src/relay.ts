@@ -2,7 +2,7 @@ import type { CallTreeResult, CodeResult, Draft, EditDiffParams, EditSaveParams,
 import type { ContextId, Session } from "@vnoc/shared/session.ts";
 import type { AsWritten, Place, StopId, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourUnreadable, TourView } from "@vnoc/shared/tours.ts";
 
-import type { TaskAnswer, TaskButton, TaskNodes, TasksBacklog, TasksBacklogParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskButton, TaskNodes, TaskPanelState, TasksBacklog, TasksBacklogParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "@vnoc/shared/tasks.ts";
 
 import { asksAgain } from "./askAgain.ts";
 import type { Docs } from "./docs";
@@ -96,6 +96,11 @@ export interface Deps {
     onCode(params?: TasksOnCodeParams): Promise<TasksOnCode>;
     /** the nodes a task lights on the canvas */
     taskNodes(id: string): Promise<TaskNodes>;
+  };
+  /** what the task panel keeps for the workspace, for the dock's and the page's alike: how its waits are drawn */
+  taskPanelState: {
+    get(): TaskPanelState | null;
+    set(state: TaskPanelState): void;
   };
   /** what the Tasks page keeps for the workspace (the extension's own state): the focus, the group, the sort, the columns hidden, the rows unfolded */
   tasksPageState: {
@@ -224,6 +229,10 @@ export function createHandlers(d: Deps): Handlers {
     tasksPageState: async ({ set } = {}) => {
       if (set) d.tasksPageState.set(set);
       return d.tasksPageState.get();
+    },
+    taskPanelState: async ({ set } = {}) => {
+      if (set) d.taskPanelState.set(set);
+      return d.taskPanelState.get();
     },
     tasksPageOpen: async (opts) => d.tasks.openPage(opts ?? {}),
   };

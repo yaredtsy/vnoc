@@ -234,8 +234,14 @@
           "why": "register the likes router"
         }
       ],
-      "waited_for_by": [],
-      "waits_for": [],
+      "waited_for_by": {
+        "flat": [],
+        "tree": []
+      },
+      "waits_for": {
+        "flat": [],
+        "tree": []
+      },
       "why": "the app serves the new router"
     },
     "title": "",

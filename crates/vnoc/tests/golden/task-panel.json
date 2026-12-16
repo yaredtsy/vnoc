@@ -302,141 +302,283 @@
           "why": "what a like holds"
         }
       ],
-      "waited_for_by": [
-        {
-          "reason": {
-            "more": 0,
-            "node": {
-              "address": "blog/store/likes.py::save_like",
-              "kind": "function",
-              "name": "save_like"
+      "waited_for_by": {
+        "flat": [
+          {
+            "reason": {
+              "more": 0,
+              "node": {
+                "address": "blog/store/likes.py::save_like",
+                "kind": "function",
+                "name": "save_like"
+              },
+              "words": "reads"
             },
-            "words": "reads"
+            "row": {
+              "all": null,
+              "allows": {
+                "add": false,
+                "moves": true,
+                "plan": true,
+                "rules": true,
+                "title": true,
+                "why": true
+              },
+              "bar": [],
+              "chips": [],
+              "depth": 0,
+              "done": null,
+              "dropped": 0,
+              "has_children": true,
+              "held_by": null,
+              "id": "likes:router",
+              "kind": "leaf",
+              "line": "like_post",
+              "mark": "⊘",
+              "node": {
+                "address": "blog/api/likes.py::like_post",
+                "kind": "function",
+                "name": "like_post"
+              },
+              "number": "1.2.1",
+              "parent": "likes:show",
+              "right": {
+                "kind": "needs",
+                "text": "needs 1.1.2"
+              },
+              "role": "+",
+              "state": "waiting"
+            }
           },
-          "row": {
-            "all": null,
-            "allows": {
-              "add": false,
-              "moves": true,
-              "plan": true,
-              "rules": true,
-              "title": true,
-              "why": true
+          {
+            "reason": {
+              "more": 0,
+              "node": {
+                "address": "blog/store/likes.py",
+                "kind": "file",
+                "name": "likes.py"
+              },
+              "words": "goes after this on"
             },
-            "bar": [],
-            "chips": [],
-            "depth": 0,
-            "done": null,
-            "dropped": 0,
-            "has_children": true,
-            "held_by": null,
-            "id": "likes:router",
-            "kind": "leaf",
-            "line": "like_post",
-            "mark": "⊘",
-            "node": {
-              "address": "blog/api/likes.py::like_post",
-              "kind": "function",
-              "name": "like_post"
-            },
-            "number": "1.2.1",
-            "parent": "likes:show",
-            "right": {
-              "kind": "needs",
-              "text": "needs 1.1.2"
-            },
-            "role": "+",
-            "state": "waiting"
+            "row": {
+              "all": null,
+              "allows": {
+                "add": false,
+                "moves": true,
+                "plan": true,
+                "rules": true,
+                "title": true,
+                "why": true
+              },
+              "bar": [],
+              "chips": [],
+              "depth": 0,
+              "done": null,
+              "dropped": 0,
+              "has_children": false,
+              "held_by": null,
+              "id": "likes:count",
+              "kind": "leaf",
+              "line": "count_likes",
+              "mark": "⊘",
+              "node": {
+                "address": "blog/store/likes.py::count_likes",
+                "kind": "function",
+                "name": "count_likes"
+              },
+              "number": "1.1.3",
+              "parent": "likes:store",
+              "right": {
+                "kind": "needs",
+                "text": "needs 1.0.1 +1"
+              },
+              "role": "+",
+              "state": "waiting"
+            }
           }
-        },
-        {
-          "reason": {
-            "more": 0,
-            "node": {
-              "address": "blog/store/likes.py",
-              "kind": "file",
-              "name": "likes.py"
+        ],
+        "tree": [
+          {
+            "kind": "row",
+            "reason": {
+              "more": 0,
+              "node": {
+                "address": "blog/store/likes.py",
+                "kind": "file",
+                "name": "likes.py"
+              },
+              "words": "goes after this on"
             },
-            "words": "goes after this on"
+            "row": {
+              "all": null,
+              "allows": {
+                "add": false,
+                "moves": true,
+                "plan": true,
+                "rules": true,
+                "title": true,
+                "why": true
+              },
+              "bar": [],
+              "chips": [],
+              "depth": 0,
+              "done": null,
+              "dropped": 0,
+              "has_children": false,
+              "held_by": null,
+              "id": "likes:count",
+              "kind": "leaf",
+              "line": "count_likes",
+              "mark": "⊘",
+              "node": {
+                "address": "blog/store/likes.py::count_likes",
+                "kind": "function",
+                "name": "count_likes"
+              },
+              "number": "1.1.3",
+              "parent": "likes:store",
+              "right": {
+                "kind": "needs",
+                "text": "needs 1.0.1 +1"
+              },
+              "role": "+",
+              "state": "waiting"
+            }
           },
-          "row": {
-            "all": null,
-            "allows": {
-              "add": false,
-              "moves": true,
-              "plan": true,
-              "rules": true,
-              "title": true,
-              "why": true
+          {
+            "kind": "row",
+            "reason": {
+              "more": 0,
+              "node": {
+                "address": "blog/store/likes.py::save_like",
+                "kind": "function",
+                "name": "save_like"
+              },
+              "words": "reads"
             },
-            "bar": [],
-            "chips": [],
-            "depth": 0,
-            "done": null,
-            "dropped": 0,
-            "has_children": false,
-            "held_by": null,
-            "id": "likes:count",
-            "kind": "leaf",
-            "line": "count_likes",
-            "mark": "⊘",
-            "node": {
-              "address": "blog/store/likes.py::count_likes",
-              "kind": "function",
-              "name": "count_likes"
-            },
-            "number": "1.1.3",
-            "parent": "likes:store",
-            "right": {
-              "kind": "needs",
-              "text": "needs 1.0.1 +1"
-            },
-            "role": "+",
-            "state": "waiting"
+            "row": {
+              "all": null,
+              "allows": {
+                "add": false,
+                "moves": true,
+                "plan": true,
+                "rules": true,
+                "title": true,
+                "why": true
+              },
+              "bar": [],
+              "chips": [],
+              "depth": 0,
+              "done": null,
+              "dropped": 0,
+              "has_children": true,
+              "held_by": null,
+              "id": "likes:router",
+              "kind": "leaf",
+              "line": "like_post",
+              "mark": "⊘",
+              "node": {
+                "address": "blog/api/likes.py::like_post",
+                "kind": "function",
+                "name": "like_post"
+              },
+              "number": "1.2.1",
+              "parent": "likes:show",
+              "right": {
+                "kind": "needs",
+                "text": "needs 1.1.2"
+              },
+              "role": "+",
+              "state": "waiting"
+            }
           }
-        }
-      ],
-      "waits_for": [
-        {
-          "reason": {
-            "more": 1,
-            "node": null,
-            "words": "creates its file"
-          },
-          "row": {
-            "all": null,
-            "allows": {
-              "add": false,
-              "moves": true,
-              "plan": true,
-              "rules": true,
-              "title": true,
-              "why": true
+        ]
+      },
+      "waits_for": {
+        "flat": [
+          {
+            "reason": {
+              "more": 1,
+              "node": null,
+              "words": "creates its file"
             },
-            "bar": [],
-            "chips": [],
-            "depth": 0,
-            "done": null,
-            "dropped": 0,
-            "has_children": false,
-            "held_by": null,
-            "id": "likes:+ blog/store/likes.py",
-            "kind": "leaf",
-            "line": "likes.py",
-            "mark": "○",
-            "node": {
-              "address": "blog/store/likes.py",
-              "kind": "file",
-              "name": "likes.py"
-            },
-            "number": "1.0.1",
-            "parent": "likes:new folders and files",
-            "right": null,
-            "role": "+",
-            "state": "ready"
+            "row": {
+              "all": null,
+              "allows": {
+                "add": false,
+                "moves": true,
+                "plan": true,
+                "rules": true,
+                "title": true,
+                "why": true
+              },
+              "bar": [],
+              "chips": [],
+              "depth": 0,
+              "done": null,
+              "dropped": 0,
+              "has_children": false,
+              "held_by": null,
+              "id": "likes:+ blog/store/likes.py",
+              "kind": "leaf",
+              "line": "likes.py",
+              "mark": "○",
+              "node": {
+                "address": "blog/store/likes.py",
+                "kind": "file",
+                "name": "likes.py"
+              },
+              "number": "1.0.1",
+              "parent": "likes:new folders and files",
+              "right": null,
+              "role": "+",
+              "state": "ready"
+            }
           }
-        }
-      ],
+        ],
+        "tree": [
+          {
+            "kind": "row",
+            "reason": {
+              "more": 1,
+              "node": null,
+              "words": "creates its file"
+            },
+            "row": {
+              "all": null,
+              "allows": {
+                "add": false,
+                "moves": true,
+                "plan": true,
+                "rules": true,
+                "title": true,
+                "why": true
+              },
+              "bar": [],
+              "chips": [],
+              "depth": 0,
+              "done": null,
+              "dropped": 0,
+              "has_children": false,
+              "held_by": null,
+              "id": "likes:+ blog/store/likes.py",
+              "kind": "leaf",
+              "line": "likes.py",
+              "mark": "○",
+              "node": {
+                "address": "blog/store/likes.py",
+                "kind": "file",
+                "name": "likes.py"
+              },
+              "number": "1.0.1",
+              "parent": "likes:new folders and files",
+              "right": null,
+              "role": "+",
+              "state": "ready"
+            }
+          }
+        ]
+      },
       "why": "keep one like, a second from the same user does nothing"
     },
     "title": "",

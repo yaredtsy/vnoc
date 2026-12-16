@@ -33,8 +33,10 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TaskRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, touch: { type: "TaskTouch" } },
   TaskAnswer: { task: { type: "TaskPanel" } },
   TaskPanel: { row: { type: "TaskRow" }, sections: { type: "TaskSections" }, children: { type: "TaskRow", list: true }, dropped: { type: "TaskRow", list: true }, log: { type: "TaskLogEntry", list: true }, plan: { type: "TaskPlanSummary" }, widest: { type: "TaskWideRipple", list: true }, buttons: { type: "TaskButton", list: true } },
-  TaskSections: { sent_back: { type: "TaskSentBack" }, handoff: { type: "TaskHandoffNote" }, touches: { type: "TaskTouchRow", list: true }, waits_for: { type: "TaskRelation", list: true }, waited_for_by: { type: "TaskRelation", list: true }, rules: { type: "TaskRuleRow", list: true }, documents: { type: "TaskDocumentRow", list: true }, fields: { type: "TaskFields" } },
+  TaskSections: { sent_back: { type: "TaskSentBack" }, handoff: { type: "TaskHandoffNote" }, touches: { type: "TaskTouchRow", list: true }, waits_for: { type: "TaskWaits" }, waited_for_by: { type: "TaskWaits" }, rules: { type: "TaskRuleRow", list: true }, documents: { type: "TaskDocumentRow", list: true }, fields: { type: "TaskFields" } },
   TaskTouchRow: { node: { type: "TaskNodeRef" }, place: { type: "TaskPlace" } },
+  TaskWaits: { flat: { type: "TaskRelation", list: true }, tree: { type: "TaskWaitRow", list: true } },
+  TaskWaitRow: { row: { type: "TaskRow" }, reason: { type: "TaskReason" } },
   TaskRelation: { row: { type: "TaskRow" }, reason: { type: "TaskReason" } },
   TaskReason: { node: { type: "TaskNodeRef" } },
   TaskFields: { labels: { type: "TaskLabelRow", list: true }, made: { type: "TaskMade" }, skills: { type: "TaskSkillRow", list: true } },
@@ -131,7 +133,7 @@ test("the task-panel goldens are TaskAnswers, a TaskPanel in each", () => {
   assert.ok(read("task-panel.json").task.log.length > 0, "a log entry is in a golden");
   // every section the page draws has a value in some golden, so that its keys are checked against a real one
   const all = ["task-panel.json", "task-panel-parent.json", "task-panel-ripple.json", "task-panel-proposed.json"].map((n) => read(n).task.sections);
-  for (const key of ["touches", "waits_for", "waited_for_by", "rules", "documents"]) assert.ok(all.some((s) => s[key].length > 0), `a golden has ${key}`);
+  for (const key of ["touches", "waits_for", "waited_for_by", "rules", "documents"]) assert.ok(all.some((s) => (Array.isArray(s[key]) ? s[key] : s[key].flat).length > 0), `a golden has ${key}`);
 });
 
 test("the tree's legend has the nine marks and the five roles, a parent's row has its bar and every row its chips", () => {

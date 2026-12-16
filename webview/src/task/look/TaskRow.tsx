@@ -115,6 +115,7 @@ export function TaskRow({
   dim: dimmed,
   strong,
   flush,
+  gutter,
   plainBar,
 }: {
   face: Face;
@@ -140,6 +141,8 @@ export function TaskRow({
   strong?: boolean;
   /** a row of a block of the panel (layout A): flush with the block's left edge, with no column for a chevron, and room for a reason on its right */
   flush?: boolean;
+  /** a flush row keeps the column of a chevron, so that its line stands where a group's does: the rows of a block that has groups */
+  gutter?: boolean;
   /** the bar is drawn whatever the row's width: a card's is (it is the card's second part), a row's is the first to go */
   plainBar?: boolean;
 }) {
@@ -210,7 +213,7 @@ export function TaskRow({
           <Codicon name="chevron-right" className={cn("text-[16px] motion-safe:transition-transform", inTree.open && "rotate-90")} />
         </button>
       ) : (
-        !flush && <span className={cn("flex-none", NO_CHEVRON)} />
+        (!flush || gutter === true) && <span className={cn("flex-none", NO_CHEVRON)} />
       )}
       <StateMark mark={face.mark} state={face.state} />
       {second === undefined ? (

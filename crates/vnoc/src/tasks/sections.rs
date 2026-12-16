@@ -138,6 +138,32 @@ pub struct Relation {
     pub reason: Reason,
 }
 
+/// A task that is waited for or waits, and everything under it that is too: **a group** (`screens/02` §6, *waits for · waited for by*). Its row is the task's own, `words` is the core's
+/// count (`10 wait for this`, `waits for 3 of it`), `items` are made the same way one level down.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WaitGroup {
+    pub row: RowView,
+    /// how many of the listed tasks are in it, at any depth (the task itself too when it is one of them)
+    pub count: usize,
+    pub words: String,
+    pub items: Vec<WaitItem>,
+}
+
+/// One line of a block of waits: a task of its own, with its reason, or a group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum WaitItem {
+    Row(Relation),
+    Group(WaitGroup),
+}
+
+/// A block of the panel's waits: grouped by where the tasks are (`tree`), and the same tasks one after the other (`flat`), for the page's switch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Waits {
+    pub tree: Vec<WaitItem>,
+    pub flat: Vec<Relation>,
+}
+
 /// Where a rule comes from, as data: the page makes a link of it (a task: select it; a node: reveal it).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -224,8 +250,8 @@ pub struct Sections {
     /// a plan of more than [`PLAN_SHOWN`] lines: its first lines, what the panel shows until **Show all**; none for a shorter plan
     pub plan_head: Option<String>,
     pub touches: Vec<TouchRow>,
-    pub waits_for: Vec<Relation>,
-    pub waited_for_by: Vec<Relation>,
+    pub waits_for: Waits,
+    pub waited_for_by: Waits,
     /// the command
     pub check: Option<String>,
     pub rules: Vec<RuleRow>,
@@ -274,8 +300,8 @@ pub(super) fn sections(
             .filter(|p| p.lines().count() > PLAN_SHOWN)
             .map(|p| p.lines().take(PLAN_SHOWN).collect::<Vec<_>>().join("\n")),
         touches: touches(ctx, id, allows),
-        waits_for: waits_for(draw, id),
-        waited_for_by: waited_for_by(draw, id),
+        waits_for: grouped(draw, id, waits_on(draw, id), true),
+        waited_for_by: grouped(draw, id, waited_on(draw, id), false),
         check: brief.check.clone(),
         rules: rules(ctx, &told),
         documents: told
@@ -484,11 +510,15 @@ fn node_ref_of(computed: &Computed, address: &Address, held: Option<&Touch>) -> 
 
 /// The tasks that `id` waits for, each with why: one row for each task, however many ways it is waited for.
 pub(super) fn waits_for(draw: &Draw, id: &TaskId) -> Vec<Relation> {
+    waits_on(draw, id).into_iter().map(|(_, r)| r).collect()
+}
+
+fn waits_on(draw: &Draw, id: &TaskId) -> Vec<(TaskId, Relation)> {
     relations(draw, draw.computed.unmet(id).collect(), true)
 }
 
 /// The tasks that wait for `id`.
-fn waited_for_by(draw: &Draw, id: &TaskId) -> Vec<Relation> {
+fn waited_on(draw: &Draw, id: &TaskId) -> Vec<(TaskId, Relation)> {
     let needs: Vec<&Need> = draw
         .computed
         .needs()
@@ -498,7 +528,7 @@ fn waited_for_by(draw: &Draw, id: &TaskId) -> Vec<Relation> {
     relations(draw, needs, false)
 }
 
-fn relations(draw: &Draw, needs: Vec<&Need>, waiting: bool) -> Vec<Relation> {
+fn relations(draw: &Draw, needs: Vec<&Need>, waiting: bool) -> Vec<(TaskId, Relation)> {
     // one row for a task, in the order of the plan's needs
     let mut order: Vec<&TaskId> = Vec::new();
     let mut by: BTreeMap<&TaskId, Vec<&Need>> = BTreeMap::new();
@@ -515,12 +545,108 @@ fn relations(draw: &Draw, needs: Vec<&Need>, waiting: bool) -> Vec<Relation> {
             let group = &by[other];
             let mut reason = reason_of(draw, group[0], waiting);
             reason.more = group.len() - 1;
-            Relation {
-                row: draw.row(other, draw.plan.parent(other), 0),
-                reason,
-            }
+            (
+                other.clone(),
+                Relation {
+                    row: draw.row(other, draw.plan.parent(other), 0),
+                    reason,
+                },
+            )
         })
         .collect()
+}
+
+/// A related task with its path from the top.
+struct Member {
+    id: TaskId,
+    relation: Relation,
+    path: Vec<TaskId>,
+}
+
+/// Where in `path` the task that stands for it is: the one level below the deepest task that is above both `mine` and the task, or the task's top when none is. A task that is above `mine`
+/// or under it is its own row.
+fn group_index(mine: &[TaskId], path: &[TaskId]) -> usize {
+    let common = mine.iter().zip(path).take_while(|(a, b)| a == b).count();
+    let at = common.min(mine.len() - 1).min(path.len() - 1);
+    if mine.contains(&path[at]) {
+        path.len() - 1
+    } else {
+        at
+    }
+}
+
+/// The block's two views: the tasks grouped by where they are, and in a line. `me` is the selected task.
+fn grouped(draw: &Draw, me: &TaskId, related: Vec<(TaskId, Relation)>, waiting: bool) -> Waits {
+    let flat: Vec<Relation> = related.iter().map(|(_, r)| r.clone()).collect();
+    let mine = draw.plan.path_to(me);
+    let order: BTreeMap<TaskId, usize> = draw
+        .plan
+        .depth_first()
+        .into_iter()
+        .enumerate()
+        .map(|(i, t)| (t, i))
+        .collect();
+    let members: Vec<Member> = related
+        .into_iter()
+        .map(|(id, relation)| Member {
+            path: draw.plan.path_to(&id),
+            id,
+            relation,
+        })
+        .collect();
+    let tree = if mine.is_empty() {
+        members.into_iter().map(|m| WaitItem::Row(m.relation)).collect()
+    } else {
+        level(draw, &order, &mine, members, None, waiting)
+    };
+    Waits { tree, flat }
+}
+
+/// One level of a block. `under`: the index in the paths of the group these are the children of (none at the top). A task alone under its key is its own row, whatever level the key is at; two or
+/// more are a group, whose own task (when it is one of them) is the group's row and not a child. Rows first, then groups, each in the plan's order.
+fn level(
+    draw: &Draw,
+    order: &BTreeMap<TaskId, usize>,
+    mine: &[TaskId],
+    members: Vec<Member>,
+    under: Option<usize>,
+    waiting: bool,
+) -> Vec<WaitItem> {
+    let place = |t: &TaskId| order.get(t).copied().unwrap_or(usize::MAX);
+    let mut by: BTreeMap<TaskId, (usize, Vec<Member>)> = BTreeMap::new();
+    for m in members {
+        let at = under.map_or_else(|| group_index(mine, &m.path), |k| k + 1);
+        let entry = by.entry(m.path[at].clone()).or_insert((at, Vec::new()));
+        entry.1.push(m);
+    }
+    let mut rows: Vec<(usize, WaitItem)> = Vec::new();
+    let mut groups: Vec<(usize, WaitItem)> = Vec::new();
+    for (key, (at, mut members)) in by {
+        if members.len() == 1 {
+            let m = members.remove(0);
+            rows.push((place(&m.id), WaitItem::Row(m.relation)));
+            continue;
+        }
+        let count = members.len();
+        let words = if waiting {
+            format!("waits for {count} of it")
+        } else {
+            format!("{count} wait for this")
+        };
+        let children: Vec<Member> = members.into_iter().filter(|m| m.id != key).collect();
+        groups.push((
+            place(&key),
+            WaitItem::Group(WaitGroup {
+                row: draw.row(&key, draw.plan.parent(&key), 0),
+                count,
+                words,
+                items: level(draw, order, mine, children, Some(at), waiting),
+            }),
+        ));
+    }
+    rows.sort_by_key(|(p, _)| *p);
+    groups.sort_by_key(|(p, _)| *p);
+    rows.into_iter().chain(groups).map(|(_, i)| i).collect()
 }
 
 // ------------------------------------------------------------------------------------------------------------------ rules

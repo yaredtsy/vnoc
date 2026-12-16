@@ -15,7 +15,8 @@ import { InPlace } from "./panel/InPlace.tsx";
 import { BriefTab } from "./panel/BriefTab.tsx";
 import { LogTab } from "./panel/LogTab.tsx";
 import { drawnOf } from "./drawn.ts";
-import { copyHandover, dismissPanel, setEditing, setTab, togglePlanAll, toggleRule, useTaskPanel } from "./store.ts";
+import { copyHandover, dismissPanel, setEditing, setTab, setWaitsMode, toggleWait, togglePlanAll, toggleRule, useTaskPanel } from "./store.ts";
+import { waitGroupKey } from "./panel/waits.ts";
 import { followSource } from "./panel/follow.ts";
 
 /**
@@ -31,12 +32,14 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
   const editing = useTaskPanel((s) => s.editing);
   const planAll = useTaskPanel((s) => s.planAll);
   const rulesOpen = useTaskPanel((s) => s.rulesOpen);
+  const waitsMode = useTaskPanel((s) => s.waitsMode);
+  const waitsOpen = useTaskPanel((s) => s.waitsOpen);
   // what the suite reads of what was drawn, and which of the text drawn is in the editor's font (docs/29-tasks/screens/02 §4: addresses, commands and ids, and nothing else)
   const box = useRef<HTMLElement>(null);
   // (the panel on the Tasks page tells the suite through the page's own note)
   // a panel its own ✕ closed draws nothing, and says so: the task is still the window's selection
   const shown = selected !== null && dismissed !== selected;
-  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [], box.current ? { blocks: blocksOf(box.current), planShown: planShownOf(box.current) } : undefined) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown, planAll, rulesOpen]);
+  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [], box.current ? { blocks: blocksOf(box.current), planShown: planShownOf(box.current) } : undefined) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown, planAll, rulesOpen, waitsMode, waitsOpen]);
   // the extension's test suite cannot click in a webview: it sends the click
   const handover = useRef<string | null>(null);
   handover.current = answer?.task?.handover ?? null;
@@ -61,7 +64,12 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
           if (touch) editTask(latest.current.id, "why", text.join(":"), touch.node.address);
         } else if (key === "brief") openBrief(latest.current.id ?? "");
         else if (key === "editplan" && held.current?.row.allows.plan && latest.current.id !== null) editPlan(latest.current.id);
-        else if (key === "showall" && held.current?.sections.plan_head != null) togglePlanAll();
+        // the switch of the waits blocks, and a group of them opened by its task's number
+        else if (key === "waitsmode:tree" || key === "waitsmode:flat") setWaitsMode(key === "waitsmode:flat" ? "flat" : "tree");
+        else if (key.startsWith("waitsopen:") && held.current) {
+          const group = waitGroupKey(held.current.sections, key.slice("waitsopen:".length));
+          if (group !== null) toggleWait(group);
+        } else if (key === "showall" && held.current?.sections.plan_head != null) togglePlanAll();
         else if (key.startsWith("rulesource:") || key.startsWith("rulemore:")) {
           // the n-th rule of the core's list: its source is followed, or its other lines drawn
           const [kind, n] = key.split(":");

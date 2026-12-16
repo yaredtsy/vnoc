@@ -6274,7 +6274,7 @@ fn the_panel_of_a_leaf_is_its_sections_and_the_agents_brief_is_what_show_prints(
         ]
     );
     // what it waits for, as `vnoc task show` has them, each with why; and who waits for it
-    let waits: Vec<String> = s["waits_for"]
+    let waits: Vec<String> = s["waits_for"]["flat"]
         .as_array()
         .unwrap()
         .iter()
@@ -6287,7 +6287,7 @@ fn the_panel_of_a_leaf_is_its_sections_and_the_agents_brief_is_what_show_prints(
             "1.1.1 Like · reads Like"
         ]
     );
-    let by: Vec<String> = s["waited_for_by"]
+    let by: Vec<String> = s["waited_for_by"]["flat"]
         .as_array()
         .unwrap()
         .iter()
@@ -9467,4 +9467,136 @@ fn a_plan_of_a_thousand_tasks_is_one_backlog_in_the_time_a_list_may_take() {
         "[measure] one backlog of {count} tasks took {cold:?}; the budget is {budget:?}"
     );
     core.finish();
+}
+
+/// `tools/tasks-try`'s `bigPlan`, as a plan file: four units of new code under `blog/gen/`, five parts each, ten leaves in each part, every leaf creating a function of its own.
+fn big_plan(top: &str) -> String {
+    let units = [
+        ("search", "Search the blog", "feature", Some("2026-12-20")),
+        ("tags", "Tag posts", "feature", Some("2027-01-15")),
+        ("export", "Export a blog", "chore", None),
+        ("stats", "Count what is read", "feature", None),
+    ];
+    let mut out = Vec::new();
+    for (u, (key, title, kind, due)) in units.iter().enumerate() {
+        let due_line = due.map_or(String::new(), |d| format!("due = \"{d}\"\n"));
+        out.push(format!(
+            "[[task]]\nkey = \"{key}\"\nunder = \"{top}\"\ntitle = \"{title}\"\nunit = true\nkind = \"{kind}\"\n{due_line}"
+        ));
+        for p in 0..5 {
+            out.push(format!(
+                "[[task]]\nkey = \"{key}-{p}\"\nunder = \"{key}\"\ntitle = \"{title}, part {}\"\n",
+                p + 1
+            ));
+            for l in 0..10 {
+                let own = if u == 0 && p == 0 && l == 0 {
+                    "due = \"2027-02-01\"\n"
+                } else {
+                    ""
+                };
+                out.push(format!(
+                    "[[task]]\nkey = \"{key}-{p}-{l}\"\nunder = \"{key}-{p}\"\ncreates = \"blog/gen/{key}_{p}.py::{key}_{p}_step_{l}\"\nnode-kind = \"function\"\nwhy = \"step {} of part {} of {}\"\n{own}",
+                    l + 1,
+                    p + 1,
+                    title.to_lowercase()
+                ));
+            }
+        }
+    }
+    out.join("\n")
+}
+
+/// The ids and the lines of one block of a panel's waits, as the page draws them: a row is `number`, a group is `number (count) words` and its items one level in.
+fn wait_lines(items: &Value, depth: usize, out: &mut Vec<String>) {
+    for item in items.as_array().unwrap() {
+        let number = item["row"]["number"].as_str().unwrap_or("");
+        if item["kind"] == "group" {
+            out.push(format!(
+                "{}{number} ({}) {}",
+                "  ".repeat(depth),
+                item["count"],
+                item["words"].as_str().unwrap()
+            ));
+            wait_lines(&item["items"], depth + 1, out);
+        } else {
+            out.push(format!("{}{number}", "  ".repeat(depth)));
+        }
+    }
+}
+
+#[test]
+fn the_waits_of_a_panel_are_grouped_by_where_the_tasks_are_and_a_group_opens_one_level_at_a_time() {
+    let root = tasks_project("waits-grouped");
+    let ids = plan_miniblog(&root);
+    let top = id_of(&ids, "miniblog:miniblog").to_string();
+    let made = vnoc_task(&root, &["plan", "--file", "-", "--json"], &big_plan(&top), None);
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    let mut core = list_core(&root, "2026-12-15");
+    let list = core
+        .request("vnoc/tasksList", json!({ "group": "plan", "show": "all" }))
+        .unwrap();
+    let id = |number: &str| list_row(&list, number)["id"].as_str().unwrap().to_string();
+    let panel = |core: &mut Core, number: &str| {
+        let answer = core.request("vnoc/task", json!({ "id": id(number) })).unwrap();
+        answer["task"].clone()
+    };
+
+    // the leaf that makes the folder: 70 wait for it, as rows (its own part) and groups
+    let folder = panel(&mut core, "4.0.1");
+    let waited = &folder["sections"]["waited_for_by"];
+    assert_eq!(waited["flat"].as_array().unwrap().len(), 70);
+    assert_eq!(folder["counts"]["waited_for_by"], 70, "the count is the flat list's");
+    let mut lines = Vec::new();
+    wait_lines(&waited["tree"], 0, &mut lines);
+    let top_level: Vec<&str> = lines.iter().filter(|l| !l.starts_with(' ')).map(String::as_str).collect();
+    assert_eq!(
+        top_level,
+        [
+            "4.0.2", "4.0.3", "4.0.4", "4.0.5", "4.0.6",
+            "4.1 (10) 10 wait for this", "4.2 (10) 10 wait for this", "4.3 (10) 10 wait for this",
+            "4.4 (10) 10 wait for this", "4.5 (10) 10 wait for this",
+            "5 (5) 5 wait for this", "6 (5) 5 wait for this", "7 (5) 5 wait for this",
+        ],
+        "{lines:#?}"
+    );
+    // the counts add up to the flat list: a row is one
+    let sum: u64 = waited["tree"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["count"].as_u64().unwrap_or(1))
+        .sum();
+    assert_eq!(sum, 70);
+    // 5 opens to one group, 5.0, which opens to its tasks: only what waits is in it
+    let five = waited["tree"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["row"]["number"] == "5")
+        .unwrap();
+    let mut inner = Vec::new();
+    wait_lines(&five["items"], 0, &mut inner);
+    assert_eq!(
+        inner,
+        ["5.0 (5) 5 wait for this", "  5.0.1", "  5.0.2", "  5.0.3", "  5.0.4", "  5.0.5"]
+    );
+
+    // the other side: a leaf of 5.0 waits for one task, which is its own row
+    let waiter = panel(&mut core, "5.0.1");
+    let mut waits = Vec::new();
+    wait_lines(&waiter["sections"]["waits_for"]["tree"], 0, &mut waits);
+    assert_eq!(waiter["sections"]["waits_for"]["flat"].as_array().unwrap().len(), waits.len());
+
+    // Miniblog's own panels: every group is one task, so the tree has the flat list's rows, in the plan's order (the flat list keeps the order of the needs)
+    let save = panel(&mut core, "1.1.2");
+    let mut by = Vec::new();
+    wait_lines(&save["sections"]["waited_for_by"]["tree"], 0, &mut by);
+    assert_eq!(by, ["1.1.3", "1.2.1"]);
+    let flat: Vec<&str> = save["sections"]["waited_for_by"]["flat"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["row"]["number"].as_str().unwrap())
+        .collect();
+    assert_eq!(flat, ["1.2.1", "1.1.3"]);
 }

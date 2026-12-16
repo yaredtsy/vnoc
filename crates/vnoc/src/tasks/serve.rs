@@ -784,8 +784,8 @@ fn panel_of(ctx: &Ctx, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
     let sections = sections::sections(ctx, &draw, &brief, id, &edit::allows(plan, id), log);
     let counts = PanelCounts {
         touches: sections.touches.len(),
-        waits_for: sections.waits_for.len(),
-        waited_for_by: sections.waited_for_by.len(),
+        waits_for: sections.waits_for.flat.len(),
+        waited_for_by: sections.waited_for_by.flat.len(),
         under: children.len(),
         dropped: dropped.len(),
         rules: sections.rules.len(),
@@ -2367,11 +2367,11 @@ mod tests {
             !s.touches[1].edit,
             "a ripple's node is edited in its own task"
         );
-        assert_eq!(s.waits_for.len(), 1);
-        assert_eq!(s.waits_for[0].row.number.as_deref(), Some("1.1.2"));
-        assert_eq!(s.waits_for[0].reason.words, "reads");
+        assert_eq!(s.waits_for.flat.len(), 1);
+        assert_eq!(s.waits_for.flat[0].row.number.as_deref(), Some("1.1.2"));
+        assert_eq!(s.waits_for.flat[0].reason.words, "reads");
         assert_eq!(
-            s.waits_for[0].reason.node.as_ref().unwrap().name,
+            s.waits_for.flat[0].reason.node.as_ref().unwrap().name,
             "save_like"
         );
         // and the other way: the leaf it waits for knows who waits for it, and why
@@ -2379,6 +2379,7 @@ mod tests {
         let by: Vec<(&str, &str)> = save
             .sections
             .waited_for_by
+            .flat
             .iter()
             .map(|r| (r.row.number.as_deref().unwrap(), r.reason.words.as_str()))
             .collect();

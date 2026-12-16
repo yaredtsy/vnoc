@@ -28,7 +28,7 @@ export interface Seen {
   selected: string | null;
   panel: string | null;
   panelHead: string | null;
-  panelBlocks: { name: string; count: number | null }[];
+  panelBlocks: { name: string; count: number | null; waits?: { mode: string; items: { number: string | null; group: boolean; open: boolean; depth: number; words: string | null }[] } | null }[];
   open: ReadonlySet<string>;
   narrow: boolean;
   legend: boolean;

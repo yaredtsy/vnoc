@@ -49,6 +49,9 @@ export function TasksPage() {
   const haveFocus = useSession((s) => focusedNode(s) !== null);
   const panelAnswer = useTaskPanel((s) => s.answer);
   const dismissed = useTaskPanel((s) => s.dismissed);
+  // the panel's waits, drawn grouped or in a line and with some groups open: the report of the blocks is made again when they change
+  const waitsMode = useTaskPanel((s) => s.waitsMode);
+  const waitsOpen = useTaskPanel((s) => s.waitsOpen);
   const [wide, setWide] = useState(typeof window === "undefined" ? 1200 : window.innerWidth);
   const scroller = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -261,7 +264,7 @@ export function TasksPage() {
     // the blocks of the panel as laid out (it is in this page, and has been drawn by now)
     const panelBox = box.current?.querySelector("[data-part=task-panel]");
     post(drawnOf({ kept, search, list, frame, overview: view === "overview" && overview !== null ? drawnOverview(box.current) : null, order: view === "order" && order !== null ? drawnOrder(box.current, picked, chained) : null, backlog: view === "backlog" && backlog !== null ? drawnBacklog(box.current, copied) : null, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, panelBlocks: panelShown && panelBox ? blocksOf(panelBox) : [], open, narrow, legend: legendOpen }));
-  }, [kept, search, list, overview, order, backlog, picked, chained, help, copied, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen, heldHeight, boxMoved]);
+  }, [kept, search, list, overview, order, backlog, picked, chained, help, copied, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen, heldHeight, boxMoved, waitsMode, waitsOpen]);
 
   const crumbs = frame?.crumbs.filter((c) => !c.project) ?? [];
   const yours = turn?.count ?? 0;

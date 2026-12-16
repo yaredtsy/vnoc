@@ -2,7 +2,7 @@
 // (docs/10-ui-rework/01-state.md §4). Types only: nothing here runs, so any side can import it.
 
 import type { ContextId, Intent, Session } from "./session";
-import type { BacklogDrawn, OnCodeDrawn, OrderDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TasksList, TasksBacklog, TasksBacklogParams, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
+import type { BacklogDrawn, OnCodeDrawn, OrderDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TaskPanelState, TasksList, TasksBacklog, TasksBacklogParams, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
 import type { AsWritten, Place, SettingChoice, StopId, TourAskAnswer, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourSettingsAnswer, TourUnreadable, TourView } from "./tours";
 
 export type Kind = "folder" | "file" | "class" | "function";
@@ -431,6 +431,8 @@ export interface Requests {
   openUrl: { params: { url: string }; result: void };
   /** The Tasks page, as the page keeps it for the workspace (the view, the focus, the group, the sort, the hidden columns, what is unfolded): with `set`, keeps it; without, gives what was kept (null: nothing yet). It is the extension's own state, never the store's */
   tasksPageState: { params: { set?: TasksPageState }; result: TasksPageState | null };
+  /** What the task panel keeps for the workspace (how its waits are drawn: grouped or in a line), in the extension's own state, for the dock's panel and the page's alike: with `set`, keeps it; without, gives what was kept (null: nothing yet) */
+  taskPanelState: { params: { set?: TaskPanelState }; result: TaskPanelState | null };
   /** `⊞` on the title of TASKS, and `⌖` on a row: the Tasks page comes up (an editor tab beside the canvas), on the List, focused on `focus` and with *Your turn* open over it when `turn` */
   tasksPageOpen: { params: { focus?: string; turn?: boolean }; result: void };
   /** A button of a task, or of a row of *Your turn*, was clicked: the host asks what the button says to ask (a line in VS Code's input box, a pick, one yes), sends the verb to the core (`vnoc/tasksDo`, by you) and shows the answer or the refusal as a message. `look` only selects the task. The page then hears `tasksChanged` */
@@ -604,7 +606,7 @@ export type Notes =
       /** the page's panel is showing this task (null: closed) */
       panel: string | null;
       /** the blocks of the page's panel, as drawn, in order: each one's name and count (empty while the panel is closed) */
-      panelBlocks: { name: string; count: number | null }[];
+      panelBlocks: { name: string; count: number | null; waits?: { mode: string; items: { number: string | null; group: boolean; open: boolean; depth: number; words: string | null }[] } | null }[];
       /** the one line instead of rows: no store, no plan */
       message: string | null;
       /** the two lines of what a plan is, and the line to copy; null when it is not drawn */
@@ -661,7 +663,7 @@ export type Notes =
       controls: string[];
       mono: string[];
       /** the blocks of the Brief tab as drawn, in order: each block's name and the count at it (null: a block with none) */
-      blocks: { name: string; count: number | null }[];
+      blocks: { name: string; count: number | null; waits?: { mode: string; items: { number: string | null; group: boolean; open: boolean; depth: number; words: string | null }[] } | null }[];
       /** the plan as drawn: how many lines of it, and whether **Show all** is there (the plan is long and shown cut) */
       planShown: { lines: number; showAll: boolean } | null;
     } // the canvas's task panel drew this (`blocks`: each block of the Brief tab, read from the page as drawn; `planShown`: the lines of the plan drawn, and `Show all` when it is cut; `sections`: what the Brief tab drew from the core's sections, in its words; `mono`: the text of the panel that is set in the editor's font, read from the page as drawn: addresses, commands and ids and nothing else; `plan`: a proposed task's summary line, `widest`: its widest ripples, `buttons`: the verbs it has, in the order drawn; `id`: the selected task, null: no panel; `gone`: the core's words when the task is not in the store any more; `head`: its row's words; `under`: the line above it, `holder`: who has it; `children` and `dropped`: a parent's rows, each with its bar as `n state`; `log`: the entries, oldest first; `handover`: what `▶` copies, `copied`: it was just copied, `title`: its own title as written, `controls`: what the panel draws to edit it, from the core's `allows`: `title`, `why` (on each touch), `plan` (`✎ Edit plan`) and `rules` (`✎ Edit rules`)): the extension's test suite uses it
