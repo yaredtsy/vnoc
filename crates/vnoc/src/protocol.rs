@@ -1202,6 +1202,29 @@ impl Request for TasksOrder {
     const METHOD: &'static str = "vnoc/tasksOrder";
 }
 
+/// `vnoc/tasksBoard`: the Board of the Tasks page (`tasks::board::BoardView`), ready to draw, **read only**: where the work is. The columns *Todo · Doing · Needs you · Review · Done* with their counts; a card for each
+/// task one level under the focus (`show: cards`, the default) or for each leaf under it in rows by the focus's children (`show: leaves`), in the column of its state (a parent's: the state it rolls up to); in *Todo* the
+/// ready cards first, the waiting ones after them and dim, with what they wait for; the proposed line under the columns, each with the core's *Approve*; and on each card the other cards that write a node it writes
+/// (`meets`). Nothing here moves a card. Asked again after `vnoc/tasksChanged`. With no store: `store: false` and the words to say.
+pub enum TasksBoard {}
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct TasksBoardParams {
+    /// only what is under this task; none is the project
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+    /// `cards` (a task one level under the focus) or `leaves` (every leaf under it, in rows by the focus's children)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<String>,
+}
+
+impl Request for TasksBoard {
+    type Params = TasksBoardParams;
+    /// `BoardView`
+    type Result = serde_json::Value;
+    const METHOD: &'static str = "vnoc/tasksBoard";
+}
+
 /// `vnoc/tasksBacklog`: the Backlog of the Tasks page (`tasks::backlog::BacklogView`), ready to draw: one ranked list for each top task. Above the line the plans in work and those that wait for your yes; below it the ideas, in
 /// the order you want them, each with the line that hands it to an agent to plan; the dropped, with why. A drag sends `vnoc/tasksDo` `move`. Asked again after `vnoc/tasksChanged`. With no store: `store: false` and the words to say.
 pub enum TasksBacklog {}

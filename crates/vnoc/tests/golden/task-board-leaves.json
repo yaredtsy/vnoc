@@ -1,0 +1,670 @@
+{
+  "columns": [
+    {
+      "count": 4,
+      "empty": "nothing waits to be started",
+      "key": "todo",
+      "title": "Todo",
+      "yours": false
+    },
+    {
+      "count": 1,
+      "empty": "nothing is being worked on",
+      "key": "doing",
+      "title": "Doing",
+      "yours": false
+    },
+    {
+      "count": 0,
+      "empty": "nothing waits for you",
+      "key": "needs-you",
+      "title": "Needs you",
+      "yours": true
+    },
+    {
+      "count": 1,
+      "empty": "nothing to review",
+      "key": "review",
+      "title": "Review",
+      "yours": true
+    },
+    {
+      "count": 0,
+      "empty": "nothing is done yet",
+      "key": "done",
+      "title": "Done",
+      "yours": false
+    }
+  ],
+  "crumbs": [
+    {
+      "id": "miniblog:miniblog",
+      "number": null,
+      "project": true,
+      "text": "Miniblog",
+      "title": "Miniblog"
+    },
+    {
+      "id": "likes:likes",
+      "number": "1",
+      "project": false,
+      "text": "1 Add likes",
+      "title": "Add likes"
+    }
+  ],
+  "empty": null,
+  "focus": "likes:likes",
+  "focus_gone": null,
+  "head": {
+    "show": "leaves",
+    "size": "6 leaves",
+    "title": "Add likes"
+  },
+  "lanes": [
+    {
+      "cells": [
+        {
+          "cards": [
+            {
+              "all": null,
+              "allows": {
+                "add": false,
+                "moves": true,
+                "plan": true,
+                "rules": true,
+                "title": true,
+                "why": true
+              },
+              "bar": [],
+              "changed": null,
+              "chips": [],
+              "column": "todo",
+              "depth": 0,
+              "done": null,
+              "dropped": 0,
+              "due": null,
+              "has_children": false,
+              "held_by": null,
+              "id": "likes:+ blog/store/likes.py",
+              "kind": "leaf",
+              "labels": [],
+              "line": "likes.py",
+              "mark": "○",
+              "matched": true,
+              "meets": [],
+              "node": {
+                "address": "blog/store/likes.py",
+                "kind": "file",
+                "name": "likes.py"
+              },
+              "number": "1.0.1",
+              "parent": null,
+              "right": null,
+              "role": "+",
+              "size": {
+                "files": 1,
+                "folder": "blog/store",
+                "leaves": 1,
+                "nodes": 1,
+                "text": "blog/store"
+              },
+              "state": "ready",
+              "unit_kind": null,
+              "waiting": false
+            }
+          ],
+          "column": "todo"
+        },
+        {
+          "cards": [],
+          "column": "doing"
+        },
+        {
+          "cards": [],
+          "column": "needs-you"
+        },
+        {
+          "cards": [],
+          "column": "review"
+        },
+        {
+          "cards": [],
+          "column": "done"
+        }
+      ],
+      "head": {
+        "all": 1,
+        "allows": {
+          "add": true,
+          "moves": true,
+          "plan": true,
+          "rules": true,
+          "title": true,
+          "why": false
+        },
+        "bar": [
+          {
+            "count": 1,
+            "mark": "○",
+            "state": "ready"
+          }
+        ],
+        "changed": null,
+        "chips": [],
+        "depth": 0,
+        "done": 0,
+        "dropped": 0,
+        "due": null,
+        "has_children": true,
+        "held_by": null,
+        "id": "likes:new folders and files",
+        "kind": "part",
+        "labels": [],
+        "line": "new folders and files",
+        "mark": "○",
+        "matched": true,
+        "node": null,
+        "number": "1.0",
+        "parent": null,
+        "right": null,
+        "role": null,
+        "size": {
+          "files": 1,
+          "folder": null,
+          "leaves": 1,
+          "nodes": 1,
+          "text": "1 node · 1 file"
+        },
+        "state": "ready",
+        "unit_kind": null
+      }
+    },
+    {
+      "cells": [
+        {
+          "cards": [
+            {
+              "all": null,
+              "allows": {
+                "add": false,
+                "moves": true,
+                "plan": true,
+                "rules": true,
+                "title": true,
+                "why": true
+              },
+              "bar": [],
+              "changed": null,
+              "chips": [],
+              "column": "todo",
+              "depth": 0,
+              "done": null,
+              "dropped": 0,
+              "due": null,
+              "has_children": false,
+              "held_by": null,
+              "id": "likes:count",
+              "kind": "leaf",
+              "labels": [],
+              "line": "count_likes",
+              "mark": "⊘",
+              "matched": true,
+              "meets": [],
+              "node": {
+                "address": "blog/store/likes.py::count_likes",
+                "kind": "function",
+                "name": "count_likes"
+              },
+              "number": "1.1.3",
+              "parent": null,
+              "right": {
+                "kind": "needs",
+                "text": "needs 1.0.1 +1"
+              },
+              "role": "+",
+              "size": {
+                "files": 1,
+                "folder": "blog/store",
+                "leaves": 1,
+                "nodes": 1,
+                "text": "blog/store"
+              },
+              "state": "waiting",
+              "unit_kind": null,
+              "waiting": true
+            }
+          ],
+          "column": "todo"
+        },
+        {
+          "cards": [
+            {
+              "all": null,
+              "allows": {
+                "add": false,
+                "moves": true,
+                "plan": true,
+                "rules": true,
+                "title": true,
+                "why": true
+              },
+              "bar": [],
+              "changed": null,
+              "chips": [],
+              "column": "doing",
+              "depth": 0,
+              "done": null,
+              "dropped": 0,
+              "due": null,
+              "has_children": false,
+              "held_by": "claude-A",
+              "id": "likes:save",
+              "kind": "leaf",
+              "labels": [],
+              "line": "save_like",
+              "mark": "◐",
+              "matched": true,
+              "meets": [],
+              "node": {
+                "address": "blog/store/likes.py::save_like",
+                "kind": "function",
+                "name": "save_like"
+              },
+              "number": "1.1.2",
+              "parent": null,
+              "right": {
+                "kind": "held",
+                "text": "claude-A"
+              },
+              "role": "+",
+              "size": {
+                "files": 1,
+                "folder": "blog/store",
+                "leaves": 1,
+                "nodes": 1,
+                "text": "blog/store"
+              },
+              "state": "doing",
+              "unit_kind": null,
+              "waiting": false
+            }
+          ],
+          "column": "doing"
+        },
+        {
+          "cards": [],
+          "column": "needs-you"
+        },
+        {
+          "cards": [
+            {
+              "all": null,
+              "allows": {
+                "add": false,
+                "moves": true,
+                "plan": true,
+                "rules": true,
+                "title": true,
+                "why": true
+              },
+              "bar": [],
+              "changed": null,
+              "chips": [],
+              "column": "review",
+              "depth": 0,
+              "done": null,
+              "dropped": 0,
+              "due": null,
+              "has_children": false,
+              "held_by": null,
+              "id": "likes:like",
+              "kind": "leaf",
+              "labels": [],
+              "line": "Like",
+              "mark": "◎",
+              "matched": true,
+              "meets": [],
+              "node": {
+                "address": "blog/models/like.py::Like",
+                "kind": "class",
+                "name": "Like"
+              },
+              "number": "1.1.1",
+              "parent": null,
+              "right": null,
+              "role": "+",
+              "size": {
+                "files": 1,
+                "folder": "blog/models",
+                "leaves": 1,
+                "nodes": 1,
+                "text": "blog/models"
+              },
+              "state": "review",
+              "unit_kind": null,
+              "waiting": false
+            }
+          ],
+          "column": "review"
+        },
+        {
+          "cards": [],
+          "column": "done"
+        }
+      ],
+      "head": {
+        "all": 3,
+        "allows": {
+          "add": true,
+          "moves": true,
+          "plan": true,
+          "rules": true,
+          "title": true,
+          "why": false
+        },
+        "bar": [
+          {
+            "count": 1,
+            "mark": "◐",
+            "state": "doing"
+          },
+          {
+            "count": 1,
+            "mark": "◎",
+            "state": "review"
+          },
+          {
+            "count": 1,
+            "mark": "⊘",
+            "state": "waiting"
+          }
+        ],
+        "changed": null,
+        "chips": [],
+        "depth": 0,
+        "done": 0,
+        "dropped": 0,
+        "due": null,
+        "has_children": true,
+        "held_by": null,
+        "id": "likes:store",
+        "kind": "part",
+        "labels": [],
+        "line": "Store likes",
+        "mark": "◎",
+        "matched": true,
+        "node": null,
+        "number": "1.1",
+        "parent": null,
+        "right": null,
+        "role": null,
+        "size": {
+          "files": 2,
+          "folder": null,
+          "leaves": 3,
+          "nodes": 3,
+          "text": "3 nodes · 2 files"
+        },
+        "state": "review",
+        "unit_kind": null
+      }
+    },
+    {
+      "cells": [
+        {
+          "cards": [
+            {
+              "all": null,
+              "allows": {
+                "add": false,
+                "moves": true,
+                "plan": true,
+                "rules": true,
+                "title": true,
+                "why": true
+              },
+              "bar": [],
+              "changed": null,
+              "chips": [],
+              "column": "todo",
+              "depth": 0,
+              "done": null,
+              "dropped": 0,
+              "due": null,
+              "has_children": true,
+              "held_by": null,
+              "id": "likes:router",
+              "kind": "leaf",
+              "labels": [],
+              "line": "like_post",
+              "mark": "⊘",
+              "matched": true,
+              "meets": [],
+              "node": {
+                "address": "blog/api/likes.py::like_post",
+                "kind": "function",
+                "name": "like_post"
+              },
+              "number": "1.2.1",
+              "parent": null,
+              "right": {
+                "kind": "needs",
+                "text": "needs 1.1.2"
+              },
+              "role": "+",
+              "size": {
+                "files": 2,
+                "folder": "blog/api",
+                "leaves": 1,
+                "nodes": 2,
+                "text": "blog/api"
+              },
+              "state": "waiting",
+              "unit_kind": null,
+              "waiting": true
+            },
+            {
+              "all": null,
+              "allows": {
+                "add": false,
+                "moves": true,
+                "plan": true,
+                "rules": true,
+                "title": true,
+                "why": true
+              },
+              "bar": [],
+              "changed": null,
+              "chips": [],
+              "column": "todo",
+              "depth": 0,
+              "done": null,
+              "dropped": 0,
+              "due": null,
+              "has_children": false,
+              "held_by": null,
+              "id": "likes:rank",
+              "kind": "leaf",
+              "labels": [],
+              "line": "rank_posts",
+              "mark": "⊘",
+              "matched": true,
+              "meets": [],
+              "node": {
+                "address": "blog/feed.py::rank_posts",
+                "kind": "function",
+                "name": "rank_posts"
+              },
+              "number": "1.2.2",
+              "parent": null,
+              "right": {
+                "kind": "needs",
+                "text": "needs 1.1.3"
+              },
+              "role": "✎",
+              "size": {
+                "files": 1,
+                "folder": "blog",
+                "leaves": 1,
+                "nodes": 1,
+                "text": "blog"
+              },
+              "state": "waiting",
+              "unit_kind": null,
+              "waiting": true
+            }
+          ],
+          "column": "todo"
+        },
+        {
+          "cards": [],
+          "column": "doing"
+        },
+        {
+          "cards": [],
+          "column": "needs-you"
+        },
+        {
+          "cards": [],
+          "column": "review"
+        },
+        {
+          "cards": [],
+          "column": "done"
+        }
+      ],
+      "head": {
+        "all": 2,
+        "allows": {
+          "add": true,
+          "moves": true,
+          "plan": true,
+          "rules": true,
+          "title": true,
+          "why": false
+        },
+        "bar": [
+          {
+            "count": 2,
+            "mark": "⊘",
+            "state": "waiting"
+          }
+        ],
+        "changed": null,
+        "chips": [],
+        "depth": 0,
+        "done": 0,
+        "dropped": 0,
+        "due": null,
+        "has_children": true,
+        "held_by": null,
+        "id": "likes:show",
+        "kind": "part",
+        "labels": [],
+        "line": "Show them",
+        "mark": "⊘",
+        "matched": true,
+        "node": null,
+        "number": "1.2",
+        "parent": null,
+        "right": null,
+        "role": null,
+        "size": {
+          "files": 3,
+          "folder": null,
+          "leaves": 2,
+          "nodes": 3,
+          "text": "3 nodes · 3 files"
+        },
+        "state": "waiting",
+        "unit_kind": null
+      }
+    }
+  ],
+  "legend": {
+    "marks": [
+      {
+        "mark": "◇",
+        "state": "proposed",
+        "words": "a plan nobody has approved yet"
+      },
+      {
+        "mark": "○",
+        "state": "ready",
+        "words": "its needs are met: an agent may take it"
+      },
+      {
+        "mark": "⊘",
+        "state": "waiting",
+        "words": "waits for another task to finish"
+      },
+      {
+        "mark": "◐",
+        "state": "doing",
+        "words": "an agent has it"
+      },
+      {
+        "mark": "?",
+        "state": "needs you",
+        "words": "waits for your answer"
+      },
+      {
+        "mark": "◎",
+        "state": "review",
+        "words": "finished, and waits for your review"
+      },
+      {
+        "mark": "✓",
+        "state": "done",
+        "words": "finished and passed"
+      },
+      {
+        "mark": "◌",
+        "state": "draft",
+        "words": "a rough idea: it has no write of its own yet"
+      },
+      {
+        "mark": "✕",
+        "state": "dropped",
+        "words": "taken out of the plan"
+      }
+    ],
+    "roles": [
+      {
+        "mark": "+",
+        "role": "creates",
+        "words": "makes a node that is not in the code yet"
+      },
+      {
+        "mark": "✎",
+        "role": "changes",
+        "words": "changes a node that is there"
+      },
+      {
+        "mark": "⊕",
+        "role": "adds",
+        "words": "puts something more into a node that is there, and takes nothing away"
+      },
+      {
+        "mark": "−",
+        "role": "removes",
+        "words": "removes a node"
+      },
+      {
+        "mark": "·",
+        "role": "reads",
+        "words": "only reads a node, to know what it is"
+      }
+    ]
+  },
+  "message": null,
+  "plan_hint": null,
+  "problems": [],
+  "problems_line": null,
+  "project": "Miniblog",
+  "proposed": [],
+  "rev": 0,
+  "store": true,
+  "today": "2026-12-15",
+  "top": "miniblog:miniblog"
+}

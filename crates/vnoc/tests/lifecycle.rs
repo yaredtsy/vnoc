@@ -9651,6 +9651,260 @@ fn a_plan_of_a_thousand_tasks_is_one_backlog_in_the_time_a_list_may_take() {
     core.finish();
 }
 
+/// The cards of a Board, in the order a page draws them: lane by lane, column by column.
+fn board_cards(view: &Value) -> Vec<&Value> {
+    view["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|l| l["cells"].as_array().unwrap().iter())
+        .flat_map(|c| c["cards"].as_array().unwrap().iter())
+        .collect()
+}
+
+fn board_card<'a>(view: &'a Value, number: &str) -> &'a Value {
+    board_cards(view)
+        .into_iter()
+        .find(|c| c["number"] == number)
+        .unwrap_or_else(|| {
+            panic!(
+                "no card {number} on the Board: {:?}",
+                board_cards(view)
+                    .iter()
+                    .map(|c| (c["number"].clone(), c["column"].clone()))
+                    .collect::<Vec<_>>()
+            )
+        })
+}
+
+/// The column the List's word for a state is in: the one the Board puts a leaf of that state in.
+fn column_of_word(state: &str) -> Option<&'static str> {
+    match state {
+        "ready" | "waiting" => Some("todo"),
+        "doing" => Some("doing"),
+        "needs you" => Some("needs-you"),
+        "review" => Some("review"),
+        "done" => Some("done"),
+        _ => None,
+    }
+}
+
+#[test]
+fn the_board_at_the_top_has_a_card_for_a_unit_in_the_column_it_rolls_up_to_the_proposed_line_with_approve_and_no_column_for_a_draft()
+ {
+    let (root, ids) = tasks_planned("board-top");
+    let top = id_of(&ids, "miniblog:miniblog").to_string();
+    let mut core = list_core(&root, "2026-12-15");
+    // an idea: a draft under the project's task, which is no card and no line
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "add", "id": top, "title": "Comments can be edited" }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    let mut board = core.request("vnoc/tasksBoard", json!({})).unwrap();
+    assert_eq!(board["store"], true);
+    assert_eq!(board["head"]["show"], "cards");
+    assert_eq!(board["head"]["title"], "Miniblog");
+    assert_eq!(board["head"]["size"], "3 units · 10 leaves");
+    let columns = board["columns"].as_array().unwrap();
+    assert_eq!(
+        columns
+            .iter()
+            .map(|c| (c["key"].as_str().unwrap(), c["title"].as_str().unwrap(), c["yours"].as_bool().unwrap()))
+            .collect::<Vec<_>>(),
+        [
+            ("todo", "Todo", false),
+            ("doing", "Doing", false),
+            ("needs-you", "Needs you", true),
+            ("review", "Review", true),
+            ("done", "Done", false),
+        ]
+    );
+    // *Add likes* has a leaf in review: its card is in *Review*, the column that most needs a look; the rest are none
+    let cards = board_cards(&board);
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    assert_eq!((cards[0]["number"].as_str(), cards[0]["line"].as_str()), (Some("1"), Some("Add likes")));
+    assert_eq!(cards[0]["column"], "review");
+    assert_eq!(cards[0]["kind"], "unit");
+    let counts: Vec<(&str, u64)> = columns
+        .iter()
+        .map(|c| (c["key"].as_str().unwrap(), c["count"].as_u64().unwrap()))
+        .collect();
+    assert_eq!(counts, [("todo", 0), ("doing", 0), ("needs-you", 0), ("review", 1), ("done", 0)]);
+    assert_eq!(columns[2]["empty"], "nothing waits for you");
+    // *Follow users* and the rename are plans nobody approved: one line each, with the panel's *Approve*
+    let proposed = board["proposed"].as_array().unwrap();
+    assert_eq!(
+        proposed.iter().map(|p| p["number"].as_str().unwrap()).collect::<Vec<_>>(),
+        ["2", "3"]
+    );
+    for line in proposed {
+        let verbs: Vec<&str> = line["buttons"].as_array().unwrap().iter().map(|b| b["verb"].as_str().unwrap()).collect();
+        assert_eq!(verbs, ["approve"], "only the Approve of the panel: {line}");
+        assert_eq!(line["buttons"][0]["label"], "Approve");
+        assert!(line["words"].as_str().unwrap().starts_with("proposed by "), "{}", line["words"]);
+    }
+    assert_eq!(proposed[0]["words"].as_str().unwrap().rsplit_once(" · ").unwrap().1, "3 leaves");
+    // a draft is on no column and no line
+    assert!(!serde_json::to_string(&board).unwrap().contains("Comments can be edited"));
+    board["rev"] = json!(0); // the number of writes is not what is kept
+    golden("task-board.json", &board, &ids);
+    core.finish();
+}
+
+#[test]
+fn the_board_focused_on_likes_with_leaves_puts_each_leaf_in_the_column_of_the_state_the_list_says_ready_cards_first_and_the_waiting_ones_after_with_what_they_wait_for()
+ {
+    let (root, ids) = tasks_planned("board-leaves");
+    let likes = id_of(&ids, "likes:likes").to_string();
+    let mut core = list_core(&root, "2026-12-15");
+    let mut board = core
+        .request("vnoc/tasksBoard", json!({ "focus": likes, "show": "leaves" }))
+        .unwrap();
+    let list = core
+        .request("vnoc/tasksList", json!({ "focus": likes, "show": "leaves" }))
+        .unwrap();
+    assert_eq!(board["head"]["show"], "leaves");
+    assert_eq!(board["focus"], likes);
+    // the lanes are the focus's children: the three parts of the unit
+    let heads: Vec<&str> = board["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["head"]["number"].as_str().unwrap())
+        .collect();
+    assert_eq!(heads, ["1.0", "1.1", "1.2"]);
+    // each leaf is in the column of the state the List says for it
+    let mut seen = 0;
+    for row in list_rows(&list) {
+        let number = row["number"].as_str().unwrap();
+        let want = column_of_word(row["state"].as_str().unwrap());
+        let card = board_cards(&board).into_iter().find(|c| c["number"] == number);
+        assert_eq!(card.map(|c| c["column"].as_str().unwrap()), want, "{number} is {}", row["state"]);
+        seen += 1;
+    }
+    assert_eq!(seen, 6);
+    assert_eq!(board_card(&board, "1.1.1")["column"], "review", "the leaf in review");
+    assert_eq!(board_card(&board, "1.1.2")["column"], "doing");
+    assert_eq!(board_card(&board, "1.1.2")["right"]["text"], "claude-A", "who has it");
+    assert_eq!(board_card(&board, "1.0.1")["column"], "todo");
+    assert_eq!(board_card(&board, "1.0.1")["waiting"], false);
+    // a waiting leaf is dim and says what it waits for, in the words of its row
+    let waiting = board_card(&board, "1.2.1");
+    assert_eq!(waiting["waiting"], true);
+    assert_eq!(waiting["right"]["text"], "needs 1.1.2");
+    assert_eq!(board_card(&board, "1.1.3")["right"]["text"], "needs 1.0.1 +1");
+    // in *Todo* no ready card is after a waiting one, in any lane
+    for lane in board["lanes"].as_array().unwrap() {
+        let flags: Vec<bool> = lane["cells"][0]["cards"].as_array().unwrap().iter().map(|c| c["waiting"].as_bool().unwrap()).collect();
+        assert!(flags.windows(2).all(|w| !(w[0] && !w[1])), "{flags:?}");
+    }
+    // the column counts add up to the leaves that are on the Board
+    let counts: Vec<u64> = board["columns"].as_array().unwrap().iter().map(|c| c["count"].as_u64().unwrap()).collect();
+    assert_eq!(counts, [4, 1, 0, 1, 0]);
+    board["rev"] = json!(0);
+    golden("task-board-leaves.json", &board, &ids);
+
+    // one level under the unit, as cards: a part that only waits is in *Todo*, dim, and says what it waits for outside itself
+    let cards = core.request("vnoc/tasksBoard", json!({ "focus": likes })).unwrap();
+    assert_eq!(
+        board_cards(&cards).iter().map(|c| (c["number"].as_str().unwrap(), c["column"].as_str().unwrap())).collect::<Vec<_>>(),
+        [("1.0", "todo"), ("1.2", "todo"), ("1.1", "review")],
+        "in the lane's cells: Todo first, then the ready and the waiting ones in it"
+    );
+    let show_them = board_card(&cards, "1.2");
+    assert_eq!(show_them["waiting"], true);
+    assert!(show_them["right"]["text"].as_str().unwrap().starts_with("needs 1.1"), "{}", show_them["right"]);
+    assert_eq!(cards["lanes"].as_array().unwrap().len(), 1, "one lane with no head");
+    assert_eq!(cards["lanes"][0]["head"], Value::Null);
+    core.finish();
+}
+
+#[test]
+fn two_cards_meet_where_they_write_a_node_through_a_leaf_or_a_ripple_and_only_when_both_are_on_the_board() {
+    let (root, ids) = tasks_planned("board-meets");
+    let rename = id_of(&ids, "rename:rename").to_string();
+    let mut core = list_core(&root, "2026-12-15");
+    // before the rename is approved it is the proposed line: it is no card, and nothing meets it
+    let before = core.request("vnoc/tasksBoard", json!({ "show": "leaves" })).unwrap();
+    assert!(board_cards(&before).iter().all(|c| c["number"].as_str().unwrap().starts_with("1.")));
+    assert_eq!(board_card(&before, "1.2.2")["meets"], json!([]));
+    assert!(before["proposed"].as_array().unwrap().iter().any(|p| p["id"] == rename));
+    // approved, its leaf is a card, and its ripple changes `rank_posts`, which `1.2.2` changes
+    let out = vnoc_task(&root, &["approve", &rename], "", None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let after = core.request("vnoc/tasksBoard", json!({ "show": "leaves" })).unwrap();
+    let meets = &board_card(&after, "1.2.2")["meets"];
+    assert_eq!(meets.as_array().unwrap().len(), 1, "{meets}");
+    assert_eq!(meets[0]["number"], "3.1");
+    assert_eq!(meets[0]["nodes"], json!(["blog/feed.py::rank_posts"]));
+    assert_eq!(board_card(&after, "3.1")["meets"][0]["number"], "1.2.2", "it goes both ways");
+    // a leaf that touches no node of another card meets nothing
+    assert_eq!(board_card(&after, "1.0.1")["meets"], json!([]));
+    // a card that is a parent meets through its leaves
+    let cards = core.request("vnoc/tasksBoard", json!({})).unwrap();
+    assert_eq!(board_card(&cards, "1")["meets"][0]["number"], "3");
+    assert_eq!(board_card(&cards, "3")["meets"][0]["number"], "1");
+    assert!(after["proposed"].as_array().unwrap().iter().all(|p| p["id"] != rename), "approved, it left the line");
+    core.finish();
+}
+
+#[test]
+fn a_project_with_no_store_has_no_board_and_says_so_and_a_way_to_show_that_is_none_is_refused() {
+    let root = tasks_project("board-none");
+    let (mut core, _) = tasks_core(&root);
+    let none = core.request("vnoc/tasksBoard", json!({})).unwrap();
+    assert_eq!(none["store"], false);
+    assert_eq!(none["lanes"], json!([]));
+    assert!(none["message"].as_str().unwrap().contains("vnoc task plan"));
+    let refused = core.request("vnoc/tasksBoard", json!({ "show": "grid" }));
+    assert!(refused.unwrap_err().to_string().contains("cards · leaves"));
+    core.finish();
+}
+
+#[test]
+fn a_plan_of_a_thousand_tasks_is_one_board_in_the_time_a_list_may_take() {
+    let root = tasks_project("board-1000");
+    let out = vnoc_task(
+        &root,
+        &["plan", "--file", "-"],
+        &thousand_tasks_plan(),
+        None,
+    );
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let count = std::fs::read_dir(tasks::store_dir(&root).join("tasks"))
+        .unwrap()
+        .count();
+    let mut core = list_core(&root, "2026-12-15");
+    let budget = if cfg!(debug_assertions) {
+        std::time::Duration::from_secs(5)
+    } else {
+        std::time::Duration::from_millis(200)
+    };
+    for (show, cards) in [("cards", 10), ("leaves", 900)] {
+        let started = std::time::Instant::now();
+        let first = core.request("vnoc/tasksBoard", json!({ "show": show })).unwrap();
+        let cold = started.elapsed();
+        assert!(board_cards(&first).len() >= cards, "{show}: {} cards", board_cards(&first).len());
+        let started = std::time::Instant::now();
+        let again = core.request("vnoc/tasksBoard", json!({ "show": show })).unwrap();
+        let kept = started.elapsed();
+        eprintln!(
+            "[measure] board of {count} tasks, show {show}: {} cards, the first answer {cold:?} ({} bytes), the same ask again {kept:?}",
+            board_cards(&first).len(),
+            serde_json::to_vec(&first).unwrap().len()
+        );
+        assert_eq!(again, first);
+        assert!(
+            cold < budget,
+            "[measure] one board of {count} tasks (show {show}) took {cold:?}; the budget is {budget:?}"
+        );
+    }
+    core.finish();
+}
+
 /// `tools/tasks-try`'s `bigPlan`, as a plan file: four units of new code under `blog/gen/`, five parts each, ten leaves in each part, every leaf creating a function of its own.
 fn big_plan(top: &str) -> String {
     let units = [

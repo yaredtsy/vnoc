@@ -19,6 +19,7 @@ use crate::protocol;
 use crate::tasks::act::{self, Verb, Who};
 use crate::tasks::address::Address;
 use crate::tasks::backlog::{self, BacklogAsk};
+use crate::tasks::board::{self, BoardAsk};
 use crate::tasks::code::IndexCode;
 use crate::tasks::compute::compute;
 use crate::tasks::day::{self, Day};
@@ -59,6 +60,7 @@ enum Ask {
     Overview(OverviewAsk),
     Order(OrderAsk),
     Backlog(BacklogAsk),
+    Board(BoardAsk),
     /// what the plan puts on the code, under a node or everywhere
     OnCode(Option<Address>),
     /// the nodes a task lights
@@ -92,6 +94,7 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
             Ask::Backlog(ask) => {
                 serde_json::to_value(backlog::no_store(ask, day::today(), &folder))
             }
+            Ask::Board(ask) => serde_json::to_value(board::no_store(ask, day::today(), &folder)),
             Ask::OnCode(_) => serde_json::to_value(ghosts::no_store()),
             Ask::Nodes(_) => serde_json::to_value(ghosts::no_task_nodes(false)),
         }
@@ -105,6 +108,7 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
             Ask::Overview(ask) => state.tasks.overview(&ask.key(), None, 0, || view),
             Ask::Order(ask) => state.tasks.order(&ask.key(), None, day::today(), || view),
             Ask::Backlog(ask) => state.tasks.backlog(&ask.key(), None, day::today(), || view),
+            Ask::Board(ask) => state.tasks.board(&ask.key(), None, day::today(), || view),
             Ask::OnCode(under) => state.tasks.on_code(&on_code_key(&under), None, || view),
             Ask::Nodes(id) => state.tasks.task_nodes(&id.to_string(), None, || view),
         });
@@ -156,6 +160,12 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
                 let today = day::today();
                 state.tasks.backlog(&ask.key(), stamp, today, || {
                     make_backlog(&store, project, &index, stamp, &ask, today)
+                })
+            }
+            Ask::Board(ask) => {
+                let today = day::today();
+                state.tasks.board(&ask.key(), stamp, today, || {
+                    make_board(&store, project, &index, stamp, &ask, today)
                 })
             }
             Ask::OnCode(under) => state.tasks.on_code(&on_code_key(&under), stamp, || {
@@ -429,6 +439,43 @@ fn make_backlog(
     )
 }
 
+fn make_board(
+    store: &Store,
+    project: &crate::project::Project,
+    index: &Index,
+    stamp: Option<Stamp>,
+    ask: &BoardAsk,
+    today: Day,
+) -> serde_json::Value {
+    let rev = stamp.map_or(0, |s| s.rev);
+    with_reading(
+        store,
+        project,
+        index,
+        |loaded, computed, _, _| {
+            let logs = serve::claimed_logs(&loaded.plan, store);
+            let mut view = board::board(
+                &loaded.plan,
+                &loaded.problems,
+                computed,
+                &logs,
+                &|id| store.read_log(id),
+                rev,
+                ask,
+                today,
+            );
+            if view.frame.project.is_empty() {
+                view.frame.project = project.name();
+            }
+            if view.frame.focus.is_none() && view.head.title.is_empty() {
+                view.head.title = view.frame.project.clone();
+            }
+            serde_json::to_value(view).unwrap_or_default()
+        },
+        false,
+    )
+}
+
 fn on_code_key(under: &Option<Address>) -> String {
     under.as_ref().map_or(String::new(), ToString::to_string)
 }
@@ -560,6 +607,19 @@ pub(super) fn tasks_backlog(
         let ask = BacklogAsk::from_words(params.focus.as_deref())
             .map_err(|why| ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, why))?;
         Ok(answer(&core, Ask::Backlog(ask)).await?.as_ref().clone())
+    })
+}
+
+/// `vnoc/tasksBoard`: the Board of the Tasks page: where the work is, read only.
+pub(super) fn tasks_board(
+    core: &mut Core,
+    params: protocol::TasksBoardParams,
+) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
+    let core = core.clone();
+    timed("tasksBoard", async move {
+        let ask = BoardAsk::from_words(params.focus.as_deref(), params.show.as_deref())
+            .map_err(|why| ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, why))?;
+        Ok(answer(&core, Ask::Board(ask)).await?.as_ref().clone())
     })
 }
 

@@ -3,6 +3,8 @@
 //
 //   pnpm tasks:try            Miniblog and its three plans
 //   pnpm tasks:try --big      beside them, a made-up plan of about 200 tasks (units of new code under `blog/gen/`, parts and leaves, some with a date), the same every time
+//   pnpm tasks:try --worked   the likes unit approved, and **a few states written by hand** (the work verbs are not built yet) so that the Board has a card in every column: a leaf done, one doing with a claim, one in
+//                             review with its finish, and a question to answer. It writes the files as the tests' `the_work_by_hand` does, only to have something to look at; the product never does
 //
 // It makes `../vnoc-tasks-try/miniblog` fresh: a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository, and its store made by the built `vnoc task plan` on
 // `crates/vnoc/tests/fixtures/miniblog-plan/`: the project's task by you, then the three plans (likes, follows, rename) by an agent, as `extension/src/test/suite/turn.test.ts` starts. Three plans
@@ -12,7 +14,7 @@
 // Needs the debug core (`cargo build -p vnoc`, which the extension's development build starts), the release Python driver (`cargo build --release` in `drivers/python`) and the extension built
 // (`pnpm build`); it says which is missing.
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -75,8 +77,49 @@ export function bigPlan(top) {
   return out.join("\n");
 }
 
-/** Makes the workspace and the window's profile, fresh. Gives the line that opens it. `big`: with the plan of about 200 tasks beside Miniblog's three. */
-export function make({ big = false } = {}) {
+/** `vnoc task <args>` in the workspace, by you; the text it printed. */
+function task(p, workspace, args, input = "") {
+  const env = { ...process.env, VNOC_DRIVER: "", VNOC_DRIVERS: "" };
+  for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "VNOC_AGENT"]) delete env[name];
+  const run = spawnSync(p.core, ["--driver", p.driver, "task", ...args], { cwd: workspace, input, encoding: "utf8", env });
+  if (run.status !== 0) throw new Error(`vnoc task ${args.join(" ")}: ${run.stderr}${run.stdout}`);
+  return run.stdout;
+}
+
+/**
+ * **A few states written by hand** (`--worked`), so that the Board has something in every column before the verbs that make them exist: a question to answer under *Store likes* (a plan file's `no-code` leaf), then the
+ * likes unit approved by you, then `1.0.1` done, `1.1.1` in review with its finish, and `1.1.2` doing with a claim, written in the store's files as `crates/vnoc/tests/common/tasks.rs`'s `the_work_by_hand` writes
+ * them. The product never writes a state this way: a verb does (TK7, TK8).
+ */
+function worked(p, workspace, likes) {
+  const store = join(workspace, ".git/vnoc/tasks/tasks");
+  const listing = JSON.parse(task(p, workspace, ["list", "--all", "--json"])).tasks;
+  const id = (number) => {
+    const found = listing.find((t) => t.number === number);
+    if (!found) throw new Error(`--worked: the plan has no task ${number}`);
+    return found.id;
+  };
+  // the question: a leaf that writes no code, in the part *Store likes* (1.1), asked while the plan is still a proposal
+  const body = `[[task]]\nkey = "own"\nunder = "${id("1.1")}"\ntype = "no-code"\ntitle = "May a user like their own post?"\noptions = ["yes", "no"]\n`;
+  task(p, workspace, ["plan", "--file", "-", "--as", "you"], body);
+  task(p, workspace, ["approve", likes, "--as", "you"]);
+  const minutes = (n) => new Date(Date.now() - n * 60_000).toISOString().replace(/\.\d+Z$/, "Z");
+  const patch = (taskId, f) => {
+    const file = join(store, taskId, "task.toml");
+    writeFileSync(file, f(readFileSync(file, "utf8")));
+  };
+  const state = (taskId, to) =>
+    patch(taskId, (text) => (/^state = /m.test(text) ? text.replace(/^state = .*$/m, `state = "${to}"`) : `state = "${to}"\n${text}`));
+  const log = (taskId, line) => appendFileSync(join(store, taskId, "log.jsonl"), `${JSON.stringify(line)}\n`);
+  state(id("1.0.1"), "done");
+  state(id("1.1.1"), "review");
+  log(id("1.1.1"), { type: "finish", id: "e2", by: "claude-A", at: minutes(25), round: 1, changed: "Like holds user_id and post_id", check: { command: "pytest tests/test_posts.py", exit: 0, tail: "13 passed" } });
+  state(id("1.1.2"), "doing");
+  patch(id("1.1.2"), (text) => `${text}\n[claim]\nwho = "claude-A"\nworktree = "/work/likes"\nbranch = "likes"\nsince = ${minutes(90)}\n`);
+}
+
+/** Makes the workspace and the window's profile, fresh. Gives the line that opens it. `big`: with the plan of about 200 tasks beside Miniblog's three. `worked`: the likes unit approved and a few states written by hand. */
+export function make({ big = false, worked: byHand = false } = {}) {
   const p = programs();
   const workspace = join(out, "miniblog");
   const profile = join(out, "profile");
@@ -88,13 +131,18 @@ export function make({ big = false } = {}) {
   git(workspace, "add", "-A");
   git(workspace, "commit", "-q", "-m", "fixture");
   const top = plan(p, workspace, "miniblog", "", false);
-  for (const file of ["likes", "follows", "rename"]) plan(p, workspace, file, top, true);
+  let likes = "";
+  for (const file of ["likes", "follows", "rename"]) {
+    const first = plan(p, workspace, file, top, true);
+    if (file === "likes") likes = first;
+  }
   if (big) {
     const env = { ...process.env, VNOC_DRIVER: "", VNOC_DRIVERS: "" };
     for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "VNOC_AGENT"]) delete env[name];
     const run = spawnSync(p.core, ["--driver", p.driver, "task", "plan", "--file", "-", "--json", "--as", "you"], { cwd: workspace, input: bigPlan(top), encoding: "utf8", env });
     if (run.status !== 0) throw new Error(`vnoc task plan (the big plan): ${run.stderr}${run.stdout}`);
   }
+  if (byHand) worked(p, workspace, likes);
   mkdirSync(join(profile, "User"), { recursive: true });
   writeFileSync(join(profile, "User/settings.json"), `${JSON.stringify({ "vnoc.drivers": [p.driver], "workbench.startupEditor": "none", "telemetry.telemetryLevel": "off" }, null, 2)}\n`);
   return `env -u ELECTRON_RUN_AS_NODE "${p.code}" --user-data-dir="${profile}" --extensionDevelopmentPath="${join(root, "extension")}" --disable-extensions --disable-workspace-trust --skip-welcome --skip-release-notes "${workspace}"`;
@@ -103,8 +151,10 @@ export function make({ big = false } = {}) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const big = process.argv.includes("--big");
-    const line = make({ big });
-    console.log(`Miniblog is ready in ${join(out, "miniblog")}: three plans nobody approved${big ? ", and a made-up plan of about 200 tasks (four units under Miniblog)" : ""}.\nTo open it in the development build, with the release drivers:\n\n${line}\n`);
+    const byHand = process.argv.includes("--worked");
+    const line = make({ big, worked: byHand });
+    const plans = byHand ? "three plans (likes approved, and a few states written by hand: a leaf done, one doing, one in review, a question to answer)" : "three plans nobody approved";
+    console.log(`Miniblog is ready in ${join(out, "miniblog")}: ${plans}${big ? ", and a made-up plan of about 200 tasks (four units under Miniblog)" : ""}.\nTo open it in the development build, with the release drivers:\n\n${line}\n`);
   } catch (e) {
     console.error(e.message);
     process.exit(1);

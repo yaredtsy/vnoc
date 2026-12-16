@@ -1465,7 +1465,7 @@ type KeptLists = (Option<Stamp>, Day, Vec<(String, Arc<serde_json::Value>)>);
 /// The Overviews, each under the ask it answers: kept under the stamp and the minute (how long a row has waited is words that move, and a day's end is a minute's end).
 type KeptOverviews = (Option<Stamp>, i64, Vec<(String, Arc<serde_json::Value>)>);
 
-/// The views that carry a day, each under the ask it answers: the Order and the Backlog (a date's *late* moves at midnight). A few are kept.
+/// The views that carry a day, each under the ask it answers: the Order, the Backlog and the Board (a date's *late* moves at midnight). A few are kept.
 type KeptDaily = (Option<Stamp>, Day, Vec<(String, Arc<serde_json::Value>)>);
 
 /// What is on the code, each ask under the stamp: the index's revision is in it (a ghost the code has now is no ghost), and a few are kept.
@@ -1486,6 +1486,7 @@ pub struct Kept {
     overviews: Mutex<KeptOverviews>,
     orders: Mutex<KeptDaily>,
     backlogs: Mutex<KeptDaily>,
+    boards: Mutex<KeptDaily>,
     on_code: Mutex<KeptKeyed>,
     nodes: Mutex<KeptKeyed>,
     tree_on: Mutex<KeptKeyed>,
@@ -1622,6 +1623,17 @@ impl Kept {
         make: impl FnOnce() -> serde_json::Value,
     ) -> Arc<serde_json::Value> {
         self.daily(&self.backlogs, ask, stamp, today, make)
+    }
+
+    /// The Board asked as `ask`, under `stamp` and the day, kept as the Order is.
+    pub fn board(
+        &self,
+        ask: &str,
+        stamp: Option<Stamp>,
+        today: Day,
+        make: impl FnOnce() -> serde_json::Value,
+    ) -> Arc<serde_json::Value> {
+        self.daily(&self.boards, ask, stamp, today, make)
     }
 
     fn keyed(

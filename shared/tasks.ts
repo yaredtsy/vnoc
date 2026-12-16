@@ -735,6 +735,87 @@ export interface TasksBacklog extends TasksFrame {
   empty: string | null;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------- the Board (TK35a)
+
+/** What `vnoc/tasksBoard` is asked. */
+export interface TasksBoardParams {
+  /** only what is under this task; none is the project */
+  focus?: string;
+  /** `cards`: a card for each task one level under the focus (the default) · `leaves`: every leaf under it, in rows by the focus's children */
+  show?: "cards" | "leaves";
+}
+
+/** A column of the Board: *Todo · Doing · Needs you · Review · Done*. */
+export interface TaskBoardColumn {
+  /** `todo` · `doing` · `needs-you` · `review` · `done` */
+  key: string;
+  title: string;
+  /** how many cards are in it, in every lane */
+  count: number;
+  /** *Needs you* and *Review* wait for a person: the page tints them */
+  yours: boolean;
+  /** what an empty column says */
+  empty: string;
+}
+
+/** Another card that writes a node a card writes. */
+export interface TaskBoardMeet {
+  id: string;
+  number: string | null;
+  /** the addresses of the nodes both write */
+  nodes: string[];
+}
+
+/** One card: the List's row, in the column of its state. */
+export interface TaskBoardCard extends TaskListRow {
+  column: string;
+  /** in *Todo*, and not ready: drawn dim, with what it waits for (`right`) */
+  waiting: boolean;
+  /** the other cards on the Board that write a node this one writes: a hover lights them */
+  meets: TaskBoardMeet[];
+}
+
+/** The cards of one lane in one column. */
+export interface TaskBoardCell {
+  column: string;
+  cards: TaskBoardCard[];
+}
+
+/** A row of the Board: with `show: leaves` one for each child of the focus that is a parent; with `show: cards` one with no head. */
+export interface TaskBoardLane {
+  /** the task that heads the lane; null for the one lane of cards, and for the leaves that stand directly under the focus */
+  head: TaskListRow | null;
+  /** one cell for each column, in the columns' order */
+  cells: TaskBoardCell[];
+}
+
+/** A proposed task, as one line under the columns. */
+export interface TaskBoardProposed extends TaskListRow {
+  /** `proposed by claude-c · 4 leaves` */
+  words: string;
+  /** *Approve*, where the verb works: the panel's button */
+  buttons: TaskButton[];
+}
+
+/** The head of the Board. */
+export interface TaskBoardHead {
+  title: string;
+  /** `3 units · 10 leaves` */
+  size: string;
+  show: "cards" | "leaves";
+}
+
+/** `vnoc/tasksBoard`: where the work is, ready to draw, read only. Every column, card, word and count is the core's; the page moves nothing. */
+export interface TasksBoard extends TasksFrame {
+  head: TaskBoardHead;
+  columns: TaskBoardColumn[];
+  lanes: TaskBoardLane[];
+  /** the proposed line */
+  proposed: TaskBoardProposed[];
+  /** what to say when there is nothing under the focus to put on the Board */
+  empty: string | null;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------- tasks on the code (TK25a)
 
 /** What `vnoc/tasksOnCode` is asked. */

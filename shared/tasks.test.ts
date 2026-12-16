@@ -70,6 +70,11 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TaskBacklogList: { owner: { type: "TaskBacklogOwner" }, sections: { type: "TaskBacklogSection", list: true } },
   TaskBacklogSection: { rows: { type: "TaskBacklogRow", list: true } },
   TaskBacklogRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, size: { type: "TaskSize" }, due: { type: "TaskDue" }, labels: { type: "TaskListLabel", list: true }, changed: { type: "TaskChanged" }, about: { type: "TaskNodeRef", list: true } },
+  TasksBoard: { crumbs: { type: "TaskCrumb", list: true }, legend: { type: "TaskLegend" }, plan_hint: { type: "TaskPlanHint" }, head: { type: "TaskBoardHead" }, columns: { type: "TaskBoardColumn", list: true }, lanes: { type: "TaskBoardLane", list: true }, proposed: { type: "TaskBoardProposed", list: true } },
+  TaskBoardLane: { head: { type: "TaskListRow" }, cells: { type: "TaskBoardCell", list: true } },
+  TaskBoardCell: { cards: { type: "TaskBoardCard", list: true } },
+  TaskBoardCard: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, size: { type: "TaskSize" }, due: { type: "TaskDue" }, labels: { type: "TaskListLabel", list: true }, changed: { type: "TaskChanged" }, meets: { type: "TaskBoardMeet", list: true } },
+  TaskBoardProposed: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, size: { type: "TaskSize" }, due: { type: "TaskDue" }, labels: { type: "TaskListLabel", list: true }, changed: { type: "TaskChanged" }, buttons: { type: "TaskButton", list: true } },
   TasksOnCode: { ghosts: { type: "TaskGhost", list: true }, marks: { type: "TaskNodeMarks", list: true } },
   TaskNodeMarks: { tasks: { type: "TaskMarkRow", list: true }, changes: { type: "TaskChange", list: true } },
   TaskNodes: { nodes: { type: "TaskLitNode", list: true } },
@@ -238,6 +243,27 @@ test("the task-backlog golden is a TasksBacklog: sections above the line, ideas 
   assert.ok(next.rows.every((r: any) => r.idea && r.words === "not planned" && r.plan_it.startsWith("Plan task ")));
   assert.ok(next.rows.some((r: any) => r.about.length > 0));
   assert.ok(golden.lists[0].add_under !== null && golden.lists[0].owner.project);
+});
+
+test("the task-board goldens are TasksBoards: five columns, lanes of cells, the proposed line, and what a card meets", () => {
+  const before = problems.length;
+  for (const name of ["task-board.json", "task-board-leaves.json"]) check("TasksBoard", read(name), name);
+  assert.deepEqual(problems.slice(before), []);
+  const top = read("task-board.json");
+  assert.deepEqual(top.columns.map((c: any) => c.key), ["todo", "doing", "needs-you", "review", "done"]);
+  assert.deepEqual(top.columns.map((c: any) => c.yours), [false, false, true, true, false]);
+  // every lane has a cell for each column, in the columns' order, and a card is in the cell of its own column
+  for (const board of [top, read("task-board-leaves.json")]) {
+    for (const lane of board.lanes) {
+      assert.deepEqual(lane.cells.map((c: any) => c.column), board.columns.map((c: any) => c.key));
+      for (const cell of lane.cells) for (const card of cell.cards) assert.equal(card.column, cell.column);
+    }
+    for (const column of board.columns) assert.equal(board.lanes.flatMap((l: any) => l.cells).filter((c: any) => c.column === column.key).reduce((n: number, c: any) => n + c.cards.length, 0), column.count, column.key);
+  }
+  assert.ok(top.proposed.length > 0 && top.proposed.every((p: any) => p.buttons.some((b: any) => b.verb === "approve") && p.words.startsWith("proposed")));
+  const leaves = read("task-board-leaves.json");
+  assert.ok(leaves.lanes.every((l: any) => l.head !== null));
+  assert.ok(leaves.lanes.flatMap((l: any) => l.cells).flatMap((c: any) => c.cards).some((c: any) => c.waiting && c.right?.kind === "needs"));
 });
 
 test("the task-overview goldens are TasksOverviews: every part with the keys the page draws", () => {
