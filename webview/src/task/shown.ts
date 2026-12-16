@@ -6,6 +6,8 @@ export interface RowShown {
   name: string;
   bar: boolean;
   right: string | null;
+  /** where each part of the row's right side stands, in px from the row's left edge: `[left, right]`; null where the row has none (TK38c: a hover covers none of them). `actions` is the column kept for the buttons, and whether the buttons are shown in it */
+  boxes: { bar: [number, number] | null; count: [number, number] | null; chips: [number, number] | null; right: [number, number] | null; actions: { at: [number, number]; shown: boolean } | null };
 }
 
 /** The text node that holds the name: a node's name is the one in the editor's font, a title is the line's own text. */
@@ -40,6 +42,15 @@ function fitting(text: Text, box: Element, row: Element): string {
   return cut ? all.slice(0, count) : all;
 }
 
+/** Where a part stands across the row, in px from the row's left edge: null where there is none, or where it is not laid out (a part that is not displayed has no width). */
+function across(row: Element, part: Element | null): [number, number] | null {
+  if (part === null) return null;
+  const box = part.getBoundingClientRect();
+  if (box.width === 0) return null;
+  const left = row.getBoundingClientRect().left;
+  return [Math.round((box.left - left) * 10) / 10, Math.round((box.right - left) * 10) / 10];
+}
+
 /** The row's name as it shows, its bar (drawn: it takes room) and its right side (the text that shows of it). */
 export function rowShown(row: Element): RowShown {
   const line = row.querySelector("[data-part=line]");
@@ -52,5 +63,16 @@ export function rowShown(row: Element): RowShown {
     name: text && box ? fitting(text, box, row) : "",
     bar: bar !== null && bar.getBoundingClientRect().width > 0,
     right: right === null ? null : rightText ? fitting(rightText, right, row) : (right.textContent ?? ""),
+    boxes: {
+      bar: across(row, bar),
+      count: across(row, row.querySelector("[data-part=count]")),
+      chips: across(row, row.querySelector("[data-part=chips]")),
+      right: across(row, right),
+      actions: ((actions) => {
+        const at = across(row, actions);
+        // shown: the row is hovered or has the focus, or the suite holds it hovered (the state, not a computed `visibility`: a window that is not in front runs no frames, and a transition has not moved)
+        return actions === null || at === null ? null : { at, shown: actions.hasAttribute("data-held") || row.matches(":hover, :focus-within") };
+      })(row.querySelector("[data-part=row-actions]")),
+    },
   };
 }

@@ -377,6 +377,60 @@ suite("a narrow tree", () => {
   }
   const first = (line: string) => line.slice(0, 12);
 
+  test("a hovered row's buttons keep their room: at 460 px the bar, the count and the word of a unit are all drawn and the buttons stand beside them, nothing moves; at 210 px they float and the name keeps its 12 characters", async function () {
+    this.timeout(180_000);
+    const row = (id: string) => last()!.rows.find((r) => r.id === id)!;
+    const meets = (a: [number, number], b: [number, number]) => a[0] < b[1] - 0.5 && b[0] < a[1] - 0.5;
+    try {
+      for (let again = 0; again < 8 && last()!.rows.some((r) => r.open === false); again++) {
+        api.tasksClick(`open:${last()!.rows.find((r) => r.open === false)!.id}`);
+        await settle(250);
+      }
+      await sidebarAbout(460);
+      assert.ok(last()!.width >= 300, `the tree is wider than 300 px: ${last()!.width}`);
+      // a unit with a bar, a count and a word on its right (a plan that waits for you), and a leaf
+      const unit = last()!.rows.find((r) => r.depth === 0 && r.count !== null && r.right !== null && r.shown?.boxes.bar && r.controls.length > 0);
+      assert.ok(unit, `a unit that shows its bar, its count and its word: ${JSON.stringify(last()!.rows.map((r) => [r.number, r.right, r.count, r.shown?.boxes]))}`);
+      const leaf = last()!.rows.find((r) => r.open === null && r.depth > 0 && r.controls.length > 0)!;
+      assert.ok(leaf, "a leaf with a button");
+      const before = { unit: unit.shown!.boxes, leaf: leaf.shown!.boxes };
+      // the room is kept before any hover: empty, not shown
+      assert.ok(before.unit.actions !== null && !before.unit.actions.shown, "the column is kept, and empty until hover");
+      // buttons: ⌖ + ⋯ on a unit where the core allows them; a leaf has the ones its `allows` gives
+      const buttons = (r: typeof unit) => r.controls.length + (r.open !== null ? 1 : 0);
+      assert.strictEqual(before.unit.actions!.at[1] - before.unit.actions!.at[0], buttons(unit) * 18, `a unit keeps ${buttons(unit)} buttons' room`);
+      assert.strictEqual(before.leaf.actions!.at[1] - before.leaf.actions!.at[0], buttons(leaf) * 18, `a leaf keeps ${buttons(leaf)} button's room: ${leaf.controls.join()}`);
+      // hovered: the buttons show in their column, and every part of the right side is where it was
+      api.tasksClick(`hover:${unit.id}`);
+      await until("the unit's buttons shown", () => row(unit.id).shown?.boxes.actions?.shown === true);
+      const hovered = row(unit.id).shown!.boxes;
+      for (const part of ["bar", "count", "right"] as const) {
+        assert.deepStrictEqual(hovered[part], before.unit[part], `the ${part} of the unit did not move on hover`);
+        assert.ok(hovered[part] !== null && !meets(hovered[part]!, hovered.actions!.at), `the buttons do not meet the ${part}: ${JSON.stringify(hovered)}`);
+      }
+      assert.deepStrictEqual(hovered.actions!.at, before.unit.actions!.at, "the column did not move");
+      assert.strictEqual(row(unit.id).shown!.name, unit.line, "the whole name still shows");
+      // the other rows did not move either
+      assert.deepStrictEqual(row(leaf.id).shown!.boxes, before.leaf);
+      api.tasksClick(`hover:${leaf.id}`);
+      await until("the leaf's button shown", () => row(leaf.id).shown?.boxes.actions?.shown === true && row(unit.id).shown?.boxes.actions?.shown === false);
+      assert.strictEqual(row(leaf.id).shown!.boxes.actions!.at[1] - row(leaf.id).shown!.boxes.actions!.at[0], buttons(leaf) * 18);
+      // at 210 px the column is not kept: the buttons float over the end of the row, and the name keeps its first 12 characters (TK38a)
+      api.tasksClick(`hover:${unit.id}`);
+      await sidebarAbout(210);
+      await until("the unit's buttons floating", () => row(unit.id).shown?.boxes.actions?.shown === true);
+      const narrow = row(unit.id);
+      assert.ok(narrow.shown!.name.length >= Math.min(12, unit.line.length) && unit.line.startsWith(narrow.shown!.name), `${unit.number} keeps its name at 210 px: ${JSON.stringify(narrow.shown!.name)}`);
+      assert.strictEqual(narrow.shown!.bar, false, "no bar under 240 px");
+      api.tasksClick("hover:");
+      await until("the buttons gone", () => row(unit.id).shown?.boxes.actions === null);
+    } finally {
+      api.tasksClick("hover:");
+      await sidebarAbout(null);
+    }
+    assert.deepStrictEqual(api.webviewErrors(), [], "no page showed an error");
+  });
+
   test("at about 210 px every row shows the first 12 characters of its name or title, and no bar is drawn; at 400 px the parents' bars are", async function () {
     this.timeout(180_000);
     try {

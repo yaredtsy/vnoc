@@ -43,6 +43,7 @@ export function TasksSection() {
   const [legendOpen, setLegend] = useState(false);
   // a width the suite holds the section at; none in use
   const [heldWidth, setHeldWidth] = useState<number | null>(null);
+  const [heldRow, setHeldRow] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
   const dragFrom = useRef(0);
@@ -126,6 +127,8 @@ export function TasksSection() {
         else if (kind === "key") box.current?.focus(), latest.current.key(id);
         // the suite's window has no focus, so the host's commands cannot move the sidebar's edge: `width:<px>` holds the section at that width (a width of nothing lets it go)
         else if (kind === "width") setHeldWidth(Number(id) > 0 ? Number(id) : null);
+        // the suite cannot move a pointer: `hover:<id>` holds a row as hovered (its buttons show), `hover:` lets it go
+        else if (kind === "hover") setHeldRow(id === "" ? null : id);
         // a click on a control a row draws, and a drop: only where the row has the control (the core's `allows`); `drop:<id>:<place>:<target>`
         else if (kind === "add" && tree?.rows.find((r) => r.id === id)?.allows.add) addTask(id);
         else if (kind === "moveto" && tree?.rows.find((r) => r.id === id)?.allows.moves) moveTo(id);
@@ -197,7 +200,7 @@ export function TasksSection() {
           })),
       width,
     });
-  }, [tree, rows, open, folded, selected, filter, about, turn, yourTurn, legendOpen, width]);
+  }, [tree, rows, open, folded, selected, filter, about, turn, yourTurn, legendOpen, width, heldRow]);
 
   return (
     <section ref={section} aria-label="Tasks" data-section="tasks" className={cn("relative flex min-h-0 flex-none flex-col border-t border-t-border", !folded && "min-h-[112px] max-h-[calc(100%-112px)]")} style={{ ...(folded ? {} : { height: `${share * 100}%` }), ...(heldWidth === null ? {} : { width: heldWidth, flexShrink: 0 }) }}>
@@ -328,7 +331,7 @@ export function TasksSection() {
                     setCursor(i);
                     selectTask(r.id);
                   }}
-                  actions={{ onAdd: () => addTask(r.id), onMoveTo: () => moveTo(r.id), add: r.allows.add, moves: r.allows.moves, onFocus: () => openPage(r.id) }}
+                  actions={{ onAdd: () => addTask(r.id), onMoveTo: () => moveTo(r.id), add: r.allows.add, moves: r.allows.moves, onFocus: () => openPage(r.id), held: r.id === heldRow }}
                   drag={{
                     active: dragging !== null && dragging !== r.id,
                     mark: dragging !== null && over?.id === r.id ? over.place : null,

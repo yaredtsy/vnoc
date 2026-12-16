@@ -12,6 +12,7 @@ import { NodeName } from "./NodeName.tsx";
 import { RoleMark } from "./RoleMark.tsx";
 import { StateMark } from "./StateMark.tsx";
 import { rightClass } from "./marks.ts";
+import { ACTION_W, countActions } from "./actions.ts";
 import { ROOM, keptChars } from "./room.ts";
 
 /** What a row of any surface is drawn from: the core's `TaskRow` has all of it; a row of *Your turn* has the part that applies. Nothing in it is made on the page. */
@@ -60,6 +61,8 @@ export interface RowActions {
   moves: boolean;
   /** `⌖` on a parent: the Tasks page opens focused on it (the outline itself stays whole) */
   onFocus?: () => void;
+  /** the window suite holds the row as hovered (it cannot move a pointer): the buttons show, as on a hover */
+  held?: boolean;
 }
 
 /** One row's height, and what each level of depth indents it by (the structure's rows: 22 px, 8 before the first level). */
@@ -143,6 +146,8 @@ export function TaskRow({
   const dim = dimmed || face.state === "done" || kind === "ripple";
   const unit = kind === "unit" || strong === true;
   const depth = inTree?.depth ?? 0;
+  // the buttons this row can show: the column kept for them is exactly that wide (a leaf: one; a unit with all three: three)
+  const keeps = actions === undefined ? 0 : countActions(actions, inTree?.hasChildren === true);
   // the number, the role and the name: what a row is. The name is never cut below 12 characters (see `nameRoom`)
   const head = (
     <>
@@ -228,7 +233,7 @@ export function TaskRow({
         </span>
       )}
       {face.chips.length > 0 && (
-        <span className={cn("flex flex-none gap-1", RIGHT_SIDE)}>
+        <span data-part="chips" className={cn("flex flex-none gap-1", RIGHT_SIDE)}>
           {face.chips.map((chip) => (
             <Chip key={chip.mark} chip={chip} />
           ))}
@@ -246,9 +251,19 @@ export function TaskRow({
         )
       )}
       {after}
-      {/* on a row's hover (screens/02 §2): `+` a task under it, and its menu; each only where the core allows the edit */}
-      {actions && (actions.add || actions.moves || (actions.onFocus && inTree?.hasChildren)) && (
-        <span data-part="row-actions" className={cn("absolute inset-y-0 right-0 hidden items-center pr-1 pl-2 group-focus-within/row:flex group-hover/row:flex", selected ? "bg-[color:var(--list-inactive-bg)]" : "bg-[color:var(--list-hover-bg)]")}>
+      {/* the buttons of a row (screens/02 §2 and §4): `⌖` a parent's focus, `+` a task under it, and its menu; each only where the core allows it. **The row keeps a column at its end for exactly the buttons it can show**, in its flow and
+          empty until the row is hovered or has the focus: the right side is laid out before it, so a hover covers nothing and moves nothing. Under 240 px, where a row has no right side, the column is not kept and the buttons float over its end. */}
+      {actions && keeps > 0 && (
+        <span
+          data-part="row-actions"
+          data-held={actions.held ? "" : undefined}
+          style={{ "--keep": `${keeps * ACTION_W}px` } as CSSProperties}
+          className={cn(
+            "invisible flex w-[var(--keep)] flex-none items-center group-focus-within/row:visible group-hover/row:visible data-[held]:visible",
+            "@max-[240px]/row:absolute @max-[240px]/row:inset-y-0 @max-[240px]/row:right-0 @max-[240px]/row:hidden @max-[240px]/row:w-auto @max-[240px]/row:pr-1 @max-[240px]/row:pl-2 @max-[240px]/row:group-focus-within/row:flex @max-[240px]/row:group-hover/row:flex @max-[240px]/row:data-[held]:flex",
+            selected ? "@max-[240px]/row:bg-[color:var(--list-inactive-bg)]" : "@max-[240px]/row:bg-[color:var(--list-hover-bg)]",
+          )}
+        >
           {actions.onFocus && inTree?.hasChildren && <BarButton icon="target" label={`Focus the Tasks page on ${face.number ?? ""} ${face.line}`.trim()} data-part="focus" className="size-[18px]" onClick={actions.onFocus} />}
           {actions.add && <BarButton icon="add" label={`Add a task under ${face.number ?? ""} ${face.line}`.trim()} data-part="add" className="size-[18px]" onClick={actions.onAdd} />}
           {actions.moves && (
