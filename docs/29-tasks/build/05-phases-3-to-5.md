@@ -737,6 +737,33 @@ Tests: the core: each of the eight parts has the words above, at the top and foc
 
 Commit: `tasks TK33f: a ? on each box of the Overview`.
 
+### TK38d WAITS FOR and WAITED FOR BY, grouped by where they are
+
+The user's by-hand note on the panel ([`01`](01-order.md) §6, TK38d).
+
+| Files | What |
+|---|---|
+| `tasks/sections.rs`, `tasks/serve.rs` | the panel's `waits_for` and `waited_for_by` are **groups**, made by the core: for the selected task `T` and each related task `R` (the ones listed now: unmet needs, as today), the group is the task on `R`'s path one level below the deepest task that is above both (with no task above both, `R`'s top). When that task is `R` itself (a sibling of `T`, or of one of its parents at that level), `R` is a row of its own. A group of one is its task's row, as today. A group has the task's row (mark, number, title, bar), its count and the core's words (`10 wait for this` · `waits for 3 of it`), and **its children made the same way, one level down**, to the rows. Order: rows first, then groups, each in the plan's order. The flat list stays in the answer too (`flat`), for the switch |
+| `shared/tasks.ts`, the panel goldens | the types; the goldens of a leaf of Miniblog do not move in their rows (every group there is of one task) |
+| `webview/src/task/panel/Relations.tsx`, the page's kept state | a group is a task row with a chevron and its count, **folded at first**; opening it draws its children; nothing under a folded group is drawn. *tree · flat* in the block's head, kept for the workspace (one choice for both blocks), *tree* first. A click on a group's row selects that task, as a row does |
+
+Tests: the core, on `tools/tasks-try --big`'s plan as the tests make it (the plan of about 200 tasks beside Miniblog): `4.0.1`'s WAITED FOR BY is the rows `4.0.2` … `4.0.6` and the groups `4.1` … `4.5`, `5`, `6`, `7`, with counts that add up to the flat list's 70; `5` opens to `5.0` … `5.5` (those with something in them); Miniblog's `1.1.2 save_like` has the same rows as before (`1.1.3`, `1.2.1`). The window suite: the panel of `4.0.1` draws about 13 rows, not 70; opening `5` draws its children; *flat* draws the 70 and is kept after closing and opening the page.
+
+Commit: `tasks TK38d: the panel's waits, grouped by where they are`.
+
+### TK38e The pages take no padding from the editor
+
+Found in Cursor ([`01`](01-order.md) §6, TK38e).
+
+| Files | What |
+|---|---|
+| `webview/src/style.css` | one rule outside any `@layer`, more specific than `body` (`html body`): `padding: 0`, and whatever else of the editor's webview defaults differs between VS Code and Cursor on the pages (compared side by side: the sidebar, the canvas, the Tasks page; link colour, `code`, scrollbars), reset in it |
+| `webview/src/style.test.ts` (or the nearest test of the build) | the rule is in `style.css`, outside every `@layer`, and sets `padding: 0` on the body |
+
+Tests: the unit test above; screenshots of the sidebar and the Tasks page in Cursor before and after, and in VS Code after (nothing moved there). The window suite runs VS Code, where the defaults are in a layer: it cannot see this bug, and it must stay green.
+
+Commit: `webview: the pages take no padding from the editor (Cursor)`.
+
 ### Increment 8, as built: what the steps settled
 
 Written from the report of TK34a, TK34b and TK34 and the diff (`5c09c3f5`, `c630e267`, and TK34's commit). A line the by-hand pass may change. No row is a rule of the model; the first block is where the text and the fixtures or the other docs did not agree, or were silent.
