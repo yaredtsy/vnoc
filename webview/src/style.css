@@ -40,6 +40,16 @@ html, body, #root { height: 100%; margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
 }
+/* What the editor's webview defaults do to these pages, the same in every editor (docs/29-tasks/build/05, TK38e). VS Code writes its defaults (`body { padding: 0 20px }`, `code`, `a`, `input:focus`)
+   inside `@layer vscode-default`, below Tailwind's layers: the reset and the utilities of the kit win. Cursor writes the same text outside any layer, and an unlayered rule beats every layered one:
+   every page was inset 20 px on both sides, a `code` with `px-2` kept the editor's padding and font, and an `outline-none` input drew a ring on focus. This rule is outside every layer too, and more
+   specific than the editor's (`html body`, `html code`): it puts back what the layers decide. Only what differs between the two editors and shows on these pages is here (compared by the computed
+   styles of the page's own elements in each); `revert-layer` hands the property back to the layers, so a utility on the element still wins, as it does in VS Code. */
+html body { padding: 0; }
+html code[class] { padding: revert-layer; font-family: revert-layer; background-color: revert-layer; color: revert-layer; border-radius: revert-layer; }
+html :is(input, select, textarea, a)[class*="outline"]:focus { outline: revert-layer; outline-offset: revert-layer; }
+html .markdown a code { color: var(--vscode-textPreformat-foreground); text-decoration: underline; }
+
 /* VS Code's own font and size: nothing falls back to the browser's 16 px or to a 12 px preset of the kit */
 body { background: var(--background); color: var(--foreground); font-family: var(--font); font-size: var(--font-size); }
 
