@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils.ts";
+import { Codicon } from "@/components/Codicon.tsx";
 import type { TaskOrderArrow, TaskOrderLane, TaskOrderLeaf, TasksOrder } from "@vnoc/shared/tasks.ts";
 import { TaskRow } from "../../task/look/TaskRow.tsx";
 import { TONE_COLOR, dueLook } from "../due.ts";
@@ -219,8 +220,8 @@ function Lane({ lane, columns, selected, ringed, chain, lit, actions }: { lane: 
   return (
     <div data-lane={lane.id} data-number={lane.number ?? undefined} data-depth={lane.depth} data-open={lane.open} className="grid border-t border-t-border py-1.5" style={{ gridTemplateColumns: template(columns) }} onDoubleClick={() => lane.has_children && actions.focus(lane.id)}>
       <div data-part="lane-head" data-dim={dim} className={cn("flex min-w-0 items-start gap-0.5 pr-2", dim && "opacity-30")} style={{ paddingLeft: lane.depth * 16 }}>
-        <button type="button" data-part="lane-fold" aria-label={lane.open ? "Fold this lane" : "Open this lane"} title={lane.open ? "Fold" : "Open"} className="mt-[3px] h-4 w-4 flex-none text-[11px] leading-none text-muted-foreground hover:text-foreground" onClick={(e) => (e.stopPropagation(), actions.fold(lane.id, lane.open))}>
-          {lane.open ? "▾" : "▸"}
+        <button type="button" data-part="lane-fold" aria-label={lane.open ? "Fold this lane" : "Open this lane"} title={lane.open ? "Fold" : "Open"} className="flex size-4 flex-none items-center justify-center rounded-sm hover:bg-toolbar-hover" onClick={(e) => (e.stopPropagation(), actions.fold(lane.id, lane.open))}>
+          <Codicon name="chevron-right" className={cn("text-[16px] motion-safe:transition-transform", lane.open && "rotate-90")} />
         </button>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <TaskRow list strong face={lane} kind={lane.kind} selected={lane.id === selected} focused={false} onClick={() => (actions.select(lane.id), actions.clear())} />
