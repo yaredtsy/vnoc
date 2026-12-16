@@ -184,6 +184,7 @@ An editor tab. It is opened by `⊞` on the title of TASKS, by the status bar, a
 eight rows high; a longer part **scrolls inside its box** and the page stays still, so the Overview stays one screen. The core sends
 every row of a part; the count in the head says how many there are. The page's head and the Overview's title are one line: the
 project's name, or the focus, is shown once.
+**Each box has a `?` in its head** (the user, 2026-12-16): a click opens a small card over the box that says what it shows, in what order, and what a click on a row does. Its words are the core's, sent with the part (`about`); one card is open at a time, `Esc` closes it. Nothing else explains a box in its head.
 
 ### 5.2 List
 

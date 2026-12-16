@@ -707,6 +707,34 @@ Tests: the window suite, TASKS held wider than 300 px (the suite's `width:` pres
 
 Commit: `tasks TK38c: a hovered row's buttons keep their room`.
 
+### TK33f A `?` on each box of the Overview
+
+The user's by-hand note on the Overview ([`01`](01-order.md) §6, TK33f). A commit of the next prompt, after TK38c.
+
+| Files | What |
+|---|---|
+| `tasks/overview.rs`, the goldens `task-overview*.json` | every part carries **`about`**: the words below, whole, written once in the core (a table `ABOUT`, one line for each part). An empty part keeps them: the `?` explains a box with nothing in it too |
+| `shared/tasks.ts` | `about: string` on each of the eight parts' types, checked against the goldens |
+| `webview/src/taskspage/overview/Part.tsx`, `OverviewView.tsx` | a `?` button in each box's head (`data-part=box-help`, labelled *What this box shows*): a click opens a card over the box with `about`; one card at a time; `Esc` or a click outside closes it. **The three typed hints are taken out** (`hint=` of *Next up*, *Stuck*, *Busy nodes*): no word of a box is the page's |
+| `webview/src/taskspage/overview/drawn.ts` | each part's `about` and whether its card is open, read back from the page |
+
+The words (`about`; *what you are looking at* is the focus, or the project at the top):
+
+| Part | Words |
+|---|---|
+| Your turn | Everything that waits for a person: plans to approve, questions to answer, leaves to review. The one that has waited longest is first. *Look* selects it; the other buttons act on it. |
+| Late · due soon | Tasks that are late, then those due within 7 days, each with its date. Not drawn when there are none. A click selects the task. |
+| The work | One card for each task directly under what you are looking at: those in work first, then the proposed. A click selects it; `⌖` or a double-click goes in. Drafts are one line below. |
+| Next up | The leaves that can start now. The one most other leaves wait for is first, then the plan's order. |
+| Stuck | The leaves that will not move unless someone acts: they wait for a plan nobody approved, for a draft that needs a plan, or for a task that was dropped. The one that has waited longest is first. A click goes to the task that would move it. |
+| Busy nodes | The nodes with the most open tasks on them, whatever the tasks do to them. Where two tasks meet is where a plan goes wrong. A click opens the node's file. |
+| Lately | The newest lines of the logs of everything under what you are looking at, from everyone, newest first. |
+| Documents | The documents of the task you are looking at and of the tasks above it, each with what it is. A click opens it; an `.html` opens as a page. |
+
+Tests: the core: each of the eight parts has the words above, at the top and focused (a table in `overview.rs`'s tests), and the goldens say so. The window suite, on `tools/tasks-try`: a press `help:<part>` opens that box's card with the core's `about` and no other card; `help:<other part>` closes the first; `Esc` closes; the page's `?` (the legend) is unchanged; no head draws a hint of its own. Screenshots: the Overview at the top with the *Stuck* card open (Miniblog: *nothing is stuck* under it), and focused on likes with *Next up* open.
+
+Commit: `tasks TK33f: a ? on each box of the Overview`.
+
 ### Increment 8, as built: what the steps settled
 
 Written from the report of TK34a, TK34b and TK34 and the diff (`5c09c3f5`, `c630e267`, and TK34's commit). A line the by-hand pass may change. No row is a rule of the model; the first block is where the text and the fixtures or the other docs did not agree, or were silent.
