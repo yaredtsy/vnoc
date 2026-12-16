@@ -2,7 +2,7 @@
 // (docs/10-ui-rework/01-state.md §4). Types only: nothing here runs, so any side can import it.
 
 import type { ContextId, Intent, Session } from "./session";
-import type { BacklogDrawn, OnCodeDrawn, OrderDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TaskPanelState, TasksList, TasksBacklog, TasksBacklogParams, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
+import type { BacklogDrawn, BoardDrawn, OnCodeDrawn, OrderDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TaskPanelState, TasksList, TasksBacklog, TasksBacklogParams, TasksBoard, TasksBoardParams, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
 import type { AsWritten, Place, SettingChoice, StopId, TourAskAnswer, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourSettingsAnswer, TourUnreadable, TourView } from "./tours";
 
 export type Kind = "folder" | "file" | "class" | "function";
@@ -423,6 +423,8 @@ export interface Requests {
   tasksOrder: { params: TasksOrderParams; result: TasksOrder };
   /** The Backlog of the Tasks page (`vnoc/tasksBacklog`): one ranked list for each top task: the plans in work and waiting for your yes above the line, the ideas below it in the order you want them, the dropped. A drag sends `tasksDo` `move`. The page asks again on each `tasksChanged` */
   tasksBacklog: { params: TasksBacklogParams; result: TasksBacklog };
+  /** The Board of the Tasks page (`vnoc/tasksBoard`): where the work is, read only: the columns *Todo · Doing · Needs you · Review · Done*, a card for each task one level under the focus (or each leaf, in rows by the focus's children), the proposed line, and the cards each one meets. The page asks again on each `tasksChanged` */
+  tasksBoard: { params: TasksBoardParams; result: TasksBoard };
   /** What the plan puts on the code (`vnoc/tasksOnCode`): the ghosts, placed, and the marks on the nodes of the code. With **Show Planned Nodes** off the host answers none. A page asks once when it starts, and again on each `tasksChanged` and `onCodeChanged` */
   tasksOnCode: { params: TasksOnCodeParams | void; result: TasksOnCode };
   /** The nodes a task lights on the canvas (`vnoc/taskNodes`): the lens. Asked for the selected task, and again on each `tasksChanged` */
@@ -569,13 +571,15 @@ export type Notes =
   | {
       type: "tasksPageDrawn";
       /** the view on screen */
-      view: "overview" | "list" | "order" | "backlog";
+      view: "overview" | "list" | "board" | "order" | "backlog";
       /** the Overview as drawn: null while another view shows, or before the core has answered */
       overview: OverviewDrawn | null;
       /** the Order as drawn: null while another view shows */
       order: OrderDrawn | null;
       /** the Backlog as drawn: null while another view shows */
       backlog: BacklogDrawn | null;
+      /** the Board as drawn: null while another view shows */
+      board: BoardDrawn | null;
       /** the focus as drawn: its id, null at *All tasks* */
       focus: string | null;
       /** `code ▾` as drawn: `all` · `focus` · `node` */

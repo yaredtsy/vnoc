@@ -5,7 +5,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 
 import type { Notes } from "@vnoc/shared/messages";
-import type { TasksBacklog, TasksList, TasksOrder, TasksOverview, TasksPageState, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TasksBacklog, TasksBoard, TasksList, TasksOrder, TasksOverview, TasksPageState, TasksTurn } from "@vnoc/shared/tasks.ts";
 import { canvasTabs, guarded, soft, until } from "./util";
 
 // The Tasks page, in a real window, on Miniblog (docs/29-tasks/build/05 TK33; `runTest.ts` gives this suite a window of its own, a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository).
@@ -33,6 +33,7 @@ interface Api {
   cli: { binaryPath(): string | undefined; driverPaths(): string[] };
   request<T>(method: string, params?: object): Promise<T>;
   answerTaskInputs(answers: (string | undefined)[] | null): void;
+  answerTaskMessages(answers: (string | undefined)[] | null): void;
 }
 let api: Api;
 
@@ -565,7 +566,7 @@ suite("The Tasks page", () => {
     this.timeout(120_000);
     api.tasksPageClick("view:overview");
     api.tasksPageClick(`focus:${likes}`);
-    api.tasksPageClick("key:3");
+    api.tasksPageClick("key:4");
     await until("the Order of likes", () => last()!.view === "order" && last()!.order !== null && last()!.focus === likes && last()!.order!.lanes.length > 0, 60_000);
     const o = last()!.order!;
     const core = await api.request<TasksOrder>("vnoc/tasksOrder", { focus: likes });
@@ -780,8 +781,97 @@ suite("The Tasks page", () => {
     await until("the Backlog of a unit", () => last()!.view === "backlog" && last()!.focus === likes && last()!.backlog?.empty !== null, 60_000);
     assert.ok(last()!.backlog!.empty!.includes("a unit has no ideas"), String(last()!.backlog!.empty));
     api.tasksPageClick("focus:");
-    api.tasksPageClick("key:3");
+    api.tasksPageClick("key:4");
     await until("kept", () => api.tasksPageKept()?.view === "order", 30_000);
+    api.tasksPageClick("view:overview");
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+
+  test("the Board, read only: the unit is a card in the column its leaves roll up to, the proposed line has Approve and approving moves the unit without a click more; focused on likes with leaves each leaf is in its column; a hovered card lights the cards that meet it; the view and `cards · leaves` are kept", async function () {
+    this.timeout(240_000);
+    // a few states written by hand, as `crates/vnoc/tests/common/tasks.rs` writes them (the work verbs are not built): 1.0.1 done, 1.1.1 in review with its finish, 1.1.2 doing with a claim; then the store's rev moves, as a writer moves it
+    const [folder, like, save] = [await idOfNumber("1.0.1"), await idOfNumber("1.1.1"), await idOfNumber("1.1.2")];
+    const store = path.join(workspace(), ".git", "vnoc", "tasks");
+    const patch = (id: string, f: (text: string) => string) => {
+      const file = path.join(store, "tasks", id, "task.toml");
+      fs.writeFileSync(file, f(fs.readFileSync(file, "utf8")));
+    };
+    const state = (id: string, to: string) => patch(id, (t) => (/^state = /m.test(t) ? t.replace(/^state = .*$/m, `state = "${to}"`) : `state = "${to}"\n${t}`));
+    state(folder, "done");
+    state(like, "review");
+    fs.appendFileSync(path.join(store, "tasks", like, "log.jsonl"), `${JSON.stringify({ type: "finish", id: "e2", by: "claude-A", at: "2026-12-01T11:00:00Z", round: 1, changed: "Like holds user_id and post_id", check: { command: "pytest", exit: 0, tail: "13 passed" } })}\n`);
+    state(save, "doing");
+    patch(save, (t) => `${t}\n[claim]\nwho = "claude-A"\nworktree = "/work/likes"\nbranch = "likes"\nsince = 2026-12-01T10:00:00Z\n`);
+    const rev = path.join(store, "rev");
+    fs.writeFileSync(rev, `${Number(fs.readFileSync(rev, "utf8").trim()) + 1}\n`);
+    // the rename is a plan an agent wrote and nobody approved (the test of *Your turn* made it): its leaf's ripple changes `rank_posts`, which `1.2.2` changes
+    const renamed = (await list({})).groups.flatMap((g) => g.rows).find((r) => r.line === "Rename Post.body to text")!;
+    const [rename, at] = [renamed.id, renamed.number!];
+
+    api.tasksPageClick("focus:");
+    api.tasksPageClick("view:board");
+    const ids = (d: Drawn) => d.board!.lanes.flatMap((l) => l.cells).flatMap((c) => c.cards).map((c) => `${c.column}:${c.number}`);
+    const coreIds = (b: TasksBoard) => b.lanes.flatMap((l) => l.cells).flatMap((c) => c.cards).map((c) => `${c.column}:${c.number}`);
+    try {
+      await until("the Board at the top", () => last()!.view === "board" && last()!.board !== null && last()!.board!.proposed.some((p) => p.id === rename), 60_000);
+    } catch (e) {
+      const now = last()!;
+      throw new Error(`${(e as Error).message}: the view ${now.view}, focus ${now.focus}, the Board ${JSON.stringify(now.board)?.slice(0, 1500)}, the rename ${rename}, the core's Board ${JSON.stringify(await api.request<TasksBoard>("vnoc/tasksBoard", {})).slice(0, 800)}`);
+    }
+    let core = await api.request<TasksBoard>("vnoc/tasksBoard", {});
+    let b = last()!.board!;
+    // the five columns, as the core says them, the two that are yours tinted, and no card can be dragged
+    assert.deepStrictEqual(b.columns.map((c) => [c.key, c.title, c.count, c.yours]), core.columns.map((c) => [c.key, c.title, c.count, c.yours]));
+    assert.deepStrictEqual(b.columns.map((c) => c.key), ["todo", "doing", "needs-you", "review", "done"]);
+    assert.deepStrictEqual(b.columns.map((c) => c.tinted), [false, false, true, true, false], "Needs you and Review are tinted");
+    assert.strictEqual(b.draggable, 0, "a card does not move");
+    assert.deepStrictEqual(ids(last()!), coreIds(core), "each card is in the column the core put it in");
+    // *Add likes* has a leaf in review: its card is in *Review*; the unit that waits for your yes is a line, not a card
+    assert.ok(ids(last()!).includes("review:1"), ids(last()!).join());
+    assert.ok(!ids(last()!).some((i) => i.endsWith(`:${at}`) || i.endsWith(":2")), "a proposed unit is no card");
+    assert.ok(b.proposed.some((p) => p.id === rename && p.approve && p.words.startsWith("proposed by ")), JSON.stringify(b.proposed));
+    // *Approve* is the host's button: the unit leaves the line and is a card, with nothing more clicked
+    api.answerTaskMessages([undefined]);
+    api.tasksPageClick(`approve:${rename}`);
+    await until("the rename a card", () => !last()!.board!.proposed.some((p) => p.id === rename) && ids(last()!).some((i) => i.endsWith(`:${at}`)), 60_000);
+    api.answerTaskMessages(null);
+    assert.ok(["todo", "doing"].includes(ids(last()!).find((i) => i.endsWith(`:${at}`))!.split(":")[0]), "approved, it is work to be done");
+
+    // focused on likes, with leaves: each leaf in its column
+    api.tasksPageClick(`focus:${likes}`);
+    api.tasksPageClick("boardshow:leaves");
+    await until("the leaves of likes", () => last()!.board?.show === "leaves" && last()!.focus === likes && (last()!.board?.lanes.length ?? 0) === 3, 60_000);
+    core = await api.request<TasksBoard>("vnoc/tasksBoard", { focus: likes, show: "leaves" });
+    assert.deepStrictEqual(ids(last()!), coreIds(core));
+    assert.deepStrictEqual(core.lanes.map((l) => l.head!.line), ["new folders and files", "Store likes", "Show them"], "a lane for each part, as the core has them");
+    assert.ok(last()!.board!.lanes.every((l, i) => l.head !== null && l.head.includes(core.lanes[i].head!.line)), JSON.stringify(last()!.board!.lanes.map((l) => l.head)));
+    for (const [number, column] of [["1.0.1", "done"], ["1.1.1", "review"], ["1.1.2", "doing"], ["1.1.3", "todo"], ["1.2.1", "todo"], ["1.2.2", "todo"]]) assert.ok(ids(last()!).includes(`${column}:${number}`), `${number} is in ${column}: ${ids(last()!).join()}`);
+    const waiting = last()!.board!.lanes.flatMap((l) => l.cells).flatMap((c) => c.cards).find((c) => c.number === "1.2.1")!;
+    assert.ok(waiting.dim && waiting.right === "needs 1.1.2", `a waiting card is dim and says what it waits for: ${JSON.stringify(waiting)}`);
+
+    // at the top with leaves: hovering 1.2.2 lights the rename's leaf, which changes `rank_posts` through its ripple; nothing else
+    api.tasksPageClick("focus:");
+    await until("the leaves at the top", () => last()!.focus === null && last()!.board?.show === "leaves" && ids(last()!).some((i) => i.endsWith(`:${at}.1`)), 60_000);
+    const rank = last()!.board!.lanes.flatMap((l) => l.cells).flatMap((c) => c.cards).find((c) => c.number === "1.2.2")!;
+    const meeting = last()!.board!.lanes.flatMap((l) => l.cells).flatMap((c) => c.cards).find((c) => c.number === `${at}.1`)!;
+    assert.deepStrictEqual(rank.meets, [meeting.id], `the core says 1.2.2 meets ${at}.1`);
+    api.tasksPageClick(`hover:${rank.id}`);
+    await until("the rename's leaf lit", () => last()!.board!.hovered === rank.id && last()!.board!.lit.length === 1, 30_000);
+    assert.deepStrictEqual(last()!.board!.lit, [meeting.id]);
+    api.tasksPageClick(`hover:${folder}`);
+    await until("nothing lit for a card that meets none", () => last()!.board!.hovered === folder && last()!.board!.lit.length === 0, 30_000);
+    api.tasksPageClick("hover:");
+    await until("let go", () => last()!.board!.hovered === null && last()!.board!.lit.length === 0, 30_000);
+
+    // kept for the workspace: the view and `cards · leaves`, after closing and opening the page
+    await until("kept", () => api.tasksPageKept()?.view === "board" && api.tasksPageKept()?.board === "leaves", 30_000);
+    api.tasksPageClose();
+    await until("closed", () => !api.tasksPageIsOpen());
+    const before = api.tasksPageDrawn().length;
+    await vscode.commands.executeCommand("vnoc.openTasks");
+    await until("the Board again", () => api.tasksPageDrawn().length > before && last()!.view === "board" && last()!.board?.show === "leaves", 60_000);
+    api.tasksPageClick("boardshow:cards");
+    await until("cards", () => last()!.board?.show === "cards" && api.tasksPageKept()?.board === "cards", 30_000);
     api.tasksPageClick("view:overview");
     assert.deepStrictEqual(api.webviewErrors(), []);
   });

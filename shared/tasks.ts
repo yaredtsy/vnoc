@@ -1358,8 +1358,8 @@ export interface TasksCoreNotifications {
 
 /** What the Tasks page keeps for the workspace, in the extension's own state and never in the store: the view, the focus, the group, the sort, the columns it hides and the rows it has unfolded. */
 export interface TasksPageState {
-  /** the view on the bar: the Overview, the List, the Order, the Backlog */
-  view: "overview" | "list" | "order" | "backlog";
+  /** the view on the bar: the Overview, the List, the Board, the Order, the Backlog */
+  view: "overview" | "list" | "board" | "order" | "backlog";
   /** the focused task; null: *All tasks* */
   focus: string | null;
   /** `plan` · `state` · `file` · `who` · `kind` · `label:<key>` · `due` */
@@ -1374,6 +1374,8 @@ export interface TasksPageState {
   code: "all" | "focus" | "node";
   /** the Order's lanes the page opened or folded by hand, for each focus (`""` is the project): what the core is asked with. A lane in neither list is as the core first draws it */
   order: Record<string, OrderFolds>;
+  /** the Board's `cards · leaves`: a card for each task one level under the focus, or for each leaf in rows by the focus's children */
+  board: "cards" | "leaves";
 }
 
 /** What the page changed of the Order's lanes under one focus: *open all* / *fold all*, the lanes opened by hand and the lanes folded by hand. */
@@ -1381,6 +1383,45 @@ export interface OrderFolds {
   all: "open" | "fold" | null;
   open: string[];
   folded: string[];
+}
+
+/** One card of the Board as the page drew it. */
+export interface BoardDrawnCard {
+  id: string;
+  number: string | null;
+  line: string;
+  column: string;
+  /** a parent's card (it has a `⌖`) */
+  parent: boolean;
+  /** drawn dim: a card in *Todo* that waits */
+  dim: boolean;
+  /** the words of its right side: who has it, or what it waits for */
+  right: string | null;
+  /** lit by the hover on a card that meets it */
+  lit: boolean;
+  /** the ids of the cards the core says it meets (`meets` of its answer), as the page holds them for a hover */
+  meets: string[];
+  selected: boolean;
+}
+
+/** The Board as the page drew it, read back from the page for the extension's test suite. */
+export interface BoardDrawn {
+  /** `cards` · `leaves`, as the head shows it */
+  show: "cards" | "leaves";
+  size: string;
+  /** the columns, in the order they stand: their words and count, and whether the page tinted them */
+  columns: { key: string; title: string; count: number; yours: boolean; tinted: boolean; empty: string | null }[];
+  /** the lanes: the words of the head of each (null where it has none), and the cards in each column, in the order drawn */
+  lanes: { head: string | null; cells: { column: string; cards: BoardDrawnCard[] }[] }[];
+  /** the proposed line, each with whether its *Approve* is drawn */
+  proposed: { id: string; number: string | null; line: string; words: string; approve: boolean }[];
+  /** the card held as hovered, and every card that is lit for it */
+  hovered: string | null;
+  lit: string[];
+  /** how many cards can be dragged: none (the Board is read only) */
+  draggable: number;
+  /** what the Board says when there is nothing to put on it */
+  empty: string | null;
 }
 
 /** One part of the Overview as the page drew it, read back from the page for the extension's test suite: its count, the rows with their words as drawn, and what it says when empty. */

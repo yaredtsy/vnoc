@@ -8,7 +8,7 @@ import { dueLook } from "./due.ts";
 import { foldRows, isTree, itemsOf, pageKey, rowsOf } from "./items.ts";
 import { crumbWords, drawnOf } from "./report.ts";
 import { chainOf, LAYER } from "./order/chain.ts";
-import { DEFAULT_STATE, askOf, askOrderOf, askOverviewOf, foldsKey, readKept } from "./state.ts";
+import { DEFAULT_STATE, askBoardOf, askOf, askOrderOf, askOverviewOf, foldsKey, readKept } from "./state.ts";
 import { ROW_H, scrollTo, windowOf } from "./window.ts";
 
 // What the Tasks page decides on its own: what it keeps, what it asks, which rows are on screen, where a key goes. Every word and number in the rows is the core's: the goldens of the core are the fixtures.
@@ -21,14 +21,15 @@ const rows = (list: TasksList): TaskListRow[] => list.groups.flatMap((g) => g.ro
 test("a kept state is read defensively: what is wrong in it is the default, and an unknown column is not hidden", () => {
   assert.deepEqual(readKept(null), DEFAULT_STATE);
   assert.deepEqual(readKept("nonsense"), DEFAULT_STATE);
-  assert.deepEqual(readKept({ focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size", "number", 3], open: ["a", 1, "b"] }), { view: "overview", focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size"], open: ["a", "b"], code: "all", order: {} });
+  assert.deepEqual(readKept({ focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size", "number", 3], open: ["a", 1, "b"] }), { view: "overview", focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size"], open: ["a", "b"], code: "all", order: {}, board: "cards" });
   assert.deepEqual(readKept({ focus: "", group: 7, show: "weird", sort: { by: 1 } }), DEFAULT_STATE);
 });
 
 test("the first view is the Overview, and the List is kept when it was the one on screen; a view nobody knows is the Overview", () => {
   assert.equal(DEFAULT_STATE.view, "overview");
   assert.equal(readKept({ view: "list" }).view, "list");
-  assert.equal(readKept({ view: "board" }).view, "overview");
+  assert.equal(readKept({ view: "board" }).view, "board");
+  assert.equal(readKept({ view: "timeline" }).view, "overview");
   assert.equal(readKept({ focus: "k1a0" }).view, "overview", "what was kept before there were two views");
 });
 
@@ -37,12 +38,14 @@ test("the Overview asks the core for where it is, and nothing of the List's", ()
   assert.deepEqual(askOverviewOf({ ...DEFAULT_STATE, focus: "k1a0", group: "file", sort: { by: "due", desc: true } }), { focus: "k1a0" });
 });
 
-test("1 to 4 are the views, in the order of the bar", () => {
+test("1 to 5 are the views, in the order of the bar", () => {
   assert.deepEqual(pageKey("1", [], -1, null, new Set(), true), { type: "view", view: "overview" });
   assert.deepEqual(pageKey("2", [], -1, null, new Set(), true), { type: "view", view: "list" });
-  assert.deepEqual(pageKey("3", [], -1, null, new Set(), true), { type: "view", view: "order" });
-  assert.deepEqual(pageKey("4", [], -1, null, new Set(), true), { type: "view", view: "backlog" });
-  assert.equal(pageKey("5", [], -1, null, new Set(), true), null, "a view that is not built has no key");
+  assert.deepEqual(pageKey("3", [], -1, null, new Set(), true), { type: "view", view: "board" });
+  assert.deepEqual(pageKey("4", [], -1, null, new Set(), true), { type: "view", view: "order" });
+  assert.deepEqual(pageKey("5", [], -1, null, new Set(), true), { type: "view", view: "backlog" });
+  assert.equal(pageKey("6", [], -1, null, new Set(), true), null, "Timeline, Insights and Agents are not built");
+  assert.equal(pageKey("7", [], -1, null, new Set(), true), null, "a view that is not built has no key");
 });
 
 test("the ask has what was kept and the search, and leaves out what is not set", () => {
@@ -160,7 +163,7 @@ test("what the page tells the suite is the words it drew: crumbs, columns, group
   assert.deepEqual(crumbWords(grouped), [grouped.project, "1 Add likes"]);
   assert.deepEqual(crumbWords(all), [all.project], "at the top: the project's name alone, a title");
   const items = itemsOf(grouped, new Set(), false);
-  const drawn = drawnOf({ kept: { ...DEFAULT_STATE, group: "file", show: "leaves", hidden: ["kind"] }, search: "", list: grouped, frame: grouped, overview: null, order: null, backlog: null, items, drawn: rowsOf(items).slice(0, 3), turnOpen: false, turnCount: 2, selected: null, panel: null, panelHead: null, panelBlocks: [], open: new Set(), narrow: false, legend: false });
+  const drawn = drawnOf({ kept: { ...DEFAULT_STATE, group: "file", show: "leaves", hidden: ["kind"] }, search: "", list: grouped, frame: grouped, overview: null, order: null, backlog: null, board: null, items, drawn: rowsOf(items).slice(0, 3), turnOpen: false, turnCount: 2, selected: null, panel: null, panelHead: null, panelBlocks: [], open: new Set(), narrow: false, legend: false });
   assert.deepEqual(drawn.columns, ["#", "Task", "State", "Who / waits for", "Size", "Due", "Changed"]);
   assert.equal(drawn.rowsDrawn, 3);
   assert.equal(drawn.rowsTotal, rows(grouped).length);
@@ -169,11 +172,20 @@ test("what the page tells the suite is the words it drew: crumbs, columns, group
   assert.equal(drawn.turnCount, 2);
 });
 
-test("the four views are what was kept, and one that is none of them is the Overview; every view is asked only where the page is", () => {
-  for (const view of ["overview", "list", "order", "backlog"] as const) assert.equal(readKept({ view }).view, view);
-  assert.equal(readKept({ view: "board" }).view, "overview");
+test("the five views are what was kept, and one that is none of them is the Overview; every view is asked only where the page is", () => {
+  for (const view of ["overview", "list", "board", "order", "backlog"] as const) assert.equal(readKept({ view }).view, view);
+  assert.equal(readKept({ view: "grid" }).view, "overview");
   assert.deepEqual(askOverviewOf({ ...DEFAULT_STATE, focus: "k1a0", view: "order" }), { focus: "k1a0" });
   assert.deepEqual(askOverviewOf({ ...DEFAULT_STATE, view: "backlog" }), {});
+});
+
+test("the Board asks where the page is and whether a card is a task or a leaf; `cards · leaves` is kept, and a kept state that is wrong is cards", () => {
+  assert.deepEqual(askBoardOf(DEFAULT_STATE), { show: "cards" });
+  assert.deepEqual(askBoardOf({ ...DEFAULT_STATE, focus: "k1a0", board: "leaves" }), { focus: "k1a0", show: "leaves" });
+  assert.equal(readKept({ board: "leaves" }).board, "leaves");
+  assert.equal(readKept({ board: "grid" }).board, "cards");
+  assert.equal(readKept({}).board, "cards");
+  assert.equal(readKept(null).board, "cards");
 });
 
 test("the Order asks with the lanes the page opened or folded by hand, for each focus, and with nothing when it changed none; a kept state that is wrong has none", () => {

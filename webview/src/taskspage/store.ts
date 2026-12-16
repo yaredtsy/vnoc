@@ -3,11 +3,11 @@
 
 import { create } from "zustand";
 
-import type { TasksBacklog, TasksFrame, TasksList, TasksOrder, TasksOverview, TasksPageState } from "@vnoc/shared/tasks.ts";
+import type { TasksBacklog, TasksBoard, TasksFrame, TasksList, TasksOrder, TasksOverview, TasksPageState } from "@vnoc/shared/tasks.ts";
 import { on, request } from "../host.ts";
 import { useSession } from "../state/session.ts";
 import { focusedNode, selectedNode } from "../task/codeNode.ts";
-import { DEFAULT_STATE, askOf, askOrderOf, askOverviewOf, foldsKey, readKept } from "./state.ts";
+import { DEFAULT_STATE, askBoardOf, askOf, askOrderOf, askOverviewOf, foldsKey, readKept } from "./state.ts";
 
 interface Held {
   /** what is kept for the workspace */
@@ -21,6 +21,8 @@ interface Held {
   order: TasksOrder | null;
   /** the core's Backlog; null until it answers, and while another view shows */
   backlog: TasksBacklog | null;
+  /** the core's Board; null until it answers, and while another view shows */
+  board: TasksBoard | null;
   /** *Your turn* drops over the List */
   turnOpen: boolean;
   legendOpen: boolean;
@@ -42,17 +44,19 @@ interface Held {
   help: string | null;
   /** the line *Plan it ▶* last copied */
   copied: string | null;
+  /** the Board's card the pointer is on, or the suite holds as hovered: the cards it meets are lit (the core's `meets`) */
+  hovered: string | null;
 }
 
-export const usePage = create<Held>(() => ({ kept: { ...DEFAULT_STATE }, search: "", list: null, overview: null, order: null, backlog: null, turnOpen: false, legendOpen: false, cursor: null, heldWidth: null, searchAsk: 0, problemsOpen: false, ready: false, picked: null, chained: null, help: null, copied: null }));
+export const usePage = create<Held>(() => ({ kept: { ...DEFAULT_STATE }, search: "", list: null, overview: null, order: null, backlog: null, board: null, turnOpen: false, legendOpen: false, cursor: null, heldWidth: null, searchAsk: 0, problemsOpen: false, ready: false, picked: null, chained: null, help: null, copied: null, hovered: null }));
 
 let asked = 0;
 
 /** What every view says first, from the one that is showing (until its answer comes, from the one that was: the focus is the same): the head of the page is drawn from it. */
-export const frameOf = (s: Pick<Held, "kept" | "list" | "overview" | "order" | "backlog">): TasksFrame | null => s[s.kept.view] ?? s.overview ?? s.list ?? s.order ?? s.backlog;
+export const frameOf = (s: Pick<Held, "kept" | "list" | "overview" | "order" | "backlog" | "board">): TasksFrame | null => s[s.kept.view] ?? s.overview ?? s.list ?? s.order ?? s.backlog ?? s.board;
 
 /** The answers of the views, all empty: a view that shows keeps its own, and the others are let go (they are asked again when they show). */
-const NONE: Pick<Held, "list" | "overview" | "order" | "backlog"> = { list: null, overview: null, order: null, backlog: null };
+const NONE: Pick<Held, "list" | "overview" | "order" | "backlog" | "board"> = { list: null, overview: null, order: null, backlog: null, board: null };
 
 /**
  * Asks the core for the view that is showing, for what is asked now (the Overview, the Order and the Backlog: the focus; the List: the focus, the search, the group, the sort). Only the newest ask is taken; a failed ask keeps
@@ -77,6 +81,8 @@ export function loadList(): void {
       return void request("tasksOrder", askOrderOf(kept, picked, chained)).then((order) => take({ order }, order), () => {});
     case "backlog":
       return void request("tasksBacklog", askOverviewOf(kept)).then((backlog) => take({ backlog }, backlog), () => {});
+    case "board":
+      return void request("tasksBoard", askBoardOf(kept)).then((board) => take({ board }, board), () => {});
     case "list":
       return void request("tasksList", askOf(kept, search, codeNode(kept.code))).then((list) => take({ list }, list), () => {});
   }
@@ -105,7 +111,11 @@ export function codeNode(code: TasksPageState["code"]): string | null {
 
 /** The `?` of an Overview box: opens its card, and closes it when it is the one open; another box's card closes (one at a time). `null` closes it. */
 export const setHelp = (part: string | null) => usePage.setState((s) => ({ help: part === null || s.help === part ? null : part }));
-export const setView = (view: TasksPageState["view"]) => (usePage.setState({ picked: null, chained: null, help: null }), change({ view }));
+export const setView = (view: TasksPageState["view"]) => (usePage.setState({ picked: null, chained: null, help: null, hovered: null }), change({ view }));
+/** The Board's `cards · leaves`, kept for the workspace. */
+export const setBoardShow = (board: "cards" | "leaves") => change({ board });
+/** The pointer is on a card of the Board (or leaves it: `null`), or the suite holds one as hovered: the cards it meets light up. */
+export const setHovered = (hovered: string | null) => usePage.setState({ hovered });
 /** A click on an arrow of the Order, or on the page under it: both its ends are ringed, its words said, and the core is asked for the chain it is part of. */
 export function pickArrow(picked: { from: string; to: string } | null): void {
   const s = usePage.getState();
@@ -146,7 +156,7 @@ export const setCopied = (copied: string | null) => usePage.setState({ copied })
 export const setCode = (code: TasksPageState["code"]) => change(code !== "all" && usePage.getState().kept.view === "overview" ? { code, view: "list" } : { code });
 /** *n drafts, not planned yet*: where the core says they are, `to`: the Backlog for ideas, the List grouped by state for a draft part of a unit. */
 export const showDrafts = (to: "backlog" | "list") => change(to === "backlog" ? { view: "backlog" } : { view: "list", group: "state" });
-export const setFocus = (focus: string | null) => (usePage.setState({ cursor: null, picked: null, chained: null, help: null }), change({ focus }));
+export const setFocus = (focus: string | null) => (usePage.setState({ cursor: null, picked: null, chained: null, help: null, hovered: null }), change({ focus }));
 export const setGroup = (group: string) => change({ group });
 export const setShow = (show: "all" | "leaves") => change({ show });
 export const setSort = (sort: { by: string; desc: boolean } | null) => change({ sort });

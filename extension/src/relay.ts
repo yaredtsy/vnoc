@@ -2,7 +2,7 @@ import type { CallTreeResult, CodeResult, Draft, EditDiffParams, EditSaveParams,
 import type { ContextId, Session } from "@vnoc/shared/session.ts";
 import type { AsWritten, Place, StopId, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourUnreadable, TourView } from "@vnoc/shared/tours.ts";
 
-import type { TaskAnswer, TaskButton, TaskNodes, TaskPanelState, TasksBacklog, TasksBacklogParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskButton, TaskNodes, TaskPanelState, TasksBacklog, TasksBacklogParams, TasksBoard, TasksBoardParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "@vnoc/shared/tasks.ts";
 
 import { asksAgain } from "./askAgain.ts";
 import type { Docs } from "./docs";
@@ -90,6 +90,8 @@ export interface Deps {
     order(params: TasksOrderParams): Promise<TasksOrder>;
     /** the Backlog of the Tasks page, as the core made it for this focus */
     backlog(params: TasksBacklogParams): Promise<TasksBacklog>;
+    /** the Board of the Tasks page, as the core made it for this ask */
+    board(params: TasksBoardParams): Promise<TasksBoard>;
     /** the Tasks page comes up */
     openPage(opts: { focus?: string; turn?: boolean }): void;
     /** what the plan puts on the code: the ghosts and the marks, none while **Show Planned Nodes** is off */
@@ -224,6 +226,7 @@ export function createHandlers(d: Deps): Handlers {
     tasksOverview: (params) => d.tasks.overview(params ?? {}),
     tasksOrder: (params) => d.tasks.order(params ?? {}),
     tasksBacklog: (params) => d.tasks.backlog(params ?? {}),
+    tasksBoard: (params) => d.tasks.board(params ?? {}),
     tasksOnCode: (params) => d.tasks.onCode(params ?? {}),
     taskNodes: ({ id }) => d.tasks.taskNodes(id),
     tasksPageState: async ({ set } = {}) => {

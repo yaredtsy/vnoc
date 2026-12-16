@@ -1,11 +1,11 @@
 // What the Tasks page keeps for the workspace, and what it asks the core (docs/29-tasks/screens/02 §5). Pure: the store reads and writes these, the tests read them.
 
-import type { OrderFolds, TasksBacklogParams, TasksListParams, TasksOrderParams, TasksOverviewParams, TasksPageState } from "@vnoc/shared/tasks.ts";
+import type { OrderFolds, TasksBacklogParams, TasksBoardParams, TasksListParams, TasksOrderParams, TasksOverviewParams, TasksPageState } from "@vnoc/shared/tasks.ts";
 
 /** The columns that can be hidden: number, task and state stay (a narrow window keeps them). */
 export const HIDEABLE = ["who", "size", "due", "kind", "changed"] as const;
 
-export const DEFAULT_STATE: TasksPageState = { view: "overview", focus: null, group: "plan", show: "all", sort: null, hidden: [], open: [], code: "all", order: {} };
+export const DEFAULT_STATE: TasksPageState = { view: "overview", focus: null, group: "plan", show: "all", sort: null, hidden: [], open: [], code: "all", order: {}, board: "cards" };
 
 /** What was kept, read defensively: a state written by a newer or older version, or by hand, never breaks the page. */
 export function readKept(raw: unknown): TasksPageState {
@@ -15,7 +15,7 @@ export function readKept(raw: unknown): TasksPageState {
   const sort = r.sort as { by?: unknown; desc?: unknown } | null | undefined;
   return {
     // the Overview is the first view; what was kept before is read as it
-    view: r.view === "list" || r.view === "order" || r.view === "backlog" ? r.view : "overview",
+    view: r.view === "list" || r.view === "board" || r.view === "order" || r.view === "backlog" ? r.view : "overview",
     focus: typeof r.focus === "string" && r.focus !== "" ? r.focus : null,
     group: typeof r.group === "string" && r.group !== "" ? r.group : "plan",
     show: r.show === "leaves" ? "leaves" : "all",
@@ -24,6 +24,7 @@ export function readKept(raw: unknown): TasksPageState {
     open: strings(r.open),
     code: r.code === "focus" || r.code === "node" ? r.code : "all",
     order: readFolds(r.order),
+    board: r.board === "leaves" ? "leaves" : "cards",
   };
 }
 
@@ -56,6 +57,11 @@ export function askOf(state: TasksPageState, search: string, node: string | null
 /** The core's ask for the Overview, the Order and the Backlog: only where the page is. */
 export function askOverviewOf(state: TasksPageState): TasksOverviewParams & TasksOrderParams & TasksBacklogParams {
   return state.focus !== null ? { focus: state.focus } : {};
+}
+
+/** The core's ask for the Board: where the page is, and whether a card is a task one level under the focus or a leaf. */
+export function askBoardOf(state: TasksPageState): TasksBoardParams {
+  return { ...(state.focus !== null ? { focus: state.focus } : {}), show: state.board };
 }
 
 /** The core's ask for the Order: where the page is, the lanes it opened or folded by hand, and the leaf or the arrow whose chain it has brought to the front (never both). */

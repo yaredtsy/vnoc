@@ -15,6 +15,8 @@ import { blocksOf } from "../task/blocks.ts";
 import { reopenPanel, useTaskPanel } from "../task/store.ts";
 import { BacklogView } from "./backlog/BacklogView.tsx";
 import { drawnBacklog } from "./backlog/drawn.ts";
+import { BoardView } from "./board/BoardView.tsx";
+import { drawnBoard } from "./board/drawn.ts";
 import { type Item, isTree, itemsOf, pageKey, rowsOf } from "./items.ts";
 import { ListView } from "./ListView.tsx";
 import { drawnOrder } from "./order/drawn.ts";
@@ -22,13 +24,13 @@ import { OrderView } from "./order/OrderView.tsx";
 import { drawnOverview } from "./overview/drawn.ts";
 import { OverviewView } from "./overview/OverviewView.tsx";
 import { drawnOf } from "./report.ts";
-import { askForSearch, chainLeaf, frameOf, holdWidth, loadList, pickArrow, setHelp, setCopied, setCursor, setCode, setFocus, setGroup, setHidden, setLegend, setOpen, setAllLanes, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, toggleLane, up, usePage } from "./store.ts";
+import { askForSearch, chainLeaf, frameOf, holdWidth, loadList, pickArrow, setBoardShow, setHelp, setHovered, setCopied, setCursor, setCode, setFocus, setGroup, setHidden, setLegend, setOpen, setAllLanes, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, toggleLane, up, usePage } from "./store.ts";
 import { nextSort } from "./columns.ts";
 import { windowOf } from "./window.ts";
 import { YourTurn } from "./YourTurn.tsx";
 
-/** The bar of views, in order, with their words: `1` to `4` are these. */
-const VIEWS = { overview: "Overview", list: "List", order: "Order", backlog: "Backlog" } as const;
+/** The bar of views, in order, with their words: `1` to `5` are these (`screens/02` §5). */
+const VIEWS = { overview: "Overview", list: "List", board: "Board", order: "Order", backlog: "Backlog" } as const;
 
 /** The page's width under which its panel goes under the rows (screens/02 §9). */
 const NARROW = 900;
@@ -39,9 +41,9 @@ const NARROW = 900;
  * the folds), which is kept for the workspace.
  */
 export function TasksPage() {
-  const { kept, search, list, overview, order, backlog, picked, chained, help, copied, turnOpen, legendOpen, cursor, heldWidth, searchAsk, problemsOpen } = usePage();
+  const { kept, search, list, overview, order, backlog, board, hovered, picked, chained, help, copied, turnOpen, legendOpen, cursor, heldWidth, searchAsk, problemsOpen } = usePage();
   const view = kept.view;
-  const frame = frameOf({ kept, list, overview, order, backlog });
+  const frame = frameOf({ kept, list, overview, order, backlog, board });
   const selected = useTasks((s) => s.selected);
   const turn = useTasks((s) => s.turn);
   // the code the views follow (`code ▾`): the canvas's focus, or the selected node
@@ -211,7 +213,13 @@ export function TasksPage() {
           case "key":
             return void now.doKey(arg);
           case "view":
-            return setView(arg === "list" || arg === "order" || arg === "backlog" ? arg : "overview");
+            return setView(arg === "list" || arg === "board" || arg === "order" || arg === "backlog" ? arg : "overview");
+          case "boardshow":
+            // `boardshow:cards` · `boardshow:leaves`: `cards · leaves` in the Board's head
+            return setBoardShow(arg === "leaves" ? "leaves" : "cards");
+          case "hover":
+            // `hover:<id>` holds a card of the Board as hovered (the suite cannot move a pointer): the cards it meets are lit; `hover:` lets it go
+            return setHovered(arg === "" ? null : arg);
           case "arrow": {
             // `arrow:<from>:<to>`: a click on an arrow of the Order; `arrow:` with nothing clears it
             const [from, to] = arg.split(":");
@@ -237,6 +245,9 @@ export function TasksPage() {
           case "esc":
             // the Escape key, as the page hears it
             return void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+          case "approve":
+            // `approve:<id>`: a click on *Approve* of the Board's proposed line (the host's button, as the panel's is)
+            return document.querySelector<HTMLElement>(`[data-proposed="${CSS.escape(arg)}"] [data-part=approve]`)?.click();
           case "plan":
             return planIt(arg, now.backlog);
           case "idea":
@@ -272,8 +283,8 @@ export function TasksPage() {
   useEffect(() => {
     // the blocks of the panel as laid out (it is in this page, and has been drawn by now)
     const panelBox = box.current?.querySelector("[data-part=task-panel]");
-    post(drawnOf({ kept, search, list, frame, overview: view === "overview" && overview !== null ? drawnOverview(box.current) : null, order: view === "order" && order !== null ? drawnOrder(box.current, picked, chained) : null, backlog: view === "backlog" && backlog !== null ? drawnBacklog(box.current, copied) : null, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, panelBlocks: panelShown && panelBox ? blocksOf(panelBox) : [], open, narrow, legend: legendOpen }));
-  }, [kept, search, list, overview, order, backlog, picked, chained, help, copied, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen, heldHeight, boxMoved, waitsMode, waitsOpen]);
+    post(drawnOf({ kept, search, list, frame, overview: view === "overview" && overview !== null ? drawnOverview(box.current) : null, order: view === "order" && order !== null ? drawnOrder(box.current, picked, chained) : null, backlog: view === "backlog" && backlog !== null ? drawnBacklog(box.current, copied) : null, board: view === "board" && board !== null ? drawnBoard(box.current, hovered) : null, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, panelBlocks: panelShown && panelBox ? blocksOf(panelBox) : [], open, narrow, legend: legendOpen }));
+  }, [kept, search, list, overview, order, backlog, board, hovered, picked, chained, help, copied, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen, heldHeight, boxMoved, waitsMode, waitsOpen]);
 
   const crumbs = frame?.crumbs.filter((c) => !c.project) ?? [];
   const yours = turn?.count ?? 0;
@@ -298,9 +309,9 @@ export function TasksPage() {
         if (doKey(e.key)) e.preventDefault();
       }}
     >
-      {/* the views, in the order of the bar: the Overview, the List, the Order, the Backlog (`1` to `4`). A view that is not built is not on the bar */}
+      {/* the views, in the order of the bar: the Overview, the List, the Board, the Order, the Backlog (`1` to `5`). A view that is not built is not on the bar */}
       <div role="tablist" aria-label="Views" data-part="views" className="flex h-[26px] flex-none items-end gap-3 border-b border-b-border px-3 text-[12px]">
-        {(["overview", "list", "order", "backlog"] as const).map((v) => (
+        {(["overview", "list", "board", "order", "backlog"] as const).map((v) => (
           <button key={v} type="button" role="tab" aria-selected={view === v} data-view={v} className={cn("-mb-px border-b-2 px-0.5 pb-0.5", view === v ? "border-b-[color:var(--ring)] font-semibold text-foreground" : "border-b-transparent text-muted-foreground hover:text-foreground")} onClick={() => setView(v)}>
             {VIEWS[v]}
           </button>
@@ -412,6 +423,8 @@ export function TasksPage() {
                     }}
                   />
                 )
+              ) : view === "board" ? (
+                board !== null && <BoardView view={board} selected={selected} hovered={hovered} actions={{ select, focus: zoom, press: (id, button) => doButton(id, button), show: setBoardShow, hover: setHovered }} />
               ) : view === "order" ? (
                 order !== null && <OrderView view={order} selected={selected} picked={picked} chained={chained} actions={{ select, leaf: (id) => (select(id), chainLeaf(id)), clear: () => chainLeaf(null), focus: zoom, pick: pickArrow, drawn: () => setBoxMoved((n) => n + 1), fold: toggleLane, all: setAllLanes }} />
               ) : view === "backlog" ? (

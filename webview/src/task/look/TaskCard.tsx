@@ -16,18 +16,31 @@ export interface CardMeta {
  * **The task card** (docs/29-tasks/screens/02 §4): the task row on two lines, with the bar for a parent. The first line is the row (mark, number, role, name, the bar, `done/all`, who has it); the second is what it
  * is: the state's word, its size and its date. It is one more part of the one look, built with its first user, the Overview, and it is the Board's card later. A click selects, and a double-click or `⌖` on a parent
  * goes in (the focus). A card is never narrower than its number and mark: the page lays cards out in a grid that does not shrink them below that.
+ * On the Board (TK35) it is **dim** when it waits (its name; what it waits for stays as plain as any right word), **lit** when the pointer is on a card that meets it, and `onHover` says when the pointer is on it.
  */
-export function TaskCard({ face, kind, meta, selected, onClick, onFocus }: { face: Face; kind: string; meta: CardMeta; selected: boolean; onClick: () => void; onFocus?: () => void }): ReactNode {
+export function TaskCard({ face, kind, meta, selected, onClick, onFocus, dim, lit, hovered, onHover }: { face: Face; kind: string; meta: CardMeta; selected: boolean; onClick: () => void; onFocus?: () => void; dim?: boolean; lit?: boolean; hovered?: boolean; onHover?: (on: boolean) => void }): ReactNode {
   const color = markColor(face.state);
   // the state's word is on the second line: a right word that only says it again (`proposed`, `draft`) is left off, for the name's room
   const first: Face = face.right !== null && (face.right.kind === "proposed" || face.right.kind === "draft") ? { ...face, right: null } : face;
   return (
-    <div data-part="task-card" data-task={face.id} data-kind={kind} className={cn("min-w-0 overflow-hidden rounded-md border bg-card", selected ? "border-[color:var(--ring)]" : "border-border")} onDoubleClick={(e) => !(e.target as Element).closest("button") && onFocus?.()}>
+    <div
+      data-part="task-card"
+      data-task={face.id}
+      data-kind={kind}
+      data-dim={dim ? "" : undefined}
+      data-lit={lit ? "" : undefined}
+      data-hovered={hovered ? "" : undefined}
+      className={cn("min-w-0 overflow-hidden rounded-md border bg-card", selected ? "border-[color:var(--ring)]" : "border-border", lit && "ring-2 ring-[color:var(--ring)]", hovered && "ring-1 ring-[color:var(--ring)]")}
+      onDoubleClick={(e) => !(e.target as Element).closest("button") && onFocus?.()}
+      onMouseEnter={onHover && (() => onHover(true))}
+      onMouseLeave={onHover && (() => onHover(false))}
+    >
       <TaskRow
         list
         plainBar
         face={first}
         kind={kind}
+        dim={dim}
         selected={selected}
         focused={false}
         onClick={onClick}
