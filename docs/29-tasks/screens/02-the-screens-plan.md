@@ -235,7 +235,7 @@ Where the work is. Columns are states; **a card is a task one level under the fo
 | hover a leaf's card: the cards on the same node light up | two tasks on one node is what V-NOC is for |
 | `show: leaves`: every leaf under the focus, in rows by the focus's children. `rows: file` puts the leaves of one file in one row | right for a small unit; and "two cards in one row" is two tasks in one file |
 
-The board needs states to show. Before TK7 it has only Todo and the proposed line, so it is built with TK7 (§10).
+The board needs states to show. It is built **read only** first (TK35: every column, card and light, no drag), and its drags come with the verbs (TK7, TK8). Until then `tools/tasks-try --worked` writes a few states by hand so that there is something to see.
 
 ### 5.4 Order
 

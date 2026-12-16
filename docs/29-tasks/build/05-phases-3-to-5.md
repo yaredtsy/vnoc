@@ -739,6 +739,44 @@ Tests: the core: each of the eight parts has the words above, at the top and foc
 
 Commit: `tasks TK33f: a ? on each box of the Overview`.
 
+### TK25c A hovered Structure row's buttons keep their room
+
+The user's look at the structure tree ([`01`](01-order.md) §6, TK25c): TK38c's rule, on the structure's rows.
+
+| Files | What |
+|---|---|
+| `webview/src/sidebar/Row.tsx` (the row's hover buttons: `⌖`, `↗`, `+`, each only where the row has it) | the row keeps **a column at its end for exactly the buttons it can show**, in its flow, empty until hover or the selection; the right side (a ghost's words, `▣ n`, `✎ 1.2.2`, `+2 planned`, a count) stands before it and does not move. Under 240 px the column is not kept and the buttons float, as TASKS's do (TK38a, TK38c) |
+
+Tests: the main window's suite (the structure's): the sidebar held wider than 300 px, a hovered ghost row's words and a hovered `rank_posts`'s `▣ 2` are drawn, and the buttons' box meets neither; the same row not hovered has the same boxes; at 210 px the buttons float and a name keeps its 12 characters. Screenshot: the structure tree with `blog/store` unfolded, `count_likes` (a ghost) hovered.
+
+Commit: `structure TK25c: a hovered row's buttons keep their room`.
+
+### TK35a The core answers the Board
+
+The Board **read only** ([`01`](01-order.md) §6, TK35a): [`../screens/02`](../screens/02-the-screens-plan.md) §5.3, every column and card, no drag.
+
+| Files | What |
+|---|---|
+| `tasks/board.rs` (new), `protocol.rs`, `server/tasks.rs` | `vnoc/tasksBoard { focus?, show? }`, ready to draw: **the columns** *Todo · Doing · Needs you · Review · Done*, each with its count; **a card for each task one level under the focus** (`show: cards`), or **for each leaf under the focus, in rows by the focus's children** (`show: leaves`); a card is the List's row (mark, number, title, bar, who has it, size, date) in the column of its state, a parent's the state it rolls up to (the outline's roll-up); in *Todo* the ready cards first and the waiting ones after them, each waiting one with what it waits for (the row's right word); **the proposed line**: each proposed unit under the focus as one line, with the core's *Approve* button (the one *Your turn* has); a draft and a dropped task are on no column; **`meets`** on each leaf card: the other cards under the focus that write a node it writes (a card that is a parent: through its leaves), so that a hover lights them. *Needs you* and *Review* say they are yours (`yours: true`). The words of the columns and of an empty one are the core's. Kept as the Order is, under the stamp and the day |
+| `shared/tasks.ts`, a golden `task-board.json` | the types |
+| `tools/tasks-try/run.mjs` | **`--worked`**: after the plans, the likes unit approved and a few states written by hand, as the tests' `the_work_by_hand` writes them (a leaf in review with its finish, one doing with a claim, one with a question, one done), so the Board has something in every column before the verbs exist. Said in its line: *a few states written by hand* |
+
+Tests (`lifecycle.rs`, Miniblog's plans and `the_work_by_hand`): at the top, *Add likes* is one card in the column its leaves roll up to, *Follow users* and the rename are the proposed line with *Approve*; focused on likes, `show: leaves`: the leaf in review is in *Review*, the one with a question in *Needs you*, the ready leaves on top of *Todo* and the waiting ones after them with `needs …`; `meets` of `1.2.2 rank_posts` has the rename's leaf (both write `rank_posts`), when the rename is approved; a draft is on no column. **A plan of 1 000 tasks**: one answer in under 200 ms **[measure]**.
+
+Commit: `tasks TK35a: the core answers the Board`.
+
+### TK35 The Board, read only
+
+| Files | What |
+|---|---|
+| `webview/src/taskspage/board/*` | the Board (`screens/02` §5.3): five columns side by side, each with its head and count; *Needs you* and *Review* tinted (the theme's warning colour, faint); the cards are the task cards (`task/look/TaskCard.tsx`); a waiting card dim with what it waits for; the proposed lines under the columns, each with its *Approve* (the host's button, as *Your turn*'s); a click selects, a double-click or `⌖` on a parent focuses; **hovering a leaf's card lights its `meets`**; `cards · leaves` in the view's head, kept for the workspace. **No drag**: a card does not move |
+| `webview/src/taskspage/TasksPage.tsx` | the views bar: Overview · List · Board · Order · Backlog (`screens/02` §5's order); `1` – `5` |
+| `extension/src/test/suite/taskspage.test.ts` | the Board read as the page draws it |
+
+Tests: the window suite, on its own plans with a few states written by hand: the Board at the top has the unit's card in its rolled-up column and the proposed line with *Approve*; *Approve* on it moves the unit from the line to a column without a click more; focused on likes with `leaves`, each leaf in its column; hovering a leaf lights the cards that meet it; the view and `show` are kept after closing and opening the page. Screenshots on `tools/tasks-try --big --worked`: the Board at the top, focused on likes with `leaves`, a card hovered, beside `screens/02` §5.3's picture.
+
+Commit: `tasks TK35: the Board, read only`.
+
 ### TK34d The Order folds; fewer arrows
 
 The user's by-hand note on the Order ([`01`](01-order.md) §6, TK34d). Its look is [`../screens/mockups/order-folding.html`](../screens/mockups/order-folding.html).
