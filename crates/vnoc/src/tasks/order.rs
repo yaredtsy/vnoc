@@ -993,7 +993,9 @@ pub fn order(
             .2
             .push((giver, holder));
     }
-    let mut drawn: Vec<((usize, usize), Arrow, Vec<(&TaskId, &TaskId)>)> = Vec::new();
+    // each arrow with its place in the plan's order and the needs (giver, holder) it stands for
+    type Drawn<'a> = ((usize, usize), Arrow, Vec<(&'a TaskId, &'a TaskId)>);
+    let mut drawn: Vec<Drawn> = Vec::new();
     for ((from_task, to_task), (from, to, under)) in joined {
         let (giver, holder) = *under
             .iter()
@@ -1925,7 +1927,7 @@ mod tests {
             ..Folds::default()
         };
         let view = folded_view(&rows, folds);
-        assert_eq!(view.lanes[2].open, false);
+        assert!(!view.lanes[2].open);
         assert_eq!(view.lanes[2].summary.as_deref(), Some("4 leaves · 3 ready now · waits on 1.1.4"));
         assert!(
             arrow_words(&view).contains(&"1.1.4 → lane 1.2".to_string()),
@@ -1962,7 +1964,7 @@ mod tests {
             &rows,
             Folds::from_words(&[], &[other.to_string()], Some("open")).unwrap(),
         );
-        assert_eq!(most.lanes.last().unwrap().open, false);
+        assert!(!most.lanes.last().unwrap().open);
         assert!(Folds::from_words(&[], &[], Some("sideways")).is_err());
         assert!(Folds::from_words(&["no".into()], &[], None).is_err());
     }
