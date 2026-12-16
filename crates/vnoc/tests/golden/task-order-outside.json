@@ -29,6 +29,7 @@
     "chain": [],
     "chain_length": 0,
     "chain_words": "nothing waits for anything",
+    "folded": 0,
     "leaves": 3,
     "size": "1 lane · 3 leaves",
     "title": "Follow users"
@@ -188,12 +189,14 @@
       "mark": "◇",
       "node": null,
       "number": "2",
+      "open": true,
       "parent": "miniblog:miniblog",
       "right": {
         "kind": "proposed",
         "text": "proposed"
       },
       "role": null,
+      "size": 3,
       "state": "proposed"
     }
   ],
@@ -274,6 +277,9 @@
     ]
   },
   "message": null,
+  "open": [
+    "follows:follows"
+  ],
   "plan_hint": null,
   "problems": [],
   "problems_line": null,

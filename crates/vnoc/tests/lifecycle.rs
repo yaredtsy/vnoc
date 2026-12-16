@@ -8852,6 +8852,64 @@ fn order_arrow<'a>(view: &'a Value, ids: &[(String, String)], from: &str, to: &s
         .unwrap_or_else(|| panic!("no arrow {from} → {to}: {}", view["arrows"]))
 }
 
+/// An Order's arrows as `from → to` (and `· 5 needs` for one that has a band for an end), by the numbers of the lanes and leaves they join.
+fn order_arrow_lines(view: &Value) -> Vec<String> {
+    let mut number: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for lane in view["lanes"].as_array().unwrap() {
+        number.insert(
+            lane["id"].as_str().unwrap().to_string(),
+            lane["number"].as_str().unwrap_or("").to_string(),
+        );
+        for leaf in lane["leaves"].as_array().unwrap() {
+            number.insert(
+                leaf["id"].as_str().unwrap().to_string(),
+                leaf["number"].as_str().unwrap_or("").to_string(),
+            );
+        }
+    }
+    view["arrows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| {
+            let n = |k: &str| number.get(a[k].as_str().unwrap()).cloned().unwrap_or_default();
+            match a["count_words"].as_str() {
+                Some(words) => format!("{} → {} · {words}", n("from"), n("to")),
+                None => format!("{} → {}", n("from"), n("to")),
+            }
+        })
+        .collect()
+}
+
+/// The lanes of an Order as `number open|folded depth`.
+fn order_lane_lines(view: &Value) -> Vec<String> {
+    view["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            format!(
+                "{} {} {}",
+                l["number"].as_str().unwrap(),
+                if l["open"] == true { "open" } else { "folded" },
+                l["depth"]
+            )
+        })
+        .collect()
+}
+
+/// The band of a folded lane as `column:count` pairs.
+fn order_band(lane: &Value) -> Vec<String> {
+    lane["band"]
+        .as_array()
+        .map(|b| {
+            b.iter()
+                .map(|c| format!("{}:{}", c["column"], c["count"]))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 #[test]
 fn the_order_of_likes_has_four_columns_the_longest_chain_ends_at_the_ranking_and_every_wait_has_its_reason()
  {
@@ -8895,6 +8953,13 @@ fn the_order_of_likes_has_four_columns_the_longest_chain_ends_at_the_ranking_and
     assert_eq!(inside["between"], false);
     assert_eq!(inside["kind"], "order");
     assert_eq!(inside["reason"], "goes after 1.1.2: both write `likes.py`");
+    // an arrow only where no other way gives the order (TK34d): 1.0.1 → 1.1.3 and 1.1.1 → 1.1.3 are implied through 1.1.2, so five arrows are drawn, not seven; the needs are all counted
+    let arrows = order_arrow_lines(&view);
+    assert_eq!(arrows.len(), 5, "{arrows:?}");
+    for implied in ["1.0.1 → 1.1.3", "1.1.1 → 1.1.3"] {
+        assert!(!arrows.contains(&implied.to_string()), "{implied} is implied: {arrows:?}");
+    }
+    assert_eq!(view["head"]["size"], "3 lanes · 6 leaves");
     // the longest chain: four leaves, to the ranking
     assert_eq!(view["head"]["chain_length"], 4);
     assert_eq!(view["head"]["chain_words"], "the longest chain: 4 leaves");
@@ -9161,7 +9226,8 @@ fn the_order_is_the_golden_file_and_a_plan_of_a_thousand_tasks_is_one_answer_in_
     let again = core.request("vnoc/tasksOrder", json!({})).unwrap();
     let kept = started.elapsed();
     eprintln!(
-        "[measure] order of {count} tasks: the first answer {cold:?}, the same ask again {kept:?}, chain {}",
+        "[measure] order of {count} tasks: the first answer {cold:?} ({} bytes), the same ask again {kept:?}, chain {}",
+        serde_json::to_vec(&first).unwrap().len(),
         first["head"]["chain_length"]
     );
     assert_eq!(again, first);
@@ -9174,6 +9240,122 @@ fn the_order_is_the_golden_file_and_a_plan_of_a_thousand_tasks_is_one_answer_in_
         cold < budget,
         "[measure] one order of {count} tasks took {cold:?}; the budget is {budget:?}"
     );
+    core.finish();
+}
+
+#[test]
+fn the_order_folds_the_big_units_opens_a_lane_to_its_parts_and_draws_an_arrow_only_where_no_other_way_gives_the_order() {
+    let root = tasks_project("order-folds");
+    let ids = plan_miniblog(&root);
+    let top = id_of(&ids, "miniblog:miniblog").to_string();
+    let made = vnoc_task(&root, &["plan", "--file", "-", "--json"], &big_plan(&top), None);
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    // the ids of the big plan too, by their keys, so that the goldens are the same every run
+    let mut ids = ids;
+    let made: Value = serde_json::from_slice(&made.stdout).unwrap();
+    for t in made["answer"]["tasks"].as_array().unwrap() {
+        ids.push((format!("big:{}", t["key"].as_str().unwrap_or("")), t["id"].as_str().unwrap().to_string()));
+    }
+    let mut core = list_core(&root, "2026-12-15");
+    let list = core
+        .request("vnoc/tasksList", json!({ "group": "plan", "show": "all" }))
+        .unwrap();
+    let id = |number: &str| list_row(&list, number)["id"].as_str().unwrap().to_string();
+    let ask = |core: &mut Core, params: Value| core.request("vnoc/tasksOrder", params).unwrap();
+
+    // the top, as it first opens: Miniblog's three units open, the four big ones folded; no card of a folded lane
+    let first = ask(&mut core, json!({}));
+    let mut kept = first.clone();
+    kept["rev"] = json!(0);
+    golden("task-order-folded.json", &kept, &ids);
+    assert_eq!(
+        order_lane_lines(&first),
+        ["1 open 0", "2 open 0", "3 open 0", "4 folded 0", "5 folded 0", "6 folded 0", "7 folded 0"]
+    );
+    assert_eq!(first["head"]["size"], "7 lanes · 231 leaves · 4 folded", "the head counts everything");
+    assert_eq!(first["head"]["chain_words"], "the longest chain: 12 leaves");
+    let opened: Vec<String> = ["1", "2", "3"].iter().map(|n| id(n)).collect();
+    let said: Vec<String> = first["open"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+    assert_eq!(said, opened, "the core says which it opened");
+    let lanes = first["lanes"].as_array().unwrap();
+    assert!(lanes[3..].iter().all(|l| l["leaves"].as_array().unwrap().is_empty()));
+    assert_eq!(lanes[3]["size"], 56);
+    // 4: one leaf now (it makes the folder), five in each column from then to after that +9; 5 starts in then
+    let from_then: Vec<String> = (1..=11).map(|c| format!("{c}:5")).collect();
+    let four: Vec<String> = std::iter::once("0:1".to_string()).chain(from_then.clone()).collect();
+    assert_eq!(order_band(&lanes[3]), four);
+    assert_eq!(order_band(&lanes[4]), from_then);
+    assert_eq!(lanes[3]["summary"], "56 leaves · 1 ready now");
+    assert_eq!(lanes[4]["summary"], "55 leaves · waits on 4 Search the blog (5)");
+    // the arrows: Miniblog's own (the likes' five, none for the others), and one from 4 to each of 5, 6, 7 that says 5 needs
+    let arrows = order_arrow_lines(&first);
+    assert_eq!(arrows.len(), 8, "{arrows:?}");
+    for to in ["5", "6", "7"] {
+        assert!(arrows.contains(&format!("4 → {to} · 5 needs")), "{arrows:?}");
+    }
+    assert!(first["arrows"].as_array().unwrap().iter().filter(|a| a["count_words"].is_string()).all(|a| a["from_band"] == true && a["to_band"] == true && a["count"] == 5));
+    // everything is still counted: the leaf that makes the folder is waited for by 70, and the size of the answer is what is open
+    let size = serde_json::to_vec(&first).unwrap().len();
+    assert!(size < 60_000, "the first answer at the top is {size} bytes");
+
+    // 4 opened: its parts are lanes, 4.0 (6 leaves) open and 4.1 … 4.5 (10 each) folded; the arrows into 5 … 7 start at 4.0.1
+    let four_id = id("4");
+    let opened = ask(&mut core, json!({ "open": [four_id] }));
+    assert_eq!(
+        order_lane_lines(&opened),
+        [
+            "1 open 0", "2 open 0", "3 open 0", "4 open 0", "4.0 open 1", "4.1 folded 1", "4.2 folded 1", "4.3 folded 1",
+            "4.4 folded 1", "4.5 folded 1", "5 folded 0", "6 folded 0", "7 folded 0"
+        ]
+    );
+    assert_eq!(opened["lanes"][3]["leaves"].as_array().unwrap().len(), 0, "its leaves are in its parts");
+    assert_eq!(opened["lanes"][4]["leaves"].as_array().unwrap().len(), 6);
+    assert_eq!(opened["lanes"][5]["size"], 10);
+    assert_eq!(opened["head"]["size"], "7 lanes · 231 leaves · 8 folded", "4.1 … 4.5, 5, 6 and 7");
+    assert_eq!(opened["head"]["chain_words"], "the longest chain: 12 leaves");
+    let arrows = order_arrow_lines(&opened);
+    for to in ["5", "6", "7"] {
+        assert!(arrows.contains(&format!("4.0.1 → {to} · 5 needs")), "{arrows:?}");
+    }
+    assert_eq!(opened["lanes"][6]["summary"], "10 leaves · waits on 4.0.3");
+    assert_eq!(opened["lanes"][10]["summary"], "55 leaves · waits on 4.0.1 (5)");
+    let folder = opened["lanes"][4]["leaves"][0].clone();
+    assert_eq!(folder["number"], "4.0.1");
+    assert_eq!(folder["waited_for"], 70, "counted over every need");
+
+    // 4.1 opened too: 4.1.3 has one arrow in, from 4.1.2, while its panel still names both
+    let part = id("4.1");
+    let both = ask(&mut core, json!({ "open": [four_id, part] }));
+    assert_eq!(both["head"]["size"], "7 lanes · 231 leaves · 7 folded", "the mockup's second frame");
+    let into: Vec<String> = order_arrow_lines(&both).into_iter().filter(|a| a.ends_with("→ 4.1.3")).collect();
+    assert_eq!(into, ["4.1.2 → 4.1.3"]);
+    let panel = core.request("vnoc/task", json!({ "id": id("4.1.3") })).unwrap();
+    let waits: Vec<&str> = panel["task"]["sections"]["waits_for"]["flat"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["row"]["number"].as_str().unwrap())
+        .collect();
+    assert!(waits.contains(&"4.1.2") && waits.contains(&"4.1.1"), "{waits:?}");
+    // a click on the leaf: its chain is over every need, and a folded lane lights only when a leaf of it is on it
+    let leaf = id("4.1.3");
+    let chain = ask(&mut core, json!({ "open": [four_id, part], "leaf": leaf }));
+    let mut kept = chain.clone();
+    kept["rev"] = json!(0);
+    golden("task-order-opened.json", &kept, &ids);
+    let lit: Vec<String> = chain["selection"]["lanes"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+    assert!(lit.contains(&four_id) && lit.contains(&part) && lit.contains(&id("4.0")), "{lit:?}");
+    assert!(!lit.contains(&id("4.2")) && !lit.contains(&id("5")), "the other lanes are not on it: {lit:?}");
+
+    // fold all, open all: the page's two buttons; and a lane the page folded by hand stays folded
+    let none = ask(&mut core, json!({ "all": "fold" }));
+    assert!(none["lanes"].as_array().unwrap().iter().all(|l| l["open"] == false));
+    let all = ask(&mut core, json!({ "all": "open", "folded": [id("5"), id("6"), id("7")] }));
+    assert_eq!(all["lanes"].as_array().unwrap().iter().filter(|l| l["open"] == false).count(), 3);
+    assert_eq!(all["head"]["leaves"], 231);
+    // an id that is no task is refused with the reason
+    let err = core.request("vnoc/tasksOrder", json!({ "open": ["no"] })).unwrap_err();
+    assert!(err.to_string().contains("no task id"), "{err}");
     core.finish();
 }
 

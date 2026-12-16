@@ -27,7 +27,7 @@ use crate::tasks::ghosts;
 use crate::tasks::here::{self, Env};
 use crate::tasks::id::TaskId;
 use crate::tasks::list::{self, ListAsk, NodeAsk};
-use crate::tasks::order::{self, OrderAsk};
+use crate::tasks::order::{self, Folds, OrderAsk};
 use crate::tasks::overview::{self, OverviewAsk};
 use crate::tasks::place::Place;
 use crate::tasks::plan_file::{Checked, Ctx, Intent, Refusal};
@@ -536,8 +536,16 @@ pub(super) fn tasks_order(
             .arrow
             .as_ref()
             .map(|a| (a.from.as_str(), a.to.as_str()));
+        let invalid = |why: String| ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, why);
+        let folds = Folds::from_words(
+            params.open.as_deref().unwrap_or(&[]),
+            params.folded.as_deref().unwrap_or(&[]),
+            params.all.as_deref(),
+        )
+        .map_err(invalid)?;
         let ask = OrderAsk::from_words(params.focus.as_deref(), params.leaf.as_deref(), arrow)
-            .map_err(|why| ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, why))?;
+            .map_err(invalid)?
+            .with_folds(folds);
         Ok(answer(&core, Ask::Order(ask)).await?.as_ref().clone())
     })
 }

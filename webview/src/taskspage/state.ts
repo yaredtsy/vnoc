@@ -1,11 +1,11 @@
 // What the Tasks page keeps for the workspace, and what it asks the core (docs/29-tasks/screens/02 §5). Pure: the store reads and writes these, the tests read them.
 
-import type { TasksBacklogParams, TasksListParams, TasksOrderParams, TasksOverviewParams, TasksPageState } from "@vnoc/shared/tasks.ts";
+import type { OrderFolds, TasksBacklogParams, TasksListParams, TasksOrderParams, TasksOverviewParams, TasksPageState } from "@vnoc/shared/tasks.ts";
 
 /** The columns that can be hidden: number, task and state stay (a narrow window keeps them). */
 export const HIDEABLE = ["who", "size", "due", "kind", "changed"] as const;
 
-export const DEFAULT_STATE: TasksPageState = { view: "overview", focus: null, group: "plan", show: "all", sort: null, hidden: [], open: [], code: "all" };
+export const DEFAULT_STATE: TasksPageState = { view: "overview", focus: null, group: "plan", show: "all", sort: null, hidden: [], open: [], code: "all", order: {} };
 
 /** What was kept, read defensively: a state written by a newer or older version, or by hand, never breaks the page. */
 export function readKept(raw: unknown): TasksPageState {
@@ -23,8 +23,25 @@ export function readKept(raw: unknown): TasksPageState {
     hidden: strings(r.hidden).filter((c) => (HIDEABLE as readonly string[]).includes(c)),
     open: strings(r.open),
     code: r.code === "focus" || r.code === "node" ? r.code : "all",
+    order: readFolds(r.order),
   };
 }
+
+/** The Order's lanes the page opened or folded, read defensively. */
+function readFolds(raw: unknown): Record<string, OrderFolds> {
+  if (typeof raw !== "object" || raw === null) return {};
+  const out: Record<string, OrderFolds> = {};
+  for (const [focus, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value !== "object" || value === null) continue;
+    const v = value as Record<string, unknown>;
+    const ids = (x: unknown): string[] => (Array.isArray(x) ? x.filter((i): i is string => typeof i === "string") : []);
+    out[focus] = { all: v.all === "open" || v.all === "fold" ? v.all : null, open: ids(v.open), folded: ids(v.folded) };
+  }
+  return out;
+}
+
+/** Where the Order's folds are kept: for each focus (`""` is the project). */
+export const foldsKey = (focus: string | null): string => focus ?? "";
 
 /** The core's ask for what the page shows: the focus, the search, the group, the sort and the levels, and the node of the code it follows (`code ▾`). */
 export function askOf(state: TasksPageState, search: string, node: string | null = null): TasksListParams {
@@ -41,10 +58,17 @@ export function askOverviewOf(state: TasksPageState): TasksOverviewParams & Task
   return state.focus !== null ? { focus: state.focus } : {};
 }
 
-/** The core's ask for the Order: where the page is, and the leaf or the arrow whose chain it has brought to the front (never both). */
+/** The core's ask for the Order: where the page is, the lanes it opened or folded by hand, and the leaf or the arrow whose chain it has brought to the front (never both). */
 export function askOrderOf(state: TasksPageState, picked: { from: string; to: string } | null, chained: string | null): TasksOrderParams {
   const ask: TasksOrderParams = askOverviewOf(state);
   if (chained !== null) ask.leaf = chained;
   else if (picked !== null) ask.arrow = { from: picked.from, to: picked.to };
+  // the lanes the page opened or folded by hand: what is in neither list is the core's to say
+  const folds = state.order[foldsKey(state.focus)];
+  if (folds) {
+    if (folds.all !== null) ask.all = folds.all;
+    if (folds.open.length > 0) ask.open = folds.open;
+    if (folds.folded.length > 0) ask.folded = folds.folded;
+  }
   return ask;
 }

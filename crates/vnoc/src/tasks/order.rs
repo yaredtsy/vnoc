@@ -12,8 +12,13 @@
 //! - a lane's **commit points** (`model/00` §4): a task with `commit` under it, put after the last of its leaves in the lane's order; and its **due date**, said as the List says it.
 //!
 //! A need that points to a leaf outside what is under the focus is not an arrow: it is on the leaf that waits, as `outside`, with its words.
+//!
+//! **Folding** (TK34d, `screens/mockups/order-folding.html`): a lane folds like a row of the tree. The first time, a lane of more than [`OPEN_AT`] leaves is folded, at every level; a folded lane has no
+//! leaves in the answer, only its `band` (how many stand in each column) and its `summary`. An open lane of more than [`OPEN_AT`] leaves whose task has parts shows them as lanes under it. The needs, the columns,
+//! the longest chain, `waited_for` and a selected chain are made over every need, folded or not; only which arrows are **drawn** changes: between two leaves of open lanes, only when no other way through the
+//! needs gives the same order (whatever the ends are); where either end is in a folded lane, one arrow for the pair, with how many needs it stands for.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde::Serialize;
 
@@ -44,12 +49,84 @@ pub enum Pick {
     Arrow(TaskId, TaskId),
 }
 
-/// What a request for the Order asks: where it is, and what the page has picked (TK34c): the answer then says the **chain** of the pick.
+/// A lane of more than this many leaves is folded the first time (`screens/02` §5.4).
+pub const OPEN_AT: usize = 6;
+
+/// What *open all* and *fold all* say: every lane, at every level, one way or the other (but the ones listed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum All {
+    Open,
+    Fold,
+}
+
+/// Which lanes the page has opened or folded **by hand**. A lane in neither list is as the core first draws it: open when it has [`OPEN_AT`] leaves or fewer (or as `all` says).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Folds {
+    pub all: Option<All>,
+    /// lanes the page opened
+    pub open: BTreeSet<TaskId>,
+    /// lanes the page folded
+    pub folded: BTreeSet<TaskId>,
+}
+
+impl Folds {
+    /// The folds from the words of a request. A task id that is not one is refused.
+    pub fn from_words(open: &[String], folded: &[String], all: Option<&str>) -> Result<Folds, String> {
+        let ids = |list: &[String]| -> Result<BTreeSet<TaskId>, String> {
+            list.iter()
+                .map(|t| TaskId::parse(t).map_err(|_| format!("`{t}` is no task id")))
+                .collect()
+        };
+        let all = match all {
+            None | Some("") => None,
+            Some("open") => Some(All::Open),
+            Some("fold") => Some(All::Fold),
+            Some(other) => return Err(format!("`all` is `open` or `fold`, not `{other}`")),
+        };
+        Ok(Folds {
+            all,
+            open: ids(open)?,
+            folded: ids(folded)?,
+        })
+    }
+
+    /// Whether the lane of this task, with this many leaves, is open.
+    fn is_open(&self, task: &TaskId, leaves: usize) -> bool {
+        if self.open.contains(task) {
+            true
+        } else if self.folded.contains(task) {
+            false
+        } else {
+            match self.all {
+                Some(All::Open) => true,
+                Some(All::Fold) => false,
+                None => leaves <= OPEN_AT,
+            }
+        }
+    }
+
+    fn key(&self) -> String {
+        if *self == Folds::default() {
+            return String::new();
+        }
+        let list = |s: &BTreeSet<TaskId>| s.iter().map(ToString::to_string).collect::<Vec<_>>().join(",");
+        let all = match self.all {
+            None => "",
+            Some(All::Open) => "open",
+            Some(All::Fold) => "fold",
+        };
+        format!("~{all}~{}~{}", list(&self.open), list(&self.folded))
+    }
+}
+
+/// What a request for the Order asks: where it is, which lanes are open, and what the page has picked (TK34c): the answer then says the **chain** of the pick.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct OrderAsk {
     /// the task the page is focused on; none is the project
     pub focus: Option<TaskId>,
     pub pick: Option<Pick>,
+    /// the lanes the page opened or folded by hand
+    pub folds: Folds,
 }
 
 impl OrderAsk {
@@ -71,7 +148,14 @@ impl OrderAsk {
         Ok(OrderAsk {
             focus: OverviewAsk::from_words(focus)?.focus,
             pick,
+            folds: Folds::default(),
         })
+    }
+
+    /// The same ask with the lanes the page opened and folded.
+    pub fn with_folds(mut self, folds: Folds) -> OrderAsk {
+        self.folds = folds;
+        self
     }
 
     /// The ask as one text: what the core keeps an answer under.
@@ -80,11 +164,12 @@ impl OrderAsk {
             .focus
             .as_ref()
             .map_or(String::new(), ToString::to_string);
-        match &self.pick {
+        let pick = match &self.pick {
             None => focus,
             Some(Pick::Leaf(l)) => format!("{focus}|{l}"),
             Some(Pick::Arrow(f, t)) => format!("{focus}|{f}>{t}"),
-        }
+        };
+        format!("{pick}{}", self.folds.key())
     }
 
     /// The part of the ask every view has: where the page is.
@@ -145,25 +230,53 @@ pub struct Commit {
     pub text: String,
 }
 
-/// One lane.
+/// How many leaves of a folded lane stand in one column.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BandCell {
+    pub column: usize,
+    pub count: usize,
+}
+
+/// One lane. A lane is a task one level under the focus, or (when an open lane of more than [`OPEN_AT`] leaves has parts) one of its parts, one `depth` lower, right after it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Lane {
     #[serde(flatten)]
     pub row: RowView,
+    /// 0 for a lane under the focus; 1 for its parts, and so on
+    pub depth: usize,
+    /// open: its leaves are cards (or, for a lane that shows its parts, the ones that are not in a part). Folded: only its `band` and `summary`
+    pub open: bool,
+    /// how many leaves are in it, folded or not
+    pub size: usize,
     /// its date, as the List says it: on the task that carries it, and below it only when late
     pub due: Option<ListDue>,
     pub commits: Vec<Commit>,
-    /// in the order they can be done: by column, then the plan's
+    /// in the order they can be done: by column, then the plan's. None for a folded lane
     pub leaves: Vec<OrderLeaf>,
+    /// a folded lane: how many leaves stand in each column that has any
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub band: Vec<BandCell>,
+    /// a folded lane, in words: `55 leaves · 1 ready now · waits on 4 Search the blog (5)`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
 }
 
-/// A need between two leaves.
+/// A need between two leaves, or (where either is in a folded lane) the needs between two ends: one arrow for the pair.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Arrow {
-    /// the leaf that is waited for
+    /// the leaf that is waited for; the lane's task when its lane is folded (`from_band`)
     pub from: String,
-    /// the leaf that waits
+    /// the leaf that waits; the lane's task when its lane is folded (`to_band`)
     pub to: String,
+    /// the end is a folded lane's band, not a card
+    pub from_band: bool,
+    pub to_band: bool,
+    /// the needs it stands for: one between two cards
+    pub count: usize,
+    /// `5 needs`; only on an arrow that has a band for an end and stands for more than one need
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub count_words: Option<String>,
+    /// the lane that shows the end (the lane itself for a band)
     pub from_lane: String,
     pub to_lane: String,
     /// from one lane to another: a plan that waits for another is what a manager must see
@@ -176,7 +289,7 @@ pub struct Arrow {
     pub met: bool,
     /// on the longest chain
     pub chain: bool,
-    /// `reads save_like, which 1.1.2 creates`
+    /// `reads save_like, which 1.1.2 creates`; for an arrow of many needs, the first one's with `+n`
     pub reason: String,
     /// the whole: `1.2.1 reads save_like, which 1.1.2 creates`
     pub sentence: String,
@@ -186,9 +299,11 @@ pub struct Arrow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OrderHead {
     pub title: String,
-    /// `3 lanes · 11 leaves`
+    /// `3 lanes · 11 leaves`, and ` · 4 folded` when some are. Of everything, folded or not
     pub size: String,
     pub leaves: usize,
+    /// how many lanes are folded, at every level
+    pub folded: usize,
     /// the length of the longest chain in leaves; 0 when nothing waits for anything
     pub chain_length: usize,
     /// `the longest chain: 4 leaves`; `nothing waits for anything` when there is none
@@ -217,10 +332,12 @@ pub struct PickedArrow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OrderSelection {
     pub of: PickedOf,
-    /// the leaves of the chain, the picked ones among them, in the plan's order
+    /// the leaves of the chain, the picked ones among them, in the plan's order. Over every need, folded or not
     pub leaves: Vec<String>,
-    /// the arrows between them, in the order of `arrows`
+    /// the arrows drawn between them, in the order of `arrows`
     pub arrows: Vec<PickedArrow>,
+    /// the lanes that have a leaf on the chain, at every level: a folded one lights as a whole
+    pub lanes: Vec<String>,
 }
 
 /// The Order.
@@ -230,7 +347,10 @@ pub struct OrderView {
     pub frame: Frame,
     pub head: OrderHead,
     pub columns: Vec<Column>,
+    /// the lanes, parts right after the lane they are parts of
     pub lanes: Vec<Lane>,
+    /// the lanes that are open (their task ids), the ones the page opened and the ones the core did
+    pub open: Vec<String>,
     pub arrows: Vec<Arrow>,
     /// what to say when there is no lane
     pub empty: Option<String>,
@@ -253,28 +373,42 @@ pub fn column_word(index: usize) -> String {
 pub fn no_store(ask: &OrderAsk, today: Day, folder: &str) -> OrderView {
     OrderView {
         frame: no_store_frame(&ask.base(), today, folder),
-        head: head("", 0, 0, 0, Vec::new()),
+        head: head("", 0, 0, 0, 0, Vec::new()),
         columns: Vec::new(),
         lanes: Vec::new(),
+        open: Vec::new(),
         arrows: Vec::new(),
         empty: None,
         selection: None,
     }
 }
 
-fn head(title: &str, lanes: usize, leaves: usize, length: usize, chain: Vec<String>) -> OrderHead {
+fn head(
+    title: &str,
+    lanes: usize,
+    leaves: usize,
+    folded: usize,
+    length: usize,
+    chain: Vec<String>,
+) -> OrderHead {
     OrderHead {
         title: title.to_string(),
         size: if lanes == 0 {
             String::new()
         } else {
-            format!(
+            let size = format!(
                 "{} · {}",
                 plural(lanes, "lane", "lanes"),
                 plural(leaves, "leaf", "leaves")
-            )
+            );
+            if folded == 0 {
+                size
+            } else {
+                format!("{size} · {folded} folded")
+            }
         },
         leaves,
+        folded,
         chain_length: length,
         chain_words: if length >= 2 {
             format!("the longest chain: {}", plural(length, "leaf", "leaves"))
@@ -478,6 +612,185 @@ fn walk<'a>(
     (seen, edges)
 }
 
+// ------------------------------------------------------------------------------------------------------------------ lanes, open or folded
+
+/// A lane as it will be drawn: its task, how deep it is, whether it is open, every leaf under it, and the leaves it shows as cards.
+struct Node {
+    task: TaskId,
+    depth: usize,
+    /// the lane it is a part of, when an open lane shows its parts
+    parent: Option<usize>,
+    open: bool,
+    /// every leaf under it, in the plan's order
+    leaves: Vec<TaskId>,
+    /// the leaves it shows as cards: none when folded; all when open, but for the ones in a part when it shows its parts
+    own: Vec<TaskId>,
+}
+
+/// Makes the lanes (a task and, when it is open and big, its parts under it) and says which lane shows each leaf.
+struct Grower<'a> {
+    plan: &'a Plan,
+    computed: &'a Computed<'a>,
+    folds: &'a Folds,
+    nodes: Vec<Node>,
+    shown_in: HashMap<TaskId, usize>,
+}
+
+impl Grower<'_> {
+    /// A lane of `task`. A top lane is always made; a part with no leaf to show is not.
+    fn grow(&mut self, task: &TaskId, depth: usize, parent: Option<usize>, always: bool) {
+        let (plan, computed) = (self.plan, self.computed);
+        let mut leaves = Vec::new();
+        open_leaves(plan, computed, task, &mut leaves);
+        if leaves.is_empty() && !always {
+            return;
+        }
+        let open = self.folds.is_open(task, leaves.len());
+        let parts: Vec<TaskId> = plan
+            .children(task)
+            .iter()
+            .filter(|c| computed.shown(c) != Some(Shown::Dropped) && !plan.children(c).is_empty())
+            .cloned()
+            .collect();
+        // a small lane draws its leaves in its own row, whatever its parts are; an open lane of more than `OPEN_AT` leaves draws its parts as lanes under it
+        let split = open && leaves.len() > OPEN_AT && !parts.is_empty();
+        let own: Vec<TaskId> = if !open {
+            Vec::new()
+        } else if split {
+            plan.children(task)
+                .iter()
+                .filter(|c| {
+                    plan.children(c).is_empty()
+                        && computed.shown(c) != Some(Shown::Dropped)
+                        && plan.task(c).is_some_and(|n| !n.file.is_ripple())
+                })
+                .cloned()
+                .collect()
+        } else {
+            leaves.clone()
+        };
+        let at = self.nodes.len();
+        self.nodes.push(Node {
+            task: task.clone(),
+            depth,
+            parent,
+            open,
+            leaves: leaves.clone(),
+            own: own.clone(),
+        });
+        if split {
+            for leaf in own {
+                self.shown_in.insert(leaf, at);
+            }
+            for part in parts {
+                self.grow(&part, depth + 1, Some(at), false);
+            }
+        } else {
+            for leaf in leaves {
+                self.shown_in.insert(leaf, at);
+            }
+        }
+    }
+}
+
+/// What an arrow joins: a card, or the band of a folded lane.
+struct End {
+    task: TaskId,
+    band: bool,
+    /// the lane that shows it
+    lane: usize,
+}
+
+// ------------------------------------------------------------------------------------------------------------------ arrows that no other way gives
+
+/// The needs (as indexes of leaves, giver first) that another way through the needs already gives: a need from `a` to `b` is implied when `a` reaches `b` through a leaf in between. What `keep` holds is never implied
+/// (the longest chain stays drawn), and a need that closes a loop is not looked at. The needs themselves are not changed: this only says which arrows are not drawn.
+fn implied_needs(
+    n: usize,
+    edges: &[(usize, usize)],
+    keep: &HashSet<(usize, usize)>,
+) -> HashSet<(usize, usize)> {
+    let mut out: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for &(a, b) in edges {
+        out[a].push(b);
+    }
+    // depth first, with no recursion (a plan of a thousand leaves in a line is no recursion's depth): a post-order, and the needs that close a loop
+    let mut state = vec![0u8; n];
+    let mut post: Vec<usize> = Vec::with_capacity(n);
+    let mut loops: HashSet<(usize, usize)> = HashSet::new();
+    for root in 0..n {
+        if state[root] != 0 {
+            continue;
+        }
+        state[root] = 1;
+        let mut stack = vec![(root, 0usize)];
+        while let Some((u, i)) = stack.pop() {
+            if let Some(&v) = out[u].get(i) {
+                stack.push((u, i + 1));
+                match state[v] {
+                    0 => {
+                        state[v] = 1;
+                        stack.push((v, 0));
+                    }
+                    1 => {
+                        loops.insert((u, v));
+                    }
+                    _ => {}
+                }
+            } else {
+                state[u] = 2;
+                post.push(u);
+            }
+        }
+    }
+    // the place of each in a topological order: the reverse of the post-order
+    let mut place = vec![0usize; n];
+    for (i, u) in post.iter().rev().enumerate() {
+        place[*u] = i;
+    }
+    // what each reaches, as bits; the leaves that wait are looked at nearest first, so a leaf that is reached through an earlier one is already in what those reach
+    let words = n.div_ceil(64).max(1);
+    let mut reach = vec![0u64; n * words];
+    let mut implied = HashSet::new();
+    for &u in &post {
+        let mut next: Vec<usize> = out[u]
+            .iter()
+            .copied()
+            .filter(|v| !loops.contains(&(u, *v)))
+            .collect();
+        next.sort_by_key(|v| place[*v]);
+        let mut cover = vec![0u64; words];
+        for v in next {
+            if cover[v / 64] >> (v % 64) & 1 == 1 && !keep.contains(&(u, v)) {
+                implied.insert((u, v));
+            }
+            cover[v / 64] |= 1 << (v % 64);
+            for (w, bits) in cover.iter_mut().enumerate() {
+                *bits |= reach[v * words + w];
+            }
+        }
+        reach[u * words..(u + 1) * words].copy_from_slice(&cover);
+    }
+    implied
+}
+
+/// What a folded lane waits for, in words: the first thing, with how many of its leaves wait for it when more than one, and `+n` for more things.
+fn waits_words(waits: &BTreeMap<(usize, String), HashSet<&TaskId>>) -> Option<String> {
+    let mut groups = waits.iter();
+    let ((_, name), holders) = groups.next()?;
+    let more = groups.count();
+    let mut words = format!("waits on {name}");
+    if holders.len() > 1 {
+        words += &format!(" ({})", holders.len());
+    }
+    if more > 0 {
+        words += &format!(" +{more}");
+    }
+    Some(words)
+}
+
+// ------------------------------------------------------------------------------------------------------------------ the Order
+
 /// The Order, under the focus the ask names, at `today`.
 pub fn order(
     plan: &Plan,
@@ -504,25 +817,28 @@ pub fn order(
         .collect();
     let at = |id: &TaskId| position.get(id).copied().unwrap_or(usize::MAX);
 
-    // the leaves of each lane, and the lane of each leaf
-    let mut lane_leaves: Vec<Vec<TaskId>> = Vec::new();
-    let mut lane_of: HashMap<TaskId, usize> = HashMap::new();
-    for (i, lane) in lane_tasks.iter().enumerate() {
-        let mut leaves = Vec::new();
-        open_leaves(plan, computed, lane, &mut leaves);
-        for leaf in &leaves {
-            lane_of.insert(leaf.clone(), i);
-        }
-        lane_leaves.push(leaves);
+    // the lanes, open or folded, and the lane that shows each leaf
+    let mut grower = Grower {
+        plan,
+        computed,
+        folds: &ask.folds,
+        nodes: Vec::new(),
+        shown_in: HashMap::new(),
+    };
+    for lane in &lane_tasks {
+        grower.grow(lane, 0, None, true);
     }
-    let total = lane_of.len();
+    let Grower {
+        nodes, shown_in, ..
+    } = grower;
+    let total = shown_in.len();
 
-    // the needs between the leaves in view: one pair for each (giver, holder); and what the leaves wait for that is not in view
+    // the needs between the leaves in view: one pair for each (giver, holder); and what the leaves wait for that is not in view. Every need, folded or not
     let mut pairs: BTreeMap<(TaskId, TaskId), Pair> = BTreeMap::new();
     let mut outside: HashMap<TaskId, Vec<(TaskId, Pair)>> = HashMap::new();
     let mut under_cache: HashMap<TaskId, Vec<TaskId>> = HashMap::new();
     for need in computed.needs() {
-        if !lane_of.contains_key(&need.holder) {
+        if !shown_in.contains_key(&need.holder) {
             continue;
         }
         let givers: Vec<TaskId> = if plan.children(&need.on).is_empty() {
@@ -541,7 +857,7 @@ pub fn order(
             if giver == need.holder {
                 continue;
             }
-            if lane_of.contains_key(&giver) {
+            if shown_in.contains_key(&giver) {
                 pairs
                     .entry((giver, need.holder.clone()))
                     .or_insert_with(|| Pair { needs: Vec::new() })
@@ -573,7 +889,7 @@ pub fn order(
         list.sort_by_key(|g| at(g));
     }
     let mut column: HashMap<TaskId, usize> = HashMap::new();
-    for leaf in lane_of.keys() {
+    for leaf in shown_in.keys() {
         // an iterative walk: a plan of a thousand leaves in a line is no recursion's depth. A loop is refused when it is made; one that is read is cut where it closes
         let mut stack: Vec<(TaskId, usize)> = vec![(leaf.clone(), 0)];
         let mut on_path: HashSet<TaskId> = HashSet::new();
@@ -634,6 +950,87 @@ pub fn order(
     let chain_edges: HashSet<(&TaskId, &TaskId)> =
         chain.windows(2).map(|w| (&w[0], &w[1])).collect();
 
+    // which arrows are drawn: a need only when no other way through the needs gives the same order (the longest chain's stay), whatever its ends. Where either end is a folded lane: one arrow for the pair of ends
+    let ids: Vec<&TaskId> = shown_in.keys().collect();
+    let index: HashMap<&TaskId, usize> = ids.iter().enumerate().map(|(i, t)| (*t, i)).collect();
+    let edge_list: Vec<(usize, usize)> = pairs.keys().map(|(g, h)| (index[g], index[h])).collect();
+    let keep: HashSet<(usize, usize)> = chain_edges
+        .iter()
+        .map(|(g, h)| (index[*g], index[*h]))
+        .collect();
+    let implied = implied_needs(ids.len(), &edge_list, &keep);
+    let end_of = |leaf: &TaskId| -> End {
+        let lane = shown_in[leaf];
+        if nodes[lane].open {
+            End {
+                task: leaf.clone(),
+                band: false,
+                lane,
+            }
+        } else {
+            End {
+                task: nodes[lane].task.clone(),
+                band: true,
+                lane,
+            }
+        }
+    };
+    type Joined<'a> = (End, End, Vec<(&'a TaskId, &'a TaskId)>);
+    let mut joined: BTreeMap<(TaskId, TaskId), Joined<'_>> = BTreeMap::new();
+    for (giver, holder) in pairs.keys() {
+        // no other way gives the order, for a card and for a band alike: a need that is implied is not drawn, nor counted in what an arrow stands for
+        if implied.contains(&(index[giver], index[holder])) {
+            continue;
+        }
+        let (from, to) = (end_of(giver), end_of(holder));
+        if from.band && to.band && from.task == to.task {
+            // both inside one folded lane: nothing in it is drawn
+            continue;
+        }
+        joined
+            .entry((from.task.clone(), to.task.clone()))
+            .or_insert_with(|| (from, to, Vec::new()))
+            .2
+            .push((giver, holder));
+    }
+    let mut drawn: Vec<((usize, usize), Arrow, Vec<(&TaskId, &TaskId)>)> = Vec::new();
+    for ((from_task, to_task), (from, to, under)) in joined {
+        let (giver, holder) = *under
+            .iter()
+            .min_by_key(|(g, h)| (at(h), at(g)))
+            .expect("an arrow stands for a need");
+        let pair = &pairs[&(giver.clone(), holder.clone())];
+        let main = pair.main();
+        let mut reason = reason_of(plan, holder, giver, pair);
+        if under.len() > 1 {
+            reason = format!("{reason} +{}", under.len() - 1);
+        }
+        let banded = from.band || to.band;
+        drawn.push((
+            (at(&to_task), at(&from_task)),
+            Arrow {
+                from: from_task.to_string(),
+                to: to_task.to_string(),
+                from_band: from.band,
+                to_band: to.band,
+                count: under.len(),
+                count_words: (banded && under.len() > 1).then(|| plural(under.len(), "need", "needs")),
+                from_lane: nodes[from.lane].task.to_string(),
+                to_lane: nodes[to.lane].task.to_string(),
+                between: from.lane != to.lane,
+                by_hand: under.iter().any(|&(g, h)| pairs[&(g.clone(), h.clone())].by_hand()),
+                kind: kind_word(main.kind),
+                met: under.iter().all(|&(g, h)| pairs[&(g.clone(), h.clone())].met()),
+                chain: under.iter().any(|p| chain_edges.contains(p)),
+                sentence: format!("{} {reason}", number_of(plan, holder)),
+                reason,
+            },
+            under,
+        ));
+    }
+    // the plan's order: by the end that waits, then by the one it waits for
+    drawn.sort_by_key(|(key, _, _)| *key);
+
     // the chain of what the page picked (TK34c), over the same needs the columns are made from: what each leaf still waits for, and what waits for it
     let selection: Option<Chain> = {
         let mut holds: HashMap<&TaskId, Vec<&TaskId>> = HashMap::new();
@@ -642,9 +1039,8 @@ pub fn order(
                 holds.entry(*giver).or_default().push(*holder);
             }
         }
-        let in_view = |id: &TaskId| lane_of.contains_key(id);
         match &ask.pick {
-            Some(Pick::Leaf(leaf)) if in_view(leaf) => {
+            Some(Pick::Leaf(leaf)) if shown_in.contains_key(leaf) => {
                 let (before, back) = walk(leaf, &waits_on, false);
                 let (after, forth) = walk(leaf, &holds, true);
                 let leaves: HashSet<&TaskId> = before.union(&after).copied().collect();
@@ -658,24 +1054,36 @@ pub fn order(
                     edges,
                 ))
             }
-            Some(Pick::Arrow(from, to)) if pairs.contains_key(&(from.clone(), to.clone())) => {
-                let (before, back) = walk(from, &waits_on, false);
-                let (after, forth) = walk(to, &holds, true);
-                let leaves: HashSet<&TaskId> = before.union(&after).copied().collect();
-                let mut edges: HashSet<(&TaskId, &TaskId)> =
-                    back.into_iter().chain(forth).collect();
-                edges.insert((from, to));
-                Some((
-                    PickedOf {
-                        leaf: None,
-                        arrow: Some(PickedArrow {
-                            from: from.to_string(),
-                            to: to.to_string(),
-                        }),
-                    },
-                    leaves,
-                    edges,
-                ))
+            Some(Pick::Arrow(from, to)) => {
+                let (from_id, to_id) = (from.to_string(), to.to_string());
+                drawn
+                    .iter()
+                    .find(|(_, a, _)| a.from == from_id && a.to == to_id)
+                    .map(|(_, _, under)| {
+                        // the chain before where it starts and after where it ends, for every need it stands for
+                        let mut leaves: HashSet<&TaskId> = HashSet::new();
+                        let mut edges: HashSet<(&TaskId, &TaskId)> = HashSet::new();
+                        for &(giver, holder) in under {
+                            let (before, back) = walk(giver, &waits_on, false);
+                            let (after, forth) = walk(holder, &holds, true);
+                            leaves.extend(before);
+                            leaves.extend(after);
+                            edges.extend(back);
+                            edges.extend(forth);
+                            edges.insert((giver, holder));
+                        }
+                        (
+                            PickedOf {
+                                leaf: None,
+                                arrow: Some(PickedArrow {
+                                    from: from_id.clone(),
+                                    to: to_id.clone(),
+                                }),
+                            },
+                            leaves,
+                            edges,
+                        )
+                    })
             }
             _ => None,
         }
@@ -689,14 +1097,94 @@ pub fn order(
         }
     }
 
-    // the lanes
+    // what each folded lane waits for outside itself, named as its arrows meet it: a card by its number, a folded lane by its number and title
+    let mut waits: HashMap<usize, BTreeMap<(usize, String), HashSet<&TaskId>>> = HashMap::new();
+    for ((giver, holder), pair) in &pairs {
+        let lane = shown_in[holder];
+        if nodes[lane].open
+            || shown_in[giver] == lane
+            || pair.met()
+            || !computed.not_started(holder)
+            || implied.contains(&(index[giver], index[holder]))
+        {
+            continue;
+        }
+        let end = end_of(giver);
+        let name = if end.band {
+            format!("{} {}", number_of(plan, &end.task), brief::title_of(plan, &end.task))
+        } else {
+            number_of(plan, &end.task)
+        };
+        waits
+            .entry(lane)
+            .or_default()
+            .entry((at(&end.task), name))
+            .or_default()
+            .insert(holder);
+    }
+    for (holder, list) in &outside {
+        let lane = shown_in[holder];
+        if nodes[lane].open || !computed.not_started(holder) {
+            continue;
+        }
+        for (giver, _) in list {
+            let name = format!("{} {}", number_of(plan, giver), brief::title_of(plan, giver));
+            waits
+                .entry(lane)
+                .or_default()
+                .entry((at(giver), name))
+                .or_default()
+                .insert(holder);
+        }
+    }
+
+    // the lanes: parts right after the lane they are parts of
     let mut lanes: Vec<Lane> = Vec::new();
-    for (i, lane) in lane_tasks.iter().enumerate() {
-        let mut leaves: Vec<&TaskId> = lane_leaves[i].iter().collect();
-        leaves.sort_by_key(|l| (column.get(*l).copied().unwrap_or(0), at(l)));
+    for (i, node) in nodes.iter().enumerate() {
+        let mut every: Vec<&TaskId> = node.leaves.iter().collect();
+        every.sort_by_key(|l| (column.get(*l).copied().unwrap_or(0), at(l)));
+        let row = draw.row(&node.task, plan.parent(&node.task), 0);
+        let due = brief::due_line(plan, computed, &node.task, today)
+            .filter(|d| d.from.is_none() || d.mark == Some(brief::LATE))
+            .map(ListDue::of);
+        if !node.open {
+            let mut counts: BTreeMap<usize, usize> = BTreeMap::new();
+            for leaf in &node.leaves {
+                *counts.entry(column.get(leaf).copied().unwrap_or(0)).or_default() += 1;
+            }
+            let ready = node
+                .leaves
+                .iter()
+                .filter(|l| computed.shown(l) == Some(Shown::Ready))
+                .count();
+            let mut summary = plural(node.leaves.len(), "leaf", "leaves");
+            if ready > 0 {
+                summary += &format!(" · {ready} ready now");
+            }
+            if let Some(words) = waits.get(&i).and_then(waits_words) {
+                summary += &format!(" · {words}");
+            }
+            lanes.push(Lane {
+                row,
+                depth: node.depth,
+                open: false,
+                size: node.leaves.len(),
+                due,
+                commits: Vec::new(),
+                leaves: Vec::new(),
+                band: counts
+                    .into_iter()
+                    .map(|(column, count)| BandCell { column, count })
+                    .collect(),
+                summary: Some(summary),
+            });
+            continue;
+        }
         let place: HashMap<&TaskId, usize> =
-            leaves.iter().enumerate().map(|(n, l)| (*l, n)).collect();
-        let cards: Vec<OrderLeaf> = leaves
+            every.iter().enumerate().map(|(n, l)| (*l, n)).collect();
+        let mut own: Vec<&TaskId> = node.own.iter().collect();
+        own.sort_by_key(|l| (column.get(*l).copied().unwrap_or(0), at(l)));
+        let cards: Vec<OrderLeaf> = own
             .iter()
             .map(|leaf| {
                 let n = waiters.get(*leaf).map_or(0, HashSet::len);
@@ -728,59 +1216,51 @@ pub fn order(
                 }
             })
             .collect();
+        // a part's commit points are its own lane's
+        let parts: HashSet<&TaskId> = nodes
+            .iter()
+            .filter(|p| p.parent == Some(i))
+            .map(|p| &p.task)
+            .collect();
         lanes.push(Lane {
-            row: draw.row(lane, plan.parent(lane), 0),
-            due: brief::due_line(plan, computed, lane, today)
-                .filter(|d| d.from.is_none() || d.mark == Some(brief::LATE))
-                .map(ListDue::of),
-            commits: commits_of(plan, computed, lane, &place),
+            row,
+            depth: node.depth,
+            open: true,
+            size: node.leaves.len(),
+            due,
+            commits: commits_of(plan, computed, &node.task, &place, &parts),
             leaves: cards,
+            band: Vec::new(),
+            summary: None,
         });
     }
 
-    let mut arrows: Vec<((usize, usize), Arrow)> = Vec::new();
-    for ((giver, holder), pair) in &pairs {
-        let main = pair.main();
-        let reason = reason_of(plan, holder, giver, pair);
-        let key = (at(holder), at(giver));
-        arrows.push((
-            key,
-            Arrow {
-                from: giver.to_string(),
-                to: holder.to_string(),
-                from_lane: lane_tasks[lane_of[giver]].to_string(),
-                to_lane: lane_tasks[lane_of[holder]].to_string(),
-                between: lane_of[giver] != lane_of[holder],
-                by_hand: pair.by_hand(),
-                kind: kind_word(main.kind),
-                met: pair.met(),
-                chain: chain_edges.contains(&(giver, holder)),
-                sentence: format!("{} {reason}", number_of(plan, holder)),
-                reason,
-            },
-        ));
-    }
-    // the plan's order: by the leaf that waits, then by the one it waits for
-    arrows.sort_by_key(|(key, _)| *key);
-    let arrows: Vec<Arrow> = arrows.into_iter().map(|(_, a)| a).collect();
+    let arrows: Vec<Arrow> = drawn.iter().map(|(_, a, _)| a.clone()).collect();
     let selection = selection.map(|(of, leaves, edges)| {
-        let edges: HashSet<(String, String)> = edges
-            .into_iter()
-            .map(|(g, h)| (g.to_string(), h.to_string()))
-            .collect();
+        let mut lit: BTreeSet<usize> = BTreeSet::new();
+        for leaf in &leaves {
+            let mut at_lane = Some(shown_in[*leaf]);
+            while let Some(i) = at_lane {
+                if !lit.insert(i) {
+                    break;
+                }
+                at_lane = nodes[i].parent;
+            }
+        }
         let mut leaves: Vec<&TaskId> = leaves.into_iter().collect();
         leaves.sort_by_key(|l| at(l));
         OrderSelection {
             of,
             leaves: leaves.iter().map(|l| l.to_string()).collect(),
-            arrows: arrows
+            arrows: drawn
                 .iter()
-                .filter(|a| edges.contains(&(a.from.clone(), a.to.clone())))
-                .map(|a| PickedArrow {
+                .filter(|(_, _, under)| under.iter().any(|p| edges.contains(p)))
+                .map(|(_, a, _)| PickedArrow {
                     from: a.from.clone(),
                     to: a.to.clone(),
                 })
                 .collect(),
+            lanes: lit.into_iter().map(|i| nodes[i].task.to_string()).collect(),
         }
     });
 
@@ -814,25 +1294,32 @@ pub fn order(
         ),
         head: head(
             &title,
-            lanes.len(),
+            lane_tasks.len(),
             total,
+            nodes.iter().filter(|n| !n.open).count(),
             if chain.is_empty() { 0 } else { chain.len() },
             chain_ids,
         ),
         columns: if empty { Vec::new() } else { columns },
         lanes,
+        open: nodes
+            .iter()
+            .filter(|n| n.open)
+            .map(|n| n.task.to_string())
+            .collect(),
         arrows,
         empty: empty.then(|| NOTHING_TO_ORDER.to_string()),
         selection,
     }
 }
 
-/// The commit points of a lane: each task with `commit` at or under it, after the last of its leaves in the lane's order, numbered in that order.
+/// The commit points of a lane: each task with `commit` at or under it (but not in a part that is a lane of its own), after the last of its leaves in the lane's order, numbered in that order.
 fn commits_of(
     plan: &Plan,
     computed: &Computed,
     lane: &TaskId,
     place: &HashMap<&TaskId, usize>,
+    parts: &HashSet<&TaskId>,
 ) -> Vec<Commit> {
     let mut found: Vec<(usize, TaskId, TaskId, String)> = Vec::new();
     let mut stack = vec![lane.clone()];
@@ -840,7 +1327,8 @@ fn commits_of(
         if computed.shown(&id) == Some(Shown::Dropped) {
             continue;
         }
-        stack.extend(plan.children(&id).iter().cloned());
+        // a part that is a lane of its own has its commit points there
+        stack.extend(plan.children(&id).iter().filter(|c| !parts.contains(c)).cloned());
         let Some(mark) = plan.task(&id).and_then(|n| n.file.commit.as_ref()) else {
             continue;
         };
@@ -1177,6 +1665,7 @@ mod tests {
         let ask = OrderAsk {
             focus: None,
             pick: Some(pick),
+            ..OrderAsk::default()
         };
         order(&plan, &[], &computed, 1, &ask, today())
     }
@@ -1251,6 +1740,349 @@ mod tests {
             OrderAsk::from_words(None, Some(&b), None).unwrap().key(),
             "an answer is kept under what was picked"
         );
+    }
+
+    // ------------------------------------------------------------------------------------------------------------ folding (TK34d)
+
+    /// Three units: 1 (8 leaves, two parts of 4: a chain of four, then four more of which one waits for the chain), 2 (one leaf that reads what 1.1.2 makes), 3 (7 leaves, one part: six wait for the first; the third also reads what 1.1.1 makes).
+    fn folding_rows() -> Rows {
+        let mut r = Rows::new();
+        let top = r.top("Minicart");
+        let big = r.unit(&top, "Big unit");
+        let one = r.group(&big, "Chain");
+        r.leaf(&one, "todo", &[T::creates("a1.py::x1", "x1")]);
+        for k in 2..=4 {
+            r.leaf(
+                &one,
+                "todo",
+                &[
+                    T::creates(&format!("a{k}.py::x{k}"), "next"),
+                    T::reads(&format!("a{}.py::x{}", k - 1, k - 1), "the one before"),
+                ],
+            );
+        }
+        let two = r.group(&big, "Others");
+        r.leaf(
+            &two,
+            "todo",
+            &[T::creates("b1.py::y1", "y1"), T::reads("a4.py::x4", "the end of the chain")],
+        );
+        for k in 2..=4 {
+            r.leaf(&two, "todo", &[T::creates(&format!("b{k}.py::y{k}"), "alone")]);
+        }
+        let small = r.unit(&top, "Small unit");
+        r.leaf(
+            &small,
+            "todo",
+            &[T::creates("c1.py::z1", "z1"), T::reads("a2.py::x2", "from the big unit")],
+        );
+        let other = r.unit(&top, "Other big unit");
+        let part = r.group(&other, "Seven");
+        r.leaf(&part, "todo", &[T::creates("d1.py::w1", "w1")]);
+        for k in 2..=7 {
+            let mut touches = vec![
+                T::creates(&format!("d{k}.py::w{k}"), "next"),
+                T::reads("d1.py::w1", "the first"),
+            ];
+            if k == 3 {
+                touches.push(T::reads("a1.py::x1", "from the big unit"));
+            }
+            r.leaf(&part, "todo", &touches);
+        }
+        r
+    }
+
+    fn lane_line(view: &OrderView) -> Vec<(String, usize, bool)> {
+        view.lanes
+            .iter()
+            .map(|l| (l.row.number.clone().unwrap(), l.depth, l.open))
+            .collect()
+    }
+
+    fn folded_view(rows: &Rows, folds: Folds) -> OrderView {
+        let plan = rows.plan();
+        let code = ListCode::parse(CODE);
+        let computed = compute(&plan, &code);
+        let ask = OrderAsk::default().with_folds(folds);
+        order(&plan, &[], &computed, 1, &ask, today())
+    }
+
+    fn arrow_words(view: &OrderView) -> Vec<String> {
+        let number = |id: &str| -> String {
+            view.lanes
+                .iter()
+                .find(|l| l.row.id == id)
+                .map(|l| format!("lane {}", l.row.number.clone().unwrap()))
+                .or_else(|| {
+                    view.lanes
+                        .iter()
+                        .flat_map(|l| &l.leaves)
+                        .find(|l| l.row.id == id)
+                        .map(|l| l.row.number.clone().unwrap())
+                })
+                .unwrap_or_else(|| "?".to_string())
+        };
+        view.arrows
+            .iter()
+            .map(|a| {
+                format!(
+                    "{} → {} {}",
+                    number(&a.from),
+                    number(&a.to),
+                    a.count_words.clone().unwrap_or_default()
+                )
+                .trim()
+                .to_string()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_first_time_a_lane_of_more_than_six_leaves_is_folded_with_a_band_and_a_summary_and_no_leaf_and_the_head_counts_everything() {
+        let view = folded_view(&folding_rows(), Folds::default());
+        assert_eq!(
+            lane_line(&view),
+            [("1".to_string(), 0, false), ("2".to_string(), 0, true), ("3".to_string(), 0, false)]
+        );
+        // folded: no card, a band of counts by column, the words
+        let big = &view.lanes[0];
+        assert!(big.leaves.is_empty() && big.commits.is_empty());
+        assert_eq!(big.size, 8);
+        let band: Vec<(usize, usize)> = big.band.iter().map(|c| (c.column, c.count)).collect();
+        assert_eq!(band, [(0, 4), (1, 1), (2, 1), (3, 1), (4, 1)]);
+        assert_eq!(big.summary.as_deref(), Some("8 leaves · 4 ready now"));
+        let other = &view.lanes[2];
+        let band: Vec<(usize, usize)> = other.band.iter().map(|c| (c.column, c.count)).collect();
+        assert_eq!(band, [(0, 1), (1, 6)]);
+        assert_eq!(other.summary.as_deref(), Some("7 leaves · 1 ready now · waits on 1 Big unit"));
+        // the small one is open, with its card
+        assert_eq!(view.lanes[1].leaves.len(), 1);
+        assert!(view.lanes[1].band.is_empty() && view.lanes[1].summary.is_none());
+        // the head counts all of it, folded or not; the columns and the chain are of every need
+        assert_eq!(view.head.size, "3 lanes · 16 leaves · 2 folded");
+        assert_eq!(view.head.folded, 2);
+        assert_eq!(view.head.leaves, 16);
+        assert_eq!(view.head.chain_length, 5, "{:?}", view.head.chain);
+        assert_eq!(view.columns.len(), 5);
+        assert_eq!(view.open.len(), 1);
+        // the answer carries no card of a folded lane
+        let json = serde_json::to_value(&view).unwrap();
+        assert!(json["lanes"][0]["leaves"].as_array().unwrap().is_empty());
+        assert_eq!(json["lanes"][0]["open"], false);
+    }
+
+    #[test]
+    fn between_a_folded_lane_and_anything_there_is_one_arrow_for_the_pair_with_how_many_needs_and_between_two_cards_one_for_each() {
+        let view = folded_view(&folding_rows(), Folds::default());
+        // lane 1 is folded, the small unit's leaf waits for 1.1.2; lane 3's leaves wait for 3.1.1 (inside) and 1.1.1 (one leaf)
+        assert_eq!(arrow_words(&view), ["lane 1 → 2.1", "lane 1 → lane 3"]);
+        let a = &view.arrows[0];
+        assert!(a.from_band && !a.to_band && a.between);
+        assert_eq!(a.count, 1);
+        assert_eq!(a.reason, "reads `x2`, which 1.1.2 creates");
+        assert!(a.sentence.starts_with("2.1 "), "{}", a.sentence);
+        let b = &view.arrows[1];
+        assert!(b.from_band && b.to_band);
+        // the lane that waits says what it waits for, named as the arrow meets it
+        assert!(view.lanes[2].summary.as_deref().unwrap().contains("waits on 1 Big unit"));
+    }
+
+    #[test]
+    fn a_lane_opened_by_the_page_shows_its_parts_as_lanes_right_after_it_folded_by_the_same_rule_and_an_arrow_starts_at_the_leaf_it_waits_for() {
+        let rows = folding_rows();
+        let plan = rows.plan();
+        let big = n(&plan, "1");
+        let folds = Folds {
+            open: [big.clone()].into(),
+            ..Folds::default()
+        };
+        let view = folded_view(&rows, folds);
+        assert_eq!(
+            lane_line(&view),
+            [
+                ("1".to_string(), 0, true),
+                ("1.1".to_string(), 1, true),
+                ("1.2".to_string(), 1, true),
+                ("2".to_string(), 0, true),
+                ("3".to_string(), 0, false),
+            ]
+        );
+        // its own row has no card: its leaves are in its parts
+        assert!(view.lanes[0].leaves.is_empty());
+        assert_eq!(view.lanes[1].leaves.len(), 4);
+        assert_eq!(view.lanes[2].leaves.len(), 4);
+        // the arrows: the chain's own, from card to card; the small unit's from the leaf; the other big unit's from the leaf, to its band
+        let words = arrow_words(&view);
+        assert!(words.contains(&"1.1.1 → 1.1.2".to_string()), "{words:?}");
+        assert!(words.contains(&"1.1.2 → 2.1".to_string()), "{words:?}");
+        assert!(words.contains(&"1.1.1 → lane 3".to_string()), "{words:?}");
+        assert_eq!(view.head.size, "3 lanes · 16 leaves · 1 folded", "lanes are the ones under the focus");
+        // the same ask again, a part folded by hand
+        let part = n(&plan, "1.2");
+        let folds = Folds {
+            open: [big].into(),
+            folded: [part].into(),
+            ..Folds::default()
+        };
+        let view = folded_view(&rows, folds);
+        assert_eq!(view.lanes[2].open, false);
+        assert_eq!(view.lanes[2].summary.as_deref(), Some("4 leaves · 3 ready now · waits on 1.1.4"));
+        assert!(
+            arrow_words(&view).contains(&"1.1.4 → lane 1.2".to_string()),
+            "{:?}",
+            arrow_words(&view)
+        );
+    }
+
+    #[test]
+    fn open_all_and_fold_all_say_every_lane_at_every_level_and_the_lanes_listed_stay_as_listed() {
+        let rows = folding_rows();
+        let plan = rows.plan();
+        let all = folded_view(&rows, Folds::from_words(&[], &[], Some("open")).unwrap());
+        assert!(all.lanes.iter().all(|l| l.open), "{:?}", lane_line(&all));
+        assert_eq!(all.head.folded, 0);
+        assert_eq!(all.head.size, "3 lanes · 16 leaves");
+        // the small unit's lane stays one row of cards: only a lane of more than six leaves shows its parts
+        let none = folded_view(&rows, Folds::from_words(&[], &[], Some("fold")).unwrap());
+        assert!(none.lanes.iter().all(|l| !l.open && l.leaves.is_empty()));
+        assert_eq!(none.head.folded, 3);
+        assert_eq!(none.lanes.len(), 3);
+        // the exception is the page's own: fold all but 2, open all but 3
+        let small = n(&plan, "2");
+        let few = folded_view(
+            &rows,
+            Folds::from_words(&[small.to_string()], &[], Some("fold")).unwrap(),
+        );
+        assert_eq!(
+            few.lanes.iter().map(|l| l.open).collect::<Vec<_>>(),
+            [false, true, false]
+        );
+        let other = n(&plan, "3");
+        let most = folded_view(
+            &rows,
+            Folds::from_words(&[], &[other.to_string()], Some("open")).unwrap(),
+        );
+        assert_eq!(most.lanes.last().unwrap().open, false);
+        assert!(Folds::from_words(&[], &[], Some("sideways")).is_err());
+        assert!(Folds::from_words(&["no".into()], &[], None).is_err());
+    }
+
+    #[test]
+    fn an_answer_is_kept_under_the_lanes_the_page_opened_and_an_ask_with_none_has_the_key_it_had() {
+        let plain = OrderAsk::default().key();
+        assert_eq!(plain, "");
+        let rows = folding_rows();
+        let plan = rows.plan();
+        let a = OrderAsk::default().with_folds(Folds {
+            open: [n(&plan, "1")].into(),
+            ..Folds::default()
+        });
+        let b = OrderAsk::default().with_folds(Folds {
+            folded: [n(&plan, "1")].into(),
+            ..Folds::default()
+        });
+        let c = OrderAsk::default().with_folds(Folds {
+            all: Some(All::Open),
+            ..Folds::default()
+        });
+        let keys = [plain, a.key(), b.key(), c.key()];
+        let distinct: HashSet<&String> = keys.iter().collect();
+        assert_eq!(distinct.len(), 4, "{keys:?}");
+    }
+
+    #[test]
+    fn an_arrow_is_drawn_only_when_no_other_way_gives_the_order_and_what_waits_is_counted_over_every_need() {
+        // 1.1.1 makes x; 1.1.2 reads x makes y; 1.1.3 reads x and y: 1.1.1 → 1.1.3 is implied by 1.1.1 → 1.1.2 → 1.1.3
+        let mut r = Rows::new();
+        let top = r.top("Minicart");
+        let unit = r.unit(&top, "Add likes");
+        let part = r.group(&unit, "Likes");
+        r.leaf(&part, "todo", &[T::creates("a.py::x", "x")]);
+        r.leaf(
+            &part,
+            "todo",
+            &[T::creates("b.py::y", "y"), T::reads("a.py::x", "x")],
+        );
+        r.leaf(
+            &part,
+            "todo",
+            &[
+                T::creates("c.py::z", "z"),
+                T::reads("a.py::x", "x"),
+                T::reads("b.py::y", "y"),
+            ],
+        );
+        let (_, view) = view_of(&r, None);
+        assert_eq!(arrow_words(&view), ["1.1.1 → 1.1.2", "1.1.2 → 1.1.3"]);
+        // the needs are all there: 1.1.1 is still waited for by both, the columns and the chain are as they were
+        assert_eq!(view.lanes[0].leaves[0].waited_for, 2);
+        assert_eq!(columns(&view)["1.1.3"], 2);
+        assert_eq!(view.head.chain_length, 3);
+        assert!(view.arrows.iter().all(|a| a.chain), "the chain's arrows stay");
+        // the chain of the third still has the first, through the one between
+        let plan = r.plan();
+        let third = ask_of(&r, Pick::Leaf(n(&plan, "1.1.3")));
+        assert_eq!(picked(&third).0, ["1.1.1", "1.1.2", "1.1.3"]);
+        assert_eq!(picked(&third).1, ["1.1.1 → 1.1.2", "1.1.2 → 1.1.3"]);
+    }
+
+    #[test]
+    fn a_folded_lane_is_on_the_chain_when_a_leaf_of_it_is_and_the_chain_is_over_every_need() {
+        let rows = folding_rows();
+        let plan = rows.plan();
+        // 2.1 waits for 1.1.2 (in the folded lane 1): its chain is 1.1.1, 1.1.2 and itself, and lane 1 lights; lane 3 does not
+        let picked = ask_with(&rows, Pick::Leaf(n(&plan, "2.1")), Folds::default());
+        let sel = picked.selection.as_ref().unwrap();
+        assert_eq!(sel.lanes, [n(&plan, "1").to_string(), n(&plan, "2").to_string()]);
+        assert_eq!(sel.leaves.len(), 3, "{:?}", sel.leaves);
+        // the arrow into 2.1 is the one drawn from lane 1's band
+        assert_eq!(sel.arrows.len(), 1);
+        assert_eq!(sel.arrows[0].from, n(&plan, "1").to_string());
+        // a click on that arrow: the chain of its start and its end
+        let arrow = ask_with(
+            &rows,
+            Pick::Arrow(n(&plan, "1"), n(&plan, "2.1")),
+            Folds::default(),
+        );
+        let sel = arrow.selection.unwrap();
+        assert_eq!(sel.leaves.len(), 3, "{:?}", sel.leaves);
+        assert!(sel.of.arrow.is_some());
+        // an arrow that is not drawn gives no chain
+        let none = ask_with(
+            &rows,
+            Pick::Arrow(n(&plan, "1.1.1"), n(&plan, "1.1.2")),
+            Folds::default(),
+        );
+        assert!(none.selection.is_none(), "inside a folded lane nothing is drawn");
+    }
+
+    fn ask_with(rows: &Rows, pick: Pick, folds: Folds) -> OrderView {
+        let plan = rows.plan();
+        let code = ListCode::parse(CODE);
+        let computed = compute(&plan, &code);
+        let ask = OrderAsk {
+            focus: None,
+            pick: Some(pick),
+            folds,
+        };
+        order(&plan, &[], &computed, 1, &ask, today())
+    }
+
+    #[test]
+    fn the_reduction_does_not_loop_on_a_need_that_is_read_in_a_circle_and_is_of_every_need() {
+        let mut r = Rows::new();
+        let top = r.top("Minicart");
+        let unit = r.unit(&top, "Add likes");
+        let part = r.group(&unit, "Likes");
+        let a = r.leaf(&part, "todo", &[T::creates("a.py::x", "x")]);
+        let b = r.leaf(&part, "todo", &[T::creates("b.py::y", "y")]);
+        let c = r.leaf(&part, "todo", &[T::creates("c.py::z", "z")]);
+        r.needs(&a, &b);
+        r.needs(&b, &c);
+        r.needs(&c, &a);
+        let (_, view) = view_of(&r, None);
+        assert_eq!(view.lanes[0].leaves.len(), 3);
+        assert_eq!(view.arrows.len(), 3, "a loop is drawn as it is");
     }
 
     #[test]

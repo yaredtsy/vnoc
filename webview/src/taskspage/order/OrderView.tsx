@@ -19,19 +19,26 @@ export interface OrderActions {
   pick(arrow: { from: string; to: string } | null): void;
   /** the arrows were measured and drawn: the page tells the suite what it drew once more */
   drawn(): void;
+  /** a click on a lane's ▸ ▾: `open` is whether it is open now */
+  fold(id: string, open: boolean): void;
+  /** *open all* · *fold all* */
+  all(mode: "open" | "fold"): void;
 }
 
 interface Drawn {
   arrow: TaskOrderArrow;
   d: string;
+  /** where its count is written: by its head */
+  at: [number, number];
 }
 
 /** The columns of every lane: the lane's own head first, then one for each column of the Order. */
 const template = (columns: number) => `minmax(170px,210px) repeat(${columns}, minmax(210px, 1fr))`;
 
 /**
- * **The Order** (docs/29-tasks/screens/02 §5.4): what comes after what. A lane for each task under the focus, its leaves in the columns the core put them in (*now*, *then*, *after that* …); an arrow for each need, from the
- * leaf that is waited for to the one that waits, short inside a lane and long between two. The longest chain is drawn stronger, a need by hand dashed, one that is met dim. **The cards are above the arrows.** A click on a leaf
+ * **The Order** (docs/29-tasks/screens/02 §5.4, `screens/mockups/order-folding.html`): what comes after what. A lane for each task under the focus, its leaves in the columns the core put them in (*now*, *then*, *after that* …);
+ * a lane folds like a row of the tree: folded, it is a band over the columns where it has leaves, with how many are in each, and its summary under its name. An arrow for each need the core draws, from the
+ * leaf (or the band) that is waited for to the one that waits, short inside a lane and long between two. The longest chain is drawn stronger, a need by hand dashed, one that is met dim. **The cards are above the arrows.** A click on a leaf
  * selects it and brings its chain (the core's: everything it waits for and everything that waits for it) to the front, the rest dim; a click on an arrow rings both its ends, says why, and brings the chain it is part of to the
  * front; a click on empty space, or on the same leaf again, puts all back. **Nothing here is ordered, counted or worded**: the columns, the arrows, the reasons and the counts are the core's; the page draws them, and measures where the cards stand to join them.
  */
@@ -47,26 +54,30 @@ export function OrderView({ view, selected, picked, chained, actions }: { view: 
     if (!root) return;
     const draw = () => {
       const origin = root.getBoundingClientRect();
-      const at = (id: string) => root.querySelector(`[data-leaf="${CSS.escape(id)}"]`)?.getBoundingClientRect() ?? null;
+      const at = (id: string) => root.querySelector(`[data-leaf="${CSS.escape(id)}"], [data-band="${CSS.escape(id)}"]`)?.getBoundingClientRect() ?? null;
       const out: Drawn[] = [];
       for (const arrow of view.arrows) {
         const f = at(arrow.from);
         const t = at(arrow.to);
         if (f === null || t === null) continue;
-        const [x1, y1, x2, y2] = [f.right - origin.left, f.top + 11 - origin.top, t.left - origin.left, t.top + 11 - origin.top];
+        // a card is joined at its sides; a band at its start (an arrow into it) or just under its first cell (an arrow out of it)
+        const [x1, y1] = arrow.from_band ? [f.left + 24 - origin.left, f.bottom - origin.top] : [f.right - origin.left, f.top + 11 - origin.top];
+        const [x2, y2] = arrow.to_band ? [t.left - origin.left, t.top + t.height / 2 - origin.top] : [t.left - origin.left, t.top + 11 - origin.top];
         let d: string;
-        if (x2 - x1 >= 12) {
+        if (arrow.from_band && x2 - x1 >= 12) {
+          d = `M ${x1} ${y1} C ${x1} ${y1 + 30}, ${x2 - 40} ${y2}, ${x2} ${y2}`;
+        } else if (!arrow.from_band && x2 - x1 >= 12) {
           const dx = Math.max(24, (x2 - x1) / 2);
           d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
         } else {
           // the two stand in one column (a need that is met, or a leaf already in hand): from the foot of the one to the head of the other
           const down = t.top >= f.top;
-          const [sx, sy] = [(f.left + f.right) / 2 - origin.left, (down ? f.bottom : f.top) - origin.top];
-          const [ex, ey] = [(t.left + t.right) / 2 - origin.left, (down ? t.top : t.bottom) - origin.top];
+          const [sx, sy] = [(arrow.from_band ? f.left + 24 : (f.left + f.right) / 2) - origin.left, (down ? f.bottom : f.top) - origin.top];
+          const [ex, ey] = [(arrow.to_band ? t.left + 24 : (t.left + t.right) / 2) - origin.left, (down ? t.top : t.bottom) - origin.top];
           const dy = Math.max(12, Math.abs(ey - sy) / 2) * (down ? 1 : -1);
           d = `M ${sx} ${sy} C ${sx} ${sy + dy}, ${ex} ${ey - dy}, ${ex} ${ey}`;
         }
-        out.push({ arrow, d });
+        out.push({ arrow, d, at: [x2 - 8, y2 - 6] });
       }
       setLines(out);
       setSize({ width: root.scrollWidth, height: root.scrollHeight });
@@ -104,6 +115,15 @@ export function OrderView({ view, selected, picked, chained, actions }: { view: 
         <span data-part="order-picked" className="min-w-0 flex-1 truncate font-[family-name:var(--editor-font)] text-[11px]">
           {said ?? ""}
         </span>
+        <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+          <button type="button" data-part="order-open-all" className="rounded px-1.5 hover:bg-accent hover:text-foreground" onClick={() => actions.all("open")}>
+            open all
+          </button>
+          ·
+          <button type="button" data-part="order-fold-all" className="rounded px-1.5 hover:bg-accent hover:text-foreground" onClick={() => actions.all("fold")}>
+            fold all
+          </button>
+        </span>
       </div>
       {view.empty !== null ? (
         <p data-empty className="px-4 py-3 text-[13px] text-muted-foreground">
@@ -121,7 +141,7 @@ export function OrderView({ view, selected, picked, chained, actions }: { view: 
               ))}
             </div>
             {view.lanes.map((lane) => (
-              <Lane key={lane.id} lane={lane} columns={columns} selected={selected} ringed={ringed} chain={sel === null ? null : inChain} actions={actions} />
+              <Lane key={lane.id} lane={lane} columns={columns} selected={selected} ringed={ringed} chain={sel === null ? null : inChain} lit={sel === null ? null : new Set(sel.lanes)} actions={actions} />
             ))}
             {/* the arrows are under the cards (a card is opaque); a chain that is picked has its arrows in a layer of their own, over the dim cards and under its own */}
             <svg data-part="order-arrows" data-layer="under" className="pointer-events-none absolute top-0 left-0" style={{ zIndex: LAYER.arrows }} width={size.width} height={size.height} aria-hidden>
@@ -133,14 +153,14 @@ export function OrderView({ view, selected, picked, chained, actions }: { view: 
                   <path d="M0,0 L8,4 L0,8 z" fill="var(--ring)" />
                 </marker>
               </defs>
-              {lines.filter(({ arrow }) => !inChainArrows.has(key(arrow))).map(({ arrow, d }) => (
-                <ArrowLine key={key(arrow)} arrow={arrow} d={d} layer="under" strong={sel === null && (arrow.chain || (picked !== null && key(picked) === key(arrow)))} dim={sel !== null} onPick={actions.pick} />
+              {lines.filter(({ arrow }) => !inChainArrows.has(key(arrow))).map(({ arrow, d, at }) => (
+                <ArrowLine key={key(arrow)} arrow={arrow} d={d} at={at} layer="under" strong={sel === null && (arrow.chain || (picked !== null && key(picked) === key(arrow)))} dim={sel !== null} onPick={actions.pick} />
               ))}
             </svg>
             {sel !== null && (
               <svg data-part="order-arrows" data-layer="over" className="pointer-events-none absolute top-0 left-0" style={{ zIndex: LAYER.pickedArrows }} width={size.width} height={size.height} aria-hidden>
-                {lines.filter(({ arrow }) => inChainArrows.has(key(arrow))).map(({ arrow, d }) => (
-                  <ArrowLine key={key(arrow)} arrow={arrow} d={d} layer="over" strong dim={false} onPick={actions.pick} />
+                {lines.filter(({ arrow }) => inChainArrows.has(key(arrow))).map(({ arrow, d, at }) => (
+                  <ArrowLine key={key(arrow)} arrow={arrow} d={d} at={at} layer="over" strong dim={false} onPick={actions.pick} />
                 ))}
               </svg>
             )}
@@ -152,7 +172,7 @@ export function OrderView({ view, selected, picked, chained, actions }: { view: 
 }
 
 /** One arrow: the path, and a wider one that takes the click. Strong when it is on the picked chain (or, with nothing picked, on the longest one); dim when something is picked and it is not on its chain. */
-function ArrowLine({ arrow, d, layer, strong, dim, onPick }: { arrow: TaskOrderArrow; d: string; layer: "under" | "over"; strong: boolean; dim: boolean; onPick: (a: { from: string; to: string }) => void }) {
+function ArrowLine({ arrow, d, at, layer, strong, dim, onPick }: { arrow: TaskOrderArrow; d: string; at: [number, number]; layer: "under" | "over"; strong: boolean; dim: boolean; onPick: (a: { from: string; to: string }) => void }) {
   return (
     <g
       data-arrow={key(arrow)}
@@ -161,6 +181,9 @@ function ArrowLine({ arrow, d, layer, strong, dim, onPick }: { arrow: TaskOrderA
       data-chain={arrow.chain}
       data-by-hand={arrow.by_hand}
       data-between={arrow.between}
+      data-from-band={arrow.from_band}
+      data-to-band={arrow.to_band}
+      data-count={arrow.count}
       data-met={arrow.met}
       data-dashed={arrow.by_hand}
       data-strong={strong}
@@ -179,35 +202,88 @@ function ArrowLine({ arrow, d, layer, strong, dim, onPick }: { arrow: TaskOrderA
         markerEnd={strong ? "url(#order-head-strong)" : "url(#order-head)"}
       />
       <path d={d} fill="none" stroke="transparent" strokeWidth={12} style={{ pointerEvents: "stroke", cursor: "pointer" }} onClick={() => onPick(arrow)} />
+      {arrow.count_words !== undefined && (
+        <text data-part="arrow-count" x={at[0]} y={at[1]} textAnchor="end" fontSize={10.5} fill="var(--foreground)" stroke="var(--background)" strokeWidth={3} paintOrder="stroke" opacity={dim ? 0.3 : 1} style={{ pointerEvents: "none" }}>
+          {arrow.count_words}
+        </text>
+      )}
     </g>
   );
 }
 
-function Lane({ lane, columns, selected, ringed, chain, actions }: { lane: TaskOrderLane; columns: number; selected: string | null; ringed: ReadonlySet<string>; chain: ReadonlySet<string> | null; actions: OrderActions }) {
+function Lane({ lane, columns, selected, ringed, chain, lit, actions }: { lane: TaskOrderLane; columns: number; selected: string | null; ringed: ReadonlySet<string>; chain: ReadonlySet<string> | null; lit: ReadonlySet<string> | null; actions: OrderActions }) {
   const look = lane.due === null ? null : dueLook(lane.due);
   const cell = (index: number) => lane.leaves.filter((l) => l.column === index);
+  // something is picked and no leaf of this lane is in its chain: its name is dim, as its cards are
+  const dim = lit !== null && !lit.has(lane.id);
   return (
-    <div data-lane={lane.id} data-number={lane.number ?? undefined} className="grid border-t border-t-border py-1.5" style={{ gridTemplateColumns: template(columns) }} onDoubleClick={() => lane.has_children && actions.focus(lane.id)}>
-      <div data-part="lane-head" className="flex min-w-0 flex-col gap-0.5 pr-2">
-        <TaskRow list strong face={lane} kind={lane.kind} selected={lane.id === selected} focused={false} onClick={() => (actions.select(lane.id), actions.clear())} />
-        {look !== null && (
-          <span data-part="lane-due" title={look.title} className="pl-[34px] text-[11px]" style={{ color: TONE_COLOR[look.tone] }}>
-            due {look.text}
-          </span>
-        )}
-        {lane.commits.map((c) => (
-          <span key={c.task} data-part="lane-commit" title={c.message} className="truncate pl-[34px] text-[11px] text-muted-foreground">
-            ● {c.text}
-          </span>
-        ))}
-      </div>
-      {Array.from({ length: columns }, (_, index) => (
-        <div key={index} data-cell={index} className="flex min-w-0 flex-col gap-1.5 border-l border-l-border px-2">
-          {cell(index).map((leaf) => (
-            <Leaf key={leaf.id} leaf={leaf} selected={leaf.id === selected} ringed={ringed.has(leaf.id)} picked={chain !== null && chain.has(leaf.id)} dim={chain !== null && !chain.has(leaf.id)} onSelect={() => actions.leaf(leaf.id)} />
+    <div data-lane={lane.id} data-number={lane.number ?? undefined} data-depth={lane.depth} data-open={lane.open} className="grid border-t border-t-border py-1.5" style={{ gridTemplateColumns: template(columns) }} onDoubleClick={() => lane.has_children && actions.focus(lane.id)}>
+      <div data-part="lane-head" data-dim={dim} className={cn("flex min-w-0 items-start gap-0.5 pr-2", dim && "opacity-30")} style={{ paddingLeft: lane.depth * 16 }}>
+        <button type="button" data-part="lane-fold" aria-label={lane.open ? "Fold this lane" : "Open this lane"} title={lane.open ? "Fold" : "Open"} className="mt-[3px] h-4 w-4 flex-none text-[11px] leading-none text-muted-foreground hover:text-foreground" onClick={(e) => (e.stopPropagation(), actions.fold(lane.id, lane.open))}>
+          {lane.open ? "▾" : "▸"}
+        </button>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <TaskRow list strong face={lane} kind={lane.kind} selected={lane.id === selected} focused={false} onClick={() => (actions.select(lane.id), actions.clear())} />
+          {lane.summary !== undefined && (
+            <span data-part="lane-summary" className="pl-[34px] text-[11px] text-muted-foreground">
+              {lane.summary}
+            </span>
+          )}
+          {look !== null && (
+            <span data-part="lane-due" title={look.title} className="pl-[34px] text-[11px]" style={{ color: TONE_COLOR[look.tone] }}>
+              due {look.text}
+            </span>
+          )}
+          {lane.commits.map((c) => (
+            <span key={c.task} data-part="lane-commit" title={c.message} className="truncate pl-[34px] text-[11px] text-muted-foreground">
+              ● {c.text}
+            </span>
           ))}
         </div>
-      ))}
+      </div>
+      {lane.open ? (
+        Array.from({ length: columns }, (_, index) => (
+          <div key={index} data-cell={index} className="flex min-w-0 flex-col gap-1.5 border-l border-l-border px-2">
+            {cell(index).map((leaf) => (
+              <Leaf key={leaf.id} leaf={leaf} selected={leaf.id === selected} ringed={ringed.has(leaf.id)} picked={chain !== null && chain.has(leaf.id)} dim={chain !== null && !chain.has(leaf.id)} onSelect={() => actions.leaf(leaf.id)} />
+            ))}
+          </div>
+        ))
+      ) : (
+        <Band lane={lane} ringed={ringed.has(lane.id)} lit={lit !== null && lit.has(lane.id)} dim={dim} onSelect={() => (actions.select(lane.id), actions.clear())} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * A folded lane: one band over the columns it has leaves in, a count in each (the first column, *now*, in blue). It is one box, as a card is: the arrows to and from the lane meet it. No card of the lane is drawn.
+ */
+function Band({ lane, ringed, lit, dim, onSelect }: { lane: TaskOrderLane; ringed: boolean; lit: boolean; dim: boolean; onSelect: () => void }) {
+  const band = lane.band ?? [];
+  if (band.length === 0) return null;
+  const [first, last] = [band[0].column, band[band.length - 1].column];
+  const count = (column: number) => band.find((c) => c.column === column)?.count;
+  return (
+    <div
+      data-band={lane.id}
+      data-lit={lit}
+      data-dim={dim}
+      data-ringed={ringed}
+      // a column of the grid is 2 + its index; the band is over the ones from its first to its last, and is opaque as a card is
+      style={{ gridColumn: `${2 + first} / ${3 + last}`, gridTemplateColumns: `repeat(${last - first + 1}, minmax(0, 1fr))`, gridRow: 1, position: "relative", zIndex: LAYER.cards, alignSelf: "start", background: "linear-gradient(var(--card), var(--card)), var(--background)" }}
+      className={cn("mx-1 my-0.5 grid h-[26px] cursor-pointer items-center rounded-md border px-0.5", ringed || lit ? "border-[color:var(--ring)] shadow-[0_0_0_1px_var(--ring)]" : "border-border", dim && "opacity-40")}
+      onClick={onSelect}
+    >
+      {Array.from({ length: last - first + 1 }, (_, i) => {
+        const column = first + i;
+        const n = count(column);
+        return (
+          <span key={column} data-band-cell={column} className={cn("mx-0.5 flex h-[20px] items-center justify-center rounded-[3px] text-[11px] tabular-nums", n === undefined ? "" : column === 0 ? "bg-[color:var(--ring)]/25 text-foreground" : "bg-muted text-muted-foreground")}>
+            {n ?? ""}
+          </span>
+        );
+      })}
     </div>
   );
 }

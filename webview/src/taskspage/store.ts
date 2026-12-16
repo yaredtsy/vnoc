@@ -7,7 +7,7 @@ import type { TasksBacklog, TasksFrame, TasksList, TasksOrder, TasksOverview, Ta
 import { on, request } from "../host.ts";
 import { useSession } from "../state/session.ts";
 import { focusedNode, selectedNode } from "../task/codeNode.ts";
-import { DEFAULT_STATE, askOf, askOrderOf, askOverviewOf, readKept } from "./state.ts";
+import { DEFAULT_STATE, askOf, askOrderOf, askOverviewOf, foldsKey, readKept } from "./state.ts";
 
 interface Held {
   /** what is kept for the workspace */
@@ -121,6 +121,25 @@ export function chainLeaf(id: string | null): void {
   if (next === null && s.chained === null && s.picked === null) return;
   usePage.setState({ chained: next, picked: null });
   loadList();
+}
+/**
+ * A click on a lane's ▸ ▾ in the Order: a lane that is open is folded by hand, one that is folded is opened by hand (`open` is what the core's answer says it is now). The page keeps the two lists for the workspace, for each
+ * focus, and the core says the rest: which lane is open the first time, and the parts of a lane that opens.
+ */
+export function toggleLane(id: string, open: boolean): void {
+  const { kept } = usePage.getState();
+  const key = foldsKey(kept.focus);
+  const now = kept.order[key] ?? { all: null, open: [], folded: [] };
+  const without = (list: string[]) => list.filter((l) => l !== id);
+  const next = open ? { ...now, open: without(now.open), folded: [...without(now.folded), id] } : { ...now, open: [...without(now.open), id], folded: without(now.folded) };
+  usePage.setState({ picked: null });
+  change({ order: { ...kept.order, [key]: next } });
+}
+/** *open all* and *fold all* in the Order's head: every lane at every level, and what was chosen by hand before is let go. */
+export function setAllLanes(all: "open" | "fold"): void {
+  const { kept } = usePage.getState();
+  usePage.setState({ picked: null });
+  change({ order: { ...kept.order, [foldsKey(kept.focus)]: { all, open: [], folded: [] } } });
 }
 export const setCopied = (copied: string | null) => usePage.setState({ copied });
 /** `code ▾`: which code the views follow. Only the List follows it, so choosing one while the Overview shows goes to the List (as typing in the search does). */

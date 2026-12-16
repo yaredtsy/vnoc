@@ -648,6 +648,63 @@ suite("The Tasks page", () => {
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 
+  test("the top of the plan of two hundred tasks draws its big units as bands and no card of theirs; opening one draws its parts; the lanes opened are kept after closing and opening the page", async function () {
+    this.timeout(240_000);
+    api.tasksPageClick("focus:");
+    api.tasksPageClick("view:order");
+    await until("the Order at the top", () => last()!.view === "order" && last()!.focus === null && last()!.order !== null && last()!.order!.lanes.length >= 7 && last()!.order!.chained === null, 60_000);
+    const core = await api.request<TasksOrder>("vnoc/tasksOrder", {});
+    const o = last()!.order!;
+    // the page drew the lanes the core gave, open or folded as the core first said
+    assert.deepStrictEqual(o.lanes.map((l) => [l.id, l.open, l.depth]), core.lanes.map((l) => [l.id, l.open, l.depth]));
+    const bands = o.lanes.filter((l) => !l.open);
+    assert.ok(bands.length >= 4, `${bands.length} folded`);
+    assert.ok(bands.every((l) => l.leaves.length === 0 && l.band.length > 0 && l.summary !== null && /^\d+ leaves/.test(l.summary)), JSON.stringify(bands.map((l) => [l.line, l.summary, l.band])));
+    assert.deepStrictEqual(bands.map((l) => l.summary), core.lanes.filter((l) => !l.open).map((l) => l.summary), "the core's words, as drawn");
+    assert.ok(o.lanes.filter((l) => l.open).every((l) => l.summary === null && l.band.length === 0));
+    assert.ok(o.size.includes(`${bands.length} folded`), o.size);
+    // Miniblog's three units are open with their cards; not a card of a big unit is on the page
+    const cards = o.lanes.flatMap((l) => l.leaves).length;
+    assert.ok(cards <= 12, `${cards} cards`);
+    assert.ok(o.arrows.length < 40, `${o.arrows.length} arrows for a plan of 230 leaves`);
+    // an arrow with a band for an end says how many needs it stands for
+    const many = o.arrows.filter((a) => a.fromBand || a.toBand);
+    assert.ok(many.length > 0 && many.every((a) => a.countWords === null || a.countWords === `${a.count} needs`), JSON.stringify(many.map((a) => [a.count, a.countWords])));
+    // a click on the ▸ of a folded unit opens it: its parts are lanes under it, the small one open and the big ones folded
+    const unit = bands[0];
+    api.tasksPageClick(`lane:${unit.id}`);
+    await until("the unit opened", () => last()!.order!.lanes.find((l) => l.id === unit.id)?.open === true && last()!.order!.lanes.some((l) => l.depth === 1), 60_000);
+    const opened = last()!.order!;
+    const asked = await api.request<TasksOrder>("vnoc/tasksOrder", { open: [unit.id] });
+    assert.deepStrictEqual(opened.lanes.map((l) => [l.id, l.open, l.depth]), asked.lanes.map((l) => [l.id, l.open, l.depth]), "what the core says to the same ask");
+    const parts = opened.lanes.filter((l) => l.depth === 1);
+    assert.ok(parts.length >= 2 && parts.some((l) => l.open && l.leaves.length > 0) && parts.some((l) => !l.open && l.summary !== null), JSON.stringify(parts.map((l) => [l.line, l.open])));
+    assert.strictEqual(opened.lanes.find((l) => l.id === unit.id)!.leaves.length, 0, "its leaves are in its parts");
+    assert.ok(opened.arrows.length < 60, `${opened.arrows.length} arrows`);
+    // the chain is over every need: the head's is the same folded or not
+    assert.strictEqual(opened.chain, o.chain);
+    // kept for the workspace: the page closed and opened again has the unit open
+    await until("kept", () => (api.tasksPageKept()?.order?.[""]?.open ?? []).includes(unit.id), 30_000);
+    const noted = api.tasksPageDrawn().length;
+    api.tasksPageClose();
+    await until("the page closed", () => !api.tasksPageIsOpen(), 30_000);
+    await vscode.commands.executeCommand("vnoc.openTasks");
+    await until("the Order again, with the unit open", () => api.tasksPageDrawn().length > noted && last()!.view === "order" && last()!.order?.lanes.find((l) => l.id === unit.id)?.open === true && last()!.order!.lanes.some((l) => l.depth === 1), 90_000);
+    // fold it again by hand: it is a band as it was
+    api.tasksPageClick(`lane:${unit.id}`);
+    await until("the unit folded", () => last()!.order!.lanes.find((l) => l.id === unit.id)?.open === false && !last()!.order!.lanes.some((l) => l.depth === 1), 60_000);
+    // the head's buttons: fold all folds every lane, open all opens them at every level
+    api.tasksPageClick("lanes:open");
+    await until("open all", () => last()!.order!.lanes.every((l) => l.open) && last()!.order!.lanes.some((l) => l.depth === 1), 120_000);
+    assert.ok(last()!.order!.lanes.flatMap((l) => l.leaves).length >= 200, "every card is drawn");
+    api.tasksPageClick("lanes:fold");
+    await until("fold all", () => last()!.order!.lanes.length >= 7 && last()!.order!.lanes.every((l) => !l.open && l.depth === 0), 60_000);
+    // back to how it opens: Miniblog's units open, the big ones folded
+    for (const lane of core.lanes.filter((l) => l.depth === 0 && l.size <= 6)) api.tasksPageClick(`lane:${lane.id}`);
+    await until("as it first opens", () => last()!.order!.lanes.filter((l) => l.open).length === 3, 60_000);
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+
   test("a need by hand is drawn dashed between two lanes, and a plan run in a terminal moves the Order without a click", async function () {
     this.timeout(120_000);
     api.tasksPageClick("focus:");

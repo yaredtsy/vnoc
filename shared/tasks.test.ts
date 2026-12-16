@@ -64,7 +64,7 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TaskOverviewDocuments: { rows: { type: "TaskOverviewDocRow", list: true } },
   TasksOrder: { crumbs: { type: "TaskCrumb", list: true }, legend: { type: "TaskLegend" }, plan_hint: { type: "TaskPlanHint" }, head: { type: "TaskOrderHead" }, columns: { type: "TaskOrderColumn", list: true }, lanes: { type: "TaskOrderLane", list: true }, arrows: { type: "TaskOrderArrow", list: true }, selection: { type: "TaskOrderSelection" } },
   TaskOrderSelection: { of: { type: "TaskOrderPicked" } },
-  TaskOrderLane: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, due: { type: "TaskDue" }, commits: { type: "TaskOrderCommit", list: true }, leaves: { type: "TaskOrderLeaf", list: true } },
+  TaskOrderLane: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, due: { type: "TaskDue" }, commits: { type: "TaskOrderCommit", list: true }, leaves: { type: "TaskOrderLeaf", list: true }, band: { type: "TaskOrderBandCell", list: true } },
   TaskOrderLeaf: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, outside: { type: "TaskOrderOutside", list: true } },
   TasksBacklog: { crumbs: { type: "TaskCrumb", list: true }, legend: { type: "TaskLegend" }, plan_hint: { type: "TaskPlanHint" }, head: { type: "TaskBacklogHead" }, lists: { type: "TaskBacklogList", list: true } },
   TaskBacklogList: { owner: { type: "TaskBacklogOwner" }, sections: { type: "TaskBacklogSection", list: true } },
@@ -199,7 +199,7 @@ test("task-on-code.json is a TasksOnCode and task-nodes.json a TaskNodes: ghosts
 
 test("the task-order goldens are TasksOrders: lanes, columns and arrows with the keys the page draws", () => {
   const before = problems.length;
-  for (const name of ["task-order.json", "task-order-hand.json", "task-order-outside.json", "task-order-chain.json"]) check("TasksOrder", read(name), name);
+  for (const name of ["task-order.json", "task-order-hand.json", "task-order-outside.json", "task-order-chain.json", "task-order-folded.json", "task-order-opened.json"]) check("TasksOrder", read(name), name);
   assert.deepEqual(problems.slice(before), []);
   const top = read("task-order.json");
   assert.deepEqual(top.columns.map((c: any) => c.title), ["now", "then", "after that", "after that +1"]);
@@ -212,6 +212,16 @@ test("the task-order goldens are TasksOrders: lanes, columns and arrows with the
   assert.ok(top.lanes.some((l: any) => l.due !== null && l.commits.length > 0));
   assert.ok(read("task-order-hand.json").arrows.some((a: any) => a.by_hand && a.between));
   assert.ok(read("task-order-outside.json").lanes.some((l: any) => l.leaves.some((x: any) => x.outside.length > 0)));
+  // a folded lane has no leaves, a band and its words; an arrow with a band for an end says how many needs it stands for
+  const folded = read("task-order-folded.json");
+  const bands = folded.lanes.filter((l: any) => !l.open);
+  assert.equal(bands.length, 4);
+  assert.ok(bands.every((l: any) => l.leaves.length === 0 && l.band.length > 0 && typeof l.summary === "string" && l.size > 6));
+  assert.ok(folded.arrows.some((a: any) => a.from_band && a.to_band && a.count_words === "5 needs" && a.count === 5));
+  assert.equal(folded.head.folded, 4);
+  // a lane opened to its parts: its parts follow it one level down; a picked leaf says which lanes it is in
+  const opened = read("task-order-opened.json");
+  assert.ok(opened.lanes.some((l: any) => l.depth === 1) && opened.selection.lanes.length > 0 && opened.open.length > 4);
 });
 
 test("the task-backlog golden is a TasksBacklog: sections above the line, ideas ranked below it", () => {

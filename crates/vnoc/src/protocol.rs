@@ -1161,8 +1161,9 @@ impl Request for TasksOverview {
 }
 
 /// `vnoc/tasksOrder`: the Order of the Tasks page (`tasks::order::OrderView`), ready to draw: what comes after what. A lane for each task one level under the focus, its leaves in columns (*now*, *then*,
-/// *after that* …), the needs between them as arrows with their reasons, the longest chain, how many wait for each leaf, a lane's commit points and its date. Asked again after `vnoc/tasksChanged`. With no store:
-/// `store: false` and the words to say.
+/// *after that* …), the needs between them as arrows with their reasons, the longest chain, how many wait for each leaf, a lane's commit points and its date. **A lane folds**: the first time, a lane of more than
+/// 6 leaves is folded (a band of counts and a summary, no cards); `open`, `folded` and `all` say what the page changed. Between two cards an arrow is drawn only where no other way gives the same order.
+/// Asked again after `vnoc/tasksChanged`. With no store: `store: false` and the words to say.
 pub enum TasksOrder {}
 
 #[derive(Debug, Serialize, Deserialize, Default)]
@@ -1176,9 +1177,18 @@ pub struct TasksOrderParams {
     /// the arrow the page picked: the chain before its start and after its end. Not with a `leaf`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arrow: Option<TasksOrderArrow>,
+    /// the lanes (task ids) the page opened by hand. A lane in neither list is as the core first draws it: open when it has 6 leaves or fewer (TK34d)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<Vec<String>>,
+    /// the lanes the page folded by hand
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folded: Option<Vec<String>>,
+    /// `open` or `fold`: *open all* and *fold all*: every lane, at every level, but the ones listed
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all: Option<String>,
 }
 
-/// An arrow of the Order, by its two ends (task ids).
+/// An arrow of the Order, by its two ends (task ids, or, for a folded lane's band, the lane's task id).
 #[derive(Debug, Serialize, Deserialize)]
 pub struct TasksOrderArrow {
     pub from: String,

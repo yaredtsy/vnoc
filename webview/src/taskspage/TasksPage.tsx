@@ -22,7 +22,7 @@ import { OrderView } from "./order/OrderView.tsx";
 import { drawnOverview } from "./overview/drawn.ts";
 import { OverviewView } from "./overview/OverviewView.tsx";
 import { drawnOf } from "./report.ts";
-import { askForSearch, chainLeaf, frameOf, holdWidth, loadList, pickArrow, setHelp, setCopied, setCursor, setCode, setFocus, setGroup, setHidden, setLegend, setOpen, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, up, usePage } from "./store.ts";
+import { askForSearch, chainLeaf, frameOf, holdWidth, loadList, pickArrow, setHelp, setCopied, setCursor, setCode, setFocus, setGroup, setHidden, setLegend, setOpen, setAllLanes, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, toggleLane, up, usePage } from "./store.ts";
 import { nextSort } from "./columns.ts";
 import { windowOf } from "./window.ts";
 import { YourTurn } from "./YourTurn.tsx";
@@ -157,8 +157,8 @@ export function TasksPage() {
   };
 
   // the extension's test suite cannot click in a webview: it sends the click
-  const latest = useRef({ rows, items, list, frame, doKey, turnOpen, legendOpen, problemsOpen, selected, turn, backlog });
-  latest.current = { rows, items, list, frame, doKey, turnOpen, legendOpen, problemsOpen, selected, turn, backlog };
+  const latest = useRef({ rows, items, list, frame, doKey, turnOpen, legendOpen, problemsOpen, selected, turn, backlog, order });
+  latest.current = { rows, items, list, frame, doKey, turnOpen, legendOpen, problemsOpen, selected, turn, backlog, order };
   useEffect(
     () =>
       on("viewCommand", ({ name, key }) => {
@@ -217,6 +217,15 @@ export function TasksPage() {
             const [from, to] = arg.split(":");
             return pickArrow(from && to ? { from, to } : null);
           }
+          case "lane": {
+            // `lane:<id>`: a click on a lane's ▸ ▾ in the Order (the lane as the page drew it says whether it is open now)
+            const lane = now.order?.lanes.find((l) => l.id === arg);
+            if (lane) toggleLane(lane.id, lane.open);
+            return;
+          }
+          case "lanes":
+            // `lanes:open` · `lanes:fold`: *open all* · *fold all*
+            return setAllLanes(arg === "open" ? "open" : "fold");
           case "chain": {
             // `chain:<leaf>`: a click on a leaf of the Order (selects it and brings its chain to the front; again, or `chain:` with nothing, puts all back)
             if (arg !== "") select(arg);
@@ -404,7 +413,7 @@ export function TasksPage() {
                   />
                 )
               ) : view === "order" ? (
-                order !== null && <OrderView view={order} selected={selected} picked={picked} chained={chained} actions={{ select, leaf: (id) => (select(id), chainLeaf(id)), clear: () => chainLeaf(null), focus: zoom, pick: pickArrow, drawn: () => setBoxMoved((n) => n + 1) }} />
+                order !== null && <OrderView view={order} selected={selected} picked={picked} chained={chained} actions={{ select, leaf: (id) => (select(id), chainLeaf(id)), clear: () => chainLeaf(null), focus: zoom, pick: pickArrow, drawn: () => setBoxMoved((n) => n + 1), fold: toggleLane, all: setAllLanes }} />
               ) : view === "backlog" ? (
                 backlog !== null && (
                   <BacklogView

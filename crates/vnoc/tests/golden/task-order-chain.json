@@ -4,91 +4,80 @@
       "between": true,
       "by_hand": false,
       "chain": true,
+      "count": 1,
       "from": "likes:+ blog/store/likes.py",
+      "from_band": false,
       "from_lane": "likes:new folders and files",
       "kind": "ghost",
       "met": false,
       "reason": "writes in `likes.py`, which 1.0.1 makes",
       "sentence": "1.1.2 writes in `likes.py`, which 1.0.1 makes",
       "to": "likes:save",
+      "to_band": false,
       "to_lane": "likes:store"
     },
     {
       "between": false,
       "by_hand": false,
       "chain": false,
+      "count": 1,
       "from": "likes:like",
+      "from_band": false,
       "from_lane": "likes:store",
       "kind": "ghost",
       "met": false,
       "reason": "reads `Like`, which 1.1.1 creates",
       "sentence": "1.1.2 reads `Like`, which 1.1.1 creates",
       "to": "likes:save",
-      "to_lane": "likes:store"
-    },
-    {
-      "between": true,
-      "by_hand": false,
-      "chain": false,
-      "from": "likes:+ blog/store/likes.py",
-      "from_lane": "likes:new folders and files",
-      "kind": "ghost",
-      "met": false,
-      "reason": "writes in `likes.py`, which 1.0.1 makes",
-      "sentence": "1.1.3 writes in `likes.py`, which 1.0.1 makes",
-      "to": "likes:count",
-      "to_lane": "likes:store"
-    },
-    {
-      "between": false,
-      "by_hand": false,
-      "chain": false,
-      "from": "likes:like",
-      "from_lane": "likes:store",
-      "kind": "ghost",
-      "met": false,
-      "reason": "reads `Like`, which 1.1.1 creates",
-      "sentence": "1.1.3 reads `Like`, which 1.1.1 creates",
-      "to": "likes:count",
+      "to_band": false,
       "to_lane": "likes:store"
     },
     {
       "between": false,
       "by_hand": false,
       "chain": true,
+      "count": 1,
       "from": "likes:save",
+      "from_band": false,
       "from_lane": "likes:store",
       "kind": "order",
       "met": false,
       "reason": "goes after 1.1.2: both write `likes.py`",
       "sentence": "1.1.3 goes after 1.1.2: both write `likes.py`",
       "to": "likes:count",
+      "to_band": false,
       "to_lane": "likes:store"
     },
     {
       "between": true,
       "by_hand": false,
       "chain": false,
+      "count": 1,
       "from": "likes:save",
+      "from_band": false,
       "from_lane": "likes:store",
       "kind": "ghost",
       "met": false,
       "reason": "reads `save_like`, which 1.1.2 creates",
       "sentence": "1.2.1 reads `save_like`, which 1.1.2 creates",
       "to": "likes:router",
+      "to_band": false,
       "to_lane": "likes:show"
     },
     {
       "between": true,
       "by_hand": false,
       "chain": true,
+      "count": 1,
       "from": "likes:count",
+      "from_band": false,
       "from_lane": "likes:store",
       "kind": "ghost",
       "met": false,
       "reason": "reads `count_likes`, which 1.1.3 creates",
       "sentence": "1.2.2 reads `count_likes`, which 1.1.3 creates",
       "to": "likes:rank",
+      "to_band": false,
       "to_lane": "likes:show"
     }
   ],
@@ -138,6 +127,7 @@
     ],
     "chain_length": 4,
     "chain_words": "the longest chain: 4 leaves",
+    "folded": 0,
     "leaves": 6,
     "size": "3 lanes · 6 leaves",
     "title": "Add likes"
@@ -213,9 +203,11 @@
       "mark": "○",
       "node": null,
       "number": "1.0",
+      "open": true,
       "parent": "likes:likes",
       "right": null,
       "role": null,
+      "size": 1,
       "state": "ready"
     },
     {
@@ -382,9 +374,11 @@
       "mark": "⊘",
       "node": null,
       "number": "1.1",
+      "open": true,
       "parent": "likes:likes",
       "right": null,
       "role": null,
+      "size": 3,
       "state": "waiting"
     },
     {
@@ -500,9 +494,11 @@
       "mark": "⊘",
       "node": null,
       "number": "1.2",
+      "open": true,
       "parent": "likes:likes",
       "right": null,
       "role": null,
+      "size": 2,
       "state": "waiting"
     }
   ],
@@ -583,6 +579,11 @@
     ]
   },
   "message": null,
+  "open": [
+    "likes:new folders and files",
+    "likes:store",
+    "likes:show"
+  ],
   "plan_hint": null,
   "problems": [],
   "problems_line": null,
@@ -610,6 +611,11 @@
         "from": "likes:count",
         "to": "likes:rank"
       }
+    ],
+    "lanes": [
+      "likes:new folders and files",
+      "likes:store",
+      "likes:show"
     ],
     "leaves": [
       "likes:+ blog/store/likes.py",

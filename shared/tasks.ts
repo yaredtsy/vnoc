@@ -504,8 +504,14 @@ export interface TasksOrderParams {
   focus?: string;
   /** the leaf the page picked: the answer has its chain (`selection`). Not with an `arrow` */
   leaf?: string;
-  /** the arrow the page picked, by its two ends: the answer has the chain before its start and after its end */
+  /** the arrow the page picked, by its two ends (a leaf, or a folded lane's task): the answer has the chain before its start and after its end */
   arrow?: { from: string; to: string };
+  /** the lanes (task ids) the page opened by hand. A lane in neither list is as the core first draws it: open when it has 6 leaves or fewer (TK34d) */
+  open?: string[];
+  /** the lanes the page folded by hand */
+  folded?: string[];
+  /** *open all* or *fold all*: every lane, at every level, but the ones listed */
+  all?: "open" | "fold";
 }
 
 /** What the answer's `selection` is the chain of: the leaf or the arrow that was asked. */
@@ -517,9 +523,12 @@ export interface TaskOrderPicked {
 /** The chain of what the page picked (TK34c), made by the core: every leaf the picked one waits for and what those wait for, every leaf that waits for it and so on, and the arrows between them. */
 export interface TaskOrderSelection {
   of: TaskOrderPicked;
-  /** the leaves of the chain, the picked ones among them */
+  /** the leaves of the chain, the picked ones among them. Over every need, folded or not */
   leaves: string[];
+  /** the arrows drawn between them */
   arrows: { from: string; to: string }[];
+  /** the lanes that have a leaf on the chain, at every level: a folded one lights as a whole */
+  lanes: string[];
 }
 
 /** A column of the Order: its number and its word (*now*, *then*, *after that*, *after that +1*). */
@@ -562,20 +571,45 @@ export interface TaskOrderCommit {
   text: string;
 }
 
-/** A lane: a task one level under the focus, with its leaves in the order they can be done. */
+/** How many leaves of a folded lane stand in one column. */
+export interface TaskOrderBandCell {
+  column: number;
+  count: number;
+}
+
+/** A lane: a task one level under the focus, with its leaves in the order they can be done; or, when an open lane of more than 6 leaves has parts, one of its parts, one `depth` lower, right after it. */
 export interface TaskOrderLane extends TaskRow {
+  /** 0 for a lane under the focus; 1 for its parts */
+  depth: number;
+  /** open: its leaves are cards. Folded: only its `band` and `summary` */
+  open: boolean;
+  /** how many leaves are in it, folded or not */
+  size: number;
   /** its date, as the List says it */
   due: TaskDue | null;
   commits: TaskOrderCommit[];
+  /** none for a folded lane; for a lane that shows its parts, only the leaves that are in no part */
   leaves: TaskOrderLeaf[];
+  /** a folded lane: how many leaves stand in each column that has any */
+  band?: TaskOrderBandCell[];
+  /** a folded lane, in words: `55 leaves · 1 ready now · waits on 4 Search the blog (5)` */
+  summary?: string;
 }
 
-/** A need between two leaves, with its reason. */
+/** A need between two leaves, with its reason; or, where either end is in a folded lane, the needs between two ends: one arrow for the pair. */
 export interface TaskOrderArrow {
-  /** the leaf that is waited for */
+  /** the leaf that is waited for; the lane's task when its lane is folded (`from_band`) */
   from: string;
-  /** the leaf that waits */
+  /** the leaf that waits; the lane's task when its lane is folded (`to_band`) */
   to: string;
+  /** the end is a folded lane's band, not a card */
+  from_band: boolean;
+  to_band: boolean;
+  /** the needs it stands for: 1 between two cards */
+  count: number;
+  /** `5 needs`; only on an arrow that has a band for an end and stands for more than one need */
+  count_words?: string;
+  /** the lane that shows the end (the lane itself for a band) */
   from_lane: string;
   to_lane: string;
   /** from one lane to another */
@@ -588,7 +622,7 @@ export interface TaskOrderArrow {
   met: boolean;
   /** on the longest chain */
   chain: boolean;
-  /** `reads save_like, which 1.1.2 creates` */
+  /** `reads save_like, which 1.1.2 creates`; for an arrow of many needs, the first one's with `+n` */
   reason: string;
   /** the whole: `1.2.1 reads save_like, which 1.1.2 creates` */
   sentence: string;
@@ -597,9 +631,11 @@ export interface TaskOrderArrow {
 /** The head of the Order. */
 export interface TaskOrderHead {
   title: string;
-  /** `3 lanes · 11 leaves` */
+  /** `3 lanes · 11 leaves`, and ` · 4 folded` when some are: of everything, folded or not */
   size: string;
   leaves: number;
+  /** how many lanes are folded, at every level */
+  folded: number;
   /** in leaves; 0 when nothing waits for anything */
   chain_length: number;
   /** `the longest chain: 4 leaves`, or `nothing waits for anything` */
@@ -612,7 +648,10 @@ export interface TaskOrderHead {
 export interface TasksOrder extends TasksFrame {
   head: TaskOrderHead;
   columns: TaskOrderColumn[];
+  /** the lanes, parts right after the lane they are parts of */
   lanes: TaskOrderLane[];
+  /** the lanes that are open (task ids): the ones the page opened and the ones the core did */
+  open: string[];
   arrows: TaskOrderArrow[];
   /** what to say when there is no lane */
   empty: string | null;
@@ -1252,6 +1291,15 @@ export interface TasksPageState {
   open: string[];
   /** `code ▾`: which code the views follow: all of it, what is under the canvas's focus, or the selected node */
   code: "all" | "focus" | "node";
+  /** the Order's lanes the page opened or folded by hand, for each focus (`""` is the project): what the core is asked with. A lane in neither list is as the core first draws it */
+  order: Record<string, OrderFolds>;
+}
+
+/** What the page changed of the Order's lanes under one focus: *open all* / *fold all*, the lanes opened by hand and the lanes folded by hand. */
+export interface OrderFolds {
+  all: "open" | "fold" | null;
+  open: string[];
+  folded: string[];
 }
 
 /** One part of the Overview as the page drew it, read back from the page for the extension's test suite: its count, the rows with their words as drawn, and what it says when empty. */
@@ -1293,10 +1341,37 @@ export interface OrderDrawnLeaf {
   outside: string[];
 }
 
+/** A lane of the Order as the page drew it: open, with its cards, or folded, with its band and summary. */
+export interface OrderDrawnLane {
+  id: string;
+  number: string | null;
+  line: string;
+  due: string | null;
+  commits: string[];
+  /** 0 for a lane under the focus; 1 for its parts */
+  depth: number;
+  open: boolean;
+  /** a folded lane's summary under its name, as drawn; null when open */
+  summary: string | null;
+  /** a folded lane's band: the count drawn in each column, `column:count` */
+  band: string[];
+  /** a folded lane's band is drawn in front: a leaf of it is on the picked chain */
+  lit: boolean;
+  /** the lane's name is drawn dim: something is picked and no leaf of it is on its chain */
+  dim: boolean;
+  leaves: OrderDrawnLeaf[];
+}
+
 /** An arrow of the Order as the page drew it. */
 export interface OrderDrawnArrow {
   from: string;
   to: string;
+  /** an end is a folded lane's band */
+  fromBand: boolean;
+  toBand: boolean;
+  /** the needs it stands for, and its words (`5 needs`) as drawn; null when it is one need between two cards */
+  count: number;
+  countWords: string | null;
   chain: boolean;
   byHand: boolean;
   between: boolean;
@@ -1320,7 +1395,7 @@ export interface OrderDrawn {
   size: string;
   /** the columns' words, in order */
   columns: string[];
-  lanes: { id: string; number: string | null; line: string; due: string | null; commits: string[]; leaves: OrderDrawnLeaf[] }[];
+  lanes: OrderDrawnLane[];
   arrows: OrderDrawnArrow[];
   /** the arrow that was clicked: the words the page says of it; null when none */
   picked: string | null;

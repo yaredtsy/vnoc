@@ -8,7 +8,7 @@ import { dueLook } from "./due.ts";
 import { foldRows, isTree, itemsOf, pageKey, rowsOf } from "./items.ts";
 import { crumbWords, drawnOf } from "./report.ts";
 import { chainOf, LAYER } from "./order/chain.ts";
-import { DEFAULT_STATE, askOf, askOrderOf, askOverviewOf, readKept } from "./state.ts";
+import { DEFAULT_STATE, askOf, askOrderOf, askOverviewOf, foldsKey, readKept } from "./state.ts";
 import { ROW_H, scrollTo, windowOf } from "./window.ts";
 
 // What the Tasks page decides on its own: what it keeps, what it asks, which rows are on screen, where a key goes. Every word and number in the rows is the core's: the goldens of the core are the fixtures.
@@ -21,7 +21,7 @@ const rows = (list: TasksList): TaskListRow[] => list.groups.flatMap((g) => g.ro
 test("a kept state is read defensively: what is wrong in it is the default, and an unknown column is not hidden", () => {
   assert.deepEqual(readKept(null), DEFAULT_STATE);
   assert.deepEqual(readKept("nonsense"), DEFAULT_STATE);
-  assert.deepEqual(readKept({ focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size", "number", 3], open: ["a", 1, "b"] }), { view: "overview", focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size"], open: ["a", "b"], code: "all" });
+  assert.deepEqual(readKept({ focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size", "number", 3], open: ["a", 1, "b"] }), { view: "overview", focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size"], open: ["a", "b"], code: "all", order: {} });
   assert.deepEqual(readKept({ focus: "", group: 7, show: "weird", sort: { by: 1 } }), DEFAULT_STATE);
 });
 
@@ -176,16 +176,28 @@ test("the four views are what was kept, and one that is none of them is the Over
   assert.deepEqual(askOverviewOf({ ...DEFAULT_STATE, view: "backlog" }), {});
 });
 
+test("the Order asks with the lanes the page opened or folded by hand, for each focus, and with nothing when it changed none; a kept state that is wrong has none", () => {
+  assert.equal(foldsKey(null), "");
+  assert.equal(foldsKey("k1a0"), "k1a0");
+  const kept = { ...DEFAULT_STATE, order: { "": { all: null, open: ["k4a0"], folded: [] }, k4a0: { all: "fold" as const, open: ["k4b1"], folded: ["k4b2"] } } };
+  assert.deepEqual(askOrderOf(kept, null, null), { open: ["k4a0"] });
+  assert.deepEqual(askOrderOf({ ...kept, focus: "k4a0" }, null, null), { focus: "k4a0", all: "fold", open: ["k4b1"], folded: ["k4b2"] });
+  assert.deepEqual(askOrderOf({ ...kept, focus: "k9" }, null, "c"), { focus: "k9", leaf: "c" }, "another focus has its own");
+  assert.deepEqual(askOrderOf({ ...DEFAULT_STATE, order: { "": { all: "open", open: [], folded: [] } } }, null, null), { all: "open" });
+  assert.deepEqual(readKept({ order: { "": { all: "open", open: ["a", 1], folded: "no" }, k1: 7, k2: { all: "sideways" } } }).order, { "": { all: "open", open: ["a"], folded: [] }, k2: { all: null, open: [], folded: [] } });
+  assert.deepEqual(readKept({ order: "nonsense" }).order, {});
+});
+
 test("the Order asks for the chain of the leaf or the arrow that was picked, never both, and draws it only while it is the chain it asked for", () => {
   assert.deepEqual(askOrderOf({ ...DEFAULT_STATE, focus: "k1a0" }, null, null), { focus: "k1a0" });
   assert.deepEqual(askOrderOf(DEFAULT_STATE, null, "k2b1"), { leaf: "k2b1" });
   assert.deepEqual(askOrderOf(DEFAULT_STATE, { from: "a", to: "b" }, null), { arrow: { from: "a", to: "b" } });
   assert.deepEqual(askOrderOf(DEFAULT_STATE, { from: "a", to: "b" }, "c"), { leaf: "c" }, "a leaf wins: the page holds one pick");
-  const selection = { of: { leaf: "c" }, leaves: ["c", "d"], arrows: [{ from: "c", to: "d" }] };
+  const selection = { of: { leaf: "c" }, leaves: ["c", "d"], arrows: [{ from: "c", to: "d" }], lanes: [] };
   assert.equal(chainOf({ selection }, null, "c"), selection);
   assert.equal(chainOf({ selection }, null, "d"), null, "the answer on the page is of another leaf");
   assert.equal(chainOf({ selection }, null, null), null, "nothing is picked now");
-  const arrow = { of: { arrow: { from: "a", to: "b" } }, leaves: ["a", "b"], arrows: [{ from: "a", to: "b" }] };
+  const arrow = { of: { arrow: { from: "a", to: "b" } }, leaves: ["a", "b"], arrows: [{ from: "a", to: "b" }], lanes: [] };
   assert.equal(chainOf({ selection: arrow }, { from: "a", to: "b" }, null), arrow);
   assert.equal(chainOf({ selection: arrow }, { from: "b", to: "a" }, null), null);
   assert.equal(chainOf({}, null, "c"), null);
