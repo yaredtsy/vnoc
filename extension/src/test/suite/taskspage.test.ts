@@ -480,6 +480,58 @@ suite("The Tasks page", () => {
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 
+  test("a click on 1.1.2 brings its chain to the front and dims follows' leaves; a card is above every arrow; empty space and the same leaf again put all back", async function () {
+    this.timeout(120_000);
+    api.tasksPageClick("focus:");
+    await until("the Order at the top", () => last()!.view === "order" && last()!.focus === null && last()!.order !== null && last()!.order!.lanes.length >= 2 && last()!.order!.chained === null, 60_000);
+    const quiet = last()!.order!;
+    // the layers: every card above every arrow, and its paint covers what is under it; nothing is picked, nothing is dim
+    assert.ok(quiet.layers.cards > quiet.layers.arrows, JSON.stringify(quiet.layers));
+    assert.ok(quiet.lanes.flatMap((l) => l.leaves).every((l) => l.opaque && !l.dim && !l.picked), "every card is opaque, none is dim");
+    assert.ok(quiet.arrows.every((a) => a.layer === "under" && !a.dim));
+    const save = await idOfNumber("1.1.2");
+    const core = await api.request<TasksOrder>("vnoc/tasksOrder", { leaf: save });
+    const asked = core.selection!;
+    api.tasksPageClick(`chain:${save}`);
+    await until("the chain of 1.1.2", () => last()!.order?.chained?.leaf === save && last()!.order!.chained!.leaves > 0, 60_000);
+    const o = last()!.order!;
+    // the chain is the core's, and the page drew what it was given: 1.0.1, 1.1.1 before it, 1.1.3, 1.2.1, 1.2.2 after
+    const numbers = (pick: (l: (typeof o.lanes)[number]["leaves"][number]) => boolean) => o.lanes.flatMap((l) => l.leaves).filter(pick).map((l) => l.number);
+    assert.deepStrictEqual(numbers((l) => l.picked), ["1.0.1", "1.1.1", "1.1.2", "1.1.3", "1.2.1", "1.2.2"]);
+    assert.deepStrictEqual(o.lanes.flatMap((l) => l.leaves).filter((l) => l.picked).map((l) => l.id).sort(), [...asked.leaves].sort());
+    assert.strictEqual(o.chained!.arrows, asked.arrows.length);
+    assert.deepStrictEqual(o.arrows.filter((a) => a.picked).map((a) => `${a.from}:${a.to}`), asked.arrows.map((a) => `${a.from}:${a.to}`));
+    // the rest is dim: follows' and the rename's leaves, and their arrows; none of them is in the chain
+    const dim = numbers((l) => l.dim);
+    assert.ok(dim.length > 0 && dim.every((n) => n !== null && !n.startsWith("1.")), `dim: ${dim.join()}`);
+    assert.ok(o.arrows.filter((a) => a.picked).every((a) => a.layer === "over" && a.strong && !a.dim), "the chain's arrows are strong, in the layer over the dim cards");
+    assert.ok(o.arrows.filter((a) => !a.picked).every((a) => a.layer === "under" && !a.strong && a.dim), "the others stay under and dim, the longest chain's too");
+    // the layers, bottom to top: every arrow · the cards · the chain's arrows · the chain's cards
+    const layers = o.layers;
+    assert.ok(layers.cards > layers.arrows && layers.pickedArrows! > layers.cards && layers.pickedCards! > layers.pickedArrows!, JSON.stringify([layers, o.lanes.flatMap((l) => l.leaves).map((l) => [l.number, l.picked, l.dim, l.z])]));
+    assert.ok(o.lanes.flatMap((l) => l.leaves).every((l) => l.opaque), "a dim card is as opaque as the others: it dims what is in it");
+    // the leaf is the page's selection too, and the panel opened
+    await until("1.1.2 selected", () => last()!.selected === save, 30_000);
+    // the same leaf again puts the chain back, and the selection stays
+    api.tasksPageClick(`chain:${save}`);
+    await until("the chain gone", () => last()!.order?.chained === null && last()!.order!.lanes.flatMap((l) => l.leaves).every((l) => !l.picked && !l.dim), 60_000);
+    assert.strictEqual(last()!.selected, save);
+    // a click on empty space does the same
+    api.tasksPageClick(`chain:${save}`);
+    await until("the chain again", () => last()!.order?.chained?.leaf === save && last()!.order!.chained!.leaves > 0, 60_000);
+    api.tasksPageClick("chain:");
+    await until("the chain gone by empty space", () => last()!.order?.chained === null && last()!.order!.lanes.flatMap((l) => l.leaves).every((l) => !l.picked && !l.dim), 60_000);
+    // a click on the arrow into 1.2.1 brings the chain it is part of: the same, less what comes only through 1.1.3
+    const like = await idOfNumber("1.2.1");
+    api.tasksPageClick(`arrow:${save}:${like}`);
+    await until("the chain of the arrow", () => last()!.order?.chained?.arrow?.to === like && last()!.order!.chained!.leaves > 0, 60_000);
+    assert.deepStrictEqual(
+      last()!.order!.lanes.flatMap((l) => l.leaves).filter((l) => l.picked).map((l) => l.number),
+      ["1.0.1", "1.1.1", "1.1.2", "1.2.1"],
+    );
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+
   test("a need by hand is drawn dashed between two lanes, and a plan run in a terminal moves the Order without a click", async function () {
     this.timeout(120_000);
     api.tasksPageClick("focus:");

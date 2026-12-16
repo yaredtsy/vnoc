@@ -8937,6 +8937,113 @@ fn the_order_of_likes_has_four_columns_the_longest_chain_ends_at_the_ranking_and
     core.finish();
 }
 
+/// The numbers of the leaves of an Order's `selection`, in the order it gives them.
+fn selection_numbers(view: &Value) -> Vec<String> {
+    let number_of = |id: &Value| -> String {
+        view["lanes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|l| l["leaves"].as_array().unwrap().iter())
+            .find(|l| l["id"] == *id)
+            .map(|l| l["number"].as_str().unwrap().to_string())
+            .unwrap_or_default()
+    };
+    view["selection"]["leaves"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no selection: {}", view["head"]))
+        .iter()
+        .map(number_of)
+        .collect()
+}
+
+#[test]
+fn the_chain_of_a_picked_leaf_or_arrow_is_the_cores_both_ways_and_none_of_the_other_units_are_in_it()
+ {
+    let root = tasks_project("order-chain");
+    let ids = plan_miniblog(&root);
+    let likes = id_of(&ids, "likes:likes").to_string();
+    let mut core = list_core(&root, "2026-12-15");
+    let plain = core
+        .request("vnoc/tasksOrder", json!({ "focus": likes }))
+        .unwrap();
+    assert!(
+        plain.get("selection").is_none(),
+        "an ask that picked nothing has no chain"
+    );
+    let id_of_number = |view: &Value, number: &str| -> String {
+        view["lanes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|l| l["leaves"].as_array().unwrap().iter())
+            .find(|l| l["number"] == number)
+            .unwrap_or_else(|| panic!("no leaf {number}"))["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    // `1.1.2 save_like`: what it waits for (1.0.1, 1.1.1) and what waits for it (1.1.3, 1.2.1, 1.2.2)
+    let save_like = id_of_number(&plain, "1.1.2");
+    let view = core
+        .request(
+            "vnoc/tasksOrder",
+            json!({ "focus": likes, "leaf": save_like }),
+        )
+        .unwrap();
+    assert_eq!(
+        selection_numbers(&view),
+        ["1.0.1", "1.1.1", "1.1.2", "1.1.3", "1.2.1", "1.2.2"]
+    );
+    assert_eq!(view["selection"]["of"]["leaf"], save_like.as_str());
+    let mut kept = view.clone();
+    kept["rev"] = json!(0); // the number of writes is not what is kept
+    golden("task-order-chain.json", &kept, &ids);
+    // the arrows between them are arrows of the answer
+    let arrows = view["selection"]["arrows"].as_array().unwrap();
+    assert!(!arrows.is_empty());
+    for a in arrows {
+        assert!(
+            view["arrows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|x| x["from"] == a["from"] && x["to"] == a["to"]),
+            "{a}"
+        );
+    }
+    // the arrow into `1.2.1` (`reads save_like`): what is before its start and after its end
+    let like_post = id_of_number(&plain, "1.2.1");
+    let arrow = core
+        .request(
+            "vnoc/tasksOrder",
+            json!({ "focus": likes, "arrow": { "from": save_like, "to": like_post } }),
+        )
+        .unwrap();
+    let through = selection_numbers(&arrow);
+    // the same, less what comes only through `1.1.3` (it, and `1.2.2` which waits for it alone)
+    assert_eq!(through, ["1.0.1", "1.1.1", "1.1.2", "1.2.1"]);
+    assert_eq!(arrow["selection"]["of"]["arrow"]["to"], like_post.as_str());
+    // the whole project: a leaf of likes brings no leaf of follows or of the rename
+    let top = core.request("vnoc/tasksOrder", json!({})).unwrap();
+    let save_like = id_of_number(&top, "1.1.2");
+    let top = core
+        .request("vnoc/tasksOrder", json!({ "leaf": save_like }))
+        .unwrap();
+    assert!(
+        selection_numbers(&top).iter().all(|n| n.starts_with("1.")),
+        "{:?}",
+        selection_numbers(&top)
+    );
+    // a leaf and an arrow together are refused, with the reason
+    let both = core.request(
+        "vnoc/tasksOrder",
+        json!({ "leaf": save_like, "arrow": { "from": save_like, "to": save_like } }),
+    );
+    assert!(both.is_err(), "{both:?}");
+    core.finish();
+}
+
 #[test]
 fn what_nobody_waits_for_is_all_in_the_first_column_and_a_need_by_hand_is_drawn_so_between_lanes() {
     let root = tasks_project("order-hand");

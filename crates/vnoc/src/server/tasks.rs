@@ -532,7 +532,11 @@ pub(super) fn tasks_order(
 ) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
     let core = core.clone();
     timed("tasksOrder", async move {
-        let ask = OrderAsk::from_words(params.focus.as_deref())
+        let arrow = params
+            .arrow
+            .as_ref()
+            .map(|a| (a.from.as_str(), a.to.as_str()));
+        let ask = OrderAsk::from_words(params.focus.as_deref(), params.leaf.as_deref(), arrow)
             .map_err(|why| ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, why))?;
         Ok(answer(&core, Ask::Order(ask)).await?.as_ref().clone())
     })

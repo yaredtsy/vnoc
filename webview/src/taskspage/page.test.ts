@@ -7,7 +7,8 @@ import { COLUMNS, arrowOf, fitHidden, nextSort, shownColumns, templateOf } from 
 import { dueLook } from "./due.ts";
 import { foldRows, isTree, itemsOf, pageKey, rowsOf } from "./items.ts";
 import { crumbWords, drawnOf } from "./report.ts";
-import { DEFAULT_STATE, askOf, askOverviewOf, readKept } from "./state.ts";
+import { chainOf, LAYER } from "./order/chain.ts";
+import { DEFAULT_STATE, askOf, askOrderOf, askOverviewOf, readKept } from "./state.ts";
 import { ROW_H, scrollTo, windowOf } from "./window.ts";
 
 // What the Tasks page decides on its own: what it keeps, what it asks, which rows are on screen, where a key goes. Every word and number in the rows is the core's: the goldens of the core are the fixtures.
@@ -173,4 +174,21 @@ test("the four views are what was kept, and one that is none of them is the Over
   assert.equal(readKept({ view: "board" }).view, "overview");
   assert.deepEqual(askOverviewOf({ ...DEFAULT_STATE, focus: "k1a0", view: "order" }), { focus: "k1a0" });
   assert.deepEqual(askOverviewOf({ ...DEFAULT_STATE, view: "backlog" }), {});
+});
+
+test("the Order asks for the chain of the leaf or the arrow that was picked, never both, and draws it only while it is the chain it asked for", () => {
+  assert.deepEqual(askOrderOf({ ...DEFAULT_STATE, focus: "k1a0" }, null, null), { focus: "k1a0" });
+  assert.deepEqual(askOrderOf(DEFAULT_STATE, null, "k2b1"), { leaf: "k2b1" });
+  assert.deepEqual(askOrderOf(DEFAULT_STATE, { from: "a", to: "b" }, null), { arrow: { from: "a", to: "b" } });
+  assert.deepEqual(askOrderOf(DEFAULT_STATE, { from: "a", to: "b" }, "c"), { leaf: "c" }, "a leaf wins: the page holds one pick");
+  const selection = { of: { leaf: "c" }, leaves: ["c", "d"], arrows: [{ from: "c", to: "d" }] };
+  assert.equal(chainOf({ selection }, null, "c"), selection);
+  assert.equal(chainOf({ selection }, null, "d"), null, "the answer on the page is of another leaf");
+  assert.equal(chainOf({ selection }, null, null), null, "nothing is picked now");
+  const arrow = { of: { arrow: { from: "a", to: "b" } }, leaves: ["a", "b"], arrows: [{ from: "a", to: "b" }] };
+  assert.equal(chainOf({ selection: arrow }, { from: "a", to: "b" }, null), arrow);
+  assert.equal(chainOf({ selection: arrow }, { from: "b", to: "a" }, null), null);
+  assert.equal(chainOf({}, null, "c"), null);
+  // the layers, bottom to top: every arrow, the cards, the picked chain's arrows, its cards
+  assert.ok(LAYER.arrows < LAYER.cards && LAYER.cards < LAYER.pickedArrows && LAYER.pickedArrows < LAYER.pickedCards);
 });

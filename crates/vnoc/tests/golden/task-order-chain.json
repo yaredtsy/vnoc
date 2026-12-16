@@ -1,0 +1,629 @@
+{
+  "arrows": [
+    {
+      "between": true,
+      "by_hand": false,
+      "chain": true,
+      "from": "likes:+ blog/store/likes.py",
+      "from_lane": "likes:new folders and files",
+      "kind": "ghost",
+      "met": false,
+      "reason": "writes in `likes.py`, which 1.0.1 makes",
+      "sentence": "1.1.2 writes in `likes.py`, which 1.0.1 makes",
+      "to": "likes:save",
+      "to_lane": "likes:store"
+    },
+    {
+      "between": false,
+      "by_hand": false,
+      "chain": false,
+      "from": "likes:like",
+      "from_lane": "likes:store",
+      "kind": "ghost",
+      "met": false,
+      "reason": "reads `Like`, which 1.1.1 creates",
+      "sentence": "1.1.2 reads `Like`, which 1.1.1 creates",
+      "to": "likes:save",
+      "to_lane": "likes:store"
+    },
+    {
+      "between": true,
+      "by_hand": false,
+      "chain": false,
+      "from": "likes:+ blog/store/likes.py",
+      "from_lane": "likes:new folders and files",
+      "kind": "ghost",
+      "met": false,
+      "reason": "writes in `likes.py`, which 1.0.1 makes",
+      "sentence": "1.1.3 writes in `likes.py`, which 1.0.1 makes",
+      "to": "likes:count",
+      "to_lane": "likes:store"
+    },
+    {
+      "between": false,
+      "by_hand": false,
+      "chain": false,
+      "from": "likes:like",
+      "from_lane": "likes:store",
+      "kind": "ghost",
+      "met": false,
+      "reason": "reads `Like`, which 1.1.1 creates",
+      "sentence": "1.1.3 reads `Like`, which 1.1.1 creates",
+      "to": "likes:count",
+      "to_lane": "likes:store"
+    },
+    {
+      "between": false,
+      "by_hand": false,
+      "chain": true,
+      "from": "likes:save",
+      "from_lane": "likes:store",
+      "kind": "order",
+      "met": false,
+      "reason": "goes after 1.1.2: both write `likes.py`",
+      "sentence": "1.1.3 goes after 1.1.2: both write `likes.py`",
+      "to": "likes:count",
+      "to_lane": "likes:store"
+    },
+    {
+      "between": true,
+      "by_hand": false,
+      "chain": false,
+      "from": "likes:save",
+      "from_lane": "likes:store",
+      "kind": "ghost",
+      "met": false,
+      "reason": "reads `save_like`, which 1.1.2 creates",
+      "sentence": "1.2.1 reads `save_like`, which 1.1.2 creates",
+      "to": "likes:router",
+      "to_lane": "likes:show"
+    },
+    {
+      "between": true,
+      "by_hand": false,
+      "chain": true,
+      "from": "likes:count",
+      "from_lane": "likes:store",
+      "kind": "ghost",
+      "met": false,
+      "reason": "reads `count_likes`, which 1.1.3 creates",
+      "sentence": "1.2.2 reads `count_likes`, which 1.1.3 creates",
+      "to": "likes:rank",
+      "to_lane": "likes:show"
+    }
+  ],
+  "columns": [
+    {
+      "index": 0,
+      "title": "now"
+    },
+    {
+      "index": 1,
+      "title": "then"
+    },
+    {
+      "index": 2,
+      "title": "after that"
+    },
+    {
+      "index": 3,
+      "title": "after that +1"
+    }
+  ],
+  "crumbs": [
+    {
+      "id": "miniblog:miniblog",
+      "number": null,
+      "project": true,
+      "text": "Miniblog",
+      "title": "Miniblog"
+    },
+    {
+      "id": "likes:likes",
+      "number": "1",
+      "project": false,
+      "text": "1 Add likes",
+      "title": "Add likes"
+    }
+  ],
+  "empty": null,
+  "focus": "likes:likes",
+  "focus_gone": null,
+  "head": {
+    "chain": [
+      "likes:+ blog/store/likes.py",
+      "likes:save",
+      "likes:count",
+      "likes:rank"
+    ],
+    "chain_length": 4,
+    "chain_words": "the longest chain: 4 leaves",
+    "leaves": 6,
+    "size": "3 lanes · 6 leaves",
+    "title": "Add likes"
+  },
+  "lanes": [
+    {
+      "all": 1,
+      "allows": {
+        "add": true,
+        "moves": true,
+        "plan": true,
+        "rules": true,
+        "title": true,
+        "why": false
+      },
+      "bar": [
+        {
+          "count": 1,
+          "mark": "○",
+          "state": "ready"
+        }
+      ],
+      "chips": [],
+      "commits": [],
+      "depth": 0,
+      "done": 0,
+      "dropped": 0,
+      "due": null,
+      "has_children": true,
+      "held_by": null,
+      "id": "likes:new folders and files",
+      "kind": "part",
+      "leaves": [
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "chain": true,
+          "chips": [],
+          "column": 0,
+          "depth": 0,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:+ blog/store/likes.py",
+          "kind": "leaf",
+          "line": "likes.py",
+          "mark": "○",
+          "node": {
+            "address": "blog/store/likes.py",
+            "kind": "file",
+            "name": "likes.py"
+          },
+          "number": "1.0.1",
+          "outside": [],
+          "parent": "likes:new folders and files",
+          "right": null,
+          "role": "+",
+          "state": "ready",
+          "waited_for": 2,
+          "waited_words": "2 wait for it"
+        }
+      ],
+      "line": "new folders and files",
+      "mark": "○",
+      "node": null,
+      "number": "1.0",
+      "parent": "likes:likes",
+      "right": null,
+      "role": null,
+      "state": "ready"
+    },
+    {
+      "all": 3,
+      "allows": {
+        "add": true,
+        "moves": true,
+        "plan": true,
+        "rules": true,
+        "title": true,
+        "why": false
+      },
+      "bar": [
+        {
+          "count": 1,
+          "mark": "○",
+          "state": "ready"
+        },
+        {
+          "count": 2,
+          "mark": "⊘",
+          "state": "waiting"
+        }
+      ],
+      "chips": [],
+      "commits": [
+        {
+          "after": "likes:count",
+          "after_number": "1.1.3",
+          "message": "likes: store them",
+          "number": 1,
+          "task": "likes:store",
+          "text": "commit 1: after 1.1.3"
+        }
+      ],
+      "depth": 0,
+      "done": 0,
+      "dropped": 0,
+      "due": null,
+      "has_children": true,
+      "held_by": null,
+      "id": "likes:store",
+      "kind": "part",
+      "leaves": [
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "chain": false,
+          "chips": [],
+          "column": 0,
+          "depth": 0,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:like",
+          "kind": "leaf",
+          "line": "Like",
+          "mark": "○",
+          "node": {
+            "address": "blog/models/like.py::Like",
+            "kind": "class",
+            "name": "Like"
+          },
+          "number": "1.1.1",
+          "outside": [],
+          "parent": "likes:store",
+          "right": null,
+          "role": "+",
+          "state": "ready",
+          "waited_for": 2,
+          "waited_words": "2 wait for it"
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "chain": true,
+          "chips": [],
+          "column": 1,
+          "depth": 0,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:save",
+          "kind": "leaf",
+          "line": "save_like",
+          "mark": "⊘",
+          "node": {
+            "address": "blog/store/likes.py::save_like",
+            "kind": "function",
+            "name": "save_like"
+          },
+          "number": "1.1.2",
+          "outside": [],
+          "parent": "likes:store",
+          "right": {
+            "kind": "needs",
+            "text": "needs 1.0.1 +1"
+          },
+          "role": "+",
+          "state": "waiting",
+          "waited_for": 2,
+          "waited_words": "2 wait for it"
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "chain": true,
+          "chips": [],
+          "column": 2,
+          "depth": 0,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:count",
+          "kind": "leaf",
+          "line": "count_likes",
+          "mark": "⊘",
+          "node": {
+            "address": "blog/store/likes.py::count_likes",
+            "kind": "function",
+            "name": "count_likes"
+          },
+          "number": "1.1.3",
+          "outside": [],
+          "parent": "likes:store",
+          "right": {
+            "kind": "needs",
+            "text": "needs 1.0.1 +2"
+          },
+          "role": "+",
+          "state": "waiting",
+          "waited_for": 1,
+          "waited_words": "1 waits for it"
+        }
+      ],
+      "line": "Store likes",
+      "mark": "⊘",
+      "node": null,
+      "number": "1.1",
+      "parent": "likes:likes",
+      "right": null,
+      "role": null,
+      "state": "waiting"
+    },
+    {
+      "all": 2,
+      "allows": {
+        "add": true,
+        "moves": true,
+        "plan": true,
+        "rules": true,
+        "title": true,
+        "why": false
+      },
+      "bar": [
+        {
+          "count": 2,
+          "mark": "⊘",
+          "state": "waiting"
+        }
+      ],
+      "chips": [],
+      "commits": [],
+      "depth": 0,
+      "done": 0,
+      "dropped": 0,
+      "due": null,
+      "has_children": true,
+      "held_by": null,
+      "id": "likes:show",
+      "kind": "part",
+      "leaves": [
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "chain": false,
+          "chips": [],
+          "column": 2,
+          "depth": 0,
+          "done": null,
+          "dropped": 0,
+          "has_children": true,
+          "held_by": null,
+          "id": "likes:router",
+          "kind": "leaf",
+          "line": "like_post",
+          "mark": "⊘",
+          "node": {
+            "address": "blog/api/likes.py::like_post",
+            "kind": "function",
+            "name": "like_post"
+          },
+          "number": "1.2.1",
+          "outside": [],
+          "parent": "likes:show",
+          "right": {
+            "kind": "needs",
+            "text": "needs 1.1.2"
+          },
+          "role": "+",
+          "state": "waiting",
+          "waited_for": 0,
+          "waited_words": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "moves": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "chain": true,
+          "chips": [],
+          "column": 3,
+          "depth": 0,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:rank",
+          "kind": "leaf",
+          "line": "rank_posts",
+          "mark": "⊘",
+          "node": {
+            "address": "blog/feed.py::rank_posts",
+            "kind": "function",
+            "name": "rank_posts"
+          },
+          "number": "1.2.2",
+          "outside": [],
+          "parent": "likes:show",
+          "right": {
+            "kind": "needs",
+            "text": "needs 1.1.3"
+          },
+          "role": "✎",
+          "state": "waiting",
+          "waited_for": 0,
+          "waited_words": null
+        }
+      ],
+      "line": "Show them",
+      "mark": "⊘",
+      "node": null,
+      "number": "1.2",
+      "parent": "likes:likes",
+      "right": null,
+      "role": null,
+      "state": "waiting"
+    }
+  ],
+  "legend": {
+    "marks": [
+      {
+        "mark": "◇",
+        "state": "proposed",
+        "words": "a plan nobody has approved yet"
+      },
+      {
+        "mark": "○",
+        "state": "ready",
+        "words": "its needs are met: an agent may take it"
+      },
+      {
+        "mark": "⊘",
+        "state": "waiting",
+        "words": "waits for another task to finish"
+      },
+      {
+        "mark": "◐",
+        "state": "doing",
+        "words": "an agent has it"
+      },
+      {
+        "mark": "?",
+        "state": "needs you",
+        "words": "waits for your answer"
+      },
+      {
+        "mark": "◎",
+        "state": "review",
+        "words": "finished, and waits for your review"
+      },
+      {
+        "mark": "✓",
+        "state": "done",
+        "words": "finished and passed"
+      },
+      {
+        "mark": "◌",
+        "state": "draft",
+        "words": "a rough idea: it has no write of its own yet"
+      },
+      {
+        "mark": "✕",
+        "state": "dropped",
+        "words": "taken out of the plan"
+      }
+    ],
+    "roles": [
+      {
+        "mark": "+",
+        "role": "creates",
+        "words": "makes a node that is not in the code yet"
+      },
+      {
+        "mark": "✎",
+        "role": "changes",
+        "words": "changes a node that is there"
+      },
+      {
+        "mark": "⊕",
+        "role": "adds",
+        "words": "puts something more into a node that is there, and takes nothing away"
+      },
+      {
+        "mark": "−",
+        "role": "removes",
+        "words": "removes a node"
+      },
+      {
+        "mark": "·",
+        "role": "reads",
+        "words": "only reads a node, to know what it is"
+      }
+    ]
+  },
+  "message": null,
+  "plan_hint": null,
+  "problems": [],
+  "problems_line": null,
+  "project": "Miniblog",
+  "rev": 0,
+  "selection": {
+    "arrows": [
+      {
+        "from": "likes:+ blog/store/likes.py",
+        "to": "likes:save"
+      },
+      {
+        "from": "likes:like",
+        "to": "likes:save"
+      },
+      {
+        "from": "likes:save",
+        "to": "likes:count"
+      },
+      {
+        "from": "likes:save",
+        "to": "likes:router"
+      },
+      {
+        "from": "likes:count",
+        "to": "likes:rank"
+      }
+    ],
+    "leaves": [
+      "likes:+ blog/store/likes.py",
+      "likes:like",
+      "likes:save",
+      "likes:count",
+      "likes:router",
+      "likes:rank"
+    ],
+    "of": {
+      "leaf": "likes:save"
+    }
+  },
+  "store": true,
+  "today": "2026-12-15",
+  "top": "miniblog:miniblog"
+}

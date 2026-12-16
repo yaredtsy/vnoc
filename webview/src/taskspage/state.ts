@@ -40,3 +40,11 @@ export function askOf(state: TasksPageState, search: string, node: string | null
 export function askOverviewOf(state: TasksPageState): TasksOverviewParams & TasksOrderParams & TasksBacklogParams {
   return state.focus !== null ? { focus: state.focus } : {};
 }
+
+/** The core's ask for the Order: where the page is, and the leaf or the arrow whose chain it has brought to the front (never both). */
+export function askOrderOf(state: TasksPageState, picked: { from: string; to: string } | null, chained: string | null): TasksOrderParams {
+  const ask: TasksOrderParams = askOverviewOf(state);
+  if (chained !== null) ask.leaf = chained;
+  else if (picked !== null) ask.arrow = { from: picked.from, to: picked.to };
+  return ask;
+}

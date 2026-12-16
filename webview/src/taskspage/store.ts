@@ -7,7 +7,7 @@ import type { TasksBacklog, TasksFrame, TasksList, TasksOrder, TasksOverview, Ta
 import { on, request } from "../host.ts";
 import { useSession } from "../state/session.ts";
 import { focusedNode, selectedNode } from "../task/codeNode.ts";
-import { DEFAULT_STATE, askOf, askOverviewOf, readKept } from "./state.ts";
+import { DEFAULT_STATE, askOf, askOrderOf, askOverviewOf, readKept } from "./state.ts";
 
 interface Held {
   /** what is kept for the workspace */
@@ -36,11 +36,13 @@ interface Held {
   ready: boolean;
   /** the Order's arrow that was clicked: both its ends are ringed and its reason said */
   picked: { from: string; to: string } | null;
+  /** the Order's leaf whose chain is in front: asked of the core (never together with `picked`) */
+  chained: string | null;
   /** the line *Plan it ▶* last copied */
   copied: string | null;
 }
 
-export const usePage = create<Held>(() => ({ kept: { ...DEFAULT_STATE }, search: "", list: null, overview: null, order: null, backlog: null, turnOpen: false, legendOpen: false, cursor: null, heldWidth: null, searchAsk: 0, problemsOpen: false, ready: false, picked: null, copied: null }));
+export const usePage = create<Held>(() => ({ kept: { ...DEFAULT_STATE }, search: "", list: null, overview: null, order: null, backlog: null, turnOpen: false, legendOpen: false, cursor: null, heldWidth: null, searchAsk: 0, problemsOpen: false, ready: false, picked: null, chained: null, copied: null }));
 
 let asked = 0;
 
@@ -55,7 +57,7 @@ const NONE: Pick<Held, "list" | "overview" | "order" | "backlog"> = { list: null
  * what is drawn (the core is starting again, or stopped). The answer of a view that is not showing is let go: it is asked again when that view is.
  */
 export function loadList(): void {
-  const { kept, search, ready } = usePage.getState();
+  const { kept, search, ready, picked, chained } = usePage.getState();
   if (!ready) return;
   const mine = ++asked;
   // the focus the page held is not in the plan any more: the view is at *All tasks*, and the page says so by going there
@@ -70,7 +72,7 @@ export function loadList(): void {
     case "overview":
       return void request("tasksOverview", askOverviewOf(kept)).then((overview) => take({ overview }, overview), () => {});
     case "order":
-      return void request("tasksOrder", askOverviewOf(kept)).then((order) => take({ order }, order), () => {});
+      return void request("tasksOrder", askOrderOf(kept, picked, chained)).then((order) => take({ order }, order), () => {});
     case "backlog":
       return void request("tasksBacklog", askOverviewOf(kept)).then((backlog) => take({ backlog }, backlog), () => {});
     case "list":
@@ -99,15 +101,29 @@ export function codeNode(code: TasksPageState["code"]): string | null {
   return code === "focus" ? focusedNode(session) : code === "node" ? selectedNode(session) : null;
 }
 
-export const setView = (view: TasksPageState["view"]) => (usePage.setState({ picked: null }), change({ view }));
-/** A click on an arrow of the Order, or on the page under it. */
-export const pickArrow = (picked: { from: string; to: string } | null) => usePage.setState({ picked });
+export const setView = (view: TasksPageState["view"]) => (usePage.setState({ picked: null, chained: null }), change({ view }));
+/** A click on an arrow of the Order, or on the page under it: both its ends are ringed, its words said, and the core is asked for the chain it is part of. */
+export function pickArrow(picked: { from: string; to: string } | null): void {
+  const s = usePage.getState();
+  const same = picked !== null && s.picked !== null && s.picked.from === picked.from && s.picked.to === picked.to;
+  if (same || (picked === null && s.picked === null && s.chained === null)) return;
+  usePage.setState({ picked, chained: null });
+  loadList();
+}
+/** A click on a leaf of the Order brings its chain to the front (asked of the core); the same leaf again, or `null` (empty space), puts all back. */
+export function chainLeaf(id: string | null): void {
+  const s = usePage.getState();
+  const next = id === s.chained ? null : id;
+  if (next === null && s.chained === null && s.picked === null) return;
+  usePage.setState({ chained: next, picked: null });
+  loadList();
+}
 export const setCopied = (copied: string | null) => usePage.setState({ copied });
 /** `code ▾`: which code the views follow. Only the List follows it, so choosing one while the Overview shows goes to the List (as typing in the search does). */
 export const setCode = (code: TasksPageState["code"]) => change(code !== "all" && usePage.getState().kept.view === "overview" ? { code, view: "list" } : { code });
 /** *n drafts, not planned yet*: where the core says they are, `to`: the Backlog for ideas, the List grouped by state for a draft part of a unit. */
 export const showDrafts = (to: "backlog" | "list") => change(to === "backlog" ? { view: "backlog" } : { view: "list", group: "state" });
-export const setFocus = (focus: string | null) => (usePage.setState({ cursor: null, picked: null }), change({ focus }));
+export const setFocus = (focus: string | null) => (usePage.setState({ cursor: null, picked: null, chained: null }), change({ focus }));
 export const setGroup = (group: string) => change({ group });
 export const setShow = (show: "all" | "leaves") => change({ show });
 export const setSort = (sort: { by: string; desc: boolean } | null) => change({ sort });

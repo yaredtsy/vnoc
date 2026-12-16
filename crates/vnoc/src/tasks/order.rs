@@ -30,10 +30,70 @@ use super::sections::verb_of;
 use super::serve::{Draw, RowView};
 use super::task::CommitMark;
 
-pub use super::overview::OverviewAsk as OrderAsk;
+use super::overview::OverviewAsk;
 
 /// What the Order says when there is nothing to order under the focus.
 pub const NOTHING_TO_ORDER: &str = "nothing to put in order here: no leaf is under it";
+
+// ------------------------------------------------------------------------------------------------------------------ what is asked
+
+/// What the page has picked in the Order: a leaf, or an arrow (its two ends).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pick {
+    Leaf(TaskId),
+    Arrow(TaskId, TaskId),
+}
+
+/// What a request for the Order asks: where it is, and what the page has picked (TK34c): the answer then says the **chain** of the pick.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct OrderAsk {
+    /// the task the page is focused on; none is the project
+    pub focus: Option<TaskId>,
+    pub pick: Option<Pick>,
+}
+
+impl OrderAsk {
+    /// The ask from the words of a request. A leaf and an arrow together are refused: the page holds one pick.
+    pub fn from_words(
+        focus: Option<&str>,
+        leaf: Option<&str>,
+        arrow: Option<(&str, &str)>,
+    ) -> Result<OrderAsk, String> {
+        let id = |text: &str| TaskId::parse(text).map_err(|_| format!("`{text}` is no task id"));
+        let pick = match (leaf.filter(|l| !l.is_empty()), arrow) {
+            (Some(_), Some(_)) => {
+                return Err("ask for the chain of a leaf or of an arrow, not both".to_string());
+            }
+            (Some(leaf), None) => Some(Pick::Leaf(id(leaf)?)),
+            (None, Some((from, to))) => Some(Pick::Arrow(id(from)?, id(to)?)),
+            (None, None) => None,
+        };
+        Ok(OrderAsk {
+            focus: OverviewAsk::from_words(focus)?.focus,
+            pick,
+        })
+    }
+
+    /// The ask as one text: what the core keeps an answer under.
+    pub fn key(&self) -> String {
+        let focus = self
+            .focus
+            .as_ref()
+            .map_or(String::new(), ToString::to_string);
+        match &self.pick {
+            None => focus,
+            Some(Pick::Leaf(l)) => format!("{focus}|{l}"),
+            Some(Pick::Arrow(f, t)) => format!("{focus}|{f}>{t}"),
+        }
+    }
+
+    /// The part of the ask every view has: where the page is.
+    fn base(&self) -> OverviewAsk {
+        OverviewAsk {
+            focus: self.focus.clone(),
+        }
+    }
+}
 
 // ------------------------------------------------------------------------------------------------------------------ what is answered
 
@@ -137,6 +197,32 @@ pub struct OrderHead {
     pub chain: Vec<String>,
 }
 
+/// What was picked, as the answer says it back: the page draws the chain only while it is the one it asked for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PickedOf {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leaf: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arrow: Option<PickedArrow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PickedArrow {
+    pub from: String,
+    pub to: String,
+}
+
+/// The chain of a picked leaf or arrow (TK34c): **every leaf it waits for, and what those wait for; every leaf that waits for it, and so on**; and the arrows between them. For an arrow: the chain before its start
+/// and after its end, with its two ends and the arrow itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OrderSelection {
+    pub of: PickedOf,
+    /// the leaves of the chain, the picked ones among them, in the plan's order
+    pub leaves: Vec<String>,
+    /// the arrows between them, in the order of `arrows`
+    pub arrows: Vec<PickedArrow>,
+}
+
 /// The Order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OrderView {
@@ -148,6 +234,9 @@ pub struct OrderView {
     pub arrows: Vec<Arrow>,
     /// what to say when there is no lane
     pub empty: Option<String>,
+    /// the chain of what the ask picked; not in an answer to an ask that picked nothing, or a leaf that is not in view
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selection: Option<OrderSelection>,
 }
 
 /// The word of a column.
@@ -163,12 +252,13 @@ pub fn column_word(index: usize) -> String {
 /// The Order of a project with no store.
 pub fn no_store(ask: &OrderAsk, today: Day, folder: &str) -> OrderView {
     OrderView {
-        frame: no_store_frame(ask, today, folder),
+        frame: no_store_frame(&ask.base(), today, folder),
         head: head("", 0, 0, 0, Vec::new()),
         columns: Vec::new(),
         lanes: Vec::new(),
         arrows: Vec::new(),
         empty: None,
+        selection: None,
     }
 }
 
@@ -360,6 +450,34 @@ fn reason_of(plan: &Plan, holder: &TaskId, giver: &TaskId, pair: &Pair) -> Strin
     }
 }
 
+/// What the page picked and the chain of it: the pick as said back, its leaves, and the pairs (giver, holder) the walk crossed.
+type Chain<'a> = (
+    PickedOf,
+    HashSet<&'a TaskId>,
+    HashSet<(&'a TaskId, &'a TaskId)>,
+);
+
+/// What a leaf waits for and what waits for it, walked as far as it goes: the leaves and the pairs (giver, holder) the walk crosses. A loop that is read is cut by the visited set.
+fn walk<'a>(
+    start: &'a TaskId,
+    next: &HashMap<&'a TaskId, Vec<&'a TaskId>>,
+    forward: bool,
+) -> (HashSet<&'a TaskId>, Vec<(&'a TaskId, &'a TaskId)>) {
+    let mut seen: HashSet<&TaskId> = HashSet::new();
+    let mut edges = Vec::new();
+    let mut stack = vec![start];
+    seen.insert(start);
+    while let Some(id) = stack.pop() {
+        for other in next.get(id).into_iter().flatten() {
+            edges.push(if forward { (id, *other) } else { (*other, id) });
+            if seen.insert(other) {
+                stack.push(other);
+            }
+        }
+    }
+    (seen, edges)
+}
+
 /// The Order, under the focus the ask names, at `today`.
 pub fn order(
     plan: &Plan,
@@ -375,7 +493,7 @@ pub fn order(
         computed,
         logs: &logs,
     };
-    let (focus, focus_gone) = focus_of(plan, computed, ask);
+    let (focus, focus_gone) = focus_of(plan, computed, &ask.base());
     let lane_tasks = lanes_of(&draw, focus.as_ref());
 
     let position: HashMap<TaskId, usize> = plan
@@ -516,6 +634,53 @@ pub fn order(
     let chain_edges: HashSet<(&TaskId, &TaskId)> =
         chain.windows(2).map(|w| (&w[0], &w[1])).collect();
 
+    // the chain of what the page picked (TK34c), over the same needs the columns are made from: what each leaf still waits for, and what waits for it
+    let selection: Option<Chain> = {
+        let mut holds: HashMap<&TaskId, Vec<&TaskId>> = HashMap::new();
+        for (holder, givers) in &waits_on {
+            for giver in givers {
+                holds.entry(*giver).or_default().push(*holder);
+            }
+        }
+        let in_view = |id: &TaskId| lane_of.contains_key(id);
+        match &ask.pick {
+            Some(Pick::Leaf(leaf)) if in_view(leaf) => {
+                let (before, back) = walk(leaf, &waits_on, false);
+                let (after, forth) = walk(leaf, &holds, true);
+                let leaves: HashSet<&TaskId> = before.union(&after).copied().collect();
+                let edges = back.into_iter().chain(forth).collect();
+                Some((
+                    PickedOf {
+                        leaf: Some(leaf.to_string()),
+                        arrow: None,
+                    },
+                    leaves,
+                    edges,
+                ))
+            }
+            Some(Pick::Arrow(from, to)) if pairs.contains_key(&(from.clone(), to.clone())) => {
+                let (before, back) = walk(from, &waits_on, false);
+                let (after, forth) = walk(to, &holds, true);
+                let leaves: HashSet<&TaskId> = before.union(&after).copied().collect();
+                let mut edges: HashSet<(&TaskId, &TaskId)> =
+                    back.into_iter().chain(forth).collect();
+                edges.insert((from, to));
+                Some((
+                    PickedOf {
+                        leaf: None,
+                        arrow: Some(PickedArrow {
+                            from: from.to_string(),
+                            to: to.to_string(),
+                        }),
+                    },
+                    leaves,
+                    edges,
+                ))
+            }
+            _ => None,
+        }
+    };
+
     // how many wait for each leaf, as *next up* counts them
     let mut waiters: HashMap<&TaskId, HashSet<&TaskId>> = HashMap::new();
     for need in computed.needs() {
@@ -598,6 +763,26 @@ pub fn order(
     // the plan's order: by the leaf that waits, then by the one it waits for
     arrows.sort_by_key(|(key, _)| *key);
     let arrows: Vec<Arrow> = arrows.into_iter().map(|(_, a)| a).collect();
+    let selection = selection.map(|(of, leaves, edges)| {
+        let edges: HashSet<(String, String)> = edges
+            .into_iter()
+            .map(|(g, h)| (g.to_string(), h.to_string()))
+            .collect();
+        let mut leaves: Vec<&TaskId> = leaves.into_iter().collect();
+        leaves.sort_by_key(|l| at(l));
+        OrderSelection {
+            of,
+            leaves: leaves.iter().map(|l| l.to_string()).collect(),
+            arrows: arrows
+                .iter()
+                .filter(|a| edges.contains(&(a.from.clone(), a.to.clone())))
+                .map(|a| PickedArrow {
+                    from: a.from.clone(),
+                    to: a.to.clone(),
+                })
+                .collect(),
+        }
+    });
 
     let columns: Vec<Column> = (0..=if total == 0 { 0 } else { top_column })
         .map(|index| Column {
@@ -638,6 +823,7 @@ pub fn order(
         lanes,
         arrows,
         empty: empty.then(|| NOTHING_TO_ORDER.to_string()),
+        selection,
     }
 }
 
@@ -714,6 +900,7 @@ mod tests {
         let computed = compute(&plan, &code);
         let ask = OrderAsk {
             focus: focus.cloned(),
+            ..OrderAsk::default()
         };
         let view = order(&plan, &[], &computed, 1, &ask, today());
         (plan, view)
@@ -935,7 +1122,7 @@ mod tests {
         let plan = r.plan();
         let code = ListCode::parse(CODE);
         let computed = compute(&plan, &code);
-        let view = order(&plan, &[], &computed, 1, &OrderAsk { focus: None }, today());
+        let view = order(&plan, &[], &computed, 1, &OrderAsk::default(), today());
         for lane in &view.lanes {
             for leaf in &lane.leaves {
                 let id = TaskId::parse(&leaf.row.id).unwrap();
@@ -961,6 +1148,109 @@ mod tests {
         let (_, view) = view_of(&r, None);
         assert_eq!(view.lanes[0].leaves.len(), 2);
         assert!(columns(&view).values().all(|c| *c <= 1));
+    }
+
+    /// The numbers of the leaves of a view's selection, and its arrows as `from → to` numbers.
+    fn picked(view: &OrderView) -> (Vec<String>, Vec<String>) {
+        let number_of = |id: &str| -> String {
+            view.lanes
+                .iter()
+                .flat_map(|l| &l.leaves)
+                .find(|l| l.row.id == id)
+                .and_then(|l| l.row.number.clone())
+                .unwrap_or_default()
+        };
+        let sel = view.selection.as_ref().expect("a selection");
+        (
+            sel.leaves.iter().map(|l| number_of(l)).collect(),
+            sel.arrows
+                .iter()
+                .map(|a| format!("{} → {}", number_of(&a.from), number_of(&a.to)))
+                .collect(),
+        )
+    }
+
+    fn ask_of(rows: &Rows, pick: Pick) -> OrderView {
+        let plan = rows.plan();
+        let code = ListCode::parse(CODE);
+        let computed = compute(&plan, &code);
+        let ask = OrderAsk {
+            focus: None,
+            pick: Some(pick),
+        };
+        order(&plan, &[], &computed, 1, &ask, today())
+    }
+
+    #[test]
+    fn the_chain_of_a_leaf_is_what_it_waits_for_and_what_waits_for_it_both_ways_and_the_arrows_between_and_no_leaf_of_another_branch()
+     {
+        let (rows, _) = chain_rows();
+        let plan = rows.plan();
+        // 1.1.1 makes x; 1.1.2 reads x; 1.1.3 reads 1.1.2's y; 1.1.4 reads x too
+        let b = n(&plan, "1.1.2");
+        let view = ask_of(&rows, Pick::Leaf(b.clone()));
+        let (leaves, arrows) = picked(&view);
+        assert_eq!(leaves, ["1.1.1", "1.1.2", "1.1.3"]);
+        assert_eq!(arrows, ["1.1.1 → 1.1.2", "1.1.2 → 1.1.3"]);
+        assert_eq!(
+            view.selection.as_ref().unwrap().of.leaf,
+            Some(b.to_string())
+        );
+        // the first leaf: everything that waits for it, both of the branches
+        let first = ask_of(&rows, Pick::Leaf(n(&plan, "1.1.1")));
+        assert_eq!(picked(&first).0, ["1.1.1", "1.1.2", "1.1.3", "1.1.4"]);
+        // the last of a branch: what it waits for, and nothing after it
+        let last = ask_of(&rows, Pick::Leaf(n(&plan, "1.1.4")));
+        assert_eq!(
+            picked(&last),
+            (
+                vec!["1.1.1".to_string(), "1.1.4".to_string()],
+                vec!["1.1.1 → 1.1.4".to_string()]
+            )
+        );
+        // the answer to an ask that picked nothing has none, and says no key
+        let (_, plain) = view_of(&rows, None);
+        assert!(plain.selection.is_none());
+        assert!(!serde_json::to_string(&plain).unwrap().contains("selection"));
+    }
+
+    #[test]
+    fn the_chain_of_an_arrow_is_what_comes_before_its_start_and_after_its_end_and_not_what_comes_only_through_another_branch()
+     {
+        let (rows, _) = chain_rows();
+        let plan = rows.plan();
+        // the arrow 1.1.1 → 1.1.2: 1.1.4 also waits for 1.1.1, and only through that arrow's start
+        let view = ask_of(&rows, Pick::Arrow(n(&plan, "1.1.1"), n(&plan, "1.1.2")));
+        let (leaves, arrows) = picked(&view);
+        assert_eq!(
+            leaves,
+            ["1.1.1", "1.1.2", "1.1.3"],
+            "1.1.4 is after 1.1.1 only, not after the end of the arrow"
+        );
+        assert_eq!(arrows, ["1.1.1 → 1.1.2", "1.1.2 → 1.1.3"]);
+        let sel = view.selection.unwrap();
+        assert!(sel.of.leaf.is_none() && sel.of.arrow.is_some());
+        // the arrow into the third: its start's own chain before it, and nothing after its end
+        let tail = ask_of(&rows, Pick::Arrow(n(&plan, "1.1.2"), n(&plan, "1.1.3")));
+        assert_eq!(picked(&tail).0, ["1.1.1", "1.1.2", "1.1.3"]);
+    }
+
+    #[test]
+    fn a_pick_that_is_not_in_view_gives_no_chain_and_a_leaf_and_an_arrow_together_are_refused() {
+        let (rows, unit) = chain_rows();
+        let view = ask_of(&rows, Pick::Leaf(unit.clone()));
+        assert!(view.selection.is_none(), "a unit is no leaf of a lane");
+        let plan = rows.plan();
+        let none = ask_of(&rows, Pick::Arrow(n(&plan, "1.1.1"), n(&plan, "1.1.3")));
+        assert!(none.selection.is_none(), "no need joins them");
+        let a = n(&plan, "1.1.1").to_string();
+        let b = n(&plan, "1.1.2").to_string();
+        assert!(OrderAsk::from_words(None, Some(&a), Some((&a, &b))).is_err());
+        assert_ne!(
+            OrderAsk::from_words(None, Some(&a), None).unwrap().key(),
+            OrderAsk::from_words(None, Some(&b), None).unwrap().key(),
+            "an answer is kept under what was picked"
+        );
     }
 
     #[test]

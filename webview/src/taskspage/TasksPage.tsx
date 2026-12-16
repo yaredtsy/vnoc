@@ -22,7 +22,7 @@ import { OrderView } from "./order/OrderView.tsx";
 import { drawnOverview } from "./overview/drawn.ts";
 import { OverviewView } from "./overview/OverviewView.tsx";
 import { drawnOf } from "./report.ts";
-import { askForSearch, frameOf, holdWidth, loadList, pickArrow, setCopied, setCursor, setCode, setFocus, setGroup, setHidden, setLegend, setOpen, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, up, usePage } from "./store.ts";
+import { askForSearch, chainLeaf, frameOf, holdWidth, loadList, pickArrow, setCopied, setCursor, setCode, setFocus, setGroup, setHidden, setLegend, setOpen, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, up, usePage } from "./store.ts";
 import { nextSort } from "./columns.ts";
 import { windowOf } from "./window.ts";
 import { YourTurn } from "./YourTurn.tsx";
@@ -39,7 +39,7 @@ const NARROW = 900;
  * the folds), which is kept for the workspace.
  */
 export function TasksPage() {
-  const { kept, search, list, overview, order, backlog, picked, copied, turnOpen, legendOpen, cursor, heldWidth, searchAsk, problemsOpen } = usePage();
+  const { kept, search, list, overview, order, backlog, picked, chained, copied, turnOpen, legendOpen, cursor, heldWidth, searchAsk, problemsOpen } = usePage();
   const view = kept.view;
   const frame = frameOf({ kept, list, overview, order, backlog });
   const selected = useTasks((s) => s.selected);
@@ -214,6 +214,11 @@ export function TasksPage() {
             const [from, to] = arg.split(":");
             return pickArrow(from && to ? { from, to } : null);
           }
+          case "chain": {
+            // `chain:<leaf>`: a click on a leaf of the Order (selects it and brings its chain to the front; again, or `chain:` with nothing, puts all back)
+            if (arg !== "") select(arg);
+            return chainLeaf(arg === "" ? null : arg);
+          }
           case "plan":
             return planIt(arg, now.backlog);
           case "idea":
@@ -249,8 +254,8 @@ export function TasksPage() {
   useEffect(() => {
     // the blocks of the panel as laid out (it is in this page, and has been drawn by now)
     const panelBox = box.current?.querySelector("[data-part=task-panel]");
-    post(drawnOf({ kept, search, list, frame, overview: view === "overview" && overview !== null ? drawnOverview(box.current) : null, order: view === "order" && order !== null ? drawnOrder(box.current) : null, backlog: view === "backlog" && backlog !== null ? drawnBacklog(box.current, copied) : null, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, panelBlocks: panelShown && panelBox ? blocksOf(panelBox) : [], open, narrow, legend: legendOpen }));
-  }, [kept, search, list, overview, order, backlog, picked, copied, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen, heldHeight, boxMoved]);
+    post(drawnOf({ kept, search, list, frame, overview: view === "overview" && overview !== null ? drawnOverview(box.current) : null, order: view === "order" && order !== null ? drawnOrder(box.current, picked, chained) : null, backlog: view === "backlog" && backlog !== null ? drawnBacklog(box.current, copied) : null, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, panelBlocks: panelShown && panelBox ? blocksOf(panelBox) : [], open, narrow, legend: legendOpen }));
+  }, [kept, search, list, overview, order, backlog, picked, chained, copied, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen, heldHeight, boxMoved]);
 
   const crumbs = frame?.crumbs.filter((c) => !c.project) ?? [];
   const yours = turn?.count ?? 0;
@@ -390,7 +395,7 @@ export function TasksPage() {
                   />
                 )
               ) : view === "order" ? (
-                order !== null && <OrderView view={order} selected={selected} picked={picked} actions={{ select, focus: zoom, pick: pickArrow, drawn: () => setBoxMoved((n) => n + 1) }} />
+                order !== null && <OrderView view={order} selected={selected} picked={picked} chained={chained} actions={{ select, leaf: (id) => (select(id), chainLeaf(id)), clear: () => chainLeaf(null), focus: zoom, pick: pickArrow, drawn: () => setBoxMoved((n) => n + 1) }} />
               ) : view === "backlog" ? (
                 backlog !== null && (
                   <BacklogView

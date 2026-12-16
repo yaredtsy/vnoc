@@ -486,6 +486,24 @@ export interface TasksOverview extends TasksFrame {
 export interface TasksOrderParams {
   /** only what is under this task; none is the project */
   focus?: string;
+  /** the leaf the page picked: the answer has its chain (`selection`). Not with an `arrow` */
+  leaf?: string;
+  /** the arrow the page picked, by its two ends: the answer has the chain before its start and after its end */
+  arrow?: { from: string; to: string };
+}
+
+/** What the answer's `selection` is the chain of: the leaf or the arrow that was asked. */
+export interface TaskOrderPicked {
+  leaf?: string;
+  arrow?: { from: string; to: string };
+}
+
+/** The chain of what the page picked (TK34c), made by the core: every leaf the picked one waits for and what those wait for, every leaf that waits for it and so on, and the arrows between them. */
+export interface TaskOrderSelection {
+  of: TaskOrderPicked;
+  /** the leaves of the chain, the picked ones among them */
+  leaves: string[];
+  arrows: { from: string; to: string }[];
 }
 
 /** A column of the Order: its number and its word (*now*, *then*, *after that*, *after that +1*). */
@@ -582,6 +600,8 @@ export interface TasksOrder extends TasksFrame {
   arrows: TaskOrderArrow[];
   /** what to say when there is no lane */
   empty: string | null;
+  /** the chain of the leaf or arrow the ask picked; not in an answer to an ask that picked nothing */
+  selection?: TaskOrderSelection;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------- the Backlog (TK34b)
@@ -1211,6 +1231,14 @@ export interface OrderDrawnLeaf {
   chain: boolean;
   /** drawn ringed: the end of the arrow that was clicked */
   ringed: boolean;
+  /** in the chain of the picked leaf or arrow (TK34c), drawn strong and above the rest */
+  picked: boolean;
+  /** drawn dim: something is picked and this is not in its chain */
+  dim: boolean;
+  /** the card's own paint is opaque: nothing under it shows through */
+  opaque: boolean;
+  /** the card's `z-index` as set: the layer it is drawn in */
+  z: number;
   /** what it also waits for outside what is in view, as drawn */
   outside: string[];
 }
@@ -1225,8 +1253,14 @@ export interface OrderDrawnArrow {
   met: boolean;
   /** drawn dashed */
   dashed: boolean;
-  /** drawn stronger: on the longest chain */
+  /** drawn stronger: on the longest chain, or in the chain of what was picked */
   strong: boolean;
+  /** in the chain of the picked leaf or arrow (TK34c): drawn strong, in the layer above the cards */
+  picked: boolean;
+  /** drawn dim: something is picked and this is not in its chain */
+  dim: boolean;
+  /** the layer it is drawn in: under the cards, or (the picked chain's) over the dim ones */
+  layer: "under" | "over";
 }
 
 /** The Order as the page drew it. */
@@ -1240,6 +1274,10 @@ export interface OrderDrawn {
   arrows: OrderDrawnArrow[];
   /** the arrow that was clicked: the words the page says of it; null when none */
   picked: string | null;
+  /** the layers as the page stacks them (`z-index` of each): the arrows under the cards, the picked chain's arrows over the dim cards and under its own cards. null for a layer that is not drawn */
+  layers: { arrows: number; cards: number; pickedArrows: number | null; pickedCards: number | null };
+  /** the leaf or arrow the page asked the chain of, and what it holds: the leaves and arrows in it; null when nothing is picked */
+  chained: { leaf: string | null; arrow: { from: string; to: string } | null; leaves: number; arrows: number } | null;
   /** what it says in place of lanes */
   empty: string | null;
 }

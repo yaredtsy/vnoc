@@ -1170,6 +1170,19 @@ pub struct TasksOrderParams {
     /// only what is under this task; none is the project
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<String>,
+    /// the leaf the page picked: the answer has its chain (`selection`): everything it waits for, what those wait for, and everything that waits for it, and the arrows between them
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leaf: Option<String>,
+    /// the arrow the page picked: the chain before its start and after its end. Not with a `leaf`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arrow: Option<TasksOrderArrow>,
+}
+
+/// An arrow of the Order, by its two ends (task ids).
+#[derive(Debug, Serialize, Deserialize)]
+pub struct TasksOrderArrow {
+    pub from: String,
+    pub to: String,
 }
 
 impl Request for TasksOrder {

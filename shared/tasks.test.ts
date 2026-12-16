@@ -60,7 +60,8 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TaskOverviewLately: { rows: { type: "TaskOverviewLatelyRow", list: true } },
   TaskOverviewLatelyRow: { task: { type: "TaskRef" } },
   TaskOverviewDocuments: { rows: { type: "TaskOverviewDocRow", list: true } },
-  TasksOrder: { crumbs: { type: "TaskCrumb", list: true }, legend: { type: "TaskLegend" }, plan_hint: { type: "TaskPlanHint" }, head: { type: "TaskOrderHead" }, columns: { type: "TaskOrderColumn", list: true }, lanes: { type: "TaskOrderLane", list: true }, arrows: { type: "TaskOrderArrow", list: true } },
+  TasksOrder: { crumbs: { type: "TaskCrumb", list: true }, legend: { type: "TaskLegend" }, plan_hint: { type: "TaskPlanHint" }, head: { type: "TaskOrderHead" }, columns: { type: "TaskOrderColumn", list: true }, lanes: { type: "TaskOrderLane", list: true }, arrows: { type: "TaskOrderArrow", list: true }, selection: { type: "TaskOrderSelection" } },
+  TaskOrderSelection: { of: { type: "TaskOrderPicked" } },
   TaskOrderLane: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, due: { type: "TaskDue" }, commits: { type: "TaskOrderCommit", list: true }, leaves: { type: "TaskOrderLeaf", list: true } },
   TaskOrderLeaf: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, outside: { type: "TaskOrderOutside", list: true } },
   TasksBacklog: { crumbs: { type: "TaskCrumb", list: true }, legend: { type: "TaskLegend" }, plan_hint: { type: "TaskPlanHint" }, head: { type: "TaskBacklogHead" }, lists: { type: "TaskBacklogList", list: true } },
@@ -196,7 +197,7 @@ test("task-on-code.json is a TasksOnCode and task-nodes.json a TaskNodes: ghosts
 
 test("the task-order goldens are TasksOrders: lanes, columns and arrows with the keys the page draws", () => {
   const before = problems.length;
-  for (const name of ["task-order.json", "task-order-hand.json", "task-order-outside.json"]) check("TasksOrder", read(name), name);
+  for (const name of ["task-order.json", "task-order-hand.json", "task-order-outside.json", "task-order-chain.json"]) check("TasksOrder", read(name), name);
   assert.deepEqual(problems.slice(before), []);
   const top = read("task-order.json");
   assert.deepEqual(top.columns.map((c: any) => c.title), ["now", "then", "after that", "after that +1"]);
