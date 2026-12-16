@@ -695,6 +695,18 @@ busy part selected, beside the user's screenshot of 2026-12-16.
 
 Commit: `tasks TK34c: the Order: cards over arrows; a selected leaf's chain in front`.
 
+### TK38c A hovered row's buttons keep their room
+
+The user's by-hand note on the TASKS tree ([`01`](01-order.md) §6, TK38c). A commit of the next prompt, after TK34c.
+
+| Files | What |
+|---|---|
+| `webview/src/task/look/TaskRow.tsx` | a row given `actions` (`⌖`, `+`, `⋯`: the ones the core's `allows` gives it) keeps **a column at its end for exactly the buttons it can show**, in the row's flow and empty until hover or focus; the buttons stand in it. The right side (bar, `done/all`, chips, word) is laid out before that column, so hovering covers none of it and moves nothing. A row with one button reserves one (a leaf: `⋯`), a unit with all three reserves three. Under 240 px (`@max-[240px]/row`) the column is not kept and the buttons float over the row's end, as TK38a settled |
+
+Tests: the window suite, TASKS held wider than 300 px (the suite's `width:` press): a hovered unit's `proposed`, its `done/all` and its bar are all drawn, and the buttons' box does not meet any of them; the same row not hovered has the same boxes (nothing moved); a leaf shows `⋯` only; at 210 px the buttons float and the row's name keeps its 12 characters (TK38a's test stays). Screenshot: TASKS at about 460 px with `2 Follow users` hovered, beside the user's picture of 2026-12-16.
+
+Commit: `tasks TK38c: a hovered row's buttons keep their room`.
+
 ### Increment 8, as built: what the steps settled
 
 Written from the report of TK34a, TK34b and TK34 and the diff (`5c09c3f5`, `c630e267`, and TK34's commit). A line the by-hand pass may change. No row is a rule of the model; the first block is where the text and the fixtures or the other docs did not agree, or were silent.
