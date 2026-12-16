@@ -9799,7 +9799,7 @@ fn the_board_focused_on_likes_with_leaves_puts_each_leaf_in_the_column_of_the_st
     // in *Todo* no ready card is after a waiting one, in any lane
     for lane in board["lanes"].as_array().unwrap() {
         let flags: Vec<bool> = lane["cells"][0]["cards"].as_array().unwrap().iter().map(|c| c["waiting"].as_bool().unwrap()).collect();
-        assert!(flags.windows(2).all(|w| !(w[0] && !w[1])), "{flags:?}");
+        assert!(flags.windows(2).all(|w| !w[0] || w[1]), "{flags:?}");
     }
     // the column counts add up to the leaves that are on the Board
     let counts: Vec<u64> = board["columns"].as_array().unwrap().iter().map(|c| c["count"].as_u64().unwrap()).collect();
