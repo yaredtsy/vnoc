@@ -340,6 +340,8 @@ export interface TaskOverviewYourTurn {
   rows: TaskTurnRow[];
   /** the words to say when there is none */
   empty: string | null;
+  /** what the box shows, in what order, and what a click does: the core's words, whole, also when the box is empty (the `?` of its head) */
+  about: string;
 }
 
 /** A task that is late or due soon, with its line of the due date. */
@@ -355,6 +357,8 @@ export interface TaskOverviewDue {
   late: number;
   soon: number;
   rows: TaskOverviewDueRow[];
+  /** what the box shows, in what order, and what a click does: the core's words, whole, also when the box is empty (the `?` of its head) */
+  about: string;
 }
 
 /** Drafts, as one line. */
@@ -373,6 +377,8 @@ export interface TaskOverviewWork {
   rows: TaskListRow[];
   drafts: TaskOverviewDrafts | null;
   empty: string | null;
+  /** what the box shows, in what order, and what a click does: the core's words, whole, also when the box is empty (the `?` of its head) */
+  about: string;
 }
 
 /** A ready leaf, and how many wait for it. */
@@ -386,6 +392,8 @@ export interface TaskOverviewNext {
   count: number;
   rows: TaskOverviewNextRow[];
   empty: string | null;
+  /** what the box shows, in what order, and what a click does: the core's words, whole, also when the box is empty (the `?` of its head) */
+  about: string;
 }
 
 /** A leaf that will not move unless someone acts, and what would move it. */
@@ -406,6 +414,8 @@ export interface TaskOverviewStuck {
   count: number;
   rows: TaskOverviewStuckRow[];
   empty: string | null;
+  /** what the box shows, in what order, and what a click does: the core's words, whole, also when the box is empty (the `?` of its head) */
+  about: string;
 }
 
 /** A node that two or more open tasks meet on. */
@@ -424,6 +434,8 @@ export interface TaskOverviewBusy {
   count: number;
   rows: TaskOverviewBusyRow[];
   empty: string | null;
+  /** what the box shows, in what order, and what a click does: the core's words, whole, also when the box is empty (the `?` of its head) */
+  about: string;
 }
 
 /** One line of a log: when, who, what. */
@@ -444,6 +456,8 @@ export interface TaskOverviewLately {
   count: number;
   rows: TaskOverviewLatelyRow[];
   empty: string | null;
+  /** what the box shows, in what order, and what a click does: the core's words, whole, also when the box is empty (the `?` of its head) */
+  about: string;
 }
 
 /** A document of the focus or of a task above it. */
@@ -465,6 +479,8 @@ export interface TaskOverviewDocuments {
   count: number;
   rows: TaskOverviewDocRow[];
   empty: string | null;
+  /** what the box shows, in what order, and what a click does: the core's words, whole, also when the box is empty (the `?` of its head) */
+  about: string;
 }
 
 /** `vnoc/tasksOverview`: where the project, or the task in focus, stands, ready to draw. Every part, count, order and word is the core's. */
@@ -1217,6 +1233,10 @@ export interface OverviewDrawnPart {
   empty: string | null;
   /** the part's box as laid out, in px: the whole box's height; the rows' scroll area, its content and how far it is scrolled; the first row's height. null where the part is not drawn */
   box: { height: number; body: number; content: number; scrolled: number; row: number } | null;
+  /** the words of the card the box's `?` opened, as drawn; null while no card is open on this box */
+  about: string | null;
+  /** the box has a `?` in its head, and its label */
+  help: string | null;
 }
 
 /** A leaf of the Order as the page drew it: where it stands, in its words. */
@@ -1343,4 +1363,8 @@ export interface OverviewDrawn {
   busy: OverviewDrawnPart;
   lately: OverviewDrawnPart;
   documents: OverviewDrawnPart;
+  /** the part whose card is open (the page lets one card be open at a time); null when none is */
+  helpOpen: string | null;
+  /** the hints a box's head draws beside its name (words of the page's own, which no head has any more) */
+  hints: string[];
 }

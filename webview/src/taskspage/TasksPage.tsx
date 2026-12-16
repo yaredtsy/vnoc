@@ -22,7 +22,7 @@ import { OrderView } from "./order/OrderView.tsx";
 import { drawnOverview } from "./overview/drawn.ts";
 import { OverviewView } from "./overview/OverviewView.tsx";
 import { drawnOf } from "./report.ts";
-import { askForSearch, chainLeaf, frameOf, holdWidth, loadList, pickArrow, setCopied, setCursor, setCode, setFocus, setGroup, setHidden, setLegend, setOpen, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, up, usePage } from "./store.ts";
+import { askForSearch, chainLeaf, frameOf, holdWidth, loadList, pickArrow, setHelp, setCopied, setCursor, setCode, setFocus, setGroup, setHidden, setLegend, setOpen, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, up, usePage } from "./store.ts";
 import { nextSort } from "./columns.ts";
 import { windowOf } from "./window.ts";
 import { YourTurn } from "./YourTurn.tsx";
@@ -39,7 +39,7 @@ const NARROW = 900;
  * the folds), which is kept for the workspace.
  */
 export function TasksPage() {
-  const { kept, search, list, overview, order, backlog, picked, chained, copied, turnOpen, legendOpen, cursor, heldWidth, searchAsk, problemsOpen } = usePage();
+  const { kept, search, list, overview, order, backlog, picked, chained, help, copied, turnOpen, legendOpen, cursor, heldWidth, searchAsk, problemsOpen } = usePage();
   const view = kept.view;
   const frame = frameOf({ kept, list, overview, order, backlog });
   const selected = useTasks((s) => s.selected);
@@ -219,6 +219,12 @@ export function TasksPage() {
             if (arg !== "") select(arg);
             return chainLeaf(arg === "" ? null : arg);
           }
+          case "help":
+            // `help:<part>`: a click on the `?` of an Overview box (the names the page's boxes carry: `your-turn`, `due`, `work`, `next-up`, `stuck`, `busy`, `lately`, `documents`)
+            return document.querySelector<HTMLElement>(`[data-overview="${CSS.escape(arg)}"] [data-part=box-help]`)?.click();
+          case "esc":
+            // the Escape key, as the page hears it
+            return void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
           case "plan":
             return planIt(arg, now.backlog);
           case "idea":
@@ -255,7 +261,7 @@ export function TasksPage() {
     // the blocks of the panel as laid out (it is in this page, and has been drawn by now)
     const panelBox = box.current?.querySelector("[data-part=task-panel]");
     post(drawnOf({ kept, search, list, frame, overview: view === "overview" && overview !== null ? drawnOverview(box.current) : null, order: view === "order" && order !== null ? drawnOrder(box.current, picked, chained) : null, backlog: view === "backlog" && backlog !== null ? drawnBacklog(box.current, copied) : null, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, panelBlocks: panelShown && panelBox ? blocksOf(panelBox) : [], open, narrow, legend: legendOpen }));
-  }, [kept, search, list, overview, order, backlog, picked, chained, copied, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen, heldHeight, boxMoved]);
+  }, [kept, search, list, overview, order, backlog, picked, chained, help, copied, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen, heldHeight, boxMoved]);
 
   const crumbs = frame?.crumbs.filter((c) => !c.project) ?? [];
   const yours = turn?.count ?? 0;

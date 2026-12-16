@@ -51,7 +51,7 @@ export function OverviewView({ view, selected, actions }: { view: TasksOverview;
   const row = (r: TaskRowData, right?: ReactNode) => <TaskRow key={r.id} list face={r} kind={r.kind} selected={r.id === selected} focused={false} onClick={() => actions.select(r.id)} right={right} />;
   const left = (
     <div className="flex min-h-0 min-w-0 flex-col gap-3">
-      <Part name="your-turn" title="Your turn" count={view.your_turn.count} empty={view.your_turn.empty} className="shrink-0">
+      <Part name="your-turn" title="Your turn" about={view.your_turn.about} count={view.your_turn.count} empty={view.your_turn.empty} className="shrink-0">
         {view.your_turn.rows.map((r) => (
           <Row key={`${r.id}:${r.kind}:${r.since}`} id={r.id}>
             <TurnRowView row={r} selected={r.id === selected} onClick={() => actions.select(r.id)} onButton={(b) => actions.press(r.id, b)} />
@@ -59,7 +59,7 @@ export function OverviewView({ view, selected, actions }: { view: TasksOverview;
         ))}
       </Part>
       {view.due.count > 0 && (
-        <Part name="due" title="Late · due soon" count={view.due.count}>
+        <Part name="due" title="Late · due soon" about={view.due.about} count={view.due.count}>
           {view.due.rows.map((r) => {
             const look = dueLook(r.due);
             return (
@@ -82,7 +82,7 @@ export function OverviewView({ view, selected, actions }: { view: TasksOverview;
           })}
         </Part>
       )}
-      <Part name="work" title="The work" count={view.work.count} empty={view.work.empty} max="max-h-[15rem]">
+      <Part name="work" title="The work" about={view.work.about} count={view.work.count} empty={view.work.empty} max="max-h-[15rem]">
         <div data-part="cards" className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
           {view.work.rows.map((r) => {
             const look = r.due === null ? null : dueLook(r.due);
@@ -107,7 +107,7 @@ export function OverviewView({ view, selected, actions }: { view: TasksOverview;
           </button>
         )}
       </Part>
-      <Part name="lately" title="Lately" count={view.lately.count} empty={view.lately.empty}>
+      <Part name="lately" title="Lately" about={view.lately.about} count={view.lately.count} empty={view.lately.empty}>
         {view.lately.rows.map((r, i) => (
           <Row key={`${r.at}:${i}`} id={r.task.id}>
             <button type="button" data-part="lately-line" title={r.at} className="flex h-[22px] w-full min-w-0 flex-none items-center gap-2 text-left text-[12px] hover:bg-[color:var(--list-hover-bg)]" onClick={() => actions.select(r.task.id)}>
@@ -121,14 +121,14 @@ export function OverviewView({ view, selected, actions }: { view: TasksOverview;
   );
   const right = (
     <div className="flex min-h-0 min-w-0 flex-col gap-3">
-      <Part name="next-up" title="Next up" hint="ready, most waited for first" count={view.next_up.count} empty={view.next_up.empty}>
+      <Part name="next-up" title="Next up" about={view.next_up.about} count={view.next_up.count} empty={view.next_up.empty}>
         {view.next_up.rows.map((r) => (
           <Row key={r.id} id={r.id}>
             {row(r, r.words === "" ? undefined : r.words)}
           </Row>
         ))}
       </Part>
-      <Part name="stuck" title="Stuck" hint="will not move unless someone acts, the longest first" count={view.stuck.count} empty={view.stuck.empty}>
+      <Part name="stuck" title="Stuck" about={view.stuck.about} count={view.stuck.count} empty={view.stuck.empty}>
         {view.stuck.rows.map((r) => (
           <Row key={r.id} id={r.id}>
             {row(
@@ -147,7 +147,7 @@ export function OverviewView({ view, selected, actions }: { view: TasksOverview;
           </Row>
         ))}
       </Part>
-      <Part name="busy" title="Busy nodes" hint="where open tasks meet" count={view.busy.count} empty={view.busy.empty}>
+      <Part name="busy" title="Busy nodes" about={view.busy.about} count={view.busy.count} empty={view.busy.empty}>
         {view.busy.rows.map((b) => (
           <Row key={b.node.address}>
             <div role="button" tabIndex={0} data-part="busy-node" data-file={b.file ?? undefined} title={b.title} className={cn("flex h-[22px] items-center gap-2 text-[13px]", b.file !== null && "cursor-pointer hover:bg-[color:var(--list-hover-bg)]")} onClick={() => b.file !== null && openAt(b.file)} onKeyDown={(e) => e.key === "Enter" && b.file !== null && openAt(b.file)}>
@@ -157,7 +157,7 @@ export function OverviewView({ view, selected, actions }: { view: TasksOverview;
           </Row>
         ))}
       </Part>
-      <Part name="documents" title="Documents" count={view.documents.count} empty={view.documents.empty}>
+      <Part name="documents" title="Documents" about={view.documents.about} count={view.documents.count} empty={view.documents.empty}>
         {view.documents.rows.map((d) => (
           <Row key={`${d.from_id}:${d.kind}:${d.at}`}>
             <div role="button" tabIndex={0} data-part="document" data-kind={d.kind} className="flex min-h-[22px] cursor-pointer items-baseline gap-2 text-[13px] hover:bg-[color:var(--list-hover-bg)]" onClick={() => openDocument(d)} onKeyDown={(e) => e.key === "Enter" && openDocument(d)}>

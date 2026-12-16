@@ -445,6 +445,68 @@ suite("The Tasks page", () => {
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 
+  test("a ? in the head of each box opens a card with the core's words for it, one card at a time; Esc closes it; no head draws a hint of its own; the page's ? is the legend still", async function () {
+    this.timeout(120_000);
+    api.tasksPageClick("view:overview");
+    api.tasksPageClick("focus:");
+    await until("the Overview at the top", () => last()!.view === "overview" && last()!.focus === null && last()!.overview !== null && last()!.overview!.parts.length >= 6, 60_000);
+    const core = await overviewOf();
+    const names: [string, keyof typeof core & ("your_turn" | "due" | "work" | "next_up" | "stuck" | "busy" | "lately" | "documents"), keyof NonNullable<Drawn["overview"]> & ("yourTurn" | "due" | "work" | "nextUp" | "stuck" | "busy" | "lately" | "documents")][] = [
+      ["your-turn", "your_turn", "yourTurn"],
+      ["due", "due", "due"],
+      ["work", "work", "work"],
+      ["next-up", "next_up", "nextUp"],
+      ["stuck", "stuck", "stuck"],
+      ["busy", "busy", "busy"],
+      ["lately", "lately", "lately"],
+      ["documents", "documents", "documents"],
+    ];
+    // every box that is drawn has its `?`, and no card is open; no head has a hint of its own
+    const drawn = names.filter(([page]) => last()!.overview!.parts.includes(page));
+    assert.ok(drawn.length >= 6, `the boxes drawn: ${last()!.overview!.parts.join()}`);
+    for (const [page, , key] of drawn) assert.strictEqual(last()!.overview![key].help, "What this box shows", `${page} has its ?`);
+    assert.strictEqual(last()!.overview!.helpOpen, null);
+    assert.deepStrictEqual(last()!.overview!.hints, [], "no head draws a hint beside its name");
+    // the words are the core's, whole, in every box
+    for (const [, part] of names) assert.ok((core[part] as { about: string }).about.length > 40, `${part}: ${JSON.stringify((core[part] as { about: string }).about)}`);
+    // a press opens that box's card, and no other
+    for (const [page, part, key] of drawn) {
+      api.tasksPageClick(`help:${page}`);
+      await until(`the card of ${page}`, () => last()!.overview?.helpOpen === page && last()!.overview![key].about !== null, 30_000);
+      const words = (core[part] as { about: string }).about;
+      assert.strictEqual(last()!.overview![key].about, words, `${page}: the card says what the core says`);
+      assert.deepStrictEqual(names.filter(([, , k]) => last()!.overview![k].about !== null).map(([p]) => p), [page], "one card is open");
+      api.tasksPageClick(`help:${page}`);
+      await until(`the card of ${page} closed`, () => last()!.overview?.helpOpen === null, 30_000);
+    }
+    // another box's press closes the first
+    api.tasksPageClick("help:next-up");
+    await until("next up", () => last()!.overview?.helpOpen === "next-up", 30_000);
+    api.tasksPageClick("help:stuck");
+    await until("stuck instead", () => last()!.overview?.helpOpen === "stuck" && last()!.overview!.nextUp.about === null, 30_000);
+    assert.strictEqual(last()!.overview!.stuck.about, core.stuck.about);
+    assert.strictEqual(last()!.overview!.stuck.empty, "nothing is stuck", "Miniblog has nothing stuck: its box is empty and its card still explains it");
+    // Esc closes
+    api.tasksPageClick("esc");
+    await until("the card closed by Esc", () => last()!.overview?.helpOpen === null, 30_000);
+    // the page's ? is the legend, and is unchanged
+    api.tasksPageClick("legend");
+    await until("the legend", () => last()!.legend === true, 30_000);
+    api.tasksPageClick("legend");
+    await until("the legend closed", () => last()!.legend === false, 30_000);
+    // focused on likes: the words are the same
+    api.tasksPageClick(`focus:${likes}`);
+    await until("the Overview of likes", () => last()!.focus === likes && last()!.overview !== null && last()!.overview!.parts.includes("next-up"), 60_000);
+    const inside = await overviewOf({ focus: likes });
+    api.tasksPageClick("help:next-up");
+    await until("next up of likes", () => last()!.overview?.helpOpen === "next-up", 30_000);
+    assert.strictEqual(last()!.overview!.nextUp.about, inside.next_up.about);
+    assert.strictEqual(inside.next_up.about, core.next_up.about, "the words do not depend on where you are");
+    api.tasksPageClick("esc");
+    await until("closed", () => last()!.overview?.helpOpen === null, 30_000);
+    assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+
   test("the Order at likes has four columns and the longest chain of four leaves; a click on a leaf selects it and a click on the arrow into 1.2.1 names save_like", async function () {
     this.timeout(120_000);
     api.tasksPageClick("view:overview");

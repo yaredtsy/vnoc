@@ -38,11 +38,13 @@ interface Held {
   picked: { from: string; to: string } | null;
   /** the Order's leaf whose chain is in front: asked of the core (never together with `picked`) */
   chained: string | null;
+  /** the Overview's box whose `?` card is open (TK33f): one at a time; null when none */
+  help: string | null;
   /** the line *Plan it ▶* last copied */
   copied: string | null;
 }
 
-export const usePage = create<Held>(() => ({ kept: { ...DEFAULT_STATE }, search: "", list: null, overview: null, order: null, backlog: null, turnOpen: false, legendOpen: false, cursor: null, heldWidth: null, searchAsk: 0, problemsOpen: false, ready: false, picked: null, chained: null, copied: null }));
+export const usePage = create<Held>(() => ({ kept: { ...DEFAULT_STATE }, search: "", list: null, overview: null, order: null, backlog: null, turnOpen: false, legendOpen: false, cursor: null, heldWidth: null, searchAsk: 0, problemsOpen: false, ready: false, picked: null, chained: null, help: null, copied: null }));
 
 let asked = 0;
 
@@ -101,7 +103,9 @@ export function codeNode(code: TasksPageState["code"]): string | null {
   return code === "focus" ? focusedNode(session) : code === "node" ? selectedNode(session) : null;
 }
 
-export const setView = (view: TasksPageState["view"]) => (usePage.setState({ picked: null, chained: null }), change({ view }));
+/** The `?` of an Overview box: opens its card, and closes it when it is the one open; another box's card closes (one at a time). `null` closes it. */
+export const setHelp = (part: string | null) => usePage.setState((s) => ({ help: part === null || s.help === part ? null : part }));
+export const setView = (view: TasksPageState["view"]) => (usePage.setState({ picked: null, chained: null, help: null }), change({ view }));
 /** A click on an arrow of the Order, or on the page under it: both its ends are ringed, its words said, and the core is asked for the chain it is part of. */
 export function pickArrow(picked: { from: string; to: string } | null): void {
   const s = usePage.getState();
@@ -123,7 +127,7 @@ export const setCopied = (copied: string | null) => usePage.setState({ copied })
 export const setCode = (code: TasksPageState["code"]) => change(code !== "all" && usePage.getState().kept.view === "overview" ? { code, view: "list" } : { code });
 /** *n drafts, not planned yet*: where the core says they are, `to`: the Backlog for ideas, the List grouped by state for a draft part of a unit. */
 export const showDrafts = (to: "backlog" | "list") => change(to === "backlog" ? { view: "backlog" } : { view: "list", group: "state" });
-export const setFocus = (focus: string | null) => (usePage.setState({ cursor: null, picked: null, chained: null }), change({ focus }));
+export const setFocus = (focus: string | null) => (usePage.setState({ cursor: null, picked: null, chained: null, help: null }), change({ focus }));
 export const setGroup = (group: string) => change({ group });
 export const setShow = (show: "all" | "leaves") => change({ show });
 export const setSort = (sort: { by: string; desc: boolean } | null) => change({ sort });

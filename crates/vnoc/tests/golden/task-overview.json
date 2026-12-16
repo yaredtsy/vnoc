@@ -1,5 +1,6 @@
 {
   "busy": {
+    "about": "The nodes with the most open tasks on them, whatever the tasks do to them. Where two tasks meet is where a plan goes wrong. A click opens the node's file.",
     "count": 6,
     "empty": null,
     "rows": [
@@ -73,11 +74,13 @@
   },
   "crumbs": [],
   "documents": {
+    "about": "The documents of the task you are looking at and of the tasks above it, each with what it is. A click opens it; an .html opens as a page.",
     "count": 0,
     "empty": "no document is pointed at",
     "rows": []
   },
   "due": {
+    "about": "Tasks that are late, then those due within 7 days, each with its date. Not drawn when there are none. A click selects the task.",
     "count": 1,
     "late": 0,
     "rows": [
@@ -179,6 +182,7 @@
     "title": "Miniblog"
   },
   "lately": {
+    "about": "The newest lines of the logs of everything under what you are looking at, from everyone, newest first.",
     "count": 7,
     "empty": null,
     "rows": [
@@ -346,6 +350,7 @@
   },
   "message": null,
   "next_up": {
+    "about": "The leaves that can start now. The one most other leaves wait for is first, then the plan's order.",
     "count": 1,
     "empty": null,
     "rows": [
@@ -392,6 +397,7 @@
   "rev": 0,
   "store": true,
   "stuck": {
+    "about": "The leaves that will not move unless someone acts: they wait for a plan nobody approved, for a draft that needs a plan, or for a task that was dropped. The one that has waited longest is first. A click goes to the task that would move it.",
     "count": 0,
     "empty": "nothing is stuck",
     "rows": []
@@ -399,6 +405,7 @@
   "today": "2026-12-15",
   "top": "miniblog:miniblog",
   "work": {
+    "about": "One card for each task directly under what you are looking at: those in work first, then the proposed. A click selects it; ⌖ or a double-click goes in. Drafts are one line below.",
     "count": 3,
     "drafts": null,
     "empty": null,
@@ -582,6 +589,7 @@
     ]
   },
   "your_turn": {
+    "about": "Everything that waits for a person: plans to approve, questions to answer, leaves to review. The one that has waited longest is first. Look selects it; the other buttons act on it.",
     "count": 4,
     "empty": null,
     "rows": [

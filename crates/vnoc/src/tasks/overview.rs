@@ -73,14 +73,62 @@ pub struct Part<T> {
     pub count: usize,
     pub rows: Vec<T>,
     pub empty: Option<String>,
+    /// what the box shows, in what order, and what a click does (TK33f): the words of `ABOUT`, whole, also when the box is empty
+    pub about: &'static str,
 }
 
-fn part<T>(rows: Vec<T>, empty: &str) -> Part<T> {
+fn part<T>(name: &str, rows: Vec<T>, empty: &str) -> Part<T> {
     Part {
         count: rows.len(),
         empty: rows.is_empty().then(|| empty.to_string()),
         rows,
+        about: about(name),
     }
+}
+
+/// What each box of the Overview says of itself (TK33f, `docs/29-tasks/build/05`): its `?` opens a card with these words. Written once, here, one line for each part: *no word of a box is the page's*. The key is the part's name in the answer.
+pub const ABOUT: [(&str, &str); 8] = [
+    (
+        "your_turn",
+        "Everything that waits for a person: plans to approve, questions to answer, leaves to review. The one that has waited longest is first. Look selects it; the other buttons act on it.",
+    ),
+    (
+        "due",
+        "Tasks that are late, then those due within 7 days, each with its date. Not drawn when there are none. A click selects the task.",
+    ),
+    (
+        "work",
+        "One card for each task directly under what you are looking at: those in work first, then the proposed. A click selects it; ⌖ or a double-click goes in. Drafts are one line below.",
+    ),
+    (
+        "next_up",
+        "The leaves that can start now. The one most other leaves wait for is first, then the plan's order.",
+    ),
+    (
+        "stuck",
+        "The leaves that will not move unless someone acts: they wait for a plan nobody approved, for a draft that needs a plan, or for a task that was dropped. The one that has waited longest is first. A click goes to the task that would move it.",
+    ),
+    (
+        "busy",
+        "The nodes with the most open tasks on them, whatever the tasks do to them. Where two tasks meet is where a plan goes wrong. A click opens the node's file.",
+    ),
+    (
+        "lately",
+        "The newest lines of the logs of everything under what you are looking at, from everyone, newest first.",
+    ),
+    (
+        "documents",
+        "The documents of the task you are looking at and of the tasks above it, each with what it is. A click opens it; an .html opens as a page.",
+    ),
+];
+
+/// The words of a box: the part's name in the answer.
+fn about(part: &str) -> &'static str {
+    ABOUT
+        .iter()
+        .find(|(name, _)| *name == part)
+        .map(|(_, words)| *words)
+        .expect("every part has its words")
 }
 
 /// The head: what is in focus, how big it is, and where it stands.
@@ -122,6 +170,8 @@ pub struct DuePart {
     pub late: usize,
     pub soon: usize,
     pub rows: Vec<DueRow>,
+    /// what the box shows (TK33f)
+    pub about: &'static str,
 }
 
 /// Drafts, as one line.
@@ -142,6 +192,8 @@ pub struct WorkPart {
     pub rows: Vec<ListRow>,
     pub drafts: Option<DraftsLine>,
     pub empty: Option<String>,
+    /// what the box shows (TK33f)
+    pub about: &'static str,
 }
 
 /// A ready leaf, and how many wait for it.
@@ -257,11 +309,12 @@ fn empty_head(title: &str) -> Head {
     }
 }
 
-fn nothing<T>(words: &str) -> Part<T> {
+fn nothing<T>(name: &str, words: &str) -> Part<T> {
     Part {
         count: 0,
         rows: Vec::new(),
         empty: Some(words.to_string()),
+        about: about(name),
     }
 }
 
@@ -285,24 +338,26 @@ pub fn no_store(ask: &OverviewAsk, today: Day, folder: &str) -> OverviewView {
         focus_gone: ask.focus.as_ref().map(ToString::to_string),
         crumbs: Vec::new(),
         head: empty_head(folder),
-        your_turn: nothing(NOTHING_WAITS),
+        your_turn: nothing("your_turn", NOTHING_WAITS),
         due: DuePart {
             count: 0,
             late: 0,
             soon: 0,
             rows: Vec::new(),
+            about: about("due"),
         },
         work: WorkPart {
             count: 0,
             rows: Vec::new(),
             drafts: None,
             empty: Some(NOTHING_UNDER.to_string()),
+            about: about("work"),
         },
-        next_up: nothing(NOTHING_NEXT),
-        stuck: nothing(NOTHING_STUCK),
-        busy: nothing(NOTHING_BUSY),
-        lately: nothing(NOTHING_LATELY),
-        documents: nothing(NOTHING_DOCS),
+        next_up: nothing("next_up", NOTHING_NEXT),
+        stuck: nothing("stuck", NOTHING_STUCK),
+        busy: nothing("busy", NOTHING_BUSY),
+        lately: nothing("lately", NOTHING_LATELY),
+        documents: nothing("documents", NOTHING_DOCS),
         problems: Vec::new(),
         problems_line: None,
         legend: legend(),
@@ -584,6 +639,7 @@ pub fn overview(
         count: yours.len(),
         empty: yours.is_empty().then(|| NOTHING_WAITS.to_string()),
         rows: yours,
+        about: about("your_turn"),
     };
 
     // late, then due soon: each on the task that carries the date
@@ -620,6 +676,7 @@ pub fn overview(
         late: late_count,
         soon: dated.len() - late_count,
         rows: due_rows,
+        about: about("due"),
     };
 
     // the work: the cards, those in work first, then the proposed; drafts are one line
@@ -655,6 +712,7 @@ pub fn overview(
             text: format!("{}, not planned yet", plural(drafts, "draft", "drafts")),
             to,
         }),
+        about: about("work"),
     };
 
     // next up: the ready leaves, the one most others wait for first, then the plan's order
@@ -680,6 +738,7 @@ pub fn overview(
                 },
             })
             .collect(),
+        about: about("next_up"),
     };
 
     // stuck: what will not move unless someone acts. A leaf that waits, and has a need on a task that is proposed (it needs a yes), a draft (it needs a plan) or dropped.
@@ -714,6 +773,7 @@ pub fn overview(
         (None, None) => oa.cmp(ob),
     });
     let stuck = part(
+        "stuck",
         waiting
             .iter()
             .map(|(since, _, id, on)| {
@@ -794,6 +854,7 @@ pub fn overview(
                 }
             })
             .collect(),
+        about: about("busy"),
     };
 
     // lately: the newest lines of the logs under the focus, from everyone
@@ -833,6 +894,7 @@ pub fn overview(
                 }
             })
             .collect(),
+        about: about("lately"),
     };
 
     // documents: the focus's own plan first, then its documents, then those of the tasks above it
@@ -879,7 +941,7 @@ pub fn overview(
             });
         }
     }
-    let documents = part(docs, NOTHING_DOCS);
+    let documents = part("documents", docs, NOTHING_DOCS);
 
     let empty = tops.is_empty() && focus.is_none();
     OverviewView {
@@ -1507,5 +1569,87 @@ mod tests {
         let v = no_store(&OverviewAsk { focus: None }, today(), "folder");
         assert!(!v.store);
         assert_eq!(v.head.title, "folder");
+    }
+    /// The eight boxes' words, as `build/05` TK33f gives them, with the markup of the document (`*Look*`, `` `⌖` ``, `` `.html` ``) taken off: a card shows words, not markdown.
+    const WORDS: [(&str, &str); 8] = [
+        (
+            "your_turn",
+            "Everything that waits for a person: plans to approve, questions to answer, leaves to review. The one that has waited longest is first. Look selects it; the other buttons act on it.",
+        ),
+        (
+            "due",
+            "Tasks that are late, then those due within 7 days, each with its date. Not drawn when there are none. A click selects the task.",
+        ),
+        (
+            "work",
+            "One card for each task directly under what you are looking at: those in work first, then the proposed. A click selects it; ⌖ or a double-click goes in. Drafts are one line below.",
+        ),
+        (
+            "next_up",
+            "The leaves that can start now. The one most other leaves wait for is first, then the plan's order.",
+        ),
+        (
+            "stuck",
+            "The leaves that will not move unless someone acts: they wait for a plan nobody approved, for a draft that needs a plan, or for a task that was dropped. The one that has waited longest is first. A click goes to the task that would move it.",
+        ),
+        (
+            "busy",
+            "The nodes with the most open tasks on them, whatever the tasks do to them. Where two tasks meet is where a plan goes wrong. A click opens the node's file.",
+        ),
+        (
+            "lately",
+            "The newest lines of the logs of everything under what you are looking at, from everyone, newest first.",
+        ),
+        (
+            "documents",
+            "The documents of the task you are looking at and of the tasks above it, each with what it is. A click opens it; an .html opens as a page.",
+        ),
+    ];
+
+    /// The `about` of the eight parts of a view, by the part's name.
+    fn abouts(v: &OverviewView) -> Vec<(&'static str, &'static str)> {
+        vec![
+            ("your_turn", v.your_turn.about),
+            ("due", v.due.about),
+            ("work", v.work.about),
+            ("next_up", v.next_up.about),
+            ("stuck", v.stuck.about),
+            ("busy", v.busy.about),
+            ("lately", v.lately.about),
+            ("documents", v.documents.about),
+        ]
+    }
+
+    #[test]
+    fn each_of_the_eight_boxes_has_its_words_written_once_at_the_top_focused_empty_and_with_no_store()
+     {
+        assert_eq!(
+            ABOUT, WORDS,
+            "the table is what build/05 says, word for word"
+        );
+        let rows = rows();
+        let plan = rows.plan();
+        let unit = n(&plan, "1");
+        for focus in [None, Some(&unit)] {
+            let v = view_of(&rows, &[], focus);
+            assert_eq!(abouts(&v), WORDS, "focus {focus:?}");
+        }
+        // a part with nothing in it keeps its words: the `?` explains an empty box too
+        let v = view_of(&rows, &[], None);
+        assert!(v.stuck.rows.is_empty() && v.stuck.empty.is_some());
+        assert_eq!(v.stuck.about, WORDS[4].1);
+        // with no store, and with no task, the boxes are the same
+        let bare = view_of(&Rows::new(), &[], None);
+        assert_eq!(abouts(&bare), WORDS);
+        assert_eq!(
+            abouts(&no_store(&OverviewAsk { focus: None }, today(), "folder")),
+            WORDS
+        );
+        // and they are in the answer as `about`
+        let json = serde_json::to_value(&v).unwrap();
+        for (part, words) in WORDS {
+            let key = if part == "busy" { "busy" } else { part };
+            assert_eq!(json[key]["about"], words, "{part}");
+        }
     }
 }
