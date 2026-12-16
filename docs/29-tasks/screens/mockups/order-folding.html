@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>V-NOC tasks · the Order, folded</title>
+<!--
+  A mockup, not product code (docs/29-tasks/screens/02 §5.4). The Order of tools/tasks-try --big's Miniblog (2026-12-16), with
+  lanes that fold like rows of the tree: a folded lane is one line with its numbers and no cards; between folded lanes there is one
+  arrow for each pair. Three frames: the top as it first opens · "4 Search the blog" opened, its parts folded but two · a leaf
+  selected, its chain in front. Open it in a browser; the arrows are drawn by the small script at the end, from the cards' places.
+-->
+<style>
+  :root {
+    --bg: #1f1f1f; --page: #181818; --card: #252526; --fg: #cccccc; --muted: #9d9d9d; --dim: #6e6e6e; --border: #2b2b2b; --line: #303030;
+    --accent: #3794ff; --warn: #cca700; --fn: #b180d7; --cls: #ee9d28; --arrow: #858585;
+    --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --mono: Menlo, Monaco, "SF Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111; color: var(--fg); font: 13px/1.45 var(--ui); padding: 24px 32px 80px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 44px 0 4px; padding-top: 16px; border-top: 1px solid #333; }
+  p.note { color: var(--muted); max-width: 1000px; margin: 4px 0 10px; }
+  ul.note { color: var(--muted); max-width: 1000px; margin: 4px 0 12px; padding-left: 18px; }
+
+  .frame { position: relative; background: var(--page); border: 1px solid var(--border); width: max-content; min-width: 1200px; }
+  .bar { display: flex; gap: 18px; align-items: baseline; padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .bar b { font-size: 12.5px; }
+  .bar .muted { color: var(--muted); }
+  .bar .btn { margin-left: auto; color: var(--muted); border: 1px solid #3c3c3c; border-radius: 3px; padding: 0 8px; }
+  .bar .said { font-family: var(--mono); font-size: 11.5px; color: var(--fg); }
+
+  .grid { position: relative; padding: 0 0 10px; }
+  .row { display: grid; grid-template-columns: 230px repeat(12, 128px); border-top: 1px solid var(--line); align-items: start; }
+  .row.head { border-top: none; font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+  .row.head > div { padding: 6px 6px 4px; border-left: 1px solid var(--line); }
+  .row.head > div:first-child { border-left: none; }
+  .cell { min-height: 34px; padding: 4px 4px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+  .lane { padding: 6px 8px 6px 6px; display: flex; flex-direction: column; gap: 2px; }
+  .lane .t { display: flex; align-items: center; gap: 5px; font-weight: 600; white-space: nowrap; }
+  .lane .t .chev { width: 14px; color: var(--muted); font-weight: 400; cursor: pointer; }
+  .lane .t .num { color: var(--muted); font-weight: 400; }
+  .lane .sub { padding-left: 19px; font-size: 11.5px; color: var(--muted); }
+  .lane .due { padding-left: 19px; font-size: 11.5px; color: var(--warn); }
+  .lane.part .t { font-weight: 500; padding-left: 16px; }
+  .lane.part .sub { padding-left: 35px; }
+
+  .card { background: var(--card); border: 1px solid #3a3a3a; border-radius: 5px; padding: 2px 6px; font-size: 11.5px; white-space: nowrap; overflow: hidden; position: relative; z-index: 2; }
+  .card .n { color: var(--muted); }
+  .card .node { font-family: var(--mono); font-size: 11.5px; color: var(--fn); }
+  .card .node.cls { color: var(--cls); } .card .node.file { color: var(--fg); }
+  .card .w { display: block; color: var(--muted); font-size: 10.5px; padding-left: 14px; }
+  .card.chain { border-color: var(--accent); }
+  .card.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+  /* a folded lane: one band over the columns it has leaves in, a count in each */
+  .band { display: grid; align-items: center; height: 30px; margin: 2px 0; position: relative; z-index: 2; }
+  .band > span { height: 22px; margin: 0 2px; border-radius: 4px; background: #2d3036; border: 1px solid #3d424a; color: var(--muted); font-size: 11px;
+                 display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+  .band > span.first { background: #27394f; border-color: #3a5a80; color: #cfe3ff; }
+  .band.chain > span { border-color: var(--accent); }
+
+  .dimmed .card:not(.chain), .dimmed .band:not(.chain), .dimmed .lane:not(.chain) { opacity: .28; }
+  svg.arrows { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1; }
+  svg.arrows.front { z-index: 3; }
+  .tag { position: absolute; z-index: 4; font-size: 10.5px; color: var(--fg); background: #333; border: 1px solid #555; border-radius: 8px; padding: 0 6px; white-space: nowrap; }
+
+  .legend { display: flex; gap: 16px; color: var(--muted); font-size: 11.5px; margin: 6px 0 0; }
+</style>
+</head>
+<body>
+
+<h1>The Order, folded</h1>
+<p class="note">The words of every count and line are the core's; this file only shows where they stand. Data: <code>tools/tasks-try --big</code>'s Miniblog: three
+small units (likes, follows, the rename) and four made-up units of 55–56 leaves. Today the top of this Order draws 231 cards and about 11 000 arrows.</p>
+<ul class="note">
+  <li><b>A lane folds like a row of the tree</b> (▸ / ▾). Folded, it is one band over the columns where it has leaves, with how many are in each, and its numbers under its name. No card, no arrow inside it is drawn or sent.</li>
+  <li><b>Between two lanes, one arrow</b> when either is folded, with how many needs it stands for.</li>
+  <li><b>The first time</b>, a lane of more than about 12 leaves is folded; a small one is open. Which lanes are open is kept for the workspace.</li>
+  <li><b>Opening a big unit shows its parts as lanes</b>, folded by the same rule, so a unit of 56 leaves opens one part at a time.</li>
+</ul>
+
+<!-- ======================================================================================================== frame 1 -->
+<h2>1 · The top, as it first opens</h2>
+<p class="note">Miniblog's three units are open (6, 3 and 1 leaves). The four big units are folded. <i>Search the blog</i>'s band starts in <i>now</i>: its first leaf,
+<code>4.0.1 + gen</code>, makes the folder every other unit writes in, so units 5, 6 and 7 start one column later and each has one arrow from 4.</p>
+<div class="frame" id="f1">
+  <div class="bar"><b>the longest chain: 12 leaves</b><span class="muted">7 lanes · 231 leaves · 4 folded</span><span class="btn">open all · fold all</span></div>
+  <div class="grid">
+    <div class="row head"><div></div><div>now</div><div>then</div><div>after that</div><div>after that +1</div><div>+2</div><div>+3</div><div>+4</div><div>+5</div><div>+6</div><div>+7</div><div>+8</div><div>+9</div></div>
+
+    <div class="row"><div class="lane"><div class="t"><span class="chev">▾</span>◇ <span class="num">1</span> Add likes</div><div class="sub">● commit 1: after 1.1.3</div></div>
+      <div class="cell"><div class="card" id="f1-101"><span class="n">◇ 1.0.1 +</span> <span class="node file">likes.py</span><span class="w">2 wait for it</span></div><div class="card" id="f1-111"><span class="n">◇ 1.1.1 +</span> <span class="node cls">Like</span><span class="w">2 wait for it</span></div></div>
+      <div class="cell"><div class="card" id="f1-112"><span class="n">◇ 1.1.2 +</span> <span class="node">save_like</span><span class="w">2 wait for it</span></div></div>
+      <div class="cell"><div class="card" id="f1-113"><span class="n">◇ 1.1.3 +</span> <span class="node">count_likes</span></div><div class="card" id="f1-121"><span class="n">◇ 1.2.1 +</span> <span class="node">like_post</span></div></div>
+      <div class="cell"><div class="card" id="f1-122"><span class="n">◇ 1.2.2 ✎</span> <span class="node">rank_posts</span></div></div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+    </div>
+
+    <div class="row"><div class="lane"><div class="t"><span class="chev">▾</span>◇ <span class="num">2</span> Follow users</div></div>
+      <div class="cell"><div class="card"><span class="n">◇ 2.1 ⊕</span> <span class="node cls">User</span></div><div class="card"><span class="n">◇ 2.2 ✎</span> <span class="node">build_feed</span></div><div class="card"><span class="n">◇ 2.3 +</span> <span class="node">test_feed_foll…</span></div></div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+    </div>
+
+    <div class="row"><div class="lane"><div class="t"><span class="chev">▾</span>◇ <span class="num">3</span> Rename Post.body to text</div></div>
+      <div class="cell"><div class="card"><span class="n">◇ 3.1 ✎</span> <span class="node cls">Post</span></div></div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+    </div>
+
+    <div class="row" data-band="0:1,1:5,2:5,3:5,4:5,5:5,6:5,7:5,8:5,9:5,10:5,11:5" id="f1-4">
+      <div class="lane"><div class="t"><span class="chev">▸</span>⊘ <span class="num">4</span> Search the blog</div><div class="sub">56 leaves · 1 ready now · 70 wait for 4.0.1</div><div class="due">due Dec 20 · due soon</div></div>
+    </div>
+    <div class="row" data-band="1:5,2:5,3:5,4:5,5:5,6:5,7:5,8:5,9:5,10:5,11:5" id="f1-5">
+      <div class="lane"><div class="t"><span class="chev">▸</span>⊘ <span class="num">5</span> Tag posts</div><div class="sub">55 leaves · waits on 4 Search the blog (5)</div><div class="due" style="color:var(--muted)">due Jan 15</div></div>
+    </div>
+    <div class="row" data-band="1:5,2:5,3:5,4:5,5:5,6:5,7:5,8:5,9:5,10:5,11:5" id="f1-6">
+      <div class="lane"><div class="t"><span class="chev">▸</span>⊘ <span class="num">6</span> Export a blog</div><div class="sub">55 leaves · waits on 4 Search the blog (5)</div></div>
+    </div>
+    <div class="row" data-band="1:5,2:5,3:5,4:5,5:5,6:5,7:5,8:5,9:5,10:5,11:5" id="f1-7">
+      <div class="lane"><div class="t"><span class="chev">▸</span>⊘ <span class="num">7</span> Count what is read</div><div class="sub">55 leaves · waits on 4 Search the blog (5)</div></div>
+    </div>
+  </div>
+</div>
+<div class="legend"><span>a band: how many leaves of the lane stand in each column; the first in <span style="color:#cfe3ff">blue</span> are ready now</span><span>one arrow between two lanes, with how many needs</span></div>
+
+<!-- ======================================================================================================== frame 2 -->
+<h2>2 · "4 Search the blog" opened</h2>
+<p class="note">A click on its ▸. Its parts become lanes under it, each folded by the same rule but those of a few leaves: <i>4.0 new folders and files</i> (6) is open,
+<i>4.1</i> is opened by hand, <i>4.2 – 4.5</i> stay folded. Units 5 – 7 stay folded, and their one arrow now starts at the leaf it really waits for, <code>4.0.1 gen</code>.
+Miniblog's three units are scrolled above.</p>
+<div class="frame" id="f2">
+  <div class="bar"><b>the longest chain: 12 leaves</b><span class="muted">7 lanes · 231 leaves · 7 folded</span><span class="btn">open all · fold all</span></div>
+  <div class="grid">
+    <div class="row head"><div></div><div>now</div><div>then</div><div>after that</div><div>after that +1</div><div>+2</div><div>+3</div><div>+4</div><div>+5</div><div>+6</div><div>+7</div><div>+8</div><div>+9</div></div>
+
+    <div class="row"><div class="lane"><div class="t"><span class="chev">▾</span>⊘ <span class="num">4</span> Search the blog</div><div class="due">due Dec 20 · due soon</div></div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+    </div>
+    <div class="row"><div class="lane part"><div class="t"><span class="chev">▾</span>⊘ <span class="num">4.0</span> new folders and files</div></div>
+      <div class="cell"><div class="card" id="f2-401"><span class="n">○ 4.0.1 +</span> <span class="node file">gen</span><span class="w">70 wait for it</span></div></div>
+      <div class="cell"><div class="card" id="f2-402"><span class="n">⊘ 4.0.2 +</span> <span class="node file">search_0.py</span><span class="w">10 wait for it</span></div><div class="card" id="f2-403"><span class="n">⊘ 4.0.3 +</span> <span class="node file">search_1.py</span></div><div class="card" id="f2-404"><span class="n">⊘ 4.0.4 +</span> <span class="node file">search_2.py</span></div><div class="card" id="f2-405"><span class="n">⊘ 4.0.5 +</span> <span class="node file">search_3.py</span></div><div class="card" id="f2-406"><span class="n">⊘ 4.0.6 +</span> <span class="node file">search_4.py</span></div></div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+    </div>
+    <div class="row"><div class="lane part"><div class="t"><span class="chev">▾</span>⊘ <span class="num">4.1</span> Search the blog, part 1</div></div>
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell"><div class="card" id="f2-411"><span class="n">⊘ 4.1.1 +</span> <span class="node">search_0_st…</span><span class="w">9 wait for it</span></div></div>
+      <div class="cell"><div class="card" id="f2-412"><span class="n">⊘ 4.1.2 +</span> <span class="node">search_0_st…</span><span class="w">8 wait for it</span></div></div>
+      <div class="cell"><div class="card" id="f2-413"><span class="n">⊘ 4.1.3 +</span> <span class="node">search_0_st…</span><span class="w">7 wait for it</span></div></div>
+      <div class="cell"><div class="card" id="f2-414"><span class="n">⊘ 4.1.4 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card" id="f2-415"><span class="n">⊘ 4.1.5 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card" id="f2-416"><span class="n">⊘ 4.1.6 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card" id="f2-417"><span class="n">⊘ 4.1.7 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card" id="f2-418"><span class="n">⊘ 4.1.8 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card" id="f2-419"><span class="n">⊘ 4.1.9 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card" id="f2-4110"><span class="n">⊘ 4.1.10 +</span> <span class="node">search_0_st…</span></div></div>
+    </div>
+    <div class="row" data-band="2:1,3:1,4:1,5:1,6:1,7:1,8:1,9:1,10:1,11:1" id="f2-42"><div class="lane part"><div class="t"><span class="chev">▸</span>⊘ <span class="num">4.2</span> Search the blog, part 2</div><div class="sub">10 leaves · waits on 4.0.3</div></div></div>
+    <div class="row" data-band="2:1,3:1,4:1,5:1,6:1,7:1,8:1,9:1,10:1,11:1" id="f2-43"><div class="lane part"><div class="t"><span class="chev">▸</span>⊘ <span class="num">4.3</span> Search the blog, part 3</div><div class="sub">10 leaves · waits on 4.0.4</div></div></div>
+    <div class="row" data-band="2:1,3:1,4:1,5:1,6:1,7:1,8:1,9:1,10:1,11:1" id="f2-44"><div class="lane part"><div class="t"><span class="chev">▸</span>⊘ <span class="num">4.4</span> Search the blog, part 4</div><div class="sub">10 leaves · waits on 4.0.5</div></div></div>
+    <div class="row" data-band="2:1,3:1,4:1,5:1,6:1,7:1,8:1,9:1,10:1,11:1" id="f2-45"><div class="lane part"><div class="t"><span class="chev">▸</span>⊘ <span class="num">4.5</span> Search the blog, part 5</div><div class="sub">10 leaves · waits on 4.0.6</div></div></div>
+    <div class="row" data-band="1:5,2:5,3:5,4:5,5:5,6:5,7:5,8:5,9:5,10:5,11:5" id="f2-5"><div class="lane"><div class="t"><span class="chev">▸</span>⊘ <span class="num">5</span> Tag posts</div><div class="sub">55 leaves · waits on 4.0.1 (5)</div></div></div>
+    <div class="row" data-band="1:5,2:5,3:5,4:5,5:5,6:5,7:5,8:5,9:5,10:5,11:5" id="f2-6"><div class="lane"><div class="t"><span class="chev">▸</span>⊘ <span class="num">6</span> Export a blog</div><div class="sub">55 leaves · waits on 4.0.1 (5)</div></div></div>
+    <div class="row" data-band="1:5,2:5,3:5,4:5,5:5,6:5,7:5,8:5,9:5,10:5,11:5" id="f2-7"><div class="lane"><div class="t"><span class="chev">▸</span>⊘ <span class="num">7</span> Count what is read</div><div class="sub">55 leaves · waits on 4.0.1 (5)</div></div></div>
+  </div>
+</div>
+<p class="note">Arrows inside an open lane are the leaves' own (here drawn only where no shorter way gives the same order: <code>4.1.3</code> after <code>4.1.2</code>, not also after <code>4.1.1</code>). Into a folded
+lane, one arrow to its band.</p>
+
+<!-- ======================================================================================================== frame 3 -->
+<h2>3 · <code>4.1.3</code> selected: its chain in front</h2>
+<p class="note">As TK34c does now: the chain is everything <code>4.1.3</code> waits for and everything that waits for it. A folded lane is on the chain when a leaf of it is,
+and lights as a whole; here none of the folded ones is. The rest is dim. The reason of a clicked arrow is said in the bar.</p>
+<div class="frame dimmed" id="f3">
+  <div class="bar"><b>the longest chain: 12 leaves</b><span class="muted">7 lanes · 231 leaves · 7 folded</span><span class="said">4.1.3 goes after 4.1.2: both write `search_0.py`</span></div>
+  <div class="grid">
+    <div class="row head"><div></div><div>now</div><div>then</div><div>after that</div><div>after that +1</div><div>+2</div><div>+3</div><div>+4</div><div>+5</div><div>+6</div><div>+7</div><div>+8</div><div>+9</div></div>
+    <div class="row"><div class="lane chain"><div class="t"><span class="chev">▾</span>⊘ <span class="num">4</span> Search the blog</div><div class="due">due Dec 20 · due soon</div></div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+    </div>
+    <div class="row"><div class="lane part chain"><div class="t"><span class="chev">▾</span>⊘ <span class="num">4.0</span> new folders and files</div></div>
+      <div class="cell"><div class="card chain" id="f3-401"><span class="n">○ 4.0.1 +</span> <span class="node file">gen</span><span class="w">70 wait for it</span></div></div>
+      <div class="cell"><div class="card chain" id="f3-402"><span class="n">⊘ 4.0.2 +</span> <span class="node file">search_0.py</span><span class="w">10 wait for it</span></div><div class="card"><span class="n">⊘ 4.0.3 +</span> <span class="node file">search_1.py</span></div><div class="card"><span class="n">⊘ 4.0.4 +</span> <span class="node file">search_2.py</span></div><div class="card"><span class="n">⊘ 4.0.5 +</span> <span class="node file">search_3.py</span></div><div class="card"><span class="n">⊘ 4.0.6 +</span> <span class="node file">search_4.py</span></div></div>
+      <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+    </div>
+    <div class="row"><div class="lane part chain"><div class="t"><span class="chev">▾</span>⊘ <span class="num">4.1</span> Search the blog, part 1</div></div>
+      <div class="cell"></div><div class="cell"></div>
+      <div class="cell"><div class="card chain" id="f3-411"><span class="n">⊘ 4.1.1 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card chain" id="f3-412"><span class="n">⊘ 4.1.2 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card chain sel" id="f3-413"><span class="n">⊘ 4.1.3 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card chain" id="f3-414"><span class="n">⊘ 4.1.4 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card chain" id="f3-415"><span class="n">⊘ 4.1.5 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card chain" id="f3-416"><span class="n">⊘ 4.1.6 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card chain" id="f3-417"><span class="n">⊘ 4.1.7 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card chain" id="f3-418"><span class="n">⊘ 4.1.8 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card chain" id="f3-419"><span class="n">⊘ 4.1.9 +</span> <span class="node">search_0_st…</span></div></div>
+      <div class="cell"><div class="card chain" id="f3-4110"><span class="n">⊘ 4.1.10 +</span> <span class="node">search_0_st…</span></div></div>
+    </div>
+    <div class="row" data-band="2:1,3:1,4:1,5:1,6:1,7:1,8:1,9:1,10:1,11:1" id="f3-42"><div class="lane part"><div class="t"><span class="chev">▸</span>⊘ <span class="num">4.2</span> Search the blog, part 2</div><div class="sub">10 leaves · waits on 4.0.3</div></div></div>
+    <div class="row" data-band="2:1,3:1,4:1,5:1,6:1,7:1,8:1,9:1,10:1,11:1" id="f3-43"><div class="lane part"><div class="t"><span class="chev">▸</span>⊘ <span class="num">4.3</span> Search the blog, part 3</div><div class="sub">10 leaves · waits on 4.0.4</div></div></div>
+    <div class="row" data-band="1:5,2:5,3:5,4:5,5:5,6:5,7:5,8:5,9:5,10:5,11:5" id="f3-5"><div class="lane"><div class="t"><span class="chev">▸</span>⊘ <span class="num">5</span> Tag posts</div><div class="sub">55 leaves · waits on 4.0.1 (5)</div></div></div>
+  </div>
+</div>
+
+<script>
+// Draws each folded lane's band in its grid columns, then the arrows of each frame from the places the cards and bands have.
+const COLS = 12;
+for (const row of document.querySelectorAll(".row[data-band]")) {
+  const counts = Object.fromEntries(row.dataset.band.split(",").map((p) => p.split(":").map(Number)));
+  const first = Math.min(...Object.keys(counts).map(Number));
+  const band = document.createElement("div");
+  band.className = "band";
+  band.id = row.id + "-band";
+  band.style.gridColumn = `${2 + first} / ${2 + COLS}`;
+  band.style.gridTemplateColumns = `repeat(${COLS - first}, 1fr)`;
+  for (let c = first; c < COLS; c++) {
+    const s = document.createElement("span");
+    s.textContent = counts[c] ?? "";
+    if (c === first && first === 0) s.className = "first";
+    band.appendChild(s);
+  }
+  row.appendChild(band);
+  if (row.closest(".dimmed") && row.querySelector(".lane.chain")) band.classList.add("chain");
+}
+
+/** [frame, from, to, label?, front?]: from the right of `from` to the left of `to`, or to a band's start */
+const ARROWS = [
+  ["f1", "f1-101", "f1-112"], ["f1", "f1-111", "f1-112"], ["f1", "f1-112", "f1-113"], ["f1", "f1-112", "f1-121"], ["f1", "f1-113", "f1-122"],
+  ["f1", "f1-4-band", "f1-5-band", "5 needs", false, "band"], ["f1", "f1-4-band", "f1-6-band", "5 needs", false, "band"], ["f1", "f1-4-band", "f1-7-band", "5 needs", false, "band"],
+  ["f2", "f2-401", "f2-402"], ["f2", "f2-401", "f2-403"], ["f2", "f2-401", "f2-404"], ["f2", "f2-401", "f2-405"], ["f2", "f2-401", "f2-406"],
+  ["f2", "f2-402", "f2-411"], ["f2", "f2-411", "f2-412"], ["f2", "f2-412", "f2-413"], ["f2", "f2-413", "f2-414"], ["f2", "f2-414", "f2-415"], ["f2", "f2-415", "f2-416"],
+  ["f2", "f2-416", "f2-417"], ["f2", "f2-417", "f2-418"], ["f2", "f2-418", "f2-419"], ["f2", "f2-419", "f2-4110"],
+  ["f2", "f2-403", "f2-42-band"], ["f2", "f2-404", "f2-43-band"], ["f2", "f2-405", "f2-44-band"], ["f2", "f2-406", "f2-45-band"],
+  ["f2", "f2-401", "f2-5-band", "5 needs"], ["f2", "f2-401", "f2-6-band", "5 needs"], ["f2", "f2-401", "f2-7-band", "5 needs"],
+  ["f3", "f3-401", "f3-402", null, true], ["f3", "f3-402", "f3-411", null, true], ["f3", "f3-411", "f3-412", null, true], ["f3", "f3-412", "f3-413", null, true],
+  ["f3", "f3-413", "f3-414", null, true], ["f3", "f3-414", "f3-415", null, true], ["f3", "f3-415", "f3-416", null, true], ["f3", "f3-416", "f3-417", null, true],
+  ["f3", "f3-417", "f3-418", null, true], ["f3", "f3-418", "f3-419", null, true], ["f3", "f3-419", "f3-4110", null, true],
+];
+
+function draw() {
+  for (const old of document.querySelectorAll("svg.arrows, .tag")) old.remove();
+  for (const frame of document.querySelectorAll(".frame")) {
+    const grid = frame.querySelector(".grid");
+    const o = grid.getBoundingClientRect();
+    for (const front of [false, true]) {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.classList.add("arrows");
+      if (front) svg.classList.add("front");
+      svg.setAttribute("width", grid.scrollWidth);
+      svg.setAttribute("height", grid.scrollHeight);
+      svg.innerHTML = `<defs><marker id="h-${frame.id}-${front}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="${front ? "#3794ff" : "#858585"}"/></marker></defs>`;
+      for (const [f, a, b, label, isFront, kind] of ARROWS) {
+        if (f !== frame.id || !!isFront !== front) continue;
+        const A = document.getElementById(a)?.getBoundingClientRect();
+        const B = document.getElementById(b)?.getBoundingClientRect();
+        if (!A || !B) continue;
+        let x1, y1, x2, y2;
+        if (kind === "band") {
+          // band to band: from the first cell of the giver's band down to the start of the taker's
+          x1 = A.left - o.left + 30; y1 = A.bottom - o.top; x2 = B.left - o.left; y2 = B.top + B.height / 2 - o.top;
+        } else {
+          x1 = A.right - o.left; y1 = A.top + 11 - o.top; x2 = B.left - o.left; y2 = (b.endsWith("band") ? B.top + B.height / 2 : B.top + 11) - o.top;
+        }
+        const dx = Math.max(24, (x2 - x1) / 2);
+        const d = kind === "band" ? `M ${x1} ${y1} C ${x1} ${y1 + 30}, ${x2 - 40} ${y2}, ${x2} ${y2}` : `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+        svg.insertAdjacentHTML("beforeend", `<path d="${d}" fill="none" stroke="${front ? "#3794ff" : "#858585"}" stroke-width="${front ? 2.2 : 1.2}" marker-end="url(#h-${frame.id}-${front})"/>`);
+        if (label) {
+          const t = document.createElement("span");
+          t.className = "tag";
+          t.textContent = label;
+          t.style.left = `${x2 - 64}px`;
+          t.style.top = `${y2 - 9}px`;
+          grid.appendChild(t);
+        }
+      }
+      grid.prepend(svg);
+    }
+  }
+}
+window.addEventListener("load", draw);
+window.addEventListener("resize", draw);
+</script>
+</body>
+</html>

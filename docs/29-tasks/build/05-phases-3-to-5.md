@@ -739,6 +739,20 @@ Tests: the core: each of the eight parts has the words above, at the top and foc
 
 Commit: `tasks TK33f: a ? on each box of the Overview`.
 
+### TK34d The Order folds; fewer arrows
+
+The user's by-hand note on the Order ([`01`](01-order.md) §6, TK34d). Its look is [`../screens/mockups/order-folding.html`](../screens/mockups/order-folding.html).
+
+| Files | What |
+|---|---|
+| `tasks/order.rs`, `protocol.rs`, `server/tasks.rs` | `vnoc/tasksOrder` takes **`open`**: the lanes the page has open (task ids). Without it the core opens the lanes of **12 leaves or fewer** and folds the rest, and says which it opened (`open` in the answer), so the page keeps that. A **folded lane** has no leaves in the answer: it has `band` (for each column where it has leaves, how many) and `summary`, the core's words: `55 leaves`, ` · 1 ready now` when one is, ` · waits on 4 Search the blog (5)` for what it waits on outside itself, named at its own level (as `compute::waits_on` names it), with `+n` for more. An **open lane whose task has parts** has those parts as lanes under it (`depth` 1, and so on), each folded or open by the same rule; a lane of leaves only is as today. **The arrows:** between two leaves of open lanes, as today, **but only when no other way through the needs gives the same order** (the transitive reduction of what is drawn; the needs themselves, the columns, the longest chain, `waited_for` and a selected chain are computed as before, over every need); **where either end is in a folded lane, one arrow for that pair** (`from` and `to` a leaf or a lane, `count` the needs it stands for, `by_hand` when any is, its words the first need's with `+n`). The head's counts are of everything, folded or not |
+| `shared/tasks.ts`, goldens | the types; `task-order.json` moves (likes' arrows `1.0.1 → 1.1.3` and `1.1.1 → 1.1.3` are implied and go: five arrows, not seven); read before it is blessed |
+| `webview/src/taskspage/order/*`, the page's kept state | a lane's row has ▸ ▾; a folded lane draws its band over its columns, one cell for each column with its count, and its summary under its name; an arrow to or from a band meets the band; the page asks again with `open` when a lane opens or folds, and keeps `open` for the workspace with the focus. **A selected chain** (TK34c): a band lights when a leaf of its lane is on the chain. `open all · fold all` in the Order's head |
+
+Tests: the core, on Miniblog with `--big`'s plan: at the top with no `open`, lanes 1 – 3 are open and 4 – 7 folded; 4's band is `1` in *now*, `5` in each column from *then* to *after that +9*; 5's starts in *then*; the arrows `4 → 5`, `4 → 6`, `4 → 7` say `5 needs`; with `open: [4]` its parts are lanes, `4.0` open (6 leaves) and `4.1` – `4.5` folded (10 each), and the arrows into 5 – 7 start at `4.0.1`; with `4.1` open, `4.1.3` has one arrow in, from `4.1.2`, while its WAITS FOR in the panel still names both; Miniblog's likes has five arrows, and its columns and its longest chain (4 leaves) are as before. **A plan of 1 000 tasks**: the first answer at the top, with what is folded not sent, is smaller and faster than TK34a's **[measure]** (the size of the answer and its time, both). The window suite: the top of the suite's plan of 200 tasks draws the folded units as bands, no card of theirs; opening one draws its parts; the open lanes are kept after closing and opening the page. Screenshots beside the mockup's three frames.
+
+Commit: `tasks TK34d: the Order folds; an arrow only where no other way gives the order`.
+
 ### TK38d WAITS FOR and WAITED FOR BY, grouped by where they are
 
 The user's by-hand note on the panel ([`01`](01-order.md) §6, TK38d).

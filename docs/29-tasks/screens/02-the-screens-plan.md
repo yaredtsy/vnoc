@@ -260,6 +260,9 @@ What comes after what. **Order, not time**: nobody estimated anything. A due dat
 | a commit point is a mark on the lane, with its message | where the work will be saved |
 | a click on a leaf selects it; a click on an arrow selects both ends and says the reason: *"2.1 reads `save_like`, which 1.2 creates"* | every wait has a reason you can read |
 | a need you give by hand (`need`) is drawn dashed | you can tell the code's order from your own |
+| **a lane folds** like a row of the tree (▸ ▾): folded, it is one band over the columns where it has leaves, with how many stand in each, and a line under its name (`55 leaves · waits on 4 Search the blog (5)`). Nothing inside a folded lane is drawn or sent. Opening a unit whose children are parts shows them as lanes under it, folded by the same rule. The first time, a lane of more than 12 leaves is folded; which lanes are open is kept for the workspace. The picture is [`mockups/order-folding.html`](mockups/order-folding.html) | a plan of hundreds of leaves is read one unit at a time, with the whole project still on screen, and only what is open costs anything |
+| **between a folded lane and anything else, one arrow for each pair**, with how many needs it stands for (`5 needs`); it starts or ends at a leaf when that leaf's lane is open, at the band when it is folded | a unit that waits for another is one line, not fifty |
+| **an arrow is drawn only when no other way gives the same order**: `4.1.3` waits for `4.1.2` and `4.1.1`, but `4.1.2` already waits for `4.1.1`, so only `4.1.2 → 4.1.3` is drawn. Every need is still in the panel, in a leaf's column and in a chain | the same order with a fraction of the lines |
 | a lane whose task has a due date ends with it: `due Dec 20`, in the warning or error colour when due soon or late | a date says when, not how long: the lane stays an order |
 
 ### 5.5 Backlog
