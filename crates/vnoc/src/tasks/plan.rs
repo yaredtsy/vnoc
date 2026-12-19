@@ -10,7 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::id::TaskId;
-use super::task::{Role, Stored, TaskFile, TaskType, Touch};
+use super::task::{Role, Stored, TaskFile, Touch};
+use super::told;
 
 /// One thing wrong in the files, that the rest of the plan goes on without. Never stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -241,11 +242,11 @@ impl Plan {
             let state = if !node.children.is_empty() {
                 // a parent stores `draft`, `proposed` and `dropped`: its other states are its children's, added up
                 stored.filter(|s| matches!(s, Stored::Draft | Stored::Proposed | Stored::Dropped))
-            } else if node.file.task_type == TaskType::Work
-                && !node.file.has_write()
+            } else if !node.file.has_write()
                 && stored != Some(Stored::Dropped)
+                && !told::is_no_code(self, id)
             {
-                // a task with no children and no write is a draft, whatever its state says
+                // a task with no children, no write and no `no-code` (its own, or the nearest above it) is a draft, whatever its state says
                 Some(Stored::Draft)
             } else {
                 stored
@@ -299,10 +300,18 @@ impl Plan {
                     "is a `step`, and not all its subtasks are leaves".to_string(),
                 );
             }
-            if file.task_type == TaskType::NoCode && file.has_write() {
+            if file.has_write()
+                && let Some(held) = told::no_code(self, &id).filter(|h| h.value)
+            {
                 problem(
                     &id,
-                    "is a `no-code` leaf and has a write: it writes no code".to_string(),
+                    match held.from {
+                        Some(above) => format!(
+                            "has a write under {}, which is `no-code`: nothing under it writes code (put the task under another task, or write `no-code = false` on it)",
+                            self.label(&above)
+                        ),
+                        None => "is `no-code` and has a write: a task that writes no code has no write (take the write out, or write `no-code = false`)".to_string(),
+                    },
                 );
             }
             for touch in &file.touches {
@@ -979,20 +988,33 @@ mod tests {
             plan(&[("k0t0", &top), ("k1e1", &found)]).state(&id("k1e1")),
             Some(Stored::Draft)
         );
-        // only the type `work`: a question and a merge leaf are not drafts
-        for (kind, extra) in [
-            ("no-code", "options = [\"a\", \"b\"]\n"),
-            ("merge", "for = [\"f31\"]\n"),
+        // `no-code`, its own or the nearest above it: a question, a piece of research and a thing done by hand are not drafts
+        for (name, extra) in [
+            ("a question", "no-code = true\noptions = [\"a\", \"b\"]\n"),
+            ("research", "no-code = true\n"),
+            ("by hand", "no-code = true\nassigned = \"you\"\n"),
         ] {
-            let other = task(
-                Some("k0t0"),
-                1.0,
-                &format!("type = \"{kind}\"\nstate = \"todo\"\n{extra}"),
-            );
+            let other = task(Some("k0t0"), 1.0, &format!("state = \"todo\"\n{extra}"));
             let p = plan(&[("k0t0", &top), ("k1e1", &other)]);
-            assert_eq!(p.state(&id("k1e1")), Some(Stored::Todo), "{kind}");
-            assert_eq!(p.problems, vec![], "{kind}");
+            assert_eq!(p.state(&id("k1e1")), Some(Stored::Todo), "{name}");
+            assert_eq!(p.problems, vec![], "{name}");
         }
+        // a leaf with no write under a task that is `no-code` is one too; `no-code = false` under it is a draft again
+        let research = task(Some("k0t0"), 1.0, "no-code = true\n");
+        let under = task(Some("k1e1"), 1.0, "state = \"todo\"\n");
+        let writes = task(Some("k1e1"), 2.0, "state = \"todo\"\nno-code = false\n");
+        let p = plan(&[
+            ("k0t0", &top),
+            ("k1e1", &research),
+            ("k1f1", &under),
+            ("k1f2", &writes),
+        ]);
+        assert_eq!(p.state(&id("k1f1")), Some(Stored::Todo));
+        assert_eq!(p.state(&id("k1f2")), Some(Stored::Draft));
+        // an idea: no write, and neither line
+        let idea = task(Some("k0t0"), 1.0, "state = \"todo\"\n");
+        let p = plan(&[("k0t0", &top), ("k1e1", &idea)]);
+        assert_eq!(p.state(&id("k1e1")), Some(Stored::Draft));
         // a dropped one stays dropped
         let dropped = task(Some("k0t0"), 1.0, "state = \"dropped\"\n");
         assert_eq!(
@@ -1102,21 +1124,31 @@ mod tests {
     }
 
     #[test]
-    fn a_no_code_leaf_with_a_write_is_one_problem() {
+    fn a_write_under_a_no_code_task_is_one_problem_and_a_read_is_none() {
         let top = task(None, 1.0, "");
         let bad = task(
             Some("k0t0"),
             1.0,
-            "type = \"no-code\"\nstate = \"todo\"\noptions = [\"a\"]\n[[touch]]\nrole = \"changes\"\nnode = \"a.py::f\"\n",
+            "no-code = true\nstate = \"todo\"\noptions = [\"a\"]\n[[touch]]\nrole = \"changes\"\nnode = \"a.py::f\"\n",
         );
         let ok = task(
             Some("k0t0"),
             2.0,
-            "type = \"no-code\"\nstate = \"todo\"\n[[touch]]\nrole = \"reads\"\nnode = \"a.py::f\"\nwhy = \"to see what it does\"\n",
+            "no-code = true\nstate = \"todo\"\n[[touch]]\nrole = \"reads\"\nnode = \"a.py::f\"\nwhy = \"to see what it does\"\n",
         );
         let p = plan(&[("k0t0", &top), ("k1e1", &bad), ("k1e2", &ok)]);
         assert_eq!(p.problems.len(), 1, "{:?}", p.problems);
         assert_eq!(p.problems[0].task, Some(id("k1e1")));
+        // from above: the same one problem, and it says where
+        let research = task(Some("k0t0"), 3.0, "no-code = true\n");
+        let below = leaf("k1e3", 1.0, "");
+        let p = plan(&[("k0t0", &top), ("k1e3", &research), ("k1e4", &below)]);
+        assert_eq!(p.problems.len(), 1, "{:?}", p.problems);
+        assert!(
+            p.problems[0].why.contains("which is `no-code`"),
+            "{}",
+            p.problems[0].why
+        );
     }
 
     #[test]

@@ -99,30 +99,21 @@ found = true                          # added by the core from the branch (model
 **`description`** is one line of at most 120 characters, on any task: what it does. A task with none has the one of the nearest task above it
 ([`../model/00`](../model/00-one-rule.md) §7); a top task has its own. A `why` belongs to a read.
 
-A leaf that was handed back as too big is a draft again, and its write is its scope
+A leaf that was handed back as too big is a draft again, and its write is its scope, and nothing more
 ([`../model/07`](../model/07-plans-and-tasks.md) §4.1):
 
 ```toml
 [[touch]]
 role = "about"
 node = "blog/api/posts.py::create_post"
-was  = "creates"                      # the role it had. Written by the core; the split must answer it
 ```
 
 A side effect is a task ([`../model/01`](../model/01-task-and-touch.md) §4): a parent with `kind = "list"` and one leaf for each write, the forms of
-[`../build/06`](../build/06-the-one-rule-again.md) §4. A leaf the core made for a merge:
-
-```toml
-type  = "merge"                  # on a leaf: made by the core when a landing must be brought in   (model/03 §4)
-title = "merge main into refunds"
-for   = ["f31"]                  # the parked flags it settles
-```
-
-A leaf the core appended for a new file or folder that several leaves need says so: `auto = true`, until someone gives it a real why ([`../model/02`](../model/02-ghosts-and-new-code.md) §2).
+[`../build/06`](../build/06-the-one-rule-again.md) §4. A leaf the core appended for a new file or folder that several leaves need says so: `auto = true`, until someone gives it a real why ([`../model/02`](../model/02-ghosts-and-new-code.md) §2).
 
 A task with no `state` (written by hand) is read as `proposed`: it waits for your approval.
 
-The three marks ([`../model/00`](../model/00-one-rule.md) §4), each one line on any task: `unit = true` (worked on its own branch) · `step = true` (its leaves are taken together) · `commit = "<message>"` (commit here when it closes). A task above units has words, a `rules.md`, and no claim, ever; it needs no type.
+The three marks ([`../model/00`](../model/00-one-rule.md) §4), each one line on any task: `unit = true` (worked on its own branch) · `step = true` (its leaves are taken together) · `commit = "<message>"` (commit here when it closes). A task above units has words, a `rules.md`, and no claim, ever.
 
 A task points at the documents its worker must read, each with a why: a file or folder in the repository (`path`), or a page outside it (`url`). A document may have a `name`, and `always = true`; a task may have `home` (a folder its documents' paths are read from) and `docs` (the names it points at, of the tasks above it). A task's brief has its own documents, the ones it names, and the ones above it marked `always` ([`../model/07`](../model/07-plans-and-tasks.md) §4.4):
 
@@ -136,21 +127,31 @@ url  = "https://docs.example.com/api/webhooks"
 why  = "the provider's own list of events"
 ```
 
-A leaf that writes no code says so: `type = "no-code"`, with `options = ["…", "…"]` when it is a question, or `closes = "agent"` when an agent writes its answer ([`../model/07`](../model/07-plans-and-tasks.md) §4.2).
+A task that writes no code says so, and who does it is a line of its own ([`../model/07`](../model/07-plans-and-tasks.md) §4.2). `no-code = true` and `assigned` are on any task and hold for everything under it, the nearest winning ([`../model/00`](../model/00-one-rule.md) §7); `no-code = false` on a task under one that says `true` says this one writes. With `options = ["…", "…"]` a `no-code` task is a question. A leaf with no write and no `no-code`, its own or from above, is a draft:
 
-`type` is what a task is (`work` when not written · `merge` · `no-code`). `kind` on a unit is your word for it (feature, bug). `kind` inside a `[[touch]]` is what a planned node is.
+```toml
+# <store>/tasks/k9m2/task.toml         a question: it is in Your turn, because it is assigned to you
+id          = "k9m2"
+title       = "Which store do likes live in?"
+description = "decide where a like is kept, before the leaves that write it are taken"
+parent      = "k2b0"
+place       = 2.0
+state       = "todo"
+no-code     = true                     # it writes no code
+assigned    = "you"                    # who does it: "you", or an agent's name
+options     = ["a table of the database", "a file of the repository"]
+```
+
+`kind` on a task is your word for it (feature, bug). `kind` inside a `[[touch]]` is what a planned node is.
 
 A task that mends something that has landed says so: `fixes = "k7f3"` ([`../model/08`](../model/08-done-and-wrong.md) §3).
 
-A unit has, besides: `kind = "bug"`, `[labels]`, and needs given by hand. `[run]`, `[lead]`, `[[reviewer]]`, `[when]`, `experiment = true` and `due` may be on any task: they hold for it and everything under it ([`../model/00`](../model/00-one-rule.md) §7):
+A unit has, besides: `kind = "bug"`, `[labels]`, and needs given by hand. `assigned`, `no-code`, `[lead]`, `[[reviewer]]`, `[when]`, `experiment = true` and `due` may be on any task: they hold for it and everything under it ([`../model/00`](../model/00-one-rule.md) §7):
 
 ```toml
-kind = "bug"
-due  = "2026-12-20"          # when it must be done: a day, no time (below)
-
-[run]
-agent = "claude"
-model = "sonnet"
+kind     = "bug"
+due      = "2026-12-20"      # when it must be done: a day, no time (below)
+assigned = "claude"          # who does it, and everything under it that says nothing else
 
 [lead]                     # the agent that speaks for this task and what is under it   (model/07 §4.5)
 agent = "claude"

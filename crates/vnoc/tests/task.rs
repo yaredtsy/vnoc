@@ -465,7 +465,11 @@ fn show_of_a_leaf_with_no_description_of_its_own_says_the_one_above_and_where_it
         ),
         "{own}"
     );
-    assert!(!own.contains("(from"), "{own}");
+    assert!(
+        !own.lines()
+            .any(|l| l.starts_with("+ ") && l.contains("(from")),
+        "{own}"
+    );
     // none: the part's, with its number and its title (the class Like, 1.1.1, under 1.1 Store likes)
     let none = p.ok(&["task", "show", "k1b1"]);
     assert!(
@@ -487,6 +491,225 @@ fn show_of_a_leaf_with_no_description_of_its_own_says_the_one_above_and_where_it
         "Store likes, in the test's stable names"
     );
     assert!(json["write"][0].get("why").is_none(), "a write has no why");
+}
+
+#[test]
+fn show_of_a_leaf_under_a_task_that_is_assigned_says_who_and_the_task_it_is_from() {
+    let p = shared();
+    // the class Like (1.1.1) is under Store likes (1.1), under Add likes (1), which the fixture assigns to claude
+    let text = p.ok(&["task", "show", "k1b1"]);
+    assert!(
+        text.contains("\n assigned claude (from 1 Add likes)\n"),
+        "{text}"
+    );
+    assert!(!text.contains("no-code"), "{text}");
+    let json = p.json(&["task", "show", "k1b1"]);
+    assert_eq!(json["assigned"]["value"], "claude");
+    assert_eq!(json["assigned"]["from"]["number"], "1");
+    assert_eq!(json["assigned"]["from"]["title"], "Add likes");
+    assert_eq!(json["assigned"]["from"]["id"], "k1a0");
+    assert!(json["no_code"].is_null(), "{json}");
+    // the task that says it has it as its own: from no one
+    let own = p.json(&["task", "show", "k1a0"]);
+    assert_eq!(own["assigned"]["value"], "claude");
+    assert!(own["assigned"]["from"].is_null(), "{own}");
+}
+
+const NO_CODE_PLAN: &str = r#"
+[[task]]
+key         = "notify"
+under       = "TOP"
+title       = "Tell authors about likes"
+description = "the author of a post hears when someone likes it"
+assigned    = "claude"
+
+[[task]]
+key         = "look"
+under       = "notify"
+title       = "How are comments notified today?"
+description = "read the comment code and say how an author is told"
+no-code     = true
+
+[[task]]
+key         = "try"
+under       = "notify"
+title       = "Try the feed on a real blog"
+description = "use the feed by hand for a day, and write down what is slow"
+no-code     = true
+assigned    = "you"
+
+[[task]]
+key         = "own"
+under       = "notify"
+title       = "Should the author hear of a like on their own post?"
+description = "decide, before the leaf that sends the note"
+no-code     = true
+assigned    = "you"
+options     = ["yes", "no"]
+
+[[task]]
+key         = "idea"
+under       = "notify"
+title       = "Send a weekly summary"
+description = "once a week the author hears how many likes their posts got"
+"#;
+
+#[test]
+fn a_plan_with_research_a_thing_by_hand_a_question_and_an_idea_is_read_and_only_the_idea_is_a_draft()
+ {
+    let p = with_top("nocode");
+    let out = p.plan_body(NO_CODE_PLAN, By::You, &["--dry-run"]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let said = text(&out.stdout);
+    assert!(
+        said.starts_with("would plan: Tell authors about likes"),
+        "{said}"
+    );
+    assert!(said.contains("5 tasks"), "{said}");
+    let marked = |title: &str| {
+        said.lines()
+            .find(|l| l.contains(title))
+            .unwrap_or_else(|| panic!("{title}: {said}"))
+            .contains("[draft]")
+    };
+    assert!(
+        !marked("How are comments notified today?"),
+        "research: {said}"
+    );
+    assert!(!marked("Try the feed on a real blog"), "by hand: {said}");
+    assert!(
+        !marked("Should the author hear of a like"),
+        "a question: {said}"
+    );
+    assert!(marked("Send a weekly summary"), "an idea: {said}");
+    // written: the files read back with the lines they were given, and nothing else
+    let out = p.plan_body(NO_CODE_PLAN, By::You, &[]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let listing = p.json(&["task", "list", "--all"]);
+    let shown = |title: &str| {
+        listing["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["title"] == title)
+            .unwrap_or_else(|| panic!("{title}"))["shown"]
+            .clone()
+    };
+    assert_eq!(shown("How are comments notified today?"), "ready");
+    assert_eq!(shown("Send a weekly summary"), "draft");
+}
+
+#[test]
+fn the_lines_that_are_not_the_plans_to_give_are_refused_with_the_reasons_of_any_unknown_key_or_wrong_line()
+ {
+    let p = with_top("nocode-refused");
+    let before = tasks::snapshot(&p.root);
+    let head = "[[task]]\nkey = \"n\"\nunder = \"TOP\"\ntitle = \"Tell authors about likes\"\ndescription = \"the author of a post hears when someone likes it\"\n";
+    let said = |tail: &str| {
+        let out = p.plan_body(&format!("{head}{tail}"), By::You, &["--dry-run"]);
+        assert_eq!(code(&out), 2, "{tail}: {}", text(&out.stdout));
+        text(&out.stderr)
+    };
+    // `options` without `no-code`
+    let q = "\n[[task]]\nkey = \"q\"\nunder = \"n\"\ntitle = \"Should the author hear of a like?\"\noptions = [\"yes\", \"no\"]\n";
+    let out = said(q);
+    assert!(
+        out.contains("q: `options` on a task that is not `no-code`: only a task that writes no code is a question")
+            && out.contains("→ write `no-code = true` on it (or on a task above it)"),
+        "{out}"
+    );
+    // a write under a `no-code` task
+    let w = "no-code = true\n\n[[task]]\nkey = \"w\"\nunder = \"n\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n";
+    let out = said(w);
+    assert!(
+        out.contains("w: has a write under ") && out.contains(", which is `no-code`: nothing under it writes code (put the task under another task, or write `no-code = false` on it)"),
+        "{out}"
+    );
+    // three keys a task once had are unknown keys, and the answer names no other
+    let finding = ["clo", "ses"].concat();
+    for (key, line) in [
+        ("type", "type = \"no-code\"\n".to_string()),
+        (finding.as_str(), format!("{finding} = \"agent\"\n")),
+    ] {
+        let q = format!(
+            "\n[[task]]\nkey = \"q\"\nunder = \"n\"\ntitle = \"Should the author hear of a like?\"\n{line}"
+        );
+        let out = said(&q);
+        assert!(
+            out.contains(&format!("q: unknown key `{key}` in a task")),
+            "{key}: {out}"
+        );
+        for gone in ["no longer", "removed", "replaced", "instead"] {
+            assert!(!out.contains(gone), "{key}: {out}");
+        }
+    }
+    let out = said("\n[task.run]\nagent = \"claude\"\n");
+    assert!(out.contains("n: unknown key `run` in a task"), "{out}");
+    assert_eq!(tasks::snapshot(&p.root), before, "nothing was written");
+}
+
+#[test]
+fn edit_sets_assigned_and_no_code_on_any_task_and_none_takes_the_line_off() {
+    let p = with_top("nocode-edit");
+    let out = p.plan_body(NO_CODE_PLAN, By::You, &[]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let listing = p.json(&["task", "list", "--all"]);
+    let id = |title: &str| {
+        listing["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["title"] == title)
+            .unwrap_or_else(|| panic!("{title}"))["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let (notify, look, idea) = (
+        id("Tell authors about likes"),
+        id("How are comments notified today?"),
+        id("Send a weekly summary"),
+    );
+    // research is assigned to you: it is in Your turn, as `assigned`
+    let out = p.run(&["task", "edit", &look, "--assigned", "you", "--as", "you"]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let turn = p.json(&["task", "turn"]);
+    let row = turn["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["task"] == look.as_str())
+        .unwrap_or_else(|| panic!("{turn}"));
+    assert_eq!(row["kind"], "assigned");
+    // `none` takes it off; the line above holds again (claude), and the task leaves Your turn
+    let out = p.run(&["task", "edit", &look, "--assigned", "none", "--as", "you"]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let turn = p.json(&["task", "turn"]);
+    assert!(
+        !turn["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["task"] == look.as_str()),
+        "{turn}"
+    );
+    let shown = p.ok(&["task", "show", &look]);
+    assert!(shown.contains(" assigned claude (from "), "{shown}");
+    assert!(shown.contains("\n no-code\n"), "its own: {shown}");
+    // `--no-code true` on the idea does not turn a draft into a task: `plan --under` does, and the refusal says so
+    let out = p.run(&["task", "edit", &idea, "--no-code", "true", "--as", "you"]);
+    assert_eq!(code(&out), 2, "{}", text(&out.stdout));
+    let said = text(&out.stderr);
+    assert!(
+        said.contains("is a draft: `--no-code true` does not turn a draft into a task")
+            && said.contains(&format!("vnoc task plan --under {idea} --file <file>")),
+        "{said}"
+    );
+    // `--no-code true` on a parent whose leaves write nothing: accepted; `false` under it is one that writes
+    let out = p.run(&["task", "edit", &notify, "--no-code", "true", "--as", "you"]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let shown = p.ok(&["task", "show", &notify]);
+    assert!(shown.contains("\n no-code\n"), "{shown}");
 }
 
 #[test]
@@ -557,8 +780,8 @@ fn json_has_schema_1_and_every_part_of_the_brief_as_a_key() {
     assert_eq!(brief["schema"], 1);
     assert_eq!(brief["command"], "task show");
     for key in [
-        "head", "under", "handoff", "plan", "write", "context", "leave", "check",
-        "waits", "children", "rules", "skills", "docs", "with", "more",
+        "head", "under", "handoff", "plan", "write", "context", "leave", "check", "waits",
+        "children", "rules", "skills", "docs", "assigned", "no_code", "more",
     ] {
         assert!(
             brief.get(key).is_some(),

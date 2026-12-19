@@ -1,7 +1,7 @@
 //! *Your turn*: everything that waits for a person (`docs/29-tasks/agents/02-commands.md` §1 `turn`, `model/06` E6; `build/03` TK4).
 //!
 //! Three kinds of thing: a **proposed unit** (a plan that nobody approved), a **leaf in review** (finished, and nobody passed it), and an **open question**
-//! (an `ask` in a log that has no answer yet, or a thing to do by hand). Each has the time it began to wait, and the longest comes first (E6: *how long, and
+//! (an `ask` in a log that has no answer yet), and a **ready task assigned to you** (`assigned`: a question when it has options, a thing to do otherwise). Each has the time it began to wait, and the longest comes first (E6: *how long, and
 //! what it holds up*). Nothing here reads a disk: it is given the plan, what is computed of it and the logs.
 //!
 //! Left for later steps: a situation that is `you` or `confirm` (TK12), a leaf *changed after you passed* (TK6), and the setting `[tasks] review`, which with
@@ -27,6 +27,8 @@ pub enum Kind {
     Review,
     /// a question that is not answered
     Question,
+    /// a ready task that is assigned to you (`assigned = "you"`, its own or from above) and has no options: a thing to do, by hand or in code
+    Assigned,
     /// what an agent proposed and waits for your yes: a node renamed before it is built (`model/02` §1)
     Proposal,
 }
@@ -37,6 +39,7 @@ impl Kind {
             Kind::Proposed => "proposed",
             Kind::Review => "review",
             Kind::Question => "question",
+            Kind::Assigned => "assigned",
             Kind::Proposal => "proposal",
         }
     }
@@ -135,13 +138,17 @@ pub fn your_turn(plan: &Plan, computed: &Computed, logs: &BTreeMap<TaskId, Log>)
                 ));
             }
         }
-        // a question that is a leaf of its own, or a thing to do by hand: no `ask` in a log, the leaf is the question
-        if !asked && shown == Some(Shown::NeedsYou) {
+        // a ready task assigned to you: no `ask` in a log, the leaf is the question (it has options) or the thing to do (it has none)
+        if !asked && plan.children(&id).is_empty() && shown == Some(Shown::NeedsYou) {
             rows.push((
                 order,
                 Row {
                     task: id.clone(),
-                    kind: Kind::Question,
+                    kind: if node.file.options.is_some() {
+                        Kind::Question
+                    } else {
+                        Kind::Assigned
+                    },
                     since: log
                         .and_then(|l| made_at(Some(l)))
                         .or_else(|| node.file.made.clone()),
@@ -395,5 +402,78 @@ mod tests {
         let code = ListCode::parse("blog/feed.py::rank_posts");
         let c = compute(&p, &code);
         assert!(your_turn(&p, &c, &BTreeMap::new()).is_empty());
+    }
+
+    #[test]
+    fn a_ready_task_assigned_to_you_is_a_row_a_question_when_it_has_options_and_the_research_that_is_not_yours_is_none()
+     {
+        let mut r = Rows::new();
+        let top = r.top("Minicart");
+        let unit = r.unit(&top, "Likes");
+        // by hand: `no-code`, assigned to you; a question: the same with options; research: `no-code`, assigned to nobody
+        let by_hand = r.raw(
+            Some(&unit),
+            None,
+            "title = \"try it on a real blog\"\nno-code = true\nassigned = \"you\"\nstate = \"todo\"\n",
+            &[],
+        );
+        let own = r.raw(
+            Some(&unit),
+            None,
+            "title = \"may a user like their own post?\"\nno-code = true\nassigned = \"you\"\nstate = \"todo\"\noptions = [\"yes\", \"no\"]\n",
+            &[],
+        );
+        r.raw(
+            Some(&unit),
+            None,
+            "title = \"how does the feed rank today?\"\nno-code = true\nstate = \"todo\"\n",
+            &[],
+        );
+        // a leaf that writes code, under a task assigned to you: assigned from above, three levels down
+        let part = r.raw(
+            Some(&unit),
+            None,
+            "title = \"the store\"\nassigned = \"you\"\n",
+            &[],
+        );
+        let coded = r.leaf(
+            &part,
+            "todo",
+            &[T::changes("blog/feed.py::rank_posts", "rank by likes")],
+        );
+        // one that is not ready: it waits for the question
+        let waiting = r.leaf(
+            &part,
+            "todo",
+            &[T::changes("blog/text.py::clean_text", "strip the tags")],
+        );
+        r.needs(&waiting, &own);
+        // assigned to an agent: not yours
+        let theirs = r.raw(
+            Some(&unit),
+            None,
+            "title = \"write the docs\"\nno-code = true\nassigned = \"claude\"\nstate = \"todo\"\n",
+            &[],
+        );
+        let p = r.plan();
+        let code = ListCode::parse("blog/feed.py::rank_posts\nblog/text.py::clean_text");
+        let c = compute(&p, &code);
+        let turn = your_turn(&p, &c, &BTreeMap::new());
+        let rows = row_ids(&p, &turn);
+        assert!(rows.contains(&(p.label(&by_hand), "assigned")), "{rows:?}");
+        assert!(rows.contains(&(p.label(&own), "question")), "{rows:?}");
+        assert!(rows.contains(&(p.label(&coded), "assigned")), "{rows:?}");
+        assert_eq!(
+            rows.len(),
+            3,
+            "not the research, not the one for claude, not the one that waits: {rows:?}"
+        );
+        assert!(
+            !rows
+                .iter()
+                .any(|(l, _)| *l == p.label(&theirs) || *l == p.label(&waiting))
+        );
+        let question = turn.iter().find(|row| row.task == own).unwrap();
+        assert_eq!(question.options, vec!["yes", "no"]);
     }
 }

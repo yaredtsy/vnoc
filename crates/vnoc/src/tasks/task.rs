@@ -66,11 +66,6 @@ macro_rules! open_words {
 }
 
 open_words! {
-    /// What a task is (`type`): `work` when not written.
-    TaskType { Work => "work", Merge => "merge", NoCode => "no-code" }
-}
-
-open_words! {
     /// Who passes one stage of a review (`model/00` §3).
     ReviewBy { Command => "command", Agent => "agent", You => "you" }
 }
@@ -267,9 +262,6 @@ pub struct Touch {
     /// added by the core from the code
     #[serde(default, skip_serializing_if = "is_false")]
     pub found: bool,
-    /// only on an `about` touch of a leaf that became a draft again: the role it had
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub was: Option<Role>,
     /// on a read or a change of a node that is not in the code yet: the task that gives it
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<TaskId>,
@@ -286,7 +278,6 @@ impl Touch {
             why: None,
             seen: None,
             found: false,
-            was: None,
             from: None,
         }
     }
@@ -321,7 +312,7 @@ pub struct Claim {
     pub main: Option<Commit>,
 }
 
-/// `[run]` and `[lead]`: which agent, which model (`agents/03`).
+/// `[lead]`: which agent, which model (`model/10` §4).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Agent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -330,7 +321,6 @@ pub struct Agent {
     pub model: Option<String>,
 }
 
-pub type Run = Agent;
 pub type Lead = Agent;
 
 /// `[[reviewer]]`: one stage of a review (`model/00` §3). Read and printed; the stages `command` and `you` are used from TK8, the stage `agent` after stop 2.
@@ -721,8 +711,6 @@ pub struct ParseError(String);
 pub struct TaskFile {
     /// `id`: repeats the folder's name, and the folder wins (the fold says so when they differ)
     pub id: Option<TaskId>,
-    /// `type`
-    pub task_type: TaskType,
     /// empty on a leaf: its main node's name is shown
     pub title: String,
     /// one line: what the task does. A task with none has the one of the nearest task above it (`model/00` §7, `tasks::told::described`)
@@ -750,10 +738,10 @@ pub struct TaskFile {
     pub fixes: Option<TaskId>,
     /// a question: its options
     pub options: Option<Vec<String>>,
-    /// a finding: `agent`
-    pub closes: Option<String>,
-    /// a merge leaf: the parked flags it settles (`for`)
-    pub for_flags: Vec<String>,
+    /// `no-code`: the task writes no code (`model/07` §4.2). The nearest one wins (`tasks::told::no_code`), so `Some(false)` on a task under one that says `true` is a task that writes
+    pub no_code: Option<bool>,
+    /// `assigned`: who does it, `you` or an agent's name (`model/00` §2). The nearest one wins (`tasks::told::assigned`)
+    pub assigned: Option<String>,
     pub skills: Vec<String>,
     /// a folder of the repository the task's documents' paths are read from (`model/07` §4.4)
     pub home: Option<String>,
@@ -763,7 +751,6 @@ pub struct TaskFile {
     pub made: Option<String>,
     pub by: Option<String>,
     pub claim: Option<Claim>,
-    pub run: Option<Run>,
     pub lead: Option<Lead>,
     pub when: Words,
     pub labels: Words,
@@ -861,12 +848,6 @@ impl TaskFile {
         };
         let mut problems = Vec::new();
         let p = &mut problems;
-        let task_type = get::<TaskType>(&root, "type", p).unwrap_or(TaskType::Work);
-        if let TaskType::Other(word) = &task_type {
-            p.push(format!(
-                "`type = \"{word}\"` is not one of work, merge, no-code"
-            ));
-        }
         let mut file = TaskFile {
             id: get(&root, "id", p),
             title: get(&root, "title", p).unwrap_or_default(),
@@ -886,19 +867,17 @@ impl TaskFile {
             ok: get(&root, "ok", p).unwrap_or_default(),
             fixes: get(&root, "fixes", p),
             options: get(&root, "options", p),
-            closes: get(&root, "closes", p),
-            for_flags: get(&root, "for", p).unwrap_or_default(),
+            no_code: get(&root, "no-code", p),
+            assigned: get(&root, "assigned", p),
             skills: get(&root, "skills", p).unwrap_or_default(),
             home: get(&root, "home", p),
             doc_names: get(&root, "docs", p).unwrap_or_default(),
             made: get(&root, "made", p),
             by: get(&root, "by", p),
             claim: get(&root, "claim", p),
-            run: get(&root, "run", p),
             lead: get(&root, "lead", p),
             when: get(&root, "when", p).unwrap_or_default(),
             labels: get(&root, "labels", p).unwrap_or_default(),
-            task_type,
             needs: Vec::new(),
             reviewers: None,
             docs: Vec::new(),
@@ -914,9 +893,6 @@ impl TaskFile {
             p.push(format!("`due = \"{due}\"` {NOT_A_DAY}"));
             file.due = None;
         }
-        if file.closes.as_deref().is_some_and(|c| c != "agent") {
-            p.push("`closes` is `agent`, or it is not written".to_string());
-        }
 
         // the lists of tables
         (file.needs, file.slots.need) = load_array(&root, "need", p, |_: &Need, _| true);
@@ -926,11 +902,10 @@ impl TaskFile {
             file.reviewers = Some(reviewers);
             file.slots.reviewer = slots;
         }
-        let is_work = file.task_type == TaskType::Work;
         let mut has_write = false;
         (file.touches, file.slots.touch) = load_array(&root, "touch", p, |touch: &Touch, p| {
             check_touch(touch, p);
-            if is_work && touch.role.is_write() && !touch.found {
+            if touch.role.is_write() && !touch.found {
                 if has_write {
                     p.push(format!(
                         "a leaf has one write: `{}` is a second, and is not read (the first is kept)",
@@ -1000,9 +975,6 @@ impl TaskFile {
             }
         }
         some(&mut m, "id", &self.id);
-        if self.task_type != TaskType::Work {
-            m.push(("type".to_string(), to_j(&self.task_type)));
-        }
         if !self.title.is_empty() {
             m.push(("title".to_string(), J::Str(self.title.clone())));
         }
@@ -1024,15 +996,14 @@ impl TaskFile {
         }
         some(&mut m, "fixes", &self.fixes);
         some(&mut m, "options", &self.options);
-        some(&mut m, "closes", &self.closes);
-        list(&mut m, "for", &self.for_flags);
+        some(&mut m, "no-code", &self.no_code);
+        some(&mut m, "assigned", &self.assigned);
         list(&mut m, "skills", &self.skills);
         some(&mut m, "home", &self.home);
         list(&mut m, "docs", &self.doc_names);
         some(&mut m, "made", &self.made);
         some(&mut m, "by", &self.by);
         some(&mut m, "claim", &self.claim);
-        some(&mut m, "run", &self.run);
         some(&mut m, "lead", &self.lead);
         if !self.when.is_empty() {
             m.push(("when".to_string(), to_j(&self.when)));
@@ -1203,19 +1174,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_merge_leaf_and_the_marks_of_the_examples_are_read() {
+    fn the_scope_the_documents_the_question_and_the_marks_of_the_examples_are_read() {
         let blocks = fences("## 2. `task.toml`", "## 3. `plan.md`", "toml");
         let about = file(&blocks[1]);
         assert_eq!(about.touches[0].role, Role::About);
-        assert_eq!(about.touches[0].was, Some(Role::Creates));
         assert_eq!(about.touches.len(), 1);
 
-        let merge = file(&blocks[2]);
-        assert_eq!(merge.task_type, TaskType::Merge);
-        assert_eq!(merge.title, "merge main into refunds");
-        assert_eq!(merge.for_flags, ["f31"]);
-
-        let docs = file(&blocks[3]);
+        let docs = file(&blocks[2]);
         assert_eq!(docs.docs.len(), 2);
         assert_eq!(
             docs.docs[0].path.as_deref(),
@@ -1226,14 +1191,20 @@ pub(crate) mod tests {
             Some("https://docs.example.com/api/webhooks")
         );
 
+        let question = file(&blocks[3]);
+        assert_eq!(question.no_code, Some(true));
+        assert_eq!(question.assigned.as_deref(), Some("you"));
+        assert_eq!(question.options.as_ref().map(Vec::len), Some(2));
+        assert!(!question.has_write(), "a question writes nothing");
+
         let unit = file(&blocks[4]);
         assert_eq!(unit.kind.as_deref(), Some("bug"));
+        assert_eq!(unit.assigned.as_deref(), Some("claude"));
         assert_eq!(unit.due.as_deref(), Some("2026-12-20"));
         assert_eq!(
             unit.due_day().map(|d| d.to_string()).as_deref(),
             Some("2026-12-20")
         );
-        assert_eq!(unit.run.as_ref().unwrap().model.as_deref(), Some("sonnet"));
         assert_eq!(unit.lead.as_ref().unwrap().model.as_deref(), Some("opus"));
         let stages: Vec<&ReviewBy> = unit
             .reviewers
@@ -1432,8 +1403,8 @@ a = 1
         f.ok = Words::of(&[("similar", "a different table"), ("still-used", "a rename")]);
         f.fixes = Some(id("k9d1"));
         f.options = Some(vec!["TOML".into(), "JSON".into()]);
-        f.closes = Some("agent".into());
-        f.for_flags = vec!["f31".into()];
+        f.no_code = Some(true);
+        f.assigned = Some("claude".into());
         f.skills = vec!["db-migrations".into(), "python".into()];
         f.made = Some("2026-12-01T09:02:00Z".into());
         f.by = Some("claude-A via you".into());
@@ -1446,10 +1417,6 @@ a = 1
             since: Some("2026-12-01T10:40:00Z".into()),
             base: Some(Commit::parse("3fa9c1e5b2d40f6a8c0e1d3b5a7f9e2c4d6b8a0f").unwrap()),
             main: Some(Commit::parse("9b21d04c7e3a5f1b8d2c6e0a4f9b3d7c1e5a8f20").unwrap()),
-        });
-        f.run = Some(Agent {
-            agent: Some("claude".into()),
-            model: Some("sonnet".into()),
         });
         f.lead = Some(Agent {
             agent: Some("claude".into()),
@@ -1508,11 +1475,10 @@ a = 1
         write.seen = Some(Hash::parse("5d20a1c47be093f2").unwrap());
         let mut read = Touch::with_why(Role::Reads, "app/payments.py::charge", "what it raises");
         read.from = Some(id("k3d8"));
-        let mut about = Touch::new(
+        let about = Touch::new(
             Role::About,
             Address::parse("app/api.py::create_app").unwrap(),
         );
-        about.was = Some(Role::Adds);
         let mut found = Touch::new(Role::Changes, Address::parse("app/c.py::g").unwrap());
         found.found = true;
         f.touches = vec![write, read, about, found];
@@ -1728,11 +1694,6 @@ why  = "to see what it returns"
             after.contains("state = \"bogus\"") && after.contains("place = \"first\""),
             "{after}"
         );
-        // a type this version does not know is kept, with one problem
-        let f = file("type = \"epic\"\n");
-        assert_eq!(f.task_type, TaskType::Other("epic".into()));
-        assert_eq!(f.problems.len(), 1);
-        assert_eq!(f.print(), "type = \"epic\"\n");
     }
 
     #[test]
@@ -1768,16 +1729,40 @@ why  = "to see what it returns"
     }
 
     #[test]
-    fn a_no_code_leaf_a_question_and_a_finding_are_kept() {
-        let question = "id = \"k5q1\"\ntype = \"no-code\"\ntitle = \"the plan file: TOML or JSON\"\noptions = [\"TOML\", \"JSON\"]\n";
+    fn no_code_and_assigned_are_read_and_printed_and_the_keys_that_were_are_keys_like_any_other() {
+        let question = "id = \"k5q1\"\ntitle = \"the plan file: TOML or JSON\"\nno-code = true\nassigned = \"you\"\noptions = [\"TOML\", \"JSON\"]\n";
         let f = file(question);
-        assert_eq!(f.task_type, TaskType::NoCode);
+        assert_eq!(f.problems, Vec::<String>::new());
+        assert_eq!(f.no_code, Some(true));
+        assert_eq!(f.assigned.as_deref(), Some("you"));
         assert_eq!(f.options.as_deref().unwrap(), ["TOML", "JSON"]);
         assert_eq!(f.print(), question);
-        let finding = file("type = \"no-code\"\ncloses = \"agent\"\n");
-        assert_eq!(finding.closes.as_deref(), Some("agent"));
-        assert_eq!(finding.problems, Vec::<String>::new());
-        assert_eq!(file("closes = \"you\"\n").problems.len(), 1);
+        // `false` is a line too: a task under one that is `no-code` says it writes
+        let writes = file("no-code = false\n");
+        assert_eq!(writes.no_code, Some(false));
+        assert_eq!(writes.print(), "no-code = false\n");
+        // a line of the wrong kind is one problem and is as if it was not there
+        for bad in ["no-code = \"yes\"\n", "assigned = 3\n"] {
+            let f = file(bad);
+            assert_eq!(f.problems.len(), 1, "{bad}: {:?}", f.problems);
+            assert_eq!((f.no_code, f.assigned), (None, None), "{bad}");
+        }
+        // a key a task once had is a key this version does not know: no problem, no field, and the file keeps it as it keeps any other
+        let gone = format!(
+            "type = \"no-code\"\n{} = \"agent\"\nfor = [\"f31\"]\n[run]\nagent = \"claude\"\n",
+            ["clo", "ses"].concat()
+        );
+        let f = file(&gone);
+        assert_eq!(f.problems, Vec::<String>::new());
+        assert_eq!((f.no_code, f.assigned.as_deref()), (None, None));
+        assert_eq!(f.print(), gone);
+        let mut g = f.clone();
+        g.assigned = Some("claude".into());
+        let after = g.print();
+        assert!(
+            after.contains("assigned = \"claude\"") && after.contains("[run]\nagent = \"claude\""),
+            "{after}"
+        );
     }
 
     #[test]

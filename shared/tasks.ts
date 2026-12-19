@@ -120,6 +120,10 @@ export interface TaskAllows {
   description: boolean;
   /** the why of one of its reads may be edited (`--why --touch <node>`): a write has none */
   why: boolean;
+  /** who does it may be set (`--assigned`): on any task */
+  assigned: boolean;
+  /** whether it writes no code may be set (`--no-code`): on any task */
+  no_code: boolean;
   /** its `plan.md` may be edited */
   plan: boolean;
   /** its own `rules.md` may be edited */
@@ -1152,7 +1156,7 @@ export interface TaskMade {
   how: string;
 }
 
-/** The small facts: id, kind, labels, who made it and when, the skills that hold, which agent and model. */
+/** The small facts: id, kind, labels, who made it and when, the skills that hold, who it is assigned to, and whether it writes no code. */
 export interface TaskFields {
   id: string;
   /** the unit's word for it: `feature`, `bug` */
@@ -1160,8 +1164,14 @@ export interface TaskFields {
   labels: TaskLabelRow[];
   made: TaskMade | null;
   skills: TaskSkillRow[];
-  /** `claude · sonnet`, when `[run]` is set */
-  with: string | null;
+  /** who does it: `you`, or an agent's name; the task's own, or the nearest above it */
+  assigned: string | null;
+  /** the task above that says it, when it is not the task's own */
+  assigned_from: TaskDescribedFrom | null;
+  /** it writes no code: only when it is `true` */
+  no_code: boolean;
+  /** the task above that says it, when it is not the task's own */
+  no_code_from: TaskDescribedFrom | null;
 }
 
 /** Every section of the panel's Brief tab, in the order of `screens/02` §6: the page draws each that has something. */
@@ -1250,9 +1260,9 @@ export interface TaskAnswer {
 export interface TaskTurnRow {
   id: string;
   number: string | null;
-  /** `proposed` · `review` · `question` · `proposal` */
-  kind: "proposed" | "review" | "question" | "proposal";
-  /** `◇` a plan · `◎` a review · `?` a question or a proposal */
+  /** `proposed` · `review` · `question` · `proposal` · `assigned` */
+  kind: "proposed" | "review" | "question" | "proposal" | "assigned";
+  /** `◇` a plan · `◎` a review · `?` a question or a proposal · `▸` a task assigned to you */
   mark: string;
   /** the state word the mark has, so that it is coloured as any row's: `proposed`, `review`, `needs you` */
   state: string;

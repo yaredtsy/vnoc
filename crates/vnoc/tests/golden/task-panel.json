@@ -2,8 +2,16 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1.1.2  + save_like                                 id likes:save · doing\n under  Miniblog › 1 Add likes › 1.1 Store likes\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n WRITE       + blog/store/likes.py::save_like     keep one like, a second from the same user does nothing\n             + rest of blog/store/likes.py, as far as this needs (imports)\n CONTEXT     · blog/models/like.py::Like     what a like holds · planned · created by 1.1.1\n WAITS FOR   1.0.1  blog/store/likes.py  (ready, nobody has it)\n LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← the task above\n DOCS        docs/style.md  how every part of the blog is written   the task above\n MORE        vnoc task show likes:save --log · --plan · --rules\n             vnoc task show likes:store\n",
+    "agent_brief": " 1.1.2  + save_like                                 id likes:save · doing\n under  Miniblog › 1 Add likes › 1.1 Store likes\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude (from 1 Add likes)\n\n WRITE       + blog/store/likes.py::save_like     keep one like, a second from the same user does nothing\n             + rest of blog/store/likes.py, as far as this needs (imports)\n CONTEXT     · blog/models/like.py::Like     what a like holds · planned · created by 1.1.1\n WAITS FOR   1.0.1  blog/store/likes.py  (ready, nobody has it)\n LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← the task above\n DOCS        docs/style.md  how every part of the blog is written   the task above\n MORE        vnoc task show likes:save --log · --plan · --rules\n             vnoc task show likes:store\n",
     "brief": {
+      "assigned": {
+        "from": {
+          "id": "likes:likes",
+          "number": "1",
+          "title": "Add likes"
+        },
+        "value": "claude"
+      },
       "check": null,
       "children": [],
       "context": [
@@ -49,6 +57,7 @@
         "vnoc task show likes:save --log · --plan · --rules",
         "vnoc task show likes:store"
       ],
+      "no_code": null,
       "plan": null,
       "rules": {
         "code": [],
@@ -110,7 +119,6 @@
           "why": null
         }
       ],
-      "with": null,
       "write": [
         {
           "implied": null,
@@ -171,8 +179,10 @@
       "all": null,
       "allows": {
         "add": false,
+        "assigned": true,
         "description": true,
         "moves": true,
+        "no_code": true,
         "plan": true,
         "rules": true,
         "title": true,
@@ -220,6 +230,11 @@
         }
       ],
       "fields": {
+        "assigned": "claude",
+        "assigned_from": {
+          "id": "likes:likes",
+          "title": "Add likes"
+        },
         "id": "likes:save",
         "kind": null,
         "labels": [],
@@ -228,8 +243,9 @@
           "how": "plan",
           "when": "2026-12-01 09:30"
         },
-        "skills": [],
-        "with": null
+        "no_code": false,
+        "no_code_from": null,
+        "skills": []
       },
       "handoff": null,
       "plan": null,
@@ -318,8 +334,10 @@
               "all": null,
               "allows": {
                 "add": false,
+                "assigned": true,
                 "description": true,
                 "moves": true,
+                "no_code": true,
                 "plan": true,
                 "rules": true,
                 "title": true,
@@ -367,8 +385,10 @@
               "all": null,
               "allows": {
                 "add": false,
+                "assigned": true,
                 "description": true,
                 "moves": true,
+                "no_code": true,
                 "plan": true,
                 "rules": true,
                 "title": true,
@@ -419,8 +439,10 @@
               "all": null,
               "allows": {
                 "add": false,
+                "assigned": true,
                 "description": true,
                 "moves": true,
+                "no_code": true,
                 "plan": true,
                 "rules": true,
                 "title": true,
@@ -469,8 +491,10 @@
               "all": null,
               "allows": {
                 "add": false,
+                "assigned": true,
                 "description": true,
                 "moves": true,
+                "no_code": true,
                 "plan": true,
                 "rules": true,
                 "title": true,
@@ -518,8 +542,10 @@
               "all": null,
               "allows": {
                 "add": false,
+                "assigned": true,
                 "description": true,
                 "moves": true,
+                "no_code": true,
                 "plan": true,
                 "rules": true,
                 "title": true,
@@ -563,8 +589,10 @@
               "all": null,
               "allows": {
                 "add": false,
+                "assigned": true,
                 "description": true,
                 "moves": true,
+                "no_code": true,
                 "plan": true,
                 "rules": true,
                 "title": true,

@@ -18,7 +18,7 @@ use super::plan::Plan;
 use super::plan_file::{
     Checked, Ctx, Intent, Pending, PlanFile, PlanTask, Refusal, Rewritten, check, check_changed,
 };
-use super::task::{CommitMark, Need, Reviewer, Role, Run, Stored, TaskType, Touch, Words};
+use super::task::{CommitMark, Need, Reviewer, Role, Stored, Touch, Words};
 
 // ------------------------------------------------------------------------------------------------------------------ what a task allows
 
@@ -35,6 +35,10 @@ pub struct Allows {
     pub description: bool,
     /// `edit --why --touch <node>`: it has a read, whose why is edited (a write has no why)
     pub why: bool,
+    /// `edit --assigned`: on any task
+    pub assigned: bool,
+    /// `edit --no-code`: on any task
+    pub no_code: bool,
     /// `edit --body-file`: its `plan.md`
     pub plan: bool,
     /// `edit --rules-file`: its own `rules.md`
@@ -72,6 +76,8 @@ pub fn allows(plan: &Plan, id: &TaskId) -> Allows {
             title: false,
             description: false,
             why: false,
+            assigned: false,
+            no_code: false,
             plan: false,
             rules: false,
             moves: false,
@@ -82,6 +88,8 @@ pub fn allows(plan: &Plan, id: &TaskId) -> Allows {
         title: true,
         description: true,
         why: node.file.touches.iter().any(has_a_why),
+        assigned: true,
+        no_code: true,
         plan: true,
         rules: true,
         moves: true,
@@ -170,7 +178,10 @@ pub struct EditSpec {
     pub check: Option<String>,
     pub kind: Option<String>,
     pub labels: Vec<(String, String)>,
-    pub run: Option<(Option<String>, Option<String>)>,
+    /// `assigned`: `you`, an agent's name, or `none` to take the line off (the task then has the one above it)
+    pub assigned: Option<String>,
+    /// `no-code`: `true` or `false`; `false` under a task that is `no-code` says this one writes
+    pub no_code: Option<bool>,
     /// the stages of its review: `command:<run>` · `agent:<agent>[:<model>]` · `you`; `none` for no review
     pub reviewers: Vec<String>,
     /// the why of the read named by `touch` (a write has none)
@@ -180,6 +191,23 @@ pub struct EditSpec {
     pub node: Option<String>,
     /// `due`: a day `YYYY-MM-DD`, or `none` to take it off (`storage/02` §2). A date is yours: an agent's is refused
     pub due: Option<String>,
+}
+
+/// The leaves with a write at `id` or under it that `no-code = true` on `id` would reach: no task between a leaf and `id` says `no-code` itself.
+fn writes_under(plan: &Plan, id: &TaskId) -> Vec<TaskId> {
+    plan.leaf_ids()
+        .into_iter()
+        .filter(|leaf| plan.task(leaf).is_some_and(|n| n.file.has_write()))
+        .filter(|leaf| {
+            let path = plan.path_to(leaf);
+            let Some(at) = path.iter().position(|t| t == id) else {
+                return false;
+            };
+            path[at + 1..]
+                .iter()
+                .all(|t| plan.task(t).is_some_and(|n| n.file.no_code.is_none()))
+        })
+        .collect()
 }
 
 fn reviewer(text: &str) -> Result<Reviewer, String> {
@@ -321,11 +349,70 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
         }
         file.labels = Words(words);
     }
-    if let Some((agent, model)) = &spec.run {
-        file.run = Some(Run {
-            agent: agent.clone(),
-            model: model.clone(),
-        });
+    if let Some(who) = &spec.assigned {
+        let who = who.trim();
+        let new = match who {
+            "none" => Ok(None),
+            "" => Err(()),
+            who => Ok(Some(who.to_string())),
+        };
+        match new {
+            Ok(new) => {
+                if new != file.assigned {
+                    records.push(Pending::Note(format!(
+                        "assigned was {}, now {}",
+                        file.assigned.as_deref().unwrap_or("none"),
+                        new.as_deref().unwrap_or("none")
+                    )));
+                    file.assigned = new;
+                }
+            }
+            Err(()) => refusals.push(Refusal::new(
+                Some(&label),
+                "`--assigned` says who does the task",
+                format!(
+                    "`vnoc task edit {id} --assigned you`, or an agent's name, or `--assigned none` to take the line off"
+                ),
+            )),
+        }
+    }
+    if let Some(on) = spec.no_code {
+        if on && ctx.plan.state(id) == Some(Stored::Draft) && ctx.plan.children(id).is_empty() {
+            // a draft is turned into a task by `plan --under`, which is the act that moves it out of `draft` (`model/01` §2)
+            refusals.push(Refusal::new(
+                Some(&label),
+                "is a draft: `--no-code true` does not turn a draft into a task",
+                format!(
+                    "`vnoc task plan --under {id} --file <file>`, with `no-code = true` on the task of the file that is {id}"
+                ),
+            ));
+        }
+        if on {
+            // a write under it (its own, or a leaf's below) is refused: nothing under a `no-code` task writes code
+            let writing = writes_under(ctx.plan, id);
+            if !writing.is_empty() {
+                refusals.push(Refusal::new(
+                    Some(&label),
+                    format!(
+                        "`--no-code true` on a task that has {} under it: nothing under a `no-code` task writes code",
+                        writing
+                            .iter()
+                            .map(|w| format!("a write ({})", ctx.plan.label(w)))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                    "take the write out first (`vnoc task drop`), or leave `no-code` off",
+                ));
+            }
+        }
+        if Some(on) != file.no_code {
+            records.push(Pending::Note(format!(
+                "no-code was {}, now {on}",
+                file.no_code
+                    .map_or("not written".to_string(), |v| v.to_string())
+            )));
+            file.no_code = Some(on);
+        }
     }
     if !spec.reviewers.is_empty() {
         if spec.reviewers == ["none"] {
@@ -844,8 +931,11 @@ pub fn export(plan: &Plan, unit: Option<&TaskId>, plans: &BTreeMap<TaskId, Strin
             Some(CommitMark::Message(m)) => t["commit"] = value(m.as_str()),
             None => {}
         }
-        if f.task_type == TaskType::NoCode {
-            t["type"] = value("no-code");
+        if let Some(no_code) = f.no_code {
+            t["no-code"] = value(no_code);
+        }
+        if let Some(who) = &f.assigned {
+            t["assigned"] = value(who.as_str());
         }
         if let Some(o) = &f.options {
             let mut a = Array::new();

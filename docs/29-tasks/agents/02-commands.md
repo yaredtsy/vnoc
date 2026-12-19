@@ -47,7 +47,7 @@ commands
 | | `wait [--timeout <s>]` | block until there is something | 4 |
 | | `hook <event>` | for the agent's program, not for the model ([`01`](01-reaching-the-agent.md) §3) | 2 |
 | **yours** | `add "<title>" [--under <id>] [--description "…"] [--creates\|--changes\|… <node>]` | one task by hand. A top task (no `--under`) needs its `--description` | 1 |
-| | `edit <id>` | title, `--description`, plan, `--rules-file <file>` (its own `rules.md`, whole), check, kind, labels, `--due <date>` (`none` removes it), `[run]`, `--reviewer` (the stages of its review); a read's why (`--why --touch <n>`); `--node <new address>` for a node not built yet: whoever reads it follows. Run by an agent on a leaf of the unit it holds, `--node` is a proposal (`renamed`), and nothing else of `edit` is the agent's ([`../model/02`](../model/02-ghosts-and-new-code.md) §1) | 1 |
+| | `edit <id>` | title, `--description`, plan, `--rules-file <file>` (its own `rules.md`, whole), check, kind, labels, `--due <date>` (`none` removes it), `--assigned <you|name|none>` (who does it), `--no-code <true|false>`, `--reviewer` (the stages of its review); a read's why (`--why --touch <n>`); `--node <new address>` for a node not built yet: whoever reads it follows. Run by an agent on a leaf of the unit it holds, `--node` is a proposal (`renamed`), and nothing else of `edit` is the agent's ([`../model/02`](../model/02-ghosts-and-new-code.md) §1) | 1 |
 | | `move <id> --under <id>\|--before <id>\|--after <id>` | | 1 |
 | | `approve <id> [--without <id>…]` | a proposed plan becomes todo | 1 |
 | | `send-back <id> "<line>"` | say no (§6). Works on any leaf that has not landed, passed or not | 1 |
@@ -103,7 +103,6 @@ change how the rest is read:
  RULES       app/checkout.py   never charge before stock is reserved                   ← notes tagged rule on its nodes and the folders above
              this work         stage files by path                                     ← rules.md of the tasks above it
  SKILLS      payments-sandbox  from the rules of app/
- WITH        claude · sonnet                                                            ← [run], when set
  MORE        vnoc task show k4c1 --log · --plan · vnoc task show <parent>
 ```
 
@@ -118,7 +117,7 @@ change how the rest is read:
 | CONTEXT | each node it must read, **with why**, then that node's notes by title ([`../model/09`](../model/09-context-rules-skills.md) §2) |
 | EXPECTED | on the job of splitting a draft: each node that tasks elsewhere read `from` this draft, with the reader and its why. The split creates each one, or answers it in the plan file: `gives` (another name or place) or `not-given`, each with a why ([`../model/03`](../model/03-needs-flags-experiments.md) §1) |
 | LEARNED | what tasks beside this one called unexpected or left out when they closed ([`../model/07`](../model/07-plans-and-tasks.md) §4.5). Only when there is something |
-| WITH | [`03`](03-agent-and-model.md) |
+| the head's `assigned` and `no-code` lines | `assigned claude (from 1 Add likes)` and `no-code (from 1.2 Research)`: one line each under `under`, only when the task or one above it says it (`no-code` only when it is `true`); *(from …)* names the task above that says it. In the panel they are two of its Fields ([`../model/00`](../model/00-one-rule.md) §7) |
 | the head's `due` line | `due 2026-12-20, from Add likes`, and `· late` or `· due soon`: one line under `under`, only when the task or one above it has a date ([`../storage/02`](../storage/02-the-files.md) §2) |
 
 A merge leaf's brief is its own shape: *merge `main` into `<branch>`*, then each node to keep both in, with both sides' whys, and the unit's check ([`../model/03`](../model/03-needs-flags-experiments.md) §4).
@@ -237,7 +236,7 @@ already proposed: likes (k1a0), the same 5 tasks. Nothing written.
 | each read has a `node` and a `why`: the why is required. A read is the one touch that has a why | a context node says what it is needed for |
 | `kind` on a task is your word for a unit (feature, bug). What a `creates` makes is `node-kind`: `function` · `class` · `file` · `folder` | one key, one meaning |
 | the marks: `unit = true` · `step = true` · `commit = "<message>"` on any task ([`../model/00`](../model/00-one-rule.md) §4). With no `unit` in the file, its top task is the unit | |
-| a leaf with no write and `type = "no-code"`: a question (`options = […]`), a finding (`closes = "agent"`), or a thing done by hand | [`../model/07`](../model/07-plans-and-tasks.md) §4.2 |
+| `no-code = true` on any task: it writes no code, and nothing under it does; a write under it is refused. With `options = […]` it is a question: `options` needs `no-code`, its own or from above. `assigned = "you"` or an agent's name says who does it; the nearest wins, and *Your turn* has a ready task assigned to you. A leaf with no write and no `no-code` is a draft | [`../model/07`](../model/07-plans-and-tasks.md) §4.2, [`../model/00`](../model/00-one-rule.md) §7 |
 | **a question the plan can answer, it answers**: `ok = { <name> = "<why>" }` on a task. For `similar`, `still-used` | one key for every check of a plan, in place of one key each |
 | a read of a node that nothing creates yet says who will: `{ node, why, from = "<key or id of a draft>" }` | a need on that draft, which moves down when it is split ([`../model/03`](../model/03-needs-flags-experiments.md) §1). Without `from` it is refused, with the drafts that could |
 | `needs = ["<key>"]` for a need the touches do not give | most are computed and need no line |

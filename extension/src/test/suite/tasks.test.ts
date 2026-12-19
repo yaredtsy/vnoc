@@ -301,6 +301,22 @@ suite("the task panel", () => {
     assert.strictEqual(likes.bar.reduce((sum, piece) => sum + Number(piece.split(" ")[0]), 0), Number(likes.count!.split("/")[1]), "the bar is the leaves counted");
   });
 
+  test("a leaf says who it is assigned to and the task above that says so, and the task that says it has it as its own", async () => {
+    const save = await idOf("save_like");
+    api.tasksClick(`row:${save}`);
+    await until("the panel of save_like", () => lastPanel()?.id === save && lastPanel()!.head?.line === "save_like");
+    // the fixture assigns *Add likes* to claude: save_like is two levels under it
+    assert.deepStrictEqual(
+      [sections().fields.assigned, sections().fields.assignedFrom, sections().fields.noCode, sections().fields.noCodeFrom],
+      ["claude", "Add likes", false, null],
+      "from above, with the task it is from; it writes code",
+    );
+    const likes = await idOf("Add likes");
+    api.tasksClick(`row:${likes}`);
+    await until("the panel of Add likes", () => lastPanel()?.id === likes && lastPanel()!.head?.line === "Add likes");
+    assert.deepStrictEqual([sections().fields.assigned, sections().fields.assignedFrom], ["claude", null], "its own: from no one");
+  });
+
   test("the Log tab has the made record, oldest first", async () => {
     api.tasksClick("tab:log");
     await until("the Log tab", () => lastPanel()?.tab === "log");

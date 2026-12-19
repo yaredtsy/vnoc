@@ -7,7 +7,7 @@ import { controlsOf, drawnOf } from "./drawn.ts";
 
 // What the panel tells the suite it drew: the core's words, as they were drawn.
 
-const row = (over: Partial<TaskRow>): TaskRow => ({ id: "ab12", number: "1.1.2", parent: "ab00", depth: 0, kind: "leaf", mark: "◐", state: "doing", role: "+", line: "save_like", description: "keep one like", description_from: null, right: null, done: null, all: null, dropped: 0, has_children: false, node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, bar: [], chips: [], held_by: "claude-A", allows: { add: false, title: true, description: true, why: true, plan: true, rules: true, moves: true }, ...over });
+const row = (over: Partial<TaskRow>): TaskRow => ({ id: "ab12", number: "1.1.2", parent: "ab00", depth: 0, kind: "leaf", mark: "◐", state: "doing", role: "+", line: "save_like", description: "keep one like", description_from: null, right: null, done: null, all: null, dropped: 0, has_children: false, node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, bar: [], chips: [], held_by: "claude-A", allows: { add: false, title: true, description: true, why: true, assigned: true, no_code: true, plan: true, rules: true, moves: true }, ...over });
 const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
   sent_back: null,
   handoff: null,
@@ -23,7 +23,7 @@ const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
   check: null,
   rules: [{ lines: ["stage files by path"], from: "the project", source: { kind: "task", id: "m0a1" } }],
   documents: [],
-  fields: { id: "ab12", kind: null, labels: [], made: { by: "you", when: "2026-12-01 09:30", how: "plan" }, skills: [], with: null },
+  fields: { id: "ab12", kind: null, labels: [], made: { by: "you", when: "2026-12-01 09:30", how: "plan" }, skills: [], assigned: null, assigned_from: null, no_code: false, no_code_from: null },
   ...over,
 });
 const answer = (over: Partial<NonNullable<TaskAnswer["task"]>> = {}): TaskAnswer => ({
@@ -96,8 +96,15 @@ test("a description that is the one above is said with the task it is from; the 
   assert.equal(drawnOf("ab12", answer({ sections: sections({ description: null }) }), "brief", false, []).sections?.description, null, "none anywhere above: none");
 });
 
+test("who it is assigned to, and that it writes no code, are said with the task each is from; the task's own is from no one", () => {
+  const fields = { id: "ab12", kind: null, labels: [], made: null, skills: [], assigned: "claude", assigned_from: { id: "ab00", title: "Miniblog" }, no_code: true, no_code_from: null };
+  const drawn = drawnOf("ab12", answer({ sections: sections({ fields }) }), "brief", false, []);
+  assert.deepEqual([drawn.sections?.fields.assigned, drawn.sections?.fields.assignedFrom], ["claude", "Miniblog"]);
+  assert.deepEqual([drawn.sections?.fields.noCode, drawn.sections?.fields.noCodeFrom], [true, null]);
+});
+
 test("the panel draws a control for each edit the core allows, and none for one it does not: a part reads nothing so has no why", () => {
-  const allows = (over: Partial<TaskRow["allows"]>): Partial<TaskRow> => ({ allows: { add: true, title: true, description: true, why: false, plan: true, rules: true, moves: true, ...over } });
+  const allows = (over: Partial<TaskRow["allows"]>): Partial<TaskRow> => ({ allows: { add: true, title: true, description: true, why: false, assigned: true, no_code: true, plan: true, rules: true, moves: true, ...over } });
   assert.deepEqual(drawnOf("ab12", answer(), "brief", false, []).controls, ["title", "description", "why", "plan", "rules"], "a leaf that reads");
   assert.deepEqual(drawnOf("ab00", answer({ row: row(allows({})) }), "brief", false, []).controls, ["title", "description", "plan", "rules"], "a part");
   assert.deepEqual(controlsOf(answer({ row: row(allows({ title: false, description: false, plan: false, rules: false })) }).task), [], "a task the core allows no edit of");

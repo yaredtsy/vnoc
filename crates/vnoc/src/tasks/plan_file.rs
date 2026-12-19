@@ -92,9 +92,11 @@ pub struct PlanTask {
     pub unit: bool,
     pub step: bool,
     pub commit: Option<super::task::CommitMark>,
-    pub no_code: bool,
+    /// `no-code`: the task writes no code. `Some(false)` under a task that says `true` is a task that writes
+    pub no_code: Option<bool>,
+    /// `assigned`: `you`, or an agent's name
+    pub assigned: Option<String>,
     pub options: Option<Vec<String>>,
-    pub closes: Option<String>,
     pub needs: Vec<String>,
     /// a draft's scope
     pub about: Vec<(String, Option<String>)>,
@@ -103,16 +105,16 @@ pub struct PlanTask {
     pub not_given: Vec<(String, Option<String>)>,
     pub skills: Vec<String>,
     pub labels: Vec<(String, String)>,
-    pub run: Option<(Option<String>, Option<String>)>,
     pub home: Option<String>,
     pub doc_names: Vec<String>,
     pub docs: Vec<super::task::Doc>,
 }
 
 impl PlanTask {
-    /// A task with no write and no subtasks is a draft; `has_children` is what the file says.
-    pub fn is_draft(&self, has_children: bool) -> bool {
-        self.write.is_none() && !has_children && !self.no_code
+    /// A task with no write, no subtasks and no `no-code` is a draft; `has_children` is what the file says, and `no_code` what holds for the task (its own line,
+    /// or the nearest above it).
+    pub fn is_draft(&self, has_children: bool, no_code: bool) -> bool {
+        self.write.is_none() && !has_children && !no_code
     }
 }
 
@@ -144,16 +146,15 @@ const TASK_KEYS: &[&str] = &[
     "unit",
     "step",
     "commit",
-    "type",
+    "no-code",
+    "assigned",
     "options",
-    "closes",
     "needs",
     "about",
     "gives",
     "not-given",
     "skills",
     "labels",
-    "run",
     "home",
     "docs",
     "doc",
@@ -162,7 +163,6 @@ const READ_KEYS: &[&str] = &["node", "why", "from"];
 const GIVE_KEYS: &[&str] = &["expected", "node", "why"];
 const NOT_GIVEN_KEYS: &[&str] = &["expected", "why"];
 const ABOUT_KEYS: &[&str] = &["node", "why"];
-const RUN_KEYS: &[&str] = &["agent", "model"];
 const DOC_KEYS: &[&str] = &["path", "url", "why", "name", "always"];
 /// The names a plan can answer in advance (`ok = { <name> = "<why>" }`).
 pub const OK_NAMES: &[&str] = &["similar", "still-used"];
@@ -426,16 +426,20 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
                     "write `commit = \"likes: store them\"`".to_string(),
                 ),
             },
-            "type" => match v.as_str() {
-                Some("no-code") => task.no_code = true,
-                Some(other) => r.refuse(
-                    format!("`type = \"{other}\"` is not a type a plan file can give"),
-                    "the only one is `type = \"no-code\"` (a question, a finding, a thing done by hand)".to_string(),
-                ),
-                None => r.refuse("`type` must be text".to_string(), "write `type = \"no-code\"`".to_string()),
-            },
+            "no-code" => task.no_code = Some(r.flag(k, v)),
+            "assigned" => {
+                if let Some(who) = r.text(k, v) {
+                    if who.trim().is_empty() {
+                        r.refuse(
+                            "`assigned` is empty".to_string(),
+                            "write `assigned = \"you\"`, or an agent's name: `assigned = \"claude\"`".to_string(),
+                        );
+                    } else {
+                        task.assigned = Some(who.trim().to_string());
+                    }
+                }
+            }
             "options" => task.options = Some(r.texts(k, v)),
-            "closes" => task.closes = r.text(k, v),
             "needs" => task.needs = r.texts(k, v),
             "about" => match v.as_array() {
                 Some(list) => {
@@ -503,20 +507,6 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
                     }
                 }
                 None => r.refuse("`labels` must be a table".to_string(), "write `[task.labels]` with `area = \"checkout\"`".to_string()),
-            },
-            "run" => match v.as_object() {
-                Some(o) => {
-                    let (mut agent, mut model) = (None, None);
-                    for (rk, rv) in r.keys(o, RUN_KEYS, "`run`") {
-                        match rk.as_str() {
-                            "agent" => agent = r.text(rk, rv),
-                            "model" => model = r.text(rk, rv),
-                            _ => {}
-                        }
-                    }
-                    task.run = Some((agent, model));
-                }
-                None => r.refuse("`run` must be a table".to_string(), "write `[task.run]` with `agent` and `model`".to_string()),
             },
             "home" => task.home = r.text(k, v),
             "docs" => task.doc_names = r.texts(k, v),

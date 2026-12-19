@@ -656,7 +656,7 @@ export type Notes =
         check: string | null;
         rules: { lines: string[]; from: string; source: string }[];
         documents: { at: string; why: string; because: string }[];
-        fields: { id: string; kind: string | null; labels: string[]; made: string | null; skills: string[]; with: string | null };
+        fields: { id: string; kind: string | null; labels: string[]; made: string | null; skills: string[]; assigned: string | null; assignedFrom: string | null; noCode: boolean; noCodeFrom: string | null };
       } | null;
       children: { id: string; number: string | null; mark: string; line: string; state: string; count: string | null; right: string | null; bar: string[] }[];
       dropped: { id: string; number: string | null; mark: string; line: string; state: string; count: string | null; right: string | null; bar: string[] }[];

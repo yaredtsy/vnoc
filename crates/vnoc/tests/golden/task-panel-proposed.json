@@ -2,8 +2,12 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1  ▣ Add likes                                     id likes:likes · feature · proposed\n under  Miniblog\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n DESCRIPTION people can like a post, and see how many likes it has\n PLAN        People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n             The feed ranks by likes.\n UNDER IT    1.0 new folders and files  proposed · 0 of 1\n             1.1 Store likes            proposed · 0 of 3\n             1.2 Show them              proposed · 0 of 3\n CHECK       pytest\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← this task\n DOCS        docs/likes.md                  what a like is, and what it is not   this task\n             docs/style.md                  how every part of the blog is written   this task\n             https://example.com/api-notes  the notes of the client's team   this task\n WITH        claude · sonnet\n MORE        vnoc task show likes:likes --log · --plan · --rules\n             vnoc task show miniblog:miniblog\n             vnoc task outline likes:likes\n",
+    "agent_brief": " 1  ▣ Add likes                                     id likes:likes · feature · proposed\n under  Miniblog\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude\n\n DESCRIPTION people can like a post, and see how many likes it has\n PLAN        People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n             The feed ranks by likes.\n UNDER IT    1.0 new folders and files  proposed · 0 of 1\n             1.1 Store likes            proposed · 0 of 3\n             1.2 Show them              proposed · 0 of 3\n CHECK       pytest\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← this task\n DOCS        docs/likes.md                  what a like is, and what it is not   this task\n             docs/style.md                  how every part of the blog is written   this task\n             https://example.com/api-notes  the notes of the client's team   this task\n MORE        vnoc task show likes:likes --log · --plan · --rules\n             vnoc task show miniblog:miniblog\n             vnoc task outline likes:likes\n",
     "brief": {
+      "assigned": {
+        "from": null,
+        "value": "claude"
+      },
       "check": "pytest",
       "children": [
         {
@@ -78,6 +82,7 @@
         "vnoc task show miniblog:miniblog",
         "vnoc task outline likes:likes"
       ],
+      "no_code": null,
       "plan": "People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n\nThe feed ranks by likes.\n",
       "rules": {
         "code": [],
@@ -118,10 +123,6 @@
         "project": true
       },
       "waits": [],
-      "with": {
-        "agent": "claude",
-        "model": "sonnet"
-      },
       "write": []
     },
     "buttons": [
@@ -191,8 +192,10 @@
         "all": 1,
         "allows": {
           "add": true,
+          "assigned": true,
           "description": true,
           "moves": true,
+          "no_code": true,
           "plan": true,
           "rules": true,
           "title": true,
@@ -231,8 +234,10 @@
         "all": 3,
         "allows": {
           "add": true,
+          "assigned": true,
           "description": true,
           "moves": true,
+          "no_code": true,
           "plan": true,
           "rules": true,
           "title": true,
@@ -268,8 +273,10 @@
         "all": 3,
         "allows": {
           "add": true,
+          "assigned": true,
           "description": true,
           "moves": true,
+          "no_code": true,
           "plan": true,
           "rules": true,
           "title": true,
@@ -339,8 +346,10 @@
       "all": 7,
       "allows": {
         "add": true,
+        "assigned": true,
         "description": true,
         "moves": true,
+        "no_code": true,
         "plan": true,
         "rules": true,
         "title": true,
@@ -404,6 +413,8 @@
         }
       ],
       "fields": {
+        "assigned": "claude",
+        "assigned_from": null,
         "id": "likes:likes",
         "kind": "feature",
         "labels": [],
@@ -412,8 +423,9 @@
           "how": "plan",
           "when": "2026-12-01 09:30"
         },
-        "skills": [],
-        "with": "claude · sonnet"
+        "no_code": false,
+        "no_code_from": null,
+        "skills": []
       },
       "handoff": null,
       "plan": "People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n\nThe feed ranks by likes.\n",

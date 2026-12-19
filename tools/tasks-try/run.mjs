@@ -100,7 +100,7 @@ function worked(p, workspace, likes) {
     return found.id;
   };
   // the question: a leaf that writes no code, in the part *Store likes* (1.1), asked while the plan is still a proposal
-  const body = `[[task]]\nkey = "own"\nunder = "${id("1.1")}"\ntype = "no-code"\ntitle = "May a user like their own post?"\noptions = ["yes", "no"]\n`;
+  const body = `[[task]]\nkey = "own"\nunder = "${id("1.1")}"\ntitle = "May a user like their own post?"\nno-code = true\nassigned = "you"\noptions = ["yes", "no"]\n`;
   task(p, workspace, ["plan", "--file", "-", "--as", "you"], body);
   task(p, workspace, ["approve", likes, "--as", "you"]);
   const minutes = (n) => new Date(Date.now() - n * 60_000).toISOString().replace(/\.\d+Z$/, "Z");

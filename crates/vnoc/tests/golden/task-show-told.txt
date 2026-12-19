@@ -1,6 +1,7 @@
  1.1.2  + save_like                                 id k1b2 · doing
  under  Miniblog › 1 Add likes › 1.1 Store likes
         A small blog: posts, comments and a feed. Python, with a TypeScript client.
+ assigned claude (from 1 Add likes)
 
  WRITE       + blog/store/likes.py::save_like     keep one like, a second from the same user does nothing
              + rest of blog/store/likes.py, as far as this needs (imports)

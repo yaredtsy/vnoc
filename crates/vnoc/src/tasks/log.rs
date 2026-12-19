@@ -1005,7 +1005,7 @@ mod tests {
     #[test]
     fn a_touch_record_nests_the_touch_in_the_order_of_a_touch() {
         let text = line(
-            r#"touch "how":"found","touch":{"role":"changes","node":"app/a.py::g","id":"0Q8V5W4T2F7KX9M3B6D1RZ4H7K","kind":"function","why":"w","seen":"5d20a1c47be093f2","found":true,"was":"adds","from":"k3d8"}"#,
+            r#"touch "how":"found","touch":{"role":"changes","node":"app/a.py::g","id":"0Q8V5W4T2F7KX9M3B6D1RZ4H7K","kind":"function","why":"w","seen":"5d20a1c47be093f2","found":true,"from":"k3d8"}"#,
         );
         let record = parse_line(&text).unwrap();
         assert_eq!(print_line(&record), format!("{text}\n"));

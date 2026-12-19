@@ -1304,6 +1304,7 @@ pub(super) fn turn_row(plan: &Plan, row: &turn::Row, now: i64) -> TurnRowView {
             "needs you",
             format!("a proposal · {}", row.text.clone().unwrap_or_default()),
         ),
+        Kind::Assigned => ("▸", "needs you", "assigned to you".to_string()),
     };
     TurnRowView {
         id: id.to_string(),

@@ -23,7 +23,8 @@ use super::day::Day;
 use super::ghost_tree::{GhostTree, Mark, Presence, is_dropped, marks};
 use super::id::TaskId;
 use super::plan::Plan;
-use super::task::{Role, Stored, TaskType, Touch};
+use super::task::{Role, Stored, Touch};
+use super::told;
 
 // ------------------------------------------------------------------------------------------------------------------ refusals
 
@@ -360,10 +361,9 @@ pub struct Computed<'c> {
     under: BTreeMap<TaskId, Vec<TaskId>>,
 }
 
-/// Whether a leaf writes code: a question, a finding and a thing done by hand do not (they are closed by words).
+/// Whether a leaf writes code: a question, a piece of research and a thing done by hand do not (`no-code`, its own or the nearest above it): they are closed by words.
 fn writes_code(plan: &Plan, id: &TaskId) -> bool {
-    plan.task(id)
-        .is_some_and(|n| n.file.task_type != TaskType::NoCode)
+    plan.task(id).is_some() && !told::is_no_code(plan, id)
 }
 
 fn stored(plan: &Plan, id: &TaskId) -> Stored {
@@ -375,11 +375,9 @@ fn is_open_leaf(plan: &Plan, id: &TaskId) -> bool {
     plan.task(id).is_some() && plan.children(id).is_empty() && !is_dropped(plan, id)
 }
 
-/// A question or a thing for you to do by hand: written with no code, and not closed by an agent (`closes = "agent"` is a finding).
+/// A task that is assigned to you (`assigned`, its own or the nearest above it): when it is ready it is in *Your turn*.
 fn is_yours(plan: &Plan, id: &TaskId) -> bool {
-    plan.task(id).is_some_and(|n| {
-        n.file.task_type == TaskType::NoCode && n.file.closes.as_deref() != Some("agent")
-    })
+    plan.task(id).is_some() && told::is_yours(plan, id)
 }
 
 /// The needs, a task's unit and what is under what, in one pass.
@@ -3596,14 +3594,14 @@ mod tests {
     }
 
     #[test]
-    fn a_question_makes_no_ghost_and_no_order_and_a_finding_is_a_leaf_like_any() {
+    fn a_question_makes_no_ghost_and_no_order_and_research_is_a_leaf_like_any() {
         let mut r = Rows::new();
         let top = r.top("Miniblog");
         r.question(&top, "A1", "todo");
         let finding = r.raw(
             Some(&top),
             None,
-            "title = \"is the feed slow\"\ntype = \"no-code\"\nstate = \"todo\"\ncloses = \"agent\"\n",
+            "title = \"is the feed slow\"\nno-code = true\nstate = \"todo\"\n",
             &[],
         );
         let plan = r.plan();
@@ -3614,15 +3612,15 @@ mod tests {
         assert_eq!(
             c.shown(&finding),
             Some(Shown::Ready),
-            "an agent closes a finding: it needs nobody"
+            "research is assigned to nobody: it is ready for whoever takes it, and needs nobody"
         );
-        // a need on a finding is met when it is passed, not when it is finished
+        // a need on research is met when it is done, not when it is in review
         let mut r = Rows::new();
         let top = r.top("Miniblog");
         let finding = r.raw(
             Some(&top),
             None,
-            "title = \"is the feed slow\"\ntype = \"no-code\"\nstate = \"review\"\ncloses = \"agent\"\n",
+            "title = \"is the feed slow\"\nno-code = true\nstate = \"review\"\n",
             &[],
         );
         let x = r.leaf(

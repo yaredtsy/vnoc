@@ -5,6 +5,7 @@
 //! | Piece | Is | Source |
 //! |---|---|---|
 //! | the description | the task's own line, else the nearest above it (one walk up the tree, `model/00` §7) | a task |
+//! | `no-code`, `assigned` | the nearest wins: the task's own, else the nearest above it | a task |
 //! | the code's rules | for each node the task writes, the notes tagged `rule` on it and on every folder, file and class above it, the top first | a note on a node |
 //! | the work's rules | `rules.md` of the project task, of each task above, of the task: they add up, the top first | a task |
 //! | skills | the task's own, those of the tasks above it, and those the rule notes name | a task, or a note |
@@ -17,7 +18,7 @@ use super::address::{Address, Kind};
 use super::code::{chain, infer_kind};
 use super::id::TaskId;
 use super::plan::Plan;
-use super::task::Role;
+use super::task::{Role, TaskFile};
 use super::when::{self, Setting};
 
 /// A note on a node, as the walk needs it.
@@ -279,15 +280,67 @@ pub struct Described {
 /// The description of a task: its own, else the nearest one above it, with where it is from. `None` when no task on the way up has one (a top with none:
 /// the rule S9 refuses that when it is written, so it is only a store written by hand).
 pub fn described(plan: &Plan, task: &TaskId) -> Option<Described> {
-    let path = plan.path_to(task);
-    path.iter().rev().find_map(|t| {
-        let text = plan.task(t)?.file.description.as_deref()?.trim();
-        (!text.is_empty()).then(|| Described {
-            text: text.to_string(),
+    nearest(plan, task, |f| {
+        f.description
+            .as_deref()
+            .map(str::trim)
+            .filter(|d| !d.is_empty())
+            .map(str::to_string)
+    })
+    .map(|held| Described {
+        text: held.value,
+        from: held.from,
+    })
+}
+
+/// A line that is set on a task, or on the nearest one above it, and where it is from (`model/00` §7: *the nearest wins*).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held<T> {
+    pub value: T,
+    /// `None`: the task's own. `Some`: the task above it that says it
+    pub from: Option<TaskId>,
+}
+
+/// The nearest task, the asked one first and then each one above it, that has a value for `get`. The one walk of every line that holds for what is
+/// under it.
+fn nearest<T>(plan: &Plan, task: &TaskId, get: impl Fn(&TaskFile) -> Option<T>) -> Option<Held<T>> {
+    plan.path_to(task).iter().rev().find_map(|t| {
+        Some(Held {
+            value: get(&plan.task(t)?.file)?,
             from: (t != task).then(|| t.clone()),
         })
     })
 }
+
+/// `no-code`, from the task or the nearest one above it: `true` says nothing under it writes code, and `false` on a task under one that says `true` says this one
+/// does. `None`: no task on the way up says.
+pub fn no_code(plan: &Plan, task: &TaskId) -> Option<Held<bool>> {
+    nearest(plan, task, |f| f.no_code)
+}
+
+/// Whether the task writes no code: the nearest `no-code` says so. A task none says anything about writes code, or is a draft.
+pub fn is_no_code(plan: &Plan, task: &TaskId) -> bool {
+    no_code(plan, task).is_some_and(|held| held.value)
+}
+
+/// `assigned`: who does the task, from the task or the nearest one above it (`model/00` §2). A line that is written and empty says nothing.
+pub fn assigned(plan: &Plan, task: &TaskId) -> Option<Held<String>> {
+    nearest(plan, task, |f| {
+        f.assigned
+            .as_deref()
+            .map(str::trim)
+            .filter(|a| !a.is_empty())
+            .map(str::to_string)
+    })
+}
+
+/// Whether the task is assigned to you: the nearest `assigned` is the word `you`.
+pub fn is_yours(plan: &Plan, task: &TaskId) -> bool {
+    assigned(plan, task).is_some_and(|held| held.value == YOU)
+}
+
+/// The word `assigned` has for a person, and not an agent's name.
+pub const YOU: &str = "you";
 
 /// A document a task is told of: where it is, why, and whose it is. Its text is never in a brief.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -306,6 +359,10 @@ pub struct DocRef {
 pub struct Told {
     /// what the task does, in one line: its own, or the nearest above it
     pub description: Option<Described>,
+    /// `no-code`: the nearest line, and where it is from
+    pub no_code: Option<Held<bool>>,
+    /// `assigned`: the nearest line, and where it is from
+    pub assigned: Option<Held<String>>,
     /// the documents: its own, those above it that it names, those above it marked `always`
     pub docs: Vec<DocRef>,
     /// the names in its `docs` that no task above it has a document called
@@ -356,6 +413,8 @@ pub fn reaching(node: &Address, kind: &Option<Kind>, notes: &dyn Notes) -> (Vec<
 pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
     let mut out = Told {
         description: described(plan, task),
+        no_code: no_code(plan, task),
+        assigned: assigned(plan, task),
         ..Told::default()
     };
 

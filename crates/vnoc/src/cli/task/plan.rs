@@ -647,8 +647,6 @@ pub async fn edit(global: &Global, args: &TaskEditArgs) -> Result<(), Failure> {
             None => (l.trim().to_string(), String::new()),
         })
         .collect();
-    let run_set = (args.run_agent.is_some() || args.run_model.is_some())
-        .then(|| (args.run_agent.clone(), args.run_model.clone()));
     let holds = {
         let project = crate::cli::project::open_without_driver(global)?;
         Place::find(&project)
@@ -684,7 +682,8 @@ pub async fn edit(global: &Global, args: &TaskEditArgs) -> Result<(), Failure> {
                     check: args.check.clone(),
                     kind: args.kind.clone(),
                     labels,
-                    run: run_set,
+                    assigned: args.assigned.clone(),
+                    no_code: args.no_code,
                     reviewers: args.reviewer.clone(),
                     why: args.why.clone(),
                     touch: args.touch.clone(),

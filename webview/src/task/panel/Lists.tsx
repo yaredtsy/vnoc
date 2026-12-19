@@ -1,10 +1,10 @@
 import { BarButton } from "@/components/BarButton.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import type { TaskPanelCounts, TaskSections } from "@vnoc/shared/tasks.ts";
+import type { TaskDescribedFrom, TaskPanelCounts, TaskSections } from "@vnoc/shared/tasks.ts";
 import { request } from "../../host.ts";
 import { editRules } from "../../sidebar/tasks/store.ts";
 import { Mono } from "../look/Mono.tsx";
-import { toggleRule, useTaskPanel } from "../store.ts";
+import { selectTask, toggleRule, useTaskPanel } from "../store.ts";
 import { followSource } from "./follow.ts";
 import { Line, Section } from "./Section.tsx";
 
@@ -95,8 +95,17 @@ function Field({ name, part, children }: { name: string; part: string; children:
   );
 }
 
+/** *(from Store likes)*: the task above that says a line, as a link that selects it. */
+function FromAbove({ part, what, from }: { part: string; what: string; from: TaskDescribedFrom }) {
+  return (
+    <button type="button" data-part={part} title={`The task that says ${what}: ${from.title}`} className="ml-1.5 text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => selectTask(from.id)}>
+      (from {from.title})
+    </button>
+  );
+}
+
 /**
- * **Fields** (docs/29-tasks/screens/02 §6): the id (copyable), the unit's kind, labels, who made it and when, the skills that hold and which agent and model (`[run]`), one to a row. Words in the window's font; the id is
+ * **Fields** (docs/29-tasks/screens/02 §6): the id (copyable), the unit's kind, labels, who made it and when, the skills that hold, who it is assigned to and that it writes no code (each with the task above that says it, when it is not the task's own), one to a row. Words in the window's font; the id is
  * the editor's.
  */
 export function Fields({ sections }: { sections: TaskSections }) {
@@ -124,9 +133,16 @@ export function Fields({ sections }: { sections: TaskSections }) {
           </span>
         </Field>
       )}
-      {f.with !== null && (
-        <Field name="with" part="with">
-          {f.with}
+      {f.assigned !== null && (
+        <Field name="assigned" part="assigned">
+          <span>{f.assigned}</span>
+          {f.assigned_from !== null && <FromAbove part="assigned-from" what="who it is assigned to" from={f.assigned_from} />}
+        </Field>
+      )}
+      {f.no_code && (
+        <Field name="no-code" part="no-code">
+          <span>writes no code</span>
+          {f.no_code_from !== null && <FromAbove part="no-code-from" what="that it writes no code" from={f.no_code_from} />}
         </Field>
       )}
       {f.skills.map((skill) => (

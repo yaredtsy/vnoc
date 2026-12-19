@@ -15,7 +15,7 @@ use crate::tasks::ghost_tree::{GhostTree, Presence};
 use crate::tasks::id::TaskId;
 use crate::tasks::plan::Plan;
 use crate::tasks::similar::{self, Elsewhere, Finding};
-use crate::tasks::task::{Role, Stored, TaskType};
+use crate::tasks::task::{Role, Stored};
 use crate::tasks::told::{self, Source};
 use crate::tasks::when::{self, Name, Who};
 use crate::tasks::why;
@@ -170,8 +170,13 @@ impl Rc<'_, '_> {
             None if !file.title.is_empty() => file.title.clone(),
             None => String::new(),
         };
-        if file.task_type == TaskType::NoCode && line.line.is_empty() {
-            line.line = "a question".to_string();
+        if line.line.is_empty() && told::is_no_code(self.plan, id) {
+            line.line = if file.options.is_some() {
+                "a question"
+            } else {
+                "no code written"
+            }
+            .to_string();
         }
         let appended = line.appended;
         // every read says why, in one line (a write has no why: its words are the task's description, checked with every task's, in `description`)

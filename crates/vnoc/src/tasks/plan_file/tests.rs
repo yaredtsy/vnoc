@@ -2231,3 +2231,327 @@ fn a_stored_file_with_a_why_on_its_write_loads_with_no_problem() {
         Some("rank by the count of likes")
     );
 }
+
+// ------------------------------------------------------------------------------------------------------------------ no-code and assigned
+
+/// The tasks of a checked file, folded: what `plan` would write.
+fn folded(c: &Checked) -> Plan {
+    fold(
+        c.new
+            .iter()
+            .map(|n| (n.id.clone(), n.file.clone()))
+            .collect(),
+    )
+}
+
+/// The id of the task a key of the file was made into.
+fn id_of_key(c: &Checked, key: &str) -> TaskId {
+    c.new
+        .iter()
+        .find(|n| n.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("no task with the key {key}"))
+        .id
+        .clone()
+}
+
+const WITH_NO_CODE: &str = r#"
+[[task]]
+key         = "top"
+title       = "Likes"
+description = "people can like a post, and see how many likes it has"
+assigned    = "claude"
+
+[[task]]
+key         = "store"
+under       = "top"
+title       = "Store them"
+description = "where a like is kept"
+
+[[task]]
+key         = "look"
+under       = "top"
+title       = "How does the feed rank today?"
+description = "read the feed and say how it orders posts"
+no-code     = true
+
+[[task]]
+key         = "own"
+under       = "top"
+title       = "May a user like their own post?"
+description = "decide, before the route that writes a like"
+no-code     = true
+assigned    = "you"
+options     = ["yes", "no"]
+
+[[task]]
+key         = "try"
+under       = "top"
+title       = "Try it on a real blog"
+description = "use the feature by hand for a day"
+no-code     = true
+assigned    = "you"
+
+[[task]]
+key         = "idea"
+under       = "top"
+title       = "Notify the author of a like"
+description = "the author hears of a like"
+
+[[task]]
+key         = "deep"
+under       = "store"
+title       = "In a table"
+description = "a table of likes"
+
+[[task]]
+key         = "deeper"
+under       = "deep"
+title       = "The columns"
+description = "who liked what"
+
+[[task]]
+under       = "deeper"
+changes     = "blog/feed.py::rank_posts"
+description = "rank by the count of likes"
+"#;
+
+#[test]
+fn research_a_question_a_thing_done_by_hand_and_an_idea_are_read_and_an_idea_is_a_draft() {
+    let c = run(WITH_NO_CODE);
+    accepted(&c);
+    let plan = folded(&c);
+    let state = |key: &str| plan.state(&id_of_key(&c, key));
+    assert_eq!(state("look"), Some(Stored::Todo), "research");
+    assert_eq!(state("own"), Some(Stored::Todo), "a question");
+    assert_eq!(state("try"), Some(Stored::Todo), "a thing done by hand");
+    assert_eq!(state("idea"), Some(Stored::Draft), "no write, no `no-code`");
+    let file = |key: &str| &plan.task(&id_of_key(&c, key)).unwrap().file;
+    assert_eq!(file("look").no_code, Some(true));
+    assert_eq!(file("look").assigned, None);
+    assert_eq!(file("own").assigned.as_deref(), Some("you"));
+    assert_eq!(file("own").options.as_ref().map(Vec::len), Some(2));
+    assert_eq!(file("idea").no_code, None);
+}
+
+#[test]
+fn assigned_from_the_top_reaches_a_leaf_three_levels_down_with_its_source() {
+    let c = run(WITH_NO_CODE);
+    accepted(&c);
+    let plan = folded(&c);
+    let leaf = plan
+        .leaf_ids()
+        .into_iter()
+        .find(|l| plan.task(l).unwrap().file.has_write())
+        .unwrap();
+    assert_eq!(
+        plan.path_to(&leaf).len(),
+        5,
+        "the top, store, deep, deeper, the leaf"
+    );
+    let held = crate::tasks::told::assigned(&plan, &leaf).unwrap();
+    assert_eq!(held.value, "claude");
+    assert_eq!(held.from, Some(id_of_key(&c, "top")));
+    // a task with its own line is its own; research has none above it that says it is not
+    let own = id_of_key(&c, "own");
+    let held = crate::tasks::told::assigned(&plan, &own).unwrap();
+    assert_eq!((held.value.as_str(), held.from), ("you", None));
+    // the nearest wins: it is yours, and it is not the top's
+    assert!(crate::tasks::told::is_yours(&plan, &own));
+    assert!(!crate::tasks::told::is_yours(&plan, &leaf));
+}
+
+#[test]
+fn options_without_no_code_is_refused_and_with_it_from_above_is_not() {
+    let c = run(&one_leaf("options = [\"yes\", \"no\"]\n"));
+    assert_eq!(
+        reasons(&c),
+        vec!["a: `options` on a task that is not `no-code`: only a task that writes no code is a question".to_string()]
+    );
+    assert_eq!(
+        c.refusals[0].fix,
+        "write `no-code = true` on it (or on a task above it)"
+    );
+    // `no-code` on a task above gives it
+    let text = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post\"\nno-code = true\n\n[[task]]\nkey = \"q\"\nunder = \"u\"\ntitle = \"May a user like their own post?\"\noptions = [\"yes\", \"no\"]\n";
+    accepted(&run(text));
+    // one option is not a question
+    let c = run(&one_leaf("no-code = true\noptions = [\"yes\"]\n"));
+    assert!(
+        refused_with(&c, "at least two options"),
+        "{:?}",
+        reasons(&c)
+    );
+}
+
+#[test]
+fn a_write_under_a_no_code_task_is_refused_whether_the_line_is_its_own_or_from_above() {
+    // its own
+    let c = run(&one_leaf(
+        "no-code = true\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n",
+    ));
+    assert_eq!(
+        reasons(&c),
+        vec!["a: is `no-code` and has a write: a task that writes no code has no write (take the write out, or write `no-code = false`)".to_string()]
+    );
+    // from above
+    let text = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post\"\nno-code = true\n\n[[task]]\nkey = \"m\"\nunder = \"u\"\ntitle = \"Rank\"\n\n[[task]]\nkey = \"a\"\nunder = \"m\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n";
+    let c = run(text);
+    // a top has no number and no key here: it is named by its id
+    let said = reasons(&c);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].starts_with("a: has a write under "), "{said:?}");
+    assert!(
+        said[0].ends_with(", which is `no-code`: nothing under it writes code (put the task under another task, or write `no-code = false` on it)"),
+        "{said:?}"
+    );
+    // `no-code = false` says this one writes
+    let text = text.replace(
+        "changes = \"blog/feed.py::rank_posts\"",
+        "no-code = false\nchanges = \"blog/feed.py::rank_posts\"",
+    );
+    accepted(&run(&text));
+}
+
+#[test]
+fn the_keys_a_task_once_had_are_unknown_keys_and_no_word_says_what_they_were() {
+    let finding = ["clo", "ses"].concat();
+    for (key, line) in [
+        ("type", "type = \"no-code\"".to_string()),
+        (finding.as_str(), format!("{finding} = \"agent\"")),
+        (
+            "run",
+            "run = { agent = \"claude\", model = \"sonnet\" }".to_string(),
+        ),
+    ] {
+        let refusals = parse(&one_leaf(&format!("{line}\n"))).unwrap_err();
+        assert_eq!(
+            refusals.iter().map(|r| r.why.as_str()).collect::<Vec<_>>(),
+            vec![format!("unknown key `{key}` in a task")],
+            "{key}"
+        );
+        // the fix is the one of any unknown key: the nearest known key, or the list of them. Never a word of what it was
+        for r in &refusals {
+            for gone in ["was", "removed", "no longer", "instead", "replaced"] {
+                assert!(
+                    !r.why.contains(gone) && !r.fix.contains(gone),
+                    "{key}: {r:?}"
+                );
+            }
+        }
+    }
+    // `[task.run]` as a table is the same
+    let refusals = parse(&format!(
+        "{UNIT}\n[[task]]\nkey = \"a\"\nunder = \"u\"\n\n[task.run]\nagent = \"claude\"\n"
+    ))
+    .unwrap_err();
+    assert_eq!(refusals.len(), 1, "{refusals:?}");
+    assert_eq!(refusals[0].why, "unknown key `run` in a task");
+}
+
+#[test]
+fn assigned_is_text_and_not_empty_and_no_code_is_true_or_false() {
+    for (line, said) in [
+        ("assigned = 3", "`assigned` must be text"),
+        ("assigned = \"  \"", "`assigned` is empty"),
+        ("no-code = \"yes\"", "`no-code` must be true or false"),
+    ] {
+        let refusals = parse(&one_leaf(&format!("{line}\n"))).unwrap_err();
+        assert!(
+            refusals.iter().any(|r| r.why.contains(said)),
+            "{line}: {refusals:?}"
+        );
+    }
+}
+
+#[test]
+fn an_edit_sets_and_takes_off_assigned_and_no_code_and_refuses_no_code_on_a_write() {
+    use crate::tasks::edit::{EditSpec, edit};
+    let c = run(WITH_NO_CODE);
+    accepted(&c);
+    let plan = folded(&c);
+    let (code, you) = (code(), you());
+    let cx = ctx(&plan, &code, &you, Intent::New);
+    let spec = |assigned: Option<&str>, no_code: Option<bool>| EditSpec {
+        assigned: assigned.map(str::to_string),
+        no_code,
+        ..EditSpec::default()
+    };
+    // a parent: the lines are on any task
+    let store = id_of_key(&c, "store");
+    let e = edit(&cx, &store, &spec(Some("you"), None));
+    accepted(&e);
+    let re = e.rewritten.iter().find(|r| r.id == store).unwrap();
+    assert_eq!(re.file.assigned.as_deref(), Some("you"));
+    // `none` takes the line off, and the one above holds again
+    let top = id_of_key(&c, "top");
+    let e = edit(&cx, &top, &spec(Some("none"), None));
+    accepted(&e);
+    assert_eq!(e.rewritten[0].file.assigned, None);
+    assert!(
+        e.rewritten[0]
+            .records
+            .iter()
+            .any(|r| matches!(r, Pending::Note(n) if n == "assigned was claude, now none")),
+        "{:?}",
+        e.rewritten[0].records
+    );
+    // empty is no word
+    let e = edit(&cx, &store, &spec(Some(" "), None));
+    assert!(
+        refused_with(&e, "says who does the task"),
+        "{:?}",
+        reasons(&e)
+    );
+    // `no-code` on research that has nothing under it: fine; on a task with a write under it: refused, with the leaf
+    let look = id_of_key(&c, "look");
+    accepted(&edit(&cx, &look, &spec(None, Some(false))));
+    let e = edit(&cx, &store, &spec(None, Some(true)));
+    assert_eq!(
+        reasons(&e),
+        vec![format!(
+            "{}: `--no-code true` on a task that has a write ({}) under it: nothing under a `no-code` task writes code",
+            plan.label(&store),
+            plan.label(
+                &plan
+                    .leaf_ids()
+                    .into_iter()
+                    .find(|l| plan.task(l).unwrap().file.has_write())
+                    .unwrap()
+            )
+        )]
+    );
+}
+
+#[test]
+fn a_draft_is_turned_into_a_question_by_a_plan_under_it_and_it_keeps_the_lines_it_was_given() {
+    let mut rows = Rows::new();
+    let top = rows.top("Miniblog");
+    let draft = rows.draft(&top, "Should a user like their own post?");
+    let plan = rows.plan();
+    assert_eq!(plan.state(&draft), Some(Stored::Draft));
+    let text = format!(
+        "[[task]]\nkey = \"{draft}\"\ndescription = \"decide, before the leaf that writes a like\"\nno-code = true\nassigned = \"you\"\noptions = [\"yes\", \"no\"]\n"
+    );
+    let under = || Intent::Under {
+        draft: draft.clone(),
+        replace: false,
+    };
+    let c = run_in(&text, &plan, &you(), under());
+    accepted(&c);
+    let re = c.rewritten.iter().find(|r| r.id == draft).unwrap();
+    assert_eq!(re.file.state, Some(Stored::Todo));
+    assert_eq!(re.file.no_code, Some(true));
+    assert_eq!(re.file.assigned.as_deref(), Some("you"));
+    assert_eq!(re.file.options.as_ref().map(Vec::len), Some(2));
+    // and it is a question now, not a draft: the plan reads it so
+    let after = fold(vec![(draft.clone(), re.file.clone())]);
+    assert_eq!(after.state(&draft), Some(Stored::Todo));
+    // the same file without `no-code` leaves a draft with options: refused
+    let bad = text.replace("no-code = true\n", "");
+    let c = run_in(&bad, &plan, &you(), under());
+    assert!(
+        refused_with(&c, "`options` on a task that is not `no-code`"),
+        "{:?}",
+        reasons(&c)
+    );
+}

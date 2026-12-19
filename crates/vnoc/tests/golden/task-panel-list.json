@@ -4,6 +4,7 @@
   "task": {
     "agent_brief": " 3.2  ◇ update every user of the field              id rename:users · list · proposed\n under  Miniblog › 3 Rename Post.body to text\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n DESCRIPTION everything that reads or writes a post's body says text\n UNDER IT    3.2.1 update_post   proposed · 0 of 1\n             3.2.2 show_post     proposed · 0 of 1\n             3.2.3 search_posts  proposed · 0 of 1\n             3.2.4 rank_posts    proposed · 0 of 1\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n MORE        vnoc task show rename:users --log · --plan · --rules\n             vnoc task show rename:rename\n             vnoc task outline rename:users\n",
     "brief": {
+      "assigned": null,
       "check": null,
       "children": [
         {
@@ -67,6 +68,7 @@
         "vnoc task show rename:rename",
         "vnoc task outline rename:users"
       ],
+      "no_code": null,
       "plan": null,
       "rules": {
         "code": [],
@@ -103,7 +105,6 @@
         "project": true
       },
       "waits": [],
-      "with": null,
       "write": []
     },
     "buttons": [
@@ -133,8 +134,10 @@
         "all": null,
         "allows": {
           "add": false,
+          "assigned": true,
           "description": true,
           "moves": true,
+          "no_code": true,
           "plan": true,
           "rules": true,
           "title": true,
@@ -168,8 +171,10 @@
         "all": null,
         "allows": {
           "add": false,
+          "assigned": true,
           "description": true,
           "moves": true,
+          "no_code": true,
           "plan": true,
           "rules": true,
           "title": true,
@@ -203,8 +208,10 @@
         "all": null,
         "allows": {
           "add": false,
+          "assigned": true,
           "description": true,
           "moves": true,
+          "no_code": true,
           "plan": true,
           "rules": true,
           "title": true,
@@ -238,8 +245,10 @@
         "all": null,
         "allows": {
           "add": false,
+          "assigned": true,
           "description": true,
           "moves": true,
+          "no_code": true,
           "plan": true,
           "rules": true,
           "title": true,
@@ -307,8 +316,10 @@
       "all": 4,
       "allows": {
         "add": true,
+        "assigned": true,
         "description": true,
         "moves": true,
+        "no_code": true,
         "plan": true,
         "rules": true,
         "title": true,
@@ -347,6 +358,8 @@
       "description_from": null,
       "documents": [],
       "fields": {
+        "assigned": null,
+        "assigned_from": null,
         "id": "rename:users",
         "kind": "list",
         "labels": [],
@@ -355,8 +368,9 @@
           "how": "plan",
           "when": "2026-12-01 09:30"
         },
-        "skills": [],
-        "with": null
+        "no_code": false,
+        "no_code_from": null,
+        "skills": []
       },
       "handoff": null,
       "plan": null,

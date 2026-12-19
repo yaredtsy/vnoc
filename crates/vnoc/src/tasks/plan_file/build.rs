@@ -15,8 +15,8 @@ use crate::tasks::id::TaskId;
 use crate::tasks::log::{self, EntryId, Head, How, Made, Record};
 use crate::tasks::plan::{Plan, fold};
 use crate::tasks::store::{Change, StoreError};
-use crate::tasks::task::{Need, Role, Run, Stored, TaskFile, TaskType, Touch, Words};
-use crate::tasks::told::ListNotes;
+use crate::tasks::task::{Need, Role, Stored, TaskFile, Touch, Words};
+use crate::tasks::told::{self, ListNotes};
 
 /// What the file is for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -737,8 +737,8 @@ impl<'a> B<'a> {
                 self.own_entry(i, &mut files);
                 continue;
             }
-            let is_draft = task.is_draft(has_children) && !task.about.is_empty()
-                || (task.is_draft(has_children) && task.write.is_none());
+            let is_draft = task.is_draft(has_children, self.no_code_of(i))
+                && (!task.about.is_empty() || task.write.is_none());
             let state = start_state(is_draft && !has_children, by_you);
             let state = if has_children && !by_you {
                 Stored::Proposed
@@ -763,18 +763,15 @@ impl<'a> B<'a> {
             file.commit = task.commit.clone();
             file.ok = Words(task.ok.clone());
             file.options = task.options.clone();
-            file.closes = task.closes.clone();
+            file.no_code = task.no_code;
+            file.assigned = task.assigned.clone();
             file.skills = task.skills.clone();
             file.home = task.home.clone();
             file.doc_names = task.doc_names.clone();
             file.docs = task.docs.clone();
             file.labels = Words(task.labels.clone());
-            file.run = task.run.clone().map(|(agent, model)| Run { agent, model });
             file.made = Some(self.ctx.now.clone());
             file.by = Some(by_text.clone());
-            if task.no_code {
-                file.task_type = TaskType::NoCode;
-            }
             for n in &task.needs {
                 match self.resolve_task(n, Some(i)) {
                     Some(on) => file.needs.push(Need {
@@ -948,6 +945,16 @@ impl<'a> B<'a> {
         if let Some(d) = &task.description {
             file.description = Some(d.trim().to_string());
         }
+        // the lines that say what the draft is turned into: a task that writes no code, who does it, the options of a question
+        if task.no_code.is_some() {
+            file.no_code = task.no_code;
+        }
+        if task.assigned.is_some() {
+            file.assigned = task.assigned.clone();
+        }
+        if task.options.is_some() {
+            file.options = task.options.clone();
+        }
         let mut done = file.clone();
         if task.write.is_some() {
             // the scope is consumed: the draft is a leaf with its write
@@ -981,10 +988,38 @@ impl<'a> B<'a> {
         });
     }
 
+    /// Whether the entry writes no code: the nearest `no-code`, on the entry, on one above it in the file, or on the task of the plan the file hangs on.
+    fn no_code_of(&self, i: usize) -> bool {
+        let mut at = i;
+        loop {
+            let entry = &self.entries[at];
+            if let Some(says) = entry.task.no_code {
+                return says;
+            }
+            match &entry.parent {
+                Some(p) => match self.entries.iter().position(|e| e.id == *p && !e.own) {
+                    Some(above) => at = above,
+                    None => return told::is_no_code(self.ctx.plan, p),
+                },
+                // the draft `--under` plans again is a task of the plan, with the line it has
+                None if entry.own => return told::is_no_code(self.ctx.plan, &entry.id),
+                None => return false,
+            }
+        }
+    }
+
     /// The structure of one entry: what a leaf is, what a task with subtasks is not.
     fn structure(&mut self, i: usize, has_children: bool) {
         let t = self.entries[i].task.clone();
         let key = self.key_label(i);
+        let no_code = self.no_code_of(i);
+        if t.options.is_some() && !no_code {
+            self.refuse(
+                Some(&key),
+                "`options` on a task that is not `no-code`: only a task that writes no code is a question",
+                "write `no-code = true` on it (or on a task above it)",
+            );
+        }
         if has_children {
             if t.write.is_some() {
                 self.refuse(Some(&key), "has subtasks and a write: only a leaf writes", "a task with subtasks has none of `creates`, `changes`, `adds`, `removes`: put the write in a leaf under it");
@@ -1000,7 +1035,7 @@ impl<'a> B<'a> {
             if !t.reads.is_empty() {
                 self.refuse(Some(&key), "reads on a task that writes nothing: they belong to a leaf that writes", "give the task its write (`creates`, `changes`, `adds`, `removes`), or take them out");
             }
-            if t.no_code && t.options.as_ref().is_some_and(|o| o.len() < 2) {
+            if t.options.as_ref().is_some_and(|o| o.len() < 2) {
                 self.refuse(
                     Some(&key),
                     "a question has at least two options",

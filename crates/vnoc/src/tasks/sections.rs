@@ -215,7 +215,7 @@ pub struct Made {
     pub how: String,
 }
 
-/// The small facts: id, kind, labels, who made it and when, the skills that hold, which agent and model.
+/// The small facts: id, kind, labels, who made it and when, the skills that hold, who it is assigned to, and whether it writes no code.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Fields {
     pub id: String,
@@ -224,8 +224,14 @@ pub struct Fields {
     pub labels: Vec<LabelRow>,
     pub made: Option<Made>,
     pub skills: Vec<SkillRow>,
-    /// `claude · sonnet`, when `[run]` is set
-    pub with: Option<String>,
+    /// `assigned`: `you`, or an agent's name; the task's own, or the nearest above it
+    pub assigned: Option<String>,
+    /// the task above that says it, when it is not the task's own
+    pub assigned_from: Option<DescribedFrom>,
+    /// `no-code`: the task writes no code. Only when it is `true`
+    pub no_code: bool,
+    /// the task above that says it, when it is not the task's own
+    pub no_code_from: Option<DescribedFrom>,
 }
 
 /// The task a description is from: its id, to select it, and its title.
@@ -370,13 +376,18 @@ pub(super) fn sections(
                     because: s.because.clone(),
                 })
                 .collect(),
-            with: brief.with.as_ref().and_then(|w| {
-                let words: Vec<&str> = [w.agent.as_deref(), w.model.as_deref()]
-                    .into_iter()
-                    .flatten()
-                    .collect();
-                (!words.is_empty()).then(|| words.join(" · "))
-            }),
+            assigned: brief.assigned.as_ref().map(|a| a.value.clone()),
+            assigned_from: brief
+                .assigned
+                .as_ref()
+                .and_then(|a| a.from.as_ref())
+                .map(DescribedFrom::of),
+            no_code: brief.no_code.is_some(),
+            no_code_from: brief
+                .no_code
+                .as_ref()
+                .and_then(|n| n.from.as_ref())
+                .map(DescribedFrom::of),
         },
     }
 }

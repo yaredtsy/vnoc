@@ -1,6 +1,7 @@
  1.2.1  + like_post                                 id k1c1 · waiting
  under  Miniblog › 1 Add likes › 1.2 Show them
         A small blog: posts, comments and a feed. Python, with a TypeScript client.
+ assigned claude (from 1 Add likes)
 
  WRITE       + blog/api/likes.py::like_post     POST /posts/<id>/like: one like, then the count
              + blog/api/likes.py does not exist yet: create it

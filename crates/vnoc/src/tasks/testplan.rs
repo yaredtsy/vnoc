@@ -196,7 +196,7 @@ impl Rows {
             Some(parent),
             None,
             &format!(
-                "title = \"which store?\"\ntype = \"no-code\"\nkey = \"{key}\"\nstate = \"{state}\"\noptions = [\"a dictionary\", \"a file\"]\n"
+                "title = \"which store?\"\nno-code = true\nassigned = \"you\"\nkey = \"{key}\"\nstate = \"{state}\"\noptions = [\"a dictionary\", \"a file\"]\n"
             ),
             &[],
         )

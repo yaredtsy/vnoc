@@ -6,6 +6,7 @@ under       = "TOP"
 title       = "Add likes"
 description = "people can like a post, and see how many likes it has"
 kind        = "feature"
+assigned    = "claude"
 unit        = true
 check       = "pytest"
 plan        = '''
@@ -16,10 +17,6 @@ The feed ranks by likes.
 rules = '''
 a like is never deleted by a post's author
 '''
-
-[task.run]
-agent = "claude"
-model = "sonnet"
 
 [[task.doc]]
 path = "docs/likes.md"

@@ -192,8 +192,10 @@
         "all": null,
         "allows": {
           "add": false,
+          "assigned": true,
           "description": true,
           "moves": true,
+          "no_code": true,
           "plan": true,
           "rules": true,
           "title": true,
@@ -249,8 +251,10 @@
         "all": 1,
         "allows": {
           "add": true,
+          "assigned": true,
           "description": true,
           "moves": true,
+          "no_code": true,
           "plan": true,
           "rules": true,
           "title": true,
@@ -304,8 +308,10 @@
         "all": 1,
         "allows": {
           "add": true,
+          "assigned": true,
           "description": true,
           "moves": true,
+          "no_code": true,
           "plan": true,
           "rules": true,
           "title": true,

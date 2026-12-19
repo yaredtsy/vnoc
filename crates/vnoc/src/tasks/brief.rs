@@ -3,7 +3,7 @@
 //! The parts come in the order they change how the rest is read. [`make`] fills them from a plan, what is computed of it, what a task is told and the
 //! texts and logs of the store; [`print`] lays them out. Nothing here reads a disk: [`Ctx`] holds what was read.
 //!
-//! What this phase has: the head, *under*, HANDOFF, PLAN, WRITE (with the rest-of-file line and the implied-file line), CONTEXT with where each node is, LEAVE, CHECK, what a waiting leaf waits for, RULES, SKILLS, DOCS, WITH, MORE. Left
+//! What this phase has: the head, *under*, HANDOFF, PLAN, WRITE (with the rest-of-file line and the implied-file line), CONTEXT with where each node is, LEAVE, CHECK, what a waiting leaf waits for, RULES, SKILLS, DOCS, MORE. Left
 //! for later steps: SENT BACK (TK6), CHANGED SINCE PLANNED (TK16), MEETS (TK14), EXPECTED (TK5), LEARNED (TK7).
 
 use std::collections::BTreeMap;
@@ -18,8 +18,8 @@ use super::ghost_tree::Presence;
 use super::id::TaskId;
 use super::log::{Log, Record};
 use super::plan::Plan;
-use super::task::{CommitMark, Role, TaskType, Touch};
-use super::told::{self, DocRef, Level, Notes, Source, Told};
+use super::task::{CommitMark, Role, Touch};
+use super::told::{self, DocRef, Held, Level, Notes, Source, Told};
 
 /// Lines of rules a brief shows in full; past them each source is one line (`model/09` §6).
 pub const RULE_LINES: usize = 40;
@@ -53,6 +53,10 @@ pub struct Brief {
     /// when it must be done, from itself or from a task above, and whether that is late or soon; only when there is a date
     #[serde(skip_serializing_if = "Option::is_none")]
     pub due: Option<DueLine>,
+    /// who does it: `assigned`, the task's own or the nearest above it (`model/00` §7)
+    pub assigned: Option<Said<String>>,
+    /// the task writes no code: `no-code`, the task's own or the nearest above it. Only when it is `true`
+    pub no_code: Option<Said<bool>>,
     /// what you said no with, while nothing has answered it (`model/05` §5): the brief of a task that was sent back starts with it
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sent_back: Option<SentBackLine>,
@@ -74,7 +78,6 @@ pub struct Brief {
     pub rules: Rules,
     pub skills: Vec<Skill>,
     pub docs: Docs,
-    pub with: Option<With>,
     pub more: Vec<String>,
 }
 
@@ -319,10 +322,32 @@ pub struct DocLine {
     pub because: String,
 }
 
+/// A line that holds for a task, and where it is from: the task's own, or the nearest task above it that says it (`model/00` §7).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct With {
-    pub agent: Option<String>,
-    pub model: Option<String>,
+pub struct Said<T> {
+    pub value: T,
+    /// the task above that says it: none when it is the task's own
+    pub from: Option<DescriptionFrom>,
+}
+
+impl<T> Said<T> {
+    fn of(plan: &Plan, held: Held<T>) -> Said<T> {
+        Said {
+            value: held.value,
+            from: held.from.map(|id| DescriptionFrom {
+                number: plan.number(&id).map(str::to_string),
+                title: title_of(plan, &id),
+                id: id.to_string(),
+            }),
+        }
+    }
+
+    /// ` (from 1.2 Store likes)` when it is from a task above; nothing when it is the task's own.
+    pub fn because(&self) -> String {
+        self.from
+            .as_ref()
+            .map_or(String::new(), |from| format!(" {}", from.words()))
+    }
 }
 
 // ------------------------------------------------------------------------------------------------------------------ words
@@ -456,7 +481,6 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         title: title_of(plan, task),
         glyph: match own_touches.first() {
             Some(write) if leaf => glyph_of(write.role).to_string(),
-            _ if node.file.task_type == TaskType::NoCode => "◌".to_string(),
             _ if !leaf => if node.file.unit || plan.parent(task).is_none() {
                 "▣"
             } else {
@@ -539,6 +563,12 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         head,
         under,
         description: description_line(plan, task),
+        assigned: told.assigned.clone().map(|held| Said::of(plan, held)),
+        no_code: told
+            .no_code
+            .clone()
+            .filter(|held| held.value)
+            .map(|held| Said::of(plan, held)),
         sent_back: sent_back(ctx, task),
         handoff: handoff(ctx, task),
         since_planned: since_planned(ctx, task),
@@ -567,10 +597,6 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
             })
             .collect(),
         docs: docs(&told, plan),
-        with: node.file.run.as_ref().map(|r| With {
-            agent: r.agent.clone(),
-            model: r.model.clone(),
-        }),
         more: more(plan, task, leaf),
     })
 }
@@ -960,6 +986,21 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
             due_text(due)
         ));
     }
+    if let Some(who) = &brief.assigned {
+        out.push_str(&format!(
+            " {} {}{}\n",
+            style.paint(Tone::Dim, "assigned"),
+            who.value,
+            who.because()
+        ));
+    }
+    if let Some(no_code) = &brief.no_code {
+        out.push_str(&format!(
+            " {}{}\n",
+            style.paint(Tone::Dim, "no-code"),
+            no_code.because()
+        ));
+    }
     out.push('\n');
     for p in parts(brief) {
         part(style, &mut out, &p.name, &p.lines);
@@ -1210,15 +1251,6 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
         put(&mut all, "DOCS", columns(&rows));
     }
 
-    if let Some(with) = &brief.with {
-        let words: Vec<&str> = [with.agent.as_deref(), with.model.as_deref()]
-            .into_iter()
-            .flatten()
-            .collect();
-        if !words.is_empty() {
-            put(&mut all, "WITH", &[words.join(" · ")]);
-        }
-    }
     put(&mut all, "MORE", &brief.more);
     all
 }
