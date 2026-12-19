@@ -110,6 +110,47 @@ What the rows above leave open, settled while FR1 was built. Where two documents
 | what is left to FR2 | the ripple's one `why` and its nodes' whys; the `touch` that the LEAVE line of a brief names is not built, and its words are not changed |
 | the skill | [`../agents/02`](../agents/02-commands.md) §8 rule 2 still says *say why in one line*: the skill is written again at TK10 |
 
+### FR2, written out
+
+Its rows of [`01-order.md`](01-order.md) §6 are decided. Two commits, each green, then a `docs:` commit with *FR2, as built*
+under this section.
+
+**Commit 1, owed by FR1** (§1: nothing refers to a removed key): `why` out of the plan file's keys of a task, and its special
+fix; `edit --why`'s hint that names `--description`; the problem line for a stored write's `why`. Each is then what any unknown
+key or wrong touch gets.
+
+**Commit 2, the ripple is tasks:**
+
+| Where | What changes |
+|---|---|
+| `tasks/task.rs` | `type = "ripple"`, `of`, `mode`, `names`, `tie`, `skip`, a ripple's `why` and `ok = { wide-ripple, untied }` are not read: no field holds them |
+| `tasks/plan_file.rs`, `plan_file/build.rs`, `plan_file/rules.rs`, `plan_file/answer.rs` | `[task.ripple]` and its nodes are not keys. The checks of a ripple go: its words, `tie`, `untied`, `wide-ripple`. `named` searches the node's own name and counts the nodes a leaf of the plan writes. `still-used`: a caller is answered when a leaf of the plan writes it, or by `ok`. `not-given` deletes the reader's read, with a `touch removed` record that keeps the why. A `[[task]]` that nothing hangs under needs no `key` |
+| `tasks/compute.rs`, `tasks/plan.rs` | `NeedKind::After`, `RemovalRipple`, `ripples()`, the `↳` number: gone. A leaf's number is its place under its parent, as every task's |
+| `tasks/when.rs`, `tasks/plan_file.rs` (`OK_NAMES`) | the situations `untied`, `wide-ripple`, `ripple-grew`, `ripple-outgrew` are not names |
+| `tasks/brief.rs`, `sections.rs`, `told.rs`, `ghosts.rs`, `ghost_tree.rs`, `onnode.rs`, `board.rs`, `edit.rs`, `act.rs`, `list.rs`, `order.rs`, `serve.rs`, `testplan.rs`, `store.rs`, `why.rs`, `cli/task/read.rs`, `cli/task/plan.rs`, `cli/args.rs` | no RIPPLE section, no ripple row or mark, no `skip` filter: every touch is a leaf's, and every leaf is shown as a leaf |
+| `shared/tasks.ts`, the panel (`Touches.tsx`, `Lists.tsx`, `BriefTab.tsx`), `TaskRow.tsx`, `ListRowView.tsx`, `state/planned.ts` | the ripple's fields and drawings go |
+| `storage/02` §2, `agents/02` §4 | the ripple's example goes; a side effect is the form of §4 above (a parent, `kind = "list"`, one leaf each). In the same commit |
+
+**The fixture's `rename.toml`**, the form of §4:
+
+| Task | Under | What |
+|---|---|---|
+| `rename` | the top | *Rename Post.body to text*, its description, `unit = true` (FR5 takes the mark away) |
+| `post` | `rename` | `changes = "blog/models/post.py::Post"`, its description as FR1 left it |
+| `users` | `rename` | *update every user of the field*, `kind = "list"`, description *everything that reads or writes a post's body says text* |
+| four leaves | `users` | `changes` `update_post`, `show_post`, `search_posts`, `rank_posts`; each one's description is its old why |
+
+**In commit 2 too:** the golden files made again and read (a ripple golden is renamed or deleted, said in the report), and
+`tools/tasks-try` true.
+
+Tests: the rename plan gives the same ghosts as before, and every touch is on a leaf of its own; its needs are those of before,
+less what `after` gave (the rename is `with`: none); *`Post` is named in N other nodes; 4 of them are changed by this plan*;
+`still-used` on a removal whose callers are leaves of the plan; `not-given` deletes the read and logs it; `[task.ripple]` in a
+plan file is refused as an unknown key, with no word of what it was. `grep -rni ripple crates/vnoc/src webview/src extension/src
+shared tools/tasks-try` finds nothing (tests included).
+
+Commits: `tasks FR1: no check names a removed key` · `tasks FR2: the ripple is tasks`.
+
 After FR8: **TK7**, as §5 has it.
 
 ## 4. The files after it
