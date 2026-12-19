@@ -322,7 +322,7 @@ pub enum TaskCommand {
     /// Prints the brief of a task: what to write, what to read first, the rules that hold there, what it waits for. `--log` `--plan` `--rules` `--prompt`.
     ///
     /// The brief is one screen, in the order its parts change how the rest is read: the head and what it is under, the handoff of whoever let go of it,
-    /// its plan, WRITE (the node, and why), RIPPLE, CONTEXT (each node to read, with why and where it is), LEAVE, CHECK, RULES and SKILLS (each line
+    /// its plan, WRITE (the node, and why), CONTEXT (each node to read, with why and where it is), LEAVE, CHECK, RULES and SKILLS (each line
     /// with where it is from), DOCS and MORE. `--log` prints what happened to it, `--plan` the whole text of its plan, `--rules` every rule it is told in
     /// full, and `--prompt`, on a step, the brief as a prompt to paste to an agent.
     Show(TaskShowArgs),
@@ -339,7 +339,7 @@ pub enum TaskCommand {
     /// Writes a plan: a whole tree of tasks from one file, or every reason why not. `--file <f>|-` `--dry-run` `--replace <unit>` `--under <draft>` `--as <name>`.
     ///
     /// The file is flat TOML: `[[task]]` tables with a `key` each, `under` naming the key of the task it hangs on (or the id of a task that is there). A
-    /// task has a `description`: one line of what it does (a top task must have one; a task with none has the one above it). A leaf has one write (`creates`, `changes`, `adds`, `removes`), its `[[task.reads]]`, each with a `why`, and its `[task.ripple]`. All of it becomes tasks, or none of it
+    /// task has a `description`: one line of what it does (a top task must have one; a task with none has the one above it). A leaf has one write (`creates`, `changes`, `adds`, `removes`), its `[[task.reads]]`, each with a `why`. All of it becomes tasks, or none of it
     /// does: a refusal lists every reason at once and names what would work, exit `2`. A plan by you is approved as written; by an agent, or by a writer that
     /// is not known, it comes out proposed. `--dry-run` prints the answer and writes nothing. `--replace <unit>` swaps a unit nobody approved; `--under <draft>`
     /// splits a draft in place; `--under <id> --replace` plans the part under a task again.

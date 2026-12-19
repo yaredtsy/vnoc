@@ -312,7 +312,7 @@ impl Store {
         Ok((result, next))
     }
 
-    /// Deletes a task and everything under it into `trash/` (the ripples of its leaves too). It is [`Change::trash`] in a write of its own.
+    /// Deletes a task and everything under it into `trash/`. It is [`Change::trash`] in a write of its own.
     pub fn trash(&mut self, unit: &TaskId) -> Result<TrashEntry, StoreError> {
         self.write(|c| c.trash(unit)).map(|(entry, _)| entry)
     }
@@ -650,7 +650,7 @@ impl Change {
         read_plan(&self.dir).0
     }
 
-    /// Moves a task and everything under it to `trash/`, with a `trashed.toml`. Its ripples go with their leaves.
+    /// Moves a task and everything under it to `trash/`, with a `trashed.toml`.
     pub fn trash(&mut self, unit: &TaskId) -> Result<TrashEntry, StoreError> {
         let plan = self.plan();
         if plan.task(unit).is_none() {
@@ -876,13 +876,12 @@ impl Change {
     }
 }
 
-/// The unit's tasks: the task, then each subtask with what is under it, then its ripples.
+/// The unit's tasks: the task, then each subtask with what is under it.
 fn collect_unit(plan: &Plan, id: &TaskId, out: &mut Vec<TaskId>) {
     out.push(id.clone());
     for child in plan.children(id) {
         collect_unit(plan, child, out);
     }
-    out.extend(plan.ripples(id).iter().cloned());
 }
 
 /// The highest `e<n>` that a log file holds in an `id`, in any line that is JSON, whatever its `type` (a line this version does not know still has
@@ -1764,16 +1763,12 @@ mod tests {
         out
     }
 
-    /// A unit k2b0 with leaves k7f3 and m4d1, and a ripple k9r2 on k7f3; a second unit n5e2 beside it.
+    /// A unit k2b0 with leaves k7f3, m4d1 and k9r2; a second unit n5e2 beside it.
     fn a_plan(store: &mut Store) {
         put(store, &id("k2b0"), &unit_text(None, 1));
         put(store, &id("k7f3"), &leaf_text("k2b0", 1, "todo"));
         put(store, &id("m4d1"), &leaf_text("k2b0", 2, "todo"));
-        put(
-            store,
-            &id("k9r2"),
-            "type = \"ripple\"\nof = \"k7f3\"\nmode = \"with\"\nwhy = \"every caller\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"app/b.py::g\"\ntie = \"caller\"\n",
-        );
+        put(store, &id("k9r2"), &leaf_text("k2b0", 3, "todo"));
         put(store, &id("n5e2"), &unit_text(None, 2));
     }
 
@@ -1793,8 +1788,8 @@ mod tests {
         assert_eq!(entry.id, id("k2b0"));
         assert_eq!(
             entry.tasks.iter().map(TaskId::as_str).collect::<Vec<_>>(),
-            ["k2b0", "k7f3", "k9r2", "m4d1"],
-            "the unit, each task before what is under it, a leaf's ripple after it"
+            ["k2b0", "k7f3", "m4d1", "k9r2"],
+            "the unit, each task before what is under it"
         );
         assert_eq!(store.rev(), rev + 1);
         let left = store.read();

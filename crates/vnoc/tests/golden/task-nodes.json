@@ -7,7 +7,6 @@
       "kind": "class",
       "mark": "+",
       "number": "1.1.1",
-      "ripple": false,
       "task": "likes:like"
     },
     {
@@ -16,7 +15,6 @@
       "kind": "function",
       "mark": "+",
       "number": "1.1.2",
-      "ripple": false,
       "task": "likes:save"
     },
     {
@@ -25,7 +23,6 @@
       "kind": "function",
       "mark": "+",
       "number": "1.1.3",
-      "ripple": false,
       "task": "likes:count"
     }
   ],

@@ -2,7 +2,7 @@
 //! `model/03` §1, `build/03` TK5).
 //!
 //! - [`parse`] reads the flat TOML form (`[[task]]` tables with a `key` each, `under` naming the key of the task it hangs on). A TOML syntax error is one
-//!   [`Refusal`] with its line, and reading stops there; an unknown key is a refusal with the nearest key. Reads and a ripple are read as tables or inline:
+//!   [`Refusal`] with its line, and reading stops there; an unknown key is a refusal with the nearest key. Reads are read as tables or inline:
 //!   the same tasks either way.
 //! - [`check`] runs **every rule at once** over the tasks the file would make and the plan they join, with the code asked through [`Code`], and gives
 //!   [`Checked`]: the refusals, the tasks to write, and the answer. It is one function for every change to a task (`model/08` §5): `plan`, `plan --under`,
@@ -11,7 +11,7 @@
 //!
 //! Pure: it reads no disk and starts nothing. What it needs of the world is given to it ([`Ctx`]).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -62,28 +62,6 @@ pub struct ReadSpec {
     pub from: Option<String>,
 }
 
-/// A node of a ripple.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RippleNodeSpec {
-    pub role: Role,
-    pub node: String,
-    pub kind: Option<String>,
-    pub tie: Option<String>,
-    pub why: Option<String>,
-    pub ok: Vec<(String, String)>,
-}
-
-/// A leaf's ripple: its mode, its one line for all its nodes, and the nodes.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RippleSpec {
-    pub mode: Option<String>,
-    pub why: Option<String>,
-    /// the word its nodes name, when the leaf's node's own name is not the one (`names = "body"`, or a list)
-    pub names: Vec<String>,
-    pub ok: Vec<(String, String)>,
-    pub nodes: Vec<RippleNodeSpec>,
-}
-
 /// What a split answers for a node others read from its draft: it gives it under another name or place.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GiveSpec {
@@ -110,7 +88,6 @@ pub struct PlanTask {
     pub write: Option<(Role, String)>,
     pub node_kind: Option<String>,
     pub reads: Vec<ReadSpec>,
-    pub ripples: Vec<RippleSpec>,
     pub ok: Vec<(String, String)>,
     pub unit: bool,
     pub step: bool,
@@ -135,7 +112,7 @@ pub struct PlanTask {
 impl PlanTask {
     /// A task with no write and no subtasks is a draft; `has_children` is what the file says.
     pub fn is_draft(&self, has_children: bool) -> bool {
-        self.write.is_none() && !has_children && !self.no_code && self.ripples.is_empty()
+        self.write.is_none() && !has_children && !self.no_code
     }
 }
 
@@ -163,7 +140,6 @@ const TASK_KEYS: &[&str] = &[
     "adds",
     "removes",
     "reads",
-    "ripple",
     "ok",
     "unit",
     "step",
@@ -183,24 +159,13 @@ const TASK_KEYS: &[&str] = &[
     "doc",
 ];
 const READ_KEYS: &[&str] = &["node", "why", "from"];
-const RIPPLE_KEYS: &[&str] = &["mode", "why", "names", "ok", "nodes"];
-const RIPPLE_NODE_KEYS: &[&str] = &[
-    "creates",
-    "changes",
-    "adds",
-    "removes",
-    "node-kind",
-    "tie",
-    "why",
-    "ok",
-];
 const GIVE_KEYS: &[&str] = &["expected", "node", "why"];
 const NOT_GIVEN_KEYS: &[&str] = &["expected", "why"];
 const ABOUT_KEYS: &[&str] = &["node", "why"];
 const RUN_KEYS: &[&str] = &["agent", "model"];
 const DOC_KEYS: &[&str] = &["path", "url", "why", "name", "always"];
 /// The names a plan can answer in advance (`ok = { <name> = "<why>" }`).
-pub const OK_NAMES: &[&str] = &["similar", "wide-ripple", "untied", "still-used"];
+pub const OK_NAMES: &[&str] = &["similar", "still-used"];
 
 /// How far two words are: letters that differ, with one inserted or dropped letter counted once.
 pub fn distance(a: &str, b: &str) -> usize {
@@ -396,88 +361,6 @@ fn role_of(key: &str) -> Role {
     }
 }
 
-fn read_ripple_node(r: &mut Reader, t: &serde_json::Map<String, Value>) -> Option<RippleNodeSpec> {
-    let mut role: Option<(Role, String)> = None;
-    let mut node = RippleNodeSpec {
-        role: Role::Changes,
-        node: String::new(),
-        kind: None,
-        tie: None,
-        why: None,
-        ok: Vec::new(),
-    };
-    let mut writes = 0;
-    for (k, v) in r.keys(t, RIPPLE_NODE_KEYS, "a node of a ripple") {
-        match k.as_str() {
-            "creates" | "changes" | "adds" | "removes" => {
-                writes += 1;
-                if let Some(text) = r.text(k, v) {
-                    role = Some((role_of(k), text));
-                }
-            }
-            "node-kind" => node.kind = r.text(k, v),
-            "tie" => node.tie = r.text(k, v),
-            "why" => node.why = r.text(k, v),
-            "ok" => node.ok = r.answers(v),
-            _ => {}
-        }
-    }
-    if writes > 1 {
-        r.refuse(
-            "a node of a ripple has one write".to_string(),
-            "one node, one line: `changes`, `adds` or `removes`".to_string(),
-        );
-    }
-    match role {
-        Some((role, text)) if writes == 1 => {
-            node.role = role;
-            node.node = text;
-            Some(node)
-        }
-        _ => {
-            if writes == 0 {
-                r.refuse(
-                    "a node of a ripple names no node".to_string(),
-                    "write `changes = \"<node>\"`, `adds` or `removes`, and a `tie`".to_string(),
-                );
-            }
-            None
-        }
-    }
-}
-
-fn read_ripple(r: &mut Reader, v: &Value) -> Option<RippleSpec> {
-    let Some(t) = v.as_object() else {
-        r.refuse(
-            "`ripple` must be a table".to_string(),
-            "write `[task.ripple]` with `mode`, `why`, and `[[task.ripple.nodes]]`".to_string(),
-        );
-        return None;
-    };
-    let mut ripple = RippleSpec::default();
-    for (k, v) in r.keys(t, RIPPLE_KEYS, "a ripple") {
-        match k.as_str() {
-            "mode" => ripple.mode = r.text(k, v),
-            "why" => ripple.why = r.text(k, v),
-            // a word, or a list of them
-            "names" => match v {
-                Value::String(word) => ripple.names = vec![word.clone()],
-                _ => ripple.names = r.texts(k, v),
-            },
-            "ok" => ripple.ok = r.answers(v),
-            "nodes" => {
-                for table in r.tables("nodes", v) {
-                    if let Some(node) = read_ripple_node(r, table) {
-                        ripple.nodes.push(node);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    Some(ripple)
-}
-
 fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -> PlanTask {
     let mut task = PlanTask::default();
     let mut writes: Vec<String> = Vec::new();
@@ -530,18 +413,6 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
                     task.reads.push(read);
                 }
             }
-            "ripple" => {
-                // one table, or a list of them (two at most are allowed: one of each mode)
-                let list: Vec<&Value> = match v {
-                    Value::Array(list) => list.iter().collect(),
-                    other => vec![other],
-                };
-                for one in list {
-                    if let Some(ripple) = read_ripple(r, one) {
-                        task.ripples.push(ripple);
-                    }
-                }
-            }
             "ok" => task.ok = r.answers(v),
             "unit" => task.unit = r.flag(k, v),
             "step" => task.step = r.flag(k, v),
@@ -559,7 +430,7 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
                 Some("no-code") => task.no_code = true,
                 Some(other) => r.refuse(
                     format!("`type = \"{other}\"` is not a type a plan file can give"),
-                    "the only one is `type = \"no-code\"` (a question, a finding, a thing done by hand); a ripple is a `[task.ripple]`".to_string(),
+                    "the only one is `type = \"no-code\"` (a question, a finding, a thing done by hand)".to_string(),
                 ),
                 None => r.refuse("`type` must be text".to_string(), "write `type = \"no-code\"`".to_string()),
             },
@@ -677,7 +548,7 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
     if writes.len() > 1 {
         r.refuse(
             format!("has {} writes ({})", writes.len(), writes.join(", ")),
-            "one write; the rest is its ripple, or another leaf".to_string(),
+            "a leaf has one write: put each of the others in a leaf of its own, under a parent".to_string(),
         );
     }
     if task.key.is_empty() {
@@ -842,23 +713,6 @@ pub(crate) fn start_state(is_draft: bool, by_you: bool) -> Stored {
     } else {
         Stored::Proposed
     }
-}
-
-/// `1 node`, `4 nodes`.
-pub(crate) fn plural_nodes(n: usize) -> String {
-    format!("{n} node{}", if n == 1 { "" } else { "s" })
-}
-
-/// Group counts by name, in the order of first appearance.
-pub(crate) fn group<'a>(words: impl Iterator<Item = &'a str>) -> Vec<(String, usize)> {
-    let mut out: BTreeMap<String, (usize, usize)> = BTreeMap::new();
-    for (i, w) in words.enumerate() {
-        let slot = out.entry(w.to_string()).or_insert((i, 0));
-        slot.1 += 1;
-    }
-    let mut v: Vec<(String, (usize, usize))> = out.into_iter().collect();
-    v.sort_by_key(|(_, (first, _))| *first);
-    v.into_iter().map(|(k, (_, n))| (k, n)).collect()
 }
 
 #[allow(dead_code)]

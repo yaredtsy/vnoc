@@ -104,7 +104,7 @@
           "rows": [
             {
               "about": [],
-              "all": 6,
+              "all": 7,
               "allows": {
                 "add": true,
                 "description": true,
@@ -116,7 +116,7 @@
               },
               "bar": [
                 {
-                  "count": 6,
+                  "count": 7,
                   "mark": "◇",
                   "state": "proposed"
                 }
@@ -151,14 +151,14 @@
               "size": {
                 "files": 5,
                 "folder": null,
-                "leaves": 6,
+                "leaves": 7,
                 "nodes": 7,
                 "text": "7 nodes · 5 files"
               },
               "state": "proposed",
               "unit_kind": "feature",
               "why": null,
-              "words": "6 leaves"
+              "words": "7 leaves"
             },
             {
               "about": [],
@@ -220,7 +220,7 @@
             },
             {
               "about": [],
-              "all": 1,
+              "all": 5,
               "allows": {
                 "add": true,
                 "description": true,
@@ -232,7 +232,7 @@
               },
               "bar": [
                 {
-                  "count": 1,
+                  "count": 5,
                   "mark": "◇",
                   "state": "proposed"
                 }
@@ -267,14 +267,14 @@
               "size": {
                 "files": 4,
                 "folder": null,
-                "leaves": 1,
+                "leaves": 5,
                 "nodes": 5,
                 "text": "5 nodes · 4 files"
               },
               "state": "proposed",
               "unit_kind": "refactor",
               "why": null,
-              "words": "1 leaf"
+              "words": "5 leaves"
             }
           ],
           "title": "PROPOSED"

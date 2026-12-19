@@ -63,9 +63,6 @@ pub fn your_turn(plan: &Plan, computed: &Computed, logs: &BTreeMap<TaskId, Log>)
     let mut rows: Vec<(usize, Row)> = Vec::new();
     for (order, id) in plan.depth_first().into_iter().enumerate() {
         let Some(node) = plan.task(&id) else { continue };
-        if node.file.is_ripple() {
-            continue;
-        }
         let log = logs.get(&id);
         let shown = computed.shown(&id);
         let is_unit = computed.item(&id).and_then(|i| i.unit.as_ref()) == Some(&id);

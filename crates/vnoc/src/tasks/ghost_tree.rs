@@ -21,14 +21,14 @@ use super::code::{Code, Found, chain, has_driver, infer_kind};
 use super::compute::{Refusal, RefusalKind};
 use super::id::TaskId;
 use super::plan::Plan;
-use super::task::{Mode, Role, Stored, Touch};
+use super::task::{Role, Stored, Touch};
 
 // ------------------------------------------------------------------------------------------------------------------ the marks
 
 /// One touch of one task, read as the work it asks for, and whose work it is.
 #[derive(Debug, Clone)]
 pub(super) struct Mark {
-    /// who does it: the leaf, or for a ripple `with` its leaf (a ripple taken with its leaf is one piece of work)
+    /// who does it: the leaf
     pub owner: TaskId,
     pub touch: Touch,
 }
@@ -49,31 +49,19 @@ pub(super) fn is_dropped(plan: &Plan, id: &TaskId) -> bool {
         .any(|t| plan.state(t) == Some(Stored::Dropped))
 }
 
-/// Who does the work of a task: itself, or for a ripple `with` its leaf.
-pub(super) fn owner_of(plan: &Plan, id: &TaskId) -> TaskId {
-    match plan.task(id) {
-        Some(n) if n.file.is_ripple() && n.file.mode == Some(Mode::With) => {
-            plan.parent(id).cloned().unwrap_or_else(|| id.clone())
-        }
-        _ => id.clone(),
-    }
-}
-
-/// Every touch that asks for work, of every open leaf and ripple, in the order of the plan. A touch the core found (`found`), one that was skipped
-/// (`skip`) and the scope of a draft (`about`) are not asked for.
+/// Every touch that asks for work, of every open leaf, in the order of the plan. A touch the core found (`found`) and the scope of a draft (`about`) are not asked for.
 pub(super) fn marks(plan: &Plan) -> Vec<Mark> {
     let mut out = Vec::new();
     for id in plan.depth_first() {
         if !plan.children(&id).is_empty() || is_dropped(plan, &id) {
             continue;
         }
-        let owner = owner_of(plan, &id);
         for touch in plan.touches(&id) {
-            if touch.role == Role::About || touch.found || touch.skip.is_some() {
+            if touch.role == Role::About || touch.found {
                 continue;
             }
             out.push(Mark {
-                owner: owner.clone(),
+                owner: id.clone(),
                 touch: touch.clone(),
             });
         }

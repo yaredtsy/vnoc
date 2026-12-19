@@ -243,10 +243,10 @@ test("New Task Here asks an idea or a leaf first; an idea is a draft about the n
 });
 
 test("New Task Here, a leaf: the part is asked (only a part that takes a child), then what it does to the node; the node is the one it was chosen on", async () => {
-  const rows = [partRow("u1", "1", 0, "unit", true), partRow("p1", "1.1", 1, "part", true), partRow("l1", "1.1.1", 2, "leaf", false), partRow("r1", "1.1.1↳", 3, "ripple", false)];
+  const rows = [partRow("u1", "1", 0, "unit", true), partRow("p1", "1.1", 1, "part", true), partRow("l1", "1.1.1", 2, "leaf", false)];
   const h = host({ rows, choose: ["leaf", "p1", "changes"], input: ["rank by likes"] });
   await h.actions.newHere("blog/feed.py::rank_posts");
-  assert.deepEqual(h.chosen[1].map((c) => c.id), ["u1", "p1"], "a leaf and a ripple take none");
+  assert.deepEqual(h.chosen[1].map((c) => c.id), ["u1", "p1"], "a leaf takes none");
   assert.deepEqual(h.sent[0].params, { verb: "add", id: "p1", role: "changes", node: "blog/feed.py::rank_posts", description: "rank by likes" });
 });
 

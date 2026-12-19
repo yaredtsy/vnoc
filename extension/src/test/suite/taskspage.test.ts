@@ -138,7 +138,7 @@ suite("The Tasks page", () => {
     assert.deepStrictEqual(drawn.crumbs, ["Miniblog"], "at the top: the project's name and no path");
     assert.strictEqual(drawn.back, false);
     assert.strictEqual(o.title, "Miniblog");
-    assert.strictEqual(o.size, "2 units · 9 leaves");
+    assert.strictEqual(o.size, "2 units · 10 leaves");
     assert.ok(o.counts.includes("proposed"), o.counts);
     // the parts, in the order of the page: the left column, then the right; *late · due soon* only with a date
     assert.deepStrictEqual(o.parts, ["your-turn", "work", "lately", "next-up", "stuck", "busy", "documents"]);
@@ -171,7 +171,7 @@ suite("The Tasks page", () => {
     assert.strictEqual(last()!.overview!.titles, 1, "the focus is named once: by the page's head line");
     assert.strictEqual(last()!.back, true);
     const o = last()!.overview!;
-    assert.strictEqual(o.size, "6 leaves · 7 nodes · 5 files");
+    assert.strictEqual(o.size, "7 leaves · 7 nodes · 5 files");
     assert.ok(o.work.rows.length >= 2 && o.work.rows.every((r) => /\b1\.\d/.test(r.text)), JSON.stringify(o.work.rows));
     assert.strictEqual(o.yourTurn.count, 0, "the plan that waits for you is another unit's");
     assert.strictEqual(o.yourTurn.empty, "nothing waits for you");
@@ -196,7 +196,7 @@ suite("The Tasks page", () => {
     assert.deepStrictEqual(drawn.columns, ["#", "Task", "State", "Who / waits for", "Size", "Due", "Kind", "Changed"]);
     assert.deepStrictEqual(drawn.crumbs, ["Miniblog"], "at the top: the project's name, as the top task has it, and no path");
     assert.strictEqual(drawn.back, false, "no ← at the top");
-    assert.ok(drawn.summary.startsWith("9 leaves"), drawn.summary);
+    assert.ok(drawn.summary.startsWith("10 leaves"), drawn.summary);
     assert.strictEqual(drawn.group, "plan");
     assert.strictEqual(drawn.show, "all");
     assert.strictEqual(drawn.panel, null, "the panel is closed until a task is selected");
@@ -223,7 +223,7 @@ suite("The Tasks page", () => {
     assert.deepStrictEqual(last()!.crumbs, ["Miniblog", "1 Add likes"], "focused, the path starts with the name");
     assert.strictEqual(last()!.back, true, "and there is a way back");
     assert.ok(last()!.rows.every((r) => r.number!.startsWith("1.")), JSON.stringify(last()!.rows.map((r) => r.number)));
-    assert.ok(last()!.summary.startsWith("6 leaves"), last()!.summary);
+    assert.ok(last()!.summary.startsWith("7 leaves"), last()!.summary);
     api.tasksPageClick("key:Backspace");
     await until("back at All tasks", () => last()!.focus === null && last()!.rows.some((r) => r.number === "2"));
     assert.deepStrictEqual(last()!.crumbs, ["Miniblog"]);
@@ -601,13 +601,19 @@ suite("The Tasks page", () => {
     this.timeout(120_000);
     api.tasksPageClick("focus:");
     await until("the Order at the top", () => last()!.view === "order" && last()!.focus === null && last()!.order !== null && last()!.order!.lanes.length >= 2 && last()!.order!.chained === null, 60_000);
+    // likes has seven leaves, more than the Order opens at first: its lane is opened here, to click a leaf of it (and folded again at the end)
+    const likesLane = last()!.order!.lanes.find((l) => l.line.includes("Add likes"))!;
+    if (!likesLane.open) {
+      api.tasksPageClick(`lane:${likesLane.id}`);
+      await until("likes opened", () => last()!.order!.lanes.some((l) => l.leaves.some((x) => x.number === "1.1.2")), 60_000);
+    }
     const quiet = last()!.order!;
     // the layers: every card above every arrow, and its paint covers what is under it; nothing is picked, nothing is dim
     assert.ok(quiet.layers.cards > quiet.layers.arrows, JSON.stringify(quiet.layers));
     assert.ok(quiet.lanes.flatMap((l) => l.leaves).every((l) => l.opaque && !l.dim && !l.picked), "every card is opaque, none is dim");
     assert.ok(quiet.arrows.every((a) => a.layer === "under" && !a.dim));
     const save = await idOfNumber("1.1.2");
-    const core = await api.request<TasksOrder>("vnoc/tasksOrder", { leaf: save });
+    const core = await api.request<TasksOrder>("vnoc/tasksOrder", { leaf: save, open: [likesLane.id] });
     const asked = core.selection!;
     api.tasksPageClick(`chain:${save}`);
     await until("the chain of 1.1.2", () => last()!.order?.chained?.leaf === save && last()!.order!.chained!.leaves > 0, 60_000);
@@ -620,7 +626,8 @@ suite("The Tasks page", () => {
     assert.deepStrictEqual(o.arrows.filter((a) => a.picked).map((a) => `${a.from}:${a.to}`), asked.arrows.map((a) => `${a.from}:${a.to}`));
     // the rest is dim: follows' and the rename's leaves, and their arrows; none of them is in the chain
     const dim = numbers((l) => l.dim);
-    assert.ok(dim.length > 0 && dim.every((n) => n !== null && !n.startsWith("1.")), `dim: ${dim.join()}`);
+    assert.ok(dim.length > 0 && dim.every((n) => n !== null && (!n.startsWith("1.") || n === "1.2.3")), `dim: ${dim.join()}`);
+    assert.ok(dim.includes("1.2.3"), "the leaf of likes that registers the router is in no chain of 1.1.2: it is dim too");
     assert.ok(o.arrows.filter((a) => a.picked).every((a) => a.layer === "over" && a.strong && !a.dim), "the chain's arrows are strong, in the layer over the dim cards");
     assert.ok(o.arrows.filter((a) => !a.picked).every((a) => a.layer === "under" && !a.strong && a.dim), "the others stay under and dim, the longest chain's too");
     // the layers, bottom to top: every arrow · the cards · the chain's arrows · the chain's cards
@@ -646,6 +653,9 @@ suite("The Tasks page", () => {
       last()!.order!.lanes.flatMap((l) => l.leaves).filter((l) => l.picked).map((l) => l.number),
       ["1.0.1", "1.1.1", "1.1.2", "1.2.1"],
     );
+    // folded again as the core first draws it, for the tests after this one
+    api.tasksPageClick(`lane:${likesLane.id}`);
+    await until("likes folded", () => last()!.order!.lanes.find((l) => l.id === likesLane.id)?.open === false, 60_000);
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 
@@ -672,7 +682,9 @@ suite("The Tasks page", () => {
     const many = o.arrows.filter((a) => a.fromBand || a.toBand);
     assert.ok(many.length > 0 && many.every((a) => a.countWords === null || a.countWords === `${a.count} needs`), JSON.stringify(many.map((a) => [a.count, a.countWords])));
     // a click on the ▸ of a folded unit opens it: its parts are lanes under it, the small one open and the big ones folded
-    const unit = bands[0];
+    // the first big unit: likes is folded too (seven leaves), and its parts are all small
+    const bigId = core.lanes.find((l) => !l.open && l.size > 50)!.id;
+    const unit = bands.find((l) => l.id === bigId)!;
     api.tasksPageClick(`lane:${unit.id}`);
     await until("the unit opened", () => last()!.order!.lanes.find((l) => l.id === unit.id)?.open === true && last()!.order!.lanes.some((l) => l.depth === 1), 60_000);
     const opened = last()!.order!;
@@ -702,7 +714,7 @@ suite("The Tasks page", () => {
     await until("fold all", () => last()!.order!.lanes.length >= 7 && last()!.order!.lanes.every((l) => !l.open && l.depth === 0), 60_000);
     // back to how it opens: Miniblog's units open, the big ones folded
     for (const lane of core.lanes.filter((l) => l.depth === 0 && l.size <= 6)) api.tasksPageClick(`lane:${lane.id}`);
-    await until("as it first opens", () => last()!.order!.lanes.filter((l) => l.open).length === 3, 60_000);
+    await until("as it first opens", () => last()!.order!.lanes.filter((l) => l.open).length === 2, 60_000);
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 
@@ -710,13 +722,15 @@ suite("The Tasks page", () => {
     this.timeout(120_000);
     api.tasksPageClick("focus:");
     await until("the Order at the top", () => last()!.view === "order" && last()!.focus === null && last()!.order !== null && last()!.order!.lanes.length >= 2, 60_000);
-    const [giver, holder] = [await idOfNumber("1.1.1"), await idOfNumber("2.1")];
-    vnoc(["need", holder, "--on", giver, "--why", "not before likes"]);
+    // between follows and the rename (by now the lane of its number is the last: the big plan of the test before is in the store): both lanes are open as the Order first draws them
+    const renameLeaf = last()!.order!.lanes.find((l) => l.line.includes("Rename Post.body to text"))!.leaves[0];
+    const [giver, holder] = [await idOfNumber("2.1"), renameLeaf.id];
+    vnoc(["need", holder, "--on", giver, "--why", "not before follows"]);
     await until("the arrow by hand", () => last()!.order!.arrows.some((a) => a.from === giver && a.to === holder), 60_000);
     const arrow = last()!.order!.arrows.find((a) => a.from === giver && a.to === holder)!;
     assert.deepStrictEqual([arrow.byHand, arrow.dashed, arrow.between], [true, true, true], "by hand: dashed; between two lanes: drawn in full");
     api.tasksPageClick(`arrow:${giver}:${holder}`);
-    await until("its reason", () => last()!.order!.picked === "2.1 by hand: not before likes", 30_000);
+    await until("its reason", () => last()!.order!.picked === `${renameLeaf.number} by hand: not before follows`, 30_000);
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 
@@ -804,7 +818,7 @@ suite("The Tasks page", () => {
     patch(save, (t) => `${t}\n[claim]\nwho = "claude-A"\nworktree = "/work/likes"\nbranch = "likes"\nsince = 2026-12-01T10:00:00Z\n`);
     const rev = path.join(store, "rev");
     fs.writeFileSync(rev, `${Number(fs.readFileSync(rev, "utf8").trim()) + 1}\n`);
-    // the rename is a plan an agent wrote and nobody approved (the test of *Your turn* made it): its leaf's ripple changes `rank_posts`, which `1.2.2` changes
+    // the rename is a plan an agent wrote and nobody approved (the test of *Your turn* made it): its leaf 3.2.4 changes `rank_posts`, which `1.2.2` changes
     const renamed = (await list({})).groups.flatMap((g) => g.rows).find((r) => r.line === "Rename Post.body to text")!;
     const [rename, at] = [renamed.id, renamed.number!];
 
@@ -849,12 +863,12 @@ suite("The Tasks page", () => {
     const waiting = last()!.board!.lanes.flatMap((l) => l.cells).flatMap((c) => c.cards).find((c) => c.number === "1.2.1")!;
     assert.ok(waiting.dim && waiting.right === "needs 1.1.2", `a waiting card is dim and says what it waits for: ${JSON.stringify(waiting)}`);
 
-    // at the top with leaves: hovering 1.2.2 lights the rename's leaf, which changes `rank_posts` through its ripple; nothing else
+    // at the top with leaves: hovering 1.2.2 lights the rename's leaf 3.2.4, which changes `rank_posts`; nothing else
     api.tasksPageClick("focus:");
-    await until("the leaves at the top", () => last()!.focus === null && last()!.board?.show === "leaves" && ids(last()!).some((i) => i.endsWith(`:${at}.1`)), 60_000);
+    await until("the leaves at the top", () => last()!.focus === null && last()!.board?.show === "leaves" && ids(last()!).some((i) => i.endsWith(`:${at}.2.4`)), 60_000);
     const rank = last()!.board!.lanes.flatMap((l) => l.cells).flatMap((c) => c.cards).find((c) => c.number === "1.2.2")!;
-    const meeting = last()!.board!.lanes.flatMap((l) => l.cells).flatMap((c) => c.cards).find((c) => c.number === `${at}.1`)!;
-    assert.deepStrictEqual(rank.meets, [meeting.id], `the core says 1.2.2 meets ${at}.1`);
+    const meeting = last()!.board!.lanes.flatMap((l) => l.cells).flatMap((c) => c.cards).find((c) => c.number === `${at}.2.4`)!;
+    assert.deepStrictEqual(rank.meets, [meeting.id], `the core says 1.2.2 meets ${at}.2.4`);
     api.tasksPageClick(`hover:${rank.id}`);
     await until("the rename's leaf lit", () => last()!.board!.hovered === rank.id && last()!.board!.lit.length === 1, 30_000);
     assert.deepStrictEqual(last()!.board!.lit, [meeting.id]);

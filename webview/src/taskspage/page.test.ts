@@ -90,7 +90,7 @@ test("a unit's rows are folded at first and a parent opens what is under it, one
   const part = tree.find((r) => r.number === "1.1")!;
   const two = foldRows(tree, new Set([likes.id, part.id]));
   assert.ok(two.some((r) => r.number === "1.1.2"));
-  // a leaf with ripples folds them too; an id that is not a parent does nothing
+  // an id that is not a parent does nothing
   assert.equal(foldRows(tree, new Set(["zzzz"])).length, 3);
 });
 

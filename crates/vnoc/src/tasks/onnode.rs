@@ -1,9 +1,9 @@
 //! From a node to its tasks (`docs/29-tasks/screens/02` §8, `build/05` TK25b): the open tasks that touch a node, and how each one does. **A selected file or folder counts everything in it, a
 //! class its methods** (the node itself, and what is inside it by its address, a ghost too: a leaf that reads `save_like` is on `blog/store` before the function is written). *Touches*
-//! is any role, a read too, an idea *about* the node, and a node of a ripple. Each task is once, in the best way it has the node: what writes it, then what reads it, then an idea about it,
-//! then a ripple (`ghosts::How`, the order the marks' lines have). A ripple that is the way is its own row, under its leaf: `↳ ripple of 3.1`.
+//! is any role, a read too, an idea *about* the node. Each task is once, in the best way it has the node: what writes it, then what reads it, then an idea about it
+//! (`ghosts::How`, the order the marks' lines have).
 //!
-//! The rows of the tree and of the List say it with one [`TouchView`] each; the order (the tasks that write first, then those that read, then the ripples) and which parents stand above
+//! The rows of the tree and of the List say it with one [`TouchView`] each; the order (the tasks that write first, then those that read) and which parents stand above
 //! them are made here and in `serve` and `list`, never by a page (P1).
 
 use std::collections::HashMap;
@@ -13,7 +13,7 @@ use serde::Serialize;
 use super::address::Address;
 use super::brief;
 use super::compute::Computed;
-use super::ghosts::{How, is_in, is_open, is_under_prefix, leaf_touch_sources, shown_path};
+use super::ghosts::{How, is_in, is_open, is_under_prefix, leaf_touches, shown_path};
 use super::id::TaskId;
 use super::plan::Plan;
 
@@ -21,9 +21,9 @@ use super::plan::Plan;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TouchView {
     pub how: How,
-    /// the role's mark (`✎`), `·` for a read, `○` for an idea, `↳` for a ripple
+    /// the role's mark (`✎`), `·` for a read, `○` for an idea
     pub mark: &'static str,
-    /// what the row says: `✎ 1.1.2` · `· reads 1.2.1` · `· about 1.4` · `↳ ripple of 3.1`
+    /// what the row says: `✎ 1.1.2` · `· reads 1.2.1` · `· about 1.4`
     pub words: String,
     /// the node of the touch, as a tree id: the node asked for, or one inside it
     pub node: String,
@@ -60,7 +60,7 @@ impl OnNodeView {
     }
 }
 
-/// The tasks that touch `node` and how, by the task the row is of: a leaf, or the ripple that has the node when that is the leaf's best way. Only open tasks: a done or a dropped one is
+/// The tasks that touch `node` and how, by the leaf the row is of. Only open tasks: a done or a dropped one is
 /// none (*Task History* is the Timeline's, piece G).
 pub fn touching(
     plan: &Plan,
@@ -71,15 +71,15 @@ pub fn touching(
     let mut out = HashMap::new();
     for leaf in plan.leaf_ids().into_iter().filter(|l| is_open(computed, l)) {
         let mut best = None;
-        for (touch, how, ripple) in leaf_touch_sources(plan, &leaf) {
+        for (touch, how) in leaf_touches(plan, &leaf) {
             if !is_in(&touch.node, Some(node)) || !is_under_prefix(&touch.node, prefix) {
                 continue;
             }
-            if best.as_ref().is_none_or(|(had, _, _)| how < *had) {
-                best = Some((how, touch, ripple));
+            if best.as_ref().is_none_or(|(had, _)| how < *had) {
+                best = Some((how, touch));
             }
         }
-        let Some((how, touch, ripple)) = best else {
+        let Some((how, touch)) = best else {
             continue;
         };
         let number = plan
@@ -92,10 +92,9 @@ pub fn touching(
             }
             How::Reads => ("·", format!("· reads {number}")),
             How::About => ("○", format!("· about {number}")),
-            How::Ripple => ("↳", format!("↳ ripple of {number}")),
         };
         out.insert(
-            ripple.unwrap_or(&leaf).clone(),
+            leaf.clone(),
             TouchView {
                 how,
                 mark,

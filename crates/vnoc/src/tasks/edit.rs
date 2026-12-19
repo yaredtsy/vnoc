@@ -18,9 +18,7 @@ use super::plan::Plan;
 use super::plan_file::{
     Checked, Ctx, Intent, Pending, PlanFile, PlanTask, Refusal, Rewritten, check, check_changed,
 };
-use super::task::{
-    CommitMark, Mode, Need, Reviewer, Role, Run, Stored, TaskFile, TaskType, Touch, Words,
-};
+use super::task::{CommitMark, Need, Reviewer, Role, Run, Stored, TaskType, Touch, Words};
 
 // ------------------------------------------------------------------------------------------------------------------ what a task allows
 
@@ -33,30 +31,24 @@ pub struct Allows {
     pub add: bool,
     /// `edit --title`
     pub title: bool,
-    /// `edit --description`: on any task (a ripple has its leaf's words)
+    /// `edit --description`: on any task
     pub description: bool,
     /// `edit --why --touch <node>`: it has a read, whose why is edited (a write has no why)
     pub why: bool,
     /// `edit --body-file`: its `plan.md`
     pub plan: bool,
-    /// `edit --rules-file`: its own `rules.md` (a ripple has the rules of its leaf)
+    /// `edit --rules-file`: its own `rules.md`
     pub rules: bool,
     /// `move`
     pub moves: bool,
 }
 
-/// Why `parent` cannot have a task under it, or `None` when it can: a ripple goes with its leaf, and a task that writes is a leaf (`agents/02` §4: *a task with
+/// Why `parent` cannot have a task under it, or `None` when it can: a task that writes is a leaf (`agents/02` §4: *a task with
 /// children has none of `creates`, `changes`, `adds`, `removes`*).
 pub fn cannot_take_children(plan: &Plan, parent: &TaskId) -> Option<Refusal> {
     let node = plan.task(parent)?;
     let label = plan.label(parent);
-    if node.file.is_ripple() {
-        Some(Refusal::new(
-            Some(&label),
-            "a ripple has no tasks under it: it goes with its leaf",
-            "add the task under the leaf's part",
-        ))
-    } else if node.file.has_write() {
+    if node.file.has_write() {
         Some(Refusal::new(
             Some(&label),
             "is a leaf: it writes a node, and only a task that writes nothing has tasks under it",
@@ -67,22 +59,9 @@ pub fn cannot_take_children(plan: &Plan, parent: &TaskId) -> Option<Refusal> {
     }
 }
 
-/// A ripple's words are its leaf's.
-fn ripple_words(plan: &Plan, id: &TaskId) -> Option<Refusal> {
-    let node = plan.task(id)?;
-    node.file.is_ripple().then(|| {
-        Refusal::new(
-            Some(&plan.label(id)),
-            "a ripple has no title, description or plan of its own: they are its leaf's",
-            "edit the leaf",
-        )
-    })
-}
-
-/// Whether a touch has a why that `edit --why --touch <node>` may change: a read's, and a ripple's node (FR2 takes the ripple away). A write has no why: what
-/// the leaf does to its node is its `description` (`model/01` §3).
-pub fn has_a_why(file: &TaskFile, touch: &Touch) -> bool {
-    touch.role == Role::Reads || (file.is_ripple() && touch.role.is_write())
+/// Whether a touch has a why that `edit --why --touch <node>` may change: a read's. What a leaf does to its node is its `description` (`model/01` §3).
+pub fn has_a_why(touch: &Touch) -> bool {
+    touch.role == Role::Reads
 }
 
 /// What the commands below allow on `id` now.
@@ -98,15 +77,14 @@ pub fn allows(plan: &Plan, id: &TaskId) -> Allows {
             moves: false,
         };
     };
-    let words = ripple_words(plan, id).is_none();
     Allows {
         add: cannot_take_children(plan, id).is_none(),
-        title: words,
-        description: words,
-        why: node.file.touches.iter().any(|t| has_a_why(&node.file, t)),
-        plan: words,
-        rules: words,
-        moves: !node.file.is_ripple(),
+        title: true,
+        description: true,
+        why: node.file.touches.iter().any(has_a_why),
+        plan: true,
+        rules: true,
+        moves: true,
     }
 }
 
@@ -251,11 +229,6 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
     let mut texts: Option<String> = None;
     let mut refusals: Vec<Refusal> = Vec::new();
     let label = ctx.plan.label(id);
-    if (spec.title.is_some() || spec.plan.is_some() || spec.description.is_some())
-        && let Some(refusal) = ripple_words(ctx.plan, id)
-    {
-        refusals.push(refusal);
-    }
     let mut records: Vec<Pending> = Vec::new();
     if let Some(title) = &spec.title {
         // the plan is edited, the history never is: the log says what the title was
@@ -293,12 +266,6 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
                 "the rules are yours: an agent does not change what it is told",
                 format!("`vnoc task edit {id} --rules-file <file>` by you"),
             ));
-        } else if node.file.is_ripple() {
-            refusals.push(Refusal::new(
-                Some(&label),
-                "a ripple has no rules of its own: it has its leaf's",
-                "edit the leaf's rules, or a task above it",
-            ));
         } else {
             records.push(Pending::Note("edited the rules".to_string()));
             rules_text = Some(rules.clone());
@@ -316,12 +283,6 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
                 Some(&label),
                 "a date is yours: an agent does not change when a task is due",
                 format!("`vnoc task edit {id} --due {due}` by you"),
-            ));
-        } else if node.file.is_ripple() {
-            refusals.push(Refusal::new(
-                Some(&label),
-                "a ripple has no date of its own: it has its leaf's",
-                "give the date to the leaf, or a task above it",
             ));
         } else {
             let wanted = match due.trim() {
@@ -403,7 +364,7 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
             }
         };
         match target {
-            Some(i) if has_a_why(&file, &file.touches[i]) => {
+            Some(i) if has_a_why(&file.touches[i]) => {
                 file.touches[i].why = Some(why.clone());
                 records.push(Pending::Touch(
                     TouchHow::Changed,
@@ -632,13 +593,6 @@ pub fn move_to(ctx: &Ctx, id: &TaskId, to: &MoveTo) -> Checked {
         );
     };
     let label = plan.label(id);
-    if node.file.is_ripple() {
-        return refused(
-            Some(&label),
-            "a ripple cannot be moved: its place is its leaf's",
-            "move the leaf",
-        );
-    }
     let (parent, place) = match to {
         MoveTo::Under(p) => {
             if plan.task(p).is_none() {
@@ -798,7 +752,7 @@ pub fn need(ctx: &Ctx, id: &TaskId, on: &TaskId, why: Option<&str>, remove: bool
 
 // ------------------------------------------------------------------------------------------------------------------ export
 
-fn put_touch_node(t: &mut Table, touch: &Touch, ripple: bool) {
+fn put_touch_node(t: &mut Table, touch: &Touch) {
     let key = match touch.role {
         Role::Creates => "creates",
         Role::Adds => "adds",
@@ -811,9 +765,6 @@ fn put_touch_node(t: &mut Table, touch: &Touch, ripple: bool) {
     {
         t["node-kind"] = value(kind.as_str());
     }
-    if ripple && let Some(tie) = &touch.tie {
-        t["tie"] = value(tie.as_str());
-    }
 }
 
 fn ok_table(words: &Words) -> Item {
@@ -825,7 +776,7 @@ fn ok_table(words: &Words) -> Item {
 }
 
 /// The plan as one plan file: each task a `[[task]]` with its id as its key, in the order of the plan. `unit`: one unit, with what is under it; with no
-/// unit, every top of the plan. The words of each task (`plan.md`) are its `plan`. The ripple of a leaf is its `[task.ripple]`.
+/// unit, every top of the plan. The words of each task (`plan.md`) are its `plan`.
 pub fn export(plan: &Plan, unit: Option<&TaskId>, plans: &BTreeMap<TaskId, String>) -> String {
     let mut doc = DocumentMut::new();
     let mut tasks = ArrayOfTables::new();
@@ -841,11 +792,7 @@ pub fn export(plan: &Plan, unit: Option<&TaskId>, plans: &BTreeMap<TaskId, Strin
             walk(plan, u, &mut out);
             out
         }
-        None => plan
-            .depth_first()
-            .into_iter()
-            .filter(|t| plan.task(t).is_some_and(|n| !n.file.is_ripple()))
-            .collect(),
+        None => plan.depth_first(),
     };
     // what the core made (a step, a leaf for a new file) is made again by `plan`: it is not in the file, and what hung on it hangs on what it hung on
     let ids: Vec<TaskId> = ids
@@ -923,13 +870,9 @@ pub fn export(plan: &Plan, unit: Option<&TaskId>, plans: &BTreeMap<TaskId, Strin
         if plan.children(id).is_empty()
             && let Some(w) = f.write()
         {
-            put_touch_node(&mut t, w, false);
+            put_touch_node(&mut t, w);
         }
-        let reads: Vec<&Touch> = f
-            .touches
-            .iter()
-            .filter(|x| x.role == Role::Reads && x.skip.is_none())
-            .collect();
+        let reads: Vec<&Touch> = f.touches.iter().filter(|x| x.role == Role::Reads).collect();
         if !reads.is_empty() {
             let mut list = ArrayOfTables::new();
             for r in reads {
@@ -958,48 +901,6 @@ pub fn export(plan: &Plan, unit: Option<&TaskId>, plans: &BTreeMap<TaskId, Strin
                 a.push(x.node.to_string());
             }
             t["about"] = value(a);
-        }
-        let ripples = plan.ripples(id);
-        if !ripples.is_empty() {
-            let mut list = ArrayOfTables::new();
-            for r in ripples {
-                let Some(rf) = plan.task(r).map(|n| &n.file) else {
-                    continue;
-                };
-                let mut rt = Table::new();
-                rt["mode"] = value(match rf.mode {
-                    Some(Mode::After) => "after",
-                    _ => "with",
-                });
-                if let Some(why) = &rf.why {
-                    rt["why"] = value(why.as_str());
-                }
-                if !rf.names.is_empty() {
-                    let mut a = Array::new();
-                    for w in &rf.names {
-                        a.push(w.as_str());
-                    }
-                    rt["names"] = value(a);
-                }
-                if !rf.ok.is_empty() {
-                    rt["ok"] = ok_table(&rf.ok);
-                }
-                let mut nodes = ArrayOfTables::new();
-                for n in &rf.touches {
-                    let mut nt = Table::new();
-                    put_touch_node(&mut nt, n, true);
-                    if let Some(why) = &n.why {
-                        nt["why"] = value(why.as_str());
-                    }
-                    if !n.ok.is_empty() {
-                        nt["ok"] = ok_table(&n.ok);
-                    }
-                    nodes.push(nt);
-                }
-                rt["nodes"] = Item::ArrayOfTables(nodes);
-                list.push(rt);
-            }
-            t["ripple"] = Item::ArrayOfTables(list);
         }
         tasks.push(t);
     }

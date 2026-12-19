@@ -81,7 +81,7 @@
   "rev": 0,
   "rows": [
     {
-      "all": 6,
+      "all": 7,
       "allows": {
         "add": true,
         "description": true,
@@ -103,7 +103,7 @@
           "state": "review"
         },
         {
-          "count": 1,
+          "count": 2,
           "mark": "○",
           "state": "ready"
         },
@@ -369,7 +369,7 @@
       "state": "waiting"
     },
     {
-      "all": 2,
+      "all": 3,
       "allows": {
         "add": true,
         "description": true,
@@ -380,6 +380,11 @@
         "why": false
       },
       "bar": [
+        {
+          "count": 1,
+          "mark": "○",
+          "state": "ready"
+        },
         {
           "count": 2,
           "mark": "⊘",
@@ -423,7 +428,7 @@
       "description_from": null,
       "done": null,
       "dropped": 0,
-      "has_children": true,
+      "has_children": false,
       "held_by": null,
       "id": "likes:router",
       "kind": "leaf",
@@ -441,37 +446,6 @@
         "text": "needs 1.1.2"
       },
       "role": "+",
-      "state": "waiting"
-    },
-    {
-      "all": null,
-      "allows": {
-        "add": false,
-        "description": false,
-        "moves": false,
-        "plan": false,
-        "rules": false,
-        "title": false,
-        "why": true
-      },
-      "bar": [],
-      "chips": [],
-      "depth": 3,
-      "description": "the app serves the new router",
-      "description_from": null,
-      "done": null,
-      "dropped": 0,
-      "has_children": false,
-      "held_by": null,
-      "id": "likes:router ripple",
-      "kind": "ripple",
-      "line": "ripple · with · 0 of 1",
-      "mark": "⊘",
-      "node": null,
-      "number": "1.2.1↳",
-      "parent": "likes:router",
-      "right": null,
-      "role": null,
       "state": "waiting"
     },
     {
@@ -511,6 +485,41 @@
       },
       "role": "✎",
       "state": "waiting"
+    },
+    {
+      "all": null,
+      "allows": {
+        "add": false,
+        "description": true,
+        "moves": true,
+        "plan": true,
+        "rules": true,
+        "title": true,
+        "why": false
+      },
+      "bar": [],
+      "chips": [],
+      "depth": 2,
+      "description": "the app serves the new likes router: register it",
+      "description_from": null,
+      "done": null,
+      "dropped": 0,
+      "has_children": false,
+      "held_by": null,
+      "id": "likes:register",
+      "kind": "leaf",
+      "line": "create_app",
+      "mark": "○",
+      "node": {
+        "address": "blog/api/app.py::create_app",
+        "kind": "function",
+        "name": "create_app"
+      },
+      "number": "1.2.3",
+      "parent": "likes:show",
+      "right": null,
+      "role": "⊕",
+      "state": "ready"
     },
     {
       "all": 3,
@@ -658,7 +667,7 @@
       "state": "proposed"
     },
     {
-      "all": 1,
+      "all": 5,
       "allows": {
         "add": true,
         "description": true,
@@ -670,7 +679,7 @@
       },
       "bar": [
         {
-          "count": 1,
+          "count": 5,
           "mark": "◇",
           "state": "proposed"
         }
@@ -715,7 +724,7 @@
       "description_from": null,
       "done": null,
       "dropped": 0,
-      "has_children": true,
+      "has_children": false,
       "held_by": null,
       "id": "rename:post",
       "kind": "leaf",
@@ -733,34 +742,180 @@
       "state": "proposed"
     },
     {
+      "all": 4,
+      "allows": {
+        "add": true,
+        "description": true,
+        "moves": true,
+        "plan": true,
+        "rules": true,
+        "title": true,
+        "why": false
+      },
+      "bar": [
+        {
+          "count": 4,
+          "mark": "◇",
+          "state": "proposed"
+        }
+      ],
+      "chips": [],
+      "depth": 1,
+      "description": "everything that reads or writes a post's body says text",
+      "description_from": null,
+      "done": 0,
+      "dropped": 0,
+      "has_children": true,
+      "held_by": null,
+      "id": "rename:users",
+      "kind": "part",
+      "line": "update every user of the field",
+      "mark": "◇",
+      "node": null,
+      "number": "3.2",
+      "parent": "rename:rename",
+      "right": null,
+      "role": null,
+      "state": "proposed"
+    },
+    {
       "all": null,
       "allows": {
         "add": false,
-        "description": false,
-        "moves": false,
-        "plan": false,
-        "rules": false,
-        "title": false,
-        "why": true
+        "description": true,
+        "moves": true,
+        "plan": true,
+        "rules": true,
+        "title": true,
+        "why": false
       },
       "bar": [],
       "chips": [],
       "depth": 2,
-      "description": "everything that reads or writes a post's body must say text",
+      "description": "it writes post.body from the request",
       "description_from": null,
       "done": null,
       "dropped": 0,
       "has_children": false,
       "held_by": null,
-      "id": "rename:post ripple",
-      "kind": "ripple",
-      "line": "ripple · with · 0 of 4",
+      "id": "rename:update",
+      "kind": "leaf",
+      "line": "update_post",
       "mark": "◇",
-      "node": null,
-      "number": "3.1↳",
-      "parent": "rename:post",
+      "node": {
+        "address": "blog/api/posts.py::update_post",
+        "kind": "function",
+        "name": "update_post"
+      },
+      "number": "3.2.1",
+      "parent": "rename:users",
       "right": null,
-      "role": null,
+      "role": "✎",
+      "state": "proposed"
+    },
+    {
+      "all": null,
+      "allows": {
+        "add": false,
+        "description": true,
+        "moves": true,
+        "plan": true,
+        "rules": true,
+        "title": true,
+        "why": false
+      },
+      "bar": [],
+      "chips": [],
+      "depth": 2,
+      "description": "it reads post.body for the answer",
+      "description_from": null,
+      "done": null,
+      "dropped": 0,
+      "has_children": false,
+      "held_by": null,
+      "id": "rename:show",
+      "kind": "leaf",
+      "line": "show_post",
+      "mark": "◇",
+      "node": {
+        "address": "blog/api/posts.py::show_post",
+        "kind": "function",
+        "name": "show_post"
+      },
+      "number": "3.2.2",
+      "parent": "rename:users",
+      "right": null,
+      "role": "✎",
+      "state": "proposed"
+    },
+    {
+      "all": null,
+      "allows": {
+        "add": false,
+        "description": true,
+        "moves": true,
+        "plan": true,
+        "rules": true,
+        "title": true,
+        "why": false
+      },
+      "bar": [],
+      "chips": [],
+      "depth": 2,
+      "description": "it looks for the word in post.body",
+      "description_from": null,
+      "done": null,
+      "dropped": 0,
+      "has_children": false,
+      "held_by": null,
+      "id": "rename:search",
+      "kind": "leaf",
+      "line": "search_posts",
+      "mark": "◇",
+      "node": {
+        "address": "blog/store/posts.py::search_posts",
+        "kind": "function",
+        "name": "search_posts"
+      },
+      "number": "3.2.3",
+      "parent": "rename:users",
+      "right": null,
+      "role": "✎",
+      "state": "proposed"
+    },
+    {
+      "all": null,
+      "allows": {
+        "add": false,
+        "description": true,
+        "moves": true,
+        "plan": true,
+        "rules": true,
+        "title": true,
+        "why": false
+      },
+      "bar": [],
+      "chips": [],
+      "depth": 2,
+      "description": "it orders posts by the length of post.body",
+      "description_from": null,
+      "done": null,
+      "dropped": 0,
+      "has_children": false,
+      "held_by": null,
+      "id": "rename:rank",
+      "kind": "leaf",
+      "line": "rank_posts",
+      "mark": "◇",
+      "node": {
+        "address": "blog/feed.py::rank_posts",
+        "kind": "function",
+        "name": "rank_posts"
+      },
+      "number": "3.2.4",
+      "parent": "rename:users",
+      "right": null,
+      "role": "✎",
       "state": "proposed"
     }
   ],

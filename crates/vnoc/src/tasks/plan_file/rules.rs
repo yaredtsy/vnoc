@@ -4,18 +4,18 @@
 
 use std::collections::BTreeMap;
 
-use super::answer::{Answer, AnswerTask, DiffRow, NamedIn, NeedLine, NewNode, ToldLeaf, Widest};
+use super::answer::{Answer, AnswerTask, DiffRow, NamedIn, NeedLine, NewNode, ToldLeaf};
 use super::build::B;
-use super::{GiveSpec, Refusal, group, said};
+use super::{GiveSpec, Refusal, said};
 use crate::tasks::address::{Address, Kind};
 use crate::tasks::brief::RULE_LINES;
-use crate::tasks::code::{Code, Found, Lie, inside, lie, split_name, whole_word};
+use crate::tasks::code::{Code, Found, Lie, inside, lie, split_name};
 use crate::tasks::compute::{self, Computed, NeedKind};
 use crate::tasks::ghost_tree::{GhostTree, Presence};
 use crate::tasks::id::TaskId;
 use crate::tasks::plan::Plan;
 use crate::tasks::similar::{self, Elsewhere, Finding};
-use crate::tasks::task::{Mode, Role, Stored, TaskType};
+use crate::tasks::task::{Role, Stored, TaskType};
 use crate::tasks::told::{self, Source};
 use crate::tasks::when::{self, Name, Who};
 use crate::tasks::why;
@@ -33,7 +33,6 @@ struct Rc<'a, 'b> {
     refusals: Vec<Refusal>,
     tasks: BTreeMap<TaskId, AnswerTask>,
     notices: Vec<String>,
-    widest: Vec<Widest>,
     bare: bool,
 }
 
@@ -59,10 +58,6 @@ pub fn short_name(address: &Address) -> String {
             }
         }
     }
-}
-
-fn names(text: &str, name: &str) -> bool {
-    whole_word(name).is_some_and(|re| re.is_match(text))
 }
 
 impl Rc<'_, '_> {
@@ -169,7 +164,6 @@ impl Rc<'_, '_> {
             similar: Vec::new(),
             named_in: None,
             answered: Vec::new(),
-            untied: Vec::new(),
         };
         line.line = match file.write() {
             Some(w) => format!("{} {}", mark(w.role), w.node),
@@ -185,9 +179,9 @@ impl Rc<'_, '_> {
             for t in file
                 .touches
                 .iter()
-                .filter(|t| t.role == Role::Reads && !t.found && t.skip.is_none())
+                .filter(|t| t.role == Role::Reads && !t.found)
             {
-                if let Err(problem) = why::check(t.why.as_deref(), t.role, &t.node) {
+                if let Err(problem) = why::check(t.why.as_deref()) {
                     self.refuse(
                         id,
                         format!("the read of `{}`: {problem}", t.node),
@@ -218,16 +212,8 @@ impl Rc<'_, '_> {
                 self.removal(id, &w.node, &file.ok.0, &mut line);
             }
         }
-        for t in file
-            .touches
-            .iter()
-            .filter(|t| t.role == Role::Reads && t.skip.is_none())
-        {
+        for t in file.touches.iter().filter(|t| t.role == Role::Reads) {
             self.exists(id, Role::Reads, &t.node, t.from.as_ref());
-        }
-        let ripples = self.plan.ripples(id).to_vec();
-        for r in ripples {
-            self.ripple(id, &r, &mut line);
         }
         self.tasks.insert(id.clone(), line);
     }
@@ -324,54 +310,47 @@ impl Rc<'_, '_> {
         }
     }
 
-    /// In how many other nodes a changed or removed node is named, beside how many the ripples list.
+    /// In how many other nodes a changed or removed node is named, and how many of them a leaf of the plan writes: a line, never a refusal.
     fn named(&mut self, id: &TaskId, node: &Address, line: &mut AnswerTask) {
         if node.name.is_none() || !self.code.find(node, None).is_here() {
             return;
         }
-        // the word a ripple says, else the node's own name: a line, never a refusal
-        let mut words: Vec<String> = Vec::new();
-        for r in self.plan.ripples(id) {
-            for w in self
-                .plan
-                .task(r)
-                .map(|n| n.file.names.clone())
-                .unwrap_or_default()
-            {
-                if !words.contains(&w) {
-                    words.push(w);
-                }
-            }
-        }
-        let searched = if words.is_empty() {
-            vec![short_name(node)]
-        } else {
-            words.clone()
-        };
         let mut others: Vec<Address> = Vec::new();
-        for name in &searched {
-            for a in self.code.named_in(name) {
-                // a node with a name: a file that only imports it, outside any def, is no node that names it
-                if a.name.is_some() && a != *node && !inside(&a, node) && !others.contains(&a) {
-                    others.push(a);
-                }
+        for a in self.code.named_in(&short_name(node)) {
+            // a node with a name: a file that only imports it, outside any def, is no node that names it
+            if a.name.is_some() && a != *node && !inside(&a, node) && !others.contains(&a) {
+                others.push(a);
             }
         }
-        let ripple: usize = self
-            .plan
-            .ripples(id)
+        let writers = self.writers_but(id);
+        let changed = others
             .iter()
-            .map(|r| self.plan.touches(r).len())
-            .sum();
+            .filter(|a| writers.iter().any(|w| *w == **a || inside(a, w)))
+            .count();
         line.named_in = Some(NamedIn {
             node: node.to_string(),
             others: others.len(),
-            ripple,
-            words,
+            changed,
         });
     }
 
-    /// `still-used`: every node that names what is removed is changed by another leaf of the plan, or is in the removal's ripple, or is answered.
+    /// The node each other leaf of the plan writes.
+    fn writers_but(&self, id: &TaskId) -> Vec<Address> {
+        self.plan
+            .leaf_ids()
+            .into_iter()
+            .filter(|l| l != id)
+            .filter_map(|l| {
+                self.plan
+                    .task(&l)
+                    .and_then(|n| n.file.write().cloned())
+                    .filter(|w| w.role.is_write())
+                    .map(|w| w.node)
+            })
+            .collect()
+    }
+
+    /// `still-used`: every node that names what is removed is changed by another leaf of the plan, or is answered.
     fn removal(
         &mut self,
         id: &TaskId,
@@ -382,34 +361,11 @@ impl Rc<'_, '_> {
         if !self.code.find(node, None).is_here() {
             return;
         }
-        let ripple_nodes: Vec<Address> = self
-            .plan
-            .ripples(id)
-            .iter()
-            .flat_map(|r| self.plan.touches(r).iter().map(|t| t.node.clone()))
-            .collect();
-        let writers: Vec<(TaskId, Address)> = self
-            .plan
-            .leaf_ids()
-            .into_iter()
-            .filter(|l| l != id)
-            .filter_map(|l| {
-                self.plan
-                    .task(&l)
-                    .and_then(|n| n.file.write().cloned())
-                    .filter(|w| w.role.is_write())
-                    .map(|w| (l, w.node))
-            })
-            .collect();
+        let writers = self.writers_but(id);
         let mut loose: Vec<(Address, Address)> = Vec::new();
         for (caller, named) in compute::callers_of(self.code, node) {
-            let in_ripple = ripple_nodes
-                .iter()
-                .any(|r| *r == caller || inside(&caller, r));
-            let written = writers
-                .iter()
-                .any(|(_, w)| *w == caller || inside(&caller, w));
-            if !in_ripple && !written {
+            let written = writers.iter().any(|w| *w == caller || inside(&caller, w));
+            if !written {
                 loose.push((caller, named));
             }
         }
@@ -431,139 +387,9 @@ impl Rc<'_, '_> {
             None => self.refuse(
                 id,
                 format!("still-used: {}", list.join("; ")),
-                "change it in an earlier leaf, or put it in this removal's ripple (`with`), or say why it is not a use: `ok = { still-used = \"<why it is not a use>\" }`",
+                "change it in an earlier leaf, or say why it is not a use: `ok = { still-used = \"<why it is not a use>\" }`",
             ),
         }
-    }
-
-    // ------------------------------------------------------------------------------------------------------------------- a ripple
-
-    fn ripple(&mut self, leaf: &TaskId, ripple: &TaskId, line: &mut AnswerTask) {
-        let Some(rnode) = self.plan.task(ripple) else {
-            return;
-        };
-        let rfile = rnode.file.clone();
-        let Some(w) = self.plan.task(leaf).and_then(|n| n.file.write().cloned()) else {
-            self.refuse(
-                leaf,
-                "a ripple on a task that writes nothing",
-                "a ripple hangs on a leaf that writes",
-            );
-            return;
-        };
-        let leaf_text = if w.role == Role::Creates {
-            None
-        } else {
-            self.code.text(&w.node)
-        };
-        // the words its nodes must name: the ripple's `names`, else the leaf's node's own name
-        let words: Vec<String> = if rfile.names.is_empty() {
-            vec![short_name(&w.node)]
-        } else {
-            rfile.names.clone()
-        };
-        let leaf_name = words.join("` or `");
-        let mode = rfile.mode.unwrap_or(Mode::With);
-        let mut groups: Vec<&str> = Vec::new();
-        for t in &rfile.touches {
-            if let Some(own) = &t.why
-                && let Err(problem) = why::check(Some(own), t.role, &t.node)
-            {
-                self.refuse(
-                    leaf,
-                    format!("the why of the ripple node `{}`: {problem}", t.node),
-                    "a node's own why is one line; with none it has the ripple's",
-                );
-            }
-            let Some(tie) = t.tie.as_ref().map(|t| t.as_str().to_string()) else {
-                continue;
-            };
-            groups.push(match tie.as_str() {
-                "caller" => "callers",
-                "test" => "tests",
-                "list" => "lists",
-                "user" => "users",
-                "helper" => "helpers",
-                _ => "others",
-            });
-            if t.role != Role::Creates {
-                self.exists(leaf, t.role, &t.node, None);
-            }
-            if leaf_text.is_none() && w.role != Role::Creates {
-                continue;
-            }
-            // a ripple on a leaf that creates its own node is checked when it is finished (TK17)
-            let Some(leaf_text) = &leaf_text else {
-                continue;
-            };
-            let here = self.code.find(&t.node, None).is_here();
-            let tied = if tie == "helper" {
-                // the other way round: the leaf's node, before the change, names the removed one
-                names(leaf_text, &short_name(&t.node))
-            } else if here {
-                let node_text = self.code.text(&t.node).unwrap_or_default();
-                let is_test = tie != "test"
-                    || t.node
-                        .path
-                        .as_str()
-                        .split('/')
-                        .any(|s| s == "tests" || s == "test")
-                    || short_name(&t.node).starts_with("test");
-                if !is_test {
-                    self.refuse(
-                        leaf,
-                        format!("the ripple node `{}` has the tie `test` and is not a test: it is not under a tests folder and its name does not start with `test`", t.node),
-                        "a test is under `tests/`, or is called `test_…`; any other node needs another tie",
-                    );
-                    continue;
-                }
-                words.iter().any(|word| names(&node_text, word))
-            } else {
-                true
-            };
-            if !tied {
-                match t.ok.get("untied") {
-                    Some(why) => line.untied.push(format!("`{}` does not name `{leaf_name}`; answered: {why}", t.node)),
-                    None if matches!(when::who(Name::Untied), Who::Off | Who::Show) => {}
-                    None => self.refuse(
-                        leaf,
-                        format!(
-                            "untied: the ripple node `{}` (tie `{tie}`) does not {} `{}`",
-                            t.node,
-                            if tie == "helper" { "get named by" } else { "name" },
-                            if tie == "helper" { w.node.to_string() } else { leaf_name.clone() }
-                        ),
-                        "make it a leaf of its own (another reason to change it), or say why it hangs on this one: `ok = { untied = \"<why>\" }` on that node",
-                    ),
-                }
-            }
-        }
-        let count = rfile.touches.len();
-        let answered = rfile.ok.get("wide-ripple").map(str::to_string);
-        if mode == Mode::With && count > 3 {
-            match (&answered, when::who(Name::WideRipple)) {
-                (Some(why), _) => line.answered.push(format!("wide-ripple: {why}")),
-                (None, Who::Off | Who::Show) => {}
-                (None, _) => self.refuse(
-                    leaf,
-                    format!("wide-ripple: the `with` ripple has {count} nodes: more than three must say why it cannot be done in steps"),
-                    format!(
-                        "can it be `after`? make the change in steps that each pass:\n      {n}  ✎ {node}   accepts the old way and, for now, the new\n      {n}↳ ripple · after   the {count} nodes move one by one\n      {n2}  ✎ {node}   the old way is no longer accepted\n    when it cannot (a rename, a type that cannot be both): `ok = {{ wide-ripple = \"<why not in steps>\" }}` on the ripple",
-                        n = self.plan.number(leaf).unwrap_or("N"),
-                        n2 = "N+1",
-                        node = w.node
-                    ),
-                ),
-            }
-        }
-        self.widest.push(Widest {
-            number: self.plan.number(ripple).map(str::to_string),
-            mode: if mode == Mode::With { "with" } else { "after" }.to_string(),
-            count,
-            why: rfile.why.clone().unwrap_or_default(),
-            groups: group(groups.iter().copied()).into_iter().collect(),
-            answered,
-        });
     }
 }
 
@@ -600,15 +426,10 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
         refusals: Vec::new(),
         tasks: BTreeMap::new(),
         notices: Vec::new(),
-        widest: Vec::new(),
         bare: b.ctx.bare,
     };
     for id in plan.depth_first() {
         if !checked.contains(&id) {
-            continue;
-        }
-        let is_ripple = plan.task(&id).is_some_and(|n| n.file.is_ripple());
-        if is_ripple {
             continue;
         }
         if !rc.b.is_appended(&id) {
@@ -648,7 +469,6 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
     let mut refusals = std::mem::take(&mut rc.refusals);
     let mut tasks = std::mem::take(&mut rc.tasks);
     let notices = std::mem::take(&mut rc.notices);
-    let mut widest = std::mem::take(&mut rc.widest);
     let mut answer = Answer {
         notices,
         ..Answer::default()
@@ -686,30 +506,6 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
         let f = &node.file;
         if let Some(t) = tasks.remove(&id) {
             answer.tasks.push(t);
-        } else if f.is_ripple() {
-            let mode = if f.mode == Some(Mode::After) {
-                "after"
-            } else {
-                "with"
-            };
-            answer.tasks.push(AnswerTask {
-                id: id.to_string(),
-                key: b.key_of.get(&id).cloned(),
-                number: plan.number(&id).map(str::to_string),
-                line: format!(
-                    "ripple · {mode} · {}: {}",
-                    crate::tasks::plan_file::plural_nodes(f.touches.len()),
-                    f.why.clone().unwrap_or_default()
-                ),
-                state: plan.state(&id).map_or("", Stored::as_str).to_string(),
-                appended: false,
-                ghosts: Vec::new(),
-                needs: Vec::new(),
-                similar: Vec::new(),
-                named_in: None,
-                answered: Vec::new(),
-                untied: Vec::new(),
-            });
         } else {
             // a task with subtasks, a draft, a question, a step: its words
             answer.tasks.push(AnswerTask {
@@ -728,12 +524,9 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
                 similar: Vec::new(),
                 named_in: None,
                 answered: Vec::new(),
-                untied: Vec::new(),
             });
         }
     }
-    widest.sort_by(|a, c| c.count.cmp(&a.count));
-    answer.widest = widest.into_iter().filter(|w| w.count > 0).take(3).collect();
     // new folders and files
     answer.new_files = new_tree(b, plan, &tree);
     answer.steps_without_commit = b
@@ -743,7 +536,7 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
         .collect();
     // a leaf another unit waits for that has no commit point of its own
     for need in computed.needs() {
-        if !b.new_ids().contains(&need.on) || need.kind == NeedKind::After {
+        if !b.new_ids().contains(&need.on) {
             continue;
         }
         let (a, c) = (plan.unit_of(&need.holder), plan.unit_of(&need.on));
@@ -767,7 +560,7 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
     if let Some(notes) = b.ctx.notes {
         for id in plan.depth_first().iter().filter(|t| checked.contains(t)) {
             let Some(n) = plan.task(id) else { continue };
-            if n.file.is_ripple() || !plan.children(id).is_empty() || !n.file.has_write() {
+            if !plan.children(id).is_empty() || !n.file.has_write() {
                 continue;
             }
             let t = told::told(plan, id, notes);

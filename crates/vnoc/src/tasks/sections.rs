@@ -112,12 +112,6 @@ pub struct TouchRow {
     pub file: Option<String>,
     pub why: Option<String>,
     pub place: Place,
-    /// 0: the task's own; 1: a node of its ripple, under its write
-    pub depth: usize,
-    /// a ripple's node: how it hangs on the leaf's
-    pub tie: Option<String>,
-    /// a ripple's node the agent said was not needed after all, and why
-    pub skipped: Option<String>,
     /// the why may be edited here (`edit --why --touch`): the core's `allows.why`, on the task's own reads (a write has no why)
     pub edit: bool,
 }
@@ -400,7 +394,7 @@ fn place_of(ctx: &Ctx, task: &TaskId, node: &Address) -> Place {
     Place { kind, text }
 }
 
-fn touch_row(ctx: &Ctx, task: &TaskId, touch: &Touch, depth: usize, edit: bool) -> TouchRow {
+fn touch_row(ctx: &Ctx, task: &TaskId, touch: &Touch, edit: bool) -> TouchRow {
     let node = touch_ref(ctx.computed, touch);
     TouchRow {
         role: touch.role.as_str().to_string(),
@@ -412,43 +406,27 @@ fn touch_row(ctx: &Ctx, task: &TaskId, touch: &Touch, depth: usize, edit: bool) 
             .then(|| touch.node.path.to_string()),
         why: touch.why.clone(),
         place: place_of(ctx, task, &touch.node),
-        depth,
-        tie: touch.tie.as_ref().map(|t| t.as_str().to_string()),
-        skipped: touch.skip.clone(),
         edit,
         node,
     }
 }
 
-/// The task's own writes, each followed by nothing of its own; then, under them, the nodes of a leaf's ripples (each with its tie); then what it reads.
+/// The task's own writes; then what it reads.
 fn touches(ctx: &Ctx, id: &TaskId, allows: &Allows) -> Vec<TouchRow> {
     let plan = ctx.plan;
     let own = plan.touches(id);
-    // the why of a touch is edited where the core says (`edit::has_a_why`): a read's, and a ripple's node's until FR2; never a write's
-    let editable = |t: &Touch| {
-        allows.why
-            && plan
-                .task(id)
-                .is_some_and(|n| super::edit::has_a_why(&n.file, t))
-    };
+    // the why of a touch is edited where the core says (`edit::has_a_why`): a read's; never a write's
+    let editable = |t: &Touch| allows.why && super::edit::has_a_why(t);
     let is_write = |t: &&Touch| t.role.is_write() && !t.found;
     let mut rows: Vec<TouchRow> = own
         .iter()
         .filter(is_write)
-        .map(|t| touch_row(ctx, id, t, 0, editable(t)))
+        .map(|t| touch_row(ctx, id, t, editable(t)))
         .collect();
-    for ripple in plan.ripples(id) {
-        rows.extend(
-            plan.touches(ripple)
-                .iter()
-                .filter(|t| !t.found)
-                .map(|t| touch_row(ctx, id, t, 1, false)),
-        );
-    }
     rows.extend(
         own.iter()
             .filter(|t| !is_write(t))
-            .map(|t| touch_row(ctx, id, t, 0, editable(t))),
+            .map(|t| touch_row(ctx, id, t, editable(t))),
     );
     rows
 }
@@ -506,15 +484,6 @@ fn reason_of(draw: &Draw, need: &Need, waiting: bool) -> Reason {
             need.why
                 .clone()
                 .unwrap_or_else(|| "needed by hand".to_string()),
-            None,
-        ),
-        NeedKind::After => (
-            if waiting {
-                "the leaf its ripple hangs on"
-            } else {
-                "its ripple, after it"
-            }
-            .to_string(),
             None,
         ),
     };
@@ -718,7 +687,7 @@ fn lines_of(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The task's rules. A note on the code is one rule of its lines; each line of a task's `rules.md` is a rule of its own. A ripple's rules are rows with the node they are on.
+/// The task's rules. A note on the code is one rule of its lines; each line of a task's `rules.md` is a rule of its own.
 fn rules(ctx: &Ctx, told: &told::Told) -> Vec<RuleRow> {
     let mut rows = Vec::new();
     for rule in &told.code_rules {
@@ -739,13 +708,6 @@ fn rules(ctx: &Ctx, told: &told::Told) -> Vec<RuleRow> {
                 source: rule_source(&rule.source),
             });
         }
-    }
-    for rule in &told.ripple_rules {
-        rows.push(RuleRow {
-            lines: vec![rule.title.clone()],
-            from: rule.node.to_string(),
-            source: node_source(&rule.node),
-        });
     }
     rows
 }

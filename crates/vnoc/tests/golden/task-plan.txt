@@ -14,12 +14,10 @@ planned: Add likes (t001) · 11 tasks · proposed: it waits for your approval (`
   1.2    t008  Show them
   1.2.1  t009  + blog/api/likes.py::like_post  ┄ ghost
            needs 1.1.2 (t006) for blog/store/likes.py::save_like
-  1.2.1↳ t010  ripple · with · 1 node: the app serves the new router
-  1.2.2  t011  ✎ blog/feed.py::rank_posts
+  1.2.2  t010  ✎ blog/feed.py::rank_posts
            needs 1.1.3 (t007) for blog/store/likes.py::count_likes
-           `blog/feed.py::rank_posts` is named in 2 other nodes; your ripple has 0: `vnoc grep rank_posts --names`
-THE WIDEST RIPPLES
-  1.2.1↳ with · 1 (lists 1)  the app serves the new router
+           `blog/feed.py::rank_posts` is named in 2 other nodes; 0 of them are changed by this plan: `vnoc grep rank_posts --names`
+  1.2.3  t011  ⊕ blog/api/app.py::create_app
 NEW FOLDERS AND FILES
   ┄ blog/api/likes.py    (implied: no leaf creates it)  · waited for by 1.2.1
     ┄ blog/api/likes.py::like_post  POST /posts/<id>/like: one like, then the count  ← 1.2.1
@@ -36,5 +34,6 @@ WHAT EACH LEAF IS TOLD
   1.1.3  rules: Layout (blog) · Stores (blog/store) · rules.md of Miniblog  skills: store-contract
   1.2.1  rules: Layout (blog) · rules.md of Miniblog
   1.2.2  rules: Layout (blog) · rules.md of Miniblog
+  1.2.3  rules: Layout (blog) · App wiring (blog/api/app.py) · rules.md of Miniblog
 NO RULE NOTE: `blog/models/` has no rule note of its own; `blog/store/` beside it has one
 NO RULE NOTE: `blog/api/` has no rule note of its own; `blog/store/` beside it has one

@@ -345,45 +345,33 @@ pub struct Done {
 
 // ------------------------------------------------------------------------------------------------------------------ the states, as stored
 
-/// A task's stored state, as it is written, and not as the plan adds its children up: a ripple's own, a parent's own, a leaf's (a leaf with no write is
+/// A task's stored state, as it is written, and not as the plan adds its children up: a parent's own, a leaf's (a leaf with no write is
 /// a draft, whatever it says).
 pub fn stored_of(plan: &Plan, id: &TaskId) -> Stored {
     let Some(node) = plan.task(id) else {
         return Stored::Proposed;
     };
-    if node.file.is_ripple() {
-        return node.file.state.unwrap_or_else(|| {
-            plan.parent(id)
-                .and_then(|leaf| plan.state(leaf))
-                .unwrap_or(Stored::Proposed)
-        });
-    }
     if !plan.children(id).is_empty() {
         return node.file.state.unwrap_or(Stored::Todo);
     }
     plan.state(id).unwrap_or(Stored::Proposed)
 }
 
-/// The task, and everything under it: its subtasks (each with what is under it), then its ripples. The task first.
+/// The task, and everything under it: its subtasks, each with what is under it. The task first.
 pub fn tree_of(plan: &Plan, id: &TaskId) -> Vec<TaskId> {
     fn walk(plan: &Plan, id: &TaskId, out: &mut Vec<TaskId>) {
         out.push(id.clone());
         for c in plan.children(id) {
             walk(plan, c, out);
         }
-        out.extend(plan.ripples(id).iter().cloned());
     }
     let mut out = Vec::new();
     walk(plan, id, &mut out);
     out
 }
 
-fn is_ripple(plan: &Plan, id: &TaskId) -> bool {
-    plan.task(id).is_some_and(|n| n.file.is_ripple())
-}
-
 fn is_leaf(plan: &Plan, id: &TaskId) -> bool {
-    !is_ripple(plan, id) && plan.children(id).is_empty()
+    plan.children(id).is_empty()
 }
 
 /// A task as a sentence names it: its key, or its title, and its id: `Add likes (k1a0)`.
@@ -449,17 +437,6 @@ fn approve(
         return Err(missing(id));
     }
     let label = said(plan, id);
-    if is_ripple(plan, id) {
-        let leaf = plan.parent(id).cloned();
-        return Err(refuse(
-            id,
-            plan,
-            format!("{label} is a ripple: it is approved with its leaf"),
-            leaf.map_or("approve the leaf it hangs on".to_string(), |l| {
-                format!("`vnoc task approve {l}`")
-            }),
-        ));
-    }
     let state = stored_of(plan, id);
     if arrow_of(state, VerbName::Approve).is_none() {
         let (why, fix) = no_arrow(VerbName::Approve, state, &label, id);
@@ -522,15 +499,6 @@ fn approve(
                     said(plan, w)
                 ),
                 format!("name a task of `vnoc task list {id}`"),
-            ));
-            continue;
-        }
-        if is_ripple(plan, w) {
-            refusals.extend(refuse(
-                w,
-                plan,
-                format!("{} is a ripple: it goes with its leaf", said(plan, w)),
-                "leave out the leaf it hangs on".to_string(),
             ));
             continue;
         }
@@ -662,14 +630,6 @@ fn send_back(
             format!("`vnoc task send-back {id} \"<what to change>\"`"),
         ));
     }
-    if is_ripple(plan, id) {
-        return Err(refuse(
-            id,
-            plan,
-            format!("{label} is a ripple: it is sent back with its leaf"),
-            "send back the leaf it hangs on".to_string(),
-        ));
-    }
     let state = stored_of(plan, id);
     if arrow_of(state, VerbName::SendBack).is_none() {
         let (why, fix) = no_arrow(VerbName::SendBack, state, &label, id);
@@ -715,14 +675,6 @@ fn drop_task(
             format!("`vnoc task drop {id} \"<why>\"`"),
         ));
     }
-    if is_ripple(plan, id) {
-        return Err(refuse(
-            id,
-            plan,
-            format!("{label} is a ripple: it goes with its leaf"),
-            "drop the leaf it hangs on".to_string(),
-        ));
-    }
     let state = stored_of(plan, id);
     if is_leaf(plan, id) && arrow_of(state, VerbName::Drop).is_none() {
         let (why, fix) = no_arrow(VerbName::Drop, state, &label, id);
@@ -763,10 +715,6 @@ fn drop_task(
     for t in &tree {
         let goes = if is_leaf(plan, t) {
             open_set.contains(t)
-        } else if is_ripple(plan, t) {
-            let leaf_goes = plan.parent(t).is_some_and(|l| open_set.contains(l));
-            let at = stored_of(plan, t);
-            leaf_goes && at != Stored::Dropped && (at != Stored::Done || named_done)
         } else {
             // a parent goes with the first leaf under it that goes; the target always goes
             t == id
@@ -811,7 +759,6 @@ fn drop_task(
             NeedKind::Typed => "has a need on it, by hand",
             NeedKind::Order => "comes after it on a node both write",
             NeedKind::Removal => "waits for what it removes",
-            NeedKind::After => "is its after-ripple",
         }
         .to_string();
         let nodes: Vec<String> = need.nodes.iter().map(ToString::to_string).collect();
@@ -1309,7 +1256,7 @@ mod tests {
         assert_eq!(who(&by(&none, ""), &none), Who::Unknown);
     }
 
-    /// A unit with a step of two leaves, a branch of drafts, and a ripple on one leaf; all proposed.
+    /// A unit with a step of three leaves and a branch of drafts; all proposed.
     fn proposed_unit() -> (Plan, TaskId) {
         let mut r = Rows::new();
         let top = r.top("Miniblog");
@@ -1325,7 +1272,7 @@ mod tests {
             "title = \"Store\"\nstep = true\nstate = \"proposed\"\n",
             &[],
         );
-        let first = r.leaf(
+        r.leaf(
             &step,
             "proposed",
             &[T::creates(
@@ -1333,16 +1280,15 @@ mod tests {
                 "how many likes a post has",
             )],
         );
-        r.ripple(
-            &first,
-            "with",
+        r.leaf(
+            &step,
             "proposed",
-            &[T::changes("blog/feed.py::build_feed", "show the count").tie("user")],
+            &[T::changes("blog/feed.py::rank_posts", "rank by likes")],
         );
         r.leaf(
             &step,
             "proposed",
-            &[T::changes("blog/feed.py::rank_posts", "rank by likes").tie("user")],
+            &[T::changes("blog/feed.py::build_feed", "show the count")],
         );
         r.draft(&unit, "Show them");
         (r.plan(), unit)
@@ -1360,7 +1306,7 @@ mod tests {
             },
         )
         .unwrap();
-        // the unit, the step, its two leaves and the ripple: five; the draft is not one
+        // the unit, the step and its three leaves: five; the draft is not one
         assert_eq!(done.moves.len(), 5, "{:?}", done.moves);
         assert!(
             done.moves
@@ -1474,19 +1420,8 @@ mod tests {
                 .count(),
             2
         );
-        // not under it, a ripple, and not proposed
+        // not under it, and not proposed
         let (plan, unit) = proposed_unit();
-        let ripple = n(&plan, "1.1.1↳");
-        let e = run(
-            &plan,
-            &you(),
-            &Verb::Approve {
-                id: unit.clone(),
-                without: vec![ripple],
-            },
-        )
-        .expect_err("ripple");
-        assert!(said(&e).contains("is a ripple"), "{}", said(&e));
         let e = run(
             &plan,
             &you(),
@@ -1536,18 +1471,6 @@ mod tests {
                 && text.contains(&format!("vnoc task approve {unit}")),
             "{text}"
         );
-        // a ripple is approved with its leaf
-        let ripple = n(&plan, "1.1.1↳");
-        let e = run(
-            &plan,
-            &you(),
-            &Verb::Approve {
-                id: ripple,
-                without: Vec::new(),
-            },
-        )
-        .expect_err("ripple");
-        assert!(said(&e).contains("approved with its leaf"), "{}", said(&e));
     }
 
     /// The project's task is proposed (an agent's plan split it): it is above the units, and what is approved is the unit, or one task that hangs on it.
@@ -1873,19 +1796,8 @@ mod tests {
     }
 
     #[test]
-    fn drop_of_a_ripple_a_task_with_no_line_and_a_unit_with_nothing_open_is_refused() {
+    fn drop_of_a_task_with_no_line_and_a_unit_with_nothing_open_is_refused() {
         let (plan, unit) = proposed_unit();
-        let ripple = n(&plan, "1.1.1↳");
-        let e = run(
-            &plan,
-            &you(),
-            &Verb::Drop {
-                id: ripple,
-                why: "no".to_string(),
-            },
-        )
-        .expect_err("ripple");
-        assert!(said(&e).contains("goes with its leaf"), "{}", said(&e));
         let e = run(
             &plan,
             &you(),
@@ -1918,7 +1830,7 @@ mod tests {
     }
 
     #[test]
-    fn a_ripple_is_dropped_with_its_leaf_and_a_parent_only_when_something_under_it_goes() {
+    fn a_unit_is_dropped_with_everything_open_under_it() {
         let (plan, unit) = proposed_unit();
         let done = run(
             &plan,
@@ -1929,9 +1841,8 @@ mod tests {
             },
         )
         .unwrap();
-        // the unit, the step, two leaves, the ripple, and the draft: six
+        // the unit, the step, three leaves, and the draft: six
         assert_eq!(done.moves.len(), 6, "{:?}", done.moves);
-        assert!(done.moves.iter().any(|m| m.id == n(&plan, "1.1.1↳")));
         assert!(done.moves.iter().all(|m| m.to == Stored::Dropped));
     }
 }

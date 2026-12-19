@@ -7,7 +7,7 @@
              The feed ranks by likes.
  UNDER IT    1.0 new folders and files  ready · 0 of 1
              1.1 Store likes            review · 0 of 3
-             1.2 Show them              waiting · 0 of 2
+             1.2 Show them              waiting · 0 of 3
  CHECK       pytest
  RULES       this work: Miniblog       stage files by path
                                        never touch tests/snapshots by hand   ← the project task

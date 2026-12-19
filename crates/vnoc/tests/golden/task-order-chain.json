@@ -128,8 +128,8 @@
     "chain_length": 4,
     "chain_words": "the longest chain: 4 leaves",
     "folded": 0,
-    "leaves": 6,
-    "size": "3 lanes · 6 leaves",
+    "leaves": 7,
+    "size": "3 lanes · 7 leaves",
     "title": "Add likes"
   },
   "lanes": [
@@ -406,7 +406,7 @@
       "state": "waiting"
     },
     {
-      "all": 2,
+      "all": 3,
       "allows": {
         "add": true,
         "description": true,
@@ -417,6 +417,11 @@
         "why": false
       },
       "bar": [
+        {
+          "count": 1,
+          "mark": "○",
+          "state": "ready"
+        },
         {
           "count": 2,
           "mark": "⊘",
@@ -445,6 +450,46 @@
             "plan": true,
             "rules": true,
             "title": true,
+            "why": false
+          },
+          "bar": [],
+          "chain": false,
+          "chips": [],
+          "column": 0,
+          "depth": 0,
+          "description": "the app serves the new likes router: register it",
+          "description_from": null,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:register",
+          "kind": "leaf",
+          "line": "create_app",
+          "mark": "○",
+          "node": {
+            "address": "blog/api/app.py::create_app",
+            "kind": "function",
+            "name": "create_app"
+          },
+          "number": "1.2.3",
+          "outside": [],
+          "parent": "likes:show",
+          "right": null,
+          "role": "⊕",
+          "state": "ready",
+          "waited_for": 0,
+          "waited_words": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "description": true,
+            "moves": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
             "why": true
           },
           "bar": [],
@@ -456,7 +501,7 @@
           "description_from": null,
           "done": null,
           "dropped": 0,
-          "has_children": true,
+          "has_children": false,
           "held_by": null,
           "id": "likes:router",
           "kind": "leaf",
@@ -531,7 +576,7 @@
       "parent": "likes:likes",
       "right": null,
       "role": null,
-      "size": 2,
+      "size": 3,
       "state": "waiting"
     }
   ],

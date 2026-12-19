@@ -104,7 +104,7 @@
     "late": 0,
     "rows": [
       {
-        "all": 6,
+        "all": 7,
         "allows": {
           "add": true,
           "description": true,
@@ -126,7 +126,7 @@
             "state": "review"
           },
           {
-            "count": 1,
+            "count": 2,
             "mark": "○",
             "state": "ready"
           },
@@ -183,7 +183,7 @@
         "state": "review"
       },
       {
-        "count": 1,
+        "count": 2,
         "mark": "○",
         "state": "ready"
       },
@@ -193,9 +193,9 @@
         "state": "waiting"
       }
     ],
-    "counts": "1 doing · 1 review · 1 ready · 3 waiting",
-    "leaves": 6,
-    "size": "6 leaves · 7 nodes · 5 files",
+    "counts": "1 doing · 1 review · 2 ready · 3 waiting",
+    "leaves": 7,
+    "size": "7 leaves · 7 nodes · 5 files",
     "title": "Add likes"
   },
   "lately": {
@@ -332,7 +332,7 @@
   "message": null,
   "next_up": {
     "about": "The leaves that can start now. The one most other leaves wait for is first, then the plan's order.",
-    "count": 1,
+    "count": 2,
     "empty": null,
     "rows": [
       {
@@ -371,6 +371,43 @@
         "state": "ready",
         "waited_by": 1,
         "words": "1 waits for it"
+      },
+      {
+        "all": null,
+        "allows": {
+          "add": false,
+          "description": true,
+          "moves": true,
+          "plan": true,
+          "rules": true,
+          "title": true,
+          "why": false
+        },
+        "bar": [],
+        "chips": [],
+        "depth": 0,
+        "description": "the app serves the new likes router: register it",
+        "description_from": null,
+        "done": null,
+        "dropped": 0,
+        "has_children": false,
+        "held_by": null,
+        "id": "likes:register",
+        "kind": "leaf",
+        "line": "create_app",
+        "mark": "○",
+        "node": {
+          "address": "blog/api/app.py::create_app",
+          "kind": "function",
+          "name": "create_app"
+        },
+        "number": "1.2.3",
+        "parent": "likes:show",
+        "right": null,
+        "role": "⊕",
+        "state": "ready",
+        "waited_by": 0,
+        "words": ""
       }
     ]
   },
@@ -512,7 +549,7 @@
         "unit_kind": null
       },
       {
-        "all": 2,
+        "all": 3,
         "allows": {
           "add": true,
           "description": true,
@@ -523,6 +560,11 @@
           "why": false
         },
         "bar": [
+          {
+            "count": 1,
+            "mark": "○",
+            "state": "ready"
+          },
           {
             "count": 2,
             "mark": "⊘",
@@ -556,7 +598,7 @@
         "size": {
           "files": 3,
           "folder": null,
-          "leaves": 2,
+          "leaves": 3,
           "nodes": 3,
           "text": "3 nodes · 3 files"
         },

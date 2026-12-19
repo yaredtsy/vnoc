@@ -13,10 +13,9 @@ export function lensOf(lit: ReadonlySet<string>, ring: string | null, id: string
   return ring === id ? "ring" : "lit";
 }
 
-/** One line of a mark's list, as the card opens it and the row's tooltip says it: `✎ 1.2.2 · waiting — rank by the count of likes` (the leaf's description, or a read's why); a read leads with `·`, a ripple with `↳`. */
+/** One line of a mark's list, as the card opens it and the row's tooltip says it: `✎ 1.2.2 · waiting — rank by the count of likes` (the leaf's description, or a read's why); a read leads with `·`. */
 export function markLine(row: TaskMarkRow): string {
-  const lead = row.how === "ripple" ? "↳" : row.mark;
-  return `${lead} ${row.number ?? "?"} · ${row.state}${row.line ? ` — ${row.line}` : ""}`;
+  return `${row.mark} ${row.number ?? "?"} · ${row.state}${row.line ? ` — ${row.line}` : ""}`;
 }
 
 /** The parts a row or a card draws of a node's marks. `chip` is `▣ 2`; `changes` is `✎ 1.2.2`; `planned` is `+2 planned`; `removed`: the name is struck through. */

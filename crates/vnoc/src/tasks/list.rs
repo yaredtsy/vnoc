@@ -227,7 +227,7 @@ pub struct Crumb {
 pub struct Size {
     /// a parent: the leaves under it (the dropped not counted); a leaf: 1
     pub leaves: usize,
-    /// the distinct nodes those leaves write, and their ripples
+    /// the distinct nodes those leaves write
     pub nodes: usize,
     /// the distinct files those nodes are in (a folder is no file)
     pub files: usize,
@@ -536,7 +536,7 @@ impl Maker<'_> {
         let mut own_file = None;
         let mut own_folder = None;
         let writes = self.write_nodes(id);
-        if matches!(kind, RowKind::Leaf | RowKind::Ripple) {
+        if kind == RowKind::Leaf {
             for (address, node_kind) in &writes {
                 agg.nodes.insert(address.clone());
                 if node_kind != "folder" {
@@ -583,17 +583,6 @@ impl Maker<'_> {
                 files: agg.files.len(),
                 folder: own_folder.clone(),
                 text: own_folder.clone().unwrap_or_default(),
-            },
-            RowKind::Ripple => Size {
-                leaves: 0,
-                nodes: agg.nodes.len(),
-                files: agg.files.len(),
-                folder: None,
-                text: if agg.nodes.is_empty() {
-                    String::new()
-                } else {
-                    plural(agg.nodes.len(), "node", "nodes")
-                },
             },
         };
         let item = Item {
@@ -740,7 +729,7 @@ impl Maker<'_> {
     }
 
     fn sorted(&self, mut ids: Vec<TaskId>) -> Vec<TaskId> {
-        // about a node, with no column asked for: the tasks that write first, then those that read, then the ripples (`screens/02` §8)
+        // about a node, with no column asked for: the tasks that write first, then those that read (`screens/02` §8)
         if self.ask.sort.is_none()
             && let Some((_, ranked)) = &self.on
         {
@@ -767,17 +756,7 @@ impl Maker<'_> {
         row.row.depth = depth;
         row.row.parent = parent.map(ToString::to_string);
         if let Some((touching, _)) = &self.on {
-            // a leaf that is on the node by its ripple, in a flat list, says so (in the tree the ripple is its own row)
-            let flat = self.ask.leaves_only || self.ask.group != Group::Plan;
-            row.row.touch = touching.get(id).cloned().or_else(|| {
-                flat.then(|| {
-                    self.plan()
-                        .ripples(id)
-                        .iter()
-                        .find_map(|r| touching.get(r).cloned())
-                })
-                .flatten()
-            });
+            row.row.touch = touching.get(id).cloned();
         }
         row
     }

@@ -227,7 +227,7 @@ suite("edit a task", () => {
     // the n-th read the core lets be edited: the first, since a write has no why
     api.tasksClick("why:0:a like points at a post by its id, and nothing else");
     await until("the new why", () => lastPanel()!.sections?.touches.find((t) => t.role === "reads")?.why === "a like points at a post by its id, and nothing else", 30_000);
-    assert.ok(lastPanel()!.sections!.touches.filter((t) => t.role !== "reads" && t.depth === 0).every((t) => t.why === null && !t.edit), "no write has a why to edit");
+    assert.ok(lastPanel()!.sections!.touches.filter((t) => t.role !== "reads").every((t) => t.why === null && !t.edit), "no write has a why to edit");
     assert.ok(lastPanel()!.log.some((e) => e.by === "you" && e.kind === "touch"), "a touch record by you");
   });
 
@@ -360,16 +360,12 @@ suite("restore a deleted plan", () => {
 });
 
 suite("what a task does not allow has no control", () => {
-  test("a leaf has no +, a ripple has nothing, and a part has no why (it reads nothing): pressing the control that is not there writes nothing", async function () {
+  test("a leaf has no +, and a part has no why (it reads nothing): pressing the control that is not there writes nothing", async function () {
     this.timeout(90_000);
     const rows = (await tree()).rows;
     const router = rows.find((r) => r.number === "1.2.1")!;
-    api.tasksClick(`open:${router.id}`);
-    const ripple = rows.find((r) => r.kind === "ripple" && r.parent === router.id)!;
-    await until("the ripple drawn", () => last()!.rows.some((r) => r.id === ripple.id), 30_000);
     const drawn = (id: string) => last()!.rows.find((r) => r.id === id)!;
     assert.deepStrictEqual(drawn(router.id).controls, ["move"], "a leaf is moved and nothing hangs on it");
-    assert.deepStrictEqual(drawn(ripple.id).controls, [], "a ripple goes with its leaf");
     const unit = await rowOf("Add likes");
     assert.deepStrictEqual(drawn(unit.id).controls, ["add", "move"], "a unit takes a child, and the command moves it");
     await open((await rowOf("Show the counts")).id, "Show the counts");

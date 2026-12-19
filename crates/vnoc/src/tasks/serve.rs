@@ -9,7 +9,7 @@
 //! - [`tree`] is the rows: the units, each with what is under it, depth first, every row with its parent and its depth so that the page folds and unfolds
 //!   with no walk of its own. A draft is a row; a dropped task is none (its parent's row counts it).
 //! - [`panel`] is one task: its row, the brief as data and its parts as lines, its children and the ones dropped under it, its log; for a proposed one the
-//!   plan's summary line and its widest ripples; for every one its buttons.
+//!   plan's summary line; for every one its buttons.
 //! - [`turn`] is *Your turn*: the rows of [`super::turn::your_turn`], each with its mark, its line, how long it has waited and its button, and their count.
 //! - [`Stamp`] and [`Kept`] are what the core keeps between two asks: the views are made again only when `rev` or the code moved.
 
@@ -45,14 +45,13 @@ pub const NO_TASKS: &str = "no tasks yet: `vnoc task plan --file …` or `vnoc t
 
 // ------------------------------------------------------------------------------------------------------------------ the rows
 
-/// What a row is: a unit (what is worked and approved as one), a part of it, a leaf (one write), a ripple under its leaf.
+/// What a row is: a unit (what is worked and approved as one), a part of it, a leaf (one write).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RowKind {
     Unit,
     Part,
     Leaf,
-    Ripple,
 }
 
 /// The one thing on the right of a row (`screens/02` §2): who has it, what it waits for, or that it is a plan nobody approved.
@@ -132,7 +131,7 @@ pub struct RowView {
     pub state: String,
     /// a leaf's role: `+` creates · `✎` changes · `⊕` adds to · `−` removes; none for a leaf that writes nothing
     pub role: Option<&'static str>,
-    /// a leaf: the node it writes (its title, if it has one); a part: its title; a ripple: `ripple · with · 0 of 4`
+    /// a leaf: the node it writes (its title, if it has one); a part: its title
     pub line: String,
     pub right: Option<Right>,
     /// what the task does, in one line: its own, or the one of the nearest task above it (`model/00` §7). The core picks it; the page draws it
@@ -286,12 +285,10 @@ fn is_dropped(computed: &Computed, id: &TaskId) -> bool {
 
 impl Draw<'_> {
     pub(super) fn kind_of(&self, id: &TaskId) -> RowKind {
-        let Some(node) = self.plan.task(id) else {
+        if self.plan.task(id).is_none() {
             return RowKind::Leaf;
-        };
-        if node.file.is_ripple() {
-            RowKind::Ripple
-        } else if self.computed.item(id).and_then(|i| i.unit.as_ref()) == Some(id) {
+        }
+        if self.computed.item(id).and_then(|i| i.unit.as_ref()) == Some(id) {
             RowKind::Unit
         } else if self.plan.children(id).is_empty() {
             RowKind::Leaf
@@ -300,12 +297,11 @@ impl Draw<'_> {
         }
     }
 
-    /// The tasks directly under `id` that a row is made of: its children that are not dropped, and a leaf's ripples.
+    /// The tasks directly under `id` that a row is made of: its children that are not dropped.
     pub(super) fn shown_under(&self, id: &TaskId) -> Vec<TaskId> {
         let plan = self.plan;
         plan.children(id)
             .iter()
-            .chain(plan.ripples(id))
             .filter(|c| !is_dropped(self.computed, c))
             .cloned()
             .collect()
@@ -405,17 +401,7 @@ impl Draw<'_> {
         } else {
             (None, None)
         };
-        let line = match kind {
-            RowKind::Ripple => {
-                let mode = match node.and_then(|n| n.file.mode) {
-                    Some(super::task::Mode::After) => "after",
-                    _ => "with",
-                };
-                let nodes = node.map_or(0, |n| n.file.touches.len());
-                format!("ripple · {mode} · 0 of {nodes}")
-            }
-            _ => brief::title_of(plan, id),
-        };
+        let line = brief::title_of(plan, id);
         let described = brief::description_line(plan, id);
         RowView {
             id: id.to_string(),
@@ -593,7 +579,7 @@ pub fn tree(
 }
 
 /// The tree about a node (`screens/02` §8): only the open tasks that touch `node`, each with its parents above it, and each touching row saying how. At every level the tasks that write
-/// stand first, then those that read, then an idea about the node, then a ripple; inside one way, the plan's order.
+/// stand first, then those that read, then an idea about the node; inside one way, the plan's order.
 pub fn tree_on(
     plan: &Plan,
     problems: &[Problem],
@@ -668,7 +654,7 @@ pub struct PanelView {
     pub under: Option<String>,
     /// what `▶` copies
     pub handover: String,
-    /// who has it, in words: `claude-A has it`, `nobody has it` for an open leaf; none for what is not taken by anyone (a part, a ripple, a finished task)
+    /// who has it, in words: `claude-A has it`, `nobody has it` for an open leaf; none for what is not taken by anyone (a part, a finished task)
     pub holder: Option<String>,
     /// every part of the brief, as `vnoc task show --json` gives them: what `plan.md` is read from
     pub brief: Brief,
@@ -686,8 +672,6 @@ pub struct PanelView {
     pub dropped: Vec<RowView>,
     /// a proposed task: what the plan would do, in one line (`4 leaves · changes 6 nodes · creates 1 · reads 3`)
     pub plan: Option<PlanSummary>,
-    /// a proposed task: its ripples with the most nodes, each with its why and the line it gave for `wide-ripple` (`screens/01` §3)
-    pub widest: Vec<WideRipple>,
     /// the verbs of yours the task has now, in the order they are drawn: the page draws these and only these
     pub buttons: Vec<Button>,
     /// its own title as written (a leaf's may be empty: its line is then its node's name), for the field that edits it
@@ -770,7 +754,7 @@ pub fn panel(
 
 fn panel_of(ctx: &Ctx, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
     let (plan, computed) = (ctx.plan, ctx.computed);
-    let proposed = act::stored_of(plan, id) == Stored::Proposed && !is_ripple_of(plan, id);
+    let proposed = act::stored_of(plan, id) == Stored::Proposed;
     let mut logs = BTreeMap::new();
     logs.insert(id.clone(), log.clone());
     let draw = Draw {
@@ -814,11 +798,6 @@ fn panel_of(ctx: &Ctx, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
         children,
         dropped,
         plan: proposed.then(|| plan_summary(plan, id)),
-        widest: if proposed {
-            widest_ripples(plan, id)
-        } else {
-            Vec::new()
-        },
         buttons: buttons(plan, computed, id),
         title: plan
             .task(id)
@@ -832,7 +811,7 @@ fn panel_of(ctx: &Ctx, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
     }
 }
 
-/// Who has it, in words: the holder's name, or that nobody has an open leaf. Nothing of a part, a ripple or a task that is finished or dropped.
+/// Who has it, in words: the holder's name, or that nobody has an open leaf. Nothing of a part or a task that is finished or dropped.
 fn holder_words(draw: &Draw, id: &TaskId) -> Option<String> {
     if let Some(claim) = draw.plan.task(id).and_then(|n| n.file.claim.as_ref()) {
         return Some(format!("{} has it", claim.who));
@@ -979,10 +958,6 @@ pub struct Button {
     pub ask: Option<Ask>,
 }
 
-fn is_ripple_of(plan: &Plan, id: &TaskId) -> bool {
-    plan.task(id).is_some_and(|n| n.file.is_ripple())
-}
-
 /// A task as a sentence in a title or a label: its number and its line (`1.1 Store likes`).
 fn numbered(plan: &Plan, id: &TaskId) -> String {
     match plan.number(id) {
@@ -1001,9 +976,9 @@ fn live_tree(plan: &Plan, id: &TaskId) -> Vec<TaskId> {
 
 /// **The buttons of a task**: each of your verbs that [`act::act`] would accept now, in the order they are drawn: Approve · Approve without… · Send back · Delete
 /// (a proposed task), then Drop (an open one). The answer is asked of the verb's own function, so a button and the refusal of its verb cannot disagree
-/// (`model/00`). A ripple has none: it goes with its leaf.
+/// (`model/00`).
 pub fn buttons(plan: &Plan, computed: &Computed, id: &TaskId) -> Vec<Button> {
-    if plan.task(id).is_none() || is_ripple_of(plan, id) {
+    if plan.task(id).is_none() {
         return Vec::new();
     }
     let you = Who::You { through: None };
@@ -1026,10 +1001,7 @@ pub fn buttons(plan: &Plan, computed: &Computed, id: &TaskId) -> Vec<Button> {
             let choices: Vec<Choice> = plan
                 .children(id)
                 .iter()
-                .filter(|c| {
-                    !is_ripple_of(plan, c)
-                        && matches!(act::stored_of(plan, c), Stored::Proposed | Stored::Draft)
-                })
+                .filter(|c| matches!(act::stored_of(plan, c), Stored::Proposed | Stored::Draft))
                 .map(|c| Choice {
                     id: c.to_string(),
                     label: numbered(plan, c),
@@ -1118,7 +1090,7 @@ pub struct PlanSummary {
 pub fn plan_summary(plan: &Plan, id: &TaskId) -> PlanSummary {
     let leaves: Vec<TaskId> = live_tree(plan, id)
         .into_iter()
-        .filter(|t| !is_ripple_of(plan, t) && plan.children(t).is_empty())
+        .filter(|t| plan.children(t).is_empty())
         .collect();
     let nodes = |role: Role| -> usize {
         let mut seen: Vec<String> = Vec::new();
@@ -1169,54 +1141,6 @@ pub fn plan_summary(plan: &Plan, id: &TaskId) -> PlanSummary {
         reads,
         text: parts.join(" · "),
     }
-}
-
-/// A ripple that reaches many nodes, shown above Approve so that abuse is one glance (`screens/01` §3).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct WideRipple {
-    pub id: String,
-    /// `1.2.1↳`
-    pub number: Option<String>,
-    /// the leaf it hangs on
-    pub leaf: String,
-    pub nodes: usize,
-    pub why: Option<String>,
-    /// the line the plan gave for `wide-ripple`
-    pub said: Option<String>,
-}
-
-/// How many wide ripples a plan's panel shows.
-const WIDEST: usize = 3;
-
-/// The ripples under `id` with the most nodes (two at least), widest first.
-pub fn widest_ripples(plan: &Plan, id: &TaskId) -> Vec<WideRipple> {
-    let mut ripples: Vec<WideRipple> = live_tree(plan, id)
-        .into_iter()
-        .filter(|t| is_ripple_of(plan, t))
-        .filter_map(|t| {
-            let node = plan.task(&t)?;
-            let nodes = node
-                .file
-                .touches
-                .iter()
-                .filter(|x| x.skip.is_none())
-                .count();
-            (nodes >= 2).then(|| WideRipple {
-                id: t.to_string(),
-                number: plan.number(&t).map(str::to_string),
-                leaf: plan
-                    .parent(&t)
-                    .map_or_else(String::new, |l| numbered(plan, l)),
-                nodes,
-                why: node.file.why.clone(),
-                said: node.file.ok.get("wide-ripple").map(str::to_string),
-            })
-        })
-        .collect();
-    // widest first; a tie keeps the plan's order
-    ripples.sort_by(|a, b| b.nodes.cmp(&a.nodes));
-    ripples.truncate(WIDEST);
-    ripples
 }
 
 // ------------------------------------------------------------------------------------------------------------------ Your turn
@@ -1757,7 +1681,7 @@ mod tests {
     /// The day the tests ask at: a fixed one, never the machine's.
     const TODAY: Day = Day(20_800);
 
-    /// A project task above a unit of two parts: *Store* (two leaves, the second waiting for the first) and *Show* (one leaf and its ripple), a draft, and a
+    /// A project task above a unit of two parts: *Store* (two leaves, the second waiting for the first) and *Show* (a leaf, a draft and a leaf), and a
     /// second unit that nobody approved.
     fn plan() -> (Rows, TaskId) {
         let mut r = Rows::new();
@@ -1779,7 +1703,7 @@ mod tests {
             ],
         );
         let show = r.group(&likes, "Show them");
-        let rank = r.leaf(
+        r.leaf(
             &show,
             "todo",
             &[
@@ -1787,13 +1711,12 @@ mod tests {
                 T::reads("blog/store/likes.py::save_like", "to count"),
             ],
         );
-        r.ripple(
-            &rank,
-            "with",
+        r.draft(&show, "think about paging");
+        r.leaf(
+            &show,
             "todo",
             &[T::adds("blog/api/app.py::create_app", "register it")],
         );
-        r.draft(&show, "think about paging");
         let follows = r.unit(&top, "Follow users");
         r.leaf(
             &follows,
@@ -1866,8 +1789,8 @@ mod tests {
                 "    ◐ 1.1.2 + save_like   [claude-A]",
                 "  ⊘ 1.2  Show them",
                 "    ⊘ 1.2.1 ✎ rank_posts   [needs 1.1.2]",
-                "      ⊘ 1.2.1↳  ripple · with · 0 of 1",
                 "    ◌ 1.2.2  think about paging   [draft]",
+                "    ⊘ 1.2.3 ⊕ create_app",
                 "◇ 2  Follow users   [proposed]",
                 "  ◇ 2.1 ✎ build_feed",
             ]
@@ -1881,17 +1804,16 @@ mod tests {
         let of = |text: &str| tree.rows.iter().find(|r| r.line == text).unwrap();
         assert_eq!(
             (of("Add likes").done, of("Add likes").all),
-            (Some(1), Some(4))
+            (Some(1), Some(5))
         );
         assert_eq!((of("save_like").done, of("save_like").all), (None, None));
         assert!(of("Add likes").has_children);
-        assert!(of("rank_posts").has_children, "its ripple is under it");
+        assert!(!of("rank_posts").has_children);
         assert!(!of("save_like").has_children);
         assert_eq!(
             of("rank_posts").parent.as_deref(),
             Some(of("Show them").id.as_str())
         );
-        assert_eq!(of("ripple · with · 0 of 1").depth, 3);
     }
 
     #[test]
@@ -1973,7 +1895,7 @@ mod tests {
         buttons(plan, computed, id).iter().map(|b| b.verb).collect()
     }
 
-    /// A proposed unit of two parts: *Store* has two leaves and a ripple of three nodes, *Show* has one leaf; and a unit of another project's plan that is approved.
+    /// A proposed unit of two parts: *Store* has two leaves, *Show* has one leaf; and a unit of another project's plan that is approved.
     fn proposed() -> (Rows, TaskId) {
         let mut r = Rows::new();
         let top = r.top("Minicart");
@@ -1989,7 +1911,7 @@ mod tests {
             "title = \"Store\"\nstate = \"proposed\"\n",
             &[],
         );
-        let first = r.leaf(
+        r.leaf(
             &store,
             "proposed",
             &[
@@ -2001,16 +1923,6 @@ mod tests {
             &store,
             "proposed",
             &[T::changes("blog/feed.py::rank_posts", "rank by likes")],
-        );
-        r.ripple(
-            &first,
-            "with",
-            "proposed",
-            &[
-                T::adds("blog/api/app.py::create_app", "register it"),
-                T::changes("blog/feed.py::build_feed", "show the count"),
-                T::changes("blog/text.py::clean_text", "keep the count"),
-            ],
         );
         let show = r.raw(
             Some(&unit),
@@ -2056,8 +1968,6 @@ mod tests {
         // in the middle of the plan: refused by `approve`, so no button; it may be sent back and dropped
         let middle = n(&plan, "1.1.1");
         assert_eq!(verbs(&plan, &computed, &middle), ["send-back", "drop"]);
-        // a ripple has none
-        assert!(buttons(&plan, &computed, &n(&plan, "1.1.1↳")).is_empty());
     }
 
     #[test]
@@ -2075,8 +1985,7 @@ mod tests {
     }
 
     #[test]
-    fn a_plan_says_its_leaves_and_what_it_changes_creates_adds_and_reads_and_names_its_widest_ripples()
-     {
+    fn a_plan_says_its_leaves_and_what_it_changes_creates_adds_and_reads() {
         let (rows, _) = proposed();
         let plan = rows.plan();
         let unit = n(&plan, "1");
@@ -2087,13 +1996,6 @@ mod tests {
             "3 leaves · changes 2 nodes · creates 1 · reads 1"
         );
         assert_eq!((summary.leaves, summary.reads), (3, 1));
-        let wide = widest_ripples(&plan, &unit);
-        assert_eq!(wide.len(), 1);
-        assert_eq!(
-            (wide[0].nodes, wide[0].number.as_deref()),
-            (3, Some("1.1.1↳"))
-        );
-        assert_eq!(wide[0].why.as_deref(), Some("what hangs on the leaf"));
     }
 
     #[test]
@@ -2244,7 +2146,7 @@ mod tests {
         let c = rank.counts;
         assert_eq!(
             (c.touches, c.waits_for, c.waited_for_by, c.under, c.dropped),
-            (3, 1, 0, 0, 0)
+            (2, 1, 0, 0, 0)
         );
         let (unit, _) = panel_of_task(&rows, "1");
         assert_eq!(unit.counts.under, unit.children.len());
@@ -2372,8 +2274,7 @@ mod tests {
             .iter()
             .map(|t| {
                 format!(
-                    "{}{} {} {} {} · {}",
-                    "  ".repeat(t.depth),
+                    "{} {} {} {} · {}",
                     t.mark,
                     t.node.address,
                     t.node.kind,
@@ -2386,13 +2287,8 @@ mod tests {
             touches,
             [
                 "✎ blog/feed.py::rank_posts function blog/feed.py · here",
-                "  ⊕ blog/api/app.py::create_app function blog/api/app.py · nowhere",
                 "· blog/store/likes.py::save_like function blog/store/likes.py · planned 1.1.2",
             ]
-        );
-        assert!(
-            !s.touches[1].edit,
-            "a ripple's node is edited in its own task"
         );
         assert_eq!(s.waits_for.flat.len(), 1);
         assert_eq!(s.waits_for.flat[0].row.number.as_deref(), Some("1.1.2"));

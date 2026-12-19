@@ -87,7 +87,7 @@
   "rev": 0,
   "rows": [
     {
-      "all": 6,
+      "all": 7,
       "allows": {
         "add": true,
         "description": true,
@@ -109,7 +109,7 @@
           "state": "review"
         },
         {
-          "count": 1,
+          "count": 2,
           "mark": "○",
           "state": "ready"
         },
@@ -355,7 +355,7 @@
       }
     },
     {
-      "all": 2,
+      "all": 3,
       "allows": {
         "add": true,
         "description": true,
@@ -366,6 +366,11 @@
         "why": false
       },
       "bar": [
+        {
+          "count": 1,
+          "mark": "○",
+          "state": "ready"
+        },
         {
           "count": 2,
           "mark": "⊘",
@@ -480,7 +485,7 @@
       }
     },
     {
-      "all": 1,
+      "all": 5,
       "allows": {
         "add": true,
         "description": true,
@@ -492,7 +497,7 @@
       },
       "bar": [
         {
-          "count": 1,
+          "count": 5,
           "mark": "◇",
           "state": "proposed"
         }
@@ -520,6 +525,43 @@
       "state": "proposed"
     },
     {
+      "all": 4,
+      "allows": {
+        "add": true,
+        "description": true,
+        "moves": true,
+        "plan": true,
+        "rules": true,
+        "title": true,
+        "why": false
+      },
+      "bar": [
+        {
+          "count": 4,
+          "mark": "◇",
+          "state": "proposed"
+        }
+      ],
+      "chips": [],
+      "depth": 1,
+      "description": "everything that reads or writes a post's body says text",
+      "description_from": null,
+      "done": 0,
+      "dropped": 0,
+      "has_children": true,
+      "held_by": null,
+      "id": "rename:users",
+      "kind": "part",
+      "line": "update every user of the field",
+      "mark": "◇",
+      "node": null,
+      "number": "3.2",
+      "parent": "rename:rename",
+      "right": null,
+      "role": null,
+      "state": "proposed"
+    },
+    {
       "all": null,
       "allows": {
         "add": false,
@@ -532,63 +574,32 @@
       },
       "bar": [],
       "chips": [],
-      "depth": 1,
-      "description": "the field body becomes text; Post.to_dict keeps the key body, so the API and the TypeScript client do not change",
-      "description_from": null,
-      "done": null,
-      "dropped": 0,
-      "has_children": true,
-      "held_by": null,
-      "id": "rename:post",
-      "kind": "leaf",
-      "line": "Post",
-      "mark": "◇",
-      "node": {
-        "address": "blog/models/post.py::Post",
-        "kind": "class",
-        "name": "Post"
-      },
-      "number": "3.1",
-      "parent": "rename:rename",
-      "right": null,
-      "role": "✎",
-      "state": "proposed"
-    },
-    {
-      "all": null,
-      "allows": {
-        "add": false,
-        "description": false,
-        "moves": false,
-        "plan": false,
-        "rules": false,
-        "title": false,
-        "why": true
-      },
-      "bar": [],
-      "chips": [],
       "depth": 2,
-      "description": "everything that reads or writes a post's body must say text",
+      "description": "it looks for the word in post.body",
       "description_from": null,
       "done": null,
       "dropped": 0,
       "has_children": false,
       "held_by": null,
-      "id": "rename:post ripple",
-      "kind": "ripple",
-      "line": "ripple · with · 0 of 4",
+      "id": "rename:search",
+      "kind": "leaf",
+      "line": "search_posts",
       "mark": "◇",
-      "node": null,
-      "number": "3.1↳",
-      "parent": "rename:post",
+      "node": {
+        "address": "blog/store/posts.py::search_posts",
+        "kind": "function",
+        "name": "search_posts"
+      },
+      "number": "3.2.3",
+      "parent": "rename:users",
       "right": null,
-      "role": null,
+      "role": "✎",
       "state": "proposed",
       "touch": {
-        "how": "ripple",
-        "mark": "↳",
+        "how": "writes",
+        "mark": "✎",
         "node": "blog/store/posts.py::search_posts",
-        "words": "↳ ripple of 3.1"
+        "words": "✎ 3.2.3"
       }
     }
   ],

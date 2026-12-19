@@ -10,9 +10,8 @@
 //! | [`NeedKind::Order`] | two leaves of one unit that write one node, or one inside the other (`model/03` §2) |
 //! | [`NeedKind::Removal`] | a `removes` leaf waits for everything of its unit that reads or changes what it removes, or writes a node that names it (`model/01` §3) |
 //! | [`NeedKind::Typed`] | `[[need]]` in a `task.toml`: by hand, or from an answer |
-//! | [`NeedKind::After`] | an `after` ripple waits for its leaf |
 //!
-//! A need is on a **leaf**: a `with` ripple is worked with its leaf and has none of its own. A need typed on a task with subtasks holds for every leaf
+//! A need is on a **leaf**. A need typed on a task with subtasks holds for every leaf
 //! under it (what is set on a task holds for everything under it). A need is *met* when the leaf it is on is in `review` or `done`, and when that leaf
 //! writes no code (a question, a thing done by hand), when it is `done`: answered, or passed.
 
@@ -21,10 +20,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use super::address::{Address, Kind};
 use super::code::{Code, Lie, chain, inside, lie, split_name};
 use super::day::Day;
-use super::ghost_tree::{GhostTree, Mark, Presence, is_dropped, marks, owner_of};
+use super::ghost_tree::{GhostTree, Mark, Presence, is_dropped, marks};
 use super::id::TaskId;
 use super::plan::Plan;
-use super::task::{Mode, Role, Stored, TaskType, Touch};
+use super::task::{Role, Stored, TaskType, Touch};
 
 // ------------------------------------------------------------------------------------------------------------------ refusals
 
@@ -43,8 +42,6 @@ pub enum RefusalKind {
     Loop,
     /// a leaf that changes or reads what an earlier leaf of its unit removes, or whose write is on a node that names it
     RemovedBefore,
-    /// the ripple of a `removes` leaf is not `with`
-    RemovalRipple,
     /// a leaf that writes code under no unit, with units beside it
     NoUnit,
 }
@@ -77,13 +74,12 @@ pub enum NeedKind {
     Order,
     Removal,
     Typed,
-    After,
 }
 
 /// This task cannot start before that one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Need {
-    /// the leaf that waits (or the `after` ripple)
+    /// the leaf that waits
     pub holder: TaskId,
     /// the task it waits for: a leaf, or a draft, or a task with subtasks
     pub on: TaskId,
@@ -305,7 +301,7 @@ pub enum DueMark {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Due {
     pub day: Day,
-    /// the task that carries the date: the task itself, or the nearest one above it (a ripple: its leaf, or above)
+    /// the task that carries the date: the task itself, or the nearest one above it
     pub from: TaskId,
     /// `late` or `due soon` against the day it was asked for; none for a task that is done or dropped
     pub mark: Option<DueMark>,
@@ -313,7 +309,7 @@ pub struct Due {
     pub after: Option<(TaskId, Day)>,
 }
 
-/// The nearest `due` at or above a task, and the task it is written on. A ripple has its leaf's: its path goes through the leaf.
+/// The nearest `due` at or above a task, and the task it is written on.
 pub fn due_of(plan: &Plan, task: &TaskId) -> Option<(Day, TaskId)> {
     plan.path_to(task).into_iter().rev().find_map(|id| {
         plan.task(&id)
@@ -374,11 +370,9 @@ fn stored(plan: &Plan, id: &TaskId) -> Stored {
     plan.state(id).unwrap_or(Stored::Proposed)
 }
 
-/// A leaf of the work: no subtasks, not a ripple, not dropped.
+/// A leaf of the work: no subtasks, not dropped.
 fn is_open_leaf(plan: &Plan, id: &TaskId) -> bool {
-    plan.task(id).is_some_and(|n| !n.file.is_ripple())
-        && plan.children(id).is_empty()
-        && !is_dropped(plan, id)
+    plan.task(id).is_some() && plan.children(id).is_empty() && !is_dropped(plan, id)
 }
 
 /// A question or a thing for you to do by hand: written with no code, and not closed by an agent (`closes = "agent"` is a finding).
@@ -535,27 +529,20 @@ impl Builder<'_, '_> {
         }
     }
 
-    // ---- typed, and after
+    // ---- typed
 
-    fn typed_and_after(&mut self) {
+    fn typed(&mut self) {
         let plan = self.plan;
         for id in plan.depth_first() {
             if is_dropped(plan, &id) {
                 continue;
             }
             let Some(node) = plan.task(&id) else { continue };
-            if node.file.is_ripple() {
-                if node.file.mode == Some(Mode::After)
-                    && let Some(leaf) = plan.parent(&id).cloned()
-                {
-                    self.need(&id, &leaf, NeedKind::After, None, None);
-                }
-                continue;
-            }
             for need in &node.file.needs {
-                let Some(on) = plan.task(&need.task).map(|_| owner_of(plan, &need.task)) else {
+                if plan.task(&need.task).is_none() {
                     continue;
-                };
+                }
+                let on = need.task.clone();
                 let holders = if plan.children(&id).is_empty() {
                     vec![id.clone()]
                 } else {
@@ -640,8 +627,8 @@ impl Builder<'_, '_> {
                         continue;
                     }
                     for user in &owners {
-                        // its own leaf, and its own ripple (a `with` one is the leaf itself; an `after` one hangs on it)
-                        if user == remover || plan.parent(user) == Some(remover) {
+                        // its own leaf
+                        if user == remover {
                             continue;
                         }
                         for u in by_owner[user]
@@ -902,7 +889,7 @@ impl Builder<'_, '_> {
             let mut names: Vec<String> = path.iter().map(|t| self.label(t)).collect();
             names.push(self.label(start));
             // removals whose nodes name each other: each waits for the others, so no order is right, and moving a task only moves the refusal.
-            // The way out is in how the removals are made (`model/01` §3: a removal's own leaf and its own ripple are not callers)
+            // The way out is in how the removals are made (`model/01` §3: a removal's own leaf is not a caller)
             let removals = path.iter().enumerate().all(|(i, t)| {
                 let next = &path[(i + 1) % path.len()];
                 plan.touches(t).iter().any(|x| x.role == Role::Removes)
@@ -917,7 +904,7 @@ impl Builder<'_, '_> {
                     x.kind != RefusalKind::RemovedBefore
                         || !x.tasks.iter().all(|t| path.contains(t))
                 });
-                "these removals name each other, so none can go first: make them one leaf (all their `removes` touches in it), or put one in the other's ripple (`with`)".to_string()
+                "these removals name each other, so none can go first: make them one leaf (all their `removes` touches in it)".to_string()
             } else {
                 "break it: move one of the tasks (`vnoc task move`), or take out a need you typed (`vnoc task need`)".to_string()
             };
@@ -966,7 +953,7 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
         need_at: HashMap::new(),
     };
     b.needs_from_ghosts(&marks);
-    b.typed_and_after();
+    b.typed();
     let implied_adds = b.inside_a_unit(&marks);
     b.loops();
 
@@ -1003,18 +990,11 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
             }
         };
     for id in plan.depth_first() {
-        let node = plan.task(&id).expect("a task of the plan");
         let is_leaf = plan.children(&id).is_empty();
         if !is_leaf {
             continue;
         }
-        let shown = if node.file.is_ripple() && node.file.mode == Some(Mode::With) {
-            // taken with its leaf: its leaf's
-            let leaf = owner_of(plan, &id);
-            leaf_shown(&leaf, &b.needs, &b.unresolved)
-        } else {
-            leaf_shown(&id, &b.needs, &b.unresolved)
-        };
+        let shown = leaf_shown(&id, &b.needs, &b.unresolved);
         let mut counts = Counts::default();
         counts.add(shown);
         items.insert(
@@ -1074,29 +1054,6 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
                 fix: "put it under a unit (`vnoc task move <id> --under <unit>`)".to_string(),
             });
         }
-        // the ripple of a removal is `with`, never `after`
-        let removes = plan
-            .task(&leaf)
-            .and_then(|n| n.file.write())
-            .is_some_and(|t| t.role == Role::Removes);
-        if removes {
-            for ripple in plan.ripples(&leaf) {
-                if plan
-                    .task(ripple)
-                    .is_some_and(|r| r.file.mode == Some(Mode::After))
-                {
-                    b.refusals.push(Refusal {
-                        kind: RefusalKind::RemovalRipple,
-                        tasks: vec![leaf.clone(), ripple.clone()],
-                        why: format!(
-                            "the ripple of {}, which removes, is `after`: callers that still call what is gone do not run, so it is `with`",
-                            plan.label(&leaf)
-                        ),
-                        fix: "make the ripple `with` its leaf (`vnoc task edit <leaf> --ripple with`)".to_string(),
-                    });
-                }
-            }
-        }
     }
 
     let Builder {
@@ -1137,18 +1094,13 @@ fn rolled(counts: &Counts) -> Shown {
     .map_or(Shown::Dropped, |(_, s)| s)
 }
 
-/// A loop of needs, a leaf that changes or reads what an earlier leaf of its unit removes (or whose node names it), the ripple of a removal that is not `with`: what the order of
+/// A loop of needs, a leaf that changes or reads what an earlier leaf of its unit removes (or whose node names it): what the order of
 /// the plan may not be (`model/03` §2, `model/01` §3).
 pub fn check_order(plan: &Plan, code: &dyn Code) -> Vec<Refusal> {
     compute(plan, code)
         .refusals
         .into_iter()
-        .filter(|r| {
-            matches!(
-                r.kind,
-                RefusalKind::Loop | RefusalKind::RemovedBefore | RefusalKind::RemovalRipple
-            )
-        })
+        .filter(|r| matches!(r.kind, RefusalKind::Loop | RefusalKind::RemovedBefore))
         .collect()
 }
 
@@ -1448,7 +1400,7 @@ mod tests {
             ],
         );
         let show = r.group(&top, "Show them");
-        let like_post = r.leaf(
+        r.leaf(
             &show,
             states[3],
             &[
@@ -1458,12 +1410,6 @@ mod tests {
                 ),
                 T::reads("blog/store/likes.py::save_like", "the call the route makes"),
             ],
-        );
-        r.ripple(
-            &like_post,
-            "with",
-            states[3],
-            &[T::adds("blog/api/app.py::create_app", "register the likes router").tie("list")],
         );
         r.leaf(
             &show,
@@ -1475,6 +1421,14 @@ mod tests {
                 ),
                 T::reads("blog/store/likes.py::count_likes", "the number to rank by"),
             ],
+        );
+        r.leaf(
+            &show,
+            states[3],
+            &[T::adds(
+                "blog/api/app.py::create_app",
+                "register the likes router",
+            )],
         );
         r
     }
@@ -1534,12 +1488,10 @@ mod tests {
         assert_eq!(c.refusals(), &[], "the plan is right");
         // every read of the plan has a why the check lets through; every write has the description of its leaf, and no why
         for id in plan.depth_first() {
-            // a ripple's node keeps its why until FR2
-            let in_ripple = plan.task(&id).is_some_and(|n| n.file.is_ripple());
             for t in plan.touches(&id) {
-                if t.role == Role::Reads || in_ripple {
+                if t.role == Role::Reads {
                     assert_eq!(
-                        why::check(t.why.as_deref(), t.role, &t.node),
+                        why::check(t.why.as_deref()),
                         Ok(()),
                         "{} {}",
                         t.role.as_str(),
@@ -1584,7 +1536,7 @@ mod tests {
             needs_of(&plan, &c, "2.2"),
             pairs(&[("1.3", NeedKind::Ghost)])
         );
-        // the ripple of 2.1 adds to a function that is there: nothing more
+        // 2.3 adds to a function that is there: nothing more
         assert_eq!(
             c.implied_adds()
                 .iter()
@@ -1596,7 +1548,7 @@ mod tests {
                 "1.3 adds to blog/store/likes.py",
                 "2.1 adds to blog/api/likes.py",
             ],
-            "each creation in a file adds to it, ghost or not; the ripple's adds is a touch of its own"
+            "each creation in a file adds to it, ghost or not; the `adds` of 2.3 is a touch of its own"
         );
     }
 
@@ -2480,49 +2432,7 @@ mod tests {
     }
 
     #[test]
-    fn a_removal_does_not_wait_for_its_own_ripple_or_for_a_read_of_a_node_that_names_it() {
-        let code = ListCode::parse(
-            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/api/posts.py::create_post | n = old_count()",
-        );
-        for mode in ["with", "after"] {
-            let mut r = Rows::new();
-            let top = r.top("Drop it");
-            let leaf = r.leaf(
-                &top,
-                "todo",
-                &[T::removes(
-                    "blog/legacy/counts.py::old_count",
-                    "nothing needs it any more",
-                )],
-            );
-            r.ripple(
-                &leaf,
-                mode,
-                "todo",
-                &[T::changes(
-                    "blog/api/posts.py::create_post",
-                    "stop calling the old counter",
-                )
-                .tie("caller")],
-            );
-            let plan = r.plan();
-            let c = compute(&plan, &code);
-            let removal = plan.leaf_ids()[0].clone();
-            assert_eq!(
-                c.needs_of(&removal)
-                    .filter(|n| n.kind == NeedKind::Removal)
-                    .count(),
-                0,
-                "{mode}: a removal does not wait for its own ripple"
-            );
-            // an `after` ripple waits for its leaf, and that is refused by its own rule: no loop on top of it
-            let loops = c
-                .refusals()
-                .iter()
-                .filter(|x| x.kind == RefusalKind::Loop)
-                .count();
-            assert_eq!(loops, 0, "{mode}: {:?}", c.refusals());
-        }
+    fn a_read_of_a_node_that_names_what_is_removed_is_not_a_write_and_adds_no_wait() {
         // a read of a node that names it is not a write: no wait
         let (plan, code) = removal_with(
             vec![
@@ -2795,45 +2705,65 @@ mod tests {
     }
 
     #[test]
-    fn the_ripple_of_a_removal_must_be_with() {
+    fn the_callers_of_a_removal_are_leaves_under_a_list_it_waits_for_and_one_after_it_is_refused() {
         let code = ListCode::parse(
             "blog/legacy/counts.py::old_count\nblog/api/posts.py::create_post | n = old_count()",
         );
-        let build = |mode: &str| {
+        let build = |callers_first: bool| {
             let mut r = Rows::new();
             let top = r.top("Drop it");
-            let leaf = r.leaf(
-                &top,
-                "todo",
-                &[T::removes(
-                    "blog/legacy/counts.py::old_count",
-                    "nothing needs it any more",
-                )],
-            );
-            r.ripple(
-                &leaf,
-                mode,
-                "todo",
-                &[T::changes(
-                    "blog/api/posts.py::create_post",
-                    "stop calling the old counter",
-                )
-                .tie("caller")],
-            );
+            let callers = |r: &mut Rows, top: &TaskId| {
+                let list = r.raw(
+                    Some(top),
+                    None,
+                    "title = \"update all callers\"\nkind = \"list\"\n",
+                    &[],
+                );
+                r.leaf(
+                    &list,
+                    "todo",
+                    &[T::changes(
+                        "blog/api/posts.py::create_post",
+                        "stop calling the old counter",
+                    )],
+                );
+            };
+            let remove = |r: &mut Rows, top: &TaskId| {
+                r.leaf(
+                    top,
+                    "todo",
+                    &[T::removes(
+                        "blog/legacy/counts.py::old_count",
+                        "nothing needs it any more",
+                    )],
+                );
+            };
+            if callers_first {
+                callers(&mut r, &top);
+                remove(&mut r, &top);
+            } else {
+                remove(&mut r, &top);
+                callers(&mut r, &top);
+            }
             r.plan()
         };
-        let plan = build("after");
+        // the callers first: the removal waits for them, and nothing is refused
+        let plan = build(true);
         let c = compute(&plan, &code);
-        assert_eq!(c.refusals().len(), 1);
-        assert_eq!(c.refusals()[0].kind, RefusalKind::RemovalRipple);
-        assert!(
-            c.refusals()[0].why.contains("`after`"),
-            "{}",
-            c.refusals()[0].why
+        assert_eq!(c.refusals(), &[]);
+        let removal = plan.leaf_ids().pop().expect("the removal is last");
+        assert_eq!(
+            c.needs_of(&removal)
+                .filter(|n| n.kind == NeedKind::Removal)
+                .count(),
+            1
         );
+        // the callers after it: the plan may not say so
+        let plan = build(false);
+        let c = compute(&plan, &code);
+        assert_eq!(c.refusals().len(), 1, "{:?}", c.refusals());
+        assert_eq!(c.refusals()[0].kind, RefusalKind::RemovedBefore);
         assert_eq!(check_order(&plan, &code).len(), 1);
-        let plan = build("with");
-        assert_eq!(compute(&plan, &code).refusals(), &[]);
     }
 
     // ---- removing a file or a folder: it waits for the callers of what is in it
@@ -3030,11 +2960,7 @@ mod tests {
             let r = &c.refusals()[0];
             assert_eq!(r.kind, RefusalKind::Loop, "{first}");
             assert_eq!(r.why, "a loop of needs: 1 → 2 → 1");
-            assert!(
-                r.fix.contains("one leaf") && r.fix.contains("the other's ripple (`with`)"),
-                "{}",
-                r.fix
-            );
+            assert!(r.fix.contains("one leaf"), "{}", r.fix);
             // the fix, the first way: both removals in one leaf
             let (plan, code) = removal_with(
                 vec![vec![
@@ -3050,24 +2976,6 @@ mod tests {
             let c = compute(&plan, &code);
             assert_eq!(c.needs(), &[], "{first}: one leaf");
             assert_eq!(c.refusals(), &[], "{first}: one leaf");
-            // the second way: one in the other's ripple, `with`
-            let mut rows = Rows::new();
-            let top = rows.top("Drop both");
-            let leaf = rows.leaf(&top, "todo", &[T::removes(first, "gone with the feature")]);
-            rows.ripple(
-                &leaf,
-                "with",
-                "todo",
-                &[T::removes(second, "gone with it").tie("caller")],
-            );
-            let plan = rows.plan();
-            let code = ListCode::parse(if first.ends_with("::f") {
-                functions
-            } else {
-                files
-            });
-            let c = compute(&plan, &code);
-            assert_eq!(c.refusals(), &[], "{first}: a `with` ripple");
         }
         // three removals in a ring are the same loop
         let (plan, code) = removal_with(
@@ -4056,89 +3964,65 @@ mod tests {
         assert_eq!(c.shown(&n(&plan, "2")), Some(Shown::Waiting));
     }
 
-    // ---- ripples
+    // ---- side effects
 
     #[test]
-    fn a_with_ripple_is_worked_with_its_leaf_and_an_after_ripple_waits_for_it() {
+    fn a_side_effect_is_a_leaf_under_a_list_that_waits_for_what_it_changes_and_has_its_own_state() {
         let code = miniblog();
-        let build = |leaf_state: &str| {
+        let build = |giver_state: &str| {
             let mut r = Rows::new();
             let top = r.top("Likes");
-            r.leaf(
+            let giver = r.leaf(
                 &top,
-                "todo",
+                giver_state,
                 &[T::creates(
                     "blog/likes.py::count_likes",
                     "how many likes a post has",
                 )],
             );
-            let with = r.leaf(
-                &top,
-                leaf_state,
+            let users = r.raw(
+                Some(&top),
+                None,
+                "title = \"update every user\"\nkind = \"list\"\n",
+                &[],
+            );
+            let user = r.leaf(
+                &users,
+                "todo",
                 &[T::changes(
-                    "blog/feed.py::rank_posts",
-                    "rank by likes, the newest first",
+                    "blog/likes.py::count_likes",
+                    "count in the same call",
                 )],
             );
-            let rip_with = r.ripple(
-                &with,
-                "with",
-                leaf_state,
-                &[T::changes("blog/likes.py::count_likes", "count in the same call").tie("user")],
-            );
-            let after = r.leaf(
-                &top,
-                leaf_state,
+            let other = r.leaf(
+                &users,
+                "todo",
                 &[T::changes(
                     "blog/text.py::clean_text",
                     "strip the markup before counting",
                 )],
             );
-            let rip_after = r.ripple(
-                &after,
-                "after",
-                "todo",
-                &[
-                    T::changes("blog/api/posts.py::create_post", "pass the cleaned text on")
-                        .tie("caller"),
-                ],
-            );
-            (r.plan(), with, rip_with, after, rip_after)
+            (r.plan(), giver, users, user, other)
         };
-        let (plan, with, rip_with, after, rip_after) = build("todo");
+        let (plan, giver, users, user, other) = build("todo");
         let c = compute(&plan, &code);
-        // the ripple's node is a ghost's: its leaf waits for the giver, and the ripple shows its leaf's state
+        // the node is a ghost's: its leaf waits for the giver, whatever the parent it is under
         assert!(
-            c.needs_of(&with)
-                .any(|n| plan.number(&n.on) == Some("1") && n.kind == NeedKind::Ghost),
-            "the ripple changes a node that leaf 1 creates: its leaf waits"
+            c.needs_of(&user)
+                .any(|n| n.on == giver && n.kind == NeedKind::Ghost),
+            "the leaf changes a node that another leaf creates"
         );
-        assert!(
-            c.needs_of(&with).all(|n| n.holder == with),
-            "the needs of the ripple's touches are its leaf's"
-        );
-        assert_eq!(c.shown(&with), Some(Shown::Waiting));
-        assert_eq!(
-            c.shown(&rip_with),
-            Some(Shown::Waiting),
-            "a `with` ripple has its leaf's state"
-        );
-        assert_eq!(c.needs_of(&rip_with).count(), 0, "and no need of its own");
-        // the after ripple is its own: it waits for its leaf
-        assert_eq!(c.shown(&after), Some(Shown::Ready));
-        assert_eq!(c.shown(&rip_after), Some(Shown::Waiting));
-        assert_eq!(
-            c.needs_of(&rip_after)
-                .map(|n| (n.on.clone(), n.kind))
-                .collect::<Vec<_>>(),
-            vec![(after.clone(), NeedKind::After)]
-        );
-        assert_eq!(c.waited_for_by(&after), vec![rip_after.clone()]);
-        // the leaf in review: the after ripple is ready
-        let (plan, _, _, _, rip_after) = build("review");
+        assert!(c.needs_of(&user).all(|n| n.holder == user));
+        assert_eq!(c.shown(&user), Some(Shown::Waiting));
+        // a sibling that touches nothing the giver makes is ready, and the parent shows both counts
+        assert_eq!(c.shown(&other), Some(Shown::Ready));
+        assert_eq!(c.counts(&users).leaves(), 2);
+        assert_eq!(c.counts(&users).waiting, 1);
+        assert_eq!(c.counts(&users).ready, 1);
+        // the giver in review: the leaf that waited for it is ready
+        let (plan, _, _, user, _) = build("review");
         let c = compute(&plan, &code);
-        assert_eq!(c.shown(&rip_after), Some(Shown::Ready));
-        // ripples are not leaves of the work: the unit's counts are its leaves'
+        assert_eq!(c.shown(&user), Some(Shown::Ready));
         let top = plan.roots()[0].clone();
         assert_eq!(c.counts(&top).leaves(), 3);
     }
@@ -4261,8 +4145,8 @@ mod tests {
         Day::parse(text).unwrap()
     }
 
-    /// `Miniblog` › `Add likes` (a unit) › `1 Store likes` (a part) › a leaf and its ripple; the dates are set by the caller.
-    fn dated() -> (Rows, TaskId, TaskId, TaskId, TaskId, TaskId) {
+    /// `Miniblog` › `Add likes` (a unit) › `1 Store likes` (a part) › a leaf; the dates are set by the caller.
+    fn dated() -> (Rows, TaskId, TaskId, TaskId, TaskId) {
         let mut rows = Rows::new();
         let top = rows.top("Miniblog");
         let unit = rows.unit(&top, "Add likes");
@@ -4275,18 +4159,12 @@ mod tests {
                 "keep the likes of a post",
             )],
         );
-        let ripple = rows.ripple(
-            &leaf,
-            "with",
-            "todo",
-            &[T::changes("blog/api/posts.py::create_post", "passes the likes").tie("caller")],
-        );
-        (rows, top, unit, part, leaf, ripple)
+        (rows, top, unit, part, leaf)
     }
 
     #[test]
     fn a_task_has_the_nearest_date_at_or_above_it_and_says_which_task_it_is_from() {
-        let (mut rows, top, unit, part, leaf, ripple) = dated();
+        let (mut rows, top, unit, part, leaf) = dated();
         rows.due(&unit, "2026-12-20");
         let plan = rows.plan();
         let code = miniblog();
@@ -4294,20 +4172,20 @@ mod tests {
         let today = day("2026-12-01");
         // nothing above the unit has a date
         assert_eq!(due(&plan, &c, &top, today), None);
-        for id in [&unit, &part, &leaf, &ripple] {
+        for id in [&unit, &part, &leaf] {
             let d = due(&plan, &c, id, today).unwrap();
             assert_eq!((d.day, d.from.clone()), (day("2026-12-20"), unit.clone()));
             assert_eq!(d.mark, None, "eleven days away is neither soon nor late");
             assert_eq!(d.after, None);
         }
-        // a date of its own wins, and a ripple has its leaf's
-        let (mut rows, _, unit, _, leaf, ripple) = dated();
+        // a date of its own wins
+        let (mut rows, _, unit, _, leaf) = dated();
         rows.due(&unit, "2026-12-20");
         rows.due(&leaf, "2026-12-10");
         let plan = rows.plan();
         let code = miniblog();
         let c = compute(&plan, &code);
-        let d = due(&plan, &c, &ripple, today).unwrap();
+        let d = due(&plan, &c, &leaf, today).unwrap();
         assert_eq!((d.day, d.from), (day("2026-12-10"), leaf.clone()));
         assert_eq!(
             due_of(&plan, &leaf),
@@ -4322,7 +4200,7 @@ mod tests {
 
     #[test]
     fn a_child_due_after_its_parent_has_the_quiet_mark_and_the_parent_is_named() {
-        let (mut rows, _, unit, part, leaf, _) = dated();
+        let (mut rows, _, unit, part, leaf) = dated();
         rows.due(&unit, "2026-12-20");
         rows.due(&leaf, "2026-12-28");
         let plan = rows.plan();
@@ -4340,7 +4218,7 @@ mod tests {
         // the part has no date of its own: it has the unit's, and is not after anything
         assert_eq!(due(&plan, &c, &part, today).unwrap().after, None);
         // the same day is not after
-        let (mut rows, _, unit, _, leaf, _) = dated();
+        let (mut rows, _, unit, _, leaf) = dated();
         rows.due(&unit, "2026-12-20");
         rows.due(&leaf, "2026-12-20");
         let plan = rows.plan();
@@ -4351,7 +4229,7 @@ mod tests {
 
     #[test]
     fn late_and_due_soon_are_against_the_day_that_is_given_and_a_done_task_is_neither() {
-        let (mut rows, _, unit, _, leaf, _) = dated();
+        let (mut rows, _, unit, _, leaf) = dated();
         rows.due(&unit, "2026-12-20");
         let plan = rows.plan();
         let code = miniblog();
@@ -4368,7 +4246,7 @@ mod tests {
         assert_eq!(mark("2026-12-13"), Some(DueMark::Soon), "seven days away");
         assert_eq!(mark("2026-12-12"), None, "eight days away");
         // a done leaf is never late, and not soon either
-        let (mut rows, _, unit, _, leaf, _) = dated();
+        let (mut rows, _, unit, _, leaf) = dated();
         rows.due(&unit, "2026-12-20");
         rows.restate(&leaf, "done");
         // another leaf of the unit is still open, so the unit is not done with the first

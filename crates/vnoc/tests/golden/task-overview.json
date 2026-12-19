@@ -34,7 +34,7 @@
           "kind": "function",
           "name": "rank_posts"
         },
-        "title": "1.2.2 · 3.1",
+        "title": "1.2.2 · 3.2.4",
         "words": "2 tasks"
       },
       {
@@ -85,7 +85,7 @@
     "late": 0,
     "rows": [
       {
-        "all": 6,
+        "all": 7,
         "allows": {
           "add": true,
           "description": true,
@@ -107,7 +107,7 @@
             "state": "review"
           },
           {
-            "count": 1,
+            "count": 2,
             "mark": "○",
             "state": "ready"
           },
@@ -164,7 +164,7 @@
         "state": "review"
       },
       {
-        "count": 1,
+        "count": 2,
         "mark": "○",
         "state": "ready"
       },
@@ -174,14 +174,14 @@
         "state": "waiting"
       },
       {
-        "count": 4,
+        "count": 8,
         "mark": "◇",
         "state": "proposed"
       }
     ],
-    "counts": "1 doing · 1 review · 1 ready · 3 waiting · 4 proposed",
-    "leaves": 10,
-    "size": "3 units · 10 leaves",
+    "counts": "1 doing · 1 review · 2 ready · 3 waiting · 8 proposed",
+    "leaves": 15,
+    "size": "3 units · 15 leaves",
     "title": "Miniblog"
   },
   "lately": {
@@ -354,7 +354,7 @@
   "message": null,
   "next_up": {
     "about": "The leaves that can start now. The one most other leaves wait for is first, then the plan's order.",
-    "count": 1,
+    "count": 2,
     "empty": null,
     "rows": [
       {
@@ -393,6 +393,43 @@
         "state": "ready",
         "waited_by": 1,
         "words": "1 waits for it"
+      },
+      {
+        "all": null,
+        "allows": {
+          "add": false,
+          "description": true,
+          "moves": true,
+          "plan": true,
+          "rules": true,
+          "title": true,
+          "why": false
+        },
+        "bar": [],
+        "chips": [],
+        "depth": 0,
+        "description": "the app serves the new likes router: register it",
+        "description_from": null,
+        "done": null,
+        "dropped": 0,
+        "has_children": false,
+        "held_by": null,
+        "id": "likes:register",
+        "kind": "leaf",
+        "line": "create_app",
+        "mark": "○",
+        "node": {
+          "address": "blog/api/app.py::create_app",
+          "kind": "function",
+          "name": "create_app"
+        },
+        "number": "1.2.3",
+        "parent": "likes:show",
+        "right": null,
+        "role": "⊕",
+        "state": "ready",
+        "waited_by": 0,
+        "words": ""
       }
     ]
   },
@@ -417,7 +454,7 @@
     "empty": null,
     "rows": [
       {
-        "all": 6,
+        "all": 7,
         "allows": {
           "add": true,
           "description": true,
@@ -439,7 +476,7 @@
             "state": "review"
           },
           {
-            "count": 1,
+            "count": 2,
             "mark": "○",
             "state": "ready"
           },
@@ -484,7 +521,7 @@
         "size": {
           "files": 5,
           "folder": null,
-          "leaves": 6,
+          "leaves": 7,
           "nodes": 7,
           "text": "7 nodes · 5 files"
         },
@@ -547,7 +584,7 @@
         "unit_kind": "feature"
       },
       {
-        "all": 1,
+        "all": 5,
         "allows": {
           "add": true,
           "description": true,
@@ -559,7 +596,7 @@
         },
         "bar": [
           {
-            "count": 1,
+            "count": 5,
             "mark": "◇",
             "state": "proposed"
           }
@@ -594,7 +631,7 @@
         "size": {
           "files": 4,
           "folder": null,
-          "leaves": 1,
+          "leaves": 5,
           "nodes": 5,
           "text": "5 nodes · 4 files"
         },
@@ -669,7 +706,7 @@
         "waited": "<waited>"
       },
       {
-        "about": "a plan · 1 leaf · changes 1 node",
+        "about": "a plan · 5 leaves · changes 5 nodes",
         "buttons": [
           {
             "ask": null,

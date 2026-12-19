@@ -1005,20 +1005,17 @@ mod tests {
     #[test]
     fn a_touch_record_nests_the_touch_in_the_order_of_a_touch() {
         let text = line(
-            r#"touch "how":"found","touch":{"role":"changes","node":"app/a.py::g","id":"0Q8V5W4T2F7KX9M3B6D1RZ4H7K","kind":"function","why":"w","seen":"5d20a1c47be093f2","tie":"caller","skip":"s","found":true,"was":"adds","from":"k3d8","ok":{"untied":"u"}}"#,
+            r#"touch "how":"found","touch":{"role":"changes","node":"app/a.py::g","id":"0Q8V5W4T2F7KX9M3B6D1RZ4H7K","kind":"function","why":"w","seen":"5d20a1c47be093f2","found":true,"was":"adds","from":"k3d8"}"#,
         );
         let record = parse_line(&text).unwrap();
         assert_eq!(print_line(&record), format!("{text}\n"));
-        let scrambled = line(
-            r#"touch "touch":{"ok":{"untied":"u"},"node":"a.py::g","role":"reads","why":"w"},"how":"added""#,
-        );
+        let scrambled =
+            line(r#"touch "touch":{"node":"a.py::g","role":"reads","why":"w"},"how":"added""#);
         assert_eq!(
             print_line(&parse_line(&scrambled).unwrap()),
             format!(
                 "{}\n",
-                line(
-                    r#"touch "how":"added","touch":{"role":"reads","node":"a.py::g","why":"w","ok":{"untied":"u"}}"#
-                )
+                line(r#"touch "how":"added","touch":{"role":"reads","node":"a.py::g","why":"w"}"#)
             )
         );
         assert!(

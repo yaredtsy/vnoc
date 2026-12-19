@@ -2,7 +2,7 @@
 //! Pure: it is given the files that were read, with the id each folder has, and never reads one.
 //!
 //! The tree is built in memory from each task's `parent`. The children are in the order of their `place`; the numbers (`2.3`) are computed from the
-//! places and are never stored. What cannot be placed is not lost: a task whose parent is not in the plan, or a ripple whose leaf is not a leaf, is in
+//! places and are never stored. What cannot be placed is not lost: a task whose parent is not in the plan is in
 //! [`Plan::unplaced`] with one [`Problem`] each, and what hangs under it hangs there (*a task that could not be read*, `storage/02` §7). A loop of
 //! parents is one problem and its tasks are placed at the top.
 
@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::id::TaskId;
-use super::task::{Mode, Role, Stored, TaskFile, TaskType, Touch};
+use super::task::{Role, Stored, TaskFile, TaskType, Touch};
 
 /// One thing wrong in the files, that the rest of the plan goes on without. Never stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,7 +36,6 @@ pub struct Node {
     pub file: TaskFile,
     parent: Option<TaskId>,
     children: Vec<TaskId>,
-    ripples: Vec<TaskId>,
     number: Option<String>,
     state: Option<Stored>,
     touches_ignored: bool,
@@ -84,7 +83,6 @@ pub fn fold(files: Vec<(TaskId, TaskFile)>) -> Plan {
                 file,
                 parent: None,
                 children: Vec::new(),
-                ripples: Vec::new(),
                 number: None,
                 state: None,
                 touches_ignored: false,
@@ -99,13 +97,10 @@ pub fn fold(files: Vec<(TaskId, TaskFile)>) -> Plan {
         })
     };
 
-    // where each task that is not a ripple hangs: `Some(parent)`, or `None` for a top. A parent that is not there, or is a ripple, cannot place it
+    // where each task hangs: `Some(parent)`, or `None` for a top. A parent that is not there cannot place it
     let mut link: BTreeMap<TaskId, Option<TaskId>> = BTreeMap::new();
     let mut unplaced: BTreeSet<TaskId> = BTreeSet::new();
     for id in &ids {
-        if nodes[id].file.is_ripple() {
-            continue;
-        }
         match nodes[id].file.parent.clone() {
             None => {
                 link.insert(id.clone(), None);
@@ -114,15 +109,6 @@ pub fn fold(files: Vec<(TaskId, TaskFile)>) -> Plan {
                 problem(
                     id,
                     format!("its parent `{parent}` is not in the plan: could not be placed"),
-                );
-                unplaced.insert(id.clone());
-            }
-            Some(parent) if nodes[&parent].file.is_ripple() => {
-                problem(
-                    id,
-                    format!(
-                        "its parent `{parent}` is a ripple, which has no children: could not be placed"
-                    ),
                 );
                 unplaced.insert(id.clone());
             }
@@ -182,50 +168,11 @@ pub fn fold(files: Vec<(TaskId, TaskFile)>) -> Plan {
         }
     }
 
-    // a ripple hangs on a leaf that is there: not a ripple, and with no children
-    for id in &ids {
-        if !nodes[id].file.is_ripple() {
-            continue;
-        }
-        match nodes[id].file.of.clone() {
-            None => {
-                problem(
-                    id,
-                    "a ripple has `of`: the leaf it hangs on: could not be placed".to_string(),
-                );
-                unplaced.insert(id.clone());
-            }
-            Some(leaf) => match nodes.get(&leaf) {
-                Some(l) if !l.file.is_ripple() && l.children.is_empty() => {
-                    nodes
-                        .get_mut(&leaf)
-                        .expect("the leaf")
-                        .ripples
-                        .push(id.clone());
-                    nodes.get_mut(id).expect("a ripple").parent = Some(leaf);
-                }
-                _ => {
-                    problem(
-                        id,
-                        format!(
-                            "its `of` is `{leaf}`, which is not a leaf of the plan: could not be placed"
-                        ),
-                    );
-                    unplaced.insert(id.clone());
-                }
-            },
-        }
-    }
-
-    // the order: places for the children and the tops; `with` before `after` for the ripples of one leaf
+    // the order: places for the children and the tops
     for id in &ids {
         let mut children = std::mem::take(&mut nodes.get_mut(id).expect("a task").children);
         sort_by_place(&mut children, &nodes);
-        let mut ripples = std::mem::take(&mut nodes.get_mut(id).expect("a task").ripples);
-        ripples.sort_by_key(|r| (nodes[r].file.mode != Some(Mode::With), r.clone()));
-        let node = nodes.get_mut(id).expect("a task");
-        node.children = children;
-        node.ripples = ripples;
+        nodes.get_mut(id).expect("a task").children = children;
     }
     sort_by_place(&mut roots, &nodes);
 
@@ -282,24 +229,14 @@ impl Plan {
     }
 
     fn number_under(&mut self, id: &TaskId, number: String) {
-        let ripples = {
-            let node = self.nodes.get_mut(id).expect("a task");
-            node.number = Some(number.clone());
-            node.ripples.clone()
-        };
+        self.nodes.get_mut(id).expect("a task").number = Some(number.clone());
         self.number_children(id, Some(&number));
-        for ripple in ripples {
-            self.nodes.get_mut(&ripple).expect("a ripple").number = Some(format!("{number}↳"));
-        }
     }
 
     fn set_states(&mut self) {
         let ids: Vec<TaskId> = self.nodes.keys().cloned().collect();
         for id in &ids {
             let node = &self.nodes[id];
-            if node.file.is_ripple() {
-                continue;
-            }
             let stored = node.file.state;
             let state = if !node.children.is_empty() {
                 // a parent stores `draft`, `proposed` and `dropped`: its other states are its children's, added up
@@ -314,18 +251,6 @@ impl Plan {
                 stored
             };
             self.nodes.get_mut(id).expect("a task").state = state;
-        }
-        for id in &ids {
-            let node = &self.nodes[id];
-            if !node.file.is_ripple() {
-                continue;
-            }
-            // a `with` ripple has its leaf's state; an `after` ripple has its own
-            let state = match (node.file.mode, &node.parent) {
-                (Some(Mode::With), Some(leaf)) => self.nodes[leaf].state,
-                _ => node.file.state,
-            };
-            self.nodes.get_mut(id).expect("a ripple").state = state;
         }
     }
 
@@ -420,7 +345,7 @@ impl Plan {
 
     // ---- reading
 
-    /// Every task, in the order of the tree: the tops, then what could not be placed, each task before what is under it, a leaf's ripples right after it.
+    /// Every task, in the order of the tree: the tops, then what could not be placed, each task before what is under it.
     pub fn depth_first(&self) -> Vec<TaskId> {
         fn walk(plan: &Plan, id: &TaskId, out: &mut Vec<TaskId>) {
             out.push(id.clone());
@@ -428,16 +353,10 @@ impl Plan {
             for child in &node.children {
                 walk(plan, child, out);
             }
-            out.extend(node.ripples.iter().cloned());
         }
         let mut out = Vec::new();
         for id in self.roots.iter().chain(&self.unplaced) {
-            // an unplaced ripple has no leaf to follow
-            if self.nodes[id].file.is_ripple() {
-                out.push(id.clone());
-            } else {
-                walk(self, id, &mut out);
-            }
+            walk(self, id, &mut out);
         }
         out
     }
@@ -459,32 +378,27 @@ impl Plan {
         &self.roots
     }
 
-    /// What could not be placed (*could not be placed*): the tasks whose parent is not in the plan, and the ripples whose leaf is not one. What
+    /// What could not be placed (*could not be placed*): the tasks whose parent is not in the plan. What
     /// hangs under one is in [`Plan::children`] of it.
     pub fn unplaced(&self) -> &[TaskId] {
         &self.unplaced
     }
 
-    /// The subtasks of a task, in the order of their places. A leaf's ripples are not among them: they are [`Plan::ripples`].
+    /// The subtasks of a task, in the order of their places.
     pub fn children(&self, id: &TaskId) -> &[TaskId] {
         self.nodes.get(id).map_or(&[], |n| &n.children)
     }
 
-    /// The ripples that hang on a leaf: the one `with` first, then the one `after`.
-    pub fn ripples(&self, id: &TaskId) -> &[TaskId] {
-        self.nodes.get(id).map_or(&[], |n| &n.ripples)
-    }
-
-    /// What a task hangs under: its parent, and for a ripple the leaf it hangs on. `None` for a top and for what could not be placed.
+    /// What a task hangs under: its parent. `None` for a top and for what could not be placed.
     pub fn parent(&self, id: &TaskId) -> Option<&TaskId> {
         self.nodes.get(id)?.parent.as_ref()
     }
 
-    /// The leaves: tasks with no subtasks that are not ripples, in the order of the tree. A draft is one.
+    /// The leaves: tasks with no subtasks, in the order of the tree. A draft is one.
     pub fn leaf_ids(&self) -> Vec<TaskId> {
         self.depth_first()
             .into_iter()
-            .filter(|id| self.nodes[id].children.is_empty() && !self.nodes[id].file.is_ripple())
+            .filter(|id| self.nodes[id].children.is_empty())
             .collect()
     }
 
@@ -496,7 +410,7 @@ impl Plan {
             .unwrap_or_else(|| id.clone())
     }
 
-    /// From the top down to the task, both included. A ripple's path is its leaf's, and the ripple. Empty for an id that is not in the plan.
+    /// From the top down to the task, both included. Empty for an id that is not in the plan.
     pub fn path_to(&self, id: &TaskId) -> Vec<TaskId> {
         if !self.nodes.contains_key(id) {
             return Vec::new();
@@ -511,8 +425,7 @@ impl Plan {
         path
     }
 
-    /// The number: `2.3`, from the places; `2.3↳` for a ripple. None for a top (the tasks under it are 1, 2, …), for the ripple of a top, and for what could
-    /// not be placed.
+    /// The number: `2.3`, from the places. None for a top (the tasks under it are 1, 2, …), and for what could not be placed.
     pub fn number(&self, id: &TaskId) -> Option<&str> {
         self.nodes.get(id)?.number.as_deref()
     }
@@ -526,7 +439,7 @@ impl Plan {
     }
 
     /// The state that is stored, as the plan reads it: a parent's is ignored but for `draft`, `proposed` and `dropped`; a task with no subtasks and no
-    /// write, of the type `work`, is a draft; a `with` ripple has its leaf's.
+    /// write, of the type `work`, is a draft.
     pub fn state(&self, id: &TaskId) -> Option<Stored> {
         self.nodes.get(id)?.state
     }
@@ -1066,7 +979,7 @@ mod tests {
             plan(&[("k0t0", &top), ("k1e1", &found)]).state(&id("k1e1")),
             Some(Stored::Draft)
         );
-        // only the type `work`: a question, a merge leaf, a ripple are not drafts
+        // only the type `work`: a question and a merge leaf are not drafts
         for (kind, extra) in [
             ("no-code", "options = [\"a\", \"b\"]\n"),
             ("merge", "for = [\"f31\"]\n"),
@@ -1086,110 +999,6 @@ mod tests {
             plan(&[("k0t0", &top), ("k1e1", &dropped)]).state(&id("k1e1")),
             Some(Stored::Dropped)
         );
-    }
-
-    fn ripple(of: &str, mode: &str, extra: &str) -> String {
-        format!(
-            "type = \"ripple\"\nof = \"{of}\"\nmode = \"{mode}\"\nwhy = \"everyone who calls it passes the order\"\n{extra}\n[[touch]]\nrole = \"changes\"\nnode = \"a.py::g\"\ntie = \"caller\"\n"
-        )
-    }
-
-    #[test]
-    fn a_ripple_hangs_on_its_leaf_after_it_and_does_not_move_a_number() {
-        let files = [
-            ("k0t0", task(None, 1.0, "")),
-            ("k1e1", leaf("k0t0", 1.0, "")),
-            ("k1e2", leaf("k0t0", 2.0, "state = \"doing\"\n")),
-            ("k1e3", leaf("k0t0", 3.0, "")),
-            ("k9r1", ripple("k1e2", "after", "state = \"todo\"\n")),
-            ("k9r2", ripple("k1e2", "with", "")),
-        ];
-        let refs: Vec<(&str, &str)> = files.iter().map(|(i, t)| (*i, t.as_str())).collect();
-        let p = plan(&refs);
-        assert_eq!(p.problems, vec![]);
-        assert_eq!(
-            p.children(&id("k0t0")),
-            ids(&["k1e1", "k1e2", "k1e3"]),
-            "a ripple is not a child"
-        );
-        assert_eq!(
-            p.ripples(&id("k1e2")),
-            ids(&["k9r2", "k9r1"]),
-            "the one `with` first"
-        );
-        assert_eq!(p.parent(&id("k9r2")), Some(&id("k1e2")));
-        assert_eq!(p.path_to(&id("k9r2")), ids(&["k0t0", "k1e2", "k9r2"]));
-        assert_eq!(p.root_of(&id("k9r1")), id("k0t0"));
-        assert_eq!(
-            numbers(&p),
-            pairs(&[
-                ("k0t0", None),
-                ("k1e1", Some("1")),
-                ("k1e2", Some("2")),
-                ("k9r2", Some("2↳")),
-                ("k9r1", Some("2↳")),
-                ("k1e3", Some("3"))
-            ])
-        );
-        assert_eq!(
-            p.leaf_ids(),
-            ids(&["k1e1", "k1e2", "k1e3"]),
-            "a ripple is not a leaf"
-        );
-        // `with`: its leaf's state. `after`: its own
-        assert_eq!(p.state(&id("k9r2")), Some(Stored::Doing));
-        assert_eq!(p.state(&id("k9r1")), Some(Stored::Todo));
-        assert_eq!(p.unit_of(&id("k9r2")), Some(id("k0t0")));
-    }
-
-    #[test]
-    fn a_ripple_whose_of_names_no_leaf_is_placed_under_could_not_be_placed() {
-        let top = task(None, 1.0, "");
-        let parent = task(Some("k0t0"), 1.0, "");
-        let child = leaf("k1p1", 1.0, "");
-        let cases = [
-            ("a leaf that is not there", ripple("k7z7", "with", "")),
-            ("a task that has children", ripple("k1p1", "with", "")),
-            ("another ripple", ripple("k9r1", "with", "")),
-        ];
-        for (what, text) in cases {
-            let first = ripple("k1e1", "with", "");
-            let p = plan(&[
-                ("k0t0", &top),
-                ("k1p1", &parent),
-                ("k1e1", &child),
-                ("k9r1", &first),
-                ("k9r2", &text),
-            ]);
-            let broken = id("k9r2");
-            assert!(p.unplaced().contains(&broken), "{what}: {:?}", p.unplaced());
-            assert!(
-                p.problems.iter().any(
-                    |x| x.task == Some(broken.clone()) && x.why.contains("could not be placed")
-                ),
-                "{what}: {:?}",
-                p.problems
-            );
-            assert_eq!(p.number(&broken), None);
-            assert_eq!(p.parent(&broken), None);
-            assert!(p.depth_first().contains(&broken), "{what}");
-        }
-        // a ripple with no `of` at all
-        let loose = "type = \"ripple\"\nmode = \"with\"\nwhy = \"x\"\n";
-        let p = plan(&[("k0t0", &top), ("k9r2", loose)]);
-        assert_eq!(p.unplaced(), ids(&["k9r2"]));
-        assert_eq!(p.problems.len(), 2, "{:?}", p.problems);
-        // a task whose parent is a ripple
-        let first = ripple("k1e1", "with", "");
-        let under = task(Some("k9r1"), 1.0, "");
-        let p = plan(&[
-            ("k0t0", &top),
-            ("k1p1", &parent),
-            ("k1e1", &child),
-            ("k9r1", &first),
-            ("k5w5", &under),
-        ]);
-        assert_eq!(p.unplaced(), ids(&["k5w5"]));
     }
 
     #[test]

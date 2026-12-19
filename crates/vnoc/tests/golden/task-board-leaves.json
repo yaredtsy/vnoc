@@ -1,7 +1,7 @@
 {
   "columns": [
     {
-      "count": 4,
+      "count": 5,
       "empty": "nothing waits to be started",
       "key": "todo",
       "title": "Todo",
@@ -57,7 +57,7 @@
   "focus_gone": null,
   "head": {
     "show": "leaves",
-    "size": "6 leaves",
+    "size": "7 leaves",
     "title": "Add likes"
   },
   "lanes": [
@@ -446,6 +446,56 @@
                 "plan": true,
                 "rules": true,
                 "title": true,
+                "why": false
+              },
+              "bar": [],
+              "changed": null,
+              "chips": [],
+              "column": "todo",
+              "depth": 0,
+              "description": "the app serves the new likes router: register it",
+              "description_from": null,
+              "done": null,
+              "dropped": 0,
+              "due": null,
+              "has_children": false,
+              "held_by": null,
+              "id": "likes:register",
+              "kind": "leaf",
+              "labels": [],
+              "line": "create_app",
+              "mark": "○",
+              "matched": true,
+              "meets": [],
+              "node": {
+                "address": "blog/api/app.py::create_app",
+                "kind": "function",
+                "name": "create_app"
+              },
+              "number": "1.2.3",
+              "parent": null,
+              "right": null,
+              "role": "⊕",
+              "size": {
+                "files": 1,
+                "folder": "blog/api",
+                "leaves": 1,
+                "nodes": 1,
+                "text": "blog/api"
+              },
+              "state": "ready",
+              "unit_kind": null,
+              "waiting": false
+            },
+            {
+              "all": null,
+              "allows": {
+                "add": false,
+                "description": true,
+                "moves": true,
+                "plan": true,
+                "rules": true,
+                "title": true,
                 "why": true
               },
               "bar": [],
@@ -458,7 +508,7 @@
               "done": null,
               "dropped": 0,
               "due": null,
-              "has_children": true,
+              "has_children": false,
               "held_by": null,
               "id": "likes:router",
               "kind": "leaf",
@@ -480,10 +530,10 @@
               },
               "role": "+",
               "size": {
-                "files": 2,
+                "files": 1,
                 "folder": "blog/api",
                 "leaves": 1,
-                "nodes": 2,
+                "nodes": 1,
                 "text": "blog/api"
               },
               "state": "waiting",
@@ -564,7 +614,7 @@
         }
       ],
       "head": {
-        "all": 2,
+        "all": 3,
         "allows": {
           "add": true,
           "description": true,
@@ -575,6 +625,11 @@
           "why": false
         },
         "bar": [
+          {
+            "count": 1,
+            "mark": "○",
+            "state": "ready"
+          },
           {
             "count": 2,
             "mark": "⊘",
@@ -605,7 +660,7 @@
         "size": {
           "files": 3,
           "folder": null,
-          "leaves": 2,
+          "leaves": 3,
           "nodes": 3,
           "text": "3 nodes · 3 files"
         },

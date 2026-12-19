@@ -407,40 +407,17 @@ pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Pla
         }
         if let Some(n) = &t.named_in {
             out.push_str(&format!(
-                "           `{}` is named in {} other node{}; your ripple has {}: `vnoc grep {} --names`\n",
+                "           `{}` is named in {} other node{}; {} of them {} changed by this plan: `vnoc grep {} --names`\n",
                 n.node,
                 n.others,
                 if n.others == 1 { "" } else { "s" },
-                n.ripple,
-                if n.words.is_empty() {
-                    crate::tasks::plan_file::short_name(&Address::parse(&n.node).unwrap_or_else(|_| Address::parse("x").expect("an address")))
-                } else {
-                    n.words.join(" ")
-                }
+                n.changed,
+                if n.changed == 1 { "is" } else { "are" },
+                crate::tasks::plan_file::short_name(&Address::parse(&n.node).unwrap_or_else(|_| Address::parse("x").expect("an address")))
             ));
         }
         for a in &t.answered {
             out.push_str(&format!("           answered {a}\n"));
-        }
-        for u in &t.untied {
-            out.push_str(&format!("           untied, answered: {u}\n"));
-        }
-    }
-    if !answer.widest.is_empty() {
-        out.push_str("THE WIDEST RIPPLES\n");
-        for w in &answer.widest {
-            let groups: Vec<String> = w.groups.iter().map(|(g, n)| format!("{g} {n}")).collect();
-            out.push_str(&format!(
-                "  {:<6} {} · {} ({})  {}{}\n",
-                w.number.as_deref().unwrap_or("·"),
-                w.mode,
-                w.count,
-                groups.join(" · "),
-                w.why,
-                w.answered
-                    .as_ref()
-                    .map_or(String::new(), |a| format!("  [answered: {a}]"))
-            ));
         }
     }
     if !answer.new_files.is_empty() {

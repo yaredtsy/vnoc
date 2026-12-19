@@ -11,7 +11,7 @@
       "state": "review"
     },
     {
-      "count": 1,
+      "count": 2,
       "mark": "○",
       "state": "ready"
     },
@@ -21,7 +21,7 @@
       "state": "waiting"
     },
     {
-      "count": 4,
+      "count": 8,
       "mark": "◇",
       "state": "proposed"
     }
@@ -37,7 +37,7 @@
       "key": "",
       "rows": [
         {
-          "all": 6,
+          "all": 7,
           "allows": {
             "add": true,
             "description": true,
@@ -59,7 +59,7 @@
               "state": "review"
             },
             {
-              "count": 1,
+              "count": 2,
               "mark": "○",
               "state": "ready"
             },
@@ -96,7 +96,7 @@
           "size": {
             "files": 5,
             "folder": null,
-            "leaves": 6,
+            "leaves": 7,
             "nodes": 7,
             "text": "7 nodes · 5 files"
           },
@@ -395,7 +395,7 @@
           "unit_kind": null
         },
         {
-          "all": 2,
+          "all": 3,
           "allows": {
             "add": true,
             "description": true,
@@ -406,6 +406,11 @@
             "why": false
           },
           "bar": [
+            {
+              "count": 1,
+              "mark": "○",
+              "state": "ready"
+            },
             {
               "count": 2,
               "mark": "⊘",
@@ -439,7 +444,7 @@
           "size": {
             "files": 3,
             "folder": null,
-            "leaves": 2,
+            "leaves": 3,
             "nodes": 3,
             "text": "3 nodes · 3 files"
           },
@@ -469,7 +474,7 @@
           "done": null,
           "dropped": 0,
           "due": null,
-          "has_children": true,
+          "has_children": false,
           "held_by": null,
           "id": "likes:router",
           "kind": "leaf",
@@ -490,10 +495,10 @@
           },
           "role": "+",
           "size": {
-            "files": 2,
+            "files": 1,
             "folder": "blog/api",
             "leaves": 1,
-            "nodes": 2,
+            "nodes": 1,
             "text": "blog/api"
           },
           "state": "waiting",
@@ -565,7 +570,7 @@
           "unit_kind": null
         },
         {
-          "all": 1,
+          "all": 5,
           "allows": {
             "add": true,
             "description": true,
@@ -577,7 +582,7 @@
           },
           "bar": [
             {
-              "count": 1,
+              "count": 5,
               "mark": "◇",
               "state": "proposed"
             }
@@ -612,12 +617,64 @@
           "size": {
             "files": 4,
             "folder": null,
-            "leaves": 1,
+            "leaves": 5,
             "nodes": 5,
             "text": "5 nodes · 4 files"
           },
           "state": "proposed",
           "unit_kind": "refactor"
+        },
+        {
+          "all": 4,
+          "allows": {
+            "add": true,
+            "description": true,
+            "moves": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": false
+          },
+          "bar": [
+            {
+              "count": 4,
+              "mark": "◇",
+              "state": "proposed"
+            }
+          ],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 1,
+          "description": "everything that reads or writes a post's body says text",
+          "description_from": null,
+          "done": 0,
+          "dropped": 0,
+          "due": null,
+          "has_children": true,
+          "held_by": null,
+          "id": "rename:users",
+          "kind": "part",
+          "labels": [],
+          "line": "update every user of the field",
+          "mark": "◇",
+          "matched": true,
+          "node": null,
+          "number": "3.2",
+          "parent": "rename:rename",
+          "right": null,
+          "role": null,
+          "size": {
+            "files": 3,
+            "folder": null,
+            "leaves": 4,
+            "nodes": 4,
+            "text": "4 nodes · 3 files"
+          },
+          "state": "proposed",
+          "unit_kind": "list"
         },
         {
           "all": null,
@@ -636,88 +693,42 @@
             "words": "Dec 1"
           },
           "chips": [],
-          "depth": 1,
-          "description": "the field body becomes text; Post.to_dict keeps the key body, so the API and the TypeScript client do not change",
-          "description_from": null,
-          "done": null,
-          "dropped": 0,
-          "due": null,
-          "has_children": true,
-          "held_by": null,
-          "id": "rename:post",
-          "kind": "leaf",
-          "labels": [],
-          "line": "Post",
-          "mark": "◇",
-          "matched": true,
-          "node": {
-            "address": "blog/models/post.py::Post",
-            "kind": "class",
-            "name": "Post"
-          },
-          "number": "3.1",
-          "parent": "rename:rename",
-          "right": null,
-          "role": "✎",
-          "size": {
-            "files": 4,
-            "folder": "blog/models",
-            "leaves": 1,
-            "nodes": 5,
-            "text": "blog/models"
-          },
-          "state": "proposed",
-          "unit_kind": null
-        },
-        {
-          "all": null,
-          "allows": {
-            "add": false,
-            "description": false,
-            "moves": false,
-            "plan": false,
-            "rules": false,
-            "title": false,
-            "why": true
-          },
-          "bar": [],
-          "changed": {
-            "at": "2026-12-01T09:30:00Z",
-            "words": "Dec 1"
-          },
-          "chips": [],
           "depth": 2,
-          "description": "everything that reads or writes a post's body must say text",
+          "description": "it looks for the word in post.body",
           "description_from": null,
           "done": null,
           "dropped": 0,
           "due": null,
           "has_children": false,
           "held_by": null,
-          "id": "rename:post ripple",
-          "kind": "ripple",
+          "id": "rename:search",
+          "kind": "leaf",
           "labels": [],
-          "line": "ripple · with · 0 of 4",
+          "line": "search_posts",
           "mark": "◇",
           "matched": true,
-          "node": null,
-          "number": "3.1↳",
-          "parent": "rename:post",
+          "node": {
+            "address": "blog/store/posts.py::search_posts",
+            "kind": "function",
+            "name": "search_posts"
+          },
+          "number": "3.2.3",
+          "parent": "rename:users",
           "right": null,
-          "role": null,
+          "role": "✎",
           "size": {
-            "files": 3,
-            "folder": null,
-            "leaves": 0,
-            "nodes": 4,
-            "text": "4 nodes"
+            "files": 1,
+            "folder": "blog/store",
+            "leaves": 1,
+            "nodes": 1,
+            "text": "blog/store"
           },
           "state": "proposed",
           "touch": {
-            "how": "ripple",
-            "mark": "↳",
+            "how": "writes",
+            "mark": "✎",
             "node": "blog/store/posts.py::search_posts",
-            "words": "↳ ripple of 3.1"
+            "words": "✎ 3.2.3"
           },
           "unit_kind": null
         }
@@ -817,8 +828,8 @@
   "show": "all",
   "sort": null,
   "store": true,
-  "summary": "10 leaves · 1 doing · 1 review · 1 ready · 3 waiting · 4 proposed",
+  "summary": "15 leaves · 1 doing · 1 review · 2 ready · 3 waiting · 8 proposed",
   "today": "2026-12-15",
   "top": "miniblog:miniblog",
-  "total": 18
+  "total": 22
 }

@@ -7,10 +7,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::answer::{Already, Answer};
-use super::{
-    GiveSpec, PlanFile, PlanTask, Refusal, RippleSpec, address_of, kind_of, rules, said,
-    start_state,
-};
+use super::{GiveSpec, PlanFile, PlanTask, Refusal, address_of, kind_of, rules, said, start_state};
 use crate::tasks::address::{Address, Kind};
 use crate::tasks::code::Code;
 use crate::tasks::here::By;
@@ -18,7 +15,7 @@ use crate::tasks::id::TaskId;
 use crate::tasks::log::{self, EntryId, Head, How, Made, Record};
 use crate::tasks::plan::{Plan, fold};
 use crate::tasks::store::{Change, StoreError};
-use crate::tasks::task::{Mode, Need, Role, Run, Stored, TaskFile, TaskType, Tie, Touch, Words};
+use crate::tasks::task::{Need, Role, Run, Stored, TaskFile, TaskType, Touch, Words};
 use crate::tasks::told::ListNotes;
 
 /// What the file is for.
@@ -211,7 +208,6 @@ struct Entry {
     own: bool,
     /// matched to an old leaf that is kept (`--under <id> --replace`)
     kept: Option<TaskId>,
-    ripples: Vec<TaskId>,
 }
 
 pub(super) struct B<'a> {
@@ -307,13 +303,12 @@ fn existing_files(plan: &Plan) -> Vec<(TaskId, TaskFile)> {
         .collect()
 }
 
-/// The tasks under `id`, itself first: its subtasks with what is under them, then its ripples.
+/// The tasks under `id`, itself first: its subtasks, with what is under them.
 pub(super) fn tree_of(plan: &Plan, id: &TaskId, out: &mut Vec<TaskId>) {
     out.push(id.clone());
     for c in plan.children(id) {
         tree_of(plan, c, out);
     }
-    out.extend(plan.ripples(id).iter().cloned());
 }
 
 impl<'a> B<'a> {
@@ -441,7 +436,6 @@ impl<'a> B<'a> {
                 for c in plan.children(&draft) {
                     tree_of(plan, c, &mut under);
                 }
-                under.extend(plan.ripples(&draft).iter().cloned());
                 self.difference_old = plan
                     .leaf_ids()
                     .into_iter()
@@ -449,7 +443,7 @@ impl<'a> B<'a> {
                     .filter(|l| plan.task(l).is_some_and(|n| !n.file.auto))
                     .collect();
                 let _ = node;
-                // what is kept: a leaf in doing, review or done, with its ripples
+                // what is kept: a leaf in doing, review or done
                 let kept: Vec<TaskId> = self
                     .difference_old
                     .iter()
@@ -463,7 +457,7 @@ impl<'a> B<'a> {
                     .collect();
                 let mut gone: Vec<TaskId> = Vec::new();
                 for t in &under {
-                    let keeps = kept.iter().any(|k| t == k || plan.ripples(k).contains(t));
+                    let keeps = kept.contains(t);
                     if !keeps {
                         gone.push(t.clone());
                     }
@@ -499,7 +493,6 @@ impl<'a> B<'a> {
                 children: Vec::new(),
                 own,
                 kept: None,
-                ripples: Vec::new(),
             });
         }
         // parents
@@ -529,7 +522,7 @@ impl<'a> B<'a> {
                         .ok()
                         .filter(|t| plan.task(t).is_some() && !self.removed.contains(t))
                     {
-                        Some(t) if plan.task(&t).is_some_and(|n| !n.file.is_ripple()) => Some(t),
+                        Some(t) => Some(t),
                         _ => {
                             let keys: Vec<&str> = self.file.tasks[..i]
                                 .iter()
@@ -655,12 +648,11 @@ impl<'a> B<'a> {
     }
 
     fn count(&self, i: usize) -> usize {
-        1 + self.entries[i].task.ripples.len()
-            + self.entries[i]
-                .children
-                .iter()
-                .map(|&c| self.count(c))
-                .sum::<usize>()
+        1 + self.entries[i]
+            .children
+            .iter()
+            .map(|&c| self.count(c))
+            .sum::<usize>()
     }
 
     fn sig_file(&self, i: usize, depth: usize, out: &mut Vec<String>) {
@@ -688,22 +680,6 @@ impl<'a> B<'a> {
                 r.node,
                 r.why.clone().unwrap_or_default()
             ));
-        }
-        for rp in &t.ripples {
-            out.push(format!(
-                "{depth} ripple {:?} | {}",
-                rp.mode,
-                rp.why.clone().unwrap_or_default()
-            ));
-            for n in &rp.nodes {
-                out.push(format!(
-                    "{depth} node {} {} {:?} | {}",
-                    n.role.as_str(),
-                    n.node,
-                    n.tie,
-                    n.why.clone().unwrap_or_default()
-                ));
-            }
         }
         for &c in &e.children {
             self.sig_file(c, depth + 1, out);
@@ -824,8 +800,6 @@ impl<'a> B<'a> {
             self.texts.insert(id.clone(), texts);
             self.new_ids.push(id.clone());
             self.key_of.insert(id.clone(), key.clone());
-            let ripples = self.ripple_files(i, &id, state, &mut files);
-            self.entries[i].ripples = ripples;
             files.push((id, file));
         }
         // a draft that gets subtasks is a parent now: it takes the state the plan starts in, and says so (`model/07` §4.1: the split makes it proposed)
@@ -995,9 +969,6 @@ impl<'a> B<'a> {
         // the draft becomes a leaf with its write: the same touches as any leaf
         self.touches_into(i, &task, &mut done);
         self.structure(i, has_children);
-        let mut extra: Vec<(TaskId, TaskFile)> = Vec::new();
-        let ripples = self.ripple_files(i, &id, state, &mut extra);
-        self.entries[i].ripples = ripples;
         if let Some((_, slot)) = files.iter_mut().find(|(t, _)| *t == id) {
             *slot = done.clone();
         }
@@ -1008,11 +979,6 @@ impl<'a> B<'a> {
             rules: None,
             records,
         });
-        self.pending_extra(extra);
-    }
-
-    fn pending_extra(&mut self, extra: Vec<(TaskId, TaskFile)>) {
-        self.files.extend(extra);
     }
 
     /// The structure of one entry: what a leaf is, what a task with subtasks is not.
@@ -1023,16 +989,16 @@ impl<'a> B<'a> {
             if t.write.is_some() {
                 self.refuse(Some(&key), "has subtasks and a write: only a leaf writes", "a task with subtasks has none of `creates`, `changes`, `adds`, `removes`: put the write in a leaf under it");
             }
-            if !t.reads.is_empty() || !t.ripples.is_empty() {
+            if !t.reads.is_empty() {
                 self.refuse(
                     Some(&key),
-                    "has subtasks and reads or a ripple: they belong to a leaf",
+                    "has subtasks and reads: they belong to a leaf",
                     "move them to the leaf that needs them",
                 );
             }
         } else if t.write.is_none() {
-            if !t.reads.is_empty() || !t.ripples.is_empty() {
-                self.refuse(Some(&key), "reads or a ripple on a task that writes nothing: they belong to a leaf that writes", "give the task its write (`creates`, `changes`, `adds`, `removes`), or take them out");
+            if !t.reads.is_empty() {
+                self.refuse(Some(&key), "reads on a task that writes nothing: they belong to a leaf that writes", "give the task its write (`creates`, `changes`, `adds`, `removes`), or take them out");
             }
             if t.no_code && t.options.as_ref().is_some_and(|o| o.len() < 2) {
                 self.refuse(
@@ -1047,25 +1013,6 @@ impl<'a> B<'a> {
                 Some(&key),
                 "`about` is the scope of a draft: this task has a write or subtasks",
                 "take `about` out, or leave the task a draft",
-            );
-        }
-        if t.ripples.len() > 2 {
-            self.refuse(
-                Some(&key),
-                format!(
-                    "has {} ripples: at most two, one `with` and one `after`",
-                    t.ripples.len()
-                ),
-                "put what is more in another leaf",
-            );
-        }
-        let mut modes: Vec<&str> = t.ripples.iter().filter_map(|r| r.mode.as_deref()).collect();
-        modes.sort_unstable();
-        if modes.windows(2).any(|w| w[0] == w[1]) {
-            self.refuse(
-                Some(&key),
-                "two ripples of one mode: one `with` and one `after` at most",
-                "join them in one ripple, or make one `after`",
             );
         }
     }
@@ -1137,122 +1084,6 @@ impl<'a> B<'a> {
             file.touches.push(touch);
         }
         self.refusals.extend(refusals);
-    }
-
-    /// The ripple tasks of a leaf: a task each, of the type `ripple`, `of` the leaf.
-    fn ripple_files(
-        &mut self,
-        i: usize,
-        leaf: &TaskId,
-        leaf_state: Stored,
-        files: &mut Vec<(TaskId, TaskFile)>,
-    ) -> Vec<TaskId> {
-        let task = self.entries[i].task.clone();
-        let key = self.key_label(i);
-        let mut ids = Vec::new();
-        let by_text = self.ctx.by.text();
-        for spec in &task.ripples {
-            let Some(mode) = ripple_mode(spec) else {
-                self.refuse(
-                    Some(&key),
-                    match &spec.mode {
-                        Some(m) => format!("a ripple's mode is `with` or `after`, not `{m}`"),
-                        None => "a ripple has no `mode`".to_string(),
-                    },
-                    "`with`: nothing runs until both are done · `after`: the code still passes without it",
-                );
-                continue;
-            };
-            if spec
-                .why
-                .as_deref()
-                .is_none_or(|w| w.trim().is_empty() || w.contains('\n'))
-            {
-                self.refuse(
-                    Some(&key),
-                    "a ripple has no `why`, or it is not one line",
-                    "one line for all of it: *everyone who calls charge_payment passes the order*",
-                );
-            }
-            if spec.nodes.is_empty() {
-                self.refuse(Some(&key), "a ripple lists no nodes", "`[[task.ripple.nodes]]`, each with a `changes`, `adds` or `removes` and a `tie`");
-            }
-            let id = self.new_id();
-            let mut file = TaskFile::new();
-            file.id = Some(id.clone());
-            file.task_type = TaskType::Ripple;
-            file.of = Some(leaf.clone());
-            file.mode = Some(mode);
-            file.why = spec.why.clone();
-            file.names = spec
-                .names
-                .iter()
-                .map(|w| w.trim().to_string())
-                .filter(|w| !w.is_empty())
-                .collect();
-            file.made = Some(self.ctx.now.clone());
-            file.by = Some(by_text.clone());
-            if mode == Mode::After {
-                file.state = Some(leaf_state);
-            }
-            // the answers: the ripple's own, and `wide-ripple` given on the leaf
-            let mut ok = spec.ok.clone();
-            if let Some((_, w)) = task.ok.iter().find(|(n, _)| n == "wide-ripple")
-                && !ok.iter().any(|(n, _)| n == "wide-ripple")
-            {
-                ok.push(("wide-ripple".to_string(), w.clone()));
-            }
-            file.ok = Words(ok);
-            for node in &spec.nodes {
-                let Some(addr) = address_of(
-                    &key,
-                    &node.node,
-                    "a ripple node",
-                    &mut self.refusals.clone(),
-                ) else {
-                    self.refuse(
-                        Some(&key),
-                        format!("the ripple node `{}` is not an address", node.node),
-                        "an address is `path::name`",
-                    );
-                    continue;
-                };
-                let mut touch = Touch::new(node.role, addr.clone());
-                touch.why = node.why.clone().filter(|w| !w.trim().is_empty());
-                touch.ok = Words(node.ok.clone());
-                match node.tie.as_deref().filter(|t| !t.trim().is_empty()) {
-                    Some(t) => touch.tie = Some(Tie::parse(t.trim())),
-                    None => self.refuse(
-                        Some(&key),
-                        format!("the ripple node `{addr}` has no `tie`"),
-                        "a ripple node says how it hangs on the leaf's node: caller · test · list · user · helper · or a few words",
-                    ),
-                }
-                if node.role == Role::Creates {
-                    if node.tie.as_deref() != Some("test") {
-                        self.refuse(
-                            Some(&key),
-                            format!("the ripple node `{addr}` is `creates` with the tie `{}`", node.tie.as_deref().unwrap_or("")),
-                            "a ripple creates only a test (`tie = \"test\"`); another new node is a leaf of its own",
-                        );
-                    }
-                    match node.kind.as_deref().and_then(kind_of) {
-                        Some(k) => touch.kind = Some(k),
-                        None => self.refuse(
-                            Some(&key),
-                            format!("the ripple node `{addr}` is `creates` with no `node-kind`"),
-                            "`node-kind = \"function\"`",
-                        ),
-                    }
-                }
-                file.touches.push(touch);
-            }
-            files.push((id.clone(), file));
-            self.new_ids.push(id.clone());
-            self.key_of.insert(id.clone(), format!("{key} ripple"));
-            ids.push(id);
-        }
-        ids
     }
 
     // -------------------------------------------------------------------------------------------------------------- expected, scope
@@ -1358,11 +1189,20 @@ impl<'a> B<'a> {
                             Some(n) => {
                                 t.node = n.clone();
                                 t.from = None;
+                                changed = Some(t.clone());
                             }
-                            None => t.skip = Some(why_.clone()),
+                            None => {
+                                // the read is deleted: its record keeps the splitter's why
+                                let mut gone = t.clone();
+                                gone.why = Some(why_.clone());
+                                changed = Some(gone);
+                            }
                         }
-                        changed = Some(t.clone());
                     }
+                }
+                if new_node.is_none() {
+                    file.touches
+                        .retain(|t| !(t.node == touch.node && t.from.as_ref() == Some(&draft)));
                 }
                 if let Some(t) = changed {
                     let line = match &new_node {
@@ -1663,14 +1503,6 @@ impl<'a> B<'a> {
     }
 }
 
-fn ripple_mode(spec: &RippleSpec) -> Option<Mode> {
-    match spec.mode.as_deref() {
-        Some("with") => Some(Mode::With),
-        Some("after") => Some(Mode::After),
-        _ => None,
-    }
-}
-
 /// What a creation leaf says of itself: *holds save_like, count_likes*.
 fn holds(plan: &Plan, ghost: &Address, writers: &[TaskId]) -> String {
     let mut names: Vec<String> = Vec::new();
@@ -1734,28 +1566,6 @@ fn sig_plan(plan: &Plan, id: &TaskId, depth: usize, out: &mut Vec<String>) {
             t.node,
             t.why.clone().unwrap_or_default()
         ));
-    }
-    for r in plan.ripples(id) {
-        let Some(rf) = plan.task(r).map(|n| &n.file) else {
-            continue;
-        };
-        out.push(format!(
-            "{depth} ripple {:?} | {}",
-            rf.mode.map(|m| match m {
-                Mode::With => "with",
-                Mode::After => "after",
-            }),
-            rf.why.clone().unwrap_or_default()
-        ));
-        for t in &rf.touches {
-            out.push(format!(
-                "{depth} node {} {} {:?} | {}",
-                t.role.as_str(),
-                t.node,
-                t.tie.as_ref().map(Tie::as_str),
-                t.why.clone().unwrap_or_default()
-            ));
-        }
     }
     for c in plan.children(id) {
         sig_plan(plan, c, depth + 1, out);

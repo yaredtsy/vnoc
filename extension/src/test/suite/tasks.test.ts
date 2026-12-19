@@ -107,7 +107,7 @@ suite("the TASKS tree", () => {
     assert.deepStrictEqual(leaves.map((r) => [r.number, r.role, r.line]), [["1.1.1", "+", "Like"], ["1.1.2", "+", "save_like"], ["1.1.3", "+", "count_likes"]]);
     assert.ok(leaves.every((r) => r.count === null && r.open === null), "a leaf has no count and nothing under it");
     const likes = last()!.rows.find((r) => r.line === "Add likes")!;
-    assert.strictEqual(likes.count, "0/6");
+    assert.strictEqual(likes.count, "0/7");
     assert.strictEqual(likes.open, true);
     // what a leaf waits for is on its right, in the core's words
     assert.strictEqual(leaves[2].right?.startsWith("needs 1."), true, `count_likes says what it waits for: ${leaves[2].right}`);

@@ -32,7 +32,7 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TaskLegend: { marks: { type: "TaskLegendMark", list: true }, roles: { type: "TaskLegendRole", list: true } },
   TaskRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, touch: { type: "TaskTouch" } },
   TaskAnswer: { task: { type: "TaskPanel" } },
-  TaskPanel: { row: { type: "TaskRow" }, sections: { type: "TaskSections" }, children: { type: "TaskRow", list: true }, dropped: { type: "TaskRow", list: true }, log: { type: "TaskLogEntry", list: true }, plan: { type: "TaskPlanSummary" }, widest: { type: "TaskWideRipple", list: true }, buttons: { type: "TaskButton", list: true } },
+  TaskPanel: { row: { type: "TaskRow" }, sections: { type: "TaskSections" }, children: { type: "TaskRow", list: true }, dropped: { type: "TaskRow", list: true }, log: { type: "TaskLogEntry", list: true }, plan: { type: "TaskPlanSummary" }, buttons: { type: "TaskButton", list: true } },
   TaskSections: { sent_back: { type: "TaskSentBack" }, handoff: { type: "TaskHandoffNote" }, touches: { type: "TaskTouchRow", list: true }, waits_for: { type: "TaskWaits" }, waited_for_by: { type: "TaskWaits" }, rules: { type: "TaskRuleRow", list: true }, documents: { type: "TaskDocumentRow", list: true }, fields: { type: "TaskFields" } },
   TaskTouchRow: { node: { type: "TaskNodeRef" }, place: { type: "TaskPlace" } },
   TaskWaits: { flat: { type: "TaskRelation", list: true }, tree: { type: "TaskWaitRow", list: true } },
@@ -111,7 +111,7 @@ test("task-tree.json is a TasksTree, every row a TaskRow", () => {
   assert.ok(golden.rows.length > 0);
   assert.deepEqual(problems, []);
   // the shapes the page draws: every kind of row, and every kind of right-side word, is in the golden
-  assert.deepEqual([...new Set(golden.rows.map((r: any) => r.kind))].sort(), ["leaf", "part", "ripple", "unit"]);
+  assert.deepEqual([...new Set(golden.rows.map((r: any) => r.kind))].sort(), ["leaf", "part", "unit"]);
   assert.ok(golden.rows.some((r: any) => r.right?.kind === "held") && golden.rows.some((r: any) => r.right?.kind === "needs") && golden.rows.some((r: any) => r.right?.kind === "proposed"));
 });
 
@@ -122,13 +122,13 @@ test("the answers about a node are a TasksTree and a TasksList whose rows say ho
   check("TasksList", list, "task-list-on-node.json");
   assert.deepEqual(problems, []);
   assert.equal(tree.on.words, "On blog/store");
-  assert.deepEqual(tree.rows.filter((r: any) => r.touch).map((r: any) => r.touch.how), ["writes", "writes", "writes", "reads", "reads", "ripple"]);
+  assert.deepEqual(tree.rows.filter((r: any) => r.touch).map((r: any) => r.touch.how), ["writes", "writes", "writes", "reads", "reads", "writes"]);
   assert.ok(tree.rows.some((r: any) => !r.touch), "a parent above a task that touches it has no touch of its own");
   assert.equal(list.on.count, tree.on.count);
 });
 
 test("the task-panel goldens are TaskAnswers, a TaskPanel in each", () => {
-  for (const name of ["task-panel.json", "task-panel-parent.json", "task-panel-ripple.json", "task-panel-proposed.json"]) {
+  for (const name of ["task-panel.json", "task-panel-parent.json", "task-panel-list.json", "task-panel-proposed.json"]) {
     const golden = read(name);
     check("TaskAnswer", golden, name);
     assert.ok(golden.task, `${name} has a task`);
@@ -137,7 +137,7 @@ test("the task-panel goldens are TaskAnswers, a TaskPanel in each", () => {
   assert.ok(read("task-panel-parent.json").task.children.length > 0, "a parent's panel has its children as rows");
   assert.ok(read("task-panel.json").task.log.length > 0, "a log entry is in a golden");
   // every section the page draws has a value in some golden, so that its keys are checked against a real one
-  const all = ["task-panel.json", "task-panel-parent.json", "task-panel-ripple.json", "task-panel-proposed.json"].map((n) => read(n).task.sections);
+  const all = ["task-panel.json", "task-panel-parent.json", "task-panel-list.json", "task-panel-proposed.json"].map((n) => read(n).task.sections);
   for (const key of ["touches", "waits_for", "waited_for_by", "rules", "documents"]) assert.ok(all.some((s) => (Array.isArray(s[key]) ? s[key] : s[key].flat).length > 0), `a golden has ${key}`);
 });
 
@@ -157,7 +157,7 @@ test("task-turn.json is a TasksTurn, every row a TaskTurnRow with its button", (
   assert.ok(golden.rows.every((r: any) => r.buttons.length > 0), "every row has a button");
 });
 
-test("a proposed unit's panel has its summary, its widest ripples, and every kind of button with what it asks", () => {
+test("a proposed unit's panel has its summary, and every kind of button with what it asks", () => {
   const panel = read("task-panel-proposed.json").task;
   assert.equal(panel.plan.leaves > 0, true);
   assert.deepEqual(panel.buttons.map((b: any) => b.verb), ["approve", "approve-without", "send-back", "delete", "drop"]);
@@ -195,7 +195,7 @@ test("task-on-code.json is a TasksOnCode and task-nodes.json a TaskNodes: ghosts
   assert.ok(onCode.ghosts.length > 0 && onCode.marks.length > 0);
   // every shape the page draws has a value in the golden, so its keys are checked against a real one
   assert.ok(onCode.ghosts.some((g: any) => g.implied) && onCode.ghosts.some((g: any) => g.who));
-  assert.ok(onCode.marks.some((m: any) => m.tasks.some((t: any) => t.how === "ripple")) && onCode.marks.some((m: any) => m.planned_words));
+  assert.ok(onCode.marks.some((m: any) => m.tasks.some((t: any) => t.how === "reads")) && onCode.marks.some((m: any) => m.planned_words));
   assert.ok(onCode.marks.some((m: any) => m.changes.length > 0));
   // a ghost stands after its parent: a parent that is a ghost is before it in the list
   const at = new Map<string, number>(onCode.ghosts.map((g: any, i: number) => [g.id, i]));
@@ -220,10 +220,10 @@ test("the task-order goldens are TasksOrders: lanes, columns and arrows with the
   // a folded lane has no leaves, a band and its words; an arrow with a band for an end says how many needs it stands for
   const folded = read("task-order-folded.json");
   const bands = folded.lanes.filter((l: any) => !l.open);
-  assert.equal(bands.length, 4);
+  assert.equal(bands.length, 5, "likes has seven leaves, more than six: folded with the four big units");
   assert.ok(bands.every((l: any) => l.leaves.length === 0 && l.band.length > 0 && typeof l.summary === "string" && l.size > 6));
   assert.ok(folded.arrows.some((a: any) => a.from_band && a.to_band && a.count_words === "5 needs" && a.count === 5));
-  assert.equal(folded.head.folded, 4);
+  assert.equal(folded.head.folded, 5);
   // a lane opened to its parts: its parts follow it one level down; a picked leaf says which lanes it is in
   const opened = read("task-order-opened.json");
   assert.ok(opened.lanes.some((l: any) => l.depth === 1) && opened.selection.lanes.length > 0 && opened.open.length > 4);

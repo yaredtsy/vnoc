@@ -65,7 +65,6 @@
     "vnoc task show k1b0"
   ],
   "plan": "Count the likes of one post. A post that has none has zero, not an error.\n",
-  "ripple": [],
   "rules": {
     "code": [
       {
@@ -91,7 +90,6 @@
     ],
     "cut": false,
     "lines": 7,
-    "ripple": [],
     "work": [
       {
         "because": "the project task",

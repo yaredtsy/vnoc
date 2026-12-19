@@ -8,7 +8,7 @@
 //!   its leaves wait for outside it) and `waiting` set, so that the page dims it.
 //! - **the proposed line**: each proposed task at the cards' level, as one line with the core's *Approve* (the button the panel has, `serve::buttons`: there when the verb works). A draft and a dropped task are on no
 //!   column and no line: their leaves are not work.
-//! - **`meets`** on each card: the other cards on the Board that write a node it writes. **A card's nodes are what its leaf writes and the nodes of its ripples** (a card that is a parent: those of its leaves); two
+//! - **`meets`** on each card: the other cards on the Board that write a node it writes. **A card's nodes are what its leaf writes** (a card that is a parent: those of its leaves); two
 //!   cards meet where they have one node, exactly. A card in the proposed line is not on the Board and meets nothing.
 //!
 //! Kept as the Order is, under the store's stamp and the day.
@@ -222,13 +222,12 @@ fn board_row(maker: &list::Maker, id: &TaskId) -> ListRow {
     row
 }
 
-/// The nodes a leaf writes, and those of its ripples: where it can meet another card.
+/// The nodes a leaf writes: where it can meet another card.
 fn nodes_of_leaf(plan: &Plan, leaf: &TaskId) -> Vec<String> {
     leaf_touches(plan, leaf)
         .into_iter()
         .filter(|(touch, how)| match how {
             How::Writes => touch.role.is_write() && !touch.found,
-            How::Ripple => true,
             How::Reads | How::About => false,
         })
         .map(|(touch, _)| touch.node.to_string())
@@ -283,7 +282,6 @@ pub fn board(
         None => draw.tops().0,
     }
     .into_iter()
-    .filter(|t| draw.kind_of(t) != RowKind::Ripple)
     .collect();
 
     let list_ask = ListAsk {

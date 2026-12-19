@@ -119,7 +119,7 @@ export function TaskRow({
   plainBar,
 }: {
   face: Face;
-  /** what the row is (`unit`, `part`, `leaf`, `ripple`): a unit is bold, a ripple is dim */
+  /** what the row is (`unit`, `part`, `leaf`): a unit is bold */
   kind?: string;
   inTree?: InTree;
   domId?: string;
@@ -146,7 +146,7 @@ export function TaskRow({
   /** the bar is drawn whatever the row's width: a card's is (it is the card's second part), a row's is the first to go */
   plainBar?: boolean;
 }) {
-  const dim = dimmed || face.state === "done" || kind === "ripple";
+  const dim = dimmed || face.state === "done";
   const unit = kind === "unit" || strong === true;
   const depth = inTree?.depth ?? 0;
   // the buttons this row can show: the column kept for them is exactly that wide (a leaf: one; a unit with all three: three)

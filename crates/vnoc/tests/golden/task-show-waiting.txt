@@ -4,8 +4,6 @@
 
  WRITE       + blog/api/likes.py::like_post     POST /posts/<id>/like: one like, then the count
              + blog/api/likes.py does not exist yet: create it
- RIPPLE      with · 1 node · the app serves the new router
-             list 1   ⊕ blog/api/app.py::create_app   register the likes router
  CONTEXT     · blog/store/likes.py::save_like     to keep the like · planned · created by 1.1.2
  WAITS FOR   1.1.2  blog/store/likes.py::save_like  (claude-A has it, doing)
  LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why "…"
@@ -14,7 +12,6 @@
              this work: Miniblog       stage files by path
                                        never touch tests/snapshots by hand   ← the project task
              this work: Add likes      a like is never deleted by a post's author   ← the task above
-             its ripple's nodes bring 1 rule: "App wiring" on blog/api/app.py
  DOCS        docs/style.md  how every part of the blog is written   the task above
  MORE        vnoc task show k1c1 --log · --plan · --rules
              vnoc task show k1c0

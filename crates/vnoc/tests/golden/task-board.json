@@ -42,7 +42,7 @@
   "focus_gone": null,
   "head": {
     "show": "cards",
-    "size": "3 units · 10 leaves",
+    "size": "3 units · 15 leaves",
     "title": "Miniblog"
   },
   "lanes": [
@@ -63,7 +63,7 @@
         {
           "cards": [
             {
-              "all": 6,
+              "all": 7,
               "allows": {
                 "add": true,
                 "description": true,
@@ -85,7 +85,7 @@
                   "state": "review"
                 },
                 {
-                  "count": 1,
+                  "count": 2,
                   "mark": "○",
                   "state": "ready"
                 },
@@ -121,7 +121,7 @@
               "size": {
                 "files": 5,
                 "folder": null,
-                "leaves": 6,
+                "leaves": 7,
                 "nodes": 7,
                 "text": "7 nodes · 5 files"
               },
@@ -284,7 +284,7 @@
       "words": "proposed by claude-A · 3 leaves"
     },
     {
-      "all": 1,
+      "all": 5,
       "allows": {
         "add": true,
         "description": true,
@@ -296,7 +296,7 @@
       },
       "bar": [
         {
-          "count": 1,
+          "count": 5,
           "mark": "◇",
           "state": "proposed"
         }
@@ -336,13 +336,13 @@
       "size": {
         "files": 4,
         "folder": null,
-        "leaves": 1,
+        "leaves": 5,
         "nodes": 5,
         "text": "5 nodes · 4 files"
       },
       "state": "proposed",
       "unit_kind": "refactor",
-      "words": "proposed by claude-A · 1 leaf"
+      "words": "proposed by claude-A · 5 leaves"
     }
   ],
   "rev": 0,

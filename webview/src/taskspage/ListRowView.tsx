@@ -39,7 +39,7 @@ const INDENT = 14;
  * only for what is under it is dim.
  */
 export function ListRowView({ row, top, template, hidden, tree, open, selected, cursor, onSelect, onToggle, onZoom }: RowProps) {
-  const dim = row.state === "done" || row.kind === "ripple" || !row.matched;
+  const dim = row.state === "done" || !row.matched;
   const unit = row.kind === "unit";
   const due = row.due !== null ? dueLook(row.due) : null;
   const cell = (c: Column) => {

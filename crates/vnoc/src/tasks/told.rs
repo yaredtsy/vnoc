@@ -7,7 +7,6 @@
 //! | the description | the task's own line, else the nearest above it (one walk up the tree, `model/00` §7) | a task |
 //! | the code's rules | for each node the task writes, the notes tagged `rule` on it and on every folder, file and class above it, the top first | a note on a node |
 //! | the work's rules | `rules.md` of the project task, of each task above, of the task: they add up, the top first | a task |
-//! | the ripple's rules | for the nodes of a leaf's ripple, titles only | a note on a node |
 //! | skills | the task's own, those of the tasks above it, and those the rule notes name | a task, or a note |
 //! | context | for each node a task reads, its why and its notes' titles; no rules of its folders: they are for writing there | the touch |
 //! | documents | its own `[[doc]]`, those of the tasks above it that it names in `docs`, and those above it marked `always`; never their text | a task |
@@ -246,15 +245,6 @@ pub struct Rule {
     pub source: Source,
 }
 
-/// A rule, by its title and the node it is a note on: what a ripple's nodes bring.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RuleTitle {
-    pub title: String,
-    pub node: Address,
-    /// the ripple's node it reaches
-    pub reaches: Address,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Skill {
     pub name: String,
@@ -322,7 +312,6 @@ pub struct Told {
     pub unknown_docs: Vec<String>,
     pub code_rules: Vec<Rule>,
     pub work_rules: Vec<Rule>,
-    pub ripple_rules: Vec<RuleTitle>,
     pub skills: Vec<Skill>,
     pub context: Vec<Context>,
     pub writes: Vec<Written>,
@@ -365,7 +354,6 @@ pub fn reaching(node: &Address, kind: &Option<Kind>, notes: &dyn Notes) -> (Vec<
 
 /// What `task` is told. A task that writes no code, and a task with subtasks, are told the work's rules and skills and nothing of the code.
 pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
-    let tag = when::answer(Setting::RuleTag).word();
     let mut out = Told {
         description: described(plan, task),
         ..Told::default()
@@ -395,10 +383,7 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
 
     // the code's rules: for each node it writes, the rule notes on it and on everything above it, the top first
     let touches = plan.touches(task);
-    for touch in touches
-        .iter()
-        .filter(|t| t.role.is_write() && !t.found && t.skip.is_none())
-    {
+    for touch in touches.iter().filter(|t| t.role.is_write() && !t.found) {
         let (rules, skills) = reaching(&touch.node, &touch.kind, notes);
         for rule in rules {
             if !out.code_rules.contains(&rule) {
@@ -415,32 +400,6 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
             role: touch.role,
             notes: notes.on(&touch.node).into_iter().map(|n| n.title).collect(),
         });
-    }
-
-    // a ripple's nodes: titles only
-    for ripple in plan.ripples(task) {
-        for touch in plan
-            .touches(ripple)
-            .iter()
-            .filter(|t| !t.found && t.skip.is_none())
-        {
-            for node in nodes_down_to(&touch.node, &touch.kind) {
-                for note in notes.on(&node).into_iter().filter(|n| is_rule(n, tag)) {
-                    let title = RuleTitle {
-                        title: note.title,
-                        node: node.clone(),
-                        reaches: touch.node.clone(),
-                    };
-                    let known = out.code_rules.iter().any(|r| {
-                        r.title.as_deref() == Some(title.title.as_str())
-                            && r.source == Source::Note(node.clone())
-                    });
-                    if !known && !out.ripple_rules.contains(&title) {
-                        out.ripple_rules.push(title);
-                    }
-                }
-            }
-        }
     }
 
     // the skills of the tasks: the top first, after those the rules name
@@ -511,10 +470,7 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
     }
 
     // what it reads: why, and the titles of the node's notes
-    for touch in touches
-        .iter()
-        .filter(|t| t.role == Role::Reads && !t.found && t.skip.is_none())
-    {
+    for touch in touches.iter().filter(|t| t.role == Role::Reads && !t.found) {
         out.context.push(Context {
             node: touch.node.clone(),
             why: touch.why.clone(),
@@ -817,74 +773,6 @@ mod tests {
     }
 
     #[test]
-    fn a_ripples_nodes_bring_their_rules_by_title_only() {
-        let mut r = Rows::new();
-        let top = r.top("Cart");
-        let leaf = r.leaf(
-            &top,
-            "todo",
-            &[T::changes(
-                "app/models/cart.py::Cart.total",
-                "the total now takes the tax",
-            )],
-        );
-        r.ripple(
-            &leaf,
-            "with",
-            "todo",
-            &[
-                T::changes("api/cart.py::show_cart", "shows the total with its tax").tie("caller"),
-                T::changes(
-                    "tests/test_cart.py::test_total",
-                    "expects the tax in the total",
-                )
-                .tie("test"),
-            ],
-        );
-        let plan = r.plan();
-        let notes = ListNotes::new()
-            .note(
-                "app/models",
-                Note::new("Models", "one model, one file").tagged("rule"),
-            )
-            .note(
-                "api",
-                Note::new("Api", "every route returns a model").tagged("rule"),
-            )
-            .note(
-                "tests",
-                Note::new("Tests", "no test reads the clock").tagged("rule"),
-            );
-        let got = told(&plan, &leaf, &notes);
-        assert_eq!(
-            got.code_rules
-                .iter()
-                .map(|r| r.title.clone().unwrap())
-                .collect::<Vec<_>>(),
-            vec!["Models"]
-        );
-        assert_eq!(
-            got.ripple_rules
-                .iter()
-                .map(|t| (t.title.as_str(), t.node.to_string(), t.reaches.to_string()))
-                .collect::<Vec<_>>(),
-            vec![
-                (
-                    "Api",
-                    "api".to_string(),
-                    "api/cart.py::show_cart".to_string()
-                ),
-                (
-                    "Tests",
-                    "tests".to_string(),
-                    "tests/test_cart.py::test_total".to_string()
-                ),
-            ],
-            "titles, and the node each is a note on: the words are not printed"
-        );
-    }
-
-    #[test]
     fn a_task_above_the_leaves_is_told_the_works_rules_and_nothing_of_the_code() {
         let (r, project, cart, _, _) = minicart();
         let plan = r.plan();
@@ -926,7 +814,7 @@ mod tests {
             described(&plan, &leaf).map(|d| d.text).as_deref(),
             Some("the first of the two")
         );
-        let problem = why::check(None, Role::Reads, &a("app/models/base.py::Model")).unwrap_err();
+        let problem = why::check(None).unwrap_err();
         assert_eq!(problem.reasons, vec![why::Reason::Missing]);
         assert!(problem.to_string().contains("missing"), "{problem}");
         let _ = n(&plan, "1");

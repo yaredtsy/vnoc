@@ -2,7 +2,7 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1  ▣ Add likes                                     id likes:likes · feature · proposed\n under  Miniblog\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n DESCRIPTION people can like a post, and see how many likes it has\n PLAN        People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n             The feed ranks by likes.\n UNDER IT    1.0 new folders and files  proposed · 0 of 1\n             1.1 Store likes            proposed · 0 of 3\n             1.2 Show them              proposed · 0 of 2\n CHECK       pytest\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← this task\n DOCS        docs/likes.md                  what a like is, and what it is not   this task\n             docs/style.md                  how every part of the blog is written   this task\n             https://example.com/api-notes  the notes of the client's team   this task\n WITH        claude · sonnet\n MORE        vnoc task show likes:likes --log · --plan · --rules\n             vnoc task show miniblog:miniblog\n             vnoc task outline likes:likes\n",
+    "agent_brief": " 1  ▣ Add likes                                     id likes:likes · feature · proposed\n under  Miniblog\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n DESCRIPTION people can like a post, and see how many likes it has\n PLAN        People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n             The feed ranks by likes.\n UNDER IT    1.0 new folders and files  proposed · 0 of 1\n             1.1 Store likes            proposed · 0 of 3\n             1.2 Show them              proposed · 0 of 3\n CHECK       pytest\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← this task\n DOCS        docs/likes.md                  what a like is, and what it is not   this task\n             docs/style.md                  how every part of the blog is written   this task\n             https://example.com/api-notes  the notes of the client's team   this task\n WITH        claude · sonnet\n MORE        vnoc task show likes:likes --log · --plan · --rules\n             vnoc task show miniblog:miniblog\n             vnoc task outline likes:likes\n",
     "brief": {
       "check": "pytest",
       "children": [
@@ -26,7 +26,7 @@
           "done": 0,
           "id": "likes:show",
           "label": "1.2",
-          "leaves": 2,
+          "leaves": 3,
           "shown": "proposed",
           "title": "Show them"
         }
@@ -79,12 +79,10 @@
         "vnoc task outline likes:likes"
       ],
       "plan": "People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n\nThe feed ranks by likes.\n",
-      "ripple": [],
       "rules": {
         "code": [],
         "cut": false,
         "lines": 3,
-        "ripple": [],
         "work": [
           {
             "because": "the project task",
@@ -267,7 +265,7 @@
         "state": "proposed"
       },
       {
-        "all": 2,
+        "all": 3,
         "allows": {
           "add": true,
           "description": true,
@@ -279,7 +277,7 @@
         },
         "bar": [
           {
-            "count": 2,
+            "count": 3,
             "mark": "◇",
             "state": "proposed"
           }
@@ -329,16 +327,16 @@
     "log_problems": [],
     "own_rules": "a like is never deleted by a post's author\n",
     "plan": {
-      "adds": 0,
+      "adds": 1,
       "changes": 1,
       "creates": 5,
-      "leaves": 6,
+      "leaves": 7,
       "reads": 5,
       "removes": 0,
-      "text": "6 leaves · changes 1 node · creates 5 · reads 5"
+      "text": "7 leaves · changes 1 node · creates 5 · adds to 1 · reads 5"
     },
     "row": {
-      "all": 6,
+      "all": 7,
       "allows": {
         "add": true,
         "description": true,
@@ -350,7 +348,7 @@
       },
       "bar": [
         {
-          "count": 6,
+          "count": 7,
           "mark": "◇",
           "state": "proposed"
         }
@@ -465,7 +463,6 @@
       }
     },
     "title": "Add likes",
-    "under": "Miniblog",
-    "widest": []
+    "under": "Miniblog"
   }
 }

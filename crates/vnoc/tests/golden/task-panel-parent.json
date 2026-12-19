@@ -67,12 +67,10 @@
         "vnoc task outline likes:store"
       ],
       "plan": "Where a like lives, and how it is counted.\n",
-      "ripple": [],
       "rules": {
         "code": [],
         "cut": false,
         "lines": 3,
-        "ripple": [],
         "work": [
           {
             "because": "the project task",
@@ -390,7 +388,6 @@
       }
     },
     "title": "Store likes",
-    "under": "Miniblog › 1 Add likes",
-    "widest": []
+    "under": "Miniblog › 1 Add likes"
   }
 }

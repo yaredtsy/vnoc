@@ -1,6 +1,6 @@
-# The rename unit: one change that reaches many nodes. Its ripple is `with`, and wide.
+# The rename unit: one change that reaches many nodes. The class is a leaf; what else must say the new name is a list, with a leaf for each user.
 #
-# The ripple is every node that reads or writes the field `body` of a post, chosen by reading the 15 nodes `vnoc grep body --names` finds (TK3a): the
+# The users are the nodes that read or write the field `body` of a post, chosen by reading the 15 nodes `vnoc grep body --names` finds (TK3a): the
 # leaf's own class is the leaf (`Post.__init__`, `Post.excerpt`); `create_post`, `build_feed`, `migrations/0002_posts.py::upgrade`, `new_post` and the
 # tests only name the word, as a request field, a response key, a column, a key of the dict. The rename is the field only: `Post.to_dict` keeps the key
 # `body`, so the API and the TypeScript client do not change, and what reads the key (the tests) stays as it is.
@@ -22,28 +22,33 @@ under       = "rename"
 changes     = "blog/models/post.py::Post"
 description = "the field body becomes text; Post.to_dict keeps the key body, so the API and the TypeScript client do not change"
 
-[task.ripple]
-mode  = "with"
-why   = "everything that reads or writes a post's body must say text"
-names = "body"
-ok    = { wide-ripple = "a renamed field breaks every user at once: the code does not run with the old name left in" }
+[[task]]
+key         = "users"
+under       = "rename"
+title       = "update every user of the field"
+description = "everything that reads or writes a post's body says text"
+kind        = "list"
 
-[[task.ripple.nodes]]
-changes = "blog/api/posts.py::update_post"
-tie     = "user"
-why     = "it writes post.body from the request"
+[[task]]
+key         = "update"
+under       = "users"
+changes     = "blog/api/posts.py::update_post"
+description = "it writes post.body from the request"
 
-[[task.ripple.nodes]]
-changes = "blog/api/posts.py::show_post"
-tie     = "user"
-why     = "it reads post.body for the answer"
+[[task]]
+key         = "show"
+under       = "users"
+changes     = "blog/api/posts.py::show_post"
+description = "it reads post.body for the answer"
 
-[[task.ripple.nodes]]
-changes = "blog/store/posts.py::search_posts"
-tie     = "user"
-why     = "it looks for the word in post.body"
+[[task]]
+key         = "search"
+under       = "users"
+changes     = "blog/store/posts.py::search_posts"
+description = "it looks for the word in post.body"
 
-[[task.ripple.nodes]]
-changes = "blog/feed.py::rank_posts"
-tie     = "user"
-why     = "it orders posts by the length of post.body"
+[[task]]
+key         = "rank"
+under       = "users"
+changes     = "blog/feed.py::rank_posts"
+description = "it orders posts by the length of post.body"

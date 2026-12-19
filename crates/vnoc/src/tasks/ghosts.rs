@@ -251,45 +251,27 @@ pub(super) fn is_open(computed: &Computed, id: &TaskId) -> bool {
     )
 }
 
-/// How a task touches a node. The order is the order of a mark's lines: what writes it, then what reads it, then an idea about it, then a ripple that has it.
+/// How a task touches a node. The order is the order of a mark's lines: what writes it, then what reads it, then an idea about it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum How {
     Writes,
     Reads,
     About,
-    Ripple,
 }
 
-/// The touches of one open leaf, as the Overview's *busy nodes* and the marks on the code count them (one function for both): its own, then those of its
-/// ripples (a ripple's nodes are its leaf's). A touch a ripple marks `skip` is none.
+/// The touches of one open leaf, as the Overview's *busy nodes* and the marks on the code count them (one function for both).
 pub(super) fn leaf_touches<'p>(plan: &'p Plan, leaf: &TaskId) -> Vec<(&'p Touch, How)> {
-    leaf_touch_sources(plan, leaf)
-        .into_iter()
-        .map(|(touch, how, _)| (touch, how))
-        .collect()
-}
-
-/// [`leaf_touches`], and for a ripple's touch the ripple it is of (the row `screens/02` §8 says `↳ ripple of 3.1` on).
-pub(super) fn leaf_touch_sources<'p>(
-    plan: &'p Plan,
-    leaf: &TaskId,
-) -> Vec<(&'p Touch, How, Option<&'p TaskId>)> {
-    let own = plan.touches(leaf).iter().map(|t| {
-        let how = match t.role {
-            Role::Reads => How::Reads,
-            Role::About => How::About,
-            _ => How::Writes,
-        };
-        (t, how, None)
-    });
-    let ripples = plan.ripples(leaf).iter().flat_map(|r| {
-        plan.touches(r)
-            .iter()
-            .map(move |t| (t, How::Ripple, Some(r)))
-    });
-    own.chain(ripples)
-        .filter(|(t, _, _)| t.skip.is_none())
+    plan.touches(leaf)
+        .iter()
+        .map(|t| {
+            let how = match t.role {
+                Role::Reads => How::Reads,
+                Role::About => How::About,
+                _ => How::Writes,
+            };
+            (t, how)
+        })
         .collect()
 }
 
@@ -335,7 +317,7 @@ pub struct MarkRow {
     pub role: &'static str,
     /// `+` · `✎` · `⊕` · `−` · `·` · `○`
     pub mark: &'static str,
-    /// `writes` · `reads` · `about` · `ripple`: how the task has the node
+    /// `writes` · `reads` · `about`: how the task has the node
     pub how: How,
     /// the state's word, and its mark
     pub state: String,
@@ -358,7 +340,7 @@ pub struct Change {
 pub struct NodeMarks {
     /// the node's tree id
     pub id: String,
-    /// `▣ n`: its open tasks, every role, a read too and a ripple that has it, each task once
+    /// `▣ n`: its open tasks, every role, a read too, each task once
     pub count: usize,
     /// one line for each, the tasks that write first
     pub tasks: Vec<MarkRow>,
@@ -521,7 +503,7 @@ pub fn on_code(
                     .and_then(first_line),
                 },
             ));
-            // said on the node itself: what a leaf does to it, not what a ripple does
+            // said on the node itself: what a leaf does to it
             if how == How::Writes
                 && matches!(touch.role, Role::Changes | Role::Adds | Role::Removes)
             {
@@ -604,16 +586,14 @@ pub struct LitNode {
     pub kind: String,
     /// it is a ghost: not in the code yet
     pub ghost: bool,
-    /// what the leaf does to it: `+` · `✎` · `⊕` · `−`, or a ripple's touch
+    /// what the leaf does to it: `+` · `✎` · `⊕` · `−`
     pub mark: &'static str,
-    /// it is a ripple's node, not the leaf's own
-    pub ripple: bool,
     /// the leaf that lights it
     pub task: String,
     pub number: Option<String>,
 }
 
-/// `vnoc/taskNodes`: the nodes a task lights on the canvas (`screens/02` §7): what it writes, and its ripples' nodes; for a parent everything under it. What a task only
+/// `vnoc/taskNodes`: the nodes a task lights on the canvas (`screens/02` §7): what it writes; for a parent everything under it. What a task only
 /// reads is not lit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TaskNodesView {
@@ -683,7 +663,6 @@ pub fn task_nodes(plan: &Plan, computed: &Computed, id: &TaskId, prefix: &str) -
                 kind: kind_words(&kind),
                 ghost,
                 mark: brief::glyph_of(touch.role),
-                ripple: how == How::Ripple,
                 task: leaf.to_string(),
                 number: plan.number(leaf).map(str::to_string),
             });
@@ -694,13 +673,7 @@ pub fn task_nodes(plan: &Plan, computed: &Computed, id: &TaskId, prefix: &str) -
         task: Some(id.to_string()),
         mode: if is_leaf { "ring" } else { "fit" },
         ring: is_leaf
-            .then(|| {
-                nodes
-                    .iter()
-                    .find(|n| !n.ripple)
-                    .or(nodes.first())
-                    .map(|n| n.id.clone())
-            })
+            .then(|| nodes.first().map(|n| n.id.clone()))
             .flatten(),
         nodes,
     }
@@ -920,7 +893,7 @@ mod tests {
     }
 
     #[test]
-    fn a_task_lights_its_writes_and_its_ripples_and_a_dropped_task_none() {
+    fn a_task_lights_its_writes_and_a_dropped_task_none() {
         let code = ListCode::parse(
             "blog/feed.py::rank_posts\nblog/feed.py::build_feed\nblog/api/app.py::create_app",
         );
@@ -935,11 +908,10 @@ mod tests {
                 T::reads("blog/feed.py::rank_posts", "to see"),
             ],
         );
-        p.ripple(
-            &leaf,
-            "with",
+        let register = p.leaf(
+            &unit,
             "todo",
-            &[T::adds("blog/api/app.py::create_app", "register it").tie("list")],
+            &[T::adds("blog/api/app.py::create_app", "register it")],
         );
         let gone = p.leaf(
             &unit,
@@ -951,19 +923,23 @@ mod tests {
         let view = task_nodes(&plan, &computed, &leaf, "");
         assert_eq!(view.mode, "ring");
         assert_eq!(view.ring.as_deref(), Some("blog/api/likes.py::like_post"));
-        let lit: Vec<(&str, bool, bool)> = view
+        let lit: Vec<(&str, bool)> = view
             .nodes
             .iter()
-            .map(|n| (n.id.as_str(), n.ghost, n.ripple))
+            .map(|n| (n.id.as_str(), n.ghost))
             .collect();
         assert_eq!(
             lit,
-            [
-                ("blog/api/likes.py::like_post", true, false),
-                ("blog/api/app.py::create_app", false, true)
-            ],
+            [("blog/api/likes.py::like_post", true)],
             "what it only reads is not lit"
         );
+        let registered = task_nodes(&plan, &computed, &register, "");
+        let other: Vec<(&str, bool)> = registered
+            .nodes
+            .iter()
+            .map(|n| (n.id.as_str(), n.ghost))
+            .collect();
+        assert_eq!(other, [("blog/api/app.py::create_app", false)]);
         let parent = task_nodes(&plan, &computed, &unit, "");
         assert_eq!(parent.mode, "fit");
         assert_eq!(parent.ring, None);

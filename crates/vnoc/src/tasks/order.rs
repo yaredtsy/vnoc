@@ -429,14 +429,14 @@ pub(super) fn is_idea(plan: &Plan, computed: &Computed, id: &TaskId) -> bool {
             .is_some_and(|p| computed.item(p).is_some_and(|i| i.unit.is_none()))
 }
 
-/// The leaves of the work at or under `id`, in the plan's order: no subtasks, not a ripple, not dropped.
+/// The leaves of the work at or under `id`, in the plan's order: no subtasks, not dropped.
 fn open_leaves(plan: &Plan, computed: &Computed, id: &TaskId, out: &mut Vec<TaskId>) {
     if computed.shown(id) == Some(Shown::Dropped) {
         return;
     }
     let children = plan.children(id);
     if children.is_empty() {
-        if plan.task(id).is_some_and(|n| !n.file.is_ripple()) {
+        if plan.task(id).is_some() {
             out.push(id.clone());
         }
         return;
@@ -519,7 +519,6 @@ impl Pair {
             NeedKind::Giver => 2,
             NeedKind::Removal => 3,
             NeedKind::Order => 4,
-            NeedKind::After => 5,
         };
         self.needs
             .iter()
@@ -535,7 +534,6 @@ fn kind_word(kind: NeedKind) -> &'static str {
         NeedKind::Order => "order",
         NeedKind::Removal => "removal",
         NeedKind::Typed => "typed",
-        NeedKind::After => "after",
     }
 }
 
@@ -580,7 +578,6 @@ fn reason_of(plan: &Plan, holder: &TaskId, giver: &TaskId, pair: &Pair) -> Strin
             Some(n) => format!("uses {}, which {theirs} removes", name(n)),
             None => format!("uses what {theirs} removes"),
         },
-        NeedKind::After => format!("goes after {theirs}"),
     }
 }
 
@@ -660,9 +657,7 @@ impl Grower<'_> {
             plan.children(task)
                 .iter()
                 .filter(|c| {
-                    plan.children(c).is_empty()
-                        && computed.shown(c) != Some(Shown::Dropped)
-                        && plan.task(c).is_some_and(|n| !n.file.is_ripple())
+                    plan.children(c).is_empty() && computed.shown(c) != Some(Shown::Dropped)
                 })
                 .cloned()
                 .collect()

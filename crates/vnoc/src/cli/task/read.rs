@@ -135,33 +135,7 @@ pub async fn list(global: &Global, args: &TaskListArgs) -> Result<(), Failure> {
     out::text(&list_text(&listed, global.quiet))
 }
 
-/// A ripple is a row under its leaf: `1.2.1↳ ripple · with · 0 of 4`. Its progress is the nodes done of the nodes it lists, and nothing is done yet: the
-/// marks are read from the code (TK17).
-fn ripple_row(w: &World, id: &TaskId) -> ListRow {
-    let node = w.plan.task(id);
-    let mode = match node.and_then(|n| n.file.mode) {
-        Some(crate::tasks::task::Mode::After) => "after",
-        _ => "with",
-    };
-    let nodes = node.map_or(0, |n| n.file.touches.len());
-    ListRow {
-        id: id.to_string(),
-        number: w.plan.number(id).map(str::to_string),
-        key: None,
-        title: format!("ripple · {mode}"),
-        glyph: "↳".to_string(),
-        kind: None,
-        shown: brief::shown_of(w.computed, w.plan, id).to_string(),
-        done: 0,
-        leaves: nodes,
-        held_by: None,
-    }
-}
-
 fn row_of(w: &World, id: &TaskId) -> ListRow {
-    if w.plan.task(id).is_some_and(|n| n.file.is_ripple()) {
-        return ripple_row(w, id);
-    }
     let (done, leaves) = w.computed.progress(id);
     let node = w.plan.task(id);
     let leaf = w.plan.children(id).is_empty();
@@ -360,7 +334,6 @@ fn show_rules(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
     struct Told {
         id: String,
         rules: Vec<RuleOut>,
-        ripple: Vec<(String, String, String)>,
         skills: Vec<(String, String)>,
     }
     let rules: Vec<RuleOut> = told
@@ -372,11 +345,6 @@ fn show_rules(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
             title: r.title.clone(),
             text: r.text.clone(),
         })
-        .collect();
-    let ripple: Vec<(String, String, String)> = told
-        .ripple_rules
-        .iter()
-        .map(|r| (r.title.clone(), r.node.to_string(), r.reaches.to_string()))
         .collect();
     let skills: Vec<(String, String)> = told
         .skills
@@ -390,7 +358,6 @@ fn show_rules(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
             Told {
                 id: id.to_string(),
                 rules,
-                ripple,
                 skills,
             },
         );
@@ -402,7 +369,7 @@ fn show_rules(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
             &format!("rules told to {id}, each with where it is from")
         )
     );
-    if rules.is_empty() && ripple.is_empty() && skills.is_empty() {
+    if rules.is_empty() && skills.is_empty() {
         text.push_str("none\n");
     }
     for rule in &rules {
@@ -419,15 +386,6 @@ fn show_rules(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
             text.push_str(format!("  {line}\n").trim_end());
             text.push('\n');
         }
-    }
-    for (title, on, reaches) in &ripple {
-        text.push_str(&format!(
-            "{}\n",
-            paint(
-                Tone::Dim,
-                &format!("through its ripple, on {reaches}: \"{title}\" (a note on {on})")
-            )
-        ));
     }
     for (name, from) in &skills {
         text.push_str(&format!("skill {name}   {}\n", paint(Tone::Dim, from)));

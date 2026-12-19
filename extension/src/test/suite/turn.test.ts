@@ -128,16 +128,13 @@ suite("Your turn", () => {
     await until("Your turn", () => last()?.filter === "turn" && last()!.folded === false);
   });
 
-  test("a click on a row of Your turn selects its task, and the panel has its summary, its widest ripples and its verbs", async function () {
+  test("a click on a row of Your turn selects its task, and the panel has its summary and its verbs", async function () {
     this.timeout(60_000);
     const rename = await idOf("Rename Post.body to text");
     api.tasksClick(`turnrow:${rename}`);
     await until("the panel of the rename", () => lastPanel()?.id === rename && lastPanel()!.head?.state === "proposed", 30_000);
-    assert.deepStrictEqual(verbs(), ["approve", "send-back", "delete", "drop"], "one part, so nothing to leave out of several");
-    assert.strictEqual(lastPanel()!.plan, "1 leaf · changes 1 node");
-    assert.strictEqual(lastPanel()!.widest.length, 1);
-    assert.strictEqual(lastPanel()!.widest[0].nodes, 4);
-    assert.ok(lastPanel()!.widest[0].said?.startsWith("a renamed field breaks every user"), `the line it gave: ${lastPanel()!.widest[0].said}`);
+    assert.deepStrictEqual(verbs(), ["approve", "approve-without", "send-back", "delete", "drop"], "two parts, so one may be left out");
+    assert.strictEqual(lastPanel()!.plan, "5 leaves · changes 5 nodes");
     assert.ok(canvasTabs().length > 0, "the panel is in the canvas");
   });
 });

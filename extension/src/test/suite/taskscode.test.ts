@@ -127,10 +127,10 @@ suite("the plan on the structure", () => {
     assert.deepStrictEqual(now.stats, raw.stats, "no ghost is counted in the structure's numbers");
   });
 
-  test("rank_posts's row has ▣ 2: likes 1.2.2 changes it, and the rename's ripple has it", async () => {
+  test("rank_posts's row has ▣ 2: likes 1.2.2 changes it, and so does the rename's 3.2.4", async () => {
     await until("the mark of rank_posts", () => marksOf(sidebar(), RANK)?.count === 2, 30_000);
     const mark = marksOf(sidebar(), RANK)!;
-    assert.deepStrictEqual(mark.changes, ["✎ 1.2.2"], "what changes it, with the leaf's number");
+    assert.deepStrictEqual(mark.changes, ["✎ 1.2.2", "✎ 3.2.4"], "what changes it, with each leaf's number");
     assert.strictEqual(mark.removed, false);
   });
 
@@ -245,7 +245,7 @@ suite("the plan on the canvas", () => {
     await until("its lines", () => (marksOf(canvas(), RANK)?.lines.length ?? 0) === 2, 30_000);
     const lines = marksOf(canvas(), RANK)!.lines;
     assert.ok(lines[0].startsWith("✎ 1.2.2 · "), lines[0]);
-    assert.ok(lines[1].startsWith("↳ 3.1 · "), `the rename's ripple: ${lines[1]}`);
+    assert.ok(lines[1].startsWith("✎ 3.2.4 · "), `the rename's leaf: ${lines[1]}`);
     api.openMarks(RANK);
     await until("closed again", () => marksOf(canvas(), RANK)?.lines.length === 0, 30_000);
     assert.deepStrictEqual(api.webviewErrors(), [], "no page showed an error");
@@ -269,21 +269,21 @@ const touches = () => (TASKS()?.rows ?? []).filter((r) => r.touch !== null).map(
 const FEED = "blog/feed.py::build_feed";
 
 suite("from a node to its tasks", () => {
-  test("`▣ 2` on rank_posts sets the filter: its two tasks, the one that writes first, then the ripple; ✕ clears it", async function () {
+  test("`▣ 2` on rank_posts sets the filter: its two tasks, in the plan's order; ✕ clears it", async function () {
     this.timeout(120_000);
     api.taskSelect(null);
     await api.showTasks(RANK, "main");
     await seen("the filter on rank_posts", () => TASKS()?.filter === "node" && TASKS()?.on === "On blog/feed.py::rank_posts" && touches().length === 2);
-    assert.deepStrictEqual(touches(), ["1.2.2 ✎ 1.2.2", "3.1↳ ↳ ripple of 3.1"]);
+    assert.deepStrictEqual(touches(), ["1.2.2 ✎ 1.2.2", "3.2.4 ✎ 3.2.4"]);
     api.tasksClick("clearfilter");
     await seen("the filter off", () => TASKS()?.filter === "all" && TASKS()?.on === null);
   });
 
-  test("on blog/store: what writes it (1.0.1, 1.1.2, 1.1.3), then what reads it (1.2.1 reads save_like), then the rename's ripple; each with its parents", async function () {
+  test("on blog/store: what writes it (1.0.1, 1.1.2, 1.1.3), then what reads it (1.2.1 reads save_like), and the rename's 3.2.3; each with its parents", async function () {
     this.timeout(120_000);
     await api.showTasks("blog/store", "main");
     await seen("the filter on blog/store", () => TASKS()?.on === "On blog/store" && touches().length === 6);
-    assert.deepStrictEqual(touches(), ["1.0.1 + 1.0.1", "1.1.2 + 1.1.2", "1.1.3 + 1.1.3", "1.2.1 · reads 1.2.1", "1.2.2 · reads 1.2.2", "3.1↳ ↳ ripple of 3.1"]);
+    assert.deepStrictEqual(touches(), ["1.0.1 + 1.0.1", "1.1.2 + 1.1.2", "1.1.3 + 1.1.3", "1.2.1 · reads 1.2.1", "1.2.2 · reads 1.2.2", "3.2.3 ✎ 3.2.3"]);
     const rows = TASKS()!.rows;
     assert.ok(rows.some((r) => r.touch === null && r.depth === 0), "a unit above them, with no touch of its own");
     api.tasksClick("filter:all");
@@ -335,7 +335,7 @@ suite("from a node to its tasks", () => {
       throw new Error(`${(e as Error).message}: the page last said ${said()}`);
     });
     assert.ok(!page()!.rows.some((r) => r.number === "2"), "a unit with nothing on the node is not listed");
-    assert.ok(page()!.rows.some((r) => r.number === "1.1.3") && page()!.rows.some((r) => r.number === "3.1↳"), "what touches it is, with its parents above it, all unfolded");
+    assert.ok(page()!.rows.some((r) => r.number === "1.1.3") && page()!.rows.some((r) => r.number === "3.2.3"), "what touches it is, with its parents above it, all unfolded");
     assert.strictEqual(page()!.rows.find((r) => r.number === "1.1.3")?.touch, "+ 1.1.3", "and each row says how it touches the node");
     api.tasksPageClick("code:all");
     await until("every task again", () => page()?.code === "all" && page()?.on === null && page()!.rows.some((r) => r.number === "2"), 60_000);

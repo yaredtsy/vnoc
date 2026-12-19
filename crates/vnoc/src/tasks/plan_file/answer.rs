@@ -1,5 +1,5 @@
 //! What `plan` answers (`agents/02` §4, *the answer*): for every task its id, its number, the ghosts it makes, the needs computed, `similar` to answer,
-//! in how many other nodes a changed or removed node is named, the widest ripples on top, **new folders and files**, what each leaf is told, and the
+//! in how many other nodes a changed or removed node is named, **new folders and files**, what each leaf is told, and the
 //! difference against what a `--replace` swaps. A value that serializes to the JSON shape; the text is made from it in `cli/task/plan.rs`.
 
 use serde::Serialize;
@@ -29,35 +29,18 @@ pub struct AnswerTask {
     pub needs: Vec<NeedLine>,
     /// `similar` to answer, and what was answered
     pub similar: Vec<String>,
-    /// in how many other nodes the node it changes or removes is named, and how many the ripples list
+    /// in how many other nodes the node it changes or removes is named, and how many of them a leaf of the plan writes
     pub named_in: Option<NamedIn>,
     /// what was answered in advance (`ok`), kept on the task
     pub answered: Vec<String>,
-    /// a ripple node with no tie that was answered, with the line kept on the node
-    pub untied: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NamedIn {
     pub node: String,
     pub others: usize,
-    pub ripple: usize,
-    /// the words searched, when a ripple says them (`names`); empty: the node's own name
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub words: Vec<String>,
-}
-
-/// One ripple, for the *widest ripples* on top.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Widest {
-    pub number: Option<String>,
-    pub mode: String,
-    pub count: usize,
-    pub why: String,
-    /// `callers 9 · tests 2 · lists 1`
-    pub groups: Vec<(String, usize)>,
-    /// answered with `wide-ripple`
-    pub answered: Option<String>,
+    /// how many of them are written by a leaf of the plan
+    pub changed: usize,
 }
 
 /// A node of NEW FOLDERS AND FILES.
@@ -113,7 +96,6 @@ pub struct Answer {
     /// nothing was written
     pub dry_run: bool,
     pub tasks: Vec<AnswerTask>,
-    pub widest: Vec<Widest>,
     pub new_files: Vec<NewNode>,
     /// the steps the core made, which have no commit point (the core never places one)
     pub steps_without_commit: Vec<String>,

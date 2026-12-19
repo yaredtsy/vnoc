@@ -3,8 +3,7 @@
 //! The parts come in the order they change how the rest is read. [`make`] fills them from a plan, what is computed of it, what a task is told and the
 //! texts and logs of the store; [`print`] lays them out. Nothing here reads a disk: [`Ctx`] holds what was read.
 //!
-//! What this phase has: the head, *under*, HANDOFF, PLAN, WRITE (with the rest-of-file line and the implied-file line), RIPPLE (without its marks: they
-//! are read from the code, TK17), CONTEXT with where each node is, LEAVE, CHECK, what a waiting leaf waits for, RULES, SKILLS, DOCS, WITH, MORE. Left
+//! What this phase has: the head, *under*, HANDOFF, PLAN, WRITE (with the rest-of-file line and the implied-file line), CONTEXT with where each node is, LEAVE, CHECK, what a waiting leaf waits for, RULES, SKILLS, DOCS, WITH, MORE. Left
 //! for later steps: SENT BACK (TK6), CHANGED SINCE PLANNED (TK16), MEETS (TK14), EXPECTED (TK5), LEARNED (TK7).
 
 use std::collections::BTreeMap;
@@ -19,14 +18,11 @@ use super::ghost_tree::Presence;
 use super::id::TaskId;
 use super::log::{Log, Record};
 use super::plan::Plan;
-use super::task::{CommitMark, Mode, Role, TaskType, Touch};
+use super::task::{CommitMark, Role, TaskType, Touch};
 use super::told::{self, DocRef, Level, Notes, Source, Told};
 
 /// Lines of rules a brief shows in full; past them each source is one line (`model/09` §6).
 pub const RULE_LINES: usize = 40;
-
-/// How many nodes of one tie a ripple lists before it counts them (`agents/02` §3: *past three of a kind*).
-const RIPPLE_SHOWN: usize = 3;
 
 /// Lines of a task's plan the brief prints; `--plan` prints all of it.
 const PLAN_LINES: usize = 8;
@@ -67,7 +63,6 @@ pub struct Brief {
     /// the whole of `plan.md`; the text view cuts it
     pub plan: Option<String>,
     pub write: Vec<Write>,
-    pub ripple: Vec<Ripple>,
     pub context: Vec<Context>,
     /// a leaf says what it leaves alone; a task with subtasks has none
     pub leave: Option<String>,
@@ -139,17 +134,6 @@ impl DescriptionFrom {
 
 /// The description of a task, said: [`told::described`] with the task it is from named for the reader.
 pub fn description_line(plan: &Plan, task: &TaskId) -> Option<DescriptionLine> {
-    // a ripple's one line is what it says of itself, until FR2 makes it a parent with leaves
-    if let Some(why) = plan
-        .task(task)
-        .filter(|n| n.file.is_ripple())
-        .and_then(|n| n.file.why.as_deref())
-    {
-        return Some(DescriptionLine {
-            text: why.to_string(),
-            from: None,
-        });
-    }
     let d = told::described(plan, task)?;
     Some(DescriptionLine {
         text: d.text,
@@ -257,33 +241,6 @@ pub struct Write {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Ripple {
-    pub mode: String,
-    pub why: Option<String>,
-    pub count: usize,
-    /// the nodes, grouped by tie; a group past three is its count only
-    pub groups: Vec<RippleGroup>,
-    /// the id of its own task, for an `after` ripple
-    pub task: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct RippleGroup {
-    pub tie: String,
-    pub count: usize,
-    pub nodes: Vec<RippleNode>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct RippleNode {
-    pub role: String,
-    pub node: String,
-    pub why: Option<String>,
-    /// said by the agent: not needed after all, and why
-    pub skipped: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Context {
     pub node: String,
     pub why: Option<String>,
@@ -322,8 +279,6 @@ pub struct Child {
 pub struct Rules {
     pub code: Vec<RuleLine>,
     pub work: Vec<RuleLine>,
-    /// a ripple's nodes bring their rules by title only
-    pub ripple: Vec<RippleRule>,
     /// the lines of rules in all
     pub lines: usize,
     /// the sources past the limit: each one line
@@ -340,13 +295,6 @@ pub struct RuleLine {
     pub lines: Vec<String>,
     /// past the limit: the text is not here, and this is how many lines it has
     pub collapsed: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct RippleRule {
-    pub title: String,
-    pub on: String,
-    pub reaches: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -493,7 +441,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
     let plan = ctx.plan;
     let node = plan.task(task)?;
     let told = told::told(plan, task, ctx.notes);
-    let leaf = plan.children(task).is_empty() && !node.file.is_ripple();
+    let leaf = plan.children(task).is_empty();
     let own_touches: Vec<&Touch> = plan
         .touches(task)
         .iter()
@@ -596,7 +544,6 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         since_planned: since_planned(ctx, task),
         plan: ctx.plans.get(task).filter(|p| !p.trim().is_empty()).cloned(),
         write,
-        ripple: ripples(ctx, task),
         context,
         leave: leaf.then(|| {
             "everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\""
@@ -690,60 +637,6 @@ pub fn whereabouts(ctx: &Ctx, task: &TaskId, node: &Address) -> (String, Option<
             None => ("nowhere".to_string(), None),
         },
     }
-}
-
-fn ripples(ctx: &Ctx, task: &TaskId) -> Vec<Ripple> {
-    let plan = ctx.plan;
-    plan.ripples(task)
-        .iter()
-        .filter_map(|r| {
-            let file = &plan.task(r)?.file;
-            let mut groups: Vec<RippleGroup> = Vec::new();
-            for touch in plan.touches(r).iter().filter(|t| !t.found) {
-                let tie = touch
-                    .tie
-                    .as_ref()
-                    .map_or("other".to_string(), |t| t.as_str().to_string());
-                let at = match groups.iter().position(|g| g.tie == tie) {
-                    Some(at) => at,
-                    None => {
-                        groups.push(RippleGroup {
-                            tie,
-                            count: 0,
-                            nodes: Vec::new(),
-                        });
-                        groups.len() - 1
-                    }
-                };
-                groups[at].count += 1;
-                if groups[at].count <= RIPPLE_SHOWN {
-                    groups[at].nodes.push(RippleNode {
-                        role: touch.role.as_str().to_string(),
-                        node: touch.node.to_string(),
-                        why: touch.why.clone(),
-                        skipped: touch.skip.clone(),
-                    });
-                }
-            }
-            // a group past three is its count, and no list: `--ripple` is for the list
-            for g in &mut groups {
-                if g.count > RIPPLE_SHOWN {
-                    g.nodes.clear();
-                }
-            }
-            Some(Ripple {
-                mode: match file.mode {
-                    Some(Mode::After) => "after",
-                    _ => "with",
-                }
-                .to_string(),
-                why: file.why.clone(),
-                count: groups.iter().map(|g| g.count).sum(),
-                groups,
-                task: r.to_string(),
-            })
-        })
-        .collect()
 }
 
 fn waits(ctx: &Ctx, task: &TaskId) -> Vec<Wait> {
@@ -886,15 +779,6 @@ fn rules(plan: &Plan, told: &Told, task: &TaskId) -> Rules {
     Rules {
         code,
         work,
-        ripple: told
-            .ripple_rules
-            .iter()
-            .map(|r| RippleRule {
-                title: r.title.clone(),
-                on: r.node.to_string(),
-                reaches: r.reaches.to_string(),
-            })
-            .collect(),
         lines,
         cut,
     }
@@ -1002,10 +886,6 @@ fn columns(rows: &[(String, String)]) -> Vec<String> {
             format!("{a}{pad}  {b}").trim_end().to_string()
         })
         .collect()
-}
-
-fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
 }
 
 /// The tasks above, from the top, as one line: `Add likes › 1.1 Store likes`.
@@ -1213,49 +1093,6 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
         put(&mut all, "WRITE", &lines);
     }
 
-    for ripple in &brief.ripple {
-        let mut lines = vec![format!(
-            "{} · {}{}",
-            ripple.mode,
-            plural(ripple.count, "node", "nodes"),
-            ripple
-                .why
-                .as_ref()
-                .map(|w| format!(" · {w}"))
-                .unwrap_or_default()
-        )];
-        for g in &ripple.groups {
-            if g.nodes.is_empty() {
-                lines.push(format!(
-                    "{} {}: vnoc task show {}",
-                    g.tie, g.count, ripple.task
-                ));
-                continue;
-            }
-            for (i, n) in g.nodes.iter().enumerate() {
-                let glyph = match n.role.as_str() {
-                    "creates" => "+",
-                    "changes" => "✎",
-                    "adds" => "⊕",
-                    "removes" => "−",
-                    _ => "·",
-                };
-                let tie = if i == 0 {
-                    format!("{} {}", g.tie, g.count)
-                } else {
-                    String::new()
-                };
-                let said = match (&n.skipped, &n.why) {
-                    (Some(skip), _) => format!("– skipped: {skip}"),
-                    (None, Some(why)) => why.clone(),
-                    _ => String::new(),
-                };
-                lines.push(format!("{tie:<8} {glyph} {}   {said}", n.node));
-            }
-        }
-        put(&mut all, "RIPPLE", &lines);
-    }
-
     if !brief.context.is_empty() {
         let mut lines = Vec::new();
         for c in &brief.context {
@@ -1323,10 +1160,7 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
     }
 
     // what it is told
-    if !brief.rules.code.is_empty()
-        || !brief.rules.work.is_empty()
-        || !brief.rules.ripple.is_empty()
-    {
+    if !brief.rules.code.is_empty() || !brief.rules.work.is_empty() {
         let mut lines = Vec::new();
         for rule in brief.rules.code.iter().chain(&brief.rules.work) {
             if rule.collapsed {
@@ -1349,19 +1183,6 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
                 };
                 lines.push(format!("{from:<24}  {line}{because}"));
             }
-        }
-        if !brief.rules.ripple.is_empty() {
-            lines.push(format!(
-                "its ripple's nodes bring {}: {}",
-                plural(brief.rules.ripple.len(), "rule", "rules"),
-                brief
-                    .rules
-                    .ripple
-                    .iter()
-                    .map(|r| format!("\"{}\" on {}", r.title, r.on))
-                    .collect::<Vec<_>>()
-                    .join(" · ")
-            ));
         }
         put(&mut all, "RULES", &lines);
     }
@@ -1478,20 +1299,6 @@ pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
                     .unwrap_or_default()
             ));
         }
-        for ripple in plan.ripples(leaf) {
-            for t in plan.touches(ripple).iter().filter(|t| !t.found) {
-                n += 1;
-                out.push_str(&format!(
-                    "{n}. {} {} (with it): {}\n",
-                    t.role.as_str(),
-                    t.node,
-                    t.why
-                        .clone()
-                        .or_else(|| plan.task(ripple).and_then(|r| r.file.why.clone()))
-                        .unwrap_or_default()
-                ));
-            }
-        }
     }
 
     let checks: Vec<String> = std::iter::once(step)
@@ -1583,7 +1390,7 @@ pub struct OutlineNode {
     pub ghost: bool,
 }
 
-/// The tree from `from` (or from every top) down, `depth` levels below the first row at most. A leaf's ripples are not rows: they are its side effects.
+/// The tree from `from` (or from every top) down, `depth` levels below the first row at most.
 pub fn outline(
     ctx: &Ctx,
     from: Option<&TaskId>,
@@ -1597,7 +1404,6 @@ pub fn outline(
             .roots()
             .iter()
             .chain(plan.unplaced())
-            .filter(|t| !plan.task(t).is_some_and(|n| n.file.is_ripple()))
             .cloned()
             .collect(),
     };

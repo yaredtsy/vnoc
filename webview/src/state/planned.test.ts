@@ -5,12 +5,12 @@ import type { TaskGhost, TaskMarkRow, TaskNodeMarks, TaskNodes } from "@vnoc/sha
 import { canvasNote, ghostTip, lensOf, markLine, markParts, sidebarNote } from "./planned.ts";
 
 const row = (over: Partial<TaskMarkRow>): TaskMarkRow => ({ task: "t", number: "1.2.2", role: "changes", mark: "✎", how: "writes", state: "waiting", state_mark: "⊘", line: "rank by the count of likes", ...over });
-const marks = (over: Partial<TaskNodeMarks>): TaskNodeMarks => ({ id: "blog/feed.py::rank_posts", count: 2, tasks: [row({}), row({ number: "3.1", how: "ripple", state: "proposed", line: null })], changes: [{ mark: "✎", number: "1.2.2", task: "t" }], removed: false, planned: 0, planned_words: null, ...over });
+const marks = (over: Partial<TaskNodeMarks>): TaskNodeMarks => ({ id: "blog/feed.py::rank_posts", count: 2, tasks: [row({}), row({ number: "3.2.4", state: "proposed" })], changes: [{ mark: "✎", number: "1.2.2", task: "t" }], removed: false, planned: 0, planned_words: null, ...over });
 const ghost = (id: string): TaskGhost => ({ id, parent: "blog/store", kind: "file", name: id.split("/").pop()!, path: id, qualname: null, state: "planned", number: "1.0.1", words: "planned · 1.0.1", who: null, description: "holds save_like", task: "abcd", implied: false, read_by: [], waited_by: [] });
 
-test("a mark's line leads with the role, `·` for a read and `↳` for a ripple, then the number, the state and the line (the leaf's description, or a read's why)", () => {
+test("a mark's line leads with the role and `·` for a read, then the number, the state and the line (the leaf's description, or a read's why)", () => {
   assert.equal(markLine(row({})), "✎ 1.2.2 · waiting — rank by the count of likes");
-  assert.equal(markLine(row({ how: "ripple", number: "3.1", line: null, state: "proposed" })), "↳ 3.1 · proposed");
+  assert.equal(markLine(row({ number: "3.2.4", line: null, state: "proposed" })), "✎ 3.2.4 · proposed");
   assert.equal(markLine(row({ how: "reads", mark: "·", number: "1.1.1", state: "review", line: "a like points at a post" })), "· 1.1.1 · review — a like points at a post");
 });
 
@@ -47,7 +47,7 @@ test("the sidebar's note lists its ghost rows in the list's order and the marks 
 
 test("the canvas's note has the lines of the marks that are open and the lens as it dimmed and ringed the cards it has", () => {
   const cards = [{ id: "a", depth: 0 }, { id: "blog/feed.py::rank_posts", depth: 1 }, { id: "c", depth: 1 }];
-  const lit: TaskNodes = { store: true, task: "t1", mode: "ring", ring: "c", nodes: [{ id: "c", kind: "function", ghost: false, mark: "✎", ripple: false, task: "t1", number: "1.1" }, { id: "gone", kind: "function", ghost: true, mark: "+", ripple: false, task: "t1", number: "1.2" }] };
+  const lit: TaskNodes = { store: true, task: "t1", mode: "ring", ring: "c", nodes: [{ id: "c", kind: "function", ghost: false, mark: "✎", task: "t1", number: "1.1" }, { id: "gone", kind: "function", ghost: true, mark: "+", task: "t1", number: "1.2" }] };
   const m = new Map([["blog/feed.py::rank_posts", marks({})]]);
   const closed = canvasNote(cards, new Map(), m, new Set(), lit, new Set(["c", "gone"]));
   assert.deepEqual(closed.marks[0].lines, []);

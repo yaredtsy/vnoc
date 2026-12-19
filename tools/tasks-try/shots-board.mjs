@@ -30,7 +30,7 @@ function task(args) {
   return run.stdout;
 }
 
-// the rename approved: its leaf's ripple changes `rank_posts`, which Add likes' last leaf changes
+// the rename approved: its leaf 3.2.4 changes `rank_posts`, which Add likes' leaf 1.2.2 changes
 const rename = JSON.parse(task(["list", "--all", "--json"])).tasks.find((t) => t.number === "3").id;
 task(["approve", rename, "--as", "you"]);
 

@@ -86,16 +86,6 @@ export function BriefTab({ id, panel, columns }: { id: string; panel: TaskPanel;
           </div>
         )}
         <div data-part="parts" className={cn("px-3.5 pt-0.5 pb-2", columns ? "min-w-0 flex-[3] overflow-y-auto" : "flex-none")}>
-          {panel.widest.length > 0 && (
-            <Section name="Widest ripples" part="widest">
-              {panel.widest.map((w) => (
-                <div key={w.id} data-part="wide" className="py-0.5 text-[12px] leading-[17px]">
-                  <span className="tabular-nums">{w.number}</span> {w.leaf} · {w.nodes} nodes{w.why !== null && ` · ${w.why}`}
-                  {w.said !== null && <span className="block pl-8 text-muted-foreground">“{w.said}”</span>}
-                </div>
-              ))}
-            </Section>
-          )}
           <Touches
             sections={s}
             counts={counts}

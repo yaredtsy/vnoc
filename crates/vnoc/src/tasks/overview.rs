@@ -808,7 +808,7 @@ pub fn overview(
         NOTHING_STUCK,
     );
 
-    // busy nodes: where two open tasks meet, any role. A ripple's nodes are its leaf's
+    // busy nodes: where two open tasks meet, any role
     let mut meets: HashMap<String, (NodeRef, Vec<TaskId>)> = HashMap::new();
     for leaf in leaves.iter().copied().filter(|id| is_open(computed, id)) {
         for (touch, _) in leaf_touches(plan, leaf) {

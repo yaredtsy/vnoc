@@ -11,7 +11,7 @@
       "state": "review"
     },
     {
-      "count": 1,
+      "count": 2,
       "mark": "○",
       "state": "ready"
     },
@@ -42,6 +42,71 @@
   "found": null,
   "group": "file",
   "groups": [
+    {
+      "count": 1,
+      "key": "blog/api/app.py",
+      "rows": [
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "description": true,
+            "moves": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": false
+          },
+          "bar": [],
+          "changed": {
+            "at": "2026-12-01T09:30:00Z",
+            "words": "Dec 1"
+          },
+          "chips": [],
+          "depth": 0,
+          "description": "the app serves the new likes router: register it",
+          "description_from": null,
+          "done": null,
+          "dropped": 0,
+          "due": {
+            "after": null,
+            "day": "2026-12-20",
+            "from": "Add likes",
+            "mark": "late",
+            "short": "Dec 20",
+            "text": "Dec 20 · late",
+            "title": "due 2026-12-20, from Add likes"
+          },
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:register",
+          "kind": "leaf",
+          "labels": [],
+          "line": "create_app",
+          "mark": "○",
+          "matched": true,
+          "node": {
+            "address": "blog/api/app.py::create_app",
+            "kind": "function",
+            "name": "create_app"
+          },
+          "number": "1.2.3",
+          "parent": null,
+          "right": null,
+          "role": "⊕",
+          "size": {
+            "files": 1,
+            "folder": "blog/api",
+            "leaves": 1,
+            "nodes": 1,
+            "text": "blog/api"
+          },
+          "state": "ready",
+          "unit_kind": null
+        }
+      ],
+      "title": "blog/api/app.py"
+    },
     {
       "count": 1,
       "key": "blog/api/likes.py",
@@ -77,7 +142,7 @@
             "text": "Dec 20 · late",
             "title": "due 2026-12-20, from Add likes"
           },
-          "has_children": true,
+          "has_children": false,
           "held_by": null,
           "id": "likes:router",
           "kind": "leaf",
@@ -98,10 +163,10 @@
           },
           "role": "+",
           "size": {
-            "files": 2,
+            "files": 1,
             "folder": "blog/api",
             "leaves": 1,
-            "nodes": 2,
+            "nodes": 1,
             "text": "blog/api"
           },
           "state": "waiting",
@@ -520,7 +585,7 @@
   "show": "leaves",
   "sort": "task",
   "store": true,
-  "summary": "6 leaves · 1 doing · 1 review · 1 ready · 3 waiting",
+  "summary": "7 leaves · 1 doing · 1 review · 2 ready · 3 waiting",
   "today": "2026-12-21",
   "top": "miniblog:miniblog",
   "total": 10

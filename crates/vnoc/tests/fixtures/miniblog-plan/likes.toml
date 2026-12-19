@@ -108,15 +108,6 @@ description = "POST /posts/<id>/like: one like, then the count"
 node = "blog/store/likes.py::save_like"
 why  = "to keep the like"
 
-[task.ripple]
-mode = "with"
-why  = "the app serves the new router"
-
-[[task.ripple.nodes]]
-adds = "blog/api/app.py::create_app"
-tie  = "list"
-why  = "register the likes router"
-
 [[task]]
 key         = "rank"
 under       = "show"
@@ -126,3 +117,9 @@ description = "rank by the count of likes"
 [[task.reads]]
 node = "blog/store/likes.py::count_likes"
 why  = "how many likes a post has"
+
+[[task]]
+key         = "register"
+under       = "show"
+adds        = "blog/api/app.py::create_app"
+description = "the app serves the new likes router: register it"

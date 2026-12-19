@@ -31,7 +31,7 @@ const STABLE: &[(&str, &str)] = &[
     ("likes:show", "k1c0"),
     ("likes:router", "k1c1"),
     ("likes:rank", "k1c2"),
-    ("likes:router ripple", "k1d1"),
+    ("likes:register", "k1c3"),
     ("likes:new folders and files", "k1s0"),
     ("likes:+ blog/store/likes.py", "k1s1"),
     ("follows:follows", "f2w0"),
@@ -40,7 +40,11 @@ const STABLE: &[(&str, &str)] = &[
     ("follows:test", "f2w3"),
     ("rename:rename", "d3r0"),
     ("rename:post", "d3r1"),
-    ("rename:post ripple", "d3r2"),
+    ("rename:users", "d3r2"),
+    ("rename:update", "d3r3"),
+    ("rename:show", "d3r4"),
+    ("rename:search", "d3r5"),
+    ("rename:rank", "d3r6"),
 ];
 
 /// The day every command of these tests runs on.
@@ -553,7 +557,7 @@ fn json_has_schema_1_and_every_part_of_the_brief_as_a_key() {
     assert_eq!(brief["schema"], 1);
     assert_eq!(brief["command"], "task show");
     for key in [
-        "head", "under", "handoff", "plan", "write", "ripple", "context", "leave", "check",
+        "head", "under", "handoff", "plan", "write", "context", "leave", "check",
         "waits", "children", "rules", "skills", "docs", "with", "more",
     ] {
         assert!(
@@ -861,33 +865,19 @@ fn no_read_writes_to_the_store() {
 fn list_filters_by_state_by_holder_and_to_every_task() {
     let root = shared();
     let all = root.json(&["task", "list", "--all"]);
-    // Miniblog, the likes unit with its step and the leaf the core appended for `blog/store/likes.py`, follows, rename: 17 tasks and the two ripples, each
-    // a row under its leaf
-    assert_eq!(all["tasks"].as_array().unwrap().len(), 19);
-    let ripple = all["tasks"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|t| t["id"] == "k1d1")
-        .unwrap();
-    assert_eq!(
-        (
-            ripple["number"].as_str(),
-            ripple["title"].as_str(),
-            ripple["done"].as_u64(),
-            ripple["leaves"].as_u64()
-        ),
-        (Some("1.2.1↳"), Some("ripple · with"), Some(0), Some(1))
-    );
-    let wide = all["tasks"]
+    // Miniblog, the likes unit with its step, the leaf the core appended for `blog/store/likes.py` and the leaf that registers the router, follows, and
+    // rename with its class, its list and the list's four users: 23 tasks, every one a row of its own
+    assert_eq!(all["tasks"].as_array().unwrap().len(), 23);
+    let users = all["tasks"]
         .as_array()
         .unwrap()
         .iter()
         .find(|t| t["id"] == "d3r2")
         .unwrap();
     assert_eq!(
-        wide["leaves"], 4,
-        "`list` shows `3.1↳ ripple · with · 0 of 4`"
+        (users["number"].as_str(), users["leaves"].as_u64()),
+        (Some("3.2"), Some(4)),
+        "`list` shows `3.2 update every user of the field`, with its four leaves"
     );
     let ready = root.json(&["task", "list", "--all", "--state", "ready"]);
     let ids: Vec<&str> = ready["tasks"]
@@ -935,7 +925,7 @@ fn numbered_ids(text: &str) -> String {
             .is_some_and(|c| c.is_ascii_digit() || c == '·')
             && number
                 .chars()
-                .all(|c| c.is_ascii_digit() || matches!(c, '.' | '↳' | '·'));
+                .all(|c| c.is_ascii_digit() || matches!(c, '.' | '·'));
         if numbered
             && (4..=6).contains(&id.len())
             && id
@@ -1372,7 +1362,7 @@ fn a_bare_repository_takes_a_plan_of_creates_and_refuses_a_touch_on_code_that_is
 #[test]
 fn a_changed_node_is_said_to_be_named_in_as_many_other_nodes_as_vnoc_grep_names_counts() {
     let p = with_top("named");
-    let body = "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Clean\"\nunit = true\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[task.ripple]\nmode = \"with\"\nwhy = \"a caller of clean_text\"\n[[task.ripple.nodes]]\nchanges = \"blog/api/posts.py::create_post\"\ntie = \"caller\"\n";
+    let body = "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Clean\"\nunit = true\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"everyone who calls clean_text takes the new shape\"\nkind = \"list\"\n[[task]]\nunder = \"callers\"\nchanges = \"blog/api/posts.py::create_post\"\n";
     let out = p.plan_body(body, By::You, &["--dry-run", "--json"]);
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let value: Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -1406,11 +1396,11 @@ fn a_changed_node_is_said_to_be_named_in_as_many_other_nodes_as_vnoc_grep_names_
         "create_post, update_post, create_comment and test_clean_text: {nodes:?}"
     );
     assert_eq!(named["others"], others, "{named} {nodes:?}");
-    assert_eq!(named["ripple"], 1);
+    assert_eq!(named["changed"], 1);
     let said = text(&p.plan_body(body, By::You, &["--dry-run"]).stdout);
     assert!(
         said.contains(&format!(
-            "is named in {others} other nodes; your ripple has 1"
+            "is named in {others} other nodes; 1 of them is changed by this plan"
         )),
         "{said}"
     );
@@ -1730,29 +1720,37 @@ fn a_creates_on_the_name_of_something_else_is_refused_until_it_is_answered_and_t
 }
 
 #[test]
-fn the_rename_plan_lists_its_real_users_and_is_accepted_with_no_untied_answered() {
+fn the_rename_plan_is_a_leaf_for_the_class_and_a_list_with_a_leaf_for_each_of_its_four_users() {
     let p = with_top("rename-plan");
     let out = p.plan_text("rename.toml", By::You, &["--dry-run", "--json"]);
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let value: Value = serde_json::from_slice(&out.stdout).unwrap();
     let tasks_ = value["answer"]["tasks"].as_array().unwrap();
-    assert!(
-        tasks_
-            .iter()
-            .all(|t| t["untied"].as_array().unwrap().is_empty()),
-        "no node is answered `untied`: {value}"
-    );
+    // the unit, the class, the list and the four users
+    assert_eq!(tasks_.len(), 7, "{value}");
     let post = tasks_.iter().find(|t| t["key"] == "post").unwrap();
-    // `body` is named in 13 nodes of the Python code less the 2 that are in `Post`: the ripple has 4 of the 11 (the field only: `to_dict` keeps the key)
-    assert_eq!(post["named_in"]["words"], serde_json::json!(["body"]));
-    assert_eq!(
-        (
-            post["named_in"]["others"].as_u64(),
-            post["named_in"]["ripple"].as_u64()
-        ),
-        (Some(11), Some(4))
-    );
-    // written, the ripple is the four users, and none of the nodes that only name the word
+    // the nodes that name `Post`, but for the class and what is in it: what `vnoc grep Post --names` lists. The four users read `post.body` and never
+    // write the word `Post`, so the plan changes none of the nodes that name it: the line says 0, and the rename is not told by it
+    let grep = p.json(&["grep", "Post", "--names"]);
+    let others = grep["nodes"]
+        .as_array()
+        .unwrap_or(&Vec::new())
+        .iter()
+        .filter_map(|n| n["location"].as_str().filter(|l| l.contains("::")))
+        .filter(|l| *l != "blog/models/post.py::Post" && !l.starts_with("blog/models/post.py::Post."))
+        .count();
+    assert_eq!(post["named_in"]["others"], others, "{post}");
+    assert_eq!(post["named_in"]["changed"], 0, "{post}");
+    // each user is a leaf with one write, and none waits for another
+    for key in ["update", "show", "search", "rank"] {
+        let user = tasks_.iter().find(|t| t["key"] == key).unwrap();
+        assert!(
+            user["line"].as_str().unwrap().starts_with('✎'),
+            "{key}: {user}"
+        );
+        assert_eq!(user["needs"], serde_json::json!([]), "{key}: {user}");
+    }
+    // written, the rename is the class and the list with its four users, and none of the nodes that only name the word
     let mut p = p;
     p.plan("rename.toml", By::You);
     let exported = p.ok(&["task", "export", "d3r0"]);
@@ -1776,7 +1774,7 @@ fn the_rename_plan_lists_its_real_users_and_is_accepted_with_no_untied_answered(
             "{out_} only names the word and is no user: {exported}"
         );
     }
-    assert!(exported.contains("names = [\"body\"]"), "{exported}");
+    assert!(exported.contains("kind = \"list\""), "{exported}");
 }
 
 #[test]
@@ -1868,12 +1866,11 @@ fn rows(p: &Project) -> Vec<(String, String, String)> {
         .collect()
 }
 
-/// The tasks of a unit's number, ripples too: the ones whose number is `2` or starts `2.`.
+/// The tasks of a unit's number: the ones whose number is `2` or starts `2.`.
 fn under(p: &Project, number: &str) -> Vec<String> {
     rows(p)
         .into_iter()
         .filter(|(_, n, _)| {
-            let n = n.trim_end_matches('↳');
             n == number || n.starts_with(&format!("{number}."))
         })
         .map(|(id, _, _)| id)
@@ -2235,7 +2232,7 @@ fn drop_says_what_stays_in_the_code_and_changes_no_file() {
         &["task", "drop", "k1a0", "no likes in the first version"],
     );
     assert!(
-        said.contains("dropped: Add likes (k1a0) · 5 open tasks dropped, 1 done kept. Nobody was waiting on it."),
+        said.contains("dropped: Add likes (k1a0) · 6 open tasks dropped, 1 done kept. Nobody was waiting on it."),
         "{said}"
     );
     assert!(

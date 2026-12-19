@@ -11,7 +11,7 @@
       "id": "k1a0",
       "key": null,
       "kind": "feature",
-      "leaves": 6,
+      "leaves": 7,
       "number": "1",
       "shown": "review",
       "title": "Add likes"
@@ -35,7 +35,7 @@
       "id": "d3r0",
       "key": null,
       "kind": "refactor",
-      "leaves": 1,
+      "leaves": 5,
       "number": "3",
       "shown": "proposed",
       "title": "Rename Post.body to text"

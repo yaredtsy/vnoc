@@ -97,10 +97,9 @@ found = true                          # added by the core from the branch (model
 ```
 
 **`description`** is one line of at most 120 characters, on any task: what it does. A task with none has the one of the nearest task above it
-([`../model/00`](../model/00-one-rule.md) §7); a top task has its own. A `why` belongs to a read, and to a node of a ripple (until FR2): a `why` on
-a task's own write is one line of its problems, and the rest of the file loads ([§7](#7-rules-for-every-file), rule 3).
+([`../model/00`](../model/00-one-rule.md) §7); a top task has its own. A `why` belongs to a read.
 
-A leaf that was handed back as too big is a draft again, and its write and the nodes of its ripple are its scope
+A leaf that was handed back as too big is a draft again, and its write is its scope
 ([`../model/07`](../model/07-plans-and-tasks.md) §4.1):
 
 ```toml
@@ -108,42 +107,10 @@ A leaf that was handed back as too big is a draft again, and its write and the n
 role = "about"
 node = "blog/api/posts.py::create_post"
 was  = "creates"                      # the role it had. Written by the core; the split must answer it
-
-[[touch]]
-role = "about"
-node = "blog/api/app.py::create_app"
-was  = "adds"
-tie  = "list"                         # it was a node of the leaf's ripple
 ```
 
-A ripple ([`../model/01`](../model/01-task-and-touch.md) §4), and a leaf the core made for a merge:
-
-```toml
-# <store>/tasks/k9r2/task.toml       the ripple of k7f3
-id     = "k9r2"
-type   = "ripple"
-of     = "k7f3"                       # the leaf it hangs on. Its parent and its place are that leaf's
-mode   = "with"                       # "with": taken, finished and reviewed with its leaf · "after": by itself, once its leaf is done
-why    = "everyone who calls charge_payment passes the order"
-# state: stored only for mode "after". A "with" ripple has its leaf's
-
-[[touch]]
-role = "changes"
-node = "app/checkout.py::checkout_order"
-tie  = "caller"                       # caller · test · list · user · helper · or a few words
-
-[[touch]]
-role = "changes"
-node = "app/refunds.py::void_order"
-tie  = "caller"
-skip = "passes an order already"      # not needed after all: said by the agent, with why
-
-[[touch]]
-role = "adds"
-node = "app/api.py::ROUTES"
-tie  = "list"
-why  = "the route POST /charge/order" # its own words, when the ripple's are not enough
-```
+A side effect is a task ([`../model/01`](../model/01-task-and-touch.md) §4): a parent with `kind = "list"` and one leaf for each write, the forms of
+[`../build/06`](../build/06-the-one-rule-again.md) §4. A leaf the core made for a merge:
 
 ```toml
 type  = "merge"                  # on a leaf: made by the core when a landing must be brought in   (model/03 §4)
@@ -153,8 +120,7 @@ for   = ["f31"]                  # the parked flags it settles
 
 A leaf the core appended for a new file or folder that several leaves need says so: `auto = true`, until someone gives it a real why ([`../model/02`](../model/02-ghosts-and-new-code.md) §2).
 
-A task with no `state` (written by hand) is read as `proposed`: it waits for your approval. A `with` ripple has its leaf's.
-A ripple may have `names = ["body"]`: the words its nodes name, when the leaf's node's own name is not the one ([`../model/01`](../model/01-task-and-touch.md) §4), from the plan file's `names`.
+A task with no `state` (written by hand) is read as `proposed`: it waits for your approval.
 
 The three marks ([`../model/00`](../model/00-one-rule.md) §4), each one line on any task: `unit = true` (worked on its own branch) · `step = true` (its leaves are taken together) · `commit = "<message>"` (commit here when it closes). A task above units has words, a `rules.md`, and no claim, ever; it needs no type.
 
@@ -172,7 +138,7 @@ why  = "the provider's own list of events"
 
 A leaf that writes no code says so: `type = "no-code"`, with `options = ["…", "…"]` when it is a question, or `closes = "agent"` when an agent writes its answer ([`../model/07`](../model/07-plans-and-tasks.md) §4.2).
 
-`type` is what a task is (`work` when not written · `ripple` · `merge` · `no-code`). `kind` on a unit is your word for it (feature, bug). `kind` inside a `[[touch]]` is what a planned node is.
+`type` is what a task is (`work` when not written · `merge` · `no-code`). `kind` on a unit is your word for it (feature, bug). `kind` inside a `[[touch]]` is what a planned node is.
 
 A task that mends something that has landed says so: `fixes = "k7f3"` ([`../model/08`](../model/08-done-and-wrong.md) §3).
 
@@ -224,7 +190,7 @@ from = "you"                          # or "answer:f12"
 
 **`due = "2026-12-20"`**: when the task must be done, a day with no time. It is typed (D53): in the plan file, approved with the plan, or by
 you with `edit --due <date>`; `--due none` removes it; a value that is not a day is refused; each change is the note `edit` writes. The
-nearest `due` above a task holds for it ([`../model/00`](../model/00-one-rule.md) §7); a ripple has its leaf's. Computed from it, never
+nearest `due` above a task holds for it ([`../model/00`](../model/00-one-rule.md) §7). Computed from it, never
 stored: **late** (today, the machine's local day, is past the date, and the task is not done; a done task is never late) and **due
 soon** (within 7 days). A child due after its parent is a quiet mark on the child, *due after <parent> (<date>)*, never a refusal. A
 date makes nothing wait and does not change the order `next` gives.

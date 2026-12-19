@@ -1262,7 +1262,7 @@ impl Request for TasksOnCode {
     const METHOD: &'static str = "vnoc/tasksOnCode";
 }
 
-/// `vnoc/taskNodes`: the nodes one task lights on the canvas (`tasks::ghosts::TaskNodesView`): what it writes and its ripples' nodes, for a parent everything under it; not what it only reads.
+/// `vnoc/taskNodes`: the nodes one task lights on the canvas (`tasks::ghosts::TaskNodesView`): what it writes, for a parent everything under it; not what it only reads.
 pub enum TaskNodes {}
 
 #[derive(Debug, Serialize, Deserialize)]

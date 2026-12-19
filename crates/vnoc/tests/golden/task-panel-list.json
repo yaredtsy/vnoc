@@ -1,0 +1,401 @@
+{
+  "message": null,
+  "store": true,
+  "task": {
+    "agent_brief": " 3.2  ◇ update every user of the field              id rename:users · list · proposed\n under  Miniblog › 3 Rename Post.body to text\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n DESCRIPTION everything that reads or writes a post's body says text\n UNDER IT    3.2.1 update_post   proposed · 0 of 1\n             3.2.2 show_post     proposed · 0 of 1\n             3.2.3 search_posts  proposed · 0 of 1\n             3.2.4 rank_posts    proposed · 0 of 1\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n MORE        vnoc task show rename:users --log · --plan · --rules\n             vnoc task show rename:rename\n             vnoc task outline rename:users\n",
+    "brief": {
+      "check": null,
+      "children": [
+        {
+          "done": 0,
+          "id": "rename:update",
+          "label": "3.2.1",
+          "leaves": 1,
+          "shown": "proposed",
+          "title": "update_post"
+        },
+        {
+          "done": 0,
+          "id": "rename:show",
+          "label": "3.2.2",
+          "leaves": 1,
+          "shown": "proposed",
+          "title": "show_post"
+        },
+        {
+          "done": 0,
+          "id": "rename:search",
+          "label": "3.2.3",
+          "leaves": 1,
+          "shown": "proposed",
+          "title": "search_posts"
+        },
+        {
+          "done": 0,
+          "id": "rename:rank",
+          "label": "3.2.4",
+          "leaves": 1,
+          "shown": "proposed",
+          "title": "rank_posts"
+        }
+      ],
+      "context": [],
+      "description": {
+        "from": null,
+        "text": "everything that reads or writes a post's body says text"
+      },
+      "docs": {
+        "list": [],
+        "unknown": []
+      },
+      "handoff": null,
+      "head": {
+        "glyph": "◇",
+        "id": "rename:users",
+        "kind": "list",
+        "label": "3.2",
+        "leaf": false,
+        "number": "3.2",
+        "shown": "proposed",
+        "step": false,
+        "title": "update every user of the field",
+        "unit": "Rename Post.body to text"
+      },
+      "leave": null,
+      "more": [
+        "vnoc task show rename:users --log · --plan · --rules",
+        "vnoc task show rename:rename",
+        "vnoc task outline rename:users"
+      ],
+      "plan": null,
+      "rules": {
+        "code": [],
+        "cut": false,
+        "lines": 2,
+        "work": [
+          {
+            "because": "the project task",
+            "collapsed": false,
+            "from": "this work: Miniblog",
+            "lines": [
+              "stage files by path",
+              "never touch tests/snapshots by hand"
+            ],
+            "title": null
+          }
+        ]
+      },
+      "skills": [],
+      "under": {
+        "line": "A small blog: posts, comments and a feed. Python, with a TypeScript client.",
+        "path": [
+          {
+            "id": "miniblog:miniblog",
+            "label": "miniblog:miniblog",
+            "title": "Miniblog"
+          },
+          {
+            "id": "rename:rename",
+            "label": "3",
+            "title": "Rename Post.body to text"
+          }
+        ],
+        "project": true
+      },
+      "waits": [],
+      "with": null,
+      "write": []
+    },
+    "buttons": [
+      {
+        "ask": {
+          "kind": "line",
+          "prompt": "What should change? One line: it is the first thing its agent reads.",
+          "title": "Send back 3.2 update every user of the field"
+        },
+        "label": "Send back",
+        "primary": false,
+        "verb": "send-back"
+      },
+      {
+        "ask": {
+          "kind": "line",
+          "prompt": "Why is it dropped? One line: the plan keeps it.",
+          "title": "Drop 3.2 update every user of the field"
+        },
+        "label": "Drop",
+        "primary": false,
+        "verb": "drop"
+      }
+    ],
+    "children": [
+      {
+        "all": null,
+        "allows": {
+          "add": false,
+          "description": true,
+          "moves": true,
+          "plan": true,
+          "rules": true,
+          "title": true,
+          "why": false
+        },
+        "bar": [],
+        "chips": [],
+        "depth": 0,
+        "description": "it writes post.body from the request",
+        "description_from": null,
+        "done": null,
+        "dropped": 0,
+        "has_children": false,
+        "held_by": null,
+        "id": "rename:update",
+        "kind": "leaf",
+        "line": "update_post",
+        "mark": "◇",
+        "node": {
+          "address": "blog/api/posts.py::update_post",
+          "kind": "function",
+          "name": "update_post"
+        },
+        "number": "3.2.1",
+        "parent": "rename:users",
+        "right": null,
+        "role": "✎",
+        "state": "proposed"
+      },
+      {
+        "all": null,
+        "allows": {
+          "add": false,
+          "description": true,
+          "moves": true,
+          "plan": true,
+          "rules": true,
+          "title": true,
+          "why": false
+        },
+        "bar": [],
+        "chips": [],
+        "depth": 0,
+        "description": "it reads post.body for the answer",
+        "description_from": null,
+        "done": null,
+        "dropped": 0,
+        "has_children": false,
+        "held_by": null,
+        "id": "rename:show",
+        "kind": "leaf",
+        "line": "show_post",
+        "mark": "◇",
+        "node": {
+          "address": "blog/api/posts.py::show_post",
+          "kind": "function",
+          "name": "show_post"
+        },
+        "number": "3.2.2",
+        "parent": "rename:users",
+        "right": null,
+        "role": "✎",
+        "state": "proposed"
+      },
+      {
+        "all": null,
+        "allows": {
+          "add": false,
+          "description": true,
+          "moves": true,
+          "plan": true,
+          "rules": true,
+          "title": true,
+          "why": false
+        },
+        "bar": [],
+        "chips": [],
+        "depth": 0,
+        "description": "it looks for the word in post.body",
+        "description_from": null,
+        "done": null,
+        "dropped": 0,
+        "has_children": false,
+        "held_by": null,
+        "id": "rename:search",
+        "kind": "leaf",
+        "line": "search_posts",
+        "mark": "◇",
+        "node": {
+          "address": "blog/store/posts.py::search_posts",
+          "kind": "function",
+          "name": "search_posts"
+        },
+        "number": "3.2.3",
+        "parent": "rename:users",
+        "right": null,
+        "role": "✎",
+        "state": "proposed"
+      },
+      {
+        "all": null,
+        "allows": {
+          "add": false,
+          "description": true,
+          "moves": true,
+          "plan": true,
+          "rules": true,
+          "title": true,
+          "why": false
+        },
+        "bar": [],
+        "chips": [],
+        "depth": 0,
+        "description": "it orders posts by the length of post.body",
+        "description_from": null,
+        "done": null,
+        "dropped": 0,
+        "has_children": false,
+        "held_by": null,
+        "id": "rename:rank",
+        "kind": "leaf",
+        "line": "rank_posts",
+        "mark": "◇",
+        "node": {
+          "address": "blog/feed.py::rank_posts",
+          "kind": "function",
+          "name": "rank_posts"
+        },
+        "number": "3.2.4",
+        "parent": "rename:users",
+        "right": null,
+        "role": "✎",
+        "state": "proposed"
+      }
+    ],
+    "counts": {
+      "documents": 0,
+      "dropped": 0,
+      "rules": 2,
+      "touches": 0,
+      "under": 4,
+      "waited_for_by": 0,
+      "waits_for": 0
+    },
+    "dropped": [],
+    "handover": "Work on task rename:users: run `vnoc task show rename:users` first",
+    "holder": null,
+    "log": [
+      {
+        "at": "2026-12-01T09:30:00Z",
+        "by": "claude-A",
+        "id": "e1",
+        "kind": "made",
+        "text": "plan",
+        "when": "2026-12-01 09:30"
+      }
+    ],
+    "log_problems": [],
+    "own_rules": null,
+    "plan": {
+      "adds": 0,
+      "changes": 4,
+      "creates": 0,
+      "leaves": 4,
+      "reads": 0,
+      "removes": 0,
+      "text": "4 leaves · changes 4 nodes"
+    },
+    "row": {
+      "all": 4,
+      "allows": {
+        "add": true,
+        "description": true,
+        "moves": true,
+        "plan": true,
+        "rules": true,
+        "title": true,
+        "why": false
+      },
+      "bar": [
+        {
+          "count": 4,
+          "mark": "◇",
+          "state": "proposed"
+        }
+      ],
+      "chips": [],
+      "depth": 0,
+      "description": "everything that reads or writes a post's body says text",
+      "description_from": null,
+      "done": 0,
+      "dropped": 0,
+      "has_children": true,
+      "held_by": null,
+      "id": "rename:users",
+      "kind": "part",
+      "line": "update every user of the field",
+      "mark": "◇",
+      "node": null,
+      "number": "3.2",
+      "parent": "rename:rename",
+      "right": null,
+      "role": null,
+      "state": "proposed"
+    },
+    "sections": {
+      "changed_since": [],
+      "check": null,
+      "description": "everything that reads or writes a post's body says text",
+      "description_from": null,
+      "documents": [],
+      "fields": {
+        "id": "rename:users",
+        "kind": "list",
+        "labels": [],
+        "made": {
+          "by": "claude-A",
+          "how": "plan",
+          "when": "2026-12-01 09:30"
+        },
+        "skills": [],
+        "with": null
+      },
+      "handoff": null,
+      "plan": null,
+      "plan_head": null,
+      "plan_lines": 0,
+      "rules": [
+        {
+          "from": "the project",
+          "lines": [
+            "stage files by path"
+          ],
+          "source": {
+            "id": "miniblog:miniblog",
+            "kind": "task"
+          }
+        },
+        {
+          "from": "the project",
+          "lines": [
+            "never touch tests/snapshots by hand"
+          ],
+          "source": {
+            "id": "miniblog:miniblog",
+            "kind": "task"
+          }
+        }
+      ],
+      "sent_back": null,
+      "touches": [],
+      "waited_for_by": {
+        "flat": [],
+        "tree": []
+      },
+      "waits_for": {
+        "flat": [],
+        "tree": []
+      }
+    },
+    "title": "update every user of the field",
+    "under": "Miniblog › 3 Rename Post.body to text"
+  }
+}

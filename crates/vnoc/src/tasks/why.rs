@@ -3,8 +3,7 @@
 //!
 //! A **description** is one line, at most 120 characters ([`description`]). When it is a leaf's own and the leaf has a write, it must also say something:
 //! after the role's words and the node's name are dropped, at least `description-min-words` words are left. A **read's why** is one line and is not held
-//! to the count of words (*"an example to follow"* is a good reason), but it is required ([`check`]). A ripple's nodes keep the why they had until FR2:
-//! [`check`] holds them to what a write's why was. Every reason is given at once.
+//! to the count of words (*"an example to follow"* is a good reason), but it is required ([`check`]). Every reason is given at once.
 
 use std::fmt;
 
@@ -142,16 +141,15 @@ fn verdict(reasons: Vec<Reason>) -> Result<(), WhyProblem> {
     }
 }
 
-/// Checks the why of one touch: a read's, or a ripple node's own. `why` is what the file has: `None` or empty is *missing*.
-pub fn check(why: Option<&str>, role: Role, address: &Address) -> Result<(), WhyProblem> {
+/// Checks the why of a read: one line, and not empty. `why` is what the file has: `None` or empty is *missing*.
+pub fn check(why: Option<&str>) -> Result<(), WhyProblem> {
     let text = why.map(str::trim).unwrap_or("");
     if text.is_empty() {
         return Err(WhyProblem {
             reasons: vec![Reason::Missing],
         });
     }
-    let write = role.is_write();
-    verdict(judge(text, write, write.then_some((role, address))))
+    verdict(judge(text, false, None))
 }
 
 /// Checks the description of one task: one line of at most [`MAX_CHARS`] characters, for every task. `leaf_write` is the write of a leaf whose own
@@ -174,15 +172,27 @@ mod tests {
         Address::parse(text).unwrap()
     }
 
-    fn reasons(why: Option<&str>, role: Role, node: &str) -> Vec<Reason> {
-        match check(why, role, &a(node)) {
+    fn reasons(text: &str, role: Role, node: &str) -> Vec<Reason> {
+        described(text, Some((role, node)))
+    }
+
+    fn read_reasons(why: Option<&str>) -> Vec<Reason> {
+        match check(why) {
+            Ok(()) => vec![],
+            Err(p) => p.reasons,
+        }
+    }
+
+    fn described(text: &str, leaf_write: Option<(Role, &str)>) -> Vec<Reason> {
+        let address = leaf_write.map(|(_, node)| a(node));
+        match description(text, leaf_write.map(|(role, _)| role).zip(address.as_ref())) {
             Ok(()) => vec![],
             Err(p) => p.reasons,
         }
     }
 
     #[test]
-    fn a_why_that_only_repeats_the_role_and_the_name_is_refused() {
+    fn a_description_that_only_repeats_the_role_and_the_name_is_refused() {
         let node = "blog/feed.py::rank_posts";
         // (why, role, node, the reasons)
         let cases: Vec<(&str, Role, &str, Vec<Reason>)> = vec![
@@ -231,7 +241,7 @@ mod tests {
             ),
         ];
         for (why, role, node, want) in cases {
-            assert_eq!(reasons(Some(why), role, node), want, "{why:?}");
+            assert_eq!(reasons(why, role, node), want, "{why:?}");
         }
     }
 
@@ -241,29 +251,25 @@ mod tests {
         let long = "rank the posts by their number of likes and then by the time they were written and then by the name of the author, then by id";
         assert!(long.chars().count() > 120);
         assert_eq!(
-            reasons(Some(long), Role::Changes, node),
+            reasons(long, Role::Changes, node),
             vec![Reason::TooLong {
                 chars: long.chars().count()
             }]
         );
         let exactly = "x".repeat(MAX_CHARS - 14) + " one two three";
         assert_eq!(exactly.chars().count(), MAX_CHARS);
-        assert_eq!(reasons(Some(&exactly), Role::Changes, node), vec![]);
+        assert_eq!(reasons(&exactly, Role::Changes, node), vec![]);
         // 121 characters is one too many
         let over = format!("{exactly}z");
         assert_eq!(over.chars().count(), MAX_CHARS + 1);
         assert_eq!(
-            reasons(Some(&over), Role::Changes, node),
+            reasons(&over, Role::Changes, node),
             vec![Reason::TooLong {
                 chars: MAX_CHARS + 1
             }]
         );
         assert_eq!(
-            reasons(
-                Some("rank by likes\nthen the newest first"),
-                Role::Changes,
-                node
-            ),
+            reasons("rank by likes\nthen the newest first", Role::Changes, node),
             vec![Reason::MoreThanOneLine]
         );
     }
@@ -272,7 +278,7 @@ mod tests {
     fn every_reason_is_given_at_once() {
         let two_lines_and_nothing = "changes rank_posts\nand more";
         let r = reasons(
-            Some(two_lines_and_nothing),
+            two_lines_and_nothing,
             Role::Changes,
             "blog/feed.py::rank_posts",
         );
@@ -283,10 +289,9 @@ mod tests {
                 Reason::SaysNothing { left: 2, min: 3 }
             ]
         );
-        let text = check(
-            Some(two_lines_and_nothing),
-            Role::Changes,
-            &a("blog/feed.py::rank_posts"),
+        let text = description(
+            two_lines_and_nothing,
+            Some((Role::Changes, &a("blog/feed.py::rank_posts"))),
         )
         .unwrap_err()
         .to_string();
@@ -298,33 +303,17 @@ mod tests {
 
     #[test]
     fn a_reads_why_is_required_and_is_not_held_to_the_count_of_words() {
-        let node = "blog/models/base.py::Model";
-        assert_eq!(reasons(Some("to follow"), Role::Reads, node), vec![]);
+        assert_eq!(read_reasons(Some("to follow")), vec![]);
+        assert_eq!(read_reasons(Some("an example to follow")), vec![]);
+        assert_eq!(read_reasons(None), vec![Reason::Missing]);
+        assert_eq!(read_reasons(Some("   ")), vec![Reason::Missing]);
         assert_eq!(
-            reasons(Some("an example to follow"), Role::Reads, node),
-            vec![]
-        );
-        assert_eq!(reasons(None, Role::Reads, node), vec![Reason::Missing]);
-        assert_eq!(
-            reasons(Some("   "), Role::Reads, node),
-            vec![Reason::Missing]
-        );
-        assert_eq!(
-            reasons(Some("one\ntwo"), Role::Reads, node),
+            read_reasons(Some("one\ntwo")),
             vec![Reason::MoreThanOneLine]
         );
         // a read is not held to 120 characters either: it is one line
         let long = "a ".repeat(100);
-        assert_eq!(reasons(Some(&long), Role::Reads, node), vec![]);
-        // a write with none is missing too
-        assert_eq!(reasons(None, Role::Changes, node), vec![Reason::Missing]);
-    }
-    fn described(text: &str, leaf_write: Option<(Role, &str)>) -> Vec<Reason> {
-        let address = leaf_write.map(|(_, node)| a(node));
-        match description(text, leaf_write.map(|(role, _)| role).zip(address.as_ref())) {
-            Ok(()) => vec![],
-            Err(p) => p.reasons,
-        }
+        assert_eq!(read_reasons(Some(&long)), vec![]);
     }
 
     #[test]

@@ -34,7 +34,6 @@ commands
 | | `next` | take the next ready leaf under what this worktree holds, print its brief. `next <unit>`: take that unit first | 1 |
 | | `note "<text>" [--ran "<command>" --got "<result>"]` | a line in the log of the leaf in hand: what you will do, or what was just done and what came of it | 1 |
 | | `touch reads <node> --why "…"` | "I must also read this node": a read on the leaf in hand. A write found while working is a new leaf beside it (`add --changes <node>`), never a second write on the leaf | 1 |
-| | `skip <node> "<why>"` | a node of the ripple in hand needs no change after all | 1 |
 | | `ask "<text>" --option "…" --option "…" --pick <n> --why "…"` | a question; the leaf needs you; go to `next`. In the first build it goes to you; once leads are built, to the lead above the leaf, who decides or passes it up ([`../model/07`](../model/07-plans-and-tasks.md) §4.5) | 1 |
 | | `object "<why>"` | say no, once, to a change that was passed down to the leaf in hand. The lead or you decide | after stop 2 |
 | | `lead <id>` | for the agent named as the lead of a task: its open jobs (a question or an objection on its way up; a change to pass down, from you or from an answer above), each with its thread and its command | after stop 2 |
@@ -96,8 +95,6 @@ change how the rest is read:
  PLAN        Look the code up before reserving stock. An unknown code is a ValueError, like "out of stock".
  WRITE       ✎ app/checkout.py::checkout_order     refuse an unknown code before reserving
              + rest of app/checkout.py, as far as this needs (imports)
- RIPPLE      with · 0 of 1                                                              ← only if it has one
-             tests 1   ○ ✎ tests/test_checkout.py::test_checkout    a case for an unknown code
  CONTEXT     · app/discounts.py::find_discount     to look the code up · created by 1.2 · here since 3fa9c1e
  LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why "…"
  CHECK       pytest tests/test_checkout.py
@@ -114,7 +111,6 @@ change how the rest is read:
 |---|---|
 | SENT BACK | [`../model/05`](../model/05-situations-and-settings.md) §5 |
 | CHANGED SINCE PLANNED | [`../model/04`](../model/04-drift-and-as-built.md) §3 |
-| RIPPLE | the leaf's side effects, grouped by tie, each node with its mark ([`../model/01`](../model/01-task-and-touch.md) §4). Past three of a kind: a count, and `--ripple` for the list. An `after` ripple has a brief of its own: its leaf's write in one line, then its nodes |
 | WRITE's second line | rest of file ([`../model/02`](../model/02-ghosts-and-new-code.md) §3); *"`app/discounts.py` does not exist yet: create it"* for an implied file |
 | CONTEXT's right side | where the node is: *here* · *on a branch* · *planned*, and by which leaf. For one that is finished on another branch: the command that takes it from there ([`../model/03`](../model/03-needs-flags-experiments.md) §1) |
 | MEETS's second line | what the settings table lets this agent do about it |
@@ -184,13 +180,21 @@ plan        = "An unknown code is a ValueError, like out of stock: nothing is re
 node = "app/discounts.py::find_discount"
 why  = "to look the code up"
 
-[task.ripple]
-mode = "with"
-why  = "the test of checkout covers an unknown code"
+[[task]]
+key         = "tests"
+under       = "unit"
+title       = "update the tests"
+description = "the tests of checkout cover an unknown code"
+kind        = "list"
 
-[[task.ripple.nodes]]
+[[task]]
+under   = "tests"
 changes = "tests/test_checkout.py::test_checkout"
-tie     = "test"
+
+[[task]]
+under       = "tests"
+changes     = "tests/test_refunds.py::test_refund"
+description = "a refund is checked against the same unknown code"
 
 [[task]]
 key         = "router"
@@ -199,19 +203,16 @@ creates     = "app/api/discounts.py::discounts_router"
 node-kind   = "function"
 description = "GET /discounts/<code>: is this code known"
 
-[task.ripple]
-mode = "with"
-why  = "the app serves the new router"
-
-[[task.ripple.nodes]]
-adds = "app/api/app.py::create_app"
-tie  = "list"
-why  = "register the discounts router"
+[[task]]
+under       = "unit"
+adds        = "app/api/app.py::create_app"
+description = "register the discounts router"
 ```
 
-A read is a `[[task.reads]]` table and a ripple a `[task.ripple]` table with `[[task.ripple.nodes]]` under it, each written after its
-`[[task]]`, because an inline table (`{ … }`) must stay on one line and a long `why` wraps. The inline spelling
-(`reads = [ { node = "…", why = "…" } ]`) is read too, and gives the same tasks.
+A read is a `[[task.reads]]` table, written after its `[[task]]`, because an inline table (`{ … }`) must stay on one line and a long `why`
+wraps. The inline spelling (`reads = [ { node = "…", why = "…" } ]`) is read too, and gives the same tasks. **A side effect is a task**
+([`../model/01`](../model/01-task-and-touch.md) §4): one leaf for each write, under a parent that says what they are (`kind = "list"` when there
+are many, as `tests` above). A `[[task]]` that nothing hangs under needs no `key`.
 
 **The same plan sent twice** (an agent retries after a timeout: [`../model/06`](../model/06-edge-cases.md) E11): a file that gives the same
 tasks as a unit still *proposed* writes nothing, and the answer says so, so that the agent goes on or changes it. Exit `0`; `--json` has
@@ -230,21 +231,20 @@ already proposed: likes (k1a0), the same 5 tasks. Nothing written.
 |---|---|
 | a task with `creates` / `changes` / `adds` / `removes` is a leaf; one with children has none of them | |
 | `description = "…"` on any task: one line, at most 120 characters, what the task does. A leaf's is what it does to its node: after the role's word and the node's name are dropped, at least three words are left. A task with none has the one of the nearest task above it; **a top task has its own, or the plan is refused**. A write has no `why`: a `why` on a `[[task]]` is refused with *say it as the task's `description`* | [`../model/01`](../model/01-task-and-touch.md) §3 |
-| a `removes` comes after what uses the node: its users are changed by earlier leaves, or are in its ripple, which is `with`. Clean-up (a helper nothing else used, a test) is a ripple node with the role `removes` | [`../model/01`](../model/01-task-and-touch.md) §3 |
-| a leaf may have a `ripple` (two at most: one `with`, one `after`): a mode, a `why`, and nodes that each have a `tie`. A `with` ripple of more than three nodes needs `ok = { wide-ripple = "<why not in steps>" }` | [`../model/01`](../model/01-task-and-touch.md) §4 |
-| a ripple may have `names = "<word>"` (or a list): the word its nodes name, when it is not the leaf's node's name (the rename of `Post.body`: `names = "body"`). **The ripple is yours to find**: `vnoc grep <word> --names` lists every node that names it; leave out the ones that only look the same | [`../model/01`](../model/01-task-and-touch.md) §4 |
+| a `removes` comes after what uses the node: its users are changed by earlier leaves. Clean-up (a helper nothing else used, a test) is a `removes` leaf of its own | [`../model/01`](../model/01-task-and-touch.md) §3 |
+| **a side effect is a leaf**: *update all callers* is a parent (`kind = "list"`), and each caller a leaf under it. **The users are yours to find**: `vnoc grep <word> --names` lists every node that names a word; leave out the ones that only look the same | [`../model/01`](../model/01-task-and-touch.md) §4 |
 | the order of the file is the order of the plan | `place` is made from it |
 | each read has a `node` and a `why`: the why is required. A read is the one touch that has a why | a context node says what it is needed for |
 | `kind` on a task is your word for a unit (feature, bug). What a `creates` makes is `node-kind`: `function` · `class` · `file` · `folder` | one key, one meaning |
 | the marks: `unit = true` · `step = true` · `commit = "<message>"` on any task ([`../model/00`](../model/00-one-rule.md) §4). With no `unit` in the file, its top task is the unit | |
 | a leaf with no write and `type = "no-code"`: a question (`options = […]`), a finding (`closes = "agent"`), or a thing done by hand | [`../model/07`](../model/07-plans-and-tasks.md) §4.2 |
-| **a question the plan can answer, it answers**: `ok = { <name> = "<why>" }` on a task, or on a ripple's node. For `similar`, `wide-ripple`, `untied`, `still-used` | one key for every check of a plan, in place of one key each |
+| **a question the plan can answer, it answers**: `ok = { <name> = "<why>" }` on a task. For `similar`, `still-used` | one key for every check of a plan, in place of one key each |
 | a read of a node that nothing creates yet says who will: `{ node, why, from = "<key or id of a draft>" }` | a need on that draft, which moves down when it is split ([`../model/03`](../model/03-needs-flags-experiments.md) §1). Without `from` it is refused, with the drafts that could |
 | `needs = ["<key>"]` for a need the touches do not give | most are computed and need no line |
 | `due = "YYYY-MM-DD"` on any task: when it must be done ([`../storage/02`](../storage/02-the-files.md) §2). It is approved with the plan; after that only you change it | a date is yours: the agent writes the one you gave |
 | a key V-NOC does not know is **refused** (Vercel's rule) | a misspelled `chnages` must not become a task that touches nothing |
 | it arrives `proposed`, under the name of whoever ran it | |
-| **the answer** lists, for every task: its id · its number · ghosts made · needs computed · flags it would raise · `similar` to answer ([`../model/02`](../model/02-ghosts-and-new-code.md) §5) · for a `changes` or `removes`: **in how many other nodes its node is named** · a ripple node that is not tied · on top, **the widest ripples** · a leaf **another unit waits for** that has no commit point of its own · and **NEW FOLDERS AND FILES**: drawn as a tree, each with its line and the leaves that wait for it; the creation leaves the core **added** are marked, each waiting for a real line ([`../model/02`](../model/02-ghosts-and-new-code.md) §2) | the agent sees what its plan does before you do, and can fix it |
+| **the answer** lists, for every task: its id · its number · ghosts made · needs computed · flags it would raise · `similar` to answer ([`../model/02`](../model/02-ghosts-and-new-code.md) §5) · for a `changes` or `removes`: **in how many other nodes its node is named, and how many of them a leaf of the plan changes** · a leaf **another unit waits for** that has no commit point of its own · and **NEW FOLDERS AND FILES**: drawn as a tree, each with its line and the leaves that wait for it; the creation leaves the core **added** are marked, each waiting for a real line ([`../model/02`](../model/02-ghosts-and-new-code.md) §2) | the agent sees what its plan does before you do, and can fix it |
 | `--dry-run` prints that answer and writes nothing | |
 | `--replace <unit>` puts a new tree in the place of a proposed unit (one that was sent back). Refused once any of it was approved: then tasks are added, edited and dropped one by one | an approved plan is not swapped under an agent that works on it |
 | `--under <id> --replace` plans again the part under a task that nobody has started: what is doing, in review or done is kept, and the answer is the difference node by node. On an approved plan it is a `plan-change` | a part of a plan that was wrong is planned again where it is wrong ([`../model/07`](../model/07-plans-and-tasks.md) §4.1) |

@@ -6,8 +6,9 @@ use std::collections::HashSet;
 use super::*;
 use crate::tasks::code::ListCode;
 use crate::tasks::here::{By, Env, by};
+use crate::tasks::log;
 use crate::tasks::plan::{Plan, fold};
-use crate::tasks::task::{Mode, Role, Stored, TaskFile};
+use crate::tasks::task::{Role, Stored, TaskFile};
 use crate::tasks::testplan::{Rows, T};
 
 const AGENTS_02: &str = include_str!("../../../../../docs/29-tasks/agents/02-commands.md");
@@ -125,16 +126,22 @@ fn the_example_of_the_plan_file_and_its_inline_spelling_give_the_same_tasks() {
         .and_then(|b| b.split("\n```").next())
         .expect("the example");
     let file = parse(block).unwrap_or_else(|r| panic!("the example is refused: {r:?}"));
-    assert_eq!(file.tasks.len(), 6, "{file:?}");
+    assert_eq!(file.tasks.len(), 10, "{file:?}");
     assert_eq!(
         file.tasks[0].due.as_deref(),
         Some("2026-12-20"),
         "the unit's date"
     );
     assert_eq!(file.tasks[3].reads.len(), 1);
-    assert_eq!(file.tasks[4].ripples.len(), 1);
-    assert_eq!(file.tasks[4].ripples[0].nodes.len(), 1);
-    // the same tasks, spelled with every read and every ripple inline
+    // a side effect is a leaf: a list parent, and a leaf for each write under it, with no key of its own
+    assert_eq!(file.tasks[5].kind.as_deref(), Some("list"));
+    assert_eq!(file.tasks[6].under.as_deref(), Some("tests"));
+    assert!(
+        file.tasks[6].key.starts_with('#'),
+        "{:?}",
+        file.tasks[6].key
+    );
+    // the same tasks, spelled with every read inline
     let inline = block
         .replace(
             "[[task.reads]]\nnode = \"app/discounts.py::Discount\"\nwhy  = \"what a discount holds\"",
@@ -143,14 +150,6 @@ fn the_example_of_the_plan_file_and_its_inline_spelling_give_the_same_tasks() {
         .replace(
             "[[task.reads]]\nnode = \"app/discounts.py::find_discount\"\nwhy  = \"to look the code up\"",
             "reads = [ { node = \"app/discounts.py::find_discount\", why = \"to look the code up\" } ]",
-        )
-        .replace(
-            "[task.ripple]\nmode = \"with\"\nwhy  = \"the test of checkout covers an unknown code\"\n\n[[task.ripple.nodes]]\nchanges = \"tests/test_checkout.py::test_checkout\"\ntie     = \"test\"",
-            "ripple = { mode = \"with\", why = \"the test of checkout covers an unknown code\", nodes = [ { changes = \"tests/test_checkout.py::test_checkout\", tie = \"test\" } ] }",
-        )
-        .replace(
-            "[task.ripple]\nmode = \"with\"\nwhy  = \"the app serves the new router\"\n\n[[task.ripple.nodes]]\nadds = \"app/api/app.py::create_app\"\ntie  = \"list\"\nwhy  = \"register the discounts router\"",
-            "ripple = { mode = \"with\", why = \"the app serves the new router\", nodes = [ { adds = \"app/api/app.py::create_app\", tie = \"list\", why = \"register the discounts router\" } ] }",
         );
     assert_ne!(inline, block, "the example was not rewritten inline");
     assert_eq!(parse(&inline).unwrap(), file);
@@ -197,9 +196,9 @@ fn a_misspelled_key_is_refused_with_the_nearest_key_and_a_wrong_form_with_every_
 fn a_leaf_with_two_writes_is_refused_with_the_rule() {
     let refusals = parse(&one_leaf("creates = \"a.py::f\"\nchanges = \"b.py::g\"")).unwrap_err();
     assert!(
-        refusals.iter().any(|r| r
-            .fix
-            .contains("one write; the rest is its ripple, or another leaf")),
+        refusals.iter().any(|r| r.fix.contains(
+            "a leaf has one write: put each of the others in a leaf of its own, under a parent"
+        )),
         "{refusals:?}"
     );
 }
@@ -489,123 +488,93 @@ fn a_creates_on_the_name_of_something_else_is_refused_until_it_is_answered_and_t
     }));
 }
 
-// ------------------------------------------------------------------------------------------------------------------ the ripple
+// ------------------------------------------------------------------------------------------------------------------ a side effect is a leaf
 
-fn ripple_of(nodes: &[(&str, &str)], extra: &str) -> String {
-    let mut text = one_leaf(&format!(
-        "changes = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n{extra}\n[task.ripple]\nmode = \"with\"\nwhy = \"every caller of clean_text\"\n"
-    ));
-    for (node, tie) in nodes {
-        text += &format!("\n[[task.ripple.nodes]]\nchanges = \"{node}\"\ntie = \"{tie}\"\n");
+/// A unit with a leaf that changes `clean_text`, and under a list one leaf for each of `callers`, each changing the node it names.
+fn side_effects(callers: &[&str]) -> String {
+    let mut text = one_leaf(
+        "changes = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n",
+    );
+    text += "\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"everyone who calls clean_text takes the new shape\"\nkind = \"list\"\n";
+    for node in callers {
+        text += &format!("\n[[task]]\nunder = \"callers\"\nchanges = \"{node}\"\n");
     }
     text
 }
 
 #[test]
-fn a_ripple_node_with_no_tie_is_refused_and_one_that_does_not_name_the_leafs_node_until_it_is_answered()
- {
-    // no tie
-    let text = one_leaf(
-        "changes = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[task.ripple]\nmode = \"with\"\nwhy = \"every caller of clean_text\"\n[[task.ripple.nodes]]\nchanges = \"blog/api/posts.py::create_post\"\n",
-    );
-    assert!(refused_with(&run(&text), "has no `tie`"));
-    // a node that names `clean_text`
-    accepted(&run(&ripple_of(
-        &[("blog/api/posts.py::create_post", "caller")],
-        "",
-    )));
-    // one that does not
-    let c = run(&ripple_of(&[("blog/feed.py::rank_posts", "caller")], ""));
-    assert!(
-        refused_with(
-            &c,
-            "untied: the ripple node `blog/feed.py::rank_posts` (tie `caller`) does not name `clean_text`"
-        ),
-        "{:?}",
-        reasons(&c)
-    );
-    // answered on that node, and the line is kept on the node
-    let mut text = ripple_of(&[("blog/feed.py::rank_posts", "caller")], "");
-    text.push_str("ok = { untied = \"it sorts what clean_text cleaned\" }\n");
-    let c = run(&text);
+fn a_list_of_callers_is_a_parent_with_a_leaf_for_each_and_no_key_for_a_leaf_nothing_hangs_under() {
+    let c = run(&side_effects(&[
+        "blog/api/posts.py::create_post",
+        "blog/api/posts.py::update_post",
+        "blog/api/comments.py::create_comment",
+        "tests/test_text.py::test_clean_text",
+    ]));
     accepted(&c);
-    let ripple = c.new.iter().find(|n| n.file.is_ripple()).unwrap();
-    assert_eq!(
-        ripple.file.touches[0].ok.get("untied"),
-        Some("it sorts what clean_text cleaned")
+    // the unit, its leaf, the list, and the four callers: seven tasks, each caller a leaf with the list's description
+    assert_eq!(c.new.len(), 7, "{:?}", c.new.len());
+    let callers: Vec<&NewTask> = c
+        .new
+        .iter()
+        .filter(|n| {
+            n.file.has_write()
+                && n.file.parent
+                    == c.new
+                        .iter()
+                        .find(|m| m.key.as_deref() == Some("callers"))
+                        .map(|m| m.id.clone())
+        })
+        .collect();
+    assert_eq!(callers.len(), 4);
+    assert!(
+        callers.iter().all(|n| n.file.description.is_none()),
+        "they say it once, on the list"
     );
 }
 
 #[test]
-fn a_ripple_has_a_mode_a_why_two_at_most_one_of_each_mode_and_no_reads() {
-    let text = one_leaf(
-        "changes = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[task.ripple]\nwhy = \"every caller\"\n",
-    );
-    assert!(refused_with(&run(&text), "has no `mode`"));
-    let three = one_leaf(
-        "changes = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[[task.ripple]]\nmode = \"with\"\nwhy = \"a\"\n[[task.ripple]]\nmode = \"after\"\nwhy = \"b\"\n[[task.ripple]]\nmode = \"after\"\nwhy = \"c\"\n",
-    );
+fn a_table_this_version_has_no_key_for_is_refused_like_any_unknown_key_with_no_word_of_what_it_was()
+{
+    // the word is put together here so that no source file spells a key that is gone
+    let word = ["rip", "ple"].concat();
+    let text = one_leaf(&format!(
+        "changes = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[task.{word}]\nmode = \"with\"\n"
+    ));
+    let refusals = parse(&text).unwrap_err();
     assert!(
-        refused_with(&run(&three), "has 3 ripples"),
-        "{:?}",
-        reasons(&run(&three))
-    );
-    // a read in a ripple, and children of a ripple, are keys it does not have
-    let with_read = ripple_of(&[("blog/api/posts.py::create_post", "caller")], "")
-        .replace("tie = \"caller\"", "tie = \"caller\"\nreads = []");
-    assert!(
-        parse(&with_read)
-            .unwrap_err()
+        refusals
             .iter()
-            .any(|r| r.why.contains("unknown key `reads` in a node of a ripple"))
+            .any(|r| r.why == format!("unknown key `{word}` in a task")),
+        "{refusals:?}"
     );
-    let children = with_read.replace("reads = []", "children = []");
+    let said: Vec<String> = refusals
+        .iter()
+        .map(|r| format!("{} {}", r.why, r.fix))
+        .collect();
     assert!(
-        parse(&children)
-            .unwrap_err()
-            .iter()
-            .any(|r| r.why.contains("unknown key `children`"))
+        said.iter()
+            .all(|t| !t.contains("no longer") && !t.contains("removed") && !t.contains("used to")),
+        "{said:?}"
     );
 }
 
 #[test]
-fn a_with_ripple_of_four_nodes_needs_wide_ripple_and_the_same_as_after_does_not() {
-    let four = [
-        ("blog/api/posts.py::create_post", "caller"),
-        ("blog/api/posts.py::update_post", "caller"),
-        ("blog/api/comments.py::create_comment", "caller"),
-        ("tests/test_text.py::test_clean_text", "test"),
-    ];
-    let c = run(&ripple_of(&four, ""));
-    assert!(
-        refused_with(&c, "wide-ripple: the `with` ripple has 4 nodes"),
-        "{:?}",
-        reasons(&c)
-    );
-    assert!(
-        c.refusals
-            .iter()
-            .any(|r| r.fix.contains("can it be `after`?") && r.fix.contains("ripple · after")),
-        "the picture of the three steps"
-    );
-    let text = ripple_of(&four, "").replace("why = \"every caller of clean_text\"\n", "why = \"every caller of clean_text\"\nok = { wide-ripple = \"the callers break at once\" }\n");
-    let c = run(&text);
-    accepted(&c);
-    assert_eq!(c.answer.widest[0].count, 4);
-    assert_eq!(
-        c.answer.widest[0].answered.as_deref(),
-        Some("the callers break at once")
-    );
-    // the same, `after`: accepted with no more words
-    let after = ripple_of(&four, "").replace("mode = \"with\"", "mode = \"after\"");
-    accepted(&run(&after));
-}
-
-#[test]
-fn a_changed_node_is_said_to_be_named_in_so_many_others_beside_the_ripples_count() {
-    let c = run(&ripple_of(
-        &[("blog/api/posts.py::create_post", "caller")],
-        "",
+fn a_changed_node_is_said_to_be_named_in_so_many_others_and_how_many_of_them_the_plan_changes() {
+    // create_post, update_post, create_comment and test_clean_text name `clean_text`: the node itself is not one of the others
+    let c = run(&side_effects(&[
+        "blog/api/posts.py::create_post",
+        "blog/api/posts.py::update_post",
+    ]));
+    let n = c
+        .answer
+        .tasks
+        .iter()
+        .find_map(|t| t.named_in.clone())
+        .unwrap();
+    assert_eq!((n.others, n.changed), (4, 2));
+    // none of them changed
+    let c = run(&one_leaf(
+        "changes = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"",
     ));
     let n = c
         .answer
@@ -613,21 +582,7 @@ fn a_changed_node_is_said_to_be_named_in_so_many_others_beside_the_ripples_count
         .iter()
         .find_map(|t| t.named_in.clone())
         .unwrap();
-    // create_post, update_post, create_comment and test_clean_text: the node itself is not one of the others
-    assert_eq!((n.others, n.ripple), (4, 1));
-}
-
-#[test]
-fn the_widest_ripples_are_on_top_and_a_test_tie_is_a_test() {
-    let c = run(&ripple_of(
-        &[("blog/api/posts.py::create_post", "test")],
-        "",
-    ));
-    assert!(
-        refused_with(&c, "has the tie `test` and is not a test"),
-        "{:?}",
-        reasons(&c)
-    );
+    assert_eq!((n.others, n.changed), (4, 0));
 }
 
 // ------------------------------------------------------------------------------------------------------------------ new folders and files
@@ -787,10 +742,9 @@ fn a_removal_with_a_caller_that_nothing_changes_is_named_and_refused_until_it_is
 }
 
 #[test]
-fn a_removal_with_every_caller_in_its_ripple_or_changed_by_an_earlier_leaf_is_accepted_and_a_helper_must_be_named_by_the_leaf()
- {
-    let mut text = one_leaf(
-        "removes = \"blog/text.py::clean_text\"\ndescription = \"the text is cleaned by the store now\"\n[task.ripple]\nmode = \"with\"\nwhy = \"its callers stop calling it\"\n",
+fn a_removal_with_every_caller_changed_by_an_earlier_leaf_of_a_list_is_accepted() {
+    let mut text = format!(
+        "{UNIT}\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"its callers stop calling it\"\nkind = \"list\"\n"
     );
     for n in [
         "blog/api/posts.py::create_post",
@@ -798,24 +752,10 @@ fn a_removal_with_every_caller_in_its_ripple_or_changed_by_an_earlier_leaf_is_ac
         "blog/api/comments.py::create_comment",
         "tests/test_text.py::test_clean_text",
     ] {
-        text += &format!("\n[[task.ripple.nodes]]\nchanges = \"{n}\"\ntie = \"caller\"\n");
+        text += &format!("\n[[task]]\nunder = \"callers\"\nchanges = \"{n}\"\n");
     }
-    // four `with` nodes: the answer to the width is needed too
-    let c = run(&text.replace("why = \"its callers stop calling it\"\n", "why = \"its callers stop calling it\"\nok = { wide-ripple = \"callers of a removed function do not run\" }\n"));
-    accepted(&c);
-    // a helper that the leaf's node does not name is `untied`
-    let helper = one_leaf(
-        "changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n[task.ripple]\nmode = \"with\"\nwhy = \"a helper goes\"\n[[task.ripple.nodes]]\nremoves = \"blog/text.py::clean_text\"\ntie = \"helper\"\n",
-    );
-    let c = run(&helper);
-    assert!(
-        refused_with(
-            &c,
-            "untied: the ripple node `blog/text.py::clean_text` (tie `helper`)"
-        ),
-        "{:?}",
-        reasons(&c)
-    );
+    text += "\n[[task]]\nkey = \"gone\"\nunder = \"u\"\nremoves = \"blog/text.py::clean_text\"\ndescription = \"the text is cleaned by the store now\"\n";
+    accepted(&run(&text));
 }
 
 // ------------------------------------------------------------------------------------------------------------------ what is used, and drafts
@@ -976,7 +916,17 @@ fn gives_makes_the_reader_follow_and_not_given_makes_its_touch_gone_with_the_why
         re.file
             .touches
             .iter()
-            .any(|t| t.skip.as_deref() == Some("the page marks the word itself"))
+            .all(|t| t.node.to_string() != "blog/search.py::mark"),
+        "the read is deleted"
+    );
+    assert!(
+        re.records.iter().any(|p| matches!(
+            p,
+            Pending::Touch(log::TouchHow::Removed, t)
+                if t.node.to_string() == "blog/search.py::mark"
+                    && t.why.as_deref() == Some("the page marks the word itself")
+        )),
+        "its `touch removed` record keeps the why"
     );
     // an answer for a node nobody reads from the draft is refused
     let stray = "not-given = [ { expected = \"blog/search.py::nothing\", why = \"never\" } ]";
@@ -1327,7 +1277,7 @@ fn the_one_check_serves_a_change_of_a_task_as_it_serves_a_plan() {
         "{:?}",
         reasons(&c)
     );
-    // a ripple of four through `edit` is not asked for, but a creation the leaf now makes is held against the code
+    // a creation the leaf now makes is held against the code
     let mut file = leaf.file.clone();
     file.description = Some("clean the text a second time, quietly".to_string());
     file.touches[0] = crate::tasks::task::Touch::new(
@@ -1561,7 +1511,7 @@ fn a_rename_by_you_is_made_at_once_and_the_readers_follow_and_by_an_agent_it_is_
 #[test]
 fn an_exported_plan_is_read_back_as_the_same_plan() {
     let text = format!(
-        "{UNIT}\n{}[[task]]\nkey = \"r\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\nplan = \"Words.\"\n[task.ripple]\nmode = \"after\"\nwhy = \"every caller of clean_text\"\n[[task.ripple.nodes]]\nchanges = \"blog/api/posts.py::create_post\"\ntie = \"caller\"\n",
+        "{UNIT}\n{}[[task]]\nkey = \"r\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\nplan = \"Words.\"\n\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"everyone who calls clean_text takes the new shape\"\nkind = \"list\"\n\n[[task]]\nunder = \"callers\"\nchanges = \"blog/api/posts.py::create_post\"\n",
         creates("c", "blog/likes.py::tally", "function")
     );
     let first = run(&text);
@@ -1582,8 +1532,8 @@ fn an_exported_plan_is_read_back_as_the_same_plan() {
     let file = parse(&out).unwrap_or_else(|r| panic!("{out}\n{r:?}"));
     let again = run_in(&out, &empty(), &you(), Intent::New);
     accepted(&again);
-    // the same tasks: the same titles, writes, whys and ripples, in the same order
-    let shape = |c: &Checked| -> Vec<(String, Option<String>, Option<Mode>)> {
+    // the same tasks: the same titles, writes and whys, in the same order
+    let shape = |c: &Checked| -> Vec<(String, Option<String>)> {
         c.new
             .iter()
             .map(|n| {
@@ -1597,8 +1547,7 @@ fn an_exported_plan_is_read_back_as_the_same_plan() {
                             w.node
                         ))
                     ),
-                    n.file.write().and_then(|w| w.why.clone()),
-                    n.file.mode,
+                    n.file.description.clone(),
                 )
             })
             .collect()
@@ -1606,11 +1555,7 @@ fn an_exported_plan_is_read_back_as_the_same_plan() {
     assert_eq!(shape(&again), shape(&first));
     assert_eq!(
         file.tasks.len(),
-        first
-            .new
-            .iter()
-            .filter(|n| !n.file.is_ripple() && !n.file.auto)
-            .count()
+        first.new.iter().filter(|n| !n.file.auto).count()
     );
 }
 
@@ -1768,25 +1713,27 @@ fn creates_bare(key: &str, node: &str) -> String {
     )
 }
 
-// ------------------------------------------------------------------------------------------------------------------ the word a ripple says
+// ------------------------------------------------------------------------------------------------------------------ a rename: the field, and its users
 
-fn rename(extra: &str, nodes: &[(&str, &str)]) -> String {
-    let mut text = one_leaf(&format!(
-        "changes = \"blog/models/post.py::Post\"\ndescription = \"the field body becomes text, and excerpt reads it\"\n[task.ripple]\nmode = \"after\"\nwhy = \"who reads post.body\"\n{extra}\n"
-    ));
-    for (node, tie) in nodes {
-        text += &format!("\n[[task.ripple.nodes]]\nchanges = \"{node}\"\ntie = \"{tie}\"\n");
+/// The rename of a field: a leaf for the class, and a list of `users` with a leaf for each.
+fn rename(users: &[&str]) -> String {
+    let mut text = one_leaf(
+        "changes = \"blog/models/post.py::Post\"\ndescription = \"the field body becomes text, and excerpt reads it\"\n",
+    );
+    text += "\n[[task]]\nkey = \"users\"\nunder = \"u\"\ntitle = \"update every user of the field\"\ndescription = \"everything that reads or writes a post's body says text\"\nkind = \"list\"\n";
+    for node in users {
+        text += &format!("\n[[task]]\nunder = \"users\"\nchanges = \"{node}\"\n");
     }
     text
 }
 
-fn with_body() -> ListCode {
+fn with_posts() -> ListCode {
     ListCode::parse(
         "blog/models/post.py::Post | class Post: self.body = body\n\
          blog/models/post.py::Post.excerpt | def excerpt(self): return self.body[:40]\n\
-         blog/feed.py::rank_posts | def rank_posts(posts): return sorted(posts, key=lambda post: len(post.body))\n\
-         blog/feed.py::build_feed | def build_feed(store): return [{'body': p.excerpt()} for p in rank(store)]\n\
-         blog/api/posts.py::show_post | def show_post(store): return {'body': post.body}\n\
+         blog/feed.py::rank_posts | def rank_posts(posts: list[Post]): return sorted(posts, key=lambda post: len(post.body))\n\
+         blog/feed.py::build_feed | def build_feed(store) -> list[Post]: return [{'body': p.excerpt()} for p in rank(store)]\n\
+         blog/api/posts.py::show_post | def show_post(store) -> Post: return {'body': post.body}\n\
          migrations/0002_posts.py::upgrade | def upgrade(schema): schema['post'] = ['id', 'body']\n\
          blog/other.py::nothing | def nothing(): return 1",
     )
@@ -1800,111 +1747,21 @@ fn run_with(text: &str, code: &ListCode) -> Checked {
 }
 
 #[test]
-fn a_ripple_with_names_is_tied_by_the_word_and_a_node_that_says_neither_the_word_nor_the_leafs_node_is_untied()
+fn a_rename_is_a_leaf_for_the_class_and_a_list_with_a_leaf_for_each_user_and_says_how_many_nodes_name_it()
  {
-    let code = with_body();
-    // without `names` the users say `post.body`, and not `Post`: untied, as before
-    let plain = run_with(&rename("", &[("blog/feed.py::rank_posts", "user")]), &code);
+    let code = with_posts();
+    let c = run_with(
+        &rename(&["blog/feed.py::rank_posts", "blog/api/posts.py::show_post"]),
+        &code,
+    );
+    accepted(&c);
+    // the unit, the class, the list and its two users
+    assert_eq!(c.new.len(), 5);
+    // every touch is on a leaf of its own
     assert!(
-        refused_with(
-            &plain,
-            "untied: the ripple node `blog/feed.py::rank_posts` (tie `user`) does not name `Post`"
-        ),
-        "{:?}",
-        reasons(&plain)
-    );
-    // with `names = "body"`: tied by the word
-    let said = run_with(
-        &rename(
-            "names = \"body\"",
-            &[
-                ("blog/feed.py::rank_posts", "user"),
-                ("blog/api/posts.py::show_post", "user"),
-            ],
-        ),
-        &code,
-    );
-    accepted(&said);
-    let ripple = said.new.iter().find(|n| n.file.is_ripple()).unwrap();
-    assert_eq!(ripple.file.names, vec!["body".to_string()]);
-    // a node that says neither: untied, naming the word
-    let none = run_with(
-        &rename("names = \"body\"", &[("blog/other.py::nothing", "user")]),
-        &code,
-    );
-    assert!(
-        refused_with(&none, "does not name `body`"),
-        "{:?}",
-        reasons(&none)
-    );
-    // a list: tied if it names any of them
-    let list = run_with(
-        &rename(
-            "names = [\"body\", \"text\"]",
-            &[("blog/feed.py::rank_posts", "user")],
-        ),
-        &code,
-    );
-    accepted(&list);
-    let list = run_with(
-        &rename(
-            "names = [\"words\", \"text\"]",
-            &[("blog/feed.py::rank_posts", "user")],
-        ),
-        &code,
-    );
-    assert!(
-        refused_with(&list, "does not name `words` or `text`"),
-        "{:?}",
-        reasons(&list)
-    );
-    // the word is kept when the file is written again, and exported
-    let plan = fold(
-        said.new
+        c.new
             .iter()
-            .map(|n| (n.id.clone(), n.file.clone()))
-            .collect(),
-    );
-    let out = crate::tasks::edit::export(&plan, None, &Default::default());
-    assert!(out.contains("names = [\"body\"]"), "{out}");
-    assert_eq!(
-        parse(&out).unwrap().tasks[1].ripples[0].names,
-        vec!["body".to_string()]
-    );
-}
-
-#[test]
-fn named_in_searches_the_word_a_ripple_says_and_stays_a_line() {
-    let code = with_body();
-    let c = run_with(
-        &rename(
-            "names = \"body\"",
-            &[
-                ("blog/feed.py::rank_posts", "user"),
-                ("blog/api/posts.py::show_post", "user"),
-            ],
-        ),
-        &code,
-    );
-    accepted(&c);
-    let n = c
-        .answer
-        .tasks
-        .iter()
-        .find_map(|t| t.named_in.clone())
-        .unwrap();
-    // the nodes that name `body`, but for the leaf and what is in it: rank_posts, build_feed, show_post and upgrade
-    assert_eq!(
-        (n.others, n.ripple, n.words.clone()),
-        (4, 2, vec!["body".to_string()])
-    );
-    // without `names`, the node's own name: `Post` is named in no other node here
-    let c = run_with(
-        &rename("", &[("blog/feed.py::rank_posts", "user")]).replace(
-            "tie = \"user\"",
-            "tie = \"user\"\nok = { untied = \"it reads post.body\" }",
-        ),
-        &code,
+            .all(|n| n.file.touches.iter().filter(|t| t.role.is_write()).count() <= 1)
     );
     let n = c
         .answer
@@ -1912,41 +1769,26 @@ fn named_in_searches_the_word_a_ripple_says_and_stays_a_line() {
         .iter()
         .find_map(|t| t.named_in.clone())
         .unwrap();
-    assert!(n.words.is_empty(), "no word said: the node's own name");
-    accepted(&c);
-}
-
-#[test]
-fn a_node_that_only_names_the_word_is_no_refusal_when_it_is_left_out() {
-    let code = with_body();
-    // `build_feed` and `upgrade` name `body` and are not in the ripple: nothing asks for them (the agent finds the ripple; `named in` says how many there are)
-    let c = run_with(
-        &rename(
-            "names = \"body\"",
-            &[
-                ("blog/feed.py::rank_posts", "user"),
-                ("blog/api/posts.py::show_post", "user"),
-            ],
-        ),
-        &code,
-    );
-    accepted(&c);
-    let ripple = c.new.iter().find(|n| n.file.is_ripple()).unwrap();
-    let nodes: Vec<String> = ripple
-        .file
-        .touches
+    // the nodes that name `Post`, but for the class and what is in it: rank_posts, build_feed and show_post; the plan changes two of them
+    assert_eq!((n.others, n.changed), (3, 2));
+    // a line, never a refusal: with no leaf for any user it is the same line
+    let alone = run_with(&rename(&[]), &code);
+    accepted(&alone);
+    let n = alone
+        .answer
+        .tasks
         .iter()
-        .map(|t| t.node.to_string())
-        .collect();
-    assert!(!nodes.contains(&"blog/feed.py::build_feed".to_string()));
+        .find_map(|t| t.named_in.clone())
+        .unwrap();
+    assert_eq!((n.others, n.changed), (3, 0));
 }
 
 // ------------------------------------------------------------------------------------------------------------------ what a task allows (TK24a)
 
-/// A plan of a unit with a part, two leaves under it (one with a ripple), and a leaf directly under the unit.
+/// A plan of a unit with a part, two leaves under it, and a leaf directly under the unit.
 fn plan_to_edit() -> (Plan, Vec<(String, TaskId)>) {
     let text = format!(
-        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Clean the text\"\n\n[[task]]\nkey = \"a\"\nunder = \"p\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[task.ripple]\nmode = \"with\"\nwhy = \"every caller of clean_text\"\n[[task.ripple.nodes]]\nchanges = \"blog/api/posts.py::create_post\"\ntie = \"caller\"\n\n[[task]]\nkey = \"b\"\nunder = \"p\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n\n[[task]]\nkey = \"c\"\nunder = \"u\"\nchanges = \"blog/feed.py::build_feed\"\ndescription = \"feed the ranked posts to the page\"\n"
+        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Clean the text\"\n\n[[task]]\nkey = \"a\"\nunder = \"p\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n\n[[task]]\nkey = \"b\"\nunder = \"p\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n\n[[task]]\nkey = \"c\"\nunder = \"u\"\nchanges = \"blog/feed.py::build_feed\"\ndescription = \"feed the ranked posts to the page\"\n"
     );
     let first = run(&text);
     accepted(&first);
@@ -2065,12 +1907,11 @@ fn a_task_allows_an_edit_exactly_when_its_command_accepts_it() {
 }
 
 #[test]
-fn nothing_hangs_on_a_leaf_or_a_ripple_and_a_ripple_has_no_words_of_its_own() {
-    use crate::tasks::edit::{AddSpec, EditSpec, MoveTo, add, allows, edit, move_to};
+fn nothing_hangs_on_a_leaf() {
+    use crate::tasks::edit::{AddSpec, MoveTo, add, allows, move_to};
     let (plan, named) = plan_to_edit();
     let id = |key: &str| named.iter().find(|(k, _)| k == key).unwrap().1.clone();
     let (part, leaf, other) = (id("p"), id("a"), id("c"));
-    let ripple = plan.ripples(&leaf)[0].clone();
     let (code, you) = (code(), you());
     let ctx = ctx(&plan, &code, &you, Intent::New);
     // what the screens are told
@@ -2080,11 +1921,6 @@ fn nothing_hangs_on_a_leaf_or_a_ripple_and_a_ripple_has_no_words_of_its_own() {
     // a leaf that writes has a description to edit and no why: a write has none
     let a_leaf = allows(&plan, &leaf);
     assert!(!a_leaf.add && a_leaf.description && !a_leaf.why && a_leaf.moves);
-    let r = allows(&plan, &ripple);
-    assert!(
-        !r.add && !r.title && !r.description && !r.plan && !r.moves,
-        "{r:?}"
-    );
     // and the commands say the same, with the rule, and write nothing
     let under_leaf = add(
         &ctx,
@@ -2103,19 +1939,6 @@ fn nothing_hangs_on_a_leaf_or_a_ripple_and_a_ripple_has_no_words_of_its_own() {
     assert!(refused_with(&moved, "is a leaf"), "{:?}", reasons(&moved));
     let before_leaf = move_to(&ctx, &other, &MoveTo::Before(leaf.clone()));
     accepted(&before_leaf);
-    let title = edit(
-        &ctx,
-        &ripple,
-        &EditSpec {
-            title: Some("x".to_string()),
-            ..EditSpec::default()
-        },
-    );
-    assert!(
-        refused_with(&title, "no title, description or plan of its own"),
-        "{:?}",
-        reasons(&title)
-    );
 }
 
 // ------------------------------------------------------------------------------------------------------------------ due
@@ -2275,41 +2098,6 @@ fn edit_due_writes_the_date_and_its_note_and_none_takes_it_off_and_an_agent_is_r
     let c = set(&ctx(&plan, &code, &agent, Intent::New), "2026-12-20");
     assert!(
         refused_with(&c, "a date is yours") && c.rewritten.is_empty(),
-        "{:?}",
-        reasons(&c)
-    );
-    // a ripple has its leaf's
-    let leaf = first
-        .new
-        .iter()
-        .find(|n| n.file.has_write())
-        .unwrap()
-        .id
-        .clone();
-    let ripple_plan = {
-        let mut files: Vec<_> = plan
-            .depth_first()
-            .into_iter()
-            .map(|id| (id.clone(), plan.task(&id).unwrap().file.clone()))
-            .collect();
-        let mut ripple = TaskFile::parse(&format!(
-            "type = \"ripple\"\nof = \"{leaf}\"\nmode = \"with\"\nwhy = \"x\"\nstate = \"todo\"\n[[touch]]\nrole = \"changes\"\nnode = \"blog/feed.py::build_feed\"\ntie = \"caller\"\n"
-        ))
-        .unwrap();
-        ripple.state = Some(Stored::Todo);
-        files.push((TaskId::parse("r001").unwrap(), ripple));
-        fold(files)
-    };
-    let c = crate::tasks::edit::edit(
-        &ctx(&ripple_plan, &code, &you, Intent::New),
-        &TaskId::parse("r001").unwrap(),
-        &crate::tasks::edit::EditSpec {
-            due: Some("2026-12-20".to_string()),
-            ..crate::tasks::edit::EditSpec::default()
-        },
-    );
-    assert!(
-        refused_with(&c, "a ripple has no date of its own"),
         "{:?}",
         reasons(&c)
     );

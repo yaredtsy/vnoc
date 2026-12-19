@@ -50,12 +50,10 @@
         "vnoc task show likes:store"
       ],
       "plan": null,
-      "ripple": [],
       "rules": {
         "code": [],
         "cut": false,
         "lines": 3,
-        "ripple": [],
         "work": [
           {
             "because": "the project task",
@@ -272,7 +270,6 @@
       "sent_back": null,
       "touches": [
         {
-          "depth": 0,
           "edit": false,
           "file": "blog/store/likes.py",
           "mark": "+",
@@ -286,12 +283,9 @@
             "text": "planned"
           },
           "role": "creates",
-          "skipped": null,
-          "tie": null,
           "why": null
         },
         {
-          "depth": 0,
           "edit": true,
           "file": "blog/models/like.py",
           "mark": "·",
@@ -305,8 +299,6 @@
             "text": "planned 1.1.1"
           },
           "role": "reads",
-          "skipped": null,
-          "tie": null,
           "why": "what a like holds"
         }
       ],
@@ -340,7 +332,7 @@
               "description_from": null,
               "done": null,
               "dropped": 0,
-              "has_children": true,
+              "has_children": false,
               "held_by": null,
               "id": "likes:router",
               "kind": "leaf",
@@ -491,7 +483,7 @@
               "description_from": null,
               "done": null,
               "dropped": 0,
-              "has_children": true,
+              "has_children": false,
               "held_by": null,
               "id": "likes:router",
               "kind": "leaf",
@@ -607,7 +599,6 @@
       }
     },
     "title": "",
-    "under": "Miniblog › 1 Add likes › 1.1 Store likes",
-    "widest": []
+    "under": "Miniblog › 1 Add likes › 1.1 Store likes"
   }
 }

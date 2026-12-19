@@ -100,8 +100,7 @@
         "needs": [],
         "number": "1",
         "similar": [],
-        "state": "proposed",
-        "untied": []
+        "state": "proposed"
       },
       {
         "answered": [],
@@ -114,8 +113,7 @@
         "needs": [],
         "number": "1.0",
         "similar": [],
-        "state": "proposed",
-        "untied": []
+        "state": "proposed"
       },
       {
         "answered": [],
@@ -130,8 +128,7 @@
         "needs": [],
         "number": "1.0.1",
         "similar": [],
-        "state": "proposed",
-        "untied": []
+        "state": "proposed"
       },
       {
         "answered": [],
@@ -144,8 +141,7 @@
         "needs": [],
         "number": "1.1",
         "similar": [],
-        "state": "proposed",
-        "untied": []
+        "state": "proposed"
       },
       {
         "answered": [],
@@ -160,8 +156,7 @@
         "needs": [],
         "number": "1.1.1",
         "similar": [],
-        "state": "proposed",
-        "untied": []
+        "state": "proposed"
       },
       {
         "answered": [],
@@ -191,8 +186,7 @@
         ],
         "number": "1.1.2",
         "similar": [],
-        "state": "proposed",
-        "untied": []
+        "state": "proposed"
       },
       {
         "answered": [],
@@ -229,8 +223,7 @@
         ],
         "number": "1.1.3",
         "similar": [],
-        "state": "proposed",
-        "untied": []
+        "state": "proposed"
       },
       {
         "answered": [],
@@ -243,8 +236,7 @@
         "needs": [],
         "number": "1.2",
         "similar": [],
-        "state": "proposed",
-        "untied": []
+        "state": "proposed"
       },
       {
         "answered": [],
@@ -267,34 +259,19 @@
         ],
         "number": "1.2.1",
         "similar": [],
-        "state": "proposed",
-        "untied": []
+        "state": "proposed"
       },
       {
         "answered": [],
         "appended": false,
         "ghosts": [],
         "id": "t010",
-        "key": "router ripple",
-        "line": "ripple · with · 1 node: the app serves the new router",
-        "named_in": null,
-        "needs": [],
-        "number": "1.2.1↳",
-        "similar": [],
-        "state": "proposed",
-        "untied": []
-      },
-      {
-        "answered": [],
-        "appended": false,
-        "ghosts": [],
-        "id": "t011",
         "key": "rank",
         "line": "✎ blog/feed.py::rank_posts",
         "named_in": {
+          "changed": 0,
           "node": "blog/feed.py::rank_posts",
-          "others": 2,
-          "ripple": 0
+          "others": 2
         },
         "needs": [
           {
@@ -307,8 +284,20 @@
         ],
         "number": "1.2.2",
         "similar": [],
-        "state": "proposed",
-        "untied": []
+        "state": "proposed"
+      },
+      {
+        "answered": [],
+        "appended": false,
+        "ghosts": [],
+        "id": "t011",
+        "key": "register",
+        "line": "⊕ blog/api/app.py::create_app",
+        "named_in": null,
+        "needs": [],
+        "number": "1.2.3",
+        "similar": [],
+        "state": "proposed"
       }
     ],
     "told": [
@@ -377,12 +366,24 @@
         "skills": []
       },
       {
-        "id": "t011",
+        "id": "t010",
         "lines": 4,
         "number": "1.2.2",
         "over_the_limit": false,
         "rules": [
           "Layout (blog)",
+          "rules.md of Miniblog"
+        ],
+        "skills": []
+      },
+      {
+        "id": "t011",
+        "lines": 5,
+        "number": "1.2.3",
+        "over_the_limit": false,
+        "rules": [
+          "Layout (blog)",
+          "App wiring (blog/api/app.py)",
           "rules.md of Miniblog"
         ],
         "skills": []
@@ -392,22 +393,7 @@
       "`blog/models/` has no rule note of its own; `blog/store/` beside it has one",
       "`blog/api/` has no rule note of its own; `blog/store/` beside it has one"
     ],
-    "waited_for": [],
-    "widest": [
-      {
-        "answered": null,
-        "count": 1,
-        "groups": [
-          [
-            "lists",
-            1
-          ]
-        ],
-        "mode": "with",
-        "number": "1.2.1↳",
-        "why": "the app serves the new router"
-      }
-    ]
+    "waited_for": []
   },
   "by": "claude-A",
   "changed": [

@@ -171,7 +171,13 @@
       "tasks": []
     },
     {
-      "changes": [],
+      "changes": [
+        {
+          "mark": "⊕",
+          "number": "1.2.3",
+          "task": "likes:register"
+        }
+      ],
       "count": 1,
       "id": "blog/api/app.py::create_app",
       "planned": 0,
@@ -179,19 +185,25 @@
       "removed": false,
       "tasks": [
         {
-          "how": "ripple",
-          "line": "register the likes router",
+          "how": "writes",
+          "line": "the app serves the new likes router: register it",
           "mark": "⊕",
-          "number": "1.2.1",
+          "number": "1.2.3",
           "role": "adds",
-          "state": "waiting",
-          "state_mark": "⊘",
-          "task": "likes:router"
+          "state": "ready",
+          "state_mark": "○",
+          "task": "likes:register"
         }
       ]
     },
     {
-      "changes": [],
+      "changes": [
+        {
+          "mark": "✎",
+          "number": "3.2.2",
+          "task": "rename:show"
+        }
+      ],
       "count": 1,
       "id": "blog/api/posts.py::show_post",
       "planned": 0,
@@ -199,19 +211,25 @@
       "removed": false,
       "tasks": [
         {
-          "how": "ripple",
+          "how": "writes",
           "line": "it reads post.body for the answer",
           "mark": "✎",
-          "number": "3.1",
+          "number": "3.2.2",
           "role": "changes",
           "state": "proposed",
           "state_mark": "◇",
-          "task": "rename:post"
+          "task": "rename:show"
         }
       ]
     },
     {
-      "changes": [],
+      "changes": [
+        {
+          "mark": "✎",
+          "number": "3.2.1",
+          "task": "rename:update"
+        }
+      ],
       "count": 1,
       "id": "blog/api/posts.py::update_post",
       "planned": 0,
@@ -219,14 +237,14 @@
       "removed": false,
       "tasks": [
         {
-          "how": "ripple",
+          "how": "writes",
           "line": "it writes post.body from the request",
           "mark": "✎",
-          "number": "3.1",
+          "number": "3.2.1",
           "role": "changes",
           "state": "proposed",
           "state_mark": "◇",
-          "task": "rename:post"
+          "task": "rename:update"
         }
       ]
     },
@@ -262,6 +280,11 @@
           "mark": "✎",
           "number": "1.2.2",
           "task": "likes:rank"
+        },
+        {
+          "mark": "✎",
+          "number": "3.2.4",
+          "task": "rename:rank"
         }
       ],
       "count": 2,
@@ -281,14 +304,14 @@
           "task": "likes:rank"
         },
         {
-          "how": "ripple",
+          "how": "writes",
           "line": "it orders posts by the length of post.body",
           "mark": "✎",
-          "number": "3.1",
+          "number": "3.2.4",
           "role": "changes",
           "state": "proposed",
           "state_mark": "◇",
-          "task": "rename:post"
+          "task": "rename:rank"
         }
       ]
     },
@@ -413,7 +436,13 @@
       ]
     },
     {
-      "changes": [],
+      "changes": [
+        {
+          "mark": "✎",
+          "number": "3.2.3",
+          "task": "rename:search"
+        }
+      ],
       "count": 1,
       "id": "blog/store/posts.py::search_posts",
       "planned": 0,
@@ -421,14 +450,14 @@
       "removed": false,
       "tasks": [
         {
-          "how": "ripple",
+          "how": "writes",
           "line": "it looks for the word in post.body",
           "mark": "✎",
-          "number": "3.1",
+          "number": "3.2.3",
           "role": "changes",
           "state": "proposed",
           "state_mark": "◇",
-          "task": "rename:post"
+          "task": "rename:search"
         }
       ]
     },

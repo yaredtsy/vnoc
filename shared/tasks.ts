@@ -2,8 +2,8 @@
 // A property the core may leave out (`skip_serializing_if`) is `?:`; every other is written one to a line, which is how `tasks.test.ts` reads them: it checks each against the Rust goldens
 // (`crates/vnoc/tests/golden/task-*.json`), so a key one side has and the other has not fails there.
 
-/** What a row is: a unit (what is worked and approved as one), a part of it, a leaf (one write), a ripple under its leaf. */
-export type TaskRowKind = "unit" | "part" | "leaf" | "ripple";
+/** What a row is: a unit (what is worked and approved as one), a part of it, a leaf (one write). */
+export type TaskRowKind = "unit" | "part" | "leaf";
 
 /** The one thing on the right of a row: who has it, what it waits for, or that nobody approved the plan. */
 export interface TaskRight {
@@ -53,14 +53,14 @@ export interface TaskRow {
   state: string;
   /** a leaf's role: `+` creates · `✎` changes · `⊕` adds to · `−` removes; null for a leaf that writes nothing */
   role: string | null;
-  /** a leaf: the node it writes (its title, if it has one); a part: its title; a ripple: `ripple · with · 0 of 4` */
+  /** a leaf: the node it writes (its title, if it has one); a part: its title */
   line: string;
   /** what the task does, in one line: its own, or the one of the nearest task above it. The core picks it (`tasks/told.rs`); the page only draws it */
   description: string | null;
   /** the task above that says it, when it is not the task's own */
   description_from: TaskDescribedFrom | null;
   right: TaskRight | null;
-  /** a unit or a part: the leaves done and all of them (the dropped not counted); null on a leaf and a ripple */
+  /** a unit or a part: the leaves done and all of them (the dropped not counted); null on a leaf */
   done: number | null;
   all: number | null;
   /** a unit or a part: how many of the tasks directly under it were dropped */
@@ -88,11 +88,11 @@ export interface TaskDescribedFrom {
 
 /** How a task touches the node an answer is about (`screens/02` §8), said by the core. */
 export interface TaskTouch {
-  /** `writes` · `reads` · `about` · `ripple` */
-  how: "writes" | "reads" | "about" | "ripple";
-  /** the role's mark (`✎`), `·` for a read, `○` for an idea, `↳` for a ripple */
+  /** `writes` · `reads` · `about` */
+  how: "writes" | "reads" | "about";
+  /** the role's mark (`✎`), `·` for a read, `○` for an idea */
   mark: string;
-  /** what the row says: `✎ 1.1.2` · `· reads 1.2.1` · `· about 1.4` · `↳ ripple of 3.1` */
+  /** what the row says: `✎ 1.1.2` · `· reads 1.2.1` · `· about 1.4` */
   words: string;
   /** the node of the touch, as a tree id: the node asked about, or one inside it */
   node: string;
@@ -874,7 +874,7 @@ export interface TaskMarkRow {
   role: string;
   /** `+` · `✎` · `⊕` · `−` · `·` · `○` */
   mark: string;
-  /** how the task has the node: `writes` · `reads` · `about` · `ripple` */
+  /** how the task has the node: `writes` · `reads` · `about` */
   how: string;
   /** the state's word, and its mark */
   state: string;
@@ -895,7 +895,7 @@ export interface TaskChange {
 export interface TaskNodeMarks {
   /** the node's tree id */
   id: string;
-  /** `▣ n`: its open tasks, every role, a read too and a ripple that has it; each task once */
+  /** `▣ n`: its open tasks, every role, a read too; each task once */
   count: number;
   /** one line for each, the tasks that write first */
   tasks: TaskMarkRow[];
@@ -935,14 +935,12 @@ export interface TaskLitNode {
   ghost: boolean;
   /** what the leaf does to it: `+` · `✎` · `⊕` · `−` */
   mark: string;
-  /** a ripple's node, not the leaf's own */
-  ripple: boolean;
   /** the leaf that lights it, and its number */
   task: string;
   number: string | null;
 }
 
-/** `vnoc/taskNodes`: the nodes a task lights on the canvas (the lens): what it writes and its ripples' nodes, for a parent everything under it; not what it only reads. */
+/** `vnoc/taskNodes`: the nodes a task lights on the canvas (the lens): what it writes, for a parent everything under it; not what it only reads. */
 export interface TaskNodes {
   store: boolean;
   /** the task asked for; none when the store has no such task */
@@ -1020,19 +1018,6 @@ export interface TaskPlanSummary {
   text: string;
 }
 
-/** A ripple that reaches many nodes, shown above Approve. */
-export interface TaskWideRipple {
-  id: string;
-  /** `1.2.1↳` */
-  number: string | null;
-  /** the leaf it hangs on */
-  leaf: string;
-  nodes: number;
-  why: string | null;
-  /** the line the plan gave for `wide-ripple` */
-  said: string | null;
-}
-
 /** What it was sent back with, while nothing has answered it. */
 export interface TaskSentBack {
   by: string;
@@ -1070,15 +1055,9 @@ export interface TaskTouchRow {
   node: TaskNodeRef;
   /** the file the node is in; null for a file or a folder */
   file: string | null;
-  /** a read's why; a ripple's node's own, until FR2; none for the task's own write */
+  /** a read's why; none for the task's own write */
   why: string | null;
   place: TaskPlace;
-  /** 0: the task's own; 1: a node of its ripple, under its write */
-  depth: number;
-  /** a ripple's node: how it hangs on the leaf's */
-  tie: string | null;
-  /** a ripple's node the agent said was not needed after all, and why */
-  skipped: string | null;
   /** the why may be edited here (`edit --why --touch`): on a read, never on a write */
   edit: boolean;
 }
@@ -1232,7 +1211,7 @@ export interface TaskPanel {
   under: string | null;
   /** what `▶` copies */
   handover: string;
-  /** who has it, in words: `claude-A has it`, `nobody has it` for an open leaf; null for what nobody takes (a part, a ripple, a finished task) */
+  /** who has it, in words: `claude-A has it`, `nobody has it` for an open leaf; null for what nobody takes (a part, a finished task) */
   holder: string | null;
   /** every part of the brief as `vnoc task show --json` gives them: not drawn (`plan` is read from it by the plan's editor), the page draws `sections` */
   brief: Record<string, unknown>;
@@ -1250,8 +1229,6 @@ export interface TaskPanel {
   dropped: TaskRow[];
   /** a proposed task: what the plan would do */
   plan: TaskPlanSummary | null;
-  /** a proposed task: its ripples with the most nodes, widest first */
-  widest: TaskWideRipple[];
   /** the verbs of yours the task has now, in the order they are drawn: the page draws these and only these */
   buttons: TaskButton[];
   /** its own title as written (a leaf's may be empty: its line is then its node's name) */

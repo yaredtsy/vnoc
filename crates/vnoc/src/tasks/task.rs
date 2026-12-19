@@ -66,13 +66,8 @@ macro_rules! open_words {
 }
 
 open_words! {
-    /// How a ripple's node hangs on its leaf's (`model/01` §4): the five words, or a few words of your own.
-    Tie { Caller => "caller", Test => "test", List => "list", User => "user", Helper => "helper" }
-}
-
-open_words! {
     /// What a task is (`type`): `work` when not written.
-    TaskType { Work => "work", Ripple => "ripple", Merge => "merge", NoCode => "no-code" }
+    TaskType { Work => "work", Merge => "merge", NoCode => "no-code" }
 }
 
 open_words! {
@@ -144,14 +139,6 @@ impl fmt::Display for Stored {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
-}
-
-/// A ripple's mode: `with` its leaf, or `after` it (`model/01` §4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Mode {
-    With,
-    After,
 }
 
 /// `commit`: the message, or `true` (the message is made from the title).
@@ -277,12 +264,6 @@ pub struct Touch {
     /// the tours' hash of the node's lines when the touch was written
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<Hash>,
-    /// only in a ripple: how this node hangs on the leaf's
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tie: Option<Tie>,
-    /// only in a ripple: not needed after all, and why
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub skip: Option<String>,
     /// added by the core from the code
     #[serde(default, skip_serializing_if = "is_false")]
     pub found: bool,
@@ -292,9 +273,6 @@ pub struct Touch {
     /// on a read or a change of a node that is not in the code yet: the task that gives it
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<TaskId>,
-    /// the answers a plan gives in advance, on a ripple's touch: `ok = { untied = "…" }`
-    #[serde(default, skip_serializing_if = "Words::is_empty")]
-    pub ok: Answers,
 }
 
 impl Touch {
@@ -307,12 +285,9 @@ impl Touch {
             kind: None,
             why: None,
             seen: None,
-            tie: None,
-            skip: None,
             found: false,
             was: None,
             from: None,
-            ok: Words::default(),
         }
     }
 
@@ -753,12 +728,6 @@ pub struct TaskFile {
     /// one line: what the task does. A task with none has the one of the nearest task above it (`model/00` §7, `tasks::told::described`)
     pub description: Option<String>,
     pub parent: Option<TaskId>,
-    /// a ripple: the leaf it hangs on
-    pub of: Option<TaskId>,
-    /// a ripple: `with` its leaf, or `after`
-    pub mode: Option<Mode>,
-    /// a ripple's one line for all its nodes
-    pub why: Option<String>,
     /// among its siblings; between two it is their middle
     pub place: Option<f64>,
     pub state: Option<Stored>,
@@ -786,8 +755,6 @@ pub struct TaskFile {
     /// a merge leaf: the parked flags it settles (`for`)
     pub for_flags: Vec<String>,
     pub skills: Vec<String>,
-    /// a ripple: the words its nodes name, when the leaf's node's own name is not the one (`names = ["body"]`, `model/01` §4)
-    pub names: Vec<String>,
     /// a folder of the repository the task's documents' paths are read from (`model/07` §4.4)
     pub home: Option<String>,
     /// the names of the documents of the tasks above it that it points at; with none, it sees its own and those marked `always`
@@ -897,19 +864,14 @@ impl TaskFile {
         let task_type = get::<TaskType>(&root, "type", p).unwrap_or(TaskType::Work);
         if let TaskType::Other(word) = &task_type {
             p.push(format!(
-                "`type = \"{word}\"` is not one of work, ripple, merge, no-code"
+                "`type = \"{word}\"` is not one of work, merge, no-code"
             ));
         }
-        let is_ripple = task_type == TaskType::Ripple;
-        let ripple_why: Option<String> = get(&root, "why", p);
         let mut file = TaskFile {
             id: get(&root, "id", p),
             title: get(&root, "title", p).unwrap_or_default(),
             description: get(&root, "description", p),
             parent: get(&root, "parent", p),
-            of: get(&root, "of", p),
-            mode: get(&root, "mode", p),
-            why: ripple_why.clone(),
             place: get(&root, "place", p),
             state: get(&root, "state", p),
             key: get(&root, "key", p),
@@ -927,7 +889,6 @@ impl TaskFile {
             closes: get(&root, "closes", p),
             for_flags: get(&root, "for", p).unwrap_or_default(),
             skills: get(&root, "skills", p).unwrap_or_default(),
-            names: get(&root, "names", p).unwrap_or_default(),
             home: get(&root, "home", p),
             doc_names: get(&root, "docs", p).unwrap_or_default(),
             made: get(&root, "made", p),
@@ -953,12 +914,6 @@ impl TaskFile {
             p.push(format!("`due = \"{due}\"` {NOT_A_DAY}"));
             file.due = None;
         }
-        if is_ripple && file.of.is_none() {
-            p.push("a ripple has `of`: the leaf it hangs on".to_string());
-        }
-        if is_ripple && file.mode.is_none() {
-            p.push("a ripple has a `mode`: `with` or `after`".to_string());
-        }
         if file.closes.as_deref().is_some_and(|c| c != "agent") {
             p.push("`closes` is `agent`, or it is not written".to_string());
         }
@@ -974,7 +929,7 @@ impl TaskFile {
         let is_work = file.task_type == TaskType::Work;
         let mut has_write = false;
         (file.touches, file.slots.touch) = load_array(&root, "touch", p, |touch: &Touch, p| {
-            check_touch(touch, is_ripple, ripple_why.is_some(), p);
+            check_touch(touch, p);
             if is_work && touch.role.is_write() && !touch.found {
                 if has_write {
                     p.push(format!(
@@ -1021,10 +976,6 @@ impl TaskFile {
         self.write().is_some()
     }
 
-    pub fn is_ripple(&self) -> bool {
-        self.task_type == TaskType::Ripple
-    }
-
     /// Its own `due`, as a day.
     pub fn due_day(&self) -> Option<Day> {
         self.due.as_deref().and_then(Day::parse)
@@ -1057,10 +1008,6 @@ impl TaskFile {
         }
         some(&mut m, "description", &self.description);
         some(&mut m, "parent", &self.parent);
-        some(&mut m, "of", &self.of);
-        some(&mut m, "mode", &self.mode);
-        some(&mut m, "why", &self.why);
-        list(&mut m, "names", &self.names);
         some(&mut m, "place", &self.place);
         some(&mut m, "state", &self.state);
         some(&mut m, "key", &self.key);
@@ -1107,24 +1054,10 @@ impl TaskFile {
 }
 
 /// What is wrong with one touch of a task that was read. The touch is kept: what is wrong with it is said once.
-fn check_touch(touch: &Touch, in_ripple: bool, ripple_has_why: bool, problems: &mut Vec<String>) {
+fn check_touch(touch: &Touch, problems: &mut Vec<String>) {
     let node = &touch.node;
     let role = touch.role.as_str();
-    if in_ripple {
-        if touch.role == Role::Reads {
-            problems.push(format!("a ripple has no reads of its own: `{role} {node}`"));
-        }
-        if touch.tie.is_none() {
-            problems.push(format!(
-                "`{role} {node}` in a ripple has no `tie`: how it hangs on the leaf's node"
-            ));
-        }
-        if touch.role.is_write() && touch.why.is_none() && !ripple_has_why {
-            problems.push(format!(
-                "`{role} {node}` has no `why`, and its ripple has none to give it"
-            ));
-        }
-    } else if touch.role == Role::Reads && !touch.found && touch.why.is_none() {
+    if touch.role == Role::Reads && !touch.found && touch.why.is_none() {
         problems.push(format!(
             "`{role} {node}` has no `why`: a read says why its node is needed, in one line"
         ));
@@ -1198,7 +1131,7 @@ pub(crate) mod tests {
     fn every_example_of_storage_02_section_2_parses_with_no_problem_and_prints_back_byte_for_byte()
     {
         let blocks = fences("## 2. `task.toml`", "## 3. `plan.md`", "toml");
-        assert_eq!(blocks.len(), 6, "the six examples are found");
+        assert_eq!(blocks.len(), 5, "the five examples are found");
         for text in blocks {
             let parsed = file(&text);
             assert_eq!(parsed.problems, Vec::<String>::new(), "{text}");
@@ -1270,38 +1203,19 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_ripple_the_merge_leaf_and_the_marks_of_the_examples_are_read() {
+    fn the_merge_leaf_and_the_marks_of_the_examples_are_read() {
         let blocks = fences("## 2. `task.toml`", "## 3. `plan.md`", "toml");
         let about = file(&blocks[1]);
         assert_eq!(about.touches[0].role, Role::About);
         assert_eq!(about.touches[0].was, Some(Role::Creates));
-        assert_eq!(about.touches[1].was, Some(Role::Adds));
-        assert_eq!(about.touches[1].tie, Some(Tie::List));
+        assert_eq!(about.touches.len(), 1);
 
-        let ripple = file(&blocks[2]);
-        assert!(ripple.is_ripple());
-        assert_eq!(
-            (ripple.of.as_ref().unwrap().as_str(), ripple.mode),
-            ("k7f3", Some(Mode::With))
-        );
-        assert_eq!(
-            ripple.why.as_deref(),
-            Some("everyone who calls charge_payment passes the order")
-        );
-        assert_eq!(ripple.touches.len(), 3);
-        assert!(ripple.touches.iter().all(|t| t.tie.is_some()));
-        assert_eq!(
-            ripple.touches[1].skip.as_deref(),
-            Some("passes an order already")
-        );
-        assert_eq!(ripple.state, None, "a `with` ripple has its leaf's state");
-
-        let merge = file(&blocks[3]);
+        let merge = file(&blocks[2]);
         assert_eq!(merge.task_type, TaskType::Merge);
         assert_eq!(merge.title, "merge main into refunds");
         assert_eq!(merge.for_flags, ["f31"]);
 
-        let docs = file(&blocks[4]);
+        let docs = file(&blocks[3]);
         assert_eq!(docs.docs.len(), 2);
         assert_eq!(
             docs.docs[0].path.as_deref(),
@@ -1312,7 +1226,7 @@ pub(crate) mod tests {
             Some("https://docs.example.com/api/webhooks")
         );
 
-        let unit = file(&blocks[5]);
+        let unit = file(&blocks[4]);
         assert_eq!(unit.kind.as_deref(), Some("bug"));
         assert_eq!(unit.due.as_deref(), Some("2026-12-20"));
         assert_eq!(
@@ -1515,10 +1429,7 @@ a = 1
         f.unit = true;
         f.experiment = true;
         f.auto = true;
-        f.ok = Words::of(&[
-            ("similar", "a different table"),
-            ("wide-ripple", "a rename"),
-        ]);
+        f.ok = Words::of(&[("similar", "a different table"), ("still-used", "a rename")]);
         f.fixes = Some(id("k9d1"));
         f.options = Some(vec!["TOML".into(), "JSON".into()]);
         f.closes = Some("agent".into());
@@ -1602,15 +1513,9 @@ a = 1
             Address::parse("app/api.py::create_app").unwrap(),
         );
         about.was = Some(Role::Adds);
-        about.tie = Some(Tie::List);
-        about.ok = Words::of(&[("untied", "it is wired in app")]);
         let mut found = Touch::new(Role::Changes, Address::parse("app/c.py::g").unwrap());
         found.found = true;
-        let mut skipped =
-            Touch::with_why(Role::Reads, "app/d.py::h", "to see how it wraps the call");
-        skipped.tie = Some(Tie::Other("it wraps the call".into()));
-        skipped.skip = Some("passes an order already".into());
-        f.touches = vec![write, read, about, found, skipped];
+        f.touches = vec![write, read, about, found];
         f
     }
 
@@ -1760,69 +1665,6 @@ why  = "to see what it returns"
             touch("changes", "found = true\n")
         )));
         assert_eq!(f.problems, Vec::<String>::new());
-        // a ripple's node has the ripple's why
-        let ripple = "id = \"k9r2\"\ntype = \"ripple\"\nof = \"k7f3\"\nmode = \"with\"\nwhy = \"everyone who calls it passes the order\"\n";
-        for role in ["changes", "adds", "removes"] {
-            let f = file(&format!("{ripple}{}", touch(role, "tie = \"caller\"\n")));
-            assert_eq!(f.problems, Vec::<String>::new(), "{role}");
-        }
-    }
-
-    #[test]
-    fn a_ripple_s_write_with_no_why_of_its_own_and_none_in_its_ripple_is_one_problem() {
-        let bare = "id = \"k9r2\"\ntype = \"ripple\"\nof = \"k7f3\"\nmode = \"with\"\n";
-        let f = file(&format!("{bare}{}", touch("changes", "tie = \"caller\"\n")));
-        assert_eq!(f.problems.len(), 1, "{:?}", f.problems);
-        let f = file(&format!(
-            "{bare}{}",
-            touch("changes", "tie = \"caller\"\nwhy = \"its own words\"\n")
-        ));
-        assert_eq!(f.problems, Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_ripple_s_touch_with_no_tie_is_one_problem() {
-        let ripple = "id = \"k9r2\"\ntype = \"ripple\"\nof = \"k7f3\"\nmode = \"after\"\nwhy = \"callers pass the order\"\n";
-        let f = file(&format!(
-            "{ripple}{}{}",
-            touch("changes", ""),
-            touch("adds", "tie = \"list\"\n")
-        ));
-        assert_eq!(f.problems.len(), 1, "{:?}", f.problems);
-        assert!(f.problems[0].contains("no `tie`"), "{:?}", f.problems);
-        assert_eq!(f.touches.len(), 2);
-        // a ripple has no reads of its own, no `of`, and no mode
-        let f = file(&format!(
-            "{ripple}{}",
-            touch("reads", "tie = \"caller\"\nwhy = \"x\"\n")
-        ));
-        assert_eq!(f.problems.len(), 1, "{:?}", f.problems);
-        let f = file("type = \"ripple\"\nwhy = \"callers pass the order\"\n");
-        assert_eq!(f.problems.len(), 2, "{:?}", f.problems);
-    }
-
-    #[test]
-    fn a_tie_that_is_not_one_of_the_five_words_is_kept_as_words() {
-        let ripple = "id = \"k9r2\"\ntype = \"ripple\"\nof = \"k7f3\"\nmode = \"after\"\nwhy = \"callers pass the order\"\n";
-        let words = [
-            ("caller", Tie::Caller),
-            ("test", Tie::Test),
-            ("list", Tie::List),
-            ("user", Tie::User),
-            ("helper", Tie::Helper),
-            ("it wraps the call", Tie::Other("it wraps the call".into())),
-            ("Caller", Tie::Other("Caller".into())),
-        ];
-        for (word, tie) in words {
-            let text = format!(
-                "{ripple}{}",
-                touch("changes", &format!("tie = \"{word}\"\n"))
-            );
-            let f = file(&text);
-            assert_eq!(f.problems, Vec::<String>::new(), "{word}");
-            assert_eq!(f.touches[0].tie, Some(tie), "{word}");
-            assert_eq!(f.print(), text, "{word}");
-        }
     }
 
     #[test]
@@ -1852,14 +1694,6 @@ why  = "to see what it returns"
             touch("about", ""),
             touch("about", "")
         )));
-        assert_eq!(f.problems, Vec::<String>::new());
-        // a ripple has a list of writes: any number
-        let ripple = "id = \"k9r2\"\ntype = \"ripple\"\nof = \"k7f3\"\nmode = \"after\"\nwhy = \"callers pass the order\"\n";
-        let f = file(&format!(
-            "{ripple}{}{}",
-            touch("changes", "tie = \"caller\"\n"),
-            touch("changes", "tie = \"caller\"\n")
-        ));
         assert_eq!(f.problems, Vec::<String>::new());
     }
 
