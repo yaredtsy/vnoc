@@ -18,7 +18,8 @@ to the model. **It comes before TK7**: TK7 (taking, `next`, `finish`) and phase 
 built on the marks that are gone.
 
 Nothing was released, so no store is migrated and no old form is read: a step changes the format, the code, the tests and the
-fixture together.
+fixture together. **Nothing refers to a removed key**: no refusal names it, no hint points from it to its replacement, no check
+looks for it in a stored file. An old word is an unknown key, refused or kept as every unknown key is.
 
 ## 2. What goes, and what replaces it
 
@@ -68,8 +69,8 @@ The ripple is not touched: its `why` and its touches' whys stay as they are unti
 | `tasks/told.rs`, `tasks/brief.rs` | the description is one walk up the tree ([`../model/00`](../model/00-one-rule.md) §7): the task's own, or the nearest above, with where it is from. The brief's WRITE line prints it; one from above ends *(from 1.2 Store likes)* |
 | `tasks/ghosts.rs` | a ghost's description, its dashed card and what search finds it by, is the leaf's description, its own or from above |
 | `tasks/edit.rs`, `tasks/act.rs`, `cli/args.rs`, `cli/task/{read,plan,you}.rs` | `edit --description` on any task; `edit --why` needs `--touch <n>` and that touch is a read; `add --description`, required with no `--under`; `add --changes <node>` takes no `--why`. `plan`'s hint for a leaf with no line says `edit <id> --description` |
-| `tasks/serve.rs`, `shared/tasks.ts` | `description` and `descriptionFrom: { id, title } \| null` on what the panel and the rows get; the `edit` verb takes `description`; the `why` an edit allows becomes `description` |
-| `extension/src/taskActions.ts` | the inputs *Why: what does it do to …* (Add a leaf, New Task Here) ask for the leaf's description; adding a top task on screen asks for one |
+| `tasks/serve.rs`, `shared/tasks.ts` | `description` and `description_from: { id, title } \| null` on what the panel and the rows get; the `edit` verb takes `description`; the `why` an edit allows becomes `description` |
+| `extension/src/taskActions.ts` | the inputs *Why: what does it do to …* (Add a leaf, New Task Here) ask for the leaf's description |
 | the panel's Brief, and every view that shows a write's why | the description, and *from above* when it is not the task's own. Every hit of `why` in `webview/src`, `extension/src` and `shared` is a read's why, a need's, a doc's, a drop's, or becomes the description |
 | the fixture `miniblog-plan/` | `likes.toml`, `follows.toml`: each write's `why` becomes the leaf's `description`; parents get one where the tests need it; `miniblog.toml` gets *a small blog: posts, comments and a feed*. `rename.toml`: the leaf `post`'s `why` becomes its description, and `rename` gets one; its `[task.ripple]` stays as it is |
 | `tools/tasks-try/run.mjs`, `--big` | the plans it writes carry descriptions, not a write's why |
