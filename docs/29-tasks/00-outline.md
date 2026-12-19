@@ -56,7 +56,7 @@ B. WORK
 ├── reaching the agent: inbox → hooks → wait → run ········ agents/01
 ├── the skill, made last and from failures ················ agents/04
 ├── when the agent goes around the command ················ agents/05
-├── which agent, which model ······························ agents/03
+├── which program and model start an agent (later) ········ agents/03
 ├── context nodes: a read with a why, and the node's notes · model/09 §2
 ├── a direction: a clean start for each task · zoom · the path · the seams ·· agents/06
 └── rules and skills: on the code to last, on the task for one job ·· model/09

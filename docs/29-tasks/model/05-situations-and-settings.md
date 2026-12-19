@@ -162,10 +162,6 @@ after = "15m"
 # <store>/settings.toml               mine, on this clone
 [when]
 not-in-plan = "confirm"
-
-[run]                                 # agents/03
-agent = "claude"
-model = "sonnet"
 ```
 
 `vnoc task config` prints the table that is in force, and for each row where it comes from:
@@ -193,7 +189,6 @@ model = "sonnet"
 |---|---|---|
 | `[tasks] main` | found ([`03`](03-needs-flags-experiments.md) §1) | the branch *landed* is read against |
 | `[tasks.quiet] after` | `"10m"` | no beat for this long: quiet. `"off"` never |
-| `[tasks.run] agent`, `model` | none | [`../agents/03`](../agents/03-agent-and-model.md) |
 | `[tasks.agents.<name>]` | built in for the known agents | how each agent is started (phase 4) |
 | `[tasks] bring-in` | `"merge"` | how main is brought into a branch that is behind: `"merge"` or `"rebase"`. It is the command in the message its holder gets ([`03`](03-needs-flags-experiments.md) §4); V-NOC runs neither |
 | `[tasks] guard` | `"remind"` | what is done about work outside the plan: `"watch"` · `"remind"` · `"hold"` ([`../agents/05`](../agents/05-going-around.md) §6) |

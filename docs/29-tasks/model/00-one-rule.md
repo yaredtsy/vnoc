@@ -38,7 +38,7 @@ Two relations go across the tree (§5), and one way of asking (§6). Nothing els
 | 1 | every task, at every level, reads the same way: a title, and one line that says what it is for. It is the node of a dendrogram: general at the top, specific at the bottom |
 | 2 | a draft is a task not yet split or given its write ([`07`](07-plans-and-tasks.md) §4.1). A plan is shaped in place, one layer at a time: the rough layer is there, and it gets sharper where work is near. A worked task, a **leaf**, writes one node, or none |
 | 3 | a parent's state, its progress, its touches, what it waits for ([`03`](03-needs-flags-experiments.md) §1), what it meets (§5). Nothing about a parent is stored |
-| 4 | the description, documents, a kind, a check's place, who reviews, which agent and model, who decides what, a claim: one walk up the tree (§7) |
+| 4 | the description, documents, a kind, a check's place, who reviews, who it is assigned to, who decides what, a claim: one walk up the tree (§7) |
 | 5 | the check of a parent, a review, a commit: one act, at every level (§3) |
 
 **A task.** The same few lines at every level; everything but the first two is optional.
@@ -48,11 +48,13 @@ Two relations go across the tree (§5), and one way of asking (§6). Nothing els
 | a title, a **description** | the description is one line: what this task does. A leaf's title may be empty: its node's name is shown. A task with no description has the one of the nearest task above it (line 4): twelve small leaves under *update all callers* need no line each |
 | a parent, a place among its siblings | or no parent: the top |
 | a state | [`01`](01-task-and-touch.md) §2 |
-| children, **or** one write | never both. A leaf with no write is closed by an answer: a question, a piece of research, a thing done by hand ([`07`](07-plans-and-tasks.md) §4.2) |
+| children, **or** one write | never both. A leaf with no write is a draft, unless it says `no-code = true`: then it writes no code, and is done when whoever it is assigned to says so, with a line ([`07`](07-plans-and-tasks.md) §4.2) |
 | reads, each with a `why` | the nodes its worker must look at, and why ([`09`](09-context-rules-skills.md) §2) |
 | a check | the command that proves it |
 | documents | any number of files and pages, with any names ([`07`](07-plans-and-tasks.md) §4.4) |
 | a kind | your word for it, with an icon and an instruction (§7) |
+| `assigned` | who does it: `"you"`, or an agent's name. A task assigned to you is in *Your turn*; `next` gives an agent only what is assigned to it or to nobody. Nothing is refused |
+| `no-code = true` | it writes no code ([`07`](07-plans-and-tasks.md) §4.2). With `options` it is a question |
 | `commit`, `review`, `branch` | §4 |
 
 **How many children.** A parent has from two to five children: a list of twenty is hard to read and hard to understand, and a
@@ -195,7 +197,8 @@ They are one table, read at two times. The left column is a *flag*; the right on
 |---|---|
 | the description | the nearest: a task's own, else the one above it |
 | documents marked `always`, the instructions of kinds, `skills` | **they add up**, the top first |
-| `[run]`: which agent, which model | **the nearest wins** |
+| `assigned`: who does it | **the nearest wins** |
+| `no-code` | the nearest wins: nothing under it writes code, and a write there is refused by `plan` |
 | `[when]`: who decides what | the nearest wins, row by row |
 | `[[reviewer]]`: the stages of a review | the nearest wins, the whole list |
 | `experiment` | the nearest wins: everything under it is an experiment ([`03`](03-needs-flags-experiments.md) §5) |
@@ -230,7 +233,7 @@ review      = true
 | Rule | Why |
 |---|---|
 | a kind has an `icon`, a `description` (for whoever picks it) and an `instruction` (printed in the brief of the task and of everything under it) | a tag, and the words that say what to do with it |
-| **it may hold any line a task may have** (`review`, `commit`, `[[reviewer]]`, `experiment`, `children`, `[run]`, `[when]`, `check`). `kind = "spike"` on a task reads as if the kind's lines were written on that task; a line on the task itself wins | one walk: a kind is a set of lines, written once and used by name |
+| **it may hold any line a task may have** (`review`, `commit`, `[[reviewer]]`, `experiment`, `children`, `assigned`, `no-code`, `[when]`, `check`). `kind = "spike"` on a task reads as if the kind's lines were written on that task; a line on the task itself wins | one walk: a kind is a set of lines, written once and used by name |
 | **every kind is in the configuration, the default ones too.** V-NOC starts a project with seven, written into `.vnoc/vnoc.toml` as tables like the two above: `feature` · `bug` · `spike` · `question` · `research` · `by-hand` · `list` (`children = "any"`). Each is yours to edit or remove, and you add your own beside them: `spec`, `release`, `migration` | a default you cannot see cannot be changed, and one the core keeps for itself is a second place to look. The file is the one place a kind is read from |
 | **the core has no kind of its own.** `vnoc init` writes the seven; in a project whose `vnoc.toml` has none, `vnoc task kinds --defaults` writes them (your command, and a button on the settings page). `plan`'s answer says once when a project has no kinds | writing into your repository is your act, never a side effect of a plan |
 | `vnoc task kinds` lists the kinds in force, each with its icon, its lines and the file it is from. On screen they are a list on the settings page, edited there | |

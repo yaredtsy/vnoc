@@ -53,7 +53,8 @@ longer text and the pictures; this file has what the first build needs.
 | skills | names. Rules for one piece of work are a document marked `always`; rules that must last are notes on the code ([`09`](09-context-rules-skills.md)) |
 | `experiment` | on any task: it and everything under it ([`03`](03-needs-flags-experiments.md) §5) |
 | `[when]` | its own rows of the settings table, for it and everything under it ([`05`](05-situations-and-settings.md) §3) |
-| `[run]` | which agent, which model ([`../agents/03`](../agents/03-agent-and-model.md)) |
+| `assigned` | who does it: `"you"`, or an agent's name ([`00`](00-one-rule.md) §2) |
+| `no-code` | it writes no code ([`07`](07-plans-and-tasks.md) §4.2) |
 | `[[reviewer]]` | the stages of a review, in order: `by = "command"` (with `run`) · `"you"` ([`08`](08-done-and-wrong.md) §6) |
 | a claim, a log | [`../storage/02`](../storage/02-the-files.md) |
 
@@ -88,7 +89,7 @@ shows the state that most needs a look.
 | `doing` | `draft` | its holder | `hand-back --why too-big`: it must be split first ([`08`](08-done-and-wrong.md) §7) |
 | `review` | `done` | its last reviewer ([`00`](00-one-rule.md) §3): a command, or you; the core, when no task above it or itself has `review` | `pass`, on it or on a task above it |
 | `review`, `done` | `doing`, round + 1 | the agent that holds it or a task above it, you | `reopen`, `send-back`: not once it has landed |
-| a leaf with no write: `todo` | `done` | you | `answer`. A piece of research an agent answers goes the way of a leaf that writes |
+| a `no-code` leaf: `todo` | `done` | whoever it is assigned to | `answer`, with a line |
 | anything not landed | `dropped` | you | `drop` |
 | `done` | *landed* (a mark, not a state) | nobody | read from the code |
 

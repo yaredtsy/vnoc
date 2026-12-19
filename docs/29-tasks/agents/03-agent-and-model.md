@@ -9,6 +9,9 @@ agent and model
 └── 5. later
 ```
 
+> **Not in the model now.** This file is the design of `[run]`, kept for the agent hooks ([`../model/10`](../model/10-later.md) §7).
+> Who does a task is `assigned` ([`../model/00`](../model/00-one-rule.md) §2); nothing here is built or read until the hooks come.
+
 ## 1. Two fields
 
 Can the user pick the model for each task; it might need an integration with the provider.

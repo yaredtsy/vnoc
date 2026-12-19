@@ -68,7 +68,7 @@ layers: the rough layer is there from the start, and it is shaped into the real 
 | A draft | |
 |---|---|
 | is a task | the same folder, the same `task.toml`, the same log. No new model, no new file |
-| has a title, a description, maybe documents, and no children and no write yet | it says what is wanted, not which nodes |
+| has a title, a description, maybe documents, and no children, no write and no `no-code` yet | it says what is wanted, not which nodes |
 | may say which code it is about: `about` touches. That is its **scope** | "this is about `app/inventory.py`" |
 | can be anywhere in the tree, at any depth | the top of a plan is a few drafts; so is every branch nobody has opened |
 | is never *ready* for a worker. It shows **Split it ▶** | nobody can take words |
@@ -112,23 +112,18 @@ none of its subtasks writes, and a subtask that writes outside it (`out-of-scope
 
 ### 4.2 Leaves that write no code
 
-**A leaf with no write is closed by words**, not read from the code. Nothing marks it as a type: it has no write. Two optional
-keys say who closes it, and a kind gives it its icon and its instruction ([`00`](00-one-rule.md) §7):
+**A task with `no-code = true` writes no code, and is done when whoever it is assigned to says so, with a line** (`vnoc task
+answer <id> <option>` or `--text "…"`, [`00`](00-one-rule.md) §6). Two lines say what it is; neither is a type:
 
-| Has | Then it is | Its usual kind | Shown |
-|---|---|---|---|
-| `options = ["…", "…"]` | a **question**: something to decide | `question` | `?` |
-| `closes = "agent"` | **research**: an agent writes the answer, and you pass it | `research` | `⌕` |
-| neither | **by hand**: you close it, with a line | `by-hand` | `✋` |
+| Lines | Then it is | Example |
+|---|---|---|
+| `no-code = true` | **something done, not coded**: a trial, a pass by hand, a release; or something to find out before building, with `reads` and maybe a scratch file | TK28: a day of real work on it · TK0 check 4: how long does as built take for 20 files? |
+| `no-code = true`, `options = ["…", "…"]` | **a question**: something to decide, with a pick | Q2: the plan file, TOML or JSON |
 
-All three are closed with the one verb, `vnoc task answer <id> <option>` or `--text "…"` ([`00`](00-one-rule.md) §6).
-
-| | Is | Done when | Who closes it | Example |
-|---|---|---|---|---|
-| *(a leaf that writes)* | one write on one node | the code is there | read from the code; you pass it | `✎ checkout_order` |
-| **a question** | something to decide, with options and a pick | answered | **you** | Q2: the plan file, TOML or JSON |
-| **research** | something to find out before building: a check, a measure, a comparison. It has `reads`, and it may write a scratch file | its answer is written: a few lines in its log, or a document | an agent writes the answer; **you** pass it | TK0 check 4: how long does as built take for 20 files? |
-| **by hand** | something a person does: a trial, a pass by hand, a release | you say so, with a line | **you** | TK28: a day of real work on it |
+Who does it is `assigned` ([`00`](00-one-rule.md) §2): `assigned = "you"` puts it in *Your turn*; an agent's name, or nobody,
+leaves it to an agent. To look at the answer before it counts, `review = true`, as anywhere. A leaf with no write and no
+`no-code` is a draft (§4.1). The kinds bring the lines ([`00`](00-one-rule.md) §7): `research` (`no-code`), `by-hand`
+(`no-code`, assigned you), `question` (`no-code`, assigned you), each with its icon.
 
 | Rule | Why |
 |---|---|
@@ -137,7 +132,7 @@ All three are closed with the one verb, `vnoc task answer <id> <option>` or `--t
 | an answered question is **a decision**, kept with who and when and why. The decisions under a task are its answered questions, listed: nobody keeps that table by hand | |
 | a piece of research has its answer put where it was asked: the task that needs it shows it in its brief | |
 | writing a document **is** work on a node: `+ docs/29-tasks/README.md`, kind `file` | a file is a node |
-| these are the only leaves whose *done* is said and not read | they are yours to close, for that reason |
+| these are the only leaves whose *done* is said and not read | whoever they are assigned to closes them, for that reason |
 
 ### 4.3 Taking a parent
 

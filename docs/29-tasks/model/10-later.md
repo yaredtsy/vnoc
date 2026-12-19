@@ -7,7 +7,8 @@ later
 ├── 3. what is learned goes up
 ├── 4. the lead, and the ladder                who speaks for a task · a question goes up one lead at a time
 ├── 5. an agent as a stage of a review
-└── 6. a branch that work lands on
+├── 6. a branch that work lands on
+└── 7. which program, which model: `[run]`    comes with the agent hooks
 ```
 
 ## 1. What this file is
@@ -18,7 +19,7 @@ depth, no special type, no task made by the core) before it is brought in. They 
 what is built or about to be.
 
 In the build, until one of these is brought in: a change above a task is the quiet mark `parent-changed`, and nothing waits ·
-`ask` goes to you · a review's stages are `command` and `you` · `[lead]` is a table the files keep and nothing reads · the answer
+`ask` goes to you · a review's stages are `command` and `you` · `[lead]` is a table the files keep and nothing reads · `[run]` is not a key of a task · the answer
 `lead` of the settings is read as `you`.
 
 ## 2. A change passed down by one reader
@@ -105,3 +106,10 @@ under it lands. A big task on the branch `search` has parts worked at the same t
 `search`; `search` lands on main when the task closes. *Landed* for a task would then be read against the nearest `branch` above
 it, and against `[tasks] main` where there is none. It needs no new rule, only the walk of [`00`](00-one-rule.md) §7. It is not
 built, because nothing yet shows that the core must know it: the people and agents doing the merges already do.
+
+## 7. Which program, which model: `[run]`
+
+Who does a task is `assigned` ([`00`](00-one-rule.md) §2). Which program starts that agent, and with which model, is
+`[run] agent` and `model`, designed in [`../agents/03`](../agents/03-agent-and-model.md): `▶` would copy the whole command
+(`claude --model sonnet "Work on task k7f3: …"`), and `vnoc task run` would start it. It comes with the agent hooks: until then
+nothing starts an agent, and `▶` copies only the line for it, with no program in front.
