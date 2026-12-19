@@ -516,8 +516,7 @@ pub struct TaskEditArgs {
     /// A stage of its review: `you` · `command:<run>` · `agent:<agent>:<model>`; `none` for no review. In order.
     #[arg(long, value_name = "STAGE")]
     pub reviewer: Vec<String>,
-    /// Why one read is needed, in one line: the read is named by `--touch`. A write has no why: say what the task does with `--description`. With `--node` it is the
-    /// reason of the new name.
+    /// Why one read is needed, in one line: the read is named by `--touch`. With `--node` it is the reason of the new name.
     #[arg(long)]
     pub why: Option<String>,
     /// The node of the read whose why `--why` changes.

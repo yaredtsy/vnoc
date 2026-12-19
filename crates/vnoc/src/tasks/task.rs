@@ -1128,10 +1128,6 @@ fn check_touch(touch: &Touch, in_ripple: bool, ripple_has_why: bool, problems: &
         problems.push(format!(
             "`{role} {node}` has no `why`: a read says why its node is needed, in one line"
         ));
-    } else if touch.role.is_write() && touch.why.is_some() {
-        problems.push(format!(
-            "`{role} {node}` has a `why`: a write has none, the task's `description` says what it does"
-        ));
     }
     if touch.from.is_some() && touch.role == Role::Creates {
         problems.push(format!(
@@ -1736,7 +1732,7 @@ why  = "to see what it returns"
     }
 
     #[test]
-    fn a_read_with_no_why_is_one_problem_and_so_is_a_why_on_a_write_and_the_other_cases_are_not() {
+    fn a_read_with_no_why_is_one_problem_and_a_write_with_none_is_not() {
         // a read says why: with none it is one problem, and the touch is kept
         let f = file(&leaf(&touch("reads", "")));
         assert_eq!(f.problems.len(), 1, "{:?}", f.problems);
@@ -1752,15 +1748,9 @@ why  = "to see what it returns"
             // a write has no why: with none, nothing is wrong
             let f = file(&leaf(&touch(role, "")));
             assert_eq!(f.problems, Vec::<String>::new(), "{role}");
-            // with one, it is one problem that names the fix, and the touch is kept
+            // with one, nothing is looked for: it is a key of the touch like any other that is kept, and the rest loads
             let f = file(&leaf(&touch(role, "why = \"says what it does\"\n")));
-            assert_eq!(f.problems.len(), 1, "{role}: {:?}", f.problems);
-            assert!(
-                f.problems[0].contains("a write has none")
-                    && f.problems[0].contains("`description`"),
-                "{:?}",
-                f.problems
-            );
+            assert_eq!(f.problems, Vec::<String>::new(), "{role}");
             assert_eq!(f.touches.len(), 1, "{role}: the rest loads");
         }
         // a found touch and an about touch need none

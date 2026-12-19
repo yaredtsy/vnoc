@@ -6881,7 +6881,7 @@ fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logge
     let panel = core.request("vnoc/task", json!({ "id": like })).unwrap();
     assert_eq!(panel["task"]["sections"]["touches"][1]["why"], why);
     assert_eq!(panel["task"]["sections"]["touches"][1]["role"], "reads");
-    // a why on the write is refused: a write has none, and the fix is the description
+    // a why on the write is refused: it is no read, and nothing is said of a key that is gone
     let before = tasks::snapshot(&root);
     let refused = core
         .request(
@@ -6894,7 +6894,7 @@ fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logge
         refused["text"]
             .as_str()
             .unwrap()
-            .contains("a write has no why"),
+            .contains("is not a read"),
         "{refused}"
     );
     // a why with no touch to say whose it is: refused too, with the command that works

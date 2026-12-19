@@ -162,7 +162,6 @@ const TASK_KEYS: &[&str] = &[
     "changes",
     "adds",
     "removes",
-    "why",
     "reads",
     "ripple",
     "ok",
@@ -511,11 +510,6 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
                     task.write = Some((role_of(k), text));
                 }
             }
-            // known, so that the refusal can say the fix: a write has no why
-            "why" => r.refuse(
-                "`why` is not a key of a task: a write has no why".to_string(),
-                "say it as the task's `description = \"…\"`; only a read has a `why`, in `[[task.reads]]`".to_string(),
-            ),
             "reads" => {
                 for table in r.tables("reads", v) {
                     let mut read = ReadSpec::default();

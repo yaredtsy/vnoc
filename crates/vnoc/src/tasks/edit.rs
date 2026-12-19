@@ -397,9 +397,7 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
                 refusals.push(Refusal::new(
                     Some(&label),
                     "`--why` says why one read is needed: it needs `--touch <node>`",
-                    format!(
-                        "`vnoc task edit {id} --why \"…\" --touch <node>`; what the task does is `vnoc task edit {id} --description \"…\"`"
-                    ),
+                    format!("`vnoc task edit {id} --why \"…\" --touch <node>`"),
                 ));
                 None
             }
@@ -417,11 +415,11 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
                 refusals.push(Refusal::new(
                     Some(&label),
                     format!(
-                        "`{} {}` is a write: a write has no why",
+                        "`{} {}` is not a read: only a read has a why to edit",
                         touch.role.as_str(),
                         touch.node
                     ),
-                    format!("what the task does is its description: `vnoc task edit {id} --description \"…\"`"),
+                    format!("`vnoc task show {id}` lists its touches"),
                 ));
             }
             None if spec.touch.is_some() => refusals.push(Refusal::new(

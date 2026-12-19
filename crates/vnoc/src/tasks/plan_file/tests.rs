@@ -334,28 +334,29 @@ fn a_description_is_one_line_of_at_most_120_characters_on_any_task() {
 }
 
 #[test]
-fn a_why_on_a_write_is_refused_with_the_fix_and_a_read_keeps_its_why() {
-    // the form of the file refuses it, with the fix, beside every other reason
-    let refusals = parse(&one_leaf(
+fn a_why_on_a_task_is_an_unknown_key_and_a_read_keeps_its_why() {
+    // on a task `why` is a key like any other that is not known: refused as one, and no word of what it was
+    for body in [
         "changes = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"",
-    ))
-    .unwrap_err();
-    assert!(
-        refusals.iter().any(|r| r.why.contains("a write has no why")
-            && r.fix.contains("say it as the task's `description")),
-        "{refusals:?}"
-    );
-    // on a task that writes nothing it is refused the same way: the key is no key of a task
-    let refusals = parse(&format!(
-        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Part\"\nwhy = \"a part\"\n"
-    ))
-    .unwrap_err();
-    assert!(
-        refusals
+        "title = \"Part\"\nwhy = \"a part\"",
+    ] {
+        let refusals = parse(&one_leaf(body)).unwrap_err();
+        let said: Vec<String> = refusals
             .iter()
-            .any(|r| r.why.contains("a write has no why")),
-        "{refusals:?}"
-    );
+            .map(|r| format!("{} | {}", r.why, r.fix))
+            .collect();
+        assert!(
+            refusals
+                .iter()
+                .any(|r| r.why.contains("unknown key `why` in a task")),
+            "{said:?}"
+        );
+        assert!(
+            said.iter()
+                .all(|t| !t.contains("a write has no why") && !t.contains("say it as")),
+            "{said:?}"
+        );
+    }
     // a read has one, and needs it
     accepted(&run(&one_leaf(
         "changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\nreads = [ { node = \"blog/text.py::clean_text\", why = \"to see what it strips\" } ]",
@@ -2407,11 +2408,12 @@ fn edit_why_needs_a_touch_and_that_touch_is_a_read() {
         "{:?}",
         reasons(&c)
     );
-    assert!(refused_with(&c, "--description"), "{:?}", reasons(&c));
-    // the write: refused, a write has no why
+    assert!(!refused_with(&c, "--description"), "{:?}", reasons(&c));
+    // the write: refused as any touch with no why to edit, and nothing is said of a key that is gone
     let c = why(Some("blog/feed.py::rank_posts"));
-    assert!(refused_with(&c, "a write has no why"), "{:?}", reasons(&c));
-    assert!(refused_with(&c, "--description"), "{:?}", reasons(&c));
+    assert!(refused_with(&c, "is not a read"), "{:?}", reasons(&c));
+    assert!(!refused_with(&c, "--description"), "{:?}", reasons(&c));
+    assert!(!refused_with(&c, "a write has no why"), "{:?}", reasons(&c));
     // the read: changed
     let c = why(Some("blog/text.py::clean_text"));
     accepted(&c);
@@ -2426,18 +2428,14 @@ fn edit_why_needs_a_touch_and_that_touch_is_a_read() {
 }
 
 #[test]
-fn a_stored_file_with_a_why_on_its_write_is_one_problem_and_the_rest_loads() {
+fn a_stored_file_with_a_why_on_its_write_loads_with_no_problem() {
     use crate::tasks::task::TaskFile;
     let file = TaskFile::parse(
         "description = \"rank by the count of likes\"\nstate = \"todo\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"blog/feed.py::rank_posts\"\nwhy = \"a why a write does not have\"\n\n[[touch]]\nrole = \"reads\"\nnode = \"blog/text.py::clean_text\"\nwhy = \"what it strips\"\n",
     )
     .unwrap();
-    assert_eq!(file.problems.len(), 1, "{:?}", file.problems);
-    assert!(
-        file.problems[0].contains("a write has none") && file.problems[0].contains("`description`"),
-        "{:?}",
-        file.problems
-    );
+    // nothing looks for it: the key is kept as any key of a touch is
+    assert_eq!(file.problems, Vec::<String>::new());
     // the rest of the file loaded
     assert_eq!(file.touches.len(), 2);
     assert_eq!(
