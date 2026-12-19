@@ -83,6 +83,32 @@ golden files made again and read.
 
 Commit: `tasks FR1: a description on every task; a write has no why`.
 
+### FR1, as built
+
+What the rows above leave open, settled while FR1 was built. Where two documents differ, the one that is the model wins; each row says which line it reads.
+
+| What | As built |
+|---|---|
+| `why` on a `[[task]]` with no write | refused too, with the same fix (*say it as the task's `description`*): the key stays in the list of keys so that it can carry the message. FR1 says it only of a write |
+| the count of words (`description-min-words`) | for a leaf's own description when the leaf has a write. A parent's, and a leaf's with no write (a question, a draft), are held to the line alone: one line, 120 characters. A description that is written and empty is refused (*it is empty*); one that is left out is the one above. A ripple's nodes keep the why they had and are held to the same count until FR2 |
+| S9, a top with no description | refused by `plan`, `plan --under`, `add` and `edit --description ""`, with the fix. Not refused when the file names an `under` that is not there: that is its own refusal. A store written by hand with a top that has none loads, and the brief shows no description |
+| a task with no `[[touch]]` write and a stored `why` on a write | one line of the file's problems, as the rows say; the same line is a refusal if the task is changed through `edit` |
+| the wire | snake case, as every other key of it: `description` and `description_from: { id, title } \| null` on a row and on the panel's sections; the brief as data has `description: { text, from: { id, number, title } \| null }`. [`§3`](#3-the-steps-in-order) of FR1's table says `descriptionFrom`. A ghost's `why` is `description`; a node's mark row `why` is `line` (the leaf's description when it writes the node, a read's why when it reads it); the panel's `why` is `description` and the note the suites read has `description` and `descriptionFrom` |
+| where the brief says it | on the WRITE line, after the node; a task that has no WRITE line (a parent, a draft, a question) says it on a `DESCRIPTION` line before PLAN. One from above ends *(from 1.2 Store likes)*, with the number when the task has one: *(from Miniblog)* for a top |
+| a ripple's `why` | shown as the ripple's description, from no one, in its brief and panel, until FR2. Its touches' whys are still edited with `--why --touch` |
+| `edit --description` | on any task but a ripple (its words are its leaf's); an empty one takes it away. The log keeps *description was "…", now "…"* as a note. It clears `auto` as an edit of the why did |
+| `edit --why` | needs `--touch <node>`; accepted on a read, and on a ripple's node; refused on a write, naming `--description`. With `--node` it is still the reason of the new name (a proposal's), not a touch's |
+| `add` | `--description` replaces `--why`, and `--why` is no flag of it any more: nothing is kept for it. `--description` is required with no `--under`, by the core's rule and not the flag's |
+| `Allows` | `description` for any task that is not a ripple; `why` is true when some touch of the task has a why to edit (a read; a ripple's node) |
+| the core's creation leaf | its line (*holds save_like, count_likes*) is its description, not checked against the 120 characters, as it was not before |
+| the difference of `--replace` | says *the description changed* where it said *the why changed*. [`../stories/04`](../stories/04-story-2-the-names-move.md) and [`03`](03-phase-1-files-and-commands.md) TK5 still have the old words: not rewritten |
+| on screen, a top task | no screen adds one: `vnoc/tasksDo` `add` always has a task to hang under, and the two inputs of Add a leaf and New Task Here ask for a leaf's description. Nothing to ask for a top, and the core refuses one that comes with none |
+| the panel | *Why* is *Description*, with *(from …)* as a link that selects the task it is from, and a pencil where `allows.description` says. A leaf's write row has no why line. The suite's key is `description:<text>` |
+| the fixture | `miniblog.toml`: *a small blog: posts, comments and a feed*. `likes.toml`: *Add likes*, *Store likes* and *Show them* have one; the class `Like` has none and says its part's, so a test has both. `follows.toml`: *Follow users* has one. `rename.toml`: `post`'s why is its description, and `rename` has one. Its `[task.ripple]` is as it was |
+| `tools/tasks-try --big` | each unit has a description; a part has none; each leaf has its own |
+| what is left to FR2 | the ripple's one `why` and its nodes' whys; the `touch` that the LEAVE line of a brief names is not built, and its words are not changed |
+| the skill | [`../agents/02`](../agents/02-commands.md) §8 rule 2 still says *say why in one line*: the skill is written again at TK10 |
+
 After FR8: **TK7**, as §5 has it.
 
 ## 4. The files after it
