@@ -23,7 +23,7 @@ There are many such moments: a flag, an unreviewed need, a quiet claim, an agent
 | **`off`** | nobody. It is not computed | no | nowhere |
 | **`show`** | nobody. A mark on the task and the node | no | where you look |
 | **`agent`** | the agent that has the task. It must answer, with a line of why, before its next write on that leaf | only until the agent has answered | in the log; in *Your turn* under *decided by an agent*, until you have seen it. **Undo** reopens it |
-| **`lead`** | the lead of the task: the nearest agent named above it, then the project's, and you where none is named ([`07`](07-plans-and-tasks.md) §4.5). A lead may pass it up to the lead above. Leads are built after stop 2 (TK20); until then this answer is read as `you` | yes, for the lead. The agent goes on with its next ready leaf | in the log; under *decided by an agent*, as above. **Undo** reopens it |
+| **`lead`** | not in the model: a design for later ([`10`](10-later.md)). It is read as `you` | yes | as `you` |
 | **`confirm`** | the agent proposes, with a reason; **your click** makes it so | yes, for you. The agent goes on with its next ready leaf | *Your turn*, with the agent's pick chosen already. One click, or send back with a line |
 | **`you`** | you | yes | *Your turn*. An agent may still leave a proposal: it is shown as a note under the choices |
 
@@ -38,14 +38,14 @@ When nobody has the leaf (it is `todo`), `agent` means: whoever takes it is told
 **Fifteen families.** Every situation has a name, and **a name follows its family** unless you give it a row of its own
 ([`00`](00-one-rule.md) §5, §6).
 
-For the five families of a meeting there are two answers: for one that is **planned** (two units both intend it) and for one that
+For the five families of a meeting there are two answers: for one that is **planned** (two tasks both intend it) and for one that
 **happened** (the code or the words moved already).
 
 | Family | Is | `hands-on` | **`balanced`** | `hands-off` |
 |---|---|---|---|---|
 | **two tasks meet on a node** ([`03`](03-needs-flags-experiments.md) §3, [`04`](04-drift-and-as-built.md) §3) | | planned · happened | planned · happened | planned · happened |
-| `both-write` | two units write one node | you · confirm | **confirm · agent** | agent · agent |
-| `both-add` | two units add to one node. `show` means: parked for the merge, by itself | confirm | **show** | show |
+| `both-write` | two tasks write one node | you · confirm | **confirm · agent** | agent · agent |
+| `both-add` | two tasks add to one node. `show` means: parked for the merge, by itself | confirm | **show** | show |
 | `read-write` | one reads what another writes; or the words above a task changed | confirm · agent | **agent · show** | show · off |
 | `both-create` | two create one address | you · you | **you · confirm** | confirm · agent |
 | `remove-use` | one removes what another uses | you · you | **you · confirm** | you · agent |
@@ -73,40 +73,35 @@ changed-under = "agent"        # one name, over its family
 
 | Name | Family | Is |
 |---|---|---|
-| `both-change` | `both-write` · planned | two units write one node |
+| `both-change` | `both-write` · planned | two tasks write one node |
 | `changed-under` | `both-write` · happened | a node a leaf will write changed |
-| `both-add` | `both-add` | two units add to one node. `show` means: parked for the merge, by itself ([`03`](03-needs-flags-experiments.md) §4) |
+| `both-add` | `both-add` | two tasks add to one node. `show` means: parked for the merge, by itself ([`03`](03-needs-flags-experiments.md) §4) |
 | `read-while-changed` | `read-write` · planned | one reads what the other writes |
 | `read-changed` | `read-write` · happened | a node a leaf reads changed |
 | `parent-changed` | `read-write` · happened | the words above a task changed after it was written. A quiet mark: plans are kept up to date all the time |
 | `rules-changed` | `read-write` · happened | a rule a task is told changed (on a node, or on a task above it). For work in hand it is always read first; this row is for finished tasks: a mark ([`09`](09-context-rules-skills.md)) |
-| `learned` | `read-write` · happened | a task beside this one, or under it, closed with something unexpected or left out ([`07`](07-plans-and-tasks.md) §4.5) |
-| `both-create` | `both-create` · planned | two units create one address |
+| `both-create` | `both-create` · planned | two tasks create one address |
 | `already-there` | `both-create` · happened | a node a leaf creates exists |
 | `used-while-removed` | `remove-use` · planned | one removes what the other uses |
 | `gone` | `remove-use` · happened | a touch's node is gone |
 | `not-in-plan` | `off-plan` | the branch changed a node no touch names |
 | `not-touched` | `off-plan` | a planned write did not happen |
 | `left-the-plan` | `off-plan` | an agent adds a touch while working (`vnoc task touch`) |
-| `rework` | `off-plan` | an agent goes back to a finished leaf of its own unit: a new round |
+| `rework` | `off-plan` | an agent goes back to a finished leaf under what it holds: a new round |
 | `left-out` | `off-plan` | a finish note leaves something out: a leaf is proposed for it |
 | `nothing-to-do` | `off-plan` | a leaf finished with nothing changed, and said why |
 | `add-changed` | `off-plan` | a touch said `adds` and took something away. It becomes `changes`, and its flags follow their own rows |
-| `ripple-outgrew` | `off-plan` | a ripple node with more changed lines than its leaf's write |
-| `unreviewed-need` | `off-plan` | building on a leaf you have not passed: of the same branch, or taken from another unit's branch ([`03`](03-needs-flags-experiments.md) §1) |
+| `unreviewed-need` | `off-plan` | building on a leaf you have not passed: of the same branch, or taken from another branch ([`03`](03-needs-flags-experiments.md) §1) |
 | `uncommitted` | `off-plan` | work that is under no commit point, or that was not committed at one ([`00`](00-one-rule.md) §4) |
 | `no-task-work` | `off-plan` | a worktree or branch of this clone has changed nodes and no task |
 | `merge-doubled` | `off-plan` | a line both sides added is in the merged node twice ([`03`](03-needs-flags-experiments.md) §4) |
+| `wide` | `plan-check` | a parent with more children than its limit ([`00`](00-one-rule.md) §2). It has a built-in row of its own: `show` in every preset. `ok = { wide = "…" }` answers it in the plan |
+| `single` | `plan-check` | a parent with one child. The same built-in row: `show` |
 | `similar` | `plan-check` | a `creates` with the same name as something else ([`02`](02-ghosts-and-new-code.md) §5) |
-| `wide-ripple` | `plan-check` | a `with` ripple of more than three nodes: it must say why it cannot be done in steps (`ok = { wide-ripple = "…" }`) |
-| `untied` | `plan-check` | a ripple node that never names its leaf's node ([`01`](01-task-and-touch.md) §4) |
-| `still-used` | `plan-check` | a `removes` on a node that something still names, and that this plan neither changes first nor has in its ripple ([`01`](01-task-and-touch.md) §3) |
-| `ripple-grew` | `plan-check` | more nodes name the leaf's node now than the ripple lists |
-| `replanned` | `plan-change` | an agent changes the **why** of a leaf of its own unit |
+| `still-used` | `plan-check` | a `removes` on a node that something still names, and that this plan does not change first ([`01`](01-task-and-touch.md) §3) |
+| `replanned` | `plan-change` | an agent changes the **description** of a leaf under what it holds |
 | `renamed` | `plan-change` | a planned node gets another name or place: proposed by the agent before it is built, or at `finish` when it was built that way (*the same?*). After a yes every task that reads the node follows ([`02`](02-ghosts-and-new-code.md) §1) |
-| `passed-down` | `plan-change` | the words or rules of a task changed, and its lead (or you) proposes what changes in the tasks under it ([`07`](07-plans-and-tasks.md) §4.5). Under `confirm`: the lead proposes, you say yes once. After stop 2 |
-| `objected` | `plan-change` | an agent says no, with a why, to a change that was passed down to its task. Decided by the lead or by you; never by the agent that objects. After stop 2 |
-| `asked-up` | `plan-change` | an agent asks for something it cannot decide in its own unit (`ask`). In the first build it goes to you; after stop 2 it goes up the ladder of leads until one decides |
+| `asked-up` | `plan-change` | an agent asks for something it cannot decide in the task it holds (`ask`). It goes to you |
 | `out-of-scope` | `plan-change` | a subtask writes outside its draft's scope |
 | `test-changed` | `plan-change` | a test changed that the leaf's plan does not name |
 | `notes-on-removed` | `plan-change` | a removed node had notes, or a rule note: move them, or let them go |
@@ -115,15 +110,14 @@ changed-under = "agent"        # one name, over its family
 | `rework-passed` | `went-back` | the same, on a leaf you had passed. It is in review again |
 | `broke-earlier` | `went-back` | a finished leaf's check fails after a later leaf changed something |
 | `built-on-sent-back` | `went-back` | a leaf was sent back, and later leaves of its branch were built on it meanwhile |
-| `changed-after-pass` | `went-back` | a passed leaf's node changed again, **by something that is not a round of that leaf** (a hand, another unit) |
-| `main-moved` | `branch` | a unit landed and changed a node an open unit writes: where its merge leaf goes: now, at the end, or not now. It is a line of the merge leaf, not a message of its own ([`03`](03-needs-flags-experiments.md) §4) |
-| `behind-main` | `branch` | what a leaf needs is on main and its branch is older. At a landing it is a line of the merge leaf; alone, a message |
-| `merge-needed` | `branch` | a merge leaf is ready and its unit has no agent |
+| `changed-after-pass` | `went-back` | a passed leaf's node changed again, **by something that is not a round of that leaf** (a hand, other work) |
+| `main-moved` | `branch` | work landed and changed a node that an open task in another place writes. It is a line of the one message its holder gets, not a message of its own ([`03`](03-needs-flags-experiments.md) §4) |
+| `behind-main` | `branch` | what a leaf needs is on main and its branch is older. At a landing it is a line of that message; alone, a message of its own |
 | `off-branch` | `branch` | a worktree that holds a claim is on another branch than the claim's |
-| `take-from-branch` | `branch` | a leaf takes code it needs from another unit's branch before that unit has landed ([`03`](03-needs-flags-experiments.md) §1). It has a built-in row of its own: `you` · **`confirm`** · `agent` |
+| `take-from-branch` | `branch` | a leaf takes code it needs from another branch before that work has landed ([`03`](03-needs-flags-experiments.md) §1). It has a built-in row of its own: `you` · **`confirm`** · `agent` |
 | `needs-experiment` | `stuck` | a leaf reads an experiment's ghost |
-| `creator-not-started` | `stuck` | a leaf waits for a unit nobody started |
-| `giver-gone` | `stuck` | a unit took code from another unit's branch, and that unit was dropped or will not land ([`03`](03-needs-flags-experiments.md) §1) |
+| `creator-not-started` | `stuck` | a leaf waits for a task nobody has taken |
+| `giver-gone` | `stuck` | a task took code from another branch, and the work there was dropped or will not land ([`03`](03-needs-flags-experiments.md) §1) |
 | `no-check` | `proof` | a leaf finished *not checked* |
 | `check-failed` | `proof` | a leaf finished with a failing check |
 | `merge-lost` | `yours` | a merge dropped lines the other side added |
@@ -134,7 +128,7 @@ changed-under = "agent"        # one name, over its family
 | Rule | Why |
 |---|---|
 | **floors:** `yours` cannot be set under `you`, and neither can a planned `remove-use`; `off-plan` and `plan-change` cannot be `off` | the first has no agent to ask; the second is the meeting that breaks code; the last two are the net under the whole plan |
-| `agent` on a planned meeting means **the agent that meets it first** answers, and that closes it. The other unit's agent is told at its next command, and can reopen it once with a reason (then it is yours) | the first build has no two agents talking; this is the honest small form of B4 |
+| `agent` on a planned meeting means **the agent that meets it first** answers, and that closes it. The other task's holder is told at its next command, and can reopen it once with a reason (then it is yours) | the first build has no two agents talking; this is the honest small form of B4 |
 | for an **experiment** every family is `hands-off`, and its planned meetings are asleep whatever the table says ([`03`](03-needs-flags-experiments.md) §5) | |
 | an answer that the table does not know (a newer V-NOC wrote `"vote"`) is read as `you` | the safe side |
 | a family or a name that the table does not know is read as `yours` | the same |
@@ -183,7 +177,7 @@ model = "sonnet"
  not-in-plan          confirm    this clone
  quiet                you        preset · after 15m (.vnoc/vnoc.toml)
  …
- for k2b0 (Give the stock back…):  gone = you   (the unit)
+ for k2b0 (Give the stock back…):  gone = you   (the task)
 ```
 
 | Rule | Why |
@@ -197,21 +191,19 @@ model = "sonnet"
 
 | Key | Default | Is |
 |---|---|---|
-| `[tasks] main` | found ([`03`](03-needs-flags-experiments.md) §1) | the branch a leaf lands on |
+| `[tasks] main` | found ([`03`](03-needs-flags-experiments.md) §1) | the branch *landed* is read against |
 | `[tasks.quiet] after` | `"10m"` | no beat for this long: quiet. `"off"` never |
 | `[tasks.run] agent`, `model` | none | [`../agents/03`](../agents/03-agent-and-model.md) |
 | `[tasks.agents.<name>]` | built in for the known agents | how each agent is started (phase 4) |
-| `[tasks] bring-in` | `"merge"` | how the unit that lands late takes main in: `"merge"` (it merges and resolves) · `"rebase"` · `"ask"` (you are asked each time) ([`03`](03-needs-flags-experiments.md) §4). **Who** decides now, at the end or not now is the row `main-moved` |
-| `[tasks] place` | `"ask"` | where a unit is worked: `"worktree"` · `"branch"` · `"here"` · `"ask"` · `"agent"` ([`03`](03-needs-flags-experiments.md) §2). On a task: `place` |
+| `[tasks] bring-in` | `"merge"` | how main is brought into a branch that is behind: `"merge"` or `"rebase"`. It is the command in the message its holder gets ([`03`](03-needs-flags-experiments.md) §4); V-NOC runs neither |
 | `[tasks] guard` | `"remind"` | what is done about work outside the plan: `"watch"` · `"remind"` · `"hold"` ([`../agents/05`](../agents/05-going-around.md) §6) |
-| `[[tasks.reviewer]]` | one stage: `by = "you"` | the stages of a review, in order, each `by = "command"` (with `run`) · `"agent"` (with `agent`, `model`; built after stop 2, read as `you` until then) · `"you"`. `reviewer = []`: no review. On a task it is `[[reviewer]]` ([`08`](08-done-and-wrong.md) §6) |
-| `[tasks] on-change` | `"hold"` | after stop 2, with pass-down; the first build holds nothing. While a change above a task is not passed down: `"hold"` (work in hand goes on; `finish` waits; `next` gives nothing new under it) · `"go-on"` (nothing is held) ([`07`](07-plans-and-tasks.md) §4.5) |
-| `[tasks.lead] agent`, `model` | none: you | after stop 2. The lead of the project: above every top task, and where a question between two of them goes. On a task it is `[lead]` |
-| `[tasks] review` | `"unit"` | the smallest thing you are asked to pass: each `"unit"` when it closes · each `"step"` · each `"leaf"`. A unit's closing review always comes ([`00`](00-one-rule.md) §3) |
+| `[[tasks.reviewer]]` | one stage: `by = "you"` | the stages of a review, in order, each `by = "command"` (with `run`) · `"you"`. `reviewer = []`: no stage. On a task it is `[[reviewer]]`. **Where** a review comes is not a setting: it is the line `review` on a task ([`00`](00-one-rule.md) §4, [`08`](08-done-and-wrong.md) §6) |
 | `[tasks] recheck` | `"touching"` | when a leaf is finished, which finished leaves' checks run again: those that read or write what it changed, or whose node names it (`"touching"`), `"all"`, `"none"` |
 | `[tasks] rule-tag` | `"rule"` | the tag that makes a note on a node a rule for whoever writes there ([`09`](09-context-rules-skills.md) §3) |
-| `[tasks] commit-message` | `"{unit}: {title}"` | the message for a task that says `commit = true`. `{key}`, `{title}`, `{unit}`. **Where** commits are made is not a setting: it is the mark `commit` on a task ([`00`](00-one-rule.md) §4) |
-| `[tasks] why-min-words` | `3` | the check of [`01`](01-task-and-touch.md) §3 |
+| `[tasks] commit-message` | `"{top}: {title}"` | the message for a task that says `commit = true`. `{key}`, `{title}`, `{top}` (the title of the top task above it). **Where** commits are made is not a setting: it is the line `commit` on a task ([`00`](00-one-rule.md) §4) |
+| `[tasks] description-min-words` | `3` | the check of [`01`](01-task-and-touch.md) §3 |
+| `[tasks] children` | `{ min = 2, max = 5 }` | how many children a parent has before `plan` says so (`wide`, `single`). On a task: `children`, with `"any"` for a plain list ([`00`](00-one-rule.md) §2) |
+| `[tasks.kind.<name>]` | built in: `feature` · `bug` · `spike` · `question` · `research` · `by-hand` · `list` | what a kind brings: `icon`, `description`, `instruction`, and any line a task may have ([`00`](00-one-rule.md) §7) |
 
 ## 5. Saying no
 
@@ -221,8 +213,8 @@ There are five places where you say no. **They are one record** (D19):
 
 | You say no to | The task goes from → to | The agent must then |
 |---|---|---|
-| a proposed plan | `proposed` → `proposed`, marked *sent back* | send the plan again (`plan --replace <unit>`), or you delete it |
-| a finished leaf (review) | `review` → `doing` (if its agent still has the unit) or `todo` | do it again |
+| a proposed plan | `proposed` → `proposed`, marked *sent back* | send the plan again (`plan --replace <task>`), or you delete it |
+| a finished leaf (review) | `review` → `doing` (if its agent still holds it) or `todo` | do it again |
 | an answer an agent proposed (`confirm`) | the situation is open again | propose another, or ask |
 | a thing an agent decided (`agent`, then your **Undo**) | the same | the same |
 | a request to leave the plan (`left-the-plan` under `confirm`) | the touch is removed | stay in the plan, or ask |
@@ -259,9 +251,8 @@ vnoc task answer <q> <option> --why "…"
 |---|---|
 | a meeting that is planned (`both-change`, `read-while-changed`, `both-create`, `used-while-removed`) | `first <task>` · `at-merge` (not for `used-while-removed`) · `no-effect` |
 | a meeting that happened (`changed-under`, `read-changed`, `gone`, `already-there`, `parent-changed`) | `still-right` · `replanned` (after the touch, its why or the plan was edited). For `gone` and `already-there` there is no `still-right` |
-| `main-moved`: where the merge leaf goes | `now` · `at-the-end` · `not-now` |
 | `take-from-branch` | `take` · `wait` (until the giver has landed) |
-| a `plan-check` (`similar`, `wide-ripple`, `untied`, `still-used`) | `ok`, with the why. In a plan file it is given with the plan: `ok = { similar = "<why>" }` |
+| a `plan-check` (`similar`, `still-used`, `wide`, `single`) | `ok`, with the why. In a plan file it is given with the plan: `ok = { similar = "<why>" }` |
 | `left-the-plan` | `vnoc task touch <role> <node> --why "…"` is the answer |
 | anything | `vnoc task ask …`: hand it to you, whatever the table says |
 

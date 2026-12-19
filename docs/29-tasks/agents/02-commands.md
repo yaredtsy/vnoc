@@ -12,6 +12,11 @@ commands
 └── 8. the skill
 ```
 
+> **This file says the formats and commands as the code has them today.** The model was made smaller on 2026-12-19
+> ([`../model/00`](../model/00-one-rule.md)): no `unit`, `step`, ripple or `type`; `description` in place of a write's `why`;
+> documents with any names; kinds. The forms after it are in [`../build/06`](../build/06-the-one-rule-again.md) §4, and each of its
+> steps (FR1 – FR8) changes this file together with the code: the tests read the examples here.
+
 ## 1. The list
 
 `vnoc task <verb>`.

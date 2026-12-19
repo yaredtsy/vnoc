@@ -5,7 +5,7 @@ context, rules, skills
 ├── 1. no task is inherited from        why there is no base task
 ├── 2. blockers and context nodes       the two things there are · a read has a why · the node's notes come with it
 ├── 3. rules and skills live on the code   a note on a node, with a tag · they add up down the folders
-├── 4. rules for one piece of work      on the task · they add up down the plan
+├── 4. rules for one piece of work      a document marked `always` · they add up down the plan
 ├── 5. picked when planning             what the plan touches brings its rules · the planner may add
 ├── 6. what the brief shows
 ├── 7. nine cases, checked
@@ -81,9 +81,8 @@ A new model needs a factory in `tests/factories.py`.
 | **a task gets the rules of every node it writes, and of every folder and file above that node, the top first** | "they add up from parent to child": the same idea, down the **folders** and not down the plan. `app/` → `app/models/` → `cart.py` |
 | **a rule may name skills**: `skills: [pydantic-models]` in its header. Whoever writes under that node is told to use them | a skill must be linked to something that is still there. Attached to the node, it is found by every later task, with no parent to look for |
 | for a node a task only **reads**, it gets that node's notes (§2), not the rules of its folders | rules are for writing there. A reader needs what the thing is, not how to build one |
-| a leaf's **ripple** nodes: their rules are listed by title only, each with its command | a ripple of twelve callers in six folders must not put six rule sets in front of one change |
 | which tag means "rule" is a setting: `[tasks] rule-tag = "rule"` | V-NOC gives no tag a meaning by itself (21: `tags.toml`); the project may already call them `convention` |
-| **rules for the whole project are rule notes on the project's root**, `/` (`.vnoc/root/`, [`../../21-agent-cli/10-root-docs.md`](../../21-agent-cli/10-root-docs.md)). Until the root's docs are built (A17 of `docs/21`) they are the top task's `rules.md`; moving them to the root is your act. The root's other docs (an overview, a plan for the whole project) are not printed in a brief: one line says they are there, and `vnoc show /` reads them | the root holds every node, so its rules reach every task of every plan; a rule on one plan's top task would not reach a second plan |
+| **rules for the whole project are rule notes on the project's root**, `/` (`.vnoc/root/`, [`../../21-agent-cli/10-root-docs.md`](../../21-agent-cli/10-root-docs.md)). Until the root's docs are built (A17 of `docs/21`) they are a document marked `always` on the top task; moving them to the root is your act. The root's other docs (an overview, a plan for the whole project) are not printed in a brief: one line says they are there, and `vnoc show /` reads them | the root holds every node, so its rules reach every task of every plan; a rule on one plan's top task would not reach a second plan |
 | **they work without tasks too.** `vnoc show <node>` prints a node's notes already, rules among them; an agent that never heard of tasks and follows the first skill ("read the notes before you change code") still meets them | a rule that only a task can deliver is lost the day someone works without one ([`../agents/05`](../agents/05-going-around.md)) |
 
 | What is in the repository travels with the code | |
@@ -98,11 +97,11 @@ Some rules are about **this job**, not about the code: *"in this refactor, no pu
 
 | Rule | Why |
 |---|---|
-| any task may have a `rules.md` in its folder; a project task and a unit usually do | [`07`](07-plans-and-tasks.md) §4.3, §4.6 |
+| **they are a document of the task, marked `always`** ([`07`](07-plans-and-tasks.md) §4.4): a file of any name, and a task may have several. A task with one file for everything marks that file | a plan can be its rules. Nothing is called a rule by its file's name |
 | **they add up down the plan**: a task's brief has the project task's, then each parent's, then its own | the same adding-up, on the other tree. An agent given one leaf gets all of it |
 | a child adds; it cannot switch off what is above it. Two that disagree are both printed, the nearer last | a rule a child can silence is not a rule |
 | they live in the store, so every worktree has the same ones at once, and they are gone with the plan | right for rules about a job |
-| **a rule that turns out to be about the code is moved to the code**: at the closing review of a unit, each of its task rules is offered with **Keep on a node…** | "every model has an id" was written on the task that made the first model, because `app/models/` did not exist yet. Now it does |
+| **a rule that turns out to be about the code is moved to the code**: when a task with `review` closes, each `always` document under it is offered with **Keep on a node…** | "every model has an id" was written on the task that made the first model, because `app/models/` did not exist yet. Now it does |
 
 So there are two places, and the question that picks between them is one: **is it still true when this work is finished?** Yes:
 on the node. No: on the task.
@@ -142,7 +141,7 @@ Skills and rules can also be chosen, or added, when the plan is made.
 | Rule | Why |
 |---|---|
 | every line says where it is from: which node's note, or which task | "why am I told this" has an answer, and you know where to change it |
-| **the order**: the code's rules first (the root `/`, then each folder down to the file, the class, the node), then the work's (the top task, then each task down to this one, its own `rules.md` last) | the general before the particular, twice |
+| **the order**: the code's rules first (the root `/`, then each folder down to the file, the class, the node), then the work's (the top task, then each task down to this one, its own last). The instruction of each kind that reaches the task is printed with them, with its source ([`00`](00-one-rule.md) §7) | the general before the particular, twice |
 | a limit: 40 lines of rules in all; past it each source is one line with its length and its command | every line of a brief is paid for in every session. Rules that fill the brief hide the task |
 | READ is called CONTEXT, and each node has its why, then its notes | §2 |
 | DOCS are this task's own documents, those of the tasks above it that it points at by name, and those above it marked `always` ([`07`](07-plans-and-tasks.md) §4.4): the path or the address, and its why. The text is never printed | the agent opens what it needs; a brief that carries documents hides the task |
@@ -157,9 +156,9 @@ Held against nine cases:
 | **1** | **a new model**, a year after the base class was written | the rules of `app/models/` and `app/` (notes on the folders). The base class as a context node, with its notes. No old task is looked for | **yes.** This is the case that broke the base task |
 | **2** | **a new driver for a protocol** | the rules on `drivers/`: what a driver must do, the conformance test, the skill for it. The protocol's definition as a context node | **yes** |
 | **3** | **a change to one function** | the rules of its file and folders; the function's own notes ("why we parse twice") before the plan | **yes** |
-| **4** | **a feature across five folders** | each leaf gets the rules of its own folders, and only those. The feature's own rules (on its unit) reach all of them | **yes**, and better than rules on a parent: the leaf in `api/` is not told the rules of `models/` |
+| **4** | **a feature across five folders** | each leaf gets the rules of its own folders, and only those. The feature's own rules (on the feature's task) reach all of them | **yes**, and better than rules on a parent: the leaf in `api/` is not told the rules of `models/` |
 | **5** | **a new project**: no folders yet | the project's rules are rule notes on the root `/` from the start. Rules for folders that do not exist yet are on the project task (§4); as the folders are created, *Keep on a node* moves each to where it belongs | **yes.** Until a folder's rule is moved it reaches only the tasks under that project task, which at that time is all of them |
-| **6** | **a new feature on an old one**, with a new unit | the old feature's rules that were kept on nodes are found. The ones left on its tasks are not | **yes, if they were kept.** That is why the closing review offers it. A rule left on a finished task is lost: the case you found |
+| **6** | **a new feature on an old one**, as a new task | the old feature's rules that were kept on nodes are found. The ones left on its tasks are not | **yes, if they were kept.** That is why the closing review offers it. A rule left on a finished task is lost: the case you found |
 | **7** | **a node is renamed or moved** | its rule notes follow it, by its ID, as every note does | **yes**: what V-NOC was built for |
 | **8** | **an agent works with no task** | `vnoc show <node>` gives it the same rule notes; the hook before an edit can say *"`app/models/` has rules"* | **yes** for rules on nodes. Rules on tasks are not reached, by definition |
 | **9** | **a rule changes while tasks are in hand** | a task rule: told at once, read first. A rule note: when main is brought into the branch, and then read first | **yes**, with the delay that the code itself has |
@@ -188,7 +187,7 @@ What does **not** hold, said plainly:
 | Addition | Step | Cost |
 |---|---|---|
 | a `reads` touch needs a why | TK1, TK3 | none: a check |
-| `skills` on a task; `rules.md` on any task, adding up down the plan | TK1, TK3 (`tasks/told.rs`, no disk: what a task is told, each piece with its source) | small |
+| `skills` on a task; documents marked `always`, adding up down the plan | TK1, TK3 (`tasks/told.rs`: what a task is told, each piece with its source); any file name: FR7 ([`../build/06`](../build/06-the-one-rule-again.md)) | small |
 | **rule notes**: the notes tagged `rule` on a node and on everything above it; `skills:` and `check:` in a rule note's header; a context node's notes | TK4 (the brief), with what the core already reads (`userdata/doc_text.rs`, the tags of 21 C16) | small: a walk up the folders, over notes that are already loaded |
 | `plan`'s answer: the rules and skills each leaf is given | TK5 | small |
 | what a task is told is hashed when it is taken; a change is read first | TK7 | small |

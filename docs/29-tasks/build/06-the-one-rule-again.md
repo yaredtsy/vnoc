@@ -1,0 +1,175 @@
+# 29 · build 06. The one rule, again: what the code drops, and in what order
+
+```
+the one rule, again
+├── 1. what this is                  the model was made smaller; the built code is brought to it, before TK7
+├── 2. what goes, and what replaces it
+├── 3. the steps, in order           FR1 – FR8, each a commit that leaves the branch green
+├── 4. the files after it            task.toml · the plan file
+├── 5. what the later steps become   TK7 and on · phase 2
+└── 6. the documents still to bring in line
+```
+
+## 1. What this is
+
+[`../model/00`](../model/00-one-rule.md) was rewritten on 2026-12-19 with the user: the special cases were taken out, so that one
+rule repeats at every level. The code built up to increment 8 and TK35 still has them. This file is the work that brings the code
+to the model. **It comes before TK7**: TK7 (taking, `next`, `finish`) and phase 2 (meetings between two places) would otherwise be
+built on the marks that are gone.
+
+Nothing was released, so no store is migrated and no old form is read: a step changes the format, the code, the tests and the
+fixture together.
+
+## 2. What goes, and what replaces it
+
+| Goes | Why | Replaced by | Step |
+|---|---|---|---|
+| `why` on a write; a parent with no one-line text | not the same shape at every level | `description` on every task, one line; a task with none has the one above it. `why` stays on a read | FR1 |
+| the ripple: `type = "ripple"`, `of`, `mode`, `names`, `tie`, `skip`, the `↳` number, `[task.ripple]` in a plan file, the situations `untied`, `wide-ripple`, `ripple-grew`, `ripple-outgrew` | a side effect is a task; a special kind of task is a second path with its own edge cases | a parent (*update all callers*) with one leaf for each write. The kind `list` lets it have many children. *Named in N other nodes* stays as a line of `plan`'s answer | FR2 |
+| `type` (`work · ripple · merge · no-code`), `for`, `was` | after FR2 one difference is left, and the task shows it | no field: a leaf with a write is done when the code says so; a leaf with no write is closed by an answer. A leaf handed back as too big is a draft with its old write as its scope (`about`), and nothing more | FR3 |
+| creation tasks added by the core: `auto`, the step at place 0, the count that decides | a count picks the path; the core writes tasks; a special number | a new file or folder that no task creates is made by the first task that writes into it, and its brief says so. A creation task is a normal task whoever plans may write | FR4 |
+| the marks `unit` and `step`; *no unit inside a unit*; *a task above units is never taken*; the order computed inside a unit; `kind`, labels and typed needs only on a unit | how work is done is the worker's choice, not the plan's | a claim on any task ([`../model/00`](../model/00-one-rule.md) §4, built in TK7); a meeting computed for any two tasks; every field on any task | FR5 |
+| no limit on children | a list of twenty is not read | `[tasks] children`, and `children` on a task; `wide` and `single`, said and never refused | FR6 |
+| `plan.md` and `rules.md` as the two fixed files of a task | a plan can be its rules; one person has one file, another has five with their own names | documents: any files, any names; `always` makes one reach everything under the task | FR7 |
+| `kind` as a bare word; `[tasks] review = unit · step · leaf` | nothing about a bug or a spike belongs in the core; a size is a rule by depth | kinds in the settings: an icon, a description, an instruction, lines; `review = true` and `branch` as lines on any task | FR8 |
+| `[tasks] place`; *one checkout holds one unit*; the merge leaf (`type = "merge"`) | control of how people work; a task the core makes | not built, so nothing to remove: they are out of the model. Phase 2 is written again before TK12 (§5) | — |
+
+## 3. The steps, in order
+
+The rules of [`01-order.md`](01-order.md) §2 hold for each. Three more:
+
+- **A removal first, an addition after.** FR1 to FR5 take things out, each making the next one smaller; FR6 to FR8 add.
+- **The examples of [`../storage/02`](../storage/02-the-files.md) §2 and [`../agents/02`](../agents/02-commands.md) §4 are read by the
+  tests at compile time.** A step that changes a format changes those examples in the same commit, to the forms of §4 below.
+- **Each step ends with the fixture true**: `crates/vnoc/tests/fixtures/miniblog-plan/` (likes, follows, the rename, the top),
+  `tools/tasks-try`, and the golden files.
+
+| Step | What it does | Where, in the code as it stands | Its proof |
+|---|---|---|---|
+| **FR1** | **`description`.** A key of every task in `task.toml` and in a plan file. A write touch has no `why`; a read keeps its `why`. A task with no description shows the nearest one above it, marked as from above. The three-word check (`why.rs`, `[tasks] why-min-words`) moves to the description of a leaf that has its own; the setting is `description-min-words`. `plan` refuses `why` on a write with the fix *say it as the task's `description`* | `task.rs` (`TaskFile`, `Touch.why`), `plan_file.rs` (`TASK_KEYS`), `plan_file/build.rs`, `plan_file/rules.rs`, `why.rs`, `brief.rs`, `told.rs`, `serve.rs`, `shared/tasks.ts`, the panel's Brief | every fixture plan reads; the brief of a leaf with no description names its parent's; rule S9 as [`../model/00`](../model/00-one-rule.md) §8 has it |
+| **FR2** | **The ripple is tasks.** `type = "ripple"`, `of`, `mode`, `names`, `tie`, `skip` and `[task.ripple]` are gone, with their four situations and the `↳` number. `rename.toml` is written again: a parent with the leaf that changes `Post`, and a parent *update all users* (`kind = "list"`) with one leaf for each of the four users. The built-in kind `list` is read here for one thing only: it has no child limit (FR6 uses it). A `[[task]]` that nothing hangs under needs no `key`. `still-used` and *named in N other nodes* stay, read from the tasks of the plan | `task.rs`, `plan.rs`, `plan_file.rs`, `plan_file/build.rs`, `plan_file/rules.rs`, `plan_file/answer.rs`, `compute.rs`, `act.rs`, `brief.rs`, `sections.rs`, `ghosts.rs`, `onnode.rs`, `board.rs`, `edit.rs`, `when.rs`, `cli/task/read.rs`; the panel (`Touches.tsx`, `Lists.tsx`, `BriefTab.tsx`), `TaskRow.tsx`, `state/planned.ts` | the rename plan gives the same ghosts, needs and meetings as before, with every touch on a leaf of its own; no code path asks whether a task is a ripple (`grep -ri ripple crates webview extension shared` finds nothing) |
+| **FR3** | **No `type`, no `was`.** `TaskType` is gone: `options` and `closes` on a leaf with no write say what they said. A leaf with no write and neither key is closed by you. `was` and `for` are no longer read | `task.rs`, `plan.rs`, `plan_file/*`, `compute.rs`, `brief.rs`, `edit.rs` | a plan with a question, a piece of research and a thing done by hand reads and prints as before, with no `type` key |
+| **FR4** | **No task is made by the core.** `auto` and the step at place 0 are gone. A new file or folder that no task creates is an *implied* ghost, as today; the brief of each leaf that writes into it says *`blog/store/likes.py` does not exist yet: create it if it is not there*. `plan`'s answer keeps NEW FOLDERS AND FILES, each with the leaves that write into it, and says which have no task of their own. Numbers start at 1 everywhere | `plan_file/build.rs` (the `unmade` pass, `place = 0`), `plan_file/rules.rs` (`new_tree`), `compute.rs` (the number), `ghost_tree.rs`, `brief.rs` | the likes plan has the tasks its file names and no other; its numbers move down by the step that is gone, and every golden file follows |
+| **FR5** | **No `unit`, no `step`.** The two keys are refused in a plan file (with the fix: *leave it out: any task can be taken, whole*). `unit_of`, `NoUnit` and the order computed inside a unit are gone. **A meeting is computed for any two open tasks** that touch one node (the weak rule as today), kept per leaf and added up to every parent; it is information, and never a need. `kind`, `[labels]` and `[[need]]` are read on any task. What each screen grouped by unit, it groups by the children of the task in focus: the TASKS tree shows the tree from the top; the Overview, the List, the Backlog (an idea is a draft child of the focus) and the Board (a card is a child of the focus) follow | `compute.rs`, `plan.rs`, `act.rs`, `store.rs`, `order.rs`, `backlog.rs`, `overview.rs`, `list.rs`, `board.rs`, `turn.rs`, `serve.rs`, `similar.rs`, `here.rs` (`unit` becomes `task`), `plan_file/*`; `webview/src/sidebar/tasks/*`, `webview/src/taskspage/*` | the likes and follows plans show *meets on N nodes* on each other at every level; the Order draws needs only; an idea under the top task has a row in the tree. **A by-hand look by the user comes after this step**: the tree, the Overview and the Board on Miniblog and on `--big` |
+| **FR6** | **The child limit.** `[tasks] children = { min = 2, max = 5 }` in the settings; `children` on a task (`{ max = 9 }`, `"any"`); the nearest wins. `plan`'s answer names each parent outside it: `wide`, `single`. `ok = { wide = "<why>" }` on the parent answers it. Never a refusal. A row outside its limit has a quiet mark in the tree and the List | `when.rs`, `told.rs`, `plan_file/rules.rs`, `plan_file/answer.rs`, `list.rs`, `serve.rs`; the row views | the top of `--big` is named `wide`; a `list` parent is not |
+| **FR7** | **Documents.** A `[[doc]]` has one of `file` (a file in the task's own folder), `path` (in the repository) or `url`, and may have `name`, `why`, `always`. Any `.md` file in a task's folder with no `[[doc]]` line is its document. A brief prints the task's own files; the files of the tasks above it marked `always`, the top first, 40 lines in all and then by name; `path` and `url` are named, never printed. `edit --doc <name> --file <from> [--always]` writes one; `edit --rules-file` is that command with `--doc rules.md --always`. In a plan file: `plan` (the text of `plan.md`), and `[[task.doc]]` with `text`, `path` or `url` | `store.rs` (`read_text`, `put_text`: any name), `task.rs` (`Doc`), `told.rs`, `brief.rs`, `edit.rs`, `cli/args.rs`, `plan_file.rs`; the panel's Brief and its *Edit rules* | a task with `spec.md` and `notes.md` shows both; a file marked `always` on the top task is in the brief of a leaf three levels down, with its source; a task with one file and nothing else works |
+| **FR8** | **Kinds, and two lines.** `[tasks.kind.<name>]` in `.vnoc/vnoc.toml`: `icon`, `description`, `instruction`, and any line a task may have. Built in: `feature`, `bug`, `spike`, `question`, `research`, `by-hand`, `list`. The walk of `told.rs` reads a task's kind as lines on that task, under the task's own. A brief prints the instructions that reach it, each with its source. Every row and card draws the icon. `review = true` and `branch = "<name>"` are read on any task and in a plan file; the brief shows the branch; `plan`'s answer says once when nothing is reviewed, as it does for `commit` | `when.rs`, `told.rs`, `task.rs`, `plan_file.rs`, `brief.rs`, `serve.rs`, `shared/tasks.ts`; the row and card views | a `spike` is an experiment with no review without either line typed; a kind of the project's own (`spec`) shows its icon and its instruction; a word with no table is kept and named once. **A by-hand look by the user comes after this step** |
+
+After FR8: **TK7**, as §5 has it.
+
+## 4. The files after it
+
+Not read by any test: these are the forms the examples of [`../storage/02`](../storage/02-the-files.md) §2 and
+[`../agents/02`](../agents/02-commands.md) §4 take, step by step.
+
+A leaf, and a parent, in the store:
+
+```toml
+# <store>/tasks/k7f3/task.toml         a leaf
+id          = "k7f3"
+title       = ""                       # empty on a leaf: its node's name is shown
+description = "catch every error from charge_payment, not only a timeout"
+parent      = "k2b0"
+place       = 1.0
+state       = "doing"
+check       = "pytest tests/test_checkout.py"
+
+[[touch]]
+role = "changes"                       # the one write: it has no why, the task's description is it
+node = "app/checkout.py::checkout_order"
+seen = "5d20a1c47be093f2"
+
+[[touch]]
+role = "reads"
+node = "app/payments.py::charge_payment"
+why  = "what it raises when the card is declined"
+seen = "91c4e07a3d58b2c6"
+```
+
+```toml
+# <store>/tasks/k2b0/task.toml         a parent
+id          = "k2b0"
+title       = "Give the stock back when a payment fails"
+description = "a failed payment cancels the order and frees its stock"
+kind        = "bug"                    # the kind brings review = true and its instruction
+commit      = true
+branch      = "fix-stock-leak"         # shown in the brief; nothing more
+due         = "2026-12-20"
+
+[[doc]]
+file = "spec.md"                       # in this task's folder: printed in its brief
+
+[[doc]]
+file   = "rules.md"
+always = true                          # reaches everything under this task
+
+[[doc]]
+path = "docs/payments/webhooks.md"     # in the repository: named, with its why
+why  = "the events we must handle, and their order"
+```
+
+A change with its side effects, in a plan file:
+
+```toml
+[[task]]
+key         = "order"
+title       = "charge_payment takes the order"
+description = "charge_payment takes the order, not the amount"
+check       = "pytest tests/test_payments.py"
+commit      = true
+
+[[task]]
+under   = "order"
+changes = "app/payments.py::charge_payment"
+
+[[task]]
+key         = "callers"
+under       = "order"
+title       = "update all callers"
+description = "everyone who calls charge_payment passes the order"
+kind        = "list"
+
+[[task]]
+under   = "callers"
+changes = "app/checkout.py::checkout_order"
+
+[[task]]
+under   = "callers"
+changes = "app/refunds.py::refund_order"
+
+[[task]]
+under       = "callers"
+changes     = "app/retry.py::retry_charge"
+description = "passes the order it already loads; the amount argument goes"
+```
+
+The check is on `order`, so it runs once, when `order` closes: the code may be broken between its leaves. Whoever takes `order`
+takes all of it.
+
+## 5. What the later steps become
+
+Each is brought to the planner's loop as its own rows of [`01-order.md`](01-order.md) §6 before it is written out.
+
+| Step | As written | Becomes |
+|---|---|---|
+| **TK7** | `next` takes a unit and gives a leaf; a step is given whole; a unit inside a unit is refused | **a claim on any task** ([`../model/00`](../model/00-one-rule.md) §4): `next` gives the next ready leaf under what the caller holds, or the next that nobody holds; `take <id>` takes any task, whole; `finish` on a held parent finishes what is under it. S5 is the one refusal: a task under or above a held one. `here.toml` keeps the task taken and the leaf in hand. `show <id> --prompt` is the brief of a parent taken whole |
+| **TK8** | a leaf handed back as too big keeps `was` and `tie`; the ripple's `skip` | handed back as too big: a draft with its write as `about`. A leaf that needed no change is finished with `--nothing` and its line |
+| **TK10** | the skill teaches leaf, ripple, step | the skill teaches: split until a leaf is one write; side effects are leaves under a parent; two to five children; give the top a kind |
+| **TK12** | fifteen families, `[tasks] place`, `[tasks] review` | the families as [`../model/05`](../model/05-situations-and-settings.md) has them; neither setting |
+| **TK13 – TK20** (phase 2, [`04`](04-phase-2-two-worktrees.md)) | flags between units, the merge leaf, `main-moved` as where the merge leaf goes | **read again against the model before TK12, and written again**: a planned meeting becomes a question when both tasks are in hand in two places (C10); a landing is one message to each holder that must bring main in; *nothing lost, nothing doubled* is checked when the second side closes |
+| the screens after increment 8 | a row and a card for a unit | a row and a card for a child of the focus, with its kind's icon |
+
+## 6. The documents still to bring in line
+
+The model files `00`, `01`, `02`, `03`, `05`, `07`, `08`, `09`, `10`, the README and the outline say the model as it is now.
+These still use words that are gone (`unit`, `step`, `ripple`, `tie`, the merge leaf, `rules.md`). Where one of them and
+[`../model/00`](../model/00-one-rule.md) differ, the model wins.
+
+| File | What it still says | When it is brought in line |
+|---|---|---|
+| [`../storage/02`](../storage/02-the-files.md), [`../agents/02`](../agents/02-commands.md) | the formats and commands as built | by each step of §3, with the code, in the same commit |
+| [`03`](03-phase-1-files-and-commands.md), [`05`](05-phases-3-to-5.md): the *as built* tables | what was built | never rewritten: they are true of the commits they name. Each FR step adds its own *as built* |
+| [`03`](03-phase-1-files-and-commands.md) TK7 – TK11, [`04`](04-phase-2-two-worktrees.md), [`05`](05-phases-3-to-5.md): the steps not built | the steps in the old words | by the planner, each before its prompt is written (§5) |
+| [`../model/04`](../model/04-drift-and-as-built.md), [`../model/06`](../model/06-edge-cases.md) | *unit* where *the place a task is worked* is meant; cases A1 – A8 about a ripple | by the planner, before phase 2: a case about a ripple is a case about the leaves under a list parent, or is gone |
+| [`../agents/01`](../agents/01-reaching-the-agent.md), [`03`](../agents/03-agent-and-model.md) – [`06`](../agents/06-context-and-seams.md), [`../screens/02`](../screens/02-the-screens-plan.md) | a unit's agent; the unit's row and card | with TK7, TK10 and FR5 |
+| [`../stories/`](../stories/01-stories.md) | Miniblog's stories with units and ripples | with the step that first runs a story (TK11) |

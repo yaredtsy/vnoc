@@ -1,7 +1,7 @@
 # 29. Handoff: planning and reviewing the tasks build
 
 For the agent that takes this over (Opus). Read this file first, then the files of §3. **§6 and §7 say where the build stands and
-what to do first** (last written 2026-12-13).
+what to do first** (last written 2026-12-19: the model was made smaller, and the code is brought to it before TK7).
 
 ## 1. Your role
 
@@ -29,11 +29,14 @@ high-level questions (§8).
 
 ## 3. Read, in this order
 
-1. `README.md`: what ships first, the decisions D1 to D50, the open questions.
-2. `model/00-one-rule.md`: the rule everything follows. Where another file says more, this one wins.
-3. `build/01-order.md`: the rules for every step (§2), the module (§3), and **§6: what must be decided before which step**.
-4. The step you are about to hand out, in `build/03` (phase 1) or `build/04` (phase 2), and every model file it names.
-5. `stories/03`, `04`, `05`: the three stories on paper, with their findings.
+1. `README.md`: what ships first, the decisions D1 to D57, the open questions.
+2. `model/00-one-rule.md`: the rule everything follows, and **the test at its top for every addition**. Where another file says more,
+   or another thing, this one wins. Several files still use the words of before (`unit`, `step`, `ripple`): `build/06` §6 lists them.
+3. `build/06-the-one-rule-again.md`: what the built code drops, the steps FR1 to FR8 in order, the formats after them, and what
+   TK7 and phase 2 become. **It is the work in front of you.** `model/10-later.md` is not to be built.
+4. `build/01-order.md`: the rules for every step (§2), the module (§3), and **§6: what must be decided before which step**.
+5. The step you are about to hand out, in `build/03` (phase 1) or `build/04` (phase 2), and every model file it names.
+6. `stories/03`, `04`, `05`: the three stories on paper, with their findings.
 
 `agents/06-context-and-seams.md` is a direction, not a build step. Nothing in it is built until the user says so.
 
@@ -118,6 +121,8 @@ Rules that every prompt carries:
 | **TK33e** | built and reviewed: `804745d` (the Overview's parts as boxes, each scrolling by itself; the name drawn once; *stuck* is what will not move), its rows `e1216dc`. On `--big` nothing is stuck. **A repeated flake**: the window test *a click on a rule's source selects the task it is from* (`tasks.test.ts`) failed in two of five runs here and once in four in TK38b, with no change near it: a row for `docs/28` (reliable tests) when that work resumes. Next: the user's by-hand pass, then piece C written out |
 | **increment 7** | piece C. **First part built and reviewed:** TK9 `cbb574f`, TK25a `22abfcd`, TK25 `1bda5bb`, as built `8fdf9ab` (TK9's [check]: `vnoc-search` unchanged, ghosts are a corpus of their own). Ghosts in the structure and on the canvas, `▣ n`, the lens, Show Planned Nodes: as `screens/02` §7. `similar.rs` stays an exact-name lookup (build/03 TK9 rewritten); a ghost's `plan.md` in search is a *later* row. The three main-window failures (skeleton, bend) need the Bend driver, as in every step since TK33. **Second part built and reviewed:** TK25b `f701fa1`, as built `643f7d7` (the filter *On node*, `code ▾`, Tasks on This Node, New Task Here). TK25b's test list missed `1.2.2`, which reads `count_likes` in `blog/store` (the reviewer's). **Next: the user's by-hand pass of piece C**; to raise in it: a filtered row's second line repeats its own number (`+ 1.1.2` under `1.1.2 + save_like`); an idea under the top task has no row in the TASKS tree (it lists units) |
 | **increment 8** | piece D built and reviewed: TK34a `5c09c3f` (the Order), TK34b `c630e26` (the Backlog), TK34 `c85c3c9` (the views), as built `4e43ffa`. The Order of likes is as `vnoc task show`'s needs give it (four columns, the longest chain 4 leaves); the Backlog ranks by drag. TK34b's test said the three plans are proposed, but the tests' Miniblog plans likes by you (the reviewer's, again). Seen: the Order at the top of `--big` is a tangle (about 11 000 arrows: its made-up parts each write files in one place). **The user's by-hand notes** (2026-12-16): a hovered row's buttons overlap its right side in TASKS; a `?` on each Overview box that says what it shows (both being agreed); all three built and reviewed: TK34c `7232e90` (the Order: cards over arrows, a selected leaf's chain in front), TK38c `612ce9d` (a hovered TASKS row's buttons keep their room), TK33f `b54b474` (a `?` on each Overview box), as built `fa374ed`. Then **TK38e** `769cba3` (the pages take no padding from the editor: Cursor puts its webview defaults outside any CSS layer) and **TK38d** `0af4153` (the panel's waits grouped by where they are, *tree · flat*), as built `fedd406`, reviewed. **TK38e was checked with Cursor's CSS inside VS Code**: Cursor 3.34.14 refuses Playwright's switches; the user looks once in real Cursor. Seen, not decided: the Order at the top of `--big` is still a tangle of arrows; a hovered Structure row's buttons cover its end as TASKS rows' did |
+| **TK25c, TK35a, TK35** | built: TK25c `105cb6d5` (a hovered Structure row's buttons keep their room), TK35a `3cdefa8f` (the core answers the Board), TK35 `2bdfbfa6` + `371b66fa` (the Board, read only); as built in `build/05` (`f008897f`). The Board's drags wait for the work verbs: their row in `build/01` §6 has Fable's answer |
+| **the one rule, again** | **2026-12-19, the user with Fable: the model was made smaller.** Gone: the marks `unit` and `step`, the ripple, the task types, the merge leaf, `was` and `tie`, creation tasks made by the core, `[tasks] place` and `[tasks] review`, the fixed files `plan.md` and `rules.md`. New: a `description` on every task, a claim on any task, a meeting computed for any two tasks, two to five children, documents with any names, kinds in the settings, `review` and `branch` as lines. The model files, the README and the outline say it; **the code does not yet**: `build/06`, FR1 to FR8, before TK7. None is written out or started |
 | **guarding against the agent** | no new rule and no new code now (hooks come later): the answer with no code, one row under *later, with hooks*, and go on. These need not go to Fable |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
 | TK4 and on | each has rows in `build/01` §6 |
@@ -141,10 +146,15 @@ Decided with the user, and in the files:
 | a bare repository opened on its own folder has the store its worktrees have; plans of new code work there, work verbs do not | `storage/01` §2 |
 | `list`, `next`, `turn` read every `task.toml` and the logs of the tasks that are not done, dropped or landed | `storage/01` §4 |
 | where a unit is worked is a choice, `[tasks] place`: a worktree, a branch in this checkout, or this checkout as it is (D51). Phase 1 is `here` | `model/03` §2 |
+| the test for every addition: no rule by depth, by a special type of task, or by a count; no task made by the core; no control of how the work is done (D57) | `model/00`, top |
+| each write is one small leaf; side effects are leaves under a parent that says what they are; a leaf with no description has its parent's (D7, D8) | `model/01` §3, §4 |
+| the designs for later are out of the model files: pass-down and its hold, what is learned going up, the lead and the ladder, an agent as a review stage, a branch that work lands on | `model/10` |
 | a task may have a home folder; documents have names; a sub-task points at the ones it needs; `export` writes the tree there (D52). Read in TK4; used for real in TK11a, after stop 1 | `model/07` §4.4, `build/03` TK11a |
 
 Rejected by the user; do not bring back: narrowing a change by the nodes a paragraph names · a commit mark placed by the system ·
-the top of a file as a node of its own · automatic trial merges · many tagged markdown files on a task.
+the top of a file as a node of its own · automatic trial merges · many tagged markdown files on a task · a special kind of task
+(the ripple, the merge leaf, a `type`) · a mark that says how the work is done (`unit`, `step`, `place`) · several writes on one leaf ·
+a task the core adds to a plan · a file name that means something (`rules.md`).
 
 Open and not blocking a step: where rules, skills and documents go when a task is done (one *Keep*) · the four questions of
 `agents/06` §9 · the hold's trigger (a typo would hold every agent): the user wants a story before it goes into the plan.
@@ -153,10 +163,23 @@ Open and not blocking a step: where rules, skills and documents go when a task i
 
 Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
-1. **Piece E, in two** (the user left the choice to the planner, 2026-12-16; the pick: watch a real agent run the loop before the Board is drawn on it). **First half: TK7 and the skill's first page**, no screen; the user tries it in a terminal with a real agent on Miniblog's likes plan. Then the Board as its own prompt. Before TK7 is written out: its text in `build/03` asks for a fix already made (`e9843c6`, *a plan's summary counts leaves*), and carries what the user's rule of 2026-12-13 puts after the core (a leaf handed back *too big*, a rule note's own `check:`, an `after` ripple). Bring each as a row of `build/01` §6 with a pick, one at a time; then write increment 9's first half in `build/05`.
-2. **Open from the user's look, not decided:** the Order's tangle at the top of `--big` (pick: draw only the arrows no two others imply, computed by the core); a hovered Structure row's buttons (pick: TK38c's rule there too).
-3. **Questions:** none open. `screens/02`'s were all answered on 2026-12-13 (`3cd8f1fb`) and are in the files.
-4. **The disk** had 9.9 GB free on 2026-12-16. Check `df -h` before each prompt; ask the user to free space below 3 GB; never delete.
+1. **FR1 to FR8, in the order of `build/06` §3**, one at a time. For each: read the code its row names (the row says where the
+   thing is today, not every line that changes); bring what the row leaves open as rows of `build/01` §6, each with your pick;
+   write the step out under it in `build/06`, in the form of `build/03` (files, tests, the examples of `storage/02` and
+   `agents/02` that change in the same commit, the commit message); write its prompt; review its report against the diff and
+   against `model/00`. Each step ends with the fixture, `tools/tasks-try` and the golden files true. **The user looks by hand after
+   FR5 and after FR8**; their notes become rows of `build/01` §6.
+2. **Then TK7 and the skill's first page**, as `build/06` §5 has it: a claim on any task, `next`, `take`, `finish`. No screen; the
+   user tries it in a terminal with a real agent on Miniblog's likes plan. Then the Board's drags and its verbs. TK7's text in
+   `build/03` is written again first: it also asks for a fix already made (`e9843c6`), and carries what the user's rule of
+   2026-12-13 puts after the core (a rule note's own `check:`).
+3. **Before TK12: phase 2 (`build/04`) is read against the model and written again** (`build/06` §5): no unit, no merge leaf; a
+   meeting is a question only in two places; a landing is one message. Bring it to Fable if a rule of `model/03` does not hold.
+4. **The documents of `build/06` §6** are brought in line when its table says, never all at once.
+5. **Open from the user's look:** the Order's tangle at the top of `--big`. Look again after FR5: the Order then draws needs only,
+   and a meeting is no need.
+6. **Questions:** none open. `screens/02`'s were all answered on 2026-12-13 (`3cd8f1fb`) and are in the files.
+7. **The disk** had 9.9 GB free on 2026-12-16. Check `df -h` before each prompt; ask the user to free space below 3 GB; never delete.
 
 **One planner at a time.** Two sessions planning in this tree at once edit the same files; the user names which one plans.
 
@@ -682,10 +705,11 @@ The user wants only the high-level questions to reach Fable. Everything else is 
 
 | Yours | To Fable |
 |---|---|
-| the prompt of a step; the review of a report | a change to the rule of `model/00`, or to one of D1 to D50 |
+| the prompt of a step; the review of a report | a change to the rule of `model/00`, or to one of D1 to D57 |
 | stale text, counts, links, a step's wording | a change to `task.toml` or `log.jsonl` after TK1 has landed |
 | a row of `build/01` §6 that has a pick and touches one file | a finding that touches more than one model file, or that two decisions answer differently |
-| a failing test, a missing tool, a flaky check | anything about the ladder, pass-down, the hold, the seams of `agents/06`, or *Keep* |
+| a failing test, a missing tool, a flaky check | bringing anything of `model/10` into the model; the seams of `agents/06`; *Keep* |
+| writing a step of `build/06` out; bringing a file of its §6 in line with the model | anything that fails the test of `model/00`: a rule by depth, a special type, a count, a task made by the core |
 | what a trial's numbers mean for the skill's words | whether a phase is cut, split or reordered |
 | | a message of the user about the design that you can read two ways, after you have asked them once |
 
