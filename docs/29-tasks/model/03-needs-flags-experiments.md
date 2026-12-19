@@ -318,7 +318,7 @@ An experimental task touches nodes other branches need. It must not force checks
 merged; and its state must be tracked.
 
 **A task can be an experiment** (D15): `experiment = true` on it, or on a task above it ([`00`](00-one-rule.md) §7). The kind
-`spike` brings it. It is asked for when the plan is made (`vnoc task plan --experiment`), or switched on a task that nobody has
+`spike`, as V-NOC writes it, brings it. It is asked for when the plan is made (`vnoc task plan --experiment`), or switched on a task that nobody has
 started.
 
 | For an experiment | Rule | Why |

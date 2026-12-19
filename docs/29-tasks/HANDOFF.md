@@ -147,6 +147,7 @@ Decided with the user, and in the files:
 | `list`, `next`, `turn` read every `task.toml` and the logs of the tasks that are not done, dropped or landed | `storage/01` §4 |
 | where a unit is worked is a choice, `[tasks] place`: a worktree, a branch in this checkout, or this checkout as it is (D51). Phase 1 is `here` | `model/03` §2 |
 | the test for every addition: no rule by depth, by a special type of task, or by a count; no task made by the core; no control of how the work is done (D57) | `model/00`, top |
+| every kind is in the configuration, the default ones too: `vnoc init` writes them into `.vnoc/vnoc.toml`, each is edited or removed there, and the core has no kind of its own (D54; the user, 2026-12-19) | `model/00` §7 |
 | each write is one small leaf; side effects are leaves under a parent that says what they are; a leaf with no description has its parent's (D7, D8) | `model/01` §3, §4 |
 | the designs for later are out of the model files: pass-down and its hold, what is learned going up, the lead and the ladder, an agent as a review stage, a branch that work lands on | `model/10` |
 | a task may have a home folder; documents have names; a sub-task points at the ones it needs; `export` writes the tree there (D52). Read in TK4; used for real in TK11a, after stop 1 | `model/07` §4.4, `build/03` TK11a |

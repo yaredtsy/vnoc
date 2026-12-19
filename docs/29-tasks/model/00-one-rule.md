@@ -212,7 +212,7 @@ them, so it is one function (`tasks/told.rs`).
 way you work: nothing about a bug, a spike or a spec is built into the core.
 
 ```toml
-# .vnoc/vnoc.toml
+# .vnoc/vnoc.toml          the kinds V-NOC starts a project with are written here: edit them, remove them, add your own
 [tasks.kind.spike]
 icon        = "beaker"
 description = "an experiment: find out whether something works"
@@ -231,7 +231,9 @@ review      = true
 |---|---|
 | a kind has an `icon`, a `description` (for whoever picks it) and an `instruction` (printed in the brief of the task and of everything under it) | a tag, and the words that say what to do with it |
 | **it may hold any line a task may have** (`review`, `commit`, `[[reviewer]]`, `experiment`, `children`, `[run]`, `[when]`, `check`). `kind = "spike"` on a task reads as if the kind's lines were written on that task; a line on the task itself wins | one walk: a kind is a set of lines, written once and used by name |
-| **built in, and yours to change:** `feature` · `bug` · `spike` · `question` · `research` · `by-hand` · `list` (`children = "any"`). You add your own: `spec`, `release`, `migration` | defaults for a start, not a model |
+| **every kind is in the configuration, the default ones too.** V-NOC starts a project with seven, written into `.vnoc/vnoc.toml` as tables like the two above: `feature` · `bug` · `spike` · `question` · `research` · `by-hand` · `list` (`children = "any"`). Each is yours to edit or remove, and you add your own beside them: `spec`, `release`, `migration` | a default you cannot see cannot be changed, and one the core keeps for itself is a second place to look. The file is the one place a kind is read from |
+| **the core has no kind of its own.** `vnoc init` writes the seven; in a project whose `vnoc.toml` has none, `vnoc task kinds --defaults` writes them (your command, and a button on the settings page). `plan`'s answer says once when a project has no kinds | writing into your repository is your act, never a side effect of a plan |
+| `vnoc task kinds` lists the kinds in force, each with its icon, its lines and the file it is from. On screen they are a list on the settings page, edited there | |
 | a kind is set on any task. A word with no table is kept, shown with a plain icon, and named once in `plan`'s answer | |
 | a kind never changes what the core computes: needs, meetings, drift and as built come from the touches alone | a kind is words and settings, so a new one needs no code |
 

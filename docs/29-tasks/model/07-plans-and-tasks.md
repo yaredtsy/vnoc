@@ -331,7 +331,7 @@ Built up to increment 8 in the words of before; what changes in the code is [`..
 |---|---|---|
 | the state `draft` at any depth; `proposed` on any branch; a draft is turned into a task in place, and `next` on a draft gives that job | TK1 (the fold), TK3 (never ready), TK6 (approve a branch) | small |
 | a leaf with no write (a question, research, a thing done by hand); `needs` on them; the decisions under a task | TK1, TK3 (needs), TK8 (answer, pass); no `type`: FR3 | small: a question leaf is TK8's `ask` without a holder |
-| `commit`, `review`, `branch`; `key`; documents | TK1 (the fields), TK4 (`show --prompt`, `outline`), FR7, FR8; TK7 (`take` gives a parent, whole) | medium: `--prompt` is a second way to print a brief |
+| `commit`, `review`, `branch`; `key`; documents | TK1 (the fields), TK4 (`show --prompt`, `outline`), FR6, FR7; TK7 (`take` gives a parent, whole) | medium: `--prompt` is a second way to print a brief |
 | `plan --under <id>`: split a draft; `--replace` with the difference node by node; the split against the draft's scope | TK5 | small: `plan` with another parent, and one comparison |
 | documents marked `always` printed in briefs | TK4; any file name: FR7 | small |
 | a leaf handed back as too big becomes a draft | TK8 | small |
