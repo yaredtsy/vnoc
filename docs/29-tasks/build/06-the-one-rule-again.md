@@ -151,6 +151,26 @@ shared tools/tasks-try` finds nothing (tests included).
 
 Commits: `tasks FR1: no check names a removed key` · `tasks FR2: the ripple is tasks`.
 
+### FR2, as built
+
+What the rows above leave open, settled while FR2 was built. Where two documents differ, the one that is the model wins.
+
+| What | As built |
+|---|---|
+| **the line *named in N other nodes*, and the number the rename was to give** ([`§3`](#3-the-steps-in-order) FR2's tests, and [`01-order.md`](01-order.md) §6: *`Post` is named in N other nodes; 4 of them are changed by this plan*) | built as decided: the node's own name, the nodes that name it but for itself and what is in it, and how many of those a leaf of the plan writes (the node, or one that holds it). **On Miniblog the rename's line is `Post` is named in 6 other nodes; 0 of them are changed by this plan**: the four users read `post.body` and never write the word `Post`, so none of them is among the nodes that name it. A user of a field names the field, not its class: for a rename the line does not tell what the old `names = "body"` told. Not changed: it is for the user to say whether the word searched should be another |
+| the line is on every leaf that changes or removes | as before: each of the four users has one too (*`update_post` is named in 1 other node; 0 of them are changed by this plan*) |
+| the likes plan's own ripple (the rows name only `rename.toml`) | the leaf `register` (`adds blog/api/app.py::create_app`, *the app serves the new likes router: register it*), the last child of *Show them*. Likes has now 7 leaves, one more than `OPEN_AT` (6): the Order first draws its lane folded, and the tests that click a leaf of it open the lane by hand. The one leaf that registers the router has the full rules of `create_app`'s folders (the ripple's node had their titles only) |
+| keys in `rename.toml` | the four users have keys (`update`, `show`, `search`, `rank`) so that the tests can name their ids: a key is not stored. A leaf with no key is read as before (`#7`: the number of its place in the file) |
+| `not-given` | the reader's read is deleted from its file (the answer says *their touches are gone*); the `touch removed` record has the read as it was, **with the splitter's why in its `why`** (the read's own why is not in that record: it is in the log before) |
+| `with` and `after` | no need of the kind is left, and the loop of two removals says only *make them one leaf (all their `removes` touches in it)*. That sentence is older than S2 (a leaf has one write) and is not true of it: not changed here |
+| the situations and the answers | `ok = { similar, still-used }` are the two names a plan answers; any other (the old `untied`, `wide-ripple`) is refused as any unknown name. The answer of `plan` has no *widest* list, no `untied`; `named_in` is `{ node, others, changed }` |
+| the wire | `RowKind` has no `ripple`; a touch of the panel has no `depth`, `tie`, `skipped`; the panel has no `widest`; a mark's `how` is `writes · reads · about`; a lit node has no `ripple`; the brief has no `ripple` and no `rules.ripple`; `vnoc task show --rules` has no `ripple`. The panel of a proposed task keeps its summary line and loses *Widest ripples*: nothing takes its place until FR8 (`wide`) |
+| a `why` on a task of a stored file, or `type = "ripple"` | `why` is a key like any other that is kept; `type = "ripple"` is an unknown type (*is not one of work, merge, no-code*): both as any unknown word. In a plan file a `why` on a task is refused as an unknown key, whose nearest key is `key` (*did you mean `key`?*: what the distance of two letters gives) |
+| the golden files | `task-panel-ripple.json` is deleted; `task-panel-list.json` (the panel of the parent *update every user of the field*) takes its place in the list of panels. `task-order.json` is asked with likes opened, so that it still has a lane with a date and a commit; the other 30 that changed follow the fixture, and each was read |
+| `storage/02` §2, `agents/02` §4 | the ripple block and `names` are out of storage/02 (its examples are 5, not 6; the *about* example has one touch, and *its write is its scope*); the plan file example of agents/02 has a list parent with two leaves and a leaf that registers the router (10 tasks); the brief's RIPPLE part, `skip <node>` and the rules of a ripple are out of agents/02. **Left**: agents/02 §8 rule 2 (the skill: *ripple … each node with its tie; prefer `after`*), for TK10 |
+| `crates/vnoc/examples/tasks_checks.rs` | the TK0 measurement keeps its own copy of the old plan file (a `ripple` table, `tie`): it is the measure of check 6 and is not read by the product. Not changed |
+| the test of an unknown table | no source file spells the removed key: the unit test makes the word from two pieces |
+
 After FR8: **TK7**, as §5 has it.
 
 ## 4. The files after it
