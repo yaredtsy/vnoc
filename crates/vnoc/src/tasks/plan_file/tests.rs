@@ -2384,6 +2384,48 @@ fn options_without_no_code_is_refused_and_with_it_from_above_is_not() {
 }
 
 #[test]
+fn research_may_read_and_a_draft_may_not() {
+    let read = "reads = [ { node = \"blog/feed.py::rank_posts\", why = \"to see how it orders posts\" } ]\n";
+    // research: `no-code`, with `reads`
+    let c = run(&one_leaf(&format!(
+        "no-code = true\ndescription = \"read the feed and say how it orders posts\"\n{read}"
+    )));
+    accepted(&c);
+    let plan = folded(&c);
+    let id = id_of_key(&c, "a");
+    assert_eq!(plan.state(&id), Some(Stored::Todo));
+    let roles: Vec<_> = plan
+        .task(&id)
+        .unwrap()
+        .file
+        .touches
+        .iter()
+        .map(|t| (t.role, t.node.to_string()))
+        .collect();
+    assert_eq!(
+        roles,
+        vec![(Role::Reads, "blog/feed.py::rank_posts".to_string())]
+    );
+    // `no-code` from above gives it too
+    let text = format!(
+        "{UNIT}\n[[task]]\nkey = \"n\"\nunder = \"u\"\ntitle = \"Look\"\ndescription = \"look before building\"\nno-code = true\n\n[[task]]\nkey = \"a\"\nunder = \"n\"\ndescription = \"read the feed\"\n{read}"
+    );
+    accepted(&run(&text));
+    // a draft: no write, no `no-code`: its scope is `about`
+    let c = run(&one_leaf(&format!("description = \"an idea\"\n{read}")));
+    assert!(
+        refused_with(&c, "a draft has none, its scope is `about`"),
+        "{:?}",
+        reasons(&c)
+    );
+    assert!(
+        c.refusals[0].fix.contains("no-code = true"),
+        "{}",
+        c.refusals[0].fix
+    );
+}
+
+#[test]
 fn a_write_under_a_no_code_task_is_refused_whether_the_line_is_its_own_or_from_above() {
     // its own
     let c = run(&one_leaf(

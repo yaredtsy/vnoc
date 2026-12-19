@@ -8,7 +8,7 @@
 //! | [`NeedKind::Ghost`] | a leaf that reads, changes or writes into a node another leaf creates (`model/02` §2, `model/03` §1) |
 //! | [`NeedKind::Giver`] | a read or a change of a node nothing creates yet, `from` a task that will (a draft: never met) |
 //! | [`NeedKind::Order`] | two leaves of one unit that write one node, or one inside the other (`model/03` §2) |
-//! | [`NeedKind::Removal`] | a `removes` leaf waits for everything of its unit that reads or changes what it removes, or writes a node that names it (`model/01` §3) |
+//! | [`NeedKind::Removal`] | a `removes` leaf waits for everything of its unit that reads or changes what it removes, or writes a node that names it, but not for a task that removes such a node (`model/01` §3) |
 //! | [`NeedKind::Typed`] | `[[need]]` in a `task.toml`: by hand, or from an answer |
 //!
 //! A need is on a **leaf**. A need typed on a task with subtasks holds for every leaf
@@ -629,10 +629,10 @@ impl Builder<'_, '_> {
                         if user == remover {
                             continue;
                         }
-                        for u in by_owner[user]
-                            .iter()
-                            .filter(|m| !m.implied && m.touch.role.is_write())
-                        {
+                        // a task that removes a node naming it is no wait: that caller goes too (`model/01` §3)
+                        for u in by_owner[user].iter().filter(|m| {
+                            !m.implied && m.touch.role.is_write() && m.touch.role != Role::Removes
+                        }) {
                             // the node itself, what is inside it and what holds it are the rules of `pair`, not this one
                             if lie(&u.touch.node, &r.touch.node) != Lie::Apart {
                                 continue;
@@ -886,26 +886,7 @@ impl Builder<'_, '_> {
             path.reverse(); // start … last
             let mut names: Vec<String> = path.iter().map(|t| self.label(t)).collect();
             names.push(self.label(start));
-            // removals whose nodes name each other: each waits for the others, so no order is right, and moving a task only moves the refusal.
-            // The way out is in how the removals are made (`model/01` §3: a removal's own leaf is not a caller)
-            let removals = path.iter().enumerate().all(|(i, t)| {
-                let next = &path[(i + 1) % path.len()];
-                plan.touches(t).iter().any(|x| x.role == Role::Removes)
-                    && self
-                        .needs
-                        .iter()
-                        .any(|n| n.holder == *t && n.on == *next && n.kind == NeedKind::Removal)
-            });
-            let fix = if removals {
-                // the refusals of "a caller placed after its removal" are the same loop, said from one side
-                self.refusals.retain(|x| {
-                    x.kind != RefusalKind::RemovedBefore
-                        || !x.tasks.iter().all(|t| path.contains(t))
-                });
-                "these removals name each other, so none can go first: put them under one parent, with the check on the parent".to_string()
-            } else {
-                "break it: move one of the tasks (`vnoc task move`), or take out a need you typed (`vnoc task need`)".to_string()
-            };
+            let fix = "break it: move one of the tasks (`vnoc task move`), or take out a need you typed (`vnoc task need`)".to_string();
             self.refusals.push(Refusal {
                 kind: RefusalKind::Loop,
                 why: format!("a loop of needs: {}", names.join(" → ")),
@@ -2217,11 +2198,6 @@ mod tests {
         assert_eq!(loops[0].why, "a loop of needs: 2.1 → 3.2 → 2.1");
         assert_eq!(loops[0].tasks, vec![reader.clone(), giver.clone()]);
         assert!(loops[0].fix.contains("vnoc task"), "{}", loops[0].fix);
-        assert!(
-            !loops[0].fix.contains("one leaf"),
-            "a loop that is not of removals keeps the general fix: {}",
-            loops[0].fix
-        );
         // check_order says the same, and nothing else
         let only = check_order(&plan, &miniblog());
         assert_eq!(only.len(), 1);
@@ -2937,7 +2913,7 @@ mod tests {
     }
 
     #[test]
-    fn two_removals_whose_nodes_name_each_other_are_a_loop_with_its_fix_and_no_other_refusal() {
+    fn two_removals_whose_nodes_name_each_other_have_no_need_between_them_and_no_refusal() {
         // the functions: `f` calls `g` and `g` calls `f`
         let functions = "blog/a.py::f | def f(): return g()\nblog/b.py::g | def g(): return f()";
         // the files: the same, one level up
@@ -2954,13 +2930,10 @@ mod tests {
                 code,
             );
             let c = compute(&plan, &code);
-            assert_eq!(c.refusals().len(), 1, "{first}: {:?}", c.refusals());
-            let r = &c.refusals()[0];
-            assert_eq!(r.kind, RefusalKind::Loop, "{first}");
-            assert_eq!(r.why, "a loop of needs: 1 → 2 → 1");
-            assert!(r.fix.contains("under one parent"), "{}", r.fix);
+            assert_eq!(c.needs(), &[], "{first}");
+            assert_eq!(c.refusals(), &[], "{first}");
         }
-        // three removals in a ring are the same loop
+        // three removals in a ring: the same
         let (plan, code) = removal_with(
             vec![
                 vec![T::removes("blog/a.py::f", "gone")],
@@ -2970,9 +2943,20 @@ mod tests {
             "blog/a.py::f | def f(): return g()\nblog/b.py::g | def g(): return h()\nblog/c.py::h | def h(): return f()",
         );
         let c = compute(&plan, &code);
+        assert_eq!(c.needs(), &[]);
+        assert_eq!(c.refusals(), &[]);
+        // a removal still waits for a caller that is changed, and a plan that puts the caller after it is refused: only a removal is no caller
+        let (plan, code) = removal_with(
+            vec![
+                vec![T::removes("blog/a.py::f", "gone")],
+                vec![T::changes("blog/b.py::g", "stop calling f")],
+            ],
+            "blog/a.py::f | def f(): return 1\nblog/b.py::g | def g(): return f()",
+        );
+        let c = compute(&plan, &code);
+        assert_eq!(needs_of(&plan, &c, "1"), pairs(&[("2", NeedKind::Removal)]));
         assert_eq!(c.refusals().len(), 1, "{:?}", c.refusals());
-        assert_eq!(c.refusals()[0].kind, RefusalKind::Loop);
-        assert!(c.refusals()[0].fix.contains("under one parent"));
+        assert_eq!(c.refusals()[0].kind, RefusalKind::RemovedBefore);
     }
 
     // ---- which names are searched: the top-level ones; a method is left to the check

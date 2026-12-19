@@ -1032,8 +1032,9 @@ impl<'a> B<'a> {
                 );
             }
         } else if t.write.is_none() {
-            if !t.reads.is_empty() {
-                self.refuse(Some(&key), "reads on a task that writes nothing: they belong to a leaf that writes", "give the task its write (`creates`, `changes`, `adds`, `removes`), or take them out");
+            // research reads; a draft has none, its scope is `about`
+            if !t.reads.is_empty() && !no_code {
+                self.refuse(Some(&key), "reads on a task that writes nothing and is not `no-code`: a draft has none, its scope is `about`", "write `no-code = true` on it (research reads), give the task its write (`creates`, `changes`, `adds`, `removes`), or take them out");
             }
             if t.options.as_ref().is_some_and(|o| o.len() < 2) {
                 self.refuse(
