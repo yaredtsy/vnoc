@@ -575,7 +575,7 @@
       "bar": [],
       "chips": [],
       "depth": 2,
-      "description": "it looks for the word in post.body",
+      "description": "looks for the word in post.text",
       "description_from": null,
       "done": null,
       "dropped": 0,

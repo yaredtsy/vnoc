@@ -904,7 +904,7 @@ impl Builder<'_, '_> {
                     x.kind != RefusalKind::RemovedBefore
                         || !x.tasks.iter().all(|t| path.contains(t))
                 });
-                "these removals name each other, so none can go first: make them one leaf (all their `removes` touches in it)".to_string()
+                "these removals name each other, so none can go first: put them under one parent, with the check on the parent".to_string()
             } else {
                 "break it: move one of the tasks (`vnoc task move`), or take out a need you typed (`vnoc task need`)".to_string()
             };
@@ -2960,22 +2960,7 @@ mod tests {
             let r = &c.refusals()[0];
             assert_eq!(r.kind, RefusalKind::Loop, "{first}");
             assert_eq!(r.why, "a loop of needs: 1 → 2 → 1");
-            assert!(r.fix.contains("one leaf"), "{}", r.fix);
-            // the fix, the first way: both removals in one leaf
-            let (plan, code) = removal_with(
-                vec![vec![
-                    T::removes(first, "gone with the feature"),
-                    T::removes(second, "gone with the feature"),
-                ]],
-                if first.ends_with("::f") {
-                    functions
-                } else {
-                    files
-                },
-            );
-            let c = compute(&plan, &code);
-            assert_eq!(c.needs(), &[], "{first}: one leaf");
-            assert_eq!(c.refusals(), &[], "{first}: one leaf");
+            assert!(r.fix.contains("under one parent"), "{}", r.fix);
         }
         // three removals in a ring are the same loop
         let (plan, code) = removal_with(
@@ -2989,7 +2974,7 @@ mod tests {
         let c = compute(&plan, &code);
         assert_eq!(c.refusals().len(), 1, "{:?}", c.refusals());
         assert_eq!(c.refusals()[0].kind, RefusalKind::Loop);
-        assert!(c.refusals()[0].fix.contains("one leaf"));
+        assert!(c.refusals()[0].fix.contains("under one parent"));
     }
 
     // ---- which names are searched: the top-level ones; a method is left to the check

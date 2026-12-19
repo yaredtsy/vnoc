@@ -33,22 +33,22 @@ kind        = "list"
 key         = "update"
 under       = "users"
 changes     = "blog/api/posts.py::update_post"
-description = "it writes post.body from the request"
+description = "writes post.text from the request"
 
 [[task]]
 key         = "show"
 under       = "users"
 changes     = "blog/api/posts.py::show_post"
-description = "it reads post.body for the answer"
+description = "reads post.text for the answer"
 
 [[task]]
 key         = "search"
 under       = "users"
 changes     = "blog/store/posts.py::search_posts"
-description = "it looks for the word in post.body"
+description = "looks for the word in post.text"
 
 [[task]]
 key         = "rank"
 under       = "users"
 changes     = "blog/feed.py::rank_posts"
-description = "it orders posts by the length of post.body"
+description = "orders posts by the length of post.text"

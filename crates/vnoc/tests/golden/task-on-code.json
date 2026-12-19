@@ -212,7 +212,7 @@
       "tasks": [
         {
           "how": "writes",
-          "line": "it reads post.body for the answer",
+          "line": "reads post.text for the answer",
           "mark": "✎",
           "number": "3.2.2",
           "role": "changes",
@@ -238,7 +238,7 @@
       "tasks": [
         {
           "how": "writes",
-          "line": "it writes post.body from the request",
+          "line": "writes post.text from the request",
           "mark": "✎",
           "number": "3.2.1",
           "role": "changes",
@@ -305,7 +305,7 @@
         },
         {
           "how": "writes",
-          "line": "it orders posts by the length of post.body",
+          "line": "orders posts by the length of post.text",
           "mark": "✎",
           "number": "3.2.4",
           "role": "changes",
@@ -451,7 +451,7 @@
       "tasks": [
         {
           "how": "writes",
-          "line": "it looks for the word in post.body",
+          "line": "looks for the word in post.text",
           "mark": "✎",
           "number": "3.2.3",
           "role": "changes",
