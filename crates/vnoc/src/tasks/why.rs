@@ -12,7 +12,7 @@ use super::address::Address;
 use super::task::Role;
 use super::when::{self, Setting};
 
-/// The longest a write's why may be.
+/// The longest a description may be.
 pub const MAX_CHARS: usize = 120;
 
 /// One thing wrong with a why.

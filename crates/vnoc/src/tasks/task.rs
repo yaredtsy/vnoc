@@ -773,7 +773,7 @@ pub struct TaskFile {
     pub step: bool,
     pub unit: bool,
     pub experiment: bool,
-    /// a leaf the core appended for a new file or folder, until someone gives it a real why
+    /// a leaf the core appended for a new file or folder, until someone gives it a real description
     pub auto: bool,
     /// the answers a plan gives in advance, name → why: `ok = { similar = "…" }`
     pub ok: Answers,

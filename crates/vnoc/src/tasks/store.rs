@@ -243,7 +243,7 @@ impl Store {
         read_log_in(&self.dir, id)
     }
 
-    /// A task's `plan.md`: its words. `None` when it has none (a leaf's can be missing: then the leaf is its `why`, `storage/02` §3).
+    /// A task's `plan.md`: its words. `None` when it has none (a leaf's can be missing: then the leaf is its description, `storage/02` §3).
     pub fn read_plan(&self, id: &TaskId) -> Option<String> {
         let _ = self.settle();
         self.read_text(id, "plan.md")

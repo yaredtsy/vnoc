@@ -1,5 +1,5 @@
 //! Ghosts as entries (`docs/29-tasks/model/02-ghosts-and-new-code.md` §4, `build/03` TK9): the ghost tree, read as a list of things a person or a search
-//! can name, each with what a row says of it: its kind and name, its line (the why of the leaf that creates it), that leaf and its number, who has it,
+//! can name, each with what a row says of it: its kind and name, its line (the description of the leaf that creates it), that leaf and its number, who has it,
 //! whether it is *implied*, and the leaves that wait for it and read it.
 //!
 //! The list is in the order of **the ghosts' own tree**: a ghost whose parent is in the code comes first among its brothers by the plan's order (the first leaf
@@ -43,7 +43,7 @@ pub struct GhostEntry {
     pub name: String,
     /// the node it stands under: the code's or a ghost's. `None`: it stands under the opened folder
     pub parent: Option<Address>,
-    /// what it is for: the why of the leaf that creates it. An implied ghost has none
+    /// what it is for: the description of the leaf that creates it. An implied ghost has none
     pub line: Option<String>,
     /// the leaves that create it, in the plan's order; empty when it is implied
     pub creators: Vec<TaskId>,
