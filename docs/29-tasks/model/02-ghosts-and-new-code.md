@@ -208,7 +208,7 @@ Do all the ghost nodes and their paths have to be worked out first, and a folder
 |---|---|
 | it is an **overlay**: the index is never changed, and no ghost gets an ID | planned code must not look like code to anything that reads the index (search results are marked, §4) |
 | one function answers for any address: *here* · *a ghost* (planned, or on a branch) · *nothing* | every other part of tasks asks it and nothing else (`tasks::code::Code`, [`../build/01`](../build/01-order.md) §2) |
-| **it is what finds the missing creation leaves** (§2): an implied ghost with more than one leaf under it is one the core gives a leaf to | "from the tree we can check whether a task needs a parent file or folder that nothing creates" |
+| **it is what finds the files and folders nothing creates** (§2): each implied one is named in `plan`'s answer, with the leaves that write into it, and in the brief of each of them. No task is added for it | "from the tree we can check whether a task needs a parent file or folder that nothing creates" |
 | **a ghost goes by itself** when its address is found in the code: the next build of the overlay does not make it | nobody "resolves" a ghost |
 | **a clash is refused when the plan is written**: one path used as a file and as a folder · a function planned inside a file that has no driver · a method planned in something that is not a class | a ghost that can never become real |
 | **two paths that differ only by case** (`App/` and `app/`) are one folder on macOS and Windows and two on Linux: refused, with both named | the kind of path bug that is found three weeks later on another machine |

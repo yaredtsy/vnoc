@@ -228,6 +228,37 @@ What the rows above leave open, settled while FR3 was built. Where two documents
 | `examples/tasks_checks.rs` | the TK0 measurement keeps its own copy of the old plan file (`type`, `closes`): as after FR2, not changed |
 | the drivers of the checks | no release driver was built in this worktree: `VNOC_DRIVER` and `VNOC_TEST_DRIVERS` were the 0.5.0 release drivers of `../vnoc/extension/bin` (Python, TypeScript), whose sources and protocol are those of this tree (`git diff 807d490a HEAD -- drivers/python crates/vnoc-driver-protocol` is empty) |
 
+### FR4, written out
+
+Nothing in its row is open. Two commits, each green, then a `docs:` commit with *FR4, as built* under this section.
+
+**Commit 1, owed by FR3** ([`01-order.md`](01-order.md) §6, FR4): a removal does not wait for a task that removes a node naming it
+([`../model/01`](../model/01-task-and-touch.md) §3), and the special text of the loop refusal goes (a loop left is the plain
+refusal of S10); `reads` are allowed on a `no-code` task, and a draft still has none.
+
+**Commit 2, no task made by the core:**
+
+| Where | What changes |
+|---|---|
+| `tasks/task.rs` | `auto` is gone: no field holds it |
+| `tasks/plan_file/build.rs` | `append_creation_leaves` and the step *new folders and files* are gone; `made_steps` and the filters on `auto` with them |
+| `tasks/ghost_tree.rs`, `tasks/compute.rs` | `unmade()` becomes the list of implied files and folders with the leaves that write into each, one writer or many; no need is computed from it. A leaf that a plan writes to create a file or folder is waited for by the leaves that write inside it, as today |
+| `tasks/plan.rs`, `tasks/compute.rs` (the number) | no place 0 and no number `.0`: the first child is 1 |
+| `tasks/plan_file/rules.rs`, `plan_file/answer.rs`, `cli/task/plan.rs` | NEW FOLDERS AND FILES: each implied one with the leaves that write into it, marked *no task of its own* |
+| `tasks/brief.rs`, `sections.rs` | the brief of each leaf that writes into an implied file or folder says *`blog/store/likes.py` does not exist yet: create it if it is not there*; one line for each, the outermost first |
+| `tasks/edit.rs` | the `auto` mark and its clearing go |
+| the screens | no row *new folders and files*; the panel's Brief shows the line above |
+| the fixture, `tools/tasks-try`, the golden files | the likes plan has the tasks its file names and no other; numbers and needs follow (`save_like` and `count_likes` need nothing for `likes.py`) |
+| `storage/02` §2, `agents/02` §4 | the examples, if one shows `auto` or a place 0; in the same commit |
+
+Tests: the likes plan makes no task it does not name; `plan`'s answer lists `blog/store/likes.py` with `save_like` and
+`count_likes`, *no task of its own*; both briefs carry the line; a plan that names a leaf creating the file makes both wait for
+it; no number ends in `.0`; two removals whose nodes name each other plan, with no need between them; research with `reads`
+plans. `grep -rn "auto\b\|unmade\|new folders and files" crates/vnoc/src` finds only what is not this (an English word, `CommitMark::Auto`).
+
+Commits: `tasks FR3: what it owes (a removal does not wait for a removal; reads on no-code)` · `tasks FR4: no task made by the
+core`.
+
 After FR8: **TK7**, as §5 has it.
 
 ## 4. The files after it
