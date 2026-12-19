@@ -1,7 +1,5 @@
-▣ Miniblog                                    review · 0 of 15
-├── 1 ▣ Add likes                             review · 0 of 7
-│   ├── 1.0 ◇ new folders and files           ready
-│   │   └── 1.0.1 + likes.py                  ready              ┄ + blog/store/likes.py
+▣ Miniblog                                    review · 0 of 14
+├── 1 ▣ Add likes                             review · 0 of 6
 │   ├── 1.1 ◇ Store likes                     review · 0 of 3
 │   │   ├── 1.1.1 + Like                      review             ┄ + blog/models/like.py::Like
 │   │   ├── 1.1.2 + save_like                 doing              ┄ + blog/store/likes.py::save_like

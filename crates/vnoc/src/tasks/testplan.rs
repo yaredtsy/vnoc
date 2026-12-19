@@ -150,16 +150,6 @@ impl Rows {
         self.raw(Some(parent), None, &format!("title = \"{title}\"\n"), &[])
     }
 
-    /// A step at place 0 (`model/02` §2): *new folders and files*.
-    pub fn step0(&mut self, parent: &TaskId) -> TaskId {
-        self.raw(
-            Some(parent),
-            Some(0.0),
-            "title = \"new folders and files\"\nstep = true\n",
-            &[],
-        )
-    }
-
     /// A leaf in the state `state`, with its touches (the first write is its own).
     pub fn leaf(&mut self, parent: &TaskId, state: &str, touches: &[T]) -> TaskId {
         self.raw(

@@ -1,36 +1,20 @@
 {
   "arrows": [
     {
-      "between": true,
+      "between": false,
       "by_hand": false,
       "chain": true,
       "count": 1,
-      "from": "likes:+ blog/store/likes.py",
-      "from_band": false,
-      "from_lane": "likes:new folders and files",
-      "kind": "ghost",
-      "met": false,
-      "reason": "writes in `likes.py`, which 1.0.1 makes",
-      "sentence": "1.1.2 writes in `likes.py`, which 1.0.1 makes",
-      "to": "likes:save",
-      "to_band": false,
-      "to_lane": "likes:store"
-    },
-    {
-      "between": false,
-      "by_hand": false,
-      "chain": false,
-      "count": 1,
       "from": "likes:like",
       "from_band": false,
-      "from_lane": "likes:store",
+      "from_lane": "likes:likes",
       "kind": "ghost",
       "met": false,
       "reason": "reads `Like`, which 1.1.1 creates",
       "sentence": "1.1.2 reads `Like`, which 1.1.1 creates",
       "to": "likes:save",
       "to_band": false,
-      "to_lane": "likes:store"
+      "to_lane": "likes:likes"
     },
     {
       "between": false,
@@ -39,46 +23,46 @@
       "count": 1,
       "from": "likes:save",
       "from_band": false,
-      "from_lane": "likes:store",
+      "from_lane": "likes:likes",
       "kind": "order",
       "met": false,
       "reason": "goes after 1.1.2: both write `likes.py`",
       "sentence": "1.1.3 goes after 1.1.2: both write `likes.py`",
       "to": "likes:count",
       "to_band": false,
-      "to_lane": "likes:store"
+      "to_lane": "likes:likes"
     },
     {
-      "between": true,
+      "between": false,
       "by_hand": false,
       "chain": false,
       "count": 1,
       "from": "likes:save",
       "from_band": false,
-      "from_lane": "likes:store",
+      "from_lane": "likes:likes",
       "kind": "ghost",
       "met": false,
       "reason": "reads `save_like`, which 1.1.2 creates",
       "sentence": "1.2.1 reads `save_like`, which 1.1.2 creates",
       "to": "likes:router",
       "to_band": false,
-      "to_lane": "likes:show"
+      "to_lane": "likes:likes"
     },
     {
-      "between": true,
+      "between": false,
       "by_hand": false,
       "chain": true,
       "count": 1,
       "from": "likes:count",
       "from_band": false,
-      "from_lane": "likes:store",
+      "from_lane": "likes:likes",
       "kind": "ghost",
       "met": false,
       "reason": "reads `count_likes`, which 1.1.3 creates",
       "sentence": "1.2.2 reads `count_likes`, which 1.1.3 creates",
       "to": "likes:rank",
       "to_band": false,
-      "to_lane": "likes:show"
+      "to_lane": "likes:likes"
     },
     {
       "between": true,
@@ -87,7 +71,7 @@
       "count": 1,
       "from": "likes:like",
       "from_band": false,
-      "from_lane": "likes:store",
+      "from_lane": "likes:likes",
       "kind": "typed",
       "met": false,
       "reason": "by hand: not before likes",
@@ -121,7 +105,7 @@
   "focus_gone": null,
   "head": {
     "chain": [
-      "likes:+ blog/store/likes.py",
+      "likes:like",
       "likes:save",
       "likes:count",
       "likes:rank"
@@ -129,13 +113,13 @@
     "chain_length": 4,
     "chain_words": "the longest chain: 4 leaves",
     "folded": 0,
-    "leaves": 15,
-    "size": "3 lanes · 15 leaves",
+    "leaves": 14,
+    "size": "3 lanes · 14 leaves",
     "title": "Miniblog"
   },
   "lanes": [
     {
-      "all": 7,
+      "all": 6,
       "allows": {
         "add": true,
         "assigned": true,
@@ -149,151 +133,12 @@
       },
       "bar": [
         {
-          "count": 3,
+          "count": 2,
           "mark": "○",
           "state": "ready"
         },
         {
           "count": 4,
-          "mark": "⊘",
-          "state": "waiting"
-        }
-      ],
-      "chips": [],
-      "commits": [],
-      "depth": 0,
-      "description": "people can like a post, and see how many likes it has",
-      "description_from": null,
-      "done": 0,
-      "dropped": 0,
-      "due": null,
-      "has_children": true,
-      "held_by": null,
-      "id": "likes:likes",
-      "kind": "unit",
-      "leaves": [],
-      "line": "Add likes",
-      "mark": "⊘",
-      "node": null,
-      "number": "1",
-      "open": true,
-      "parent": "miniblog:miniblog",
-      "right": null,
-      "role": null,
-      "size": 7,
-      "state": "waiting"
-    },
-    {
-      "all": 1,
-      "allows": {
-        "add": true,
-        "assigned": true,
-        "description": true,
-        "moves": true,
-        "no_code": true,
-        "plan": true,
-        "rules": true,
-        "title": true,
-        "why": false
-      },
-      "bar": [
-        {
-          "count": 1,
-          "mark": "○",
-          "state": "ready"
-        }
-      ],
-      "chips": [],
-      "commits": [],
-      "depth": 1,
-      "description": "people can like a post, and see how many likes it has",
-      "description_from": {
-        "id": "likes:likes",
-        "title": "Add likes"
-      },
-      "done": 0,
-      "dropped": 0,
-      "due": null,
-      "has_children": true,
-      "held_by": null,
-      "id": "likes:new folders and files",
-      "kind": "part",
-      "leaves": [
-        {
-          "all": null,
-          "allows": {
-            "add": false,
-            "assigned": true,
-            "description": true,
-            "moves": true,
-            "no_code": true,
-            "plan": true,
-            "rules": true,
-            "title": true,
-            "why": false
-          },
-          "bar": [],
-          "chain": true,
-          "chips": [],
-          "column": 0,
-          "depth": 0,
-          "description": "holds save_like, count_likes",
-          "description_from": null,
-          "done": null,
-          "dropped": 0,
-          "has_children": false,
-          "held_by": null,
-          "id": "likes:+ blog/store/likes.py",
-          "kind": "leaf",
-          "line": "likes.py",
-          "mark": "○",
-          "node": {
-            "address": "blog/store/likes.py",
-            "kind": "file",
-            "name": "likes.py"
-          },
-          "number": "1.0.1",
-          "outside": [],
-          "parent": "likes:new folders and files",
-          "right": null,
-          "role": "+",
-          "state": "ready",
-          "waited_for": 2,
-          "waited_words": "2 wait for it"
-        }
-      ],
-      "line": "new folders and files",
-      "mark": "○",
-      "node": null,
-      "number": "1.0",
-      "open": true,
-      "parent": "likes:likes",
-      "right": null,
-      "role": null,
-      "size": 1,
-      "state": "ready"
-    },
-    {
-      "all": 3,
-      "allows": {
-        "add": true,
-        "assigned": true,
-        "description": true,
-        "moves": true,
-        "no_code": true,
-        "plan": true,
-        "rules": true,
-        "title": true,
-        "why": false
-      },
-      "bar": [
-        {
-          "count": 1,
-          "mark": "○",
-          "state": "ready"
-        },
-        {
-          "count": 2,
           "mark": "⊘",
           "state": "waiting"
         }
@@ -309,16 +154,16 @@
           "text": "commit 1: after 1.1.3"
         }
       ],
-      "depth": 1,
-      "description": "where a like lives, and how it is counted",
+      "depth": 0,
+      "description": "people can like a post, and see how many likes it has",
       "description_from": null,
       "done": 0,
       "dropped": 0,
       "due": null,
       "has_children": true,
       "held_by": null,
-      "id": "likes:store",
-      "kind": "part",
+      "id": "likes:likes",
+      "kind": "unit",
       "leaves": [
         {
           "all": null,
@@ -334,7 +179,7 @@
             "why": true
           },
           "bar": [],
-          "chain": false,
+          "chain": true,
           "chips": [],
           "column": 0,
           "depth": 0,
@@ -376,6 +221,48 @@
             "plan": true,
             "rules": true,
             "title": true,
+            "why": false
+          },
+          "bar": [],
+          "chain": false,
+          "chips": [],
+          "column": 0,
+          "depth": 0,
+          "description": "the app serves the new likes router: register it",
+          "description_from": null,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:register",
+          "kind": "leaf",
+          "line": "create_app",
+          "mark": "○",
+          "node": {
+            "address": "blog/api/app.py::create_app",
+            "kind": "function",
+            "name": "create_app"
+          },
+          "number": "1.2.3",
+          "outside": [],
+          "parent": "likes:show",
+          "right": null,
+          "role": "⊕",
+          "state": "ready",
+          "waited_for": 0,
+          "waited_words": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "assigned": true,
+            "description": true,
+            "moves": true,
+            "no_code": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
             "why": true
           },
           "bar": [],
@@ -403,7 +290,7 @@
           "parent": "likes:store",
           "right": {
             "kind": "needs",
-            "text": "needs 1.0.1 +1"
+            "text": "needs 1.1.1"
           },
           "role": "+",
           "state": "waiting",
@@ -448,104 +335,12 @@
           "parent": "likes:store",
           "right": {
             "kind": "needs",
-            "text": "needs 1.0.1 +2"
+            "text": "needs 1.1.1 +1"
           },
           "role": "+",
           "state": "waiting",
           "waited_for": 1,
           "waited_words": "1 waits for it"
-        }
-      ],
-      "line": "Store likes",
-      "mark": "⊘",
-      "node": null,
-      "number": "1.1",
-      "open": true,
-      "parent": "likes:likes",
-      "right": null,
-      "role": null,
-      "size": 3,
-      "state": "waiting"
-    },
-    {
-      "all": 3,
-      "allows": {
-        "add": true,
-        "assigned": true,
-        "description": true,
-        "moves": true,
-        "no_code": true,
-        "plan": true,
-        "rules": true,
-        "title": true,
-        "why": false
-      },
-      "bar": [
-        {
-          "count": 1,
-          "mark": "○",
-          "state": "ready"
-        },
-        {
-          "count": 2,
-          "mark": "⊘",
-          "state": "waiting"
-        }
-      ],
-      "chips": [],
-      "commits": [],
-      "depth": 1,
-      "description": "a post shows its likes, and the feed ranks by them",
-      "description_from": null,
-      "done": 0,
-      "dropped": 0,
-      "due": null,
-      "has_children": true,
-      "held_by": null,
-      "id": "likes:show",
-      "kind": "part",
-      "leaves": [
-        {
-          "all": null,
-          "allows": {
-            "add": false,
-            "assigned": true,
-            "description": true,
-            "moves": true,
-            "no_code": true,
-            "plan": true,
-            "rules": true,
-            "title": true,
-            "why": false
-          },
-          "bar": [],
-          "chain": false,
-          "chips": [],
-          "column": 0,
-          "depth": 0,
-          "description": "the app serves the new likes router: register it",
-          "description_from": null,
-          "done": null,
-          "dropped": 0,
-          "has_children": false,
-          "held_by": null,
-          "id": "likes:register",
-          "kind": "leaf",
-          "line": "create_app",
-          "mark": "○",
-          "node": {
-            "address": "blog/api/app.py::create_app",
-            "kind": "function",
-            "name": "create_app"
-          },
-          "number": "1.2.3",
-          "outside": [],
-          "parent": "likes:show",
-          "right": null,
-          "role": "⊕",
-          "state": "ready",
-          "waited_for": 0,
-          "waited_words": null
         },
         {
           "all": null,
@@ -638,15 +433,15 @@
           "waited_words": null
         }
       ],
-      "line": "Show them",
+      "line": "Add likes",
       "mark": "⊘",
       "node": null,
-      "number": "1.2",
+      "number": "1",
       "open": true,
-      "parent": "likes:likes",
+      "parent": "miniblog:miniblog",
       "right": null,
       "role": null,
-      "size": 3,
+      "size": 6,
       "state": "waiting"
     },
     {
@@ -1164,9 +959,6 @@
   "message": null,
   "open": [
     "likes:likes",
-    "likes:new folders and files",
-    "likes:store",
-    "likes:show",
     "follows:follows",
     "rename:rename"
   ],

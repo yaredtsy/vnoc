@@ -17,7 +17,7 @@ const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
   plan: null,
   plan_lines: 0,
   plan_head: null,
-  touches: [{ role: "creates", mark: "+", node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, file: "blog/store/likes.py", why: null, place: { kind: "planned", text: "planned" }, edit: false }],
+  touches: [{ role: "creates", mark: "+", node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, file: "blog/store/likes.py", why: null, place: { kind: "planned", text: "planned" }, implied: [], edit: false }],
   waits_for: { tree: [{ kind: "row", row: row({ id: "c0", number: "1.0.1", line: "likes.py", mark: "○", state: "ready", held_by: null }), reason: { words: "creates its file", node: null, more: 0 } }], flat: [{ row: row({ id: "c0", number: "1.0.1", line: "likes.py", mark: "○", state: "ready", held_by: null }), reason: { words: "creates its file", node: null, more: 0 } }] },
   waited_for_by: { tree: [], flat: [] },
   check: null,

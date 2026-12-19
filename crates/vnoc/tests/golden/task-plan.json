@@ -7,91 +7,94 @@
     "new_files": [
       {
         "address": "blog/api/likes.py",
-        "appended": false,
         "depth": 0,
         "kind": "file",
         "line": null,
         "made_by": null,
-        "waiting": [
+        "no_task": true,
+        "waiting": [],
+        "writers": [
           "1.2.1"
         ]
       },
       {
         "address": "blog/api/likes.py::like_post",
-        "appended": false,
         "depth": 1,
         "kind": "function",
         "line": "POST /posts/<id>/like: one like, then the count",
         "made_by": "1.2.1",
-        "waiting": []
+        "no_task": false,
+        "waiting": [],
+        "writers": []
       },
       {
         "address": "blog/models/like.py",
-        "appended": false,
         "depth": 0,
         "kind": "file",
         "line": null,
         "made_by": null,
-        "waiting": [
+        "no_task": true,
+        "waiting": [],
+        "writers": [
           "1.1.1"
         ]
       },
       {
         "address": "blog/models/like.py::Like",
-        "appended": false,
         "depth": 1,
         "kind": "class",
         "line": "where a like lives, and how it is counted",
         "made_by": "1.1.1",
+        "no_task": false,
         "waiting": [
           "1.1.2",
           "1.1.3"
-        ]
+        ],
+        "writers": []
       },
       {
         "address": "blog/store/likes.py",
-        "appended": true,
         "depth": 0,
         "kind": "file",
-        "line": "holds save_like, count_likes",
-        "made_by": "1.0.1",
-        "waiting": [
+        "line": null,
+        "made_by": null,
+        "no_task": true,
+        "waiting": [],
+        "writers": [
           "1.1.2",
           "1.1.3"
         ]
       },
       {
         "address": "blog/store/likes.py::count_likes",
-        "appended": false,
         "depth": 1,
         "kind": "function",
         "line": "how many likes a post has, zero when it has none",
         "made_by": "1.1.3",
+        "no_task": false,
         "waiting": [
           "1.2.2"
-        ]
+        ],
+        "writers": []
       },
       {
         "address": "blog/store/likes.py::save_like",
-        "appended": false,
         "depth": 1,
         "kind": "function",
         "line": "keep one like, a second from the same user does nothing",
         "made_by": "1.1.2",
+        "no_task": false,
         "waiting": [
           "1.2.1"
-        ]
+        ],
+        "writers": []
       }
     ],
     "notices": [],
     "scope": [],
-    "steps_without_commit": [
-      "1.0 new folders and files"
-    ],
     "tasks": [
       {
         "answered": [],
-        "appended": false,
         "ghosts": [],
         "id": "t001",
         "key": "likes",
@@ -104,37 +107,8 @@
       },
       {
         "answered": [],
-        "appended": false,
         "ghosts": [],
         "id": "t002",
-        "key": "new folders and files",
-        "line": "new folders and files",
-        "named_in": null,
-        "needs": [],
-        "number": "1.0",
-        "similar": [],
-        "state": "proposed"
-      },
-      {
-        "answered": [],
-        "appended": true,
-        "ghosts": [
-          "blog/store/likes.py"
-        ],
-        "id": "t003",
-        "key": "+ blog/store/likes.py",
-        "line": "+ blog/store/likes.py",
-        "named_in": null,
-        "needs": [],
-        "number": "1.0.1",
-        "similar": [],
-        "state": "proposed"
-      },
-      {
-        "answered": [],
-        "appended": false,
-        "ghosts": [],
-        "id": "t004",
         "key": "store",
         "line": "Store likes",
         "named_in": null,
@@ -145,11 +119,10 @@
       },
       {
         "answered": [],
-        "appended": false,
         "ghosts": [
           "blog/models/like.py::Like"
         ],
-        "id": "t005",
+        "id": "t003",
         "key": "like",
         "line": "+ blog/models/like.py::Like",
         "named_in": null,
@@ -160,28 +133,20 @@
       },
       {
         "answered": [],
-        "appended": false,
         "ghosts": [
           "blog/store/likes.py::save_like"
         ],
-        "id": "t006",
+        "id": "t004",
         "key": "save",
         "line": "+ blog/store/likes.py::save_like",
         "named_in": null,
         "needs": [
           {
             "nodes": [
-              "blog/store/likes.py"
-            ],
-            "number": "1.0.1",
-            "on": "t003"
-          },
-          {
-            "nodes": [
               "blog/models/like.py::Like"
             ],
             "number": "1.1.1",
-            "on": "t005"
+            "on": "t003"
           }
         ],
         "number": "1.1.2",
@@ -190,35 +155,27 @@
       },
       {
         "answered": [],
-        "appended": false,
         "ghosts": [
           "blog/store/likes.py::count_likes"
         ],
-        "id": "t007",
+        "id": "t005",
         "key": "count",
         "line": "+ blog/store/likes.py::count_likes",
         "named_in": null,
         "needs": [
           {
             "nodes": [
-              "blog/store/likes.py"
-            ],
-            "number": "1.0.1",
-            "on": "t003"
-          },
-          {
-            "nodes": [
               "blog/models/like.py::Like"
             ],
             "number": "1.1.1",
-            "on": "t005"
+            "on": "t003"
           },
           {
             "nodes": [
               "blog/store/likes.py"
             ],
             "number": "1.1.2",
-            "on": "t006"
+            "on": "t004"
           }
         ],
         "number": "1.1.3",
@@ -227,9 +184,8 @@
       },
       {
         "answered": [],
-        "appended": false,
         "ghosts": [],
-        "id": "t008",
+        "id": "t006",
         "key": "show",
         "line": "Show them",
         "named_in": null,
@@ -240,11 +196,10 @@
       },
       {
         "answered": [],
-        "appended": false,
         "ghosts": [
           "blog/api/likes.py::like_post"
         ],
-        "id": "t009",
+        "id": "t007",
         "key": "router",
         "line": "+ blog/api/likes.py::like_post",
         "named_in": null,
@@ -254,7 +209,7 @@
               "blog/store/likes.py::save_like"
             ],
             "number": "1.1.2",
-            "on": "t006"
+            "on": "t004"
           }
         ],
         "number": "1.2.1",
@@ -263,9 +218,8 @@
       },
       {
         "answered": [],
-        "appended": false,
         "ghosts": [],
-        "id": "t010",
+        "id": "t008",
         "key": "rank",
         "line": "✎ blog/feed.py::rank_posts",
         "named_in": {
@@ -279,7 +233,7 @@
               "blog/store/likes.py::count_likes"
             ],
             "number": "1.1.3",
-            "on": "t007"
+            "on": "t005"
           }
         ],
         "number": "1.2.2",
@@ -288,9 +242,8 @@
       },
       {
         "answered": [],
-        "appended": false,
         "ghosts": [],
-        "id": "t011",
+        "id": "t009",
         "key": "register",
         "line": "⊕ blog/api/app.py::create_app",
         "named_in": null,
@@ -303,20 +256,6 @@
     "told": [
       {
         "id": "t003",
-        "lines": 6,
-        "number": "1.0.1",
-        "over_the_limit": false,
-        "rules": [
-          "Layout (blog)",
-          "Stores (blog/store)",
-          "rules.md of Miniblog"
-        ],
-        "skills": [
-          "store-contract"
-        ]
-      },
-      {
-        "id": "t005",
         "lines": 4,
         "number": "1.1.1",
         "over_the_limit": false,
@@ -327,7 +266,7 @@
         "skills": []
       },
       {
-        "id": "t006",
+        "id": "t004",
         "lines": 6,
         "number": "1.1.2",
         "over_the_limit": false,
@@ -341,7 +280,7 @@
         ]
       },
       {
-        "id": "t007",
+        "id": "t005",
         "lines": 6,
         "number": "1.1.3",
         "over_the_limit": false,
@@ -355,7 +294,7 @@
         ]
       },
       {
-        "id": "t009",
+        "id": "t007",
         "lines": 4,
         "number": "1.2.1",
         "over_the_limit": false,
@@ -366,7 +305,7 @@
         "skills": []
       },
       {
-        "id": "t010",
+        "id": "t008",
         "lines": 4,
         "number": "1.2.2",
         "over_the_limit": false,
@@ -377,7 +316,7 @@
         "skills": []
       },
       {
-        "id": "t011",
+        "id": "t009",
         "lines": 5,
         "number": "1.2.3",
         "over_the_limit": false,

@@ -1313,7 +1313,7 @@ mod tests {
         out
     }
 
-    /// The leaf whose own write is on this node (a number is no help where the plan has a step at place 0).
+    /// The leaf whose own write is on this node.
     fn by_node(plan: &Plan, node: &str) -> TaskId {
         plan.leaf_ids()
             .into_iter()
@@ -1329,14 +1329,14 @@ mod tests {
         list.iter().map(|(t, k)| (t.to_string(), *k)).collect()
     }
 
-    /// The likes plan of `build/01` §4. `creation`: the leaf TK5 would add for `blog/store/likes.py`, in a step at place 0. `states`: for 1.1, 1.2, 1.3, 2.1, 2.2.
+    /// The likes plan of `build/01` §4. `creation`: a leaf the plan itself names for `blog/store/likes.py`, the first in *Store likes* (1.1). `states`: for `Like`, `save_like`, `count_likes`, 2.1, 2.2.
     fn likes(creation: bool, states: [&str; 5]) -> Rows {
         let mut r = Rows::new();
         let top = r.top("Add likes");
+        let store = r.group(&top, "Store likes");
         if creation {
-            let step = r.step0(&top);
             r.leaf(
-                &step,
+                &store,
                 "todo",
                 &[T::creates_file(
                     "blog/store/likes.py",
@@ -1344,7 +1344,6 @@ mod tests {
                 )],
             );
         }
-        let store = r.group(&top, "Store likes");
         r.leaf(
             &store,
             states[0],
@@ -1436,7 +1435,8 @@ mod tests {
     }
 
     #[test]
-    fn the_likes_plan_has_seven_ghosts_and_one_file_implied_once_with_two_leaves_in_it() {
+    fn the_likes_plan_has_seven_ghosts_and_three_files_implied_with_the_leaves_that_write_into_each()
+     {
         let plan = likes(false, ["todo"; 5]).plan();
         assert_eq!(plan.problems, vec![]);
         let code = miniblog();
@@ -1453,16 +1453,25 @@ mod tests {
                 "blog/store/likes.py::save_like function 1.2",
             ]
         );
-        let unmade = c.tree().unmade();
-        assert_eq!(unmade.len(), 1);
-        assert_eq!(unmade[0].0, a("blog/store/likes.py"));
+        // the implied files, each with the leaves that write into it: one writer or many
+        let implied: Vec<(String, Vec<&str>)> = c
+            .tree()
+            .implied_files()
+            .into_iter()
+            .map(|(address, _, writers)| {
+                (
+                    address.to_string(),
+                    writers.iter().map(|t| plan.number(t).unwrap()).collect(),
+                )
+            })
+            .collect();
         assert_eq!(
-            unmade[0]
-                .2
-                .iter()
-                .map(|t| plan.number(t).unwrap())
-                .collect::<Vec<_>>(),
-            vec!["1.2", "1.3"]
+            implied,
+            vec![
+                ("blog/api/likes.py".to_string(), vec!["2.1"]),
+                ("blog/models/like.py".to_string(), vec!["1.1"]),
+                ("blog/store/likes.py".to_string(), vec!["1.2", "1.3"]),
+            ]
         );
         assert_eq!(c.refusals(), &[], "the plan is right");
         // every read of the plan has a why the check lets through; every write has the description of its leaf, and no why
@@ -1532,7 +1541,8 @@ mod tests {
     }
 
     #[test]
-    fn with_a_creation_leaf_1_2_and_1_3_wait_for_it_2_1_needs_1_2_and_2_2_needs_1_3() {
+    fn with_a_creation_leaf_the_plan_names_1_2_and_1_3_wait_for_it_2_1_needs_1_2_and_2_2_needs_1_3()
+    {
         // 1.1 done, 1.2 in review, the rest to do; the creation leaf is not started
         let plan = likes(true, ["done", "review", "todo", "todo", "todo"]).plan();
         let code = miniblog();
@@ -1547,7 +1557,13 @@ mod tests {
             by_node(&plan, "blog/api/likes.py::like_post"),
             by_node(&plan, "blog/feed.py::rank_posts"),
         );
-        assert!(c.tree().unmade().is_empty(), "the file has its leaf now");
+        assert!(
+            c.tree()
+                .implied_files()
+                .iter()
+                .all(|(address, _, _)| *address != a("blog/store/likes.py")),
+            "the file has its leaf now"
+        );
         let ghost_on = |t: &TaskId| -> Vec<TaskId> {
             let mut on: Vec<TaskId> = c
                 .needs_of(t)
@@ -1713,7 +1729,7 @@ mod tests {
     }
 
     #[test]
-    fn with_no_leaf_for_the_file_the_functions_wait_for_the_folders_leaf_and_the_file_is_unmade() {
+    fn with_no_leaf_for_the_file_the_functions_wait_for_the_folders_leaf_and_the_file_is_implied() {
         let mut r = Rows::new();
         let top = r.top("Likes");
         r.leaf(
@@ -1740,9 +1756,9 @@ mod tests {
             "the nearest leaf that gives what is above it"
         );
         assert_eq!(
-            c.tree().unmade().len(),
+            c.tree().implied_files().len(),
             1,
-            "the file is implied: TK5 gives it a leaf"
+            "the file is implied: nothing waits for it, and no task is made for it"
         );
     }
 
@@ -1765,11 +1781,9 @@ mod tests {
         let c = compute(&plan, &code);
         assert_eq!(needs_of(&plan, &c, "1"), vec![]);
         assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Order)]));
-        assert_eq!(
-            c.tree().unmade().len(),
-            1,
-            "two leaves write into one new file"
-        );
+        let implied = c.tree().implied_files();
+        assert_eq!(implied.len(), 1);
+        assert_eq!(implied[0].2.len(), 2, "two leaves write into one new file");
     }
 
     // ---- order inside a unit

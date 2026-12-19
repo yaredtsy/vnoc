@@ -4,9 +4,8 @@
  assigned claude (from 1 Add likes)
 
  WRITE       + blog/store/likes.py::save_like     keep one like, a second from the same user does nothing
-             + rest of blog/store/likes.py, as far as this needs (imports)
+             + `blog/store/likes.py` does not exist yet: create it if it is not there
  CONTEXT     · blog/models/like.py::Like     what a like holds · planned · created by 1.1.1
- WAITS FOR   1.0.1  blog/store/likes.py  (ready, nobody has it)
  LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why "…"
  RULES       blog                      Tests live in tests/, one file per part.
                                        One folder per part of the blog.   ← a note on blog: Layout

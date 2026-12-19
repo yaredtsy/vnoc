@@ -122,7 +122,7 @@ test("the answers about a node are a TasksTree and a TasksList whose rows say ho
   check("TasksList", list, "task-list-on-node.json");
   assert.deepEqual(problems, []);
   assert.equal(tree.on.words, "On blog/store");
-  assert.deepEqual(tree.rows.filter((r: any) => r.touch).map((r: any) => r.touch.how), ["writes", "writes", "writes", "reads", "reads", "writes"]);
+  assert.deepEqual(tree.rows.filter((r: any) => r.touch).map((r: any) => r.touch.how), ["writes", "writes", "reads", "reads", "writes"]);
   assert.ok(tree.rows.some((r: any) => !r.touch), "a parent above a task that touches it has no touch of its own");
   assert.equal(list.on.count, tree.on.count);
 });
@@ -220,10 +220,10 @@ test("the task-order goldens are TasksOrders: lanes, columns and arrows with the
   // a folded lane has no leaves, a band and its words; an arrow with a band for an end says how many needs it stands for
   const folded = read("task-order-folded.json");
   const bands = folded.lanes.filter((l: any) => !l.open);
-  assert.equal(bands.length, 5, "likes has seven leaves, more than six: folded with the four big units");
+  assert.equal(bands.length, 4, "likes has six leaves, no more than six: open; the four big units are folded");
   assert.ok(bands.every((l: any) => l.leaves.length === 0 && l.band.length > 0 && typeof l.summary === "string" && l.size > 6));
   assert.ok(folded.arrows.some((a: any) => a.from_band && a.to_band && a.count_words === "5 needs" && a.count === 5));
-  assert.equal(folded.head.folded, 5);
+  assert.equal(folded.head.folded, 4);
   // a lane opened to its parts: its parts follow it one level down; a picked leaf says which lanes it is in
   const opened = read("task-order-opened.json");
   assert.ok(opened.lanes.some((l: any) => l.depth === 1) && opened.selection.lanes.length > 0 && opened.open.length > 4);

@@ -7,7 +7,7 @@ would plan: Tidy (t001) · 2 tasks · approved as written: your plan is your app
   1.1    t002  + blog/api/clean.py::clean_text  ┄ ghost
            similar: `clean_text` is also at blog/text.py::clean_text (in the code); answered: this one cleans a comment, the other a post
 NEW FOLDERS AND FILES
-  ┄ blog/api/clean.py    (implied: no leaf creates it)  · waited for by 1.1
+  ┄ blog/api/clean.py    no task of its own  · written into by 1.1
     ┄ blog/api/clean.py::clean_text  clean the text a comment has, which a post does not  ← 1.1
 WHAT EACH LEAF IS TOLD
   1.1    rules: Layout (blog) · rules.md of Miniblog

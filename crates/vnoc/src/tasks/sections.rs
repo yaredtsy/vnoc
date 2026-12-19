@@ -112,6 +112,8 @@ pub struct TouchRow {
     pub file: Option<String>,
     pub why: Option<String>,
     pub place: Place,
+    /// a write into a new file or folder that no task creates, one line for each, the outermost first: *`blog/store/likes.py` does not exist yet: create it if it is not there*
+    pub implied: Vec<String>,
     /// the why may be edited here (`edit --why --touch`): the core's `allows.why`, on the task's own reads (a write has no why)
     pub edit: bool,
 }
@@ -417,6 +419,11 @@ fn touch_row(ctx: &Ctx, task: &TaskId, touch: &Touch, edit: bool) -> TouchRow {
             .then(|| touch.node.path.to_string()),
         why: touch.why.clone(),
         place: place_of(ctx, task, &touch.node),
+        implied: if touch.role.is_write() {
+            brief::implied_of(ctx.computed, touch)
+        } else {
+            Vec::new()
+        },
         edit,
         node,
     }

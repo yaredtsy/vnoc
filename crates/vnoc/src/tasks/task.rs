@@ -730,8 +730,6 @@ pub struct TaskFile {
     pub step: bool,
     pub unit: bool,
     pub experiment: bool,
-    /// a leaf the core appended for a new file or folder, until someone gives it a real description
-    pub auto: bool,
     /// the answers a plan gives in advance, name → why: `ok = { similar = "…" }`
     pub ok: Answers,
     /// a task that mends something that has landed
@@ -863,7 +861,6 @@ impl TaskFile {
             step: get(&root, "step", p).unwrap_or(false),
             unit: get(&root, "unit", p).unwrap_or(false),
             experiment: get(&root, "experiment", p).unwrap_or(false),
-            auto: get(&root, "auto", p).unwrap_or(false),
             ok: get(&root, "ok", p).unwrap_or_default(),
             fixes: get(&root, "fixes", p),
             options: get(&root, "options", p),
@@ -990,7 +987,6 @@ impl TaskFile {
         flag(&mut m, "step", self.step);
         flag(&mut m, "unit", self.unit);
         flag(&mut m, "experiment", self.experiment);
-        flag(&mut m, "auto", self.auto);
         if !self.ok.is_empty() {
             m.push(("ok".to_string(), to_j(&self.ok)));
         }
@@ -1399,7 +1395,6 @@ a = 1
         f.step = true;
         f.unit = true;
         f.experiment = true;
-        f.auto = true;
         f.ok = Words::of(&[("similar", "a different table"), ("still-used", "a rename")]);
         f.fixes = Some(id("k9d1"));
         f.options = Some(vec!["TOML".into(), "JSON".into()]);

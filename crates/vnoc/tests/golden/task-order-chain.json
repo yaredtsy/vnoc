@@ -1,25 +1,9 @@
 {
   "arrows": [
     {
-      "between": true,
-      "by_hand": false,
-      "chain": true,
-      "count": 1,
-      "from": "likes:+ blog/store/likes.py",
-      "from_band": false,
-      "from_lane": "likes:new folders and files",
-      "kind": "ghost",
-      "met": false,
-      "reason": "writes in `likes.py`, which 1.0.1 makes",
-      "sentence": "1.1.2 writes in `likes.py`, which 1.0.1 makes",
-      "to": "likes:save",
-      "to_band": false,
-      "to_lane": "likes:store"
-    },
-    {
       "between": false,
       "by_hand": false,
-      "chain": false,
+      "chain": true,
       "count": 1,
       "from": "likes:like",
       "from_band": false,
@@ -120,7 +104,7 @@
   "focus_gone": null,
   "head": {
     "chain": [
-      "likes:+ blog/store/likes.py",
+      "likes:like",
       "likes:save",
       "likes:count",
       "likes:rank"
@@ -128,101 +112,11 @@
     "chain_length": 4,
     "chain_words": "the longest chain: 4 leaves",
     "folded": 0,
-    "leaves": 7,
-    "size": "3 lanes · 7 leaves",
+    "leaves": 6,
+    "size": "2 lanes · 6 leaves",
     "title": "Add likes"
   },
   "lanes": [
-    {
-      "all": 1,
-      "allows": {
-        "add": true,
-        "assigned": true,
-        "description": true,
-        "moves": true,
-        "no_code": true,
-        "plan": true,
-        "rules": true,
-        "title": true,
-        "why": false
-      },
-      "bar": [
-        {
-          "count": 1,
-          "mark": "○",
-          "state": "ready"
-        }
-      ],
-      "chips": [],
-      "commits": [],
-      "depth": 0,
-      "description": "people can like a post, and see how many likes it has",
-      "description_from": {
-        "id": "likes:likes",
-        "title": "Add likes"
-      },
-      "done": 0,
-      "dropped": 0,
-      "due": null,
-      "has_children": true,
-      "held_by": null,
-      "id": "likes:new folders and files",
-      "kind": "part",
-      "leaves": [
-        {
-          "all": null,
-          "allows": {
-            "add": false,
-            "assigned": true,
-            "description": true,
-            "moves": true,
-            "no_code": true,
-            "plan": true,
-            "rules": true,
-            "title": true,
-            "why": false
-          },
-          "bar": [],
-          "chain": true,
-          "chips": [],
-          "column": 0,
-          "depth": 0,
-          "description": "holds save_like, count_likes",
-          "description_from": null,
-          "done": null,
-          "dropped": 0,
-          "has_children": false,
-          "held_by": null,
-          "id": "likes:+ blog/store/likes.py",
-          "kind": "leaf",
-          "line": "likes.py",
-          "mark": "○",
-          "node": {
-            "address": "blog/store/likes.py",
-            "kind": "file",
-            "name": "likes.py"
-          },
-          "number": "1.0.1",
-          "outside": [],
-          "parent": "likes:new folders and files",
-          "right": null,
-          "role": "+",
-          "state": "ready",
-          "waited_for": 2,
-          "waited_words": "2 wait for it"
-        }
-      ],
-      "line": "new folders and files",
-      "mark": "○",
-      "node": null,
-      "number": "1.0",
-      "open": true,
-      "parent": "likes:likes",
-      "right": null,
-      "role": null,
-      "size": 1,
-      "state": "ready"
-    },
     {
       "all": 3,
       "allows": {
@@ -284,7 +178,7 @@
             "why": true
           },
           "bar": [],
-          "chain": false,
+          "chain": true,
           "chips": [],
           "column": 0,
           "depth": 0,
@@ -353,7 +247,7 @@
           "parent": "likes:store",
           "right": {
             "kind": "needs",
-            "text": "needs 1.0.1 +1"
+            "text": "needs 1.1.1"
           },
           "role": "+",
           "state": "waiting",
@@ -398,7 +292,7 @@
           "parent": "likes:store",
           "right": {
             "kind": "needs",
-            "text": "needs 1.0.1 +2"
+            "text": "needs 1.1.1 +1"
           },
           "role": "+",
           "state": "waiting",
@@ -678,7 +572,6 @@
   },
   "message": null,
   "open": [
-    "likes:new folders and files",
     "likes:store",
     "likes:show"
   ],
@@ -689,10 +582,6 @@
   "rev": 0,
   "selection": {
     "arrows": [
-      {
-        "from": "likes:+ blog/store/likes.py",
-        "to": "likes:save"
-      },
       {
         "from": "likes:like",
         "to": "likes:save"
@@ -711,12 +600,10 @@
       }
     ],
     "lanes": [
-      "likes:new folders and files",
       "likes:store",
       "likes:show"
     ],
     "leaves": [
-      "likes:+ blog/store/likes.py",
       "likes:like",
       "likes:save",
       "likes:count",

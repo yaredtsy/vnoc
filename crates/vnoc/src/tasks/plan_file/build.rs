@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::answer::{Already, Answer};
 use super::{GiveSpec, PlanFile, PlanTask, Refusal, address_of, kind_of, rules, said, start_state};
-use crate::tasks::address::{Address, Kind};
+use crate::tasks::address::Address;
 use crate::tasks::code::Code;
 use crate::tasks::here::By;
 use crate::tasks::id::TaskId;
@@ -230,8 +230,6 @@ pub(super) struct B<'a> {
     root_parent: Option<TaskId>,
     root_place: Option<f64>,
     answered_expected: Vec<String>,
-    appended: HashSet<TaskId>,
-    pub(super) made_steps: Vec<TaskId>,
     difference_old: Vec<TaskId>,
 }
 
@@ -253,8 +251,6 @@ pub fn check(file: &PlanFile, ctx: &Ctx) -> Checked {
         root_parent: None,
         root_place: None,
         answered_expected: Vec::new(),
-        appended: HashSet::new(),
-        made_steps: Vec::new(),
         difference_old: Vec::new(),
     };
     b.run()
@@ -281,8 +277,6 @@ pub fn check_changed(ctx: &Ctx, changed: Vec<Rewritten>) -> Checked {
         root_parent: None,
         root_place: None,
         answered_expected: Vec::new(),
-        appended: HashSet::new(),
-        made_steps: Vec::new(),
         difference_old: Vec::new(),
     };
     for r in &changed {
@@ -388,7 +382,6 @@ impl<'a> B<'a> {
                     .leaf_ids()
                     .into_iter()
                     .filter(|l| tasks.contains(l))
-                    .filter(|l| plan.task(l).is_some_and(|n| !n.file.auto))
                     .collect();
                 self.removed.extend(tasks.iter().cloned());
                 self.trash = Some((unit, tasks));
@@ -440,7 +433,6 @@ impl<'a> B<'a> {
                     .leaf_ids()
                     .into_iter()
                     .filter(|l| under.contains(l))
-                    .filter(|l| plan.task(l).is_some_and(|n| !n.file.auto))
                     .collect();
                 let _ = node;
                 // what is kept: a leaf in doing, review or done
@@ -1299,8 +1291,6 @@ impl<'a> B<'a> {
         self.expected_and_scope();
         // the hypothetical plan
         let mut plan = fold(self.files.clone());
-        // new folders and files: a creation leaf for each that more than one leaf needs and no leaf creates
-        self.append_creation_leaves(&mut plan);
         self.mark_givers(&mut plan);
         let gives = self.gives();
         let mut out = rules::run(&mut self, &plan, plan_before, &gives);
@@ -1357,109 +1347,6 @@ impl<'a> B<'a> {
         out
     }
 
-    // -------------------------------------------------------------------------------------------------------------- creation leaves
-
-    fn append_creation_leaves(&mut self, plan: &mut Plan) {
-        let ctx = self.ctx;
-        let code = ctx.code;
-        let tree = crate::tasks::ghost_tree::GhostTree::build(plan, code);
-        let unmade: Vec<(Address, Kind, Vec<TaskId>)> = tree
-            .unmade()
-            .into_iter()
-            .filter(|(_, _, writers)| {
-                writers
-                    .iter()
-                    .any(|w| self.new_ids.contains(w) || self.rewritten.iter().any(|r| r.id == *w))
-            })
-            .collect();
-        if unmade.is_empty() {
-            return;
-        }
-        let by_you = self.by_you();
-        let state = start_state(false, by_you);
-        let by_text = ctx.by.text();
-        // the step each goes in: the unit's, or the branch's that needs it
-        let mut steps: HashMap<TaskId, TaskId> = HashMap::new();
-        let mut counters: HashMap<TaskId, f64> = HashMap::new();
-        let mut files = self.files.clone();
-        for (address, kind, writers) in unmade {
-            let first = writers
-                .iter()
-                .find(|w| self.new_ids.contains(w))
-                .cloned()
-                .unwrap_or_else(|| writers[0].clone());
-            let branch = match &ctx.intent {
-                Intent::Under { draft, .. } => draft.clone(),
-                _ => plan.unit_of(&first).unwrap_or_else(|| plan.root_of(&first)),
-            };
-            let step = match steps.get(&branch) {
-                Some(s) => s.clone(),
-                None => {
-                    // an auto step of the branch that nobody has started is reused
-                    let reuse = plan.children(&branch).iter().find(|c| {
-                        plan.task(c).is_some_and(|n| n.file.step && n.file.auto)
-                            && plan.children(c).iter().all(|l| {
-                                matches!(
-                                    plan.state(l),
-                                    Some(Stored::Proposed | Stored::Todo | Stored::Draft)
-                                )
-                            })
-                    });
-                    let id = match reuse {
-                        Some(r) => r.clone(),
-                        None => {
-                            let id = self.new_id();
-                            let mut file = TaskFile::new();
-                            file.id = Some(id.clone());
-                            file.title = "new folders and files".to_string();
-                            file.parent = Some(branch.clone());
-                            file.place = Some(0.0);
-                            file.state = Some(state);
-                            file.step = true;
-                            file.auto = true;
-                            file.made = Some(ctx.now.clone());
-                            file.by = Some(by_text.clone());
-                            files.push((id.clone(), file));
-                            self.new_ids.push(id.clone());
-                            self.made_steps.push(id.clone());
-                            self.key_of
-                                .insert(id.clone(), "new folders and files".to_string());
-                            id
-                        }
-                    };
-                    steps.insert(branch.clone(), id.clone());
-                    id
-                }
-            };
-            let n = counters.entry(step.clone()).or_insert_with(|| {
-                plan.children(&step)
-                    .iter()
-                    .filter_map(|c| plan.task(c).and_then(|n| n.file.place))
-                    .fold(0.0, f64::max)
-            });
-            *n += 1.0;
-            let id = self.new_id();
-            let mut file = TaskFile::new();
-            file.id = Some(id.clone());
-            file.parent = Some(step.clone());
-            file.place = Some(*n);
-            file.state = Some(state);
-            file.auto = true;
-            file.description = Some(holds(plan, &address, &writers));
-            file.made = Some(ctx.now.clone());
-            file.by = Some(by_text.clone());
-            let mut touch = Touch::new(Role::Creates, address.clone());
-            touch.kind = Some(kind.clone());
-            file.touches.push(touch);
-            files.push((id.clone(), file));
-            self.new_ids.push(id.clone());
-            self.appended.insert(id.clone());
-            self.key_of.insert(id, format!("+ {address}"));
-        }
-        self.files = files;
-        *plan = fold(self.files.clone());
-    }
-
     /// A read or a change of a node that a leaf creates keeps who gives it: `from` (`model/02` §1). Written by the core, for the touches of the tasks this
     /// check is about, so that the node's rename is followed by whoever reads it.
     fn mark_givers(&mut self, plan: &mut Plan) {
@@ -1514,10 +1401,6 @@ impl<'a> B<'a> {
             .any(|e| e.id == *id && !e.own && e.task.under.is_some())
     }
 
-    pub(super) fn is_appended(&self, id: &TaskId) -> bool {
-        self.appended.contains(id)
-    }
-
     pub(super) fn new_ids(&self) -> &[TaskId] {
         &self.new_ids
     }
@@ -1530,56 +1413,15 @@ impl<'a> B<'a> {
         &self.difference_old
     }
 
-    pub(super) fn made_steps(&self) -> &[TaskId] {
-        &self.made_steps
-    }
-
     pub(super) fn answered_expected(&mut self) -> &mut Vec<String> {
         &mut self.answered_expected
     }
-}
-
-/// What a creation leaf says of itself: *holds save_like, count_likes*.
-fn holds(plan: &Plan, ghost: &Address, writers: &[TaskId]) -> String {
-    let mut names: Vec<String> = Vec::new();
-    for w in writers {
-        let Some(touch) = plan.task(w).and_then(|n| n.file.write().cloned()) else {
-            continue;
-        };
-        let node = touch.node;
-        let name = if node.path == ghost.path {
-            node.name
-                .clone()
-                .map(|n| n.split('.').next().unwrap_or("").to_string())
-        } else {
-            node.path
-                .as_str()
-                .strip_prefix(&format!("{}/", ghost.path))
-                .and_then(|rest| rest.split('/').next())
-                .map(str::to_string)
-        };
-        if let Some(name) = name.filter(|n| !n.is_empty())
-            && !names.contains(&name)
-        {
-            names.push(name);
-        }
-    }
-    let more = names.len().saturating_sub(4);
-    names.truncate(4);
-    let mut text = format!("holds {}", names.join(", "));
-    if more > 0 {
-        text += &format!(" and {more} more");
-    }
-    text
 }
 
 /// The tasks of a unit as text, to compare two plans: the same tasks, titles, descriptions, touches, whys of the reads, and order.
 fn sig_plan(plan: &Plan, id: &TaskId, depth: usize, out: &mut Vec<String>) {
     let Some(node) = plan.task(id) else { return };
     let f = &node.file;
-    if f.auto {
-        return;
-    }
     let mut line = format!(
         "{depth} {} | {:?} | {}",
         f.title,

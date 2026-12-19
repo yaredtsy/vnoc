@@ -151,16 +151,6 @@
   },
   "waits": [
     {
-      "held_by": null,
-      "nodes": [
-        "blog/store/likes.py"
-      ],
-      "on": "1.0.1",
-      "on_id": "k1s1",
-      "shown": "ready",
-      "why": null
-    },
-    {
       "held_by": "claude-A",
       "nodes": [
         "blog/store/likes.py"
@@ -173,10 +163,12 @@
   ],
   "write": [
     {
-      "implied": null,
+      "implied": [
+        "`blog/store/likes.py` does not exist yet: create it if it is not there"
+      ],
       "node": "blog/store/likes.py::count_likes",
       "notes": [],
-      "rest_of_file": "rest of blog/store/likes.py, as far as this needs (imports)",
+      "rest_of_file": null,
       "role": "creates"
     }
   ]

@@ -104,7 +104,7 @@
     "late": 0,
     "rows": [
       {
-        "all": 7,
+        "all": 6,
         "allows": {
           "add": true,
           "assigned": true,
@@ -128,7 +128,7 @@
             "state": "review"
           },
           {
-            "count": 2,
+            "count": 1,
             "mark": "○",
             "state": "ready"
           },
@@ -185,7 +185,7 @@
         "state": "review"
       },
       {
-        "count": 2,
+        "count": 1,
         "mark": "○",
         "state": "ready"
       },
@@ -195,9 +195,9 @@
         "state": "waiting"
       }
     ],
-    "counts": "1 doing · 1 review · 2 ready · 3 waiting",
-    "leaves": 7,
-    "size": "7 leaves · 7 nodes · 5 files",
+    "counts": "1 doing · 1 review · 1 ready · 3 waiting",
+    "leaves": 6,
+    "size": "6 leaves · 6 nodes · 5 files",
     "title": "Add likes"
   },
   "lately": {
@@ -334,48 +334,9 @@
   "message": null,
   "next_up": {
     "about": "The leaves that can start now. The one most other leaves wait for is first, then the plan's order.",
-    "count": 2,
+    "count": 1,
     "empty": null,
     "rows": [
-      {
-        "all": null,
-        "allows": {
-          "add": false,
-          "assigned": true,
-          "description": true,
-          "moves": true,
-          "no_code": true,
-          "plan": true,
-          "rules": true,
-          "title": true,
-          "why": false
-        },
-        "bar": [],
-        "chips": [],
-        "depth": 0,
-        "description": "holds save_like, count_likes",
-        "description_from": null,
-        "done": null,
-        "dropped": 0,
-        "has_children": false,
-        "held_by": null,
-        "id": "likes:+ blog/store/likes.py",
-        "kind": "leaf",
-        "line": "likes.py",
-        "mark": "○",
-        "node": {
-          "address": "blog/store/likes.py",
-          "kind": "file",
-          "name": "likes.py"
-        },
-        "number": "1.0.1",
-        "parent": "likes:new folders and files",
-        "right": null,
-        "role": "+",
-        "state": "ready",
-        "waited_by": 1,
-        "words": "1 waits for it"
-      },
       {
         "all": null,
         "allows": {
@@ -433,7 +394,7 @@
   "top": "miniblog:miniblog",
   "work": {
     "about": "One card for each task directly under what you are looking at: those in work first, then the proposed. A click selects it; ⌖ or a double-click goes in. Drafts are one line below.",
-    "count": 3,
+    "count": 2,
     "drafts": null,
     "empty": null,
     "rows": [
@@ -499,63 +460,6 @@
           "text": "3 nodes · 2 files"
         },
         "state": "review",
-        "unit_kind": null
-      },
-      {
-        "all": 1,
-        "allows": {
-          "add": true,
-          "assigned": true,
-          "description": true,
-          "moves": true,
-          "no_code": true,
-          "plan": true,
-          "rules": true,
-          "title": true,
-          "why": false
-        },
-        "bar": [
-          {
-            "count": 1,
-            "mark": "○",
-            "state": "ready"
-          }
-        ],
-        "changed": {
-          "at": "2026-12-01T09:30:00Z",
-          "words": "Dec 1"
-        },
-        "chips": [],
-        "depth": 0,
-        "description": "people can like a post, and see how many likes it has",
-        "description_from": {
-          "id": "likes:likes",
-          "title": "Add likes"
-        },
-        "done": 0,
-        "dropped": 0,
-        "due": null,
-        "has_children": true,
-        "held_by": null,
-        "id": "likes:new folders and files",
-        "kind": "part",
-        "labels": [],
-        "line": "new folders and files",
-        "mark": "○",
-        "matched": true,
-        "node": null,
-        "number": "1.0",
-        "parent": null,
-        "right": null,
-        "role": null,
-        "size": {
-          "files": 1,
-          "folder": null,
-          "leaves": 1,
-          "nodes": 1,
-          "text": "1 node · 1 file"
-        },
-        "state": "ready",
         "unit_kind": null
       },
       {

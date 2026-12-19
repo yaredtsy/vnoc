@@ -3,95 +3,79 @@
     {
       "between": false,
       "by_hand": false,
-      "chain": true,
+      "chain": false,
       "count": 1,
-      "from": "big:+ blog/gen",
+      "from": "likes:like",
       "from_band": false,
-      "from_lane": "big:new folders and files",
+      "from_lane": "likes:likes",
       "kind": "ghost",
       "met": false,
-      "reason": "writes in `gen`, which 4.0.1 makes",
-      "sentence": "4.0.2 writes in `gen`, which 4.0.1 makes",
-      "to": "big:+ blog/gen/search_0.py",
+      "reason": "reads `Like`, which 1.1.1 creates",
+      "sentence": "1.1.2 reads `Like`, which 1.1.1 creates",
+      "to": "likes:save",
       "to_band": false,
-      "to_lane": "big:new folders and files"
+      "to_lane": "likes:likes"
     },
     {
       "between": false,
       "by_hand": false,
       "chain": false,
       "count": 1,
-      "from": "big:+ blog/gen",
+      "from": "likes:save",
       "from_band": false,
-      "from_lane": "big:new folders and files",
-      "kind": "ghost",
+      "from_lane": "likes:likes",
+      "kind": "order",
       "met": false,
-      "reason": "writes in `gen`, which 4.0.1 makes",
-      "sentence": "4.0.3 writes in `gen`, which 4.0.1 makes",
-      "to": "big:+ blog/gen/search_1.py",
+      "reason": "goes after 1.1.2: both write `likes.py`",
+      "sentence": "1.1.3 goes after 1.1.2: both write `likes.py`",
+      "to": "likes:count",
       "to_band": false,
-      "to_lane": "big:new folders and files"
+      "to_lane": "likes:likes"
     },
     {
       "between": false,
       "by_hand": false,
       "chain": false,
       "count": 1,
-      "from": "big:+ blog/gen",
+      "from": "likes:save",
       "from_band": false,
-      "from_lane": "big:new folders and files",
+      "from_lane": "likes:likes",
       "kind": "ghost",
       "met": false,
-      "reason": "writes in `gen`, which 4.0.1 makes",
-      "sentence": "4.0.4 writes in `gen`, which 4.0.1 makes",
-      "to": "big:+ blog/gen/search_2.py",
+      "reason": "reads `save_like`, which 1.1.2 creates",
+      "sentence": "1.2.1 reads `save_like`, which 1.1.2 creates",
+      "to": "likes:router",
       "to_band": false,
-      "to_lane": "big:new folders and files"
+      "to_lane": "likes:likes"
     },
     {
       "between": false,
       "by_hand": false,
       "chain": false,
       "count": 1,
-      "from": "big:+ blog/gen",
+      "from": "likes:count",
       "from_band": false,
-      "from_lane": "big:new folders and files",
+      "from_lane": "likes:likes",
       "kind": "ghost",
       "met": false,
-      "reason": "writes in `gen`, which 4.0.1 makes",
-      "sentence": "4.0.5 writes in `gen`, which 4.0.1 makes",
-      "to": "big:+ blog/gen/search_3.py",
+      "reason": "reads `count_likes`, which 1.1.3 creates",
+      "sentence": "1.2.2 reads `count_likes`, which 1.1.3 creates",
+      "to": "likes:rank",
       "to_band": false,
-      "to_lane": "big:new folders and files"
-    },
-    {
-      "between": false,
-      "by_hand": false,
-      "chain": false,
-      "count": 1,
-      "from": "big:+ blog/gen",
-      "from_band": false,
-      "from_lane": "big:new folders and files",
-      "kind": "ghost",
-      "met": false,
-      "reason": "writes in `gen`, which 4.0.1 makes",
-      "sentence": "4.0.6 writes in `gen`, which 4.0.1 makes",
-      "to": "big:+ blog/gen/search_4.py",
-      "to_band": false,
-      "to_lane": "big:new folders and files"
+      "to_lane": "likes:likes"
     },
     {
       "between": true,
       "by_hand": false,
       "chain": true,
       "count": 1,
-      "from": "big:+ blog/gen/search_0.py",
+      "from": "big:folder-0",
       "from_band": false,
-      "from_lane": "big:new folders and files",
+      "from_lane": "big:folder",
       "kind": "ghost",
       "met": false,
-      "reason": "writes in `search_0.py`, which 4.0.2 makes",
-      "sentence": "4.1.1 writes in `search_0.py`, which 4.0.2 makes",
+      "reason": "writes in `gen`, which 4.1.1 makes",
+      "sentence": "4.2.1 writes in `gen`, which 4.1.1 makes",
       "to": "big:search-0-0",
       "to_band": false,
       "to_lane": "big:search-0"
@@ -106,8 +90,8 @@
       "from_lane": "big:search-0",
       "kind": "order",
       "met": false,
-      "reason": "goes after 4.1.1: both write `search_0.py`",
-      "sentence": "4.1.2 goes after 4.1.1: both write `search_0.py`",
+      "reason": "goes after 4.2.1: both write `search_0.py`",
+      "sentence": "4.2.2 goes after 4.2.1: both write `search_0.py`",
       "to": "big:search-0-1",
       "to_band": false,
       "to_lane": "big:search-0"
@@ -122,8 +106,8 @@
       "from_lane": "big:search-0",
       "kind": "order",
       "met": false,
-      "reason": "goes after 4.1.2: both write `search_0.py`",
-      "sentence": "4.1.3 goes after 4.1.2: both write `search_0.py`",
+      "reason": "goes after 4.2.2: both write `search_0.py`",
+      "sentence": "4.2.3 goes after 4.2.2: both write `search_0.py`",
       "to": "big:search-0-2",
       "to_band": false,
       "to_lane": "big:search-0"
@@ -138,8 +122,8 @@
       "from_lane": "big:search-0",
       "kind": "order",
       "met": false,
-      "reason": "goes after 4.1.3: both write `search_0.py`",
-      "sentence": "4.1.4 goes after 4.1.3: both write `search_0.py`",
+      "reason": "goes after 4.2.3: both write `search_0.py`",
+      "sentence": "4.2.4 goes after 4.2.3: both write `search_0.py`",
       "to": "big:search-0-3",
       "to_band": false,
       "to_lane": "big:search-0"
@@ -154,8 +138,8 @@
       "from_lane": "big:search-0",
       "kind": "order",
       "met": false,
-      "reason": "goes after 4.1.4: both write `search_0.py`",
-      "sentence": "4.1.5 goes after 4.1.4: both write `search_0.py`",
+      "reason": "goes after 4.2.4: both write `search_0.py`",
+      "sentence": "4.2.5 goes after 4.2.4: both write `search_0.py`",
       "to": "big:search-0-4",
       "to_band": false,
       "to_lane": "big:search-0"
@@ -170,8 +154,8 @@
       "from_lane": "big:search-0",
       "kind": "order",
       "met": false,
-      "reason": "goes after 4.1.5: both write `search_0.py`",
-      "sentence": "4.1.6 goes after 4.1.5: both write `search_0.py`",
+      "reason": "goes after 4.2.5: both write `search_0.py`",
+      "sentence": "4.2.6 goes after 4.2.5: both write `search_0.py`",
       "to": "big:search-0-5",
       "to_band": false,
       "to_lane": "big:search-0"
@@ -186,8 +170,8 @@
       "from_lane": "big:search-0",
       "kind": "order",
       "met": false,
-      "reason": "goes after 4.1.6: both write `search_0.py`",
-      "sentence": "4.1.7 goes after 4.1.6: both write `search_0.py`",
+      "reason": "goes after 4.2.6: both write `search_0.py`",
+      "sentence": "4.2.7 goes after 4.2.6: both write `search_0.py`",
       "to": "big:search-0-6",
       "to_band": false,
       "to_lane": "big:search-0"
@@ -202,8 +186,8 @@
       "from_lane": "big:search-0",
       "kind": "order",
       "met": false,
-      "reason": "goes after 4.1.7: both write `search_0.py`",
-      "sentence": "4.1.8 goes after 4.1.7: both write `search_0.py`",
+      "reason": "goes after 4.2.7: both write `search_0.py`",
+      "sentence": "4.2.8 goes after 4.2.7: both write `search_0.py`",
       "to": "big:search-0-7",
       "to_band": false,
       "to_lane": "big:search-0"
@@ -218,8 +202,8 @@
       "from_lane": "big:search-0",
       "kind": "order",
       "met": false,
-      "reason": "goes after 4.1.8: both write `search_0.py`",
-      "sentence": "4.1.9 goes after 4.1.8: both write `search_0.py`",
+      "reason": "goes after 4.2.8: both write `search_0.py`",
+      "sentence": "4.2.9 goes after 4.2.8: both write `search_0.py`",
       "to": "big:search-0-8",
       "to_band": false,
       "to_lane": "big:search-0"
@@ -234,8 +218,8 @@
       "from_lane": "big:search-0",
       "kind": "order",
       "met": false,
-      "reason": "goes after 4.1.9: both write `search_0.py`",
-      "sentence": "4.1.10 goes after 4.1.9: both write `search_0.py`",
+      "reason": "goes after 4.2.9: both write `search_0.py`",
+      "sentence": "4.2.10 goes after 4.2.9: both write `search_0.py`",
       "to": "big:search-0-9",
       "to_band": false,
       "to_lane": "big:search-0"
@@ -245,13 +229,13 @@
       "by_hand": false,
       "chain": false,
       "count": 1,
-      "from": "big:+ blog/gen/search_1.py",
+      "from": "big:folder-0",
       "from_band": false,
-      "from_lane": "big:new folders and files",
+      "from_lane": "big:folder",
       "kind": "ghost",
       "met": false,
-      "reason": "writes in `search_1.py`, which 4.0.3 makes",
-      "sentence": "4.2.1 writes in `search_1.py`, which 4.0.3 makes",
+      "reason": "writes in `gen`, which 4.1.1 makes",
+      "sentence": "4.3.1 writes in `gen`, which 4.1.1 makes",
       "to": "big:search-1",
       "to_band": true,
       "to_lane": "big:search-1"
@@ -261,13 +245,13 @@
       "by_hand": false,
       "chain": false,
       "count": 1,
-      "from": "big:+ blog/gen/search_2.py",
+      "from": "big:folder-0",
       "from_band": false,
-      "from_lane": "big:new folders and files",
+      "from_lane": "big:folder",
       "kind": "ghost",
       "met": false,
-      "reason": "writes in `search_2.py`, which 4.0.4 makes",
-      "sentence": "4.3.1 writes in `search_2.py`, which 4.0.4 makes",
+      "reason": "writes in `gen`, which 4.1.1 makes",
+      "sentence": "4.4.1 writes in `gen`, which 4.1.1 makes",
       "to": "big:search-2",
       "to_band": true,
       "to_lane": "big:search-2"
@@ -277,13 +261,13 @@
       "by_hand": false,
       "chain": false,
       "count": 1,
-      "from": "big:+ blog/gen/search_3.py",
+      "from": "big:folder-0",
       "from_band": false,
-      "from_lane": "big:new folders and files",
+      "from_lane": "big:folder",
       "kind": "ghost",
       "met": false,
-      "reason": "writes in `search_3.py`, which 4.0.5 makes",
-      "sentence": "4.4.1 writes in `search_3.py`, which 4.0.5 makes",
+      "reason": "writes in `gen`, which 4.1.1 makes",
+      "sentence": "4.5.1 writes in `gen`, which 4.1.1 makes",
       "to": "big:search-3",
       "to_band": true,
       "to_lane": "big:search-3"
@@ -293,13 +277,13 @@
       "by_hand": false,
       "chain": false,
       "count": 1,
-      "from": "big:+ blog/gen/search_4.py",
+      "from": "big:folder-0",
       "from_band": false,
-      "from_lane": "big:new folders and files",
+      "from_lane": "big:folder",
       "kind": "ghost",
       "met": false,
-      "reason": "writes in `search_4.py`, which 4.0.6 makes",
-      "sentence": "4.5.1 writes in `search_4.py`, which 4.0.6 makes",
+      "reason": "writes in `gen`, which 4.1.1 makes",
+      "sentence": "4.6.1 writes in `gen`, which 4.1.1 makes",
       "to": "big:search-4",
       "to_band": true,
       "to_lane": "big:search-4"
@@ -310,13 +294,13 @@
       "chain": false,
       "count": 5,
       "count_words": "5 needs",
-      "from": "big:+ blog/gen",
+      "from": "big:folder-0",
       "from_band": false,
-      "from_lane": "big:new folders and files",
+      "from_lane": "big:folder",
       "kind": "ghost",
       "met": false,
-      "reason": "writes in `gen`, which 4.0.1 makes +4",
-      "sentence": "5.0.1 writes in `gen`, which 4.0.1 makes +4",
+      "reason": "writes in `gen`, which 4.1.1 makes +4",
+      "sentence": "5.1.1 writes in `gen`, which 4.1.1 makes +4",
       "to": "big:tags",
       "to_band": true,
       "to_lane": "big:tags"
@@ -327,13 +311,13 @@
       "chain": false,
       "count": 5,
       "count_words": "5 needs",
-      "from": "big:+ blog/gen",
+      "from": "big:folder-0",
       "from_band": false,
-      "from_lane": "big:new folders and files",
+      "from_lane": "big:folder",
       "kind": "ghost",
       "met": false,
-      "reason": "writes in `gen`, which 4.0.1 makes +4",
-      "sentence": "6.0.1 writes in `gen`, which 4.0.1 makes +4",
+      "reason": "writes in `gen`, which 4.1.1 makes +4",
+      "sentence": "6.1.1 writes in `gen`, which 4.1.1 makes +4",
       "to": "big:export",
       "to_band": true,
       "to_lane": "big:export"
@@ -344,13 +328,13 @@
       "chain": false,
       "count": 5,
       "count_words": "5 needs",
-      "from": "big:+ blog/gen",
+      "from": "big:folder-0",
       "from_band": false,
-      "from_lane": "big:new folders and files",
+      "from_lane": "big:folder",
       "kind": "ghost",
       "met": false,
-      "reason": "writes in `gen`, which 4.0.1 makes +4",
-      "sentence": "7.0.1 writes in `gen`, which 4.0.1 makes +4",
+      "reason": "writes in `gen`, which 4.1.1 makes +4",
+      "sentence": "7.1.1 writes in `gen`, which 4.1.1 makes +4",
       "to": "big:stats",
       "to_band": true,
       "to_lane": "big:stats"
@@ -400,10 +384,6 @@
     {
       "index": 10,
       "title": "after that +8"
-    },
-    {
-      "index": 11,
-      "title": "after that +9"
     }
   ],
   "crumbs": [],
@@ -412,8 +392,7 @@
   "focus_gone": null,
   "head": {
     "chain": [
-      "big:+ blog/gen",
-      "big:+ blog/gen/search_0.py",
+      "big:folder-0",
       "big:search-0-0",
       "big:search-0-1",
       "big:search-0-2",
@@ -425,16 +404,16 @@
       "big:search-0-8",
       "big:search-0-9"
     ],
-    "chain_length": 12,
-    "chain_words": "the longest chain: 12 leaves",
-    "folded": 8,
-    "leaves": 236,
-    "size": "7 lanes · 236 leaves · 8 folded",
+    "chain_length": 11,
+    "chain_words": "the longest chain: 11 leaves",
+    "folded": 7,
+    "leaves": 215,
+    "size": "7 lanes · 215 leaves · 7 folded",
     "title": "Miniblog"
   },
   "lanes": [
     {
-      "all": 7,
+      "all": 6,
       "allows": {
         "add": true,
         "assigned": true,
@@ -446,27 +425,9 @@
         "title": true,
         "why": false
       },
-      "band": [
-        {
-          "column": 0,
-          "count": 3
-        },
-        {
-          "column": 1,
-          "count": 1
-        },
-        {
-          "column": 2,
-          "count": 2
-        },
-        {
-          "column": 3,
-          "count": 1
-        }
-      ],
       "bar": [
         {
-          "count": 3,
+          "count": 2,
           "mark": "○",
           "state": "ready"
         },
@@ -477,7 +438,16 @@
         }
       ],
       "chips": [],
-      "commits": [],
+      "commits": [
+        {
+          "after": "likes:count",
+          "after_number": "1.1.3",
+          "message": "likes: store them",
+          "number": 1,
+          "task": "likes:store",
+          "text": "commit 1: after 1.1.3"
+        }
+      ],
       "depth": 0,
       "description": "people can like a post, and see how many likes it has",
       "description_from": null,
@@ -488,18 +458,285 @@
       "held_by": null,
       "id": "likes:likes",
       "kind": "unit",
-      "leaves": [],
+      "leaves": [
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "assigned": true,
+            "description": true,
+            "moves": true,
+            "no_code": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "chain": false,
+          "chips": [],
+          "column": 0,
+          "depth": 0,
+          "description": "where a like lives, and how it is counted",
+          "description_from": {
+            "id": "likes:store",
+            "title": "Store likes"
+          },
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:like",
+          "kind": "leaf",
+          "line": "Like",
+          "mark": "○",
+          "node": {
+            "address": "blog/models/like.py::Like",
+            "kind": "class",
+            "name": "Like"
+          },
+          "number": "1.1.1",
+          "outside": [],
+          "parent": "likes:store",
+          "right": null,
+          "role": "+",
+          "state": "ready",
+          "waited_for": 2,
+          "waited_words": "2 wait for it"
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "assigned": true,
+            "description": true,
+            "moves": true,
+            "no_code": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": false
+          },
+          "bar": [],
+          "chain": false,
+          "chips": [],
+          "column": 0,
+          "depth": 0,
+          "description": "the app serves the new likes router: register it",
+          "description_from": null,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:register",
+          "kind": "leaf",
+          "line": "create_app",
+          "mark": "○",
+          "node": {
+            "address": "blog/api/app.py::create_app",
+            "kind": "function",
+            "name": "create_app"
+          },
+          "number": "1.2.3",
+          "outside": [],
+          "parent": "likes:show",
+          "right": null,
+          "role": "⊕",
+          "state": "ready",
+          "waited_for": 0,
+          "waited_words": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "assigned": true,
+            "description": true,
+            "moves": true,
+            "no_code": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "chain": false,
+          "chips": [],
+          "column": 1,
+          "depth": 0,
+          "description": "keep one like, a second from the same user does nothing",
+          "description_from": null,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:save",
+          "kind": "leaf",
+          "line": "save_like",
+          "mark": "⊘",
+          "node": {
+            "address": "blog/store/likes.py::save_like",
+            "kind": "function",
+            "name": "save_like"
+          },
+          "number": "1.1.2",
+          "outside": [],
+          "parent": "likes:store",
+          "right": {
+            "kind": "needs",
+            "text": "needs 1.1.1"
+          },
+          "role": "+",
+          "state": "waiting",
+          "waited_for": 2,
+          "waited_words": "2 wait for it"
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "assigned": true,
+            "description": true,
+            "moves": true,
+            "no_code": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "chain": false,
+          "chips": [],
+          "column": 2,
+          "depth": 0,
+          "description": "how many likes a post has, zero when it has none",
+          "description_from": null,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:count",
+          "kind": "leaf",
+          "line": "count_likes",
+          "mark": "⊘",
+          "node": {
+            "address": "blog/store/likes.py::count_likes",
+            "kind": "function",
+            "name": "count_likes"
+          },
+          "number": "1.1.3",
+          "outside": [],
+          "parent": "likes:store",
+          "right": {
+            "kind": "needs",
+            "text": "needs 1.1.1 +1"
+          },
+          "role": "+",
+          "state": "waiting",
+          "waited_for": 1,
+          "waited_words": "1 waits for it"
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "assigned": true,
+            "description": true,
+            "moves": true,
+            "no_code": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "chain": false,
+          "chips": [],
+          "column": 2,
+          "depth": 0,
+          "description": "POST /posts/<id>/like: one like, then the count",
+          "description_from": null,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:router",
+          "kind": "leaf",
+          "line": "like_post",
+          "mark": "⊘",
+          "node": {
+            "address": "blog/api/likes.py::like_post",
+            "kind": "function",
+            "name": "like_post"
+          },
+          "number": "1.2.1",
+          "outside": [],
+          "parent": "likes:show",
+          "right": {
+            "kind": "needs",
+            "text": "needs 1.1.2"
+          },
+          "role": "+",
+          "state": "waiting",
+          "waited_for": 0,
+          "waited_words": null
+        },
+        {
+          "all": null,
+          "allows": {
+            "add": false,
+            "assigned": true,
+            "description": true,
+            "moves": true,
+            "no_code": true,
+            "plan": true,
+            "rules": true,
+            "title": true,
+            "why": true
+          },
+          "bar": [],
+          "chain": false,
+          "chips": [],
+          "column": 3,
+          "depth": 0,
+          "description": "rank by the count of likes",
+          "description_from": null,
+          "done": null,
+          "dropped": 0,
+          "has_children": false,
+          "held_by": null,
+          "id": "likes:rank",
+          "kind": "leaf",
+          "line": "rank_posts",
+          "mark": "⊘",
+          "node": {
+            "address": "blog/feed.py::rank_posts",
+            "kind": "function",
+            "name": "rank_posts"
+          },
+          "number": "1.2.2",
+          "outside": [],
+          "parent": "likes:show",
+          "right": {
+            "kind": "needs",
+            "text": "needs 1.1.3"
+          },
+          "role": "✎",
+          "state": "waiting",
+          "waited_for": 0,
+          "waited_words": null
+        }
+      ],
       "line": "Add likes",
       "mark": "⊘",
       "node": null,
       "number": "1",
-      "open": false,
+      "open": true,
       "parent": "miniblog:miniblog",
       "right": null,
       "role": null,
-      "size": 7,
-      "state": "waiting",
-      "summary": "7 leaves · 3 ready now"
+      "size": 6,
+      "state": "waiting"
     },
     {
       "all": 3,
@@ -934,7 +1171,7 @@
       "state": "proposed"
     },
     {
-      "all": 56,
+      "all": 51,
       "allows": {
         "add": true,
         "assigned": true,
@@ -953,7 +1190,7 @@
           "state": "ready"
         },
         {
-          "count": 55,
+          "count": 50,
           "mark": "⊘",
           "state": "waiting"
         }
@@ -990,11 +1227,11 @@
       "parent": "miniblog:miniblog",
       "right": null,
       "role": null,
-      "size": 56,
+      "size": 51,
       "state": "waiting"
     },
     {
-      "all": 6,
+      "all": 1,
       "allows": {
         "add": true,
         "assigned": true,
@@ -1011,11 +1248,6 @@
           "count": 1,
           "mark": "○",
           "state": "ready"
-        },
-        {
-          "count": 5,
-          "mark": "⊘",
-          "state": "waiting"
         }
       ],
       "chips": [],
@@ -1031,7 +1263,7 @@
       "due": null,
       "has_children": true,
       "held_by": null,
-      "id": "big:new folders and files",
+      "id": "big:folder",
       "kind": "part",
       "leaves": [
         {
@@ -1052,13 +1284,13 @@
           "chips": [],
           "column": 0,
           "depth": 0,
-          "description": "holds search_0.py, search_1.py, search_2.py, search_3.py and 16 more",
+          "description": "the folder every made-up unit writes into",
           "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
           "held_by": null,
-          "id": "big:+ blog/gen",
+          "id": "big:folder-0",
           "kind": "leaf",
           "line": "gen",
           "mark": "○",
@@ -1067,251 +1299,26 @@
             "kind": "folder",
             "name": "gen"
           },
-          "number": "4.0.1",
+          "number": "4.1.1",
           "outside": [],
-          "parent": "big:new folders and files",
+          "parent": "big:folder",
           "right": null,
           "role": "+",
           "state": "ready",
-          "waited_for": 70,
-          "waited_words": "70 wait for it"
-        },
-        {
-          "all": null,
-          "allows": {
-            "add": false,
-            "assigned": true,
-            "description": true,
-            "moves": true,
-            "no_code": true,
-            "plan": true,
-            "rules": true,
-            "title": true,
-            "why": false
-          },
-          "bar": [],
-          "chain": true,
-          "chips": [],
-          "column": 1,
-          "depth": 0,
-          "description": "holds search_0_step_0, search_0_step_1, search_0_step_2, search_0_step_3 and 6 more",
-          "description_from": null,
-          "done": null,
-          "dropped": 0,
-          "has_children": false,
-          "held_by": null,
-          "id": "big:+ blog/gen/search_0.py",
-          "kind": "leaf",
-          "line": "search_0.py",
-          "mark": "⊘",
-          "node": {
-            "address": "blog/gen/search_0.py",
-            "kind": "file",
-            "name": "search_0.py"
-          },
-          "number": "4.0.2",
-          "outside": [],
-          "parent": "big:new folders and files",
-          "right": {
-            "kind": "needs",
-            "text": "needs 4.0.1"
-          },
-          "role": "+",
-          "state": "waiting",
-          "waited_for": 10,
-          "waited_words": "10 wait for it"
-        },
-        {
-          "all": null,
-          "allows": {
-            "add": false,
-            "assigned": true,
-            "description": true,
-            "moves": true,
-            "no_code": true,
-            "plan": true,
-            "rules": true,
-            "title": true,
-            "why": false
-          },
-          "bar": [],
-          "chain": false,
-          "chips": [],
-          "column": 1,
-          "depth": 0,
-          "description": "holds search_1_step_0, search_1_step_1, search_1_step_2, search_1_step_3 and 6 more",
-          "description_from": null,
-          "done": null,
-          "dropped": 0,
-          "has_children": false,
-          "held_by": null,
-          "id": "big:+ blog/gen/search_1.py",
-          "kind": "leaf",
-          "line": "search_1.py",
-          "mark": "⊘",
-          "node": {
-            "address": "blog/gen/search_1.py",
-            "kind": "file",
-            "name": "search_1.py"
-          },
-          "number": "4.0.3",
-          "outside": [],
-          "parent": "big:new folders and files",
-          "right": {
-            "kind": "needs",
-            "text": "needs 4.0.1"
-          },
-          "role": "+",
-          "state": "waiting",
-          "waited_for": 10,
-          "waited_words": "10 wait for it"
-        },
-        {
-          "all": null,
-          "allows": {
-            "add": false,
-            "assigned": true,
-            "description": true,
-            "moves": true,
-            "no_code": true,
-            "plan": true,
-            "rules": true,
-            "title": true,
-            "why": false
-          },
-          "bar": [],
-          "chain": false,
-          "chips": [],
-          "column": 1,
-          "depth": 0,
-          "description": "holds search_2_step_0, search_2_step_1, search_2_step_2, search_2_step_3 and 6 more",
-          "description_from": null,
-          "done": null,
-          "dropped": 0,
-          "has_children": false,
-          "held_by": null,
-          "id": "big:+ blog/gen/search_2.py",
-          "kind": "leaf",
-          "line": "search_2.py",
-          "mark": "⊘",
-          "node": {
-            "address": "blog/gen/search_2.py",
-            "kind": "file",
-            "name": "search_2.py"
-          },
-          "number": "4.0.4",
-          "outside": [],
-          "parent": "big:new folders and files",
-          "right": {
-            "kind": "needs",
-            "text": "needs 4.0.1"
-          },
-          "role": "+",
-          "state": "waiting",
-          "waited_for": 10,
-          "waited_words": "10 wait for it"
-        },
-        {
-          "all": null,
-          "allows": {
-            "add": false,
-            "assigned": true,
-            "description": true,
-            "moves": true,
-            "no_code": true,
-            "plan": true,
-            "rules": true,
-            "title": true,
-            "why": false
-          },
-          "bar": [],
-          "chain": false,
-          "chips": [],
-          "column": 1,
-          "depth": 0,
-          "description": "holds search_3_step_0, search_3_step_1, search_3_step_2, search_3_step_3 and 6 more",
-          "description_from": null,
-          "done": null,
-          "dropped": 0,
-          "has_children": false,
-          "held_by": null,
-          "id": "big:+ blog/gen/search_3.py",
-          "kind": "leaf",
-          "line": "search_3.py",
-          "mark": "⊘",
-          "node": {
-            "address": "blog/gen/search_3.py",
-            "kind": "file",
-            "name": "search_3.py"
-          },
-          "number": "4.0.5",
-          "outside": [],
-          "parent": "big:new folders and files",
-          "right": {
-            "kind": "needs",
-            "text": "needs 4.0.1"
-          },
-          "role": "+",
-          "state": "waiting",
-          "waited_for": 10,
-          "waited_words": "10 wait for it"
-        },
-        {
-          "all": null,
-          "allows": {
-            "add": false,
-            "assigned": true,
-            "description": true,
-            "moves": true,
-            "no_code": true,
-            "plan": true,
-            "rules": true,
-            "title": true,
-            "why": false
-          },
-          "bar": [],
-          "chain": false,
-          "chips": [],
-          "column": 1,
-          "depth": 0,
-          "description": "holds search_4_step_0, search_4_step_1, search_4_step_2, search_4_step_3 and 6 more",
-          "description_from": null,
-          "done": null,
-          "dropped": 0,
-          "has_children": false,
-          "held_by": null,
-          "id": "big:+ blog/gen/search_4.py",
-          "kind": "leaf",
-          "line": "search_4.py",
-          "mark": "⊘",
-          "node": {
-            "address": "blog/gen/search_4.py",
-            "kind": "file",
-            "name": "search_4.py"
-          },
-          "number": "4.0.6",
-          "outside": [],
-          "parent": "big:new folders and files",
-          "right": {
-            "kind": "needs",
-            "text": "needs 4.0.1"
-          },
-          "role": "+",
-          "state": "waiting",
-          "waited_for": 10,
-          "waited_words": "10 wait for it"
+          "waited_for": 200,
+          "waited_words": "200 wait for it"
         }
       ],
-      "line": "new folders and files",
-      "mark": "⊘",
+      "line": "Make the folder",
+      "mark": "○",
       "node": null,
-      "number": "4.0",
+      "number": "4.1",
       "open": true,
       "parent": "big:search",
       "right": null,
       "role": null,
-      "size": 6,
-      "state": "waiting"
+      "size": 1,
+      "state": "ready"
     },
     {
       "all": 10,
@@ -1365,7 +1372,7 @@
           "bar": [],
           "chain": true,
           "chips": [],
-          "column": 2,
+          "column": 1,
           "depth": 0,
           "description": "step 1 of part 1 of search the blog",
           "description_from": null,
@@ -1382,12 +1389,12 @@
             "kind": "function",
             "name": "search_0_step_0"
           },
-          "number": "4.1.1",
+          "number": "4.2.1",
           "outside": [],
           "parent": "big:search-0",
           "right": {
             "kind": "needs",
-            "text": "needs 4.0.2 +1"
+            "text": "needs 4.1.1"
           },
           "role": "+",
           "state": "waiting",
@@ -1410,7 +1417,7 @@
           "bar": [],
           "chain": true,
           "chips": [],
-          "column": 3,
+          "column": 2,
           "depth": 0,
           "description": "step 2 of part 1 of search the blog",
           "description_from": null,
@@ -1427,12 +1434,12 @@
             "kind": "function",
             "name": "search_0_step_1"
           },
-          "number": "4.1.2",
+          "number": "4.2.2",
           "outside": [],
           "parent": "big:search-0",
           "right": {
             "kind": "needs",
-            "text": "needs 4.0.2 +2"
+            "text": "needs 4.1.1 +1"
           },
           "role": "+",
           "state": "waiting",
@@ -1455,7 +1462,7 @@
           "bar": [],
           "chain": true,
           "chips": [],
-          "column": 4,
+          "column": 3,
           "depth": 0,
           "description": "step 3 of part 1 of search the blog",
           "description_from": null,
@@ -1472,12 +1479,12 @@
             "kind": "function",
             "name": "search_0_step_2"
           },
-          "number": "4.1.3",
+          "number": "4.2.3",
           "outside": [],
           "parent": "big:search-0",
           "right": {
             "kind": "needs",
-            "text": "needs 4.0.2 +3"
+            "text": "needs 4.1.1 +2"
           },
           "role": "+",
           "state": "waiting",
@@ -1500,7 +1507,7 @@
           "bar": [],
           "chain": true,
           "chips": [],
-          "column": 5,
+          "column": 4,
           "depth": 0,
           "description": "step 4 of part 1 of search the blog",
           "description_from": null,
@@ -1517,12 +1524,12 @@
             "kind": "function",
             "name": "search_0_step_3"
           },
-          "number": "4.1.4",
+          "number": "4.2.4",
           "outside": [],
           "parent": "big:search-0",
           "right": {
             "kind": "needs",
-            "text": "needs 4.0.2 +4"
+            "text": "needs 4.1.1 +3"
           },
           "role": "+",
           "state": "waiting",
@@ -1545,7 +1552,7 @@
           "bar": [],
           "chain": true,
           "chips": [],
-          "column": 6,
+          "column": 5,
           "depth": 0,
           "description": "step 5 of part 1 of search the blog",
           "description_from": null,
@@ -1562,12 +1569,12 @@
             "kind": "function",
             "name": "search_0_step_4"
           },
-          "number": "4.1.5",
+          "number": "4.2.5",
           "outside": [],
           "parent": "big:search-0",
           "right": {
             "kind": "needs",
-            "text": "needs 4.0.2 +5"
+            "text": "needs 4.1.1 +4"
           },
           "role": "+",
           "state": "waiting",
@@ -1590,7 +1597,7 @@
           "bar": [],
           "chain": true,
           "chips": [],
-          "column": 7,
+          "column": 6,
           "depth": 0,
           "description": "step 6 of part 1 of search the blog",
           "description_from": null,
@@ -1607,12 +1614,12 @@
             "kind": "function",
             "name": "search_0_step_5"
           },
-          "number": "4.1.6",
+          "number": "4.2.6",
           "outside": [],
           "parent": "big:search-0",
           "right": {
             "kind": "needs",
-            "text": "needs 4.0.2 +6"
+            "text": "needs 4.1.1 +5"
           },
           "role": "+",
           "state": "waiting",
@@ -1635,7 +1642,7 @@
           "bar": [],
           "chain": true,
           "chips": [],
-          "column": 8,
+          "column": 7,
           "depth": 0,
           "description": "step 7 of part 1 of search the blog",
           "description_from": null,
@@ -1652,12 +1659,12 @@
             "kind": "function",
             "name": "search_0_step_6"
           },
-          "number": "4.1.7",
+          "number": "4.2.7",
           "outside": [],
           "parent": "big:search-0",
           "right": {
             "kind": "needs",
-            "text": "needs 4.0.2 +7"
+            "text": "needs 4.1.1 +6"
           },
           "role": "+",
           "state": "waiting",
@@ -1680,7 +1687,7 @@
           "bar": [],
           "chain": true,
           "chips": [],
-          "column": 9,
+          "column": 8,
           "depth": 0,
           "description": "step 8 of part 1 of search the blog",
           "description_from": null,
@@ -1697,12 +1704,12 @@
             "kind": "function",
             "name": "search_0_step_7"
           },
-          "number": "4.1.8",
+          "number": "4.2.8",
           "outside": [],
           "parent": "big:search-0",
           "right": {
             "kind": "needs",
-            "text": "needs 4.0.2 +8"
+            "text": "needs 4.1.1 +7"
           },
           "role": "+",
           "state": "waiting",
@@ -1725,7 +1732,7 @@
           "bar": [],
           "chain": true,
           "chips": [],
-          "column": 10,
+          "column": 9,
           "depth": 0,
           "description": "step 9 of part 1 of search the blog",
           "description_from": null,
@@ -1742,12 +1749,12 @@
             "kind": "function",
             "name": "search_0_step_8"
           },
-          "number": "4.1.9",
+          "number": "4.2.9",
           "outside": [],
           "parent": "big:search-0",
           "right": {
             "kind": "needs",
-            "text": "needs 4.0.2 +9"
+            "text": "needs 4.1.1 +8"
           },
           "role": "+",
           "state": "waiting",
@@ -1770,7 +1777,7 @@
           "bar": [],
           "chain": true,
           "chips": [],
-          "column": 11,
+          "column": 10,
           "depth": 0,
           "description": "step 10 of part 1 of search the blog",
           "description_from": null,
@@ -1787,12 +1794,12 @@
             "kind": "function",
             "name": "search_0_step_9"
           },
-          "number": "4.1.10",
+          "number": "4.2.10",
           "outside": [],
           "parent": "big:search-0",
           "right": {
             "kind": "needs",
-            "text": "needs 4.0.2 +10"
+            "text": "needs 4.1.1 +9"
           },
           "role": "+",
           "state": "waiting",
@@ -1803,7 +1810,7 @@
       "line": "Search the blog, part 1",
       "mark": "⊘",
       "node": null,
-      "number": "4.1",
+      "number": "4.2",
       "open": true,
       "parent": "big:search",
       "right": null,
@@ -1825,6 +1832,10 @@
         "why": false
       },
       "band": [
+        {
+          "column": 1,
+          "count": 1
+        },
         {
           "column": 2,
           "count": 1
@@ -1859,10 +1870,6 @@
         },
         {
           "column": 10,
-          "count": 1
-        },
-        {
-          "column": 11,
           "count": 1
         }
       ],
@@ -1892,14 +1899,14 @@
       "line": "Search the blog, part 2",
       "mark": "⊘",
       "node": null,
-      "number": "4.2",
+      "number": "4.3",
       "open": false,
       "parent": "big:search",
       "right": null,
       "role": null,
       "size": 10,
       "state": "waiting",
-      "summary": "10 leaves · waits on 4.0.3"
+      "summary": "10 leaves · waits on 4.1.1"
     },
     {
       "all": 10,
@@ -1915,6 +1922,10 @@
         "why": false
       },
       "band": [
+        {
+          "column": 1,
+          "count": 1
+        },
         {
           "column": 2,
           "count": 1
@@ -1949,10 +1960,6 @@
         },
         {
           "column": 10,
-          "count": 1
-        },
-        {
-          "column": 11,
           "count": 1
         }
       ],
@@ -1982,14 +1989,14 @@
       "line": "Search the blog, part 3",
       "mark": "⊘",
       "node": null,
-      "number": "4.3",
+      "number": "4.4",
       "open": false,
       "parent": "big:search",
       "right": null,
       "role": null,
       "size": 10,
       "state": "waiting",
-      "summary": "10 leaves · waits on 4.0.4"
+      "summary": "10 leaves · waits on 4.1.1"
     },
     {
       "all": 10,
@@ -2005,6 +2012,10 @@
         "why": false
       },
       "band": [
+        {
+          "column": 1,
+          "count": 1
+        },
         {
           "column": 2,
           "count": 1
@@ -2039,10 +2050,6 @@
         },
         {
           "column": 10,
-          "count": 1
-        },
-        {
-          "column": 11,
           "count": 1
         }
       ],
@@ -2072,14 +2079,14 @@
       "line": "Search the blog, part 4",
       "mark": "⊘",
       "node": null,
-      "number": "4.4",
+      "number": "4.5",
       "open": false,
       "parent": "big:search",
       "right": null,
       "role": null,
       "size": 10,
       "state": "waiting",
-      "summary": "10 leaves · waits on 4.0.5"
+      "summary": "10 leaves · waits on 4.1.1"
     },
     {
       "all": 10,
@@ -2095,6 +2102,10 @@
         "why": false
       },
       "band": [
+        {
+          "column": 1,
+          "count": 1
+        },
         {
           "column": 2,
           "count": 1
@@ -2130,10 +2141,6 @@
         {
           "column": 10,
           "count": 1
-        },
-        {
-          "column": 11,
-          "count": 1
         }
       ],
       "bar": [
@@ -2162,17 +2169,17 @@
       "line": "Search the blog, part 5",
       "mark": "⊘",
       "node": null,
-      "number": "4.5",
+      "number": "4.6",
       "open": false,
       "parent": "big:search",
       "right": null,
       "role": null,
       "size": 10,
       "state": "waiting",
-      "summary": "10 leaves · waits on 4.0.6"
+      "summary": "10 leaves · waits on 4.1.1"
     },
     {
-      "all": 55,
+      "all": 50,
       "allows": {
         "add": true,
         "assigned": true,
@@ -2224,15 +2231,11 @@
         {
           "column": 10,
           "count": 5
-        },
-        {
-          "column": 11,
-          "count": 5
         }
       ],
       "bar": [
         {
-          "count": 55,
+          "count": 50,
           "mark": "⊘",
           "state": "waiting"
         }
@@ -2269,12 +2272,12 @@
       "parent": "miniblog:miniblog",
       "right": null,
       "role": null,
-      "size": 55,
+      "size": 50,
       "state": "waiting",
-      "summary": "55 leaves · waits on 4.0.1 (5)"
+      "summary": "50 leaves · waits on 4.1.1 (5)"
     },
     {
-      "all": 55,
+      "all": 50,
       "allows": {
         "add": true,
         "assigned": true,
@@ -2326,15 +2329,11 @@
         {
           "column": 10,
           "count": 5
-        },
-        {
-          "column": 11,
-          "count": 5
         }
       ],
       "bar": [
         {
-          "count": 55,
+          "count": 50,
           "mark": "⊘",
           "state": "waiting"
         }
@@ -2363,12 +2362,12 @@
       "parent": "miniblog:miniblog",
       "right": null,
       "role": null,
-      "size": 55,
+      "size": 50,
       "state": "waiting",
-      "summary": "55 leaves · waits on 4.0.1 (5)"
+      "summary": "50 leaves · waits on 4.1.1 (5)"
     },
     {
-      "all": 55,
+      "all": 50,
       "allows": {
         "add": true,
         "assigned": true,
@@ -2420,15 +2419,11 @@
         {
           "column": 10,
           "count": 5
-        },
-        {
-          "column": 11,
-          "count": 5
         }
       ],
       "bar": [
         {
-          "count": 55,
+          "count": 50,
           "mark": "⊘",
           "state": "waiting"
         }
@@ -2457,9 +2452,9 @@
       "parent": "miniblog:miniblog",
       "right": null,
       "role": null,
-      "size": 55,
+      "size": 50,
       "state": "waiting",
-      "summary": "55 leaves · waits on 4.0.1 (5)"
+      "summary": "50 leaves · waits on 4.1.1 (5)"
     }
   ],
   "legend": {
@@ -2540,10 +2535,11 @@
   },
   "message": null,
   "open": [
+    "likes:likes",
     "follows:follows",
     "rename:rename",
     "big:search",
-    "big:new folders and files",
+    "big:folder",
     "big:search-0"
   ],
   "plan_hint": null,
@@ -2554,11 +2550,7 @@
   "selection": {
     "arrows": [
       {
-        "from": "big:+ blog/gen",
-        "to": "big:+ blog/gen/search_0.py"
-      },
-      {
-        "from": "big:+ blog/gen/search_0.py",
+        "from": "big:folder-0",
         "to": "big:search-0-0"
       },
       {
@@ -2600,12 +2592,11 @@
     ],
     "lanes": [
       "big:search",
-      "big:new folders and files",
+      "big:folder",
       "big:search-0"
     ],
     "leaves": [
-      "big:+ blog/gen",
-      "big:+ blog/gen/search_0.py",
+      "big:folder-0",
       "big:search-0-0",
       "big:search-0-1",
       "big:search-0-2",

@@ -97,17 +97,17 @@ suite("the TASKS tree", () => {
     assert.strictEqual((await api.structure()).revision, revision, "a plan is not the index changing");
   });
 
-  test("unfolding likes shows 1.0, 1.1 and 1.2, and unfolding 1.1 its leaves, each with its number and its line", async () => {
+  test("unfolding likes shows 1.1 and 1.2, and unfolding 1.1 its leaves, each with its number and its line", async () => {
     api.tasksClick(`open:${await idOf("Add likes")}`);
-    await until("the parts of likes", () => lines(last(), 1).length === 3);
-    assert.deepStrictEqual(last()!.rows.filter((r) => r.depth === 1).map((r) => [r.number, r.line]), [["1.0", "new folders and files"], ["1.1", "Store likes"], ["1.2", "Show them"]]);
+    await until("the parts of likes", () => lines(last(), 1).length === 2);
+    assert.deepStrictEqual(last()!.rows.filter((r) => r.depth === 1).map((r) => [r.number, r.line]), [["1.1", "Store likes"], ["1.2", "Show them"]]);
     api.tasksClick(`open:${await idOf("Store likes")}`);
     await until("the leaves of 1.1", () => lines(last(), 2).includes("count_likes"));
     const leaves = last()!.rows.filter((r) => r.number?.startsWith("1.1."));
     assert.deepStrictEqual(leaves.map((r) => [r.number, r.role, r.line]), [["1.1.1", "+", "Like"], ["1.1.2", "+", "save_like"], ["1.1.3", "+", "count_likes"]]);
     assert.ok(leaves.every((r) => r.count === null && r.open === null), "a leaf has no count and nothing under it");
     const likes = last()!.rows.find((r) => r.line === "Add likes")!;
-    assert.strictEqual(likes.count, "0/7");
+    assert.strictEqual(likes.count, "0/6");
     assert.strictEqual(likes.open, true);
     // what a leaf waits for is on its right, in the core's words
     assert.strictEqual(leaves[2].right?.startsWith("needs 1."), true, `count_likes says what it waits for: ${leaves[2].right}`);
@@ -199,10 +199,15 @@ suite("the task panel", () => {
       sections().touches.map((t) => [t.role, t.name, t.kind, t.file, t.place]),
       [["creates", "save_like", "function", "blog/store/likes.py", "planned"], ["reads", "Like", "class", "blog/models/like.py", "planned 1.1.1"]],
     );
+    // no task creates `blog/store/likes.py`: the write says it is not there yet, and a read says nothing of the kind
+    assert.deepStrictEqual(
+      sections().touches.map((t) => t.implied),
+      [["`blog/store/likes.py` does not exist yet: create it if it is not there"], []],
+    );
     // what it waits for, each with why in a few words, as `vnoc task show` has them
     assert.deepStrictEqual(
       sections().waitsFor.map((r) => [r.number, r.line, r.reason, r.node]),
-      [["1.0.1", "likes.py", "creates its file", null], ["1.1.1", "Like", "reads", "Like"]],
+      [["1.1.1", "Like", "reads", "Like"]],
     );
     assert.ok(sections().waitedForBy.some((r) => r.number === "1.2.1" && r.reason === "reads" && r.node === "save_like"), `waited for by: ${JSON.stringify(sections().waitedForBy)}`);
     assert.strictEqual(sections().description, "keep one like, a second from the same user does nothing");
@@ -228,7 +233,7 @@ suite("the task panel", () => {
       ["Description", "Plan", `Touches ${s.touches.length}`, `Waits for ${s.waitsFor.length}`, `Waited for by ${s.waitedForBy.length}`, `Rules ${s.rules.length}`, `Documents ${s.documents.length}`, "Fields"],
       "the words on the left, then the rest, each part with the core's count",
     );
-    assert.deepStrictEqual([s.touches.length, s.waitsFor.length, s.rules.length], [2, 2, 3], "the core's counts for the panel of 1.1.2");
+    assert.deepStrictEqual([s.touches.length, s.waitsFor.length, s.rules.length], [2, 1, 3], "the core's counts for the panel of 1.1.2");
   });
 
   test("a click on a rule's source selects the task it is from, and a rule is a line of a rules file", async function () {

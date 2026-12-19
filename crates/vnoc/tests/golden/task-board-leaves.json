@@ -1,7 +1,7 @@
 {
   "columns": [
     {
-      "count": 5,
+      "count": 4,
       "empty": "nothing waits to be started",
       "key": "todo",
       "title": "Todo",
@@ -57,141 +57,10 @@
   "focus_gone": null,
   "head": {
     "show": "leaves",
-    "size": "7 leaves",
+    "size": "6 leaves",
     "title": "Add likes"
   },
   "lanes": [
-    {
-      "cells": [
-        {
-          "cards": [
-            {
-              "all": null,
-              "allows": {
-                "add": false,
-                "assigned": true,
-                "description": true,
-                "moves": true,
-                "no_code": true,
-                "plan": true,
-                "rules": true,
-                "title": true,
-                "why": false
-              },
-              "bar": [],
-              "changed": null,
-              "chips": [],
-              "column": "todo",
-              "depth": 0,
-              "description": "holds save_like, count_likes",
-              "description_from": null,
-              "done": null,
-              "dropped": 0,
-              "due": null,
-              "has_children": false,
-              "held_by": null,
-              "id": "likes:+ blog/store/likes.py",
-              "kind": "leaf",
-              "labels": [],
-              "line": "likes.py",
-              "mark": "○",
-              "matched": true,
-              "meets": [],
-              "node": {
-                "address": "blog/store/likes.py",
-                "kind": "file",
-                "name": "likes.py"
-              },
-              "number": "1.0.1",
-              "parent": null,
-              "right": null,
-              "role": "+",
-              "size": {
-                "files": 1,
-                "folder": "blog/store",
-                "leaves": 1,
-                "nodes": 1,
-                "text": "blog/store"
-              },
-              "state": "ready",
-              "unit_kind": null,
-              "waiting": false
-            }
-          ],
-          "column": "todo"
-        },
-        {
-          "cards": [],
-          "column": "doing"
-        },
-        {
-          "cards": [],
-          "column": "needs-you"
-        },
-        {
-          "cards": [],
-          "column": "review"
-        },
-        {
-          "cards": [],
-          "column": "done"
-        }
-      ],
-      "head": {
-        "all": 1,
-        "allows": {
-          "add": true,
-          "assigned": true,
-          "description": true,
-          "moves": true,
-          "no_code": true,
-          "plan": true,
-          "rules": true,
-          "title": true,
-          "why": false
-        },
-        "bar": [
-          {
-            "count": 1,
-            "mark": "○",
-            "state": "ready"
-          }
-        ],
-        "changed": null,
-        "chips": [],
-        "depth": 0,
-        "description": "people can like a post, and see how many likes it has",
-        "description_from": {
-          "id": "likes:likes",
-          "title": "Add likes"
-        },
-        "done": 0,
-        "dropped": 0,
-        "due": null,
-        "has_children": true,
-        "held_by": null,
-        "id": "likes:new folders and files",
-        "kind": "part",
-        "labels": [],
-        "line": "new folders and files",
-        "mark": "○",
-        "matched": true,
-        "node": null,
-        "number": "1.0",
-        "parent": null,
-        "right": null,
-        "role": null,
-        "size": {
-          "files": 1,
-          "folder": null,
-          "leaves": 1,
-          "nodes": 1,
-          "text": "1 node · 1 file"
-        },
-        "state": "ready",
-        "unit_kind": null
-      }
-    },
     {
       "cells": [
         {
@@ -237,7 +106,7 @@
               "parent": null,
               "right": {
                 "kind": "needs",
-                "text": "needs 1.0.1 +1"
+                "text": "needs 1.1.2"
               },
               "role": "+",
               "size": {

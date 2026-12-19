@@ -4,7 +4,7 @@
  assigned claude (from 1 Add likes)
 
  WRITE       + blog/api/likes.py::like_post     POST /posts/<id>/like: one like, then the count
-             + blog/api/likes.py does not exist yet: create it
+             + `blog/api/likes.py` does not exist yet: create it if it is not there
  CONTEXT     · blog/store/likes.py::save_like     to keep the like · planned · created by 1.1.2
  WAITS FOR   1.1.2  blog/store/likes.py::save_like  (claude-A has it, doing)
  LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why "…"

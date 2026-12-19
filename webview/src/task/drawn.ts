@@ -27,7 +27,7 @@ export function sectionsOf(s: TaskSections | null): TaskDrawn["sections"] {
     descriptionFrom: s.description_from?.title ?? null,
     plan: s.plan,
     planLines: s.plan_lines,
-    touches: s.touches.map((t) => ({ role: t.role, mark: t.mark, node: t.node.address, name: t.node.name, kind: t.node.kind, file: t.file, why: t.why, place: t.place.text, edit: t.edit })),
+    touches: s.touches.map((t) => ({ role: t.role, mark: t.mark, node: t.node.address, name: t.node.name, kind: t.node.kind, file: t.file, why: t.why, place: t.place.text, implied: t.implied, edit: t.edit })),
     waitsFor: s.waits_for.flat.map(relationOf),
     waitedForBy: s.waited_for_by.flat.map(relationOf),
     check: s.check,

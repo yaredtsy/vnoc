@@ -11,7 +11,7 @@
       "state": "review"
     },
     {
-      "count": 2,
+      "count": 1,
       "mark": "○",
       "state": "ready"
     },
@@ -33,11 +33,11 @@
   "group": "plan",
   "groups": [
     {
-      "count": 22,
+      "count": 20,
       "key": "",
       "rows": [
         {
-          "all": 7,
+          "all": 6,
           "allows": {
             "add": true,
             "assigned": true,
@@ -61,7 +61,7 @@
               "state": "review"
             },
             {
-              "count": 2,
+              "count": 1,
               "mark": "○",
               "state": "ready"
             },
@@ -106,137 +106,12 @@
           "size": {
             "files": 5,
             "folder": null,
-            "leaves": 7,
-            "nodes": 7,
-            "text": "7 nodes · 5 files"
+            "leaves": 6,
+            "nodes": 6,
+            "text": "6 nodes · 5 files"
           },
           "state": "review",
           "unit_kind": "feature"
-        },
-        {
-          "all": 1,
-          "allows": {
-            "add": true,
-            "assigned": true,
-            "description": true,
-            "moves": true,
-            "no_code": true,
-            "plan": true,
-            "rules": true,
-            "title": true,
-            "why": false
-          },
-          "bar": [
-            {
-              "count": 1,
-              "mark": "○",
-              "state": "ready"
-            }
-          ],
-          "changed": {
-            "at": "2026-12-01T09:30:00Z",
-            "words": "Dec 1"
-          },
-          "chips": [],
-          "depth": 1,
-          "description": "people can like a post, and see how many likes it has",
-          "description_from": {
-            "id": "likes:likes",
-            "title": "Add likes"
-          },
-          "done": 0,
-          "dropped": 0,
-          "due": {
-            "after": null,
-            "day": "2026-12-20",
-            "from": "Add likes",
-            "mark": "late",
-            "short": "Dec 20",
-            "text": "Dec 20 · late",
-            "title": "due 2026-12-20, from Add likes"
-          },
-          "has_children": true,
-          "held_by": null,
-          "id": "likes:new folders and files",
-          "kind": "part",
-          "labels": [],
-          "line": "new folders and files",
-          "mark": "○",
-          "matched": true,
-          "node": null,
-          "number": "1.0",
-          "parent": "likes:likes",
-          "right": null,
-          "role": null,
-          "size": {
-            "files": 1,
-            "folder": null,
-            "leaves": 1,
-            "nodes": 1,
-            "text": "1 node · 1 file"
-          },
-          "state": "ready",
-          "unit_kind": null
-        },
-        {
-          "all": null,
-          "allows": {
-            "add": false,
-            "assigned": true,
-            "description": true,
-            "moves": true,
-            "no_code": true,
-            "plan": true,
-            "rules": true,
-            "title": true,
-            "why": false
-          },
-          "bar": [],
-          "changed": {
-            "at": "2026-12-01T09:30:00Z",
-            "words": "Dec 1"
-          },
-          "chips": [],
-          "depth": 2,
-          "description": "holds save_like, count_likes",
-          "description_from": null,
-          "done": null,
-          "dropped": 0,
-          "due": {
-            "after": null,
-            "day": "2026-12-20",
-            "from": "Add likes",
-            "mark": "late",
-            "short": "Dec 20",
-            "text": "Dec 20 · late",
-            "title": "due 2026-12-20, from Add likes"
-          },
-          "has_children": false,
-          "held_by": null,
-          "id": "likes:+ blog/store/likes.py",
-          "kind": "leaf",
-          "labels": [],
-          "line": "likes.py",
-          "mark": "○",
-          "matched": true,
-          "node": {
-            "address": "blog/store/likes.py",
-            "kind": "file",
-            "name": "likes.py"
-          },
-          "number": "1.0.1",
-          "parent": "likes:new folders and files",
-          "right": null,
-          "role": "+",
-          "size": {
-            "files": 1,
-            "folder": "blog/store",
-            "leaves": 1,
-            "nodes": 1,
-            "text": "blog/store"
-          },
-          "state": "ready",
-          "unit_kind": null
         },
         {
           "all": 3,
@@ -486,7 +361,7 @@
           "parent": "likes:store",
           "right": {
             "kind": "needs",
-            "text": "needs 1.0.1 +1"
+            "text": "needs 1.1.2"
           },
           "role": "+",
           "size": {
@@ -1426,8 +1301,8 @@
   "show": "all",
   "sort": null,
   "store": true,
-  "summary": "15 leaves · 1 doing · 1 review · 2 ready · 3 waiting · 8 proposed",
+  "summary": "14 leaves · 1 doing · 1 review · 1 ready · 3 waiting · 8 proposed",
   "today": "2026-12-21",
   "top": "miniblog:miniblog",
-  "total": 22
+  "total": 20
 }

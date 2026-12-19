@@ -2,7 +2,7 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1.1.2  + save_like                                 id likes:save · doing\n under  Miniblog › 1 Add likes › 1.1 Store likes\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude (from 1 Add likes)\n\n WRITE       + blog/store/likes.py::save_like     keep one like, a second from the same user does nothing\n             + rest of blog/store/likes.py, as far as this needs (imports)\n CONTEXT     · blog/models/like.py::Like     what a like holds · planned · created by 1.1.1\n WAITS FOR   1.0.1  blog/store/likes.py  (ready, nobody has it)\n LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← the task above\n DOCS        docs/style.md  how every part of the blog is written   the task above\n MORE        vnoc task show likes:save --log · --plan · --rules\n             vnoc task show likes:store\n",
+    "agent_brief": " 1.1.3  + count_likes                               id likes:count · waiting\n under  Miniblog › 1 Add likes › 1.1 Store likes\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude (from 1 Add likes)\n\n HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · branch likes-counts · out-of-context claude-B · 2026-12-01T10:40:00Z\n PLAN        Count the likes of one post. A post that has none has zero, not an error.\n WRITE       + blog/store/likes.py::count_likes     how many likes a post has, zero when it has none\n             + `blog/store/likes.py` does not exist yet: create it if it is not there\n CONTEXT     · blog/models/like.py::Like     what a like holds · planned · created by 1.1.1\n             · blog/store/base.py::Store     the store's own shape, to follow · here\n WAITS FOR   1.1.2  blog/store/likes.py  (claude-A has it, doing)\n LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← the task above\n DOCS        docs/style.md  how every part of the blog is written   the task above\n MORE        vnoc task show likes:count --log · --plan · --rules\n             vnoc task show likes:store\n",
     "brief": {
       "assigned": {
         "from": {
@@ -22,11 +22,19 @@
           "notes": [],
           "whereabouts": "planned",
           "why": "what a like holds"
+        },
+        {
+          "by": null,
+          "command": "vnoc show blog/store/base.py::Store",
+          "node": "blog/store/base.py::Store",
+          "notes": [],
+          "whereabouts": "here",
+          "why": "the store's own shape, to follow"
         }
       ],
       "description": {
         "from": null,
-        "text": "keep one like, a second from the same user does nothing"
+        "text": "how many likes a post has, zero when it has none"
       },
       "docs": {
         "list": [
@@ -39,26 +47,34 @@
         ],
         "unknown": []
       },
-      "handoff": null,
+      "handoff": {
+        "at": "2026-12-01T10:40:00Z",
+        "branch": "likes-counts",
+        "by": "claude-B",
+        "next": "write test_count_likes first",
+        "tried": "a SQL count: the store is a dictionary",
+        "watch_out": "a post that does not exist",
+        "why": "out-of-context"
+      },
       "head": {
         "glyph": "+",
-        "id": "likes:save",
+        "id": "likes:count",
         "kind": null,
-        "label": "1.1.2",
+        "label": "1.1.3",
         "leaf": true,
-        "number": "1.1.2",
-        "shown": "doing",
+        "number": "1.1.3",
+        "shown": "waiting",
         "step": false,
-        "title": "save_like",
+        "title": "count_likes",
         "unit": "Add likes"
       },
       "leave": "everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"",
       "more": [
-        "vnoc task show likes:save --log · --plan · --rules",
+        "vnoc task show likes:count --log · --plan · --rules",
         "vnoc task show likes:store"
       ],
       "no_code": null,
-      "plan": null,
+      "plan": "Count the likes of one post. A post that has none has zero, not an error.\n",
       "rules": {
         "code": [],
         "cut": false,
@@ -109,22 +125,24 @@
       },
       "waits": [
         {
-          "held_by": null,
+          "held_by": "claude-A",
           "nodes": [
             "blog/store/likes.py"
           ],
-          "on": "1.0.1",
-          "on_id": "likes:+ blog/store/likes.py",
-          "shown": "ready",
+          "on": "1.1.2",
+          "on_id": "likes:save",
+          "shown": "doing",
           "why": null
         }
       ],
       "write": [
         {
-          "implied": null,
-          "node": "blog/store/likes.py::save_like",
+          "implied": [
+            "`blog/store/likes.py` does not exist yet: create it if it is not there"
+          ],
+          "node": "blog/store/likes.py::count_likes",
           "notes": [],
-          "rest_of_file": "rest of blog/store/likes.py, as far as this needs (imports)",
+          "rest_of_file": null,
           "role": "creates"
         }
       ]
@@ -134,7 +152,7 @@
         "ask": {
           "kind": "line",
           "prompt": "Why is it dropped? One line: the plan keeps it.",
-          "title": "Drop 1.1.2 save_like"
+          "title": "Drop 1.1.3 count_likes"
         },
         "label": "Drop",
         "primary": false,
@@ -146,14 +164,14 @@
       "documents": 1,
       "dropped": 0,
       "rules": 3,
-      "touches": 2,
+      "touches": 3,
       "under": 0,
-      "waited_for_by": 2,
+      "waited_for_by": 1,
       "waits_for": 1
     },
     "dropped": [],
-    "handover": "Work on task likes:save: run `vnoc task show likes:save` first",
-    "holder": "claude-A has it",
+    "handover": "Work on task likes:count: run `vnoc task show likes:count` first",
+    "holder": "nobody has it",
     "log": [
       {
         "at": "2026-12-01T09:30:00Z",
@@ -164,12 +182,20 @@
         "when": "2026-12-01 09:30"
       },
       {
-        "at": "2026-12-01T10:30:00Z",
-        "by": "claude-A",
+        "at": "2026-12-01T10:00:00Z",
+        "by": "claude-B",
         "id": "e2",
-        "kind": "ask",
-        "text": "may a user like their own post?",
-        "when": "2026-12-01 10:30"
+        "kind": "claim",
+        "text": "claude-B on likes-counts",
+        "when": "2026-12-01 10:00"
+      },
+      {
+        "at": "2026-12-01T10:40:00Z",
+        "by": "claude-B",
+        "id": "e3",
+        "kind": "handoff",
+        "text": "next: write test_count_likes first",
+        "when": "2026-12-01 10:40"
       }
     ],
     "log_problems": [],
@@ -191,34 +217,34 @@
       "bar": [],
       "chips": [],
       "depth": 0,
-      "description": "keep one like, a second from the same user does nothing",
+      "description": "how many likes a post has, zero when it has none",
       "description_from": null,
       "done": null,
       "dropped": 0,
       "has_children": false,
-      "held_by": "claude-A",
-      "id": "likes:save",
+      "held_by": null,
+      "id": "likes:count",
       "kind": "leaf",
-      "line": "save_like",
-      "mark": "◐",
+      "line": "count_likes",
+      "mark": "⊘",
       "node": {
-        "address": "blog/store/likes.py::save_like",
+        "address": "blog/store/likes.py::count_likes",
         "kind": "function",
-        "name": "save_like"
+        "name": "count_likes"
       },
-      "number": "1.1.2",
+      "number": "1.1.3",
       "parent": "likes:store",
       "right": {
-        "kind": "held",
-        "text": "claude-A"
+        "kind": "needs",
+        "text": "needs 1.1.2"
       },
       "role": "+",
-      "state": "doing"
+      "state": "waiting"
     },
     "sections": {
       "changed_since": [],
       "check": null,
-      "description": "keep one like, a second from the same user does nothing",
+      "description": "how many likes a post has, zero when it has none",
       "description_from": null,
       "documents": [
         {
@@ -235,7 +261,7 @@
           "id": "likes:likes",
           "title": "Add likes"
         },
-        "id": "likes:save",
+        "id": "likes:count",
         "kind": null,
         "labels": [],
         "made": {
@@ -247,10 +273,18 @@
         "no_code_from": null,
         "skills": []
       },
-      "handoff": null,
-      "plan": null,
+      "handoff": {
+        "branch": "likes-counts",
+        "by": "claude-B",
+        "next": "write test_count_likes first",
+        "tried": "a SQL count: the store is a dictionary",
+        "watch_out": "a post that does not exist",
+        "when": "2026-12-01 10:40",
+        "why": "out-of-context"
+      },
+      "plan": "Count the likes of one post. A post that has none has zero, not an error.\n",
       "plan_head": null,
-      "plan_lines": 0,
+      "plan_lines": 1,
       "rules": [
         {
           "from": "the project",
@@ -288,11 +322,14 @@
         {
           "edit": false,
           "file": "blog/store/likes.py",
+          "implied": [
+            "`blog/store/likes.py` does not exist yet: create it if it is not there"
+          ],
           "mark": "+",
           "node": {
-            "address": "blog/store/likes.py::save_like",
+            "address": "blog/store/likes.py::count_likes",
             "kind": "function",
-            "name": "save_like"
+            "name": "count_likes"
           },
           "place": {
             "kind": "planned",
@@ -304,6 +341,7 @@
         {
           "edit": true,
           "file": "blog/models/like.py",
+          "implied": [],
           "mark": "·",
           "node": {
             "address": "blog/models/like.py::Like",
@@ -316,6 +354,23 @@
           },
           "role": "reads",
           "why": "what a like holds"
+        },
+        {
+          "edit": true,
+          "file": "blog/store/base.py",
+          "implied": [],
+          "mark": "·",
+          "node": {
+            "address": "blog/store/base.py::Store",
+            "kind": "class",
+            "name": "Store"
+          },
+          "place": {
+            "kind": "here",
+            "text": "here"
+          },
+          "role": "reads",
+          "why": "the store's own shape, to follow"
         }
       ],
       "waited_for_by": {
@@ -324,9 +379,9 @@
             "reason": {
               "more": 0,
               "node": {
-                "address": "blog/store/likes.py::save_like",
+                "address": "blog/store/likes.py::count_likes",
                 "kind": "function",
-                "name": "save_like"
+                "name": "count_likes"
               },
               "words": "reads"
             },
@@ -346,79 +401,28 @@
               "bar": [],
               "chips": [],
               "depth": 0,
-              "description": "POST /posts/<id>/like: one like, then the count",
+              "description": "rank by the count of likes",
               "description_from": null,
               "done": null,
               "dropped": 0,
               "has_children": false,
               "held_by": null,
-              "id": "likes:router",
+              "id": "likes:rank",
               "kind": "leaf",
-              "line": "like_post",
+              "line": "rank_posts",
               "mark": "⊘",
               "node": {
-                "address": "blog/api/likes.py::like_post",
+                "address": "blog/feed.py::rank_posts",
                 "kind": "function",
-                "name": "like_post"
+                "name": "rank_posts"
               },
-              "number": "1.2.1",
+              "number": "1.2.2",
               "parent": "likes:show",
               "right": {
                 "kind": "needs",
-                "text": "needs 1.1.2"
+                "text": "needs 1.1.3"
               },
-              "role": "+",
-              "state": "waiting"
-            }
-          },
-          {
-            "reason": {
-              "more": 0,
-              "node": {
-                "address": "blog/store/likes.py",
-                "kind": "file",
-                "name": "likes.py"
-              },
-              "words": "goes after this on"
-            },
-            "row": {
-              "all": null,
-              "allows": {
-                "add": false,
-                "assigned": true,
-                "description": true,
-                "moves": true,
-                "no_code": true,
-                "plan": true,
-                "rules": true,
-                "title": true,
-                "why": true
-              },
-              "bar": [],
-              "chips": [],
-              "depth": 0,
-              "description": "how many likes a post has, zero when it has none",
-              "description_from": null,
-              "done": null,
-              "dropped": 0,
-              "has_children": false,
-              "held_by": null,
-              "id": "likes:count",
-              "kind": "leaf",
-              "line": "count_likes",
-              "mark": "⊘",
-              "node": {
-                "address": "blog/store/likes.py::count_likes",
-                "kind": "function",
-                "name": "count_likes"
-              },
-              "number": "1.1.3",
-              "parent": "likes:store",
-              "right": {
-                "kind": "needs",
-                "text": "needs 1.0.1 +1"
-              },
-              "role": "+",
+              "role": "✎",
               "state": "waiting"
             }
           }
@@ -429,61 +433,9 @@
             "reason": {
               "more": 0,
               "node": {
-                "address": "blog/store/likes.py",
-                "kind": "file",
-                "name": "likes.py"
-              },
-              "words": "goes after this on"
-            },
-            "row": {
-              "all": null,
-              "allows": {
-                "add": false,
-                "assigned": true,
-                "description": true,
-                "moves": true,
-                "no_code": true,
-                "plan": true,
-                "rules": true,
-                "title": true,
-                "why": true
-              },
-              "bar": [],
-              "chips": [],
-              "depth": 0,
-              "description": "how many likes a post has, zero when it has none",
-              "description_from": null,
-              "done": null,
-              "dropped": 0,
-              "has_children": false,
-              "held_by": null,
-              "id": "likes:count",
-              "kind": "leaf",
-              "line": "count_likes",
-              "mark": "⊘",
-              "node": {
                 "address": "blog/store/likes.py::count_likes",
                 "kind": "function",
                 "name": "count_likes"
-              },
-              "number": "1.1.3",
-              "parent": "likes:store",
-              "right": {
-                "kind": "needs",
-                "text": "needs 1.0.1 +1"
-              },
-              "role": "+",
-              "state": "waiting"
-            }
-          },
-          {
-            "kind": "row",
-            "reason": {
-              "more": 0,
-              "node": {
-                "address": "blog/store/likes.py::save_like",
-                "kind": "function",
-                "name": "save_like"
               },
               "words": "reads"
             },
@@ -503,28 +455,28 @@
               "bar": [],
               "chips": [],
               "depth": 0,
-              "description": "POST /posts/<id>/like: one like, then the count",
+              "description": "rank by the count of likes",
               "description_from": null,
               "done": null,
               "dropped": 0,
               "has_children": false,
               "held_by": null,
-              "id": "likes:router",
+              "id": "likes:rank",
               "kind": "leaf",
-              "line": "like_post",
+              "line": "rank_posts",
               "mark": "⊘",
               "node": {
-                "address": "blog/api/likes.py::like_post",
+                "address": "blog/feed.py::rank_posts",
                 "kind": "function",
-                "name": "like_post"
+                "name": "rank_posts"
               },
-              "number": "1.2.1",
+              "number": "1.2.2",
               "parent": "likes:show",
               "right": {
                 "kind": "needs",
-                "text": "needs 1.1.2"
+                "text": "needs 1.1.3"
               },
-              "role": "+",
+              "role": "✎",
               "state": "waiting"
             }
           }
@@ -534,9 +486,13 @@
         "flat": [
           {
             "reason": {
-              "more": 1,
-              "node": null,
-              "words": "creates its file"
+              "more": 0,
+              "node": {
+                "address": "blog/store/likes.py",
+                "kind": "file",
+                "name": "likes.py"
+              },
+              "words": "goes after it on"
             },
             "row": {
               "all": null,
@@ -549,31 +505,34 @@
                 "plan": true,
                 "rules": true,
                 "title": true,
-                "why": false
+                "why": true
               },
               "bar": [],
               "chips": [],
               "depth": 0,
-              "description": "holds save_like, count_likes",
+              "description": "keep one like, a second from the same user does nothing",
               "description_from": null,
               "done": null,
               "dropped": 0,
               "has_children": false,
-              "held_by": null,
-              "id": "likes:+ blog/store/likes.py",
+              "held_by": "claude-A",
+              "id": "likes:save",
               "kind": "leaf",
-              "line": "likes.py",
-              "mark": "○",
+              "line": "save_like",
+              "mark": "◐",
               "node": {
-                "address": "blog/store/likes.py",
-                "kind": "file",
-                "name": "likes.py"
+                "address": "blog/store/likes.py::save_like",
+                "kind": "function",
+                "name": "save_like"
               },
-              "number": "1.0.1",
-              "parent": "likes:new folders and files",
-              "right": null,
+              "number": "1.1.2",
+              "parent": "likes:store",
+              "right": {
+                "kind": "held",
+                "text": "claude-A"
+              },
               "role": "+",
-              "state": "ready"
+              "state": "doing"
             }
           }
         ],
@@ -581,9 +540,13 @@
           {
             "kind": "row",
             "reason": {
-              "more": 1,
-              "node": null,
-              "words": "creates its file"
+              "more": 0,
+              "node": {
+                "address": "blog/store/likes.py",
+                "kind": "file",
+                "name": "likes.py"
+              },
+              "words": "goes after it on"
             },
             "row": {
               "all": null,
@@ -596,31 +559,34 @@
                 "plan": true,
                 "rules": true,
                 "title": true,
-                "why": false
+                "why": true
               },
               "bar": [],
               "chips": [],
               "depth": 0,
-              "description": "holds save_like, count_likes",
+              "description": "keep one like, a second from the same user does nothing",
               "description_from": null,
               "done": null,
               "dropped": 0,
               "has_children": false,
-              "held_by": null,
-              "id": "likes:+ blog/store/likes.py",
+              "held_by": "claude-A",
+              "id": "likes:save",
               "kind": "leaf",
-              "line": "likes.py",
-              "mark": "○",
+              "line": "save_like",
+              "mark": "◐",
               "node": {
-                "address": "blog/store/likes.py",
-                "kind": "file",
-                "name": "likes.py"
+                "address": "blog/store/likes.py::save_like",
+                "kind": "function",
+                "name": "save_like"
               },
-              "number": "1.0.1",
-              "parent": "likes:new folders and files",
-              "right": null,
+              "number": "1.1.2",
+              "parent": "likes:store",
+              "right": {
+                "kind": "held",
+                "text": "claude-A"
+              },
               "role": "+",
-              "state": "ready"
+              "state": "doing"
             }
           }
         ]

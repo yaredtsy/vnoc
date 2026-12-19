@@ -22,8 +22,6 @@ pub struct AnswerTask {
     /// its words: the title, or what it writes
     pub line: String,
     pub state: String,
-    /// a leaf the core appended for a new file or folder
-    pub appended: bool,
     /// the ghosts it makes: the addresses it creates
     pub ghosts: Vec<String>,
     pub needs: Vec<NeedLine>,
@@ -54,9 +52,11 @@ pub struct NewNode {
     pub line: Option<String>,
     /// the leaf that creates it, with its number
     pub made_by: Option<String>,
-    /// the core appended the leaf, and its line is made up until someone gives it a real one
-    pub appended: bool,
-    /// the leaves that wait for it
+    /// no leaf creates it: the first leaf that writes into it makes it (`model/02` §2)
+    pub no_task: bool,
+    /// when no leaf creates it: the leaves that write into it, in the order of the plan
+    pub writers: Vec<String>,
+    /// when a leaf creates it: the leaves that wait for it
     pub waiting: Vec<String>,
 }
 
@@ -97,8 +97,6 @@ pub struct Answer {
     pub dry_run: bool,
     pub tasks: Vec<AnswerTask>,
     pub new_files: Vec<NewNode>,
-    /// the steps the core made, which have no commit point (the core never places one)
-    pub steps_without_commit: Vec<String>,
     /// a leaf another unit waits for that has no commit point of its own
     pub waited_for: Vec<String>,
     pub told: Vec<ToldLeaf>,

@@ -204,9 +204,7 @@ impl Plan {
 
     /// The tree is numbered from the tasks under each top: **a top has no number**, whether it is a unit, above units or a leaf; the tasks under it are
     /// 1, 2, … by place, and under them 2.1, 2.2, … Two tops each number their own tasks from 1 (`model/07` §4.6).
-    ///
-    /// **Place 0** (`model/02` §2): the first child, when its place is exactly 0, is `0` (the step of new folders and files), and the others count from 1,
-    /// so adding that step moves no number. Only the first child can be `0`; a first child at 0.5, or a second at 0, counts from 1 like the rest.
+    /// A number is its place among its siblings counted from 1, whatever a place is: no task is `0`.
     fn number_the_tree(&mut self) {
         for root in self.roots.clone() {
             self.number_children(&root, None);
@@ -216,11 +214,8 @@ impl Plan {
     /// The children of `parent`, numbered `{prefix}.{n}` (`{n}` alone for the tasks under a top).
     fn number_children(&mut self, parent: &TaskId, prefix: Option<&str>) {
         let children = self.nodes[parent].children.clone();
-        let step = children
-            .first()
-            .is_some_and(|c| self.nodes[c].file.place == Some(0.0));
         for (i, child) in children.iter().enumerate() {
-            let n = if step { i } else { i + 1 };
+            let n = i + 1;
             let number = match prefix {
                 Some(prefix) => format!("{prefix}.{n}"),
                 None => n.to_string(),
@@ -691,55 +686,16 @@ mod tests {
         assert_eq!(p.label(&id("k2e3")), "2.3");
     }
 
-    /// `model/02` §2: the step of new folders and files has place 0, is `0`, and moves no other number.
+    /// Numbers start at 1 everywhere: a first child at place 0, or below it, is `1` like any first child.
     #[test]
-    fn a_step_at_place_0_is_0_and_moves_no_other_number() {
-        // a top with two tasks: 1 and 2, their leaves 1.1 and 2.1
-        let without = [
-            ("k0t0", task(None, 1.0, "title = \"Likes\"\n")),
-            ("k1a1", task(Some("k0t0"), 1.0, "title = \"store\"\n")),
-            ("k2b2", task(Some("k0t0"), 2.0, "title = \"show\"\n")),
-            ("k1e1", leaf("k1a1", 1.0, "")),
-            ("k2e1", leaf("k2b2", 1.0, "")),
-        ];
-        let refs: Vec<(&str, &str)> = without.iter().map(|(i, t)| (*i, t.as_str())).collect();
-        let before = numbers(&plan(&refs));
-        // the same plan with the step at place 0, and two leaves in it
-        let mut with: Vec<(&str, String)> = without.iter().map(|(i, t)| (*i, t.clone())).collect();
-        with.push((
-            "k0s0",
-            task(Some("k0t0"), 0.0, "title = \"new folders and files\"\n"),
-        ));
-        with.push(("k0f1", leaf("k0s0", 1.0, "")));
-        with.push(("k0f2", leaf("k0s0", 2.0, "")));
-        let refs: Vec<(&str, &str)> = with.iter().map(|(i, t)| (*i, t.as_str())).collect();
-        let after = numbers(&plan(&refs));
-        let get = |list: &[(String, Option<String>)], t: &str| {
-            list.iter()
-                .find(|(i, _)| i == t)
-                .and_then(|(_, n)| n.clone())
-        };
-        for t in ["k1a1", "k2b2", "k1e1", "k2e1"] {
-            assert_eq!(get(&after, t), get(&before, t), "{t} did not move");
-        }
-        assert_eq!(get(&after, "k1e1").as_deref(), Some("1.1"));
-        assert_eq!(get(&after, "k0s0").as_deref(), Some("0"));
-        assert_eq!(get(&after, "k0f1").as_deref(), Some("0.1"));
-        assert_eq!(get(&after, "k0f2").as_deref(), Some("0.2"));
-    }
-
-    #[test]
-    fn under_a_unit_numbered_1_the_step_is_1_0_and_its_leaf_1_0_1() {
+    fn a_first_child_is_1_whatever_its_place_is() {
         let files = [
             ("k0t0", task(None, 1.0, "title = \"Miniblog\"\n")),
-            ("k1w1", task(Some("k0t0"), 1.0, "unit = true\n")),
-            (
-                "k1s0",
-                task(Some("k1w1"), 0.0, "title = \"new folders and files\"\n"),
-            ),
-            ("k1f1", leaf("k1s0", 1.0, "")),
-            ("k1e1", leaf("k1w1", 1.0, "")),
-            ("k1e2", leaf("k1w1", 2.0, "")),
+            ("k1w1", task(Some("k0t0"), 0.0, "unit = true\n")),
+            ("k1e1", leaf("k1w1", 0.0, "")),
+            ("k1e2", leaf("k1w1", 1.0, "")),
+            ("k2w2", task(Some("k0t0"), 1.0, "unit = true\n")),
+            ("k2e1", leaf("k2w2", 0.5, "")),
         ];
         let refs: Vec<(&str, &str)> = files.iter().map(|(i, t)| (*i, t.as_str())).collect();
         let p = plan(&refs);
@@ -749,54 +705,34 @@ mod tests {
             pairs(&[
                 ("k0t0", None),
                 ("k1w1", Some("1")),
-                ("k1s0", Some("1.0")),
-                ("k1f1", Some("1.0.1")),
                 ("k1e1", Some("1.1")),
                 ("k1e2", Some("1.2")),
+                ("k2w2", Some("2")),
+                ("k2e1", Some("2.1")),
             ])
         );
     }
 
     #[test]
-    fn only_the_first_child_can_be_0_and_only_when_its_place_is_exactly_0() {
-        // a first child at 0.5 is 1, whatever its size
+    fn no_number_ends_in_0_whatever_the_places_are() {
+        // children at 0, at 0 twice, and below 0: each is its place among its siblings, from 1
         let files = [
             ("k0t0", task(None, 1.0, "title = \"top\"\n")),
-            ("k1a1", leaf("k0t0", 0.5, "")),
-            ("k1a2", leaf("k0t0", 2.0, "")),
-        ];
-        let refs: Vec<(&str, &str)> = files.iter().map(|(i, t)| (*i, t.as_str())).collect();
-        assert_eq!(
-            numbers(&plan(&refs)),
-            pairs(&[("k0t0", None), ("k1a1", Some("1")), ("k1a2", Some("2"))])
-        );
-        // two children at 0: the first (by id) is 0, the second counts from 1
-        let files = [
-            ("k0t0", task(None, 1.0, "title = \"top\"\n")),
-            ("k1a1", leaf("k0t0", 0.0, "")),
+            ("k1a1", leaf("k0t0", -1.0, "")),
             ("k1a2", leaf("k0t0", 0.0, "")),
-            ("k1a3", leaf("k0t0", 1.0, "")),
+            ("k1a3", leaf("k0t0", 0.0, "")),
+            ("k1a4", leaf("k0t0", 1.0, "")),
         ];
         let refs: Vec<(&str, &str)> = files.iter().map(|(i, t)| (*i, t.as_str())).collect();
         assert_eq!(
             numbers(&plan(&refs)),
             pairs(&[
                 ("k0t0", None),
-                ("k1a1", Some("0")),
-                ("k1a2", Some("1")),
-                ("k1a3", Some("2"))
+                ("k1a1", Some("1")),
+                ("k1a2", Some("2")),
+                ("k1a3", Some("3")),
+                ("k1a4", Some("4"))
             ])
-        );
-        // a place below 0 comes first and is not 0; the one at 0 after it is not the first child
-        let files = [
-            ("k0t0", task(None, 1.0, "title = \"top\"\n")),
-            ("k1a1", leaf("k0t0", -1.0, "")),
-            ("k1a2", leaf("k0t0", 0.0, "")),
-        ];
-        let refs: Vec<(&str, &str)> = files.iter().map(|(i, t)| (*i, t.as_str())).collect();
-        assert_eq!(
-            numbers(&plan(&refs)),
-            pairs(&[("k0t0", None), ("k1a1", Some("1")), ("k1a2", Some("2"))])
         );
     }
 

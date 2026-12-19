@@ -232,7 +232,7 @@ fn a_plan_by_you_is_todo_by_an_agent_proposed_and_a_draft_is_a_draft() {
 }
 
 #[test]
-fn places_are_the_order_of_the_file_and_a_step_made_by_the_core_is_at_place_0() {
+fn places_are_the_order_of_the_file_and_the_core_makes_no_task() {
     let text = format!(
         "{UNIT}\n{}",
         ["f1", "f2", "f3"]
@@ -244,28 +244,21 @@ fn places_are_the_order_of_the_file_and_a_step_made_by_the_core_is_at_place_0() 
     );
     let c = run(&text);
     accepted(&c);
+    // the unit and the three leaves the file names: no step, no leaf for `blog/new.py`
     let places: Vec<(Option<f64>, String)> = c
         .new
         .iter()
-        .filter(|n| !n.file.auto)
         .map(|n| (n.file.place, n.file.title.clone()))
         .collect();
     assert_eq!(
         places.iter().map(|(p, _)| *p).collect::<Vec<_>>(),
         vec![Some(1.0), Some(1.0), Some(2.0), Some(3.0)]
     );
-    let step = c
-        .new
-        .iter()
-        .find(|n| n.file.step && n.file.auto)
-        .expect("a step the core made");
-    assert_eq!(step.file.place, Some(0.0));
-    assert!(step.file.commit.is_none(), "the core never places a commit");
+    assert!(c.new.iter().all(|n| !n.file.step), "no step");
     assert!(
-        c.answer
-            .steps_without_commit
+        c.new
             .iter()
-            .any(|s| s.contains("new folders and files"))
+            .all(|n| n.file.title != "new folders and files")
     );
 }
 
@@ -594,7 +587,8 @@ fn creates(key: &str, node: &str, kind: &str) -> String {
 }
 
 #[test]
-fn three_leaves_in_a_new_file_and_none_for_the_file_get_one_creation_leaf_that_they_wait_for() {
+fn three_leaves_in_a_new_file_and_none_for_the_file_make_no_task_and_the_file_is_listed_with_them()
+{
     let text = format!(
         "{UNIT}\n{}{}{}",
         creates("f1", "blog/likes.py::one", "function"),
@@ -603,55 +597,33 @@ fn three_leaves_in_a_new_file_and_none_for_the_file_get_one_creation_leaf_that_t
     );
     let c = run(&text);
     accepted(&c);
-    let appended: Vec<&NewTask> = c
-        .new
-        .iter()
-        .filter(|n| n.file.auto && !n.file.step)
-        .collect();
-    assert_eq!(appended.len(), 1, "one creation leaf");
-    let touch = appended[0].file.write().unwrap();
-    assert_eq!(
-        (touch.role, touch.node.to_string()),
-        (Role::Creates, "blog/likes.py".to_string())
-    );
-    assert!(touch.why.is_none(), "a write has no why");
-    assert!(
-        appended[0]
-            .file
-            .description
-            .as_deref()
-            .unwrap()
-            .starts_with("holds one, two, three"),
-        "{:?}",
-        appended[0].file.description
-    );
-    let marked: Vec<&String> = c
+    // the unit and the three: the core adds nothing
+    assert_eq!(c.new.len(), 4, "{:?}", c.answer.tasks);
+    assert!(c.new.iter().all(|n| {
+        n.file
+            .write()
+            .is_none_or(|w| w.node.to_string() != "blog/likes.py")
+    }));
+    // no leaf waits for a creation leaf: the file is implied, and the first of them makes it
+    let first = c
         .answer
         .tasks
         .iter()
-        .filter(|t| t.appended)
-        .map(|t| &t.line)
-        .collect();
-    assert_eq!(marked.len(), 1);
-    // the three wait for it
-    let waiting = c
+        .find(|t| t.line.contains("::one"))
+        .unwrap();
+    assert!(first.needs.is_empty(), "{:?}", first.needs);
+    // the answer lists the file, with the three that write into it, and says it has no task of its own
+    let file = c
         .answer
-        .tasks
+        .new_files
         .iter()
-        .filter(|t| {
-            t.needs
-                .iter()
-                .any(|n| n.nodes.contains(&"blog/likes.py".to_string()))
-        })
-        .count();
-    assert_eq!(waiting, 3);
-    assert!(
-        c.answer
-            .new_files
-            .iter()
-            .any(|n| n.address == "blog/likes.py" && n.appended)
-    );
-    // the same file with a leaf for it already: nothing is appended
+        .find(|n| n.address == "blog/likes.py")
+        .expect("the file is listed");
+    assert!(file.no_task);
+    assert_eq!(file.made_by, None);
+    assert_eq!(file.writers.len(), 3, "{file:?}");
+    assert!(file.waiting.is_empty());
+    // the same file with a leaf for it already: it has its task, and the three wait for it
     let with = format!(
         "{UNIT}\n{}{}{}",
         creates("file", "blog/likes.py", "file"),
@@ -660,23 +632,33 @@ fn three_leaves_in_a_new_file_and_none_for_the_file_get_one_creation_leaf_that_t
     );
     let c = run(&with);
     accepted(&c);
-    assert!(c.new.iter().all(|n| !n.file.auto), "nothing appended");
+    assert_eq!(c.new.len(), 4);
+    let file = c
+        .answer
+        .new_files
+        .iter()
+        .find(|n| n.address == "blog/likes.py")
+        .unwrap();
+    assert!(!file.no_task && file.writers.is_empty());
+    assert_eq!(file.waiting.len(), 2, "{file:?}");
 }
 
 #[test]
-fn one_leaf_alone_in_a_new_file_gets_none_and_a_new_folder_with_two_new_files_gets_one_for_the_folder_too()
- {
+fn a_new_file_and_a_new_folder_with_two_new_files_get_no_task_and_are_listed_with_their_writers() {
     let alone = format!(
         "{UNIT}\n{}",
         creates("f1", "blog/likes.py::one", "function")
     );
     let c = run(&alone);
     accepted(&c);
-    assert!(
-        c.new.iter().all(|n| !n.file.auto),
-        "nothing appended for one leaf alone"
+    assert_eq!(c.new.len(), 2, "the unit and the leaf");
+    let file = &c.answer.new_files[0];
+    assert_eq!(
+        (file.address.as_str(), file.no_task),
+        ("blog/likes.py", true)
     );
-    // two new files in a new folder: the folder is needed by more than one leaf, and the files by one each
+    assert_eq!(file.writers.len(), 1, "one writer is enough");
+    // two new files in a new folder: the folder and each file are implied, and no task is made for any of them
     let text = format!(
         "{UNIT}\n{}{}",
         creates("f1", "blog/likes/a.py::one", "function"),
@@ -684,24 +666,31 @@ fn one_leaf_alone_in_a_new_file_gets_none_and_a_new_folder_with_two_new_files_ge
     );
     let c = run(&text);
     accepted(&c);
-    let made: Vec<String> = c
-        .new
+    assert_eq!(c.new.len(), 3, "the unit and the two leaves");
+    let listed: Vec<(String, usize, Vec<String>)> = c
+        .answer
+        .new_files
         .iter()
-        .filter(|n| n.file.auto && !n.file.step)
-        .map(|n| n.file.write().unwrap().node.to_string())
+        .filter(|n| n.kind == "file" || n.kind == "folder")
+        .map(|n| (n.address.clone(), n.depth, n.writers.clone()))
         .collect();
     assert_eq!(
-        made,
-        vec!["blog/likes".to_string()],
-        "a leaf for the folder, and none for the files (one leaf each)"
+        listed,
+        vec![
+            (
+                "blog/likes".to_string(),
+                0,
+                vec!["1".to_string(), "2".to_string()]
+            ),
+            ("blog/likes/a.py".to_string(), 1, vec!["1".to_string()]),
+            ("blog/likes/b.py".to_string(), 1, vec!["2".to_string()]),
+        ]
     );
-    // the files' leaves wait for the folder's
     assert!(
         c.answer
-            .tasks
+            .new_files
             .iter()
-            .filter(|t| !t.appended && t.line.contains("likes/"))
-            .all(|t| !t.needs.is_empty())
+            .all(|n| n.no_task || n.made_by.is_some())
     );
 }
 
@@ -1303,43 +1292,6 @@ fn the_one_check_serves_a_change_of_a_task_as_it_serves_a_plan() {
 }
 
 #[test]
-fn an_edit_gives_an_appended_leaf_a_real_description_and_the_mark_goes() {
-    let text = format!(
-        "{UNIT}\n{}{}",
-        creates("f1", "blog/likes.py::one", "function"),
-        creates("f2", "blog/likes.py::two", "function")
-    );
-    let first = run(&text);
-    let plan = fold(
-        first
-            .new
-            .iter()
-            .map(|n| (n.id.clone(), n.file.clone()))
-            .collect(),
-    );
-    let appended = first
-        .new
-        .iter()
-        .find(|n| n.file.auto && !n.file.step)
-        .unwrap();
-    let c = crate::tasks::edit::edit(
-        &ctx(&plan, &code(), &you(), Intent::New),
-        &appended.id,
-        &crate::tasks::edit::EditSpec {
-            description: Some("the module of likes, the one place the page asks".to_string()),
-            ..Default::default()
-        },
-    );
-    accepted(&c);
-    let re = c.rewritten.iter().find(|r| r.id == appended.id).unwrap();
-    assert!(!re.file.auto, "the mark goes");
-    assert_eq!(
-        re.file.description.as_deref(),
-        Some("the module of likes, the one place the page asks")
-    );
-}
-
-#[test]
 fn a_needs_a_move_and_the_marks_of_a_task_by_hand_are_checked_too() {
     let first = run(&format!(
         "{UNIT}\n{}{}",
@@ -1553,10 +1505,7 @@ fn an_exported_plan_is_read_back_as_the_same_plan() {
             .collect()
     };
     assert_eq!(shape(&again), shape(&first));
-    assert_eq!(
-        file.tasks.len(),
-        first.new.iter().filter(|n| !n.file.auto).count()
-    );
+    assert_eq!(file.tasks.len(), first.new.len());
 }
 
 // ------------------------------------------------------------------------------------------------------------------ drafts, and a creation leaf that comes late
@@ -1626,9 +1575,9 @@ fn a_unit_of_three_drafts_is_accepted_and_nothing_is_ready_and_a_split_leaves_th
 }
 
 #[test]
-fn a_creation_leaf_that_is_needed_late_is_appended_at_place_0_or_in_a_new_step_under_the_branch_that_needs_it()
+fn a_second_leaf_that_writes_in_a_new_file_later_makes_no_task_and_the_answer_lists_the_file_with_both()
  {
-    // one leaf alone in a new file, not started: a second leaf in it, added later, makes the core append the creation leaf, at the front
+    // one leaf alone in a new file, not started: a second leaf in it, added later, adds the leaf it names and nothing else
     let first = run(&format!(
         "{UNIT}\n{}",
         creates("f1", "blog/likes.py::one", "function")
@@ -1647,37 +1596,22 @@ fn a_creation_leaf_that_is_needed_late_is_appended_at_place_0_or_in_a_new_step_u
     );
     let c = run_in(&second, &plan, &you(), Intent::New);
     accepted(&c);
-    let step = c
-        .new
-        .iter()
-        .find(|n| n.file.step && n.file.auto)
-        .expect("a step is made");
     assert_eq!(
-        (step.file.place, step.file.parent.clone()),
-        (Some(0.0), Some(unit.clone()))
+        c.new.len(),
+        1,
+        "the leaf it names, and no step, no creation leaf"
     );
-    let file_leaf = c
-        .new
+    let file = c
+        .answer
+        .new_files
         .iter()
-        .find(|n| n.file.auto && !n.file.step)
-        .expect("a creation leaf");
-    assert_eq!(
-        file_leaf.file.write().unwrap().node.to_string(),
-        "blog/likes.py"
-    );
-    // a unit whose step is done (or begun) is not opened again: the branch that needs the file gets a step of its own, at place 0
+        .find(|n| n.address == "blog/likes.py")
+        .expect("the file is listed");
+    assert_eq!((file.no_task, file.writers.len()), (true, 2), "{file:?}");
+    // a branch that is a draft, split with two leaves in a new file: the same, under the branch
     let mut rows = Rows::new();
     let top = rows.top("Miniblog");
     let unit = rows.unit(&top, "Search");
-    let old_step = rows.step0(&unit);
-    rows.leaf(
-        &old_step,
-        "done",
-        &[T::creates_folder(
-            "blog/old",
-            "the folder that was the first step",
-        )],
-    );
     let branch = rows.draft(&unit, "Find posts");
     let plan = rows.plan();
     let both = format!(
@@ -1695,15 +1629,11 @@ fn a_creation_leaf_that_is_needed_late_is_appended_at_place_0_or_in_a_new_step_u
         },
     );
     accepted(&c);
-    let step = c
-        .new
-        .iter()
-        .find(|n| n.file.step && n.file.auto)
-        .expect("a new step");
-    assert_eq!(
-        (step.file.place, step.file.parent.clone()),
-        (Some(0.0), Some(branch)),
-        "under the branch, and not under the unit"
+    assert_eq!(c.new.len(), 2, "the two leaves the file names: {:?}", c.new);
+    assert!(
+        c.new
+            .iter()
+            .all(|n| n.file.parent.as_ref() == Some(&branch))
     );
 }
 

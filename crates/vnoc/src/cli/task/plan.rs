@@ -380,11 +380,6 @@ pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Pla
         if !t.ghosts.is_empty() {
             line.push_str("  ┄ ghost");
         }
-        if t.appended {
-            line.push_str(
-                "   (added by V-NOC: give it a real line with `vnoc task edit <id> --description …`)",
-            );
-        }
         if t.state != state && !t.state.is_empty() {
             line.push_str(&format!("   [{}]", t.state));
         }
@@ -423,15 +418,16 @@ pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Pla
     if !answer.new_files.is_empty() {
         out.push_str("NEW FOLDERS AND FILES\n");
         for n in &answer.new_files {
-            let by = match (&n.made_by, n.appended) {
-                (Some(m), true) => format!("  ← {m}, added by V-NOC"),
-                (Some(m), false) => format!("  ← {m}"),
-                (None, _) => "  (implied: no leaf creates it)".to_string(),
+            let by = match &n.made_by {
+                Some(m) => format!("  ← {m}"),
+                None => "  no task of its own".to_string(),
             };
-            let wait = if n.waiting.is_empty() {
-                String::new()
-            } else {
+            let wait = if !n.writers.is_empty() {
+                format!("  · written into by {}", n.writers.join(", "))
+            } else if !n.waiting.is_empty() {
                 format!("  · waited for by {}", n.waiting.join(", "))
+            } else {
+                String::new()
             };
             out.push_str(&format!(
                 "  {}┄ {}  {}{}{}\n",
@@ -442,9 +438,6 @@ pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Pla
                 wait
             ));
         }
-    }
-    for s in &answer.steps_without_commit {
-        out.push_str(&format!("NO COMMIT POINT: {s}: the core never places one; its files are committed at the next commit point after it. Put one with `commit = \"…\"` if you want it\n"));
     }
     for w in &answer.waited_for {
         out.push_str(&format!("WAITED FOR: {w}\n"));

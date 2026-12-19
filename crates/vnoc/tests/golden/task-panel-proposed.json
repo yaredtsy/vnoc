@@ -2,7 +2,7 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1  ▣ Add likes                                     id likes:likes · feature · proposed\n under  Miniblog\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude\n\n DESCRIPTION people can like a post, and see how many likes it has\n PLAN        People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n             The feed ranks by likes.\n UNDER IT    1.0 new folders and files  proposed · 0 of 1\n             1.1 Store likes            proposed · 0 of 3\n             1.2 Show them              proposed · 0 of 3\n CHECK       pytest\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← this task\n DOCS        docs/likes.md                  what a like is, and what it is not   this task\n             docs/style.md                  how every part of the blog is written   this task\n             https://example.com/api-notes  the notes of the client's team   this task\n MORE        vnoc task show likes:likes --log · --plan · --rules\n             vnoc task show miniblog:miniblog\n             vnoc task outline likes:likes\n",
+    "agent_brief": " 1  ▣ Add likes                                     id likes:likes · feature · proposed\n under  Miniblog\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude\n\n DESCRIPTION people can like a post, and see how many likes it has\n PLAN        People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n             The feed ranks by likes.\n UNDER IT    1.1 Store likes  proposed · 0 of 3\n             1.2 Show them    proposed · 0 of 3\n CHECK       pytest\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← this task\n DOCS        docs/likes.md                  what a like is, and what it is not   this task\n             docs/style.md                  how every part of the blog is written   this task\n             https://example.com/api-notes  the notes of the client's team   this task\n MORE        vnoc task show likes:likes --log · --plan · --rules\n             vnoc task show miniblog:miniblog\n             vnoc task outline likes:likes\n",
     "brief": {
       "assigned": {
         "from": null,
@@ -10,14 +10,6 @@
       },
       "check": "pytest",
       "children": [
-        {
-          "done": 0,
-          "id": "likes:new folders and files",
-          "label": "1.0",
-          "leaves": 1,
-          "shown": "proposed",
-          "title": "new folders and files"
-        },
         {
           "done": 0,
           "id": "likes:store",
@@ -136,10 +128,6 @@
         "ask": {
           "choices": [
             {
-              "id": "likes:new folders and files",
-              "label": "1.0 new folders and files"
-            },
-            {
               "id": "likes:store",
               "label": "1.1 Store likes"
             },
@@ -169,7 +157,7 @@
       {
         "ask": {
           "kind": "confirm",
-          "text": "Delete Add likes and its 10 tasks? It goes to the trash: `vnoc task restore` brings it back.",
+          "text": "Delete Add likes and its 8 tasks? It goes to the trash: `vnoc task restore` brings it back.",
           "yes": "Delete"
         },
         "label": "Delete",
@@ -188,48 +176,6 @@
       }
     ],
     "children": [
-      {
-        "all": 1,
-        "allows": {
-          "add": true,
-          "assigned": true,
-          "description": true,
-          "moves": true,
-          "no_code": true,
-          "plan": true,
-          "rules": true,
-          "title": true,
-          "why": false
-        },
-        "bar": [
-          {
-            "count": 1,
-            "mark": "◇",
-            "state": "proposed"
-          }
-        ],
-        "chips": [],
-        "depth": 0,
-        "description": "people can like a post, and see how many likes it has",
-        "description_from": {
-          "id": "likes:likes",
-          "title": "Add likes"
-        },
-        "done": 0,
-        "dropped": 0,
-        "has_children": true,
-        "held_by": null,
-        "id": "likes:new folders and files",
-        "kind": "part",
-        "line": "new folders and files",
-        "mark": "◇",
-        "node": null,
-        "number": "1.0",
-        "parent": "likes:likes",
-        "right": null,
-        "role": null,
-        "state": "proposed"
-      },
       {
         "all": 3,
         "allows": {
@@ -314,7 +260,7 @@
       "dropped": 0,
       "rules": 3,
       "touches": 0,
-      "under": 3,
+      "under": 2,
       "waited_for_by": 0,
       "waits_for": 0
     },
@@ -336,14 +282,14 @@
     "plan": {
       "adds": 1,
       "changes": 1,
-      "creates": 5,
-      "leaves": 7,
+      "creates": 4,
+      "leaves": 6,
       "reads": 5,
       "removes": 0,
-      "text": "7 leaves · changes 1 node · creates 5 · adds to 1 · reads 5"
+      "text": "6 leaves · changes 1 node · creates 4 · adds to 1 · reads 5"
     },
     "row": {
-      "all": 7,
+      "all": 6,
       "allows": {
         "add": true,
         "assigned": true,
@@ -357,7 +303,7 @@
       },
       "bar": [
         {
-          "count": 7,
+          "count": 6,
           "mark": "◇",
           "state": "proposed"
         }

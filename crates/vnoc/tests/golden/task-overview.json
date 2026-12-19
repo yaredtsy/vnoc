@@ -85,7 +85,7 @@
     "late": 0,
     "rows": [
       {
-        "all": 7,
+        "all": 6,
         "allows": {
           "add": true,
           "assigned": true,
@@ -109,7 +109,7 @@
             "state": "review"
           },
           {
-            "count": 2,
+            "count": 1,
             "mark": "○",
             "state": "ready"
           },
@@ -166,7 +166,7 @@
         "state": "review"
       },
       {
-        "count": 2,
+        "count": 1,
         "mark": "○",
         "state": "ready"
       },
@@ -181,9 +181,9 @@
         "state": "proposed"
       }
     ],
-    "counts": "1 doing · 1 review · 2 ready · 3 waiting · 8 proposed",
-    "leaves": 15,
-    "size": "3 units · 15 leaves",
+    "counts": "1 doing · 1 review · 1 ready · 3 waiting · 8 proposed",
+    "leaves": 14,
+    "size": "3 units · 14 leaves",
     "title": "Miniblog"
   },
   "lately": {
@@ -356,48 +356,9 @@
   "message": null,
   "next_up": {
     "about": "The leaves that can start now. The one most other leaves wait for is first, then the plan's order.",
-    "count": 2,
+    "count": 1,
     "empty": null,
     "rows": [
-      {
-        "all": null,
-        "allows": {
-          "add": false,
-          "assigned": true,
-          "description": true,
-          "moves": true,
-          "no_code": true,
-          "plan": true,
-          "rules": true,
-          "title": true,
-          "why": false
-        },
-        "bar": [],
-        "chips": [],
-        "depth": 0,
-        "description": "holds save_like, count_likes",
-        "description_from": null,
-        "done": null,
-        "dropped": 0,
-        "has_children": false,
-        "held_by": null,
-        "id": "likes:+ blog/store/likes.py",
-        "kind": "leaf",
-        "line": "likes.py",
-        "mark": "○",
-        "node": {
-          "address": "blog/store/likes.py",
-          "kind": "file",
-          "name": "likes.py"
-        },
-        "number": "1.0.1",
-        "parent": "likes:new folders and files",
-        "right": null,
-        "role": "+",
-        "state": "ready",
-        "waited_by": 1,
-        "words": "1 waits for it"
-      },
       {
         "all": null,
         "allows": {
@@ -460,7 +421,7 @@
     "empty": null,
     "rows": [
       {
-        "all": 7,
+        "all": 6,
         "allows": {
           "add": true,
           "assigned": true,
@@ -484,7 +445,7 @@
             "state": "review"
           },
           {
-            "count": 2,
+            "count": 1,
             "mark": "○",
             "state": "ready"
           },
@@ -529,9 +490,9 @@
         "size": {
           "files": 5,
           "folder": null,
-          "leaves": 7,
-          "nodes": 7,
-          "text": "7 nodes · 5 files"
+          "leaves": 6,
+          "nodes": 6,
+          "text": "6 nodes · 5 files"
         },
         "state": "review",
         "unit_kind": "feature"

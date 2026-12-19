@@ -279,8 +279,6 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
             )));
         }
         file.description = new;
-        // the core's made-up line is replaced: the mark goes (`auto`, until someone gives it a real description)
-        file.auto = false;
     }
     if let Some(plan) = &spec.plan {
         records.push(Pending::Note("edited the plan".to_string()));
@@ -881,29 +879,16 @@ pub fn export(plan: &Plan, unit: Option<&TaskId>, plans: &BTreeMap<TaskId, Strin
         }
         None => plan.depth_first(),
     };
-    // what the core made (a step, a leaf for a new file) is made again by `plan`: it is not in the file, and what hung on it hangs on what it hung on
-    let ids: Vec<TaskId> = ids
-        .into_iter()
-        .filter(|t| plan.task(t).is_some_and(|n| !n.file.auto))
-        .collect();
     let first = ids.first().cloned();
     for id in &ids {
         let Some(node) = plan.task(id) else { continue };
         let f = &node.file;
         let mut t = Table::new();
         t["key"] = value(id.as_str());
-        if Some(id) != first.as_ref() {
-            let mut parent = f.parent.clone();
-            while let Some(p) = &parent {
-                if plan.task(p).is_some_and(|n| n.file.auto) {
-                    parent = plan.task(p).and_then(|n| n.file.parent.clone());
-                } else {
-                    break;
-                }
-            }
-            if let Some(p) = parent {
-                t["under"] = value(p.as_str());
-            }
+        if Some(id) != first.as_ref()
+            && let Some(p) = &f.parent
+        {
+            t["under"] = value(p.as_str());
         }
         if !f.title.is_empty() {
             t["title"] = value(f.title.as_str());

@@ -42,7 +42,7 @@
   "focus_gone": null,
   "head": {
     "show": "cards",
-    "size": "3 units · 15 leaves",
+    "size": "3 units · 14 leaves",
     "title": "Miniblog"
   },
   "lanes": [
@@ -63,7 +63,7 @@
         {
           "cards": [
             {
-              "all": 7,
+              "all": 6,
               "allows": {
                 "add": true,
                 "assigned": true,
@@ -87,7 +87,7 @@
                   "state": "review"
                 },
                 {
-                  "count": 2,
+                  "count": 1,
                   "mark": "○",
                   "state": "ready"
                 },
@@ -123,9 +123,9 @@
               "size": {
                 "files": 5,
                 "folder": null,
-                "leaves": 7,
-                "nodes": 7,
-                "text": "7 nodes · 5 files"
+                "leaves": 6,
+                "nodes": 6,
+                "text": "6 nodes · 5 files"
               },
               "state": "review",
               "unit_kind": "feature",

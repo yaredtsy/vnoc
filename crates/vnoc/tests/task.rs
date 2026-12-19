@@ -32,8 +32,6 @@ const STABLE: &[(&str, &str)] = &[
     ("likes:router", "k1c1"),
     ("likes:rank", "k1c2"),
     ("likes:register", "k1c3"),
-    ("likes:new folders and files", "k1s0"),
-    ("likes:+ blog/store/likes.py", "k1s1"),
     ("follows:follows", "f2w0"),
     ("follows:user", "f2w1"),
     ("follows:feed", "f2w2"),
@@ -824,16 +822,25 @@ fn a_touchs_node_is_found_and_a_ghost_is_not_and_context_says_where_each_is() {
         store["notes"],
         serde_json::json!(["put returns the id", "Why a dictionary"])
     );
-    // `blog/store/likes.py` has two leaves in it, so the core appended a leaf that creates it: nothing is implied for `count_likes`
+    // `blog/store/likes.py` has two leaves in it and no task creates it (the core makes none): the brief of each says it is not there yet
     let write = &brief["write"][0];
     assert_eq!(write["node"], "blog/store/likes.py::count_likes");
-    assert!(write["implied"].is_null(), "{write}");
+    assert_eq!(
+        write["implied"],
+        serde_json::json!([
+            "`blog/store/likes.py` does not exist yet: create it if it is not there"
+        ]),
+        "{write}"
+    );
     // a file that does not exist yet, which nothing creates and one leaf alone writes in, is for that leaf to create
     let router = root.json(&["task", "show", "k1c1"]);
     assert_eq!(
         router["write"][0]["implied"],
-        "blog/api/likes.py does not exist yet: create it"
+        serde_json::json!(["`blog/api/likes.py` does not exist yet: create it if it is not there"])
     );
+    // a write into a file that is there says nothing of it
+    let rank = root.json(&["task", "show", "k1c2"]);
+    assert_eq!(rank["write"][0]["implied"], serde_json::json!([]));
 }
 
 #[test]
@@ -1088,9 +1095,9 @@ fn no_read_writes_to_the_store() {
 fn list_filters_by_state_by_holder_and_to_every_task() {
     let root = shared();
     let all = root.json(&["task", "list", "--all"]);
-    // Miniblog, the likes unit with its step, the leaf the core appended for `blog/store/likes.py` and the leaf that registers the router, follows, and
-    // rename with its class, its list and the list's four users: 23 tasks, every one a row of its own
-    assert_eq!(all["tasks"].as_array().unwrap().len(), 23);
+    // Miniblog, the likes unit with the tasks its file names (the core makes none: not for `blog/store/likes.py`, not a step) and the leaf that registers the router,
+    // follows, and rename with its class, its list and the list's four users: 21 tasks, every one a row of its own
+    assert_eq!(all["tasks"].as_array().unwrap().len(), 21);
     let users = all["tasks"]
         .as_array()
         .unwrap()
@@ -1109,8 +1116,8 @@ fn list_filters_by_state_by_holder_and_to_every_task() {
         .iter()
         .map(|t| t["id"].as_str().unwrap())
         .collect();
-    // what is ready: the leaf the core appended, which creates `blog/store/likes.py`, and the step it is in; `count_likes` waits for the file and for `Like`
-    assert!(ids.contains(&"k1s1"), "{ids:?}");
+    // what is ready: the leaf that registers the router, which nothing waits for; `Like` is in review in this work, and `save_like` and `count_likes` are waiting or held
+    assert!(ids.contains(&"k1c3"), "{ids:?}");
     assert!(
         ids.iter().all(|i| *i != "k1b3" && *i != "k1c1"),
         "a waiting leaf is not ready: {ids:?}"
@@ -1432,13 +1439,34 @@ fn the_answer_of_plan_is_the_golden_file_each_task_with_its_id_its_number_its_gh
         .collect();
     assert_eq!(
         needs,
-        vec!["1.0.1", "1.1.1"],
-        "the file's leaf the core appended, and `Like`"
+        vec!["1.1.1"],
+        "`Like`, and nothing for `blog/store/likes.py`: no task creates it"
     );
+    // the plan makes the tasks its file names and no other
+    assert_eq!(tasks_.len(), 9, "{tasks_:?}");
+    let keys: Vec<&str> = tasks_.iter().filter_map(|t| t["key"].as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "likes", "store", "like", "save", "count", "show", "router", "rank", "register"
+        ],
+        "the tasks the file names, in its order, and no other"
+    );
+    // and the file is listed with the two leaves that write into it, with no task of its own
+    let file = value["answer"]["new_files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["address"] == "blog/store/likes.py")
+        .unwrap();
+    assert_eq!(file["no_task"], true, "{file}");
+    assert_eq!(file["writers"], serde_json::json!(["1.1.2", "1.1.3"]));
+    assert!(file["made_by"].is_null());
     assert!(
         tasks_
             .iter()
-            .any(|t| t["appended"] == true && t["number"] == "1.0.1")
+            .all(|t| !t["number"].as_str().unwrap().ends_with(".0")),
+        "no number ends in .0"
     );
     assert_eq!(value["written"], false);
     golden_json("task-plan.json", &value);
@@ -1745,8 +1773,7 @@ fn an_agents_edit_node_changes_no_address_is_kept_as_a_proposed_renamed_and_is_o
 }
 
 #[test]
-fn add_edit_move_and_need_go_through_the_same_checks_and_the_core_made_leaf_gets_a_real_description()
- {
+fn add_edit_move_and_need_go_through_the_same_checks() {
     let p = project("by-hand");
     // add: a leaf by hand is a plan of one task
     let out = p.run(&[
@@ -1782,27 +1809,9 @@ fn add_edit_move_and_need_go_through_the_same_checks_and_the_core_made_leaf_gets
         "you",
     ]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
-    // edit: the leaf the core appended gets a real line, and the mark goes
-    let before = p.json(&["task", "show", "k1s1"]);
-    assert!(
-        before["description"]["text"]
-            .as_str()
-            .unwrap()
-            .starts_with("holds"),
-        "{before}"
-    );
-    let out = p.run(&[
-        "task",
-        "edit",
-        "k1s1",
-        "--description",
-        "the one module of likes: the store and the page both ask it",
-        "--as",
-        "you",
-    ]);
-    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    // export: the plan as a plan file has the tasks it names and no other
     let after = p.ok(&["task", "export", "k1a0"]);
-    assert!(after.contains("the one module of likes"), "{after}");
+    assert!(!after.contains("new folders and files"), "{after}");
     // move and need
     let out = p.run(&["task", "move", "k1c2", "--before", "k1c1", "--as", "you"]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
@@ -1960,7 +1969,9 @@ fn the_rename_plan_is_a_leaf_for_the_class_and_a_list_with_a_leaf_for_each_of_it
         .unwrap_or(&Vec::new())
         .iter()
         .filter_map(|n| n["location"].as_str().filter(|l| l.contains("::")))
-        .filter(|l| *l != "blog/models/post.py::Post" && !l.starts_with("blog/models/post.py::Post."))
+        .filter(|l| {
+            *l != "blog/models/post.py::Post" && !l.starts_with("blog/models/post.py::Post.")
+        })
         .count();
     assert_eq!(post["named_in"]["others"], others, "{post}");
     assert_eq!(post["named_in"]["changed"], 0, "{post}");
@@ -2093,9 +2104,7 @@ fn rows(p: &Project) -> Vec<(String, String, String)> {
 fn under(p: &Project, number: &str) -> Vec<String> {
     rows(p)
         .into_iter()
-        .filter(|(_, n, _)| {
-            n == number || n.starts_with(&format!("{number}."))
-        })
+        .filter(|(_, n, _)| n == number || n.starts_with(&format!("{number}.")))
         .map(|(id, _, _)| id)
         .collect()
 }
@@ -2455,7 +2464,7 @@ fn drop_says_what_stays_in_the_code_and_changes_no_file() {
         &["task", "drop", "k1a0", "no likes in the first version"],
     );
     assert!(
-        said.contains("dropped: Add likes (k1a0) · 6 open tasks dropped, 1 done kept. Nobody was waiting on it."),
+        said.contains("dropped: Add likes (k1a0) · 5 open tasks dropped, 1 done kept. Nobody was waiting on it."),
         "{said}"
     );
     assert!(
@@ -2474,11 +2483,7 @@ fn drop_says_what_stays_in_the_code_and_changes_no_file() {
         line("blog/models/like.py::Like"),
         "blog/models/like.py::Like 1.1.1 done"
     );
-    // a `creates` whose node is in the code is listed with its leaf, whatever the leaf's state (here: the file that 1.0.1 creates)
-    assert_eq!(
-        line("blog/store/likes.py  "),
-        "blog/store/likes.py 1.0.1 was todo"
-    );
+    // the file is in the code too, and no leaf creates it: it is not listed, only what its leaves wrote
     assert_eq!(
         line("blog/store/likes.py::save_like"),
         "blog/store/likes.py::save_like 1.1.2 was doing"
@@ -2528,9 +2533,187 @@ fn drop_says_what_stays_in_the_code_and_changes_no_file() {
     // everything the unit has is `dropped` in the outline (its ghosts are gone from `computed`: the lib test of `tasks/act.rs`)
     let outline = p.ok(&["task", "outline", "k1a0"]);
     assert!(
-        outline.contains("1.1.3 + count_likes      dropped"),
+        outline.contains("1.1.3 + count_likes  dropped"),
         "{outline}"
     );
+}
+
+/// A plan of a new folder with a new file in it and two functions: the leaf names a node, the core makes no task.
+const NEW_FOLDER_PLAN: &str = "[[task]]\nkey = \"badges\"\nunder = \"TOP\"\ntitle = \"Badges\"\ndescription = \"a badge for the posts with the most likes\"\nunit = true\n\n[[task]]\nkey = \"one\"\nunder = \"badges\"\ncreates = \"blog/badges/store.py::save_badge\"\nnode-kind = \"function\"\ndescription = \"keep one badge for a post\"\n\n[[task]]\nkey = \"two\"\nunder = \"badges\"\ncreates = \"blog/badges/store.py::count_badges\"\nnode-kind = \"function\"\ndescription = \"how many badges a post has\"\n";
+
+#[test]
+fn a_new_folder_and_a_new_file_with_no_task_are_said_in_the_brief_of_each_leaf_outermost_first_and_the_plan_lists_them()
+ {
+    let p = project("new-folder");
+    // the text of the answer, before it is written
+    let dry = p.plan_body(NEW_FOLDER_PLAN, By::You, &["--dry-run"]);
+    assert_eq!(code(&dry), 0, "{}", p.said(&dry));
+    let said = text(&dry.stdout);
+    assert!(
+        said.contains("blog/badges/store.py    no task of its own  · written into by 4.1, 4.2"),
+        "{said}"
+    );
+    let out = p.plan_body(NEW_FOLDER_PLAN, By::You, &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+    // the plan has the three tasks its file names, numbered from 1, and no other
+    let numbers: Vec<&str> = value["answer"]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["number"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(numbers, ["4", "4.1", "4.2"], "{value}");
+    // the folder and the file are listed, each with the leaves that write into it and no task of its own
+    let listed: Vec<(String, bool, Vec<String>)> = value["answer"]["new_files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["kind"] == "folder" || n["kind"] == "file")
+        .map(|n| {
+            (
+                n["address"].as_str().unwrap().to_string(),
+                n["no_task"].as_bool().unwrap(),
+                n["writers"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|w| w.as_str().unwrap().to_string())
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            (
+                "blog/badges".to_string(),
+                true,
+                vec!["4.1".to_string(), "4.2".to_string()]
+            ),
+            (
+                "blog/badges/store.py".to_string(),
+                true,
+                vec!["4.1".to_string(), "4.2".to_string()]
+            ),
+        ]
+    );
+    // the brief of each leaf says what is not there yet, the outermost first
+    let ids = ids_of(&p, &out);
+    for key in ["one", "two"] {
+        let id = &ids.iter().find(|(k, _)| k == key).unwrap().1;
+        let shown = p.json(&["task", "show", id]);
+        assert_eq!(
+            shown["write"][0]["implied"],
+            serde_json::json!([
+                "`blog/badges` does not exist yet: create it if it is not there",
+                "`blog/badges/store.py` does not exist yet: create it if it is not there"
+            ]),
+            "{key}"
+        );
+        let said = p.ok(&["task", "show", id]);
+        let at = |needle: &str| {
+            said.find(needle)
+                .unwrap_or_else(|| panic!("{needle}: {said}"))
+        };
+        assert!(
+            at("`blog/badges` does not") < at("`blog/badges/store.py` does not"),
+            "{said}"
+        );
+    }
+}
+
+#[test]
+fn a_plan_that_names_the_leaf_creating_the_file_makes_the_leaves_that_write_in_it_wait_for_it() {
+    let p = project("new-folder-named");
+    let named = NEW_FOLDER_PLAN.replace(
+        "[[task]]\nkey = \"one\"",
+        "[[task]]\nkey = \"file\"\nunder = \"badges\"\ncreates = \"blog/badges/store.py\"\nnode-kind = \"file\"\ndescription = \"where badges are kept\"\n\n[[task]]\nkey = \"one\"",
+    );
+    let out = p.plan_body(&named, By::You, &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let tasks_ = value["answer"]["tasks"].as_array().unwrap();
+    let number_of = |key: &str| {
+        tasks_.iter().find(|t| t["key"] == key).unwrap()["number"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let (file, one, two) = (number_of("file"), number_of("one"), number_of("two"));
+    assert_eq!(
+        (file.as_str(), one.as_str(), two.as_str()),
+        ("4.1", "4.2", "4.3")
+    );
+    for key in ["one", "two"] {
+        let waits: Vec<&str> = tasks_.iter().find(|t| t["key"] == key).unwrap()["needs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|n| {
+                n["nodes"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|x| x == "blog/badges/store.py")
+            })
+            .map(|n| n["number"].as_str().unwrap())
+            .collect();
+        assert!(
+            waits.contains(&"4.1"),
+            "{key} waits for the leaf that creates the file: {waits:?}"
+        );
+    }
+    // the file has its task now: it is said so, and the leaves that write in it have no line of it in their brief
+    let listed = value["answer"]["new_files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["address"] == "blog/badges/store.py")
+        .unwrap();
+    assert_eq!(
+        (listed["no_task"].as_bool(), listed["made_by"].as_str()),
+        (Some(false), Some("4.1"))
+    );
+    let ids = ids_of(&p, &out);
+    let id = &ids.iter().find(|(k, _)| k == "one").unwrap().1;
+    let shown = p.json(&["task", "show", id]);
+    assert_eq!(
+        shown["write"][0]["implied"],
+        serde_json::json!(["`blog/badges` does not exist yet: create it if it is not there"]),
+        "the folder has no task, the file has one"
+    );
+}
+
+#[test]
+fn two_removals_whose_nodes_name_each_other_plan_with_no_need_between_them_and_research_with_reads_plans()
+ {
+    let p = project("removals-and-research");
+    // two functions that call each other, in a file of their own
+    std::fs::write(
+        p.root.join("blog/pingpong.py"),
+        "def ping():\n    return pong()\n\n\ndef pong():\n    return ping()\n",
+    )
+    .unwrap();
+    let plan = "[[task]]\nkey = \"gone\"\nunder = \"TOP\"\ntitle = \"Take the posts store out\"\ndescription = \"nothing reads posts from the store any more\"\nunit = true\n\n[[task]]\nkey = \"a\"\nunder = \"gone\"\nremoves = \"blog/pingpong.py::ping\"\ndescription = \"nothing calls ping once pong goes too\"\n\n[[task]]\nkey = \"b\"\nunder = \"gone\"\nremoves = \"blog/pingpong.py::pong\"\ndescription = \"nothing calls pong once ping goes too\"\n\n[[task]]\nkey = \"look\"\nunder = \"gone\"\ntitle = \"Who still reads posts?\"\ndescription = \"find every reader of the store before it goes\"\nno-code = true\nreads = [ { node = \"blog/store/posts.py::get_post\", why = \"the one read that stays\" } ]\n";
+    let out = p.plan_body(plan, By::You, &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let tasks_ = value["answer"]["tasks"].as_array().unwrap();
+    for key in ["a", "b", "look"] {
+        let t = tasks_.iter().find(|t| t["key"] == key).unwrap();
+        assert_eq!(t["needs"], serde_json::json!([]), "{key}: {t}");
+    }
+    // the research is a task and not a draft, with its read kept
+    let ids = ids_of(&p, &out);
+    let id = &ids.iter().find(|(k, _)| k == "look").unwrap().1;
+    let shown = p.json(&["task", "show", id]);
+    assert_eq!(
+        shown["head"]["shown"], "ready",
+        "a task, not a draft: {shown}"
+    );
+    assert_eq!(shown["context"][0]["node"], "blog/store/posts.py::get_post");
+    assert_eq!(shown["context"][0]["why"], "the one read that stays");
 }
 
 #[test]
@@ -3082,7 +3265,8 @@ fn tree_planned_draws_a_ghost_file_dashed_with_its_nodes_under_the_real_children
         "after the real children: {tree}"
     );
     assert!(
-        lines[at("likes.py")].contains("┄") && lines[at("likes.py")].contains("planned · 1.0.1"),
+        lines[at("likes.py")].contains("┄")
+            && lines[at("likes.py")].contains("created by the first of 1.1.2, 1.1.3"),
         "{tree}"
     );
     // (the fixture's work by hand has claude-A holding `save_like`)
@@ -3119,7 +3303,7 @@ fn tree_planned_only_is_what_the_plan_makes_under_the_folders_it_stands_in() {
             "┄ like_post  planned · 1.2.1",
             "┄ like.py  created by 1.1.1",
             "┄ class Like  planned · 1.1.1",
-            "┄ likes.py  planned · 1.0.1",
+            "┄ likes.py  created by the first of 1.1.2, 1.1.3",
             "┄ save_like  planned · 1.1.2 · claude-A",
             "┄ count_likes  planned · 1.1.3",
             "┄ test_feed_follows  planned · 2.3",

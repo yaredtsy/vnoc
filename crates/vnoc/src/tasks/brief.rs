@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::address::Address;
-use super::code::{Code, Found, infer_kind};
+use super::address::{Address, Kind};
+use super::code::{Code, Found, chain, infer_kind};
 use super::compute::{self, Computed, DueMark, Shown};
 use super::day::Day;
 use super::ghost_tree::Presence;
@@ -239,8 +239,9 @@ pub struct Write {
     pub notes: Vec<String>,
     /// *rest of file* (`model/02` §3): a def includes what it needs of its file
     pub rest_of_file: Option<String>,
-    /// the file that does not exist yet and that nothing creates: this leaf makes it
-    pub implied: Option<String>,
+    /// the files and folders this write sits in that do not exist yet and that nothing creates, the outermost first: *`blog/store/likes.py` does not exist yet: create it if
+    /// it is not there*. No task makes them: the first leaf that writes into one does (`model/02` §2)
+    pub implied: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -601,24 +602,37 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
     })
 }
 
-fn write_part(ctx: &Ctx, task: &TaskId, touch: &Touch, told: &Told) -> Write {
+/// The files and folders that a write sits in, that do not exist, and that no leaf creates, the outermost first, each said as the brief says it. No task makes them: the
+/// first leaf that writes into one does (`model/02` §2).
+pub(super) fn implied_of(computed: &Computed, touch: &Touch) -> Vec<String> {
     let kind = touch
         .kind
         .clone()
         .unwrap_or_else(|| infer_kind(&touch.node));
+    let tree = computed.tree();
+    chain(&touch.node, &kind)
+        .into_iter()
+        .filter(|(at, k)| {
+            matches!(k, Kind::File | Kind::Folder)
+                && *at != touch.node
+                && tree.ghost(at).is_some_and(|g| g.implied())
+        })
+        .map(|(at, _)| format!("`{at}` does not exist yet: create it if it is not there"))
+        .collect()
+}
+
+fn write_part(ctx: &Ctx, task: &TaskId, touch: &Touch, told: &Told) -> Write {
     let in_a_file = touch.node.name.is_some();
-    // the file does not exist and no leaf makes it: this leaf makes it
-    let file = Address {
-        path: touch.node.path.clone(),
-        name: None,
+    let tree = ctx.computed.tree();
+    let implied = implied_of(ctx.computed, touch);
+    let file_is_implied = in_a_file && {
+        let file = Address {
+            path: touch.node.path.clone(),
+            name: None,
+        };
+        tree.ghost(&file).is_some_and(|g| g.implied())
     };
-    let implied = in_a_file
-        && ctx
-            .computed
-            .tree()
-            .ghost(&file)
-            .is_some_and(|g| g.implied());
-    let _ = (task, kind);
+    let _ = task;
     Write {
         role: touch.role.as_str().to_string(),
         node: touch.node.to_string(),
@@ -628,13 +642,13 @@ fn write_part(ctx: &Ctx, task: &TaskId, touch: &Touch, told: &Told) -> Write {
             .find(|w| w.node == touch.node)
             .map(|w| w.notes.clone())
             .unwrap_or_default(),
-        rest_of_file: (in_a_file && !implied).then(|| {
+        rest_of_file: (in_a_file && !file_is_implied).then(|| {
             format!(
                 "rest of {}, as far as this needs (imports)",
                 touch.node.path
             )
         }),
-        implied: implied.then(|| format!("{} does not exist yet: create it", touch.node.path)),
+        implied,
     }
 }
 
@@ -1127,7 +1141,7 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
             if let Some(rest) = &w.rest_of_file {
                 lines.push(format!("+ {rest}"));
             }
-            if let Some(implied) = &w.implied {
+            for implied in &w.implied {
                 lines.push(format!("+ {implied}"));
             }
         }

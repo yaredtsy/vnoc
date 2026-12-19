@@ -104,7 +104,7 @@
           "rows": [
             {
               "about": [],
-              "all": 7,
+              "all": 6,
               "allows": {
                 "add": true,
                 "assigned": true,
@@ -118,7 +118,7 @@
               },
               "bar": [
                 {
-                  "count": 7,
+                  "count": 6,
                   "mark": "◇",
                   "state": "proposed"
                 }
@@ -153,14 +153,14 @@
               "size": {
                 "files": 5,
                 "folder": null,
-                "leaves": 7,
-                "nodes": 7,
-                "text": "7 nodes · 5 files"
+                "leaves": 6,
+                "nodes": 6,
+                "text": "6 nodes · 5 files"
               },
               "state": "proposed",
               "unit_kind": "feature",
               "why": null,
-              "words": "7 leaves"
+              "words": "6 leaves"
             },
             {
               "about": [],

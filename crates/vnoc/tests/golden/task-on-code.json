@@ -1,24 +1,58 @@
 {
   "ghosts": [
     {
-      "description": "holds save_like, count_likes",
-      "id": "blog/store/likes.py",
+      "description": null,
+      "id": "blog/models/like.py",
+      "implied": true,
+      "kind": "file",
+      "name": "like.py",
+      "number": "1.1.1",
+      "parent": "blog/models",
+      "path": "blog/models/like.py",
+      "qualname": null,
+      "read_by": [],
+      "state": "planned",
+      "task": "likes:like",
+      "waited_by": [],
+      "who": null,
+      "words": "created by 1.1.1"
+    },
+    {
+      "description": "where a like lives, and how it is counted",
+      "id": "blog/models/like.py::Like",
       "implied": false,
+      "kind": "class",
+      "name": "Like",
+      "number": "1.1.1",
+      "parent": "blog/models/like.py",
+      "path": "blog/models/like.py",
+      "qualname": "Like",
+      "read_by": [
+        "1.1.2",
+        "1.1.3"
+      ],
+      "state": "planned",
+      "task": "likes:like",
+      "waited_by": [],
+      "who": null,
+      "words": "planned · 1.1.1"
+    },
+    {
+      "description": null,
+      "id": "blog/store/likes.py",
+      "implied": true,
       "kind": "file",
       "name": "likes.py",
-      "number": "1.0.1",
+      "number": "1.1.2",
       "parent": "blog/store",
       "path": "blog/store/likes.py",
       "qualname": null,
       "read_by": [],
       "state": "planned",
-      "task": "likes:+ blog/store/likes.py",
-      "waited_by": [
-        "1.1.2",
-        "1.1.3"
-      ],
+      "task": "likes:save",
+      "waited_by": [],
       "who": null,
-      "words": "planned · 1.0.1"
+      "words": "created by the first of 1.1.2, 1.1.3"
     },
     {
       "description": "keep one like, a second from the same user does nothing",
@@ -61,43 +95,6 @@
       ],
       "who": null,
       "words": "planned · 1.1.3"
-    },
-    {
-      "description": null,
-      "id": "blog/models/like.py",
-      "implied": true,
-      "kind": "file",
-      "name": "like.py",
-      "number": "1.1.1",
-      "parent": "blog/models",
-      "path": "blog/models/like.py",
-      "qualname": null,
-      "read_by": [],
-      "state": "planned",
-      "task": "likes:like",
-      "waited_by": [],
-      "who": null,
-      "words": "created by 1.1.1"
-    },
-    {
-      "description": "where a like lives, and how it is counted",
-      "id": "blog/models/like.py::Like",
-      "implied": false,
-      "kind": "class",
-      "name": "Like",
-      "number": "1.1.1",
-      "parent": "blog/models/like.py",
-      "path": "blog/models/like.py",
-      "qualname": "Like",
-      "read_by": [
-        "1.1.2",
-        "1.1.3"
-      ],
-      "state": "planned",
-      "task": "likes:like",
-      "waited_by": [],
-      "who": null,
-      "words": "planned · 1.1.1"
     },
     {
       "description": null,

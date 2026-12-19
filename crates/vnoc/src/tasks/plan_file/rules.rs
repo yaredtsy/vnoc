@@ -158,7 +158,6 @@ impl Rc<'_, '_> {
             number: self.plan.number(id).map(str::to_string),
             line: String::new(),
             state: self.plan.state(id).map_or("", Stored::as_str).to_string(),
-            appended: self.b.is_appended(id),
             ghosts: Vec::new(),
             needs: Vec::new(),
             similar: Vec::new(),
@@ -178,35 +177,30 @@ impl Rc<'_, '_> {
             }
             .to_string();
         }
-        let appended = line.appended;
         // every read says why, in one line (a write has no why: its words are the task's description, checked with every task's, in `description`)
-        if !appended {
-            for t in file
-                .touches
-                .iter()
-                .filter(|t| t.role == Role::Reads && !t.found)
-            {
-                if let Err(problem) = why::check(t.why.as_deref()) {
-                    self.refuse(
-                        id,
-                        format!("the read of `{}`: {problem}", t.node),
-                        "each read says what its node is needed for, in one line",
-                    );
-                }
+        for t in file
+            .touches
+            .iter()
+            .filter(|t| t.role == Role::Reads && !t.found)
+        {
+            if let Err(problem) = why::check(t.why.as_deref()) {
+                self.refuse(
+                    id,
+                    format!("the read of `{}`: {problem}", t.node),
+                    "each read says what its node is needed for, in one line",
+                );
             }
         }
         if let Some(w) = file.write().cloned() {
             if w.role == Role::Creates {
                 line.ghosts.push(w.node.to_string());
-                if !appended {
-                    self.creates(
-                        id,
-                        &w.node,
-                        w.kind.clone().unwrap_or(Kind::Function),
-                        &file.ok.0,
-                        &mut line,
-                    );
-                }
+                self.creates(
+                    id,
+                    &w.node,
+                    w.kind.clone().unwrap_or(Kind::Function),
+                    &file.ok.0,
+                    &mut line,
+                );
             } else {
                 self.exists(id, w.role, &w.node, w.from.as_ref());
             }
@@ -437,9 +431,7 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
         if !checked.contains(&id) {
             continue;
         }
-        if !rc.b.is_appended(&id) {
-            rc.description(&id);
-        }
+        rc.description(&id);
         if plan.children(&id).is_empty() {
             rc.leaf(&id);
         } else if plan.task(&id).is_some_and(|n| n.file.has_write()) {
@@ -523,7 +515,6 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
                     f.title.clone()
                 },
                 state: plan.state(&id).map_or("", Stored::as_str).to_string(),
-                appended: false,
                 ghosts: Vec::new(),
                 needs: Vec::new(),
                 similar: Vec::new(),
@@ -534,11 +525,6 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
     }
     // new folders and files
     answer.new_files = new_tree(b, plan, &tree);
-    answer.steps_without_commit = b
-        .made_steps()
-        .iter()
-        .map(|s| format!("{} new folders and files", plan.number(s).unwrap_or("0")))
-        .collect();
     // a leaf another unit waits for that has no commit point of its own
     for need in computed.needs() {
         if !b.new_ids().contains(&need.on) {
@@ -641,22 +627,33 @@ fn new_tree(b: &B, plan: &Plan, tree: &GhostTree) -> Vec<NewNode> {
         .map(|g| {
             let depth = addresses.iter().filter(|a| inside(&g.address, a)).count();
             let creator = g.creators.first();
-            let mut waiting: Vec<String> = g
-                .writers
-                .iter()
-                .chain(&g.readers)
-                .filter(|w| Some(*w) != creator)
-                .filter(|w| new.contains(w))
-                .filter_map(|w| plan.number(w).map(str::to_string))
-                .collect();
-            waiting.dedup();
+            let numbers = |of: &mut dyn Iterator<Item = &TaskId>, only_new: bool| -> Vec<String> {
+                let mut out: Vec<String> = of
+                    .filter(|w| !only_new || new.contains(w))
+                    .filter_map(|w| plan.number(w).map(str::to_string))
+                    .collect();
+                out.dedup();
+                out
+            };
+            // one that a leaf creates is waited for by the new leaves that write into it and read it; one that nothing creates is nobody's wait: it has the leaves that write into it
+            let (waiting, writers) = match creator {
+                Some(c) => (
+                    numbers(
+                        &mut g.writers.iter().chain(&g.readers).filter(|w| *w != c),
+                        true,
+                    ),
+                    Vec::new(),
+                ),
+                None => (Vec::new(), numbers(&mut g.writers.iter(), false)),
+            };
             NewNode {
                 depth,
                 address: g.address.to_string(),
                 kind: kind_word(&g.kind),
                 line: g.description.clone(),
                 made_by: creator.and_then(|c| plan.number(c).map(str::to_string)),
-                appended: creator.is_some_and(|c| b.is_appended(c)),
+                no_task: creator.is_none(),
+                writers,
                 waiting,
             }
         })
@@ -722,7 +719,7 @@ fn difference(b: &B, plan: &Plan, before: &Plan) -> Vec<DiffRow> {
     let new_leaves: Vec<TaskId> = plan
         .leaf_ids()
         .into_iter()
-        .filter(|l| b.new_ids().contains(l) && !b.is_appended(l))
+        .filter(|l| b.new_ids().contains(l))
         .collect();
     let mut rows = Vec::new();
     let mut matched: Vec<TaskId> = Vec::new();
@@ -843,7 +840,7 @@ fn scope(b: &B, plan: &Plan, answer: &mut Answer) {
         let inside_scope = about
             .iter()
             .any(|a| w == a || inside(w, a) || inside(a, w) || lie(w, a) != Lie::Apart);
-        if !inside_scope && !b.is_appended(l) {
+        if !inside_scope {
             answer.scope.push(format!(
                 "out-of-scope: {} writes `{w}`, which is outside the scope of the draft",
                 said(plan, l)

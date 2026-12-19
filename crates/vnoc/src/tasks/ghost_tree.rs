@@ -326,13 +326,12 @@ impl<'c> GhostTree<'c> {
         &self.created_here
     }
 
-    /// The implied files and folders that more than one leaf writes into: the ones the core gives a leaf (`model/02` §2).
-    pub fn unmade(&self) -> Vec<(Address, Kind, Vec<TaskId>)> {
+    /// The implied files and folders: new, and no leaf creates them, each with the leaves that write into it (one or many), in the order of the plan. The first of them
+    /// to be worked makes it (`model/02` §2); no need is computed from this list.
+    pub fn implied_files(&self) -> Vec<(Address, Kind, Vec<TaskId>)> {
         self.nodes
             .values()
-            .filter(|g| {
-                g.implied() && matches!(g.kind, Kind::File | Kind::Folder) && g.writers.len() > 1
-            })
+            .filter(|g| g.implied() && matches!(g.kind, Kind::File | Kind::Folder))
             .map(|g| (g.address.clone(), g.kind.clone(), g.writers.clone()))
             .collect()
     }
@@ -465,7 +464,7 @@ mod tests {
         );
         assert_eq!(tree.refusals(), &[]);
         assert!(
-            tree.unmade().is_empty(),
+            tree.implied_files().is_empty(),
             "nothing is implied: every link has its leaf"
         );
         // the ghost is what a creating leaf's description says
@@ -512,16 +511,16 @@ mod tests {
                 "blog/likes/store.py::save_like function 2",
             ]
         );
-        let unmade = tree.unmade();
+        let implied = tree.implied_files();
         assert_eq!(
-            unmade.len(),
+            implied.len(),
             1,
-            "the folder has a leaf: only the file is unmade"
+            "the folder has a leaf: only the file is implied"
         );
-        assert_eq!(unmade[0].0, a("blog/likes/store.py"));
-        assert_eq!(unmade[0].1, Kind::File);
+        assert_eq!(implied[0].0, a("blog/likes/store.py"));
+        assert_eq!(implied[0].1, Kind::File);
         assert_eq!(
-            unmade[0]
+            implied[0]
                 .2
                 .iter()
                 .map(|t| plan.number(t).unwrap())
@@ -531,12 +530,12 @@ mod tests {
     }
 
     #[test]
-    fn with_no_leaf_for_the_folder_or_the_file_both_are_implied_and_both_unmade() {
+    fn with_no_leaf_for_the_folder_or_the_file_both_are_implied() {
         let plan = store_plan(false, false).plan();
         let code = ListCode::parse("blog/models/post.py::Post");
         let tree = GhostTree::build(&plan, &code);
         let names: Vec<String> = tree
-            .unmade()
+            .implied_files()
             .iter()
             .map(|(a, k, _)| format!("{a} {}", k.as_str()))
             .collect();
@@ -544,7 +543,7 @@ mod tests {
     }
 
     #[test]
-    fn a_leaf_alone_in_a_new_file_leaves_it_implied_and_not_unmade() {
+    fn a_leaf_alone_in_a_new_file_leaves_it_implied_with_that_leaf_as_its_one_writer() {
         let mut r = Rows::new();
         let top = r.top("Likes");
         r.leaf(
@@ -565,10 +564,10 @@ mod tests {
                 "blog/models/like.py::Like class 1"
             ]
         );
-        assert!(
-            tree.unmade().is_empty(),
-            "one leaf creates it with its own write: no leaf of its own"
-        );
+        let implied = tree.implied_files();
+        assert_eq!(implied.len(), 1, "one writer is enough");
+        assert_eq!(implied[0].0, a("blog/models/like.py"));
+        assert_eq!(implied[0].2, vec![plan.leaf_ids()[0].clone()]);
     }
 
     #[test]

@@ -6,12 +6,11 @@
  HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · branch likes-counts · out-of-context claude-B · 2026-12-01T10:40:00Z
  PLAN        Count the likes of one post. A post that has none has zero, not an error.
  WRITE       + blog/store/likes.py::count_likes     how many likes a post has, zero when it has none
-             + rest of blog/store/likes.py, as far as this needs (imports)
+             + `blog/store/likes.py` does not exist yet: create it if it is not there
  CONTEXT     · blog/models/like.py::Like     what a like holds · planned · created by 1.1.1
              · blog/store/base.py::Store     the store's own shape, to follow · here
                    notes: "put returns the id" · "Why a dictionary"     vnoc show blog/store/base.py::Store
- WAITS FOR   1.0.1  blog/store/likes.py  (ready, nobody has it)
-             1.1.2  blog/store/likes.py  (claude-A has it, doing)
+ WAITS FOR   1.1.2  blog/store/likes.py  (claude-A has it, doing)
  LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why "…"
  RULES       blog                      Tests live in tests/, one file per part.
                                        One folder per part of the blog.   ← a note on blog: Layout

@@ -3,38 +3,6 @@
   "docs": [
     {
       "file": "",
-      "location": "blog/store/likes.py",
-      "missing": false,
-      "node": "blog/store/likes.py",
-      "node_id": "",
-      "node_kind": "file",
-      "number": "1.0.1",
-      "path": "",
-      "planned": true,
-      "snippet": "holds save_like, count_likes",
-      "snippet_match": [
-        [
-          11,
-          15
-        ],
-        [
-          17,
-          22
-        ],
-        [
-          23,
-          28
-        ]
-      ],
-      "task": "k1s1",
-      "title": "",
-      "title_match": [],
-      "who": null,
-      "why": "holds save_like, count_likes",
-      "words": "planned · 1.0.1"
-    },
-    {
-      "file": "",
       "location": "blog/api/likes.py::like_post",
       "missing": false,
       "node": "blog/api/likes.py::like_post",
@@ -66,7 +34,7 @@
       "words": "planned · 1.2.1"
     }
   ],
-  "docs_total": 2,
+  "docs_total": 1,
   "nodes": [
     {
       "docs": 0,

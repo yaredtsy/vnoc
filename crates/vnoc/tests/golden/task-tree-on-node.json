@@ -78,7 +78,7 @@
   },
   "message": null,
   "on": {
-    "count": 6,
+    "count": 5,
     "node": "blog/store",
     "none": null,
     "words": "On blog/store"
@@ -87,7 +87,7 @@
   "rev": 0,
   "rows": [
     {
-      "all": 7,
+      "all": 6,
       "allows": {
         "add": true,
         "assigned": true,
@@ -111,7 +111,7 @@
           "state": "review"
         },
         {
-          "count": 2,
+          "count": 1,
           "mark": "○",
           "state": "ready"
         },
@@ -139,91 +139,6 @@
       "right": null,
       "role": null,
       "state": "review"
-    },
-    {
-      "all": 1,
-      "allows": {
-        "add": true,
-        "assigned": true,
-        "description": true,
-        "moves": true,
-        "no_code": true,
-        "plan": true,
-        "rules": true,
-        "title": true,
-        "why": false
-      },
-      "bar": [
-        {
-          "count": 1,
-          "mark": "○",
-          "state": "ready"
-        }
-      ],
-      "chips": [],
-      "depth": 1,
-      "description": "people can like a post, and see how many likes it has",
-      "description_from": {
-        "id": "likes:likes",
-        "title": "Add likes"
-      },
-      "done": 0,
-      "dropped": 0,
-      "has_children": true,
-      "held_by": null,
-      "id": "likes:new folders and files",
-      "kind": "part",
-      "line": "new folders and files",
-      "mark": "○",
-      "node": null,
-      "number": "1.0",
-      "parent": "likes:likes",
-      "right": null,
-      "role": null,
-      "state": "ready"
-    },
-    {
-      "all": null,
-      "allows": {
-        "add": false,
-        "assigned": true,
-        "description": true,
-        "moves": true,
-        "no_code": true,
-        "plan": true,
-        "rules": true,
-        "title": true,
-        "why": false
-      },
-      "bar": [],
-      "chips": [],
-      "depth": 2,
-      "description": "holds save_like, count_likes",
-      "description_from": null,
-      "done": null,
-      "dropped": 0,
-      "has_children": false,
-      "held_by": null,
-      "id": "likes:+ blog/store/likes.py",
-      "kind": "leaf",
-      "line": "likes.py",
-      "mark": "○",
-      "node": {
-        "address": "blog/store/likes.py",
-        "kind": "file",
-        "name": "likes.py"
-      },
-      "number": "1.0.1",
-      "parent": "likes:new folders and files",
-      "right": null,
-      "role": "+",
-      "state": "ready",
-      "touch": {
-        "how": "writes",
-        "mark": "+",
-        "node": "blog/store/likes.py",
-        "words": "+ 1.0.1"
-      }
     },
     {
       "all": 3,
@@ -355,7 +270,7 @@
       "parent": "likes:store",
       "right": {
         "kind": "needs",
-        "text": "needs 1.0.1 +1"
+        "text": "needs 1.1.2"
       },
       "role": "+",
       "state": "waiting",

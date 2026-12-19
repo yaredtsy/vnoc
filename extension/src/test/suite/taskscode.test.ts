@@ -116,7 +116,7 @@ suite("the plan on the structure", () => {
     const at = rows.findIndex((g) => g.id === "blog/store/likes.py");
     assert.ok(at >= 0, JSON.stringify(rows));
     assert.deepStrictEqual(rows.slice(at, at + 3).map((g) => [g.id, g.depth, g.words]), [
-      ["blog/store/likes.py", rows[at].depth, "planned · 1.0.1"],
+      ["blog/store/likes.py", rows[at].depth, "created by the first of 1.1.2, 1.1.3"],
       [SAVE, rows[at].depth + 1, "planned · 1.1.2"],
       [COUNT, rows[at].depth + 1, "planned · 1.1.3"],
     ]);
@@ -279,11 +279,11 @@ suite("from a node to its tasks", () => {
     await seen("the filter off", () => TASKS()?.filter === "all" && TASKS()?.on === null);
   });
 
-  test("on blog/store: what writes it (1.0.1, 1.1.2, 1.1.3), then what reads it (1.2.1 reads save_like), and the rename's 3.2.3; each with its parents", async function () {
+  test("on blog/store: what writes it (1.1.2, 1.1.3), then what reads it (1.2.1 reads save_like), and the rename's 3.2.3; each with its parents", async function () {
     this.timeout(120_000);
     await api.showTasks("blog/store", "main");
-    await seen("the filter on blog/store", () => TASKS()?.on === "On blog/store" && touches().length === 6);
-    assert.deepStrictEqual(touches(), ["1.0.1 + 1.0.1", "1.1.2 + 1.1.2", "1.1.3 + 1.1.3", "1.2.1 · reads 1.2.1", "1.2.2 · reads 1.2.2", "3.2.3 ✎ 3.2.3"]);
+    await seen("the filter on blog/store", () => TASKS()?.on === "On blog/store" && touches().length === 5);
+    assert.deepStrictEqual(touches(), ["1.1.2 + 1.1.2", "1.1.3 + 1.1.3", "1.2.1 · reads 1.2.1", "1.2.2 · reads 1.2.2", "3.2.3 ✎ 3.2.3"]);
     const rows = TASKS()!.rows;
     assert.ok(rows.some((r) => r.touch === null && r.depth === 0), "a unit above them, with no touch of its own");
     api.tasksClick("filter:all");

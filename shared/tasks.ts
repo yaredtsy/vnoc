@@ -1062,6 +1062,8 @@ export interface TaskTouchRow {
   /** a read's why; none for the task's own write */
   why: string | null;
   place: TaskPlace;
+  /** a write into a new file or folder that no task creates: one line each, the outermost first (*`blog/store/likes.py` does not exist yet: create it if it is not there*) */
+  implied: string[];
   /** the why may be edited here (`edit --why --touch`): on a read, never on a write */
   edit: boolean;
 }

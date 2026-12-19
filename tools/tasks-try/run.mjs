@@ -54,7 +54,7 @@ function plan(p, workspace, file, top, agent) {
 
 /**
  * A made-up plan of about 200 tasks, the same every time (the ids and the times are the store's): four units of new code under `blog/gen/`, five parts each, ten leaves in each part. A leaf *creates* a function in a
- * file of its part, so every name is its own. A unit has a description; a part has none, and shows its unit's; a leaf has its own. Two units carry a date (`2026-12-20`, `2027-01-15`), and one leaf its own, later than its unit's. It is a plan file, run once by you: `plan --file -`.
+ * file of its part, so every name is its own, and the files are implied: no task creates them. The first unit starts with a part of one leaf that creates the folder `blog/gen` (the core makes none), which every leaf of the four waits for. A unit has a description; a part has none, and shows its unit's; a leaf has its own. Two units carry a date (`2026-12-20`, `2027-01-15`), and one leaf its own, later than its unit's. It is a plan file, run once by you: `plan --file -`.
  */
 export function bigPlan(top) {
   const units = [
@@ -66,6 +66,8 @@ export function bigPlan(top) {
   const out = [];
   for (const [u, unit] of units.entries()) {
     out.push(`[[task]]\nkey = "${unit.key}"\nunder = "${top}"\ntitle = "${unit.title}"\ndescription = "${unit.title.toLowerCase()}: a made-up unit of new code, to try the screens on"\nunit = true\nkind = "${unit.kind}"\n${unit.due ? `due = "${unit.due}"\n` : ""}`);
+    // first, because a leaf that writes in a folder comes after the one that creates it
+    if (u === 0) out.push(`[[task]]\nkey = "folder"\nunder = "search"\ntitle = "Make the folder"\n`, `[[task]]\nkey = "folder-0"\nunder = "folder"\ncreates = "blog/gen"\nnode-kind = "folder"\ndescription = "the folder every made-up unit writes into"\n`);
     for (let p = 0; p < 5; p++) {
       out.push(`[[task]]\nkey = "${unit.key}-${p}"\nunder = "${unit.key}"\ntitle = "${unit.title}, part ${p + 1}"\n`);
       for (let l = 0; l < 10; l++) {
@@ -88,7 +90,7 @@ function task(p, workspace, args, input = "") {
 
 /**
  * **A few states written by hand** (`--worked`), so that the Board has something in every column before the verbs that make them exist: a question to answer under *Store likes* (a plan file's `no-code` leaf), then the
- * likes unit approved by you, then `1.0.1` done, `1.1.1` in review with its finish, and `1.1.2` doing with a claim, written in the store's files as `crates/vnoc/tests/common/tasks.rs`'s `the_work_by_hand` writes
+ * likes unit approved by you, then `1.2.3` done (the leaf that registers the router: it waits for nothing), `1.1.1` in review with its finish, and `1.1.2` doing with a claim, written in the store's files as `crates/vnoc/tests/common/tasks.rs`'s `the_work_by_hand` writes
  * them. The product never writes a state this way: a verb does (TK7, TK8).
  */
 function worked(p, workspace, likes) {
@@ -111,7 +113,7 @@ function worked(p, workspace, likes) {
   const state = (taskId, to) =>
     patch(taskId, (text) => (/^state = /m.test(text) ? text.replace(/^state = .*$/m, `state = "${to}"`) : `state = "${to}"\n${text}`));
   const log = (taskId, line) => appendFileSync(join(store, taskId, "log.jsonl"), `${JSON.stringify(line)}\n`);
-  state(id("1.0.1"), "done");
+  state(id("1.2.3"), "done");
   state(id("1.1.1"), "review");
   log(id("1.1.1"), { type: "finish", id: "e2", by: "claude-A", at: minutes(25), round: 1, changed: "Like holds user_id and post_id", check: { command: "pytest tests/test_posts.py", exit: 0, tail: "13 passed" } });
   state(id("1.1.2"), "doing");

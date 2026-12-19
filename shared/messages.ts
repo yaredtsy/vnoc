@@ -650,7 +650,7 @@ export type Notes =
         descriptionFrom: string | null;
         plan: string | null;
         planLines: number;
-        touches: { role: string; mark: string; node: string; name: string; kind: string; file: string | null; why: string | null; place: string; edit: boolean }[];
+        touches: { role: string; mark: string; node: string; name: string; kind: string; file: string | null; why: string | null; place: string; implied: string[]; edit: boolean }[];
         waitsFor: { number: string | null; line: string; mark: string; named: string | null; reason: string; node: string | null; more: number }[];
         waitedForBy: { number: string | null; line: string; mark: string; named: string | null; reason: string; node: string | null; more: number }[];
         check: string | null;
