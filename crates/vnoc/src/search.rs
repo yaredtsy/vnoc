@@ -191,7 +191,7 @@ pub fn kept<K: PartialEq, T>(
 }
 
 /// The ghosts of the plan as a corpus of their own (`docs/29-tasks/model/02` §4, `build/03` TK9): the same entries the code's nodes are, so the six tiers of a name
-/// and the words of a doc rank them as they rank code, and the line of the leaf that creates one (its why) is its doc.
+/// and the words of a doc rank them as they rank code, and the line of the leaf that creates one (its description) is its doc.
 ///
 /// **A ghost is a hit of this corpus and never of the code's**: the planned mark is which corpus a hit came from, so `vnoc-search`'s entry carries none. The caller
 /// searches the two with one query and puts the ghosts after the code. A ghost's id is its address, as a node's tree id is; its place is below the opened

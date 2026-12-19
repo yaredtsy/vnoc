@@ -1,26 +1,27 @@
 # The follows unit: changes to code that is there.
 
 [[task]]
-key   = "follows"
-under = "TOP"
-title = "Follow users"
-kind  = "feature"
-unit  = true
-plan  = '''
+key         = "follows"
+under       = "TOP"
+title       = "Follow users"
+description = "a user follows other users, and the feed shows the posts of the ones they follow"
+kind        = "feature"
+unit        = true
+plan        = '''
 A user follows other users; the feed shows the posts of the ones they follow.
 '''
 
 [[task]]
-key    = "user"
-under  = "follows"
-adds   = "blog/models/user.py::User"
-why    = "a field follows: the ids a user follows"
+key         = "user"
+under       = "follows"
+adds        = "blog/models/user.py::User"
+description = "a field follows: the ids a user follows"
 
 [[task]]
-key     = "feed"
-under   = "follows"
-changes = "blog/feed.py::build_feed"
-why     = "only the posts of the users one follows"
+key         = "feed"
+under       = "follows"
+changes     = "blog/feed.py::build_feed"
+description = "only the posts of the users one follows"
 
 [[task.reads]]
 node = "blog/models/user.py::User"
@@ -31,8 +32,8 @@ node = "blog/models/post.py::Post"
 why  = "whose post it is: its author id"
 
 [[task]]
-key       = "test"
-under     = "follows"
-creates   = "tests/test_feed.py::test_feed_follows"
-node-kind = "function"
-why       = "the feed of a user who follows one author shows only that author's posts"
+key         = "test"
+under       = "follows"
+creates     = "tests/test_feed.py::test_feed_follows"
+node-kind   = "function"
+description = "the feed of a user who follows one author shows only that author's posts"

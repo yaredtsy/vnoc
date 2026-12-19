@@ -1,4 +1,7 @@
 //! Plans written as tables, for the tests of TK3 (`docs/29-tasks/build/01-order.md` §4, *for unit tests*): a builder of `(id, task.toml)` rows. No disk.
+//!
+//! A touch is written with the words it was given: for a read, or a node of a ripple, they are its `why`; for the write of any other task they are the
+//! task's `description` (a write has no why, `build/06` FR1), put at the top of the file.
 
 use super::id::TaskId;
 use super::plan::{Plan, fold};
@@ -65,7 +68,11 @@ impl T {
         self
     }
 
-    fn text(&self) -> String {
+    fn is_write(&self) -> bool {
+        matches!(self.role, "creates" | "changes" | "adds" | "removes")
+    }
+
+    fn text(&self, in_ripple: bool) -> String {
         let mut s = format!(
             "\n[[touch]]\nrole = \"{}\"\nnode = \"{}\"\n",
             self.role, self.node
@@ -73,7 +80,9 @@ impl T {
         if let Some(kind) = self.kind {
             s += &format!("kind = \"{kind}\"\n");
         }
-        s += &format!("why = \"{}\"\n", self.why);
+        if !self.is_write() || in_ripple {
+            s += &format!("why = \"{}\"\n", self.why);
+        }
         if let Some(from) = &self.from {
             s += &format!("from = \"{from}\"\n");
         }
@@ -115,9 +124,17 @@ impl Rows {
             .map(|p| format!("parent = \"{p}\"\n"))
             .unwrap_or_default();
         let place = place.unwrap_or(f64::from(self.made));
-        let mut text = format!("{parent}place = {place:?}\n{rest}\n");
+        let in_ripple = rest.contains("type = \"ripple\"");
+        // the words of the task's write are its description, unless the file says its own
+        let description = match touches.iter().find(|t| t.is_write()) {
+            Some(write) if !in_ripple && !rest.contains("description = ") => {
+                format!("description = \"{}\"\n", write.why.replace('"', "\\\""))
+            }
+            _ => String::new(),
+        };
+        let mut text = format!("{parent}place = {place:?}\n{description}{rest}\n");
         for t in touches {
-            text += &t.text();
+            text += &t.text(in_ripple);
         }
         self.files.push((id.clone(), text));
         id

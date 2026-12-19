@@ -607,9 +607,7 @@ mod tests {
         task(
             Some(parent),
             place,
-            &format!(
-                "{state}{rest}\n[[touch]]\nrole = \"changes\"\nnode = \"a.py::f\"\nwhy = \"says what it does to this node\"\n"
-            ),
+            &format!("{state}{rest}\n[[touch]]\nrole = \"changes\"\nnode = \"a.py::f\"\n"),
         )
     }
 
@@ -721,7 +719,7 @@ mod tests {
                 task(
                     None,
                     3.0,
-                    "state = \"todo\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"a.py::f\"\nwhy = \"says what it does to this node\"\n",
+                    "state = \"todo\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"a.py::f\"\n",
                 ),
             ),
         ];
@@ -1300,7 +1298,7 @@ mod tests {
         let bad = task(
             Some("k0t0"),
             1.0,
-            "type = \"no-code\"\nstate = \"todo\"\noptions = [\"a\"]\n[[touch]]\nrole = \"changes\"\nnode = \"a.py::f\"\nwhy = \"says what it does to this node\"\n",
+            "type = \"no-code\"\nstate = \"todo\"\noptions = [\"a\"]\n[[touch]]\nrole = \"changes\"\nnode = \"a.py::f\"\n",
         );
         let ok = task(
             Some("k0t0"),
@@ -1363,7 +1361,7 @@ mod tests {
         let reads = task(
             Some("k0t0"),
             1.0,
-            "state = \"todo\"\n[[touch]]\nrole = \"changes\"\nnode = \"a.py::f\"\nwhy = \"says what it does to this node\"\n\n[[touch]]\nrole = \"reads\"\nnode = \"b.py::g\"\nwhy = \"to look the code up\"\nfrom = \"k3d8\"\n",
+            "state = \"todo\"\n[[touch]]\nrole = \"changes\"\nnode = \"a.py::f\"\n\n[[touch]]\nrole = \"reads\"\nnode = \"b.py::g\"\nwhy = \"to look the code up\"\nfrom = \"k3d8\"\n",
         );
         let p = plan(&[("k0t0", &top), ("k1e1", &reads)]);
         assert_eq!(p.problems.len(), 1, "{:?}", p.problems);

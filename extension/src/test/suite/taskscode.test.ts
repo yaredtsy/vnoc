@@ -311,7 +311,7 @@ suite("from a node to its tasks", () => {
     await seen("the idea in the filter", () => touches().some((t) => t.includes("· about")));
     assert.ok((TASKS()?.rows ?? []).some((r) => r.line === "Cache the feed" && r.mark === "◌"), "a draft row");
     api.tasksClick("filter:all");
-    // a leaf: the part is asked, then what it does to the node, then why
+    // a leaf: the part is asked, then what it does to the node, then its description
     const follows = await idOf("Follow users");
     api.answerTaskChoices(["leaf", follows, "adds"]);
     api.answerTaskInputs(["a cache beside the feed"]);

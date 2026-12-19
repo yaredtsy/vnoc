@@ -382,7 +382,7 @@ pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Pla
         }
         if t.appended {
             line.push_str(
-                "   (added by V-NOC: give it a real line with `vnoc task edit <id> --why …`)",
+                "   (added by V-NOC: give it a real line with `vnoc task edit <id> --description …`)",
             );
         }
         if t.state != state && !t.state.is_empty() {
@@ -646,7 +646,7 @@ pub async fn add(global: &Global, args: &TaskAddArgs) -> Result<(), Failure> {
                     under,
                     write,
                     node_kind: args.node_kind.clone(),
-                    why: args.why.clone(),
+                    description: args.description.clone(),
                     check: args.check.clone(),
                     kind: args.kind.clone(),
                     plan: plan_text,
@@ -701,6 +701,7 @@ pub async fn edit(global: &Global, args: &TaskEditArgs) -> Result<(), Failure> {
                 &id,
                 &EditSpec {
                     title: args.title.clone(),
+                    description: args.description.clone(),
                     plan: plan_text,
                     rules: rules_text,
                     check: args.check.clone(),

@@ -3,7 +3,7 @@
        → did you mean `changes`? A key V-NOC does not know is refused: a misspelled key must not become a task that touches nothing
   2. bad3: `under = "nowhere"` names no earlier key of the file and no task of the plan.
        → `under` is the `key` of an earlier task, or the id of a task that is there (`vnoc task list --all`)
-  3. bad1: the why of `changes` `blog/feed.py::build_feed`: it only repeats the role and the node's name: 0 words left after both are dropped, 3 are needed
-       → `why` is one line: what this leaf does to the node, in at most 120 characters
+  3. bad1: the description: it only repeats the role and the node's name: 0 words left after both are dropped, 3 are needed
+       → `description` is one line of at most 120 characters: what this leaf does to its node. Leave it out to have the one above it
   4. bad2: `blog/text.py::clean_text` exists
        → use `changes` to change it, or `reads` to read it

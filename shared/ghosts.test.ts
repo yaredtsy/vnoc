@@ -18,7 +18,7 @@ const ghost = (id: string, parent: string, kind = "function"): TaskGhost => ({
   number: "1.1",
   words: "planned · 1.1",
   who: null,
-  why: null,
+  description: null,
   task: "abcd",
   implied: false,
   read_by: [],

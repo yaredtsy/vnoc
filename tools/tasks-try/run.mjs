@@ -54,7 +54,7 @@ function plan(p, workspace, file, top, agent) {
 
 /**
  * A made-up plan of about 200 tasks, the same every time (the ids and the times are the store's): four units of new code under `blog/gen/`, five parts each, ten leaves in each part. A leaf *creates* a function in a
- * file of its part, so every name is its own. Two units carry a date (`2026-12-20`, `2027-01-15`), and one leaf its own, later than its unit's. It is a plan file, run once by you: `plan --file -`.
+ * file of its part, so every name is its own. A unit has a description; a part has none, and shows its unit's; a leaf has its own. Two units carry a date (`2026-12-20`, `2027-01-15`), and one leaf its own, later than its unit's. It is a plan file, run once by you: `plan --file -`.
  */
 export function bigPlan(top) {
   const units = [
@@ -65,12 +65,12 @@ export function bigPlan(top) {
   ];
   const out = [];
   for (const [u, unit] of units.entries()) {
-    out.push(`[[task]]\nkey = "${unit.key}"\nunder = "${top}"\ntitle = "${unit.title}"\nunit = true\nkind = "${unit.kind}"\n${unit.due ? `due = "${unit.due}"\n` : ""}`);
+    out.push(`[[task]]\nkey = "${unit.key}"\nunder = "${top}"\ntitle = "${unit.title}"\ndescription = "${unit.title.toLowerCase()}: a made-up unit of new code, to try the screens on"\nunit = true\nkind = "${unit.kind}"\n${unit.due ? `due = "${unit.due}"\n` : ""}`);
     for (let p = 0; p < 5; p++) {
       out.push(`[[task]]\nkey = "${unit.key}-${p}"\nunder = "${unit.key}"\ntitle = "${unit.title}, part ${p + 1}"\n`);
       for (let l = 0; l < 10; l++) {
         const own = u === 0 && p === 0 && l === 0 ? 'due = "2027-02-01"\n' : "";
-        out.push(`[[task]]\nkey = "${unit.key}-${p}-${l}"\nunder = "${unit.key}-${p}"\ncreates = "blog/gen/${unit.key}_${p}.py::${unit.key}_${p}_step_${l}"\nnode-kind = "function"\nwhy = "step ${l + 1} of part ${p + 1} of ${unit.title.toLowerCase()}"\n${own}`);
+        out.push(`[[task]]\nkey = "${unit.key}-${p}-${l}"\nunder = "${unit.key}-${p}"\ncreates = "blog/gen/${unit.key}_${p}.py::${unit.key}_${p}_step_${l}"\nnode-kind = "function"\ndescription = "step ${l + 1} of part ${p + 1} of ${unit.title.toLowerCase()}"\n${own}`);
       }
     }
   }

@@ -10,7 +10,7 @@ import { ON_PAGE } from "./where.ts";
 export type Tab = "brief" | "log";
 
 interface Held {
-  /** the field being edited in place: `title`, or `why:<node>` for the why of a touch; null: none */
+  /** the field being edited in place: `title`, `description`, or `why:<node>` for the why of a read; null: none */
   editing: string | null;
   /** the selected task: null closes the panel */
   selected: string | null;

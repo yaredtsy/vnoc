@@ -55,6 +55,10 @@ export interface TaskRow {
   role: string | null;
   /** a leaf: the node it writes (its title, if it has one); a part: its title; a ripple: `ripple · with · 0 of 4` */
   line: string;
+  /** what the task does, in one line: its own, or the one of the nearest task above it. The core picks it (`tasks/told.rs`); the page only draws it */
+  description: string | null;
+  /** the task above that says it, when it is not the task's own */
+  description_from: TaskDescribedFrom | null;
   right: TaskRight | null;
   /** a unit or a part: the leaves done and all of them (the dropped not counted); null on a leaf and a ripple */
   done: number | null;
@@ -74,6 +78,12 @@ export interface TaskRow {
   allows: TaskAllows;
   /** in an answer about a node: how this task touches it; absent on the rows above such a task, and in every other answer */
   touch?: TaskTouch;
+}
+
+/** The task a description comes from, when it is not the task's own: its id, to select it, and its title (`from 1.2 Store likes`). */
+export interface TaskDescribedFrom {
+  id: string;
+  title: string;
 }
 
 /** How a task touches the node an answer is about (`screens/02` §8), said by the core. */
@@ -106,7 +116,9 @@ export interface TaskAllows {
   add: boolean;
   /** its title may be edited */
   title: boolean;
-  /** the why of its write may be edited */
+  /** its description may be edited */
+  description: boolean;
+  /** the why of one of its reads may be edited (`--why --touch <node>`): a write has none */
   why: boolean;
   /** its `plan.md` may be edited */
   plan: boolean;
@@ -843,8 +855,8 @@ export interface TaskGhost {
   /** the words of its row and the second line of its card: `planned · 1.1.2 · claude-A`; one nothing creates: `created by 1.1.1` */
   words: string;
   who: string | null;
-  /** what it is for: the why of the leaf that creates it */
-  why: string | null;
+  /** what it is for: the description of the leaf that creates it, its own or the one above it */
+  description: string | null;
   /** the leaf, as `vnoc/task` takes it */
   task: string | null;
   /** no leaf creates it */
@@ -867,8 +879,8 @@ export interface TaskMarkRow {
   /** the state's word, and its mark */
   state: string;
   state_mark: string;
-  /** the first line of the touch's why */
-  why: string | null;
+  /** what the node's mark says in one line: the leaf's description when it writes the node (its own, or the one above it); the why of the read otherwise */
+  line: string | null;
 }
 
 /** A leaf that changes, adds to or removes a node: said on the node itself. */
@@ -1049,7 +1061,7 @@ export interface TaskPlace {
   text: string;
 }
 
-/** One touch: what the task does to a node, and why. */
+/** One touch: what the task does to a node. A read has a why; a write has none, the task's description says it. */
 export interface TaskTouchRow {
   /** `creates` · `changes` · `adds` · `removes` · `reads` */
   role: string;
@@ -1058,6 +1070,7 @@ export interface TaskTouchRow {
   node: TaskNodeRef;
   /** the file the node is in; null for a file or a folder */
   file: string | null;
+  /** a read's why; a ripple's node's own, until FR2; none for the task's own write */
   why: string | null;
   place: TaskPlace;
   /** 0: the task's own; 1: a node of its ripple, under its write */
@@ -1066,7 +1079,7 @@ export interface TaskTouchRow {
   tie: string | null;
   /** a ripple's node the agent said was not needed after all, and why */
   skipped: string | null;
-  /** the why may be edited here (`edit --why --touch`) */
+  /** the why may be edited here (`edit --why --touch`): on a read, never on a write */
   edit: boolean;
 }
 
@@ -1178,8 +1191,10 @@ export interface TaskSections {
   handoff: TaskHandoffNote | null;
   /** what changed in what it was planned against */
   changed_since: string[];
-  /** one line: what its write is for */
-  why: string | null;
+  /** one line: what the task does, its own or the one above it */
+  description: string | null;
+  /** the task above that says it, when it is not the task's own */
+  description_from: TaskDescribedFrom | null;
   /** `plan.md` */
   plan: string | null;
   /** how many lines `plan.md` has; 0 with none */
@@ -1296,7 +1311,7 @@ export interface TaskRefusal {
   fix: string;
 }
 
-/** The verbs `vnoc/tasksDo` takes beside a button's: `add` (a child under the task), `edit` (its title, a why, its plan), `move` and `restore`. Every field but `verb` and `id` is for one verb. */
+/** The verbs `vnoc/tasksDo` takes beside a button's: `add` (a child under the task), `edit` (its title, its description, the why of a read, its plan), `move` and `restore`. Every field but `verb` and `id` is for one verb. */
 export interface TasksDoParams {
   verb: string;
   /** the task the verb is on; for `restore`, the trash entry */
@@ -1304,6 +1319,9 @@ export interface TasksDoParams {
   line?: string;
   without?: string[];
   title?: string;
+  /** `add`: what the new task does, in one line; `edit`: its new description (empty takes it away) */
+  description?: string;
+  /** `edit`: the new why of the read named by `touch` */
   why?: string;
   body?: string;
   /** `edit`: the whole new `rules.md`; empty takes the rules away */

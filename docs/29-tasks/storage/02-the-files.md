@@ -51,15 +51,16 @@ A leaf:
 
 ```toml
 # <store>/tasks/k7f3/task.toml
-id     = "k7f3"                       # repeats the folder's name; the folder wins
-title  = ""                           # empty on a leaf: its main node's name is shown
-parent = "k2b0"
-place  = 1.0                          # among its siblings. Between two: their middle
-state  = "doing"                      # draft · proposed · todo · doing · review · done · dropped
-check  = "pytest tests/test_checkout.py"
+id          = "k7f3"                  # repeats the folder's name; the folder wins
+title       = ""                      # empty on a leaf: its main node's name is shown
+description = "catch every error from charge_payment, not only a timeout"   # one line: what the task does. A write has no why of its own: this is it
+parent      = "k2b0"
+place       = 1.0                     # among its siblings. Between two: their middle
+state       = "doing"                 # draft · proposed · todo · doing · review · done · dropped
+check       = "pytest tests/test_checkout.py"
 # commit = "checkout: catch every payment error"    # on any task: commit here when it is done (model/04 §6)
-made   = 2026-12-01T09:02:00Z
-by     = "you"                        # or "claude-A via you"
+made        = 2026-12-01T09:02:00Z
+by          = "you"                   # or "claude-A via you"
 
 [claim]                               # only while someone has it. branch, base, main: only with git
 who      = "claude-D"
@@ -75,7 +76,6 @@ main     = "9b21d04c7e3a5f1b8d2c6e0a4f9b3d7c1e5a8f20"   # the main branch's comm
 role = "changes"
 node = "app/checkout.py::checkout_order"
 id   = "0Q8V5W4T2F7KX9M3B6D1RZ4H7K"   # when the node has an ID
-why  = "catch every error from charge_payment, not only a timeout"
 seen = "5d20a1c47be093f2"
 
 [[touch]]
@@ -95,6 +95,10 @@ role  = "changes"
 node  = "app/checkout.py::cancel_checkout"
 found = true                          # added by the core from the branch (model/04 §4)
 ```
+
+**`description`** is one line of at most 120 characters, on any task: what it does. A task with none has the one of the nearest task above it
+([`../model/00`](../model/00-one-rule.md) §7); a top task has its own. A `why` belongs to a read, and to a node of a ripple (until FR2): a `why` on
+a task's own write is one line of its problems, and the rest of the file loads ([§7](#7-rules-for-every-file), rule 3).
 
 A leaf that was handed back as too big is a draft again, and its write and the nodes of its ripple are its scope
 ([`../model/07`](../model/07-plans-and-tasks.md) §4.1):

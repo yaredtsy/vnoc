@@ -55,11 +55,12 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
         if (name !== (side === undefined ? "tasksClick" : "tasksPageClick") || !key) return;
         if (key === "tab:brief" || key === "tab:log") setTab(key === "tab:log" ? "log" : "brief");
         else if (key === "close") dismissPanel();
-        // an edit made in place, as typing in the box and Enter does: `title:<text>`, `why:<n>:<text>` (the n-th touch), `editplan`
+        // an edit made in place, as typing in the box and Enter does: `title:<text>`, `description:<text>`, `why:<n>:<text>` (the n-th read), `editplan`
         else if (key.startsWith("title:") && held.current?.row.allows.title && latest.current.id !== null) editTask(latest.current.id, "title", key.slice("title:".length));
+        else if (key.startsWith("description:") && held.current?.row.allows.description && latest.current.id !== null) editTask(latest.current.id, "description", key.slice("description:".length));
         else if (key.startsWith("why:") && held.current?.row.allows.why && latest.current.id !== null) {
           const [, n, ...text] = key.split(":");
-          // the n-th touch whose why the core lets be edited
+          // the n-th read whose why the core lets be edited
           const touch = held.current.sections.touches.filter((t) => t.edit)[Number(n)];
           if (touch) editTask(latest.current.id, "why", text.join(":"), touch.node.address);
         } else if (key === "brief") openBrief(latest.current.id ?? "");

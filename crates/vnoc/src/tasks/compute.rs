@@ -591,7 +591,6 @@ impl Builder<'_, '_> {
                     if matches!(k, Kind::File | Kind::Class) {
                         let mut touch = Touch::new(Role::Adds, container.clone());
                         touch.kind = Some(k.clone());
-                        touch.why = m.touch.why.clone();
                         list.push(M {
                             touch,
                             implied: true,
@@ -1533,16 +1532,30 @@ mod tests {
             vec!["1.2", "1.3"]
         );
         assert_eq!(c.refusals(), &[], "the plan is right");
-        // every why of the plan is a why the check lets through
+        // every read of the plan has a why the check lets through; every write has the description of its leaf, and no why
         for id in plan.depth_first() {
+            // a ripple's node keeps its why until FR2
+            let in_ripple = plan.task(&id).is_some_and(|n| n.file.is_ripple());
             for t in plan.touches(&id) {
-                assert_eq!(
-                    why::check(t.why.as_deref(), t.role, &t.node),
-                    Ok(()),
-                    "{} {}",
-                    t.role.as_str(),
-                    t.node
-                );
+                if t.role == Role::Reads || in_ripple {
+                    assert_eq!(
+                        why::check(t.why.as_deref(), t.role, &t.node),
+                        Ok(()),
+                        "{} {}",
+                        t.role.as_str(),
+                        t.node
+                    );
+                } else {
+                    assert_eq!(t.why, None, "{} {}", t.role.as_str(), t.node);
+                    let own = plan.task(&id).and_then(|n| n.file.description.as_deref());
+                    assert_eq!(
+                        why::description(own.unwrap_or(""), Some((t.role, &t.node))),
+                        Ok(()),
+                        "{} {}",
+                        t.role.as_str(),
+                        t.node
+                    );
+                }
             }
         }
     }

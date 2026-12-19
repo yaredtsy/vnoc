@@ -163,7 +163,7 @@ test("the Order and the Backlog are asked of the core for where the page is, and
 
 // ---------------------------------------------------------------------------------------------------------------------------------- tasks on the code (TK25)
 
-const ghost = (id: string, parent: string) => ({ id, parent, kind: "function", name: id.split("::").pop()!, path: id.split("::")[0], qualname: null, state: "planned", number: "1.1", words: "planned · 1.1", who: null, why: null, task: "abcd", implied: false, read_by: [], waited_by: [] });
+const ghost = (id: string, parent: string) => ({ id, parent, kind: "function", name: id.split("::").pop()!, path: id.split("::")[0], qualname: null, state: "planned", number: "1.1", words: "planned · 1.1", who: null, description: null, task: "abcd", implied: false, read_by: [], waited_by: [] });
 const onCode = (ghosts: ReturnType<typeof ghost>[]) => ({ store: true, rev: 1, ghosts, marks: [{ id: "blog/feed.py::rank", count: 1, tasks: [], changes: [], removed: false, planned: 0, planned_words: null }] });
 const structure = (): any => ({ root: { id: "/", kind: "folder", name: "r", path: "", qualname: null, range: null, syntax_error: false, node_id: null, docs: 0, link: null, children: [{ id: "blog/feed.py", kind: "file", name: "feed.py", path: "blog/feed.py", qualname: null, range: null, syntax_error: false, node_id: null, docs: 0, link: null, children: [] }] }, revision: 1 });
 

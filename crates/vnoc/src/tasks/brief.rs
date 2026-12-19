@@ -51,6 +51,9 @@ pub struct Ctx<'a> {
 pub struct Brief {
     pub head: Head,
     pub under: Option<Under>,
+    /// what the task does, in one line: its own, or the one of the nearest task above it, which says where it is from (`model/00` §7)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<DescriptionLine>,
     /// when it must be done, from itself or from a task above, and whether that is late or soon; only when there is a date
     #[serde(skip_serializing_if = "Option::is_none")]
     pub due: Option<DueLine>,
@@ -95,6 +98,67 @@ pub struct Head {
     pub leaf: bool,
     pub unit: Option<String>,
     pub step: bool,
+}
+
+/// A task's description as it is said, and where it is from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DescriptionLine {
+    pub text: String,
+    /// the task above that says it: none when the description is the task's own
+    pub from: Option<DescriptionFrom>,
+}
+
+impl DescriptionLine {
+    /// The line as the brief prints it: its text, and when it is from a task above, where: `… (from 1.2 Store likes)`.
+    pub fn said(&self) -> String {
+        match &self.from {
+            Some(from) => format!("{} {}", self.text, from.words()),
+            None => self.text.clone(),
+        }
+    }
+}
+
+/// The task a description comes from: *(from 1.2 Store likes)*.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DescriptionFrom {
+    pub id: String,
+    /// its number (`1.2`); a top has none
+    pub number: Option<String>,
+    pub title: String,
+}
+
+impl DescriptionFrom {
+    /// The words after a description that is from a task above: `(from 1.2 Store likes)`, or `(from Miniblog)` for a top, which has no number.
+    pub fn words(&self) -> String {
+        match &self.number {
+            Some(number) => format!("(from {number} {})", self.title),
+            None => format!("(from {})", self.title),
+        }
+    }
+}
+
+/// The description of a task, said: [`told::described`] with the task it is from named for the reader.
+pub fn description_line(plan: &Plan, task: &TaskId) -> Option<DescriptionLine> {
+    // a ripple's one line is what it says of itself, until FR2 makes it a parent with leaves
+    if let Some(why) = plan
+        .task(task)
+        .filter(|n| n.file.is_ripple())
+        .and_then(|n| n.file.why.as_deref())
+    {
+        return Some(DescriptionLine {
+            text: why.to_string(),
+            from: None,
+        });
+    }
+    let d = told::described(plan, task)?;
+    Some(DescriptionLine {
+        text: d.text,
+        from: d.from.map(|id| DescriptionFrom {
+            number: plan.number(&id).map(str::to_string),
+            title: title_of(plan, &id),
+            id: id.to_string(),
+        }),
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -184,7 +248,6 @@ pub struct Handoff {
 pub struct Write {
     pub role: String,
     pub node: String,
-    pub why: Option<String>,
     /// the titles of the node's notes: read before the plan
     pub notes: Vec<String>,
     /// *rest of file* (`model/02` §3): a def includes what it needs of its file
@@ -527,6 +590,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         due,
         head,
         under,
+        description: description_line(plan, task),
         sent_back: sent_back(ctx, task),
         handoff: handoff(ctx, task),
         since_planned: since_planned(ctx, task),
@@ -585,7 +649,6 @@ fn write_part(ctx: &Ctx, task: &TaskId, touch: &Touch, told: &Told) -> Write {
     Write {
         role: touch.role.as_str().to_string(),
         node: touch.node.to_string(),
-        why: touch.why.clone(),
         notes: told
             .writes
             .iter()
@@ -1096,6 +1159,13 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
         );
     }
 
+    // a task that writes says its description on its WRITE line; any other says it here
+    if brief.write.is_empty()
+        && let Some(d) = &brief.description
+    {
+        put(&mut all, "DESCRIPTION", &[d.said()]);
+    }
+
     if let Some(plan) = &brief.plan {
         let lines = text_lines(plan);
         let shown: Vec<String> = lines.iter().take(PLAN_LINES).cloned().collect();
@@ -1116,8 +1186,12 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
                 "removes" => "−",
                 _ => "·",
             };
-            let why = w.why.clone().unwrap_or_default();
-            lines.push(format!("{glyph} {}     {why}", w.node));
+            let said = brief
+                .description
+                .as_ref()
+                .map(DescriptionLine::said)
+                .unwrap_or_default();
+            lines.push(format!("{glyph} {}     {said}", w.node));
             if !w.notes.is_empty() {
                 lines.push(format!(
                     "    notes: {}     vnoc show {}",
@@ -1399,7 +1473,9 @@ pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
                 "{n}. {} {}: {}\n",
                 t.role.as_str(),
                 t.node,
-                t.why.clone().unwrap_or_default()
+                description_line(plan, leaf)
+                    .map(|d| d.said())
+                    .unwrap_or_default()
             ));
         }
         for ripple in plan.ripples(leaf) {
@@ -1686,6 +1762,124 @@ mod tests {
             today: Day::parse("2026-12-01").unwrap(),
         };
         make(&ctx, &leaf).unwrap()
+    }
+
+    /// A top, a unit with a description of its own and numbered `1`, a part under it numbered `1.1` with none, and under that two leaves: one with a
+    /// description of its own, one with none. Gives each brief as text.
+    fn described_briefs() -> (String, String, String) {
+        let mut r = Rows::new();
+        let top = r.raw(
+            None,
+            None,
+            "title = \"Minicart\"\ndescription = \"a small shop\"\n",
+            &[],
+        );
+        let unit = r.raw(
+            Some(&top),
+            None,
+            "title = \"Add likes\"\nunit = true\ndescription = \"people can like a post\"\n",
+            &[],
+        );
+        let part = r.group(&unit, "Store likes");
+        let own = r.leaf(
+            &part,
+            "todo",
+            &[T::changes(
+                "blog/models/post.py::Post",
+                "a field that counts the likes",
+            )],
+        );
+        let from_above = r.raw(
+            Some(&part),
+            None,
+            "state = \"todo\"\n",
+            &[T::adds("blog/models/post.py::Post", "")],
+        );
+        let plan = r.plan();
+        let code = ListCode::parse("blog/models/post.py::Post");
+        let computed = compute(&plan, &code);
+        let (plans, logs) = (BTreeMap::new(), BTreeMap::new());
+        let notes = ListNotes::new();
+        let ctx = Ctx {
+            plan: &plan,
+            computed: &computed,
+            code: &code,
+            notes: &notes,
+            plans: &plans,
+            logs: &logs,
+            today: Day::parse("2026-12-01").unwrap(),
+        };
+        let text = |id: &TaskId| print(&make(&ctx, id).unwrap(), &Plain);
+        (text(&own), text(&from_above), text(&part))
+    }
+
+    #[test]
+    fn the_write_line_says_the_description_and_a_description_from_above_ends_with_where_it_is_from()
+    {
+        let (own, from_above, part) = described_briefs();
+        // its own: the line, and nothing after it
+        assert!(
+            own.contains("✎ blog/models/post.py::Post     a field that counts the likes\n"),
+            "{own}"
+        );
+        assert!(!own.contains("(from"), "{own}");
+        // none of its own: the nearest above, and its number and title
+        assert!(
+            from_above.contains(
+                "⊕ blog/models/post.py::Post     people can like a post (from 1 Add likes)"
+            ),
+            "{from_above}"
+        );
+        // a task that writes nothing says it on a line of its own, after the head; here from the unit
+        assert!(
+            part.contains("DESCRIPTION")
+                && part.contains("people can like a post (from 1 Add likes)"),
+            "{part}"
+        );
+        assert!(!part.contains("WRITE"), "{part}");
+    }
+
+    #[test]
+    fn the_brief_as_data_has_the_description_and_where_it_is_from() {
+        let mut r = Rows::new();
+        let top = r.raw(
+            None,
+            None,
+            "title = \"Minicart\"\ndescription = \"a small shop\"\n",
+            &[],
+        );
+        let leaf = r.raw(
+            Some(&top),
+            None,
+            "state = \"todo\"\n",
+            &[T::changes("blog/models/post.py::Post", "")],
+        );
+        let plan = r.plan();
+        let code = ListCode::parse("blog/models/post.py::Post");
+        let computed = compute(&plan, &code);
+        let (plans, logs, notes) = (BTreeMap::new(), BTreeMap::new(), ListNotes::new());
+        let ctx = Ctx {
+            plan: &plan,
+            computed: &computed,
+            code: &code,
+            notes: &notes,
+            plans: &plans,
+            logs: &logs,
+            today: Day::parse("2026-12-01").unwrap(),
+        };
+        let brief = make(&ctx, &leaf).unwrap();
+        let d = brief.description.expect("the top's, from above");
+        assert_eq!(d.text, "a small shop");
+        let from = d.from.expect("it says where it is from");
+        assert_eq!(
+            (from.id.as_str(), from.title.as_str()),
+            (top.as_str(), "Minicart")
+        );
+        assert_eq!(from.number, None, "a top has no number");
+        assert_eq!(from.words(), "(from Minicart)");
+        let json = serde_json::to_value(make(&ctx, &top).unwrap()).unwrap();
+        assert_eq!(json["description"]["text"], "a small shop");
+        assert!(json["description"]["from"].is_null(), "its own");
     }
 
     #[test]

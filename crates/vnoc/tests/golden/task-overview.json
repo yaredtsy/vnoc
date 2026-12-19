@@ -88,6 +88,7 @@
         "all": 6,
         "allows": {
           "add": true,
+          "description": true,
           "moves": true,
           "plan": true,
           "rules": true,
@@ -118,6 +119,8 @@
         ],
         "chips": [],
         "depth": 0,
+        "description": "people can like a post, and see how many likes it has",
+        "description_from": null,
         "done": 0,
         "dropped": 0,
         "due": {
@@ -358,15 +361,18 @@
         "all": null,
         "allows": {
           "add": false,
+          "description": true,
           "moves": true,
           "plan": true,
           "rules": true,
           "title": true,
-          "why": true
+          "why": false
         },
         "bar": [],
         "chips": [],
         "depth": 0,
+        "description": "holds save_like, count_likes",
+        "description_from": null,
         "done": null,
         "dropped": 0,
         "has_children": false,
@@ -414,6 +420,7 @@
         "all": 6,
         "allows": {
           "add": true,
+          "description": true,
           "moves": true,
           "plan": true,
           "rules": true,
@@ -448,6 +455,8 @@
         },
         "chips": [],
         "depth": 0,
+        "description": "people can like a post, and see how many likes it has",
+        "description_from": null,
         "done": 0,
         "dropped": 0,
         "due": {
@@ -486,6 +495,7 @@
         "all": 3,
         "allows": {
           "add": true,
+          "description": true,
           "moves": true,
           "plan": true,
           "rules": true,
@@ -505,6 +515,8 @@
         },
         "chips": [],
         "depth": 0,
+        "description": "a user follows other users, and the feed shows the posts of the ones they follow",
+        "description_from": null,
         "done": 0,
         "dropped": 0,
         "due": null,
@@ -538,6 +550,7 @@
         "all": 1,
         "allows": {
           "add": true,
+          "description": true,
           "moves": true,
           "plan": true,
           "rules": true,
@@ -557,6 +570,8 @@
         },
         "chips": [],
         "depth": 0,
+        "description": "the field body of a post becomes text, in every node that reads or writes it",
+        "description_from": null,
         "done": 0,
         "dropped": 0,
         "due": null,

@@ -26,14 +26,16 @@ use super::task::{
 
 /// What may be done to one task by hand, as the commands below would answer it (`build/05` TK24a): the screens draw a control exactly where its edit is allowed.
 /// One function answers it for the commands and for the screens, so a control and the refusal of its command cannot disagree (`model/00`). No state of a task
-/// takes an edit away: a done leaf's why is edited as `model/08` §3 says (the leaf is then opened again, which TK8 builds).
+/// takes an edit away: a done leaf's description is edited as `model/08` §3 says (the leaf is then opened again, which TK8 builds).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Allows {
     /// a child may be added under it, and a task may be moved under it
     pub add: bool,
     /// `edit --title`
     pub title: bool,
-    /// `edit --why`: it has a write whose why is the default of the command
+    /// `edit --description`: on any task (a ripple has its leaf's words)
+    pub description: bool,
+    /// `edit --why --touch <node>`: it has a read, whose why is edited (a write has no why)
     pub why: bool,
     /// `edit --body-file`: its `plan.md`
     pub plan: bool,
@@ -71,17 +73,16 @@ fn ripple_words(plan: &Plan, id: &TaskId) -> Option<Refusal> {
     node.file.is_ripple().then(|| {
         Refusal::new(
             Some(&plan.label(id)),
-            "a ripple has no title or plan of its own: they are its leaf's",
+            "a ripple has no title, description or plan of its own: they are its leaf's",
             "edit the leaf",
         )
     })
 }
 
-/// The touch `edit --why` changes when no `--touch` is given: the first write that was not found.
-fn default_why_touch(file: &TaskFile) -> Option<usize> {
-    file.touches
-        .iter()
-        .position(|t| t.role.is_write() && !t.found)
+/// Whether a touch has a why that `edit --why --touch <node>` may change: a read's, and a ripple's node (FR2 takes the ripple away). A write has no why: what
+/// the leaf does to its node is its `description` (`model/01` §3).
+pub fn has_a_why(file: &TaskFile, touch: &Touch) -> bool {
+    touch.role == Role::Reads || (file.is_ripple() && touch.role.is_write())
 }
 
 /// What the commands below allow on `id` now.
@@ -90,6 +91,7 @@ pub fn allows(plan: &Plan, id: &TaskId) -> Allows {
         return Allows {
             add: false,
             title: false,
+            description: false,
             why: false,
             plan: false,
             rules: false,
@@ -100,7 +102,8 @@ pub fn allows(plan: &Plan, id: &TaskId) -> Allows {
     Allows {
         add: cannot_take_children(plan, id).is_none(),
         title: words,
-        why: default_why_touch(&node.file).is_some(),
+        description: words,
+        why: node.file.touches.iter().any(|t| has_a_why(&node.file, t)),
         plan: words,
         rules: words,
         moves: !node.file.is_ripple(),
@@ -115,7 +118,8 @@ pub struct AddSpec {
     pub under: Option<TaskId>,
     pub write: Option<(Role, String)>,
     pub node_kind: Option<String>,
-    pub why: Option<String>,
+    /// one line: what the task does. Required with no `under` (a top has nothing above it to give one)
+    pub description: Option<String>,
     pub check: Option<String>,
     pub kind: Option<String>,
     pub plan: Option<String>,
@@ -143,7 +147,7 @@ pub fn add(ctx: &Ctx, spec: &AddSpec) -> Checked {
         plan: spec.plan.clone(),
         write: spec.write.clone(),
         node_kind: spec.node_kind.clone(),
-        why: spec.why.clone(),
+        description: spec.description.clone(),
         unit: spec.unit,
         about: spec.about.clone(),
         ..PlanTask::default()
@@ -180,6 +184,8 @@ fn clone_ctx<'a>(ctx: &Ctx<'a>) -> Ctx<'a> {
 #[derive(Debug, Clone, Default)]
 pub struct EditSpec {
     pub title: Option<String>,
+    /// one line: what the task does, on any task; an empty one takes it away (the task then has the one above it)
+    pub description: Option<String>,
     pub plan: Option<String>,
     /// the task's own `rules.md`, whole: the text of `--rules-file`; an empty one takes the rules away
     pub rules: Option<String>,
@@ -189,7 +195,7 @@ pub struct EditSpec {
     pub run: Option<(Option<String>, Option<String>)>,
     /// the stages of its review: `command:<run>` · `agent:<agent>[:<model>]` · `you`; `none` for no review
     pub reviewers: Vec<String>,
-    /// a touch's why: of the write, or of the touch on `touch`
+    /// the why of the read named by `touch` (a write has none)
     pub why: Option<String>,
     pub touch: Option<String>,
     /// the new address of a node that is not built yet
@@ -245,7 +251,7 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
     let mut texts: Option<String> = None;
     let mut refusals: Vec<Refusal> = Vec::new();
     let label = ctx.plan.label(id);
-    if (spec.title.is_some() || spec.plan.is_some())
+    if (spec.title.is_some() || spec.plan.is_some() || spec.description.is_some())
         && let Some(refusal) = ripple_words(ctx.plan, id)
     {
         refusals.push(refusal);
@@ -260,6 +266,20 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
             )));
         }
         file.title = title.clone();
+    }
+    if let Some(text) = &spec.description {
+        let text = text.trim();
+        let new = (!text.is_empty()).then(|| text.to_string());
+        if new != file.description {
+            records.push(Pending::Note(format!(
+                "description was \"{}\", now \"{}\"",
+                file.description.as_deref().unwrap_or(""),
+                text
+            )));
+        }
+        file.description = new;
+        // the core's made-up line is replaced: the mark goes (`auto`, until someone gives it a real description)
+        file.auto = false;
     }
     if let Some(plan) = &spec.plan {
         records.push(Pending::Note("edited the plan".to_string()));
@@ -373,18 +393,35 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
                     None
                 }
             },
-            None => default_why_touch(&file),
+            None => {
+                refusals.push(Refusal::new(
+                    Some(&label),
+                    "`--why` says why one read is needed: it needs `--touch <node>`",
+                    format!(
+                        "`vnoc task edit {id} --why \"…\" --touch <node>`; what the task does is `vnoc task edit {id} --description \"…\"`"
+                    ),
+                ));
+                None
+            }
         };
         match target {
-            Some(i) => {
+            Some(i) if has_a_why(&file, &file.touches[i]) => {
                 file.touches[i].why = Some(why.clone());
-                // the core's made-up why is replaced: the mark goes
-                if file.auto {
-                    file.auto = false;
-                }
                 records.push(Pending::Touch(
                     TouchHow::Changed,
                     Box::new(file.touches[i].clone()),
+                ));
+            }
+            Some(i) => {
+                let touch = &file.touches[i];
+                refusals.push(Refusal::new(
+                    Some(&label),
+                    format!(
+                        "`{} {}` is a write: a write has no why",
+                        touch.role.as_str(),
+                        touch.node
+                    ),
+                    format!("what the task does is its description: `vnoc task edit {id} --description \"…\"`"),
                 ));
             }
             None if spec.touch.is_some() => refusals.push(Refusal::new(
@@ -395,11 +432,7 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
                 ),
                 format!("`vnoc task show {id}` lists its touches"),
             )),
-            None => refusals.push(Refusal::new(
-                Some(&label),
-                "the task writes nothing: it has no why to change",
-                "give the touch to change: `--touch <node>`",
-            )),
+            None => {}
         }
     }
     if let Some(new) = &spec.node {
@@ -476,7 +509,7 @@ pub fn rename(
         return refused(
             Some(&label),
             "only the node a leaf creates can be renamed before it is built",
-            "a leaf that changes a node that is there has nothing to rename: `vnoc task edit <leaf> --why …`",
+            "a leaf that changes a node that is there has nothing to rename: `vnoc task edit <leaf> --description …`",
         );
     };
     if ctx.code.find(&w.node, None).is_here() {
@@ -843,6 +876,9 @@ pub fn export(plan: &Plan, unit: Option<&TaskId>, plans: &BTreeMap<TaskId, Strin
         if !f.title.is_empty() {
             t["title"] = value(f.title.as_str());
         }
+        if let Some(d) = &f.description {
+            t["description"] = value(d.as_str());
+        }
         if let Some(d) = &f.due {
             t["due"] = value(d.as_str());
         }
@@ -890,9 +926,6 @@ pub fn export(plan: &Plan, unit: Option<&TaskId>, plans: &BTreeMap<TaskId, Strin
             && let Some(w) = f.write()
         {
             put_touch_node(&mut t, w, false);
-            if let Some(why) = &w.why {
-                t["why"] = value(why.as_str());
-            }
         }
         let reads: Vec<&Touch> = f
             .touches
@@ -1019,7 +1052,7 @@ mod tests {
         let spec = AddSpec {
             title: "x".to_string(),
             write: Some((Role::Changes, "blog/nothing.py::nothing".to_string())),
-            why: Some("rank by the count of likes".to_string()),
+            description: Some("rank by the count of likes".to_string()),
             ..AddSpec::default()
         };
         let checked = add(&ctx, &spec);

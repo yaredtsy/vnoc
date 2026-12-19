@@ -17,7 +17,6 @@ use crate::tasks::serve::{NO_TASKS, log_words, time_of};
 use crate::tasks::told::{self, Source};
 use crate::tasks::turn::{self, Row};
 
-
 fn no_tasks(global: &Global, command: &'static str) -> Result<(), Failure> {
     if global.json {
         #[derive(Serialize)]
@@ -321,7 +320,7 @@ fn show_plan(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
     match &plan {
         Some(plan) => text.push_str(&format!("{}\n", plan.trim_end())),
         None => text.push_str(&format!(
-            "{id} has no plan.md: its leaf is its why (vnoc task show {id})\n"
+            "{id} has no plan.md: its description says what it is (vnoc task show {id})\n"
         )),
     }
     if let Some(rules) = &rules {

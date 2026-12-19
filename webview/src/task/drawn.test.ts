@@ -7,16 +7,17 @@ import { controlsOf, drawnOf } from "./drawn.ts";
 
 // What the panel tells the suite it drew: the core's words, as they were drawn.
 
-const row = (over: Partial<TaskRow>): TaskRow => ({ id: "ab12", number: "1.1.2", parent: "ab00", depth: 0, kind: "leaf", mark: "◐", state: "doing", role: "+", line: "save_like", right: null, done: null, all: null, dropped: 0, has_children: false, node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, bar: [], chips: [], held_by: "claude-A", allows: { add: false, title: true, why: true, plan: true, rules: true, moves: true }, ...over });
+const row = (over: Partial<TaskRow>): TaskRow => ({ id: "ab12", number: "1.1.2", parent: "ab00", depth: 0, kind: "leaf", mark: "◐", state: "doing", role: "+", line: "save_like", description: "keep one like", description_from: null, right: null, done: null, all: null, dropped: 0, has_children: false, node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, bar: [], chips: [], held_by: "claude-A", allows: { add: false, title: true, description: true, why: true, plan: true, rules: true, moves: true }, ...over });
 const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
   sent_back: null,
   handoff: null,
   changed_since: [],
-  why: "keep one like",
+  description: "keep one like",
+  description_from: null,
   plan: null,
   plan_lines: 0,
   plan_head: null,
-  touches: [{ role: "creates", mark: "+", node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, file: "blog/store/likes.py", why: "keep one like", place: { kind: "planned", text: "planned" }, depth: 0, tie: null, skipped: null, edit: true }],
+  touches: [{ role: "creates", mark: "+", node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, file: "blog/store/likes.py", why: null, place: { kind: "planned", text: "planned" }, depth: 0, tie: null, skipped: null, edit: false }],
   waits_for: { tree: [{ kind: "row", row: row({ id: "c0", number: "1.0.1", line: "likes.py", mark: "○", state: "ready", held_by: null }), reason: { words: "creates its file", node: null, more: 0 } }], flat: [{ row: row({ id: "c0", number: "1.0.1", line: "likes.py", mark: "○", state: "ready", held_by: null }), reason: { words: "creates its file", node: null, more: 0 } }] },
   waited_for_by: { tree: [], flat: [] },
   check: null,
@@ -35,8 +36,9 @@ test("a panel says its head, its sections and its log as the core gave them", ()
   const drawn = drawnOf("ab12", answer(), "brief", false, []);
   assert.deepEqual(drawn.head, { number: "1.1.2", mark: "◐", role: "+", line: "save_like", state: "doing", held: "claude-A", node: "blog/store/likes.py::save_like" });
   assert.equal(drawn.holder, "claude-A has it");
-  assert.equal(drawn.sections?.why, "keep one like");
-  assert.deepEqual(drawn.sections?.touches.map((t) => [t.role, t.name, t.kind, t.file, t.place, t.edit]), [["creates", "save_like", "function", "blog/store/likes.py", "planned", true]]);
+  assert.equal(drawn.sections?.description, "keep one like");
+  assert.equal(drawn.sections?.descriptionFrom, null, "its own");
+  assert.deepEqual(drawn.sections?.touches.map((t) => [t.role, t.name, t.kind, t.file, t.place, t.edit]), [["creates", "save_like", "function", "blog/store/likes.py", "planned", false]]);
   assert.deepEqual(drawn.sections?.waitsFor, [{ number: "1.0.1", line: "likes.py", mark: "○", named: "save_like", reason: "creates its file", node: null, more: 0 }]);
   assert.deepEqual(drawn.sections?.rules, [{ lines: ["stage files by path"], from: "the project", source: "task:m0a1" }]);
   assert.deepEqual(drawn.log, [{ when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }]);
@@ -88,11 +90,19 @@ test("a proposed task says its summary, its widest ripples and the buttons it ha
   assert.deepEqual(drawnOf("ab12", answer(), "brief", false, []).buttons, [], "a task with no verbs draws no button");
 });
 
-test("the panel draws a control for each edit the core allows, and none for one it does not: a part has no why, a ripple no words", () => {
-  const allows = (over: Partial<TaskRow["allows"]>): Partial<TaskRow> => ({ allows: { add: true, title: true, why: false, plan: true, rules: true, moves: true, ...over } });
-  assert.deepEqual(drawnOf("ab12", answer(), "brief", false, []).controls, ["title", "why", "plan", "rules"], "a leaf");
-  assert.deepEqual(drawnOf("ab00", answer({ row: row(allows({})) }), "brief", false, []).controls, ["title", "plan", "rules"], "a part");
-  assert.deepEqual(controlsOf(answer({ row: row(allows({ title: false, plan: false, rules: false })) }).task), [], "a ripple");
+test("a description that is the one above is said with the task it is from; the task's own is from no one", () => {
+  const above = sections({ description: "where a like lives, and how it is counted", description_from: { id: "ab00", title: "Store likes" } });
+  const drawn = drawnOf("ab12", answer({ sections: above }), "brief", false, []);
+  assert.equal(drawn.sections?.description, "where a like lives, and how it is counted");
+  assert.equal(drawn.sections?.descriptionFrom, "Store likes");
+  assert.equal(drawnOf("ab12", answer({ sections: sections({ description: null }) }), "brief", false, []).sections?.description, null, "none anywhere above: none");
+});
+
+test("the panel draws a control for each edit the core allows, and none for one it does not: a part reads nothing so has no why, a ripple no words", () => {
+  const allows = (over: Partial<TaskRow["allows"]>): Partial<TaskRow> => ({ allows: { add: true, title: true, description: true, why: false, plan: true, rules: true, moves: true, ...over } });
+  assert.deepEqual(drawnOf("ab12", answer(), "brief", false, []).controls, ["title", "description", "why", "plan", "rules"], "a leaf that reads");
+  assert.deepEqual(drawnOf("ab00", answer({ row: row(allows({})) }), "brief", false, []).controls, ["title", "description", "plan", "rules"], "a part");
+  assert.deepEqual(controlsOf(answer({ row: row(allows({ title: false, description: false, plan: false, rules: false })) }).task), [], "a ripple");
   assert.deepEqual(controlsOf(null), []);
   const drawn = drawnOf("ab12", answer({ title: "Save a like" }), "brief", false, []);
   assert.equal(drawn.title, "Save a like");

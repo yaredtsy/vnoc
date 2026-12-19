@@ -315,7 +315,7 @@ pub struct PlanHint {
 pub(super) fn plan_hint() -> PlanHint {
     PlanHint {
         lines: vec![
-            "A plan is a project's work cut into tasks: each one changes a node of the code, and says why.".to_string(),
+            "A plan is a project's work cut into tasks: each one changes a node of the code, and says in one line what it does.".to_string(),
             "An agent writes it, you read it and approve it, and then the work is taken leaf by leaf.".to_string(),
         ],
         copy: "Plan this as tasks: run `vnoc guide task` first".to_string(),

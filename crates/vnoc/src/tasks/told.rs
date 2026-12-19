@@ -4,6 +4,7 @@
 //!
 //! | Piece | Is | Source |
 //! |---|---|---|
+//! | the description | the task's own line, else the nearest above it (one walk up the tree, `model/00` §7) | a task |
 //! | the code's rules | for each node the task writes, the notes tagged `rule` on it and on every folder, file and class above it, the top first | a note on a node |
 //! | the work's rules | `rules.md` of the project task, of each task above, of the task: they add up, the top first | a task |
 //! | the ripple's rules | for the nodes of a leaf's ripple, titles only | a note on a node |
@@ -269,13 +270,33 @@ pub struct Context {
     pub notes: Vec<String>,
 }
 
-/// A node a task writes: its notes come before the plan.
+/// A node a task writes: its notes come before the plan. What the task does to it is its description ([`Told::description`]): a write has no why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Written {
     pub node: Address,
     pub role: Role,
-    pub why: Option<String>,
     pub notes: Vec<String>,
+}
+
+/// A task's description, and where it is from: the task's own, or the nearest above it (`model/00` §7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Described {
+    pub text: String,
+    /// `None`: the task's own. `Some`: the task above it that says it
+    pub from: Option<TaskId>,
+}
+
+/// The description of a task: its own, else the nearest one above it, with where it is from. `None` when no task on the way up has one (a top with none:
+/// the rule S9 refuses that when it is written, so it is only a store written by hand).
+pub fn described(plan: &Plan, task: &TaskId) -> Option<Described> {
+    let path = plan.path_to(task);
+    path.iter().rev().find_map(|t| {
+        let text = plan.task(t)?.file.description.as_deref()?.trim();
+        (!text.is_empty()).then(|| Described {
+            text: text.to_string(),
+            from: (t != task).then(|| t.clone()),
+        })
+    })
 }
 
 /// A document a task is told of: where it is, why, and whose it is. Its text is never in a brief.
@@ -293,6 +314,8 @@ pub struct DocRef {
 /// Everything a task is told.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Told {
+    /// what the task does, in one line: its own, or the nearest above it
+    pub description: Option<Described>,
     /// the documents: its own, those above it that it names, those above it marked `always`
     pub docs: Vec<DocRef>,
     /// the names in its `docs` that no task above it has a document called
@@ -343,7 +366,10 @@ pub fn reaching(node: &Address, kind: &Option<Kind>, notes: &dyn Notes) -> (Vec<
 /// What `task` is told. A task that writes no code, and a task with subtasks, are told the work's rules and skills and nothing of the code.
 pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
     let tag = when::answer(Setting::RuleTag).word();
-    let mut out = Told::default();
+    let mut out = Told {
+        description: described(plan, task),
+        ..Told::default()
+    };
 
     // the work's rules and skills: the top first
     let path = plan.path_to(task);
@@ -387,7 +413,6 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
         out.writes.push(Written {
             node: touch.node.clone(),
             role: touch.role,
-            why: touch.why.clone(),
             notes: notes.on(&touch.node).into_iter().map(|n| n.title).collect(),
         });
     }
@@ -894,13 +919,88 @@ mod tests {
             &[T::creates("a.py::f", "the first of the two")],
         );
         let plan = r.plan();
-        // a touch with no why, as a file may carry it (one problem is noted, the rest loads)
+        // a write has no why: its words are the leaf's description
         let touch = &plan.touches(&leaf)[0];
-        assert!(why::check(touch.why.as_deref(), Role::Creates, &touch.node).is_ok());
+        assert_eq!(touch.why, None);
+        assert_eq!(
+            described(&plan, &leaf).map(|d| d.text).as_deref(),
+            Some("the first of the two")
+        );
         let problem = why::check(None, Role::Reads, &a("app/models/base.py::Model")).unwrap_err();
         assert_eq!(problem.reasons, vec![why::Reason::Missing]);
         assert!(problem.to_string().contains("missing"), "{problem}");
         let _ = n(&plan, "1");
+    }
+
+    // ---- the description: one walk up the tree (`model/00` §7)
+
+    #[test]
+    fn a_description_is_the_tasks_own_or_the_nearest_one_above_it_and_says_where_it_is_from() {
+        let mut r = Rows::new();
+        let top = r.raw(
+            None,
+            None,
+            "title = \"Miniblog\"\ndescription = \"a small blog\"\n",
+            &[],
+        );
+        let likes = r.raw(
+            Some(&top),
+            None,
+            "title = \"Store likes\"\ndescription = \"where a like lives\"\n",
+            &[],
+        );
+        let part = r.group(&likes, "A part with none");
+        let own = r.leaf(
+            &part,
+            "todo",
+            &[T::creates("a.py::f", "one user's one mark")],
+        );
+        let above = r.raw(
+            Some(&part),
+            None,
+            "state = \"todo\"\n",
+            &[T::creates("a.py::g", "")],
+        );
+        // a description that is only white space is none
+        let blank = r.raw(
+            Some(&part),
+            None,
+            "state = \"todo\"\ndescription = \"   \"\n",
+            &[],
+        );
+        let plan = r.plan();
+        let said = |id: &TaskId| described(&plan, id).map(|d| (d.text, d.from));
+        // its own: from nobody
+        assert_eq!(said(&own), Some(("one user's one mark".to_string(), None)));
+        // none of its own, and none on the part above it: the nearest above, the part's parent
+        assert_eq!(
+            said(&above),
+            Some(("where a like lives".to_string(), Some(likes.clone())))
+        );
+        assert_eq!(said(&blank), said(&above), "a blank one is none");
+        // a parent without one has its parent's; the top has its own
+        assert_eq!(
+            said(&part),
+            Some(("where a like lives".to_string(), Some(likes.clone())))
+        );
+        assert_eq!(said(&top), Some(("a small blog".to_string(), None)));
+        // a task that is not in the plan has none
+        assert_eq!(described(&plan, &TaskId::parse("zzzz").unwrap()), None);
+    }
+
+    #[test]
+    fn a_task_with_no_description_anywhere_above_has_none() {
+        let mut r = Rows::new();
+        let top = r.top("Cart");
+        let leaf = r.raw(
+            Some(&top),
+            None,
+            "state = \"todo\"\n",
+            &[T::reads("a.py::f", "to see it")],
+        );
+        let plan = r.plan();
+        assert_eq!(described(&plan, &leaf), None);
+        assert_eq!(told(&plan, &leaf, &ListNotes::new()).description, None);
     }
 
     // ---- documents (`model/07` §4.4)

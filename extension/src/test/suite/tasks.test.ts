@@ -205,8 +205,9 @@ suite("the task panel", () => {
       [["1.0.1", "likes.py", "creates its file", null], ["1.1.1", "Like", "reads", "Like"]],
     );
     assert.ok(sections().waitedForBy.some((r) => r.number === "1.2.1" && r.reason === "reads" && r.node === "save_like"), `waited for by: ${JSON.stringify(sections().waitedForBy)}`);
-    assert.strictEqual(sections().why, "keep one like, a second from the same user does nothing");
-    assert.strictEqual(sections().plan, null, "a leaf with no plan.md has no plan: its why is the why");
+    assert.strictEqual(sections().description, "keep one like, a second from the same user does nothing");
+    assert.strictEqual(sections().descriptionFrom, null, "its own");
+    assert.strictEqual(sections().plan, null, "a leaf with no plan.md has no plan: its description is all it says");
     assert.strictEqual(panel.under, "Miniblog › 1 Add likes › 1.1 Store likes");
     assert.strictEqual(panel.holder, "nobody has it");
     assert.strictEqual(panel.handover, `Work on task ${save}: run \`vnoc task show ${save}\` first`);
@@ -224,7 +225,7 @@ suite("the task panel", () => {
     const s = sections();
     assert.deepStrictEqual(
       blocks,
-      ["Why", "Plan", `Touches ${s.touches.length}`, `Waits for ${s.waitsFor.length}`, `Waited for by ${s.waitedForBy.length}`, `Rules ${s.rules.length}`, `Documents ${s.documents.length}`, "Fields"],
+      ["Description", "Plan", `Touches ${s.touches.length}`, `Waits for ${s.waitsFor.length}`, `Waited for by ${s.waitedForBy.length}`, `Rules ${s.rules.length}`, `Documents ${s.documents.length}`, "Fields"],
       "the words on the left, then the rest, each part with the core's count",
     );
     assert.deepStrictEqual([s.touches.length, s.waitsFor.length, s.rules.length], [2, 2, 3], "the core's counts for the panel of 1.1.2");
@@ -283,7 +284,7 @@ suite("the task panel", () => {
     const stray = lastPanel()!.mono.filter((text) => !allowed.has(text) && !text.includes("…"));
     assert.deepStrictEqual(stray, [], "text in the editor's font that is not an address, a command or an id");
     // and the words are not: none of the core's words is among them
-    const words = [s.why ?? "", ...s.rules.map((r) => r.lines[0]), ...s.waitsFor.map((r) => r.reason), lastPanel()!.under ?? "", lastPanel()!.holder ?? ""].filter(Boolean);
+    const words = [s.description ?? "", ...s.rules.map((r) => r.lines[0]), ...s.waitsFor.map((r) => r.reason), lastPanel()!.under ?? "", lastPanel()!.holder ?? ""].filter(Boolean);
     assert.deepStrictEqual(lastPanel()!.mono.filter((text) => words.includes(text)), [], "a word set in the editor's font");
     assert.ok(lastPanel()!.mono.length >= 3, `the probe sees the editor's font where it is used: ${JSON.stringify(lastPanel()!.mono)}`);
   });

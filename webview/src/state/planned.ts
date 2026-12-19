@@ -13,10 +13,10 @@ export function lensOf(lit: ReadonlySet<string>, ring: string | null, id: string
   return ring === id ? "ring" : "lit";
 }
 
-/** One line of a mark's list, as the card opens it and the row's tooltip says it: `✎ 1.2.2 · waiting — rank by the count of likes`; a read leads with `·`, a ripple with `↳`. */
+/** One line of a mark's list, as the card opens it and the row's tooltip says it: `✎ 1.2.2 · waiting — rank by the count of likes` (the leaf's description, or a read's why); a read leads with `·`, a ripple with `↳`. */
 export function markLine(row: TaskMarkRow): string {
   const lead = row.how === "ripple" ? "↳" : row.mark;
-  return `${lead} ${row.number ?? "?"} · ${row.state}${row.why ? ` — ${row.why}` : ""}`;
+  return `${lead} ${row.number ?? "?"} · ${row.state}${row.line ? ` — ${row.line}` : ""}`;
 }
 
 /** The parts a row or a card draws of a node's marks. `chip` is `▣ 2`; `changes` is `✎ 1.2.2`; `planned` is `+2 planned`; `removed`: the name is struck through. */
@@ -39,9 +39,9 @@ export function markParts(marks: TaskNodeMarks | undefined): MarkParts | null {
   return { chip, changes, planned: marks.planned_words, removed: marks.removed, tip: lines.length > 0 ? `${marks.count === 1 ? "1 open task" : `${marks.count} open tasks`}\n${lines.join("\n")}` : "", lines };
 }
 
-/** The words of a ghost's hover: what it is, who will make it and why. */
+/** The words of a ghost's hover: what it is, who will make it, and what it is for (the description of the leaf that makes it). */
 export function ghostTip(ghost: TaskGhost): string {
-  return [`${ghost.name} · ${ghost.kind} · ${ghost.words}`, ghost.why ?? "", "not written yet"].filter((l) => l !== "").join("\n");
+  return [`${ghost.name} · ${ghost.kind} · ${ghost.words}`, ghost.description ?? "", "not written yet"].filter((l) => l !== "").join("\n");
 }
 
 type Placed = { id: string; depth: number };

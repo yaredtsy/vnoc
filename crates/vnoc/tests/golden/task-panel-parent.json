@@ -2,7 +2,7 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1.1  ◇ Store likes                                 id likes:store · step · review\n under  Miniblog › 1 Add likes\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n PLAN        Where a like lives, and how it is counted.\n UNDER IT    1.1.1 Like         review · 0 of 1\n             1.1.2 save_like    doing · 0 of 1\n             1.1.3 count_likes  waiting · 0 of 1\n CHECK       pytest tests/test_posts.py\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← the task above\n DOCS        docs/style.md  how every part of the blog is written   the task above\n MORE        vnoc task show likes:store --log · --plan · --rules · --prompt\n             vnoc task show likes:likes\n             vnoc task outline likes:store\n",
+    "agent_brief": " 1.1  ◇ Store likes                                 id likes:store · step · review\n under  Miniblog › 1 Add likes\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n DESCRIPTION where a like lives, and how it is counted\n PLAN        Where a like lives, and how it is counted.\n UNDER IT    1.1.1 Like         review · 0 of 1\n             1.1.2 save_like    doing · 0 of 1\n             1.1.3 count_likes  waiting · 0 of 1\n CHECK       pytest tests/test_posts.py\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← the task above\n DOCS        docs/style.md  how every part of the blog is written   the task above\n MORE        vnoc task show likes:store --log · --plan · --rules · --prompt\n             vnoc task show likes:likes\n             vnoc task outline likes:store\n",
     "brief": {
       "check": "pytest tests/test_posts.py",
       "children": [
@@ -32,6 +32,10 @@
         }
       ],
       "context": [],
+      "description": {
+        "from": null,
+        "text": "where a like lives, and how it is counted"
+      },
       "docs": {
         "list": [
           {
@@ -129,6 +133,7 @@
         "all": null,
         "allows": {
           "add": false,
+          "description": true,
           "moves": true,
           "plan": true,
           "rules": true,
@@ -138,6 +143,11 @@
         "bar": [],
         "chips": [],
         "depth": 0,
+        "description": "where a like lives, and how it is counted",
+        "description_from": {
+          "id": "likes:store",
+          "title": "Store likes"
+        },
         "done": null,
         "dropped": 0,
         "has_children": false,
@@ -161,6 +171,7 @@
         "all": null,
         "allows": {
           "add": false,
+          "description": true,
           "moves": true,
           "plan": true,
           "rules": true,
@@ -170,6 +181,8 @@
         "bar": [],
         "chips": [],
         "depth": 0,
+        "description": "keep one like, a second from the same user does nothing",
+        "description_from": null,
         "done": null,
         "dropped": 0,
         "has_children": false,
@@ -196,6 +209,7 @@
         "all": null,
         "allows": {
           "add": false,
+          "description": true,
           "moves": true,
           "plan": true,
           "rules": true,
@@ -205,6 +219,8 @@
         "bar": [],
         "chips": [],
         "depth": 0,
+        "description": "how many likes a post has, zero when it has none",
+        "description_from": null,
         "done": null,
         "dropped": 0,
         "has_children": false,
@@ -257,6 +273,7 @@
       "all": 3,
       "allows": {
         "add": true,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -282,6 +299,8 @@
       ],
       "chips": [],
       "depth": 0,
+      "description": "where a like lives, and how it is counted",
+      "description_from": null,
       "done": 0,
       "dropped": 0,
       "has_children": true,
@@ -300,6 +319,8 @@
     "sections": {
       "changed_since": [],
       "check": "pytest tests/test_posts.py",
+      "description": "where a like lives, and how it is counted",
+      "description_from": null,
       "documents": [
         {
           "at": "docs/style.md",
@@ -366,8 +387,7 @@
       "waits_for": {
         "flat": [],
         "tree": []
-      },
-      "why": null
+      }
     },
     "title": "Store likes",
     "under": "Miniblog › 1 Add likes",

@@ -67,7 +67,7 @@ pub struct NewNode {
     pub depth: usize,
     pub address: String,
     pub kind: String,
-    /// its line: the creating leaf's why
+    /// its line: the creating leaf's description
     pub line: Option<String>,
     /// the leaf that creates it, with its number
     pub made_by: Option<String>,

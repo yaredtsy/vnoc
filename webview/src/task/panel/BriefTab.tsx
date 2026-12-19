@@ -6,6 +6,7 @@ import { Rich } from "../../tour/stage/Rich.tsx";
 import { TaskRow } from "../look/TaskRow.tsx";
 import { selectTask, setEditing, togglePlanAll, useTaskPanel } from "../store.ts";
 import { Fields, Lists } from "./Lists.tsx";
+import { InPlace } from "./InPlace.tsx";
 import { Notices } from "./Notices.tsx";
 import { Relations } from "./Relations.tsx";
 import { Section } from "./Section.tsx";
@@ -13,7 +14,7 @@ import { Touches } from "./Touches.tsx";
 
 /**
  * The Brief tab (docs/29-tasks/screens/02 §6, design/02 §4): **layout A of `screens/mockups/panel-layouts.html`**, drawn from the core's sections and never from the lines the command line prints. Each part is a block
- * with its name, its count, space and a thin line. In the dock the words stand on the left (what it was sent back with, what an agent left, the why, the plan) and the other blocks on the right: touches, what it
+ * with its name, its count, space and a thin line. In the dock the words stand on the left (what it was sent back with, what an agent left, the description, the plan) and the other blocks on the right: touches, what it
  * waits for and is waited for by, the check, the rules, the documents, the fields; for a parent, its children as task rows with their bars and the ones dropped under it. On the Tasks page they are one column. A plan
  * of more than 8 lines shows them and **Show all**. At the foot, *As the agent reads it*. Nothing is made here: every word, count and row is the core's.
  */
@@ -23,7 +24,7 @@ export function BriefTab({ id, panel, columns }: { id: string; panel: TaskPanel;
   const allows = panel.row.allows;
   const s = panel.sections;
   const counts = panel.counts;
-  const left = s.sent_back !== null || s.handoff !== null || s.changed_since.length > 0 || s.why !== null || s.plan !== null || allows.plan;
+  const left = s.sent_back !== null || s.handoff !== null || s.changed_since.length > 0 || s.description !== null || allows.description || s.plan !== null || allows.plan;
   // the plan as it is drawn: all of it, or the first lines the core gave while it is cut
   const cut = s.plan_head !== null && !planAll;
   const planText = cut ? s.plan_head : s.plan;
@@ -33,11 +34,27 @@ export function BriefTab({ id, panel, columns }: { id: string; panel: TaskPanel;
         {left && (
           <div data-part="plan" className={cn("px-3.5 py-1 text-[13px] [&>section]:border-b-0", columns ? "flex min-w-0 flex-[2] flex-col overflow-y-auto border-r border-r-[color:var(--panel-line)]" : "flex-none border-b border-b-[color:var(--panel-line)]")}>
             <Notices sections={s} />
-            {s.why !== null && (
-              <Section name="Why" part="why">
-                <p data-part="why-line" className="m-0 text-[14px] leading-[1.5]">
-                  {s.why}
-                </p>
+            {(s.description !== null || allows.description) && (
+              <Section name="Description" part="description">
+                {editing === "description" ? (
+                  // a description that is the one above is not the task's own: the box starts empty, and what is typed becomes its own
+                  <InPlace initial={s.description_from === null ? (s.description ?? "") : ""} label="Description" onKeep={(text) => (setEditing(null), editTask(id, "description", text))} onCancel={() => setEditing(null)} />
+                ) : (
+                  <p data-part="description-line" className="m-0 text-[14px] leading-[1.5]">
+                    {s.description}
+                    {/* the core says where it is from: the page draws the words and selects that task on a click */}
+                    {s.description_from !== null && (
+                      <button type="button" data-part="description-from" title={`The description of ${s.description_from.title}`} className="ml-1.5 text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => selectTask(s.description_from?.id ?? id)}>
+                        (from {s.description_from.title})
+                      </button>
+                    )}
+                    {allows.description && (
+                      <button type="button" data-part="edit-description" title="Edit the description" className="ml-1.5 text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setEditing("description")}>
+                        ✎
+                      </button>
+                    )}
+                  </p>
+                )}
               </Section>
             )}
             {(s.plan !== null || allows.plan) && (

@@ -98,16 +98,17 @@ pub struct PlanTask {
     pub key: String,
     pub under: Option<String>,
     pub title: String,
+    /// one line: what the task does (`model/01` §3). A task with none has the one above it; a top has its own
+    pub description: Option<String>,
     pub kind: Option<String>,
     /// `due = "YYYY-MM-DD"`: when it must be done (`storage/02` §2); always a day, as read
     pub due: Option<String>,
     pub check: Option<String>,
     pub plan: Option<String>,
     pub rules: Option<String>,
-    /// the one write: its role, its node as written, what a `creates` makes, its why
+    /// the one write: its role, and its node as written. What the leaf does to it is its `description`: a write has no why
     pub write: Option<(Role, String)>,
     pub node_kind: Option<String>,
-    pub why: Option<String>,
     pub reads: Vec<ReadSpec>,
     pub ripples: Vec<RippleSpec>,
     pub ok: Vec<(String, String)>,
@@ -150,6 +151,7 @@ const TASK_KEYS: &[&str] = &[
     "key",
     "under",
     "title",
+    "description",
     "kind",
     "due",
     "check",
@@ -485,6 +487,7 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
             "key" => task.key = r.text(k, v).unwrap_or_default(),
             "under" => task.under = r.text(k, v),
             "title" => task.title = r.text(k, v).unwrap_or_default(),
+            "description" => task.description = r.text(k, v),
             "kind" => task.kind = r.text(k, v),
             "due" => {
                 if let Some(text) = r.text(k, v) {
@@ -508,7 +511,11 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
                     task.write = Some((role_of(k), text));
                 }
             }
-            "why" => task.why = r.text(k, v),
+            // known, so that the refusal can say the fix: a write has no why
+            "why" => r.refuse(
+                "`why` is not a key of a task: a write has no why".to_string(),
+                "say it as the task's `description = \"…\"`; only a read has a `why`, in `[[task.reads]]`".to_string(),
+            ),
             "reads" => {
                 for table in r.tables("reads", v) {
                     let mut read = ReadSpec::default();

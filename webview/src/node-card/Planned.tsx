@@ -20,14 +20,14 @@ export function GhostMeta({ ghost }: { ghost: TaskGhost }) {
   );
 }
 
-/** What it is for, under the state: the why of the leaf that makes it, in the footer's place. */
+/** What it is for, under the state: the description of the leaf that makes it (its own, or the one above it), in the footer's place. */
 export function GhostFooter({ ghost }: { ghost: TaskGhost }) {
   return (
     <>
       <div className="flex-none" style={{ height: LINE_H, background: "color-mix(in srgb, var(--card-border) 60%, transparent)" }} />
-      <div className="flex min-h-[21px] flex-[0_1_auto] items-center pr-2 text-[11px] italic text-muted-foreground" style={{ height: FOOTER_H, paddingLeft: NAME_X }} data-part="ghost-why">
-        <span className="min-w-0 flex-1 truncate" title={ghost.why ?? undefined}>
-          {ghost.why ?? (ghost.implied ? "nothing creates it yet: the first leaf that writes into it will" : "")}
+      <div className="flex min-h-[21px] flex-[0_1_auto] items-center pr-2 text-[11px] italic text-muted-foreground" style={{ height: FOOTER_H, paddingLeft: NAME_X }} data-part="ghost-description">
+        <span className="min-w-0 flex-1 truncate" title={ghost.description ?? undefined}>
+          {ghost.description ?? (ghost.implied ? "nothing creates it yet: the first leaf that writes into it will" : "")}
         </span>
       </div>
     </>

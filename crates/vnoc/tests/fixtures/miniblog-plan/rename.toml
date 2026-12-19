@@ -6,20 +6,21 @@
 # `body`, so the API and the TypeScript client do not change, and what reads the key (the tests) stays as it is.
 
 [[task]]
-key   = "rename"
-under = "TOP"
-title = "Rename Post.body to text"
-kind  = "refactor"
-unit  = true
-plan  = '''
+key         = "rename"
+under       = "TOP"
+title       = "Rename Post.body to text"
+description = "the field body of a post becomes text, in every node that reads or writes it"
+kind        = "refactor"
+unit        = true
+plan        = '''
 The field `body` of a post becomes `text`, everywhere it is used.
 '''
 
 [[task]]
-key     = "post"
-under   = "rename"
-changes = "blog/models/post.py::Post"
-why     = "the field body becomes text; Post.to_dict keeps the key body, so the API and the TypeScript client do not change"
+key         = "post"
+under       = "rename"
+changes     = "blog/models/post.py::Post"
+description = "the field body becomes text; Post.to_dict keeps the key body, so the API and the TypeScript client do not change"
 
 [task.ripple]
 mode  = "with"

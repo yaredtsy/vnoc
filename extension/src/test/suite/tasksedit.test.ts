@@ -80,6 +80,7 @@ const RETIRE = `
 [[task]]
 key = "retire"
 title = "Retire rank_posts"
+description = "rank_posts goes: the feed does not rank by length any more"
 unit = true
 under = "TOP"
 
@@ -87,25 +88,25 @@ under = "TOP"
 key = "feed"
 under = "retire"
 changes = "blog/feed.py::build_feed"
-why = "build the feed without ranking by length"
+description = "build the feed without ranking by length"
 
 [[task]]
 key = "file"
 under = "retire"
 changes = "tests/test_feed.py"
-why = "the test file stops importing rank_posts"
+description = "the test file stops importing rank_posts"
 
 [[task]]
 key = "test"
 under = "retire"
 changes = "tests/test_feed.py::test_rank_posts"
-why = "the test stops calling rank_posts"
+description = "the test stops calling rank_posts"
 
 [[task]]
 key = "removal"
 under = "retire"
 removes = "blog/feed.py::rank_posts"
-why = "nothing ranks posts by length any more"
+description = "nothing ranks posts by length any more"
 `;
 
 /** The project's task, the one the three plans hang under. */
@@ -131,7 +132,7 @@ suiteSetup(async function () {
 });
 
 suite("add a task", () => {
-  test("+ on 1.1 Store likes adds a leaf that creates unlike, with its why: a row under 1.1 with its number, in the state add gives it", async function () {
+  test("+ on 1.1 Store likes adds a leaf that creates unlike, with its description: a row under 1.1 with its number, in the state add gives it", async function () {
     this.timeout(90_000);
     const store = await rowOf("Store likes");
     assert.ok(last()!.rows.find((r) => r.id === store.id)!.controls.includes("add"), "a part has the +");
@@ -149,7 +150,9 @@ suite("add a task", () => {
     assert.notStrictEqual(unlike.state, "proposed", "by you, so the state add gives it: your plan is your approval (model/01 §2)");
     await open(unlike.id, "unlike");
     assert.ok(lastPanel()!.log.some((e) => e.by === "you" && e.kind === "made"), "the log says by you");
-    assert.strictEqual(lastPanel()!.sections!.touches[0].why, "undo a like: take a user's mark off a post");
+    assert.strictEqual(lastPanel()!.sections!.description, "undo a like: take a user's mark off a post");
+    assert.strictEqual(lastPanel()!.sections!.descriptionFrom, null, "its own");
+    assert.strictEqual(lastPanel()!.sections!.touches[0].why, null, "a write has no why");
   });
 
   test("a part with a title only is added the same way: a draft under 1.2", async function () {
@@ -165,7 +168,7 @@ suite("add a task", () => {
     assert.deepStrictEqual([part.parent, part.mark], [show.id, "◌"]);
   });
 
-  test("a why left empty is refused with the rule, and nothing is written", async function () {
+  test("a description left empty is refused with the rule, and nothing is written", async function () {
     this.timeout(60_000);
     const store = await rowOf("Store likes");
     const rev = (await tree()).rev;
@@ -175,7 +178,7 @@ suite("add a task", () => {
     api.tasksClick(`add:${store.id}`);
     const answer = await nextSaid(before, "the refusal");
     assert.strictEqual(answer.level, "error");
-    assert.ok(answer.text.includes("the why of `creates`"), answer.text);
+    assert.ok(answer.text.includes("the description: it is empty"), answer.text);
     assert.strictEqual((await tree()).rev, rev, "nothing was written");
   });
 
@@ -197,19 +200,34 @@ suite("edit a task", () => {
     this.timeout(60_000);
     const show = await rowOf("Show them");
     await open(show.id, "Show them");
-    assert.deepStrictEqual(lastPanel()!.controls, ["title", "plan", "rules"], "a part has a title, a plan and rules to edit, and no why");
+    assert.deepStrictEqual(lastPanel()!.controls, ["title", "description", "plan", "rules"], "a part has a title, a description, a plan and rules to edit, and no why: it reads nothing");
     api.tasksClick("title:Show the counts");
     await until("the new line", () => last()!.rows.some((r) => r.line === "Show the counts") && lastPanel()!.head?.line === "Show the counts", 30_000);
     assert.strictEqual(lastPanel()!.title, "Show the counts");
   });
 
-  test("a touch's why edited in place is in the panel, and the log has the record", async function () {
+  test("a leaf with none of its own has its part's, from above; typed in place it becomes its own", async function () {
     this.timeout(60_000);
     const like = (await tree()).rows.find((r) => r.number === "1.1.1")!;
     await open(like.id, like.line);
-    assert.ok(lastPanel()!.controls.includes("why"));
-    api.tasksClick("why:0:one user's one mark on one post, kept once");
-    await until("the new why", () => lastPanel()!.sections?.touches[0]?.why === "one user's one mark on one post, kept once", 30_000);
+    assert.ok(lastPanel()!.controls.includes("description"));
+    assert.strictEqual(lastPanel()!.sections!.description, "where a like lives, and how it is counted");
+    assert.strictEqual(lastPanel()!.sections!.descriptionFrom, "Store likes", "the part above says it");
+    api.tasksClick("description:one user's one mark on one post, kept once");
+    await until("the new description", () => lastPanel()!.sections?.description === "one user's one mark on one post, kept once", 30_000);
+    assert.strictEqual(lastPanel()!.sections!.descriptionFrom, null, "now its own");
+    assert.ok(lastPanel()!.log.some((e) => e.by === "you" && e.kind === "note"), "a note by you says what it was");
+  });
+
+  test("the why of a read edited in place is in the panel, and the log has the record", async function () {
+    this.timeout(60_000);
+    const like = (await tree()).rows.find((r) => r.number === "1.1.1")!;
+    await open(like.id, like.line);
+    assert.ok(lastPanel()!.controls.includes("why"), "the leaf reads a node");
+    // the n-th read the core lets be edited: the first, since a write has no why
+    api.tasksClick("why:0:a like points at a post by its id, and nothing else");
+    await until("the new why", () => lastPanel()!.sections?.touches.find((t) => t.role === "reads")?.why === "a like points at a post by its id, and nothing else", 30_000);
+    assert.ok(lastPanel()!.sections!.touches.filter((t) => t.role !== "reads" && t.depth === 0).every((t) => t.why === null && !t.edit), "no write has a why to edit");
     assert.ok(lastPanel()!.log.some((e) => e.by === "you" && e.kind === "touch"), "a touch record by you");
   });
 
@@ -342,7 +360,7 @@ suite("restore a deleted plan", () => {
 });
 
 suite("what a task does not allow has no control", () => {
-  test("a leaf has no +, a ripple has nothing, and a part has no why: pressing the control that is not there writes nothing", async function () {
+  test("a leaf has no +, a ripple has nothing, and a part has no why (it reads nothing): pressing the control that is not there writes nothing", async function () {
     this.timeout(90_000);
     const rows = (await tree()).rows;
     const router = rows.find((r) => r.number === "1.2.1")!;

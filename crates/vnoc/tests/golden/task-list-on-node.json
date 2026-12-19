@@ -40,6 +40,7 @@
           "all": 6,
           "allows": {
             "add": true,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -74,6 +75,8 @@
           },
           "chips": [],
           "depth": 0,
+          "description": "people can like a post, and see how many likes it has",
+          "description_from": null,
           "done": 0,
           "dropped": 0,
           "due": null,
@@ -104,6 +107,7 @@
           "all": 1,
           "allows": {
             "add": true,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -123,6 +127,11 @@
           },
           "chips": [],
           "depth": 1,
+          "description": "people can like a post, and see how many likes it has",
+          "description_from": {
+            "id": "likes:likes",
+            "title": "Add likes"
+          },
           "done": 0,
           "dropped": 0,
           "due": null,
@@ -153,11 +162,12 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "changed": {
@@ -166,6 +176,8 @@
           },
           "chips": [],
           "depth": 2,
+          "description": "holds save_like, count_likes",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "due": null,
@@ -206,6 +218,7 @@
           "all": 3,
           "allows": {
             "add": true,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -235,6 +248,8 @@
           },
           "chips": [],
           "depth": 1,
+          "description": "where a like lives, and how it is counted",
+          "description_from": null,
           "done": 0,
           "dropped": 0,
           "due": null,
@@ -265,6 +280,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -278,6 +294,8 @@
           },
           "chips": [],
           "depth": 2,
+          "description": "keep one like, a second from the same user does nothing",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "due": null,
@@ -321,6 +339,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -334,6 +353,8 @@
           },
           "chips": [],
           "depth": 2,
+          "description": "how many likes a post has, zero when it has none",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "due": null,
@@ -377,6 +398,7 @@
           "all": 2,
           "allows": {
             "add": true,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -396,6 +418,8 @@
           },
           "chips": [],
           "depth": 1,
+          "description": "a post shows its likes, and the feed ranks by them",
+          "description_from": null,
           "done": 0,
           "dropped": 0,
           "due": null,
@@ -426,6 +450,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -439,6 +464,8 @@
           },
           "chips": [],
           "depth": 2,
+          "description": "POST /posts/<id>/like: one like, then the count",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "due": null,
@@ -482,6 +509,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -495,6 +523,8 @@
           },
           "chips": [],
           "depth": 2,
+          "description": "rank by the count of likes",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "due": null,
@@ -538,6 +568,7 @@
           "all": 1,
           "allows": {
             "add": true,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -557,6 +588,8 @@
           },
           "chips": [],
           "depth": 0,
+          "description": "the field body of a post becomes text, in every node that reads or writes it",
+          "description_from": null,
           "done": 0,
           "dropped": 0,
           "due": null,
@@ -590,11 +623,12 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "changed": {
@@ -603,6 +637,8 @@
           },
           "chips": [],
           "depth": 1,
+          "description": "the field body becomes text; Post.to_dict keeps the key body, so the API and the TypeScript client do not change",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "due": null,
@@ -637,6 +673,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": false,
             "moves": false,
             "plan": false,
             "rules": false,
@@ -650,6 +687,8 @@
           },
           "chips": [],
           "depth": 2,
+          "description": "everything that reads or writes a post's body must say text",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "due": null,

@@ -180,31 +180,18 @@ impl Rc<'_, '_> {
             line.line = "a question".to_string();
         }
         let appended = line.appended;
-        // every why: a write's is one line that says something; a read's is one line, required; a ripple node's own, when it has one
+        // every read says why, in one line (a write has no why: its words are the task's description, checked with every task's, in `description`)
         if !appended {
             for t in file
                 .touches
                 .iter()
-                .filter(|t| t.role != Role::About && !t.found && t.skip.is_none())
+                .filter(|t| t.role == Role::Reads && !t.found && t.skip.is_none())
             {
-                let what = match t.role {
-                    Role::Reads => "the read of",
-                    _ => "the why of",
-                };
                 if let Err(problem) = why::check(t.why.as_deref(), t.role, &t.node) {
-                    let role = if t.role == Role::Reads {
-                        String::new()
-                    } else {
-                        format!("`{}` ", t.role.as_str())
-                    };
                     self.refuse(
                         id,
-                        format!("{what} {role}`{}`: {problem}", t.node),
-                        if t.role == Role::Reads {
-                            "each read says what its node is needed for, in one line"
-                        } else {
-                            "`why` is one line: what this leaf does to the node, in at most 120 characters"
-                        },
+                        format!("the read of `{}`: {problem}", t.node),
+                        "each read says what its node is needed for, in one line",
                     );
                 }
             }
@@ -243,6 +230,41 @@ impl Rc<'_, '_> {
             self.ripple(id, &r, &mut line);
         }
         self.tasks.insert(id.clone(), line);
+    }
+
+    /// The description of a task (`model/01` §3, rule S9 of `model/00` §8): one line of at most 120 characters, whatever the task is; a leaf's own that
+    /// writes a node says more than its role and the node's name; a top has one of its own, as nothing is above it to give it.
+    fn description(&mut self, id: &TaskId) {
+        let Some(node) = self.plan.task(id) else {
+            return;
+        };
+        let file = node.file.clone();
+        let own = file.description.as_deref();
+        if let Some(text) = own {
+            let write = if self.plan.children(id).is_empty() {
+                file.write().map(|w| (w.role, &w.node))
+            } else {
+                None
+            };
+            if let Err(problem) = why::description(text, write) {
+                let fix = match write {
+                    Some(_) => {
+                        "`description` is one line of at most 120 characters: what this leaf does to its node. Leave it out to have the one above it"
+                    }
+                    None => {
+                        "`description` is one line of at most 120 characters: what this task does. Leave it out to have the one above it"
+                    }
+                };
+                self.refuse(id, format!("the description: {problem}"), fix);
+            }
+        }
+        if own.is_none() && self.plan.roots().contains(id) && !self.b.names_a_parent(id) {
+            self.refuse(
+                id,
+                "a top task has no description, and nothing above it to give one",
+                "say what it is in one line: `description = \"a small blog: posts, comments and a feed\"` in a plan file, `--description \"…\"` on `add` or `edit`",
+            );
+        }
     }
 
     fn creates(
@@ -589,6 +611,9 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
         if is_ripple {
             continue;
         }
+        if !rc.b.is_appended(&id) {
+            rc.description(&id);
+        }
         if plan.children(&id).is_empty() {
             rc.leaf(&id);
         } else if plan.task(&id).is_some_and(|n| n.file.has_write()) {
@@ -831,7 +856,7 @@ fn new_tree(b: &B, plan: &Plan, tree: &GhostTree) -> Vec<NewNode> {
                 depth,
                 address: g.address.to_string(),
                 kind: kind_word(&g.kind),
-                line: g.why.clone(),
+                line: g.description.clone(),
                 made_by: creator.and_then(|c| plan.number(c).map(str::to_string)),
                 appended: creator.is_some_and(|c| b.is_appended(c)),
                 waiting,
@@ -889,9 +914,11 @@ fn unnamed_folders(b: &B, plan: &Plan, notes: &crate::tasks::told::ListNotes) ->
 
 fn difference(b: &B, plan: &Plan, before: &Plan) -> Vec<DiffRow> {
     let key_of = |p: &Plan, id: &TaskId| -> Option<(Role, Address, Option<String>)> {
-        p.task(id)
-            .and_then(|n| n.file.write().cloned())
-            .map(|w| (w.role, w.node, w.why))
+        p.task(id).and_then(|n| {
+            n.file
+                .write()
+                .map(|w| (w.role, w.node.clone(), n.file.description.clone()))
+        })
     };
     let old: Vec<TaskId> = b.difference_old().to_vec();
     let new_leaves: Vec<TaskId> = plan
@@ -926,7 +953,7 @@ fn difference(b: &B, plan: &Plan, before: &Plan) -> Vec<DiffRow> {
             }
             Some(n) => {
                 let now = key_of(plan, &n).and_then(|(_, _, w)| w);
-                let note = (now != why).then(|| "the why changed".to_string());
+                let note = (now != why).then(|| "the description changed".to_string());
                 matched.push(n.clone());
                 rows.push(DiffRow {
                     mark: "=".to_string(),

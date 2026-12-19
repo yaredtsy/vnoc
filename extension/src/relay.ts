@@ -115,7 +115,7 @@ export interface Deps {
     add(parent: string): Promise<void>;
     /** *+ Add an idea…* on the Backlog: the idea in one line, a draft under the top task `owner` */
     addIdea(owner: string): Promise<void>;
-    edit(id: string, field: "title" | "why", text: string, touch?: string): Promise<void>;
+    edit(id: string, field: "title" | "description" | "why", text: string, touch?: string): Promise<void>;
     editPlan(id: string): void;
     editRules(id: string): void;
     openBrief(id: string): void;

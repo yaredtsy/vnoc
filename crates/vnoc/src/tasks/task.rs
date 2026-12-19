@@ -4,9 +4,9 @@
 //! now: a key this version does not know, a comment, the white space of a line nobody changed, all stay (rule 1 of §2, the one that lets a newer
 //! V-NOC and an older one share a store). A file nobody changed prints back byte for byte.
 //!
-//! Reading never fails on one bad key: a key that does not fit its type, a `[[touch]]` with a role this version does not know, a write with no
-//! `why`, each is one line in [`TaskFile::problems`] and the rest loads (rule 3 of §7). A thing that did not load is left in the document as it
-//! was. The one failure is a text that is not TOML at all.
+//! Reading never fails on one bad key: a key that does not fit its type, a `[[touch]]` with a role this version does not know, a read with no
+//! `why`, a `why` on a write (a write has none: the task's `description` says what it does), each is one line in [`TaskFile::problems`] and the rest
+//! loads (rule 3 of §7). A thing that did not load is left in the document as it was. The one failure is a text that is not TOML at all.
 
 use std::fmt;
 
@@ -750,6 +750,8 @@ pub struct TaskFile {
     pub task_type: TaskType,
     /// empty on a leaf: its main node's name is shown
     pub title: String,
+    /// one line: what the task does. A task with none has the one of the nearest task above it (`model/00` §7, `tasks::told::described`)
+    pub description: Option<String>,
     pub parent: Option<TaskId>,
     /// a ripple: the leaf it hangs on
     pub of: Option<TaskId>,
@@ -903,6 +905,7 @@ impl TaskFile {
         let mut file = TaskFile {
             id: get(&root, "id", p),
             title: get(&root, "title", p).unwrap_or_default(),
+            description: get(&root, "description", p),
             parent: get(&root, "parent", p),
             of: get(&root, "of", p),
             mode: get(&root, "mode", p),
@@ -1052,6 +1055,7 @@ impl TaskFile {
         if !self.title.is_empty() {
             m.push(("title".to_string(), J::Str(self.title.clone())));
         }
+        some(&mut m, "description", &self.description);
         some(&mut m, "parent", &self.parent);
         some(&mut m, "of", &self.of);
         some(&mut m, "mode", &self.mode);
@@ -1120,12 +1124,13 @@ fn check_touch(touch: &Touch, in_ripple: bool, ripple_has_why: bool, problems: &
                 "`{role} {node}` has no `why`, and its ripple has none to give it"
             ));
         }
-    } else if (touch.role.is_write() || touch.role == Role::Reads)
-        && !touch.found
-        && touch.why.is_none()
-    {
+    } else if touch.role == Role::Reads && !touch.found && touch.why.is_none() {
         problems.push(format!(
-            "`{role} {node}` has no `why`: a write or a read says why in one line"
+            "`{role} {node}` has no `why`: a read says why its node is needed, in one line"
+        ));
+    } else if touch.role.is_write() && touch.why.is_some() {
+        problems.push(format!(
+            "`{role} {node}` has a `why`: a write has none, the task's `description` says what it does"
         ));
     }
     if touch.from.is_some() && touch.role == Role::Creates {
@@ -1342,6 +1347,7 @@ pub(crate) mod tests {
     const WITH_EXTRAS: &str = r#"# a comment above everything
 id     = "k7f3"        # the id
 title  = ""
+description = "one line that says what this does"
 parent = "k2b0"
 place  = 1.0
 state  = "todo"        # not started
@@ -1357,7 +1363,6 @@ shape    = "unknown inside a known table"
 [[touch]]
 role = "changes"       # the write
 node = "app/a.py::f"
-why  = "one line that says what this does"
 mood = "unknown inside a touch"
 
 [[touch]]
@@ -1385,7 +1390,7 @@ a = 1
         );
         // a field in a known table, and a field in a touch
         f.claim.as_mut().unwrap().branch = Some("fix".to_string());
-        f.touches[0].why = Some("another line that says it too".to_string());
+        f.description = Some("another line that says it too".to_string());
         let after = f.print();
         for kept in [
             "# a comment above everything",
@@ -1401,13 +1406,13 @@ a = 1
         }
         assert!(after.contains("branch = \"fix\""), "{after}");
         assert!(
-            after.contains("why  = \"another line that says it too\""),
+            after.contains("description = \"another line that says it too\""),
             "{after}"
         );
         let again = file(&after);
         assert_eq!(again.state, Some(Stored::Doing));
         assert_eq!(
-            again.touches[0].why.as_deref(),
+            again.description.as_deref(),
             Some("another line that says it too")
         );
         assert_eq!(again.claim.unwrap().branch.as_deref(), Some("fix"));
@@ -1483,15 +1488,15 @@ a = 1
         f.check = Some("pytest -q".into());
         f.made = Some("2026-12-01T09:02:00Z".into());
         f.by = Some("you".into());
-        f.touches.push(Touch::with_why(
+        f.description = Some("catch every error from the charge".into());
+        f.touches.push(Touch::new(
             Role::Changes,
-            "app/a.py::f",
-            "catch every error from the charge",
+            Address::parse("app/a.py::f").unwrap(),
         ));
         let text = f.print();
         assert_eq!(
             text,
-            "id = \"k7f3\"\nparent = \"k2b0\"\nplace = 1.0\nstate = \"proposed\"\ncheck = \"pytest -q\"\nmade = 2026-12-01T09:02:00Z\nby = \"you\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"app/a.py::f\"\nwhy = \"catch every error from the charge\"\n"
+            "id = \"k7f3\"\ndescription = \"catch every error from the charge\"\nparent = \"k2b0\"\nplace = 1.0\nstate = \"proposed\"\ncheck = \"pytest -q\"\nmade = 2026-12-01T09:02:00Z\nby = \"you\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"app/a.py::f\"\n"
         );
         assert_eq!(file(&text), f);
     }
@@ -1665,7 +1670,6 @@ a = 1
 [[touch]]
 role = "changes"
 node = "a.py::f"
-why  = "catch every error from the charge"
 
 [[touch]]
 role = "teleports"
@@ -1732,21 +1736,32 @@ why  = "to see what it returns"
     }
 
     #[test]
-    fn a_leaf_s_write_or_read_with_no_why_is_one_problem_and_the_other_cases_are_not() {
-        for role in ["creates", "changes", "adds", "removes", "reads"] {
+    fn a_read_with_no_why_is_one_problem_and_so_is_a_why_on_a_write_and_the_other_cases_are_not() {
+        // a read says why: with none it is one problem, and the touch is kept
+        let f = file(&leaf(&touch("reads", "")));
+        assert_eq!(f.problems.len(), 1, "{:?}", f.problems);
+        assert!(f.problems[0].contains("no `why`"), "{:?}", f.problems);
+        assert_eq!(
+            f.touches.len(),
+            1,
+            "the touch is kept: what is wrong with it is said once"
+        );
+        let f = file(&leaf(&touch("reads", "why = \"says what it does\"\n")));
+        assert_eq!(f.problems, Vec::<String>::new());
+        for role in ["creates", "changes", "adds", "removes"] {
+            // a write has no why: with none, nothing is wrong
             let f = file(&leaf(&touch(role, "")));
-            assert_eq!(f.problems.len(), 1, "{role}: {:?}", f.problems);
-            assert!(f.problems[0].contains("no `why`"), "{:?}", f.problems);
-            assert_eq!(
-                f.touches.len(),
-                1,
-                "the touch is kept: what is wrong with it is said once"
-            );
-        }
-        // with a why: nothing wrong
-        for role in ["creates", "changes", "adds", "removes", "reads"] {
-            let f = file(&leaf(&touch(role, "why = \"says what it does\"\n")));
             assert_eq!(f.problems, Vec::<String>::new(), "{role}");
+            // with one, it is one problem that names the fix, and the touch is kept
+            let f = file(&leaf(&touch(role, "why = \"says what it does\"\n")));
+            assert_eq!(f.problems.len(), 1, "{role}: {:?}", f.problems);
+            assert!(
+                f.problems[0].contains("a write has none")
+                    && f.problems[0].contains("`description`"),
+                "{:?}",
+                f.problems
+            );
+            assert_eq!(f.touches.len(), 1, "{role}: the rest loads");
         }
         // a found touch and an about touch need none
         let f = file(&leaf(&format!(
@@ -1824,8 +1839,8 @@ why  = "to see what it returns"
     fn a_leaf_with_two_writes_is_one_problem_and_the_first_is_kept() {
         let text = leaf(&format!(
             "{}{}{}",
-            touch("changes", "why = \"the first, which is its write\"\n"),
-            touch("creates", "why = \"the second, which is one too many\"\n"),
+            touch("changes", ""),
+            touch("creates", ""),
             touch("reads", "why = \"a read beside them\"\n"),
         ));
         let f = file(&text);
@@ -1837,8 +1852,8 @@ why  = "to see what it returns"
         // an `adds` and a `removes` are writes too; a found one is not counted
         let f = file(&leaf(&format!(
             "{}{}",
-            touch("adds", "why = \"puts a route into the table\"\n"),
-            touch("removes", "why = \"takes the old one out\"\n")
+            touch("adds", ""),
+            touch("removes", "")
         )));
         assert_eq!(f.problems.len(), 1, "{:?}", f.problems);
         // a draft's `about` touches are not writes: any number
@@ -1860,10 +1875,7 @@ why  = "to see what it returns"
 
     #[test]
     fn a_creates_with_a_from_is_a_problem_and_a_read_with_one_is_not() {
-        let f = file(&leaf(&touch(
-            "creates",
-            "why = \"makes the class\"\nfrom = \"k3d8\"\n",
-        )));
+        let f = file(&leaf(&touch("creates", "from = \"k3d8\"\n")));
         assert_eq!(f.problems.len(), 1, "{:?}", f.problems);
         let f = file(&leaf(&touch(
             "reads",

@@ -50,6 +50,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -63,6 +64,8 @@
           },
           "chips": [],
           "depth": 0,
+          "description": "POST /posts/<id>/like: one like, then the count",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "due": {
@@ -115,6 +118,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -128,6 +132,8 @@
           },
           "chips": [],
           "depth": 0,
+          "description": "rank by the count of likes",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "due": {
@@ -180,6 +186,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -193,6 +200,11 @@
           },
           "chips": [],
           "depth": 0,
+          "description": "where a like lives, and how it is counted",
+          "description_from": {
+            "id": "likes:store",
+            "title": "Store likes"
+          },
           "done": null,
           "dropped": 0,
           "due": {
@@ -242,6 +254,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -255,6 +268,8 @@
           },
           "chips": [],
           "depth": 0,
+          "description": "how many likes a post has, zero when it has none",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "due": {
@@ -300,11 +315,12 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "changed": {
@@ -313,6 +329,8 @@
           },
           "chips": [],
           "depth": 0,
+          "description": "holds save_like, count_likes",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "due": {
@@ -355,6 +373,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -368,6 +387,8 @@
           },
           "chips": [],
           "depth": 0,
+          "description": "keep one like, a second from the same user does nothing",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "due": {

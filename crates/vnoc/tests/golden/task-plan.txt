@@ -1,7 +1,7 @@
 planned: Add likes (t001) · 11 tasks · proposed: it waits for your approval (`vnoc task turn`)
   1      t001  Add likes
   1.0    t002  new folders and files
-  1.0.1  t003  + blog/store/likes.py  ┄ ghost   (added by V-NOC: give it a real line with `vnoc task edit <id> --why …`)
+  1.0.1  t003  + blog/store/likes.py  ┄ ghost   (added by V-NOC: give it a real line with `vnoc task edit <id> --description …`)
   1.1    t004  Store likes
   1.1.1  t005  + blog/models/like.py::Like  ┄ ghost
   1.1.2  t006  + blog/store/likes.py::save_like  ┄ ghost
@@ -24,7 +24,7 @@ NEW FOLDERS AND FILES
   ┄ blog/api/likes.py    (implied: no leaf creates it)  · waited for by 1.2.1
     ┄ blog/api/likes.py::like_post  POST /posts/<id>/like: one like, then the count  ← 1.2.1
   ┄ blog/models/like.py    (implied: no leaf creates it)  · waited for by 1.1.1
-    ┄ blog/models/like.py::Like  one user's one mark on one post  ← 1.1.1  · waited for by 1.1.2, 1.1.3
+    ┄ blog/models/like.py::Like  where a like lives, and how it is counted  ← 1.1.1  · waited for by 1.1.2, 1.1.3
   ┄ blog/store/likes.py  holds save_like, count_likes  ← 1.0.1, added by V-NOC  · waited for by 1.1.2, 1.1.3
     ┄ blog/store/likes.py::count_likes  how many likes a post has, zero when it has none  ← 1.1.3  · waited for by 1.2.2
     ┄ blog/store/likes.py::save_like  keep one like, a second from the same user does nothing  ← 1.1.2  · waited for by 1.2.1

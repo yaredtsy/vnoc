@@ -6,8 +6,8 @@
 /// A key of `[tasks]` that a step asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Setting {
-    /// `why-min-words`: how many words a write's why must keep after the role's words and the node's name are dropped (`model/01` §3)
-    WhyMinWords,
+    /// `description-min-words`: how many words a leaf's own description must keep after the role's words and the node's name are dropped (`model/01` §3)
+    DescriptionMinWords,
     /// `rule-tag`: the tag that makes a note on a node a rule for whoever writes there (`model/09` §3)
     RuleTag,
 }
@@ -40,7 +40,7 @@ impl Value {
 /// What the preset `balanced` says of one setting.
 pub fn answer(setting: Setting) -> Value {
     match setting {
-        Setting::WhyMinWords => Value::Number(3),
+        Setting::DescriptionMinWords => Value::Number(3),
         Setting::RuleTag => Value::Word("rule"),
     }
 }
@@ -106,7 +106,7 @@ mod tests {
 
     #[test]
     fn balanced_says_three_words_and_the_tag_rule() {
-        assert_eq!(answer(Setting::WhyMinWords).number(), 3);
+        assert_eq!(answer(Setting::DescriptionMinWords).number(), 3);
         assert_eq!(answer(Setting::RuleTag).word(), "rule");
     }
 }

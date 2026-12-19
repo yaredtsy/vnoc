@@ -135,6 +135,10 @@ pub struct RowView {
     /// a leaf: the node it writes (its title, if it has one); a part: its title; a ripple: `ripple · with · 0 of 4`
     pub line: String,
     pub right: Option<Right>,
+    /// what the task does, in one line: its own, or the one of the nearest task above it (`model/00` §7). The core picks it; the page draws it
+    pub description: Option<String>,
+    /// the task above that says it, when it is not the task's own
+    pub description_from: Option<super::sections::DescribedFrom>,
     /// a unit or a part: the leaves done, and all of them (the dropped not counted)
     pub done: Option<usize>,
     pub all: Option<usize>,
@@ -412,6 +416,7 @@ impl Draw<'_> {
             }
             _ => brief::title_of(plan, id),
         };
+        let described = brief::description_line(plan, id);
         RowView {
             id: id.to_string(),
             number: plan.number(id).map(str::to_string),
@@ -425,6 +430,11 @@ impl Draw<'_> {
                 .flatten(),
             line,
             right: self.right_of(id, kind),
+            description: described.as_ref().map(|d| d.text.clone()),
+            description_from: described
+                .as_ref()
+                .and_then(|d| d.from.as_ref())
+                .map(super::sections::DescribedFrom::of),
             done,
             all,
             dropped: if parent_kind {
@@ -2351,7 +2361,12 @@ mod tests {
         let (rows, _) = plan();
         let (panel, _) = panel_of_task(&rows, "1.2.1");
         let s = &panel.sections;
-        assert_eq!(s.why.as_deref(), Some("rank by likes"), "its write's why");
+        assert_eq!(
+            s.description.as_deref(),
+            Some("rank by likes"),
+            "its leaf's description"
+        );
+        assert!(s.description_from.is_none(), "its own");
         let touches: Vec<String> = s
             .touches
             .iter()

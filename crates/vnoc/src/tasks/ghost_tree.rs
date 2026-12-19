@@ -90,8 +90,8 @@ pub struct GhostNode {
     pub kind: Kind,
     /// the leaves that create it, in the order of the plan. Empty: it is **implied**, a file, a folder or a class that a planned node sits in
     pub creators: Vec<TaskId>,
-    /// the creating leaf's why: what the ghost is for
-    pub why: Option<String>,
+    /// the creating leaf's description, its own or the one above it: what the ghost is for
+    pub description: Option<String>,
     /// the leaves that write into it (not the ones that create it)
     pub writers: Vec<TaskId>,
     /// the leaves that read it
@@ -205,7 +205,7 @@ impl<'c> GhostTree<'c> {
                     address: link.clone(),
                     kind: wants.clone(),
                     creators: Vec::new(),
-                    why: None,
+                    description: None,
                     writers: Vec::new(),
                     readers: Vec::new(),
                 });
@@ -214,8 +214,8 @@ impl<'c> GhostTree<'c> {
                         ghost.creators.push(m.owner.clone());
                     }
                     ghost.kind = kind.clone();
-                    if ghost.why.is_none() {
-                        ghost.why = m.touch.why.clone();
+                    if ghost.description.is_none() {
+                        ghost.description = super::told::described(plan, &m.owner).map(|d| d.text);
                     }
                 }
             }
@@ -480,11 +480,11 @@ mod tests {
             tree.unmade().is_empty(),
             "nothing is implied: every link has its leaf"
         );
-        // the ghost is what a creating leaf's why describes
+        // the ghost is what a creating leaf's description says
         assert_eq!(
             tree.ghost(&a("blog/likes/store.py"))
                 .unwrap()
-                .why
+                .description
                 .as_deref(),
             Some("where likes are kept: the only file that knows the table")
         );

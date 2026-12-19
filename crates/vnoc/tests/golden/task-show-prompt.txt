@@ -6,7 +6,7 @@ Read first:
 - blog/store/base.py::Store: the store's own shape, to follow
 
 Build, in this order:
-1. creates blog/models/like.py::Like: one user's one mark on one post
+1. creates blog/models/like.py::Like: where a like lives, and how it is counted (from 1.1 Store likes)
 2. creates blog/store/likes.py::save_like: keep one like, a second from the same user does nothing
 3. creates blog/store/likes.py::count_likes: how many likes a post has, zero when it has none
 

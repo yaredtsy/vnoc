@@ -5982,15 +5982,16 @@ fn task_gives_every_part_of_the_brief_that_show_json_gives_and_its_log_oldest_fi
             format!("Work on task {id}: run `vnoc task show {id}` first")
         );
     }
-    // a leaf: its sections are data, in the panel's order; a leaf with no plan.md has its why and no plan
+    // a leaf: its sections are data, in the panel's order; a leaf with no plan.md has its description and no plan
     let save = core
         .request("vnoc/task", json!({ "id": id_of(&ids, "likes:save") }))
         .unwrap();
     let sections = &save["task"]["sections"];
     assert_eq!(
-        sections["why"], "keep one like, a second from the same user does nothing",
-        "a leaf with no plan.md is its why"
+        sections["description"], "keep one like, a second from the same user does nothing",
+        "a leaf with no plan.md is its description"
     );
+    assert!(sections["description_from"].is_null(), "its own");
     assert!(sections["plan"].is_null());
     assert!(save["task"].get("parts").is_none() && save["task"].get("words").is_none());
     assert_eq!(
@@ -6595,7 +6596,7 @@ fn a_click_is_the_verb_of_the_command_by_you_a_refusal_has_every_reason_and_writ
             "--unit",
             "--changes",
             "blog/text.py::clean_text",
-            "--why",
+            "--description",
             "strip the tags before the count of likes is shown",
             "--json",
         ],
@@ -6674,17 +6675,31 @@ fn a_leaf_or_a_part_added_on_screen_is_a_row_in_the_state_add_gives_it_and_a_lea
     assert_eq!(
         row_of(&tree, store)["allows"]["why"],
         false,
-        "a part writes nothing"
+        "a part reads nothing: it has no why to edit"
+    );
+    assert_eq!(
+        row_of(&tree, store)["allows"]["description"],
+        true,
+        "a part has a description"
     );
     assert_eq!(row_of(&tree, like)["allows"]["add"], false);
-    assert_eq!(row_of(&tree, like)["allows"]["why"], true);
+    assert_eq!(
+        row_of(&tree, like)["allows"]["description"],
+        true,
+        "a leaf has a description"
+    );
+    assert_eq!(
+        row_of(&tree, like)["allows"]["why"],
+        true,
+        "a leaf that reads a node has its why to edit"
+    );
     assert_eq!(row_of(&tree, like)["allows"]["moves"], true);
-    // a leaf with its why, under `1.1`: by you, so the state `add` gives it
+    // a leaf with its description, under `1.1`: by you, so the state `add` gives it
     let done = core
         .request(
             "vnoc/tasksDo",
             json!({ "verb": "add", "id": store, "role": "creates", "node": "blog/store/likes.py::unlike",
-                    "node_kind": "function", "why": "undo a like: take a user's mark off a post" }),
+                    "node_kind": "function", "description": "undo a like: take a user's mark off a post" }),
         )
         .unwrap();
     assert_eq!(done["ok"], true, "{done}");
@@ -6722,13 +6737,13 @@ fn a_leaf_or_a_part_added_on_screen_is_a_row_in_the_state_add_gives_it_and_a_lea
         (json!(show), json!("◌"))
     );
     assert_eq!(stored_state(&root, part["id"].as_str().unwrap()), "draft");
-    // a why left empty: refused with the rule, and nothing is written
+    // a description left empty: refused with the rule, and nothing is written
     let before = tasks::snapshot(&root);
     let refused = core
         .request(
             "vnoc/tasksDo",
             json!({ "verb": "add", "id": store, "role": "creates", "node": "blog/store/likes.py::unlike_all",
-                    "node_kind": "function", "why": "" }),
+                    "node_kind": "function", "description": "" }),
         )
         .unwrap();
     assert_eq!(refused["ok"], false);
@@ -6736,7 +6751,7 @@ fn a_leaf_or_a_part_added_on_screen_is_a_row_in_the_state_add_gives_it_and_a_lea
         refused["text"]
             .as_str()
             .unwrap()
-            .contains("the why of `creates`"),
+            .contains("the description: it is empty"),
         "{refused}"
     );
     assert_eq!(tasks::snapshot(&root), before, "a refusal writes nothing");
@@ -6776,29 +6791,29 @@ under = "TOP"
 key = "feed"
 under = "retire"
 changes = "blog/feed.py::build_feed"
-why = "build the feed without ranking by length"
+description = "build the feed without ranking by length"
 
 [[task]]
 key = "file"
 under = "retire"
 changes = "tests/test_feed.py"
-why = "the test file stops importing rank_posts"
+description = "the test file stops importing rank_posts"
 
 [[task]]
 key = "test"
 under = "retire"
 changes = "tests/test_feed.py::test_rank_posts"
-why = "the test stops calling rank_posts"
+description = "the test stops calling rank_posts"
 
 [[task]]
 key = "removal"
 under = "retire"
 removes = "blog/feed.py::rank_posts"
-why = "nothing ranks posts by length any more"
+description = "nothing ranks posts by length any more"
 "#;
 
 #[test]
-fn a_title_a_why_and_a_plan_edited_on_screen_are_logged_by_you_and_a_move_renumbers_and_a_move_that_breaks_an_order_is_refused()
+fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logged_by_you_and_a_move_renumbers_and_a_move_that_breaks_an_order_is_refused()
  {
     let (root, ids) = tasks_proposed("edit");
     let (mut core, _) = tasks_core(&root);
@@ -6808,6 +6823,7 @@ fn a_title_a_why_and_a_plan_edited_on_screen_are_logged_by_you_and_a_move_renumb
         id_of(&ids, "likes:like"),
     );
     let (save, count) = (id_of(&ids, "likes:save"), id_of(&ids, "likes:count"));
+    let store = id_of(&ids, "likes:store");
     // the editor has been given the tree: from then on it is told when the store moves
     tree_now(&mut core);
     // the title of `1.2` is the row's new line
@@ -6823,20 +6839,65 @@ fn a_title_a_why_and_a_plan_edited_on_screen_are_logged_by_you_and_a_move_renumb
         row_of(&tree_now(&mut core), show)["line"],
         "Show the counts"
     );
-    // a leaf's why, on its touch: the panel's touches say it, and the log has the record
-    let why = "one user's one mark on one post, kept once";
+    // a leaf with none of its own has its part's, said from above: editing it gives the leaf its own
+    let panel = core.request("vnoc/task", json!({ "id": like })).unwrap();
+    assert_eq!(
+        panel["task"]["sections"]["description"],
+        "where a like lives, and how it is counted"
+    );
+    assert_eq!(
+        panel["task"]["sections"]["description_from"]["id"], store,
+        "from the part above it"
+    );
+    assert_eq!(
+        panel["task"]["row"]["description_from"]["title"], "Store likes",
+        "the row has it too"
+    );
+    let description = "one user's one mark on one post, kept once";
     let done = core
         .request(
             "vnoc/tasksDo",
-            json!({ "verb": "edit", "id": like, "why": why }),
+            json!({ "verb": "edit", "id": like, "description": description }),
         )
         .unwrap();
     assert_eq!(done["ok"], true, "{done}");
     let panel = core.request("vnoc/task", json!({ "id": like })).unwrap();
-    assert_eq!(panel["task"]["sections"]["touches"][0]["why"], why);
+    assert_eq!(panel["task"]["sections"]["description"], description);
+    assert!(panel["task"]["sections"]["description_from"].is_null());
     assert_eq!(panel["task"]["sections"]["touches"][0]["role"], "creates");
-    // a part has no write, so no why: refused, and nothing written
+    assert!(
+        panel["task"]["sections"]["touches"][0]["why"].is_null(),
+        "a write has no why"
+    );
+    // the why of a read is edited on its touch
+    let why = "a like points at a post by its id, and keeps nothing else of it";
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "edit", "id": like, "why": why, "touch": "blog/models/post.py::Post" }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    let panel = core.request("vnoc/task", json!({ "id": like })).unwrap();
+    assert_eq!(panel["task"]["sections"]["touches"][1]["why"], why);
+    assert_eq!(panel["task"]["sections"]["touches"][1]["role"], "reads");
+    // a why on the write is refused: a write has none, and the fix is the description
     let before = tasks::snapshot(&root);
+    let refused = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "edit", "id": like, "why": "a why a write does not have", "touch": "blog/models/like.py::Like" }),
+        )
+        .unwrap();
+    assert_eq!(refused["ok"], false);
+    assert!(
+        refused["text"]
+            .as_str()
+            .unwrap()
+            .contains("a write has no why"),
+        "{refused}"
+    );
+    // a why with no touch to say whose it is: refused too, with the command that works
     let refused = core
         .request(
             "vnoc/tasksDo",
@@ -6845,7 +6906,7 @@ fn a_title_a_why_and_a_plan_edited_on_screen_are_logged_by_you_and_a_move_renumb
         .unwrap();
     assert_eq!(refused["ok"], false);
     assert!(
-        refused["text"].as_str().unwrap().contains("writes nothing"),
+        refused["text"].as_str().unwrap().contains("--touch"),
         "{refused}"
     );
     assert_eq!(tasks::snapshot(&root), before);
@@ -7177,7 +7238,11 @@ fn the_list_at_all_tasks_has_every_task_of_the_three_units_in_the_plans_order_an
     assert_eq!(save["role"], "+");
     assert_eq!(save["size"]["text"], "blog/store");
     assert_eq!(save["state"], "doing");
-    assert_eq!(save["allows"]["why"], true);
+    assert_eq!(save["allows"]["description"], true);
+    assert_eq!(
+        save["allows"]["why"], true,
+        "save_like reads Like: its why is editable"
+    );
     let tops: Vec<&str> = list_rows(&view)
         .iter()
         .filter(|r| r["depth"] == 0)
@@ -7505,7 +7570,7 @@ fn a_units_size_counts_its_distinct_nodes_once_and_a_date_is_shown_where_it_is_w
 #[test]
 fn the_head_says_the_folder_when_the_plan_has_no_top_task() {
     let root = tasks_project("list-head");
-    let plan = "[[task]]\nkey = \"u\"\ntitle = \"Solo\"\nunit = true\n\n[[task]]\nkey = \"l\"\nunder = \"u\"\ntitle = \"Make f\"\ncreates = \"blog/gen/solo.py::f\"\nnode-kind = \"function\"\nwhy = \"makes the one function the solo unit is for\"\n";
+    let plan = "[[task]]\nkey = \"u\"\ntitle = \"Solo\"\ndescription = \"one unit, on its own\"\nunit = true\n\n[[task]]\nkey = \"l\"\nunder = \"u\"\ntitle = \"Make f\"\ncreates = \"blog/gen/solo.py::f\"\nnode-kind = \"function\"\ndescription = \"makes the one function the solo unit is for\"\n";
     let out = vnoc_task(&root, &["plan", "--file", "-"], plan, None);
     assert!(
         out.status.success(),
@@ -7617,7 +7682,9 @@ fn the_list_of_a_folder_with_no_store_is_one_line_and_makes_no_folder() {
 
 /// A plan of ten units, ten parts each, nine leaves each (each part makes a file of its own: the core adds the leaf that creates it): about a thousand tasks.
 fn thousand_tasks_plan() -> String {
-    let mut text = String::from("[[task]]\nkey = \"big\"\ntitle = \"Big\"\n");
+    let mut text = String::from(
+        "[[task]]\nkey = \"big\"\ntitle = \"Big\"\ndescription = \"a made-up plan of a thousand tasks\"\n",
+    );
     for u in 0..10 {
         text += &format!(
             "\n[[task]]\nkey = \"u{u}\"\nunder = \"big\"\ntitle = \"Unit {u}\"\nunit = true\n"
@@ -7628,7 +7695,7 @@ fn thousand_tasks_plan() -> String {
             );
             for l in 0..9 {
                 text += &format!(
-                    "\n[[task]]\nkey = \"u{u}p{p}l{l}\"\nunder = \"u{u}p{p}\"\ncreates = \"blog/gen/u{u}p{p}.py::step_{u}_{p}_{l}\"\nnode-kind = \"function\"\nwhy = \"makes step {l} of part {p} of unit {u}\"\n"
+                    "\n[[task]]\nkey = \"u{u}p{p}l{l}\"\nunder = \"u{u}p{p}\"\ncreates = \"blog/gen/u{u}p{p}.py::step_{u}_{p}_{l}\"\nnode-kind = \"function\"\ndescription = \"makes step {l} of part {p} of unit {u}\"\n"
                 );
             }
         }
@@ -7997,14 +8064,18 @@ fn on_miniblogs_plans_a_leaf_that_reads_what_a_proposed_unit_changes_is_not_stuc
 fn a_leaf_that_waits_for_a_unit_nobody_approved_is_stuck_with_the_yes_it_needs_and_is_not_once_it_is_approved_or_when_its_giver_is_dropped_it_says_so()
  {
     let root = tasks_project("overview-stuck");
-    let top = plan_text(&root, "[[task]]\nkey = \"shop\"\ntitle = \"Shop\"\n", None)[0]
-        .1
-        .clone();
+    let top = plan_text(
+        &root,
+        "[[task]]\nkey = \"shop\"\ntitle = \"Shop\"\ndescription = \"a shop\"\n",
+        None,
+    )[0]
+    .1
+    .clone();
     // Tag posts, by an agent: proposed. Its leaf creates `Badge`
     let beta = plan_text(
         &root,
         &format!(
-            "[[task]]\nkey = \"beta\"\nunder = \"{top}\"\ntitle = \"Tag posts\"\nunit = true\nplan = \'\'\'A post has tags.\'\'\'\n\n[[task]]\nkey = \"tag\"\nunder = \"beta\"\ncreates = \"blog/models/badge.py::Badge\"\nnode-kind = \"class\"\nwhy = \"a badge a post can carry, as a tag\"\n"
+            "[[task]]\nkey = \"beta\"\nunder = \"{top}\"\ntitle = \"Tag posts\"\nunit = true\nplan = \'\'\'A post has tags.\'\'\'\n\n[[task]]\nkey = \"tag\"\nunder = \"beta\"\ncreates = \"blog/models/badge.py::Badge\"\nnode-kind = \"class\"\ndescription = \"a badge a post can carry, as a tag\"\n"
         ),
         Some("session-b"),
     );
@@ -8013,7 +8084,7 @@ fn a_leaf_that_waits_for_a_unit_nobody_approved_is_stuck_with_the_yes_it_needs_a
     let alpha = plan_text(
         &root,
         &format!(
-            "[[task]]\nkey = \"alpha\"\nunder = \"{top}\"\ntitle = \"Count tags\"\nunit = true\nplan = \'\'\'How many posts a tag has.\'\'\'\n\n[[task]]\nkey = \"count\"\nunder = \"alpha\"\ncreates = \"blog/tags.py::count_tags\"\nnode-kind = \"function\"\nwhy = \"how many posts a tag has\"\n\n[[task.reads]]\nnode = \"blog/models/badge.py::Badge\"\nwhy = \"what it counts\"\nfrom = \"{beta_unit}\"\n"
+            "[[task]]\nkey = \"alpha\"\nunder = \"{top}\"\ntitle = \"Count tags\"\nunit = true\nplan = \'\'\'How many posts a tag has.\'\'\'\n\n[[task]]\nkey = \"count\"\nunder = \"alpha\"\ncreates = \"blog/tags.py::count_tags\"\nnode-kind = \"function\"\ndescription = \"how many posts a tag has\"\n\n[[task.reads]]\nnode = \"blog/models/badge.py::Badge\"\nwhy = \"what it counts\"\nfrom = \"{beta_unit}\"\n"
         ),
         None,
     );
@@ -8351,7 +8422,7 @@ fn the_ghosts_of_likes_stand_under_their_parents_and_a_real_node_has_its_marks()
     assert_eq!(file["kind"], "file");
     assert_eq!(file["words"], "planned · 1.0.1");
     assert_eq!(file["implied"], false);
-    assert_eq!(file["why"], "holds save_like, count_likes");
+    assert_eq!(file["description"], "holds save_like, count_likes");
     let save = ghost_of(&view, "blog/store/likes.py::save_like").unwrap();
     assert_eq!(save["words"], "planned · 1.1.2 · claude-A");
     assert_eq!(save["who"], "claude-A");
@@ -8374,7 +8445,7 @@ fn the_ghosts_of_likes_stand_under_their_parents_and_a_real_node_has_its_marks()
         json!([{ "mark": "✎", "number": "1.2.2", "task": id_of(&ids, "likes:rank") }]),
         "a ripple has no mark of its own on the node"
     );
-    assert_eq!(rank["tasks"][0]["why"], "rank by the count of likes");
+    assert_eq!(rank["tasks"][0]["line"], "rank by the count of likes");
     // `Post`: a read of likes 1.1.1, one of follows, a change of the rename; the writer first
     let post = marks_of(&view, "blog/models/post.py::Post").unwrap();
     assert_eq!(post["count"], 3);
@@ -8872,7 +8943,12 @@ fn order_arrow_lines(view: &Value) -> Vec<String> {
         .unwrap()
         .iter()
         .map(|a| {
-            let n = |k: &str| number.get(a[k].as_str().unwrap()).cloned().unwrap_or_default();
+            let n = |k: &str| {
+                number
+                    .get(a[k].as_str().unwrap())
+                    .cloned()
+                    .unwrap_or_default()
+            };
             match a["count_words"].as_str() {
                 Some(words) => format!("{} → {} · {words}", n("from"), n("to")),
                 None => format!("{} → {}", n("from"), n("to")),
@@ -8957,7 +9033,10 @@ fn the_order_of_likes_has_four_columns_the_longest_chain_ends_at_the_ranking_and
     let arrows = order_arrow_lines(&view);
     assert_eq!(arrows.len(), 5, "{arrows:?}");
     for implied in ["1.0.1 → 1.1.3", "1.1.1 → 1.1.3"] {
-        assert!(!arrows.contains(&implied.to_string()), "{implied} is implied: {arrows:?}");
+        assert!(
+            !arrows.contains(&implied.to_string()),
+            "{implied} is implied: {arrows:?}"
+        );
     }
     assert_eq!(view["head"]["size"], "3 lanes · 6 leaves");
     // the longest chain: four leaves, to the ranking
@@ -9244,17 +9323,30 @@ fn the_order_is_the_golden_file_and_a_plan_of_a_thousand_tasks_is_one_answer_in_
 }
 
 #[test]
-fn the_order_folds_the_big_units_opens_a_lane_to_its_parts_and_draws_an_arrow_only_where_no_other_way_gives_the_order() {
+fn the_order_folds_the_big_units_opens_a_lane_to_its_parts_and_draws_an_arrow_only_where_no_other_way_gives_the_order()
+ {
     let root = tasks_project("order-folds");
     let ids = plan_miniblog(&root);
     let top = id_of(&ids, "miniblog:miniblog").to_string();
-    let made = vnoc_task(&root, &["plan", "--file", "-", "--json"], &big_plan(&top), None);
-    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    let made = vnoc_task(
+        &root,
+        &["plan", "--file", "-", "--json"],
+        &big_plan(&top),
+        None,
+    );
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
     // the ids of the big plan too, by their keys, so that the goldens are the same every run
     let mut ids = ids;
     let made: Value = serde_json::from_slice(&made.stdout).unwrap();
     for t in made["answer"]["tasks"].as_array().unwrap() {
-        ids.push((format!("big:{}", t["key"].as_str().unwrap_or("")), t["id"].as_str().unwrap().to_string()));
+        ids.push((
+            format!("big:{}", t["key"].as_str().unwrap_or("")),
+            t["id"].as_str().unwrap().to_string(),
+        ));
     }
     let mut core = list_core(&root, "2026-12-15");
     let list = core
@@ -9270,30 +9362,65 @@ fn the_order_folds_the_big_units_opens_a_lane_to_its_parts_and_draws_an_arrow_on
     golden("task-order-folded.json", &kept, &ids);
     assert_eq!(
         order_lane_lines(&first),
-        ["1 open 0", "2 open 0", "3 open 0", "4 folded 0", "5 folded 0", "6 folded 0", "7 folded 0"]
+        [
+            "1 open 0",
+            "2 open 0",
+            "3 open 0",
+            "4 folded 0",
+            "5 folded 0",
+            "6 folded 0",
+            "7 folded 0"
+        ]
     );
-    assert_eq!(first["head"]["size"], "7 lanes · 231 leaves · 4 folded", "the head counts everything");
+    assert_eq!(
+        first["head"]["size"], "7 lanes · 231 leaves · 4 folded",
+        "the head counts everything"
+    );
     assert_eq!(first["head"]["chain_words"], "the longest chain: 12 leaves");
     let opened: Vec<String> = ["1", "2", "3"].iter().map(|n| id(n)).collect();
-    let said: Vec<String> = first["open"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+    let said: Vec<String> = first["open"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_string())
+        .collect();
     assert_eq!(said, opened, "the core says which it opened");
     let lanes = first["lanes"].as_array().unwrap();
-    assert!(lanes[3..].iter().all(|l| l["leaves"].as_array().unwrap().is_empty()));
+    assert!(
+        lanes[3..]
+            .iter()
+            .all(|l| l["leaves"].as_array().unwrap().is_empty())
+    );
     assert_eq!(lanes[3]["size"], 56);
     // 4: one leaf now (it makes the folder), five in each column from then to after that +9; 5 starts in then
     let from_then: Vec<String> = (1..=11).map(|c| format!("{c}:5")).collect();
-    let four: Vec<String> = std::iter::once("0:1".to_string()).chain(from_then.clone()).collect();
+    let four: Vec<String> = std::iter::once("0:1".to_string())
+        .chain(from_then.clone())
+        .collect();
     assert_eq!(order_band(&lanes[3]), four);
     assert_eq!(order_band(&lanes[4]), from_then);
     assert_eq!(lanes[3]["summary"], "56 leaves · 1 ready now");
-    assert_eq!(lanes[4]["summary"], "55 leaves · waits on 4 Search the blog (5)");
+    assert_eq!(
+        lanes[4]["summary"],
+        "55 leaves · waits on 4 Search the blog (5)"
+    );
     // the arrows: Miniblog's own (the likes' five, none for the others), and one from 4 to each of 5, 6, 7 that says 5 needs
     let arrows = order_arrow_lines(&first);
     assert_eq!(arrows.len(), 8, "{arrows:?}");
     for to in ["5", "6", "7"] {
-        assert!(arrows.contains(&format!("4 → {to} · 5 needs")), "{arrows:?}");
+        assert!(
+            arrows.contains(&format!("4 → {to} · 5 needs")),
+            "{arrows:?}"
+        );
     }
-    assert!(first["arrows"].as_array().unwrap().iter().filter(|a| a["count_words"].is_string()).all(|a| a["from_band"] == true && a["to_band"] == true && a["count"] == 5));
+    assert!(
+        first["arrows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|a| a["count_words"].is_string())
+            .all(|a| a["from_band"] == true && a["to_band"] == true && a["count"] == 5)
+    );
     // everything is still counted: the leaf that makes the folder is waited for by 70, and the size of the answer is what is open
     let size = serde_json::to_vec(&first).unwrap().len();
     assert!(size < 60_000, "the first answer at the top is {size} bytes");
@@ -9304,21 +9431,48 @@ fn the_order_folds_the_big_units_opens_a_lane_to_its_parts_and_draws_an_arrow_on
     assert_eq!(
         order_lane_lines(&opened),
         [
-            "1 open 0", "2 open 0", "3 open 0", "4 open 0", "4.0 open 1", "4.1 folded 1", "4.2 folded 1", "4.3 folded 1",
-            "4.4 folded 1", "4.5 folded 1", "5 folded 0", "6 folded 0", "7 folded 0"
+            "1 open 0",
+            "2 open 0",
+            "3 open 0",
+            "4 open 0",
+            "4.0 open 1",
+            "4.1 folded 1",
+            "4.2 folded 1",
+            "4.3 folded 1",
+            "4.4 folded 1",
+            "4.5 folded 1",
+            "5 folded 0",
+            "6 folded 0",
+            "7 folded 0"
         ]
     );
-    assert_eq!(opened["lanes"][3]["leaves"].as_array().unwrap().len(), 0, "its leaves are in its parts");
+    assert_eq!(
+        opened["lanes"][3]["leaves"].as_array().unwrap().len(),
+        0,
+        "its leaves are in its parts"
+    );
     assert_eq!(opened["lanes"][4]["leaves"].as_array().unwrap().len(), 6);
     assert_eq!(opened["lanes"][5]["size"], 10);
-    assert_eq!(opened["head"]["size"], "7 lanes · 231 leaves · 8 folded", "4.1 … 4.5, 5, 6 and 7");
-    assert_eq!(opened["head"]["chain_words"], "the longest chain: 12 leaves");
+    assert_eq!(
+        opened["head"]["size"], "7 lanes · 231 leaves · 8 folded",
+        "4.1 … 4.5, 5, 6 and 7"
+    );
+    assert_eq!(
+        opened["head"]["chain_words"],
+        "the longest chain: 12 leaves"
+    );
     let arrows = order_arrow_lines(&opened);
     for to in ["5", "6", "7"] {
-        assert!(arrows.contains(&format!("4.0.1 → {to} · 5 needs")), "{arrows:?}");
+        assert!(
+            arrows.contains(&format!("4.0.1 → {to} · 5 needs")),
+            "{arrows:?}"
+        );
     }
     assert_eq!(opened["lanes"][6]["summary"], "10 leaves · waits on 4.0.3");
-    assert_eq!(opened["lanes"][10]["summary"], "55 leaves · waits on 4.0.1 (5)");
+    assert_eq!(
+        opened["lanes"][10]["summary"],
+        "55 leaves · waits on 4.0.1 (5)"
+    );
     let folder = opened["lanes"][4]["leaves"][0].clone();
     assert_eq!(folder["number"], "4.0.1");
     assert_eq!(folder["waited_for"], 70, "counted over every need");
@@ -9326,35 +9480,76 @@ fn the_order_folds_the_big_units_opens_a_lane_to_its_parts_and_draws_an_arrow_on
     // 4.1 opened too: 4.1.3 has one arrow in, from 4.1.2, while its panel still names both
     let part = id("4.1");
     let both = ask(&mut core, json!({ "open": [four_id, part] }));
-    assert_eq!(both["head"]["size"], "7 lanes · 231 leaves · 7 folded", "the mockup's second frame");
-    let into: Vec<String> = order_arrow_lines(&both).into_iter().filter(|a| a.ends_with("→ 4.1.3")).collect();
+    assert_eq!(
+        both["head"]["size"], "7 lanes · 231 leaves · 7 folded",
+        "the mockup's second frame"
+    );
+    let into: Vec<String> = order_arrow_lines(&both)
+        .into_iter()
+        .filter(|a| a.ends_with("→ 4.1.3"))
+        .collect();
     assert_eq!(into, ["4.1.2 → 4.1.3"]);
-    let panel = core.request("vnoc/task", json!({ "id": id("4.1.3") })).unwrap();
+    let panel = core
+        .request("vnoc/task", json!({ "id": id("4.1.3") }))
+        .unwrap();
     let waits: Vec<&str> = panel["task"]["sections"]["waits_for"]["flat"]
         .as_array()
         .unwrap()
         .iter()
         .map(|r| r["row"]["number"].as_str().unwrap())
         .collect();
-    assert!(waits.contains(&"4.1.2") && waits.contains(&"4.1.1"), "{waits:?}");
+    assert!(
+        waits.contains(&"4.1.2") && waits.contains(&"4.1.1"),
+        "{waits:?}"
+    );
     // a click on the leaf: its chain is over every need, and a folded lane lights only when a leaf of it is on it
     let leaf = id("4.1.3");
     let chain = ask(&mut core, json!({ "open": [four_id, part], "leaf": leaf }));
     let mut kept = chain.clone();
     kept["rev"] = json!(0);
     golden("task-order-opened.json", &kept, &ids);
-    let lit: Vec<String> = chain["selection"]["lanes"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
-    assert!(lit.contains(&four_id) && lit.contains(&part) && lit.contains(&id("4.0")), "{lit:?}");
-    assert!(!lit.contains(&id("4.2")) && !lit.contains(&id("5")), "the other lanes are not on it: {lit:?}");
+    let lit: Vec<String> = chain["selection"]["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_string())
+        .collect();
+    assert!(
+        lit.contains(&four_id) && lit.contains(&part) && lit.contains(&id("4.0")),
+        "{lit:?}"
+    );
+    assert!(
+        !lit.contains(&id("4.2")) && !lit.contains(&id("5")),
+        "the other lanes are not on it: {lit:?}"
+    );
 
     // fold all, open all: the page's two buttons; and a lane the page folded by hand stays folded
     let none = ask(&mut core, json!({ "all": "fold" }));
-    assert!(none["lanes"].as_array().unwrap().iter().all(|l| l["open"] == false));
-    let all = ask(&mut core, json!({ "all": "open", "folded": [id("5"), id("6"), id("7")] }));
-    assert_eq!(all["lanes"].as_array().unwrap().iter().filter(|l| l["open"] == false).count(), 3);
+    assert!(
+        none["lanes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|l| l["open"] == false)
+    );
+    let all = ask(
+        &mut core,
+        json!({ "all": "open", "folded": [id("5"), id("6"), id("7")] }),
+    );
+    assert_eq!(
+        all["lanes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|l| l["open"] == false)
+            .count(),
+        3
+    );
     assert_eq!(all["head"]["leaves"], 231);
     // an id that is no task is refused with the reason
-    let err = core.request("vnoc/tasksOrder", json!({ "open": ["no"] })).unwrap_err();
+    let err = core
+        .request("vnoc/tasksOrder", json!({ "open": ["no"] }))
+        .unwrap_err();
     assert!(err.to_string().contains("no task id"), "{err}");
     core.finish();
 }
@@ -9494,7 +9689,7 @@ fn a_planned_idea_is_above_the_line_a_dropped_one_has_its_why_and_a_draft_part_i
     let (root, ids, mut core, [one, two, three]) = backlog_project("backlog-planned");
     // an idea split by a plan written under it, by an agent: proposed, above the line, and no longer among the ideas
     let split = format!(
-        "[[task]]\nkey = \"{two}\"\nplan = \"Tags on a post, and a page for each tag.\"\n[[task]]\nkey = \"t0\"\ntitle = \"Show a tag\"\nunit = true\n[[task]]\nkey = \"t1\"\nunder = \"t0\"\ncreates = \"blog/api/tags.py::show_tag\"\nnode-kind = \"function\"\nwhy = \"the page of one tag\"\n"
+        "[[task]]\nkey = \"{two}\"\nplan = \"Tags on a post, and a page for each tag.\"\n[[task]]\nkey = \"t0\"\ntitle = \"Show a tag\"\nunit = true\n[[task]]\nkey = \"t1\"\nunder = \"t0\"\ncreates = \"blog/api/tags.py::show_tag\"\nnode-kind = \"function\"\ndescription = \"the page of one tag\"\n"
     );
     let out = vnoc_task(
         &root,
@@ -9589,7 +9784,7 @@ fn the_backlog_is_the_golden_file_and_a_plan_without_a_top_task_has_a_list_of_it
 
     // a plan whose root is a unit: the list is of the unit, and an idea has nowhere to go
     let root = tasks_project("backlog-no-top");
-    let one = "[[task]]\nkey = \"solo\"\ntitle = \"Solo feature\"\nunit = true\n[[task]]\nkey = \"s1\"\nunder = \"solo\"\ncreates = \"blog/solo.py::solo\"\nnode-kind = \"function\"\nwhy = \"the one thing\"\n";
+    let one = "[[task]]\nkey = \"solo\"\ntitle = \"Solo feature\"\ndescription = \"one feature, on its own\"\nunit = true\n[[task]]\nkey = \"s1\"\nunder = \"solo\"\ncreates = \"blog/solo.py::solo\"\nnode-kind = \"function\"\ndescription = \"the one thing\"\n";
     let out = vnoc_task(&root, &["plan", "--file", "-"], one, None);
     assert!(
         out.status.success(),
@@ -9712,7 +9907,11 @@ fn the_board_at_the_top_has_a_card_for_a_unit_in_the_column_it_rolls_up_to_the_p
     assert_eq!(
         columns
             .iter()
-            .map(|c| (c["key"].as_str().unwrap(), c["title"].as_str().unwrap(), c["yours"].as_bool().unwrap()))
+            .map(|c| (
+                c["key"].as_str().unwrap(),
+                c["title"].as_str().unwrap(),
+                c["yours"].as_bool().unwrap()
+            ))
             .collect::<Vec<_>>(),
         [
             ("todo", "Todo", false),
@@ -9725,30 +9924,66 @@ fn the_board_at_the_top_has_a_card_for_a_unit_in_the_column_it_rolls_up_to_the_p
     // *Add likes* has a leaf in review: its card is in *Review*, the column that most needs a look; the rest are none
     let cards = board_cards(&board);
     assert_eq!(cards.len(), 1, "{cards:?}");
-    assert_eq!((cards[0]["number"].as_str(), cards[0]["line"].as_str()), (Some("1"), Some("Add likes")));
+    assert_eq!(
+        (cards[0]["number"].as_str(), cards[0]["line"].as_str()),
+        (Some("1"), Some("Add likes"))
+    );
     assert_eq!(cards[0]["column"], "review");
     assert_eq!(cards[0]["kind"], "unit");
     let counts: Vec<(&str, u64)> = columns
         .iter()
         .map(|c| (c["key"].as_str().unwrap(), c["count"].as_u64().unwrap()))
         .collect();
-    assert_eq!(counts, [("todo", 0), ("doing", 0), ("needs-you", 0), ("review", 1), ("done", 0)]);
+    assert_eq!(
+        counts,
+        [
+            ("todo", 0),
+            ("doing", 0),
+            ("needs-you", 0),
+            ("review", 1),
+            ("done", 0)
+        ]
+    );
     assert_eq!(columns[2]["empty"], "nothing waits for you");
     // *Follow users* and the rename are plans nobody approved: one line each, with the panel's *Approve*
     let proposed = board["proposed"].as_array().unwrap();
     assert_eq!(
-        proposed.iter().map(|p| p["number"].as_str().unwrap()).collect::<Vec<_>>(),
+        proposed
+            .iter()
+            .map(|p| p["number"].as_str().unwrap())
+            .collect::<Vec<_>>(),
         ["2", "3"]
     );
     for line in proposed {
-        let verbs: Vec<&str> = line["buttons"].as_array().unwrap().iter().map(|b| b["verb"].as_str().unwrap()).collect();
+        let verbs: Vec<&str> = line["buttons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| b["verb"].as_str().unwrap())
+            .collect();
         assert_eq!(verbs, ["approve"], "only the Approve of the panel: {line}");
         assert_eq!(line["buttons"][0]["label"], "Approve");
-        assert!(line["words"].as_str().unwrap().starts_with("proposed by "), "{}", line["words"]);
+        assert!(
+            line["words"].as_str().unwrap().starts_with("proposed by "),
+            "{}",
+            line["words"]
+        );
     }
-    assert_eq!(proposed[0]["words"].as_str().unwrap().rsplit_once(" · ").unwrap().1, "3 leaves");
+    assert_eq!(
+        proposed[0]["words"]
+            .as_str()
+            .unwrap()
+            .rsplit_once(" · ")
+            .unwrap()
+            .1,
+        "3 leaves"
+    );
     // a draft is on no column and no line
-    assert!(!serde_json::to_string(&board).unwrap().contains("Comments can be edited"));
+    assert!(
+        !serde_json::to_string(&board)
+            .unwrap()
+            .contains("Comments can be edited")
+    );
     board["rev"] = json!(0); // the number of writes is not what is kept
     golden("task-board.json", &board, &ids);
     core.finish();
@@ -9761,10 +9996,16 @@ fn the_board_focused_on_likes_with_leaves_puts_each_leaf_in_the_column_of_the_st
     let likes = id_of(&ids, "likes:likes").to_string();
     let mut core = list_core(&root, "2026-12-15");
     let mut board = core
-        .request("vnoc/tasksBoard", json!({ "focus": likes, "show": "leaves" }))
+        .request(
+            "vnoc/tasksBoard",
+            json!({ "focus": likes, "show": "leaves" }),
+        )
         .unwrap();
     let list = core
-        .request("vnoc/tasksList", json!({ "focus": likes, "show": "leaves" }))
+        .request(
+            "vnoc/tasksList",
+            json!({ "focus": likes, "show": "leaves" }),
+        )
         .unwrap();
     assert_eq!(board["head"]["show"], "leaves");
     assert_eq!(board["focus"], likes);
@@ -9781,73 +10022,147 @@ fn the_board_focused_on_likes_with_leaves_puts_each_leaf_in_the_column_of_the_st
     for row in list_rows(&list) {
         let number = row["number"].as_str().unwrap();
         let want = column_of_word(row["state"].as_str().unwrap());
-        let card = board_cards(&board).into_iter().find(|c| c["number"] == number);
-        assert_eq!(card.map(|c| c["column"].as_str().unwrap()), want, "{number} is {}", row["state"]);
+        let card = board_cards(&board)
+            .into_iter()
+            .find(|c| c["number"] == number);
+        assert_eq!(
+            card.map(|c| c["column"].as_str().unwrap()),
+            want,
+            "{number} is {}",
+            row["state"]
+        );
         seen += 1;
     }
     assert_eq!(seen, 6);
-    assert_eq!(board_card(&board, "1.1.1")["column"], "review", "the leaf in review");
+    assert_eq!(
+        board_card(&board, "1.1.1")["column"],
+        "review",
+        "the leaf in review"
+    );
     assert_eq!(board_card(&board, "1.1.2")["column"], "doing");
-    assert_eq!(board_card(&board, "1.1.2")["right"]["text"], "claude-A", "who has it");
+    assert_eq!(
+        board_card(&board, "1.1.2")["right"]["text"],
+        "claude-A",
+        "who has it"
+    );
     assert_eq!(board_card(&board, "1.0.1")["column"], "todo");
     assert_eq!(board_card(&board, "1.0.1")["waiting"], false);
     // a waiting leaf is dim and says what it waits for, in the words of its row
     let waiting = board_card(&board, "1.2.1");
     assert_eq!(waiting["waiting"], true);
     assert_eq!(waiting["right"]["text"], "needs 1.1.2");
-    assert_eq!(board_card(&board, "1.1.3")["right"]["text"], "needs 1.0.1 +1");
+    assert_eq!(
+        board_card(&board, "1.1.3")["right"]["text"],
+        "needs 1.0.1 +1"
+    );
     // in *Todo* no ready card is after a waiting one, in any lane
     for lane in board["lanes"].as_array().unwrap() {
-        let flags: Vec<bool> = lane["cells"][0]["cards"].as_array().unwrap().iter().map(|c| c["waiting"].as_bool().unwrap()).collect();
+        let flags: Vec<bool> = lane["cells"][0]["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["waiting"].as_bool().unwrap())
+            .collect();
         assert!(flags.windows(2).all(|w| !w[0] || w[1]), "{flags:?}");
     }
     // the column counts add up to the leaves that are on the Board
-    let counts: Vec<u64> = board["columns"].as_array().unwrap().iter().map(|c| c["count"].as_u64().unwrap()).collect();
+    let counts: Vec<u64> = board["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["count"].as_u64().unwrap())
+        .collect();
     assert_eq!(counts, [4, 1, 0, 1, 0]);
     board["rev"] = json!(0);
     golden("task-board-leaves.json", &board, &ids);
 
     // one level under the unit, as cards: a part that only waits is in *Todo*, dim, and says what it waits for outside itself
-    let cards = core.request("vnoc/tasksBoard", json!({ "focus": likes })).unwrap();
+    let cards = core
+        .request("vnoc/tasksBoard", json!({ "focus": likes }))
+        .unwrap();
     assert_eq!(
-        board_cards(&cards).iter().map(|c| (c["number"].as_str().unwrap(), c["column"].as_str().unwrap())).collect::<Vec<_>>(),
+        board_cards(&cards)
+            .iter()
+            .map(|c| (c["number"].as_str().unwrap(), c["column"].as_str().unwrap()))
+            .collect::<Vec<_>>(),
         [("1.0", "todo"), ("1.2", "todo"), ("1.1", "review")],
         "in the lane's cells: Todo first, then the ready and the waiting ones in it"
     );
     let show_them = board_card(&cards, "1.2");
     assert_eq!(show_them["waiting"], true);
-    assert!(show_them["right"]["text"].as_str().unwrap().starts_with("needs 1.1"), "{}", show_them["right"]);
-    assert_eq!(cards["lanes"].as_array().unwrap().len(), 1, "one lane with no head");
+    assert!(
+        show_them["right"]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("needs 1.1"),
+        "{}",
+        show_them["right"]
+    );
+    assert_eq!(
+        cards["lanes"].as_array().unwrap().len(),
+        1,
+        "one lane with no head"
+    );
     assert_eq!(cards["lanes"][0]["head"], Value::Null);
     core.finish();
 }
 
 #[test]
-fn two_cards_meet_where_they_write_a_node_through_a_leaf_or_a_ripple_and_only_when_both_are_on_the_board() {
+fn two_cards_meet_where_they_write_a_node_through_a_leaf_or_a_ripple_and_only_when_both_are_on_the_board()
+ {
     let (root, ids) = tasks_planned("board-meets");
     let rename = id_of(&ids, "rename:rename").to_string();
     let mut core = list_core(&root, "2026-12-15");
     // before the rename is approved it is the proposed line: it is no card, and nothing meets it
-    let before = core.request("vnoc/tasksBoard", json!({ "show": "leaves" })).unwrap();
-    assert!(board_cards(&before).iter().all(|c| c["number"].as_str().unwrap().starts_with("1.")));
+    let before = core
+        .request("vnoc/tasksBoard", json!({ "show": "leaves" }))
+        .unwrap();
+    assert!(
+        board_cards(&before)
+            .iter()
+            .all(|c| c["number"].as_str().unwrap().starts_with("1."))
+    );
     assert_eq!(board_card(&before, "1.2.2")["meets"], json!([]));
-    assert!(before["proposed"].as_array().unwrap().iter().any(|p| p["id"] == rename));
+    assert!(
+        before["proposed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["id"] == rename)
+    );
     // approved, its leaf is a card, and its ripple changes `rank_posts`, which `1.2.2` changes
     let out = vnoc_task(&root, &["approve", &rename], "", None);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let after = core.request("vnoc/tasksBoard", json!({ "show": "leaves" })).unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let after = core
+        .request("vnoc/tasksBoard", json!({ "show": "leaves" }))
+        .unwrap();
     let meets = &board_card(&after, "1.2.2")["meets"];
     assert_eq!(meets.as_array().unwrap().len(), 1, "{meets}");
     assert_eq!(meets[0]["number"], "3.1");
     assert_eq!(meets[0]["nodes"], json!(["blog/feed.py::rank_posts"]));
-    assert_eq!(board_card(&after, "3.1")["meets"][0]["number"], "1.2.2", "it goes both ways");
+    assert_eq!(
+        board_card(&after, "3.1")["meets"][0]["number"],
+        "1.2.2",
+        "it goes both ways"
+    );
     // a leaf that touches no node of another card meets nothing
     assert_eq!(board_card(&after, "1.0.1")["meets"], json!([]));
     // a card that is a parent meets through its leaves
     let cards = core.request("vnoc/tasksBoard", json!({})).unwrap();
     assert_eq!(board_card(&cards, "1")["meets"][0]["number"], "3");
     assert_eq!(board_card(&cards, "3")["meets"][0]["number"], "1");
-    assert!(after["proposed"].as_array().unwrap().iter().all(|p| p["id"] != rename), "approved, it left the line");
+    assert!(
+        after["proposed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["id"] != rename),
+        "approved, it left the line"
+    );
     core.finish();
 }
 
@@ -9873,7 +10188,11 @@ fn a_plan_of_a_thousand_tasks_is_one_board_in_the_time_a_list_may_take() {
         &thousand_tasks_plan(),
         None,
     );
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let count = std::fs::read_dir(tasks::store_dir(&root).join("tasks"))
         .unwrap()
         .count();
@@ -9885,11 +10204,19 @@ fn a_plan_of_a_thousand_tasks_is_one_board_in_the_time_a_list_may_take() {
     };
     for (show, cards) in [("cards", 10), ("leaves", 900)] {
         let started = std::time::Instant::now();
-        let first = core.request("vnoc/tasksBoard", json!({ "show": show })).unwrap();
+        let first = core
+            .request("vnoc/tasksBoard", json!({ "show": show }))
+            .unwrap();
         let cold = started.elapsed();
-        assert!(board_cards(&first).len() >= cards, "{show}: {} cards", board_cards(&first).len());
+        assert!(
+            board_cards(&first).len() >= cards,
+            "{show}: {} cards",
+            board_cards(&first).len()
+        );
         let started = std::time::Instant::now();
-        let again = core.request("vnoc/tasksBoard", json!({ "show": show })).unwrap();
+        let again = core
+            .request("vnoc/tasksBoard", json!({ "show": show }))
+            .unwrap();
         let kept = started.elapsed();
         eprintln!(
             "[measure] board of {count} tasks, show {show}: {} cards, the first answer {cold:?} ({} bytes), the same ask again {kept:?}",
@@ -9931,7 +10258,7 @@ fn big_plan(top: &str) -> String {
                     ""
                 };
                 out.push(format!(
-                    "[[task]]\nkey = \"{key}-{p}-{l}\"\nunder = \"{key}-{p}\"\ncreates = \"blog/gen/{key}_{p}.py::{key}_{p}_step_{l}\"\nnode-kind = \"function\"\nwhy = \"step {} of part {} of {}\"\n{own}",
+                    "[[task]]\nkey = \"{key}-{p}-{l}\"\nunder = \"{key}-{p}\"\ncreates = \"blog/gen/{key}_{p}.py::{key}_{p}_step_{l}\"\nnode-kind = \"function\"\ndescription = \"step {} of part {} of {}\"\n{own}",
                     l + 1,
                     p + 1,
                     title.to_lowercase()
@@ -9965,15 +10292,26 @@ fn the_waits_of_a_panel_are_grouped_by_where_the_tasks_are_and_a_group_opens_one
     let root = tasks_project("waits-grouped");
     let ids = plan_miniblog(&root);
     let top = id_of(&ids, "miniblog:miniblog").to_string();
-    let made = vnoc_task(&root, &["plan", "--file", "-", "--json"], &big_plan(&top), None);
-    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    let made = vnoc_task(
+        &root,
+        &["plan", "--file", "-", "--json"],
+        &big_plan(&top),
+        None,
+    );
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
     let mut core = list_core(&root, "2026-12-15");
     let list = core
         .request("vnoc/tasksList", json!({ "group": "plan", "show": "all" }))
         .unwrap();
     let id = |number: &str| list_row(&list, number)["id"].as_str().unwrap().to_string();
     let panel = |core: &mut Core, number: &str| {
-        let answer = core.request("vnoc/task", json!({ "id": id(number) })).unwrap();
+        let answer = core
+            .request("vnoc/task", json!({ "id": id(number) }))
+            .unwrap();
         answer["task"].clone()
     };
 
@@ -9981,17 +10319,33 @@ fn the_waits_of_a_panel_are_grouped_by_where_the_tasks_are_and_a_group_opens_one
     let folder = panel(&mut core, "4.0.1");
     let waited = &folder["sections"]["waited_for_by"];
     assert_eq!(waited["flat"].as_array().unwrap().len(), 70);
-    assert_eq!(folder["counts"]["waited_for_by"], 70, "the count is the flat list's");
+    assert_eq!(
+        folder["counts"]["waited_for_by"], 70,
+        "the count is the flat list's"
+    );
     let mut lines = Vec::new();
     wait_lines(&waited["tree"], 0, &mut lines);
-    let top_level: Vec<&str> = lines.iter().filter(|l| !l.starts_with(' ')).map(String::as_str).collect();
+    let top_level: Vec<&str> = lines
+        .iter()
+        .filter(|l| !l.starts_with(' '))
+        .map(String::as_str)
+        .collect();
     assert_eq!(
         top_level,
         [
-            "4.0.2", "4.0.3", "4.0.4", "4.0.5", "4.0.6",
-            "4.1 (10) 10 wait for this", "4.2 (10) 10 wait for this", "4.3 (10) 10 wait for this",
-            "4.4 (10) 10 wait for this", "4.5 (10) 10 wait for this",
-            "5 (5) 5 wait for this", "6 (5) 5 wait for this", "7 (5) 5 wait for this",
+            "4.0.2",
+            "4.0.3",
+            "4.0.4",
+            "4.0.5",
+            "4.0.6",
+            "4.1 (10) 10 wait for this",
+            "4.2 (10) 10 wait for this",
+            "4.3 (10) 10 wait for this",
+            "4.4 (10) 10 wait for this",
+            "4.5 (10) 10 wait for this",
+            "5 (5) 5 wait for this",
+            "6 (5) 5 wait for this",
+            "7 (5) 5 wait for this",
         ],
         "{lines:#?}"
     );
@@ -10014,14 +10368,27 @@ fn the_waits_of_a_panel_are_grouped_by_where_the_tasks_are_and_a_group_opens_one
     wait_lines(&five["items"], 0, &mut inner);
     assert_eq!(
         inner,
-        ["5.0 (5) 5 wait for this", "  5.0.1", "  5.0.2", "  5.0.3", "  5.0.4", "  5.0.5"]
+        [
+            "5.0 (5) 5 wait for this",
+            "  5.0.1",
+            "  5.0.2",
+            "  5.0.3",
+            "  5.0.4",
+            "  5.0.5"
+        ]
     );
 
     // the other side: a leaf of 5.0 waits for one task, which is its own row
     let waiter = panel(&mut core, "5.0.1");
     let mut waits = Vec::new();
     wait_lines(&waiter["sections"]["waits_for"]["tree"], 0, &mut waits);
-    assert_eq!(waiter["sections"]["waits_for"]["flat"].as_array().unwrap().len(), waits.len());
+    assert_eq!(
+        waiter["sections"]["waits_for"]["flat"]
+            .as_array()
+            .unwrap()
+            .len(),
+        waits.len()
+    );
 
     // Miniblog's own panels: every group is one task, so the tree has the flat list's rows, in the plan's order (the flat list keeps the order of the needs)
     let save = panel(&mut core, "1.1.2");

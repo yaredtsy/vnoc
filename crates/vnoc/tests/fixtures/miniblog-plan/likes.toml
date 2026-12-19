@@ -1,13 +1,14 @@
 # The likes unit of build/01 §4: new code. `under = "TOP"` is the id of the Miniblog task: a test puts it in.
 
 [[task]]
-key   = "likes"
-under = "TOP"
-title = "Add likes"
-kind  = "feature"
-unit  = true
-check = "pytest"
-plan  = '''
+key         = "likes"
+under       = "TOP"
+title       = "Add likes"
+description = "people can like a post, and see how many likes it has"
+kind        = "feature"
+unit        = true
+check       = "pytest"
+plan        = '''
 People can like a post, and see how many likes a post has. A like is one user's one mark on one post.
 
 The feed ranks by likes.
@@ -37,44 +38,44 @@ name = "api-notes"
 why  = "the notes of the client's team"
 
 [[task]]
-key    = "store"
-under  = "likes"
-title  = "Store likes"
-step   = true
-commit = "likes: store them"
-check  = "pytest tests/test_posts.py"
-plan   = '''
+key         = "store"
+under       = "likes"
+title       = "Store likes"
+description = "where a like lives, and how it is counted"
+step        = true
+commit      = "likes: store them"
+check       = "pytest tests/test_posts.py"
+plan        = '''
 Where a like lives, and how it is counted.
 '''
 
 [[task]]
-key       = "like"
-under     = "store"
-creates   = "blog/models/like.py::Like"
-node-kind = "class"
-why       = "one user's one mark on one post"
+key         = "like"
+under       = "store"
+creates     = "blog/models/like.py::Like"
+node-kind   = "class"
 
 [[task.reads]]
 node = "blog/models/post.py::Post"
 why  = "a like points at a post by its id"
 
 [[task]]
-key       = "save"
-under     = "store"
-creates   = "blog/store/likes.py::save_like"
-node-kind = "function"
-why       = "keep one like, a second from the same user does nothing"
+key         = "save"
+under       = "store"
+creates     = "blog/store/likes.py::save_like"
+node-kind   = "function"
+description = "keep one like, a second from the same user does nothing"
 
 [[task.reads]]
 node = "blog/models/like.py::Like"
 why  = "what a like holds"
 
 [[task]]
-key       = "count"
-under     = "store"
-creates   = "blog/store/likes.py::count_likes"
-node-kind = "function"
-why       = "how many likes a post has, zero when it has none"
+key         = "count"
+under       = "store"
+creates     = "blog/store/likes.py::count_likes"
+node-kind   = "function"
+description = "how many likes a post has, zero when it has none"
 plan      = '''
 Count the likes of one post. A post that has none has zero, not an error.
 '''
@@ -88,19 +89,20 @@ node = "blog/store/base.py::Store"
 why  = "the store's own shape, to follow"
 
 [[task]]
-key   = "show"
-under = "likes"
-title = "Show them"
-plan  = '''
+key         = "show"
+under       = "likes"
+title       = "Show them"
+description = "a post shows its likes, and the feed ranks by them"
+plan        = '''
 A post shows its likes, and the feed ranks by them.
 '''
 
 [[task]]
-key       = "router"
-under     = "show"
-creates   = "blog/api/likes.py::like_post"
-node-kind = "function"
-why       = "POST /posts/<id>/like: one like, then the count"
+key         = "router"
+under       = "show"
+creates     = "blog/api/likes.py::like_post"
+node-kind   = "function"
+description = "POST /posts/<id>/like: one like, then the count"
 
 [[task.reads]]
 node = "blog/store/likes.py::save_like"
@@ -116,10 +118,10 @@ tie  = "list"
 why  = "register the likes router"
 
 [[task]]
-key     = "rank"
-under   = "show"
-changes = "blog/feed.py::rank_posts"
-why     = "rank by the count of likes"
+key         = "rank"
+under       = "show"
+changes     = "blog/feed.py::rank_posts"
+description = "rank by the count of likes"
 
 [[task.reads]]
 node = "blog/store/likes.py::count_likes"

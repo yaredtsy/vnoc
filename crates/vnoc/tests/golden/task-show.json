@@ -23,6 +23,10 @@
       "why": "the store's own shape, to follow"
     }
   ],
+  "description": {
+    "from": null,
+    "text": "how many likes a post has, zero when it has none"
+  },
   "docs": {
     "list": [
       {
@@ -167,8 +171,7 @@
       "node": "blog/store/likes.py::count_likes",
       "notes": [],
       "rest_of_file": "rest of blog/store/likes.py, as far as this needs (imports)",
-      "role": "creates",
-      "why": "how many likes a post has, zero when it has none"
+      "role": "creates"
     }
   ]
 }

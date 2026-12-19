@@ -339,14 +339,14 @@ pub enum TaskCommand {
     /// Writes a plan: a whole tree of tasks from one file, or every reason why not. `--file <f>|-` `--dry-run` `--replace <unit>` `--under <draft>` `--as <name>`.
     ///
     /// The file is flat TOML: `[[task]]` tables with a `key` each, `under` naming the key of the task it hangs on (or the id of a task that is there). A
-    /// leaf has one write (`creates`, `changes`, `adds`, `removes`) with a `why`, its `[[task.reads]]` and its `[task.ripple]`. All of it becomes tasks, or none of it
+    /// task has a `description`: one line of what it does (a top task must have one; a task with none has the one above it). A leaf has one write (`creates`, `changes`, `adds`, `removes`), its `[[task.reads]]`, each with a `why`, and its `[task.ripple]`. All of it becomes tasks, or none of it
     /// does: a refusal lists every reason at once and names what would work, exit `2`. A plan by you is approved as written; by an agent, or by a writer that
     /// is not known, it comes out proposed. `--dry-run` prints the answer and writes nothing. `--replace <unit>` swaps a unit nobody approved; `--under <draft>`
     /// splits a draft in place; `--under <id> --replace` plans the part under a task again.
     Plan(TaskPlanArgs),
-    /// Adds one task by hand: `vnoc task add "<title>" [--under <id>] [--creates|--changes|--adds|--removes <node> --why "…"]`.
+    /// Adds one task by hand: `vnoc task add "<title>" [--under <id>] [--description "…"] [--creates|--changes|--adds|--removes <node>]`. A top task (no `--under`) needs `--description`.
     Add(TaskAddArgs),
-    /// Changes one task: its title, plan, check, kind, due date, labels, run, review stages, a touch's why, or `--node <new address>` for a node not built yet.
+    /// Changes one task: its title, description, plan, check, kind, due date, labels, run, review stages, the why of a read (`--why … --touch <node>`), or `--node <new address>` for a node not built yet.
     Edit(Box<TaskEditArgs>),
     /// Moves a task: `--under <id>`, `--before <id>` or `--after <id>`.
     Move(TaskMoveArgs),
@@ -466,9 +466,10 @@ pub struct TaskAddArgs {
     /// What a `--creates` makes: function, class, file or folder.
     #[arg(long, value_name = "KIND")]
     pub node_kind: Option<String>,
-    /// One line: what this task does to the node.
-    #[arg(long, value_name = "WHY")]
-    pub why: Option<String>,
+    /// One line, at most 120 characters: what this task does (for a leaf, what it does to its node). Required for a top task: with no `--under` nothing above it
+    /// gives one; elsewhere, with none, the task has the one of the task above it.
+    #[arg(long, value_name = "LINE")]
+    pub description: Option<String>,
     #[arg(long, value_name = "COMMAND")]
     pub check: Option<String>,
     #[arg(long, value_name = "WORD")]
@@ -489,6 +490,9 @@ pub struct TaskEditArgs {
     pub id: String,
     #[arg(long)]
     pub title: Option<String>,
+    /// One line, at most 120 characters: what the task does, on any task; an empty one takes it away, and the task has the one above it.
+    #[arg(long, value_name = "LINE")]
+    pub description: Option<String>,
     /// New words for the task: a file, or `-` for standard input.
     #[arg(long, value_name = "FILE")]
     pub body_file: Option<String>,
@@ -512,9 +516,11 @@ pub struct TaskEditArgs {
     /// A stage of its review: `you` · `command:<run>` · `agent:<agent>:<model>`; `none` for no review. In order.
     #[arg(long, value_name = "STAGE")]
     pub reviewer: Vec<String>,
-    /// A touch's why (its write's, or the one of `--touch`).
+    /// Why one read is needed, in one line: the read is named by `--touch`. A write has no why: say what the task does with `--description`. With `--node` it is the
+    /// reason of the new name.
     #[arg(long)]
     pub why: Option<String>,
+    /// The node of the read whose why `--why` changes.
     #[arg(long, value_name = "NODE")]
     pub touch: Option<String>,
     /// The new address of a node this task creates and nobody has built: whoever reads it follows. Run by an agent it is a proposal.

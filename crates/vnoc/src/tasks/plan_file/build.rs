@@ -675,13 +675,11 @@ impl<'a> B<'a> {
         if let Some(due) = &t.due {
             line += &format!(" | due {due}");
         }
+        if let Some(text) = t.description.as_deref().map(str::trim) {
+            line += &format!(" | description {text}");
+        }
         if let Some((role, node)) = &t.write {
-            line += &format!(
-                " | {} {} | {}",
-                role.as_str(),
-                node,
-                t.why.clone().unwrap_or_default()
-            );
+            line += &format!(" | {} {}", role.as_str(), node);
         }
         out.push(line);
         for r in &t.reads {
@@ -777,6 +775,7 @@ impl<'a> B<'a> {
             let id = self.entries[i].id.clone();
             file.id = Some(id.clone());
             file.title = task.title.clone();
+            file.description = task.description.clone().map(|d| d.trim().to_string());
             file.parent = self.entries[i].parent.clone();
             file.place = Some(self.entries[i].place);
             file.state = Some(state);
@@ -972,6 +971,9 @@ impl<'a> B<'a> {
         if !task.title.is_empty() {
             file.title = task.title.clone();
         }
+        if let Some(d) = &task.description {
+            file.description = Some(d.trim().to_string());
+        }
         let mut done = file.clone();
         if task.write.is_some() {
             // the scope is consumed: the draft is a leaf with its write
@@ -1082,7 +1084,6 @@ impl<'a> B<'a> {
                 address_of(&key, text, &format!("`{}`", role.as_str()), &mut refusals)
         {
             let mut touch = Touch::new(*role, addr.clone());
-            touch.why = task.why.clone().filter(|w| !w.trim().is_empty());
             if *role == Role::Creates {
                 match task.node_kind.as_deref().and_then(kind_of) {
                     Some(kind) => {
@@ -1568,11 +1569,11 @@ impl<'a> B<'a> {
             file.place = Some(*n);
             file.state = Some(state);
             file.auto = true;
+            file.description = Some(holds(plan, &address, &writers));
             file.made = Some(ctx.now.clone());
             file.by = Some(by_text.clone());
             let mut touch = Touch::new(Role::Creates, address.clone());
             touch.kind = Some(kind.clone());
-            touch.why = Some(holds(plan, &address, &writers));
             file.touches.push(touch);
             files.push((id.clone(), file));
             self.new_ids.push(id.clone());
@@ -1627,6 +1628,14 @@ impl<'a> B<'a> {
             .filter(|e| e.own)
             .map(|e| e.id.clone())
             .collect()
+    }
+
+    /// The file's task says where it hangs (`under`), whether or not that names a task: the refusal of a wrong `under` is its own, and the task is not
+    /// a top with no description (S9) as well.
+    pub(super) fn names_a_parent(&self, id: &TaskId) -> bool {
+        self.entries
+            .iter()
+            .any(|e| e.id == *id && !e.own && e.task.under.is_some())
     }
 
     pub(super) fn is_appended(&self, id: &TaskId) -> bool {
@@ -1696,7 +1705,7 @@ fn holds(plan: &Plan, ghost: &Address, writers: &[TaskId]) -> String {
     text
 }
 
-/// The tasks of a unit as text, to compare two plans: the same tasks, titles, touches, whys and order.
+/// The tasks of a unit as text, to compare two plans: the same tasks, titles, descriptions, touches, whys of the reads, and order.
 fn sig_plan(plan: &Plan, id: &TaskId, depth: usize, out: &mut Vec<String>) {
     let Some(node) = plan.task(id) else { return };
     let f = &node.file;
@@ -1712,13 +1721,11 @@ fn sig_plan(plan: &Plan, id: &TaskId, depth: usize, out: &mut Vec<String>) {
     if let Some(due) = &f.due {
         line += &format!(" | due {due}");
     }
+    if let Some(text) = f.description.as_deref().map(str::trim) {
+        line += &format!(" | description {text}");
+    }
     if let Some(w) = f.write() {
-        line += &format!(
-            " | {} {} | {}",
-            w.role.as_str(),
-            w.node,
-            w.why.clone().unwrap_or_default()
-        );
+        line += &format!(" | {} {}", w.role.as_str(), w.node);
     }
     out.push(line);
     for t in f.touches.iter().filter(|t| t.role == Role::Reads) {

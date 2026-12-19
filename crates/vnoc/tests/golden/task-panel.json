@@ -16,6 +16,10 @@
           "why": "what a like holds"
         }
       ],
+      "description": {
+        "from": null,
+        "text": "keep one like, a second from the same user does nothing"
+      },
       "docs": {
         "list": [
           {
@@ -115,8 +119,7 @@
           "node": "blog/store/likes.py::save_like",
           "notes": [],
           "rest_of_file": "rest of blog/store/likes.py, as far as this needs (imports)",
-          "role": "creates",
-          "why": "keep one like, a second from the same user does nothing"
+          "role": "creates"
         }
       ]
     },
@@ -170,6 +173,7 @@
       "all": null,
       "allows": {
         "add": false,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -179,6 +183,8 @@
       "bar": [],
       "chips": [],
       "depth": 0,
+      "description": "keep one like, a second from the same user does nothing",
+      "description_from": null,
       "done": null,
       "dropped": 0,
       "has_children": false,
@@ -204,6 +210,8 @@
     "sections": {
       "changed_since": [],
       "check": null,
+      "description": "keep one like, a second from the same user does nothing",
+      "description_from": null,
       "documents": [
         {
           "at": "docs/style.md",
@@ -265,7 +273,7 @@
       "touches": [
         {
           "depth": 0,
-          "edit": true,
+          "edit": false,
           "file": "blog/store/likes.py",
           "mark": "+",
           "node": {
@@ -280,7 +288,7 @@
           "role": "creates",
           "skipped": null,
           "tie": null,
-          "why": "keep one like, a second from the same user does nothing"
+          "why": null
         },
         {
           "depth": 0,
@@ -318,6 +326,7 @@
               "all": null,
               "allows": {
                 "add": false,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -327,6 +336,8 @@
               "bar": [],
               "chips": [],
               "depth": 0,
+              "description": "POST /posts/<id>/like: one like, then the count",
+              "description_from": null,
               "done": null,
               "dropped": 0,
               "has_children": true,
@@ -364,6 +375,7 @@
               "all": null,
               "allows": {
                 "add": false,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -373,6 +385,8 @@
               "bar": [],
               "chips": [],
               "depth": 0,
+              "description": "how many likes a post has, zero when it has none",
+              "description_from": null,
               "done": null,
               "dropped": 0,
               "has_children": false,
@@ -413,6 +427,7 @@
               "all": null,
               "allows": {
                 "add": false,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -422,6 +437,8 @@
               "bar": [],
               "chips": [],
               "depth": 0,
+              "description": "how many likes a post has, zero when it has none",
+              "description_from": null,
               "done": null,
               "dropped": 0,
               "has_children": false,
@@ -460,6 +477,7 @@
               "all": null,
               "allows": {
                 "add": false,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -469,6 +487,8 @@
               "bar": [],
               "chips": [],
               "depth": 0,
+              "description": "POST /posts/<id>/like: one like, then the count",
+              "description_from": null,
               "done": null,
               "dropped": 0,
               "has_children": true,
@@ -506,15 +526,18 @@
               "all": null,
               "allows": {
                 "add": false,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
                 "title": true,
-                "why": true
+                "why": false
               },
               "bar": [],
               "chips": [],
               "depth": 0,
+              "description": "holds save_like, count_likes",
+              "description_from": null,
               "done": null,
               "dropped": 0,
               "has_children": false,
@@ -548,15 +571,18 @@
               "all": null,
               "allows": {
                 "add": false,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
                 "title": true,
-                "why": true
+                "why": false
               },
               "bar": [],
               "chips": [],
               "depth": 0,
+              "description": "holds save_like, count_likes",
+              "description_from": null,
               "done": null,
               "dropped": 0,
               "has_children": false,
@@ -578,8 +604,7 @@
             }
           }
         ]
-      },
-      "why": "keep one like, a second from the same user does nothing"
+      }
     },
     "title": "",
     "under": "Miniblog › 1 Add likes › 1.1 Store likes",

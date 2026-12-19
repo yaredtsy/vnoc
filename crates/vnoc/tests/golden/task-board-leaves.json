@@ -69,17 +69,20 @@
               "all": null,
               "allows": {
                 "add": false,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
                 "title": true,
-                "why": true
+                "why": false
               },
               "bar": [],
               "changed": null,
               "chips": [],
               "column": "todo",
               "depth": 0,
+              "description": "holds save_like, count_likes",
+              "description_from": null,
               "done": null,
               "dropped": 0,
               "due": null,
@@ -136,6 +139,7 @@
         "all": 1,
         "allows": {
           "add": true,
+          "description": true,
           "moves": true,
           "plan": true,
           "rules": true,
@@ -152,6 +156,11 @@
         "changed": null,
         "chips": [],
         "depth": 0,
+        "description": "people can like a post, and see how many likes it has",
+        "description_from": {
+          "id": "likes:likes",
+          "title": "Add likes"
+        },
         "done": 0,
         "dropped": 0,
         "due": null,
@@ -187,6 +196,7 @@
               "all": null,
               "allows": {
                 "add": false,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -198,6 +208,8 @@
               "chips": [],
               "column": "todo",
               "depth": 0,
+              "description": "how many likes a post has, zero when it has none",
+              "description_from": null,
               "done": null,
               "dropped": 0,
               "due": null,
@@ -242,6 +254,7 @@
               "all": null,
               "allows": {
                 "add": false,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -253,6 +266,8 @@
               "chips": [],
               "column": "doing",
               "depth": 0,
+              "description": "keep one like, a second from the same user does nothing",
+              "description_from": null,
               "done": null,
               "dropped": 0,
               "due": null,
@@ -301,6 +316,7 @@
               "all": null,
               "allows": {
                 "add": false,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -312,6 +328,11 @@
               "chips": [],
               "column": "review",
               "depth": 0,
+              "description": "where a like lives, and how it is counted",
+              "description_from": {
+                "id": "likes:store",
+                "title": "Store likes"
+              },
               "done": null,
               "dropped": 0,
               "due": null,
@@ -356,6 +377,7 @@
         "all": 3,
         "allows": {
           "add": true,
+          "description": true,
           "moves": true,
           "plan": true,
           "rules": true,
@@ -382,6 +404,8 @@
         "changed": null,
         "chips": [],
         "depth": 0,
+        "description": "where a like lives, and how it is counted",
+        "description_from": null,
         "done": 0,
         "dropped": 0,
         "due": null,
@@ -417,6 +441,7 @@
               "all": null,
               "allows": {
                 "add": false,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -428,6 +453,8 @@
               "chips": [],
               "column": "todo",
               "depth": 0,
+              "description": "POST /posts/<id>/like: one like, then the count",
+              "description_from": null,
               "done": null,
               "dropped": 0,
               "due": null,
@@ -467,6 +494,7 @@
               "all": null,
               "allows": {
                 "add": false,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -478,6 +506,8 @@
               "chips": [],
               "column": "todo",
               "depth": 0,
+              "description": "rank by the count of likes",
+              "description_from": null,
               "done": null,
               "dropped": 0,
               "due": null,
@@ -537,6 +567,7 @@
         "all": 2,
         "allows": {
           "add": true,
+          "description": true,
           "moves": true,
           "plan": true,
           "rules": true,
@@ -553,6 +584,8 @@
         "changed": null,
         "chips": [],
         "depth": 0,
+        "description": "a post shows its likes, and the feed ranks by them",
+        "description_from": null,
         "done": 0,
         "dropped": 0,
         "due": null,

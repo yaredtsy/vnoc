@@ -74,8 +74,8 @@ export function addTask(id: string): void {
   void request("taskAdd", { id }).catch(() => {});
 }
 
-/** A title or a touch's why was edited in place (Enter keeps): the core edits it, by you. `touch`: the node of the touch whose why it is. */
-export function editTask(id: string, field: "title" | "why", text: string, touch?: string): void {
+/** A title, a description or the why of a read was edited in place (Enter keeps): the core edits it, by you. `touch`: the node of the read whose why it is. */
+export function editTask(id: string, field: "title" | "description" | "why", text: string, touch?: string): void {
   void request("taskEdit", { id, field, text, ...(touch === undefined ? {} : { touch }) }).catch(() => {});
 }
 

@@ -195,7 +195,7 @@ pub fn entries(plan: &Plan, computed: &Computed) -> Vec<GhostEntry> {
             kind: node.kind.clone(),
             name: short_of(&node.address),
             parent: parent_of(node),
-            line: node.why.clone().filter(|w| !w.trim().is_empty()),
+            line: node.description.clone().filter(|w| !w.trim().is_empty()),
             creators: node.creators.clone(),
             leaf: makers.first().cloned(),
             numbers: numbers_of(makers),
@@ -315,8 +315,8 @@ pub struct GhostView {
     /// the words of its row and the second line of its card: `planned · 1.1.2 · claude-A`; an implied one: `created by 1.1.1`
     pub words: String,
     pub who: Option<String>,
-    /// what it is for: the why of the leaf that creates it
-    pub why: Option<String>,
+    /// what it is for: the description of the leaf that creates it, its own or the one above it
+    pub description: Option<String>,
     /// the leaf, as `vnoc/task` takes it
     pub task: Option<String>,
     /// no leaf creates it
@@ -340,8 +340,8 @@ pub struct MarkRow {
     /// the state's word, and its mark
     pub state: String,
     pub state_mark: &'static str,
-    /// the first line of the touch's why
-    pub why: Option<String>,
+    /// what the node's mark says in one line: the leaf's description when it writes the node (its own, or the one above it); the why of the read otherwise
+    pub line: Option<String>,
 }
 
 /// A leaf that changes, adds to or removes a node: said on the node itself, with the leaf's number.
@@ -462,7 +462,7 @@ pub fn on_code(
                 number: e.numbers.first().cloned(),
                 words,
                 who: e.who.clone(),
-                why: e.line.clone(),
+                description: e.line.clone(),
                 task: e.leaf.as_ref().map(ToString::to_string),
                 implied: e.implied,
                 read_by: numbers(&e.readers),
@@ -513,7 +513,12 @@ pub fn on_code(
                     how,
                     state: state.clone(),
                     state_mark: shown.map_or("◇", mark_of),
-                    why: touch.why.as_deref().and_then(first_line),
+                    line: match how {
+                        How::Writes => brief::description_line(plan, &leaf).map(|d| d.text),
+                        _ => touch.why.clone(),
+                    }
+                    .as_deref()
+                    .and_then(first_line),
                 },
             ));
             // said on the node itself: what a leaf does to it, not what a ripple does
@@ -889,7 +894,7 @@ mod tests {
         );
         assert_eq!(rank.tasks[0].role, "changes");
         assert_eq!(rank.tasks[0].task, twice.to_string());
-        assert_eq!(rank.tasks[0].why.as_deref(), Some("then changes"));
+        assert_eq!(rank.tasks[0].line.as_deref(), Some("then changes"));
         assert!(!rank.removed);
         // a node the code has not is no mark (it is a ghost); the folder says what is planned in it
         assert!(

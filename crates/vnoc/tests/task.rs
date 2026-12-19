@@ -451,6 +451,41 @@ fn show_is_the_golden_file_in_text_and_in_json() {
 }
 
 #[test]
+fn show_of_a_leaf_with_no_description_of_its_own_says_the_one_above_and_where_it_is_from() {
+    let p = shared();
+    // its own: the line after its node, and nothing after it (count_likes, 1.1.3)
+    let own = p.ok(&["task", "show", "k1b3"]);
+    assert!(
+        own.contains(
+            "+ blog/store/likes.py::count_likes     how many likes a post has, zero when it has none\n"
+        ),
+        "{own}"
+    );
+    assert!(!own.contains("(from"), "{own}");
+    // none: the part's, with its number and its title (the class Like, 1.1.1, under 1.1 Store likes)
+    let none = p.ok(&["task", "show", "k1b1"]);
+    assert!(
+        none.contains(
+            "+ blog/models/like.py::Like     where a like lives, and how it is counted (from 1.1 Store likes)\n"
+        ),
+        "{none}"
+    );
+    // as data, in the same words
+    let json = p.json(&["task", "show", "k1b1"]);
+    assert_eq!(
+        json["description"]["text"],
+        "where a like lives, and how it is counted"
+    );
+    assert_eq!(json["description"]["from"]["number"], "1.1");
+    assert_eq!(json["description"]["from"]["title"], "Store likes");
+    assert_eq!(
+        json["description"]["from"]["id"], "k1b0",
+        "Store likes, in the test's stable names"
+    );
+    assert!(json["write"][0].get("why").is_none(), "a write has no why");
+}
+
+#[test]
 fn show_of_a_parent_has_its_plan_and_its_children_as_rows() {
     let root = shared();
     golden("task-show-parent.txt", &root.ok(&["task", "show", "k1a0"]));
@@ -1016,7 +1051,7 @@ fn one_session_keeps_one_name_from_its_first_write_and_a_name_given_needs_no_lin
             "k1c0",
             "--changes",
             "blog/feed.py::build_feed",
-            "--why",
+            "--description",
             "page the feed ten at a time",
         ];
         args.extend(if env {
@@ -1101,7 +1136,7 @@ fn one_bad_task_among_ten_writes_nothing_and_prints_every_reason_exit_2() {
     let bad = std::fs::read_to_string(tests_dir().join("fixtures/miniblog-plan/likes.toml"))
         .unwrap()
         .replace("\"TOP\"", &format!("\"{top}\""))
-        + "\n[[task]]\nkey = \"bad1\"\nunder = \"show\"\nchanges = \"blog/feed.py::build_feed\"\nwhy = \"changes build_feed\"\n\n[[task]]\nkey = \"bad2\"\nunder = \"show\"\ncreates = \"blog/text.py::clean_text\"\nnode-kind = \"function\"\nwhy = \"clean the text again, in another way\"\n\n[[task]]\nkey = \"bad3\"\nunder = \"nowhere\"\nchnages = \"blog/feed.py::build_feed\"\n";
+        + "\n[[task]]\nkey = \"bad1\"\nunder = \"show\"\nchanges = \"blog/feed.py::build_feed\"\ndescription = \"changes build_feed\"\n\n[[task]]\nkey = \"bad2\"\nunder = \"show\"\ncreates = \"blog/text.py::clean_text\"\nnode-kind = \"function\"\ndescription = \"clean the text again, in another way\"\n\n[[task]]\nkey = \"bad3\"\nunder = \"nowhere\"\nchnages = \"blog/feed.py::build_feed\"\n";
     let out = p.plan_body(&bad, By::You, &["--dry-run"]);
     assert_eq!(code(&out), 2, "{}", text(&out.stdout));
     let said = text(&out.stderr);
@@ -1146,7 +1181,7 @@ fn dry_run_prints_the_answer_and_writes_nothing_and_the_stores_rev_is_the_same()
         ids: Vec::new(),
     };
     let out = q.plan_body(
-        "[[task]]\nkey = \"a\"\ntitle = \"A\"\n",
+        "[[task]]\nkey = \"a\"\ntitle = \"A\"\ndescription = \"a project with one task\"\n",
         By::You,
         &["--dry-run"],
     );
@@ -1318,7 +1353,7 @@ fn a_bare_repository_takes_a_plan_of_creates_and_refuses_a_touch_on_code_that_is
         root: bare,
         ids: Vec::new(),
     };
-    let creates = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\nunit = true\n[[task]]\nkey = \"a\"\nunder = \"u\"\ncreates = \"blog/likes.py::one\"\nnode-kind = \"function\"\nwhy = \"the first thing the new module keeps\"\n";
+    let creates = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post\"\nunit = true\n[[task]]\nkey = \"a\"\nunder = \"u\"\ncreates = \"blog/likes.py::one\"\nnode-kind = \"function\"\ndescription = \"the first thing the new module keeps\"\n";
     let out = p.plan_body(creates, By::You, &[]);
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let touch = creates.replace(
@@ -1337,7 +1372,7 @@ fn a_bare_repository_takes_a_plan_of_creates_and_refuses_a_touch_on_code_that_is
 #[test]
 fn a_changed_node_is_said_to_be_named_in_as_many_other_nodes_as_vnoc_grep_names_counts() {
     let p = with_top("named");
-    let body = "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Clean\"\nunit = true\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\nwhy = \"strip the text of every title and body\"\n[task.ripple]\nmode = \"with\"\nwhy = \"a caller of clean_text\"\n[[task.ripple.nodes]]\nchanges = \"blog/api/posts.py::create_post\"\ntie = \"caller\"\n";
+    let body = "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Clean\"\nunit = true\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[task.ripple]\nmode = \"with\"\nwhy = \"a caller of clean_text\"\n[[task.ripple.nodes]]\nchanges = \"blog/api/posts.py::create_post\"\ntie = \"caller\"\n";
     let out = p.plan_body(body, By::You, &["--dry-run", "--json"]);
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let value: Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -1385,7 +1420,7 @@ fn a_changed_node_is_said_to_be_named_in_as_many_other_nodes_as_vnoc_grep_names_
 fn a_leaf_under_a_folder_with_no_rule_note_is_named_once_and_a_note_and_its_skill_are_named_when_there_is_one()
  {
     let p = with_top("told");
-    let like = "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Likes\"\nunit = true\n[[task]]\nkey = \"like\"\nunder = \"u\"\ncreates = \"blog/models/like.py::Like\"\nnode-kind = \"class\"\nwhy = \"one user's one mark on one post\"\n";
+    let like = "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Likes\"\nunit = true\n[[task]]\nkey = \"like\"\nunder = \"u\"\ncreates = \"blog/models/like.py::Like\"\nnode-kind = \"class\"\ndescription = \"one user's one mark on one post\"\n";
     let out = p.plan_body(like, By::You, &["--dry-run"]);
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let said = text(&out.stdout);
@@ -1497,7 +1532,8 @@ fn an_agents_edit_node_changes_no_address_is_kept_as_a_proposed_renamed_and_is_o
 }
 
 #[test]
-fn add_edit_move_and_need_go_through_the_same_checks_and_the_core_made_leaf_gets_a_real_why() {
+fn add_edit_move_and_need_go_through_the_same_checks_and_the_core_made_leaf_gets_a_real_description()
+ {
     let p = project("by-hand");
     // add: a leaf by hand is a plan of one task
     let out = p.run(&[
@@ -1508,12 +1544,12 @@ fn add_edit_move_and_need_go_through_the_same_checks_and_the_core_made_leaf_gets
         "k1c0",
         "--changes",
         "blog/feed.py::build_feed",
-        "--why",
+        "--description",
         "changes build_feed",
         "--as",
         "you",
     ]);
-    assert_eq!(code(&out), 2, "a why that says nothing is refused");
+    assert_eq!(code(&out), 2, "a description that says nothing is refused");
     assert!(
         p.said(&out).contains("only repeats the role"),
         "{}",
@@ -1527,7 +1563,7 @@ fn add_edit_move_and_need_go_through_the_same_checks_and_the_core_made_leaf_gets
         "k1c0",
         "--changes",
         "blog/feed.py::build_feed",
-        "--why",
+        "--description",
         "show the feed ten posts at a time",
         "--as",
         "you",
@@ -1536,7 +1572,7 @@ fn add_edit_move_and_need_go_through_the_same_checks_and_the_core_made_leaf_gets
     // edit: the leaf the core appended gets a real line, and the mark goes
     let before = p.json(&["task", "show", "k1s1"]);
     assert!(
-        before["write"][0]["why"]
+        before["description"]["text"]
             .as_str()
             .unwrap()
             .starts_with("holds"),
@@ -1546,7 +1582,7 @@ fn add_edit_move_and_need_go_through_the_same_checks_and_the_core_made_leaf_gets
         "task",
         "edit",
         "k1s1",
-        "--why",
+        "--description",
         "the one module of likes: the store and the page both ask it",
         "--as",
         "you",
@@ -1587,7 +1623,7 @@ fn add_edit_move_and_need_go_through_the_same_checks_and_the_core_made_leaf_gets
 #[test]
 fn a_split_of_a_draft_in_place_makes_its_subtasks_proposed_and_the_readers_follow_a_gives() {
     let mut p = with_top("under");
-    let drafts = "[[task]]\nkey = \"search\"\nunder = \"TOP\"\ntitle = \"Search posts\"\nunit = true\nabout = [\"blog/store/posts.py\"]\nplan = \"Find posts by a word.\"\n[[task]]\nkey = \"reader\"\nunder = \"TOP\"\ntitle = \"Show results\"\nunit = true\n[[task]]\nkey = \"r1\"\nunder = \"reader\"\ncreates = \"blog/api/results.py::show_results\"\nnode-kind = \"function\"\nwhy = \"the page of results for a word\"\n[[task.reads]]\nnode = \"blog/search.py::search_posts\"\nwhy = \"to get the results for a word\"\nfrom = \"search\"\n";
+    let drafts = "[[task]]\nkey = \"search\"\nunder = \"TOP\"\ntitle = \"Search posts\"\nunit = true\nabout = [\"blog/store/posts.py\"]\nplan = \"Find posts by a word.\"\n[[task]]\nkey = \"reader\"\nunder = \"TOP\"\ntitle = \"Show results\"\nunit = true\n[[task]]\nkey = \"r1\"\nunder = \"reader\"\ncreates = \"blog/api/results.py::show_results\"\nnode-kind = \"function\"\ndescription = \"the page of results for a word\"\n[[task.reads]]\nnode = \"blog/search.py::search_posts\"\nwhy = \"to get the results for a word\"\nfrom = \"search\"\n";
     let out = p.plan_body(drafts, By::You, &["--json"]);
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let value: Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -1609,7 +1645,7 @@ fn a_split_of_a_draft_in_place_makes_its_subtasks_proposed_and_the_readers_follo
     assert!(p.ok(&["task", "list"]).contains("Search posts"));
     // the split must answer what the reader expects
     let split = format!(
-        "[[task]]\nkey = \"{search}\"\nplan = \"Find posts by a word, and show them.\"\n[[task]]\nkey = \"s1\"\nchanges = \"blog/store/posts.py::search_posts\"\nwhy = \"look in the title and the body, not the title alone\"\n"
+        "[[task]]\nkey = \"{search}\"\nplan = \"Find posts by a word, and show them.\"\n[[task]]\nkey = \"s1\"\nchanges = \"blog/store/posts.py::search_posts\"\ndescription = \"look in the title and the body, not the title alone\"\n"
     );
     let out = p.plan_body(&split, By::You, &["--under", "s001", "--dry-run"]);
     assert_eq!(code(&out), 2);
@@ -1621,7 +1657,7 @@ fn a_split_of_a_draft_in_place_makes_its_subtasks_proposed_and_the_readers_follo
         p.said(&out)
     );
     let gives = format!(
-        "[[task]]\nkey = \"{search}\"\nplan = \"Find posts by a word, and show them.\"\ngives = [ {{ expected = \"blog/search.py::search_posts\", node = \"blog/search.py::find_by_word\", why = \"named for what it takes\" }} ]\n[[task]]\nkey = \"s0\"\ncreates = \"blog/search.py::find_by_word\"\nnode-kind = \"function\"\nwhy = \"the posts that have a word in their title or body\"\n[[task]]\nkey = \"s1\"\nchanges = \"blog/store/posts.py::search_posts\"\nwhy = \"look in the title and the body, not the title alone\"\n"
+        "[[task]]\nkey = \"{search}\"\nplan = \"Find posts by a word, and show them.\"\ngives = [ {{ expected = \"blog/search.py::search_posts\", node = \"blog/search.py::find_by_word\", why = \"named for what it takes\" }} ]\n[[task]]\nkey = \"s0\"\ncreates = \"blog/search.py::find_by_word\"\nnode-kind = \"function\"\ndescription = \"the posts that have a word in their title or body\"\n[[task]]\nkey = \"s1\"\nchanges = \"blog/store/posts.py::search_posts\"\ndescription = \"look in the title and the body, not the title alone\"\n"
     );
     let out = p.plan_body(&gives, By::You, &["--under", "s001"]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
@@ -1659,7 +1695,7 @@ fn a_creates_on_the_name_of_something_else_is_refused_until_it_is_answered_and_t
     let p = with_top("similar");
     let leaf = |ok: &str| {
         format!(
-            "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Tidy\"\nunit = true\n[[task]]\nkey = \"a\"\nunder = \"u\"\ncreates = \"blog/api/clean.py::clean_text\"\nnode-kind = \"function\"\nwhy = \"clean the text a comment has, which a post does not\"\n{ok}"
+            "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Tidy\"\nunit = true\n[[task]]\nkey = \"a\"\nunder = \"u\"\ncreates = \"blog/api/clean.py::clean_text\"\nnode-kind = \"function\"\ndescription = \"clean the text a comment has, which a post does not\"\n{ok}"
         )
     };
     let out = p.plan_body(&leaf(""), By::You, &["--dry-run"]);
@@ -1755,7 +1791,7 @@ fn only_claude_codes_own_session_variable_names_a_session() {
         "m0a1",
         "--changes",
         "blog/feed.py::build_feed",
-        "--why",
+        "--description",
         "page the feed ten at a time",
         "--json",
     ]);
@@ -1897,7 +1933,7 @@ fn approve_without_leaves_out_what_it_names_and_is_refused_when_what_is_left_nee
     assert!(last["why"].as_str().unwrap().contains("left out"), "{last}");
     // one leaf creates what the other reads: leaving the first out while the second is approved is refused, and the need is named
     let mut p = project("without-needs");
-    let pair = "[[task]]\nkey = \"pair\"\nunder = \"TOP\"\ntitle = \"A pair\"\nunit = true\n[[task]]\nkey = \"maker\"\nunder = \"pair\"\ncreates = \"blog/pairs.py::make_pair\"\nnode-kind = \"function\"\nwhy = \"a pair of a post and its author\"\n[[task]]\nkey = \"user\"\nunder = \"pair\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"show the author beside each post\"\n[[task.reads]]\nnode = \"blog/pairs.py::make_pair\"\nwhy = \"the pair to show\"\n";
+    let pair = "[[task]]\nkey = \"pair\"\nunder = \"TOP\"\ntitle = \"A pair\"\nunit = true\n[[task]]\nkey = \"maker\"\nunder = \"pair\"\ncreates = \"blog/pairs.py::make_pair\"\nnode-kind = \"function\"\ndescription = \"a pair of a post and its author\"\n[[task]]\nkey = \"user\"\nunder = \"pair\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"show the author beside each post\"\n[[task.reads]]\nnode = \"blog/pairs.py::make_pair\"\nwhy = \"the pair to show\"\n";
     let out = p.plan_body(pair, By::Agent("session-p"), &["--json"]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
     for (key, id) in ids_of(&p, &out) {
@@ -2021,7 +2057,7 @@ fn trio(label: &str, split_before_approval: bool) -> (Project, Vec<String>) {
 /// Part B is split by the agent: it becomes a branch, proposed, with two leaves proposed.
 fn split_b(p: &mut Project) -> Vec<String> {
     let split = format!(
-        "[[task]]\nkey = \"{}\"\nplan = \"The second part, in two.\"\n[[task]]\nkey = \"b1\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the newest first\"\n[[task]]\nkey = \"b2\"\nchanges = \"blog/feed.py::build_feed\"\nwhy = \"leave out the posts of a user nobody follows\"\n",
+        "[[task]]\nkey = \"{}\"\nplan = \"The second part, in two.\"\n[[task]]\nkey = \"b1\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the newest first\"\n[[task]]\nkey = \"b2\"\nchanges = \"blog/feed.py::build_feed\"\ndescription = \"leave out the posts of a user nobody follows\"\n",
         p.real("t-b")
     );
     let out = p.plan_body(
@@ -2280,7 +2316,7 @@ fn drop_says_what_stays_in_the_code_and_changes_no_file() {
 #[test]
 fn drop_says_who_waits_for_what_it_creates_and_their_touches_are_gone() {
     let mut p = project("drop-waits");
-    let reader = "[[task]]\nkey = \"badges\"\nunder = \"TOP\"\ntitle = \"Badges\"\nunit = true\n[[task]]\nkey = \"badge\"\nunder = \"badges\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"a badge for the posts with the most likes\"\n[[task.reads]]\nnode = \"blog/store/likes.py::count_likes\"\nwhy = \"how many likes a post has\"\n";
+    let reader = "[[task]]\nkey = \"badges\"\nunder = \"TOP\"\ntitle = \"Badges\"\nunit = true\n[[task]]\nkey = \"badge\"\nunder = \"badges\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"a badge for the posts with the most likes\"\n[[task.reads]]\nnode = \"blog/store/likes.py::count_likes\"\nwhy = \"how many likes a post has\"\n";
     let out = p.plan_body(reader, By::You, &["--json"]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
     let badge = ids_of(&p, &out)
@@ -2360,7 +2396,7 @@ fn a_task_in_the_middle_of_a_proposed_unit_is_refused_naming_the_top_and_a_plan_
         "Count the likes of a post",
         "--changes",
         "blog/feed.py::build_feed",
-        "--why",
+        "--description",
         "show the number of likes a post has beside it",
         "--as",
         "claude-A",

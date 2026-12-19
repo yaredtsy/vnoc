@@ -439,12 +439,12 @@ export interface Requests {
   tasksPageOpen: { params: { focus?: string; turn?: boolean }; result: void };
   /** A button of a task, or of a row of *Your turn*, was clicked: the host asks what the button says to ask (a line in VS Code's input box, a pick, one yes), sends the verb to the core (`vnoc/tasksDo`, by you) and shows the answer or the refusal as a message. `look` only selects the task. The page then hears `tasksChanged` */
   taskDo: { params: { id: string; button: TaskButton }; result: void };
-  /** `+` on a row (docs/29-tasks/build/05 TK24a): a task is added under it. The host asks, one question at a time (a part or a leaf, what it does to its node, the node, the why or the title), and sends the core's `add`, by you. Escape cancels at any step */
+  /** `+` on a row (docs/29-tasks/build/05 TK24a): a task is added under it. The host asks, one question at a time (a part or a leaf, what it does to its node, the node, its description or the title), and sends the core's `add`, by you. Escape cancels at any step */
   taskAdd: { params: { id: string }; result: void };
   /** *+ Add an idea…* on the Backlog: the host asks for the idea in one line and adds a draft under the top task `id` (`vnoc/tasksDo` `add`, by you) */
   taskAddIdea: { params: { id: string }; result: void };
-  /** The panel's title or a touch's why was edited in place (Enter keeps): the host sends the core's `edit`, by you, and says what came back. `touch`: the node of the touch whose why it is; none for the title */
-  taskEdit: { params: { id: string; field: "title" | "why"; text: string; touch?: string }; result: void };
+  /** The panel's title, description or the why of a read was edited in place (Enter keeps): the host sends the core's `edit`, by you, and says what came back. `touch`: the node of the read whose why it is; none for the title and the description */
+  taskEdit: { params: { id: string; field: "title" | "description" | "why"; text: string; touch?: string }; result: void };
   /** `✎ Edit plan`: the task's `plan.md` opens in an editor tab; saving it sends the text to the core's `edit`, by you */
   taskEditPlan: { params: { id: string }; result: void };
   /** *As the agent reads it* (docs/29-tasks/build/05 TK38): the text `vnoc task show <id>` prints, whole, opens in a read-only editor tab (`vnoc-task:/<id>/brief.txt`), read again from the core each time */
@@ -645,7 +645,9 @@ export type Notes =
         sentBack: { by: string; when: string; text: string } | null;
         handoff: { by: string; next: string | null; tried: string | null; watchOut: string | null; branch: string | null } | null;
         changedSince: string[];
-        why: string | null;
+        /** the task's description, its own or the one above it, and the title of the task above that says it (null when it is the task's own) */
+        description: string | null;
+        descriptionFrom: string | null;
         plan: string | null;
         planLines: number;
         touches: { role: string; mark: string; node: string; name: string; kind: string; file: string | null; why: string | null; place: string; depth: number; tie: string | null; edit: boolean }[];

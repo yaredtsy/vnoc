@@ -93,7 +93,7 @@ export class TaskActions {
 
   /**
    * `+` on a row: a task is added under it, one question at a time (`build/01` §6, TK24a): a part or a leaf · for a leaf, what it does to its node · the node (for `changes`, `adds` and `removes` picked from the code
-   * by name; for `creates` typed, and what it makes) · the why, or for a part the title. Escape cancels at any step, and nothing is written before the last answer.
+   * by name; for `creates` typed, and what it makes) · its description, or for a part the title. Escape cancels at any step, and nothing is written before the last answer.
    */
   async add(parent: string): Promise<void> {
     const d = this.deps;
@@ -130,14 +130,14 @@ export class TaskActions {
       node = await d.node({ title: `Add a leaf that ${role}`, prompt: "Search the code by name" });
       if (node === undefined) return;
     }
-    const why = await d.input({ title: "Add a leaf", prompt: `Why: what does it do to ${node}? One line` });
-    if (why === undefined) return;
-    await this.send({ verb: "add", id: parent, role, node, ...(nodeKind === undefined ? {} : { node_kind: nodeKind }), why }, "Add");
+    const description = await d.input({ title: "Add a leaf", prompt: `Description: what does it do to ${node}? One line` });
+    if (description === undefined) return;
+    await this.send({ verb: "add", id: parent, role, node, ...(nodeKind === undefined ? {} : { node_kind: nodeKind }), description }, "Add");
   }
 
   /**
    * **New Task Here…** in a node's menu (`screens/02` §8): asks first, *an idea about this node* (a draft under the plan's top task, `about` the node: the core finds the top task and writes it by you) or *a leaf on it*
-   * (TK24a's add: the part asked, what it does to the node, the why; the node is filled in). Escape cancels at any step, and nothing is written before the last answer.
+   * (TK24a's add: the part asked, what it does to the node, its description; the node is filled in). Escape cancels at any step, and nothing is written before the last answer.
    */
   async newHere(node: string): Promise<void> {
     const d = this.deps;
@@ -179,13 +179,13 @@ export class TaskActions {
       );
       if (nodeKind === undefined) return;
     }
-    const why = await d.input({ title: "A leaf on this node", prompt: `Why: what does it do to ${target}? One line` });
-    if (why === undefined) return;
-    await this.send({ verb: "add", id: parent, role, node: target, ...(nodeKind === undefined ? {} : { node_kind: nodeKind }), why }, "New Task Here");
+    const description = await d.input({ title: "A leaf on this node", prompt: `Description: what does it do to ${target}? One line` });
+    if (description === undefined) return;
+    await this.send({ verb: "add", id: parent, role, node: target, ...(nodeKind === undefined ? {} : { node_kind: nodeKind }), description }, "New Task Here");
   }
 
-  /** The title or a touch's why edited in the panel (Enter keeps): sent as the core's `edit`. */
-  async edit(id: string, field: "title" | "why", text: string, touch?: string): Promise<void> {
+  /** The title, the description or the why of a read edited in the panel (Enter keeps): sent as the core's `edit`. */
+  async edit(id: string, field: "title" | "description" | "why", text: string, touch?: string): Promise<void> {
     await this.send({ verb: "edit", id, [field]: text, ...(touch === undefined ? {} : { touch }) }, "Edit");
   }
 

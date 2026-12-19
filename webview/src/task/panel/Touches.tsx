@@ -29,6 +29,8 @@ export function Touches({ sections, counts, editing, onEdit, onKeep, onCancel }:
               {touch.place.text}
             </span>
           </Line>
+          {/* a write has no why: its words are the task's description; a read, or a ripple's node, says its own */}
+          {(touch.why !== null || touch.skipped !== null || touch.edit) && (
           <div className="flex min-w-0 items-baseline gap-1.5 pb-1 pl-8 text-[12px] leading-[17px] text-muted-foreground">
             {editing === `why:${touch.node.address}` ? (
               <InPlace initial={touch.why ?? ""} label={`Why of ${touch.node.address}`} onKeep={(text) => onKeep(touch, text)} onCancel={onCancel} />
@@ -45,6 +47,7 @@ export function Touches({ sections, counts, editing, onEdit, onKeep, onCancel }:
               </>
             )}
           </div>
+          )}
         </div>
       ))}
     </Section>

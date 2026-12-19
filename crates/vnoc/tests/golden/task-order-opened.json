@@ -517,6 +517,7 @@
       "all": 6,
       "allows": {
         "add": true,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -547,6 +548,8 @@
         }
       ],
       "depth": 0,
+      "description": "people can like a post, and see how many likes it has",
+      "description_from": null,
       "done": 0,
       "dropped": 0,
       "due": null,
@@ -559,17 +562,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": false,
           "chips": [],
           "column": 0,
           "depth": 0,
+          "description": "holds save_like, count_likes",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -596,6 +602,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -607,6 +614,11 @@
           "chips": [],
           "column": 0,
           "depth": 0,
+          "description": "where a like lives, and how it is counted",
+          "description_from": {
+            "id": "likes:store",
+            "title": "Store likes"
+          },
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -633,6 +645,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -644,6 +657,8 @@
           "chips": [],
           "column": 1,
           "depth": 0,
+          "description": "keep one like, a second from the same user does nothing",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -673,6 +688,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -684,6 +700,8 @@
           "chips": [],
           "column": 2,
           "depth": 0,
+          "description": "how many likes a post has, zero when it has none",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -713,6 +731,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -724,6 +743,8 @@
           "chips": [],
           "column": 2,
           "depth": 0,
+          "description": "POST /posts/<id>/like: one like, then the count",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": true,
@@ -753,6 +774,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -764,6 +786,8 @@
           "chips": [],
           "column": 3,
           "depth": 0,
+          "description": "rank by the count of likes",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -805,6 +829,7 @@
       "all": 3,
       "allows": {
         "add": true,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -821,6 +846,8 @@
       "chips": [],
       "commits": [],
       "depth": 0,
+      "description": "a user follows other users, and the feed shows the posts of the ones they follow",
+      "description_from": null,
       "done": 0,
       "dropped": 0,
       "due": null,
@@ -833,17 +860,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": false,
           "chips": [],
           "column": 0,
           "depth": 0,
+          "description": "a field follows: the ids a user follows",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -870,6 +900,7 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
@@ -881,6 +912,8 @@
           "chips": [],
           "column": 0,
           "depth": 0,
+          "description": "only the posts of the users one follows",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -907,17 +940,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": false,
           "chips": [],
           "column": 0,
           "depth": 0,
+          "description": "the feed of a user who follows one author shows only that author's posts",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -959,6 +995,7 @@
       "all": 1,
       "allows": {
         "add": true,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -975,6 +1012,8 @@
       "chips": [],
       "commits": [],
       "depth": 0,
+      "description": "the field body of a post becomes text, in every node that reads or writes it",
+      "description_from": null,
       "done": 0,
       "dropped": 0,
       "due": null,
@@ -987,17 +1026,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": false,
           "chips": [],
           "column": 0,
           "depth": 0,
+          "description": "the field body becomes text; Post.to_dict keeps the key body, so the API and the TypeScript client do not change",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": true,
@@ -1039,6 +1081,7 @@
       "all": 56,
       "allows": {
         "add": true,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -1060,6 +1103,11 @@
       "chips": [],
       "commits": [],
       "depth": 0,
+      "description": "a small blog: posts, comments and a feed",
+      "description_from": {
+        "id": "miniblog:miniblog",
+        "title": "Miniblog"
+      },
       "done": 0,
       "dropped": 0,
       "due": {
@@ -1091,6 +1139,7 @@
       "all": 6,
       "allows": {
         "add": true,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -1112,6 +1161,11 @@
       "chips": [],
       "commits": [],
       "depth": 1,
+      "description": "a small blog: posts, comments and a feed",
+      "description_from": {
+        "id": "miniblog:miniblog",
+        "title": "Miniblog"
+      },
       "done": 0,
       "dropped": 0,
       "due": null,
@@ -1124,17 +1178,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": true,
           "chips": [],
           "column": 0,
           "depth": 0,
+          "description": "holds search_0.py, search_1.py, search_2.py, search_3.py and 16 more",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1161,17 +1218,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": true,
           "chips": [],
           "column": 1,
           "depth": 0,
+          "description": "holds search_0_step_0, search_0_step_1, search_0_step_2, search_0_step_3 and 6 more",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1201,17 +1261,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": false,
           "chips": [],
           "column": 1,
           "depth": 0,
+          "description": "holds search_1_step_0, search_1_step_1, search_1_step_2, search_1_step_3 and 6 more",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1241,17 +1304,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": false,
           "chips": [],
           "column": 1,
           "depth": 0,
+          "description": "holds search_2_step_0, search_2_step_1, search_2_step_2, search_2_step_3 and 6 more",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1281,17 +1347,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": false,
           "chips": [],
           "column": 1,
           "depth": 0,
+          "description": "holds search_3_step_0, search_3_step_1, search_3_step_2, search_3_step_3 and 6 more",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1321,17 +1390,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": false,
           "chips": [],
           "column": 1,
           "depth": 0,
+          "description": "holds search_4_step_0, search_4_step_1, search_4_step_2, search_4_step_3 and 6 more",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1373,6 +1445,7 @@
       "all": 10,
       "allows": {
         "add": true,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -1389,6 +1462,11 @@
       "chips": [],
       "commits": [],
       "depth": 1,
+      "description": "a small blog: posts, comments and a feed",
+      "description_from": {
+        "id": "miniblog:miniblog",
+        "title": "Miniblog"
+      },
       "done": 0,
       "dropped": 0,
       "due": null,
@@ -1401,17 +1479,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": true,
           "chips": [],
           "column": 2,
           "depth": 0,
+          "description": "step 1 of part 1 of search the blog",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1441,17 +1522,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": true,
           "chips": [],
           "column": 3,
           "depth": 0,
+          "description": "step 2 of part 1 of search the blog",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1481,17 +1565,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": true,
           "chips": [],
           "column": 4,
           "depth": 0,
+          "description": "step 3 of part 1 of search the blog",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1521,17 +1608,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": true,
           "chips": [],
           "column": 5,
           "depth": 0,
+          "description": "step 4 of part 1 of search the blog",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1561,17 +1651,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": true,
           "chips": [],
           "column": 6,
           "depth": 0,
+          "description": "step 5 of part 1 of search the blog",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1601,17 +1694,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": true,
           "chips": [],
           "column": 7,
           "depth": 0,
+          "description": "step 6 of part 1 of search the blog",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1641,17 +1737,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": true,
           "chips": [],
           "column": 8,
           "depth": 0,
+          "description": "step 7 of part 1 of search the blog",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1681,17 +1780,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": true,
           "chips": [],
           "column": 9,
           "depth": 0,
+          "description": "step 8 of part 1 of search the blog",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1721,17 +1823,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": true,
           "chips": [],
           "column": 10,
           "depth": 0,
+          "description": "step 9 of part 1 of search the blog",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1761,17 +1866,20 @@
           "all": null,
           "allows": {
             "add": false,
+            "description": true,
             "moves": true,
             "plan": true,
             "rules": true,
             "title": true,
-            "why": true
+            "why": false
           },
           "bar": [],
           "chain": true,
           "chips": [],
           "column": 11,
           "depth": 0,
+          "description": "step 10 of part 1 of search the blog",
+          "description_from": null,
           "done": null,
           "dropped": 0,
           "has_children": false,
@@ -1813,6 +1921,7 @@
       "all": 10,
       "allows": {
         "add": true,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -1871,6 +1980,11 @@
       "chips": [],
       "commits": [],
       "depth": 1,
+      "description": "a small blog: posts, comments and a feed",
+      "description_from": {
+        "id": "miniblog:miniblog",
+        "title": "Miniblog"
+      },
       "done": 0,
       "dropped": 0,
       "due": null,
@@ -1895,6 +2009,7 @@
       "all": 10,
       "allows": {
         "add": true,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -1953,6 +2068,11 @@
       "chips": [],
       "commits": [],
       "depth": 1,
+      "description": "a small blog: posts, comments and a feed",
+      "description_from": {
+        "id": "miniblog:miniblog",
+        "title": "Miniblog"
+      },
       "done": 0,
       "dropped": 0,
       "due": null,
@@ -1977,6 +2097,7 @@
       "all": 10,
       "allows": {
         "add": true,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -2035,6 +2156,11 @@
       "chips": [],
       "commits": [],
       "depth": 1,
+      "description": "a small blog: posts, comments and a feed",
+      "description_from": {
+        "id": "miniblog:miniblog",
+        "title": "Miniblog"
+      },
       "done": 0,
       "dropped": 0,
       "due": null,
@@ -2059,6 +2185,7 @@
       "all": 10,
       "allows": {
         "add": true,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -2117,6 +2244,11 @@
       "chips": [],
       "commits": [],
       "depth": 1,
+      "description": "a small blog: posts, comments and a feed",
+      "description_from": {
+        "id": "miniblog:miniblog",
+        "title": "Miniblog"
+      },
       "done": 0,
       "dropped": 0,
       "due": null,
@@ -2141,6 +2273,7 @@
       "all": 55,
       "allows": {
         "add": true,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -2203,6 +2336,11 @@
       "chips": [],
       "commits": [],
       "depth": 0,
+      "description": "a small blog: posts, comments and a feed",
+      "description_from": {
+        "id": "miniblog:miniblog",
+        "title": "Miniblog"
+      },
       "done": 0,
       "dropped": 0,
       "due": {
@@ -2235,6 +2373,7 @@
       "all": 55,
       "allows": {
         "add": true,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -2297,6 +2436,11 @@
       "chips": [],
       "commits": [],
       "depth": 0,
+      "description": "a small blog: posts, comments and a feed",
+      "description_from": {
+        "id": "miniblog:miniblog",
+        "title": "Miniblog"
+      },
       "done": 0,
       "dropped": 0,
       "due": null,
@@ -2321,6 +2465,7 @@
       "all": 55,
       "allows": {
         "add": true,
+        "description": true,
         "moves": true,
         "plan": true,
         "rules": true,
@@ -2383,6 +2528,11 @@
       "chips": [],
       "commits": [],
       "depth": 0,
+      "description": "a small blog: posts, comments and a feed",
+      "description_from": {
+        "id": "miniblog:miniblog",
+        "title": "Miniblog"
+      },
       "done": 0,
       "dropped": 0,
       "due": null,

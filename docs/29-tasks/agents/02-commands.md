@@ -138,45 +138,47 @@ The form is a flat list of `[[task]]` tables with keys the agent makes up; `unde
 
 ```toml
 [[task]]
-key   = "unit"
-title = "Add discount codes"
-kind  = "feature"
-due   = "2026-12-20"
-check = "pytest"
-plan  = '''
+key         = "unit"
+title       = "Add discount codes"
+description = "a code typed at checkout takes a percentage off the total"
+kind        = "feature"
+due         = "2026-12-20"
+check       = "pytest"
+plan        = '''
 A code typed at checkout takes a percentage off the total. Unknown codes are refused before stock is reserved.
 '''
 
 [[task]]
-key    = "store"
-under  = "unit"
-title  = "Store and look up codes"
+key         = "store"
+under       = "unit"
+title       = "Store and look up codes"
+description = "where a code lives, and how one is looked up"
 
 [[task]]
-key     = "discount"
-under   = "store"
-creates = "app/discounts.py::Discount"
-node-kind = "class"
-why     = "a code and the percentage it takes off"
+key         = "discount"
+under       = "store"
+creates     = "app/discounts.py::Discount"
+node-kind   = "class"
+description = "a code and the percentage it takes off"
 
 [[task]]
-key     = "find"
-under   = "store"
-creates = "app/discounts.py::find_discount"
-node-kind = "function"
-why     = "look a code up; None when it is not known"
+key         = "find"
+under       = "store"
+creates     = "app/discounts.py::find_discount"
+node-kind   = "function"
+description = "look a code up; None when it is not known"
 
 [[task.reads]]
 node = "app/discounts.py::Discount"
 why  = "what a discount holds"
 
 [[task]]
-key     = "refuse"
-under   = "unit"
-changes = "app/checkout.py::checkout_order"
-why     = "refuse an unknown code before reserving stock"
-check   = "pytest tests/test_checkout.py"
-plan    = "An unknown code is a ValueError, like out of stock: nothing is reserved, nothing is charged."
+key         = "refuse"
+under       = "unit"
+changes     = "app/checkout.py::checkout_order"
+description = "refuse an unknown code before reserving stock"
+check       = "pytest tests/test_checkout.py"
+plan        = "An unknown code is a ValueError, like out of stock: nothing is reserved, nothing is charged."
 
 [[task.reads]]
 node = "app/discounts.py::find_discount"
@@ -191,11 +193,11 @@ changes = "tests/test_checkout.py::test_checkout"
 tie     = "test"
 
 [[task]]
-key     = "router"
-under   = "unit"
-creates = "app/api/discounts.py::discounts_router"
-node-kind = "function"
-why     = "GET /discounts/<code>: is this code known"
+key         = "router"
+under       = "unit"
+creates     = "app/api/discounts.py::discounts_router"
+node-kind   = "function"
+description = "GET /discounts/<code>: is this code known"
 
 [task.ripple]
 mode = "with"
@@ -227,11 +229,12 @@ already proposed: likes (k1a0), the same 5 tasks. Nothing written.
 | Rule | Why |
 |---|---|
 | a task with `creates` / `changes` / `adds` / `removes` is a leaf; one with children has none of them | |
+| `description = "…"` on any task: one line, at most 120 characters, what the task does. A leaf's is what it does to its node: after the role's word and the node's name are dropped, at least three words are left. A task with none has the one of the nearest task above it; **a top task has its own, or the plan is refused**. A write has no `why`: a `why` on a `[[task]]` is refused with *say it as the task's `description`* | [`../model/01`](../model/01-task-and-touch.md) §3 |
 | a `removes` comes after what uses the node: its users are changed by earlier leaves, or are in its ripple, which is `with`. Clean-up (a helper nothing else used, a test) is a ripple node with the role `removes` | [`../model/01`](../model/01-task-and-touch.md) §3 |
 | a leaf may have a `ripple` (two at most: one `with`, one `after`): a mode, a `why`, and nodes that each have a `tie`. A `with` ripple of more than three nodes needs `ok = { wide-ripple = "<why not in steps>" }` | [`../model/01`](../model/01-task-and-touch.md) §4 |
 | a ripple may have `names = "<word>"` (or a list): the word its nodes name, when it is not the leaf's node's name (the rename of `Post.body`: `names = "body"`). **The ripple is yours to find**: `vnoc grep <word> --names` lists every node that names it; leave out the ones that only look the same | [`../model/01`](../model/01-task-and-touch.md) §4 |
 | the order of the file is the order of the plan | `place` is made from it |
-| each read has a `node` and a `why`: the why is required | a context node says what it is needed for |
+| each read has a `node` and a `why`: the why is required. A read is the one touch that has a why | a context node says what it is needed for |
 | `kind` on a task is your word for a unit (feature, bug). What a `creates` makes is `node-kind`: `function` · `class` · `file` · `folder` | one key, one meaning |
 | the marks: `unit = true` · `step = true` · `commit = "<message>"` on any task ([`../model/00`](../model/00-one-rule.md) §4). With no `unit` in the file, its top task is the unit | |
 | a leaf with no write and `type = "no-code"`: a question (`options = […]`), a finding (`closes = "agent"`), or a thing done by hand | [`../model/07`](../model/07-plans-and-tasks.md) §4.2 |

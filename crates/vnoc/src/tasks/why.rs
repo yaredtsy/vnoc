@@ -1,8 +1,10 @@
-//! The check of a why (`docs/29-tasks/model/01-task-and-touch.md` §3, `model/09` §2, `build/03` TK3).
+//! The check of one line: a task's description, and a read's why (`docs/29-tasks/model/01-task-and-touch.md` §3, `model/09` §2, `build/03` TK3,
+//! `build/06` FR1).
 //!
-//! A write's why is one line, at most 120 characters, and it must say something: after the role's words and the node's name are dropped, at least
-//! `why-min-words` words are left. A read's why is one line and is not held to the count of words (*"an example to follow"* is a good reason), but it
-//! is required. Every reason is given at once.
+//! A **description** is one line, at most 120 characters ([`description`]). When it is a leaf's own and the leaf has a write, it must also say something:
+//! after the role's words and the node's name are dropped, at least `description-min-words` words are left. A **read's why** is one line and is not held
+//! to the count of words (*"an example to follow"* is a good reason), but it is required ([`check`]). A ripple's nodes keep the why they had until FR2:
+//! [`check`] holds them to what a write's why was. Every reason is given at once.
 
 use std::fmt;
 
@@ -18,11 +20,13 @@ pub const MAX_CHARS: usize = 120;
 pub enum Reason {
     /// there is none, or it is only white space
     Missing,
+    /// a description that is written and empty: leave it out to have the one above
+    Empty,
     /// it has a line break: a why is one line
     MoreThanOneLine,
-    /// a write's why is longer than [`MAX_CHARS`]
+    /// longer than [`MAX_CHARS`]
     TooLong { chars: usize },
-    /// a write's why that only repeats the role and the name: `left` words are left, `min` are needed
+    /// a leaf's own line that only repeats the role and the name: `left` words are left, `min` are needed
     SaysNothing { left: usize, min: usize },
 }
 
@@ -35,8 +39,9 @@ pub struct WhyProblem {
 impl fmt::Display for Reason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Reason::Missing => f.write_str("it is missing: say in one line what this task does to the node, or why it needs to look at it"),
-            Reason::MoreThanOneLine => f.write_str("it has more than one line: a why is one line"),
+            Reason::Missing => f.write_str("it is missing: say in one line why this task needs to look at the node"),
+            Reason::Empty => f.write_str("it is empty: say in one line what this task does, or leave it out to have the one of the task above"),
+            Reason::MoreThanOneLine => f.write_str("it has more than one line: it is one line"),
             Reason::TooLong { chars } => write!(f, "it is {chars} characters: at most {MAX_CHARS}"),
             Reason::SaysNothing { left, min } => write!(
                 f,
@@ -98,23 +103,20 @@ fn name_words(address: &Address) -> Vec<String> {
     out
 }
 
-/// Checks the why of one touch. `why` is what the file has: `None` or empty is *missing*.
-pub fn check(why: Option<&str>, role: Role, address: &Address) -> Result<(), WhyProblem> {
+/// The reasons a line is refused: one line; at most [`MAX_CHARS`] when `long` is asked; and, for a leaf's own line, a count of what it says beyond the
+/// role's word and the node's name.
+fn judge(text: &str, long: bool, count: Option<(Role, &Address)>) -> Vec<Reason> {
     let mut reasons = Vec::new();
-    let text = why.map(str::trim).unwrap_or("");
-    if text.is_empty() {
-        return Err(WhyProblem {
-            reasons: vec![Reason::Missing],
-        });
-    }
     if text.contains(['\n', '\r']) {
         reasons.push(Reason::MoreThanOneLine);
     }
-    if role.is_write() {
+    if long {
         let chars = text.chars().count();
         if chars > MAX_CHARS {
             reasons.push(Reason::TooLong { chars });
         }
+    }
+    if let Some((role, address)) = count {
         let dropped: Vec<String> = role_words(role)
             .iter()
             .map(|w| w.to_string())
@@ -124,16 +126,44 @@ pub fn check(why: Option<&str>, role: Role, address: &Address) -> Result<(), Why
             .into_iter()
             .filter(|w| !dropped.contains(w))
             .count();
-        let min = when::answer(Setting::WhyMinWords).number();
+        let min = when::answer(Setting::DescriptionMinWords).number();
         if left < min {
             reasons.push(Reason::SaysNothing { left, min });
         }
     }
+    reasons
+}
+
+fn verdict(reasons: Vec<Reason>) -> Result<(), WhyProblem> {
     if reasons.is_empty() {
         Ok(())
     } else {
         Err(WhyProblem { reasons })
     }
+}
+
+/// Checks the why of one touch: a read's, or a ripple node's own. `why` is what the file has: `None` or empty is *missing*.
+pub fn check(why: Option<&str>, role: Role, address: &Address) -> Result<(), WhyProblem> {
+    let text = why.map(str::trim).unwrap_or("");
+    if text.is_empty() {
+        return Err(WhyProblem {
+            reasons: vec![Reason::Missing],
+        });
+    }
+    let write = role.is_write();
+    verdict(judge(text, write, write.then_some((role, address))))
+}
+
+/// Checks the description of one task: one line of at most [`MAX_CHARS`] characters, for every task. `leaf_write` is the write of a leaf whose own
+/// description this is: the count of words is kept for it (`model/01` §3). A parent's, and a leaf's with no write, are held to the line alone.
+pub fn description(text: &str, leaf_write: Option<(Role, &Address)>) -> Result<(), WhyProblem> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(WhyProblem {
+            reasons: vec![Reason::Empty],
+        });
+    }
+    verdict(judge(text, true, leaf_write))
 }
 
 #[cfg(test)]
@@ -288,5 +318,38 @@ mod tests {
         assert_eq!(reasons(Some(&long), Role::Reads, node), vec![]);
         // a write with none is missing too
         assert_eq!(reasons(None, Role::Changes, node), vec![Reason::Missing]);
+    }
+    fn described(text: &str, leaf_write: Option<(Role, &str)>) -> Vec<Reason> {
+        let address = leaf_write.map(|(_, node)| a(node));
+        match description(text, leaf_write.map(|(role, _)| role).zip(address.as_ref())) {
+            Ok(()) => vec![],
+            Err(p) => p.reasons,
+        }
+    }
+
+    #[test]
+    fn a_description_is_one_line_of_120_characters_for_every_task() {
+        let long = "x ".repeat(61);
+        assert_eq!(long.trim().chars().count(), 121);
+        // a parent, or a leaf with no write: the line alone, no count of words
+        assert_eq!(described(&long, None), vec![Reason::TooLong { chars: 121 }]);
+        assert_eq!(described("a small blog", None), vec![]);
+        assert_eq!(described("two\nlines", None), vec![Reason::MoreThanOneLine]);
+        assert_eq!(described("  ", None), vec![Reason::Empty]);
+    }
+
+    #[test]
+    fn the_count_of_words_holds_for_the_description_of_a_leaf_that_writes() {
+        let write = Some((Role::Changes, "blog/store/likes.py::save_like"));
+        assert_eq!(
+            described("changes save_like", write),
+            vec![Reason::SaysNothing { left: 0, min: 3 }]
+        );
+        assert_eq!(
+            described("keep one like, a second from one user does nothing", write),
+            vec![]
+        );
+        // the same words on a parent are fine: it has no node to repeat
+        assert_eq!(described("changes save_like", None), vec![]);
     }
 }

@@ -1,6 +1,7 @@
 {
   "ghosts": [
     {
+      "description": "holds save_like, count_likes",
       "id": "blog/store/likes.py",
       "implied": false,
       "kind": "file",
@@ -17,10 +18,10 @@
         "1.1.3"
       ],
       "who": null,
-      "why": "holds save_like, count_likes",
       "words": "planned · 1.0.1"
     },
     {
+      "description": "keep one like, a second from the same user does nothing",
       "id": "blog/store/likes.py::save_like",
       "implied": false,
       "kind": "function",
@@ -38,10 +39,10 @@
         "1.2.1"
       ],
       "who": "claude-A",
-      "why": "keep one like, a second from the same user does nothing",
       "words": "planned · 1.1.2 · claude-A"
     },
     {
+      "description": "how many likes a post has, zero when it has none",
       "id": "blog/store/likes.py::count_likes",
       "implied": false,
       "kind": "function",
@@ -59,10 +60,10 @@
         "1.2.2"
       ],
       "who": null,
-      "why": "how many likes a post has, zero when it has none",
       "words": "planned · 1.1.3"
     },
     {
+      "description": null,
       "id": "blog/models/like.py",
       "implied": true,
       "kind": "file",
@@ -76,10 +77,10 @@
       "task": "likes:like",
       "waited_by": [],
       "who": null,
-      "why": null,
       "words": "created by 1.1.1"
     },
     {
+      "description": "where a like lives, and how it is counted",
       "id": "blog/models/like.py::Like",
       "implied": false,
       "kind": "class",
@@ -96,10 +97,10 @@
       "task": "likes:like",
       "waited_by": [],
       "who": null,
-      "why": "one user's one mark on one post",
       "words": "planned · 1.1.1"
     },
     {
+      "description": null,
       "id": "blog/api/likes.py",
       "implied": true,
       "kind": "file",
@@ -113,10 +114,10 @@
       "task": "likes:router",
       "waited_by": [],
       "who": null,
-      "why": null,
       "words": "created by 1.2.1"
     },
     {
+      "description": "POST /posts/<id>/like: one like, then the count",
       "id": "blog/api/likes.py::like_post",
       "implied": false,
       "kind": "function",
@@ -130,10 +131,10 @@
       "task": "likes:router",
       "waited_by": [],
       "who": null,
-      "why": "POST /posts/<id>/like: one like, then the count",
       "words": "planned · 1.2.1"
     },
     {
+      "description": "the feed of a user who follows one author shows only that author's posts",
       "id": "tests/test_feed.py::test_feed_follows",
       "implied": false,
       "kind": "function",
@@ -147,7 +148,6 @@
       "task": "follows:test",
       "waited_by": [],
       "who": null,
-      "why": "the feed of a user who follows one author shows only that author's posts",
       "words": "planned · 2.3"
     }
   ],
@@ -180,13 +180,13 @@
       "tasks": [
         {
           "how": "ripple",
+          "line": "register the likes router",
           "mark": "⊕",
           "number": "1.2.1",
           "role": "adds",
           "state": "waiting",
           "state_mark": "⊘",
-          "task": "likes:router",
-          "why": "register the likes router"
+          "task": "likes:router"
         }
       ]
     },
@@ -200,13 +200,13 @@
       "tasks": [
         {
           "how": "ripple",
+          "line": "it reads post.body for the answer",
           "mark": "✎",
           "number": "3.1",
           "role": "changes",
           "state": "proposed",
           "state_mark": "◇",
-          "task": "rename:post",
-          "why": "it reads post.body for the answer"
+          "task": "rename:post"
         }
       ]
     },
@@ -220,13 +220,13 @@
       "tasks": [
         {
           "how": "ripple",
+          "line": "it writes post.body from the request",
           "mark": "✎",
           "number": "3.1",
           "role": "changes",
           "state": "proposed",
           "state_mark": "◇",
-          "task": "rename:post",
-          "why": "it writes post.body from the request"
+          "task": "rename:post"
         }
       ]
     },
@@ -246,13 +246,13 @@
       "tasks": [
         {
           "how": "writes",
+          "line": "only the posts of the users one follows",
           "mark": "✎",
           "number": "2.2",
           "role": "changes",
           "state": "proposed",
           "state_mark": "◇",
-          "task": "follows:feed",
-          "why": "only the posts of the users one follows"
+          "task": "follows:feed"
         }
       ]
     },
@@ -272,23 +272,23 @@
       "tasks": [
         {
           "how": "writes",
+          "line": "rank by the count of likes",
           "mark": "✎",
           "number": "1.2.2",
           "role": "changes",
           "state": "waiting",
           "state_mark": "⊘",
-          "task": "likes:rank",
-          "why": "rank by the count of likes"
+          "task": "likes:rank"
         },
         {
           "how": "ripple",
+          "line": "it orders posts by the length of post.body",
           "mark": "✎",
           "number": "3.1",
           "role": "changes",
           "state": "proposed",
           "state_mark": "◇",
-          "task": "rename:post",
-          "why": "it orders posts by the length of post.body"
+          "task": "rename:post"
         }
       ]
     },
@@ -317,33 +317,33 @@
       "tasks": [
         {
           "how": "writes",
+          "line": "the field body becomes text; Post.to_dict keeps the key body, so the API and the TypeScript client do not change",
           "mark": "✎",
           "number": "3.1",
           "role": "changes",
           "state": "proposed",
           "state_mark": "◇",
-          "task": "rename:post",
-          "why": "the field body becomes text; Post.to_dict keeps the key body, so the API and the TypeScript client do not change"
+          "task": "rename:post"
         },
         {
           "how": "reads",
+          "line": "a like points at a post by its id",
           "mark": "·",
           "number": "1.1.1",
           "role": "reads",
           "state": "review",
           "state_mark": "◎",
-          "task": "likes:like",
-          "why": "a like points at a post by its id"
+          "task": "likes:like"
         },
         {
           "how": "reads",
+          "line": "whose post it is: its author id",
           "mark": "·",
           "number": "2.2",
           "role": "reads",
           "state": "proposed",
           "state_mark": "◇",
-          "task": "follows:feed",
-          "why": "whose post it is: its author id"
+          "task": "follows:feed"
         }
       ]
     },
@@ -363,23 +363,23 @@
       "tasks": [
         {
           "how": "writes",
+          "line": "a field follows: the ids a user follows",
           "mark": "⊕",
           "number": "2.1",
           "role": "adds",
           "state": "proposed",
           "state_mark": "◇",
-          "task": "follows:user",
-          "why": "a field follows: the ids a user follows"
+          "task": "follows:user"
         },
         {
           "how": "reads",
+          "line": "where follows is kept",
           "mark": "·",
           "number": "2.2",
           "role": "reads",
           "state": "proposed",
           "state_mark": "◇",
-          "task": "follows:feed",
-          "why": "where follows is kept"
+          "task": "follows:feed"
         }
       ]
     },
@@ -402,13 +402,13 @@
       "tasks": [
         {
           "how": "reads",
+          "line": "the store's own shape, to follow",
           "mark": "·",
           "number": "1.1.3",
           "role": "reads",
           "state": "waiting",
           "state_mark": "⊘",
-          "task": "likes:count",
-          "why": "the store's own shape, to follow"
+          "task": "likes:count"
         }
       ]
     },
@@ -422,13 +422,13 @@
       "tasks": [
         {
           "how": "ripple",
+          "line": "it looks for the word in post.body",
           "mark": "✎",
           "number": "3.1",
           "role": "changes",
           "state": "proposed",
           "state_mark": "◇",
-          "task": "rename:post",
-          "why": "it looks for the word in post.body"
+          "task": "rename:post"
         }
       ]
     },

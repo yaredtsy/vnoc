@@ -2,11 +2,15 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1.2.1↳  ◇ create_app                               id likes:router ripple · waiting\n under  Miniblog › 1 Add likes › 1.2 Show them › 1.2.1 like_post\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← the task above\n DOCS        docs/style.md  how every part of the blog is written   the task above\n MORE        vnoc task show likes:router ripple --log · --plan · --rules\n             vnoc task show likes:router\n             vnoc task outline likes:router ripple\n",
+    "agent_brief": " 1.2.1↳  ◇ create_app                               id likes:router ripple · waiting\n under  Miniblog › 1 Add likes › 1.2 Show them › 1.2.1 like_post\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n DESCRIPTION the app serves the new router\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← the task above\n DOCS        docs/style.md  how every part of the blog is written   the task above\n MORE        vnoc task show likes:router ripple --log · --plan · --rules\n             vnoc task show likes:router\n             vnoc task outline likes:router ripple\n",
     "brief": {
       "check": null,
       "children": [],
       "context": [],
+      "description": {
+        "from": null,
+        "text": "the app serves the new router"
+      },
       "docs": {
         "list": [
           {
@@ -128,6 +132,7 @@
       "all": null,
       "allows": {
         "add": false,
+        "description": false,
         "moves": false,
         "plan": false,
         "rules": false,
@@ -137,6 +142,8 @@
       "bar": [],
       "chips": [],
       "depth": 0,
+      "description": "the app serves the new router",
+      "description_from": null,
       "done": null,
       "dropped": 0,
       "has_children": false,
@@ -155,6 +162,8 @@
     "sections": {
       "changed_since": [],
       "check": null,
+      "description": "the app serves the new router",
+      "description_from": null,
       "documents": [
         {
           "at": "docs/style.md",
@@ -241,8 +250,7 @@
       "waits_for": {
         "flat": [],
         "tree": []
-      },
-      "why": "the app serves the new router"
+      }
     },
     "title": "",
     "under": "Miniblog › 1 Add likes › 1.2 Show them › 1.2.1 like_post",

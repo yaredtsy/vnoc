@@ -1289,7 +1289,7 @@ mod tests {
 
     fn leaf_text(parent: &str, place: u32, state: &str) -> String {
         format!(
-            "parent = \"{parent}\"\nplace = {place}.0\nstate = \"{state}\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"app/a.py::f\"\nwhy = \"because\"\n"
+            "parent = \"{parent}\"\nplace = {place}.0\nstate = \"{state}\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"app/a.py::f\"\n"
         )
     }
 
@@ -1939,14 +1939,14 @@ mod tests {
         put(
             &mut store,
             &c,
-            "title = \"c\"\nstate = \"todo\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"app/a.py::f\"\nwhy = \"w\"\n",
+            "title = \"c\"\nstate = \"todo\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"app/a.py::f\"\n",
         );
         let mut change = Change::new(store.dir());
         let mut changed = change.task(&c).unwrap();
         changed.state = Some(Stored::Doing);
         change.put_plan(&n, "the words of n\n");
         change.put_task(&c, &changed);
-        change.put_task(&n, &file("title = \"n\"\nstate = \"todo\"\n\n[[touch]]\nrole = \"creates\"\nnode = \"app/n.py::g\"\nwhy = \"w\"\n"));
+        change.put_task(&n, &file("title = \"n\"\nstate = \"todo\"\n\n[[touch]]\nrole = \"creates\"\nnode = \"app/n.py::g\"\n"));
         change.append(&n, made_record(1));
         let next = change.next_entry(&c);
         change.append(&c, note(next.number(), "started"));
@@ -2022,7 +2022,7 @@ rev        rev 2 · tasks 2 · c doing · log of c 2 · n todo · log of n 1",
         put(
             &mut store,
             &id("k2b0"),
-            "title = \"c\"\nstate = \"todo\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"app/a.py::f\"\nwhy = \"w\"\n",
+            "title = \"c\"\nstate = \"todo\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"app/a.py::f\"\n",
         );
         (root, store)
     }
@@ -2572,8 +2572,14 @@ rev        rev 2 · tasks 2 · c doing · log of c 2 · n todo · log of n 1",
             ));
             if i >= units {
                 for t in 0..8 {
+                    // a write has no why: the task's description says it; a read says why
+                    let why = if t == 0 {
+                        String::new()
+                    } else {
+                        format!("why = \"read what function {t} does for task {i}\"\n")
+                    };
                     toml.push_str(&format!(
-                        "\n[[touch]]\nrole = \"{}\"\nnode = \"app/module{}.py::function_{t}\"\nwhy = \"change what function {t} does for task {i}\"\nseen = \"0123456789abcdef\"\n",
+                        "\n[[touch]]\nrole = \"{}\"\nnode = \"app/module{}.py::function_{t}\"\n{why}seen = \"0123456789abcdef\"\n",
                         if t == 0 { "changes" } else { "reads" },
                         (i + t) % 60,
                     ));
@@ -2619,8 +2625,13 @@ rev        rev 2 · tasks 2 · c doing · log of c 2 · n todo · log of n 1",
         let mut text = String::from("title = \"c\"\nstate = \"todo\"\n");
         for t in 0..8 {
             text.push_str(&format!(
-                "\n[[touch]]\nrole = \"{}\"\nnode = \"app/module{t}.py::function_{t}\"\nwhy = \"change what function {t} does\"\nseen = \"0123456789abcdef\"\n",
-                if t == 0 { "changes" } else { "reads" }
+                "\n[[touch]]\nrole = \"{}\"\nnode = \"app/module{t}.py::function_{t}\"\n{}seen = \"0123456789abcdef\"\n",
+                if t == 0 { "changes" } else { "reads" },
+                if t == 0 {
+                    String::new()
+                } else {
+                    format!("why = \"read what function {t} does\"\n")
+                }
             ));
         }
         put(&mut store, &c, &text);

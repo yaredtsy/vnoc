@@ -937,7 +937,7 @@ fn do_edit(
                     under: Some(id),
                     write: role.zip(params.node.clone()),
                     node_kind: params.node_kind.clone(),
-                    why: params.why.clone(),
+                    description: params.description.clone(),
                     about: params.about.iter().map(|n| (n.clone(), None)).collect(),
                     ..AddSpec::default()
                 },
@@ -948,6 +948,7 @@ fn do_edit(
             &id,
             &EditSpec {
                 title: params.title.clone(),
+                description: params.description.clone(),
                 plan: params.body.clone(),
                 rules: params.rules.clone(),
                 why: params.why.clone(),

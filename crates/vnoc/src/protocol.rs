@@ -1306,7 +1306,10 @@ pub struct TasksDoParams {
     /// `add`: the title of the new task (a leaf may have none); `edit`: its new title
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// `add`: what the leaf says of its node; `edit`: the new why of a touch
+    /// `add`: what the new task does, in one line (a leaf: what it does to its node); `edit`: its new description, and an empty one takes it away (`tasks::edit`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// `edit`: the new why of the read named by `touch` (a write has none)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// `edit`: the whole new `plan.md` of the task
@@ -1315,7 +1318,7 @@ pub struct TasksDoParams {
     /// `edit`: the whole new `rules.md` of the task; empty takes the rules away
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rules: Option<String>,
-    /// `edit` of a why: the node of the touch it is on; none is the leaf's own write
+    /// `edit` of a why: the node of the read it is on
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub touch: Option<String>,
     /// `add`: what the new leaf does to its node: `creates` · `changes` · `adds` · `removes`; none for a part

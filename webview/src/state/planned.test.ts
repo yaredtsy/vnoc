@@ -4,14 +4,14 @@ import { test } from "node:test";
 import type { TaskGhost, TaskMarkRow, TaskNodeMarks, TaskNodes } from "@vnoc/shared/tasks.ts";
 import { canvasNote, ghostTip, lensOf, markLine, markParts, sidebarNote } from "./planned.ts";
 
-const row = (over: Partial<TaskMarkRow>): TaskMarkRow => ({ task: "t", number: "1.2.2", role: "changes", mark: "✎", how: "writes", state: "waiting", state_mark: "⊘", why: "rank by the count of likes", ...over });
-const marks = (over: Partial<TaskNodeMarks>): TaskNodeMarks => ({ id: "blog/feed.py::rank_posts", count: 2, tasks: [row({}), row({ number: "3.1", how: "ripple", state: "proposed", why: null })], changes: [{ mark: "✎", number: "1.2.2", task: "t" }], removed: false, planned: 0, planned_words: null, ...over });
-const ghost = (id: string): TaskGhost => ({ id, parent: "blog/store", kind: "file", name: id.split("/").pop()!, path: id, qualname: null, state: "planned", number: "1.0.1", words: "planned · 1.0.1", who: null, why: "holds save_like", task: "abcd", implied: false, read_by: [], waited_by: [] });
+const row = (over: Partial<TaskMarkRow>): TaskMarkRow => ({ task: "t", number: "1.2.2", role: "changes", mark: "✎", how: "writes", state: "waiting", state_mark: "⊘", line: "rank by the count of likes", ...over });
+const marks = (over: Partial<TaskNodeMarks>): TaskNodeMarks => ({ id: "blog/feed.py::rank_posts", count: 2, tasks: [row({}), row({ number: "3.1", how: "ripple", state: "proposed", line: null })], changes: [{ mark: "✎", number: "1.2.2", task: "t" }], removed: false, planned: 0, planned_words: null, ...over });
+const ghost = (id: string): TaskGhost => ({ id, parent: "blog/store", kind: "file", name: id.split("/").pop()!, path: id, qualname: null, state: "planned", number: "1.0.1", words: "planned · 1.0.1", who: null, description: "holds save_like", task: "abcd", implied: false, read_by: [], waited_by: [] });
 
-test("a mark's line leads with the role, `·` for a read and `↳` for a ripple, then the number, the state and the why", () => {
+test("a mark's line leads with the role, `·` for a read and `↳` for a ripple, then the number, the state and the line (the leaf's description, or a read's why)", () => {
   assert.equal(markLine(row({})), "✎ 1.2.2 · waiting — rank by the count of likes");
-  assert.equal(markLine(row({ how: "ripple", number: "3.1", why: null, state: "proposed" })), "↳ 3.1 · proposed");
-  assert.equal(markLine(row({ how: "reads", mark: "·", number: "1.1.1", state: "review", why: "a like points at a post" })), "· 1.1.1 · review — a like points at a post");
+  assert.equal(markLine(row({ how: "ripple", number: "3.1", line: null, state: "proposed" })), "↳ 3.1 · proposed");
+  assert.equal(markLine(row({ how: "reads", mark: "·", number: "1.1.1", state: "review", line: "a like points at a post" })), "· 1.1.1 · review — a like points at a post");
 });
 
 test("a node's marks are `▣ n`, what changes it, what is planned in it and its tooltip of lines; a node with nothing says nothing", () => {
@@ -33,7 +33,7 @@ test("the lens lights its nodes, rings the one to look at, and dims the rest; a 
   assert.equal(lensOf(lit, null, "a"), "lit");
 });
 
-test("a ghost's tooltip says what it is, who makes it, why, and that it is not written", () => {
+test("a ghost's tooltip says what it is, who makes it, what it is for, and that it is not written", () => {
   assert.equal(ghostTip(ghost("blog/store/likes.py")), "likes.py · file · planned · 1.0.1\nholds save_like\nnot written yet");
 });
 

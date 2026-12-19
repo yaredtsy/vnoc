@@ -10,10 +10,10 @@ const rowOf = (r: TaskRow) => ({ id: r.id, number: r.number, mark: r.mark, line:
 
 const relationOf = (r: TaskRelation) => ({ number: r.row.number, line: r.row.line, mark: r.row.mark, named: r.row.node?.name ?? null, reason: r.reason.words, node: r.reason.node?.name ?? null, more: r.reason.more });
 
-/** The controls the panel draws to edit its task, as the core's `allows` has them: the title, the why of a touch, the plan, the rules. A task the core allows no edit on draws none. */
+/** The controls the panel draws to edit its task, as the core's `allows` has them: the title, the description, the why of a read, the plan, the rules. A task the core allows no edit on draws none. */
 export const controlsOf = (task: Pick<NonNullable<TaskAnswer["task"]>, "row"> | null): string[] => {
   const allows = task?.row.allows;
-  return allows ? [...(allows.title ? ["title"] : []), ...(allows.why ? ["why"] : []), ...(allows.plan ? ["plan"] : []), ...(allows.rules ? ["rules"] : [])] : [];
+  return allows ? [...(allows.title ? ["title"] : []), ...(allows.description ? ["description"] : []), ...(allows.why ? ["why"] : []), ...(allows.plan ? ["plan"] : []), ...(allows.rules ? ["rules"] : [])] : [];
 };
 
 /** The sections as drawn, in the words the core gave: what the suite checks the panel against. */
@@ -23,7 +23,8 @@ export function sectionsOf(s: TaskSections | null): TaskDrawn["sections"] {
     sentBack: s.sent_back && { by: s.sent_back.by, when: s.sent_back.when, text: s.sent_back.text },
     handoff: s.handoff && { by: s.handoff.by, next: s.handoff.next, tried: s.handoff.tried, watchOut: s.handoff.watch_out, branch: s.handoff.branch },
     changedSince: s.changed_since,
-    why: s.why,
+    description: s.description,
+    descriptionFrom: s.description_from?.title ?? null,
     plan: s.plan,
     planLines: s.plan_lines,
     touches: s.touches.map((t) => ({ role: t.role, mark: t.mark, node: t.node.address, name: t.node.name, kind: t.node.kind, file: t.file, why: t.why, place: t.place.text, depth: t.depth, tie: t.tie, edit: t.edit })),

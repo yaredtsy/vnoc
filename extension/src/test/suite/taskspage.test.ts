@@ -65,10 +65,10 @@ function plan(file: string, top?: string, agent = false): string {
 function bigPlan(top: string): string {
   const out: string[] = [];
   for (let u = 0; u < 4; u++) {
-    out.push(`[[task]]\nkey = "u${u}"\nunder = "${top}"\ntitle = "Unit ${u + 1}"\nunit = true\nkind = "feature"\n`);
+    out.push(`[[task]]\nkey = "u${u}"\nunder = "${top}"\ntitle = "Unit ${u + 1}"\ndescription = "a made-up unit of leaves, to draw"\nunit = true\nkind = "feature"\n`);
     for (let p = 0; p < 5; p++) {
       out.push(`[[task]]\nkey = "u${u}p${p}"\nunder = "u${u}"\ntitle = "Part ${p + 1}"\n`);
-      for (let l = 0; l < 10; l++) out.push(`[[task]]\nkey = "u${u}p${p}l${l}"\nunder = "u${u}p${p}"\ncreates = "blog/big/u${u}p${p}.py::u${u}_p${p}_leaf_${l}"\nnode-kind = "function"\nwhy = "makes step ${l + 1} of part ${p + 1} of unit ${u + 1}"\n`);
+      for (let l = 0; l < 10; l++) out.push(`[[task]]\nkey = "u${u}p${p}l${l}"\nunder = "u${u}p${p}"\ncreates = "blog/big/u${u}p${p}.py::u${u}_p${p}_leaf_${l}"\nnode-kind = "function"\ndescription = "makes step ${l + 1} of part ${p + 1} of unit ${u + 1}"\n`);
     }
   }
   return out.join("\n");
@@ -282,7 +282,7 @@ suite("The Tasks page", () => {
     // the panel on the page is the blocks of layout A, as the dock's is
     await until("the blocks", () => last()!.panelBlocks.length > 0, 30_000);
     const blocks = last()!.panelBlocks;
-    assert.deepStrictEqual(blocks.map((b) => b.name), ["Why", "Plan", "Touches", "Waits for", "Waited for by", "Rules", "Documents", "Fields"]);
+    assert.deepStrictEqual(blocks.map((b) => b.name), ["Description", "Plan", "Touches", "Waits for", "Waited for by", "Rules", "Documents", "Fields"]);
     assert.deepStrictEqual(blocks.filter((b) => b.count !== null).map((b) => `${b.name} ${b.count}`).slice(0, 2), ["Touches 2", "Waits for 2"]);
     await until("the TASKS section has it", () => api.tasksDrawn().at(-1)?.selected === save);
     assert.strictEqual(canvasTabs().length, before, "a click selects, and never moves you to another tab");

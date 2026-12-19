@@ -107,6 +107,7 @@
               "all": 6,
               "allows": {
                 "add": true,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -123,6 +124,8 @@
               "changed": null,
               "chips": [],
               "depth": 0,
+              "description": "people can like a post, and see how many likes it has",
+              "description_from": null,
               "done": 0,
               "dropped": 0,
               "due": null,
@@ -162,6 +165,7 @@
               "all": 3,
               "allows": {
                 "add": true,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -178,6 +182,8 @@
               "changed": null,
               "chips": [],
               "depth": 0,
+              "description": "a user follows other users, and the feed shows the posts of the ones they follow",
+              "description_from": null,
               "done": 0,
               "dropped": 0,
               "due": null,
@@ -217,6 +223,7 @@
               "all": 1,
               "allows": {
                 "add": true,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -233,6 +240,8 @@
               "changed": null,
               "chips": [],
               "depth": 0,
+              "description": "the field body of a post becomes text, in every node that reads or writes it",
+              "description_from": null,
               "done": 0,
               "dropped": 0,
               "due": null,
@@ -283,6 +292,7 @@
               "all": null,
               "allows": {
                 "add": true,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -293,6 +303,11 @@
               "changed": null,
               "chips": [],
               "depth": 0,
+              "description": "a small blog: posts, comments and a feed",
+              "description_from": {
+                "id": "miniblog:miniblog",
+                "title": "Miniblog"
+              },
               "done": null,
               "dropped": 0,
               "due": null,
@@ -338,6 +353,7 @@
               "all": null,
               "allows": {
                 "add": true,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -348,6 +364,11 @@
               "changed": null,
               "chips": [],
               "depth": 0,
+              "description": "a small blog: posts, comments and a feed",
+              "description_from": {
+                "id": "miniblog:miniblog",
+                "title": "Miniblog"
+              },
               "done": null,
               "dropped": 0,
               "due": null,
@@ -393,6 +414,7 @@
               "all": null,
               "allows": {
                 "add": true,
+                "description": true,
                 "moves": true,
                 "plan": true,
                 "rules": true,
@@ -403,6 +425,11 @@
               "changed": null,
               "chips": [],
               "depth": 0,
+              "description": "a small blog: posts, comments and a feed",
+              "description_from": {
+                "id": "miniblog:miniblog",
+                "title": "Miniblog"
+              },
               "done": null,
               "dropped": 0,
               "due": null,

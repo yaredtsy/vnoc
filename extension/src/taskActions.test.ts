@@ -108,7 +108,7 @@ test("the first line of an answer is the sentence of what happened", () => {
 // ------------------------------------------------------------------------------------------------------------------ making and changing a task (TK24a)
 
 const row = (id: string, number: string, line: string, add: boolean, depth = 0): TaskRow =>
-  ({ id, number, line, depth, allows: { add, title: true, why: false, plan: true, moves: true } }) as TaskRow;
+  ({ id, number, line, depth, allows: { add, title: true, description: true, why: false, plan: true, moves: true } }) as TaskRow;
 
 test("a part is added by two answers: a part, and its title", async () => {
   const h = host({ choose: ["part"], input: ["Rate limits"] });
@@ -116,21 +116,21 @@ test("a part is added by two answers: a part, and its title", async () => {
   assert.deepEqual(h.sent, [{ method: "vnoc/tasksDo", params: { verb: "add", id: "p1", title: "Rate limits" } }]);
 });
 
-test("a leaf that changes is added by four answers: a leaf, the role, the node searched by name, and its why", async () => {
+test("a leaf that changes is added by four answers: a leaf, the role, the node searched by name, and its description", async () => {
   const h = host({ choose: ["leaf", "changes"], node: ["blog/feed.py::rank_posts"], input: ["rank by the count of likes"] });
   await h.actions.add("p1");
-  assert.deepEqual(h.sent, [{ method: "vnoc/tasksDo", params: { verb: "add", id: "p1", role: "changes", node: "blog/feed.py::rank_posts", why: "rank by the count of likes" } }]);
+  assert.deepEqual(h.sent, [{ method: "vnoc/tasksDo", params: { verb: "add", id: "p1", role: "changes", node: "blog/feed.py::rank_posts", description: "rank by the count of likes" } }]);
   assert.deepEqual(h.chosen[1].map((c) => c.id), ["creates", "changes", "adds", "removes"]);
 });
 
 test("a leaf that creates is typed, and says what it makes", async () => {
   const h = host({ choose: ["leaf", "creates", "function"], input: ["blog/store/likes.py::unlike", "undo a like"] });
   await h.actions.add("p1");
-  assert.deepEqual(h.sent[0].params, { verb: "add", id: "p1", role: "creates", node: "blog/store/likes.py::unlike", node_kind: "function", why: "undo a like" });
+  assert.deepEqual(h.sent[0].params, { verb: "add", id: "p1", role: "creates", node: "blog/store/likes.py::unlike", node_kind: "function", description: "undo a like" });
 });
 
 test("Escape at any question sends nothing and says nothing", async () => {
-  // at the first, at the role, at the node, at the why
+  // at the first, at the role, at the node, at the description
   for (const [choose, node, input] of [[[undefined], [], []], [["leaf", undefined], [], []], [["leaf", "adds"], [undefined], []], [["leaf", "adds"], ["a.py::f"], [undefined]]] as const) {
     const h = host({ choose: [...choose], node: [...node], input: [...input] });
     await h.actions.add("p1");
@@ -140,18 +140,20 @@ test("Escape at any question sends nothing and says nothing", async () => {
 });
 
 test("a refused add says every reason, as the core gave them", async () => {
-  const text = "refused: 1 reason. Nothing was written\n  1. new: the why of `creates` is missing";
+  const text = "refused: 1 reason. Nothing was written\n  1. new: the description of `creates` is missing";
   const h = host({ choose: ["part"], input: ["x"], reply: { ok: false, text, refusals: [] } });
   await h.actions.add("p1");
   assert.deepEqual(h.said, [{ level: "error", text, buttons: [] }]);
 });
 
-test("an edit in place is the core's edit, and a why names its touch", async () => {
+test("an edit in place is the core's edit: a description is the task's, and the why of a read names its touch", async () => {
   const h = host();
   await h.actions.edit("ab12", "title", "Show the counts");
+  await h.actions.edit("ab12", "description", "the counts a page shows");
   await h.actions.edit("ab12", "why", "a new why of the node", "a.py::f");
   assert.deepEqual(h.sent.map((s) => s.params), [
     { verb: "edit", id: "ab12", title: "Show the counts" },
+    { verb: "edit", id: "ab12", description: "the counts a page shows" },
     { verb: "edit", id: "ab12", why: "a new why of the node", touch: "a.py::f" },
   ]);
 });
@@ -229,7 +231,7 @@ test("*As the agent reads it* opens the brief's tab, and its text is the core's,
 });
 
 const partRow = (id: string, number: string, depth: number, kind: TaskRow["kind"], add: boolean): TaskRow =>
-  ({ id, number, parent: null, depth, kind, mark: "◇", state: "proposed", role: null, line: id, right: null, done: null, all: null, dropped: 0, has_children: true, node: null, bar: [], chips: [], held_by: null, allows: { add, title: true, why: false, plan: true, rules: true, moves: true } }) as TaskRow;
+  ({ id, number, parent: null, depth, kind, mark: "◇", state: "proposed", role: null, line: id, description: null, description_from: null, right: null, done: null, all: null, dropped: 0, has_children: true, node: null, bar: [], chips: [], held_by: null, allows: { add, title: true, description: true, why: false, plan: true, rules: true, moves: true } }) as TaskRow;
 
 test("New Task Here asks an idea or a leaf first; an idea is a draft about the node, sent with no task for the core to find the top one; Escape sends nothing", async () => {
   const h = host({ choose: ["idea", undefined], input: ["Cache the feed", "x"] });
@@ -245,14 +247,14 @@ test("New Task Here, a leaf: the part is asked (only a part that takes a child),
   const h = host({ rows, choose: ["leaf", "p1", "changes"], input: ["rank by likes"] });
   await h.actions.newHere("blog/feed.py::rank_posts");
   assert.deepEqual(h.chosen[1].map((c) => c.id), ["u1", "p1"], "a leaf and a ripple take none");
-  assert.deepEqual(h.sent[0].params, { verb: "add", id: "p1", role: "changes", node: "blog/feed.py::rank_posts", why: "rank by likes" });
+  assert.deepEqual(h.sent[0].params, { verb: "add", id: "p1", role: "changes", node: "blog/feed.py::rank_posts", description: "rank by likes" });
 });
 
 test("New Task Here, a leaf that creates: the node is typed, starting from the node it was chosen on, and what it makes is asked", async () => {
   const h = host({ rows: [partRow("p1", "1.1", 1, "part", true)], choose: ["leaf", "p1", "creates", "function"], input: ["blog/store/likes.py::drop_like", "remove a like"] });
   await h.actions.newHere("blog/store/likes.py");
   assert.equal((h.inputs[0] as { value?: string }).value, "blog/store/likes.py");
-  assert.deepEqual(h.sent[0].params, { verb: "add", id: "p1", role: "creates", node: "blog/store/likes.py::drop_like", node_kind: "function", why: "remove a like" });
+  assert.deepEqual(h.sent[0].params, { verb: "add", id: "p1", role: "creates", node: "blog/store/likes.py::drop_like", node_kind: "function", description: "remove a like" });
 });
 
 test("New Task Here, a leaf, with no part to put it under: says so and sends nothing", async () => {

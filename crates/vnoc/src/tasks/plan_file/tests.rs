@@ -99,9 +99,10 @@ fn accepted(c: &Checked) {
 
 const UNIT: &str = r#"
 [[task]]
-key   = "u"
-title = "Likes"
-unit  = true
+key         = "u"
+title       = "Likes"
+description = "people can like a post, and see how many likes it has"
+unit        = true
 "#;
 
 /// A unit with one leaf, `extra` being the keys of the leaf after its `under`.
@@ -165,7 +166,7 @@ fn a_toml_syntax_error_is_one_refusal_with_its_line_and_reading_stops_there() {
 
 #[test]
 fn a_misspelled_key_is_refused_with_the_nearest_key_and_a_wrong_form_with_every_other_reason() {
-    let refusals = parse("[[task]]\nkey = \"a\"\nchnages = \"x\"\nwhy = 3\n").unwrap_err();
+    let refusals = parse("[[task]]\nkey = \"a\"\nchnages = \"x\"\ndescription = 3\n").unwrap_err();
     assert!(
         refusals
             .iter()
@@ -175,7 +176,7 @@ fn a_misspelled_key_is_refused_with_the_nearest_key_and_a_wrong_form_with_every_
     assert!(
         refusals
             .iter()
-            .any(|r| r.why.contains("`why` must be text")),
+            .any(|r| r.why.contains("`description` must be text")),
         "{refusals:?}"
     );
     // a key at the top of the file, and a key twice
@@ -208,7 +209,7 @@ fn a_leaf_with_two_writes_is_refused_with_the_rule() {
 #[test]
 fn a_plan_by_you_is_todo_by_an_agent_proposed_and_a_draft_is_a_draft() {
     let text = format!(
-        "{UNIT}\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"\n\n[[task]]\nkey = \"d\"\nunder = \"u\"\ntitle = \"Later\"\n"
+        "{UNIT}\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n\n[[task]]\nkey = \"d\"\nunder = \"u\"\ntitle = \"Later\"\n"
     );
     let mine = run_in(&text, &empty(), &you(), Intent::New);
     accepted(&mine);
@@ -238,7 +239,7 @@ fn places_are_the_order_of_the_file_and_a_step_made_by_the_core_is_at_place_0() 
         ["f1", "f2", "f3"]
             .iter()
             .map(|n| format!(
-                "[[task]]\nkey = \"{n}\"\nunder = \"u\"\ncreates = \"blog/new.py::{n}\"\nnode-kind = \"function\"\nwhy = \"one more thing that the new module keeps for {n}\"\n"
+                "[[task]]\nkey = \"{n}\"\nunder = \"u\"\ncreates = \"blog/new.py::{n}\"\nnode-kind = \"function\"\ndescription = \"one more thing that the new module keeps for {n}\"\n"
             ))
             .collect::<String>()
     );
@@ -274,7 +275,7 @@ fn places_are_the_order_of_the_file_and_a_step_made_by_the_core_is_at_place_0() 
 #[test]
 fn creates_on_an_address_that_exists_is_refused_with_changes_or_reads() {
     let c = run(&one_leaf(
-        "creates = \"blog/text.py::clean_text\"\nnode-kind = \"function\"\nwhy = \"clean the text a second time, quietly\"",
+        "creates = \"blog/text.py::clean_text\"\nnode-kind = \"function\"\ndescription = \"clean the text a second time, quietly\"",
     ));
     assert!(
         refused_with(&c, "use `changes` to change it, or `reads` to read it"),
@@ -284,23 +285,109 @@ fn creates_on_an_address_that_exists_is_refused_with_changes_or_reads() {
 }
 
 #[test]
-fn a_why_that_says_nothing_is_refused_with_the_rule() {
+fn a_description_that_says_nothing_is_refused_with_the_rule_and_one_that_is_left_out_is_the_one_above()
+ {
+    // a leaf's own description that only repeats its role and its node (FR1: `description-min-words`)
     let c = run(&one_leaf(
-        "changes = \"blog/feed.py::rank_posts\"\nwhy = \"changes rank_posts\"",
+        "changes = \"blog/feed.py::rank_posts\"\ndescription = \"changes rank_posts\"",
     ));
     assert!(
         refused_with(&c, "only repeats the role and the node's name"),
         "{:?}",
         reasons(&c)
     );
-    let c = run(&one_leaf("changes = \"blog/feed.py::rank_posts\""));
+    assert!(refused_with(&c, "the description"), "{:?}", reasons(&c));
+    // one that says something is accepted
+    accepted(&run(&one_leaf(
+        "changes = \"blog/feed.py::rank_posts\"\ndescription = \"changes rank_posts: the newest first on a tie\"",
+    )));
+    // none: the leaf has the one of the task above it, and nothing is refused
+    accepted(&run(&one_leaf("changes = \"blog/feed.py::rank_posts\"")));
+}
+
+#[test]
+fn a_description_is_one_line_of_at_most_120_characters_on_any_task() {
+    let long = "x ".repeat(61);
+    let c = run(&one_leaf(&format!(
+        "changes = \"blog/feed.py::rank_posts\"\ndescription = \"{}\"",
+        long.trim()
+    )));
+    assert!(
+        refused_with(&c, "121 characters: at most 120"),
+        "{:?}",
+        reasons(&c)
+    );
+    // a parent is held to the line too, though not to the count of words
+    let c = run(&format!(
+        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Part\"\ndescription = \"{}\"\n",
+        long.trim()
+    ));
+    assert!(refused_with(&c, "at most 120"), "{:?}", reasons(&c));
+    let c = run(&format!(
+        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Part\"\ndescription = \"changes it\"\n"
+    ));
+    accepted(&c);
+    let c = run(&format!(
+        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Part\"\ndescription = \"  \"\n"
+    ));
+    assert!(refused_with(&c, "it is empty"), "{:?}", reasons(&c));
+}
+
+#[test]
+fn a_why_on_a_write_is_refused_with_the_fix_and_a_read_keeps_its_why() {
+    // the form of the file refuses it, with the fix, beside every other reason
+    let refusals = parse(&one_leaf(
+        "changes = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"",
+    ))
+    .unwrap_err();
+    assert!(
+        refusals.iter().any(|r| r.why.contains("a write has no why")
+            && r.fix.contains("say it as the task's `description")),
+        "{refusals:?}"
+    );
+    // on a task that writes nothing it is refused the same way: the key is no key of a task
+    let refusals = parse(&format!(
+        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Part\"\nwhy = \"a part\"\n"
+    ))
+    .unwrap_err();
+    assert!(
+        refusals
+            .iter()
+            .any(|r| r.why.contains("a write has no why")),
+        "{refusals:?}"
+    );
+    // a read has one, and needs it
+    accepted(&run(&one_leaf(
+        "changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\nreads = [ { node = \"blog/text.py::clean_text\", why = \"to see what it strips\" } ]",
+    )));
+    let c = run(&one_leaf(
+        "changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\nreads = [ { node = \"blog/text.py::clean_text\" } ]",
+    ));
     assert!(refused_with(&c, "it is missing"), "{:?}", reasons(&c));
+}
+
+#[test]
+fn a_top_task_with_no_description_is_refused_and_one_with_its_own_is_not() {
+    // nothing is above a top to give it one (rule S9)
+    let c = run("[[task]]\nkey = \"u\"\ntitle = \"Likes\"\n");
+    assert!(refused_with(&c, "no description"), "{:?}", reasons(&c));
+    assert!(
+        refused_with(&c, "`description = "),
+        "the fix names the key: {:?}",
+        c.refusals
+    );
+    accepted(&run(
+        "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post\"\n",
+    ));
+    // a leaf that is the top of its plan has its own too
+    let c = run("[[task]]\nkey = \"a\"\nchanges = \"blog/feed.py::rank_posts\"\n");
+    assert!(refused_with(&c, "no description"), "{:?}", reasons(&c));
 }
 
 #[test]
 fn a_leaf_with_children_is_refused() {
     let text = format!(
-        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"\n\n[[task]]\nkey = \"c\"\nunder = \"p\"\nchanges = \"blog/feed.py::build_feed\"\nwhy = \"feed the ranked posts to the page\"\n"
+        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n\n[[task]]\nkey = \"c\"\nunder = \"p\"\nchanges = \"blog/feed.py::build_feed\"\ndescription = \"feed the ranked posts to the page\"\n"
     );
     let c = run(&text);
     assert!(
@@ -314,7 +401,7 @@ fn a_leaf_with_children_is_refused() {
 fn a_node_that_is_not_there_is_refused_for_every_role_and_a_bare_repository_says_why() {
     for role in ["changes", "adds", "removes"] {
         let c = run(&one_leaf(&format!(
-            "{role} = \"blog/nothing.py::nothing\"\nwhy = \"do something with the nothing that is there\""
+            "{role} = \"blog/nothing.py::nothing\"\ndescription = \"do something with the nothing that is there\""
         )));
         assert!(
             refused_with(&c, "is not in the code and no leaf creates it"),
@@ -325,7 +412,7 @@ fn a_node_that_is_not_there_is_refused_for_every_role_and_a_bare_repository_says
     }
     // a read says how to name the draft that will give it
     let c = run(&one_leaf(
-        "changes = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"\nreads = [ { node = \"blog/nothing.py::x\", why = \"to look at it\" } ]",
+        "changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\nreads = [ { node = \"blog/nothing.py::x\", why = \"to look at it\" } ]",
     ));
     assert!(
         refused_with(&c, "`from = \"<draft>\"`"),
@@ -339,7 +426,7 @@ fn a_node_that_is_not_there_is_refused_for_every_role_and_a_bare_repository_says
     let mut cx = ctx(&plan, &code, &you, Intent::New);
     cx.bare = true;
     let file = parse(&one_leaf(
-        "changes = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"",
+        "changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"",
     ))
     .unwrap();
     let c = check(&file, &cx);
@@ -349,18 +436,18 @@ fn a_node_that_is_not_there_is_refused_for_every_role_and_a_bare_repository_says
         reasons(&c)
     );
     // a plan of `creates` is accepted there
-    let file = parse(&one_leaf("creates = \"blog/new.py::fresh\"\nnode-kind = \"function\"\nwhy = \"make the first thing the module keeps\"")).unwrap();
+    let file = parse(&one_leaf("creates = \"blog/new.py::fresh\"\nnode-kind = \"function\"\ndescription = \"make the first thing the module keeps\"")).unwrap();
     accepted(&check(&file, &cx));
 }
 
 #[test]
 fn a_creates_needs_a_kind_that_fits_its_address() {
     let c = run(&one_leaf(
-        "creates = \"blog/new.py::f\"\nwhy = \"make the first thing the module keeps\"",
+        "creates = \"blog/new.py::f\"\ndescription = \"make the first thing the module keeps\"",
     ));
     assert!(refused_with(&c, "has no `node-kind`"), "{:?}", reasons(&c));
     let c = run(&one_leaf(
-        "creates = \"blog/new.py::f\"\nnode-kind = \"file\"\nwhy = \"make the first thing the module keeps\"",
+        "creates = \"blog/new.py::f\"\nnode-kind = \"file\"\ndescription = \"make the first thing the module keeps\"",
     ));
     assert!(refused_with(&c, "does not fit"), "{:?}", reasons(&c));
 }
@@ -371,7 +458,7 @@ fn a_creates_needs_a_kind_that_fits_its_address() {
 fn a_creates_on_the_name_of_something_else_is_refused_until_it_is_answered_and_the_line_is_kept() {
     let leaf = |ok: &str| {
         one_leaf(&format!(
-            "creates = \"blog/new.py::count\"\nnode-kind = \"function\"\nwhy = \"count the posts that a user has liked\"\n{ok}"
+            "creates = \"blog/new.py::count\"\nnode-kind = \"function\"\ndescription = \"count the posts that a user has liked\"\n{ok}"
         ))
     };
     let c = run(&leaf(""));
@@ -405,7 +492,7 @@ fn a_creates_on_the_name_of_something_else_is_refused_until_it_is_answered_and_t
 
 fn ripple_of(nodes: &[(&str, &str)], extra: &str) -> String {
     let mut text = one_leaf(&format!(
-        "changes = \"blog/text.py::clean_text\"\nwhy = \"strip the text of every title and body\"\n{extra}\n[task.ripple]\nmode = \"with\"\nwhy = \"every caller of clean_text\"\n"
+        "changes = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n{extra}\n[task.ripple]\nmode = \"with\"\nwhy = \"every caller of clean_text\"\n"
     ));
     for (node, tie) in nodes {
         text += &format!("\n[[task.ripple.nodes]]\nchanges = \"{node}\"\ntie = \"{tie}\"\n");
@@ -418,7 +505,7 @@ fn a_ripple_node_with_no_tie_is_refused_and_one_that_does_not_name_the_leafs_nod
  {
     // no tie
     let text = one_leaf(
-        "changes = \"blog/text.py::clean_text\"\nwhy = \"strip the text of every title and body\"\n[task.ripple]\nmode = \"with\"\nwhy = \"every caller of clean_text\"\n[[task.ripple.nodes]]\nchanges = \"blog/api/posts.py::create_post\"\n",
+        "changes = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[task.ripple]\nmode = \"with\"\nwhy = \"every caller of clean_text\"\n[[task.ripple.nodes]]\nchanges = \"blog/api/posts.py::create_post\"\n",
     );
     assert!(refused_with(&run(&text), "has no `tie`"));
     // a node that names `clean_text`
@@ -451,11 +538,11 @@ fn a_ripple_node_with_no_tie_is_refused_and_one_that_does_not_name_the_leafs_nod
 #[test]
 fn a_ripple_has_a_mode_a_why_two_at_most_one_of_each_mode_and_no_reads() {
     let text = one_leaf(
-        "changes = \"blog/text.py::clean_text\"\nwhy = \"strip the text of every title and body\"\n[task.ripple]\nwhy = \"every caller\"\n",
+        "changes = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[task.ripple]\nwhy = \"every caller\"\n",
     );
     assert!(refused_with(&run(&text), "has no `mode`"));
     let three = one_leaf(
-        "changes = \"blog/text.py::clean_text\"\nwhy = \"strip the text of every title and body\"\n[[task.ripple]]\nmode = \"with\"\nwhy = \"a\"\n[[task.ripple]]\nmode = \"after\"\nwhy = \"b\"\n[[task.ripple]]\nmode = \"after\"\nwhy = \"c\"\n",
+        "changes = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[[task.ripple]]\nmode = \"with\"\nwhy = \"a\"\n[[task.ripple]]\nmode = \"after\"\nwhy = \"b\"\n[[task.ripple]]\nmode = \"after\"\nwhy = \"c\"\n",
     );
     assert!(
         refused_with(&run(&three), "has 3 ripples"),
@@ -546,7 +633,7 @@ fn the_widest_ripples_are_on_top_and_a_test_tie_is_a_test() {
 
 fn creates(key: &str, node: &str, kind: &str) -> String {
     format!(
-        "[[task]]\nkey = \"{key}\"\nunder = \"u\"\ncreates = \"{node}\"\nnode-kind = \"{kind}\"\nwhy = \"the {key} that the new module keeps for the likes\"\n"
+        "[[task]]\nkey = \"{key}\"\nunder = \"u\"\ncreates = \"{node}\"\nnode-kind = \"{kind}\"\ndescription = \"the {key} that the new module keeps for the likes\"\n"
     )
 }
 
@@ -571,14 +658,16 @@ fn three_leaves_in_a_new_file_and_none_for_the_file_get_one_creation_leaf_that_t
         (touch.role, touch.node.to_string()),
         (Role::Creates, "blog/likes.py".to_string())
     );
+    assert!(touch.why.is_none(), "a write has no why");
     assert!(
-        touch
-            .why
+        appended[0]
+            .file
+            .description
             .as_deref()
             .unwrap()
             .starts_with("holds one, two, three"),
         "{:?}",
-        touch.why
+        appended[0].file.description
     );
     let marked: Vec<&String> = c
         .answer
@@ -666,7 +755,7 @@ fn one_leaf_alone_in_a_new_file_gets_none_and_a_new_folder_with_two_new_files_ge
 fn a_removal_with_a_caller_that_nothing_changes_is_named_and_refused_until_it_is_answered() {
     let removal = |extra: &str| {
         one_leaf(&format!(
-            "removes = \"blog/text.py::clean_text\"\nwhy = \"the text is cleaned by the store now\"\n{extra}"
+            "removes = \"blog/text.py::clean_text\"\ndescription = \"the text is cleaned by the store now\"\n{extra}"
         ))
     };
     let c = run(&removal(""));
@@ -700,7 +789,7 @@ fn a_removal_with_a_caller_that_nothing_changes_is_named_and_refused_until_it_is
 fn a_removal_with_every_caller_in_its_ripple_or_changed_by_an_earlier_leaf_is_accepted_and_a_helper_must_be_named_by_the_leaf()
  {
     let mut text = one_leaf(
-        "removes = \"blog/text.py::clean_text\"\nwhy = \"the text is cleaned by the store now\"\n[task.ripple]\nmode = \"with\"\nwhy = \"its callers stop calling it\"\n",
+        "removes = \"blog/text.py::clean_text\"\ndescription = \"the text is cleaned by the store now\"\n[task.ripple]\nmode = \"with\"\nwhy = \"its callers stop calling it\"\n",
     );
     for n in [
         "blog/api/posts.py::create_post",
@@ -715,7 +804,7 @@ fn a_removal_with_every_caller_in_its_ripple_or_changed_by_an_earlier_leaf_is_ac
     accepted(&c);
     // a helper that the leaf's node does not name is `untied`
     let helper = one_leaf(
-        "changes = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"\n[task.ripple]\nmode = \"with\"\nwhy = \"a helper goes\"\n[[task.ripple.nodes]]\nremoves = \"blog/text.py::clean_text\"\ntie = \"helper\"\n",
+        "changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n[task.ripple]\nmode = \"with\"\nwhy = \"a helper goes\"\n[[task.ripple.nodes]]\nremoves = \"blog/text.py::clean_text\"\ntie = \"helper\"\n",
     );
     let c = run(&helper);
     assert!(
@@ -758,7 +847,7 @@ fn a_read_of_what_nothing_creates_is_refused_naming_the_drafts_and_a_from_that_i
  {
     let (plan, draft, _) = with_draft();
     let text = format!(
-        "[[task]]\nkey = \"u\"\ntitle = \"U\"\nunit = true\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"\nreads = [ {{ node = \"blog/nothing.py::x\", why = \"to look at it\"{} }} ]\n",
+        "[[task]]\nkey = \"u\"\ntitle = \"U\"\ndescription = \"the unit of the test\"\nunit = true\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\nreads = [ {{ node = \"blog/nothing.py::x\", why = \"to look at it\"{} }} ]\n",
         ""
     );
     let c = run_in(&text, &plan, &you(), Intent::New);
@@ -790,8 +879,8 @@ fn split(extra_on_draft: &str, leaves: &str, draft: &TaskId) -> String {
     )
 }
 
-const FIND: &str = "[[task]]\nkey = \"s1\"\ncreates = \"blog/search.py::find\"\nnode-kind = \"function\"\nwhy = \"the posts that have a word in their title\"\n";
-const MARK: &str = "[[task]]\nkey = \"s2\"\ncreates = \"blog/search.py::mark\"\nnode-kind = \"function\"\nwhy = \"the word, marked in a line of text\"\n";
+const FIND: &str = "[[task]]\nkey = \"s1\"\ncreates = \"blog/search.py::find\"\nnode-kind = \"function\"\ndescription = \"the posts that have a word in their title\"\n";
+const MARK: &str = "[[task]]\nkey = \"s2\"\ncreates = \"blog/search.py::mark\"\nnode-kind = \"function\"\ndescription = \"the word, marked in a line of text\"\n";
 
 #[test]
 fn a_split_must_answer_each_node_others_read_from_its_draft_and_each_one_unanswered_is_named() {
@@ -840,7 +929,7 @@ fn gives_makes_the_reader_follow_and_not_given_makes_its_touch_gone_with_the_why
     let (plan, draft, reader) = with_draft();
     let gives = "gives = [ { expected = \"blog/search.py::mark\", node = \"blog/search.py::highlight\", why = \"named for what it does\" } ]";
     let leaves = format!(
-        "{FIND}[[task]]\nkey = \"s3\"\ncreates = \"blog/search.py::highlight\"\nnode-kind = \"function\"\nwhy = \"the word, marked in a line of text\"\n"
+        "{FIND}[[task]]\nkey = \"s3\"\ncreates = \"blog/search.py::highlight\"\nnode-kind = \"function\"\ndescription = \"the word, marked in a line of text\"\n"
     );
     let c = run_in(
         &split(gives, &leaves, &draft),
@@ -936,7 +1025,7 @@ fn a_split_against_its_scope_names_what_nothing_writes_and_what_is_outside_and_a
     );
     // one that writes one of the two: the other is named, and nothing is out of scope
     let inside = format!(
-        "{both}[[task]]\nkey = \"s3\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank the found posts by their words\"\n"
+        "{both}[[task]]\nkey = \"s3\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank the found posts by their words\"\n"
     );
     let c = run_in(
         &split("", &inside, &draft),
@@ -1002,7 +1091,7 @@ fn a_draft_that_becomes_a_leaf_keeps_its_id_and_its_place_and_its_old_words_are_
     let plan = rows.plan();
     let place = plan.task(&draft).unwrap().file.place;
     let text = format!(
-        "[[task]]\nkey = \"{draft}\"\nplan = \"Count the likes of one post.\"\ncreates = \"blog/likes.py::tally\"\nnode-kind = \"function\"\nwhy = \"how many likes a post has, none is zero\"\n"
+        "[[task]]\nkey = \"{draft}\"\nplan = \"Count the likes of one post.\"\ncreates = \"blog/likes.py::tally\"\nnode-kind = \"function\"\ndescription = \"how many likes a post has, none is zero\"\n"
     );
     let file = parse(&text).unwrap();
     let (code, who) = (code(), you());
@@ -1061,8 +1150,8 @@ fn the_difference_of_a_replace_is_exact_and_a_leaf_in_review_is_kept_or_refused(
     let plan = rows.plan();
     let text = format!(
         "[[task]]\nkey = \"u\"\nunder = \"{top}\"\ntitle = \"Likes\"\nunit = true\n\
-         [[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank by how many likes a post has\"\n\
-         [[task]]\nkey = \"c\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\nwhy = \"strip the text of a like's note\"\n"
+         [[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by how many likes a post has\"\n\
+         [[task]]\nkey = \"c\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of a like's note\"\n"
     );
     let _ = a;
     let c = run_in(&text, &plan, &agent(), Intent::Replace(unit.clone()));
@@ -1082,7 +1171,7 @@ fn the_difference_of_a_replace_is_exact_and_a_leaf_in_review_is_kept_or_refused(
         ],
         "one why changed, one leaf gone, one added"
     );
-    assert!(c.answer.difference[0].note.as_deref() == Some("the why changed"));
+    assert!(c.answer.difference[0].note.as_deref() == Some("the description changed"));
     let (old, trashed) = c.trash.clone().unwrap();
     assert_eq!(old, unit);
     assert!(trashed.contains(&unit) && trashed.len() == 3);
@@ -1135,7 +1224,7 @@ fn a_second_split_that_drops_a_leaf_in_review_is_refused_for_that_leaf_and_keeps
     );
     let plan = rows.plan();
     // the new split does not write the node in review
-    let text = "[[task]]\nkey = \"x\"\nchanges = \"blog/text.py::clean_text\"\nwhy = \"strip the text of a like's note\"\n";
+    let text = "[[task]]\nkey = \"x\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of a like's note\"\n";
     let c = run_in(
         text,
         &plan,
@@ -1154,7 +1243,7 @@ fn a_second_split_that_drops_a_leaf_in_review_is_refused_for_that_leaf_and_keeps
         reasons(&c)
     );
     // one that keeps it: the old leaf is kept, and is not made again
-    let text = "[[task]]\nkey = \"x\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"\n[[task]]\nkey = \"y\"\nchanges = \"blog/text.py::clean_text\"\nwhy = \"strip the text of a like's note\"\n";
+    let text = "[[task]]\nkey = \"x\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n[[task]]\nkey = \"y\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of a like's note\"\n";
     let c = run_in(
         text,
         &plan,
@@ -1213,7 +1302,7 @@ fn the_same_plan_sent_twice_is_answered_already_and_a_file_changed_a_little_is_a
 #[test]
 fn the_one_check_serves_a_change_of_a_task_as_it_serves_a_plan() {
     let first = run(&one_leaf(
-        "changes = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"",
+        "changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"",
     ));
     let plan = fold(
         first
@@ -1223,12 +1312,12 @@ fn the_one_check_serves_a_change_of_a_task_as_it_serves_a_plan() {
             .collect(),
     );
     let leaf = first.new.iter().find(|n| n.file.has_write()).unwrap();
-    // a why that says nothing, through `edit`
+    // a description that says nothing, through `edit`
     let c = crate::tasks::edit::edit(
         &ctx(&plan, &code(), &you(), Intent::New),
         &leaf.id,
         &crate::tasks::edit::EditSpec {
-            why: Some("changes rank_posts".to_string()),
+            description: Some("changes rank_posts".to_string()),
             ..Default::default()
         },
     );
@@ -1239,10 +1328,10 @@ fn the_one_check_serves_a_change_of_a_task_as_it_serves_a_plan() {
     );
     // a ripple of four through `edit` is not asked for, but a creation the leaf now makes is held against the code
     let mut file = leaf.file.clone();
-    file.touches[0] = crate::tasks::task::Touch::with_why(
+    file.description = Some("clean the text a second time, quietly".to_string());
+    file.touches[0] = crate::tasks::task::Touch::new(
         Role::Creates,
-        "blog/text.py::clean_text",
-        "clean the text a second time, quietly",
+        crate::tasks::address::Address::parse("blog/text.py::clean_text").unwrap(),
     );
     file.touches[0].kind = Some(crate::tasks::address::Kind::Function);
     let c = check_changed(
@@ -1263,7 +1352,7 @@ fn the_one_check_serves_a_change_of_a_task_as_it_serves_a_plan() {
 }
 
 #[test]
-fn an_edit_gives_an_appended_leaf_a_real_why_and_the_mark_goes() {
+fn an_edit_gives_an_appended_leaf_a_real_description_and_the_mark_goes() {
     let text = format!(
         "{UNIT}\n{}{}",
         creates("f1", "blog/likes.py::one", "function"),
@@ -1286,7 +1375,7 @@ fn an_edit_gives_an_appended_leaf_a_real_why_and_the_mark_goes() {
         &ctx(&plan, &code(), &you(), Intent::New),
         &appended.id,
         &crate::tasks::edit::EditSpec {
-            why: Some("the module of likes, the one place the page asks".to_string()),
+            description: Some("the module of likes, the one place the page asks".to_string()),
             ..Default::default()
         },
     );
@@ -1294,7 +1383,7 @@ fn an_edit_gives_an_appended_leaf_a_real_why_and_the_mark_goes() {
     let re = c.rewritten.iter().find(|r| r.id == appended.id).unwrap();
     assert!(!re.file.auto, "the mark goes");
     assert_eq!(
-        re.file.write().unwrap().why.as_deref(),
+        re.file.description.as_deref(),
         Some("the module of likes, the one place the page asks")
     );
 }
@@ -1366,7 +1455,7 @@ fn a_needs_a_move_and_the_marks_of_a_task_by_hand_are_checked_too() {
 fn a_rename_by_you_is_made_at_once_and_the_readers_follow_and_by_an_agent_it_is_a_proposal_on_the_leaf()
  {
     let text = format!(
-        "{UNIT}\n{}[[task]]\nkey = \"r\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"\nreads = [ {{ node = \"blog/likes.py::tally\", why = \"how many likes a post has\" }} ]\n",
+        "{UNIT}\n{}[[task]]\nkey = \"r\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\nreads = [ {{ node = \"blog/likes.py::tally\", why = \"how many likes a post has\" }} ]\n",
         creates("c", "blog/likes.py::tally", "function")
     );
     let first = run(&text);
@@ -1471,7 +1560,7 @@ fn a_rename_by_you_is_made_at_once_and_the_readers_follow_and_by_an_agent_it_is_
 #[test]
 fn an_exported_plan_is_read_back_as_the_same_plan() {
     let text = format!(
-        "{UNIT}\n{}[[task]]\nkey = \"r\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\nwhy = \"strip the text of every title and body\"\nplan = \"Words.\"\n[task.ripple]\nmode = \"after\"\nwhy = \"every caller of clean_text\"\n[[task.ripple.nodes]]\nchanges = \"blog/api/posts.py::create_post\"\ntie = \"caller\"\n",
+        "{UNIT}\n{}[[task]]\nkey = \"r\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\nplan = \"Words.\"\n[task.ripple]\nmode = \"after\"\nwhy = \"every caller of clean_text\"\n[[task.ripple.nodes]]\nchanges = \"blog/api/posts.py::create_post\"\ntie = \"caller\"\n",
         creates("c", "blog/likes.py::tally", "function")
     );
     let first = run(&text);
@@ -1608,7 +1697,7 @@ fn a_creation_leaf_that_is_needed_late_is_appended_at_place_0_or_in_a_new_step_u
     );
     let unit = first.new[0].id.clone();
     let second = format!(
-        "[[task]]\nkey = \"f2\"\nunder = \"{unit}\"\ncreates = \"blog/likes.py::two\"\nnode-kind = \"function\"\nwhy = \"the second thing the module of likes keeps\"\n"
+        "[[task]]\nkey = \"f2\"\nunder = \"{unit}\"\ncreates = \"blog/likes.py::two\"\nnode-kind = \"function\"\ndescription = \"the second thing the module of likes keeps\"\n"
     );
     let c = run_in(&second, &plan, &you(), Intent::New);
     accepted(&c);
@@ -1674,7 +1763,7 @@ fn a_creation_leaf_that_is_needed_late_is_appended_at_place_0_or_in_a_new_step_u
 
 fn creates_bare(key: &str, node: &str) -> String {
     format!(
-        "[[task]]\nkey = \"{key}\"\ncreates = \"{node}\"\nnode-kind = \"function\"\nwhy = \"the {key} that the new module keeps for the search\"\n"
+        "[[task]]\nkey = \"{key}\"\ncreates = \"{node}\"\nnode-kind = \"function\"\ndescription = \"the {key} that the new module keeps for the search\"\n"
     )
 }
 
@@ -1682,7 +1771,7 @@ fn creates_bare(key: &str, node: &str) -> String {
 
 fn rename(extra: &str, nodes: &[(&str, &str)]) -> String {
     let mut text = one_leaf(&format!(
-        "changes = \"blog/models/post.py::Post\"\nwhy = \"the field body becomes text, and excerpt reads it\"\n[task.ripple]\nmode = \"after\"\nwhy = \"who reads post.body\"\n{extra}\n"
+        "changes = \"blog/models/post.py::Post\"\ndescription = \"the field body becomes text, and excerpt reads it\"\n[task.ripple]\nmode = \"after\"\nwhy = \"who reads post.body\"\n{extra}\n"
     ));
     for (node, tie) in nodes {
         text += &format!("\n[[task.ripple.nodes]]\nchanges = \"{node}\"\ntie = \"{tie}\"\n");
@@ -1856,7 +1945,7 @@ fn a_node_that_only_names_the_word_is_no_refusal_when_it_is_left_out() {
 /// A plan of a unit with a part, two leaves under it (one with a ripple), and a leaf directly under the unit.
 fn plan_to_edit() -> (Plan, Vec<(String, TaskId)>) {
     let text = format!(
-        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Clean the text\"\n\n[[task]]\nkey = \"a\"\nunder = \"p\"\nchanges = \"blog/text.py::clean_text\"\nwhy = \"strip the text of every title and body\"\n[task.ripple]\nmode = \"with\"\nwhy = \"every caller of clean_text\"\n[[task.ripple.nodes]]\nchanges = \"blog/api/posts.py::create_post\"\ntie = \"caller\"\n\n[[task]]\nkey = \"b\"\nunder = \"p\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"\n\n[[task]]\nkey = \"c\"\nunder = \"u\"\nchanges = \"blog/feed.py::build_feed\"\nwhy = \"feed the ranked posts to the page\"\n"
+        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Clean the text\"\n\n[[task]]\nkey = \"a\"\nunder = \"p\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[task.ripple]\nmode = \"with\"\nwhy = \"every caller of clean_text\"\n[[task.ripple.nodes]]\nchanges = \"blog/api/posts.py::create_post\"\ntie = \"caller\"\n\n[[task]]\nkey = \"b\"\nunder = \"p\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n\n[[task]]\nkey = \"c\"\nunder = \"u\"\nchanges = \"blog/feed.py::build_feed\"\ndescription = \"feed the ranked posts to the page\"\n"
     );
     let first = run(&text);
     accepted(&first);
@@ -1892,7 +1981,7 @@ fn a_task_allows_an_edit_exactly_when_its_command_accepts_it() {
                 match what {
                     "add" => allowed.add,
                     "title" => allowed.title,
-                    "why" => allowed.why,
+                    "description" => allowed.description,
                     "plan" => allowed.plan,
                     _ => allowed.moves,
                 },
@@ -1923,15 +2012,32 @@ fn a_task_allows_an_edit_exactly_when_its_command_accepts_it() {
             ),
         );
         says(
-            "why",
+            "description",
             &edit(
                 &ctx,
                 &id,
                 &EditSpec {
-                    why: Some("strip the text of every title and body, again".to_string()),
+                    description: Some("strip the text of every title and body, again".to_string()),
                     ..EditSpec::default()
                 },
             ),
+        );
+        // a why is the why of one touch: the edit is allowed when some touch of the task takes it
+        let some_touch_takes_a_why = plan.touches(&id).iter().any(|t| {
+            !edit(
+                &ctx,
+                &id,
+                &EditSpec {
+                    why: Some("what the node is needed for, again".to_string()),
+                    touch: Some(t.node.to_string()),
+                    ..EditSpec::default()
+                },
+            )
+            .is_refused()
+        });
+        assert_eq!(
+            some_touch_takes_a_why, allowed.why,
+            "{label}: why: allows says {allowed:?}"
         );
         says(
             "plan",
@@ -1967,10 +2073,17 @@ fn nothing_hangs_on_a_leaf_or_a_ripple_and_a_ripple_has_no_words_of_its_own() {
     let (code, you) = (code(), you());
     let ctx = ctx(&plan, &code, &you, Intent::New);
     // what the screens are told
-    assert!(allows(&plan, &part).add && !allows(&plan, &part).why);
-    assert!(!allows(&plan, &leaf).add && allows(&plan, &leaf).why && allows(&plan, &leaf).moves);
+    assert!(
+        allows(&plan, &part).add && allows(&plan, &part).description && !allows(&plan, &part).why
+    );
+    // a leaf that writes has a description to edit and no why: a write has none
+    let a_leaf = allows(&plan, &leaf);
+    assert!(!a_leaf.add && a_leaf.description && !a_leaf.why && a_leaf.moves);
     let r = allows(&plan, &ripple);
-    assert!(!r.add && !r.title && !r.plan && !r.moves, "{r:?}");
+    assert!(
+        !r.add && !r.title && !r.description && !r.plan && !r.moves,
+        "{r:?}"
+    );
     // and the commands say the same, with the rule, and write nothing
     let under_leaf = add(
         &ctx,
@@ -1998,7 +2111,7 @@ fn nothing_hangs_on_a_leaf_or_a_ripple_and_a_ripple_has_no_words_of_its_own() {
         },
     );
     assert!(
-        refused_with(&title, "no title or plan of its own"),
+        refused_with(&title, "no title, description or plan of its own"),
         "{:?}",
         reasons(&title)
     );
@@ -2008,7 +2121,7 @@ fn nothing_hangs_on_a_leaf_or_a_ripple_and_a_ripple_has_no_words_of_its_own() {
 
 #[test]
 fn a_date_in_a_plan_file_is_written_on_its_task_and_one_that_is_not_a_day_is_refused() {
-    let text = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\nunit = true\ndue = \"2026-12-20\"\n\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"\ndue = \"2026-12-10\"\n";
+    let text = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post\"\nunit = true\ndue = \"2026-12-20\"\n\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\ndue = \"2026-12-10\"\n";
     let c = run(text);
     accepted(&c);
     let unit = c.new.iter().find(|n| n.file.unit).unwrap();
@@ -2083,7 +2196,7 @@ fn a_date_in_a_plan_file_is_written_on_its_task_and_one_that_is_not_a_day_is_ref
 #[test]
 fn edit_due_writes_the_date_and_its_note_and_none_takes_it_off_and_an_agent_is_refused() {
     let first = run(&one_leaf(
-        "changes = \"blog/feed.py::rank_posts\"\nwhy = \"rank by the count of likes\"",
+        "changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"",
     ));
     let plan = fold(
         first
@@ -2198,5 +2311,137 @@ fn edit_due_writes_the_date_and_its_note_and_none_takes_it_off_and_an_agent_is_r
         refused_with(&c, "a ripple has no date of its own"),
         "{:?}",
         reasons(&c)
+    );
+}
+
+// ------------------------------------------------------------------------------------------------------------------ edit --description, edit --why (FR1)
+
+#[test]
+fn edit_description_works_on_a_parent_and_on_a_leaf_and_an_empty_one_takes_it_away() {
+    use crate::tasks::edit::{EditSpec, edit};
+    let (plan, named) = plan_to_edit();
+    let id = |key: &str| named.iter().find(|(k, _)| k == key).unwrap().1.clone();
+    let (part, leaf) = (id("p"), id("b"));
+    let (code, you) = (code(), you());
+    let ctx = ctx(&plan, &code, &you, Intent::New);
+    let said = |id: &TaskId, text: &str| {
+        edit(
+            &ctx,
+            id,
+            &EditSpec {
+                description: Some(text.to_string()),
+                ..EditSpec::default()
+            },
+        )
+    };
+    // a parent
+    let c = said(&part, "the text is cleaned in one place");
+    accepted(&c);
+    let re = c.rewritten.iter().find(|r| r.id == part).unwrap();
+    assert_eq!(
+        re.file.description.as_deref(),
+        Some("the text is cleaned in one place")
+    );
+    assert!(
+        re.records
+            .iter()
+            .any(|r| matches!(r, Pending::Note(n) if n.starts_with("description was \"\", now"))),
+        "the log says what it was and what it is now"
+    );
+    // a leaf
+    let c = said(&leaf, "rank by the count of likes, then the newest first");
+    accepted(&c);
+    assert_eq!(
+        c.rewritten[0].file.description.as_deref(),
+        Some("rank by the count of likes, then the newest first")
+    );
+    // a line that says nothing is refused, as in a plan
+    let c = said(&leaf, "changes rank_posts");
+    assert!(
+        refused_with(&c, "only repeats the role"),
+        "{:?}",
+        reasons(&c)
+    );
+    // an empty one takes it away: the leaf has the one above it
+    let c = said(&leaf, "");
+    accepted(&c);
+    assert!(c.rewritten[0].file.description.is_none());
+    // the top has nothing above it: it keeps its own
+    let top = plan.roots()[0].clone();
+    let c = said(&top, "");
+    assert!(refused_with(&c, "no description"), "{:?}", reasons(&c));
+}
+
+#[test]
+fn edit_why_needs_a_touch_and_that_touch_is_a_read() {
+    use crate::tasks::edit::{EditSpec, edit};
+    let first = run(&one_leaf(
+        "changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\nreads = [ { node = \"blog/text.py::clean_text\", why = \"to see what it strips\" } ]",
+    ));
+    accepted(&first);
+    let plan = fold(
+        first
+            .new
+            .iter()
+            .map(|n| (n.id.clone(), n.file.clone()))
+            .collect(),
+    );
+    let leaf = first.new.iter().find(|n| n.file.has_write()).unwrap();
+    let (code, you) = (code(), you());
+    let ctx = ctx(&plan, &code, &you, Intent::New);
+    let why = |touch: Option<&str>| {
+        edit(
+            &ctx,
+            &leaf.id,
+            &EditSpec {
+                why: Some("what it strips from the text".to_string()),
+                touch: touch.map(str::to_string),
+                ..EditSpec::default()
+            },
+        )
+    };
+    // no touch: refused, with the command that works
+    let c = why(None);
+    assert!(
+        refused_with(&c, "needs `--touch <node>`"),
+        "{:?}",
+        reasons(&c)
+    );
+    assert!(refused_with(&c, "--description"), "{:?}", reasons(&c));
+    // the write: refused, a write has no why
+    let c = why(Some("blog/feed.py::rank_posts"));
+    assert!(refused_with(&c, "a write has no why"), "{:?}", reasons(&c));
+    assert!(refused_with(&c, "--description"), "{:?}", reasons(&c));
+    // the read: changed
+    let c = why(Some("blog/text.py::clean_text"));
+    accepted(&c);
+    let re = c.rewritten.iter().find(|r| r.id == leaf.id).unwrap();
+    let read = re
+        .file
+        .touches
+        .iter()
+        .find(|t| t.role == Role::Reads)
+        .unwrap();
+    assert_eq!(read.why.as_deref(), Some("what it strips from the text"));
+}
+
+#[test]
+fn a_stored_file_with_a_why_on_its_write_is_one_problem_and_the_rest_loads() {
+    use crate::tasks::task::TaskFile;
+    let file = TaskFile::parse(
+        "description = \"rank by the count of likes\"\nstate = \"todo\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"blog/feed.py::rank_posts\"\nwhy = \"a why a write does not have\"\n\n[[touch]]\nrole = \"reads\"\nnode = \"blog/text.py::clean_text\"\nwhy = \"what it strips\"\n",
+    )
+    .unwrap();
+    assert_eq!(file.problems.len(), 1, "{:?}", file.problems);
+    assert!(
+        file.problems[0].contains("a write has none") && file.problems[0].contains("`description`"),
+        "{:?}",
+        file.problems
+    );
+    // the rest of the file loaded
+    assert_eq!(file.touches.len(), 2);
+    assert_eq!(
+        file.description.as_deref(),
+        Some("rank by the count of likes")
     );
 }

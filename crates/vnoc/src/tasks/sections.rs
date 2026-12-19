@@ -118,7 +118,7 @@ pub struct TouchRow {
     pub tie: Option<String>,
     /// a ripple's node the agent said was not needed after all, and why
     pub skipped: Option<String>,
-    /// the why may be edited here (`edit --why --touch`): the core's `allows.why`, on the task's own touches
+    /// the why may be edited here (`edit --why --touch`): the core's `allows.why`, on the task's own reads (a write has no why)
     pub edit: bool,
 }
 
@@ -234,6 +234,22 @@ pub struct Fields {
     pub with: Option<String>,
 }
 
+/// The task a description is from: its id, to select it, and its title.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DescribedFrom {
+    pub id: String,
+    pub title: String,
+}
+
+impl DescribedFrom {
+    pub fn of(from: &brief::DescriptionFrom) -> DescribedFrom {
+        DescribedFrom {
+            id: from.id.clone(),
+            title: from.title.clone(),
+        }
+    }
+}
+
 /// Every section of the panel's Brief tab.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Sections {
@@ -241,8 +257,10 @@ pub struct Sections {
     pub handoff: Option<HandoffNote>,
     /// what changed in what it was planned against: *`a.py::f` is now `a.py::g`*
     pub changed_since: Vec<String>,
-    /// one line: what its write is for
-    pub why: Option<String>,
+    /// one line: what the task does, its own or the one above it (`model/00` §7)
+    pub description: Option<String>,
+    /// the task above that says it, when it is not the task's own
+    pub description_from: Option<DescribedFrom>,
     /// `plan.md`
     pub plan: Option<String>,
     /// how many lines `plan.md` has; 0 with none
@@ -287,11 +305,12 @@ pub(super) fn sections(
             branch: h.branch.clone(),
         }),
         changed_since: brief.since_planned.clone(),
-        why: brief
-            .write
-            .first()
-            .and_then(|w| w.why.clone())
-            .or_else(|| node.and_then(|n| n.file.why.clone())),
+        description: brief.description.as_ref().map(|d| d.text.clone()),
+        description_from: brief
+            .description
+            .as_ref()
+            .and_then(|d| d.from.as_ref())
+            .map(DescribedFrom::of),
         plan: brief.plan.clone(),
         plan_lines: brief.plan.as_deref().map_or(0, |p| p.lines().count()),
         plan_head: brief
@@ -405,11 +424,18 @@ fn touch_row(ctx: &Ctx, task: &TaskId, touch: &Touch, depth: usize, edit: bool) 
 fn touches(ctx: &Ctx, id: &TaskId, allows: &Allows) -> Vec<TouchRow> {
     let plan = ctx.plan;
     let own = plan.touches(id);
+    // the why of a touch is edited where the core says (`edit::has_a_why`): a read's, and a ripple's node's until FR2; never a write's
+    let editable = |t: &Touch| {
+        allows.why
+            && plan
+                .task(id)
+                .is_some_and(|n| super::edit::has_a_why(&n.file, t))
+    };
     let is_write = |t: &&Touch| t.role.is_write() && !t.found;
     let mut rows: Vec<TouchRow> = own
         .iter()
         .filter(is_write)
-        .map(|t| touch_row(ctx, id, t, 0, allows.why))
+        .map(|t| touch_row(ctx, id, t, 0, editable(t)))
         .collect();
     for ripple in plan.ripples(id) {
         rows.extend(
@@ -422,7 +448,7 @@ fn touches(ctx: &Ctx, id: &TaskId, allows: &Allows) -> Vec<TouchRow> {
     rows.extend(
         own.iter()
             .filter(|t| !is_write(t))
-            .map(|t| touch_row(ctx, id, t, 0, allows.why)),
+            .map(|t| touch_row(ctx, id, t, 0, editable(t))),
     );
     rows
 }
@@ -595,7 +621,10 @@ fn grouped(draw: &Draw, me: &TaskId, related: Vec<(TaskId, Relation)>, waiting: 
         })
         .collect();
     let tree = if mine.is_empty() {
-        members.into_iter().map(|m| WaitItem::Row(m.relation)).collect()
+        members
+            .into_iter()
+            .map(|m| WaitItem::Row(m.relation))
+            .collect()
     } else {
         level(draw, &order, &mine, members, None, waiting)
     };
