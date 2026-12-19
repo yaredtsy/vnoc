@@ -132,7 +132,7 @@ One line on the task: what it does. For a leaf it is what the leaf does to its n
 
 | Rule | Why |
 |---|---|
-| **every task has one, at every level**: at most 120 characters, no line break | a plan reads the same from the top to a leaf: a title, and one line |
+| **every task has one, at every level**: at most 120 characters, no line break. The top task has nothing above it: it has its own | a plan reads the same from the top to a leaf: a title, and one line |
 | **a task with none has the one of the nearest task above it** ([`00`](00-one-rule.md) §7) | twelve leaves under *update all callers* are said once, on their parent. A leaf writes its own when it needs other words |
 | a leaf's own description that only repeats the role or the name is refused: *"changes checkout_order"*, *"update function"* | the one text an agent will try to fill with nothing. The check is small: after dropping the role's word and the node's name, at least three words are left (`[tasks] description-min-words`) |
 | it is the task's, not the node's | two leaves that change one node have two different reasons |

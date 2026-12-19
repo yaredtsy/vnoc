@@ -55,6 +55,34 @@ The rules of [`01-order.md`](01-order.md) §2 hold for each. Three more:
 | **FR7** | **Documents.** A `[[doc]]` has one of `file` (a file in the task's own folder), `path` (in the repository) or `url`, and may have `name`, `why`, `always`. Any `.md` file in a task's folder with no `[[doc]]` line is its document. A brief prints the task's own files; the files of the tasks above it marked `always`, the top first, 40 lines in all and then by name; `path` and `url` are named, never printed. `edit --doc <name> --file <from> [--always]` writes one; `edit --rules-file` is that command with `--doc rules.md --always`. In a plan file: `plan` (the text of `plan.md`), and `[[task.doc]]` with `text`, `path` or `url` | `store.rs` (`read_text`, `put_text`: any name), `task.rs` (`Doc`), `told.rs`, `brief.rs`, `edit.rs`, `cli/args.rs`, `plan_file.rs`; the panel's Brief and its *Edit rules* | a task with `spec.md` and `notes.md` shows both; a file marked `always` on the top task is in the brief of a leaf three levels down, with its source; a task with one file and nothing else works |
 | **FR8** | **The child limit.** `[tasks] children = { min = 2, max = 5 }` in the settings; `children` on a task (`{ max = 9 }`, `"any"`); the nearest wins. `plan`'s answer names each parent outside it: `wide`, `single`. `ok = { wide = "<why>" }` on the parent answers it. Never a refusal. A row outside its limit has a quiet mark in the tree and the List | `when.rs`, `told.rs`, `plan_file/rules.rs`, `plan_file/answer.rs`, `list.rs`, `serve.rs`; the row views | the top of `--big` is named `wide`; a parent of the kind `list` is not, by the `children = "any"` of its table. **A by-hand look by the user comes after this step**: kinds, documents and the limit together |
 
+### FR1, written out
+
+Its rows of [`01-order.md`](01-order.md) §6 are decided. One commit, then a `docs:` commit with *FR1, as built* under this section.
+The ripple is not touched: its `why` and its touches' whys stay as they are until FR2, and are not flagged.
+
+| File | What changes |
+|---|---|
+| `tasks/task.rs` | `description` on `TaskFile`, read and printed. A `[[touch]]` that writes has no `why`; one in a stored file is one line of `problems`, and the rest loads. A read's `why` stays required |
+| `tasks/why.rs`, `tasks/when.rs` | the check of one line, 120 characters, holds for every description; the count of words (`[tasks] description-min-words`, 3) holds for a leaf's own: the role's word and the node's name dropped first. `why-min-words` is gone |
+| `tasks/plan_file.rs`, `plan_file/rules.rs`, `plan_file/build.rs` | `description` in `TASK_KEYS`. `why` on a task with a write is refused, with the fix *say it as the task's `description`*. A top task with no description is refused (S9) |
+| `tasks/told.rs`, `tasks/brief.rs` | the description is one walk up the tree ([`../model/00`](../model/00-one-rule.md) §7): the task's own, or the nearest above, with where it is from. The brief's WRITE line prints it; one from above ends *(from 1.2 Store likes)* |
+| `tasks/ghosts.rs` | a ghost's description, its dashed card and what search finds it by, is the leaf's description, its own or from above |
+| `tasks/edit.rs`, `tasks/act.rs`, `cli/args.rs`, `cli/task/{read,plan,you}.rs` | `edit --description` on any task; `edit --why` needs `--touch <n>` and that touch is a read; `add --description`, required with no `--under`; `add --changes <node>` takes no `--why`. `plan`'s hint for a leaf with no line says `edit <id> --description` |
+| `tasks/serve.rs`, `shared/tasks.ts` | `description` and `descriptionFrom: { id, title } \| null` on what the panel and the rows get; the `edit` verb takes `description`; the `why` an edit allows becomes `description` |
+| `extension/src/taskActions.ts` | the inputs *Why: what does it do to …* (Add a leaf, New Task Here) ask for the leaf's description; adding a top task on screen asks for one |
+| the panel's Brief, and every view that shows a write's why | the description, and *from above* when it is not the task's own. Every hit of `why` in `webview/src`, `extension/src` and `shared` is a read's why, a need's, a doc's, a drop's, or becomes the description |
+| the fixture `miniblog-plan/` | `likes.toml`, `follows.toml`: each write's `why` becomes the leaf's `description`; parents get one where the tests need it; `miniblog.toml` gets *a small blog: posts, comments and a feed*. `rename.toml`: the leaf `post`'s `why` becomes its description, and `rename` gets one; its `[task.ripple]` stays as it is |
+| `tools/tasks-try/run.mjs`, `--big` | the plans it writes carry descriptions, not a write's why |
+| `storage/02` §2, `agents/02` §4 | their examples, to the forms of §4 above for `description` only; in the same commit as the code |
+
+Tests: every fixture plan reads; `show` of a likes leaf with its own description, and of one with none (*from above*, its
+source named); `plan --dry-run` with `why` on a write (the refusal and its fix), with a top task with no description, and with
+a leaf's description *changes save_like* (the count of words); `edit --description` on a parent and on a leaf; `edit --why` on a
+write refused; a stored `task.toml` with `why` on a write loads with one problem; the window test of the panel's Brief. The
+golden files made again and read.
+
+Commit: `tasks FR1: a description on every task; a write has no why`.
+
 After FR8: **TK7**, as §5 has it.
 
 ## 4. The files after it

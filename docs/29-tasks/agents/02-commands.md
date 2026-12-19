@@ -33,7 +33,7 @@ commands
 | **the agent's** | `plan --file <f>\|-` | a whole tree, proposed (§4). `--under <draft>`: split one draft into its subtasks. `--experiment`, `--replace`, `--dry-run` | 1 |
 | | `next` | take the next ready leaf under what this worktree holds, print its brief. `next <unit>`: take that unit first | 1 |
 | | `note "<text>" [--ran "<command>" --got "<result>"]` | a line in the log of the leaf in hand: what you will do, or what was just done and what came of it | 1 |
-| | `touch <role> <node> --why "…"` | "I must also touch this node". On a ripple in hand: `--tie <tie>` adds a node to it | 1 |
+| | `touch reads <node> --why "…"` | "I must also read this node": a read on the leaf in hand. A write found while working is a new leaf beside it (`add --changes <node>`), never a second write on the leaf | 1 |
 | | `skip <node> "<why>"` | a node of the ripple in hand needs no change after all | 1 |
 | | `ask "<text>" --option "…" --option "…" --pick <n> --why "…"` | a question; the leaf needs you; go to `next`. In the first build it goes to you; once leads are built, to the lead above the leaf, who decides or passes it up ([`../model/07`](../model/07-plans-and-tasks.md) §4.5) | 1 |
 | | `object "<why>"` | say no, once, to a change that was passed down to the leaf in hand. The lead or you decide | after stop 2 |
@@ -47,8 +47,8 @@ commands
 | | `answer <q> <option> --why "…"` | **the one way to answer anything the core asks** ([`../model/05`](../model/05-situations-and-settings.md) §6): a meeting (`first <id>` · `at-merge` · `no-effect`; the record keeps `a-first` or `b-first`, [`../storage/02`](../storage/02-the-files.md) §5), a drift (`still-right` · `replanned`), where a merge leaf goes (`now` · `at-the-end` · `not-now`), code on another branch (`take` · `wait`), a check of the plan (`ok`). The settings table says whether an agent's answer counts, is a proposal, or is a note | 2 |
 | | `wait [--timeout <s>]` | block until there is something | 4 |
 | | `hook <event>` | for the agent's program, not for the model ([`01`](01-reaching-the-agent.md) §3) | 2 |
-| **yours** | `add "<title>" [--under <id>] [--creates\|--changes\|… <node> --why "…"]` | one task by hand | 1 |
-| | `edit <id>` | title, plan, `--rules-file <file>` (its own `rules.md`, whole), check, kind, labels, `--due <date>` (`none` removes it), `[run]`, `--reviewer` (the stages of its review); a touch's why; `--node <new address>` for a node not built yet: whoever reads it follows. Run by an agent on a leaf of the unit it holds, `--node` is a proposal (`renamed`), and nothing else of `edit` is the agent's ([`../model/02`](../model/02-ghosts-and-new-code.md) §1) | 1 |
+| **yours** | `add "<title>" [--under <id>] [--description "…"] [--creates\|--changes\|… <node>]` | one task by hand. A top task (no `--under`) needs its `--description` | 1 |
+| | `edit <id>` | title, `--description`, plan, `--rules-file <file>` (its own `rules.md`, whole), check, kind, labels, `--due <date>` (`none` removes it), `[run]`, `--reviewer` (the stages of its review); a read's why (`--why --touch <n>`); `--node <new address>` for a node not built yet: whoever reads it follows. Run by an agent on a leaf of the unit it holds, `--node` is a proposal (`renamed`), and nothing else of `edit` is the agent's ([`../model/02`](../model/02-ghosts-and-new-code.md) §1) | 1 |
 | | `move <id> --under <id>\|--before <id>\|--after <id>` | | 1 |
 | | `approve <id> [--without <id>…]` | a proposed plan becomes todo | 1 |
 | | `send-back <id> "<line>"` | say no (§6). Works on any leaf that has not landed, passed or not | 1 |
