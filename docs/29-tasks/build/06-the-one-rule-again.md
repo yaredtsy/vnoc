@@ -356,6 +356,7 @@ The seven, written by `init` and `--defaults` (icons are VS Code's codicon names
 [tasks.kind.feature]
 icon        = "sparkle"
 description = "something new people can use"
+review      = true
 
 [tasks.kind.bug]
 icon        = "bug"
