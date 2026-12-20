@@ -6,7 +6,7 @@ import * as vscode from "vscode";
 
 import type { Notes, StructureResult } from "@vnoc/shared/messages";
 import type { TasksTree } from "@vnoc/shared/tasks.ts";
-import { canvasTabs, guarded, soft, until } from "./util";
+import { approveTop, canvasTabs, guarded, soft, until } from "./util";
 
 // The TASKS tree and one task's panel in a real window, on Miniblog (docs/29-tasks/build/05 TK22, TK23; `runTest.ts` gives this suite a window of its own, a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository). The plan
 // is made by the built `vnoc task plan` on the fixture's `miniblog-plan/`, in another process, as a terminal would. The suite cannot see the pages, so it reads what the section and the panel post
@@ -87,6 +87,7 @@ suite("the TASKS tree", () => {
     const revision = (await api.structure()).revision;
     top = plan("miniblog");
     plan("likes", top);
+    approveTop(workspace(), top);
     plan("follows", top, true); // by an agent: proposed, a plan nobody approved
     await until("the units", () => lines(last(), 0).length === 2, 30_000);
     assert.deepStrictEqual(lines(last(), 0), ["Add likes", "Follow users"]);

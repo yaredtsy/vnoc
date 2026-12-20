@@ -1575,6 +1575,114 @@ fn replace_takes_any_proposed_task_a_part_of_a_plan_too_and_what_is_above_it_sta
     );
 }
 
+/// What `show --json` says a task meets: `(the leaf outside, the node, the name)`.
+fn meets_of(p: &Project, id: &str) -> Vec<(String, String, String)> {
+    let brief = p.json(&["task", "show", id]);
+    brief["meets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| {
+            (
+                m["with"].as_str().unwrap().to_string(),
+                m["node"].as_str().unwrap().to_string(),
+                m["name"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn likes_and_the_rename_meet_on_each_of_their_tasks_follows_and_the_rename_on_post_and_likes_and_follows_not_at_all()
+ {
+    let p = shared();
+    // the rename (d3r0) changes `Post` and `rank_posts`; likes reads `Post` (`Like`) and changes `rank_posts` (`rank_posts`)
+    let likes = meets_of(&p, "k1a0");
+    let say = |w: &str, n: &str, name: &str| (w.to_string(), n.to_string(), name.to_string());
+    assert_eq!(
+        likes,
+        [
+            say("3.1", "blog/models/post.py::Post", "read-while-changed"),
+            say("3.2.4", "blog/feed.py::rank_posts", "both-change"),
+        ]
+    );
+    // on the leaves, each by itself: `Like` meets `Post` of the rename, and `rank_posts` meets `rank_posts`
+    let like = meets_of(&p, "k1b1");
+    assert_eq!(like.len(), 1, "{like:?}");
+    assert_eq!(
+        (like[0].1.as_str(), like[0].2.as_str()),
+        ("blog/models/post.py::Post", "read-while-changed")
+    );
+    let rank = meets_of(&p, &p.real("k1c2"));
+    assert_eq!(rank.len(), 1, "{rank:?}");
+    assert_eq!(
+        (rank[0].1.as_str(), rank[0].2.as_str()),
+        ("blog/feed.py::rank_posts", "both-change")
+    );
+    // the top has no task outside it: nothing
+    assert_eq!(meets_of(&p, "m0a1"), vec![]);
+    // follows reads `Post` and the rename changes it: they meet; follows and likes, which each only read it, do not
+    let follows = meets_of(&p, "f2w0");
+    assert!(
+        follows
+            .iter()
+            .all(|(_, n, name)| n == "blog/models/post.py::Post" && name == "read-while-changed"),
+        "{follows:?}"
+    );
+    assert!(!follows.is_empty(), "follows meets the rename");
+    // two leaves of one plan that write into one new file meet on nothing, and `count_likes` waits for nothing for `likes.py`
+    assert_eq!(meets_of(&p, "k1b3"), vec![]);
+    assert_eq!(meets_of(&p, "k1b2"), vec![]);
+    let count = p.json(&["task", "show", "k1b3"]);
+    assert_eq!(count["waits"], serde_json::json!([]));
+}
+
+#[test]
+fn two_leaves_under_one_parent_that_meet_show_it_on_themselves_and_the_parent_shows_none() {
+    let p = with_top("meets-siblings");
+    let body = "[[task]]\nkey = \"pair\"\nunder = \"TOP\"\ntitle = \"Two changes to the feed\"\ndescription = \"the feed is ranked, and its page is cut\"\n[[task]]\nkey = \"a\"\nunder = \"pair\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the newest first\"\n[[task]]\nkey = \"b\"\nunder = \"pair\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"cut the page at twenty posts\"\n";
+    let out = p.plan_body(body, By::You, &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let ids = ids_of(&p, &out);
+    let id = |k: &str| ids.iter().find(|(key, _)| key == k).unwrap().1.clone();
+    let (pair, a, b) = (id("pair"), id("a"), id("b"));
+    let on_a = meets_of(&p, &a);
+    assert_eq!(on_a.len(), 1, "{on_a:?}");
+    assert_eq!(
+        (on_a[0].1.as_str(), on_a[0].2.as_str()),
+        ("blog/feed.py::rank_posts", "both-change")
+    );
+    assert_eq!(meets_of(&p, &b).len(), 1);
+    assert_eq!(
+        meets_of(&p, &pair),
+        vec![],
+        "the parent has the meetings of its leaves with leaves outside it: none"
+    );
+}
+
+#[test]
+fn a_unit_or_a_step_in_a_plan_file_is_an_unknown_key_with_no_word_of_what_it_was() {
+    let p = with_top("no-unit-key");
+    let unit = ["un", "it"].concat();
+    let step = ["st", "ep"].concat();
+    for key in [unit, step] {
+        let body = format!(
+            "[[task]]\nkey = \"x\"\nunder = \"TOP\"\ntitle = \"X\"\ndescription = \"a task with a word it does not have\"\n{key} = true\n"
+        );
+        let out = p.plan_body(&body, By::You, &["--dry-run"]);
+        assert_eq!(code(&out), 2);
+        let said = p.said(&out);
+        assert!(
+            said.contains(&format!("unknown key `{key}` in a task")),
+            "{said}"
+        );
+        assert!(
+            !said.contains("removed") && !said.contains("no longer") && !said.contains("instead"),
+            "{said}"
+        );
+    }
+}
+
 #[test]
 fn export_then_import_into_an_empty_store_gives_the_same_list() {
     let mut p = with_top("export");

@@ -7,7 +7,7 @@ import * as vscode from "vscode";
 import type { Intent } from "@vnoc/shared/session.ts";
 import type { Notes, StructureResult } from "@vnoc/shared/messages";
 import type { TasksTree } from "@vnoc/shared/tasks.ts";
-import { guarded, soft, until } from "./util";
+import { approveTop, guarded, soft, until } from "./util";
 
 // The plan on the code, in a real window, on Miniblog (docs/29-tasks/build/05 TK25; `runTest.ts` gives this suite a window of its own, a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository).
 // The plans are made by the built `vnoc task plan`, in another process, as a terminal would. The suite cannot see the pages, so it reads what they post (`onCodeDrawn`: the ghost rows and the marks of the
@@ -98,6 +98,7 @@ suiteSetup(async function () {
   // Miniblog's plans: likes by you (so it is approved), follows and rename by an agent (proposed)
   const top = plan("miniblog");
   plan("likes", top);
+  approveTop(workspace(), top);
   plan("follows", top, true);
   plan("rename", top, true);
   // the session can only open what the host's tree has, and the host reads the tree when the page asks: wait for the page's rows, then open the code the rows are made of

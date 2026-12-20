@@ -6,7 +6,7 @@ import * as vscode from "vscode";
 
 import type { Notes } from "@vnoc/shared/messages";
 import type { TasksBacklog, TasksBoard, TasksList, TasksOrder, TasksOverview, TasksPageState, TasksTurn } from "@vnoc/shared/tasks.ts";
-import { canvasTabs, guarded, soft, until } from "./util";
+import { approveTop, canvasTabs, guarded, soft, until } from "./util";
 
 // The Tasks page, in a real window, on Miniblog (docs/29-tasks/build/05 TK33; `runTest.ts` gives this suite a window of its own, a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository).
 // The plans are made by the built `vnoc task plan`, in another process, as a terminal would. The suite cannot see the page, so it reads what the page posts (`tasksPageDrawn`: the words it drew, the rows
@@ -134,6 +134,7 @@ suite("The Tasks page", () => {
     this.timeout(120_000);
     top = plan("miniblog");
     likes = plan("likes", top);
+    approveTop(workspace(), top);
     plan("follows", top, true);
     await until("the Overview of the three units", () => last()?.overview?.work.rows.length === 2 && last()!.message === null, 60_000);
     const drawn = last()!;
@@ -143,7 +144,7 @@ suite("The Tasks page", () => {
     assert.deepStrictEqual(drawn.crumbs, ["Miniblog"], "at the top: the project's name and no path");
     assert.strictEqual(drawn.back, false);
     assert.strictEqual(o.title, "Miniblog");
-    assert.strictEqual(o.size, "2 units · 9 leaves");
+    assert.strictEqual(o.size, "2 tasks · 9 leaves");
     assert.ok(o.counts.includes("proposed"), o.counts);
     // the parts, in the order of the page: the left column, then the right; *late · due soon* only with a date
     assert.deepStrictEqual(o.parts, ["your-turn", "work", "lately", "next-up", "stuck", "busy", "documents"]);
@@ -584,7 +585,7 @@ suite("The Tasks page", () => {
     assert.deepStrictEqual(drawnColumns, coreColumns);
     assert.ok(drawnColumns.includes("1.1.1:0") && drawnColumns.includes("1.1.2:1") && drawnColumns.includes("1.2.2:2"), drawnColumns.join());
     const waited = o.lanes.flatMap((l) => l.leaves).find((l) => l.number === "1.1.2")!;
-    assert.ok(waited.waited !== null && waited.waited.includes("wait for it"), `1.1.2: ${waited.waited}`);
+    assert.ok(waited.waited !== null && /waits? for it/.test(waited.waited), `1.1.2: ${waited.waited}`);
     // the longest chain is drawn stronger, an arrow of it dashed never
     assert.ok(o.arrows.length >= 4 && o.arrows.every((a) => a.byHand === a.dashed), JSON.stringify(o.arrows));
     assert.ok(o.arrows.some((a) => a.chain && a.strong) && o.arrows.every((a) => a.chain === a.strong));
@@ -624,16 +625,16 @@ suite("The Tasks page", () => {
     api.tasksPageClick(`chain:${save}`);
     await until("the chain of 1.1.2", () => last()!.order?.chained?.leaf === save && last()!.order!.chained!.leaves > 0, 60_000);
     const o = last()!.order!;
-    // the chain is the core's, and the page drew what it was given: 1.1.1 before it, 1.1.3, 1.2.1, 1.2.2 after
+    // the chain is the core's, and the page drew what it was given: 1.1.1 before it, 1.2.1 after (1.1.3 writes into the same new file: that is no order)
     const numbers = (pick: (l: (typeof o.lanes)[number]["leaves"][number]) => boolean) => o.lanes.flatMap((l) => l.leaves).filter(pick).map((l) => l.number);
-    assert.deepStrictEqual(numbers((l) => l.picked), ["1.1.1", "1.1.2", "1.1.3", "1.2.1", "1.2.2"]);
+    assert.deepStrictEqual(numbers((l) => l.picked), ["1.1.1", "1.1.2", "1.2.1"]);
     assert.deepStrictEqual(o.lanes.flatMap((l) => l.leaves).filter((l) => l.picked).map((l) => l.id).sort(), [...asked.leaves].sort());
     assert.strictEqual(o.chained!.arrows, asked.arrows.length);
     assert.deepStrictEqual(o.arrows.filter((a) => a.picked).map((a) => `${a.from}:${a.to}`), asked.arrows.map((a) => `${a.from}:${a.to}`));
-    // the rest is dim: follows' and the rename's leaves, and their arrows; none of them is in the chain
+    // the rest is dim: follows' and the rename's leaves, and their arrows; none of them is in the chain. Of likes, the ones in no chain of 1.1.2: 1.1.3 and 1.2.2 (they wait for `Like` and for each other), and the router's
     const dim = numbers((l) => l.dim);
-    assert.ok(dim.length > 0 && dim.every((n) => n !== null && (!n.startsWith("1.") || n === "1.2.3")), `dim: ${dim.join()}`);
-    assert.ok(dim.includes("1.2.3"), "the leaf of likes that registers the router is in no chain of 1.1.2: it is dim too");
+    assert.ok(dim.length > 0 && dim.every((n) => n !== null && (!n.startsWith("1.") || ["1.1.3", "1.2.2", "1.2.3"].includes(n))), `dim: ${dim.join()}`);
+    assert.ok(["1.1.3", "1.2.2", "1.2.3"].every((n) => dim.includes(n)), "the leaves of likes that are in no chain of 1.1.2 are dim too");
     assert.ok(o.arrows.filter((a) => a.picked).every((a) => a.layer === "over" && a.strong && !a.dim), "the chain's arrows are strong, in the layer over the dim cards");
     assert.ok(o.arrows.filter((a) => !a.picked).every((a) => a.layer === "under" && !a.strong && a.dim), "the others stay under and dim, the longest chain's too");
     // the layers, bottom to top: every arrow · the cards · the chain's arrows · the chain's cards
@@ -797,11 +798,12 @@ suite("The Tasks page", () => {
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 
-  test("a focus below the units has no backlog, and the views are kept for the workspace", async function () {
+  test("a leaf has no backlog, a task with tasks under it has its own, and the views are kept for the workspace", async function () {
     this.timeout(60_000);
-    api.tasksPageClick(`focus:${likes}`);
-    await until("the Backlog of a unit", () => last()!.view === "backlog" && last()!.focus === likes && last()!.backlog?.empty !== null, 60_000);
-    assert.ok(last()!.backlog!.empty!.includes("a unit has no ideas"), String(last()!.backlog!.empty));
+    const leaf = await idOfNumber("1.1.2");
+    api.tasksPageClick(`focus:${leaf}`);
+    await until("the Backlog of a leaf", () => last()!.view === "backlog" && last()!.focus === leaf && last()!.backlog?.empty !== null, 60_000);
+    assert.ok(last()!.backlog!.empty!.includes("a leaf has no ideas"), String(last()!.backlog!.empty));
     api.tasksPageClick("focus:");
     api.tasksPageClick("key:4");
     await until("kept", () => api.tasksPageKept()?.view === "order", 30_000);

@@ -6,7 +6,7 @@ import * as vscode from "vscode";
 
 import type { Notes } from "@vnoc/shared/messages";
 import type { TaskButton, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
-import { canvasTabs, guarded, soft, until } from "./util";
+import { approveTop, canvasTabs, guarded, soft, until } from "./util";
 
 // Your turn and your verbs, in a real window, on Miniblog (docs/29-tasks/build/05 TK24; `runTest.ts` gives this suite a window of its own, a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository).
 // The three plans are made by the built `vnoc task plan` as an agent's session, in another process, as a terminal would: three plans nobody approved. The suite cannot see the pages, so it reads what
@@ -104,6 +104,7 @@ suite("Your turn", () => {
     this.timeout(120_000);
     top = plan("miniblog");
     plan("likes", top, true);
+    approveTop(workspace(), top);
     await until("the first plan on the title", () => last()?.yourTurn === 1, 30_000);
     plan("follows", top, true);
     plan("rename", top, true);
@@ -231,17 +232,16 @@ suite("your verbs", () => {
     assert.deepStrictEqual(verbs(), [], "a dropped task has no verb");
   });
 
-  test("a refusal (approve a task in the middle of a proposed unit) is shown with its reason and changes nothing", async function () {
+  test("a task in the middle of a proposed plan has its own Approve: it is approved alone, and the plan above stays proposed and in Your turn", async function () {
     this.timeout(60_000);
     const feed = (await tree()).rows.find((r) => r.line === "build_feed")!;
     await open(feed.id, "build_feed");
-    assert.ok(!verbs()!.includes("approve"), "the core gave no Approve to a task in the middle");
-    const before = said().length;
+    assert.ok(verbs()!.includes("approve"), "the core gave an Approve to a task in the middle");
     await api.taskDo(feed.id, { verb: "approve", label: "Approve", primary: true, ask: null });
-    assert.strictEqual(said().length, before + 1);
-    const refusal = said().at(-1)!;
-    assert.strictEqual(refusal.level, "error");
-    assert.ok(refusal.text.includes("in the middle of a proposed plan") && refusal.text.includes("approve Follow users"), refusal.text);
+    await until("the leaf approved", () => lastPanel()?.id === feed.id && lastPanel()!.head?.state !== "proposed", 30_000);
+    assert.ok(said().at(-1)!.text.startsWith("approved"), said().at(-1)!.text);
+    const follows = (await tree()).rows.find((r) => r.line === "Follow users")!;
+    assert.strictEqual(follows.state, "proposed", "the plan above it is not approved with it");
     assert.strictEqual((await turn()).count, 1);
   });
 

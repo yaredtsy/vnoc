@@ -140,6 +140,10 @@ export function make({ big = false, worked: byHand = false } = {}) {
     const first = plan(p, workspace, file, top, true);
     if (file === "likes") likes = first;
   }
+  // the project's task is yours: it holds the words and the rules of the whole, and it is approved, so that each plan under it is what waits for your yes (*Your turn* has each topmost proposed task, and
+  // approving a task approves what is proposed under it). A task planned alone has no children to be approved with, so its file is written as an approval would write it: `todo`
+  const topFile = join(workspace, ".git/vnoc/tasks/tasks", top, "task.toml");
+  writeFileSync(topFile, readFileSync(topFile, "utf8").replace(/^state = "(draft|proposed)"$/m, 'state = "todo"'));
   if (big) {
     const env = { ...process.env, VNOC_DRIVER: "", VNOC_DRIVERS: "" };
     for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "VNOC_AGENT"]) delete env[name];

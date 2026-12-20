@@ -1,4 +1,6 @@
 import * as assert from "assert";
+import * as fs from "fs";
+import * as path from "path";
 import * as vscode from "vscode";
 
 import { slowdown } from "@vnoc/shared/slowdown.ts";
@@ -173,4 +175,13 @@ export function guarded<A extends object>(api: A): A {
   for (const name of ["codeOf", "editStartRequest", "editSave", "moveToTrash", "moveAllToTrash", "restoreEntry", "resetTours"]) ask(name, () => `api.${name}`);
   if (a.tours && typeof a.tours.list === "function") wrapped.tours = { ...a.tours, list: (...args: unknown[]) => core("vnoc/tours", () => a.tours.list(...args)) };
   return wrapped;
+}
+
+/**
+ * The project's task is yours: it holds the words and the rules of the whole, and it is approved, so that each plan an agent makes under it is what waits for your yes (*Your turn* has each topmost proposed
+ * task, and approving a task approves what is proposed under it). A task planned alone has no children to be approved with, so its file is written as an approval would write it: `todo`.
+ */
+export function approveTop(workspace: string, id: string): void {
+  const file = path.join(workspace, ".git", "vnoc", "tasks", "tasks", id, "task.toml");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/^state = "(draft|proposed)"$/m, 'state = "todo"'));
 }

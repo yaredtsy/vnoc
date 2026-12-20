@@ -5907,7 +5907,86 @@ fn tasks_with_no_store_is_no_rows_and_makes_no_folder_and_a_plan_from_another_pr
 }
 
 #[test]
-fn the_tree_is_the_units_each_with_its_parts_and_its_leaves() {
+fn an_idea_under_the_top_task_is_a_row_of_the_tree_and_every_view_groups_by_the_children_of_its_focus() {
+    let (root, ids) = tasks_planned("by-the-focus");
+    let top = id_of(&ids, "miniblog:miniblog").to_string();
+    let likes = id_of(&ids, "likes:likes").to_string();
+    let mut core = list_core(&root, "2026-12-15");
+    // an idea: a draft under the top task. The tree is the tree from the top, every task: the idea has a row, at the level of the plans
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "add", "id": top, "title": "Comments can be edited" }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    let tree = core.request("vnoc/tasks", Value::Null).unwrap();
+    let rows = tree["rows"].as_array().unwrap();
+    let idea = rows
+        .iter()
+        .find(|r| r["line"] == "Comments can be edited")
+        .expect("an idea under the top task has a row in the tree");
+    assert_eq!((idea["depth"].as_u64(), idea["kind"].as_str()), (Some(0), Some("leaf")));
+    assert_eq!(idea["state"], "draft");
+    assert_eq!(idea["parent"], Value::Null, "the top task is no row: its children are the top of the tree");
+    let heads: Vec<&str> = rows
+        .iter()
+        .filter(|r| r["depth"] == 0)
+        .map(|r| r["line"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        heads,
+        ["Add likes", "Follow users", "Rename Post.body to text", "Comments can be edited"]
+    );
+    // the Overview focused on a task: its children are the work, one row each
+    let overview = core
+        .request("vnoc/tasksOverview", json!({ "focus": likes }))
+        .unwrap();
+    let work: Vec<&str> = overview["work"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["line"].as_str().unwrap())
+        .collect();
+    assert_eq!(work, ["Store likes", "Show them"]);
+    // the Board focused on a task: a card is a child of it
+    let board = core
+        .request("vnoc/tasksBoard", json!({ "focus": likes }))
+        .unwrap();
+    let mut cards: Vec<(&str, &str)> = board_cards(&board)
+        .iter()
+        .map(|c| (c["number"].as_str().unwrap(), c["line"].as_str().unwrap()))
+        .collect();
+    cards.sort();
+    assert_eq!(cards, [("1.1", "Store likes"), ("1.2", "Show them")]);
+    assert!(board_cards(&board).iter().all(|c| c["kind"] == "parent"));
+    // the Order focused on a task: a lane is a child of it
+    let order = core
+        .request("vnoc/tasksOrder", json!({ "focus": likes }))
+        .unwrap();
+    let lanes: Vec<&str> = order["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["line"].as_str().unwrap())
+        .collect();
+    assert_eq!(lanes, ["Store likes", "Show them"]);
+    // the Backlog focused on a task: the list of its children
+    let backlog = core
+        .request("vnoc/tasksBacklog", json!({ "focus": likes }))
+        .unwrap();
+    assert_eq!(backlog["lists"][0]["owner"]["id"], likes.as_str());
+    // the List at the top has the idea too, among the tasks under the top
+    let list = core.request("vnoc/tasksList", json!({})).unwrap();
+    assert!(
+        list_rows(&list).iter().any(|r| r["line"] == "Comments can be edited"),
+        "the List has a row for the idea"
+    );
+    core.finish();
+}
+
+#[test]
+fn the_tree_is_the_plans_each_with_its_parts_and_its_leaves() {
     let (root, _) = tasks_planned("rows");
     let (mut core, _) = tasks_core(&root);
     let tree = core.request("vnoc/tasks", Value::Null).unwrap();

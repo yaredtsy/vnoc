@@ -6,7 +6,7 @@ import * as vscode from "vscode";
 
 import type { Notes } from "@vnoc/shared/messages";
 import type { TaskButton, TasksTree, TasksTrash } from "@vnoc/shared/tasks.ts";
-import { guarded, soft, until, waitFor } from "./util";
+import { approveTop, guarded, soft, until, waitFor } from "./util";
 
 // Making and changing tasks on screen, in a real window, on Miniblog with its three plans nobody approved (docs/29-tasks/build/05 TK24a; `runTest.ts` gives this suite a window of its own, as it does `turn`).
 // The suite cannot click in a webview, type in an input box or pick in a quick pick: it presses through the host (`tasksClick`: the page's own handlers, which draw a control only where the core's `allows` has
@@ -121,6 +121,7 @@ suiteSetup(async function () {
   // the three plans of `pnpm tasks:try`: the project's task by you, then likes, follows and rename by an agent
   top = plan(planFile("miniblog.toml"));
   for (const file of ["likes", "follows", "rename"]) plan(planFile(`${file}.toml`), top, true);
+  approveTop(workspace(), top);
   await until("the three plans", () => last()?.yourTurn === 3, 30_000);
   // unfold the unit of likes and its two parts: their rows are what the tests press
   api.tasksClick(`open:${(await rowOf("Add likes")).id}`);

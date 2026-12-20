@@ -26,14 +26,15 @@ export function Meets({ count, meets }: { count: number; meets: readonly TaskMee
             <TaskRow
               list
               flush
-              face={m.row}
+              face={{ ...m.row, chips: [] }}
               kind={m.row.kind}
               selected={false}
               focused={false}
               right={
                 <span data-part="meet-words" title={m.name} className="inline-flex items-center gap-1">
                   <span>{m.words}</span>
-                  <NodeName node={m.node} />
+                  {/* the row of a leaf is named by its own node, which is the one met on in most cases: the node is said only when it is another */}
+                  {m.row.node?.address !== m.node.address && <NodeName node={m.node} />}
                 </span>
               }
               onClick={() => selectTask(m.row.id)}
