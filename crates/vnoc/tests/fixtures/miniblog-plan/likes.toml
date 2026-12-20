@@ -13,7 +13,11 @@ People can like a post, and see how many likes a post has. A like is one user's 
 
 The feed ranks by likes.
 '''
-rules = '''
+
+[[task.doc]]
+name   = "rules.md"
+always = true
+text   = '''
 a like is never deleted by a post's author
 '''
 
@@ -42,6 +46,19 @@ commit      = "likes: store them"
 check       = "pytest tests/test_posts.py"
 plan        = '''
 Where a like lives, and how it is counted.
+'''
+
+[[task.doc]]
+name = "spec.md"
+text = '''
+A like is the pair (user, post). One user likes a post once; the second like does nothing.
+Counting a post's likes never loads the posts.
+'''
+
+[[task.doc]]
+name = "notes.md"
+text = '''
+Tried a counter on the post: it drifts when a like is undone. Count the pairs instead.
 '''
 
 [[task]]

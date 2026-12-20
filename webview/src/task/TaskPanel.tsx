@@ -7,17 +7,18 @@ import { cn } from "@/lib/utils.ts";
 import { NodeName } from "./look/NodeName.tsx";
 import { StateMark } from "./look/StateMark.tsx";
 import { RoleMark } from "./look/RoleMark.tsx";
-import { blocksOf, planShownOf } from "./blocks.ts";
+import { blocksOf, docsShownOf } from "./blocks.ts";
 import { monoTexts } from "./mono.ts";
 import { on, post } from "../host.ts";
-import { doButton, editPlan, editRules, editTask, openBrief } from "../sidebar/tasks/store.ts";
+import { addDoc, doButton, editDoc, editTask, openBrief } from "../sidebar/tasks/store.ts";
 import { Actions } from "./panel/Actions.tsx";
 import { InPlace } from "./panel/InPlace.tsx";
 import { BriefTab } from "./panel/BriefTab.tsx";
 import { LogTab } from "./panel/LogTab.tsx";
 import { drawnOf } from "./drawn.ts";
-import { copyHandover, dismissPanel, setEditing, setTab, setWaitsMode, toggleWait, togglePlanAll, toggleRule, useTaskPanel } from "./store.ts";
+import { copyHandover, dismissPanel, setEditing, setTab, selectTask, setWaitsMode, toggleDocAll, toggleWait, toggleRule, useTaskPanel } from "./store.ts";
 import { waitGroupKey } from "./panel/waits.ts";
+import { docKey } from "./panel/Documents.tsx";
 import { followSource } from "./panel/follow.ts";
 
 /**
@@ -31,7 +32,7 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
   const tab = useTaskPanel((s) => s.tab);
   const copied = useTaskPanel((s) => s.copied);
   const editing = useTaskPanel((s) => s.editing);
-  const planAll = useTaskPanel((s) => s.planAll);
+  const docsAll = useTaskPanel((s) => s.docsAll);
   const rulesOpen = useTaskPanel((s) => s.rulesOpen);
   const waitsMode = useTaskPanel((s) => s.waitsMode);
   const waitsOpen = useTaskPanel((s) => s.waitsOpen);
@@ -40,7 +41,7 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
   // (the panel on the Tasks page tells the suite through the page's own note)
   // a panel its own ✕ closed draws nothing, and says so: the task is still the window's selection
   const shown = selected !== null && dismissed !== selected;
-  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [], box.current ? { blocks: blocksOf(box.current), planShown: planShownOf(box.current) } : undefined) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown, planAll, rulesOpen, waitsMode, waitsOpen]);
+  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [], box.current ? { blocks: blocksOf(box.current), docsShown: docsShownOf(box.current) } : undefined) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown, docsAll, rulesOpen, waitsMode, waitsOpen]);
   // the extension's test suite cannot click in a webview: it sends the click
   const handover = useRef<string | null>(null);
   handover.current = answer?.task?.handover ?? null;
@@ -56,7 +57,7 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
         if (name !== (side === undefined ? "tasksClick" : "tasksPageClick") || !key) return;
         if (key === "tab:brief" || key === "tab:log") setTab(key === "tab:log" ? "log" : "brief");
         else if (key === "close") dismissPanel();
-        // an edit made in place, as typing in the box and Enter does: `title:<text>`, `description:<text>`, `why:<n>:<text>` (the n-th read), `editplan`
+        // an edit made in place, as typing in the box and Enter does: `title:<text>`, `description:<text>`, `why:<n>:<text>` (the n-th read), `editdoc:<file>`, `adddoc`, `showall:<file>`, `docfrom:<n>`
         else if (key.startsWith("title:") && held.current?.row.allows.title && latest.current.id !== null) editTask(latest.current.id, "title", key.slice("title:".length));
         else if (key.startsWith("description:") && held.current?.row.allows.description && latest.current.id !== null) editTask(latest.current.id, "description", key.slice("description:".length));
         else if (key.startsWith("why:") && held.current?.row.allows.why && latest.current.id !== null) {
@@ -65,21 +66,28 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
           const touch = held.current.sections.touches.filter((t) => t.edit)[Number(n)];
           if (touch) editTask(latest.current.id, "why", text.join(":"), touch.node.address);
         } else if (key === "brief") openBrief(latest.current.id ?? "");
-        else if (key === "editplan" && held.current?.row.allows.plan && latest.current.id !== null) editPlan(latest.current.id);
+        else if (key.startsWith("editdoc:") && held.current?.row.allows.documents && latest.current.id !== null) editDoc(latest.current.id, key.slice("editdoc:".length));
+        else if (key === "adddoc" && held.current?.row.allows.documents && latest.current.id !== null) addDoc(latest.current.id);
         // the switch of the waits blocks, and a group of them opened by its task's number
         else if (key === "waitsmode:tree" || key === "waitsmode:flat") setWaitsMode(key === "waitsmode:flat" ? "flat" : "tree");
         else if (key.startsWith("waitsopen:") && held.current) {
           const group = waitGroupKey(held.current.sections, key.slice("waitsopen:".length));
           if (group !== null) toggleWait(group);
-        } else if (key === "showall" && held.current?.sections.plan_head != null) togglePlanAll();
-        else if (key.startsWith("rulesource:") || key.startsWith("rulemore:")) {
+        } else if (key.startsWith("showall:") && held.current) {
+          // a document of the core's list that has a head: its **Show all**
+          const file = held.current.sections.documents.files.find((f) => f.file === key.slice("showall:".length) && f.head !== null);
+          if (file) toggleDocAll(docKey(file));
+        } else if (key.startsWith("rulesource:") || key.startsWith("rulemore:")) {
           // the n-th rule of the core's list: its source is followed, or its other lines drawn
           const [kind, n] = key.split(":");
           const rule = held.current?.sections.rules[Number(n)];
           if (rule && kind === "rulesource") followSource(rule.source);
           else if (rule && rule.lines.length > 1) toggleRule(Number(n));
-        } else if (key === "editrules" && held.current?.row.allows.rules && latest.current.id !== null) editRules(latest.current.id);
-        else if (key === "handover" && handover.current !== null) copyHandover(handover.current);
+        } else if (key.startsWith("docfrom:") && held.current) {
+          // the n-th file of the Documents block that is from a task above: a click on its source selects that task
+          const from = held.current.sections.documents.files[Number(key.slice("docfrom:".length))]?.from;
+          if (from) selectTask(from.id);
+        } else if (key === "handover" && handover.current !== null) copyHandover(handover.current);
         else if (key.startsWith("verb:")) {
           // a click on one of the panel's buttons, by its verb: only a button the core gave is there to click
           const button = latest.current.buttons.find((b) => b.verb === key.slice("verb:".length));

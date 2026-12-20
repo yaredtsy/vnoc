@@ -22,8 +22,18 @@ Rules:
 - blog/store
   A store is a class with put, get and all.
   Nothing outside blog/store/ reads the dictionary.
-- this work: Miniblog
+
+Documents:
+- plan.md
+  Where a like lives, and how it is counted.
+- notes.md
+  Tried a counter on the post: it drifts when a like is undone. Count the pairs instead.
+- spec.md
+  A like is the pair (user, post). One user likes a post once; the second like does nothing.
+  Counting a post's likes never loads the posts.
+- rules.md (from Miniblog)
   stage files by path
   never touch tests/snapshots by hand
-- this work: Add likes
+- rules.md (from 1 Add likes)
   a like is never deleted by a post's author
+- style (from 1 Add likes): how every part of the blog is written

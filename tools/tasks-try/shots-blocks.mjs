@@ -68,15 +68,15 @@ try {
   await frame.locator("[data-task]", { hasText: "Rename Post.body to text" }).first().click();
   await page.waitForTimeout(900);
   await both(panel, "page-rename");
-  // the rules' editor tab: from 1.1.2's Rules block
+  // a document's editor tab: the ✎ of a file of 1.1 Store likes, in its Documents block
   await frame.locator('[data-crumb="all"]').click().catch(() => {});
   await likes.hover();
   await likes.locator('[data-part="zoom"]').click();
-  await frame.locator("[data-task]", { hasText: "save_like" }).first().click();
-  await panel.locator('[data-block="rules"]').waitFor();
-  await panel.locator('[data-part="edit-rules"]').click();
+  await frame.locator("[data-task]", { hasText: "Store likes" }).first().click();
+  await panel.locator('[data-block="documents"]').waitFor();
+  await panel.locator('[data-part="edit-document"]').first().click();
   await page.waitForTimeout(1500);
-  await page.screenshot({ path: name("rules-tab") });
+  await page.screenshot({ path: name("document-tab") });
   // the dock: the canvas under the page's selected task
   await runCommand(page, "V-NOC: Open Canvas");
   const dock = await (async () => {

@@ -1,6 +1,6 @@
 //! The notes a task is told of, read from the project: every doc of every node in the tree, on the node it is attached to (`docs/29-tasks/model/09` §2,
 //! §3; `build/03` TK4). The core already knows them (`userdata`, the tags of 21 C16); this is the one place that gives them to `tasks::told` as a
-//! [`ListNotes`], with the `rules.md` of each task of the plan beside them.
+//! [`ListNotes`], with the files of each task's folder beside them.
 //!
 //! One pass over the tree reads only the nodes that have docs. The walk up the folders is `tasks::told`'s and is by path, so a folder with no note and no
 //! ID of its own is only a step on the way.
@@ -14,13 +14,15 @@ use crate::tasks::store::Store;
 use crate::tasks::told::{ListNotes, Note};
 use vnoc_domain::NodeId;
 
-/// Every note of the project, and every `rules.md` of the plan.
+/// Every note of the project, and the documents of every task of the plan: the `.md` files of its folder, and the ones its `[[doc]]` lines name.
 pub fn load(project: &Project, tree: &Node, plan: &Plan, store: &Store) -> ListNotes {
     let mut notes = load_nodes(project, tree);
     for id in plan.depth_first() {
-        if let Some(text) = store.read_rules(&id) {
-            notes.push_rules(&id, text);
-        }
+        let named: Vec<String> = plan
+            .task(&id)
+            .map(|n| n.file.docs.iter().filter_map(|d| d.file.clone()).collect())
+            .unwrap_or_default();
+        notes.push_files(&id, store.read_files(&id, &named));
     }
     notes
 }

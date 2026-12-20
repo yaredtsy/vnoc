@@ -12,13 +12,15 @@ use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, val
 
 use super::address::Address;
 use super::day::{Day, NOT_A_DAY};
+use super::docs;
 use super::id::TaskId;
 use super::log::TouchHow;
 use super::plan::Plan;
 use super::plan_file::{
     Checked, Ctx, Intent, Pending, PlanFile, PlanTask, Refusal, Rewritten, check, check_changed,
 };
-use super::task::{CommitMark, Need, Reviewer, Role, Stored, Touch, Words};
+use super::task::{CommitMark, Doc, Need, Reviewer, Role, Stored, TaskFile, Touch, Words};
+use super::told::Notes;
 
 // ------------------------------------------------------------------------------------------------------------------ what a task allows
 
@@ -39,10 +41,8 @@ pub struct Allows {
     pub assigned: bool,
     /// `edit --no-code`: on any task
     pub no_code: bool,
-    /// `edit --body-file`: its `plan.md`
-    pub plan: bool,
-    /// `edit --rules-file`: its own `rules.md`
-    pub rules: bool,
+    /// `edit --doc`: one of its documents, written, taken away, marked `always` or not: on any task
+    pub documents: bool,
     /// `move`
     pub moves: bool,
 }
@@ -78,8 +78,7 @@ pub fn allows(plan: &Plan, id: &TaskId) -> Allows {
             why: false,
             assigned: false,
             no_code: false,
-            plan: false,
-            rules: false,
+            documents: false,
             moves: false,
         };
     };
@@ -90,8 +89,7 @@ pub fn allows(plan: &Plan, id: &TaskId) -> Allows {
         why: node.file.touches.iter().any(has_a_why),
         assigned: true,
         no_code: true,
-        plan: true,
-        rules: true,
+        documents: true,
         moves: true,
     }
 }
@@ -164,15 +162,27 @@ fn clone_ctx<'a>(ctx: &Ctx<'a>) -> Ctx<'a> {
     }
 }
 
+/// What `edit --doc` does to one document of a task (`model/07` §4.4): a file of its folder, with any name.
+#[derive(Debug, Clone, Default)]
+pub struct DocEdit {
+    /// the file's name
+    pub name: String,
+    /// `--file`: the whole new text; an empty one is a document with no words, and it is kept
+    pub text: Option<String>,
+    /// `--remove`: the file is taken away, and its line with it
+    pub remove: bool,
+    /// `--always` (`true`) or `--always false`: whether it reaches everything under the task
+    pub always: Option<bool>,
+}
+
 /// What `edit` changes.
 #[derive(Debug, Clone, Default)]
 pub struct EditSpec {
     pub title: Option<String>,
     /// one line: what the task does, on any task; an empty one takes it away (the task then has the one above it)
     pub description: Option<String>,
-    pub plan: Option<String>,
-    /// the task's own `rules.md`, whole: the text of `--rules-file`; an empty one takes the rules away
-    pub rules: Option<String>,
+    /// one of its documents: `--doc <name> [--file <from>] [--always [true|false]] [--remove]`
+    pub doc: Option<DocEdit>,
     pub check: Option<String>,
     pub kind: Option<String>,
     pub labels: Vec<(String, String)>,
@@ -256,7 +266,7 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
         );
     };
     let mut file = node.file.clone();
-    let mut texts: Option<String> = None;
+    let mut texts: Vec<(String, Option<String>)> = Vec::new();
     let mut refusals: Vec<Refusal> = Vec::new();
     let label = ctx.plan.label(id);
     let mut records: Vec<Pending> = Vec::new();
@@ -282,22 +292,17 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
         }
         file.description = new;
     }
-    if let Some(plan) = &spec.plan {
-        records.push(Pending::Note("edited the plan".to_string()));
-        texts = Some(plan.clone());
-    }
-    let mut rules_text: Option<String> = None;
-    if let Some(rules) = &spec.rules {
-        if !ctx.by.is_you() {
-            refusals.push(Refusal::new(
-                Some(&label),
-                "the rules are yours: an agent does not change what it is told",
-                format!("`vnoc task edit {id} --rules-file <file>` by you"),
-            ));
-        } else {
-            records.push(Pending::Note("edited the rules".to_string()));
-            rules_text = Some(rules.clone());
-        }
+    if let Some(doc) = &spec.doc {
+        edit_doc(
+            ctx,
+            id,
+            &label,
+            &mut file,
+            doc,
+            &mut texts,
+            &mut records,
+            &mut refusals,
+        );
     }
     if let Some(check_) = &spec.check {
         file.check = (!check_.trim().is_empty()).then(|| check_.clone());
@@ -553,13 +558,145 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
         vec![Rewritten {
             id: id.clone(),
             file,
-            plan: texts,
-            rules: rules_text,
+            texts,
             records,
         }],
     );
     checked.answer.dry_run = false;
     checked
+}
+
+/// `edit --doc <name> [--file <from>] [--always [true|false]] [--remove]` on one task: writes the file whole, takes it away, or sets the mark that makes it reach everything under
+/// the task. The line a file needs (`always`; a name that is not `.md`) is in the task's `task.toml`; a `.md` file with nothing to say about it has none.
+///
+/// A document that reaches everything under the task is what the task's whole subtree is told: **it is yours** (an agent does not change what it is told), as the rules were.
+#[allow(clippy::too_many_arguments)]
+fn edit_doc(
+    ctx: &Ctx,
+    id: &TaskId,
+    label: &str,
+    file: &mut TaskFile,
+    doc: &DocEdit,
+    texts: &mut Vec<(String, Option<String>)>,
+    records: &mut Vec<Pending>,
+    refusals: &mut Vec<Refusal>,
+) {
+    let name = doc.name.as_str();
+    if let Err(why) = docs::check_name(name) {
+        refusals.push(Refusal::new(
+            Some(label),
+            format!("`--doc {name}`: {why}"),
+            format!("`vnoc task edit {id} --doc spec.md --file <from>`: a document is a file in the task's own folder"),
+        ));
+        return;
+    }
+    if doc.remove && (doc.text.is_some() || doc.always.is_some()) {
+        refusals.push(Refusal::new(
+            Some(label),
+            format!("`--doc {name} --remove` takes the document away: it does not write it or mark it"),
+            format!("`vnoc task edit {id} --doc {name} --remove`, or `--file <from>` / `--always` to change it"),
+        ));
+        return;
+    }
+    if doc.text.is_none() && doc.always.is_none() && !doc.remove {
+        refusals.push(Refusal::new(
+            Some(label),
+            format!("`--doc {name}` says which document, and not what to do with it"),
+            format!("`--file <from>` writes it, `--always` marks it, `--always false` takes the mark off, `--remove` takes it away: `vnoc task edit {id} --doc {name} --file <from>`"),
+        ));
+        return;
+    }
+    let at = file
+        .docs
+        .iter()
+        .position(|d| d.file.as_deref() == Some(name));
+    let was_always = at.is_some_and(|i| file.docs[i].always);
+    let will_be_always = if doc.remove {
+        false
+    } else {
+        doc.always.unwrap_or(was_always)
+    };
+    if !ctx.by.is_you() && (was_always || will_be_always) {
+        refusals.push(Refusal::new(
+            Some(label),
+            format!("`{name}` reaches everything under the task: it is yours, and an agent does not change what it is told"),
+            format!("`vnoc task edit {id} --doc {name} …` by you"),
+        ));
+        return;
+    }
+    if doc.remove {
+        let named = file.docs.iter().any(|d| d.name.as_deref() == Some(name));
+        let there = ctx
+            .notes
+            .is_none_or(|n| n.task_files(id).iter().any(|f| f.name == name));
+        if at.is_none() && !named && !there {
+            refusals.push(Refusal::new(
+                Some(label),
+                format!("the task has no document called `{name}`"),
+                format!("`vnoc task show {id} --docs` lists them"),
+            ));
+            return;
+        }
+        file.docs
+            .retain(|d| d.file.as_deref() != Some(name) && d.name.as_deref() != Some(name));
+        texts.push((name.to_string(), None));
+        records.push(Pending::Note(format!("removed {name}")));
+        return;
+    }
+    if doc.text.is_none() {
+        // a mark on a file that is not written yet would name nothing
+        let there = ctx
+            .notes
+            .is_none_or(|n| n.task_files(id).iter().any(|f| f.name == name));
+        if !there {
+            refusals.push(Refusal::new(
+                Some(label),
+                format!("the task has no document called `{name}` to mark"),
+                format!("`vnoc task edit {id} --doc {name} --file <from> --always` writes it and marks it"),
+            ));
+            return;
+        }
+    }
+    if let Some(text) = &doc.text {
+        texts.push((name.to_string(), Some(text.replace("\r\n", "\n"))));
+        records.push(Pending::Note(format!("edited {name}")));
+    }
+    if let Some(always) = doc.always
+        && always != was_always
+    {
+        records.push(Pending::Note(format!(
+            "{name} is {}",
+            if always {
+                "always: it reaches everything under the task"
+            } else {
+                "no longer always"
+            }
+        )));
+    }
+    // the line: what the file needs said. A `.md` file with nothing to say has none
+    let needs_line =
+        |d: &Doc| d.always || d.name.is_some() || d.why.is_some() || !docs::is_markdown(name);
+    match at {
+        Some(i) => {
+            file.docs[i].always = will_be_always;
+            if !needs_line(&file.docs[i]) {
+                file.docs.remove(i);
+            }
+        }
+        None => {
+            let line = Doc {
+                file: Some(name.to_string()),
+                path: None,
+                url: None,
+                why: None,
+                name: None,
+                always: will_be_always,
+            };
+            if needs_line(&line) {
+                file.docs.push(line);
+            }
+        }
+    }
 }
 
 fn refused(task: Option<&str>, why: impl Into<String>, fix: impl Into<String>) -> Checked {
@@ -651,8 +788,7 @@ pub fn rename(
             rewritten: vec![Rewritten {
                 id: leaf.clone(),
                 file: node.file.clone(),
-                plan: None,
-                rules: None,
+                texts: Vec::new(),
                 records: vec![Pending::Proposal {
                     name: "renamed".to_string(),
                     node: w.node.clone(),
@@ -679,8 +815,7 @@ pub fn rename(
     changed.push(Rewritten {
         id: leaf.clone(),
         file,
-        plan: None,
-        rules: None,
+        texts: Vec::new(),
         records: leaf_touch
             .map(|t| vec![Pending::Touch(TouchHow::Changed, Box::new(t))])
             .unwrap_or_default(),
@@ -706,8 +841,7 @@ pub fn rename(
             changed.push(Rewritten {
                 id,
                 file,
-                plan: None,
-                rules: None,
+                texts: Vec::new(),
                 records,
             });
         }
@@ -812,8 +946,7 @@ pub fn move_to(ctx: &Ctx, id: &TaskId, to: &MoveTo) -> Checked {
         vec![Rewritten {
             id: id.clone(),
             file,
-            plan: None,
-            rules: None,
+            texts: Vec::new(),
             records: vec![Pending::Note(format!(
                 "moved to {}",
                 match to {
@@ -884,8 +1017,7 @@ pub fn need(ctx: &Ctx, id: &TaskId, on: &TaskId, why: Option<&str>, remove: bool
         vec![Rewritten {
             id: id.clone(),
             file,
-            plan: None,
-            rules: None,
+            texts: Vec::new(),
             records: vec![Pending::Note(line)],
         }],
     )

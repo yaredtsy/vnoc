@@ -35,11 +35,68 @@
     "from": null,
     "text": "how many likes a post has, zero when it has none"
   },
-  "docs": {
-    "list": [
+  "documents": {
+    "cut": false,
+    "files": [
+      {
+        "always": false,
+        "collapsed": false,
+        "count": 1,
+        "file": "plan.md",
+        "from": null,
+        "lines": [
+          "Count the likes of one post. A post that has none has zero, not an error."
+        ],
+        "missing": false,
+        "name": "plan.md",
+        "why": null
+      },
+      {
+        "always": true,
+        "collapsed": false,
+        "count": 2,
+        "file": "rules.md",
+        "from": {
+          "id": "m0a1",
+          "number": null,
+          "title": "Miniblog"
+        },
+        "lines": [
+          "stage files by path",
+          "never touch tests/snapshots by hand"
+        ],
+        "missing": false,
+        "name": "rules.md",
+        "why": null
+      },
+      {
+        "always": true,
+        "collapsed": false,
+        "count": 1,
+        "file": "rules.md",
+        "from": {
+          "id": "k1a0",
+          "number": "1",
+          "title": "Add likes"
+        },
+        "lines": [
+          "a like is never deleted by a post's author"
+        ],
+        "missing": false,
+        "name": "rules.md",
+        "why": null
+      }
+    ],
+    "lines": 4,
+    "links": [
       {
         "at": "docs/style.md",
-        "because": "the task above",
+        "from": {
+          "id": "k1a0",
+          "number": "1",
+          "title": "Add likes"
+        },
+        "kind": "path",
         "name": "style",
         "why": "how every part of the blog is written"
       }
@@ -68,11 +125,10 @@
   "leave": "everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"",
   "meets": [],
   "more": [
-    "vnoc task show k1b3 --log · --plan · --rules",
+    "vnoc task show k1b3 --log · --docs · --rules",
     "vnoc task show k1b0"
   ],
   "no_code": null,
-  "plan": "Count the likes of one post. A post that has none has zero, not an error.\n",
   "review": {
     "from": {
       "id": "k1a0",
@@ -106,28 +162,7 @@
       }
     ],
     "cut": false,
-    "lines": 7,
-    "work": [
-      {
-        "because": "the project task",
-        "collapsed": false,
-        "from": "this work: Miniblog",
-        "lines": [
-          "stage files by path",
-          "never touch tests/snapshots by hand"
-        ],
-        "title": null
-      },
-      {
-        "because": "the task above",
-        "collapsed": false,
-        "from": "this work: Add likes",
-        "lines": [
-          "a like is never deleted by a post's author"
-        ],
-        "title": null
-      }
-    ]
+    "lines": 4
   },
   "schema": 1,
   "skills": [

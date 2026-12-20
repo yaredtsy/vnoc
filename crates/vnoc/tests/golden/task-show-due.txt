@@ -6,7 +6,6 @@
  review (kind feature of 1 Add likes)
 
  HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · branch likes-counts · out-of-context claude-B · 2026-12-01T10:40:00Z
- PLAN        Count the likes of one post. A post that has none has zero, not an error.
  WRITE       + blog/store/likes.py::count_likes     how many likes a post has, zero when it has none
              + `blog/store/likes.py` does not exist yet: create it if it is not there
  CONTEXT     · blog/models/like.py::Like     what a like holds · planned · created by 1.1.1
@@ -17,10 +16,11 @@
                                        One folder per part of the blog.   ← a note on blog: Layout
              blog/store                A store is a class with put, get and all.
                                        Nothing outside blog/store/ reads the dictionary.   ← a note on blog/store: Stores
-             this work: Miniblog       stage files by path
-                                       never touch tests/snapshots by hand   ← the project task
-             this work: Add likes      a like is never deleted by a post's author   ← the task above
  SKILLS      store-contract  from the rules of blog/store
- DOCS        docs/style.md  how every part of the blog is written   the task above
- MORE        vnoc task show k1b3 --log · --plan · --rules
+ DOCUMENTS   plan.md                   Count the likes of one post. A post that has none has zero, not an error.   ← this task
+             rules.md                  stage files by path
+                                       never touch tests/snapshots by hand   ← from Miniblog · always
+             rules.md                  a like is never deleted by a post's author   ← from 1 Add likes · always
+             docs/style.md  how every part of the blog is written   ← from 1 Add likes
+ MORE        vnoc task show k1b3 --log · --docs · --rules
              vnoc task show k1b0

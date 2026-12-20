@@ -945,8 +945,12 @@ fn do_edit(
             &EditSpec {
                 title: params.title.clone(),
                 description: params.description.clone(),
-                plan: params.body.clone(),
-                rules: params.rules.clone(),
+                doc: params.doc.as_ref().map(|name| edit::DocEdit {
+                    name: name.clone(),
+                    text: params.text.clone(),
+                    remove: params.remove.unwrap_or(false),
+                    always: params.always,
+                }),
                 why: params.why.clone(),
                 touch: params.touch.clone(),
                 ..EditSpec::default()

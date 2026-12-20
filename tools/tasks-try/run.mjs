@@ -57,6 +57,8 @@ function plan(p, workspace, file, top, agent) {
  * file of its part, so every name is its own, and the files are implied: no task creates them. The first unit starts with a part of one leaf that creates the folder `blog/gen` (the core makes none), which every leaf of the four waits for. A unit has a description; a part has none, and shows its unit's; a leaf has its own. Two units carry a date (`2026-12-20`, `2027-01-15`), and one leaf its own, later than its unit's. It is a plan file, run once by you: `plan --file -`.
  */
 export function bigPlan(top) {
+  // the first unit has two files of its own, to see the Documents block on the big plan
+  const DOCS_OF_SEARCH = `\n[[task.doc]]\nname = "spec.md"\ntext = """\nA search takes a word and finds the posts that have it in their title or body.\nThe result is ordered by how many times the word is there.\n"""\n\n[[task.doc]]\nname = "notes.md"\ntext = "Tried a full scan of every post: too slow past a thousand posts. Index the words."\n`;
   const units = [
     { key: "search", title: "Search the blog", kind: "feature", due: "2026-12-20" },
     { key: "tags", title: "Tag posts", kind: "feature", due: "2027-01-15" },
@@ -65,7 +67,7 @@ export function bigPlan(top) {
   ];
   const out = [];
   for (const [u, unit] of units.entries()) {
-    out.push(`[[task]]\nkey = "${unit.key}"\nunder = "${top}"\ntitle = "${unit.title}"\ndescription = "${unit.title.toLowerCase()}: a made-up unit of new code, to try the screens on"\nkind = "${unit.kind}"\n${unit.due ? `due = "${unit.due}"\n` : ""}`);
+    out.push(`[[task]]\nkey = "${unit.key}"\nunder = "${top}"\ntitle = "${unit.title}"\ndescription = "${unit.title.toLowerCase()}: a made-up unit of new code, to try the screens on"\nkind = "${unit.kind}"\n${unit.due ? `due = "${unit.due}"\n` : ""}${u === 0 ? DOCS_OF_SEARCH : ""}`);
     // first, because a leaf that writes in a folder comes after the one that creates it
     if (u === 0) out.push(`[[task]]\nkey = "folder"\nunder = "search"\ntitle = "Make the folder"\n`, `[[task]]\nkey = "folder-0"\nunder = "folder"\ncreates = "blog/gen"\nnode-kind = "folder"\ndescription = "the folder every made-up unit writes into"\n`);
     for (let p = 0; p < 5; p++) {

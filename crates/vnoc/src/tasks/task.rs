@@ -346,9 +346,14 @@ pub struct Need {
     pub from: Option<String>,
 }
 
-/// `[[doc]]`: a document the task's worker must read, with a why: a path in the repository, or a page outside it (`model/07` §4.4).
+/// `[[doc]]`: a document of the task (`model/07` §4.4). It is **one of three**: a `file` in the task's own folder, a `path` in the repository, or a `url` outside it. It may have a
+/// `name`, a `why` and `always`. A `.md` file in the folder is a document with no line at all; a line is for what a file needs said (`always`, a `name`, a `why`) and for a file
+/// that is not `.md`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Doc {
+    /// a file in the task's own folder
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1034,16 +1039,19 @@ fn check_touch(touch: &Touch, problems: &mut Vec<String>) {
     }
 }
 
-/// What is wrong with one `[[doc]]`: it names a path in the project or a page, and says why.
+/// What is wrong with one `[[doc]]`: it is one of a `file` in the task's folder, a `path` in the project, or a `url`.
 fn check_doc(doc: &Doc, problems: &mut Vec<String>) -> bool {
-    match (&doc.path, &doc.url) {
-        (None, None) => {
-            problems.push("a `[[doc]]` has a `path` in the project, or a `url`".to_string())
+    match (&doc.file, &doc.path, &doc.url) {
+        (None, None, None) => problems.push(
+            "a `[[doc]]` has a `file` in the task's folder, a `path` in the project, or a `url`"
+                .to_string(),
+        ),
+        (Some(file), None, None) => {
+            if let Err(e) = super::docs::check_name(file) {
+                problems.push(format!("the `file` of a `[[doc]]`: {e}"));
+            }
         }
-        (Some(_), Some(_)) => {
-            problems.push("a `[[doc]]` has a `path` or a `url`, not both".to_string())
-        }
-        (Some(path), None) => {
+        (None, Some(path), None) => {
             let slashed = path.replace('\\', "/");
             if let Err(e) = RepoPath::new(slashed.strip_suffix('/').unwrap_or(&slashed)) {
                 problems.push(format!(
@@ -1051,10 +1059,8 @@ fn check_doc(doc: &Doc, problems: &mut Vec<String>) -> bool {
                 ));
             }
         }
-        (None, Some(_)) => {}
-    }
-    if doc.why.as_deref().is_none_or(|w| w.trim().is_empty()) {
-        problems.push("a `[[doc]]` has a `why`: what the reader finds there".to_string());
+        (None, None, Some(_)) => {}
+        _ => problems.push("a `[[doc]]` has one of `file`, `path` and `url`, not two".to_string()),
     }
     true
 }
@@ -1095,7 +1101,7 @@ pub(crate) mod tests {
     #[test]
     fn every_example_of_storage_02_section_2_parses_with_no_problem_and_prints_back_byte_for_byte()
     {
-        let blocks = fences("## 2. `task.toml`", "## 3. `plan.md`", "toml");
+        let blocks = fences("## 2. `task.toml`", "## 3. Documents", "toml");
         assert_eq!(blocks.len(), 5, "the five examples are found");
         for text in blocks {
             let parsed = file(&text);
@@ -1132,7 +1138,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_leaf_of_the_first_example_is_read_into_its_fields() {
-        let blocks = fences("## 2. `task.toml`", "## 3. `plan.md`", "toml");
+        let blocks = fences("## 2. `task.toml`", "## 3. Documents", "toml");
         let leaf = file(&blocks[0]);
         assert_eq!(leaf.id, Some(TaskId::parse("k7f3").unwrap()));
         assert_eq!(leaf.title, "");
@@ -1169,19 +1175,25 @@ pub(crate) mod tests {
 
     #[test]
     fn the_scope_the_documents_the_question_and_the_marks_of_the_examples_are_read() {
-        let blocks = fences("## 2. `task.toml`", "## 3. `plan.md`", "toml");
+        let blocks = fences("## 2. `task.toml`", "## 3. Documents", "toml");
         let about = file(&blocks[1]);
         assert_eq!(about.touches[0].role, Role::About);
         assert_eq!(about.touches.len(), 1);
 
         let docs = file(&blocks[2]);
-        assert_eq!(docs.docs.len(), 2);
+        assert_eq!(docs.docs.len(), 5);
+        assert_eq!(docs.docs[0].file.as_deref(), Some("spec.md"));
         assert_eq!(
-            docs.docs[0].path.as_deref(),
+            (docs.docs[1].file.as_deref(), docs.docs[1].always),
+            (Some("conventions.md"), true)
+        );
+        assert_eq!(docs.docs[2].file.as_deref(), Some("design.html"));
+        assert_eq!(
+            docs.docs[3].path.as_deref(),
             Some("docs/payments/webhooks.md")
         );
         assert_eq!(
-            docs.docs[1].url.as_deref(),
+            docs.docs[4].url.as_deref(),
             Some("https://docs.example.com/api/webhooks")
         );
 
@@ -1325,6 +1337,7 @@ a = 1
             "what it raises when declined",
         ));
         f.docs.push(Doc {
+            file: None,
             path: Some("docs/a.md".into()),
             url: None,
             why: Some("the design".into()),
@@ -1444,6 +1457,7 @@ a = 1
         ]);
         f.docs = vec![
             Doc {
+                file: None,
                 path: Some("docs/a.md".into()),
                 url: None,
                 why: Some("the design".into()),
@@ -1451,6 +1465,7 @@ a = 1
                 always: false,
             },
             Doc {
+                file: None,
                 path: None,
                 url: Some("https://example.com/x".into()),
                 why: Some("their list".into()),
@@ -1690,14 +1705,17 @@ why  = "to see what it returns"
     }
 
     #[test]
-    fn a_doc_with_no_why_no_target_or_a_path_outside_the_project_is_one_problem_each() {
+    fn a_doc_with_no_target_two_targets_a_path_outside_the_project_or_a_file_with_a_folder_in_its_name_is_one_problem_each()
+     {
         for (what, doc) in [
-            ("no why", "path = \"docs/a.md\""),
-            ("an empty why", "path = \"docs/a.md\"\nwhy = \"  \""),
-            ("no path and no url", "why = \"the design\""),
+            ("no file, path or url", "why = \"the design\""),
             (
                 "a path and a url",
                 "path = \"docs/a.md\"\nurl = \"https://x\"\nwhy = \"the design\"",
+            ),
+            (
+                "a file and a path",
+                "file = \"spec.md\"\npath = \"docs/a.md\"",
             ),
             (
                 "a path outside the project",
@@ -1707,17 +1725,28 @@ why  = "to see what it returns"
                 "an absolute path",
                 "path = \"/etc/passwd\"\nwhy = \"the design\"",
             ),
+            ("a file with a folder in its name", "file = \"../spec.md\""),
+            ("a file the store keeps", "file = \"task.toml\""),
         ] {
             let f = file(&format!("[[doc]]\n{doc}\n"));
             assert_eq!(f.problems.len(), 1, "{what}: {:?}", f.problems);
         }
+        // a why is for whoever wants to say it: none is no problem
         for ok in [
+            "file = \"spec.md\"",
+            "file = \"design.html\"\nname = \"design\"\nalways = true",
             "path = \"docs/\"",
             "path = \"docs/a.md\"",
             "url = \"https://example.com\"",
+            "url = \"https://example.com\"\nwhy = \"the design\"",
         ] {
-            let f = file(&format!("[[doc]]\n{ok}\nwhy = \"the design\"\n"));
+            let f = file(&format!("[[doc]]\n{ok}\n"));
             assert_eq!(f.problems, Vec::<String>::new(), "{ok}");
+            assert_eq!(
+                f.print(),
+                format!("[[doc]]\n{ok}\n"),
+                "it prints back as it was written"
+            );
         }
     }
 

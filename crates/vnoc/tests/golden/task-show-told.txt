@@ -12,10 +12,10 @@
                                        One folder per part of the blog.   ← a note on blog: Layout
              blog/store                A store is a class with put, get and all.
                                        Nothing outside blog/store/ reads the dictionary.   ← a note on blog/store: Stores
-             this work: Miniblog       stage files by path
-                                       never touch tests/snapshots by hand   ← the project task
-             this work: Add likes      a like is never deleted by a post's author   ← the task above
  SKILLS      store-contract  from the rules of blog/store
- DOCS        docs/style.md  how every part of the blog is written   the task above
- MORE        vnoc task show k1b2 --log · --plan · --rules
+ DOCUMENTS   rules.md                  stage files by path
+                                       never touch tests/snapshots by hand   ← from Miniblog · always
+             rules.md                  a like is never deleted by a post's author   ← from 1 Add likes · always
+             docs/style.md  how every part of the blog is written   ← from 1 Add likes
+ MORE        vnoc task show k1b2 --log · --docs · --rules
              vnoc task show k1b0

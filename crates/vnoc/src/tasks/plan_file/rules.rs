@@ -8,7 +8,7 @@ use super::answer::{Answer, AnswerTask, DiffRow, NamedIn, NeedLine, NewNode, Tol
 use super::build::B;
 use super::{GiveSpec, Refusal, said};
 use crate::tasks::address::{Address, Kind};
-use crate::tasks::brief::RULE_LINES;
+use crate::tasks::brief::{DOCUMENT_LINES, RULE_LINES};
 use crate::tasks::code::{Code, Found, Lie, inside, lie, split_name};
 use crate::tasks::compute::{self, Computed, NeedKind};
 use crate::tasks::ghost_tree::{GhostTree, Presence};
@@ -505,40 +505,64 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
             }
         }
     }
-    // what each leaf is told
+    // what each leaf is told: the rule notes of its nodes, the documents that reach it (the files this plan writes are in the folders already), the skills
     if let Some(notes) = b.ctx.notes {
+        let mut told_with = notes.clone();
+        for id in b.new_ids() {
+            told_with.push_files(
+                id,
+                b.texts_of(id)
+                    .into_iter()
+                    .map(|(name, text)| crate::tasks::docs::Text { name, text })
+                    .collect(),
+            );
+        }
         for id in plan.depth_first().iter().filter(|t| checked.contains(t)) {
             let Some(n) = plan.task(id) else { continue };
             if !plan.children(id).is_empty() || !n.file.has_write() {
                 continue;
             }
-            let t = told::told(plan, id, notes);
+            let t = told::told(plan, id, &told_with);
             let mut rules: Vec<String> = Vec::new();
             let mut lines = 0usize;
-            for r in t.code_rules.iter().chain(&t.work_rules) {
+            for r in &t.code_rules {
                 lines += r.text.lines().filter(|l| !l.trim().is_empty()).count();
                 let from = match &r.source {
                     Source::Note(a) => a.to_string(),
-                    Source::Task { task, .. } => {
-                        format!("rules.md of {}", crate::tasks::brief::title_of(plan, task))
-                    }
+                    Source::Task { task, .. } => crate::tasks::brief::title_of(plan, task),
                 };
                 rules.push(match &r.title {
                     Some(title) => format!("{title} ({from})"),
                     None => from,
                 });
             }
+            let mut documents: Vec<String> = Vec::new();
+            let mut document_lines = 0usize;
+            for d in t.docs.iter().filter(|d| d.text.is_some()) {
+                document_lines += d
+                    .text
+                    .as_deref()
+                    .map_or(0, |x| x.lines().filter(|l| !l.trim().is_empty()).count());
+                documents.push(match &d.source {
+                    Source::Task { task, .. } if task != id => {
+                        format!("{} of {}", d.called(), crate::tasks::brief::title_of(plan, task))
+                    }
+                    _ => d.called(),
+                });
+            }
             let skills: Vec<String> = t.skills.iter().map(|s| s.name.clone()).collect();
-            if rules.is_empty() && skills.is_empty() {
+            if rules.is_empty() && skills.is_empty() && documents.is_empty() {
                 continue;
             }
             answer.told.push(ToldLeaf {
                 number: plan.number(id).map(str::to_string),
                 id: id.to_string(),
                 rules,
+                documents,
                 skills,
                 lines,
-                over_the_limit: lines > RULE_LINES,
+                document_lines,
+                over_the_limit: lines > RULE_LINES || document_lines > DOCUMENT_LINES,
             });
         }
         answer.unnamed_folders = unnamed_folders(b, plan, notes);

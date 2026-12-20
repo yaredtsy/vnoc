@@ -4,7 +4,7 @@
 the files
 ├── 1. the layout
 ├── 2. task.toml
-├── 3. plan.md
+├── 3. documents               any files in a task's folder, any names
 ├── 4. log.jsonl               the records
 ├── 5. the store's own files   store.toml · rev · lock · journal.json · answers.jsonl · settings.toml · beats/ · checked/ · trash/
 ├── 6. here.toml               who works in this worktree · the claim
@@ -30,7 +30,7 @@ the files
 ├── tasks/
 │   ├── k2b0/                             one folder per task, all in one flat list
 │   │   ├── task.toml                     what it is: fields, touches
-│   │   ├── plan.md                       its words
+│   │   ├── plan.md  spec.md  notes.md …  its documents: any files, any names (§3)
 │   │   └── log.jsonl                     what happened, lines only added
 │   └── k7f3/
 │       └── …
@@ -115,11 +115,22 @@ A task with no `state` (written by hand) is read as `proposed`: it waits for you
 
 The mark ([`../model/00`](../model/00-one-rule.md) §4) is one line on any task: `commit = "<message>"` (commit here when it closes). A claim is on any task, and holds for everything under it (TK7).
 
-A task points at the documents its worker must read, each with a why: a file or folder in the repository (`path`), or a page outside it (`url`). A document may have a `name`, and `always = true`; a task may have `home` (a folder its documents' paths are read from) and `docs` (the names it points at, of the tasks above it). A task's brief has its own documents, the ones it names, and the ones above it marked `always` ([`../model/07`](../model/07-plans-and-tasks.md) §4.4):
+A task has documents ([`../model/07`](../model/07-plans-and-tasks.md) §4.4): none, one or many. A `[[doc]]` is **one of three**: a `file` in the task's own folder, a `path` in the repository, or a `url` outside it; it may have a `name` (what a `docs` pointer calls it), a `why` and `always = true` (it reaches everything under the task). A `.md` file in the task's folder is a document with no line at all; a line is for what a file needs said, and for a file that is not `.md`. A task may have `home` (a folder its documents' paths are read from) and `docs` (the names it points at, of the tasks above it). A task's brief has its own files, the files above it marked `always`, and the paths and pages it names ([`../model/07`](../model/07-plans-and-tasks.md) §4.4):
 
 ```toml
 [[doc]]
-path = "docs/payments/webhooks.md"
+file = "spec.md"                           # a file in this task's folder: printed in its brief (a `.md` file needs no line)
+
+[[doc]]
+file   = "conventions.md"
+always = true                              # it reaches everything under this task: rules for one piece of work are such a file
+
+[[doc]]
+file = "design.html"                       # a file that is not `.md` is a document when a line says so
+why  = "the layout the page is drawn from"
+
+[[doc]]
+path = "docs/payments/webhooks.md"         # in the repository: named, with its why, never printed
 why  = "the events we must handle, and their order"
 
 [[doc]]
@@ -198,13 +209,13 @@ stored: **late** (today, the machine's local day, is past the date, and the task
 soon** (within 7 days). A child due after its parent is a quiet mark on the child, *due after <parent> (<date>)*, never a refusal. A
 date makes nothing wait and does not change the order `next` gives.
 
-## 3. `plan.md`
+## 3. Documents
 
-Plain markdown, yours or the agent's. No frontmatter, no rules: it is opened in an editor tab and edited as a file. A leaf's can be
-two lines; it can be missing (then the leaf is its `why`). A plan file an agent sends ([`../agents/02`](../agents/02-commands.md) §4)
-puts each task's `plan` text here.
+A task's folder holds its documents: plain files, with any names (`plan.md`, `spec.md`, `notes.md`, `conventions.md`). No name means anything: a plan can be its own rules, one person keeps one file, another keeps a spec, a plan and notes. Every `.md` file in the folder is a document with no line needed; any other file is one when a `[[doc]]` names it (§2). The store keeps two other files there, `task.toml` and `log.jsonl`, and a document cannot have those names. A document's name is a file name: it has no folder in it.
 
-A `rules.md` beside **any** task's `plan.md` holds rules for that piece of work: for the task and everything under it, adding up down the plan. A task may also name skills: `skills = ["db-migrations"]`. Rules that must outlive the work are not here: they are notes on the code, tagged `rule` ([`../model/09`](../model/09-context-rules-skills.md) §3, §4).
+Plain markdown, yours or the agent's. No frontmatter: a document is opened in an editor tab and edited as a file. A leaf's `plan.md` can be two lines; it can be missing (then the leaf is its description). A plan file an agent sends ([`../agents/02`](../agents/02-commands.md) §4) puts each task's `plan` text in `plan.md`, and each `[[task.doc]]` that has a `text` in the file its `name` says.
+
+A document marked `always` holds for everything under its task, adding up down the plan: **a rule for one piece of work is such a document** ([`../model/09`](../model/09-context-rules-skills.md) §4). A task may also name skills: `skills = ["db-migrations"]`. Rules that must outlive the work are not documents of a task: they are notes on the code, tagged `rule` ([`../model/09`](../model/09-context-rules-skills.md) §3).
 
 ## 4. `log.jsonl`
 

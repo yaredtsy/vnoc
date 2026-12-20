@@ -1312,12 +1312,18 @@ pub struct TasksDoParams {
     /// `edit`: the new why of the read named by `touch` (a write has none)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
-    /// `edit`: the whole new `plan.md` of the task
+    /// `edit`: one document of the task, a file of its folder with any name
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub body: Option<String>,
-    /// `edit`: the whole new `rules.md` of the task; empty takes the rules away
+    pub doc: Option<String>,
+    /// `edit` of a document: its whole new text
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rules: Option<String>,
+    pub text: Option<String>,
+    /// `edit` of a document: it is taken away
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove: Option<bool>,
+    /// `edit` of a document: it reaches everything under the task, or no longer does
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub always: Option<bool>,
     /// `edit` of a why: the node of the read it is on
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub touch: Option<String>,

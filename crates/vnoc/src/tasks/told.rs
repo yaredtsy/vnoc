@@ -7,15 +7,15 @@
 //! | the description | the task's own line, else the nearest above it (one walk up the tree, `model/00` §7) | a task |
 //! | `no-code`, `assigned` | the nearest wins: the task's own, else the nearest above it | a task |
 //! | the code's rules | for each node the task writes, the notes tagged `rule` on it and on every folder, file and class above it, the top first | a note on a node |
-//! | the work's rules | `rules.md` of the project task, of each task above, of the task: they add up, the top first | a task |
 //! | skills | the task's own, those of the tasks above it, and those the rule notes name | a task, or a note |
 //! | context | for each node a task reads, its why and its notes' titles; no rules of its folders: they are for writing there | the touch |
-//! | documents | its own `[[doc]]`, those of the tasks above it that it names in `docs`, and those above it marked `always`; never their text | a task |
+//! | documents | its own files (every `.md` file of its folder, and the `file` of its `[[doc]]` lines), and the `path` and `url` of those; of the tasks above it, the files marked `always` (the top first), and the ones its `docs` names; the text of its own files and of the `always` ones, never of a `path`, a `url` or a name | a task |
 //!
 //! The brief (TK4) lays this out and cuts it to its lines; this file is what is put in front of it.
 
 use super::address::{Address, Kind};
 use super::code::{chain, infer_kind};
+use super::docs::{self, Text};
 use super::id::TaskId;
 use super::plan::Plan;
 use super::task::{CommitMark, Reviewer, Role, TaskFile};
@@ -153,19 +153,19 @@ fn header_list(header: &str, key: &str) -> Vec<String> {
     Vec::new()
 }
 
-/// The notes on the nodes, and the `rules.md` of the tasks: what the walk reads that is not in the plan.
+/// The notes on the nodes, and the files in the tasks' folders: what the walk reads that is not in the plan.
 pub trait Notes {
     /// The notes attached to this node itself, not to the ones above it.
     fn on(&self, node: &Address) -> Vec<Note>;
-    /// The text of `rules.md` in a task's folder, when it has one.
-    fn task_rules(&self, task: &TaskId) -> Option<String>;
+    /// The files of a task's folder: the `.md` ones, and the ones its `[[doc]]` lines name. The walk keeps the ones that are documents, so a file that is neither is never told.
+    fn task_files(&self, task: &TaskId) -> Vec<Text>;
 }
 
 /// Notes as a list, for tests.
 #[derive(Debug, Clone, Default)]
 pub struct ListNotes {
     notes: Vec<(Address, Note)>,
-    rules: Vec<(TaskId, String)>,
+    files: Vec<(TaskId, Text)>,
 }
 
 impl ListNotes {
@@ -179,8 +179,15 @@ impl ListNotes {
         self
     }
 
-    pub fn rules(mut self, task: &TaskId, text: &str) -> ListNotes {
-        self.rules.push((task.clone(), text.to_string()));
+    /// A file in a task's folder, with its text.
+    pub fn file(mut self, task: &TaskId, name: &str, text: &str) -> ListNotes {
+        self.files.push((
+            task.clone(),
+            Text {
+                name: name.to_string(),
+                text: text.to_string(),
+            },
+        ));
         self
     }
 
@@ -189,9 +196,10 @@ impl ListNotes {
         self.notes.push((node, note));
     }
 
-    /// The `rules.md` of a task, read from the store.
-    pub fn push_rules(&mut self, task: &TaskId, text: String) {
-        self.rules.push((task.clone(), text));
+    /// The files of a task's folder, read from the store.
+    pub fn push_files(&mut self, task: &TaskId, files: Vec<Text>) {
+        self.files
+            .extend(files.into_iter().map(|f| (task.clone(), f)));
     }
 
     /// Every note, with the node it is on, in the order they were put in.
@@ -209,11 +217,12 @@ impl Notes for ListNotes {
             .collect()
     }
 
-    fn task_rules(&self, task: &TaskId) -> Option<String> {
-        self.rules
+    fn task_files(&self, task: &TaskId) -> Vec<Text> {
+        self.files
             .iter()
-            .find(|(t, _)| t == task)
-            .map(|(_, r)| r.clone())
+            .filter(|(t, _)| t == task)
+            .map(|(_, f)| f.clone())
+            .collect()
     }
 }
 
@@ -240,7 +249,7 @@ pub enum Source {
 /// A rule: its words, and where it is from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
-    /// a note's title; none for a task's `rules.md`
+    /// a note's title
     pub title: Option<String>,
     pub text: String,
     pub source: Source,
@@ -447,16 +456,38 @@ pub fn is_yours(plan: &Plan, task: &TaskId) -> bool {
 /// The word `assigned` has for a person, and not an agent's name.
 pub const YOU: &str = "you";
 
-/// A document a task is told of: where it is, why, and whose it is. Its text is never in a brief.
+/// A document a task is told of: where it is, why, and whose it is. The text of a **file** that is the task's own, or marked `always` on a task above, is here and is printed
+/// by the brief; a `path`, a `url` and a file that is only named (a pointer of `docs`) are named and never printed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocRef {
+    /// a file of the folder of the task `source`
+    pub file: Option<String>,
     /// a path in the repository, read from the `home` of the task that holds it
     pub path: Option<String>,
     /// or a page outside it
     pub url: Option<String>,
-    pub why: String,
+    pub why: Option<String>,
+    /// what its `[[doc]]` line calls it
     pub name: Option<String>,
+    /// the line says `always = true`
+    pub always: bool,
+    /// the text of a file that is printed: the task's own, or one marked `always` above
+    pub text: Option<String>,
+    /// a `[[doc]]` line names a file that is not in the folder
+    pub missing: bool,
     pub source: Source,
+}
+
+impl DocRef {
+    /// What it is called: its line's `name`, else its file's name, else where it is.
+    pub fn called(&self) -> String {
+        self.name
+            .clone()
+            .or_else(|| self.file.clone())
+            .or_else(|| self.path.clone())
+            .or_else(|| self.url.clone())
+            .unwrap_or_default()
+    }
 }
 
 /// Everything a task is told.
@@ -478,12 +509,11 @@ pub struct Told {
     pub reviewers: Option<Held<Vec<Reviewer>>>,
     /// the instructions of the kinds on the way up, the top first
     pub instructions: Vec<Instruction>,
-    /// the documents: its own, those above it that it names, those above it marked `always`
+    /// the documents: its own (files first, `plan.md` before the others, then its `path`s and `url`s), then, the top first, the ones above it marked `always` or named in its `docs`
     pub docs: Vec<DocRef>,
     /// the names in its `docs` that no task above it has a document called
     pub unknown_docs: Vec<String>,
     pub code_rules: Vec<Rule>,
-    pub work_rules: Vec<Rule>,
     pub skills: Vec<Skill>,
     pub context: Vec<Context>,
     pub writes: Vec<Written>,
@@ -524,7 +554,7 @@ pub fn reaching(node: &Address, kind: &Option<Kind>, notes: &dyn Notes) -> (Vec<
     (rules, skills)
 }
 
-/// What `task` is told. A task that writes no code, and a task with subtasks, are told the work's rules and skills and nothing of the code.
+/// What `task` is told. A task that writes no code, and a task with subtasks, are told the skills and the documents and nothing of the code.
 pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
     let mut out = Told {
         description: described(plan, task),
@@ -538,27 +568,7 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
         ..Told::default()
     };
 
-    // the work's rules and skills: the top first
     let path = plan.path_to(task);
-    for (i, t) in path.iter().enumerate() {
-        let level = match (i, path.len()) {
-            (_, 1) => Level::Own,
-            (0, _) => Level::Project,
-            (i, n) if i + 1 == n => Level::Own,
-            _ => Level::Above,
-        };
-        let source = Source::Task {
-            task: t.clone(),
-            level,
-        };
-        if let Some(text) = notes.task_rules(t).filter(|r| !r.trim().is_empty()) {
-            out.work_rules.push(Rule {
-                title: None,
-                text,
-                source: source.clone(),
-            });
-        }
-    }
 
     // the code's rules: for each node it writes, the rule notes on it and on everything above it, the top first
     let touches = plan.touches(task);
@@ -604,10 +614,11 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
         }
     }
 
-    // the documents (`model/07` §4.4): its own, the ones it names that are above it, the ones above it marked `always`
+    // the documents (`model/07` §4.4): its own, then the ones above it marked `always` or that it names, the top first
     if let Some(me) = plan.task(task) {
-        let names = &me.file.doc_names;
+        let pointers = &me.file.doc_names;
         let mut found: Vec<&str> = Vec::new();
+        let (mut own, mut above) = (Vec::new(), Vec::new());
         for (i, t) in path.iter().enumerate() {
             let Some(node) = plan.task(t) else { continue };
             let level = if t == task {
@@ -617,31 +628,85 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
             } else {
                 Level::Above
             };
-            for doc in &node.file.docs {
-                let named = doc.name.as_deref().filter(|n| names.iter().any(|w| w == n));
-                if t != task
-                    && let Some(name) = named
-                {
-                    found.push(name);
+            let source = Source::Task {
+                task: t.clone(),
+                level,
+            };
+            let lines = &node.file.docs;
+            let line_of = |file: &str| lines.iter().find(|d| d.file.as_deref() == Some(file));
+            // its files: every `.md` file of the folder, and the ones a line names; `plan.md` first
+            let named: Vec<String> = lines.iter().filter_map(|d| d.file.clone()).collect();
+            let mut files: Vec<Text> = notes
+                .task_files(t)
+                .into_iter()
+                .filter(|f| docs::is_markdown(&f.name) || named.contains(&f.name))
+                .collect();
+            docs::sort(&mut files);
+            let mut listed: Vec<(String, Option<String>)> =
+                files.into_iter().map(|f| (f.name, Some(f.text))).collect();
+            for name in &named {
+                if !listed.iter().any(|(n, _)| n == name) {
+                    listed.push((name.clone(), None));
                 }
-                if t == task || doc.always || named.is_some() {
-                    out.docs.push(DocRef {
+            }
+            let sink = if t == task { &mut own } else { &mut above };
+            for (file, text) in listed {
+                let line = line_of(&file);
+                let name = line.and_then(|d| d.name.clone());
+                let always = line.is_some_and(|d| d.always);
+                let pointed = pointers
+                    .iter()
+                    .find(|w| docs::is_pointed_at(w, name.as_deref(), Some(&file)));
+                if t != task
+                    && let Some(w) = pointed
+                {
+                    found.push(w);
+                }
+                if t == task || always || pointed.is_some() {
+                    sink.push(DocRef {
+                        missing: text.is_none(),
+                        text: text.filter(|_| t == task || always),
+                        file: Some(file),
+                        path: None,
+                        url: None,
+                        why: line.and_then(|d| d.why.clone()),
+                        name,
+                        always,
+                        source: source.clone(),
+                    });
+                }
+            }
+            // its pages and paths
+            for doc in lines.iter().filter(|d| d.file.is_none()) {
+                let pointed = pointers
+                    .iter()
+                    .find(|w| docs::is_pointed_at(w, doc.name.as_deref(), None));
+                if t != task
+                    && let Some(w) = pointed
+                {
+                    found.push(w);
+                }
+                if t == task || doc.always || pointed.is_some() {
+                    sink.push(DocRef {
+                        file: None,
                         path: doc.path.as_ref().map(|p| match &node.file.home {
                             Some(home) => format!("{}/{}", home.trim_end_matches('/'), p),
                             None => p.clone(),
                         }),
                         url: doc.url.clone(),
-                        why: doc.why.clone().unwrap_or_default(),
+                        why: doc.why.clone(),
                         name: doc.name.clone(),
-                        source: Source::Task {
-                            task: t.clone(),
-                            level,
-                        },
+                        always: doc.always,
+                        text: None,
+                        missing: false,
+                        source: source.clone(),
                     });
                 }
             }
         }
-        out.unknown_docs = names
+        own.extend(above);
+        out.docs = own;
+        out.unknown_docs = pointers
             .iter()
             .filter(|n| !found.contains(&n.as_str()))
             .cloned()
@@ -678,6 +743,9 @@ mod tests {
         let mut r = Rows::new();
         let project = r.top("Minicart");
         let cart = r.group(&project, "the cart");
+        // the work's rules are a document marked `always` on a task, whatever the file is called
+        r.also(&project, "[[doc]]\nfile = \"rules.md\"\nalways = true");
+        r.also(&cart, "[[doc]]\nfile = \"conventions.md\"\nalways = true");
         let model = r.leaf(
             &cart,
             "todo",
@@ -739,12 +807,12 @@ mod tests {
                 "app/models/order.py::Order",
                 Note::new("Orders are immutable", "").tagged("rule"),
             )
-            .rules(project, "stage files by path")
-            .rules(cart, "the cart never talks to payments directly")
+            .file(project, "rules.md", "stage files by path")
+            .file(cart, "conventions.md", "the cart never talks to payments directly")
     }
 
     #[test]
-    fn a_leaf_in_app_models_gets_app_then_app_models_then_the_works_rules_each_with_its_source() {
+    fn a_leaf_in_app_models_gets_app_then_app_models_then_the_always_documents_above_it_each_with_its_source() {
         let (r, project, cart, model, _) = minicart();
         let plan = r.plan();
         let got = told(&plan, &model, &notes(&project, &cart));
@@ -765,15 +833,16 @@ mod tests {
             got.code_rules[1].text,
             "every model has an id and created\none model, one file"
         );
-        let work: Vec<(&str, &Source)> = got
-            .work_rules
+        let work: Vec<(&str, &str, &Source)> = got
+            .docs
             .iter()
-            .map(|r| (r.text.as_str(), &r.source))
+            .map(|d| (d.file.as_deref().unwrap(), d.text.as_deref().unwrap(), &d.source))
             .collect();
         assert_eq!(
             work,
             vec![
                 (
+                    "rules.md",
                     "stage files by path",
                     &Source::Task {
                         task: project.clone(),
@@ -781,6 +850,7 @@ mod tests {
                     }
                 ),
                 (
+                    "conventions.md",
                     "the cart never talks to payments directly",
                     &Source::Task {
                         task: cart.clone(),
@@ -788,7 +858,7 @@ mod tests {
                     }
                 ),
             ],
-            "the project's first, then each task above"
+            "the project's first, then each task above: a file of any name, marked always"
         );
     }
 
@@ -808,8 +878,8 @@ mod tests {
             got.skills.is_empty(),
             "the skill is named by a rule it is not under"
         );
-        // the work's rules are the same: they are about the job
-        assert_eq!(got.work_rules.len(), 2);
+        // the always documents are the same: they are about the job
+        assert_eq!(got.docs.len(), 2);
     }
 
     #[test]
@@ -952,23 +1022,24 @@ mod tests {
     }
 
     #[test]
-    fn a_task_above_the_leaves_is_told_the_works_rules_and_nothing_of_the_code() {
+    fn a_task_above_the_leaves_is_told_its_documents_and_nothing_of_the_code_its_own_first() {
         let (r, project, cart, _, _) = minicart();
         let plan = r.plan();
         let got = told(&plan, &cart, &notes(&project, &cart));
         assert!(got.code_rules.is_empty() && got.context.is_empty() && got.writes.is_empty());
-        assert_eq!(got.work_rules.len(), 2);
+        assert_eq!(got.docs.len(), 2);
         assert_eq!(
-            got.work_rules[1].source,
+            got.docs[0].source,
             Source::Task {
                 task: cart.clone(),
                 level: Level::Own
-            }
+            },
+            "its own file first, then the ones above it"
         );
         // the top of the plan is its own project
         let top = told(&plan, &project, &notes(&project, &cart));
         assert_eq!(
-            top.work_rules[0].source,
+            top.docs[0].source,
             Source::Task {
                 task: project.clone(),
                 level: Level::Own
@@ -1127,7 +1198,7 @@ mod tests {
         // the task sees its own, and the one marked always above it
         let own = told(&plan, &whole, &notes);
         let paths: Vec<_> = own.docs.iter().map(|d| d.path.clone().unwrap()).collect();
-        assert_eq!(paths, vec!["docs/style.md", "docs/own.md"]);
+        assert_eq!(paths, vec!["docs/own.md", "docs/style.md"], "its own first, then the ones above it");
     }
 
     #[test]
@@ -1150,6 +1221,133 @@ mod tests {
         assert_eq!(top.docs.len(), 3);
         assert_eq!(top.docs[2].url.as_deref(), Some("https://example.com/api"));
         assert_eq!(top.docs[2].path, None);
+    }
+
+    /// A top with two files (`rules.md` marked `always`, `glossary.md` named by a pointer), a part with a page and a file that is missing, and a leaf with `spec.md`, `notes.md` and `plan.md`.
+    fn with_files() -> (Plan, TaskId, TaskId, TaskId, ListNotes) {
+        let mut r = Rows::new();
+        let top = r.raw(
+            None,
+            None,
+            "title = \"Miniblog\"\n\n[[doc]]\nfile = \"rules.md\"\nalways = true\n\n[[doc]]\nfile = \"glossary.md\"\nname = \"words\"\nwhy = \"what we call things\"\n\n[[doc]]\nfile = \"scratch.md\"\n",
+            &[],
+        );
+        let part = r.raw(
+            Some(&top),
+            None,
+            "title = \"Add likes\"\n\n[[doc]]\nfile = \"design.html\"\nalways = true\n\n[[doc]]\nfile = \"gone.md\"\n",
+            &[],
+        );
+        let leaf = r.leaf_with(
+            &part,
+            "todo",
+            "docs = [\"words\", \"nowhere\"]\n",
+            &[T::changes("blog/store/likes.py::count_likes", "count each user once")],
+        );
+        let notes = ListNotes::new()
+            .file(&top, "rules.md", "stage files by path\nnever touch snapshots")
+            .file(&top, "glossary.md", "a like is one user's one mark")
+            .file(&top, "scratch.md", "the top's own scratch")
+            .file(&top, "readme.txt", "not a document: no line, not .md")
+            .file(&part, "design.html", "<p>one page</p>")
+            .file(&part, "ideas.md", "an .md file above that is not always: not told")
+            .file(&leaf, "spec.md", "the spec")
+            .file(&leaf, "plan.md", "the words of the leaf")
+            .file(&leaf, "notes.md", "a note\nof two lines");
+        (r.plan(), top, part, leaf, notes)
+    }
+
+    #[test]
+    fn a_task_has_its_own_files_plan_first_then_by_name_and_then_the_always_files_above_it_with_their_text() {
+        let (plan, top, part, leaf, notes) = with_files();
+        let got = told(&plan, &leaf, &notes);
+        let seen: Vec<(String, bool, Option<&str>)> = got
+            .docs
+            .iter()
+            .map(|d| (d.called(), d.text.is_some(), d.text.as_deref()))
+            .collect();
+        assert_eq!(
+            seen.iter().map(|(n, p, _)| (n.as_str(), *p)).collect::<Vec<_>>(),
+            vec![
+                ("plan.md", true),
+                ("notes.md", true),
+                ("spec.md", true),
+                // the top first (by file name: the one a pointer names, never printed; the one marked `always`), then the part, marked `always`
+                ("words", false),
+                ("rules.md", true),
+                ("design.html", true),
+            ],
+            "{seen:?}"
+        );
+        assert_eq!(seen[1].2, Some("a note\nof two lines"));
+        // where each is from
+        let from: Vec<&Source> = got.docs.iter().map(|d| &d.source).collect();
+        let task = |t: &TaskId, level| Source::Task { task: t.clone(), level };
+        assert_eq!(from[0], &task(&leaf, Level::Own));
+        assert_eq!(from[3], &task(&top, Level::Project));
+        assert_eq!(from[5], &task(&part, Level::Above));
+        // the pointer that matches nothing is said; `words` is named by its line's `name`, and has its why
+        assert_eq!(got.unknown_docs, vec!["nowhere"]);
+        assert_eq!(got.docs[3].why.as_deref(), Some("what we call things"));
+        assert_eq!(got.docs[3].file.as_deref(), Some("glossary.md"));
+    }
+
+    #[test]
+    fn a_file_is_a_document_when_it_is_md_or_a_line_names_it_and_a_named_file_that_is_not_there_is_missing() {
+        let (plan, _, part, _, notes) = with_files();
+        let got = told(&plan, &part, &notes);
+        let seen: Vec<(String, bool, bool)> = got.docs.iter().map(|d| (d.called(), d.text.is_some(), d.missing)).collect();
+        // its own: `design.html` (a line names it), `ideas.md` (any .md file), `gone.md` (a line names it, and it is not there)
+        assert_eq!(
+            seen,
+            vec![
+                ("design.html".to_string(), true, false),
+                ("ideas.md".to_string(), true, false),
+                ("gone.md".to_string(), false, true),
+                ("rules.md".to_string(), true, false),
+            ]
+            .into_iter()
+            .collect::<Vec<_>>(),
+            "{seen:?}"
+        );
+        // a `.txt` file with no line is never a document, and neither is `scratch.md` of the top, which is not always
+        let top_files: Vec<String> = told(&plan, &plan.path_to(&part)[0], &notes).docs.iter().map(DocRef::called).collect();
+        assert!(!top_files.contains(&"readme.txt".to_string()), "{top_files:?}");
+    }
+
+    #[test]
+    fn a_pointer_names_a_file_of_a_task_above_by_its_file_with_or_without_md_and_a_path_a_url_and_a_file_are_named_never_printed() {
+        let mut r = Rows::new();
+        let top = r.raw(
+            None,
+            None,
+            "title = \"Miniblog\"\n\n[[doc]]\nfile = \"storage.md\"\n\n[[doc]]\npath = \"docs/api.md\"\nname = \"api\"\nwhy = \"the routes\"\n\n[[doc]]\nurl = \"https://example.com/x\"\nname = \"x\"\n",
+            &[],
+        );
+        let leaf = r.leaf_with(
+            &top,
+            "todo",
+            "docs = [\"storage\", \"api\", \"x\"]\n",
+            &[T::changes("blog/a.py::f", "change the thing a little")],
+        );
+        let plan = r.plan();
+        let notes = ListNotes::new().file(&top, "storage.md", "where the store is");
+        let got = told(&plan, &leaf, &notes);
+        let seen: Vec<(String, Option<&str>, Option<&str>, bool)> = got
+            .docs
+            .iter()
+            .map(|d| (d.called(), d.path.as_deref(), d.url.as_deref(), d.text.is_some()))
+            .collect();
+        assert_eq!(
+            seen,
+            vec![
+                ("storage.md".to_string(), None, None, false),
+                ("api".to_string(), Some("docs/api.md"), None, false),
+                ("x".to_string(), None, Some("https://example.com/x"), false),
+            ],
+            "{seen:?}"
+        );
+        assert!(got.unknown_docs.is_empty());
     }
 
     // ---- kinds: a kind is lines on the task, under the task's own

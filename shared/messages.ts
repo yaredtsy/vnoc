@@ -445,12 +445,12 @@ export interface Requests {
   taskAddIdea: { params: { id: string }; result: void };
   /** The panel's title, description or the why of a read was edited in place (Enter keeps): the host sends the core's `edit`, by you, and says what came back. `touch`: the node of the read whose why it is; none for the title and the description */
   taskEdit: { params: { id: string; field: "title" | "description" | "why"; text: string; touch?: string }; result: void };
-  /** `✎ Edit plan`: the task's `plan.md` opens in an editor tab; saving it sends the text to the core's `edit`, by you */
-  taskEditPlan: { params: { id: string }; result: void };
+  /** `✎` on one of a task's own documents: its file opens in an editor tab, saved through the core (`edit --doc`) */
+  taskEditDoc: { params: { id: string; file: string }; result: void };
   /** *As the agent reads it* (docs/29-tasks/build/05 TK38): the text `vnoc task show <id>` prints, whole, opens in a read-only editor tab (`vnoc-task:/<id>/brief.txt`), read again from the core each time */
   taskOpenBrief: { params: { id: string }; result: void };
-  /** **✎ Edit rules** (docs/29-tasks/build/05 TK38b): the task's own `rules.md` opens in an editor tab (`vnoc-task:/<id>/rules.md`), saved through the core's `edit --rules-file`, by you, as the plan's tab is */
-  taskEditRules: { params: { id: string }; result: void };
+  /** `+ document`: asks a name, makes the file through the core, and opens it by the same flow */
+  taskAddDoc: { params: { id: string }; result: void };
   /** A row was dropped (docs/29-tasks/build/05 TK24a): onto a row (`under`) or beside one (`before`, `after`). The host sends the core's `move`, by you; the core says the numbers and any refusal */
   taskMove: { params: { id: string; under?: string; before?: string; after?: string }; result: void };
   /** *Move to…* in a row's menu: the host asks for the row, then where beside it, and sends the core's `move` */
@@ -648,8 +648,6 @@ export type Notes =
         /** the task's description, its own or the one above it, and the title of the task above that says it (null when it is the task's own) */
         description: string | null;
         descriptionFrom: string | null;
-        plan: string | null;
-        planLines: number;
         touches: { role: string; mark: string; node: string; name: string; kind: string; file: string | null; why: string | null; place: string; implied: { path: string; says: string }[]; edit: boolean }[];
         waitsFor: { number: string | null; line: string; mark: string; named: string | null; reason: string; node: string | null; more: number }[];
         waitedForBy: { number: string | null; line: string; mark: string; named: string | null; reason: string; node: string | null; more: number }[];
@@ -657,7 +655,8 @@ export type Notes =
         meets: { number: string | null; line: string; mine: string | null; node: string; name: string }[];
         check: string | null;
         rules: { lines: string[]; from: string; source: string }[];
-        documents: { at: string; why: string; because: string }[];
+        /** its files (`from`: the title of the task above, null when it is its own), then what is only named */
+        documents: { files: { name: string; file: string; lines: number; always: boolean; why: string | null; from: string | null; missing: boolean }[]; links: { kind: string; at: string; name: string | null; why: string | null; from: string | null }[]; unknown: string[] };
         fields: { id: string; kind: string | null; kindIcon: string | null; labels: string[]; made: string | null; skills: string[]; assigned: string | null; assignedFrom: string | null; assignedKind: string | null; noCode: boolean; noCodeFrom: string | null; noCodeKind: string | null; lines: { name: string; text: string; from: string | null; kind: string | null }[]; instructions: { text: string; kind: string; from: string | null }[] };
       } | null;
       children: { id: string; number: string | null; mark: string; line: string; state: string; count: string | null; right: string | null; bar: string[] }[];
@@ -672,9 +671,9 @@ export type Notes =
       mono: string[];
       /** the blocks of the Brief tab as drawn, in order: each block's name and the count at it (null: a block with none) */
       blocks: { name: string; count: number | null; waits?: { mode: string; items: { number: string | null; group: boolean; open: boolean; depth: number; words: string | null }[] } | null }[];
-      /** the plan as drawn: how many lines of it, and whether **Show all** is there (the plan is long and shown cut) */
-      planShown: { lines: number; showAll: boolean } | null;
-    } // the canvas's task panel drew this (`blocks`: each block of the Brief tab, read from the page as drawn; `planShown`: the lines of the plan drawn, and `Show all` when it is cut; `sections`: what the Brief tab drew from the core's sections, in its words; `mono`: the text of the panel that is set in the editor's font, read from the page as drawn: addresses, commands and ids and nothing else; `plan`: a proposed task's summary line, `buttons`: the verbs it has, in the order drawn; `id`: the selected task, null: no panel; `gone`: the core's words when the task is not in the store any more; `head`: its row's words; `under`: the line above it, `holder`: who has it; `children` and `dropped`: a parent's rows, each with its bar as `n state`; `log`: the entries, oldest first; `handover`: what `▶` copies, `copied`: it was just copied, `title`: its own title as written, `controls`: what the panel draws to edit it, from the core's `allows`: `title`, `why` (on each touch), `plan` (`✎ Edit plan`) and `rules` (`✎ Edit rules`)): the extension's test suite uses it
+      /** each file of the Documents block as drawn: how many lines of it, and whether **Show all** is there (the text is long and shown cut) */
+      docsShown: { file: string; lines: number; showAll: boolean }[];
+    } // the canvas's task panel drew this (`blocks`: each block of the Brief tab, read from the page as drawn; `docsShown`: the lines of each document drawn, and `Show all` when it is cut; `sections`: what the Brief tab drew from the core's sections, in its words; `mono`: the text of the panel that is set in the editor's font, read from the page as drawn: addresses, commands and ids and nothing else; `plan`: a proposed task's summary line, `buttons`: the verbs it has, in the order drawn; `id`: the selected task, null: no panel; `gone`: the core's words when the task is not in the store any more; `head`: its row's words; `under`: the line above it, `holder`: who has it; `children` and `dropped`: a parent's rows, each with its bar as `n state`; `log`: the entries, oldest first; `handover`: what `▶` copies, `copied`: it was just copied, `title`: its own title as written, `controls`: what the panel draws to edit it, from the core's `allows`: `title`, `description`, `why` (on each touch) and `documents` (`✎` on a file, `+ document`)): the extension's test suite uses it
   | { type: "docPanel"; open: boolean; node: string | null } // the canvas's doc panel (the bar's ⓘ) opened or closed, and the node it shows: the extension's test suite uses it
   | { type: "searchDim"; query: string; dimmed: string[] } // the canvas applied an answer of `searchCards` (`query`: the text it answers, `dimmed`: the ids of the cards it dimmed, the selected one never among them; a call card with no key is dimmed), and once with `dimmed: []` when the search ended: the extension's test suite uses it
   | { type: "searchFocused"; focused: boolean; text: string } // the STRUCTURE view handled the view command `focusSearch` (*V-NOC: Search…*): `focused`: the cursor is in the box now, `text`: what the box holds: the extension's test suite uses it

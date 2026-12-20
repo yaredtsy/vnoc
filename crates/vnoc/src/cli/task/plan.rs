@@ -450,6 +450,9 @@ pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Pla
             if !t.rules.is_empty() {
                 parts.push(format!("rules: {}", t.rules.join(" · ")));
             }
+            if !t.documents.is_empty() {
+                parts.push(format!("documents: {}", t.documents.join(" · ")));
+            }
             if !t.skills.is_empty() {
                 parts.push(format!("skills: {}", t.skills.join(" · ")));
             }
@@ -459,7 +462,10 @@ pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Pla
                 parts.join("  ")
             ));
             if t.over_the_limit {
-                out.push_str(&format!("         {} lines of rules: more than a brief prints; past the limit each source is one line\n", t.lines));
+                out.push_str(&format!(
+                    "         {} lines of rules and {} of documents: more than a brief prints; past the limit each source is one line\n",
+                    t.lines, t.document_lines
+                ));
             }
         }
     }
@@ -630,8 +636,18 @@ pub async fn add(global: &Global, args: &TaskAddArgs) -> Result<(), Failure> {
 }
 
 pub async fn edit(global: &Global, args: &TaskEditArgs) -> Result<(), Failure> {
-    let plan_text = body(args.body_file.as_deref())?;
-    let rules_text = body(args.rules_file.as_deref())?;
+    let doc = args
+        .doc
+        .as_ref()
+        .map(|name| -> Result<edit::DocEdit, Failure> {
+            Ok(edit::DocEdit {
+                name: name.clone(),
+                text: body(args.file.as_deref())?,
+                remove: args.remove,
+                always: args.always,
+            })
+        })
+        .transpose()?;
     let labels: Vec<(String, String)> = args
         .labels
         .iter()
@@ -670,8 +686,7 @@ pub async fn edit(global: &Global, args: &TaskEditArgs) -> Result<(), Failure> {
                 &EditSpec {
                     title: args.title.clone(),
                     description: args.description.clone(),
-                    plan: plan_text,
-                    rules: rules_text,
+                    doc: doc.clone(),
                     check: args.check.clone(),
                     kind: args.kind.clone(),
                     labels,

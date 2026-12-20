@@ -821,7 +821,7 @@ fn a_split_must_answer_each_node_others_read_from_its_draft_and_each_one_unanswe
     // the draft is a task with subtasks now: its state follows who wrote it
     let re = c.rewritten.iter().find(|r| r.id == draft).unwrap();
     assert_eq!(re.file.state, Some(Stored::Todo));
-    assert_eq!(re.plan.as_deref(), Some("Find posts by a word."));
+    assert_eq!(re.texts, vec![("plan.md".to_string(), Some("Find posts by a word.".to_string()))]);
 }
 
 #[test]
@@ -1021,7 +1021,7 @@ fn a_draft_that_becomes_a_leaf_keeps_its_id_and_its_place_and_its_old_words_are_
     assert_eq!(re.file.place, place);
     assert_eq!(re.file.state, Some(Stored::Todo));
     assert!(re.file.has_write());
-    assert_eq!(re.plan.as_deref(), Some("Count the likes of one post."));
+    assert_eq!(re.texts, vec![("plan.md".to_string(), Some("Count the likes of one post.".to_string()))]);
     assert!(
         re.records
             .iter()
@@ -1249,8 +1249,7 @@ fn the_one_check_serves_a_change_of_a_task_as_it_serves_a_plan() {
         vec![Rewritten {
             id: leaf.id.clone(),
             file,
-            plan: None,
-            rules: None,
+            texts: Vec::new(),
             records: Vec::new(),
         }],
     );
@@ -1448,7 +1447,7 @@ fn an_exported_plan_is_read_back_as_the_same_plan() {
     let plans = first
         .new
         .iter()
-        .filter_map(|n| n.plan.clone().map(|p| (n.id.clone(), p)))
+        .filter_map(|n| n.texts.iter().find(|(name, _)| name == "plan.md").map(|(_, p)| (n.id.clone(), p.clone())))
         .collect();
     let out = crate::tasks::edit::export(&plan, None, &plans);
     let file = parse(&out).unwrap_or_else(|r| panic!("{out}\n{r:?}"));
@@ -1725,7 +1724,7 @@ fn a_task_allows_an_edit_exactly_when_its_command_accepts_it() {
                     "add" => allowed.add,
                     "title" => allowed.title,
                     "description" => allowed.description,
-                    "plan" => allowed.plan,
+                    "documents" => allowed.documents,
                     _ => allowed.moves,
                 },
                 "{label}: {what}: allows says {allowed:?}, the command says {:?}",
@@ -1783,12 +1782,16 @@ fn a_task_allows_an_edit_exactly_when_its_command_accepts_it() {
             "{label}: why: allows says {allowed:?}"
         );
         says(
-            "plan",
+            "documents",
             &edit(
                 &ctx,
                 &id,
                 &EditSpec {
-                    plan: Some("Words for the plan.\n".to_string()),
+                    doc: Some(crate::tasks::edit::DocEdit {
+                        name: "spec.md".to_string(),
+                        text: Some("Words for the spec.\n".to_string()),
+                        ..Default::default()
+                    }),
                     ..EditSpec::default()
                 },
             ),
@@ -2397,6 +2400,169 @@ fn the_keys_a_task_once_had_are_unknown_keys_and_no_word_says_what_they_were() {
     .unwrap_err();
     assert_eq!(refusals.len(), 1, "{refusals:?}");
     assert_eq!(refusals[0].why, "unknown key `run` in a task");
+}
+
+// ------------------------------------------------------------------------------------------------------------------ documents
+
+#[test]
+fn rules_is_an_unknown_key_of_a_task_with_no_word_of_what_it_was() {
+    let refusals = parse(&one_leaf("rules = \"stage files by path\"\n")).unwrap_err();
+    assert_eq!(
+        refusals.iter().map(|r| r.why.as_str()).collect::<Vec<_>>(),
+        vec!["unknown key `rules` in a task"]
+    );
+    for r in &refusals {
+        for gone in ["was", "removed", "no longer", "instead", "replaced", "rules.md"] {
+            assert!(!r.why.contains(gone) && !r.fix.contains(gone), "{r:?}");
+        }
+    }
+}
+
+const WITH_DOCS: &str = r#"
+[[task]]
+key         = "u"
+title       = "Likes"
+description = "people can like a post, and see how many likes it has"
+plan        = "The words of the top."
+
+[[task.doc]]
+name   = "conventions.md"
+text   = "stage files by path\nnever touch snapshots by hand"
+always = true
+
+[[task.doc]]
+name = "spec.md"
+text = "the spec"
+
+[[task.doc]]
+name = "design.html"
+text = "<p>the page</p>"
+why  = "the layout"
+
+[[task.doc]]
+path   = "docs/payments/webhooks.md"
+name   = "webhooks"
+why    = "the events we must handle"
+always = true
+
+[[task.doc]]
+url = "https://docs.example.com/api"
+
+[[task]]
+key     = "a"
+under   = "u"
+changes = "blog/feed.py::rank_posts"
+description = "rank the posts that have the most likes first"
+"#;
+
+#[test]
+fn a_task_doc_with_a_text_is_a_file_of_the_task_and_a_path_or_a_url_is_a_line_and_the_lines_say_only_what_they_need() {
+    let c = run(WITH_DOCS);
+    accepted(&c);
+    let top = c.new.iter().find(|n| n.key.as_deref() == Some("u")).unwrap();
+    // the files, in the order they are told: `plan` is plan.md, then each doc with a text
+    assert_eq!(
+        top.texts,
+        vec![
+            ("plan.md".to_string(), "The words of the top.".to_string()),
+            ("conventions.md".to_string(), "stage files by path\nnever touch snapshots by hand".to_string()),
+            ("spec.md".to_string(), "the spec".to_string()),
+            ("design.html".to_string(), "<p>the page</p>".to_string()),
+        ]
+    );
+    // a line for `always`, one for a file that is not `.md`, and the path and the url; none for `spec.md`
+    type Line<'a> = (Option<&'a str>, Option<&'a str>, Option<&'a str>, bool);
+    let lines: Vec<Line> = top
+        .file
+        .docs
+        .iter()
+        .map(|d| (d.file.as_deref(), d.path.as_deref(), d.url.as_deref(), d.always))
+        .collect();
+    assert_eq!(
+        lines,
+        vec![
+            (Some("conventions.md"), None, None, true),
+            (Some("design.html"), None, None, false),
+            (None, Some("docs/payments/webhooks.md"), None, true),
+            (None, None, Some("https://docs.example.com/api"), false),
+        ]
+    );
+    assert_eq!(top.file.docs[2].name.as_deref(), Some("webhooks"));
+    let leaf = c.new.iter().find(|n| n.key.as_deref() == Some("a")).unwrap();
+    assert!(leaf.texts.is_empty() && leaf.file.docs.is_empty());
+}
+
+#[test]
+fn a_task_doc_that_is_two_things_none_or_a_file_with_no_name_or_a_folder_in_it_is_refused_with_the_form() {
+    for (doc, said) in [
+        ("[[task.doc]]\nwhy = \"x\"\n", "has a `text`, a `path` or a `url`"),
+        ("[[task.doc]]\nname = \"a.md\"\ntext = \"x\"\npath = \"docs/a.md\"\n", "one of `text`, `path` and `url`, not two"),
+        ("[[task.doc]]\ntext = \"x\"\n", "with a `text` has a `name`"),
+        ("[[task.doc]]\nname = \"../a.md\"\ntext = \"x\"\n", "no folder in it"),
+        ("[[task.doc]]\nname = \"task.toml\"\ntext = \"x\"\n", "the store keeps"),
+        ("[[task.doc]]\nname = \"a.md\"\ntext = \"  \"\n", "is empty"),
+        ("[[task.doc]]\nname = \"a.md\"\ntext = \"x\"\n[[task.doc]]\nname = \"a.md\"\ntext = \"y\"\n", "written twice"),
+        ("plan = \"x\"\n[[task.doc]]\nname = \"plan.md\"\ntext = \"y\"\n", "written twice"),
+        ("[[task.doc]]\nfile = \"a.md\"\n", "unknown key `file`"),
+    ] {
+        let text = format!("[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post, and see how many likes it has\"\n{doc}");
+        let refusals = parse(&text).expect_err(doc);
+        assert!(refusals.iter().any(|r| r.why.contains(said)), "{doc}: {refusals:?}");
+    }
+}
+
+#[test]
+fn an_edit_of_a_document_writes_it_marks_it_and_takes_it_away_and_an_agent_leaves_what_reaches_everything_to_you() {
+    use crate::tasks::edit::{DocEdit, EditSpec, edit};
+    let c = run(WITH_DOCS);
+    accepted(&c);
+    let plan = folded(&c);
+    let (code, you, agent) = (code(), you(), agent());
+    let top = id_of_key(&c, "u");
+    let leaf = id_of_key(&c, "a");
+    let spec = |name: &str, text: Option<&str>, remove: bool, always: Option<bool>| EditSpec {
+        doc: Some(DocEdit { name: name.to_string(), text: text.map(str::to_string), remove, always }),
+        ..EditSpec::default()
+    };
+    let cx = ctx(&plan, &code, &you, Intent::New);
+    // a file written: a `.md` file with nothing to say has no line
+    let e = edit(&cx, &leaf, &spec("notes.md", Some("a note\n"), false, None));
+    accepted(&e);
+    assert_eq!(e.rewritten[0].texts, vec![("notes.md".to_string(), Some("a note\n".to_string()))]);
+    assert!(e.rewritten[0].file.docs.is_empty());
+    assert!(e.rewritten[0].records.iter().any(|r| matches!(r, Pending::Note(n) if n == "edited notes.md")));
+    // `--always` writes the line; a name that is not `.md` has one whatever
+    let e = edit(&cx, &leaf, &spec("rules.md", Some("no globals"), false, Some(true)));
+    accepted(&e);
+    assert_eq!(e.rewritten[0].file.docs.len(), 1);
+    assert_eq!((e.rewritten[0].file.docs[0].file.as_deref(), e.rewritten[0].file.docs[0].always), (Some("rules.md"), true));
+    let e = edit(&cx, &leaf, &spec("page.html", Some("<p>x</p>"), false, None));
+    accepted(&e);
+    assert_eq!(e.rewritten[0].file.docs[0].file.as_deref(), Some("page.html"));
+    // `--always false` takes the mark off: the line of a `.md` file that says nothing else goes with it
+    let e = edit(&cx, &top, &spec("conventions.md", None, false, Some(false)));
+    accepted(&e);
+    assert!(e.rewritten[0].file.docs.iter().all(|d| d.file.as_deref() != Some("conventions.md")), "{:?}", e.rewritten[0].file.docs);
+    assert!(e.rewritten[0].records.iter().any(|r| matches!(r, Pending::Note(n) if n == "conventions.md is no longer always")));
+    // `--remove` takes the file and its line away
+    let e = edit(&cx, &top, &spec("design.html", None, true, None));
+    accepted(&e);
+    assert_eq!(e.rewritten[0].texts, vec![("design.html".to_string(), None)]);
+    assert!(e.rewritten[0].file.docs.iter().all(|d| d.file.as_deref() != Some("design.html")));
+    // a name with a folder in it, no word of what to do, and a remove that also writes, are refused
+    assert!(refused_with(&edit(&cx, &top, &spec("../x.md", Some("x"), false, None)), "no folder in it"));
+    assert!(refused_with(&edit(&cx, &top, &spec("x.md", None, false, None)), "says which document, and not what to do with it"));
+    assert!(refused_with(&edit(&cx, &top, &spec("x.md", Some("x"), true, None)), "takes the document away"));
+    // an agent writes a document that does not reach everything, and not one that does
+    let ax = ctx(&plan, &code, &agent, Intent::New);
+    accepted(&edit(&ax, &leaf, &spec("notes.md", Some("a note"), false, None)));
+    for spec in [
+        spec("rules.md", Some("x"), false, Some(true)),
+        spec("conventions.md", Some("x"), false, None),
+        spec("conventions.md", None, true, None),
+    ] {
+        assert!(refused_with(&edit(&ax, &top, &spec), "it is yours"), "{spec:?}");
+    }
 }
 
 #[test]

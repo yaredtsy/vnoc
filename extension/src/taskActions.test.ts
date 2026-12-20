@@ -7,11 +7,10 @@ import { type Level, TaskActions, type TaskActionDeps, firstLine } from "./taskA
 
 // What a click does in the host, with no VS Code: the button's own ask comes first, Escape sends nothing, the core's answer is said as it came.
 
-function host(answers: { input?: (string | undefined)[]; pick?: (string[] | undefined)[]; say?: (string | undefined)[]; reply?: unknown; choose?: (string | undefined)[]; node?: (string | undefined)[]; rows?: TaskRow[]; trash?: unknown; plan?: string | null; rules?: string | null } = {}) {
+function host(answers: { input?: (string | undefined)[]; pick?: (string[] | undefined)[]; say?: (string | undefined)[]; reply?: unknown; choose?: (string | undefined)[]; node?: (string | undefined)[]; rows?: TaskRow[]; trash?: unknown; files?: { file: string; text: string; from: unknown }[] } = {}) {
   const sent: { method: string; params?: object }[] = [];
   const chosen: { id: string; label: string }[][] = [];
   const opened: string[] = [];
-  const rulesOpened: string[] = [];
   const briefs: string[] = [];
   const said: { level: Level; text: string; buttons: string[] }[] = [];
   const inputs: { title: string; prompt: string }[] = [];
@@ -21,21 +20,20 @@ function host(answers: { input?: (string | undefined)[]; pick?: (string[] | unde
       sent.push({ method, params });
       if (answers.reply instanceof Error) throw answers.reply;
       if (method === "vnoc/tasksTrash") return answers.trash;
-      if (method === "vnoc/task") return { store: true, message: null, task: { brief: { plan: answers.plan ?? null }, own_rules: answers.rules ?? null, agent_brief: " 1.1.2  + save_like\n WRITE  + blog/x.py::f\n" } };
+      if (method === "vnoc/task") return { store: true, message: null, task: { sections: { documents: { files: answers.files ?? [] } }, agent_brief: " 1.1.2  + save_like\n WRITE  + blog/x.py::f\n" } };
       return answers.reply ?? { ok: true, text: "done: it\n  more words", refusals: [] };
     },
     rows: async () => answers.rows ?? [],
     choose: async (items) => (chosen.push(items), answers.choose?.shift()),
     node: async () => answers.node?.shift(),
-    openPlan: (id) => void opened.push(id),
-    openRules: (id) => void rulesOpened.push(id),
+    openDoc: (id, name) => void opened.push(`${id}/${name}`),
     openBrief: (id) => void briefs.push(id),
     say: async (level, text, buttons) => (said.push({ level, text, buttons }), answers.say?.shift()),
     input: async (options) => (inputs.push(options), answers.input?.shift()),
     pick: async () => answers.pick?.shift(),
     select: (id) => void selected.push(id),
   };
-  return { actions: new TaskActions(deps), sent, said, inputs, selected, chosen, opened, rulesOpened, briefs };
+  return { actions: new TaskActions(deps), sent, said, inputs, selected, chosen, opened, briefs };
 }
 
 const button = (verb: string, ask: TaskAsk | null = null): TaskButton => ({ verb, label: verb, primary: false, ask });
@@ -108,7 +106,7 @@ test("the first line of an answer is the sentence of what happened", () => {
 // ------------------------------------------------------------------------------------------------------------------ making and changing a task (TK24a)
 
 const row = (id: string, number: string, line: string, add: boolean, depth = 0): TaskRow =>
-  ({ id, number, line, depth, allows: { add, title: true, description: true, why: false, assigned: true, no_code: true, plan: true, moves: true } }) as TaskRow;
+  ({ id, number, line, depth, allows: { add, title: true, description: true, why: false, assigned: true, no_code: true, documents: true, moves: true } }) as TaskRow;
 
 test("a part is added by two answers: a part, and its title", async () => {
   const h = host({ choose: ["part"], input: ["Rate limits"] });
@@ -158,33 +156,39 @@ test("an edit in place is the core's edit: a description is the task's, and the 
   ]);
 });
 
-test("the plan opens in an editor tab, and saving it sends the whole text; a refusal fails the save with its reason", async () => {
-  const h = host({ plan: "Old words.\n" });
-  h.actions.editPlan("ab12");
-  assert.deepEqual(h.opened, ["ab12"]);
-  assert.equal(await h.actions.readPlan("ab12"), "Old words.\n");
-  assert.equal(await host().actions.readPlan("ab12"), "");
-  await h.actions.savePlan("ab12", "New words.\n");
-  assert.deepEqual(h.sent.at(-1), { method: "vnoc/tasksDo", params: { verb: "edit", id: "ab12", body: "New words.\n" } });
+test("a document opens in an editor tab, whatever its name; its text is the core's, and saving it sends the whole text with the file's name; a refusal fails the save with its reason", async () => {
+  const h = host({ files: [{ file: "spec.md", text: "The spec.\n", from: null }, { file: "rules.md", text: "from above\n", from: { id: "m0a1" } }] });
+  h.actions.editDoc("ab12", "spec.md");
+  assert.deepEqual(h.opened, ["ab12/spec.md"]);
+  assert.equal(await h.actions.readDoc("ab12", "spec.md"), "The spec.\n");
+  assert.equal(await h.actions.readDoc("ab12", "rules.md"), "", "a file of a task above is not this task's to edit: its tab is empty");
+  assert.equal(await h.actions.readDoc("ab12", "notes.md"), "", "a file that is not written yet: an empty tab");
+  await h.actions.saveDoc("ab12", "spec.md", "New words.\n");
+  assert.deepEqual(h.sent.at(-1), { method: "vnoc/tasksDo", params: { verb: "edit", id: "ab12", doc: "spec.md", text: "New words.\n" } });
+  await h.actions.saveDoc("ab12", "plan.md", "");
+  assert.deepEqual(h.sent.at(-1), { method: "vnoc/tasksDo", params: { verb: "edit", id: "ab12", doc: "plan.md", text: "" } });
   const refused = host({ reply: { ok: false, text: "refused: 1 reason\n  1. no", refusals: [] } });
-  await assert.rejects(refused.actions.savePlan("ab12", "x"), /refused: 1 reason/);
+  await assert.rejects(refused.actions.saveDoc("ab12", "x.md", "x"), /refused: 1 reason/);
   assert.equal(refused.said[0].level, "error");
 });
 
-test("the rules open in an editor tab, and saving it sends the whole text as `rules`; empty is sent as it is; a refusal fails the save with its reason", async () => {
-  const h = host({ rules: "stage files by path\n" });
-  h.actions.editRules("ab12");
-  assert.deepEqual(h.rulesOpened, ["ab12"]);
-  assert.deepEqual(h.opened, [], "the plan's tab is not the rules'");
-  assert.equal(await h.actions.readRules("ab12"), "stage files by path\n");
-  assert.equal(await host().actions.readRules("ab12"), "", "a task with no rules of its own: an empty tab");
-  await h.actions.saveRules("ab12", "no globals\n");
-  assert.deepEqual(h.sent.at(-1), { method: "vnoc/tasksDo", params: { verb: "edit", id: "ab12", rules: "no globals\n" } });
-  await h.actions.saveRules("ab12", "");
-  assert.deepEqual(h.sent.at(-1), { method: "vnoc/tasksDo", params: { verb: "edit", id: "ab12", rules: "" } });
-  const refused = host({ reply: { ok: false, text: "refused: 1 reason\n  1. no", refusals: [] } });
-  await assert.rejects(refused.actions.saveRules("ab12", "x"), /refused: 1 reason/);
+test("+ document asks a name, the core makes the empty file, and its tab opens; a name the task has is only opened, never blanked; a refusal opens nothing; Escape sends nothing", async () => {
+  const h = host({ input: ["notes.md"] });
+  await h.actions.addDoc("ab12");
+  assert.deepEqual(h.inputs[0].title, "New document");
+  assert.deepEqual(h.sent.at(-1), { method: "vnoc/tasksDo", params: { verb: "edit", id: "ab12", doc: "notes.md", text: "" } });
+  assert.deepEqual(h.opened, ["ab12/notes.md"]);
+  const has = host({ input: ["spec.md"], files: [{ file: "spec.md", text: "kept\n", from: null }] });
+  await has.actions.addDoc("ab12");
+  assert.ok(!has.sent.some((s) => (s.params as { text?: string })?.text === ""), "it is not written over");
+  assert.deepEqual(has.opened, ["ab12/spec.md"]);
+  const refused = host({ input: ["../x.md"], reply: { ok: false, text: "refused: 1 reason\n  1. no folder in it", refusals: [] } });
+  await refused.actions.addDoc("ab12");
+  assert.deepEqual(refused.opened, []);
   assert.equal(refused.said[0].level, "error");
+  const escaped = host({ input: [undefined] });
+  await escaped.actions.addDoc("ab12");
+  assert.deepEqual(escaped.sent, []);
 });
 
 test("a drop is the core's move, with the place it says", async () => {
@@ -231,7 +235,7 @@ test("*As the agent reads it* opens the brief's tab, and its text is the core's,
 });
 
 const partRow = (id: string, number: string, depth: number, kind: TaskRow["kind"], add: boolean): TaskRow =>
-  ({ id, number, parent: null, depth, kind, mark: "◇", state: "proposed", role: null, line: id, description: null, description_from: null, kind_icon: null, right: null, done: null, all: null, dropped: 0, has_children: true, node: null, bar: [], chips: [], held_by: null, allows: { add, title: true, description: true, why: false, assigned: true, no_code: true, plan: true, rules: true, moves: true } }) as TaskRow;
+  ({ id, number, parent: null, depth, kind, mark: "◇", state: "proposed", role: null, line: id, description: null, description_from: null, kind_icon: null, right: null, done: null, all: null, dropped: 0, has_children: true, node: null, bar: [], chips: [], held_by: null, allows: { add, title: true, description: true, why: false, assigned: true, no_code: true, documents: true, moves: true } }) as TaskRow;
 
 test("New Task Here asks an idea or a leaf first; an idea is a draft about the node, sent with no task for the core to find the top one; Escape sends nothing", async () => {
   const h = host({ choose: ["idea", undefined], input: ["Cache the feed", "x"] });

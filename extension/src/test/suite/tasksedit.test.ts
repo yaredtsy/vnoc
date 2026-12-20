@@ -5,7 +5,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 
 import type { Notes } from "@vnoc/shared/messages";
-import type { TaskButton, TasksTree, TasksTrash } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskButton, TasksTree, TasksTrash } from "@vnoc/shared/tasks.ts";
 import { approveTop, guarded, soft, until, waitFor } from "./util";
 
 // Making and changing tasks on screen, in a real window, on Miniblog with its three plans nobody approved (docs/29-tasks/build/05 TK24a; `runTest.ts` gives this suite a window of its own, as it does `turn`).
@@ -58,6 +58,11 @@ function plan(body: string, top?: string, agent = false): string {
 const last = (): Drawn | undefined => api.tasksDrawn().at(-1);
 const lastPanel = (): PanelDrawn | undefined => api.taskDrawn().at(-1);
 const tree = () => api.request<TasksTree>("vnoc/tasks");
+/** The text of one of a task's own files as the core's panel has it (none: the task has no such file). */
+const panelText = async (id: string, file: string): Promise<string | undefined> => {
+  const answer = await api.request<TaskAnswer>("vnoc/task", { id });
+  return answer.task?.sections.documents.files.find((f) => f.file === file && f.from === null)?.text;
+};
 const rowOf = async (line: string) => {
   const row = (await tree()).rows.find((r) => r.line === line);
   assert.ok(row, `the core has no row ${line}`);
@@ -200,7 +205,7 @@ suite("edit a task", () => {
     this.timeout(60_000);
     const show = await rowOf("Show them");
     await open(show.id, "Show them");
-    assert.deepStrictEqual(lastPanel()!.controls, ["title", "description", "plan", "rules"], "a part has a title, a description, a plan and rules to edit, and no why: it reads nothing");
+    assert.deepStrictEqual(lastPanel()!.controls, ["title", "description", "documents"], "a part has a title, a description and documents to edit, and no why: it reads nothing");
     api.tasksClick("title:Show the counts");
     await until("the new line", () => last()!.rows.some((r) => r.line === "Show the counts") && lastPanel()!.head?.line === "Show the counts", 30_000);
     assert.strictEqual(lastPanel()!.title, "Show the counts");
@@ -231,66 +236,89 @@ suite("edit a task", () => {
     assert.ok(lastPanel()!.log.some((e) => e.by === "you" && e.kind === "touch"), "a touch record by you");
   });
 
-  test("the plan of likes edited in its editor tab and saved: the panel's PLAN shows it, and its log has the record", async function () {
+  test("the plan.md of likes edited in its editor tab and saved: the panel's Documents shows it first, and its log has the record", async function () {
     this.timeout(90_000);
     const likes = (await rowOf("Add likes")).id;
     await open(likes, "Add likes");
-    const was = lastPanel()!.sections?.plan ?? "";
-    api.tasksClick("editplan");
-    await until("the plan in an editor tab", () => vscode.window.activeTextEditor?.document.uri.scheme === "vnoc-task", 30_000);
+    const own = () => lastPanel()!.sections?.documents.files.find((f) => f.file === "plan.md" && f.from === null);
+    const was = (await panelText(likes, "plan.md")) ?? "";
+    api.tasksClick("editdoc:plan.md");
+    await until("the plan in an editor tab", () => vscode.window.activeTextEditor?.document.uri.scheme === "vnoc-task" && vscode.window.activeTextEditor.document.uri.path === `/${likes}/documents/plan.md`, 30_000);
     const editor = vscode.window.activeTextEditor!;
-    assert.strictEqual(editor.document.getText(), was, "the tab shows the plan as the core has it");
+    assert.strictEqual(editor.document.getText(), was, "the tab shows the file as the core has it");
     assert.strictEqual(editor.document.languageId, "markdown");
     const added = "\nA like is kept once per user, and a post's author cannot unlike it for them.\n";
     await editor.edit((b) => b.insert(editor.document.positionAt(editor.document.getText().length), added));
     assert.ok(editor.document.isDirty);
     assert.ok(await editor.document.save(), "the save went through the core");
-    await until("the plan in the panel", () => lastPanel()?.id === likes && (lastPanel()!.sections?.plan ?? "").includes("cannot unlike it for them"), 30_000);
+    await until("the plan in the panel", () => lastPanel()?.id === likes && (own()?.lines ?? 0) > 0 && lastPanel()!.sections!.documents.files[0].file === "plan.md", 30_000);
+    assert.ok(((await panelText(likes, "plan.md")) ?? "").includes("cannot unlike it for them"));
     const entry = lastPanel()!.log.at(-1)!;
-    assert.deepStrictEqual([entry.by, entry.kind, entry.text], ["you", "note", "edited the plan"]);
+    assert.deepStrictEqual([entry.by, entry.kind, entry.text], ["you", "note", "edited plan.md"]);
     assert.ok(!editor.document.isDirty);
     await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
   });
 });
 
-suite("edit the rules of a task", () => {
-  test("the rules of Add likes edited in their editor tab and saved: the panel of 1.1.2 shows the new line with Add likes as its source; emptied, they are gone", async function () {
+suite("documents of a task", () => {
+  test("rules.md of Add likes (marked always) edited in its editor tab and saved: the panel of 1.1.2 shows the new line in it, from Add likes; emptied, it is a document with no words", async function () {
     this.timeout(120_000);
     const likes = (await rowOf("Add likes")).id;
     await open(likes, "Add likes");
-    assert.ok(lastPanel()!.controls.includes("rules"), "the core allows its rules to be edited");
-    api.tasksClick("editrules");
-    await until("the rules in an editor tab", () => vscode.window.activeTextEditor?.document.uri.scheme === "vnoc-task" && vscode.window.activeTextEditor.document.uri.path === `/${likes}/rules.md`, 30_000);
+    assert.ok(lastPanel()!.controls.includes("documents"), "the core allows its documents to be edited");
+    api.tasksClick("editdoc:rules.md");
+    await until("the file in an editor tab", () => vscode.window.activeTextEditor?.document.uri.scheme === "vnoc-task" && vscode.window.activeTextEditor.document.uri.path === `/${likes}/documents/rules.md`, 30_000);
     let editor = vscode.window.activeTextEditor!;
-    // the plan file of likes gave the unit a rule: the tab shows rules.md as the core has it
+    // the plan file of likes gave the task a document marked always: the tab shows rules.md as the core has it
     const was = editor.document.getText();
     assert.strictEqual(was, "a like is never deleted by a post's author\n");
     assert.strictEqual(editor.document.languageId, "markdown");
     await editor.edit((b) => b.insert(editor.document.positionAt(was.length), "never delete a like by hand\n"));
     assert.ok(editor.document.isDirty);
     assert.ok(await editor.document.save(), "the save went through the core");
-    // the task under it is told them, and says where they are from
+    // the task under it is told it, and says where it is from
     const save = (await tree()).rows.find((r) => r.number === "1.1.2")!;
     await open(save.id, save.line);
-    const rule = () => lastPanel()!.sections?.rules.find((r) => r.lines[0] === "never delete a like by hand");
-    await until("the new rule in the panel of 1.1.2", () => rule() !== undefined, 30_000);
-    assert.strictEqual(rule()!.from, "Add likes", "its source is the task whose rules.md it is");
+    const doc = () => lastPanel()!.sections?.documents.files.find((f) => f.from === "Add likes");
+    await until("the new line in the panel of 1.1.2", () => (doc()?.lines ?? 0) === 2, 30_000);
+    assert.strictEqual(doc()!.file, "rules.md");
+    assert.strictEqual(doc()!.always, true);
     await open(likes, "Add likes");
     const entry = lastPanel()!.log.at(-1)!;
-    assert.deepStrictEqual([entry.by, entry.kind, entry.text], ["you", "note", "edited the rules"]);
+    assert.deepStrictEqual([entry.by, entry.kind, entry.text], ["you", "note", "edited rules.md"]);
     const file = path.join(workspace(), ".git", "vnoc", "tasks", "tasks", likes, "rules.md");
     assert.strictEqual(fs.readFileSync(file, "utf8"), `${was}never delete a like by hand\n`, "the file is rules.md, whole");
     await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
-    // emptied: the file is taken away and the line is gone from the panel of 1.1.2
-    api.tasksClick("editrules");
-    await until("the rules again", () => vscode.window.activeTextEditor?.document.uri.path === `/${likes}/rules.md` && vscode.window.activeTextEditor.document.getText() === `${was}never delete a like by hand\n`, 30_000);
+    // emptied: the file stays, with no words, and is still a document marked always
+    api.tasksClick("editdoc:rules.md");
+    await until("the file again", () => vscode.window.activeTextEditor?.document.uri.path === `/${likes}/documents/rules.md` && vscode.window.activeTextEditor.document.getText() === `${was}never delete a like by hand\n`, 30_000);
     editor = vscode.window.activeTextEditor!;
     await editor.edit((b) => b.delete(new vscode.Range(new vscode.Position(0, 0), editor.document.positionAt(editor.document.getText().length))));
     assert.ok(await editor.document.save());
-    assert.ok(!fs.existsSync(file), "an empty file takes rules.md away");
+    assert.strictEqual(fs.readFileSync(file, "utf8"), "", "an empty text is an empty document: it is kept");
     await open(save.id, save.line);
-    await until("the rule gone from the panel", () => rule() === undefined, 30_000);
+    await until("the file is empty in the panel", () => doc()?.lines === 0, 30_000);
     await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+  });
+
+  test("+ document asks a name, makes the file through the core and opens it; a name with a folder in it is refused and opens nothing", async function () {
+    this.timeout(120_000);
+    const likes = (await rowOf("Add likes")).id;
+    await open(likes, "Add likes");
+    api.answerTaskInputs(["ideas.md"]);
+    api.tasksClick("adddoc");
+    await until("ideas.md in an editor tab", () => vscode.window.activeTextEditor?.document.uri.path === `/${likes}/documents/ideas.md`, 30_000);
+    const file = path.join(workspace(), ".git", "vnoc", "tasks", "tasks", likes, "ideas.md");
+    assert.ok(fs.existsSync(file), "the core made the file");
+    await until("it is listed first by name, after plan.md", () => lastPanel()!.sections!.documents.files.some((f) => f.file === "ideas.md" && f.from === null), 30_000);
+    await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+    const before = vscode.window.tabGroups.all.flatMap((g) => g.tabs).length;
+    api.answerTaskInputs(["../escape.md"]);
+    api.tasksClick("adddoc");
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.strictEqual(vscode.window.tabGroups.all.flatMap((g) => g.tabs).length, before, "nothing was opened");
+    assert.ok(!fs.existsSync(path.join(workspace(), ".git", "vnoc", "tasks", "tasks", "escape.md")));
+    assert.ok(!fs.existsSync(path.join(workspace(), ".git", "vnoc", "tasks", "tasks", likes, "..", "escape.md")));
   });
 });
 

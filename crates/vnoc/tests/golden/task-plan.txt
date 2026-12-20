@@ -22,11 +22,11 @@ NEW FOLDERS AND FILES
     ┄ blog/store/likes.py::count_likes  how many likes a post has, zero when it has none  ← 1.1.3  · waited for by 1.2.2
     ┄ blog/store/likes.py::save_like  keep one like, a second from the same user does nothing  ← 1.1.2  · waited for by 1.2.1
 WHAT EACH LEAF IS TOLD
-  1.1.1  rules: Layout (blog) · rules.md of Miniblog
-  1.1.2  rules: Layout (blog) · Stores (blog/store) · rules.md of Miniblog  skills: store-contract
-  1.1.3  rules: Layout (blog) · Stores (blog/store) · rules.md of Miniblog  skills: store-contract
-  1.2.1  rules: Layout (blog) · rules.md of Miniblog
-  1.2.2  rules: Layout (blog) · rules.md of Miniblog
-  1.2.3  rules: Layout (blog) · App wiring (blog/api/app.py) · rules.md of Miniblog
+  1.1.1  rules: Layout (blog)  documents: rules.md of Miniblog · rules.md of Add likes
+  1.1.2  rules: Layout (blog) · Stores (blog/store)  documents: rules.md of Miniblog · rules.md of Add likes  skills: store-contract
+  1.1.3  rules: Layout (blog) · Stores (blog/store)  documents: plan.md · rules.md of Miniblog · rules.md of Add likes  skills: store-contract
+  1.2.1  rules: Layout (blog)  documents: rules.md of Miniblog · rules.md of Add likes
+  1.2.2  rules: Layout (blog)  documents: rules.md of Miniblog · rules.md of Add likes
+  1.2.3  rules: Layout (blog) · App wiring (blog/api/app.py)  documents: rules.md of Miniblog · rules.md of Add likes
 NO RULE NOTE: `blog/models/` has no rule note of its own; `blog/store/` beside it has one
 NO RULE NOTE: `blog/api/` has no rule note of its own; `blog/store/` beside it has one

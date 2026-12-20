@@ -27,7 +27,7 @@ const openAt = (path: string) => void request("openAt", { path, range: { start: 
 
 /** What a click on a document does: the plan opens in its editor tab, a file of the project opens, a page outside it opens in the browser. */
 function openDocument(doc: TasksOverview["documents"]["rows"][number]): void {
-  if (doc.kind === "plan") void request("taskEditPlan", { id: doc.from_id }).catch(() => {});
+  if (doc.kind === "plan") void request("taskEditDoc", { id: doc.from_id, file: doc.at }).catch(() => {});
   else if (doc.kind === "path") openAt(doc.at);
   else void request("openUrl", { url: doc.at }).catch(() => {});
 }

@@ -235,8 +235,8 @@ pub async fn show(global: &Global, args: &TaskShowArgs) -> Result<(), Failure> {
         if args.log {
             return show_log(global, w, &id);
         }
-        if args.plan {
-            return show_plan(global, w, &id);
+        if args.docs {
+            return show_docs(global, w, &id);
         }
         if args.rules {
             return show_rules(global, w, &id);
@@ -264,38 +264,106 @@ pub async fn show(global: &Global, args: &TaskShowArgs) -> Result<(), Failure> {
     }
 }
 
-fn show_plan(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
+/// `show --docs`: every document that reaches the task, each with where it is from. A file the brief would cut at forty lines is here whole; a `path`, a `url` and a pointed-at
+/// file are named.
+fn show_docs(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
     #[derive(Serialize)]
-    struct PlanText {
-        id: String,
-        plan: Option<String>,
-        rules: Option<String>,
+    struct DocOut {
+        name: String,
+        /// `file` · `path` · `url`
+        kind: &'static str,
+        /// the file's name, a path, or a page
+        at: String,
+        why: Option<String>,
+        always: bool,
+        from: Option<brief::DescriptionFrom>,
+        /// the whole text of a file that is the task's own or is marked `always`
+        text: Option<String>,
+        missing: bool,
     }
-    let plan = w.ctx.plans.get(id).cloned();
-    let rules = w.store.read_rules(id);
+    #[derive(Serialize)]
+    struct Docs {
+        id: String,
+        documents: Vec<DocOut>,
+        unknown: Vec<String>,
+    }
+    let told = told::told(w.plan, id, w.ctx.notes);
+    let documents: Vec<DocOut> = told
+        .docs
+        .iter()
+        .map(|d| DocOut {
+            name: d.called(),
+            kind: match (&d.file, &d.path) {
+                (Some(_), _) => "file",
+                (None, Some(_)) => "path",
+                _ => "url",
+            },
+            at: d
+                .file
+                .clone()
+                .or_else(|| d.path.clone())
+                .or_else(|| d.url.clone())
+                .unwrap_or_default(),
+            why: d.why.clone(),
+            always: d.always,
+            from: match &d.source {
+                Source::Task { task, .. } if task != id => Some(brief::from_of(w.plan, task)),
+                _ => None,
+            },
+            text: d.text.clone(),
+            missing: d.missing,
+        })
+        .collect();
     if global.json {
         return print_json(
             "task show",
-            PlanText {
+            Docs {
                 id: id.to_string(),
-                plan,
-                rules,
+                documents,
+                unknown: told.unknown_docs.clone(),
             },
         );
     }
     let mut text = String::new();
-    match &plan {
-        Some(plan) => text.push_str(&format!("{}\n", plan.trim_end())),
-        None => text.push_str(&format!(
-            "{id} has no plan.md: its description says what it is (vnoc task show {id})\n"
-        )),
-    }
-    if let Some(rules) = &rules {
+    for d in &documents {
+        let from = match &d.from {
+            Some(from) => format!(" (from {})", from.at()),
+            None => " (this task)".to_string(),
+        };
+        let why = d
+            .why
+            .as_deref()
+            .map_or(String::new(), |w| format!(" · {w}"));
         text.push_str(&format!(
-            "\n{}\n{}\n",
-            paint(Tone::Dim, "its own rules.md"),
-            rules.trim_end()
+            "{}\n",
+            paint(
+                Tone::Dim,
+                &format!(
+                    "{} {}{from}{why}",
+                    d.name,
+                    if d.always { "· always" } else { "" }
+                )
+                .replace("  ", " ")
+            )
         ));
+        match (&d.text, d.missing) {
+            (Some(body), _) if !body.trim().is_empty() => {
+                text.push_str(&format!("{}\n\n", body.trim_end()))
+            }
+            (Some(_), _) => text.push_str("(empty)\n\n"),
+            (None, true) => text.push_str("(not in the task's folder)\n\n"),
+            (None, false) => text.push_str(&format!("{}: named, and not printed\n\n", d.at)),
+        }
+    }
+    for name in &told.unknown_docs {
+        text.push_str(&format!(
+            "docs = \"{name}\": no task above has a document of that name\n"
+        ));
+    }
+    if text.is_empty() {
+        text = format!(
+            "{id} has no documents: a `.md` file in its folder is one (`vnoc task edit {id} --doc spec.md --file <from>`)\n"
+        );
     }
     out::text(&text)
 }
@@ -332,7 +400,6 @@ fn show_rules(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
     let rules: Vec<RuleOut> = told
         .code_rules
         .iter()
-        .chain(&told.work_rules)
         .map(|r| RuleOut {
             from: because(&r.source),
             title: r.title.clone(),

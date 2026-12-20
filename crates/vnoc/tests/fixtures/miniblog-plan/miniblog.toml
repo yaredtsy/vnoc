@@ -1,4 +1,4 @@
-# The top task of the Miniblog fixture: what the project is, and the rules of the whole.
+# The top task of the Miniblog fixture: what the project is, and the rules of the whole (a document marked `always`).
 
 [[task]]
 key         = "miniblog"
@@ -7,7 +7,11 @@ description = "a small blog: posts, comments and a feed"
 plan        = '''
 A small blog: posts, comments and a feed. Python, with a TypeScript client.
 '''
-rules = '''
+
+[[task.doc]]
+name   = "rules.md"
+always = true
+text   = '''
 stage files by path
 never touch tests/snapshots by hand
 '''

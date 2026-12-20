@@ -1,9 +1,7 @@
 import { BarButton } from "@/components/BarButton.tsx";
 import { Codicon } from "@/components/Codicon.tsx";
-import { Button } from "@/components/ui/button.tsx";
 import type { TaskDescribedFrom, TaskPanelCounts, TaskSections } from "@vnoc/shared/tasks.ts";
 import { request } from "../../host.ts";
-import { editRules } from "../../sidebar/tasks/store.ts";
 import { Mono } from "../look/Mono.tsx";
 import { selectTask, toggleRule, useTaskPanel } from "../store.ts";
 import { followSource } from "./follow.ts";
@@ -13,11 +11,10 @@ import { Line, Section } from "./Section.tsx";
 const LONGEST = 40;
 
 /**
- * **Check** (the command), **Rules** and **Documents** (docs/29-tasks/screens/02 §6, layout A). A rule is one row: its first line, and where it is from as a dim tag at its right, which is a link: a task's name
- * selects that task, a node's address opens its file (until the canvas reveals nodes). A rule of several lines (a note) shows its first, and a click draws the rest. **✎ Edit rules** is at the head of the block, where
- * the core allows it (`allows.rules`): the task's own `rules.md` in an editor tab; a rule from a task above is edited on that task.
+ * **Check** (the command) and **Rules** (docs/29-tasks/screens/02 §6, layout A). A rule is a note on the code: one row, its first line, and where it is from as a dim tag at its right, which is a link: a node's
+ * address opens its file (until the canvas reveals nodes). A rule of several lines shows its first, and a click draws the rest. The rules of one piece of work are documents marked `always`, and the **Documents** block has them.
  */
-export function Lists({ id, sections, counts, canEditRules }: { id: string; sections: TaskSections; counts: TaskPanelCounts; canEditRules: boolean }) {
+export function Lists({ sections, counts }: { sections: TaskSections; counts: TaskPanelCounts }) {
   const open = useTaskPanel((s) => s.rulesOpen);
   return (
     <>
@@ -28,20 +25,8 @@ export function Lists({ id, sections, counts, canEditRules }: { id: string; sect
           </Line>
         </Section>
       )}
-      {(sections.rules.length > 0 || canEditRules) && (
-        <Section
-          name="Rules"
-          part="rules"
-          count={sections.rules.length > 0 ? counts.rules : null}
-          action={
-            canEditRules && (
-              <Button type="button" variant="ghost" size="xs" data-part="edit-rules" onClick={() => editRules(id)}>
-                ✎ Edit rules
-              </Button>
-            )
-          }
-        >
-          {sections.rules.length === 0 && <p className="m-0 text-[12px] text-muted-foreground">No rules yet.</p>}
+      {sections.rules.length > 0 && (
+        <Section name="Rules" part="rules" count={counts.rules}>
           {sections.rules.map((rule, i) => {
             const more = rule.lines.length - 1;
             const unfolded = open.includes(i);
@@ -69,17 +54,6 @@ export function Lists({ id, sections, counts, canEditRules }: { id: string; sect
               </div>
             );
           })}
-        </Section>
-      )}
-      {sections.documents.length > 0 && (
-        <Section name="Documents" part="documents" count={counts.documents}>
-          {sections.documents.map((doc) => (
-            <Line key={`${doc.at} ${doc.name}`} part="document">
-              {doc.unknown ? <Mono className="flex-none">{doc.at}</Mono> : <Mono cut={LONGEST} className="flex-none">{doc.at}</Mono>}
-              <span className={doc.unknown ? "min-w-0 flex-1 truncate text-[color:var(--vscode-editorWarning-foreground,#cca700)]" : "min-w-0 flex-1 truncate text-muted-foreground"}>{doc.why}</span>
-              {doc.because !== "" && <span className="flex-none text-[11.5px] text-[color:var(--panel-dim)]">{doc.because}</span>}
-            </Line>
-          ))}
         </Section>
       )}
     </>

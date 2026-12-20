@@ -24,10 +24,8 @@ export interface TaskActionDeps {
   choose(items: Choice[], options: { title: string; prompt: string }): Promise<string | undefined>;
   /** a node of the code, searched by name; its address, or undefined: Escape */
   node(options: { title: string; prompt: string }): Promise<string | undefined>;
-  /** the plan of a task opens in an editor tab */
-  openPlan(id: string): void;
-  /** the task's own rules open in an editor tab */
-  openRules(id: string): void;
+  /** one of a task's documents opens in an editor tab */
+  openDoc(id: string, name: string): void;
   /** the brief the agent reads opens in a read-only editor tab, read again from the core */
   openBrief(id: string): void;
   /** a message, with the buttons it offers; the answer is the button clicked, or undefined when it was dismissed */
@@ -189,34 +187,39 @@ export class TaskActions {
     await this.send({ verb: "edit", id, [field]: text, ...(touch === undefined ? {} : { touch }) }, "Edit");
   }
 
-  /** `✎ Edit plan`: the plan opens in an editor tab; saving it sends the text (`savePlan`). */
-  editPlan(id: string): void {
-    this.deps.openPlan(id);
+  /** `✎` on one of a task's own documents: the file opens in an editor tab; saving it sends the text (`saveDoc`). */
+  editDoc(id: string, name: string): void {
+    this.deps.openDoc(id, name);
   }
 
-  /** The plan the editor tab shows: `plan.md`, as the core has it (none: empty). */
-  async readPlan(id: string): Promise<string> {
-    const answer = (await this.deps.request("vnoc/task", { id })) as { task: { brief: { plan?: string | null } } | null };
-    return answer.task?.brief.plan ?? "";
+  /** The text the editor tab of a document shows: the file as the core's panel has it (none: empty, a file that is not written yet). */
+  async readDoc(id: string, name: string): Promise<string> {
+    const answer = (await this.deps.request("vnoc/task", { id })) as { task: { sections: { documents: { files: { file: string; text: string; from: unknown }[] } } } | null };
+    return answer.task?.sections.documents.files.find((f) => f.file === name && f.from === null)?.text ?? "";
   }
 
-  /** `✎ Edit rules`: the task's own `rules.md` opens in an editor tab; saving it sends the text (`saveRules`). */
-  editRules(id: string): void {
-    this.deps.openRules(id);
-  }
-
-  /** The rules the editor tab shows: the task's own `rules.md`, as the core has it (none: empty). */
-  async readRules(id: string): Promise<string> {
-    const answer = (await this.deps.request("vnoc/task", { id })) as { task: { own_rules?: string | null } | null };
-    return answer.task?.own_rules ?? "";
-  }
-
-  /** Saving the rules' editor tab: the whole text goes to the core's `edit --rules-file`, by you. Empty takes the rules away. A refusal is said, and the save fails with it. */
-  async saveRules(id: string, text: string): Promise<void> {
-    const answer = (await this.deps.request("vnoc/tasksDo", { verb: "edit", id, rules: text })) as TaskDoAnswer;
+  /** Saving a document's editor tab: the whole text goes to the core's `edit --doc <name> --file`, by you. A refusal is said, and the save fails with it. */
+  async saveDoc(id: string, name: string, text: string): Promise<void> {
+    const answer = (await this.deps.request("vnoc/tasksDo", { verb: "edit", id, doc: name, text })) as TaskDoAnswer;
     if (answer.ok) return void (await this.deps.say("info", firstLine(answer.text), []));
     await this.deps.say("error", answer.text, []);
     throw new Error(firstLine(answer.text));
+  }
+
+  /** `+ document`: asks a name, the core makes the file (it refuses a name that has a folder in it, and says so), and it opens in an editor tab. A name the task has is only opened: what is written is never blanked. */
+  async addDoc(id: string): Promise<void> {
+    const name = (await this.deps.input({ title: "New document", prompt: "Its name: a file in this task's folder (spec.md, notes.md)" }))?.trim();
+    if (name === undefined || name === "") return;
+    const answer = (await this.deps.request("vnoc/task", { id })) as { task: { sections: { documents: { files: { file: string; from: unknown }[] } } } | null };
+    const has = answer.task?.sections.documents.files.some((f) => f.file === name && f.from === null) ?? false;
+    if (!has) {
+      const done = (await this.deps.request("vnoc/tasksDo", { verb: "edit", id, doc: name, text: "" })) as TaskDoAnswer;
+      if (!done.ok) {
+        await this.deps.say("error", done.text, []);
+        return;
+      }
+    }
+    this.deps.openDoc(id, name);
   }
 
   /** *As the agent reads it*: the text `vnoc task show <id>` prints, whole, in a read-only tab (`vnoc-task:/<id>/brief.txt`). */
@@ -228,14 +231,6 @@ export class TaskActions {
   async readBrief(id: string): Promise<string> {
     const answer = (await this.deps.request("vnoc/task", { id })) as { task: { agent_brief?: string } | null };
     return answer.task?.agent_brief ?? "";
-  }
-
-  /** Saving the plan's editor tab: the whole text goes to the core's `edit --body-file`. A refusal is said, and the save fails with it. */
-  async savePlan(id: string, text: string): Promise<void> {
-    const answer = (await this.deps.request("vnoc/tasksDo", { verb: "edit", id, body: text })) as TaskDoAnswer;
-    if (answer.ok) return void (await this.deps.say("info", firstLine(answer.text), []));
-    await this.deps.say("error", answer.text, []);
-    throw new Error(firstLine(answer.text));
   }
 
   /** A drop in the tree: the core's `move`, and what it said. */

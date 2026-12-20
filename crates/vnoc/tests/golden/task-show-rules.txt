@@ -5,9 +5,4 @@ a note on blog "Layout"
 a note on blog/store "Stores"
   A store is a class with put, get and all.
   Nothing outside blog/store/ reads the dictionary.
-Miniblog (the project task)
-  stage files by path
-  never touch tests/snapshots by hand
-Add likes (the task above)
-  a like is never deleted by a post's author
 skill store-contract   a note on blog/store

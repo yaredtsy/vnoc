@@ -82,8 +82,10 @@ pub struct PlanTask {
     /// `due = "YYYY-MM-DD"`: when it must be done (`storage/02` §2); always a day, as read
     pub due: Option<String>,
     pub check: Option<String>,
+    /// the text of `plan.md`: the key `plan`
     pub plan: Option<String>,
-    pub rules: Option<String>,
+    /// the files a `[[task.doc]]` with a `text` writes: the name and the text; `plan.md` is not among them (`plan` is)
+    pub texts: Vec<(String, String)>,
     /// the one write: its role, and its node as written. What the leaf does to it is its `description`: a write has no why
     pub write: Option<(Role, String)>,
     pub node_kind: Option<String>,
@@ -113,6 +115,16 @@ pub struct PlanTask {
 }
 
 impl PlanTask {
+    /// The files this task writes, in the order they are told: `plan.md` (the key `plan`, when it has words), then each `[[task.doc]]` with a `text`.
+    pub fn all_texts(&self) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        if let Some(words) = self.plan.as_deref().filter(|w| !w.trim().is_empty()) {
+            out.push((super::docs::PLAN_FILE.to_string(), words.to_string()));
+        }
+        out.extend(self.texts.iter().cloned());
+        out
+    }
+
     /// A task with no write, no subtasks and no `no-code` is a draft; `has_children` is what the file says, and `no_code` what holds for the task (its own line,
     /// or the nearest above it).
     pub fn is_draft(&self, has_children: bool, no_code: bool) -> bool {
@@ -137,7 +149,6 @@ const TASK_KEYS: &[&str] = &[
     "due",
     "check",
     "plan",
-    "rules",
     "node-kind",
     "creates",
     "changes",
@@ -165,7 +176,7 @@ const READ_KEYS: &[&str] = &["node", "why", "from"];
 const GIVE_KEYS: &[&str] = &["expected", "node", "why"];
 const NOT_GIVEN_KEYS: &[&str] = &["expected", "why"];
 const ABOUT_KEYS: &[&str] = &["node", "why"];
-const DOC_KEYS: &[&str] = &["path", "url", "why", "name", "always"];
+const DOC_KEYS: &[&str] = &["name", "text", "path", "url", "why", "always"];
 /// The names a plan can answer in advance (`ok = { <name> = "<why>" }`).
 pub const OK_NAMES: &[&str] = &["similar"];
 
@@ -387,7 +398,6 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
             }
             "check" => task.check = r.text(k, v),
             "plan" => task.plan = r.text(k, v),
-            "rules" => task.rules = r.text(k, v),
             "node-kind" => task.node_kind = r.text(k, v),
             "creates" | "changes" | "adds" | "removes" => {
                 writes.push(k.clone());
@@ -525,28 +535,91 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
             "docs" => task.doc_names = r.texts(k, v),
             "doc" => {
                 for table in r.tables("doc", v) {
-                    let mut doc = super::task::Doc {
-                        path: None,
-                        url: None,
-                        why: None,
-                        name: None,
-                        always: false,
-                    };
+                    let (mut name, mut text, mut path, mut url) = (None, None, None, None);
+                    let (mut why, mut always) = (None, false);
                     for (dk, dv) in r.keys(table, DOC_KEYS, "a `[[doc]]`") {
                         match dk.as_str() {
-                            "path" => doc.path = r.text(dk, dv),
-                            "url" => doc.url = r.text(dk, dv),
-                            "why" => doc.why = r.text(dk, dv),
-                            "name" => doc.name = r.text(dk, dv),
-                            "always" => doc.always = r.flag(dk, dv),
+                            "name" => name = r.text(dk, dv),
+                            "text" => text = r.text(dk, dv),
+                            "path" => path = r.text(dk, dv),
+                            "url" => url = r.text(dk, dv),
+                            "why" => why = r.text(dk, dv),
+                            "always" => always = r.flag(dk, dv),
                             _ => {}
                         }
                     }
-                    task.docs.push(doc);
+                    let given = [text.is_some(), path.is_some(), url.is_some()];
+                    match given.iter().filter(|g| **g).count() {
+                        0 => r.refuse(
+                            "a `[[task.doc]]` has a `text`, a `path` or a `url`".to_string(),
+                            "write `[[task.doc]]` with `name = \"spec.md\"` and `text = \"…\"` (a file in the task's folder), or with `path = \"docs/spec.md\"` (a file of the repository), or with `url = \"https://…\"`".to_string(),
+                        ),
+                        1 => {}
+                        _ => r.refuse(
+                            "a `[[task.doc]]` has one of `text`, `path` and `url`, not two".to_string(),
+                            "a document is a file in the task's folder, or a file of the repository, or a page: write one table for each".to_string(),
+                        ),
+                    }
+                    if let Some(text) = text {
+                        match name {
+                            None => r.refuse(
+                                "a `[[task.doc]]` with a `text` has a `name`: the file it is written to".to_string(),
+                                "write `name = \"spec.md\"`".to_string(),
+                            ),
+                            Some(file) => {
+                                if let Err(why_not) = super::docs::check_name(&file) {
+                                    r.refuse(
+                                        format!("the `name` of a `[[task.doc]]`: {why_not}"),
+                                        "a document is a file in the task's own folder: `name = \"spec.md\"`".to_string(),
+                                    );
+                                } else if text.trim().is_empty() {
+                                    r.refuse(
+                                        format!("the `text` of `{file}` is empty"),
+                                        "leave the table out, or write what the document says".to_string(),
+                                    );
+                                } else if task.texts.iter().any(|(n, _)| *n == file) {
+                                    r.refuse(
+                                        format!("`{file}` is written twice in one task"),
+                                        "one text for each file: `plan` is the text of `plan.md`, and each `[[task.doc]]` has its own name".to_string(),
+                                    );
+                                } else {
+                                    // a line is for what the file needs said; a `.md` file is a document with none
+                                    if always || why.is_some() || !super::docs::is_markdown(&file) {
+                                        task.docs.push(super::task::Doc {
+                                            file: Some(file.clone()),
+                                            path: None,
+                                            url: None,
+                                            why,
+                                            name: None,
+                                            always,
+                                        });
+                                    }
+                                    task.texts.push((file, text));
+                                }
+                            }
+                        }
+                    } else if path.is_some() || url.is_some() {
+                        task.docs.push(super::task::Doc {
+                            file: None,
+                            path,
+                            url,
+                            why,
+                            name,
+                            always,
+                        });
+                    }
                 }
             }
             _ => {}
         }
+    }
+    if task.plan.as_deref().is_some_and(|w| !w.trim().is_empty())
+        && task.texts.iter().any(|(n, _)| n == super::docs::PLAN_FILE)
+    {
+        r.refuse(
+            format!("`{}` is written twice in one task", super::docs::PLAN_FILE),
+            "one text for each file: `plan` is the text of `plan.md`, and each `[[task.doc]]` has its own name".to_string(),
+        );
     }
     if writes.len() > 1 {
         r.refuse(

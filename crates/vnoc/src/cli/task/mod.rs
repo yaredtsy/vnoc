@@ -110,12 +110,6 @@ pub async fn with_world<T>(
     let computed = compute(&loaded.plan, &code);
     let tree = index.tree(&opened.project.name(), opened.project.prefix());
     let notes: ListNotes = notes::load(&opened.project, &tree, &loaded.plan, &store);
-    let plans: BTreeMap<TaskId, String> = loaded
-        .plan
-        .depth_first()
-        .into_iter()
-        .filter_map(|id| store.read_plan(&id).map(|text| (id, text)))
-        .collect();
     let logs: BTreeMap<TaskId, Log> = loaded
         .plan
         .depth_first()
@@ -134,7 +128,6 @@ pub async fn with_world<T>(
             computed: &computed,
             code: &code,
             notes: &notes,
-            plans: &plans,
             logs: &logs,
             today: crate::tasks::day::today(),
         },

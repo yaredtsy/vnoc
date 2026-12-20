@@ -10,10 +10,10 @@ const rowOf = (r: TaskRow) => ({ id: r.id, number: r.number, mark: r.mark, line:
 
 const relationOf = (r: TaskRelation) => ({ number: r.row.number, line: r.row.line, mark: r.row.mark, named: r.row.node?.name ?? null, reason: r.reason.words, node: r.reason.node?.name ?? null, more: r.reason.more });
 
-/** The controls the panel draws to edit its task, as the core's `allows` has them: the title, the description, the why of a read, the plan, the rules. A task the core allows no edit on draws none. */
+/** The controls the panel draws to edit its task, as the core's `allows` has them: the title, the description, the why of a read, its documents. A task the core allows no edit on draws none. */
 export const controlsOf = (task: Pick<NonNullable<TaskAnswer["task"]>, "row"> | null): string[] => {
   const allows = task?.row.allows;
-  return allows ? [...(allows.title ? ["title"] : []), ...(allows.description ? ["description"] : []), ...(allows.why ? ["why"] : []), ...(allows.plan ? ["plan"] : []), ...(allows.rules ? ["rules"] : [])] : [];
+  return allows ? [...(allows.title ? ["title"] : []), ...(allows.description ? ["description"] : []), ...(allows.why ? ["why"] : []), ...(allows.documents ? ["documents"] : [])] : [];
 };
 
 /** The sections as drawn, in the words the core gave: what the suite checks the panel against. */
@@ -25,21 +25,23 @@ export function sectionsOf(s: TaskSections | null): TaskDrawn["sections"] {
     changedSince: s.changed_since,
     description: s.description,
     descriptionFrom: s.description_from?.title ?? null,
-    plan: s.plan,
-    planLines: s.plan_lines,
     touches: s.touches.map((t) => ({ role: t.role, mark: t.mark, node: t.node.address, name: t.node.name, kind: t.node.kind, file: t.file, why: t.why, place: t.place.text, implied: t.implied, edit: t.edit })),
     waitsFor: s.waits_for.flat.map(relationOf),
     waitedForBy: s.waited_for_by.flat.map(relationOf),
     meets: s.meets.map((m) => ({ number: m.row.number, line: m.row.line, mine: m.mine && `${m.mine.number ?? ""} ${m.mine.line}`.trim(), node: m.node.address, name: m.name })),
     check: s.check,
     rules: s.rules.map((r) => ({ lines: r.lines, from: r.from, source: r.source.kind === "task" ? `task:${r.source.id}` : `node:${r.source.address}` })),
-    documents: s.documents.map((d) => ({ at: d.at, why: d.why, because: d.because })),
+    documents: {
+      files: s.documents.files.map((f) => ({ name: f.name, file: f.file, lines: f.lines, always: f.always, why: f.why, from: f.from?.title ?? null, missing: f.missing })),
+      links: s.documents.links.map((l) => ({ kind: l.kind, at: l.at, name: l.name, why: l.why, from: l.from?.title ?? null })),
+      unknown: s.documents.unknown,
+    },
     fields: { id: s.fields.id, kind: s.fields.kind, kindIcon: s.fields.kind_icon, labels: s.fields.labels.map((l) => `${l.key}=${l.value}`), made: s.fields.made && `${s.fields.made.how} by ${s.fields.made.by}`, skills: s.fields.skills.map((k) => k.name), assigned: s.fields.assigned, assignedFrom: s.fields.assigned_from?.title ?? null, noCode: s.fields.no_code, noCodeFrom: s.fields.no_code_from?.title ?? null, assignedKind: s.fields.assigned_kind, noCodeKind: s.fields.no_code_kind, lines: s.fields.lines.map((l) => ({ name: l.name, text: l.text, from: l.from?.title ?? null, kind: l.kind })), instructions: s.fields.instructions.map((i) => ({ text: i.text, kind: i.kind, from: i.from?.title ?? null })) },
   };
 }
 
-/** The note for a panel that shows `answer` (null: the core has not answered yet) on `tab`, with `copied`: the handover words were just copied. `mono`: the text drawn in the editor's font. `shape`: the blocks and the plan as laid out. */
-export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, copied: boolean, mono: string[], shape: Pick<TaskDrawn, "blocks" | "planShown"> = { blocks: [], planShown: null }): TaskDrawn {
+/** The note for a panel that shows `answer` (null: the core has not answered yet) on `tab`, with `copied`: the handover words were just copied. `mono`: the text drawn in the editor's font. `shape`: the blocks and the documents as laid out. */
+export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, copied: boolean, mono: string[], shape: Pick<TaskDrawn, "blocks" | "docsShown"> = { blocks: [], docsShown: [] }): TaskDrawn {
   const task = answer?.task ?? null;
   return {
     type: "taskDrawn",
@@ -61,6 +63,6 @@ export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, 
     controls: controlsOf(task),
     mono,
     blocks: shape.blocks,
-    planShown: shape.planShown,
+    docsShown: shape.docsShown,
   };
 }

@@ -126,10 +126,8 @@ export interface TaskAllows {
   assigned: boolean;
   /** whether it writes no code may be set (`--no-code`): on any task */
   no_code: boolean;
-  /** its `plan.md` may be edited */
-  plan: boolean;
-  /** its own `rules.md` may be edited */
-  rules: boolean;
+  /** one of its documents may be written, marked `always` or taken away (`edit --doc`): on any task */
+  documents: boolean;
   /** it may be moved */
   moves: boolean;
 }
@@ -1127,7 +1125,7 @@ export type TaskRuleSource =
   /** the node a note is on, and its file (null for a folder): the link opens the file, until the canvas can reveal the node */
   | { kind: "node"; address: string; file: string | null };
 
-/** A rule: a line of a task's `rules.md`, or a note on the code (one rule of as many lines as its body), and where it is from. */
+/** A rule: a note on the code (one rule of as many lines as its body), and where it is from. */
 export interface TaskRuleRow {
   /** every line, none blank: the page draws the first, and the rest when it is clicked */
   lines: string[];
@@ -1136,16 +1134,43 @@ export interface TaskRuleRow {
   source: TaskRuleSource;
 }
 
-/** A document the task is told to read. */
-export interface TaskDocumentRow {
-  /** a path in the repository, or a page outside it; for a name no document has, the name */
+/** A file of a task's folder, drawn: its text, whole, and where it is from. Any file with any name is a document; the page draws the words and chooses nothing. */
+export interface TaskDocFile {
+  /** what it is called: its line's `name`, else its file's name */
+  name: string;
+  /** the file in its task's folder: what an edit of it is given */
+  file: string;
+  text: string;
+  /** how many lines it has */
+  lines: number;
+  /** more than 8 lines: its first 8, what the panel shows until **Show all**; null for a shorter text */
+  head: string | null;
+  /** it reaches everything under its task */
+  always: boolean;
+  why: string | null;
+  /** the task above it is from; null when it is the task's own (its ✎ is drawn) */
+  from: TaskDescribedFrom | null;
+  /** a line names it and it is not in the folder */
+  missing: boolean;
+}
+
+/** What the panel names and never prints: a path of the repository, a page outside it, a file of a task above that a pointer names. */
+export interface TaskDocLink {
+  kind: "file" | "path" | "url";
+  /** the file's name, a path in the repository, or a page */
   at: string;
   name: string | null;
-  why: string;
-  /** `the task above`, … */
-  because: string;
-  /** no task above has a document of that name */
-  unknown: boolean;
+  why: string | null;
+  /** the task above it is from; null when it is the task's own */
+  from: TaskDescribedFrom | null;
+}
+
+/** The documents of a task, as one block: its own files (`plan.md` first), the files above it marked `always` (the top first), then what is only named. */
+export interface TaskDocumentsBlock {
+  files: TaskDocFile[];
+  links: TaskDocLink[];
+  /** names in its `docs` that no task above has a document called */
+  unknown: string[];
 }
 
 export interface TaskLabelRow {
@@ -1222,12 +1247,6 @@ export interface TaskSections {
   description: string | null;
   /** the task above that says it, when it is not the task's own */
   description_from: TaskDescribedFrom | null;
-  /** `plan.md` */
-  plan: string | null;
-  /** how many lines `plan.md` has; 0 with none */
-  plan_lines: number;
-  /** a plan of more than 8 lines: its first 8, what the panel shows until **Show all**; null for a shorter plan */
-  plan_head: string | null;
   touches: TaskTouchRow[];
   waits_for: TaskWaits;
   waited_for_by: TaskWaits;
@@ -1236,7 +1255,7 @@ export interface TaskSections {
   /** the command */
   check: string | null;
   rules: TaskRuleRow[];
-  documents: TaskDocumentRow[];
+  documents: TaskDocumentsBlock;
   fields: TaskFields;
 }
 
@@ -1269,8 +1288,9 @@ export interface TaskPanelCounts {
   /** a parent: the tasks under it that are not dropped */
   under: number;
   dropped: number;
-  /** rules: a line of a rules.md, or a note */
+  /** the rule notes */
   rules: number;
+  /** the files, the paths and pages, and the pointers that name nothing */
   documents: number;
 }
 
@@ -1284,7 +1304,7 @@ export interface TaskPanel {
   handover: string;
   /** who has it, in words: `claude-A has it`, `nobody has it` for an open leaf; null for what nobody takes (a part, a finished task) */
   holder: string | null;
-  /** every part of the brief as `vnoc task show --json` gives them: not drawn (`plan` is read from it by the plan's editor), the page draws `sections` */
+  /** every part of the brief as `vnoc task show --json` gives them: not drawn , the page draws `sections` */
   brief: Record<string, unknown>;
   /** what a person reads, in the order of the panel: made by the core from the brief's data */
   sections: TaskSections;
@@ -1292,8 +1312,6 @@ export interface TaskPanel {
   counts: TaskPanelCounts;
   /** what the agent reads: the text `vnoc task show <id>` prints, whole */
   agent_brief: string;
-  /** the task's own `rules.md`, whole: what the editor tab of its rules shows; null when it has none */
-  own_rules: string | null;
   /** a parent: the tasks directly under it, as rows */
   children: TaskRow[];
   /** a parent: the ones that were dropped */

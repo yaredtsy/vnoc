@@ -6075,7 +6075,7 @@ fn task_gives_every_part_of_the_brief_that_show_json_gives_and_its_log_oldest_fi
         "a leaf with no plan.md is its description"
     );
     assert!(sections["description_from"].is_null(), "its own");
-    assert!(sections["plan"].is_null());
+    assert!(sections["documents"]["files"].as_array().unwrap().iter().all(|f| f["file"] != "plan.md"), "no plan.md: no such file is listed");
     assert!(save["task"].get("parts").is_none() && save["task"].get("words").is_none());
     assert_eq!(
         sections["touches"][0]["node"]["address"],
@@ -6986,18 +6986,19 @@ fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logge
         "{refused}"
     );
     assert_eq!(tasks::snapshot(&root), before);
-    // the plan of likes: the panel's PLAN shows it, and its log has the record
+    // the plan.md of likes, written as a document: the panel's DOCUMENTS shows it first, and its log has the record
     let text = "People can like a post.\n\nA like is kept once per user.\n";
     let done = core
         .request(
             "vnoc/tasksDo",
-            json!({ "verb": "edit", "id": likes, "body": text }),
+            json!({ "verb": "edit", "id": likes, "doc": "plan.md", "text": text }),
         )
         .unwrap();
     assert_eq!(done["ok"], true, "{done}");
     let panel = core.request("vnoc/task", json!({ "id": likes })).unwrap();
-    assert_eq!(panel["task"]["brief"]["plan"], text);
-    assert_eq!(panel["task"]["sections"]["plan"], text);
+    let first = &panel["task"]["sections"]["documents"]["files"][0];
+    assert_eq!((first["file"].as_str(), first["text"].as_str()), (Some("plan.md"), Some(text)));
+    assert_eq!(panel["task"]["brief"]["documents"]["files"][0]["file"], "plan.md");
     let entry = panel["task"]["log"]
         .as_array()
         .unwrap()
@@ -7008,7 +7009,7 @@ fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logge
         (entry["by"].clone(), entry["kind"].clone()),
         (json!("you"), json!("note"))
     );
-    assert_eq!(entry["text"], "edited the plan");
+    assert_eq!(entry["text"], "edited plan.md");
     // `1.1.3` before `1.1.2`: the numbers follow
     let tree = tree_now(&mut core);
     assert_eq!(

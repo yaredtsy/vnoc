@@ -2,7 +2,7 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1.2.2  ✎ rank_posts                                id likes:rank · waiting\n under  Miniblog › 1 Add likes › 1.2 Show them\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude (from 1 Add likes)\n review (kind feature of 1 Add likes)\n\n WRITE       ✎ blog/feed.py::rank_posts     rank by the count of likes\n             + rest of blog/feed.py, as far as this needs (imports)\n CONTEXT     · blog/store/likes.py::count_likes     how many likes a post has · planned · created by 1.1.3\n WAITS FOR   1.1.3  blog/store/likes.py::count_likes  (ready, nobody has it)\n MEETS       3.2.4  blog/feed.py::rank_posts · both-change\n LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← the task above\n DOCS        docs/style.md  how every part of the blog is written   the task above\n MORE        vnoc task show likes:rank --log · --plan · --rules\n             vnoc task show likes:show\n",
+    "agent_brief": " 1.2.2  ✎ rank_posts                                id likes:rank · waiting\n under  Miniblog › 1 Add likes › 1.2 Show them\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude (from 1 Add likes)\n review (kind feature of 1 Add likes)\n\n WRITE       ✎ blog/feed.py::rank_posts     rank by the count of likes\n             + rest of blog/feed.py, as far as this needs (imports)\n CONTEXT     · blog/store/likes.py::count_likes     how many likes a post has · planned · created by 1.1.3\n WAITS FOR   1.1.3  blog/store/likes.py::count_likes  (ready, nobody has it)\n MEETS       3.2.4  blog/feed.py::rank_posts · both-change\n LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"\n DOCUMENTS   rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n             rules.md                  a like is never deleted by a post's author   ← from 1 Add likes · always\n             docs/style.md  how every part of the blog is written   ← from 1 Add likes\n MORE        vnoc task show likes:rank --log · --docs · --rules\n             vnoc task show likes:show\n",
     "brief": {
       "assigned": {
         "from": {
@@ -28,11 +28,55 @@
         "from": null,
         "text": "rank by the count of likes"
       },
-      "docs": {
-        "list": [
+      "documents": {
+        "cut": false,
+        "files": [
+          {
+            "always": true,
+            "collapsed": false,
+            "count": 2,
+            "file": "rules.md",
+            "from": {
+              "id": "miniblog:miniblog",
+              "number": null,
+              "title": "Miniblog"
+            },
+            "lines": [
+              "stage files by path",
+              "never touch tests/snapshots by hand"
+            ],
+            "missing": false,
+            "name": "rules.md",
+            "why": null
+          },
+          {
+            "always": true,
+            "collapsed": false,
+            "count": 1,
+            "file": "rules.md",
+            "from": {
+              "id": "likes:likes",
+              "number": "1",
+              "title": "Add likes"
+            },
+            "lines": [
+              "a like is never deleted by a post's author"
+            ],
+            "missing": false,
+            "name": "rules.md",
+            "why": null
+          }
+        ],
+        "lines": 3,
+        "links": [
           {
             "at": "docs/style.md",
-            "because": "the task above",
+            "from": {
+              "id": "likes:likes",
+              "number": "1",
+              "title": "Add likes"
+            },
+            "kind": "path",
             "name": "style",
             "why": "how every part of the blog is written"
           }
@@ -62,11 +106,10 @@
         }
       ],
       "more": [
-        "vnoc task show likes:rank --log · --plan · --rules",
+        "vnoc task show likes:rank --log · --docs · --rules",
         "vnoc task show likes:show"
       ],
       "no_code": null,
-      "plan": null,
       "review": {
         "from": {
           "id": "likes:likes",
@@ -79,28 +122,7 @@
       "rules": {
         "code": [],
         "cut": false,
-        "lines": 3,
-        "work": [
-          {
-            "because": "the project task",
-            "collapsed": false,
-            "from": "this work: Miniblog",
-            "lines": [
-              "stage files by path",
-              "never touch tests/snapshots by hand"
-            ],
-            "title": null
-          },
-          {
-            "because": "the task above",
-            "collapsed": false,
-            "from": "this work: Add likes",
-            "lines": [
-              "a like is never deleted by a post's author"
-            ],
-            "title": null
-          }
-        ]
+        "lines": 0
       },
       "skills": [],
       "under": {
@@ -160,10 +182,10 @@
     ],
     "children": [],
     "counts": {
-      "documents": 1,
+      "documents": 3,
       "dropped": 0,
       "meets": 1,
-      "rules": 3,
+      "rules": 0,
       "touches": 2,
       "under": 0,
       "waited_for_by": 0,
@@ -183,7 +205,6 @@
       }
     ],
     "log_problems": [],
-    "own_rules": null,
     "plan": null,
     "row": {
       "all": null,
@@ -191,10 +212,9 @@
         "add": false,
         "assigned": true,
         "description": true,
+        "documents": true,
         "moves": true,
         "no_code": true,
-        "plan": true,
-        "rules": true,
         "title": true,
         "why": true
       },
@@ -237,15 +257,51 @@
       "check": null,
       "description": "rank by the count of likes",
       "description_from": null,
-      "documents": [
-        {
-          "at": "docs/style.md",
-          "because": "Add likes",
-          "name": "style",
-          "unknown": false,
-          "why": "how every part of the blog is written"
-        }
-      ],
+      "documents": {
+        "files": [
+          {
+            "always": true,
+            "file": "rules.md",
+            "from": {
+              "id": "miniblog:miniblog",
+              "title": "Miniblog"
+            },
+            "head": null,
+            "lines": 2,
+            "missing": false,
+            "name": "rules.md",
+            "text": "stage files by path\nnever touch tests/snapshots by hand\n",
+            "why": null
+          },
+          {
+            "always": true,
+            "file": "rules.md",
+            "from": {
+              "id": "likes:likes",
+              "title": "Add likes"
+            },
+            "head": null,
+            "lines": 1,
+            "missing": false,
+            "name": "rules.md",
+            "text": "a like is never deleted by a post's author\n",
+            "why": null
+          }
+        ],
+        "links": [
+          {
+            "at": "docs/style.md",
+            "from": {
+              "id": "likes:likes",
+              "title": "Add likes"
+            },
+            "kind": "path",
+            "name": "style",
+            "why": "how every part of the blog is written"
+          }
+        ],
+        "unknown": []
+      },
       "fields": {
         "assigned": "claude",
         "assigned_from": {
@@ -296,10 +352,9 @@
               "add": false,
               "assigned": true,
               "description": true,
+              "documents": true,
               "moves": true,
               "no_code": true,
-              "plan": true,
-              "rules": true,
               "title": true,
               "why": false
             },
@@ -337,41 +392,7 @@
           "words": "both change it"
         }
       ],
-      "plan": null,
-      "plan_head": null,
-      "plan_lines": 0,
-      "rules": [
-        {
-          "from": "the project",
-          "lines": [
-            "stage files by path"
-          ],
-          "source": {
-            "id": "miniblog:miniblog",
-            "kind": "task"
-          }
-        },
-        {
-          "from": "the project",
-          "lines": [
-            "never touch tests/snapshots by hand"
-          ],
-          "source": {
-            "id": "miniblog:miniblog",
-            "kind": "task"
-          }
-        },
-        {
-          "from": "Add likes",
-          "lines": [
-            "a like is never deleted by a post's author"
-          ],
-          "source": {
-            "id": "likes:likes",
-            "kind": "task"
-          }
-        }
-      ],
+      "rules": [],
       "sent_back": null,
       "touches": [
         {
@@ -431,10 +452,9 @@
                 "add": false,
                 "assigned": true,
                 "description": true,
+                "documents": true,
                 "moves": true,
                 "no_code": true,
-                "plan": true,
-                "rules": true,
                 "title": true,
                 "why": true
               },
@@ -483,10 +503,9 @@
                 "add": false,
                 "assigned": true,
                 "description": true,
+                "documents": true,
                 "moves": true,
                 "no_code": true,
-                "plan": true,
-                "rules": true,
                 "title": true,
                 "why": true
               },

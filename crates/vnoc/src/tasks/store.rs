@@ -1,7 +1,7 @@
 //! The store on disk: read it, write it under one lock, keep the trash (`docs/29-tasks/storage/02-the-files.md` §1, §5, §7, `build/03` TK2).
 //!
 //! ```text
-//! <store>/            store.toml  rev  lock  tasks/<id>/{task.toml, plan.md, rules.md, log.jsonl}  trash/<stamp>_<id>/…
+//! <store>/            store.toml  rev  lock  tasks/<id>/{task.toml, log.jsonl, and the task's documents: any files, any names}  trash/<stamp>_<id>/…
 //! ```
 //!
 //! **A write is all or none: the journal.** [`Store::write`] takes the lock (`<store>/lock`, [`TasksLock`]), reads `rev`, lets the caller say what to
@@ -17,7 +17,7 @@
 //!
 //! **The order of the writes** (the same in the journal, and in the milliseconds of a write a reader that takes no part sees it):
 //!
-//! 1. the texts (`plan.md`, `rules.md`), each replaced whole;
+//! 1. the texts (a task's documents: files with any names in its folder), each replaced whole;
 //! 2. the `task.toml` files, each replaced whole. A new task appears in a reader's list when its `task.toml` does (*the folder is the list*), so by
 //!    then its texts are there;
 //! 3. the moves to the trash and back, a leaf before what it hangs under when going out, a task before its subtasks when coming back: every step
@@ -261,14 +261,43 @@ impl Store {
 
     /// A task's `plan.md`: its words. `None` when it has none (a leaf's can be missing: then the leaf is its description, `storage/02` §3).
     pub fn read_plan(&self, id: &TaskId) -> Option<String> {
-        let _ = self.settle();
-        self.read_text(id, "plan.md")
+        self.read_file(id, super::docs::PLAN_FILE)
     }
 
-    /// A task's `rules.md`: the rules of this piece of work. `None` when it has none.
-    pub fn read_rules(&self, id: &TaskId) -> Option<String> {
+    /// One file of a task's folder, its text with `\n` line ends. `None` when the task has no such file, or when the name is not a name a document has.
+    pub fn read_file(&self, id: &TaskId, name: &str) -> Option<String> {
         let _ = self.settle();
-        self.read_text(id, "rules.md")
+        super::docs::check_name(name).ok()?;
+        self.read_text(id, name)
+    }
+
+    /// The files of a task's folder that are its documents: every `.md` file, and the ones `declared` (the `file` of its `[[doc]]` lines) names whatever their
+    /// extension; `plan.md` first, then by name. A declared file that is not there is not in the list. (`model/07` §4.4: no file name means anything.)
+    pub fn read_files(&self, id: &TaskId, declared: &[String]) -> Vec<super::docs::Text> {
+        let _ = self.settle();
+        let dir = self.dir.join("tasks").join(id.as_str());
+        let mut names: Vec<String> = fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| super::docs::is_markdown(n) && super::docs::check_name(n).is_ok())
+            .collect();
+        for name in declared {
+            if !names.contains(name) && super::docs::check_name(name).is_ok() {
+                names.push(name.clone());
+            }
+        }
+        let mut texts: Vec<super::docs::Text> = names
+            .into_iter()
+            .filter_map(|name| {
+                self.read_text(id, &name)
+                    .map(|text| super::docs::Text { name, text })
+            })
+            .collect();
+        super::docs::sort(&mut texts);
+        texts
     }
 
     fn read_text(&self, id: &TaskId, file: &str) -> Option<String> {
@@ -511,9 +540,9 @@ enum Step {
 #[derive(Debug)]
 pub struct Change {
     dir: PathBuf,
-    texts: Vec<(TaskId, &'static str, String)>,
-    /// a task's text file taken away (`rules.md`, when its text is made empty)
-    removed: Vec<(TaskId, &'static str)>,
+    texts: Vec<(TaskId, String, String)>,
+    /// a task's document taken away
+    removed: Vec<(TaskId, String)>,
     tasks: Vec<(TaskId, String)>,
     appended: Vec<(TaskId, Record)>,
     /// the trash and back, in order: (`Trash`, the entry, its folders, each from the task and to the entry) …
@@ -596,36 +625,27 @@ impl Change {
 
     /// A task's `plan.md`, its words.
     pub fn put_plan(&mut self, id: &TaskId, text: &str) {
-        self.put_text(id, "plan.md", text);
+        self.put_text(id, super::docs::PLAN_FILE, text);
     }
 
-    /// A task's `rules.md`.
-    pub fn put_rules(&mut self, id: &TaskId, text: &str) {
-        self.put_text(id, "rules.md", text);
-    }
-
-    /// A task's `rules.md` taken away: a task with no rules of its own has no file (`storage/02` §3).
-    pub fn remove_rules(&mut self, id: &TaskId) {
-        self.texts
-            .retain(|(t, n, _)| !(t == id && *n == "rules.md"));
-        if !self
-            .removed
-            .iter()
-            .any(|(t, n)| t == id && *n == "rules.md")
-        {
-            self.removed.push((id.clone(), "rules.md"));
+    /// One document of a task, whole: a file of its folder. The name is one [`super::docs::check_name`] accepts; the callers have checked it.
+    pub fn put_text(&mut self, id: &TaskId, name: &str, text: &str) {
+        debug_assert!(super::docs::check_name(name).is_ok(), "{name}");
+        self.removed.retain(|(t, n)| !(t == id && n == name));
+        match self.texts.iter_mut().find(|(t, n, _)| t == id && n == name) {
+            Some(slot) => slot.2 = text.to_string(),
+            None => self
+                .texts
+                .push((id.clone(), name.to_string(), text.to_string())),
         }
     }
 
-    fn put_text(&mut self, id: &TaskId, name: &'static str, text: &str) {
-        self.removed.retain(|(t, n)| !(t == id && *n == name));
-        match self
-            .texts
-            .iter_mut()
-            .find(|(t, n, _)| t == id && *n == name)
-        {
-            Some(slot) => slot.2 = text.to_string(),
-            None => self.texts.push((id.clone(), name, text.to_string())),
+    /// One document of a task taken away: a file that is not there is no error.
+    pub fn remove_text(&mut self, id: &TaskId, name: &str) {
+        debug_assert!(super::docs::check_name(name).is_ok(), "{name}");
+        self.texts.retain(|(t, n, _)| !(t == id && n == name));
+        if !self.removed.iter().any(|(t, n)| t == id && n == name) {
+            self.removed.push((id.clone(), name.to_string()));
         }
     }
 
@@ -1473,55 +1493,110 @@ mod tests {
     // ------------------------------------------------------------------------------------------------------------------------ writing
 
     #[test]
-    fn a_rules_file_made_empty_is_taken_away_and_one_that_is_not_there_is_no_error() {
-        let (_root, mut store) = made("remove-rules");
+    fn a_document_made_empty_or_removed_is_taken_away_and_one_that_is_not_there_is_no_error() {
+        let (_root, mut store) = made("remove-doc");
         let whole = id("k2b0");
         store
             .write(|c| {
                 c.put_task(&whole, &file(&unit_text(None, 1)));
-                c.put_rules(&whole, "no globals\n");
+                c.put_text(&whole, "conventions.md", "no globals\n");
                 c.append(&whole, made_record(1));
                 Ok::<_, StoreError>(())
             })
             .unwrap();
-        let rules = store.dir().join("tasks/k2b0/rules.md");
-        assert!(rules.is_file());
-        assert_eq!(store.read_rules(&whole).as_deref(), Some("no globals\n"));
+        let doc = store.dir().join("tasks/k2b0/conventions.md");
+        assert!(doc.is_file());
+        assert_eq!(
+            store.read_file(&whole, "conventions.md").as_deref(),
+            Some("no globals\n")
+        );
         // the same change puts and removes: the last one holds
         store
             .write(|c| {
-                c.put_rules(&whole, "ignored\n");
-                c.remove_rules(&whole);
-                c.append(&whole, note(2, "edited the rules"));
+                c.put_text(&whole, "conventions.md", "ignored\n");
+                c.remove_text(&whole, "conventions.md");
+                c.append(&whole, note(2, "removed conventions.md"));
                 Ok::<_, StoreError>(())
             })
             .unwrap();
-        assert!(!rules.exists(), "the file is gone");
-        assert_eq!(store.read_rules(&whole), None);
+        assert!(!doc.exists(), "the file is gone");
+        assert_eq!(store.read_file(&whole, "conventions.md"), None);
         // taking away what is not there is no error and still a change
         store
             .write(|c| {
-                c.remove_rules(&whole);
-                c.append(&whole, note(3, "edited the rules"));
+                c.remove_text(&whole, "conventions.md");
+                c.append(&whole, note(3, "removed conventions.md"));
                 Ok::<_, StoreError>(())
             })
             .unwrap();
-        // and a rules file put again after a removal in one change is written
+        // and a document put again after a removal in one change is written
         store
             .write(|c| {
-                c.remove_rules(&whole);
-                c.put_rules(&whole, "back\n");
+                c.remove_text(&whole, "conventions.md");
+                c.put_text(&whole, "conventions.md", "back\n");
                 Ok::<_, StoreError>(())
             })
             .unwrap();
-        assert_eq!(store.read_rules(&whole).as_deref(), Some("back\n"));
+        assert_eq!(
+            store.read_file(&whole, "conventions.md").as_deref(),
+            Some("back\n")
+        );
         // a task that is not there has no file to take away
         let nobody = id("k9z9");
         let refused = store.write(|c| {
-            c.remove_rules(&nobody);
+            c.remove_text(&nobody, "conventions.md");
             Ok::<_, StoreError>(())
         });
         assert!(refused.is_err(), "no such task");
+    }
+
+    #[test]
+    fn a_task_has_the_md_files_of_its_folder_as_documents_and_the_ones_it_names_plan_first_then_by_name()
+     {
+        let (_root, mut store) = made("read-files");
+        let whole = id("k2b0");
+        store
+            .write(|c| {
+                c.put_task(&whole, &file(&unit_text(None, 1)));
+                c.put_text(&whole, "spec.md", "the spec\r\nsecond\r\n");
+                c.put_text(&whole, "notes.md", "notes\n");
+                c.put_text(&whole, "plan.md", "the words\n");
+                c.put_text(&whole, "design.html", "<p>design</p>\n");
+                c.put_text(&whole, "scratch.txt", "never a document\n");
+                c.append(&whole, made_record(1));
+                Ok::<_, StoreError>(())
+            })
+            .unwrap();
+        let names = |files: Vec<crate::tasks::docs::Text>| {
+            files.into_iter().map(|t| t.name).collect::<Vec<_>>()
+        };
+        // no line names a file: the `.md` files, and nothing of task.toml, log.jsonl, an html page or a text file
+        assert_eq!(
+            names(store.read_files(&whole, &[])),
+            ["plan.md", "notes.md", "spec.md"]
+        );
+        // a line names the page: it is one too, and a name that is no file is not in the list
+        assert_eq!(
+            names(store.read_files(
+                &whole,
+                &[
+                    "design.html".to_string(),
+                    "gone.md".to_string(),
+                    "../x.md".to_string()
+                ]
+            )),
+            ["plan.md", "design.html", "notes.md", "spec.md"]
+        );
+        let spec = store
+            .read_files(&whole, &[])
+            .into_iter()
+            .find(|t| t.name == "spec.md")
+            .unwrap();
+        assert_eq!(spec.text, "the spec\nsecond\n", "line ends are \\n");
+        // a task with none has none, and a name with a folder in it is no file of the folder
+        assert_eq!(store.read_files(&id("k9z9"), &[]), vec![]);
+        assert_eq!(store.read_file(&whole, "../k7f3/plan.md"), None);
+        assert_eq!(store.read_file(&whole, "task.toml"), None);
     }
 
     #[test]
@@ -1534,7 +1609,7 @@ mod tests {
                 c.put_task(&whole, &file(&unit_text(None, 1)));
                 c.put_task(&leaf, &file(&leaf_text("k2b0", 1, "todo")));
                 c.put_plan(&leaf, "two lines\nof words\n");
-                c.put_rules(&leaf, "no globals\n");
+                c.put_text(&leaf, "conventions.md", "no globals\n");
                 c.append(&whole, made_record(1));
                 c.append(&leaf, made_record(1));
                 c.append(&leaf, note(2, "hello"));
@@ -1554,7 +1629,7 @@ mod tests {
             "two lines\nof words\n"
         );
         assert_eq!(
-            fs::read_to_string(dir.join("rules.md")).unwrap(),
+            fs::read_to_string(dir.join("conventions.md")).unwrap(),
             "no globals\n"
         );
         assert_eq!(

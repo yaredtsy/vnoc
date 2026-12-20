@@ -288,8 +288,8 @@ suite("The Tasks page", () => {
     // the panel on the page is the blocks of layout A, as the dock's is
     await until("the blocks", () => last()!.panelBlocks.length > 0, 30_000);
     const blocks = last()!.panelBlocks;
-    assert.deepStrictEqual(blocks.map((b) => b.name), ["Description", "Plan", "Touches", "Waits for", "Waited for by", "Rules", "Documents", "Fields"]);
-    assert.deepStrictEqual(blocks.filter((b) => b.count !== null).map((b) => `${b.name} ${b.count}`).slice(0, 2), ["Touches 2", "Waits for 1"]);
+    assert.deepStrictEqual(blocks.map((b) => b.name), ["Description", "Documents", "Touches", "Waits for", "Waited for by", "Fields"]);
+    assert.deepStrictEqual(blocks.filter((b) => b.count !== null).map((b) => `${b.name} ${b.count}`).slice(0, 3), ["Documents 3", "Touches 2", "Waits for 1"]);
     await until("the TASKS section has it", () => api.tasksDrawn().at(-1)?.selected === save);
     assert.strictEqual(canvasTabs().length, before, "a click selects, and never moves you to another tab");
     assert.strictEqual(last()!.rows.find((r) => r.id === save)!.selected, true);

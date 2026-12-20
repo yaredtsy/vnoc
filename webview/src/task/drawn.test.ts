@@ -7,30 +7,27 @@ import { controlsOf, drawnOf } from "./drawn.ts";
 
 // What the panel tells the suite it drew: the core's words, as they were drawn.
 
-const row = (over: Partial<TaskRow>): TaskRow => ({ id: "ab12", number: "1.1.2", parent: "ab00", depth: 0, kind: "leaf", mark: "◐", state: "doing", role: "+", line: "save_like", description: "keep one like", description_from: null, kind_icon: null, right: null, done: null, all: null, dropped: 0, has_children: false, node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, bar: [], chips: [], held_by: "claude-A", allows: { add: false, title: true, description: true, why: true, assigned: true, no_code: true, plan: true, rules: true, moves: true }, ...over });
+const row = (over: Partial<TaskRow>): TaskRow => ({ id: "ab12", number: "1.1.2", parent: "ab00", depth: 0, kind: "leaf", mark: "◐", state: "doing", role: "+", line: "save_like", description: "keep one like", description_from: null, kind_icon: null, right: null, done: null, all: null, dropped: 0, has_children: false, node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, bar: [], chips: [], held_by: "claude-A", allows: { add: false, title: true, description: true, why: true, assigned: true, no_code: true, documents: true, moves: true }, ...over });
 const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
   sent_back: null,
   handoff: null,
   changed_since: [],
   description: "keep one like",
   description_from: null,
-  plan: null,
-  plan_lines: 0,
-  plan_head: null,
   touches: [{ role: "creates", mark: "+", node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, file: "blog/store/likes.py", why: null, place: { kind: "planned", text: "planned" }, implied: [], edit: false }],
   waits_for: { tree: [{ kind: "row", row: row({ id: "c0", number: "1.0.1", line: "likes.py", mark: "○", state: "ready", held_by: null }), reason: { words: "creates its file", node: null, more: 0 } }], flat: [{ row: row({ id: "c0", number: "1.0.1", line: "likes.py", mark: "○", state: "ready", held_by: null }), reason: { words: "creates its file", node: null, more: 0 } }] },
   waited_for_by: { tree: [], flat: [] },
   meets: [],
   check: null,
   rules: [{ lines: ["stage files by path"], from: "the project", source: { kind: "task", id: "m0a1" } }],
-  documents: [],
+  documents: { files: [], links: [], unknown: [] },
   fields: { id: "ab12", kind: null, labels: [], made: { by: "you", when: "2026-12-01 09:30", how: "plan" }, skills: [], assigned: null, assigned_from: null, no_code: false, no_code_from: null, kind_icon: null, kind_description: null, assigned_kind: null, no_code_kind: null, lines: [], instructions: [] },
   ...over,
 });
 const answer = (over: Partial<NonNullable<TaskAnswer["task"]>> = {}): TaskAnswer => ({
   store: true,
   message: null,
-  task: { row: row({}), under: "Miniblog › 1 Add likes", handover: "Work on task ab12: run `vnoc task show ab12` first", holder: "claude-A has it", brief: {}, sections: sections(), counts: { touches: 1, waits_for: 1, waited_for_by: 0, meets: 0, under: 0, dropped: 0, rules: 1, documents: 0 }, agent_brief: " 1.1.2  + save_like\n", own_rules: null, children: [], dropped: [], plan: null, buttons: [], title: "", log: [{ id: "e1", at: "2026-12-01T09:30:00Z", when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }], log_problems: [], ...over },
+  task: { row: row({}), under: "Miniblog › 1 Add likes", handover: "Work on task ab12: run `vnoc task show ab12` first", holder: "claude-A has it", brief: {}, sections: sections(), counts: { touches: 1, waits_for: 1, waited_for_by: 0, meets: 0, under: 0, dropped: 0, rules: 1, documents: 0 }, agent_brief: " 1.1.2  + save_like\n", children: [], dropped: [], plan: null, buttons: [], title: "", log: [{ id: "e1", at: "2026-12-01T09:30:00Z", when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }], log_problems: [], ...over },
 });
 
 test("a panel says its head, its sections and its log as the core gave them", () => {
@@ -105,10 +102,10 @@ test("who it is assigned to, and that it writes no code, are said with the task 
 });
 
 test("the panel draws a control for each edit the core allows, and none for one it does not: a part reads nothing so has no why", () => {
-  const allows = (over: Partial<TaskRow["allows"]>): Partial<TaskRow> => ({ allows: { add: true, title: true, description: true, why: false, assigned: true, no_code: true, plan: true, rules: true, moves: true, ...over } });
-  assert.deepEqual(drawnOf("ab12", answer(), "brief", false, []).controls, ["title", "description", "why", "plan", "rules"], "a leaf that reads");
-  assert.deepEqual(drawnOf("ab00", answer({ row: row(allows({})) }), "brief", false, []).controls, ["title", "description", "plan", "rules"], "a part");
-  assert.deepEqual(controlsOf(answer({ row: row(allows({ title: false, description: false, plan: false, rules: false })) }).task), [], "a task the core allows no edit of");
+  const allows = (over: Partial<TaskRow["allows"]>): Partial<TaskRow> => ({ allows: { add: true, title: true, description: true, why: false, assigned: true, no_code: true, documents: true, moves: true, ...over } });
+  assert.deepEqual(drawnOf("ab12", answer(), "brief", false, []).controls, ["title", "description", "why", "documents"], "a leaf that reads");
+  assert.deepEqual(drawnOf("ab00", answer({ row: row(allows({})) }), "brief", false, []).controls, ["title", "description", "documents"], "a part");
+  assert.deepEqual(controlsOf(answer({ row: row(allows({ title: false, description: false, documents: false })) }).task), [], "a task the core allows no edit of");
   assert.deepEqual(controlsOf(null), []);
   const drawn = drawnOf("ab12", answer({ title: "Save a like" }), "brief", false, []);
   assert.equal(drawn.title, "Save a like");
@@ -130,4 +127,18 @@ test("the lines a kind brings are said with the kind and the task each is from, 
     { name: "branch", text: "fix-likes", from: "Fix likes", kind: null },
   ]);
   assert.deepEqual(drawn.sections?.fields.instructions, [{ text: "Write the failing test first.", kind: "bug", from: "Fix likes" }]);
+});
+
+test("the documents block is drawn as the core gave it: the files with where each is from, then what is only named, and the control is the core's allow", () => {
+  const files = [
+    { name: "plan.md", file: "plan.md", text: "the words", lines: 1, head: null, always: false, why: null, from: null, missing: false },
+    { name: "rules.md", file: "rules.md", text: "stage files by path", lines: 1, head: null, always: true, why: null, from: { id: "m0a1", title: "Miniblog" }, missing: false },
+  ];
+  const links = [{ kind: "path" as const, at: "docs/style.md", name: "style", why: "how it is written", from: { id: "m0a1", title: "Miniblog" } }];
+  const drawn = drawnOf("ab12", answer({ sections: sections({ documents: { files, links, unknown: ["nowhere"] } }) }), "brief", false, [], { blocks: [], docsShown: [{ file: "plan.md", lines: 8, showAll: true }] });
+  assert.deepEqual(drawn.sections?.documents.files.map((f) => [f.file, f.always, f.from]), [["plan.md", false, null], ["rules.md", true, "Miniblog"]]);
+  assert.deepEqual(drawn.sections?.documents.links, [{ kind: "path", at: "docs/style.md", name: "style", why: "how it is written", from: "Miniblog" }]);
+  assert.deepEqual(drawn.sections?.documents.unknown, ["nowhere"]);
+  assert.deepEqual(drawn.docsShown, [{ file: "plan.md", lines: 8, showAll: true }]);
+  assert.ok(drawn.controls.includes("documents"));
 });

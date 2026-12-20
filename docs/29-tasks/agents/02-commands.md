@@ -23,7 +23,7 @@ commands
 
 | Group | Command | Does | Phase |
 |---|---|---|---|
-| **read** (anyone) | `show <id>` | the brief (§3). `--log`, `--plan`, `--json`. `--changes`: what changed in its words since the tasks under it were written. `--rules`: every rule it is told, in full, with where each is from. On a task with tasks under it: `--prompt`, the brief as a prompt to paste | 1 |
+| **read** (anyone) | `show <id>` | the brief (§3). `--log`, `--docs` (every document that reaches it, in full, each with where it is from), `--json`. `--changes`: what changed in its words since the tasks under it were written. `--rules`: every rule it is told, in full, with where each is from. On a task with tasks under it: `--prompt`, the brief as a prompt to paste | 1 |
 | | `list` | the tree: units; `<id>` for one level under it; `--all`; `--state ready`; `--mine` | 1 |
 | | `turn` | *Your turn*: everything that waits for a person | 1 |
 | | `kinds [--defaults]` | the kinds in force: each with its icon, its lines and the file it is from (`.vnoc/vnoc.toml`: every kind is there, the default ones too). `--defaults` is yours: it writes the seven V-NOC starts a project with that the file does not have. `vnoc init` writes them into a new project | 1 |
@@ -48,7 +48,7 @@ commands
 | | `wait [--timeout <s>]` | block until there is something | 4 |
 | | `hook <event>` | for the agent's program, not for the model ([`01`](01-reaching-the-agent.md) §3) | 2 |
 | **yours** | `add "<title>" [--under <id>] [--description "…"] [--creates\|--changes\|… <node>]` | one task by hand. A top task (no `--under`) needs its `--description` | 1 |
-| | `edit <id>` | title, `--description`, plan, `--rules-file <file>` (its own `rules.md`, whole), check, kind, labels, `--due <date>` (`none` removes it), `--assigned <you|name|none>` (who does it), `--no-code <true|false>`, `--review <true|false|none>` and `--branch <name|none>` (the two lines of [`../model/00`](../model/00-one-rule.md) §4; `false` under a task that is reviewed says this one is not), `--reviewer` (the stages of its review); a read's why (`--why --touch <n>`); `--node <new address>` for a node not built yet: whoever reads it follows. Run by an agent on a leaf of the unit it holds, `--node` is a proposal (`renamed`), and nothing else of `edit` is the agent's ([`../model/02`](../model/02-ghosts-and-new-code.md) §1) | 1 |
+| | `edit <id>` | title, `--description`, plan, `--doc <name> [--file <from>] [--always [true|false]] [--remove]` (one of its documents: a file of its folder, with any name, written whole, marked `always`, or taken away; one that is always is yours), check, kind, labels, `--due <date>` (`none` removes it), `--assigned <you|name|none>` (who does it), `--no-code <true|false>`, `--review <true|false|none>` and `--branch <name|none>` (the two lines of [`../model/00`](../model/00-one-rule.md) §4; `false` under a task that is reviewed says this one is not), `--reviewer` (the stages of its review); a read's why (`--why --touch <n>`); `--node <new address>` for a node not built yet: whoever reads it follows. Run by an agent on a leaf of the unit it holds, `--node` is a proposal (`renamed`), and nothing else of `edit` is the agent's ([`../model/02`](../model/02-ghosts-and-new-code.md) §1) | 1 |
 | | `move <id> --under <id>\|--before <id>\|--after <id>` | | 1 |
 | | `approve <id> [--without <id>…]` | a proposed plan becomes todo | 1 |
 | | `send-back <id> "<line>"` | say no (§6). Works on any leaf that has not landed, passed or not | 1 |
@@ -93,7 +93,6 @@ change how the rest is read:
  CHANGED SINCE PLANNED                                                                  ← only if there is drift
              ✎ app/checkout.py::checkout_order   changed on main by 9b21d04 · +14 −9
              answer first: vnoc task answer q7 still-right --why "<why>" | replanned
- PLAN        Look the code up before reserving stock. An unknown code is a ValueError, like "out of stock".
  WRITE       ✎ app/checkout.py::checkout_order     refuse an unknown code before reserving
              + rest of app/checkout.py, as far as this needs (imports)
  CONTEXT     · app/discounts.py::find_discount     to look the code up · created by 1.2 · here since 3fa9c1e
@@ -102,9 +101,11 @@ change how the rest is read:
  MEETS       ! B.1 (claude-D, doing) also changes checkout_order: "catch every error from charge_payment"
              yours to answer (balanced: confirm): vnoc task answer q12 first <id> --why "…"
  RULES       app/checkout.py   never charge before stock is reserved                   ← notes tagged rule on its nodes and the folders above
-             this work         stage files by path                                     ← rules.md of the tasks above it
  SKILLS      payments-sandbox  from the rules of app/
- MORE        vnoc task show k4c1 --log · --plan · vnoc task show <parent>
+ DOCUMENTS   plan.md           Look the code up before reserving stock. An unknown code is a ValueError, like "out of stock".   ← this task
+             conventions.md    stage files by path                                     ← from Add discount codes · always
+             docs/payments/webhooks.md   the events we must handle, and their order   ← from Add discount codes
+ MORE        vnoc task show k4c1 --log · --docs · vnoc task show <parent>
 ```
 
 | Part | Is |
@@ -114,7 +115,8 @@ change how the rest is read:
 | WRITE's second line | rest of file ([`../model/02`](../model/02-ghosts-and-new-code.md) §3); *"`app/discounts.py` does not exist yet: create it if it is not there"* for each implied file or folder the write sits in, the outermost first |
 | CONTEXT's right side | where the node is: *here* · *on a branch* · *planned*, and by which leaf. For one that is finished on another branch: the command that takes it from there ([`../model/03`](../model/03-needs-flags-experiments.md) §1) |
 | MEETS's second line | what the settings table lets this agent do about it |
-| RULES · SKILLS | the rules of the nodes it writes and of every folder above them (notes tagged `rule`), then the rules of this piece of work (the tasks above it); the skills they name. Each line with where it is from; past 40 lines, one line per source ([`../model/09`](../model/09-context-rules-skills.md) §6) |
+| RULES · SKILLS | the rules of the nodes it writes and of every folder above them (notes tagged `rule`); the skills they name. Each line with where it is from; past 40 lines, one line per source ([`../model/09`](../model/09-context-rules-skills.md) §6) |
+| DOCUMENTS | the task's own files (every `.md` file of its folder, and the ones its `[[doc]]` lines name; `plan.md` first, then by name), then the files marked `always` on the tasks above it, the top first, each with where it is from: **40 lines in all**, and past that each file is one line with its length and `vnoc task show <id> --docs`. A `path`, a `url` and a file of a task above that a pointer names are named, with their why, and never printed. The rules of one piece of work are such a file ([`../model/07`](../model/07-plans-and-tasks.md) §4.4, [`../model/09`](../model/09-context-rules-skills.md) §4) |
 | CONTEXT | each node it must read, **with why**, then that node's notes by title ([`../model/09`](../model/09-context-rules-skills.md) §2) |
 | EXPECTED | on the job of splitting a draft: each node that tasks elsewhere read `from` this draft, with the reader and its why. The split creates each one, or answers it in the plan file: `gives` (another name or place) or `not-given`, each with a why ([`../model/03`](../model/03-needs-flags-experiments.md) §1) |
 | LEARNED | what tasks beside this one called unexpected or left out when they closed ([`../model/07`](../model/07-plans-and-tasks.md) §4.5). Only when there is something |
@@ -143,6 +145,17 @@ check       = "pytest"
 plan        = '''
 A code typed at checkout takes a percentage off the total. Unknown codes are refused before stock is reserved.
 '''
+
+[[task.doc]]
+name   = "conventions.md"                  # a file in this task's folder, with the words of `text`; any name
+always = true                              # it reaches everything under the task: the rules of one piece of work are such a file
+text   = '''
+Stage files by path. Do not touch the payment provider's sandbox.
+'''
+
+[[task.doc]]
+path = "docs/payments/webhooks.md"         # a file of the repository: named in the brief with its why, never printed
+why  = "the events we must handle, and their order"
 
 [[task]]
 key         = "store"
@@ -233,6 +246,7 @@ already proposed: likes (k1a0), the same 5 tasks. Nothing written.
 | `description = "…"` on any task: one line, at most 120 characters, what the task does. A leaf's is what it does to its node: after the role's word and the node's name are dropped, at least three words are left. A task with none has the one of the nearest task above it; **a top task has its own, or the plan is refused**. A write has no `why`: a `why` on a `[[task]]` is refused with *say it as the task's `description`* | [`../model/01`](../model/01-task-and-touch.md) §3 |
 | a `removes` is a leaf like any other: nothing waits for it, it waits for nothing, and nothing checks what still uses the node (the check on the parent shows a caller left behind). Clean-up (a helper nothing else used, a test) is a `removes` leaf of its own | [`../model/01`](../model/01-task-and-touch.md) §3 |
 | **a side effect is a leaf**: *update all callers* is a parent (`kind = "list"`), and each caller a leaf under it. **The users are yours to find**: `vnoc grep <word> --names` lists every node that names a word; leave out the ones that only look the same | [`../model/01`](../model/01-task-and-touch.md) §4 |
+| `plan = "…"` is the text of the task's `plan.md`. A `[[task.doc]]` is one of three: **`name` and `text`** (a file in the task's folder, with any name), **`path`** (a file of the repository) or **`url`** (a page outside it); it may have `why`, `always = true` (it reaches everything under the task), and a `name` for a `path` or a `url` (what a `docs = ["…"]` pointer calls it). A name with a folder in it, a text that is empty, and two texts for one file are refused. A key the form does not have, `rules` too, is an unknown key | [`../model/07`](../model/07-plans-and-tasks.md) §4.4 |
 | the order of the file is the order of the plan | `place` is made from it |
 | each read has a `node` and a `why`: the why is required. A read is the one touch that has a why | a context node says what it is needed for |
 | `kind` on a task is your word for it (feature, bug): its table in `.vnoc/vnoc.toml` brings an icon, an instruction (the brief's INSTRUCTIONS, each with its source) and lines. What a `creates` makes is `node-kind`: `function` · `class` · `file` · `folder` | one key, one meaning |

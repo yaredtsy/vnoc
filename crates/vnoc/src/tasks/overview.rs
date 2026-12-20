@@ -944,7 +944,8 @@ pub fn overview(
         } else {
             brief::title_of(plan, id)
         };
-        for d in &node.file.docs {
+        // the files of a task's folder are the panel's: this box has the focus's plan, and what is outside the folder
+        for d in node.file.docs.iter().filter(|d| d.file.is_none()) {
             let at = d.path.clone().or_else(|| d.url.clone()).unwrap_or_default();
             docs.push(DocRow {
                 kind: if d.path.is_some() { "path" } else { "url" },

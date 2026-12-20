@@ -51,8 +51,8 @@ pub struct Ctx<'a> {
 pub struct NewTask {
     pub id: TaskId,
     pub file: TaskFile,
-    pub plan: Option<String>,
-    pub rules: Option<String>,
+    /// the files of its folder, whole: `plan.md` when it has words, and each `[[task.doc]]` with a `text`
+    pub texts: Vec<(String, String)>,
     /// the file's own key, for the answer
     pub key: Option<String>,
 }
@@ -82,9 +82,8 @@ pub enum Pending {
 pub struct Rewritten {
     pub id: TaskId,
     pub file: TaskFile,
-    pub plan: Option<String>,
-    /// its own `rules.md`, whole; empty takes the file away
-    pub rules: Option<String>,
+    /// the files of its folder this change writes, whole (`Some`), or takes away (`None`)
+    pub texts: Vec<(String, Option<String>)>,
     pub records: Vec<Pending>,
 }
 
@@ -122,23 +121,18 @@ impl Checked {
             let mut file = new.file.clone();
             file.by = Some(by.to_string());
             change.put_task(&new.id, &file);
-            if let Some(text) = &new.plan {
-                change.put_plan(&new.id, text);
-            }
-            if let Some(text) = &new.rules {
-                change.put_rules(&new.id, text);
+            for (name, text) in &new.texts {
+                change.put_text(&new.id, name, text);
             }
             append(change, &new.id, by, now, &[Pending::Made(How::Plan)]);
         }
         for re in &self.rewritten {
             change.put_task(&re.id, &re.file);
-            if let Some(text) = &re.plan {
-                change.put_plan(&re.id, text);
-            }
-            match &re.rules {
-                Some(text) if text.trim().is_empty() => change.remove_rules(&re.id),
-                Some(text) => change.put_rules(&re.id, text),
-                None => {}
+            for (name, text) in &re.texts {
+                match text {
+                    Some(text) => change.put_text(&re.id, name, text),
+                    None => change.remove_text(&re.id, name),
+                }
             }
             append(change, &re.id, by, now, &re.records);
         }
@@ -221,7 +215,7 @@ pub(super) struct B<'a> {
     /// every file of the plan, as it will be
     files: Vec<(TaskId, TaskFile)>,
     new_ids: Vec<TaskId>,
-    texts: HashMap<TaskId, (Option<String>, Option<String>)>,
+    texts: HashMap<TaskId, Vec<(String, String)>>,
     rewritten: Vec<Rewritten>,
     trash: Option<(TaskId, Vec<TaskId>)>,
     /// the tasks of the plan the file swaps out
@@ -712,8 +706,7 @@ impl<'a> B<'a> {
                     self.rewritten.push(Rewritten {
                         id: k.clone(),
                         file: f.clone(),
-                        plan: None,
-                        rules: None,
+                        texts: Vec::new(),
                         records: Vec::new(),
                     });
                 }
@@ -777,11 +770,7 @@ impl<'a> B<'a> {
             }
             self.structure(i, has_children);
             self.touches(i, &mut file);
-            let mut texts = (task.plan.clone(), task.rules.clone());
-            if texts.0.as_deref().is_some_and(|t| t.trim().is_empty()) {
-                texts.0 = None;
-            }
-            self.texts.insert(id.clone(), texts);
+            self.texts.insert(id.clone(), task.all_texts());
             self.new_ids.push(id.clone());
             self.key_of.insert(id.clone(), key.clone());
             files.push((id, file));
@@ -814,8 +803,7 @@ impl<'a> B<'a> {
                 self.rewritten.push(Rewritten {
                     id: p.clone(),
                     file: f.clone(),
-                    plan: None,
-                    rules: None,
+                    texts: Vec::new(),
                     records: vec![Pending::State {
                         from: Stored::Draft,
                         to: state,
@@ -912,7 +900,7 @@ impl<'a> B<'a> {
                 why: "split".to_string(),
             });
         }
-        let mut plan_text = None;
+        let mut texts: Vec<(String, Option<String>)> = Vec::new();
         if let Some(words) = &task.plan
             && !words.trim().is_empty()
         {
@@ -924,7 +912,20 @@ impl<'a> B<'a> {
                     old.trim()
                 )));
             }
-            plan_text = Some(words.clone());
+            texts.push((
+                super::super::docs::PLAN_FILE.to_string(),
+                Some(words.clone()),
+            ));
+        }
+        // the draft's other files, and the lines that say what a file needs said
+        for (name, text) in &task.texts {
+            texts.push((name.clone(), Some(text.clone())));
+        }
+        file.docs
+            .extend(task.docs.iter().filter(|d| d.file.is_none()).cloned());
+        for line in task.docs.iter().filter(|d| d.file.is_some()) {
+            file.docs.retain(|d| d.file != line.file);
+            file.docs.push(line.clone());
         }
         if !task.title.is_empty() {
             file.title = task.title.clone();
@@ -975,8 +976,7 @@ impl<'a> B<'a> {
         self.rewritten.push(Rewritten {
             id: id.clone(),
             file: done,
-            plan: plan_text,
-            rules: None,
+            texts,
             records,
         });
     }
@@ -1247,8 +1247,7 @@ impl<'a> B<'a> {
                     self.rewritten.push(Rewritten {
                         id: reader.clone(),
                         file,
-                        plan: None,
-                        rules: None,
+                        texts: Vec::new(),
                         records: vec![Pending::Touch(how, Box::new(t)), Pending::Note(line)],
                     });
                 }
@@ -1303,12 +1302,11 @@ impl<'a> B<'a> {
                 continue;
             }
             let Some(node) = plan.task(&id) else { continue };
-            let (text, rules_text) = self.texts.get(&id).cloned().unwrap_or((None, None));
+            let texts = self.texts.get(&id).cloned().unwrap_or_default();
             new.push(NewTask {
                 id: id.clone(),
                 file: node.file.clone(),
-                plan: text,
-                rules: rules_text,
+                texts,
                 key: self.key_of.get(&id).cloned(),
             });
         }
@@ -1400,6 +1398,11 @@ impl<'a> B<'a> {
         self.entries
             .iter()
             .any(|e| e.id == *id && !e.own && e.task.under.is_some())
+    }
+
+    /// The files a task of this plan writes: `plan.md` and each `[[task.doc]]` with a text.
+    pub(super) fn texts_of(&self, id: &TaskId) -> Vec<(String, String)> {
+        self.texts.get(id).cloned().unwrap_or_default()
     }
 
     pub(super) fn new_ids(&self) -> &[TaskId] {

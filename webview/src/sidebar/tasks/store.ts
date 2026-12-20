@@ -79,14 +79,14 @@ export function editTask(id: string, field: "title" | "description" | "why", tex
   void request("taskEdit", { id, field, text, ...(touch === undefined ? {} : { touch }) }).catch(() => {});
 }
 
-/** `✎ Edit plan`: the task's plan opens in an editor tab. */
-export function editPlan(id: string): void {
-  void request("taskEditPlan", { id }).catch(() => {});
+/** `✎` on one of a task's own documents: the file opens in an editor tab, saved through the core. */
+export function editDoc(id: string, file: string): void {
+  void request("taskEditDoc", { id, file }).catch(() => {});
 }
 
-/** `✎ Edit rules`: the task's own rules open in an editor tab, saved through the core. */
-export function editRules(id: string): void {
-  void request("taskEditRules", { id }).catch(() => {});
+/** `+ document`: asks a name, the core makes the file, and it opens in an editor tab. */
+export function addDoc(id: string): void {
+  void request("taskAddDoc", { id }).catch(() => {});
 }
 
 /** *As the agent reads it*: the brief the agent gets opens in a read-only editor tab. */

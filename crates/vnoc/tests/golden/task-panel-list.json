@@ -2,7 +2,7 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 3.2  ◇ update every user of the field              id rename:users · list · proposed\n under  Miniblog › 3 Rename Post.body to text\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n DESCRIPTION everything that reads or writes a post's body says text\n MEETS       3.2.4 ~ 1.2.2  blog/feed.py::rank_posts · both-change\n UNDER IT    3.2.1 update_post   proposed · 0 of 1\n             3.2.2 show_post     proposed · 0 of 1\n             3.2.3 search_posts  proposed · 0 of 1\n             3.2.4 rank_posts    proposed · 0 of 1\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n MORE        vnoc task show rename:users --log · --plan · --rules · --prompt\n             vnoc task show rename:rename\n             vnoc task outline rename:users\n",
+    "agent_brief": " 3.2  ◇ update every user of the field              id rename:users · list · proposed\n under  Miniblog › 3 Rename Post.body to text\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n DESCRIPTION everything that reads or writes a post's body says text\n MEETS       3.2.4 ~ 1.2.2  blog/feed.py::rank_posts · both-change\n UNDER IT    3.2.1 update_post   proposed · 0 of 1\n             3.2.2 show_post     proposed · 0 of 1\n             3.2.3 search_posts  proposed · 0 of 1\n             3.2.4 rank_posts    proposed · 0 of 1\n DOCUMENTS   rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n MORE        vnoc task show rename:users --log · --docs · --rules · --prompt\n             vnoc task show rename:rename\n             vnoc task outline rename:users\n",
     "brief": {
       "assigned": null,
       "check": null,
@@ -45,8 +45,30 @@
         "from": null,
         "text": "everything that reads or writes a post's body says text"
       },
-      "docs": {
-        "list": [],
+      "documents": {
+        "cut": false,
+        "files": [
+          {
+            "always": true,
+            "collapsed": false,
+            "count": 2,
+            "file": "rules.md",
+            "from": {
+              "id": "miniblog:miniblog",
+              "number": null,
+              "title": "Miniblog"
+            },
+            "lines": [
+              "stage files by path",
+              "never touch tests/snapshots by hand"
+            ],
+            "missing": false,
+            "name": "rules.md",
+            "why": null
+          }
+        ],
+        "lines": 2,
+        "links": [],
         "unknown": []
       },
       "handoff": null,
@@ -72,28 +94,15 @@
         }
       ],
       "more": [
-        "vnoc task show rename:users --log · --plan · --rules · --prompt",
+        "vnoc task show rename:users --log · --docs · --rules · --prompt",
         "vnoc task show rename:rename",
         "vnoc task outline rename:users"
       ],
       "no_code": null,
-      "plan": null,
       "rules": {
         "code": [],
         "cut": false,
-        "lines": 2,
-        "work": [
-          {
-            "because": "the project task",
-            "collapsed": false,
-            "from": "this work: Miniblog",
-            "lines": [
-              "stage files by path",
-              "never touch tests/snapshots by hand"
-            ],
-            "title": null
-          }
-        ]
+        "lines": 0
       },
       "skills": [],
       "under": {
@@ -188,10 +197,9 @@
           "add": false,
           "assigned": true,
           "description": true,
+          "documents": true,
           "moves": true,
           "no_code": true,
-          "plan": true,
-          "rules": true,
           "title": true,
           "why": false
         },
@@ -226,10 +234,9 @@
           "add": false,
           "assigned": true,
           "description": true,
+          "documents": true,
           "moves": true,
           "no_code": true,
-          "plan": true,
-          "rules": true,
           "title": true,
           "why": false
         },
@@ -264,10 +271,9 @@
           "add": false,
           "assigned": true,
           "description": true,
+          "documents": true,
           "moves": true,
           "no_code": true,
-          "plan": true,
-          "rules": true,
           "title": true,
           "why": false
         },
@@ -302,10 +308,9 @@
           "add": false,
           "assigned": true,
           "description": true,
+          "documents": true,
           "moves": true,
           "no_code": true,
-          "plan": true,
-          "rules": true,
           "title": true,
           "why": false
         },
@@ -342,10 +347,10 @@
       }
     ],
     "counts": {
-      "documents": 0,
+      "documents": 1,
       "dropped": 0,
       "meets": 1,
-      "rules": 2,
+      "rules": 0,
       "touches": 0,
       "under": 4,
       "waited_for_by": 0,
@@ -365,7 +370,6 @@
       }
     ],
     "log_problems": [],
-    "own_rules": null,
     "plan": {
       "adds": 0,
       "changes": 4,
@@ -381,10 +385,9 @@
         "add": true,
         "assigned": true,
         "description": true,
+        "documents": true,
         "moves": true,
         "no_code": true,
-        "plan": true,
-        "rules": true,
         "title": true,
         "why": false
       },
@@ -426,7 +429,26 @@
       "check": null,
       "description": "everything that reads or writes a post's body says text",
       "description_from": null,
-      "documents": [],
+      "documents": {
+        "files": [
+          {
+            "always": true,
+            "file": "rules.md",
+            "from": {
+              "id": "miniblog:miniblog",
+              "title": "Miniblog"
+            },
+            "head": null,
+            "lines": 2,
+            "missing": false,
+            "name": "rules.md",
+            "text": "stage files by path\nnever touch tests/snapshots by hand\n",
+            "why": null
+          }
+        ],
+        "links": [],
+        "unknown": []
+      },
       "fields": {
         "assigned": null,
         "assigned_from": null,
@@ -468,10 +490,9 @@
               "add": false,
               "assigned": true,
               "description": true,
+              "documents": true,
               "moves": true,
               "no_code": true,
-              "plan": true,
-              "rules": true,
               "title": true,
               "why": true
             },
@@ -512,31 +533,7 @@
           "words": "both change it"
         }
       ],
-      "plan": null,
-      "plan_head": null,
-      "plan_lines": 0,
-      "rules": [
-        {
-          "from": "the project",
-          "lines": [
-            "stage files by path"
-          ],
-          "source": {
-            "id": "miniblog:miniblog",
-            "kind": "task"
-          }
-        },
-        {
-          "from": "the project",
-          "lines": [
-            "never touch tests/snapshots by hand"
-          ],
-          "source": {
-            "id": "miniblog:miniblog",
-            "kind": "task"
-          }
-        }
-      ],
+      "rules": [],
       "sent_back": null,
       "touches": [],
       "waited_for_by": {

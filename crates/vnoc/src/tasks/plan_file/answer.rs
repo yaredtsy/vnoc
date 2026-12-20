@@ -67,9 +67,14 @@ pub struct ToldLeaf {
     pub id: String,
     /// `Layout (blog)` · `Stores (blog/store)`
     pub rules: Vec<String>,
+    /// the documents it is told in full: its own files and the ones marked `always` above it: `rules.md of Miniblog`
+    pub documents: Vec<String>,
     pub skills: Vec<String>,
+    /// the lines of the rule notes
     pub lines: usize,
-    /// more lines of rules than a brief prints: past the limit each source is one line
+    /// the lines of the documents
+    pub document_lines: usize,
+    /// more lines of rules, or of documents, than a brief prints: past the limit each source is one line
     pub over_the_limit: bool,
 }
 

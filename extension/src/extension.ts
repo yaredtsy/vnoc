@@ -22,7 +22,7 @@ import { SessionStore } from "./session";
 import type { TaskButton, TaskPanelState, TasksPageState } from "@vnoc/shared/tasks.ts";
 import { TaskActions } from "./taskActions";
 import { pickNode } from "./pickNode";
-import { TASK_SCHEME, TaskPlanFiles, briefUri, planUri, rulesUri } from "./taskPlanFiles";
+import { TASK_SCHEME, TaskPlanFiles, briefUri, docUri } from "./taskPlanFiles";
 import { Tasks } from "./tasks";
 import { Tours, tourContext, vnocIsAbove } from "./tours";
 import { stoppable } from "@vnoc/shared/tourWriting.ts";
@@ -275,7 +275,7 @@ export function activate(ctx: vscode.ExtensionContext) {
   let taskInputAnswers: (string | undefined)[] | null = null;
   let taskPickAnswers: (string[] | undefined)[] | null = null;
   let taskChoiceAnswers: (string | undefined)[] | null = null;
-  const taskFiles = new TaskPlanFiles({ read: (id) => taskActions.readPlan(id), save: (id, text) => taskActions.savePlan(id, text), brief: (id) => taskActions.readBrief(id), readRules: (id) => taskActions.readRules(id), saveRules: (id, text) => taskActions.saveRules(id, text) });
+  const taskFiles = new TaskPlanFiles({ read: (id, name) => taskActions.readDoc(id, name), save: (id, name, text) => taskActions.saveDoc(id, name, text), brief: (id) => taskActions.readBrief(id) });
   const taskActions: TaskActions = new TaskActions({
     request: (method, params) => c.request(method, params),
     rows: async () => (await tasks.tree()).rows,
@@ -292,8 +292,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       if (taskChoiceAnswers !== null) return taskChoiceAnswers.shift();
       return pickNode(c, options);
     },
-    openPlan: (id) => void vscode.window.showTextDocument(planUri(id)),
-    openRules: (id) => void vscode.window.showTextDocument(rulesUri(id)),
+    openDoc: (id, name) => void vscode.window.showTextDocument(docUri(id, name)),
     // read again from the core each time it is opened: what an open tab had is what the core said then
     openBrief: (id) => {
       taskFiles.refreshBrief(id);

@@ -1,4 +1,4 @@
-// What the suite reads of the blocks of the Brief tab (docs/29-tasks/build/05 TK38b): their names and counts in the order they stand on the page, and the plan as drawn, read from the page as it is laid out and not from
+// What the suite reads of the blocks of the Brief tab (docs/29-tasks/build/05 TK38b): their names and counts in the order they stand on the page, and the documents as drawn, read from the page as it is laid out and not from
 // what the components mean to do.
 
 import type { TaskDrawn } from "./drawn.ts";
@@ -30,9 +30,11 @@ function waitsOf(block: Element): NonNullable<TaskDrawn["blocks"][number]["waits
   };
 }
 
-/** The lines of the plan drawn, and whether **Show all** is there. */
-export function planShownOf(root: Element): TaskDrawn["planShown"] {
-  const text = root.querySelector("[data-part=plan-text]");
-  if (!text) return null;
-  return { lines: Number(text.getAttribute("data-lines")), showAll: root.querySelector("[data-part=show-all]") !== null };
+/** The lines of each document drawn, and whether **Show all** is there. */
+export function docsShownOf(root: Element): TaskDrawn["docsShown"] {
+  return Array.from(root.querySelectorAll("[data-part=document-text]")).map((text) => ({
+    file: text.getAttribute("data-file") ?? "",
+    lines: Number(text.getAttribute("data-lines")),
+    showAll: text.closest("[data-part=document]")?.querySelector("[data-part=show-all]") != null,
+  }));
 }

@@ -3,7 +3,7 @@
 //! The parts come in the order they change how the rest is read. [`make`] fills them from a plan, what is computed of it, what a task is told and the
 //! texts and logs of the store; [`print`] lays them out. Nothing here reads a disk: [`Ctx`] holds what was read.
 //!
-//! What this phase has: the head, *under*, HANDOFF, PLAN, WRITE (with the rest-of-file line and the implied-file line), CONTEXT with where each node is, LEAVE, CHECK, what a waiting leaf waits for, RULES, SKILLS, DOCS, MORE. Left
+//! What this phase has: the head, *under*, HANDOFF, WRITE (with the rest-of-file line and the implied-file line), CONTEXT with where each node is, LEAVE, CHECK, what a waiting leaf waits for, RULES, SKILLS, DOCUMENTS, MORE. Left
 //! for later steps: SENT BACK (TK6), CHANGED SINCE PLANNED (TK16), MEETS (TK14), EXPECTED (TK5), LEARNED (TK7).
 
 use std::collections::BTreeMap;
@@ -19,13 +19,14 @@ use super::id::TaskId;
 use super::log::{Log, Record};
 use super::plan::Plan;
 use super::task::{CommitMark, Role, Touch};
-use super::told::{self, DocRef, Held, Level, Notes, Source, Told};
+use super::told::{self, Held, Level, Notes, Source, Told};
 
 /// Lines of rules a brief shows in full; past them each source is one line (`model/09` §6).
 pub const RULE_LINES: usize = 40;
 
-/// Lines of a task's plan the brief prints; `--plan` prints all of it.
-const PLAN_LINES: usize = 8;
+/// Lines of documents a brief prints in full, in all: the task's own files, then the ones marked `always` above it. Past them each file is named, with its length and the command
+/// that prints it (`model/07` §4.4). The rules a note on the code brings have a limit of their own: [`RULE_LINES`].
+pub const DOCUMENT_LINES: usize = 40;
 
 /// What [`make`] reads from.
 pub struct Ctx<'a> {
@@ -33,8 +34,6 @@ pub struct Ctx<'a> {
     pub computed: &'a Computed<'a>,
     pub code: &'a dyn Code,
     pub notes: &'a dyn Notes,
-    /// `plan.md` of each task that has one
-    pub plans: &'a BTreeMap<TaskId, String>,
     /// the logs that were read: a task whose log is not here has an empty one
     pub logs: &'a BTreeMap<TaskId, Log>,
     /// today: **given** (`build/05` TK33a): the machine's local day in the product, a fixed day in a test. A brief reads no clock
@@ -79,8 +78,6 @@ pub struct Brief {
     /// what changed in what it was planned against: *`a.py::f` is now `a.py::g`* (`model/02` §1). The lines of its log that begin `since planned: `
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub since_planned: Vec<String>,
-    /// the whole of `plan.md`; the text view cuts it
-    pub plan: Option<String>,
     pub write: Vec<Write>,
     pub context: Vec<Context>,
     /// a leaf says what it leaves alone; a task with subtasks has none
@@ -94,7 +91,7 @@ pub struct Brief {
     pub children: Vec<Child>,
     pub rules: Rules,
     pub skills: Vec<Skill>,
-    pub docs: Docs,
+    pub documents: Documents,
     pub more: Vec<String>,
 }
 
@@ -141,6 +138,14 @@ pub struct DescriptionFrom {
 }
 
 impl DescriptionFrom {
+    /// Where it is, in words: `1.2 Store likes`, or `Miniblog` for a top, which has no number.
+    pub fn at(&self) -> String {
+        match &self.number {
+            Some(number) => format!("{number} {}", self.title),
+            None => self.title.clone(),
+        }
+    }
+
     /// The words after a description that is from a task above: `(from 1.2 Store likes)`, or `(from Miniblog)` for a top, which has no number.
     pub fn words(&self) -> String {
         match &self.number {
@@ -311,8 +316,8 @@ pub struct Child {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Rules {
+    /// the rule notes on the nodes it writes and the folders above them
     pub code: Vec<RuleLine>,
-    pub work: Vec<RuleLine>,
     /// the lines of rules in all
     pub lines: usize,
     /// the sources past the limit: each one line
@@ -321,9 +326,9 @@ pub struct Rules {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RuleLine {
-    /// where it is from, as a place: `blog/models`, or `this work: Minicart`
+    /// where it is from, as a place: `blog/models`
     pub from: String,
-    /// `a note on blog/models` · `the project task` · `the task above` · `this task`
+    /// `a note on blog/models`: and its title
     pub because: String,
     pub title: Option<String>,
     pub lines: Vec<String>,
@@ -337,20 +342,54 @@ pub struct Skill {
     pub because: String,
 }
 
+/// A task's documents, as the brief tells them (`model/07` §4.4): the files it prints, and what it only names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Docs {
-    pub list: Vec<DocLine>,
+pub struct Documents {
+    /// the files told in full: the task's own, `plan.md` first, then the ones marked `always` on the tasks above it, the top first. Past [`DOCUMENT_LINES`] a file is named
+    pub files: Vec<FileLine>,
+    /// what is only named: the `path`s and `url`s, and a file of a task above that a pointer names
+    pub links: Vec<LinkLine>,
     /// names in its `docs` that no task above has a document called
     pub unknown: Vec<String>,
+    /// the lines of the files in all
+    pub lines: usize,
+    /// a file was named, and not printed, for the limit
+    pub cut: bool,
 }
 
+/// A file of a task's folder, told.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct DocLine {
-    /// a path in the repository, or a page outside it
+pub struct FileLine {
+    /// what it is called: its line's `name`, else its file's name
+    pub name: String,
+    /// the file in the folder of the task it is from
+    pub file: String,
+    /// marked `always`
+    pub always: bool,
+    pub why: Option<String>,
+    /// the task above it is from: none when it is the task's own
+    pub from: Option<DescriptionFrom>,
+    /// every line of it, none blank; past the limit, one line saying how many it has
+    pub lines: Vec<String>,
+    /// how many lines it has
+    pub count: usize,
+    /// past the limit: the text is not here
+    pub collapsed: bool,
+    /// a `[[doc]]` line names it and it is not in the folder
+    pub missing: bool,
+}
+
+/// What a brief names and does not print.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LinkLine {
+    /// `file` (of a task above, named by a pointer) · `path` · `url`
+    pub kind: String,
+    /// the file's name, a path in the repository, or a page outside it
     pub at: String,
-    pub why: String,
+    pub why: Option<String>,
     pub name: Option<String>,
-    pub because: String,
+    /// the task above it is from: none when it is the task's own
+    pub from: Option<DescriptionFrom>,
 }
 
 /// A line that holds for a task, and where it is from: the task's own, or the nearest task above it that says it (`model/00` §7).
@@ -511,6 +550,15 @@ pub fn title_of(plan: &Plan, id: &TaskId) -> String {
     }
 }
 
+/// The text of a task's `plan.md`, when it has one: what a brief reads *what the top is* from. Any other file is read as a document and is not special.
+pub fn plan_words(notes: &dyn Notes, task: &TaskId) -> Option<String> {
+    notes
+        .task_files(task)
+        .into_iter()
+        .find(|f| f.name == super::docs::PLAN_FILE)
+        .map(|f| f.text)
+}
+
 /// The first line of a text that has a word in it.
 pub fn first_line(text: &str) -> Option<String> {
     text.lines()
@@ -588,7 +636,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
                     title: title_of(plan, t),
                 })
                 .collect(),
-            line: ctx.plans.get(top).and_then(|p| first_line(p)),
+            line: plan_words(ctx.notes, top).and_then(|p| first_line(&p)),
             project: plan.top() == Some(top),
         }
     });
@@ -680,7 +728,6 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         sent_back: sent_back(ctx, task),
         handoff: handoff(ctx, task),
         since_planned: since_planned(ctx, task),
-        plan: ctx.plans.get(task).filter(|p| !p.trim().is_empty()).cloned(),
         write,
         context,
         leave: leaf.then(|| {
@@ -691,7 +738,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         waits: waits(ctx, task),
         meets: meets(ctx, task),
         children,
-        rules: rules(plan, &told, task),
+        rules: rules(plan, &told),
         skills: told
             .skills
             .iter()
@@ -705,7 +752,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
                 },
             })
             .collect(),
-        docs: docs(&told, plan),
+        documents: documents(plan, &told, task),
         more: more(plan, task, leaf),
     })
 }
@@ -921,7 +968,7 @@ fn handoff(ctx: &Ctx, task: &TaskId) -> Option<Handoff> {
     })
 }
 
-fn rules(plan: &Plan, told: &Told, task: &TaskId) -> Rules {
+fn rules(plan: &Plan, told: &Told) -> Rules {
     let mut left = RULE_LINES;
     let mut cut = false;
     let mut line_of = |rule: &told::Rule| -> RuleLine {
@@ -947,20 +994,12 @@ fn rules(plan: &Plan, told: &Told, task: &TaskId) -> Rules {
         .with_count(lines.len())
     };
     let code: Vec<RuleLine> = told.code_rules.iter().map(&mut line_of).collect();
-    let work: Vec<RuleLine> = told.work_rules.iter().map(&mut line_of).collect();
     let lines = told
         .code_rules
         .iter()
-        .chain(&told.work_rules)
         .map(|r| text_lines(&r.text).len())
         .sum();
-    let _ = task;
-    Rules {
-        code,
-        work,
-        lines,
-        cut,
-    }
+    Rules { code, lines, cut }
 }
 
 impl RuleLine {
@@ -973,30 +1012,80 @@ impl RuleLine {
     }
 }
 
-fn docs(told: &Told, plan: &Plan) -> Docs {
-    Docs {
-        list: told.docs.iter().map(|d| doc_line(d, plan)).collect(),
-        unknown: told.unknown_docs.clone(),
+/// The task's documents, as the brief tells them: the files it prints within [`DOCUMENT_LINES`] (its own first, then the ones marked `always` above it, the top first) and
+/// what it only names.
+fn documents(plan: &Plan, told: &Told, task: &TaskId) -> Documents {
+    let mut left = DOCUMENT_LINES;
+    let mut cut = false;
+    let mut lines_in_all = 0;
+    let (mut files, mut links) = (Vec::new(), Vec::new());
+    for doc in &told.docs {
+        let from = match &doc.source {
+            Source::Task { task: t, .. } if t != task => Some(from_of(plan, t)),
+            _ => None,
+        };
+        match (&doc.file, &doc.text) {
+            (Some(file), Some(text)) => {
+                let lines = text_lines(text);
+                lines_in_all += lines.len();
+                let collapsed = cut || lines.len() > left;
+                if collapsed {
+                    cut = true;
+                } else {
+                    left -= lines.len();
+                }
+                files.push(FileLine {
+                    name: doc.called(),
+                    file: file.clone(),
+                    always: doc.always,
+                    why: doc.why.clone(),
+                    from,
+                    count: lines.len(),
+                    lines: if collapsed { Vec::new() } else { lines },
+                    collapsed,
+                    missing: false,
+                });
+            }
+            (Some(file), None) if doc.missing && matches!(&doc.source, Source::Task { task: t, .. } if t == task) => files.push(FileLine {
+                name: doc.called(),
+                file: file.clone(),
+                always: doc.always,
+                why: doc.why.clone(),
+                from,
+                lines: Vec::new(),
+                count: 0,
+                collapsed: false,
+                missing: true,
+            }),
+            (Some(file), _) => links.push(LinkLine {
+                kind: "file".to_string(),
+                at: file.clone(),
+                why: doc.why.clone(),
+                name: doc.name.clone(),
+                from,
+            }),
+            (None, _) => links.push(LinkLine {
+                kind: if doc.path.is_some() { "path" } else { "url" }.to_string(),
+                at: doc.path.clone().or_else(|| doc.url.clone()).unwrap_or_default(),
+                why: doc.why.clone(),
+                name: doc.name.clone(),
+                from,
+            }),
+        }
     }
-}
-
-fn doc_line(doc: &DocRef, plan: &Plan) -> DocLine {
-    DocLine {
-        at: doc
-            .path
-            .clone()
-            .or_else(|| doc.url.clone())
-            .unwrap_or_default(),
-        why: doc.why.clone(),
-        name: doc.name.clone(),
-        because: source_label(&doc.source, plan).1,
+    Documents {
+        files,
+        links,
+        unknown: told.unknown_docs.clone(),
+        lines: lines_in_all,
+        cut,
     }
 }
 
 fn more(plan: &Plan, task: &TaskId, leaf: bool) -> Vec<String> {
     let id = task.to_string();
     let mut more = vec![format!(
-        "vnoc task show {id} --log · --plan · --rules{}",
+        "vnoc task show {id} --log · --docs · --rules{}",
         if !plan.children(task).is_empty() {
             " · --prompt"
         } else {
@@ -1197,8 +1286,8 @@ pub struct Part {
 
 /// `INSTRUCTIONS`: what the kinds on the way up say to do, each with its source.
 pub const INSTRUCTIONS_PART: &str = "INSTRUCTIONS";
-/// `PLAN`: the brief's own words; the panel draws the whole of `plan.md` by itself, so it leaves this part out of its list.
-pub const PLAN_PART: &str = "PLAN";
+/// `DOCUMENTS`: the task's files, and what it is told of the ones above it.
+pub const DOCUMENTS_PART: &str = "DOCUMENTS";
 /// `UNDER IT`: a parent's children, one line each; the panel draws them as rows.
 pub const UNDER_PART: &str = "UNDER IT";
 
@@ -1267,16 +1356,6 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
         && let Some(d) = &brief.description
     {
         put(&mut all, "DESCRIPTION", &[d.said()]);
-    }
-
-    if let Some(plan) = &brief.plan {
-        let lines = text_lines(plan);
-        let shown: Vec<String> = lines.iter().take(PLAN_LINES).cloned().collect();
-        let mut shown = shown;
-        if lines.len() > PLAN_LINES {
-            shown.push(format!("… {} more lines: --plan", lines.len() - PLAN_LINES));
-        }
-        put(&mut all, "PLAN", &shown);
     }
 
     if !brief.instructions.is_empty() {
@@ -1406,9 +1485,9 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
     }
 
     // what it is told
-    if !brief.rules.code.is_empty() || !brief.rules.work.is_empty() {
+    if !brief.rules.code.is_empty() {
         let mut lines = Vec::new();
-        for rule in brief.rules.code.iter().chain(&brief.rules.work) {
+        for rule in &brief.rules.code {
             if rule.collapsed {
                 lines.push(format!(
                     "{}   {} · vnoc task show {} --rules   ← {}",
@@ -1440,20 +1519,57 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
             .collect();
         put(&mut all, "SKILLS", columns(&rows));
     }
-    if !brief.docs.list.is_empty() || !brief.docs.unknown.is_empty() {
-        let mut rows: Vec<(String, String)> = brief
-            .docs
-            .list
-            .iter()
-            .map(|d| (d.at.clone(), format!("{}   {}", d.why, d.because)))
-            .collect();
-        for name in &brief.docs.unknown {
-            rows.push((
-                format!("docs = \"{name}\""),
-                "no task above has a document of that name".to_string(),
-            ));
+    let docs = &brief.documents;
+    if !docs.files.is_empty() || !docs.links.is_empty() || !docs.unknown.is_empty() {
+        let mut lines = Vec::new();
+        let because = |from: &Option<DescriptionFrom>, extra: &[String]| -> String {
+            let mut words = vec![match from {
+                None => "this task".to_string(),
+                Some(from) => format!("from {}", from.at()),
+            }];
+            words.extend(extra.iter().cloned());
+            words.join(" · ")
+        };
+        for file in &docs.files {
+            let extra: Vec<String> = [file.always.then(|| "always".to_string()), file.why.clone()]
+                .into_iter()
+                .flatten()
+                .collect();
+            let because = because(&file.from, &extra);
+            if file.missing {
+                lines.push(format!("{:<24}  (not in the task's folder)   ← {because}", file.name));
+            } else if file.collapsed {
+                lines.push(format!(
+                    "{:<24}  {} lines · vnoc task show {} --docs   ← {because}",
+                    file.name, file.count, brief.head.id
+                ));
+            } else if file.lines.is_empty() {
+                lines.push(format!("{:<24}  (empty)   ← {because}", file.name));
+            } else {
+                let last = file.lines.len() - 1;
+                for (i, line) in file.lines.iter().enumerate() {
+                    let name = if i == 0 { file.name.as_str() } else { "" };
+                    let arrow = if i == last { format!("   ← {because}") } else { String::new() };
+                    lines.push(format!("{name:<24}  {line}{arrow}"));
+                }
+            }
         }
-        put(&mut all, "DOCS", columns(&rows));
+        let rows: Vec<(String, String)> = docs
+            .links
+            .iter()
+            .map(|d| {
+                let extra: Vec<String> = d.why.iter().cloned().collect();
+                (d.at.clone(), format!("{}   ← {}", extra.join(" · "), because(&d.from, &[])).trim_start().to_string())
+            })
+            .chain(docs.unknown.iter().map(|name| {
+                (
+                    format!("docs = \"{name}\""),
+                    "no task above has a document of that name".to_string(),
+                )
+            }))
+            .collect();
+        lines.extend(columns(&rows));
+        put(&mut all, DOCUMENTS_PART, &lines);
     }
 
     put(&mut all, "MORE", &brief.more);
@@ -1477,7 +1593,7 @@ pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
         title_of(plan, step),
         work.as_ref().map_or(String::new(), |u| title_of(plan, u))
     ));
-    if let Some(text) = ctx.plans.get(step).and_then(|p| first_line(p)) {
+    if let Some(text) = plan_words(ctx.notes, step).and_then(|p| first_line(&p)) {
         out.push_str(&format!("{text}\n"));
     }
 
@@ -1554,15 +1670,9 @@ pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
         out.push_str(&format!("\nCommit with: {message}\n"));
     }
 
-    // the rules, once each
+    // the rules, once each: the code's
     let mut rules: Vec<(String, Vec<String>)> = Vec::new();
-    let step_told = told::told(plan, step, ctx.notes);
-    // the code's first, the work's after (`model/09` §6)
-    for rule in told_of
-        .iter()
-        .flat_map(|(_, t)| t.code_rules.iter())
-        .chain(step_told.work_rules.iter())
-    {
+    for rule in told_of.iter().flat_map(|(_, t)| t.code_rules.iter()) {
         let (from, _) = source_label(&rule.source, plan);
         if !rules
             .iter()
@@ -1578,6 +1688,36 @@ pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
             for line in lines {
                 out.push_str(&format!("  {line}\n"));
             }
+        }
+    }
+
+    // the documents of the step: its own files and the ones marked `always` above it, whole; what is only named after them
+    let step_told = told::told(plan, step, ctx.notes);
+    let (mut files, mut named) = (Vec::new(), Vec::new());
+    for doc in &step_told.docs {
+        let from = match &doc.source {
+            Source::Task { task, .. } if task != step => format!(" (from {})", from_of(plan, task).at()),
+            _ => String::new(),
+        };
+        match &doc.text {
+            Some(text) => files.push((format!("{}{from}", doc.called()), text_lines(text))),
+            None if doc.file.is_none() || !doc.missing => named.push(match doc.why.as_deref() {
+                Some(why) => format!("- {}{from}: {why}\n", doc.called()),
+                None => format!("- {}{from}\n", doc.called()),
+            }),
+            None => {}
+        }
+    }
+    if !files.is_empty() || !named.is_empty() {
+        out.push_str("\nDocuments:\n");
+        for (name, lines) in files {
+            out.push_str(&format!("- {name}\n"));
+            for line in lines {
+                out.push_str(&format!("  {line}\n"));
+            }
+        }
+        for line in named {
+            out.push_str(&line);
         }
     }
     Some(out)
@@ -1788,13 +1928,12 @@ mod tests {
         let plan = r.plan();
         let code = ListCode::parse("blog/models/post.py::Post");
         let computed = compute(&plan, &code);
-        let (plans, logs) = (BTreeMap::new(), BTreeMap::new());
+        let logs = BTreeMap::new();
         let ctx = Ctx {
             plan: &plan,
             computed: &computed,
             code: &code,
             notes,
-            plans: &plans,
             logs: &logs,
             today: Day::parse("2026-12-01").unwrap(),
         };
@@ -1835,14 +1974,13 @@ mod tests {
         let plan = r.plan();
         let code = ListCode::parse("blog/models/post.py::Post");
         let computed = compute(&plan, &code);
-        let (plans, logs) = (BTreeMap::new(), BTreeMap::new());
+        let logs = BTreeMap::new();
         let notes = ListNotes::new();
         let ctx = Ctx {
             plan: &plan,
             computed: &computed,
             code: &code,
             notes: &notes,
-            plans: &plans,
             logs: &logs,
             today: Day::parse("2026-12-01").unwrap(),
         };
@@ -1894,13 +2032,12 @@ mod tests {
         let plan = r.plan();
         let code = ListCode::parse("blog/models/post.py::Post");
         let computed = compute(&plan, &code);
-        let (plans, logs, notes) = (BTreeMap::new(), BTreeMap::new(), ListNotes::new());
+        let (logs, notes) = (BTreeMap::new(), ListNotes::new());
         let ctx = Ctx {
             plan: &plan,
             computed: &computed,
             code: &code,
             notes: &notes,
-            plans: &plans,
             logs: &logs,
             today: Day::parse("2026-12-01").unwrap(),
         };
@@ -1917,6 +2054,120 @@ mod tests {
         let json = serde_json::to_value(make(&ctx, &top).unwrap()).unwrap();
         assert_eq!(json["description"]["text"], "a small shop");
         assert!(json["description"]["from"].is_null(), "its own");
+    }
+
+    /// The brief, as data, of the leaf three levels under the top of a plan whose tasks have the documents the test gives: `top` and `part` and `leaf` are the lines of their `task.toml`
+    /// after the title, and `files` are the files of each task's folder (by position: top, part, leaf).
+    fn documents_brief(lines: [&str; 3], files: [&[(&str, String)]; 3]) -> Brief {
+        let mut r = Rows::new();
+        let top = r.top("Miniblog");
+        let part = r.group(&top, "Add likes");
+        let mid = r.group(&part, "Store likes");
+        let leaf = r.leaf_with(&mid, "todo", lines[2], &[T::changes("blog/models/post.py::Post", "a field likes")]);
+        for (task, text) in [&top, &part].into_iter().zip(lines) {
+            if !text.is_empty() {
+                r.also(task, text);
+            }
+        }
+        let plan = r.plan();
+        let mut notes = ListNotes::new();
+        for (task, set) in [&top, &part, &leaf].into_iter().zip(files) {
+            for (name, text) in set {
+                notes = notes.file(task, name, text);
+            }
+        }
+        let code = ListCode::parse("blog/models/post.py::Post");
+        let computed = compute(&plan, &code);
+        let logs = BTreeMap::new();
+        let ctx = Ctx {
+            plan: &plan,
+            computed: &computed,
+            code: &code,
+            notes: &notes,
+            logs: &logs,
+            today: Day::parse("2026-12-01").unwrap(),
+        };
+        make(&ctx, &leaf).unwrap()
+    }
+
+    #[test]
+    fn a_task_with_a_spec_and_notes_shows_both_by_name_and_a_file_marked_always_on_the_top_reaches_a_leaf_three_levels_down_with_its_source() {
+        let always = "[[doc]]\nfile = \"conventions.md\"\nalways = true\n";
+        let brief = documents_brief(
+            [always, "", ""],
+            [
+                &[("conventions.md", "stage files by path".to_string()), ("ideas.md", "not told: not always".to_string())],
+                &[],
+                &[("spec.md", "the spec\nof two lines".to_string()), ("notes.md", "a note".to_string()), ("plan.md", "the words".to_string())],
+            ],
+        );
+        let names: Vec<&str> = brief.documents.files.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["plan.md", "notes.md", "spec.md", "conventions.md"], "its own first, plan.md before the others; then the top's always");
+        let rules = &brief.documents.files[3];
+        assert_eq!(rules.lines, ["stage files by path"]);
+        let from = rules.from.as_ref().expect("the source is named");
+        assert_eq!((from.title.as_str(), from.number.as_deref()), ("Miniblog", None));
+        assert!(brief.documents.files[0].from.is_none(), "its own: from nobody");
+        let text = print(&brief, &Plain);
+        assert!(text.contains(" DOCUMENTS   plan.md"), "{text}");
+        assert!(text.contains("the spec\n"), "{text}");
+        assert!(text.contains("of two lines   ← this task"), "{text}");
+        assert!(text.contains("stage files by path   ← from Miniblog"), "{text}");
+        assert!(!text.contains("PLAN") && !text.contains("not told"), "{text}");
+        // as data
+        let json = serde_json::to_value(&brief).unwrap();
+        assert_eq!(json["documents"]["files"][3]["from"]["title"], "Miniblog");
+    }
+
+    #[test]
+    fn a_task_with_one_file_and_nothing_else_works_and_a_task_with_none_has_no_part() {
+        let one = documents_brief(["", "", ""], [&[], &[], &[("whatever.md", "one file, any name".to_string())]]);
+        assert_eq!(one.documents.files.len(), 1);
+        assert!(print(&one, &Plain).contains("whatever.md"));
+        let none = documents_brief(["", "", ""], [&[], &[], &[]]);
+        assert_eq!(none.documents, Documents { files: vec![], links: vec![], unknown: vec![], lines: 0, cut: false });
+        assert!(!print(&none, &Plain).contains("DOCUMENTS"));
+    }
+
+    #[test]
+    fn documents_up_to_forty_lines_are_in_full_and_past_them_each_file_is_named_with_its_length_and_the_command() {
+        let always = "[[doc]]\nfile = \"rules.md\"\nalways = true\n";
+        let own = lines(30, "a");
+        let big = lines(11, "b");
+        let brief = documents_brief(
+            [always, "", ""],
+            [&[("rules.md", big.clone())], &[], &[("spec.md", own.clone()), ("notes.md", "a line".to_string())]],
+        );
+        // its own first: `notes.md` (1) and `spec.md` (30) fit, 31 lines; the top's 11 do not (42 in all)
+        assert_eq!(brief.documents.lines, 42);
+        assert!(brief.documents.cut);
+        let seen: Vec<(&str, bool)> = brief.documents.files.iter().map(|f| (f.name.as_str(), f.collapsed)).collect();
+        assert_eq!(seen, [("notes.md", false), ("spec.md", false), ("rules.md", true)]);
+        assert_eq!(brief.documents.files[2].count, 11);
+        let text = print(&brief, &Plain);
+        assert!(text.contains(&format!("{:<24}  11 lines · vnoc task show ", "rules.md")), "{text}");
+        assert!(text.contains("--docs   ← from Miniblog · always"), "{text}");
+        // forty lines exactly is in full
+        let exact = documents_brief(["", "", ""], [&[], &[], &[("spec.md", lines(40, "a"))]]);
+        assert!(!exact.documents.cut && !exact.documents.files[0].collapsed);
+        // the rule notes have a limit of their own: forty lines of documents do not use it up
+        assert_eq!(exact.rules.lines, 0);
+    }
+
+    #[test]
+    fn a_path_and_a_url_are_named_with_their_why_and_never_printed_and_a_pointer_to_nothing_is_said() {
+        let top = "home = \"docs/\"\n\n[[doc]]\npath = \"api.md\"\nname = \"api\"\nwhy = \"the routes\"\nalways = true\n\n[[doc]]\nfile = \"storage.md\"\n\n[[doc]]\nurl = \"https://example.com/x\"\n";
+        let leaf = "docs = [\"storage\", \"nowhere\"]\n\n[[doc]]\npath = \"docs/own.md\"\n";
+        let brief = documents_brief([top, "", leaf], [&[("storage.md", "where the store is".to_string())], &[], &[]]);
+        assert!(brief.documents.files.is_empty(), "a file only named is not printed");
+        let links: Vec<(&str, &str)> = brief.documents.links.iter().map(|l| (l.kind.as_str(), l.at.as_str())).collect();
+        assert_eq!(links, [("path", "docs/own.md"), ("file", "storage.md"), ("path", "docs/api.md")]);
+        assert_eq!(brief.documents.links[2].why.as_deref(), Some("the routes"));
+        assert_eq!(brief.documents.unknown, ["nowhere"]);
+        let text = print(&brief, &Plain);
+        assert!(text.contains("docs/api.md") && text.contains("the routes   ← from Miniblog"), "{text}");
+        assert!(text.contains("no task above has a document of that name"), "{text}");
+        assert!(!text.contains("where the store is"), "{text}");
     }
 
     #[test]

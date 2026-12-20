@@ -193,7 +193,7 @@ pub struct MeetMine {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum RuleSource {
-    /// the task whose `rules.md` it is: the project's, one above, or this one's own
+    /// the task it is from
     Task { id: String },
     /// the node a rule note is on, and the file it is in (none for a folder): the click opens it until the canvas can reveal a node
     Node {
@@ -202,7 +202,7 @@ pub enum RuleSource {
     },
 }
 
-/// A rule, and where it is from. A line of a task's `rules.md` is a rule of one line; a note on the code is one rule of as many lines as its body has.
+/// A rule, and where it is from: a note on the code is one rule of as many lines as its body has.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RuleRow {
     /// every line of the rule, none blank, none cut (the cut at forty lines is the agent's): the page draws the first, and the rest when it is clicked
@@ -212,17 +212,47 @@ pub struct RuleRow {
     pub source: RuleSource,
 }
 
-/// A document the task is told to read.
+/// The task's documents, as one block (`build/06` FR7): its own files, the ones above it that are marked `always`, and what is only named.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct DocumentRow {
-    /// a path in the repository, or a page outside it; for a name no document has, the name
+pub struct DocumentsBlock {
+    /// the files: the task's own first (`plan.md` before the others, then by name), then the `always` ones from above, the top first. The text of each is whole
+    pub files: Vec<DocFile>,
+    /// what is named and never printed: a `path`, a `url`, and a file of a task above that a pointer names
+    pub links: Vec<DocLink>,
+    /// names in its `docs` that no task above has a document called
+    pub unknown: Vec<String>,
+}
+
+/// One file of a task's folder, drawn: its text, whole, with where it is from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DocFile {
+    /// what it is called: its line's `name`, else its file's name
+    pub name: String,
+    /// the file in its task's folder: what `edit --doc` is given
+    pub file: String,
+    pub text: String,
+    /// how many lines it has
+    pub lines: usize,
+    /// more than [`PLAN_SHOWN`] lines: its first ones, what the panel shows until **Show all**; none for a shorter text
+    pub head: Option<String>,
+    pub always: bool,
+    pub why: Option<String>,
+    /// the task above it is from: none when it is the task's own (and its ✎ is drawn)
+    pub from: Option<DescribedFrom>,
+    /// a line names it and it is not in the folder
+    pub missing: bool,
+}
+
+/// What a panel names and does not print.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DocLink {
+    /// `file` (of a task above, named by a pointer) · `path` · `url`
+    pub kind: String,
+    /// the file's name, a path in the repository, or a page outside it
     pub at: String,
     pub name: Option<String>,
-    pub why: String,
-    /// `the task above`, …
-    pub because: String,
-    /// no task above has a document of that name
-    pub unknown: bool,
+    pub why: Option<String>,
+    pub from: Option<DescribedFrom>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -322,12 +352,6 @@ pub struct Sections {
     pub description: Option<String>,
     /// the task above that says it, when it is not the task's own
     pub description_from: Option<DescribedFrom>,
-    /// `plan.md`
-    pub plan: Option<String>,
-    /// how many lines `plan.md` has; 0 with none
-    pub plan_lines: usize,
-    /// a plan of more than [`PLAN_SHOWN`] lines: its first lines, what the panel shows until **Show all**; none for a shorter plan
-    pub plan_head: Option<String>,
     pub touches: Vec<TouchRow>,
     pub waits_for: Waits,
     pub waited_for_by: Waits,
@@ -336,7 +360,7 @@ pub struct Sections {
     /// the command
     pub check: Option<String>,
     pub rules: Vec<RuleRow>,
-    pub documents: Vec<DocumentRow>,
+    pub documents: DocumentsBlock,
     pub fields: Fields,
 }
 
@@ -374,37 +398,13 @@ pub(super) fn sections(
             .as_ref()
             .and_then(|d| d.from.as_ref())
             .map(DescribedFrom::of),
-        plan: brief.plan.clone(),
-        plan_lines: brief.plan.as_deref().map_or(0, |p| p.lines().count()),
-        plan_head: brief
-            .plan
-            .as_deref()
-            .filter(|p| p.lines().count() > PLAN_SHOWN)
-            .map(|p| p.lines().take(PLAN_SHOWN).collect::<Vec<_>>().join("\n")),
         touches: touches(ctx, id, allows),
         waits_for: grouped(draw, id, waits_on(draw, id), true),
         waited_for_by: grouped(draw, id, waited_on(draw, id), false),
         meets: meet_rows(ctx, draw, id),
         check: brief.check.clone(),
         rules: rules(ctx, &told),
-        documents: told
-            .docs
-            .iter()
-            .map(|d| DocumentRow {
-                at: d.path.clone().or_else(|| d.url.clone()).unwrap_or_default(),
-                name: d.name.clone(),
-                why: d.why.clone(),
-                because: source_words(ctx, &d.source),
-                unknown: false,
-            })
-            .chain(told.unknown_docs.iter().map(|name| DocumentRow {
-                at: name.clone(),
-                name: None,
-                why: "no task above has a document of that name".to_string(),
-                because: String::new(),
-                unknown: true,
-            }))
-            .collect(),
+        documents: documents_block(ctx, &told, id),
         fields: Fields {
             id: id.to_string(),
             kind: brief.head.kind.clone(),
@@ -845,7 +845,7 @@ fn lines_of(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The task's rules. A note on the code is one rule of its lines; each line of a task's `rules.md` is a rule of its own.
+/// The task's rules: a note on the code is one rule of its lines.
 fn rules(ctx: &Ctx, told: &told::Told) -> Vec<RuleRow> {
     let mut rows = Vec::new();
     for rule in &told.code_rules {
@@ -858,14 +858,69 @@ fn rules(ctx: &Ctx, told: &told::Told) -> Vec<RuleRow> {
             });
         }
     }
-    for rule in &told.work_rules {
-        for line in lines_of(&rule.text) {
-            rows.push(RuleRow {
-                lines: vec![line],
-                from: source_words(ctx, &rule.source),
-                source: rule_source(&rule.source),
-            });
+    rows
+}
+
+/// The documents of a task as the panel draws them: from the one walk (`told`), so that the panel and the brief name the same files in the same order.
+fn documents_block(ctx: &Ctx, told: &told::Told, task: &TaskId) -> DocumentsBlock {
+    let from = |source: &Source| match source {
+        Source::Task { task: t, .. } if t != task => {
+            Some(DescribedFrom::of(&brief::from_of(ctx.plan, t)))
+        }
+        _ => None,
+    };
+    let (mut files, mut links) = (Vec::new(), Vec::new());
+    for d in &told.docs {
+        match (&d.file, &d.text) {
+            (Some(file), Some(text)) => {
+                let lines = text.lines().count();
+                files.push(DocFile {
+                    name: d.called(),
+                    file: file.clone(),
+                    text: text.clone(),
+                    lines,
+                    head: (lines > PLAN_SHOWN)
+                        .then(|| text.lines().take(PLAN_SHOWN).collect::<Vec<_>>().join("\n")),
+                    always: d.always,
+                    why: d.why.clone(),
+                    from: from(&d.source),
+                    missing: false,
+                });
+            }
+            (Some(file), None)
+                if d.missing && matches!(&d.source, Source::Task { task: t, .. } if t == task) =>
+            {
+                files.push(DocFile {
+                    name: d.called(),
+                    file: file.clone(),
+                    text: String::new(),
+                    lines: 0,
+                    head: None,
+                    always: d.always,
+                    why: d.why.clone(),
+                    from: None,
+                    missing: true,
+                })
+            }
+            (Some(file), _) => links.push(DocLink {
+                kind: "file".to_string(),
+                at: file.clone(),
+                name: d.name.clone(),
+                why: d.why.clone(),
+                from: from(&d.source),
+            }),
+            (None, _) => links.push(DocLink {
+                kind: if d.path.is_some() { "path" } else { "url" }.to_string(),
+                at: d.path.clone().or_else(|| d.url.clone()).unwrap_or_default(),
+                name: d.name.clone(),
+                why: d.why.clone(),
+                from: from(&d.source),
+            }),
         }
     }
-    rows
+    DocumentsBlock {
+        files,
+        links,
+        unknown: told.unknown_docs.clone(),
+    }
 }

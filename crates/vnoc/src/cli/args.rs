@@ -506,12 +506,18 @@ pub struct TaskEditArgs {
     /// One line, at most 120 characters: what the task does, on any task; an empty one takes it away, and the task has the one above it.
     #[arg(long, value_name = "LINE")]
     pub description: Option<String>,
-    /// New words for the task: a file, or `-` for standard input.
-    #[arg(long, value_name = "FILE")]
-    pub body_file: Option<String>,
-    /// The task's own rules, whole: a file, or `-` for standard input; an empty file takes them away. They hold for the task and everything under it. By you: an agent's is refused.
-    #[arg(long, value_name = "FILE")]
-    pub rules_file: Option<String>,
+    /// One of its documents: a file of its folder, with any name (`plan.md`, `spec.md`, `notes.md`). With `--file` it is written, with `--always` it is marked, with `--remove` it is taken away.
+    #[arg(long, value_name = "NAME")]
+    pub doc: Option<String>,
+    /// With `--doc`: the whole new text of the document, from a file, or `-` for standard input.
+    #[arg(long, value_name = "FROM", requires = "doc")]
+    pub file: Option<String>,
+    /// With `--doc`: it reaches everything under the task (rules for one piece of work are such a document); `--always false` takes the mark off. A document that is always is yours: an agent's is refused.
+    #[arg(long, value_name = "true|false", requires = "doc", num_args = 0..=1, default_missing_value = "true")]
+    pub always: Option<bool>,
+    /// With `--doc`: the document is taken away.
+    #[arg(long, requires = "doc")]
+    pub remove: bool,
     #[arg(long)]
     pub check: Option<String>,
     #[arg(long)]
@@ -623,11 +629,11 @@ pub struct TaskShowArgs {
     #[arg(value_name = "ID", help = "a task's id, or the start of it")]
     pub id: String,
     /// What happened to it, one line for each record.
-    #[arg(long, conflicts_with_all = ["plan", "rules", "prompt"])]
+    #[arg(long, conflicts_with_all = ["docs", "rules", "prompt"])]
     pub log: bool,
-    /// The whole text of its plan, and its own rules.
+    /// Every document that reaches it, in full: its own files, then the ones above it marked `always`, each with where it is from; a path and a url are named.
     #[arg(long, conflicts_with_all = ["rules", "prompt"])]
-    pub plan: bool,
+    pub docs: bool,
     /// Every rule and skill it is told, in full, each with where it is from.
     #[arg(long, conflicts_with = "prompt")]
     pub rules: bool,

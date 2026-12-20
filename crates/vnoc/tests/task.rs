@@ -813,8 +813,8 @@ fn json_has_schema_1_and_every_part_of_the_brief_as_a_key() {
     assert_eq!(brief["schema"], 1);
     assert_eq!(brief["command"], "task show");
     for key in [
-        "head", "under", "handoff", "plan", "write", "context", "leave", "check", "waits",
-        "children", "rules", "skills", "docs", "assigned", "no_code", "more",
+        "head", "under", "handoff", "write", "context", "leave", "check", "waits",
+        "children", "rules", "skills", "documents", "assigned", "no_code", "more",
     ] {
         assert!(
             brief.get(key).is_some(),
@@ -912,11 +912,18 @@ fn what_a_task_is_told_comes_in_the_order_of_model_09_and_each_line_has_its_sour
             .map(|r| r["from"].as_str().unwrap().to_string())
             .collect()
     };
-    // the code's first, the top first; then the work's, the top first
+    // the code's rules, the top first: the notes on the folders
     assert_eq!(from("code"), vec!["blog", "blog/store"]);
+    // then the work's, which are documents marked `always`: the top first, each with where it is from
+    let files: Vec<(String, String)> = brief["documents"]["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (f["file"].as_str().unwrap().to_string(), f["from"]["title"].as_str().unwrap().to_string()))
+        .collect();
     assert_eq!(
-        from("work"),
-        vec!["this work: Miniblog", "this work: Add likes"]
+        files,
+        vec![("rules.md".to_string(), "Miniblog".to_string()), ("rules.md".to_string(), "Add likes".to_string())]
     );
     // the skill that a rule note names
     assert_eq!(brief["skills"][0]["name"], "store-contract");
@@ -927,20 +934,24 @@ fn what_a_task_is_told_comes_in_the_order_of_model_09_and_each_line_has_its_sour
 }
 
 #[test]
-fn the_documents_of_a_task_are_its_own_the_ones_it_names_and_those_marked_always() {
+fn the_documents_of_a_task_are_its_own_files_then_the_always_ones_above_it_and_a_path_and_a_url_are_only_named() {
     let root = shared();
-    // k1a0 holds three documents: `likes`, `style` (always) and `api-notes`. Its own, all three
+    // k1a0 (Add likes) has `rules.md` marked always and three it points at in the repository and outside it. Its own: all four, the file first
     let own = root.json(&["task", "show", "k1a0"]);
-    assert_eq!(own["docs"]["list"].as_array().unwrap().len(), 3);
-    // a task that names none sees the one marked always
+    let files: Vec<&str> = own["documents"]["files"].as_array().unwrap().iter().map(|f| f["file"].as_str().unwrap()).collect();
+    assert_eq!(files, vec!["plan.md", "rules.md", "rules.md"], "its own plan.md, then the project's rules.md; the likes' own rules.md is the second");
+    let links: Vec<&str> = own["documents"]["links"].as_array().unwrap().iter().map(|l| l["at"].as_str().unwrap()).collect();
+    assert_eq!(links, vec!["docs/likes.md", "docs/style.md", "https://example.com/api-notes"]);
+    // a leaf under it sees the files marked always, the top first, and the path marked always, named and never printed
     let leaf = root.json(&["task", "show", "k1b3"]);
-    let names: Vec<&str> = leaf["docs"]["list"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|d| d["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(names, vec!["style"]);
+    let files: Vec<(&str, &str)> = leaf["documents"]["files"].as_array().unwrap().iter().map(|f| (f["file"].as_str().unwrap(), f["from"]["title"].as_str().unwrap_or("this task"))).collect();
+    assert_eq!(files, vec![("plan.md", "this task"), ("rules.md", "Miniblog"), ("rules.md", "Add likes")], "its own first, then the top's, then the one under it");
+    let links: Vec<&str> = leaf["documents"]["links"].as_array().unwrap().iter().map(|l| l["name"].as_str().unwrap()).collect();
+    assert_eq!(links, vec!["style"]);
+    // a task with a spec and notes shows both, by name, plan.md first when there is one
+    let store = root.json(&["task", "show", "k1b0"]);
+    let names: Vec<&str> = store["documents"]["files"].as_array().unwrap().iter().take(3).map(|f| f["name"].as_str().unwrap()).collect();
+    assert_eq!(names, vec!["plan.md", "notes.md", "spec.md"]);
 }
 
 /// Every id the store has, as it is in the folder.
@@ -1110,7 +1121,7 @@ fn no_read_writes_to_the_store() {
         vec!["task", "list", "--mine"],
         vec!["task", "show", "k1b3"],
         vec!["task", "show", "k1b3", "--log"],
-        vec!["task", "show", "k1b3", "--plan"],
+        vec!["task", "show", "k1b3", "--docs"],
         vec!["task", "show", "k1b3", "--rules"],
         vec!["task", "show", "k1b0", "--prompt"],
         vec!["task", "turn"],
@@ -1862,7 +1873,7 @@ fn a_leaf_under_a_folder_with_no_rule_note_is_named_once_and_a_note_and_its_skil
     let said = text(&p.plan_body(like, By::You, &["--dry-run"]).stdout);
     assert!(
         said.contains(
-            "lines of rules: more than a brief prints; past the limit each source is one line"
+            "of documents: more than a brief prints; past the limit each source is one line"
         ),
         "{said}"
     );
@@ -2065,7 +2076,7 @@ fn a_split_of_a_draft_in_place_makes_its_subtasks_proposed_and_the_readers_follo
         "{said}"
     );
     // the draft is a branch with subtasks now, and its old words are in its log
-    let shown = p.ok(&["task", "show", "s001", "--plan"]);
+    let shown = p.ok(&["task", "show", "s001", "--docs"]);
     assert!(
         shown.contains("Find posts by a word, and show them."),
         "{shown}"
@@ -2565,7 +2576,7 @@ fn send_back_needs_a_line_and_leaves_a_proposal_proposed_with_the_line_first_in_
         shown[at..].contains("by you ") && shown[at..].contains(" · \"Split the feed change"),
         "{shown}"
     );
-    assert!(at < shown.find("PLAN").unwrap(), "{shown}");
+    assert!(at < shown.find("DOCUMENTS").unwrap(), "{shown}");
     // approving it afterwards answers the line: the brief does not start with it any more
     yours_ok(&p, &["task", "approve", "f2w0"]);
     assert!(!p.ok(&["task", "show", "f2w0"]).contains("SENT BACK"));
@@ -3196,119 +3207,116 @@ fn a_date_that_is_not_a_day_is_refused_and_an_agents_edit_of_a_date_is_refused()
     );
 }
 
-// ------------------------------------------------------------------------------------------------------------ the rules, by hand (TK38b)
+// ------------------------------------------------------------------------------------------------------------ documents, by hand (FR7)
 
 #[test]
-fn edit_rules_file_writes_the_tasks_own_rules_whole_and_its_note_and_an_empty_file_takes_them_away()
-{
-    let p = project("rules-file");
-    let unit = p.id("k1a0");
-    let rules = p
-        .root
-        .join(".git/vnoc/tasks/tasks")
-        .join(&unit)
-        .join("rules.md");
-    let given = p.root.join("rules-given.txt");
-    std::fs::write(
-        &given,
-        "never delete a like by hand\nask before adding a column\n",
-    )
-    .unwrap();
-    let out = p.run(&[
-        "task",
-        "edit",
-        "k1a0",
-        "--rules-file",
-        given.to_str().unwrap(),
-        "--as",
-        "you",
-    ]);
+fn edit_doc_writes_a_file_of_any_name_whole_marks_it_always_takes_the_mark_off_and_removes_it() {
+    let p = project("doc-edit");
+    let folder = p.root.join(".git/vnoc/tasks/tasks").join(p.id("k1a0"));
+    let given = p.root.join("given.txt");
+    std::fs::write(&given, "never delete a like by hand\nask before adding a column\n").unwrap();
+    let edit = |args: &[&str]| {
+        let mut all = vec!["task", "edit", "k1a0"];
+        all.extend_from_slice(args);
+        all.extend_from_slice(&["--as", "you"]);
+        p.run(&all)
+    };
+    // a file of any name, whole; the note says which
+    let out = edit(&["--doc", "conventions.md", "--file", given.to_str().unwrap()]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
-    assert_eq!(
-        std::fs::read_to_string(&rules).unwrap(),
-        "never delete a like by hand\nask before adding a column\n",
-        "the file is the task's own rules.md, whole"
-    );
-    let log = p.ok(&["task", "show", "k1a0", "--log"]);
-    assert!(log.contains("edited the rules"), "{log}");
-    // what is under the task is told them, with the task as where they are from
-    let told = p.ok(&["task", "show", "k1b3", "--rules"]);
-    assert!(told.contains("never delete a like by hand"), "{told}");
-    assert!(told.contains("Add likes"), "{told}");
-    // a second file replaces the first, it does not add to it
+    assert_eq!(std::fs::read_to_string(folder.join("conventions.md")).unwrap(), "never delete a like by hand\nask before adding a column\n");
+    assert!(p.ok(&["task", "show", "k1a0", "--log"]).contains("edited conventions.md"));
+    // the task shows it, by name, beside the others (its own come first, plan.md before them); a leaf under it is not told: it is not always
+    let own = p.ok(&["task", "show", "k1a0"]);
+    assert!(own.contains("conventions.md") && own.contains("never delete a like by hand"), "{own}");
+    assert!(!p.ok(&["task", "show", "k1b3"]).contains("never delete a like by hand"));
+    // `--always` marks it: a leaf three levels down is told it, with where it is from
+    let out = edit(&["--doc", "conventions.md", "--always"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let leaf = p.ok(&["task", "show", "k1b3"]);
+    assert!(leaf.contains("never delete a like by hand") && leaf.contains("← from 1 Add likes · always"), "{leaf}");
+    let task_toml = std::fs::read_to_string(folder.join("task.toml")).unwrap();
+    assert!(task_toml.contains("file = \"conventions.md\"") && task_toml.contains("always = true"), "{task_toml}");
+    // a second file replaces the first; standard input is `-`
     std::fs::write(&given, "one rule only\n").unwrap();
-    let out = p.run(&[
-        "task",
-        "edit",
-        "k1a0",
-        "--rules-file",
-        given.to_str().unwrap(),
-        "--as",
-        "you",
-    ]);
-    assert_eq!(code(&out), 0, "{}", p.said(&out));
-    assert_eq!(std::fs::read_to_string(&rules).unwrap(), "one rule only\n");
-    // standard input is `-`, as it is for the plan
-    let mut piped = p.command(&["task", "edit", "k1a0", "--rules-file", "-", "--as", "you"]);
+    assert_eq!(code(&edit(&["--doc", "conventions.md", "--file", given.to_str().unwrap()])), 0);
+    assert_eq!(std::fs::read_to_string(folder.join("conventions.md")).unwrap(), "one rule only\n");
+    let mut piped = p.command(&["task", "edit", "k1a0", "--doc", "conventions.md", "--file", "-", "--as", "you"]);
     piped.stdin(std::process::Stdio::piped());
     let mut child = piped.spawn().unwrap();
     std::io::Write::write_all(&mut child.stdin.take().unwrap(), b"from the pipe\n").unwrap();
     assert!(child.wait().unwrap().success());
-    assert_eq!(std::fs::read_to_string(&rules).unwrap(), "from the pipe\n");
-    // an empty file takes them away, and the note is still written
-    std::fs::write(&given, "").unwrap();
-    let out = p.run(&[
-        "task",
-        "edit",
-        "k1a0",
-        "--rules-file",
-        given.to_str().unwrap(),
-        "--as",
-        "you",
-    ]);
+    assert_eq!(std::fs::read_to_string(folder.join("conventions.md")).unwrap(), "from the pipe\n");
+    // a file that is not `.md` has a line whatever; `plan.md` is a file like any other
+    let out = edit(&["--doc", "design.html", "--file", given.to_str().unwrap()]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
-    assert!(!rules.exists(), "an empty file removes rules.md");
-    let told = p.ok(&["task", "show", "k1b3", "--rules"]);
-    assert!(!told.contains("from the pipe"), "{told}");
-    let log = p.ok(&["task", "show", "k1a0", "--log"]);
-    assert_eq!(log.matches("edited the rules").count(), 4, "{log}");
+    assert!(std::fs::read_to_string(folder.join("task.toml")).unwrap().contains("file = \"design.html\""));
+    let out = edit(&["--doc", "plan.md", "--file", given.to_str().unwrap()]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert_eq!(std::fs::read_to_string(folder.join("plan.md")).unwrap(), "one rule only\n");
+    // `--always false` takes the mark off: the leaf is no longer told, the file stays
+    let out = edit(&["--doc", "conventions.md", "--always", "false"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert!(!p.ok(&["task", "show", "k1b3"]).contains("from the pipe"));
+    assert!(folder.join("conventions.md").is_file());
+    assert!(!std::fs::read_to_string(folder.join("task.toml")).unwrap().contains("conventions.md"), "a `.md` file with nothing to say has no line");
+    // `--remove` takes the file and its line away; one that is not there is refused
+    let out = edit(&["--doc", "design.html", "--remove"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert!(!folder.join("design.html").exists());
+    assert!(!std::fs::read_to_string(folder.join("task.toml")).unwrap().contains("design.html"));
+    assert!(p.ok(&["task", "show", "k1a0", "--log"]).contains("removed design.html"));
+    let out = edit(&["--doc", "never-there.md", "--remove"]);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("the task has no document called `never-there.md`"), "{}", p.said(&out));
+    // a name with a folder in it is no file of the folder, and a doc with nothing to do is refused
+    let out = edit(&["--doc", "../k1b0/plan.md", "--file", given.to_str().unwrap()]);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("no folder in it"), "{}", p.said(&out));
+    let out = edit(&["--doc", "x.md"]);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("says which document, and not what to do with it"), "{}", p.said(&out));
 }
 
 #[test]
-fn an_agents_rules_file_is_refused_with_whose_rules_they_are_and_nothing_is_written() {
-    let p = project("rules-file-refused");
-    let given = p.root.join("rules-given.txt");
-    std::fs::write(&given, "an agent writes its own rules\n").unwrap();
-    let rules = p
-        .root
-        .join(".git/vnoc/tasks/tasks")
-        .join(p.id("k1b3"))
-        .join("rules.md");
-    let out = as_agent(p.command(&[
-        "task",
-        "edit",
-        "k1b3",
-        "--rules-file",
-        given.to_str().unwrap(),
-    ]))
-    .output()
-    .unwrap();
+fn an_agent_writes_a_document_of_its_own_and_not_one_that_reaches_everything_under_a_task() {
+    let p = project("doc-agent");
+    let given = p.root.join("given.txt");
+    std::fs::write(&given, "an agent writes its own words\n").unwrap();
+    let folder = p.root.join(".git/vnoc/tasks/tasks").join(p.id("k1b3"));
+    // a note of its own: allowed
+    let out = as_agent(p.command(&["task", "edit", "k1b3", "--doc", "notes.md", "--file", given.to_str().unwrap()])).output().unwrap();
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert!(folder.join("notes.md").is_file());
+    // one that reaches everything under the task: yours
+    let out = as_agent(p.command(&["task", "edit", "k1b3", "--doc", "rules.md", "--file", given.to_str().unwrap(), "--always"])).output().unwrap();
     assert_eq!(code(&out), 2, "{}", p.said(&out));
-    assert!(
-        p.said(&out).contains("the rules are yours"),
-        "{}",
-        p.said(&out)
-    );
-    assert!(
-        p.said(&out).contains("vnoc task edit"),
-        "the refusal names the command that works: {}",
-        p.said(&out)
-    );
-    assert!(!rules.exists(), "nothing was written");
-    assert!(
-        !p.ok(&["task", "show", "k1b3", "--log"])
-            .contains("edited the rules")
-    );
+    assert!(p.said(&out).contains("it is yours"), "{}", p.said(&out));
+    assert!(p.said(&out).contains("vnoc task edit"), "the refusal names the command that works: {}", p.said(&out));
+    assert!(!folder.join("rules.md").exists(), "nothing was written");
+    // and the one the project's top has is not the agent's to change either
+    let top = p.id("m0a1");
+    let out = as_agent(p.command(&["task", "edit", &top, "--doc", "rules.md", "--remove"])).output().unwrap();
+    assert_eq!(code(&out), 2, "{}", p.said(&out));
+    assert!(p.root.join(".git/vnoc/tasks/tasks").join(&top).join("rules.md").is_file());
+}
+
+#[test]
+fn show_docs_prints_every_document_in_full_with_where_it_is_from_and_names_a_path_and_a_url() {
+    let p = project("show-docs");
+    // the leaf under likes: the top's rules.md and the likes' own, both always; the path and the page of likes are not told (not always)
+    let said = p.ok(&["task", "show", "k1b3", "--docs"]);
+    assert!(said.contains("rules.md · always (from Miniblog)") && said.contains("stage files by path"), "{said}");
+    assert!(said.contains("never touch tests/snapshots by hand"), "{said}");
+    assert!(said.contains("a like is never deleted by a post's author"), "{said}");
+    assert!(said.contains("style · always (from 1 Add likes)") && said.contains("docs/style.md: named, and not printed"), "{said}");
+    // the part with a spec and notes: both, by name, in full
+    let part = p.ok(&["task", "show", &p.id("k1b0"), "--docs"]);
+    assert!(part.contains("notes.md (this task)") && part.contains("spec.md (this task)"), "{part}");
+    assert!(part.contains("Count the pairs instead."), "{part}");
+    let json = p.json(&["task", "show", &p.id("k1b0"), "--docs"]);
+    let names: Vec<&str> = json["documents"].as_array().unwrap().iter().map(|d| d["name"].as_str().unwrap()).collect();
+    assert_eq!(&names[..3], ["plan.md", "notes.md", "spec.md"], "{json}");
 }
 
 #[test]

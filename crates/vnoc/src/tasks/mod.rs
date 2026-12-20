@@ -56,6 +56,7 @@ pub mod brief;
 pub mod code;
 pub mod compute;
 pub mod day;
+pub mod docs;
 pub mod edit;
 pub mod frame;
 pub mod ghost_tree;

@@ -2,7 +2,7 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1.1.3  + count_likes                               id likes:count · ready\n under  Miniblog › 1 Add likes › 1.1 Store likes\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude (from 1 Add likes)\n review (kind feature of 1 Add likes)\n\n HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · branch likes-counts · out-of-context claude-B · 2026-12-01T10:40:00Z\n PLAN        Count the likes of one post. A post that has none has zero, not an error.\n WRITE       + blog/store/likes.py::count_likes     how many likes a post has, zero when it has none\n             + `blog/store/likes.py` does not exist yet: create it if it is not there\n CONTEXT     · blog/models/like.py::Like     what a like holds · planned · created by 1.1.1\n             · blog/store/base.py::Store     the store's own shape, to follow · here\n LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← the task above\n DOCS        docs/style.md  how every part of the blog is written   the task above\n MORE        vnoc task show likes:count --log · --plan · --rules\n             vnoc task show likes:store\n",
+    "agent_brief": " 1.1.3  + count_likes                               id likes:count · ready\n under  Miniblog › 1 Add likes › 1.1 Store likes\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude (from 1 Add likes)\n review (kind feature of 1 Add likes)\n\n HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · branch likes-counts · out-of-context claude-B · 2026-12-01T10:40:00Z\n WRITE       + blog/store/likes.py::count_likes     how many likes a post has, zero when it has none\n             + `blog/store/likes.py` does not exist yet: create it if it is not there\n CONTEXT     · blog/models/like.py::Like     what a like holds · planned · created by 1.1.1\n             · blog/store/base.py::Store     the store's own shape, to follow · here\n LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"\n DOCUMENTS   plan.md                   Count the likes of one post. A post that has none has zero, not an error.   ← this task\n             rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n             rules.md                  a like is never deleted by a post's author   ← from 1 Add likes · always\n             docs/style.md  how every part of the blog is written   ← from 1 Add likes\n MORE        vnoc task show likes:count --log · --docs · --rules\n             vnoc task show likes:store\n",
     "brief": {
       "assigned": {
         "from": {
@@ -36,11 +36,68 @@
         "from": null,
         "text": "how many likes a post has, zero when it has none"
       },
-      "docs": {
-        "list": [
+      "documents": {
+        "cut": false,
+        "files": [
+          {
+            "always": false,
+            "collapsed": false,
+            "count": 1,
+            "file": "plan.md",
+            "from": null,
+            "lines": [
+              "Count the likes of one post. A post that has none has zero, not an error."
+            ],
+            "missing": false,
+            "name": "plan.md",
+            "why": null
+          },
+          {
+            "always": true,
+            "collapsed": false,
+            "count": 2,
+            "file": "rules.md",
+            "from": {
+              "id": "miniblog:miniblog",
+              "number": null,
+              "title": "Miniblog"
+            },
+            "lines": [
+              "stage files by path",
+              "never touch tests/snapshots by hand"
+            ],
+            "missing": false,
+            "name": "rules.md",
+            "why": null
+          },
+          {
+            "always": true,
+            "collapsed": false,
+            "count": 1,
+            "file": "rules.md",
+            "from": {
+              "id": "likes:likes",
+              "number": "1",
+              "title": "Add likes"
+            },
+            "lines": [
+              "a like is never deleted by a post's author"
+            ],
+            "missing": false,
+            "name": "rules.md",
+            "why": null
+          }
+        ],
+        "lines": 4,
+        "links": [
           {
             "at": "docs/style.md",
-            "because": "the task above",
+            "from": {
+              "id": "likes:likes",
+              "number": "1",
+              "title": "Add likes"
+            },
+            "kind": "path",
             "name": "style",
             "why": "how every part of the blog is written"
           }
@@ -69,11 +126,10 @@
       "leave": "everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"",
       "meets": [],
       "more": [
-        "vnoc task show likes:count --log · --plan · --rules",
+        "vnoc task show likes:count --log · --docs · --rules",
         "vnoc task show likes:store"
       ],
       "no_code": null,
-      "plan": "Count the likes of one post. A post that has none has zero, not an error.\n",
       "review": {
         "from": {
           "id": "likes:likes",
@@ -86,28 +142,7 @@
       "rules": {
         "code": [],
         "cut": false,
-        "lines": 3,
-        "work": [
-          {
-            "because": "the project task",
-            "collapsed": false,
-            "from": "this work: Miniblog",
-            "lines": [
-              "stage files by path",
-              "never touch tests/snapshots by hand"
-            ],
-            "title": null
-          },
-          {
-            "because": "the task above",
-            "collapsed": false,
-            "from": "this work: Add likes",
-            "lines": [
-              "a like is never deleted by a post's author"
-            ],
-            "title": null
-          }
-        ]
+        "lines": 0
       },
       "skills": [],
       "under": {
@@ -158,10 +193,10 @@
     ],
     "children": [],
     "counts": {
-      "documents": 1,
+      "documents": 4,
       "dropped": 0,
       "meets": 0,
-      "rules": 3,
+      "rules": 0,
       "touches": 3,
       "under": 0,
       "waited_for_by": 1,
@@ -197,7 +232,6 @@
       }
     ],
     "log_problems": [],
-    "own_rules": null,
     "plan": null,
     "row": {
       "all": null,
@@ -205,10 +239,9 @@
         "add": false,
         "assigned": true,
         "description": true,
+        "documents": true,
         "moves": true,
         "no_code": true,
-        "plan": true,
-        "rules": true,
         "title": true,
         "why": true
       },
@@ -242,15 +275,62 @@
       "check": null,
       "description": "how many likes a post has, zero when it has none",
       "description_from": null,
-      "documents": [
-        {
-          "at": "docs/style.md",
-          "because": "Add likes",
-          "name": "style",
-          "unknown": false,
-          "why": "how every part of the blog is written"
-        }
-      ],
+      "documents": {
+        "files": [
+          {
+            "always": false,
+            "file": "plan.md",
+            "from": null,
+            "head": null,
+            "lines": 1,
+            "missing": false,
+            "name": "plan.md",
+            "text": "Count the likes of one post. A post that has none has zero, not an error.\n",
+            "why": null
+          },
+          {
+            "always": true,
+            "file": "rules.md",
+            "from": {
+              "id": "miniblog:miniblog",
+              "title": "Miniblog"
+            },
+            "head": null,
+            "lines": 2,
+            "missing": false,
+            "name": "rules.md",
+            "text": "stage files by path\nnever touch tests/snapshots by hand\n",
+            "why": null
+          },
+          {
+            "always": true,
+            "file": "rules.md",
+            "from": {
+              "id": "likes:likes",
+              "title": "Add likes"
+            },
+            "head": null,
+            "lines": 1,
+            "missing": false,
+            "name": "rules.md",
+            "text": "a like is never deleted by a post's author\n",
+            "why": null
+          }
+        ],
+        "links": [
+          {
+            "at": "docs/style.md",
+            "from": {
+              "id": "likes:likes",
+              "title": "Add likes"
+            },
+            "kind": "path",
+            "name": "style",
+            "why": "how every part of the blog is written"
+          }
+        ],
+        "unknown": []
+      },
       "fields": {
         "assigned": "claude",
         "assigned_from": {
@@ -295,41 +375,7 @@
         "why": "out-of-context"
       },
       "meets": [],
-      "plan": "Count the likes of one post. A post that has none has zero, not an error.\n",
-      "plan_head": null,
-      "plan_lines": 1,
-      "rules": [
-        {
-          "from": "the project",
-          "lines": [
-            "stage files by path"
-          ],
-          "source": {
-            "id": "miniblog:miniblog",
-            "kind": "task"
-          }
-        },
-        {
-          "from": "the project",
-          "lines": [
-            "never touch tests/snapshots by hand"
-          ],
-          "source": {
-            "id": "miniblog:miniblog",
-            "kind": "task"
-          }
-        },
-        {
-          "from": "Add likes",
-          "lines": [
-            "a like is never deleted by a post's author"
-          ],
-          "source": {
-            "id": "likes:likes",
-            "kind": "task"
-          }
-        }
-      ],
+      "rules": [],
       "sent_back": null,
       "touches": [
         {
@@ -407,10 +453,9 @@
                 "add": false,
                 "assigned": true,
                 "description": true,
+                "documents": true,
                 "moves": true,
                 "no_code": true,
-                "plan": true,
-                "rules": true,
                 "title": true,
                 "why": true
               },
@@ -468,10 +513,9 @@
                 "add": false,
                 "assigned": true,
                 "description": true,
+                "documents": true,
                 "moves": true,
                 "no_code": true,
-                "plan": true,
-                "rules": true,
                 "title": true,
                 "why": true
               },
