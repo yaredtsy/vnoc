@@ -84,7 +84,7 @@ description is the description of that file or folder: what it is for.
 | **what a creation leaf writes:** the folder or the file itself, with what it needs to exist in this language (a package's `__init__.py`, a `mod.rs`), and its description as the comment at its top. Nothing that another leaf creates | the agent knows the language; V-NOC writes no file |
 | **a folder:** git keeps no empty folder, so a folder's leaf is done when the folder is there with at least one file in it | read from the code, like every *done* |
 | a leaf's *done* is its address being in the code | no one ticks it |
-| two tasks **in two places** that both make one new file: the meeting *both create it* ([`03`](03-needs-flags-experiments.md) §3). The answers: one creates it and the other waits for it, or *both, at the merge* | on two branches both would add the file, and git stops at the merge |
+| two tasks that each write into one new file or folder that no task creates: **no meeting**. Each creates it if it is not there, and the merge joins them. Two tasks that both `creates` one named address are *both create it* ([`03`](03-needs-flags-experiments.md) §3) | two branches that each add a new file with different functions in it are an easy merge, for an agent or for git |
 | two tasks that each create a node in a file that **exists**: *both add to it*, on the file. Mild: nobody waits | two functions added at the end of one file, on two branches, are the commonest small merge conflict there is |
 
 **How it is shown.** A creation leaf is a row in the task tree like any leaf. Its node is in the code's tree, dashed, with its
@@ -179,7 +179,7 @@ far down.
 | The project | What works |
 |---|---|
 | **existing code, git** | everything |
-| **a new, empty repository** | everything. Every node of the first plan is a ghost; the folders and files are its first tasks (§2). The plan is the skeleton of the program, drawn dashed, before a line is written. `kind` is required on every `creates`, so the tree has the right icons with no code to read |
+| **a new, empty repository** | everything. Every node of the first plan is a ghost; its folders and files are implied, each made by the first leaf that writes into it (§2). The plan is the skeleton of the program, drawn dashed, before a line is written. `kind` is required on every `creates`, so the tree has the right icons with no code to read |
 | **no git** | one checkout, no branches. Tasks, touches, ghosts, needs, the log, drift by hash: yes. Flags between branches, *on a branch*, as built: no, and each says *needs git*. The store is `.vnoc/local/tasks/` ([`../storage/01`](../storage/01-where-it-lives.md) §2) |
 | **git, no commit yet** | as no git, until the first commit **[check]** TK0 |
 
@@ -233,7 +233,6 @@ What keeps it simple, with nothing added to the model:
 
 | Habit | What it does |
 |---|---|
-| **the new folders and files come first** (§2) | they are real after one commit. From then on, two tasks in two places do not both create them, and every leaf writes into something that exists |
 | **for new code, a leaf is a file; for a change, a function** | a new file of twelve functions is one piece of work. Twelve ghost functions are twelve guesses at names |
 | **plan the inside of a branch when its files exist** | a draft is split when it is about to be worked ([`07`](07-plans-and-tasks.md) §4.1), against real nodes, not a month before |
 | **a new project starts in one place** | until its first folders and files have landed there is nothing for two agents to be apart on |

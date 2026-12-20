@@ -182,7 +182,7 @@ one early.
 | **both change it** | `both-change` | two writes on one node, at least one of them a `changes` (for a node inside the other: below) |
 | **both add to it** | `both-add` | two `adds` on one node; or two `creates` inside one file or class, which each add to it. **Mild**: §4 |
 | **read while changed** | `read-while-changed` | one reads what the other writes |
-| **both create it** | `both-create` | two `creates` on one **named** address. (Two tasks that each need one missing file for different nodes in it: that is *both add to it*, on the file) |
+| **both create it** | `both-create` | two `creates` on one **named** address. (Two tasks that each write a node into one missing file, that no task creates: no flag. Each creates the file if it is not there, and the merge joins them) |
 | **used while removed** | `used-while-removed` | one removes what the other reads or changes |
 
 A flag never stops anyone by itself, except where the settings say `you` or `confirm` for it ([`05`](05-situations-and-settings.md)).
