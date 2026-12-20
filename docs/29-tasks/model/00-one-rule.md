@@ -147,7 +147,7 @@ They are one table, read at two times. The left column is a *flag*; the right on
 
 | Rule | Why |
 |---|---|
-| **a meeting is computed for any two tasks**, at any level: a parent's meetings are those of the tasks under it, added up (line 3). *"add post and add comment meet on 2 nodes"* is read off the tree | which pieces can be worked at the same time is seen before anyone starts, with no line in the plan saying so |
+| **a meeting is computed for any two tasks**, at any level: a parent's meetings are those of the tasks under it with tasks outside it, added up (line 3); two tasks under one parent that meet show it on themselves, not on the parent. *"add post and add comment meet on 2 nodes"* is read off the tree | which pieces can be worked at the same time is seen before anyone starts, with no line in the plan saying so |
 | **a planned meeting is information until both sides are in hand in two places.** Then it is a question (§6). Two tasks in one place are worked one after the other, in the plan's order, and nobody is asked | a meeting hurts only when two branches both hold the node. Anyone may answer one earlier |
 | **a meeting makes no need by itself.** A need comes from what a task uses ([`03`](03-needs-flags-experiments.md) §1), from an answer (*this one first*), or from you | |
 | **one record for a meeting**: the two tasks, the node, the name | |
