@@ -162,7 +162,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const byHand = process.argv.includes("--worked");
     const line = make({ big, worked: byHand });
     const plans = byHand ? "three plans (likes approved, and a few states written by hand: a leaf done, one doing, one in review, a question to answer)" : "three plans nobody approved";
-    console.log(`Miniblog is ready in ${join(out, "miniblog")}: ${plans}${big ? ", and a made-up plan of about 200 tasks (four units under Miniblog)" : ""}.\nTo open it in the development build, with the release drivers:\n\n${line}\n`);
+    console.log(`Miniblog is ready in ${join(out, "miniblog")}: ${plans}${big ? ", and a made-up plan of about 200 tasks (four plans under Miniblog)" : ""}.\nTo open it in the development build, with the release drivers:\n\n${line}\n`);
   } catch (e) {
     console.error(e.message);
     process.exit(1);
