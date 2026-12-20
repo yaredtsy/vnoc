@@ -7,7 +7,6 @@ title       = "Add likes"
 description = "people can like a post, and see how many likes it has"
 kind        = "feature"
 assigned    = "claude"
-unit        = true
 check       = "pytest"
 plan        = '''
 People can like a post, and see how many likes a post has. A like is one user's one mark on one post.
@@ -39,7 +38,6 @@ key         = "store"
 under       = "likes"
 title       = "Store likes"
 description = "where a like lives, and how it is counted"
-step        = true
 commit      = "likes: store them"
 check       = "pytest tests/test_posts.py"
 plan        = '''

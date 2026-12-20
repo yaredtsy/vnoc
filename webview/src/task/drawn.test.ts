@@ -52,7 +52,7 @@ test("what is set in the editor's font is what the page says it drew", () => {
 });
 
 test("a parent's children and the ones dropped under it are rows with their counts and their bars", () => {
-  const child = row({ id: "c1", number: "1.1", kind: "part", line: "Store likes", mark: "◎", state: "review", done: 1, all: 3, node: null, bar: [{ state: "done", mark: "✓", count: 1 }, { state: "review", mark: "◎", count: 2 }], right: { kind: "needs", text: "needs 1.0.1" } });
+  const child = row({ id: "c1", number: "1.1", kind: "parent", line: "Store likes", mark: "◎", state: "review", done: 1, all: 3, node: null, bar: [{ state: "done", mark: "✓", count: 1 }, { state: "review", mark: "◎", count: 2 }], right: { kind: "needs", text: "needs 1.0.1" } });
   const gone = row({ id: "c2", number: "1.2", line: "Show them", mark: "✕", state: "dropped", node: null });
   const drawn = drawnOf("ab00", answer({ children: [child], dropped: [gone] }), "brief", false, []);
   assert.deepEqual(drawn.children, [{ id: "c1", number: "1.1", mark: "◎", line: "Store likes", state: "review", count: "1/3", right: "needs 1.0.1", bar: ["1 done", "2 review"] }]);

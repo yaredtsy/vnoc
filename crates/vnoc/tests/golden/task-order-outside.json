@@ -72,7 +72,7 @@
       "has_children": true,
       "held_by": null,
       "id": "follows:follows",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [
         {
           "all": null,

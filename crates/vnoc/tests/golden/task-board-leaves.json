@@ -114,7 +114,7 @@
                 "text": "blog/store"
               },
               "state": "ready",
-              "unit_kind": null,
+              "task_kind": null,
               "waiting": false
             }
           ],
@@ -174,7 +174,7 @@
                 "text": "blog/store"
               },
               "state": "doing",
-              "unit_kind": null,
+              "task_kind": null,
               "waiting": false
             }
           ],
@@ -244,7 +244,7 @@
                 "text": "blog/models"
               },
               "state": "review",
-              "unit_kind": null,
+              "task_kind": null,
               "waiting": false
             }
           ],
@@ -302,7 +302,7 @@
         "has_children": true,
         "held_by": null,
         "id": "likes:store",
-        "kind": "part",
+        "kind": "parent",
         "labels": [],
         "line": "Store likes",
         "mark": "◎",
@@ -320,7 +320,7 @@
           "text": "3 nodes · 2 files"
         },
         "state": "review",
-        "unit_kind": null
+        "task_kind": null
       }
     },
     {
@@ -376,7 +376,7 @@
                 "text": "blog/api"
               },
               "state": "ready",
-              "unit_kind": null,
+              "task_kind": null,
               "waiting": false
             },
             {
@@ -431,7 +431,7 @@
                 "text": "blog/api"
               },
               "state": "waiting",
-              "unit_kind": null,
+              "task_kind": null,
               "waiting": true
             },
             {
@@ -492,7 +492,7 @@
                 "text": "blog"
               },
               "state": "waiting",
-              "unit_kind": null,
+              "task_kind": null,
               "waiting": true
             }
           ],
@@ -557,7 +557,7 @@
         "has_children": true,
         "held_by": null,
         "id": "likes:show",
-        "kind": "part",
+        "kind": "parent",
         "labels": [],
         "line": "Show them",
         "mark": "⊘",
@@ -575,7 +575,7 @@
           "text": "3 nodes · 3 files"
         },
         "state": "waiting",
-        "unit_kind": null
+        "task_kind": null
       }
     }
   ],

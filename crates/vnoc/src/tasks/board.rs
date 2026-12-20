@@ -24,6 +24,7 @@ use super::frame::{Frame, focus_of, frame, no_store_frame};
 use super::id::TaskId;
 use super::list::{self, ListAsk, ListRow, gather, plural};
 use super::log::{Log, Record};
+use super::order::is_idea;
 use super::overview::OverviewAsk;
 use super::plan::{Plan, Problem};
 use super::serve::{Button, Draw, NOTHING_WAITS, Right, RowKind, buttons, plan_summary};
@@ -145,7 +146,7 @@ pub struct ProposedLine {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BoardHead {
     pub title: String,
-    /// `3 units · 10 leaves`
+    /// `3 tasks · 10 leaves`
     pub size: String,
     /// `cards` · `leaves`
     pub show: &'static str,
@@ -441,24 +442,33 @@ pub fn board(
     let title = match &focus {
         Some(f) => brief::title_of(plan, f),
         None => plan
-            .roots()
-            .iter()
-            .find(|r| computed.item(r).is_some_and(|i| i.unit.is_none()))
+            .top()
             .map(|t| brief::title_of(plan, t))
             .unwrap_or_default(),
     };
+    // at the top an idea (a draft child of the top task) is no card: it is no work on the Board, and it is not counted
     let leaves_total = match &focus {
         Some(f) => computed.counts(f).leaves(),
-        None => list::sum_counts(computed, &tops).leaves(),
+        None => {
+            let work: Vec<TaskId> = tops
+                .iter()
+                .filter(|t| !is_idea(plan, computed, t))
+                .cloned()
+                .collect();
+            list::sum_counts(computed, &work).leaves()
+        }
     };
-    let units = tops
-        .iter()
-        .filter(|t| draw.kind_of(t) == RowKind::Unit)
-        .count();
-    let size = if units > 0 {
+    let parents = if focus.is_none() {
+        tops.iter()
+            .filter(|t| draw.kind_of(t) == RowKind::Parent)
+            .count()
+    } else {
+        0
+    };
+    let size = if parents > 0 {
         format!(
             "{} · {}",
-            plural(units, "unit", "units"),
+            plural(parents, "task", "tasks"),
             plural(leaves_total, "leaf", "leaves")
         )
     } else {
@@ -469,7 +479,6 @@ pub fn board(
         frame: frame(
             plan,
             problems,
-            computed,
             rev,
             focus.as_ref(),
             focus_gone,

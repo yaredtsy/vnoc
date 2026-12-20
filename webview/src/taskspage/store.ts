@@ -154,7 +154,7 @@ export function setAllLanes(all: "open" | "fold"): void {
 export const setCopied = (copied: string | null) => usePage.setState({ copied });
 /** `code ▾`: which code the views follow. Only the List follows it, so choosing one while the Overview shows goes to the List (as typing in the search does). */
 export const setCode = (code: TasksPageState["code"]) => change(code !== "all" && usePage.getState().kept.view === "overview" ? { code, view: "list" } : { code });
-/** *n drafts, not planned yet*: where the core says they are, `to`: the Backlog for ideas, the List grouped by state for a draft part of a unit. */
+/** *n drafts, not planned yet*: where the core says they are, `to`: the Backlog for ideas, the List grouped by state for a draft part of a task. */
 export const showDrafts = (to: "backlog" | "list") => change(to === "backlog" ? { view: "backlog" } : { view: "list", group: "state" });
 export const setFocus = (focus: string | null) => (usePage.setState({ cursor: null, picked: null, chained: null, help: null, hovered: null }), change({ focus }));
 export const setGroup = (group: string) => change({ group });

@@ -143,7 +143,7 @@
         "has_children": true,
         "held_by": null,
         "id": "likes:likes",
-        "kind": "unit",
+        "kind": "parent",
         "line": "Add likes",
         "mark": "◎",
         "node": null,
@@ -189,12 +189,12 @@
     ],
     "counts": "1 doing · 1 review · 2 ready · 2 waiting · 8 proposed",
     "leaves": 14,
-    "size": "3 units · 14 leaves",
+    "size": "3 tasks · 14 leaves",
     "title": "Miniblog"
   },
   "lately": {
     "about": "The newest lines of the logs of everything under what you are looking at, from everyone, newest first.",
-    "count": 7,
+    "count": 5,
     "empty": null,
     "rows": [
       {
@@ -213,12 +213,12 @@
         "at": "2026-12-01T09:30:00Z",
         "by": "you",
         "task": {
-          "id": "likes:likes",
-          "line": "Add likes",
-          "number": "1"
+          "id": "miniblog:miniblog",
+          "line": "Miniblog",
+          "number": null
         },
-        "text": "you noted on 1 Add likes",
-        "what": "noted on",
+        "text": "you proposed Miniblog",
+        "what": "proposed",
         "words": "Dec 1"
       },
       {
@@ -229,8 +229,8 @@
           "line": "Add likes",
           "number": "1"
         },
-        "text": "you proposed 1 Add likes",
-        "what": "proposed",
+        "text": "you noted on 1 Add likes",
+        "what": "noted on",
         "words": "Dec 1"
       },
       {
@@ -255,30 +255,6 @@
         },
         "text": "claude-B handed over 1.1.3 count_likes",
         "what": "handed over",
-        "words": "Dec 1"
-      },
-      {
-        "at": "2026-12-01T09:30:00Z",
-        "by": "claude-A",
-        "task": {
-          "id": "follows:follows",
-          "line": "Follow users",
-          "number": "2"
-        },
-        "text": "claude-A proposed 2 Follow users",
-        "what": "proposed",
-        "words": "Dec 1"
-      },
-      {
-        "at": "2026-12-01T09:30:00Z",
-        "by": "claude-A",
-        "task": {
-          "id": "rename:rename",
-          "line": "Rename Post.body to text",
-          "number": "3"
-        },
-        "text": "claude-A proposed 3 Rename Post.body to text",
-        "what": "proposed",
         "words": "Dec 1"
       }
     ]
@@ -528,7 +504,7 @@
         "has_children": true,
         "held_by": null,
         "id": "likes:likes",
-        "kind": "unit",
+        "kind": "parent",
         "labels": [],
         "line": "Add likes",
         "mark": "◎",
@@ -546,7 +522,7 @@
           "text": "6 nodes · 5 files"
         },
         "state": "review",
-        "unit_kind": "feature"
+        "task_kind": "feature"
       },
       {
         "all": 3,
@@ -588,7 +564,7 @@
         "has_children": true,
         "held_by": null,
         "id": "follows:follows",
-        "kind": "unit",
+        "kind": "parent",
         "labels": [],
         "line": "Follow users",
         "mark": "◇",
@@ -609,7 +585,7 @@
           "text": "3 nodes · 3 files"
         },
         "state": "proposed",
-        "unit_kind": "feature"
+        "task_kind": "feature"
       },
       {
         "all": 5,
@@ -651,7 +627,7 @@
         "has_children": true,
         "held_by": null,
         "id": "rename:rename",
-        "kind": "unit",
+        "kind": "parent",
         "labels": [],
         "line": "Rename Post.body to text",
         "mark": "◇",
@@ -672,7 +648,7 @@
           "text": "5 nodes · 4 files"
         },
         "state": "proposed",
-        "unit_kind": "refactor"
+        "task_kind": "refactor"
       }
     ]
   },

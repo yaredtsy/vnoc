@@ -50,7 +50,7 @@ export function drawnOf(seen: Seen): Drawn {
     state: r.state,
     size: r.size.text,
     due: r.due !== null ? dueLook(r.due).text : null,
-    kind: r.unit_kind !== null ? [r.unit_kind, ...r.labels.map((l) => `${l.key}=${l.value}`)].join(" · ") : r.labels.length > 0 ? r.labels.map((l) => `${l.key}=${l.value}`).join(" · ") : null,
+    kind: r.task_kind !== null ? [r.task_kind, ...r.labels.map((l) => `${l.key}=${l.value}`)].join(" · ") : r.labels.length > 0 ? r.labels.map((l) => `${l.key}=${l.value}`).join(" · ") : null,
     changed: r.changed?.words ?? null,
     depth: r.depth,
     open: r.has_children ? seen.open.has(r.id) : null,

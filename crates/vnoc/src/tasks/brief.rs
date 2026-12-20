@@ -90,14 +90,12 @@ pub struct Head {
     pub label: String,
     /// its words, or the name of its main node
     pub title: String,
-    /// `+ ✎ ⊕ −` for a leaf, `▣` for a unit or a top, `◇` for another parent, `◌` for a draft
+    /// `+ ✎ ⊕ −` for a leaf, `▣` for the top, `◇` for another parent, `◌` for a draft
     pub glyph: String,
-    /// the unit's word for it (`feature`, `bug`)
+    /// your word for it (`feature`, `bug`)
     pub kind: Option<String>,
     pub shown: String,
     pub leaf: bool,
-    pub unit: Option<String>,
-    pub step: bool,
 }
 
 /// A task's description as it is said, and where it is from.
@@ -157,13 +155,13 @@ pub struct UnderStep {
     pub title: String,
 }
 
-/// The tasks above, from the top; and one line of what the top is (the project, when it is above units).
+/// The tasks above, from the top; and one line of what the top is (the project's task, when it is the only one).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Under {
     pub path: Vec<UnderStep>,
     /// the first line of the top task's `plan.md`
     pub line: Option<String>,
-    /// the top is above units: a project task
+    /// the top is the project's task: the only task with no parent
     pub project: bool,
 }
 
@@ -490,7 +488,6 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         .iter()
         .filter(|t| t.role.is_write() && !t.found)
         .collect();
-    let item = ctx.computed.item(task);
 
     let head = Head {
         id: task.to_string(),
@@ -499,7 +496,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         title: title_of(plan, task),
         glyph: match own_touches.first() {
             Some(write) if leaf => glyph_of(write.role).to_string(),
-            _ if !leaf => if node.file.unit || plan.parent(task).is_none() {
+            _ if !leaf => if plan.parent(task).is_none() {
                 "▣"
             } else {
                 "◇"
@@ -510,10 +507,6 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         kind: node.file.kind.clone(),
         shown: shown_of(ctx.computed, plan, task).to_string(),
         leaf,
-        unit: item
-            .and_then(|i| i.unit.clone())
-            .map(|u| title_of(plan, &u)),
-        step: node.file.step,
     };
 
     let path = plan.path_to(task);
@@ -529,7 +522,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
                 })
                 .collect(),
             line: ctx.plans.get(top).and_then(|p| first_line(p)),
-            project: ctx.computed.item(top).is_some_and(|i| i.unit.is_none()),
+            project: plan.top() == Some(top),
         }
     });
 
@@ -711,7 +704,7 @@ pub fn whereabouts(ctx: &Ctx, task: &TaskId, node: &Address) -> (String, Option<
 fn waits(ctx: &Ctx, task: &TaskId) -> Vec<Wait> {
     let plan = ctx.plan;
     let mut out: Vec<Wait> = Vec::new();
-    // one row for each task waited for, whatever the number of ways it is (a ghost, the order of the unit, by hand): its nodes are added up
+    // one row for each task waited for, whatever the number of ways it is (a ghost, the order of the task, by hand): its nodes are added up
     for need in ctx.computed.unmet(task) {
         let nodes: Vec<String> = need.nodes.iter().map(ToString::to_string).collect();
         if let Some(have) = out.iter_mut().find(|w| w.on_id == need.on.as_str()) {
@@ -907,7 +900,7 @@ fn more(plan: &Plan, task: &TaskId, leaf: bool) -> Vec<String> {
     let id = task.to_string();
     let mut more = vec![format!(
         "vnoc task show {id} --log · --plan · --rules{}",
-        if plan.task(task).is_some_and(|n| n.file.step) {
+        if !plan.children(task).is_empty() {
             " · --prompt"
         } else {
             ""
@@ -1018,9 +1011,6 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
     let mut right = vec![format!("id {}", h.id)];
     if let Some(kind) = &h.kind {
         right.push(kind.clone());
-    }
-    if h.step {
-        right.push("step".to_string());
     }
     right.push(h.shown.clone());
     let left = format!(" {name}  {} {}", h.glyph, h.title);
@@ -1333,9 +1323,9 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
     all
 }
 
-// ------------------------------------------------------------------------------------------------------------------ a step, as a prompt
+// ------------------------------------------------------------------------------------------------------------------ a parent, as a prompt
 
-/// A step as a prompt to paste (`show <step> --prompt`): the files to read, what to build, the check, the commit message, the rules. Plain text.
+/// A task with tasks under it as a prompt to paste (`show <id> --prompt`): the files to read, what to build, the check, the commit message, the rules. Plain text.
 pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
     let plan = ctx.plan;
     let node = plan.task(step)?;
@@ -1344,17 +1334,11 @@ pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
         .map(|l| (l.clone(), told::told(plan, &l, ctx.notes)))
         .collect();
     let mut out = String::new();
-    let path = plan.path_to(step);
-    let unit = path
-        .iter()
-        .rev()
-        .find(|t| plan.task(t).is_some_and(|n| n.file.unit))
-        .or(path.first())
-        .cloned();
+    let work = plan.work_of(step);
     out.push_str(&format!(
         "You are implementing {} of the plan \"{}\".\n",
         title_of(plan, step),
-        unit.as_ref().map_or(String::new(), |u| title_of(plan, u))
+        work.as_ref().map_or(String::new(), |u| title_of(plan, u))
     ));
     if let Some(text) = ctx.plans.get(step).and_then(|p| first_line(p)) {
         out.push_str(&format!("{text}\n"));
@@ -1425,7 +1409,7 @@ pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
     if let Some(mark) = &node.file.commit {
         let message = match mark {
             CommitMark::Message(m) => m.clone(),
-            CommitMark::Auto => match &unit {
+            CommitMark::Auto => match &work {
                 Some(u) => format!("{}: {}", title_of(plan, u), title_of(plan, step)),
                 None => title_of(plan, step),
             },
@@ -1552,7 +1536,7 @@ fn walk_outline(
         glyph: match write {
             Some(w) if leaf => glyph_of(w.role).to_string(),
             _ if leaf => "◌".to_string(),
-            _ if node.file.unit || plan.parent(id).is_none() => "▣".to_string(),
+            _ if plan.parent(id).is_none() => "▣".to_string(),
             _ => "◇".to_string(),
         },
         shown: shown_of(ctx.computed, plan, id).to_string(),
@@ -1658,9 +1642,9 @@ mod tests {
         let _ = rules;
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let unit = r.unit(&top, "Likes");
+        let whole = r.group(&top, "Likes");
         let leaf = r.leaf(
-            &unit,
+            &whole,
             "todo",
             &[T::changes("blog/models/post.py::Post", "a field likes")],
         );
@@ -1680,7 +1664,7 @@ mod tests {
         make(&ctx, &leaf).unwrap()
     }
 
-    /// A top, a unit with a description of its own and numbered `1`, a part under it numbered `1.1` with none, and under that two leaves: one with a
+    /// A top, a task with a description of its own and numbered `1`, a part under it numbered `1.1` with none, and under that two leaves: one with a
     /// description of its own, one with none. Gives each brief as text.
     fn described_briefs() -> (String, String, String) {
         let mut r = Rows::new();
@@ -1690,13 +1674,13 @@ mod tests {
             "title = \"Minicart\"\ndescription = \"a small shop\"\n",
             &[],
         );
-        let unit = r.raw(
+        let whole = r.raw(
             Some(&top),
             None,
-            "title = \"Add likes\"\nunit = true\ndescription = \"people can like a post\"\n",
+            "title = \"Add likes\"\ndescription = \"people can like a post\"\n",
             &[],
         );
-        let part = r.group(&unit, "Store likes");
+        let part = r.group(&whole, "Store likes");
         let own = r.leaf(
             &part,
             "todo",
@@ -1746,7 +1730,7 @@ mod tests {
             ),
             "{from_above}"
         );
-        // a task that writes nothing says it on a line of its own, after the head; here from the unit
+        // a task that writes nothing says it on a line of its own, after the head; here from the task
         assert!(
             part.contains("DESCRIPTION")
                 && part.contains("people can like a post (from 1 Add likes)"),

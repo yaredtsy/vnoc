@@ -65,7 +65,7 @@ export function bigPlan(top) {
   ];
   const out = [];
   for (const [u, unit] of units.entries()) {
-    out.push(`[[task]]\nkey = "${unit.key}"\nunder = "${top}"\ntitle = "${unit.title}"\ndescription = "${unit.title.toLowerCase()}: a made-up unit of new code, to try the screens on"\nunit = true\nkind = "${unit.kind}"\n${unit.due ? `due = "${unit.due}"\n` : ""}`);
+    out.push(`[[task]]\nkey = "${unit.key}"\nunder = "${top}"\ntitle = "${unit.title}"\ndescription = "${unit.title.toLowerCase()}: a made-up unit of new code, to try the screens on"\nkind = "${unit.kind}"\n${unit.due ? `due = "${unit.due}"\n` : ""}`);
     // first, because a leaf that writes in a folder comes after the one that creates it
     if (u === 0) out.push(`[[task]]\nkey = "folder"\nunder = "search"\ntitle = "Make the folder"\n`, `[[task]]\nkey = "folder-0"\nunder = "folder"\ncreates = "blog/gen"\nnode-kind = "folder"\ndescription = "the folder every made-up unit writes into"\n`);
     for (let p = 0; p < 5; p++) {

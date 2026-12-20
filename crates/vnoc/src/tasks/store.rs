@@ -102,7 +102,7 @@ pub struct Initialized {
     pub vnoc: Vec<PathBuf>,
 }
 
-/// One unit in the trash.
+/// One task in the trash.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrashEntry {
     /// the entry's folder: `<YYYYMMDDTHHMMSS>_<id>`
@@ -111,7 +111,7 @@ pub struct TrashEntry {
     pub id: TaskId,
     /// UTC, `2026-12-01T10:15:02Z`
     pub at: String,
-    /// every task in the entry, the unit first, each before what is under it
+    /// every task in the entry, the task first, each before what is under it
     pub tasks: Vec<TaskId>,
 }
 
@@ -313,8 +313,8 @@ impl Store {
     }
 
     /// Deletes a task and everything under it into `trash/`. It is [`Change::trash`] in a write of its own.
-    pub fn trash(&mut self, unit: &TaskId) -> Result<TrashEntry, StoreError> {
-        self.write(|c| c.trash(unit)).map(|(entry, _)| entry)
+    pub fn trash(&mut self, whole: &TaskId) -> Result<TrashEntry, StoreError> {
+        self.write(|c| c.trash(whole)).map(|(entry, _)| entry)
     }
 
     /// What is in the trash, the newest last. An entry whose name, `trashed.toml` and `id` do not agree is not listed.
@@ -323,7 +323,7 @@ impl Store {
         list_trash(&self.dir)
     }
 
-    /// The title the unit of a trash entry had: what a list of the trash says it is. `None` when the entry's own file cannot be read.
+    /// The title the task of a trash entry had: what a list of the trash says it is. `None` when the entry's own file cannot be read.
     pub fn trashed_title(&self, entry: &TrashEntry) -> Option<String> {
         let text = fs::read_to_string(
             self.dir
@@ -651,15 +651,15 @@ impl Change {
     }
 
     /// Moves a task and everything under it to `trash/`, with a `trashed.toml`.
-    pub fn trash(&mut self, unit: &TaskId) -> Result<TrashEntry, StoreError> {
+    pub fn trash(&mut self, whole: &TaskId) -> Result<TrashEntry, StoreError> {
         let plan = self.plan();
-        if plan.task(unit).is_none() {
-            return Err(StoreError::NoSuchTask(unit.clone()));
+        if plan.task(whole).is_none() {
+            return Err(StoreError::NoSuchTask(whole.clone()));
         }
         let mut tasks = Vec::new();
-        collect_unit(&plan, unit, &mut tasks);
+        collect_unit(&plan, whole, &mut tasks);
         let now = time::now();
-        let entry = format!("{}_{unit}", stamp(&now));
+        let entry = format!("{}_{whole}", stamp(&now));
         if self.dir.join("trash").join(&entry).exists() {
             return Err(StoreError::Refused(format!(
                 "there is already an entry `{entry}` in the trash: wait a second"
@@ -667,23 +667,23 @@ impl Change {
         }
         self.moves.push(Moves::Out {
             entry: entry.clone(),
-            id: unit.clone(),
+            id: whole.clone(),
             at: now.clone(),
             tasks: tasks.clone(),
         });
         Ok(TrashEntry {
             entry,
-            id: unit.clone(),
+            id: whole.clone(),
             at: now,
             tasks,
         })
     }
 
-    /// Moves only these tasks to `trash/`, under one entry named for `unit`: for a plan swapped under a task that stays, where some of what hangs
+    /// Moves only these tasks to `trash/`, under one entry named for `task`: for a plan swapped under a task that stays, where some of what hangs
     /// under it is kept (`plan --under <id> --replace`). Each must exist.
     pub fn trash_tasks(
         &mut self,
-        unit: &TaskId,
+        whole: &TaskId,
         tasks: &[TaskId],
     ) -> Result<TrashEntry, StoreError> {
         let plan = self.plan();
@@ -691,7 +691,7 @@ impl Change {
             return Err(StoreError::NoSuchTask(missing.clone()));
         }
         let now = time::now();
-        let entry = format!("{}_{unit}", stamp(&now));
+        let entry = format!("{}_{whole}", stamp(&now));
         if self.dir.join("trash").join(&entry).exists() {
             return Err(StoreError::Refused(format!(
                 "there is already an entry `{entry}` in the trash: wait a second"
@@ -699,13 +699,13 @@ impl Change {
         }
         self.moves.push(Moves::Out {
             entry: entry.clone(),
-            id: unit.clone(),
+            id: whole.clone(),
             at: now.clone(),
             tasks: tasks.to_vec(),
         });
         Ok(TrashEntry {
             entry,
-            id: unit.clone(),
+            id: whole.clone(),
             at: now,
             tasks: tasks.to_vec(),
         })
@@ -876,7 +876,7 @@ impl Change {
     }
 }
 
-/// The unit's tasks: the task, then each subtask with what is under it.
+/// The task's tasks: the task, then each subtask with what is under it.
 fn collect_unit(plan: &Plan, id: &TaskId, out: &mut Vec<TaskId>) {
     out.push(id.clone());
     for child in plan.children(id) {
@@ -1455,46 +1455,46 @@ mod tests {
     #[test]
     fn a_rules_file_made_empty_is_taken_away_and_one_that_is_not_there_is_no_error() {
         let (_root, mut store) = made("remove-rules");
-        let unit = id("k2b0");
+        let whole = id("k2b0");
         store
             .write(|c| {
-                c.put_task(&unit, &file(&unit_text(None, 1)));
-                c.put_rules(&unit, "no globals\n");
-                c.append(&unit, made_record(1));
+                c.put_task(&whole, &file(&unit_text(None, 1)));
+                c.put_rules(&whole, "no globals\n");
+                c.append(&whole, made_record(1));
                 Ok::<_, StoreError>(())
             })
             .unwrap();
         let rules = store.dir().join("tasks/k2b0/rules.md");
         assert!(rules.is_file());
-        assert_eq!(store.read_rules(&unit).as_deref(), Some("no globals\n"));
+        assert_eq!(store.read_rules(&whole).as_deref(), Some("no globals\n"));
         // the same change puts and removes: the last one holds
         store
             .write(|c| {
-                c.put_rules(&unit, "ignored\n");
-                c.remove_rules(&unit);
-                c.append(&unit, note(2, "edited the rules"));
+                c.put_rules(&whole, "ignored\n");
+                c.remove_rules(&whole);
+                c.append(&whole, note(2, "edited the rules"));
                 Ok::<_, StoreError>(())
             })
             .unwrap();
         assert!(!rules.exists(), "the file is gone");
-        assert_eq!(store.read_rules(&unit), None);
+        assert_eq!(store.read_rules(&whole), None);
         // taking away what is not there is no error and still a change
         store
             .write(|c| {
-                c.remove_rules(&unit);
-                c.append(&unit, note(3, "edited the rules"));
+                c.remove_rules(&whole);
+                c.append(&whole, note(3, "edited the rules"));
                 Ok::<_, StoreError>(())
             })
             .unwrap();
         // and a rules file put again after a removal in one change is written
         store
             .write(|c| {
-                c.remove_rules(&unit);
-                c.put_rules(&unit, "back\n");
+                c.remove_rules(&whole);
+                c.put_rules(&whole, "back\n");
                 Ok::<_, StoreError>(())
             })
             .unwrap();
-        assert_eq!(store.read_rules(&unit).as_deref(), Some("back\n"));
+        assert_eq!(store.read_rules(&whole).as_deref(), Some("back\n"));
         // a task that is not there has no file to take away
         let nobody = id("k9z9");
         let refused = store.write(|c| {
@@ -1507,15 +1507,15 @@ mod tests {
     #[test]
     fn a_change_writes_the_files_and_moves_rev_once() {
         let (_root, mut store) = made("change");
-        let unit = id("k2b0");
+        let whole = id("k2b0");
         let leaf = id("k7f3");
         let (_, rev) = store
             .write(|c| {
-                c.put_task(&unit, &file(&unit_text(None, 1)));
+                c.put_task(&whole, &file(&unit_text(None, 1)));
                 c.put_task(&leaf, &file(&leaf_text("k2b0", 1, "todo")));
                 c.put_plan(&leaf, "two lines\nof words\n");
                 c.put_rules(&leaf, "no globals\n");
-                c.append(&unit, made_record(1));
+                c.append(&whole, made_record(1));
                 c.append(&leaf, made_record(1));
                 c.append(&leaf, note(2, "hello"));
                 Ok::<_, StoreError>(())
@@ -1525,9 +1525,9 @@ mod tests {
         let loaded = store.read();
         assert_eq!((loaded.rev, loaded.plan.len()), (1, 2));
         assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
-        assert_eq!(loaded.plan.children(&unit), std::slice::from_ref(&leaf));
+        assert_eq!(loaded.plan.children(&whole), std::slice::from_ref(&leaf));
         assert_eq!(store.read_log(&leaf).records.len(), 2);
-        assert_eq!(store.read_log(&unit).records.len(), 1);
+        assert_eq!(store.read_log(&whole).records.len(), 1);
         let dir = store.dir().join("tasks/k7f3");
         assert_eq!(
             fs::read_to_string(dir.join("plan.md")).unwrap(),
@@ -1550,7 +1550,7 @@ mod tests {
         assert_eq!((rev, store.rev()), (1, 1));
         let (_, rev) = store
             .write(|c| {
-                c.put_plan(&unit, "x");
+                c.put_plan(&whole, "x");
                 Ok::<_, StoreError>(())
             })
             .unwrap();
@@ -1763,7 +1763,7 @@ mod tests {
         out
     }
 
-    /// A unit k2b0 with leaves k7f3, m4d1 and k9r2; a second unit n5e2 beside it.
+    /// A task k2b0 with leaves k7f3, m4d1 and k9r2; a second task n5e2 beside it.
     fn a_plan(store: &mut Store) {
         put(store, &id("k2b0"), &unit_text(None, 1));
         put(store, &id("k7f3"), &leaf_text("k2b0", 1, "todo"));
@@ -2549,7 +2549,7 @@ rev        rev 2 · tasks 2 · c doing · log of c 2 · n todo · log of n 1",
         format!("k{}{}{}", c(i / 1024), c(i / 32), c(i))
     }
 
-    /// TK0 check 8's store: `n` tasks, each a `task.toml` of 8 touches (about 1.3 KB) and a `log.jsonl` of 50 lines. Ten units and the rest leaves under
+    /// TK0 check 8's store: `n` tasks, each a `task.toml` of 8 touches (about 1.3 KB) and a `log.jsonl` of 50 lines. Ten tasks and the rest leaves under
     /// them, so that nearly every task is a leaf with its touches (a task with subtasks may have none).
     fn make_big_store(store: &Store, n: usize) {
         let units = 10;

@@ -36,7 +36,7 @@ the files
 │       └── …
 ├── beats/k7f3                            an empty file; its changed-time is the last beat
 ├── checked/k7f3.json                     the last drift check of that task, with what it read   (model/04 §5)
-└── trash/20261201T101502_k9d1/           a deleted unit and everything under it, restorable
+└── trash/20261201T101502_k9d1/           a deleted task and everything under it, restorable
 ```
 
 - **Flat.** A task's folder is its id. Its parent is a line in its own `task.toml` (as tours'
@@ -113,7 +113,7 @@ A side effect is a task ([`../model/01`](../model/01-task-and-touch.md) §4): a 
 
 A task with no `state` (written by hand) is read as `proposed`: it waits for your approval.
 
-The three marks ([`../model/00`](../model/00-one-rule.md) §4), each one line on any task: `unit = true` (worked on its own branch) · `step = true` (its leaves are taken together) · `commit = "<message>"` (commit here when it closes). A task above units has words, a `rules.md`, and no claim, ever.
+The mark ([`../model/00`](../model/00-one-rule.md) §4) is one line on any task: `commit = "<message>"` (commit here when it closes). A claim is on any task, and holds for everything under it (TK7).
 
 A task points at the documents its worker must read, each with a why: a file or folder in the repository (`path`), or a page outside it (`url`). A document may have a `name`, and `always = true`; a task may have `home` (a folder its documents' paths are read from) and `docs` (the names it points at, of the tasks above it). A task's brief has its own documents, the ones it names, and the ones above it marked `always` ([`../model/07`](../model/07-plans-and-tasks.md) §4.4):
 
@@ -146,7 +146,7 @@ options     = ["a table of the database", "a file of the repository"]
 
 A task that mends something that has landed says so: `fixes = "k7f3"` ([`../model/08`](../model/08-done-and-wrong.md) §3).
 
-A unit has, besides: `kind = "bug"`, `[labels]`, and needs given by hand. `assigned`, `no-code`, `[lead]`, `[[reviewer]]`, `[when]`, `experiment = true` and `due` may be on any task: they hold for it and everything under it ([`../model/00`](../model/00-one-rule.md) §7):
+Any task may have `kind = "bug"`, `[labels]`, and needs given by hand; so may `assigned`, `no-code`, `[lead]`, `[[reviewer]]`, `[when]`, `experiment = true` and `due` may be on any task: they hold for it and everything under it ([`../model/00`](../model/00-one-rule.md) §7):
 
 ```toml
 kind     = "bug"
@@ -172,7 +172,7 @@ by = "you"
 [labels]
 area = "checkout"
 
-[when]                                # this unit's own rows of the settings table
+[when]                                # this task's own rows of the settings table
 gone = "you"
 
 [[need]]                              # only needs typed by hand or made by an answer. Computed ones are never written
@@ -247,7 +247,7 @@ One line of each type, as it is written, from the log of the leaf `k7f3` (`answe
 
 ```json
 {"type":"made","id":"e1","by":"claude-A","at":"2026-12-01T09:02:00Z","how":"plan"}
-{"type":"state","id":"e2","by":"you","at":"2026-12-01T09:30:00Z","from":"proposed","to":"todo","why":"approved with its unit"}
+{"type":"state","id":"e2","by":"you","at":"2026-12-01T09:30:00Z","from":"proposed","to":"todo","why":"approved with Add discount codes"}
 {"type":"claim","id":"e3","by":"claude-D","at":"2026-12-01T10:40:00Z","who":"claude-D","worktree":"/Users/yared/work/minicart-fix-stock-leak","branch":"fix-stock-leak","base":"3fa9c1e5b2d40f6a8c0e1d3b5a7f9e2c4d6b8a0f","main":"9b21d04c7e3a5f1b8d2c6e0a4f9b3d7c1e5a8f20"}
 {"type":"note","id":"e4","by":"claude-D","at":"2026-12-01T10:41:12Z","text":"a declined card raises CardDeclined, not PaymentError","command":"pytest tests/test_checkout.py -k declined","result":"1 failed: CardDeclined not caught"}
 {"type":"touch","id":"e5","by":"claude-D","at":"2026-12-01T10:41:30Z","how":"added","touch":{"role":"reads","node":"app/payments.py::CardDeclined","why":"which errors a declined card raises"}}
@@ -269,7 +269,7 @@ One line of each type, as it is written, from the log of the leaf `k7f3` (`answe
 | keys in a fixed order, no white space, `\n` at the end | as a tour's lines: two writers give the same bytes for the same record |
 | a broken line in the middle is one problem; the rest is read. A last line with no `\n` is not read yet | a writer was killed mid-line |
 | the read half of a handoff, the times, "handed over 2", *Your turn* are **not** records | computed from these |
-| the log of a parent holds its own records only | a unit's log stays a page |
+| the log of a parent holds its own records only | a parent's log stays a page |
 
 ## 5. The store's own files
 
@@ -278,12 +278,12 @@ One line of each type, as it is written, from the log of the leaf `k7f3` (`answe
 | `store.toml` | `format = 1` | the one version gate. A bigger number: the store is read-only, and every write says why |
 | `rev` | a number as text | `+1` on every write, inside the lock. A reader that kept a number knows in one read whether to load again. The extension watches this one file. A one-line write that crashes between its line and `rev` leaves `rev` one behind: a watcher sees that line at the next write |
 | `lock` | an empty file | held open for one write (`userdata/lock.rs`'s way: a crash never leaves it stale). On its own file, not on a task's: on Windows a lock on a file stops others reading it. **Checked** (TK0 check 3, below): `rev` is written inside it; wait up to 5 s, trying every 5 ms (as `ToursLock`) |
-| `answers.jsonl` | every answer to a question that is **between two tasks** (a meeting of two units) | the same `answer` record as in a task's log, with both tasks in `q`: `{"type":"answer","id":"q12","by":"you","at":"2026-12-01T10:50:00Z","q":{"name":"both-change","node":"app/checkout.py::checkout_order","a":"k4c1","b":"k7f3"},"option":"a-first","why":"refuse a bad code before catching errors","state":"answered"}` · `option` is `a-first` · `b-first` · `no-effect` · `at-merge` (parked); you type `first <id>`, and the core writes `a-first` or `b-first` · later lines for the same question (`reopened`, a new answer) win. A question's identity is its name, its node and its two leaves |
+| `answers.jsonl` | every answer to a question that is **between two tasks** (a meeting of two tasks) | the same `answer` record as in a task's log, with both tasks in `q`: `{"type":"answer","id":"q12","by":"you","at":"2026-12-01T10:50:00Z","q":{"name":"both-change","node":"app/checkout.py::checkout_order","a":"k4c1","b":"k7f3"},"option":"a-first","why":"refuse a bad code before catching errors","state":"answered"}` · `option` is `a-first` · `b-first` · `no-effect` · `at-merge` (parked); you type `first <id>`, and the core writes `a-first` or `b-first` · later lines for the same question (`reopened`, a new answer) win. A question's identity is its name, its node and its two leaves |
 | `settings.toml` | this clone's settings | [`../model/05`](../model/05-situations-and-settings.md) §3 |
 | `beats/<id>` | an empty file per claimed task | its changed-time is the last beat. Written with no lock and no `rev`: it is not a change of the plan |
 | `checked/<id>.json` | the last drift check | what was found, and the size and changed-time of each file it read. Deleted freely: it is a cache |
 | `journal.json` | the whole of one change, written before it is applied | written atomically; **its rename is the moment the change counts**; deleted once the change is applied. Whoever opens the store and finds one (a reader too) takes the lock and finishes it first, so a crash leaves all of a change or none ([`../model/00`](../model/00-one-rule.md) §8, S6). Its form is `store.rs`'s own: it never outlives a write. A change that only adds one line to one log has none. When the disk fails after the rename, the command reports the error and the change still counts: the next open finishes it. A journal that cannot be read: a read gives one problem and reads the store as it is; a write is refused (*delete it to give the write up*). In a store of a newer `format` it is left to the version that made it. A temporary file a crash left before the rename (`.journal.json.tmp-…`) was never a change: the next writer deletes it under the lock (TK5) |
-| `trash/` | deleted units | **Delete** moves a unit's folders here with a `trashed.toml` (`id`: the unit · `at`: when, UTC · `tasks`: every task of the entry, the unit first); restore moves them back and never overwrites. Nothing is deleted without your click on *Empty trash* (the rule of `.vnoc/local/trash/`) |
+| `trash/` | deleted tasks | **Delete** moves a task's folders here with a `trashed.toml` (`id`: the task · `at`: when, UTC · `tasks`: every task of the entry, the task first); restore moves them back and never overwrites. Nothing is deleted without your click on *Empty trash* (the rule of `.vnoc/local/trash/`) |
 
 **Checked: two writers and a reader** (TK0 check 3, `tasks_checks race <dir>`, release build, macOS arm64, 2026-12-09). Two copies of the
 program, each 200 times: take the lock (the loop of `userdata/lock.rs`), rewrite one `task.toml` of 8 touches atomically (temporary
@@ -314,7 +314,7 @@ who     = "claude-D"                  # the name this worktree's agent works und
 via     = "yared"                     # git's user.name, read once
 agent   = "claude"                    # which program (agents/03)
 session = "0b6e…"                     # the agent's own session id, when a hook or `run` gave it
-unit    = "k2b0"                      # the unit it holds
+task    = "k2b0"                      # the task it holds
 leaf    = "k7f3"                      # the leaf it is on
 ```
 
@@ -327,7 +327,7 @@ leaf    = "k7f3"                      # the leaf it is on
 | a command of yours (approve, pass, answer) run by a known agent program (row 2) is logged `by: "you, through <agent>"`: its tool asked you first ([`../agents/02`](../agents/02-commands.md) §2, D22) | |
 | **this guards against mistakes, not lying**: an agent can type `--as you`. The log records who claimed what, and the skill forbids it | |
 | **a claim** is the `[claim]` table of the task's `task.toml`, written under the store's lock after reading the file again: if it has a claim, the command fails and says whose | one write wins, with no ref |
-| a claim on a unit covers its leaves; the leaf in hand is `leaf` here and a `claim` record in that leaf's log | |
+| a claim on a task covers its leaves; the leaf in hand is `leaf` here and a `claim` record in that leaf's log | |
 | the worktree is removed (`git worktree remove`): git deletes its folder, and `here.toml` with it. The claim stays in the store, and says *its worktree is gone* | a claim never disappears by itself; it is a `quiet` for you |
 
 ## 7. Rules for every file

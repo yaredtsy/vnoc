@@ -334,7 +334,7 @@ pub async fn drop_(global: &Global, args: &TaskDropArgs) -> Result<(), Failure> 
 
 pub async fn delete(global: &Global, args: &TaskDeleteArgs) -> Result<(), Failure> {
     run(global, "task delete", args.as_name.as_deref(), |world| {
-        let id = pick(global, "task delete", world.plan, &args.unit)?;
+        let id = pick(global, "task delete", world.plan, &args.id)?;
         Ok(Verb::Delete { id })
     })
     .await

@@ -156,7 +156,7 @@
       "has_children": true,
       "held_by": null,
       "id": "likes:likes",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [
         {
           "all": null,
@@ -486,7 +486,7 @@
       "has_children": true,
       "held_by": null,
       "id": "follows:follows",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [
         {
           "all": null,
@@ -672,7 +672,7 @@
       "has_children": true,
       "held_by": null,
       "id": "rename:rename",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [
         {
           "all": null,

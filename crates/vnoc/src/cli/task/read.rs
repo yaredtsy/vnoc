@@ -101,12 +101,7 @@ pub async fn list(global: &Global, args: &TaskListArgs) -> Result<(), Failure> {
         let ids: Vec<TaskId> = match (&under, args.all || args.mine) {
             (Some(id), _) => w.plan.children(id).to_vec(),
             (None, true) => w.plan.depth_first(),
-            (None, false) => w
-                .plan
-                .depth_first()
-                .into_iter()
-                .filter(|t| w.computed.item(t).and_then(|i| i.unit.as_ref()) == Some(t))
-                .collect(),
+            (None, false) => w.plan.level(None),
         };
         let want = args
             .state
@@ -158,9 +153,7 @@ fn row_of(w: &World, id: &TaskId) -> ListRow {
             }
             .to_string(),
             _ if leaf => "◌".to_string(),
-            _ if node.is_some_and(|n| n.file.unit) || w.plan.parent(id).is_none() => {
-                "▣".to_string()
-            }
+            _ if w.plan.parent(id).is_none() => "▣".to_string(),
             _ => "◇".to_string(),
         },
         kind: node.and_then(|n| n.file.kind.clone()),
@@ -394,15 +387,14 @@ fn show_rules(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
 }
 
 fn show_prompt(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
-    let is_step = w.plan.task(id).is_some_and(|n| n.file.step);
-    if !is_step {
+    if w.plan.children(id).is_empty() {
         return Err(crate::cli::task::refused(
             global,
             "task show",
             NodeError::new(
-                "not_a_step",
+                "not_a_parent",
                 format!(
-                    "{id} is not a step: `--prompt` is for a task marked `step = true` (its leaves are one sitting). `vnoc task show {id}` is its brief"
+                    "{id} has no tasks under it: `--prompt` is for a task with leaves under it. `vnoc task show {id}` is its brief"
                 ),
             ),
         ));

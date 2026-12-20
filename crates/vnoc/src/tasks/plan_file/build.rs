@@ -23,7 +23,7 @@ use crate::tasks::told::{self, ListNotes};
 pub enum Intent {
     /// a new tree, in its own place
     New,
-    /// a new tree in the place of a unit nobody approved (`--replace <unit>`)
+    /// a new tree in the place of a task nobody approved (`--replace <task>`)
     Replace(TaskId),
     /// the part under a draft: its subtasks, or its write (`--under <draft>`); with `replace`, the part planned again (`--under <id> --replace`)
     Under { draft: TaskId, replace: bool },
@@ -342,17 +342,17 @@ impl<'a> B<'a> {
         let plan = self.ctx.plan;
         match self.ctx.intent.clone() {
             Intent::New => {}
-            Intent::Replace(unit) => {
-                let Some(node) = plan.task(&unit) else {
+            Intent::Replace(old) => {
+                let Some(node) = plan.task(&old) else {
                     self.refuse(
-                        Some(unit.as_str()),
-                        format!("there is no task {unit}"),
-                        "name a unit of `vnoc task list`",
+                        Some(old.as_str()),
+                        format!("there is no task {old}"),
+                        "name a task of `vnoc task list`",
                     );
                     return;
                 };
                 let mut tasks = Vec::new();
-                tree_of(plan, &unit, &mut tasks);
+                tree_of(plan, &old, &mut tasks);
                 let started: Vec<String> = tasks
                     .iter()
                     .filter(|t| {
@@ -366,10 +366,10 @@ impl<'a> B<'a> {
                     .collect();
                 if !started.is_empty() {
                     self.refuse(
-                        Some(unit.as_str()),
+                        Some(old.as_str()),
                         format!(
                             "{} is approved ({} not proposed): an approved plan is not swapped under an agent that works on it",
-                            said(plan, &unit),
+                            said(plan, &old),
                             started.join(", ")
                         ),
                         "add, edit and drop tasks one by one (`vnoc task add`, `edit`, `drop`), or plan the part again where it is wrong: `vnoc task plan --under <id> --replace`",
@@ -384,7 +384,7 @@ impl<'a> B<'a> {
                     .filter(|l| tasks.contains(l))
                     .collect();
                 self.removed.extend(tasks.iter().cloned());
-                self.trash = Some((unit, tasks));
+                self.trash = Some((old, tasks));
             }
             Intent::Under { draft, replace } => {
                 let Some(node) = plan.task(&draft) else {
@@ -563,7 +563,7 @@ impl<'a> B<'a> {
                     *c += 1.0;
                     let mut place = *c;
                     if !under_set && let Some(first_place) = self.root_place {
-                        // `--replace`: the unit that was is where the new one is, and what follows it follows it still
+                        // `--replace`: the task that was is where the new one is, and what follows it follows it still
                         let n = (place - 1.0).max(0.0);
                         place = first_place + 0.001 * n;
                     }
@@ -583,7 +583,7 @@ impl<'a> B<'a> {
 
     // -------------------------------------------------------------------------------------------------------------- already
 
-    /// The same tasks as a unit still proposed: compared, nothing stored for it (`model/06` E11).
+    /// The same tasks as a plan still proposed: compared, nothing stored for it (`model/06` E11).
     fn already(&self) -> Option<Already> {
         if self.ctx.intent != Intent::New {
             return None;
@@ -650,12 +650,7 @@ impl<'a> B<'a> {
     fn sig_file(&self, i: usize, depth: usize, out: &mut Vec<String>) {
         let e = &self.entries[i];
         let t = &e.task;
-        let mut line = format!(
-            "{depth} {} | {:?} | {}",
-            t.title,
-            t.kind,
-            t.unit as u8 + 2 * t.step as u8
-        );
+        let mut line = format!("{depth} {} | {:?}", t.title, t.kind);
         if let Some(due) = &t.due {
             line += &format!(" | due {due}");
         }
@@ -750,8 +745,6 @@ impl<'a> B<'a> {
             file.check = task.check.clone();
             file.kind = task.kind.clone();
             file.due = task.due.clone();
-            file.unit = task.unit;
-            file.step = task.step;
             file.commit = task.commit.clone();
             file.ok = Words(task.ok.clone());
             file.options = task.options.clone();
@@ -1418,16 +1411,11 @@ impl<'a> B<'a> {
     }
 }
 
-/// The tasks of a unit as text, to compare two plans: the same tasks, titles, descriptions, touches, whys of the reads, and order.
+/// The tasks under one as text, to compare two plans: the same tasks, titles, descriptions, touches, whys of the reads, and order.
 fn sig_plan(plan: &Plan, id: &TaskId, depth: usize, out: &mut Vec<String>) {
     let Some(node) = plan.task(id) else { return };
     let f = &node.file;
-    let mut line = format!(
-        "{depth} {} | {:?} | {}",
-        f.title,
-        f.kind,
-        f.unit as u8 + 2 * f.step as u8
-    );
+    let mut line = format!("{depth} {} | {:?}", f.title, f.kind);
     if let Some(due) = &f.due {
         line += &format!(" | due {due}");
     }

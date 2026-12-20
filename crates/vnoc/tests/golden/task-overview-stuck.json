@@ -48,12 +48,12 @@
     ],
     "counts": "1 waiting · 1 proposed",
     "leaves": 2,
-    "size": "2 units · 2 leaves",
+    "size": "2 tasks · 2 leaves",
     "title": "Shop"
   },
   "lately": {
     "about": "The newest lines of the logs of everything under what you are looking at, from everyone, newest first.",
-    "count": 3,
+    "count": 2,
     "empty": null,
     "rows": [
       {
@@ -70,25 +70,13 @@
       },
       {
         "at": "2026-12-01T09:30:00Z",
-        "by": "claude-A",
-        "task": {
-          "id": "beta:beta",
-          "line": "Tag posts",
-          "number": "1"
-        },
-        "text": "claude-A proposed 1 Tag posts",
-        "what": "proposed",
-        "words": "Dec 1"
-      },
-      {
-        "at": "2026-12-01T09:30:00Z",
         "by": "you",
         "task": {
-          "id": "alpha:alpha",
-          "line": "Count tags",
-          "number": "2"
+          "id": "shop",
+          "line": "Shop",
+          "number": null
         },
-        "text": "you proposed 2 Count tags",
+        "text": "you proposed Shop",
         "what": "proposed",
         "words": "Dec 1"
       }
@@ -228,12 +216,12 @@
         "role": "+",
         "since": "2026-12-01T09:30:00Z",
         "state": "waiting",
-        "text": "needs your yes on Tag posts",
+        "text": "needs your yes on Shop",
         "waited": "<waited>",
         "waits": {
-          "id": "beta:beta",
-          "line": "Tag posts",
-          "number": "1"
+          "id": "shop",
+          "line": "Shop",
+          "number": null
         },
         "why": "reads Badge"
       }
@@ -284,7 +272,7 @@
         "has_children": true,
         "held_by": null,
         "id": "alpha:alpha",
-        "kind": "unit",
+        "kind": "parent",
         "labels": [],
         "line": "Count tags",
         "mark": "⊘",
@@ -302,7 +290,7 @@
           "text": "1 node · 1 file"
         },
         "state": "waiting",
-        "unit_kind": null
+        "task_kind": null
       },
       {
         "all": 1,
@@ -341,7 +329,7 @@
         "has_children": true,
         "held_by": null,
         "id": "beta:beta",
-        "kind": "unit",
+        "kind": "parent",
         "labels": [],
         "line": "Tag posts",
         "mark": "◇",
@@ -349,10 +337,7 @@
         "node": null,
         "number": "1",
         "parent": null,
-        "right": {
-          "kind": "proposed",
-          "text": "proposed"
-        },
+        "right": null,
         "role": null,
         "size": {
           "files": 1,
@@ -362,7 +347,7 @@
           "text": "1 node · 1 file"
         },
         "state": "proposed",
-        "unit_kind": null
+        "task_kind": null
       }
     ]
   },
@@ -372,7 +357,7 @@
     "empty": null,
     "rows": [
       {
-        "about": "a plan · 1 leaf · creates 1",
+        "about": "a plan · 2 leaves · creates 2 · reads 1",
         "buttons": [
           {
             "ask": null,
@@ -382,11 +367,11 @@
           }
         ],
         "holds_up": 0,
-        "id": "beta:beta",
+        "id": "shop",
         "kind": "proposed",
-        "line": "Tag posts",
+        "line": "Shop",
         "mark": "◇",
-        "number": "1",
+        "number": null,
         "since": "2026-12-01T09:30:00Z",
         "state": "proposed",
         "waited": "<waited>"

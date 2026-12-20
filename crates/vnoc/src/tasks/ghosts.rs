@@ -710,7 +710,7 @@ mod tests {
         let code = ListCode::parse("blog/store/base.py::Store\nblog/models/post.py::Post");
         let mut p = Rows::new();
         let top = p.top("Blog");
-        let likes = p.unit(&top, "Likes");
+        let likes = p.group(&top, "Likes");
         let _save = p.leaf(
             &likes,
             "todo",
@@ -768,7 +768,7 @@ mod tests {
         let code = ListCode::parse("blog/store/likes.py::save_like");
         let mut p = Rows::new();
         let top = p.top("Blog");
-        let likes = p.unit(&top, "Likes");
+        let likes = p.group(&top, "Likes");
         p.leaf(
             &likes,
             "todo",
@@ -806,23 +806,23 @@ mod tests {
         );
         let mut p = Rows::new();
         let top = p.top("Blog");
-        let unit = p.unit(&top, "Clean up");
+        let whole = p.group(&top, "Clean up");
         // reads first in the plan, then the writer that removes it: the lines are the writer first
-        let reader = p.leaf(&unit, "todo", &[T::reads("blog/old.py::legacy", "to see")]);
+        let reader = p.leaf(&whole, "todo", &[T::reads("blog/old.py::legacy", "to see")]);
         let remover = p.leaf(
-            &unit,
+            &whole,
             "todo",
             &[T::removes("blog/old.py::legacy", "it is dead")],
         );
         // done: not counted
         p.leaf(
-            &unit,
+            &whole,
             "done",
             &[T::changes("blog/feed.py::rank_posts", "ranked")],
         );
         // two touches on one node: one task, counted once, as the write
         let twice = p.leaf(
-            &unit,
+            &whole,
             "todo",
             &[
                 T::reads("blog/feed.py::rank_posts", "first lines"),
@@ -830,7 +830,7 @@ mod tests {
             ],
         );
         p.leaf(
-            &unit,
+            &whole,
             "todo",
             &[T::creates(
                 "blog/store/likes.py::save_like",
@@ -899,9 +899,9 @@ mod tests {
         );
         let mut p = Rows::new();
         let top = p.top("Blog");
-        let unit = p.unit(&top, "Likes");
+        let whole = p.group(&top, "Likes");
         let leaf = p.leaf(
-            &unit,
+            &whole,
             "todo",
             &[
                 T::creates("blog/api/likes.py::like_post", "the route"),
@@ -909,12 +909,12 @@ mod tests {
             ],
         );
         let register = p.leaf(
-            &unit,
+            &whole,
             "todo",
             &[T::adds("blog/api/app.py::create_app", "register it")],
         );
         let gone = p.leaf(
-            &unit,
+            &whole,
             "dropped",
             &[T::changes("blog/feed.py::build_feed", "no longer")],
         );
@@ -940,7 +940,7 @@ mod tests {
             .map(|n| (n.id.as_str(), n.ghost))
             .collect();
         assert_eq!(other, [("blog/api/app.py::create_app", false)]);
-        let parent = task_nodes(&plan, &computed, &unit, "");
+        let parent = task_nodes(&plan, &computed, &whole, "");
         assert_eq!(parent.mode, "fit");
         assert_eq!(parent.ring, None);
         assert_eq!(parent.nodes.len(), 2, "the dropped leaf lights none");

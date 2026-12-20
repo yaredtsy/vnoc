@@ -6,7 +6,7 @@
 //! **The buttons are the core's too** (TK24, `screens/01` §6): [`buttons`] asks [`act::act`] whether each of your verbs would be accepted on the task, so a button is
 //! there exactly when the verb works, and what a click sends is the verb back (`vnoc/tasksDo`, `server/tasks.rs`).
 //!
-//! - [`tree`] is the rows: the units, each with what is under it, depth first, every row with its parent and its depth so that the page folds and unfolds
+//! - [`tree`] is the rows: the tasks, each with what is under it, depth first, every row with its parent and its depth so that the page folds and unfolds
 //!   with no walk of its own. A draft is a row; a dropped task is none (its parent's row counts it).
 //! - [`panel`] is one task: its row, the brief as data and its parts as lines, its children and the ones dropped under it, its log; for a proposed one the
 //!   plan's summary line; for every one its buttons.
@@ -45,12 +45,11 @@ pub const NO_TASKS: &str = "no tasks yet: `vnoc task plan --file …` or `vnoc t
 
 // ------------------------------------------------------------------------------------------------------------------ the rows
 
-/// What a row is: a unit (what is worked and approved as one), a part of it, a leaf (one write).
+/// What a row is: a parent (a task with tasks under it), or a leaf (one write, or none).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RowKind {
-    Unit,
-    Part,
+    Parent,
     Leaf,
 }
 
@@ -121,7 +120,7 @@ pub(super) fn bar_of(counts: Counts) -> Vec<BarPiece> {
 pub struct RowView {
     pub id: String,
     pub number: Option<String>,
-    /// the row it hangs under; none for a unit
+    /// the row it hangs under; none for a task
     pub parent: Option<String>,
     pub depth: usize,
     pub kind: RowKind,
@@ -138,16 +137,16 @@ pub struct RowView {
     pub description: Option<String>,
     /// the task above that says it, when it is not the task's own
     pub description_from: Option<super::sections::DescribedFrom>,
-    /// a unit or a part: the leaves done, and all of them (the dropped not counted)
+    /// a task or a part: the leaves done, and all of them (the dropped not counted)
     pub done: Option<usize>,
     pub all: Option<usize>,
-    /// a unit or a part: how many of the tasks directly under it were dropped
+    /// a task or a part: how many of the tasks directly under it were dropped
     pub dropped: usize,
     /// whether the page may unfold it: something is under it that a row is made of
     pub has_children: bool,
     /// a leaf with no title of its own: the node its line names, with its kind
     pub node: Option<NodeRef>,
-    /// a unit or a part: how many of the leaves under it are in each state, in the bar's order (the dropped are not counted)
+    /// a task or a part: how many of the leaves under it are in each state, in the bar's order (the dropped are not counted)
     pub bar: Vec<BarPiece>,
     /// small counts with their mark: `↩ 1`, the times it changed hands
     pub chips: Vec<Chip>,
@@ -160,7 +159,7 @@ pub struct RowView {
     pub touch: Option<TouchView>,
 }
 
-/// The tree: every unit with what is under it.
+/// The tree: every task with what is under it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TreeView {
     /// whether there is a store at all
@@ -170,7 +169,7 @@ pub struct TreeView {
     /// with no store: what to say instead of rows
     pub message: Option<String>,
     pub rows: Vec<RowView>,
-    /// units that were dropped: they are no row and have no parent row to count them
+    /// tasks that were dropped: they are no row and have no parent row to count them
     pub dropped: usize,
     /// what is wrong in the files, as `list` says it
     pub problems: Vec<String>,
@@ -288,12 +287,10 @@ impl Draw<'_> {
         if self.plan.task(id).is_none() {
             return RowKind::Leaf;
         }
-        if self.computed.item(id).and_then(|i| i.unit.as_ref()) == Some(id) {
-            RowKind::Unit
-        } else if self.plan.children(id).is_empty() {
+        if self.plan.children(id).is_empty() {
             RowKind::Leaf
         } else {
-            RowKind::Part
+            RowKind::Parent
         }
     }
 
@@ -391,10 +388,19 @@ impl Draw<'_> {
             });
         }
         match self.computed.shown(id) {
-            Some(Shown::Proposed) if kind == RowKind::Unit => Some(Right {
-                kind: "proposed",
-                text: "proposed".to_string(),
-            }),
+            // the topmost task that is proposed: what *approve* is about
+            Some(Shown::Proposed)
+                if kind == RowKind::Parent
+                    && plan.state(id) == Some(Stored::Proposed)
+                    && plan
+                        .parent(id)
+                        .is_none_or(|p| plan.state(p) != Some(Stored::Proposed)) =>
+            {
+                Some(Right {
+                    kind: "proposed",
+                    text: "proposed".to_string(),
+                })
+            }
             Some(Shown::Draft) => Some(Right {
                 kind: "draft",
                 text: "draft".to_string(),
@@ -408,7 +414,7 @@ impl Draw<'_> {
         let kind = self.kind_of(id);
         let node = plan.task(id);
         let shown = self.computed.shown(id);
-        let parent_kind = matches!(kind, RowKind::Unit | RowKind::Part);
+        let parent_kind = kind == RowKind::Parent;
         let (done, all) = if parent_kind {
             let (done, all) = self.computed.progress(id);
             (Some(done), Some(all))
@@ -494,57 +500,29 @@ impl Draw<'_> {
         }
     }
 
-    /// What stands at the top of an answer about a node: the units that have a task of it, and a task of it that is in no unit (an idea, a draft under the task above the units: the tree has
-    /// no row for it, an answer about a node does, as it is a task that touches the node).
+    /// What stands at the top of an answer about a node: the tasks one level under the top that hold a task that touches it (a draft idea too: the tree has a row for it).
     pub(super) fn tops_on(
         &self,
         ranked: &std::collections::HashMap<TaskId, super::ghosts::How>,
     ) -> Vec<TaskId> {
-        fn go(
-            draw: &Draw,
-            id: &TaskId,
-            ranked: &std::collections::HashMap<TaskId, super::ghosts::How>,
-            tops: &mut Vec<TaskId>,
-        ) {
-            if !ranked.contains_key(id) {
-                return;
-            }
-            let unit = draw.computed.item(id).and_then(|i| i.unit.as_ref()) == Some(id);
-            if unit || draw.plan.children(id).is_empty() {
-                tops.push(id.clone());
-                return;
-            }
-            for child in draw.plan.children(id) {
-                go(draw, child, ranked, tops);
-            }
-        }
-        let mut tops = Vec::new();
-        for root in self.plan.roots() {
-            go(self, root, ranked, &mut tops);
-        }
-        tops
+        let level = self.plan.level(None);
+        let holding: std::collections::HashSet<TaskId> = ranked
+            .keys()
+            .filter_map(|d| self.plan.path_to(d).into_iter().find(|t| level.contains(t)))
+            .collect();
+        level.into_iter().filter(|t| holding.contains(t)).collect()
     }
 
-    /// The units that are the top of the tree, in the order of the plan, and how many were dropped. A task above units (the project's) is no row: its
-    /// units are, as `vnoc task list` has it.
+    /// The tasks that are the top of the tree, in the order of the plan, and how many were dropped: the top task's children, or each top when the plan has several. The top task
+    /// itself is no row (it is the project); every task under it is, an idea too.
     pub(super) fn tops(&self) -> (Vec<TaskId>, usize) {
-        fn go(draw: &Draw, id: &TaskId, tops: &mut Vec<TaskId>, dropped: &mut usize) {
-            let unit = draw.computed.item(id).and_then(|i| i.unit.as_ref()) == Some(id);
-            if unit {
-                if is_dropped(draw.computed, id) {
-                    *dropped += 1;
-                } else {
-                    tops.push(id.clone());
-                }
-                return;
-            }
-            for child in draw.plan.children(id) {
-                go(draw, child, tops, dropped);
-            }
-        }
         let (mut tops, mut dropped) = (Vec::new(), 0);
-        for root in self.plan.roots() {
-            go(self, root, &mut tops, &mut dropped);
+        for task in self.plan.level(None) {
+            if is_dropped(self.computed, &task) {
+                dropped += 1;
+            } else {
+                tops.push(task);
+            }
         }
         (tops, dropped)
     }
@@ -983,7 +961,7 @@ fn numbered(plan: &Plan, id: &TaskId) -> String {
     }
 }
 
-/// Every task under `id` (a leaf is itself), and what its dropped ones are not: how many tasks go to the trash with a unit.
+/// Every task under `id` (a leaf is itself), and what its dropped ones are not: how many tasks go to the trash with a task.
 fn live_tree(plan: &Plan, id: &TaskId) -> Vec<TaskId> {
     act::tree_of(plan, id)
         .into_iter()
@@ -1209,7 +1187,7 @@ pub fn no_store_turn() -> TurnView {
     }
 }
 
-/// `18 min`, `2 h`, `3 days`: whole units of the time between `since` and `now` (seconds since 1970); under a minute, `<1 min`.
+/// `18 min`, `2 h`, `3 days`: whole tasks of the time between `since` and `now` (seconds since 1970); under a minute, `<1 min`.
 pub fn waited_words(since: i64, now: i64) -> String {
     let seconds = (now - since).max(0);
     match seconds {
@@ -1230,7 +1208,7 @@ pub fn waited_words(since: i64, now: i64) -> String {
 pub struct TrashRowView {
     /// the entry's folder: what `restore` is given
     pub entry: String,
-    /// the unit that was deleted
+    /// the task that was deleted
     pub id: String,
     /// its title
     pub line: String,
@@ -1699,12 +1677,12 @@ mod tests {
     /// The day the tests ask at: a fixed one, never the machine's.
     const TODAY: Day = Day(20_800);
 
-    /// A project task above a unit of two parts: *Store* (two leaves, the second waiting for the first) and *Show* (a leaf, a draft and a leaf), and a
-    /// second unit that nobody approved.
+    /// A project task above a task of two parts: *Store* (two leaves, the second waiting for the first) and *Show* (a leaf, a draft and a leaf), and a
+    /// second task that nobody approved.
     fn plan() -> (Rows, TaskId) {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let likes = r.unit(&top, "Add likes");
+        let likes = r.group(&top, "Add likes");
         let store = r.group(&likes, "Store likes");
         r.leaf(
             &store,
@@ -1735,7 +1713,7 @@ mod tests {
             "todo",
             &[T::adds("blog/api/app.py::create_app", "register it")],
         );
-        let follows = r.unit(&top, "Follow users");
+        let follows = r.proposed(&top, "Follow users");
         r.leaf(
             &follows,
             "proposed",
@@ -1913,18 +1891,18 @@ mod tests {
         buttons(plan, computed, id).iter().map(|b| b.verb).collect()
     }
 
-    /// A proposed unit of two parts: *Store* has two leaves, *Show* has one leaf; and a unit of another project's plan that is approved.
+    /// A proposed task of two parts: *Store* has two leaves, *Show* has one leaf; and a task of another project's plan that is approved.
     fn proposed() -> (Rows, TaskId) {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let unit = r.raw(
+        let whole = r.raw(
             Some(&top),
             None,
-            "title = \"Likes\"\nunit = true\nstate = \"proposed\"\n",
+            "title = \"Likes\"\nstate = \"proposed\"\n",
             &[],
         );
         let store = r.raw(
-            Some(&unit),
+            Some(&whole),
             None,
             "title = \"Store\"\nstate = \"proposed\"\n",
             &[],
@@ -1943,7 +1921,7 @@ mod tests {
             &[T::changes("blog/feed.py::rank_posts", "rank by likes")],
         );
         let show = r.raw(
-            Some(&unit),
+            Some(&whole),
             None,
             "title = \"Show\"\nstate = \"proposed\"\n",
             &[],
@@ -1953,22 +1931,21 @@ mod tests {
             "proposed",
             &[T::changes("blog/feed.py::build_feed", "the page")],
         );
-        (r, unit)
+        (r, whole)
     }
 
     #[test]
-    fn the_top_of_what_is_proposed_has_approve_without_send_back_delete_and_drop_and_a_task_in_the_middle_has_no_approve()
-     {
+    fn any_proposed_task_has_approve_and_a_part_of_it_has_it_too() {
         let (rows, _) = proposed();
         let plan = rows.plan();
         let code = ListCode::parse(CODE);
         let computed = compute(&plan, &code);
-        let unit = n(&plan, "1");
+        let whole = n(&plan, "1");
         assert_eq!(
-            verbs(&plan, &computed, &unit),
+            verbs(&plan, &computed, &whole),
             ["approve", "approve-without", "send-back", "delete", "drop"]
         );
-        let all = buttons(&plan, &computed, &unit);
+        let all = buttons(&plan, &computed, &whole);
         assert!(all[0].primary && all[0].ask.is_none());
         let Some(Ask::Pick { choices, .. }) = &all[1].ask else {
             panic!("a pick")
@@ -1983,9 +1960,12 @@ mod tests {
         assert!(text.starts_with("Delete Likes and its "), "{text}");
         assert!(matches!(&all[2].ask, Some(Ask::Line { .. })));
         assert!(matches!(&all[4].ask, Some(Ask::Line { .. })));
-        // in the middle of the plan: refused by `approve`, so no button; it may be sent back and dropped
+        // a task in the middle of the plan is approved like any other: what is proposed under it
         let middle = n(&plan, "1.1.1");
-        assert_eq!(verbs(&plan, &computed, &middle), ["send-back", "drop"]);
+        assert_eq!(
+            verbs(&plan, &computed, &middle),
+            ["approve", "send-back", "delete", "drop"]
+        );
     }
 
     #[test]
@@ -2006,8 +1986,8 @@ mod tests {
     fn a_plan_says_its_leaves_and_what_it_changes_creates_adds_and_reads() {
         let (rows, _) = proposed();
         let plan = rows.plan();
-        let unit = n(&plan, "1");
-        let summary = plan_summary(&plan, &unit);
+        let whole = n(&plan, "1");
+        let summary = plan_summary(&plan, &whole);
         // three leaves: Like (creates, reads Post), rank_posts, build_feed
         assert_eq!(
             summary.text,
@@ -2103,10 +2083,10 @@ mod tests {
      {
         let (rows, top) = plan();
         let plan = rows.plan();
-        let unit = n(&plan, "1");
+        let whole = n(&plan, "1");
         let notes = ListNotes::new()
             .rules(&top, "stage files by path\nnever touch snapshots by hand\n")
-            .rules(&unit, "a like is never deleted\n")
+            .rules(&whole, "a like is never deleted\n")
             .note(
                 "blog/store/likes.py",
                 Note::new("Keep stores small", "first line\nsecond line\n").tagged("rule"),
@@ -2148,7 +2128,7 @@ mod tests {
         assert_eq!(
             rules[3].source,
             RuleSource::Task {
-                id: unit.to_string()
+                id: whole.to_string()
             }
         );
         assert_eq!(
@@ -2166,8 +2146,8 @@ mod tests {
             (c.touches, c.waits_for, c.waited_for_by, c.under, c.dropped),
             (2, 1, 0, 0, 0)
         );
-        let (unit, _) = panel_of_task(&rows, "1");
-        assert_eq!(unit.counts.under, unit.children.len());
+        let (whole, _) = panel_of_task(&rows, "1");
+        assert_eq!(whole.counts.under, whole.children.len());
         // no plan: no lines; eight lines: shown whole; twelve: the first eight, and the count
         assert_eq!(
             (rank.sections.plan_lines, rank.sections.plan_head),

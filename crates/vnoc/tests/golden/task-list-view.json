@@ -99,7 +99,7 @@
           "has_children": true,
           "held_by": null,
           "id": "likes:likes",
-          "kind": "unit",
+          "kind": "parent",
           "labels": [],
           "line": "Add likes",
           "mark": "◎",
@@ -117,7 +117,7 @@
             "text": "6 nodes · 5 files"
           },
           "state": "review",
-          "unit_kind": "feature"
+          "task_kind": "feature"
         },
         {
           "all": 3,
@@ -177,7 +177,7 @@
           "has_children": true,
           "held_by": null,
           "id": "likes:store",
-          "kind": "part",
+          "kind": "parent",
           "labels": [],
           "line": "Store likes",
           "mark": "◎",
@@ -195,7 +195,7 @@
             "text": "3 nodes · 2 files"
           },
           "state": "review",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": null,
@@ -264,7 +264,7 @@
             "text": "blog/models"
           },
           "state": "review",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": null,
@@ -327,7 +327,7 @@
             "text": "blog/store"
           },
           "state": "doing",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": null,
@@ -387,7 +387,7 @@
             "text": "blog/store"
           },
           "state": "ready",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": 3,
@@ -442,7 +442,7 @@
           "has_children": true,
           "held_by": null,
           "id": "likes:show",
-          "kind": "part",
+          "kind": "parent",
           "labels": [],
           "line": "Show them",
           "mark": "⊘",
@@ -460,7 +460,7 @@
             "text": "3 nodes · 3 files"
           },
           "state": "waiting",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": null,
@@ -523,7 +523,7 @@
             "text": "blog/api"
           },
           "state": "waiting",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": null,
@@ -592,7 +592,7 @@
             "text": "blog"
           },
           "state": "waiting",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": null,
@@ -652,7 +652,7 @@
             "text": "blog/api"
           },
           "state": "ready",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": 3,
@@ -694,7 +694,7 @@
           "has_children": true,
           "held_by": null,
           "id": "follows:follows",
-          "kind": "unit",
+          "kind": "parent",
           "labels": [],
           "line": "Follow users",
           "mark": "◇",
@@ -715,7 +715,7 @@
             "text": "3 nodes · 3 files"
           },
           "state": "proposed",
-          "unit_kind": "feature"
+          "task_kind": "feature"
         },
         {
           "all": null,
@@ -767,7 +767,7 @@
             "text": "blog/models"
           },
           "state": "proposed",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": null,
@@ -825,7 +825,7 @@
             "text": "blog"
           },
           "state": "proposed",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": null,
@@ -877,7 +877,7 @@
             "text": "tests"
           },
           "state": "proposed",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": 5,
@@ -919,7 +919,7 @@
           "has_children": true,
           "held_by": null,
           "id": "rename:rename",
-          "kind": "unit",
+          "kind": "parent",
           "labels": [],
           "line": "Rename Post.body to text",
           "mark": "◇",
@@ -940,7 +940,7 @@
             "text": "5 nodes · 4 files"
           },
           "state": "proposed",
-          "unit_kind": "refactor"
+          "task_kind": "refactor"
         },
         {
           "all": null,
@@ -998,7 +998,7 @@
             "text": "blog/models"
           },
           "state": "proposed",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": 4,
@@ -1040,7 +1040,7 @@
           "has_children": true,
           "held_by": null,
           "id": "rename:users",
-          "kind": "part",
+          "kind": "parent",
           "labels": [],
           "line": "update every user of the field",
           "mark": "◇",
@@ -1058,7 +1058,7 @@
             "text": "4 nodes · 3 files"
           },
           "state": "proposed",
-          "unit_kind": "list"
+          "task_kind": "list"
         },
         {
           "all": null,
@@ -1110,7 +1110,7 @@
             "text": "blog/api"
           },
           "state": "proposed",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": null,
@@ -1162,7 +1162,7 @@
             "text": "blog/api"
           },
           "state": "proposed",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": null,
@@ -1214,7 +1214,7 @@
             "text": "blog/store"
           },
           "state": "proposed",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": null,
@@ -1272,7 +1272,7 @@
             "text": "blog"
           },
           "state": "proposed",
-          "unit_kind": null
+          "task_kind": null
         }
       ],
       "title": ""

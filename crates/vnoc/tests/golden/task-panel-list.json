@@ -2,7 +2,7 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 3.2  ◇ update every user of the field              id rename:users · list · proposed\n under  Miniblog › 3 Rename Post.body to text\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n DESCRIPTION everything that reads or writes a post's body says text\n MEETS       3.2.4 ~ 1.2.2  blog/feed.py::rank_posts · both-change\n UNDER IT    3.2.1 update_post   proposed · 0 of 1\n             3.2.2 show_post     proposed · 0 of 1\n             3.2.3 search_posts  proposed · 0 of 1\n             3.2.4 rank_posts    proposed · 0 of 1\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n MORE        vnoc task show rename:users --log · --plan · --rules\n             vnoc task show rename:rename\n             vnoc task outline rename:users\n",
+    "agent_brief": " 3.2  ◇ update every user of the field              id rename:users · list · proposed\n under  Miniblog › 3 Rename Post.body to text\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n DESCRIPTION everything that reads or writes a post's body says text\n MEETS       3.2.4 ~ 1.2.2  blog/feed.py::rank_posts · both-change\n UNDER IT    3.2.1 update_post   proposed · 0 of 1\n             3.2.2 show_post     proposed · 0 of 1\n             3.2.3 search_posts  proposed · 0 of 1\n             3.2.4 rank_posts    proposed · 0 of 1\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n MORE        vnoc task show rename:users --log · --plan · --rules · --prompt\n             vnoc task show rename:rename\n             vnoc task outline rename:users\n",
     "brief": {
       "assigned": null,
       "check": null,
@@ -58,9 +58,7 @@
         "leaf": false,
         "number": "3.2",
         "shown": "proposed",
-        "step": false,
-        "title": "update every user of the field",
-        "unit": "Rename Post.body to text"
+        "title": "update every user of the field"
       },
       "leave": null,
       "meets": [
@@ -74,7 +72,7 @@
         }
       ],
       "more": [
-        "vnoc task show rename:users --log · --plan · --rules",
+        "vnoc task show rename:users --log · --plan · --rules · --prompt",
         "vnoc task show rename:rename",
         "vnoc task outline rename:users"
       ],
@@ -119,6 +117,40 @@
     },
     "buttons": [
       {
+        "ask": null,
+        "label": "Approve",
+        "primary": true,
+        "verb": "approve"
+      },
+      {
+        "ask": {
+          "choices": [
+            {
+              "id": "rename:update",
+              "label": "3.2.1 update_post"
+            },
+            {
+              "id": "rename:show",
+              "label": "3.2.2 show_post"
+            },
+            {
+              "id": "rename:search",
+              "label": "3.2.3 search_posts"
+            },
+            {
+              "id": "rename:rank",
+              "label": "3.2.4 rank_posts"
+            }
+          ],
+          "kind": "pick",
+          "prompt": "What is left out is dropped, with what is under it. Pick none to approve all.",
+          "title": "Approve 3.2 update every user of the field without…"
+        },
+        "label": "Approve without…",
+        "primary": false,
+        "verb": "approve-without"
+      },
+      {
         "ask": {
           "kind": "line",
           "prompt": "What should change? One line: it is the first thing its agent reads.",
@@ -127,6 +159,16 @@
         "label": "Send back",
         "primary": false,
         "verb": "send-back"
+      },
+      {
+        "ask": {
+          "kind": "confirm",
+          "text": "Delete update every user of the field and its 4 tasks? It goes to the trash: `vnoc task restore` brings it back.",
+          "yes": "Delete"
+        },
+        "label": "Delete",
+        "primary": false,
+        "verb": "delete"
       },
       {
         "ask": {
@@ -364,7 +406,7 @@
       "has_children": true,
       "held_by": null,
       "id": "rename:users",
-      "kind": "part",
+      "kind": "parent",
       "line": "update every user of the field",
       "mark": "◇",
       "node": null,

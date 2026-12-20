@@ -141,7 +141,7 @@
               "held_by": null,
               "id": "likes:likes",
               "idea": false,
-              "kind": "unit",
+              "kind": "parent",
               "labels": [],
               "line": "Add likes",
               "mark": "◇",
@@ -151,10 +151,7 @@
               "parent": null,
               "plan_it": null,
               "rank": null,
-              "right": {
-                "kind": "proposed",
-                "text": "proposed"
-              },
+              "right": null,
               "role": null,
               "size": {
                 "files": 5,
@@ -164,7 +161,7 @@
                 "text": "6 nodes · 5 files"
               },
               "state": "proposed",
-              "unit_kind": "feature",
+              "task_kind": "feature",
               "why": null,
               "words": "6 leaves"
             },
@@ -207,7 +204,7 @@
               "held_by": null,
               "id": "follows:follows",
               "idea": false,
-              "kind": "unit",
+              "kind": "parent",
               "labels": [],
               "line": "Follow users",
               "mark": "◇",
@@ -217,10 +214,7 @@
               "parent": null,
               "plan_it": null,
               "rank": null,
-              "right": {
-                "kind": "proposed",
-                "text": "proposed"
-              },
+              "right": null,
               "role": null,
               "size": {
                 "files": 3,
@@ -230,7 +224,7 @@
                 "text": "3 nodes · 3 files"
               },
               "state": "proposed",
-              "unit_kind": "feature",
+              "task_kind": "feature",
               "why": null,
               "words": "3 leaves"
             },
@@ -273,7 +267,7 @@
               "held_by": null,
               "id": "rename:rename",
               "idea": false,
-              "kind": "unit",
+              "kind": "parent",
               "labels": [],
               "line": "Rename Post.body to text",
               "mark": "◇",
@@ -283,10 +277,7 @@
               "parent": null,
               "plan_it": null,
               "rank": null,
-              "right": {
-                "kind": "proposed",
-                "text": "proposed"
-              },
+              "right": null,
               "role": null,
               "size": {
                 "files": 4,
@@ -296,7 +287,7 @@
                 "text": "5 nodes · 4 files"
               },
               "state": "proposed",
-              "unit_kind": "refactor",
+              "task_kind": "refactor",
               "why": null,
               "words": "5 leaves"
             }
@@ -364,7 +355,7 @@
                 "text": ""
               },
               "state": "draft",
-              "unit_kind": null,
+              "task_kind": null,
               "why": null,
               "words": "not planned"
             },
@@ -427,7 +418,7 @@
                 "text": ""
               },
               "state": "draft",
-              "unit_kind": null,
+              "task_kind": null,
               "why": null,
               "words": "not planned"
             },
@@ -490,7 +481,7 @@
                 "text": ""
               },
               "state": "draft",
-              "unit_kind": null,
+              "task_kind": null,
               "why": null,
               "words": "not planned"
             }

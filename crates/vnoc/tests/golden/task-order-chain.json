@@ -163,7 +163,7 @@
       "has_children": true,
       "held_by": null,
       "id": "likes:store",
-      "kind": "part",
+      "kind": "parent",
       "leaves": [
         {
           "all": null,
@@ -360,7 +360,7 @@
       "has_children": true,
       "held_by": null,
       "id": "likes:show",
-      "kind": "part",
+      "kind": "parent",
       "leaves": [
         {
           "all": null,

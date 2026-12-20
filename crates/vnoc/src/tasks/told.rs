@@ -952,7 +952,7 @@ mod tests {
 
     // ---- documents (`model/07` §4.4)
 
-    /// A project task with two documents (one `always`), a unit with one of its own, and two leaves, one that names a document of the project.
+    /// A project task with two documents (one `always`), a task with one of its own, and two leaves, one that names a document of the project.
     fn with_docs() -> (Rows, TaskId, TaskId, TaskId, TaskId) {
         let mut r = Rows::new();
         let project = r.raw(
@@ -961,14 +961,14 @@ mod tests {
             "title = \"Minicart\"\nhome = \"docs/\"\n\n[[doc]]\npath = \"style.md\"\nname = \"style\"\nalways = true\nwhy = \"how the blog is written\"\n\n[[doc]]\npath = \"likes.md\"\nname = \"likes\"\nwhy = \"what a like is\"\n\n[[doc]]\nurl = \"https://example.com/api\"\nname = \"api\"\nwhy = \"their routes\"\n",
             &[],
         );
-        let unit = r.raw(
+        let whole = r.raw(
             Some(&project),
             None,
-            "title = \"Add likes\"\nunit = true\n\n[[doc]]\npath = \"docs/own.md\"\nwhy = \"the unit's own\"\n",
+            "title = \"Add likes\"\n\n[[doc]]\npath = \"docs/own.md\"\nwhy = \"the unit's own\"\n",
             &[],
         );
         let plain = r.leaf(
-            &unit,
+            &whole,
             "todo",
             &[T::creates(
                 "blog/models/like.py::Like",
@@ -976,7 +976,7 @@ mod tests {
             )],
         );
         let naming = r.raw(
-            Some(&unit),
+            Some(&whole),
             None,
             "state = \"todo\"\ndocs = [\"likes\", \"nowhere\"]\n",
             &[T::creates(
@@ -984,12 +984,12 @@ mod tests {
                 "keep one like",
             )],
         );
-        (r, project, unit, plain, naming)
+        (r, project, whole, plain, naming)
     }
 
     #[test]
     fn a_task_that_names_no_document_sees_its_own_and_those_above_it_marked_always() {
-        let (rows, project, unit, plain, _) = with_docs();
+        let (rows, project, whole, plain, _) = with_docs();
         let plan = rows.plan();
         let notes = ListNotes::new();
         let leaf = told(&plan, &plain, &notes);
@@ -1004,8 +1004,8 @@ mod tests {
                 level: Level::Project
             }
         );
-        // the unit sees its own, and the one marked always above it
-        let own = told(&plan, &unit, &notes);
+        // the task sees its own, and the one marked always above it
+        let own = told(&plan, &whole, &notes);
         let paths: Vec<_> = own.docs.iter().map(|d| d.path.clone().unwrap()).collect();
         assert_eq!(paths, vec!["docs/style.md", "docs/own.md"]);
     }

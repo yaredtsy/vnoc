@@ -23,7 +23,7 @@ commands
 
 | Group | Command | Does | Phase |
 |---|---|---|---|
-| **read** (anyone) | `show <id>` | the brief (§3). `--log`, `--plan`, `--json`. `--changes`: what changed in its words since the tasks under it were written. `--rules`: every rule it is told, in full, with where each is from. On a step: `--prompt`, the brief as a prompt to paste | 1 |
+| **read** (anyone) | `show <id>` | the brief (§3). `--log`, `--plan`, `--json`. `--changes`: what changed in its words since the tasks under it were written. `--rules`: every rule it is told, in full, with where each is from. On a task with tasks under it: `--prompt`, the brief as a prompt to paste | 1 |
 | | `list` | the tree: units; `<id>` for one level under it; `--all`; `--state ready`; `--mine` | 1 |
 | | `turn` | *Your turn*: everything that waits for a person | 1 |
 | | `outline [<id>] [--depth n] [--nodes]` | the tree, as a plan draws it, from the top or from any task down: levels, keys, states, one line each (the title). `--nodes`: each leaf's write beside it, with a ghost marked | 1 |
@@ -57,8 +57,8 @@ commands
 | | `stop <id>` | ask its holder to hand back | 1 |
 | | `need <id> --on <id> --why "…"` · `--remove` | a need by hand. An agent may add one between leaves of the unit it holds | 1 |
 | | `drop <id> "<why>"` · `keep <id>` | call a task off; keep an experiment | 1 · 2 |
-| | `delete <unit>` · `restore <entry>` | to the trash and back | 1 |
-| | `export [<unit>]` · `import <file>` | the plan, or one unit, as one file | 1 |
+| | `delete <id>` · `restore <entry>` | to the trash and back: any task, with what is under it | 1 |
+| | `export [<id>]` · `import <file>` | the plan, or one task with what is under it, as one file | 1 |
 | | `start <unit>` · `run <id>` | a worktree for a unit; start an agent ([`03`](03-agent-and-model.md)) | 4 |
 
 ## 2. Rules for all of them
@@ -235,7 +235,7 @@ already proposed: likes (k1a0), the same 5 tasks. Nothing written.
 | the order of the file is the order of the plan | `place` is made from it |
 | each read has a `node` and a `why`: the why is required. A read is the one touch that has a why | a context node says what it is needed for |
 | `kind` on a task is your word for a unit (feature, bug). What a `creates` makes is `node-kind`: `function` · `class` · `file` · `folder` | one key, one meaning |
-| the marks: `unit = true` · `step = true` · `commit = "<message>"` on any task ([`../model/00`](../model/00-one-rule.md) §4). With no `unit` in the file, its top task is the unit | |
+| the mark: `commit = "<message>"` on any task ([`../model/00`](../model/00-one-rule.md) §4). A key the form does not have, `unit` and `step` too, is an unknown key | |
 | `no-code = true` on any task: it writes no code, and nothing under it does; a write under it is refused. With `options = […]` it is a question: `options` needs `no-code`, its own or from above. `assigned = "you"` or an agent's name says who does it; the nearest wins, and *Your turn* has a ready task assigned to you. A leaf with no write and no `no-code` is a draft | [`../model/07`](../model/07-plans-and-tasks.md) §4.2, [`../model/00`](../model/00-one-rule.md) §7 |
 | **a question the plan can answer, it answers**: `ok = { <name> = "<why>" }` on a task. For `similar`, `still-used` | one key for every check of a plan, in place of one key each |
 | a read of a node that nothing creates yet says who will: `{ node, why, from = "<key or id of a draft>" }` | a need on that draft, which moves down when it is split ([`../model/03`](../model/03-needs-flags-experiments.md) §1). Without `from` it is refused, with the drafts that could |
@@ -243,9 +243,9 @@ already proposed: likes (k1a0), the same 5 tasks. Nothing written.
 | `due = "YYYY-MM-DD"` on any task: when it must be done ([`../storage/02`](../storage/02-the-files.md) §2). It is approved with the plan; after that only you change it | a date is yours: the agent writes the one you gave |
 | a key V-NOC does not know is **refused** (Vercel's rule) | a misspelled `chnages` must not become a task that touches nothing |
 | it arrives `proposed`, under the name of whoever ran it | |
-| **the answer** lists, for every task: its id · its number · ghosts made · needs computed · flags it would raise · `similar` to answer ([`../model/02`](../model/02-ghosts-and-new-code.md) §5) · for a `changes` or `removes`: **in how many other nodes its node is named, and how many of them a leaf of the plan changes** · a leaf **another unit waits for** that has no commit point of its own · and **NEW FOLDERS AND FILES**: drawn as a tree, each with its line and the leaves that wait for it; one that no task creates says *no task of its own* and lists the leaves that write into it ([`../model/02`](../model/02-ghosts-and-new-code.md) §2). The core adds no task | the agent sees what its plan does before you do, and can fix it |
+| **the answer** lists, for every task: its id · its number · ghosts made · needs computed · flags it would raise · `similar` to answer ([`../model/02`](../model/02-ghosts-and-new-code.md) §5) · for a `changes` or `removes`: **in how many other nodes its node is named, and how many of them a leaf of the plan changes** · a leaf **a task elsewhere in the plan waits for** that has no commit point of its own · and **NEW FOLDERS AND FILES**: drawn as a tree, each with its line and the leaves that wait for it; one that no task creates says *no task of its own* and lists the leaves that write into it ([`../model/02`](../model/02-ghosts-and-new-code.md) §2). The core adds no task | the agent sees what its plan does before you do, and can fix it |
 | `--dry-run` prints that answer and writes nothing | |
-| `--replace <unit>` puts a new tree in the place of a proposed unit (one that was sent back). Refused once any of it was approved: then tasks are added, edited and dropped one by one | an approved plan is not swapped under an agent that works on it |
+| `--replace <task>` puts a new tree in the place of a proposed task (one that was sent back). Refused once any of it was approved: then tasks are added, edited and dropped one by one | an approved plan is not swapped under an agent that works on it |
 | `--under <id> --replace` plans again the part under a task that nobody has started: what is doing, in review or done is kept, and the answer is the difference node by node. On an approved plan it is a `plan-change` | a part of a plan that was wrong is planned again where it is wrong ([`../model/07`](../model/07-plans-and-tasks.md) §4.1) |
 
 ## 5. The work verbs
@@ -272,8 +272,8 @@ Each is one record, `by: "you"`.
 
 | Verb | On | Effect |
 |---|---|---|
-| `approve` | **the top of what is proposed**: a proposed unit, or a proposed branch inside a unit whose parent is approved (a draft that was split). A task above units is never approved: it is never worked. A task in the middle of a proposed unit is refused, naming the unit | it and everything under it becomes `todo`. `--without <id>` drops those first |
-| `send-back` | a proposed unit · a leaf in review · a proposal | [`../model/05`](../model/05-situations-and-settings.md) §5. The line is required |
+| `approve` | **any task**: what is proposed under it. A task in the middle of a proposed plan is approved alone, and what is above it stays proposed | it and everything under it that is proposed becomes `todo`. `--without <id>` drops those first |
+| `send-back` | a proposed task · a leaf in review · a proposal | [`../model/05`](../model/05-situations-and-settings.md) §5. The line is required |
 | `pass` | a leaf in review, or any task above it that has closed. By an agent: refused in the first build. Once an agent's stage is built: only at a stage `by = "agent"` of the task's `[[reviewer]]`, with a why, and never by the agent that finished it or anything under it | `done`; a `passed` record with each node's hash. On a parent it passes everything under it that is not passed yet |
 | `answer` | a question | the leaf is ready again; whoever takes it reads the answer first |
 | `answer` | a question: an agent's, the core's, a leaf that is one | an `answer` record; it is kept |
@@ -311,7 +311,7 @@ reviewer passes or sends back that task, never one it built) and to rule 8 (`fin
 1. **Plan from the top, one layer at a time.** Branch by what the user can do after it, never by folder. Split only the branch that is about to be worked; leave the rest as drafts.
 2. **Plan in nodes.** Read the code with `vnoc` first. Every leaf writes one node; say why in one line. For new code a leaf is usually a file; for a change to code that exists, a function. What else must change because of it goes into that leaf's **ripple**, each node with its tie; prefer `after` to `with`. Say `adds` when you only add. A read of something only a draft will create says which draft: `from`.
 3. **Search before you create.** `vnoc find <name>` before any `creates`.
-4. **Three marks, when you write a plan.** `unit` on a part one agent can work on its own branch: put it where the parts share the least code. `step` on leaves that are one sitting. `commit` on the tasks after which the branch should be green and the work is worth a look by itself.
+4. **One mark, when you write a plan.** `commit` on the tasks after which the branch should be green and the work is worth a look by itself.
 5. **Your plan is proposed.** Do not start before a person approved it. Do not approve, pass or answer anything yourself.
 6. **One leaf at a time:** `next`, a `note` on what you will do, the work, a `note` after each thing done (`--ran`, `--got`), then `finish`. In `finish`, say what was unexpected and what you left out: the next task is told. When an earlier leaf turns out wrong, `reopen` it and say why: do not fix it quietly inside the one in hand, and do not make a "fix" task for it.
 7. **Stay in the plan.** To change or read a node that is not in your leaf, `touch` it first.

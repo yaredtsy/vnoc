@@ -105,7 +105,7 @@ function FromAbove({ part, what, from }: { part: string; what: string; from: Tas
 }
 
 /**
- * **Fields** (docs/29-tasks/screens/02 §6): the id (copyable), the unit's kind, labels, who made it and when, the skills that hold, who it is assigned to and that it writes no code (each with the task above that says it, when it is not the task's own), one to a row. Words in the window's font; the id is
+ * **Fields** (docs/29-tasks/screens/02 §6): the id (copyable), the task's kind, labels, who made it and when, the skills that hold, who it is assigned to and that it writes no code (each with the task above that says it, when it is not the task's own), one to a row. Words in the window's font; the id is
  * the editor's.
  */
 export function Fields({ sections }: { sections: TaskSections }) {

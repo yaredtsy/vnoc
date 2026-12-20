@@ -19,7 +19,7 @@ export interface OverviewActions {
   focus(id: string): void;
   /** a button of a row of *your turn*: *Look* selects, the others send the core's verb */
   press(id: string, button: TaskButton): void;
-  /** *n drafts, not planned yet*: where the core says (`to`): the Backlog for ideas, the List grouped by state for the draft parts of a unit */
+  /** *n drafts, not planned yet*: where the core says (`to`): the Backlog for ideas, the List grouped by state for the draft parts of a task */
   drafts(to: "backlog" | "list"): void;
 }
 

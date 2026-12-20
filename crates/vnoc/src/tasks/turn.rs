@@ -1,11 +1,11 @@
 //! *Your turn*: everything that waits for a person (`docs/29-tasks/agents/02-commands.md` §1 `turn`, `model/06` E6; `build/03` TK4).
 //!
-//! Three kinds of thing: a **proposed unit** (a plan that nobody approved), a **leaf in review** (finished, and nobody passed it), and an **open question**
+//! Three kinds of thing: a **proposed task** (a plan that nobody approved), a **leaf in review** (finished, and nobody passed it), and an **open question**
 //! (an `ask` in a log that has no answer yet), and a **ready task assigned to you** (`assigned`: a question when it has options, a thing to do otherwise). Each has the time it began to wait, and the longest comes first (E6: *how long, and
 //! what it holds up*). Nothing here reads a disk: it is given the plan, what is computed of it and the logs.
 //!
 //! Left for later steps: a situation that is `you` or `confirm` (TK12), a leaf *changed after you passed* (TK6), and the setting `[tasks] review`, which with
-//! `unit` keeps finished leaves out of this list until their unit closes (`model/08` §5; TK6 reads it).
+//! `task` keeps finished leaves out of this list until their task closes (`model/08` §5; TK6 reads it).
 
 use std::collections::BTreeMap;
 
@@ -21,7 +21,7 @@ use super::task::Stored;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
-    /// a unit whose plan is not approved
+    /// a task whose plan is not approved
     Proposed,
     /// a leaf that was finished and is not passed
     Review,
@@ -68,8 +68,11 @@ pub fn your_turn(plan: &Plan, computed: &Computed, logs: &BTreeMap<TaskId, Log>)
         let Some(node) = plan.task(&id) else { continue };
         let log = logs.get(&id);
         let shown = computed.shown(&id);
-        let is_unit = computed.item(&id).and_then(|i| i.unit.as_ref()) == Some(&id);
-        if is_unit && shown == Some(Shown::Proposed) {
+        // each topmost proposed task: what *approve* is about (`model/00` §4)
+        let topmost = plan
+            .parent(&id)
+            .is_none_or(|p| plan.state(p) != Some(Stored::Proposed));
+        if topmost && plan.state(&id) == Some(Stored::Proposed) {
             rows.push((
                 order,
                 Row {
@@ -288,17 +291,17 @@ mod tests {
             .collect()
     }
 
-    /// Two units: one proposed, one approved with a leaf in review, a leaf with an open question and a leaf whose question was answered.
+    /// Two tasks: one proposed, one approved with a leaf in review, a leaf with an open question and a leaf whose question was answered.
     fn plan() -> (Rows, TaskId, TaskId, TaskId, TaskId, TaskId) {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let proposed = r.unit(&top, "Likes");
+        let proposed = r.proposed(&top, "Likes");
         r.leaf(
             &proposed,
             "proposed",
             &[T::creates("blog/models/like.py::Like", "what a like holds")],
         );
-        let approved = r.unit(&top, "Follows");
+        let approved = r.group(&top, "Follows");
         let in_review = r.leaf(
             &approved,
             "review",
@@ -367,9 +370,9 @@ mod tests {
     fn a_pick_that_waits_for_you_and_a_reopened_answer_leave_the_question_open() {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let unit = r.unit(&top, "Likes");
+        let whole = r.group(&top, "Likes");
         let leaf = r.leaf(
-            &unit,
+            &whole,
             "doing",
             &[T::changes("blog/feed.py::rank_posts", "rank by likes")],
         );
@@ -392,9 +395,9 @@ mod tests {
     fn a_plan_with_nothing_waiting_has_no_rows() {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let unit = r.unit(&top, "Likes");
+        let whole = r.group(&top, "Likes");
         r.leaf(
-            &unit,
+            &whole,
             "todo",
             &[T::changes("blog/feed.py::rank_posts", "rank by likes")],
         );
@@ -409,29 +412,29 @@ mod tests {
      {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let unit = r.unit(&top, "Likes");
+        let whole = r.group(&top, "Likes");
         // by hand: `no-code`, assigned to you; a question: the same with options; research: `no-code`, assigned to nobody
         let by_hand = r.raw(
-            Some(&unit),
+            Some(&whole),
             None,
             "title = \"try it on a real blog\"\nno-code = true\nassigned = \"you\"\nstate = \"todo\"\n",
             &[],
         );
         let own = r.raw(
-            Some(&unit),
+            Some(&whole),
             None,
             "title = \"may a user like their own post?\"\nno-code = true\nassigned = \"you\"\nstate = \"todo\"\noptions = [\"yes\", \"no\"]\n",
             &[],
         );
         r.raw(
-            Some(&unit),
+            Some(&whole),
             None,
             "title = \"how does the feed rank today?\"\nno-code = true\nstate = \"todo\"\n",
             &[],
         );
         // a leaf that writes code, under a task assigned to you: assigned from above, three levels down
         let part = r.raw(
-            Some(&unit),
+            Some(&whole),
             None,
             "title = \"the store\"\nassigned = \"you\"\n",
             &[],
@@ -450,7 +453,7 @@ mod tests {
         r.needs(&waiting, &own);
         // assigned to an agent: not yours
         let theirs = r.raw(
-            Some(&unit),
+            Some(&whole),
             None,
             "title = \"write the docs\"\nno-code = true\nassigned = \"claude\"\nstate = \"todo\"\n",
             &[],

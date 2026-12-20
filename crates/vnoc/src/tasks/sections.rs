@@ -250,7 +250,7 @@ pub struct Made {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Fields {
     pub id: String,
-    /// the unit's word for it: `feature`, `bug`
+    /// the task's word for it: `feature`, `bug`
     pub kind: Option<String>,
     pub labels: Vec<LabelRow>,
     pub made: Option<Made>,

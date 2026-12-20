@@ -25,7 +25,7 @@ const shownOf = (box: HTMLElement | null, id: string) => {
 };
 
 /**
- * The TASKS section (docs/29-tasks/screens/02 §2, build/05 TK22): under TOURS. Folded it says its name; open it is the units the core gave, each folded, and what is under one a level at a time.
+ * The TASKS section (docs/29-tasks/screens/02 §2, build/05 TK22): under TOURS. Folded it says its name; open it is the tasks the core gave, each folded, and what is under one a level at a time.
  * It draws the core's rows (`TasksTree`) and nothing computed here: which rows are on screen is `rows.ts`'s, and a click is a request (`taskSelect`). It unfolds by itself the first time a
  * plan appears, as the TOURS section does for a tour somebody else started.
  */
@@ -244,7 +244,7 @@ export function TasksSection() {
         </DropdownMenu>
       </div>
       {legendOpen && tree !== null && <Legend legend={tree.legend} />}
-      {/* the two lists: every unit, or what waits for you (build/01 §6, TK22 and TK24) */}
+      {/* the two lists: every task, or what waits for you (build/01 §6, TK22 and TK24) */}
       {!folded && (
         <div role="tablist" aria-label="Show" data-part="filter" className="flex h-[22px] flex-none items-center gap-2.5 border-b border-b-border px-3 text-[12px]">
           {(["all", "node", "turn"] as const satisfies readonly Filter[]).map((name) => (

@@ -36,7 +36,7 @@ export function BacklogView({ view, selected, copied, actions }: { view: TasksBa
   return (
     <div data-part="backlog" className="min-h-0 min-w-0 flex-1 overflow-auto px-3 py-2">
       {view.lists.map((list, i) => (
-        <ListView key={list.owner?.id ?? "units"} list={list} index={i} many={view.lists.length > 1} selected={selected} copied={copied} opened={opened} toggle={toggle} dragging={dragging} setDragging={setDragging} over={over} setOver={setOver} actions={actions} />
+        <ListView key={list.owner?.id ?? "tasks"} list={list} index={i} many={view.lists.length > 1} selected={selected} copied={copied} opened={opened} toggle={toggle} dragging={dragging} setDragging={setDragging} over={over} setOver={setOver} actions={actions} />
       ))}
     </div>
   );
@@ -211,7 +211,7 @@ function Row({
           }
           right={
             <span data-part="backlog-meta" className="flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
-              {row.unit_kind !== null && <span data-part="kind">{row.unit_kind}</span>}
+              {row.task_kind !== null && <span data-part="kind">{row.task_kind}</span>}
               <span data-part="words" className={cn(row.idea && "italic")}>
                 {row.words}
               </span>

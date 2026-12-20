@@ -25,7 +25,7 @@ pub struct Frame {
     /// with no store, or no task: the words to say instead of the view
     pub message: Option<String>,
     pub plan_hint: Option<PlanHint>,
-    /// the task above the units (the project's); none when the plan has none
+    /// the top task (the project's), when the plan has just one; none when it has none or several
     pub top: Option<String>,
     pub focus: Option<String>,
     /// the focus the page asked for is not in the plan any more: this is the project
@@ -82,18 +82,13 @@ pub fn focus_of(
 pub fn frame(
     plan: &Plan,
     problems: &[Problem],
-    computed: &Computed,
     rev: u64,
     focus: Option<&TaskId>,
     focus_gone: Option<String>,
     today: Day,
     empty: bool,
 ) -> Frame {
-    let top = plan
-        .roots()
-        .iter()
-        .find(|r| computed.item(r).is_some_and(|i| i.unit.is_none()))
-        .cloned();
+    let top = plan.top().cloned();
     Frame {
         store: true,
         rev,
@@ -106,7 +101,7 @@ pub fn frame(
         top: top.as_ref().map(ToString::to_string),
         focus: focus.map(ToString::to_string),
         focus_gone,
-        crumbs: focus.map_or_else(Vec::new, |f| crumbs_of(plan, computed, f)),
+        crumbs: focus.map_or_else(Vec::new, |f| crumbs_of(plan, f)),
         problems: problems.iter().map(ToString::to_string).collect(),
         problems_line: (!problems.is_empty()).then(|| {
             format!(

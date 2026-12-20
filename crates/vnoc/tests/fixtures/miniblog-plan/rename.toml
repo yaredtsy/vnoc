@@ -11,7 +11,6 @@ under       = "TOP"
 title       = "Rename Post.body to text"
 description = "the field body of a post becomes text, in every node that reads or writes it"
 kind        = "refactor"
-unit        = true
 plan        = '''
 The field `body` of a post becomes `text`, everywhere it is used.
 '''

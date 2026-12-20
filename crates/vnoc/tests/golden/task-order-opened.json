@@ -463,7 +463,7 @@
       "has_children": true,
       "held_by": null,
       "id": "likes:likes",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [
         {
           "all": null,
@@ -793,7 +793,7 @@
       "has_children": true,
       "held_by": null,
       "id": "follows:follows",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [
         {
           "all": null,
@@ -979,7 +979,7 @@
       "has_children": true,
       "held_by": null,
       "id": "rename:rename",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [
         {
           "all": null,
@@ -1265,7 +1265,7 @@
       "has_children": true,
       "held_by": null,
       "id": "big:search",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [],
       "line": "Search the blog",
       "mark": "⊘",
@@ -1312,7 +1312,7 @@
       "has_children": true,
       "held_by": null,
       "id": "big:folder",
-      "kind": "part",
+      "kind": "parent",
       "leaves": [
         {
           "all": null,
@@ -1402,7 +1402,7 @@
       "has_children": true,
       "held_by": null,
       "id": "big:search-0",
-      "kind": "part",
+      "kind": "parent",
       "leaves": [
         {
           "all": null,
@@ -1942,7 +1942,7 @@
       "has_children": true,
       "held_by": null,
       "id": "big:search-1",
-      "kind": "part",
+      "kind": "parent",
       "leaves": [],
       "line": "Search the blog, part 2",
       "mark": "⊘",
@@ -2032,7 +2032,7 @@
       "has_children": true,
       "held_by": null,
       "id": "big:search-2",
-      "kind": "part",
+      "kind": "parent",
       "leaves": [],
       "line": "Search the blog, part 3",
       "mark": "⊘",
@@ -2122,7 +2122,7 @@
       "has_children": true,
       "held_by": null,
       "id": "big:search-3",
-      "kind": "part",
+      "kind": "parent",
       "leaves": [],
       "line": "Search the blog, part 4",
       "mark": "⊘",
@@ -2212,7 +2212,7 @@
       "has_children": true,
       "held_by": null,
       "id": "big:search-4",
-      "kind": "part",
+      "kind": "parent",
       "leaves": [],
       "line": "Search the blog, part 5",
       "mark": "⊘",
@@ -2310,7 +2310,7 @@
       "has_children": true,
       "held_by": null,
       "id": "big:tags",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [],
       "line": "Tag posts",
       "mark": "⊘",
@@ -2400,7 +2400,7 @@
       "has_children": true,
       "held_by": null,
       "id": "big:export",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [],
       "line": "Export a blog",
       "mark": "⊘",
@@ -2490,7 +2490,7 @@
       "has_children": true,
       "held_by": null,
       "id": "big:stats",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [],
       "line": "Count what is read",
       "mark": "⊘",

@@ -863,19 +863,14 @@ fn do_edit(
     let loaded = store.read();
     let plan = &loaded.plan;
     let code = IndexCode::new(project, index);
-    // an idea about a node (`New Task Here…`) names no task: it is a draft under the one above the units, which the plan knows
+    // an idea about a node (`New Task Here…`) names no task: it is a draft under the one above the tasks, which the plan knows
     let id = if params.verb == "add" && params.about.is_some() && params.id.is_empty() {
-        let computed = compute(plan, &code);
-        match plan
-            .roots()
-            .iter()
-            .find(|r| computed.item(r).is_some_and(|i| i.unit.is_none()))
-        {
+        match plan.top() {
             Some(top) => top.clone(),
             None => {
                 return Ok(refused(&[Refusal::new(
                     None,
-                    "an idea is a draft under the task above the units, and this plan has none",
+                    "an idea is a draft under a task that has tasks under it, and this plan has none",
                     "`vnoc task add --under <id> \"the idea\"`",
                 )]));
             }

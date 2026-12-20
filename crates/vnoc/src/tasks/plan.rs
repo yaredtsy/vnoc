@@ -195,14 +195,7 @@ impl Plan {
         self.check_the_tasks();
     }
 
-    fn has_unit_below(&self, id: &TaskId) -> bool {
-        self.nodes[id]
-            .children
-            .iter()
-            .any(|c| self.nodes[c].file.unit || self.has_unit_below(c))
-    }
-
-    /// The tree is numbered from the tasks under each top: **a top has no number**, whether it is a unit, above units or a leaf; the tasks under it are
+    /// The tree is numbered from the tasks under each top: **a top has no number**, whether it has tasks under it or is a leaf; the tasks under it are
     /// 1, 2, … by place, and under them 2.1, 2.2, … Two tops each number their own tasks from 1 (`model/07` §4.6).
     /// A number is its place among its siblings counted from 1, whatever a place is: no task is `0`.
     fn number_the_tree(&mut self) {
@@ -271,30 +264,6 @@ impl Plan {
                 );
                 ignored.push(id.clone());
             }
-            if file.unit
-                && self
-                    .path_to(&id)
-                    .iter()
-                    .rev()
-                    .skip(1)
-                    .any(|above| self.nodes[above].file.unit)
-            {
-                problem(
-                    &id,
-                    "is a `unit` inside a `unit`: one branch has one owner".to_string(),
-                );
-            }
-            if file.step
-                && node
-                    .children
-                    .iter()
-                    .any(|c| !self.nodes[c].children.is_empty())
-            {
-                problem(
-                    &id,
-                    "is a `step`, and not all its subtasks are leaves".to_string(),
-                );
-            }
             if file.has_write()
                 && let Some(held) = told::no_code(self, &id).filter(|h| h.value)
             {
@@ -326,7 +295,7 @@ impl Plan {
                 }
             }
             if let Some(key) = &file.key {
-                keys.entry((self.unit_of(&id), key.clone()))
+                keys.entry((self.work_of(&id), key.clone()))
                     .or_default()
                     .push(id.clone());
             }
@@ -336,7 +305,7 @@ impl Plan {
             problem(
                 &tasks[0],
                 format!(
-                    "the `key` `{key}` is used by {} in one unit: a key is unique in its unit",
+                    "the `key` `{key}` is used by {} in one plan: a key is unique in its plan (the task under the top that holds it)",
                     names.join(", ")
                 ),
             );
@@ -456,15 +425,32 @@ impl Plan {
         }
     }
 
-    /// The unit a task is worked in: the nearest task at or above it with the mark `unit`; with no mark under its top, that top. `None` for a task
-    /// above units ([`model/00`] §4).
-    pub fn unit_of(&self, id: &TaskId) -> Option<TaskId> {
-        let path = self.path_to(id);
-        if let Some(unit) = path.iter().rev().find(|t| self.nodes[*t].file.unit) {
-            return Some(unit.clone());
+    /// The top of the tree: the one task with no parent, when the plan has just one and it has tasks under it. With several tops (separate plans, side by side), or one that
+    /// is a leaf, there is none, and the level under the project is each of them ([`Plan::level`]).
+    pub fn top(&self) -> Option<&TaskId> {
+        match self.roots.as_slice() {
+            [only] if !self.children(only).is_empty() => Some(only),
+            _ => None,
         }
-        let top = path.first()?;
-        (!self.has_unit_below(top)).then(|| top.clone())
+    }
+
+    /// The task one level under the top that holds `id`, or `id` itself when it is that task; with no top task (several tops, or a lone leaf), the top that holds it.
+    /// What the words of a plan name: *Add likes*, when the task is *Store likes* under it.
+    pub fn work_of(&self, id: &TaskId) -> Option<TaskId> {
+        let path = self.path_to(id);
+        match (self.top(), path.as_slice()) {
+            (Some(top), [first, second, ..]) if first == top => Some(second.clone()),
+            (_, [first, ..]) => Some(first.clone()),
+            _ => None,
+        }
+    }
+
+    /// The tasks a view shows one level under `focus`: its children. At the top, with no focus: the top task's children, or every top when the plan has several.
+    pub fn level(&self, focus: Option<&TaskId>) -> Vec<TaskId> {
+        match focus.or_else(|| self.top()) {
+            Some(task) => self.children(task).to_vec(),
+            None => self.roots.clone(),
+        }
     }
 }
 
@@ -590,11 +576,11 @@ mod tests {
 
     #[test]
     fn numbers_follow_the_places_and_a_place_between_two_sorts_between_them() {
-        // a project top, above two units: it has no number; the units are 1 and 2, their leaves 1.1, 1.2 …
+        // a project top, above two tasks: it has no number; the tasks are 1 and 2, their leaves 1.1, 1.2 …
         let files = [
             ("k0t0", task(None, 1.0, "title = \"Miniblog\"\n")),
-            ("k1w1", task(Some("k0t0"), 1.0, "unit = true\n")),
-            ("k2w2", task(Some("k0t0"), 2.0, "unit = true\n")),
+            ("k1w1", task(Some("k0t0"), 1.0, "")),
+            ("k2w2", task(Some("k0t0"), 2.0, "")),
             ("k1e1", leaf("k1w1", 1.0, "")),
             ("k1e3", leaf("k1w1", 3.0, "")),
             ("k1e2", leaf("k1w1", 1.5, "")),
@@ -624,7 +610,7 @@ mod tests {
 
     #[test]
     fn a_top_has_no_number_and_the_tasks_under_it_are_numbered_from_1() {
-        // the Minicart plan: two tops, each a unit by having no mark under it. Each top has no number; each numbers its own tasks from 1
+        // the Minicart plan: two tops. Each top has no number; each numbers its own tasks from 1
         let files = [
             ("k1a1", task(None, 1.0, "title = \"Add discount codes\"\n")),
             ("k2b2", task(None, 2.0, "title = \"Give the stock back\"\n")),
@@ -653,10 +639,12 @@ mod tests {
                 ("k3m3", None)
             ])
         );
-        for t in ["k1a1", "k1e1", "k2e1"] {
-            let unit = if t.starts_with("k1") { "k1a1" } else { "k2b2" };
-            assert_eq!(p.unit_of(&id(t)), Some(id(unit)), "{t}");
-        }
+        assert_eq!(p.top(), None, "several tops: the plan has no top task");
+        assert_eq!(
+            p.level(None),
+            ids(&["k1a1", "k2b2", "k3m3"]),
+            "each top is a task of the level"
+        );
     }
 
     /// `model/07` §4.6, the picture: "Add discount codes" has no number; its tasks are 1 and 2; the third leaf of 2 is 2.3.
@@ -691,10 +679,10 @@ mod tests {
     fn a_first_child_is_1_whatever_its_place_is() {
         let files = [
             ("k0t0", task(None, 1.0, "title = \"Miniblog\"\n")),
-            ("k1w1", task(Some("k0t0"), 0.0, "unit = true\n")),
+            ("k1w1", task(Some("k0t0"), 0.0, "")),
             ("k1e1", leaf("k1w1", 0.0, "")),
             ("k1e2", leaf("k1w1", 1.0, "")),
-            ("k2w2", task(Some("k0t0"), 1.0, "unit = true\n")),
+            ("k2w2", task(Some("k0t0"), 1.0, "")),
             ("k2e1", leaf("k2w2", 0.5, "")),
         ];
         let refs: Vec<(&str, &str)> = files.iter().map(|(i, t)| (*i, t.as_str())).collect();
@@ -737,32 +725,43 @@ mod tests {
     }
 
     #[test]
-    fn the_unit_of_a_task_is_the_nearest_mark_at_or_above_it_and_a_task_above_units_has_none() {
+    fn the_top_is_the_one_task_with_tasks_under_it_and_the_level_is_what_is_one_under_the_focus() {
         let files = [
             ("k0t0", task(None, 1.0, "")),
-            ("k1w1", task(Some("k0t0"), 1.0, "unit = true\n")),
-            ("k1s1", task(Some("k1w1"), 1.0, "step = true\n")),
-            ("k1e1", leaf("k1s1", 1.0, "")),
-            ("k2g2", task(Some("k0t0"), 2.0, "")),
-            ("k2w2", task(Some("k2g2"), 1.0, "unit = true\n")),
+            ("k1w1", task(Some("k0t0"), 1.0, "")),
+            ("k1e1", leaf("k1w1", 1.0, "")),
+            ("k2w2", task(Some("k0t0"), 2.0, "")),
             ("k2e1", leaf("k2w2", 1.0, "")),
             ("k9e9", leaf("k0t0", 3.0, "")),
         ];
         let refs: Vec<(&str, &str)> = files.iter().map(|(i, t)| (*i, t.as_str())).collect();
         let p = plan(&refs);
-        let unit = |t: &str| p.unit_of(&id(t));
-        assert_eq!(unit("k1w1"), Some(id("k1w1")), "a unit is its own");
-        assert_eq!(unit("k1s1"), Some(id("k1w1")));
-        assert_eq!(unit("k1e1"), Some(id("k1w1")));
-        assert_eq!(unit("k2e1"), Some(id("k2w2")));
-        assert_eq!(unit("k0t0"), None, "above units");
-        assert_eq!(unit("k2g2"), None, "above units");
+        assert_eq!(p.top(), Some(&id("k0t0")));
         assert_eq!(
-            unit("k9e9"),
-            None,
-            "a leaf under no unit, with units beside it"
+            p.level(None),
+            ids(&["k1w1", "k2w2", "k9e9"]),
+            "at the top: the top task's children, a leaf among them"
         );
-        assert_eq!(unit("zzzz"), None);
+        assert_eq!(p.level(Some(&id("k1w1"))), ids(&["k1e1"]));
+        assert_eq!(p.level(Some(&id("k9e9"))), ids(&[]));
+        // the task one level under the top that holds a task: what a plan's words name
+        assert_eq!(p.work_of(&id("k1e1")), Some(id("k1w1")));
+        assert_eq!(p.work_of(&id("k1w1")), Some(id("k1w1")));
+        assert_eq!(p.work_of(&id("k9e9")), Some(id("k9e9")));
+        assert_eq!(
+            p.work_of(&id("k0t0")),
+            Some(id("k0t0")),
+            "the top has none above it"
+        );
+        // a plan of one task alone has no top: the level is that task
+        let alone = task(
+            None,
+            1.0,
+            "state = \"todo\"\n\n[[touch]]\nrole = \"changes\"\nnode = \"a.py::f\"\n",
+        );
+        let p = plan(&[("k0t0", &alone)]);
+        assert_eq!(p.top(), None);
+        assert_eq!(p.level(None), ids(&["k0t0"]));
     }
 
     #[test]
@@ -1022,11 +1021,11 @@ mod tests {
     }
 
     #[test]
-    fn two_tasks_with_one_key_in_a_unit_are_one_problem_and_in_two_units_none() {
+    fn two_tasks_with_one_key_in_a_plan_are_one_problem_and_in_two_plans_none() {
         let files = [
             ("k0t0", task(None, 1.0, "")),
-            ("k1w1", task(Some("k0t0"), 1.0, "unit = true\n")),
-            ("k2w2", task(Some("k0t0"), 2.0, "unit = true\n")),
+            ("k1w1", task(Some("k0t0"), 1.0, "")),
+            ("k2w2", task(Some("k0t0"), 2.0, "")),
             ("k1e1", leaf("k1w1", 1.0, "key = \"TK1\"\n")),
             ("k1e2", leaf("k1w1", 2.0, "key = \"TK1\"\n")),
             ("k1e3", leaf("k1w1", 3.0, "key = \"TK2\"\n")),
@@ -1049,14 +1048,14 @@ mod tests {
         with_more.push(("k1e4", more));
         let refs: Vec<(&str, &str)> = with_more.iter().map(|(i, t)| (*i, t.as_str())).collect();
         assert_eq!(plan(&refs).problems.len(), 1);
-        // with no unit mark, a top is the unit: its tasks share the keys of it
+        // two tasks directly under the top are two plans: the same key is no problem. Under a top that is alone with no top above it, its tasks are one plan
         let files = [
             ("k0t0", task(None, 1.0, "")),
             ("k1e1", leaf("k0t0", 1.0, "key = \"A\"\n")),
             ("k1e2", leaf("k0t0", 2.0, "key = \"A\"\n")),
         ];
         let refs: Vec<(&str, &str)> = files.iter().map(|(i, t)| (*i, t.as_str())).collect();
-        assert_eq!(plan(&refs).problems.len(), 1);
+        assert_eq!(plan(&refs).problems.len(), 0);
     }
 
     #[test]
@@ -1088,48 +1087,19 @@ mod tests {
     }
 
     #[test]
-    fn a_unit_inside_a_unit_is_one_problem_for_the_inner_one() {
-        let files = [
-            ("k0t0", task(None, 1.0, "unit = true\n")),
-            ("k1w1", task(Some("k0t0"), 1.0, "unit = true\n")),
-            ("k2w2", task(Some("k1w1"), 1.0, "unit = true\n")),
-            ("k2e1", leaf("k2w2", 1.0, "")),
-            ("k3w3", task(Some("k0t0"), 2.0, "")),
-            ("k3e1", leaf("k3w3", 1.0, "")),
-        ];
-        let refs: Vec<(&str, &str)> = files.iter().map(|(i, t)| (*i, t.as_str())).collect();
-        let p = plan(&refs);
-        let inner: Vec<_> = p.problems.iter().map(|x| x.task.clone().unwrap()).collect();
-        assert_eq!(inner, ids(&["k1w1", "k2w2"]), "{:?}", p.problems);
-        // units side by side, and one under a task that is not one: none
+    fn a_task_nests_in_a_task_to_any_depth_and_a_word_this_version_does_not_know_is_no_problem() {
+        // one task in another, and in another: nothing in a plan says how deep, and a stored file with keys of a version before is read like any file with an unknown key
         let files = [
             ("k0t0", task(None, 1.0, "")),
-            ("k1w1", task(Some("k0t0"), 1.0, "unit = true\n")),
-            ("k2g2", task(Some("k0t0"), 2.0, "")),
-            ("k2w2", task(Some("k2g2"), 1.0, "unit = true\n")),
-            ("k1e1", leaf("k1w1", 1.0, "")),
-            ("k2e1", leaf("k2w2", 1.0, "")),
+            ("k1w1", task(Some("k0t0"), 1.0, "")),
+            ("k2w2", task(Some("k1w1"), 1.0, "")),
+            ("k3w3", task(Some("k2w2"), 1.0, "")),
+            ("k3e1", leaf("k3w3", 1.0, "")),
+            ("k4w4", task(Some("k0t0"), 2.0, "words = true\n")),
+            ("k4e1", leaf("k4w4", 1.0, "")),
         ];
         let refs: Vec<(&str, &str)> = files.iter().map(|(i, t)| (*i, t.as_str())).collect();
         assert_eq!(plan(&refs).problems, vec![]);
-    }
-
-    #[test]
-    fn a_step_whose_subtasks_are_not_all_leaves_is_one_problem() {
-        let files = [
-            ("k0t0", task(None, 1.0, "")),
-            ("k1s1", task(Some("k0t0"), 1.0, "step = true\n")),
-            ("k1e1", leaf("k1s1", 1.0, "")),
-            ("k1g2", task(Some("k1s1"), 2.0, "")),
-            ("k1e3", leaf("k1g2", 1.0, "")),
-            ("k2s2", task(Some("k0t0"), 2.0, "step = true\n")),
-            ("k2e1", leaf("k2s2", 1.0, "")),
-            ("k2e2", leaf("k2s2", 2.0, "")),
-        ];
-        let refs: Vec<(&str, &str)> = files.iter().map(|(i, t)| (*i, t.as_str())).collect();
-        let p = plan(&refs);
-        assert_eq!(p.problems.len(), 1, "{:?}", p.problems);
-        assert_eq!(p.problems[0].task, Some(id("k1s1")));
     }
 
     #[test]

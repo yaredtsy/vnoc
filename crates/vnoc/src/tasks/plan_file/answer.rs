@@ -97,7 +97,7 @@ pub struct Answer {
     pub dry_run: bool,
     pub tasks: Vec<AnswerTask>,
     pub new_files: Vec<NewNode>,
-    /// a leaf another unit waits for that has no commit point of its own
+    /// a leaf another task waits for that has no commit point of its own
     pub waited_for: Vec<String>,
     pub told: Vec<ToldLeaf>,
     /// a folder that has no rule note beside one that has
@@ -105,7 +105,7 @@ pub struct Answer {
     pub difference: Vec<DiffRow>,
     /// the nodes of a draft's scope that nothing writes, a write outside it, a draft with no scope
     pub scope: Vec<String>,
-    /// what else is said, one line each (a ghost of another unit, …)
+    /// what else is said, one line each (a ghost of another task, …)
     pub notices: Vec<String>,
     /// the nodes the split was expected to give, and how each was answered
     pub expected: Vec<String>,

@@ -136,7 +136,7 @@ fn about(part: &str) -> &'static str {
 pub struct Head {
     /// the focus's title; at the top the project's name
     pub title: String,
-    /// `3 units · 10 leaves`, or for a unit `6 leaves · 5 nodes · 3 files`
+    /// `3 tasks · 10 leaves`, or for a task `6 leaves · 5 nodes · 3 files`
     pub size: String,
     /// the counts by state, in the bar's words: `3 done · 1 doing · 2 ready`
     pub counts: String,
@@ -180,7 +180,7 @@ pub struct DraftsLine {
     pub count: usize,
     /// `3 drafts, not planned yet`
     pub text: String,
-    /// where its click goes: `backlog` when they are ideas (drafts under the project, or a release), `list` for the draft parts of a unit
+    /// where its click goes: `backlog` when they are ideas (drafts under the project, or a release), `list` for the draft parts of a task
     pub to: &'static str,
 }
 
@@ -277,7 +277,7 @@ pub struct OverviewView {
     /// with no store, or no task: the words to say instead of the parts
     pub message: Option<String>,
     pub plan_hint: Option<PlanHint>,
-    /// the task above the units (the project's); none when the plan has none
+    /// the task above the tasks (the project's); none when the plan has none
     pub top: Option<String>,
     pub focus: Option<String>,
     /// the focus the page asked for is not in the plan any more: this is the project
@@ -409,18 +409,21 @@ fn approved_at(log: Option<&Log>) -> Option<&str> {
     })
 }
 
-/// What a record says, as one verb; none for a record that is only a trace of another (`finish` is `state → review`, `passed` is `state → done`, and the approval of a unit is written on each task under it).
-fn verb_of(record: &Record, is_unit: bool) -> Option<String> {
+/// What a record says, as one verb; none for a record that is only a trace of another (`finish` is `state → review`, `passed` is `state → done`, and the approval of a task is written on each
+/// task under it). `root`: the task of the record is the first of its plan, as it was made.
+fn verb_of(record: &Record, root: bool) -> Option<String> {
     Some(match record {
         Record::Made(m) => match m.how {
-            super::log::How::Plan if is_unit => "proposed".to_string(),
+            super::log::How::Plan if root => "proposed".to_string(),
             super::log::How::Plan => return None,
             super::log::How::Add => "added".to_string(),
         },
         Record::State(s) if s.from == s.to => return None,
         Record::State(s) => match (s.from, s.to) {
-            // approving a unit writes the same record on each task under it: the unit's is the act, the others are its trace
-            (Stored::Proposed, Stored::Todo) if is_unit => "approved".to_string(),
+            // approving a task writes the same record on each task under it: the task's own says `approved`, the others `approved with …`
+            (Stored::Proposed, Stored::Todo) if s.why.as_deref() == Some("approved") => {
+                "approved".to_string()
+            }
             (Stored::Proposed, Stored::Todo) => return None,
             // a draft that was given subtasks (`plan --under`): it became the plan
             (Stored::Draft, _) => "planned".to_string(),
@@ -466,17 +469,21 @@ fn will_not_move(shown: Option<Shown>) -> bool {
     matches!(shown, Some(Shown::Proposed | Shown::Draft | Shown::Dropped))
 }
 
-/// What would move a leaf that waits for `on`, in words, and the task the words name. A proposed task is approved with its plan: the words name the unit.
+/// What would move a leaf that waits for `on`, in words, and the task the words name. A proposed task is approved with what is proposed under it: the words name the topmost proposed task
+/// that holds it.
 fn what_would_move(plan: &Plan, computed: &Computed, on: &TaskId) -> (String, TaskId) {
     match computed.shown(on) {
         Some(Shown::Proposed) => {
-            let unit = computed
-                .item(on)
-                .and_then(|i| i.unit.clone())
-                .unwrap_or_else(|| on.clone());
+            let mut asked = on.clone();
+            while let Some(parent) = plan.parent(&asked) {
+                if plan.state(parent) != Some(Stored::Proposed) {
+                    break;
+                }
+                asked = parent.clone();
+            }
             (
-                format!("needs your yes on {}", brief::title_of(plan, &unit)),
-                unit,
+                format!("needs your yes on {}", brief::title_of(plan, &asked)),
+                asked,
             )
         }
         Some(Shown::Draft) => (
@@ -532,11 +539,7 @@ pub fn overview(
         Some(f) => draw.shown_under(f),
         None => tops.clone(),
     };
-    let top = plan
-        .roots()
-        .iter()
-        .find(|r| computed.item(r).is_some_and(|i| i.unit.is_none()))
-        .cloned();
+    let top = plan.top().cloned();
 
     // everything at or under the focus, in the plan's order
     let order: HashMap<TaskId, usize> = plan
@@ -584,14 +587,19 @@ pub fn overview(
         None => list::sum_counts(computed, &tops),
     };
     let bar = bar_of(counts);
-    let units = children
-        .iter()
-        .filter(|c| draw.kind_of(c) == RowKind::Unit)
-        .count();
-    let size = if units > 0 {
+    // at the top the tasks are counted (*3 tasks · 14 leaves*); inside one, what is under it is the leaves, their nodes and their files
+    let parents = if focus.is_none() {
+        children
+            .iter()
+            .filter(|c| draw.kind_of(c) == RowKind::Parent)
+            .count()
+    } else {
+        0
+    };
+    let size = if parents > 0 {
         format!(
             "{} · {}",
-            plural(units, "unit", "units"),
+            plural(parents, "task", "tasks"),
             plural(counts.leaves(), "leaf", "leaves")
         )
     } else {
@@ -689,7 +697,7 @@ pub fn overview(
             None => {}
         }
     }
-    // above the units the drafts are ideas, and their line goes to the Backlog: the ideas directly under the top task, which are not among the units (an unmarked draft is no top)
+    // the drafts directly under a task that holds a list are ideas, and their line goes to the Backlog
     let owners = owners_of(plan, computed, focus.as_ref());
     let to = if owners.is_empty() { "list" } else { "backlog" };
     if !owners.is_empty() {
@@ -742,7 +750,7 @@ pub fn overview(
     };
 
     // stuck: what will not move unless someone acts. A leaf that waits, and has a need on a task that is proposed (it needs a yes), a draft (it needs a plan) or dropped.
-    // One that waits for a task that can move is not stuck: waiting is the plan working. The longest first: a leaf has waited since it was made, or since its unit was
+    // One that waits for a task that can move is not stuck: waiting is the plan working. The longest first: a leaf has waited since it was made, or since its task was
     // approved, whichever is later
     let mut waiting: Vec<(Option<String>, usize, &TaskId, TaskId)> = leaves
         .iter()
@@ -754,15 +762,17 @@ pub fn overview(
                 .map(|need| &need.on)
                 .find(|on| will_not_move(computed.shown(on)))?
                 .clone();
-            let unit = computed.item(id).and_then(|i| i.unit.as_ref());
-            let since = [
-                made_at(logs.get(id)),
-                unit.and_then(|u| approved_at(logs.get(u))),
-            ]
-            .into_iter()
-            .flatten()
-            .max()
-            .map(str::to_string);
+            // the nearest task above it that was approved: the leaf was not worked on before that
+            let approved = plan
+                .path_to(id)
+                .iter()
+                .rev()
+                .find_map(|t| approved_at(logs.get(t)));
+            let since = [made_at(logs.get(id)), approved]
+                .into_iter()
+                .flatten()
+                .max()
+                .map(str::to_string);
             Some((since, order[id], id, on))
         })
         .collect();
@@ -861,9 +871,15 @@ pub fn overview(
     let mut lines: Vec<(&str, usize, usize, &str, String, &TaskId)> = Vec::new();
     for id in &scope {
         let Some(log) = logs.get(id) else { continue };
-        let is_unit = draw.kind_of(id) == RowKind::Unit;
         for (at, record) in log.records.iter().enumerate() {
-            let (Some(head), Some(verb)) = (record.head(), verb_of(record, is_unit)) else {
+            // the first of its plan: the task above it was not made in the same write
+            let root = match (record, plan.parent(id).and_then(|p| logs.get(p))) {
+                (Record::Made(m), Some(above)) => !above.records.iter().any(
+                    |r| matches!(r, Record::Made(a) if a.head.at == m.head.at && a.how == m.how),
+                ),
+                _ => true,
+            };
+            let (Some(head), Some(verb)) = (record.head(), verb_of(record, root)) else {
                 continue;
             };
             lines.push((head.at.as_str(), order[id], at, head.by.as_str(), verb, id));
@@ -957,7 +973,7 @@ pub fn overview(
         focus: focus.as_ref().map(ToString::to_string),
         focus_gone,
         crumbs: match &focus {
-            Some(f) => crumbs_of(plan, computed, f),
+            Some(f) => crumbs_of(plan, f),
             None => Vec::new(),
         },
         head,
@@ -1000,12 +1016,12 @@ mod tests {
         crate::tours::time::parse("2026-12-14T11:00:00Z").unwrap()
     }
 
-    /// A project task above two units. *Add likes* (approved): *Store likes* (`Like`, then `save_like` that reads it) and *Show them* (`rank_posts` reads
+    /// A project task above two tasks. *Add likes* (approved): *Store likes* (`Like`, then `save_like` that reads it) and *Show them* (`rank_posts` reads
     /// `save_like`, and a draft). *Follow users* (nobody approved it) changes `rank_posts` too.
     fn rows() -> Rows {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let likes = r.unit(&top, "Add likes");
+        let likes = r.group(&top, "Add likes");
         let store = r.group(&likes, "Store likes");
         r.leaf(
             &store,
@@ -1030,7 +1046,7 @@ mod tests {
             ],
         );
         r.draft(&show, "think about paging");
-        let follows = r.unit(&top, "Follow users");
+        let follows = r.proposed(&top, "Follow users");
         r.leaf(
             &follows,
             "proposed",
@@ -1090,7 +1106,7 @@ mod tests {
         let plan = rows.plan();
         let v = view_of(&rows, &[], None);
         assert_eq!(v.head.title, "Minicart");
-        assert_eq!(v.head.size, "2 units · 5 leaves");
+        assert_eq!(v.head.size, "2 tasks · 5 leaves");
         assert_eq!(v.head.leaves, 5);
         let code = ListCode::parse(CODE);
         let computed = compute(&plan, &code);
@@ -1105,7 +1121,7 @@ mod tests {
             today(),
         );
         assert_eq!(v.head.bar, list.bar);
-        // focused on a unit: the unit's title, and its leaves, nodes and files
+        // focused on a task: the task's title, and its leaves, nodes and files
         let likes = n(&plan, "1");
         let v = view_of(&rows, &[], Some(&likes));
         assert_eq!(v.head.title, "Add likes");
@@ -1148,8 +1164,8 @@ mod tests {
             v.work.drafts.as_ref().unwrap().text,
             "1 draft, not planned yet"
         );
-        // a draft part of a unit is no idea: its line goes to the List, as it did before the Backlog
-        assert_eq!(v.work.drafts.as_ref().unwrap().to, "list");
+        // a draft child of the focus is an idea of it: its line goes to the Backlog of the focus
+        assert_eq!(v.work.drafts.as_ref().unwrap().to, "backlog");
         assert_eq!(v.work.rows.len(), 1);
     }
 
@@ -1173,12 +1189,12 @@ mod tests {
         assert_eq!(v.next_up.count, 1);
     }
 
-    /// *Add likes* (approved), with a leaf for each way of waiting: for a leaf of a unit nobody has approved (`User`), for a draft, for a task that was dropped, and for
+    /// *Add likes* (approved), with a leaf for each way of waiting: for a leaf of a task nobody has approved (`User`), for a draft, for a task that was dropped, and for
     /// leaves that can move. *Follow users* is proposed.
     fn waiting_rows() -> (Rows, [TaskId; 8]) {
         let mut r = Rows::new();
         let top = r.top("Shop");
-        let likes = r.unit(&top, "Add likes");
+        let likes = r.group(&top, "Add likes");
         let like = r.leaf(
             &likes,
             "todo",
@@ -1199,13 +1215,13 @@ mod tests {
                 T::reads("blog/models/like.py::Like", "what it counts"),
             ],
         );
-        let follows = r.unit(&top, "Follow users");
+        let follows = r.proposed(&top, "Follow users");
         let user = r.leaf(
             &follows,
             "proposed",
             &[T::creates("blog/models/user.py::User", "who follows")],
         );
-        // waits for a leaf of a unit nobody has approved
+        // waits for a leaf of a task nobody has approved
         let by_user = r.leaf(
             &likes,
             "todo",
@@ -1258,7 +1274,7 @@ mod tests {
             .iter()
             .map(|r| (r.row.id.clone(), r.text.as_str()))
             .collect();
-        // `count` waits for a leaf that can move, so it is not here. The others have waited since the unit was approved (10:00), `paged` since it was made (10:20): last
+        // `count` waits for a leaf that can move, so it is not here. The others have waited since the task was approved (10:00), `paged` since it was made (10:20): last
         let order = [&by_user, &gone, &paged];
         assert_eq!(
             stuck.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(),
@@ -1273,7 +1289,7 @@ mod tests {
         assert_eq!(stuck[0].1, "needs your yes on Follow users");
         assert_eq!(stuck[1].1, "needs 1.3 gone, which was dropped");
         assert_eq!(stuck[2].1, "needs a plan for think about paging");
-        // the words name what a click goes to: the unit to approve, not its leaf
+        // the words name what a click goes to: the task to approve, not its leaf
         assert_eq!(
             v.stuck.rows[0].waits.as_ref().unwrap().id,
             follows.to_string()
@@ -1299,14 +1315,14 @@ mod tests {
         // a plan where every leaf waits for one that can move: nothing is stuck
         let mut plain = Rows::new();
         let top = plain.top("Shop");
-        let unit = plain.unit(&top, "Add likes");
+        let whole = plain.group(&top, "Add likes");
         plain.leaf(
-            &unit,
+            &whole,
             "todo",
             &[T::creates("blog/models/like.py::Like", "one like")],
         );
         plain.leaf(
-            &unit,
+            &whole,
             "todo",
             &[
                 T::creates("blog/store/likes.py::count", "how many"),
@@ -1323,10 +1339,10 @@ mod tests {
     fn a_part_has_every_row_and_no_cut() {
         let mut r = Rows::new();
         let top = r.top("Shop");
-        let unit = r.unit(&top, "Add likes");
+        let whole = r.group(&top, "Add likes");
         for i in 0..30 {
             r.leaf(
-                &unit,
+                &whole,
                 "todo",
                 &[T::creates(&format!("blog/likes/l{i}.py::l{i}"), "a like")],
             );
@@ -1346,7 +1362,7 @@ mod tests {
             .iter()
             .map(|b| (b.node.name.as_str(), b.count, b.title.as_str()))
             .collect();
-        // `rank_posts`: changed by 1.2.1 and by 2.1. `Like` and `save_like` are each in two leaves of one unit (a create and a read)
+        // `rank_posts`: changed by 1.2.1 and by 2.1. `Like` and `save_like` are each in two leaves of one task (a create and a read)
         assert!(busy.contains(&("rank_posts", 2, "1.2.1 · 2.1")), "{busy:?}");
         assert!(
             busy.contains(&("save_like", 2, "1.1.2 · 1.2.1")),
@@ -1408,11 +1424,15 @@ mod tests {
                 ),
                 (
                     &likes,
-                    r#"{"type":"state","id":"e2","by":"you","at":"2026-12-14T10:42:00Z","from":"proposed","to":"todo"}"#,
+                    r#"{"type":"state","id":"e2","by":"you","at":"2026-12-14T10:42:00Z","from":"proposed","to":"todo","why":"approved"}"#,
                 ),
                 (
                     &follows,
                     r#"{"type":"made","id":"e3","by":"claude-b","at":"2026-12-13T09:00:00Z","how":"plan"}"#,
+                ),
+                (
+                    &n(&plan, "1.1"),
+                    r#"{"type":"made","id":"e7","by":"claude-a","at":"2026-12-14T10:40:00Z","how":"plan"}"#,
                 ),
                 (
                     &like,
@@ -1420,7 +1440,7 @@ mod tests {
                 ),
                 (
                     &like,
-                    r#"{"type":"state","id":"e6","by":"you","at":"2026-12-14T10:42:00Z","from":"proposed","to":"todo"}"#,
+                    r#"{"type":"state","id":"e6","by":"you","at":"2026-12-14T10:42:00Z","from":"proposed","to":"todo","why":"approved with 1 Add likes"}"#,
                 ),
                 (
                     &like,
@@ -1435,7 +1455,7 @@ mod tests {
             .iter()
             .map(|r| (r.words.as_str(), r.text.as_str()))
             .collect();
-        // a `made` of a leaf made by a plan is its unit's, the approval written on a leaf is its unit's, a `seen` is a trace: none is a line
+        // a `made` of a task made by a plan is the plan's first task's, the approval written on a task under the one approved is that one's, a `seen` is a trace: none is a line
         assert_eq!(
             got,
             [
@@ -1445,7 +1465,7 @@ mod tests {
             ]
         );
         assert_eq!(v.lately.rows[0].task.id, likes.to_string());
-        // focused on the second unit: only its lines
+        // focused on the second task: only its lines
         let v = view_of(
             &rows,
             &[
@@ -1629,8 +1649,8 @@ mod tests {
         );
         let rows = rows();
         let plan = rows.plan();
-        let unit = n(&plan, "1");
-        for focus in [None, Some(&unit)] {
+        let whole = n(&plan, "1");
+        for focus in [None, Some(&whole)] {
             let v = view_of(&rows, &[], focus);
             assert_eq!(abouts(&v), WORDS, "focus {focus:?}");
         }

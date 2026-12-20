@@ -2,8 +2,8 @@
 // A property the core may leave out (`skip_serializing_if`) is `?:`; every other is written one to a line, which is how `tasks.test.ts` reads them: it checks each against the Rust goldens
 // (`crates/vnoc/tests/golden/task-*.json`), so a key one side has and the other has not fails there.
 
-/** What a row is: a unit (what is worked and approved as one), a part of it, a leaf (one write). */
-export type TaskRowKind = "unit" | "part" | "leaf";
+/** What a row is: a parent (a task with tasks under it), or a leaf (one write, or none). */
+export type TaskRowKind = "parent" | "leaf";
 
 /** The one thing on the right of a row: who has it, what it waits for, or that nobody approved the plan. */
 export interface TaskRight {
@@ -43,7 +43,7 @@ export interface TaskChip {
 export interface TaskRow {
   id: string;
   number: string | null;
-  /** the row it hangs under; null for a unit */
+  /** the row it hangs under; null for a task at the top of the rows */
   parent: string | null;
   depth: number;
   kind: TaskRowKind;
@@ -60,16 +60,16 @@ export interface TaskRow {
   /** the task above that says it, when it is not the task's own */
   description_from: TaskDescribedFrom | null;
   right: TaskRight | null;
-  /** a unit or a part: the leaves done and all of them (the dropped not counted); null on a leaf */
+  /** a parent: the leaves done and all of them (the dropped not counted); null on a leaf */
   done: number | null;
   all: number | null;
-  /** a unit or a part: how many of the tasks directly under it were dropped */
+  /** a parent: how many of the tasks directly under it were dropped */
   dropped: number;
   /** something is under it that a row is made of: the page may unfold it */
   has_children: boolean;
   /** a leaf with no title of its own: the node its line names, with its kind */
   node: TaskNodeRef | null;
-  /** a unit or a part: how many of the leaves under it are in each state, in the bar's order (the dropped are not counted) */
+  /** a parent: how many of the leaves under it are in each state, in the bar's order (the dropped are not counted) */
   bar: TaskBarPiece[];
   /** small counts with their mark: `↩ 1`, the times it changed hands */
   chips: TaskChip[];
@@ -154,7 +154,7 @@ export interface TaskLegend {
   roles: TaskLegendRole[];
 }
 
-/** `vnoc/tasks`: the units, each with what is under it, depth first. */
+/** `vnoc/tasks`: the tasks under the top, each with what is under it, depth first. */
 export interface TasksTree {
   /** false: there is no store, and `rows` is empty */
   store: boolean;
@@ -163,7 +163,7 @@ export interface TasksTree {
   /** with no store: what to say instead of rows */
   message: string | null;
   rows: TaskRow[];
-  /** units that were dropped: they are no row, and have no parent row to count them */
+  /** tasks at the top that were dropped: they are no row, and have no parent row to count them */
   dropped: number;
   /** what is wrong in the files, as `vnoc task list` says it */
   problems: string[];
@@ -219,7 +219,7 @@ export interface TaskChanged {
   words: string;
 }
 
-/** One label of a unit. */
+/** One label of a task. */
 export interface TaskListLabel {
   key: string;
   value: string;
@@ -230,8 +230,8 @@ export interface TaskListRow extends TaskRow {
   size: TaskSize;
   /** its date, where it is drawn: on the task that carries it, and below it only when late */
   due: TaskDue | null;
-  /** the unit's word for it (feature, bug) */
-  unit_kind: string | null;
+  /** the task's own word for it (feature, bug) */
+  task_kind: string | null;
   labels: TaskListLabel[];
   changed: TaskChanged | null;
   /** false for a parent that is only there because something under it was found */
@@ -253,7 +253,7 @@ export interface TaskCrumb {
   title: string;
   /** `1 Add likes`: as the brief says a task above */
   text: string;
-  /** the task above the units: the page says *All tasks* in its place */
+  /** the top task: the page says *All tasks* in its place */
   project: boolean;
 }
 
@@ -288,7 +288,7 @@ export interface TasksFrame {
   /** with no store, or no task: what to say instead of rows */
   message: string | null;
   plan_hint: TaskPlanHint | null;
-  /** the task above the units (the project's), where `+` puts a new unit; null when the plan has none */
+  /** the top task (the project's), where `+` puts a new task; null when the plan has none, or several */
   top: string | null;
   /** the focus as the core has it; null at *All tasks* */
   focus: string | null;
@@ -334,7 +334,7 @@ export interface TasksOverviewParams {
 export interface TaskOverviewHead {
   /** the focus's title; at the top the project's name */
   title: string;
-  /** `3 units · 10 leaves`, or for a unit `6 leaves · 5 nodes · 3 files` */
+  /** `3 tasks · 10 leaves`, or inside a task `6 leaves · 5 nodes · 3 files` */
   size: string;
   /** the counts by state, in the bar's words: `3 done · 1 doing · 2 ready` */
   counts: string;
@@ -382,7 +382,7 @@ export interface TaskOverviewDrafts {
   count: number;
   /** `3 drafts, not planned yet` */
   text: string;
-  /** where its click goes: `backlog` for ideas (drafts under the project or a release), `list` for the draft parts of a unit */
+  /** where its click goes: `backlog` for ideas (drafts that are children of a task), `list` otherwise */
   to: "backlog" | "list";
 }
 
@@ -679,7 +679,7 @@ export interface TasksOrder extends TasksFrame {
 
 /** What `vnoc/tasksBacklog` is asked. */
 export interface TasksBacklogParams {
-  /** only the list of this task, when it is above units; none is the project */
+  /** only the list of this task, when it has tasks under it; none is the project */
   focus?: string;
 }
 
@@ -704,7 +704,7 @@ export interface TaskBacklogSection {
   key: "in_work" | "proposed" | "next" | "dropped" | "done";
   /** `IN WORK` · `PROPOSED` · `NEXT` · `DROPPED` · `DONE` */
   title: string;
-  /** `2 units · 7 leaves`, `a plan: your yes`, `drag to rank` */
+  /** `2 tasks · 7 leaves`, `a plan: your yes`, `drag to rank` */
   note: string | null;
   count: number;
   /** the line is drawn over this section */
@@ -726,7 +726,7 @@ export interface TaskBacklogOwner {
 
 /** One ranked list: the sections of one top task. */
 export interface TaskBacklogList {
-  /** null: the plan has no task above its units */
+  /** null: the plan has no task with tasks under it */
   owner: TaskBacklogOwner | null;
   /** *+ Add an idea…* puts a draft under this task (`vnoc/tasksDo` `add`); null when there is none */
   add_under: string | null;
@@ -816,7 +816,7 @@ export interface TaskBoardProposed extends TaskListRow {
 /** The head of the Board. */
 export interface TaskBoardHead {
   title: string;
-  /** `3 units · 10 leaves` */
+  /** `3 tasks · 10 leaves` */
   size: string;
   show: "cards" | "leaves";
 }
@@ -1167,7 +1167,7 @@ export interface TaskMade {
 /** The small facts: id, kind, labels, who made it and when, the skills that hold, who it is assigned to, and whether it writes no code. */
 export interface TaskFields {
   id: string;
-  /** the unit's word for it: `feature`, `bug` */
+  /** your word for it: `feature`, `bug` */
   kind: string | null;
   labels: TaskLabelRow[];
   made: TaskMade | null;
@@ -1359,7 +1359,7 @@ export interface TasksDoParams {
 export interface TrashRow {
   /** the entry's folder: what `restore` is given */
   entry: string;
-  /** the unit that was deleted */
+  /** the task that was deleted */
   id: string;
   line: string;
   /** how many tasks come back with it */

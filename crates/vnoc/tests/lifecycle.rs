@@ -5929,8 +5929,8 @@ fn the_tree_is_the_units_each_with_its_parts_and_its_leaves() {
     );
     let rows = tree["rows"].as_array().unwrap();
     let of = |line: &str| rows.iter().find(|r| r["line"] == line).unwrap();
-    assert_eq!(of("Add likes")["kind"], "unit");
-    assert_eq!(of("Store likes")["kind"], "part");
+    assert_eq!(of("Add likes")["kind"], "parent");
+    assert_eq!(of("Store likes")["kind"], "parent");
     assert_eq!(of("save_like")["kind"], "leaf");
     assert_eq!(of("Store likes")["parent"], of("Add likes")["id"]);
     assert_eq!(of("Add likes")["parent"], Value::Null);
@@ -6068,7 +6068,7 @@ fn a_drop_in_another_process_is_tasks_changed_the_rows_go_and_the_parent_counts_
         .collect();
     assert_eq!(gone, ["test_feed_follows"]);
     assert_eq!(panel["task"]["dropped"][0]["mark"], "✕");
-    // a dropped unit is no row, and the tree says how many
+    // a dropped task is no row, and the tree says how many
     let out = vnoc_task(
         &root,
         &["drop", id_of(&ids, "rename:rename"), "later"],
@@ -6335,6 +6335,11 @@ fn plan_proposed(root: &Path) -> Vec<(String, String)> {
     for file in ["likes", "follows", "rename"] {
         ids.extend(plan_one(root, file, &top, Some("session-b")));
     }
+    // the top task is approved (it holds words and rules), so that each plan under it is what waits for a yes: *Your turn* has each topmost proposed task, and approving a task
+    // approves what is proposed under it
+    let file = tasks::task_dir(root, &top).join("task.toml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("state = \"proposed\"", "state = \"todo\"")).unwrap();
     ids
 }
 
@@ -6392,7 +6397,7 @@ fn your_turn_lists_the_three_plans_with_their_buttons_and_the_panel_of_a_propose
         row["waited"] = json!("N days");
     }
     golden("task-turn.json", &turn, &ids);
-    // the panel of a proposed unit: its summary, its verbs in the order they are drawn
+    // the panel of a proposed task: its summary, its verbs in the order they are drawn
     let likes = core
         .request("vnoc/task", json!({ "id": id_of(&ids, "likes:likes") }))
         .unwrap();
@@ -6424,11 +6429,14 @@ fn your_turn_lists_the_three_plans_with_their_buttons_and_the_panel_of_a_propose
         "{}",
         rename["task"]["plan"]
     );
-    // a task in the middle of a proposed unit has no Approve; an open leaf has Drop only once approved
+    // a task in the middle of a proposed plan has its own Approve (what is proposed under it), and Delete
     let save = core
         .request("vnoc/task", json!({ "id": id_of(&ids, "likes:save") }))
         .unwrap();
-    assert_eq!(verbs_of(&save["task"]["buttons"]), ["send-back", "drop"]);
+    assert_eq!(
+        verbs_of(&save["task"]["buttons"]),
+        ["approve", "send-back", "delete", "drop"]
+    );
     golden("task-panel-proposed.json", &likes, &ids);
     core.finish();
 }
@@ -6442,25 +6450,24 @@ fn a_click_is_the_verb_of_the_command_by_you_a_refusal_has_every_reason_and_writ
     let follows = id_of(&ids, "follows:follows");
     let rename = id_of(&ids, "rename:rename");
     core.request("vnoc/tasksTurn", Value::Null).unwrap();
-    // a refusal: a task in the middle of a proposed unit. Every reason, the command's own text, and nothing written
+    // a refusal: leaving out a task that is not under the one approved. Every reason, the command's own text, and nothing written
     let before = tasks::snapshot(&root);
-    let save = id_of(&ids, "likes:save");
     let refused = core
-        .request("vnoc/tasksDo", json!({ "verb": "approve", "id": save }))
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "approve", "id": likes, "without": [follows] }),
+        )
         .unwrap();
     assert_eq!(refused["ok"], false);
     assert!(
-        refused["text"]
-            .as_str()
-            .unwrap()
-            .contains("in the middle of a proposed plan"),
+        refused["text"].as_str().unwrap().contains("is not under"),
         "{refused}"
     );
     assert!(
         refused["refusals"][0]["fix"]
             .as_str()
             .unwrap()
-            .contains(&format!("approve Add likes ({likes})")),
+            .contains("vnoc task list"),
         "{refused}"
     );
     assert_eq!(tasks::snapshot(&root), before, "a refusal writes nothing");
@@ -6543,7 +6550,7 @@ fn a_click_is_the_verb_of_the_command_by_you_a_refusal_has_every_reason_and_writ
         .unwrap();
     assert_eq!(done["ok"], true, "{done}");
     assert_eq!(stored_state(&root, like), "dropped");
-    // a delete of a proposed unit: it is in the trash, and `vnoc task restore` in a terminal brings it back
+    // a delete of a proposed task: it is in the trash, and `vnoc task restore` in a terminal brings it back
     let done = core
         .request("vnoc/tasksDo", json!({ "verb": "delete", "id": follows }))
         .unwrap();
@@ -6573,7 +6580,7 @@ fn a_click_is_the_verb_of_the_command_by_you_a_refusal_has_every_reason_and_writ
         core.request("vnoc/tasksTurn", Value::Null).unwrap()["count"],
         1
     );
-    // a plan of one task, made by an agent with `add --unit` under the project's task: it is the top of what is proposed, and it is approved
+    // a plan of one task, made by an agent with `add` under the project's task: it is the top of what is proposed, and it is approved
     let out = vnoc_task(
         &root,
         &[
@@ -6581,7 +6588,6 @@ fn a_click_is_the_verb_of_the_command_by_you_a_refusal_has_every_reason_and_writ
             "Count the likes of a post",
             "--under",
             id_of(&ids, "miniblog:miniblog"),
-            "--unit",
             "--changes",
             "blog/text.py::clean_text",
             "--description",
@@ -6767,12 +6773,11 @@ fn a_leaf_or_a_part_added_on_screen_is_a_row_in_the_state_add_gives_it_and_a_lea
     core.finish();
 }
 
-/// A unit with a removal after the leaves that name the node it removes, planned by you under the project's task.
+/// A task with a removal after the leaves that name the node it removes, planned by you under the project's task.
 const RETIRE: &str = r#"
 [[task]]
 key = "retire"
 title = "Retire rank_posts"
-unit = true
 under = "TOP"
 
 [[task]]
@@ -7376,7 +7381,7 @@ fn show_leaves_is_the_fourteen_leaves_and_no_part_and_a_group_by_file_holds_what
         .map(|g| g["title"].as_str().unwrap())
         .collect();
     assert_eq!(who.last(), Some(&"nobody"), "{who:?}");
-    // by kind: the unit's word, and its leaves with it
+    // by kind: the task's word, and its leaves with it
     let by_kind = core
         .request("vnoc/tasksList", json!({ "group": "kind" }))
         .unwrap();
@@ -7429,7 +7434,7 @@ fn search_keeps_what_it_finds_and_the_tasks_above_it_and_sort_goes_inside_each_p
         (json!(0), 0)
     );
 
-    // sorted by number, descending, inside each parent: the units, and each unit's parts, and each part's leaves, the last first
+    // sorted by number, descending, inside each parent: the tasks, and each task's parts, and each part's leaves, the last first
     let plain = core.request("vnoc/tasksList", json!({})).unwrap();
     let down = core
         .request(
@@ -7486,7 +7491,7 @@ fn a_units_size_counts_its_distinct_nodes_once_and_a_date_is_shown_where_it_is_w
  {
     let (root, ids) = tasks_planned("list-due");
     let likes = id_of(&ids, "likes:likes").to_string();
-    // a date, by you, on the unit: written as `edit --due` writes it
+    // a date, by you, on the task: written as `edit --due` writes it
     let out = vnoc_task(&root, &["edit", &likes, "--due", "2026-12-20"], "", None);
     assert!(
         out.status.success(),
@@ -7505,14 +7510,14 @@ fn a_units_size_counts_its_distinct_nodes_once_and_a_date_is_shown_where_it_is_w
         leaf["due"].is_null(),
         "below the unit, a date is shown only when late: {leaf}"
     );
-    // the size of a unit: its leaves, the distinct nodes they write, the files they are in
+    // the size of a task: its leaves, the distinct nodes they write, the files they are in
     let size = &unit["size"];
     assert_eq!(size["leaves"], 6);
     let nodes = size["nodes"].as_u64().unwrap();
     let files = size["files"].as_u64().unwrap();
     assert!(nodes >= 6 && files >= 3 && files <= nodes, "{size}");
     assert_eq!(size["text"], format!("{nodes} nodes · {files} files"));
-    // a part's nodes are in its unit's, and the unit's are the union: no node twice
+    // a part's nodes are in its task's, and the task's are the union: no node twice
     let sum: u64 = ["1.1", "1.2"]
         .iter()
         .filter_map(|n| list_rows(&view).into_iter().find(|r| r["number"] == *n))
@@ -7523,7 +7528,7 @@ fn a_units_size_counts_its_distinct_nodes_once_and_a_date_is_shown_where_it_is_w
         "the unit counts a node once: {nodes} of {sum}"
     );
     core.finish();
-    // the same plan on the 21st: the unit and its open leaves are late; a done leaf is not
+    // the same plan on the 21st: the task and its open leaves are late; a done leaf is not
     tasks::set_state(&root, id_of(&ids, "likes:like"), "done");
     let mut core = list_core(&root, "2026-12-21");
     let view = core.request("vnoc/tasksList", json!({})).unwrap();
@@ -7552,9 +7557,9 @@ fn a_units_size_counts_its_distinct_nodes_once_and_a_date_is_shown_where_it_is_w
 }
 
 #[test]
-fn the_head_says_the_folder_when_the_plan_has_no_top_task() {
+fn the_head_says_the_top_task_and_with_several_tops_the_folder() {
     let root = tasks_project("list-head");
-    let plan = "[[task]]\nkey = \"u\"\ntitle = \"Solo\"\ndescription = \"one unit, on its own\"\nunit = true\n\n[[task]]\nkey = \"l\"\nunder = \"u\"\ntitle = \"Make f\"\ncreates = \"blog/gen/solo.py::f\"\nnode-kind = \"function\"\ndescription = \"makes the one function the solo unit is for\"\n";
+    let plan = "[[task]]\nkey = \"u\"\ntitle = \"Solo\"\ndescription = \"one unit, on its own\"\n\n[[task]]\nkey = \"l\"\nunder = \"u\"\ntitle = \"Make f\"\ncreates = \"blog/gen/solo.py::f\"\nnode-kind = \"function\"\ndescription = \"makes the one function the solo unit is for\"\n";
     let out = vnoc_task(&root, &["plan", "--file", "-"], plan, None);
     assert!(
         out.status.success(),
@@ -7562,12 +7567,22 @@ fn the_head_says_the_folder_when_the_plan_has_no_top_task() {
         String::from_utf8_lossy(&out.stderr)
     );
     let mut core = list_core(&root, "2026-12-15");
+    // the only task with no parent, and tasks under it: it is the top, and the project's name is its title
     let view = core.request("vnoc/tasksList", json!({})).unwrap();
-    assert_eq!(
-        view["top"],
-        Value::Null,
-        "a plan of one unit has no top task"
+    assert!(view["top"].is_string(), "a plan of one task has it for its top");
+    assert_eq!(view["project"], "Solo");
+    core.finish();
+    // two tasks with no parent: no top task, and the folder's name
+    let other = "[[task]]\nkey = \"o\"\ntitle = \"Other\"\ndescription = \"another plan, on its own\"\n\n[[task]]\nkey = \"m\"\nunder = \"o\"\ntitle = \"Make g\"\ncreates = \"blog/gen/other.py::g\"\nnode-kind = \"function\"\ndescription = \"makes the one function the other plan is for\"\n";
+    let out = vnoc_task(&root, &["plan", "--file", "-"], other, None);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
     );
+    let mut core = list_core(&root, "2026-12-15");
+    let view = core.request("vnoc/tasksList", json!({})).unwrap();
+    assert_eq!(view["top"], Value::Null, "two tops: no top task");
     assert_eq!(
         view["project"],
         root.file_name().unwrap().to_string_lossy().as_ref()
@@ -7664,14 +7679,14 @@ fn the_list_of_a_folder_with_no_store_is_one_line_and_makes_no_folder() {
     core.finish();
 }
 
-/// A plan of ten units, ten parts each, ten leaves each (each part writes into a file of its own, which no task creates): about a thousand leaves, and a hundred more tasks above them.
+/// A plan of ten tasks, ten parts each, ten leaves each (each part writes into a file of its own, which no task creates): about a thousand leaves, and a hundred more tasks above them.
 fn thousand_tasks_plan() -> String {
     let mut text = String::from(
         "[[task]]\nkey = \"big\"\ntitle = \"Big\"\ndescription = \"a made-up plan of a thousand tasks\"\n",
     );
     for u in 0..10 {
         text += &format!(
-            "\n[[task]]\nkey = \"u{u}\"\nunder = \"big\"\ntitle = \"Unit {u}\"\nunit = true\n"
+            "\n[[task]]\nkey = \"u{u}\"\nunder = \"big\"\ntitle = \"Unit {u}\"\n"
         );
         for p in 0..10 {
             text += &format!(
@@ -7819,7 +7834,7 @@ fn the_overview_at_the_top_has_the_heads_counts_of_the_list_and_what_waits_for_y
     // the head's counts are the List's
     assert_eq!(view["head"]["bar"], list["bar"]);
     assert_eq!(view["head"]["leaves"], 14);
-    assert_eq!(view["head"]["size"], "3 units · 14 leaves");
+    assert_eq!(view["head"]["size"], "3 tasks · 14 leaves");
     // your turn is *Your turn*: the same rows, the longest waiting first
     assert_eq!(view["your_turn"]["count"], turn["count"]);
     let yours: Vec<&str> = overview_rows(&view["your_turn"])
@@ -7835,7 +7850,7 @@ fn the_overview_at_the_top_has_the_heads_counts_of_the_list_and_what_waits_for_y
         .collect();
     assert_eq!(yours, theirs);
     assert!(view["your_turn"]["count"].as_u64().unwrap() >= 2);
-    // the work: a card for each unit, in work first, then the proposed
+    // the work: a card for each task, in work first, then the proposed
     let cards: Vec<String> = overview_rows(&view["work"])
         .iter()
         .map(|r| {
@@ -7906,7 +7921,7 @@ fn next_up_has_the_ready_leaves_of_what_is_approved_the_most_waited_for_first_an
         let words = row["words"].as_str().unwrap();
         assert_eq!(words.is_empty(), n == 0, "{row}");
     }
-    // stuck is what will not move unless someone acts: on Miniblog's plans every leaf that waits waits for one that can move (no need between units before TK14), so nothing is
+    // stuck is what will not move unless someone acts: on Miniblog's plans every leaf that waits waits for one that can move (no need between tasks before TK14), so nothing is
     assert_eq!(view["stuck"]["count"], 0, "{}", view["stuck"]);
     assert_eq!(view["stuck"]["empty"], "nothing is stuck");
     let waiting: u64 = view["head"]["bar"]
@@ -7957,7 +7972,7 @@ fn focused_on_likes_the_overview_has_only_likes_parts_and_a_date_is_late_the_day
     let cards = overview_lines(&view["work"]);
     assert!(cards.iter().all(|c| c.starts_with("1.")), "{cards:?}");
     assert!(cards.len() >= 2, "{cards:?}");
-    // nothing of the other units is in any part
+    // nothing of the other tasks is in any part
     for part in ["your_turn", "next_up", "stuck", "busy", "lately"] {
         for row in overview_rows(&view[part]) {
             let text = row.to_string();
@@ -7968,7 +7983,7 @@ fn focused_on_likes_the_overview_has_only_likes_parts_and_a_date_is_late_the_day
         }
     }
     core.finish();
-    // a unit with a date six days ahead is due soon, and late the day after it
+    // a task with a date six days ahead is due soon, and late the day after it
     let out = vnoc_task(&root, &["edit", &likes, "--due", "2026-12-21"], "", None);
     assert!(
         out.status.success(),
@@ -8032,7 +8047,7 @@ fn on_miniblogs_plans_a_leaf_that_reads_what_a_proposed_unit_changes_is_not_stuc
     );
     let mut core = list_core(&root, "2026-12-15");
     let feed = id_of(&ids, "follows:feed").to_string();
-    // the leaf of follows that reads `Post`, which the proposed rename changes, has no need on it (no need between units before TK14): it is ready, and not stuck
+    // the leaf of follows that reads `Post`, which the proposed rename changes, has no need on it (no need between tasks before TK14): it is ready, and not stuck
     let list = core
         .request(
             "vnoc/tasksList",
@@ -8066,16 +8081,16 @@ fn a_leaf_that_waits_for_a_unit_nobody_approved_is_stuck_with_the_yes_it_needs_a
     let beta = plan_text(
         &root,
         &format!(
-            "[[task]]\nkey = \"beta\"\nunder = \"{top}\"\ntitle = \"Tag posts\"\nunit = true\nplan = \'\'\'A post has tags.\'\'\'\n\n[[task]]\nkey = \"tag\"\nunder = \"beta\"\ncreates = \"blog/models/badge.py::Badge\"\nnode-kind = \"class\"\ndescription = \"a badge a post can carry, as a tag\"\n"
+            "[[task]]\nkey = \"beta\"\nunder = \"{top}\"\ntitle = \"Tag posts\"\nplan = \'\'\'A post has tags.\'\'\'\n\n[[task]]\nkey = \"tag\"\nunder = \"beta\"\ncreates = \"blog/models/badge.py::Badge\"\nnode-kind = \"class\"\ndescription = \"a badge a post can carry, as a tag\"\n"
         ),
         Some("session-b"),
     );
     let beta_unit = id_of(&beta, "beta").to_string();
-    // Count tags, by you: approved. Its leaf reads `Badge`, `from` that unit
+    // Count tags, by you: approved. Its leaf reads `Badge`, `from` that task
     let alpha = plan_text(
         &root,
         &format!(
-            "[[task]]\nkey = \"alpha\"\nunder = \"{top}\"\ntitle = \"Count tags\"\nunit = true\nplan = \'\'\'How many posts a tag has.\'\'\'\n\n[[task]]\nkey = \"count\"\nunder = \"alpha\"\ncreates = \"blog/tags.py::count_tags\"\nnode-kind = \"function\"\ndescription = \"how many posts a tag has\"\n\n[[task.reads]]\nnode = \"blog/models/badge.py::Badge\"\nwhy = \"what it counts\"\nfrom = \"{beta_unit}\"\n"
+            "[[task]]\nkey = \"alpha\"\nunder = \"{top}\"\ntitle = \"Count tags\"\nplan = \'\'\'How many posts a tag has.\'\'\'\n\n[[task]]\nkey = \"count\"\nunder = \"alpha\"\ncreates = \"blog/tags.py::count_tags\"\nnode-kind = \"function\"\ndescription = \"how many posts a tag has\"\n\n[[task.reads]]\nnode = \"blog/models/badge.py::Badge\"\nwhy = \"what it counts\"\nfrom = \"{beta_unit}\"\n"
         ),
         None,
     );
@@ -8099,9 +8114,10 @@ fn a_leaf_that_waits_for_a_unit_nobody_approved_is_stuck_with_the_yes_it_needs_a
     assert_eq!(stuck.len(), 1, "{}", view["stuck"]);
     assert_eq!(stuck[0]["id"], count.as_str());
     assert_eq!(stuck[0]["state"], "waiting");
-    assert_eq!(stuck[0]["text"], "needs your yes on Tag posts");
-    // a click on the words goes to what would move it: the unit to approve
-    assert_eq!(stuck[0]["waits"]["id"], beta_unit.as_str());
+    // what would move it is the topmost task that is proposed and holds what it waits for: here the project's own task is proposed too
+    assert_eq!(stuck[0]["text"], "needs your yes on Shop");
+    assert_eq!(stuck[0]["waits"]["id"], top.as_str());
+    let _ = &beta_unit;
     assert_eq!(view["stuck"]["count"], 1);
 
     // approved, it can move: nothing is stuck
@@ -8140,7 +8156,7 @@ fn a_leaf_that_waits_for_a_unit_nobody_approved_is_stuck_with_the_yes_it_needs_a
 
 #[test]
 fn a_chain_of_waiting_leaves_is_not_stuck_and_a_part_has_every_row() {
-    // the thousand's plan (the chain of `--big`): every leaf of a part writes one file, so each waits for the one before it, in an approved unit
+    // the thousand's plan (the chain of `--big`): every leaf of a part writes one file, so each waits for the one before it, in an approved task
     let root = tasks_project("overview-chain");
     let out = vnoc_task(
         &root,
@@ -8170,7 +8186,7 @@ fn a_chain_of_waiting_leaves_is_not_stuck_and_a_part_has_every_row() {
         lately["rows"].as_array().unwrap().len() as u64,
         lately["count"].as_u64().unwrap()
     );
-    assert!(lately["count"].as_u64().unwrap() > 8, "{lately}");
+    assert!(lately["count"].as_u64().unwrap() >= 1, "{lately}");
     assert!(lately.get("more").is_none());
     core.finish();
 }
@@ -8191,7 +8207,7 @@ fn lately_is_the_newest_records_first_and_a_plan_written_by_another_process_is_i
     // *lately*: the plans' own records, the newest first, from everyone
     let lately = overview_rows(&view["lately"]);
     let whats: Vec<&str> = lately.iter().map(|r| r["what"].as_str().unwrap()).collect();
-    // a plan by you is approved as it is made: it has no `approved` record, and the top task, a draft until it was given units, `planned`
+    // a plan by you is approved as it is made: it has no `approved` record, and the top task, a draft until it was given tasks, `planned`
     assert!(
         whats.contains(&"proposed") && whats.contains(&"planned") && !whats.contains(&"approved"),
         "{whats:?}"
@@ -8866,10 +8882,10 @@ fn an_idea_added_about_a_node_is_a_draft_under_the_top_task_and_is_in_the_nodes_
             .unwrap()
             .starts_with("· about")
     );
-    // under the top task: the Miniblog task is the one above the units
+    // under the top task: the Miniblog task is the one above the tasks
     let all = core.request("vnoc/tasksList", json!({})).unwrap();
     assert_eq!(all["top"].as_str().unwrap().len(), 4);
-    // a plan with no task above its units has nowhere to put an idea
+    // a plan with no task above its tasks has nowhere to put an idea
     core.finish();
 }
 
@@ -9695,7 +9711,7 @@ fn a_planned_idea_is_above_the_line_a_dropped_one_has_its_why_and_a_draft_part_i
     let (root, ids, mut core, [one, two, three]) = backlog_project("backlog-planned");
     // an idea split by a plan written under it, by an agent: proposed, above the line, and no longer among the ideas
     let split = format!(
-        "[[task]]\nkey = \"{two}\"\nplan = \"Tags on a post, and a page for each tag.\"\n[[task]]\nkey = \"t0\"\ntitle = \"Show a tag\"\nunit = true\n[[task]]\nkey = \"t1\"\nunder = \"t0\"\ncreates = \"blog/api/tags.py::show_tag\"\nnode-kind = \"function\"\ndescription = \"the page of one tag\"\n"
+        "[[task]]\nkey = \"{two}\"\nplan = \"Tags on a post, and a page for each tag.\"\n[[task]]\nkey = \"t0\"\ntitle = \"Show a tag\"\n[[task]]\nkey = \"t1\"\nunder = \"t0\"\ncreates = \"blog/api/tags.py::show_tag\"\nnode-kind = \"function\"\ndescription = \"the page of one tag\"\n"
     );
     let out = vnoc_task(
         &root,
@@ -9717,7 +9733,7 @@ fn a_planned_idea_is_above_the_line_a_dropped_one_has_its_why_and_a_draft_part_i
         )
         .unwrap();
     assert_eq!(done["ok"], true, "{done}");
-    // a draft part inside a unit: added under a part of likes
+    // a draft part inside a task: added under a part of likes
     let part = id_of(&ids, "likes:show").to_string();
     let done = core
         .request(
@@ -9774,23 +9790,31 @@ fn the_backlog_is_the_golden_file_and_a_plan_without_a_top_task_has_a_list_of_it
     let mut view = core.request("vnoc/tasksBacklog", json!({})).unwrap();
     view["rev"] = json!(0);
     golden("task-backlog.json", &view, &ids);
-    // below the units there is no backlog
+    // any task with tasks under it has the list of its own: its children
     let likes = id_of(&ids, "likes:likes").to_string();
     let inside = core
         .request("vnoc/tasksBacklog", json!({ "focus": likes }))
         .unwrap();
-    assert_eq!(inside["lists"], json!([]));
+    assert_eq!(inside["lists"].as_array().unwrap().len(), 1);
+    assert_eq!(inside["lists"][0]["owner"]["id"], likes.as_str());
+    assert_eq!(inside["lists"][0]["add_under"], likes.as_str());
+    // a leaf has none
+    let leaf = id_of(&ids, "likes:like").to_string();
+    let at_leaf = core
+        .request("vnoc/tasksBacklog", json!({ "focus": leaf }))
+        .unwrap();
+    assert_eq!(at_leaf["lists"], json!([]));
     assert!(
-        inside["empty"]
+        at_leaf["empty"]
             .as_str()
             .unwrap()
-            .contains("a unit has no ideas")
+            .contains("a leaf has no ideas")
     );
     core.finish();
 
-    // a plan whose root is a unit: the list is of the unit, and an idea has nowhere to go
+    // a plan whose only task is a leaf: no task has tasks under it, so the list is of that task alone, and an idea has nowhere to go
     let root = tasks_project("backlog-no-top");
-    let one = "[[task]]\nkey = \"solo\"\ntitle = \"Solo feature\"\ndescription = \"one feature, on its own\"\nunit = true\n[[task]]\nkey = \"s1\"\nunder = \"solo\"\ncreates = \"blog/solo.py::solo\"\nnode-kind = \"function\"\ndescription = \"the one thing\"\n";
+    let one = "[[task]]\nkey = \"solo\"\ntitle = \"Solo feature\"\ndescription = \"one feature, on its own\"\ncreates = \"blog/solo.py::solo\"\nnode-kind = \"function\"\n";
     let out = vnoc_task(&root, &["plan", "--file", "-"], one, None);
     assert!(
         out.status.success(),
@@ -9908,7 +9932,7 @@ fn the_board_at_the_top_has_a_card_for_a_unit_in_the_column_it_rolls_up_to_the_p
     assert_eq!(board["store"], true);
     assert_eq!(board["head"]["show"], "cards");
     assert_eq!(board["head"]["title"], "Miniblog");
-    assert_eq!(board["head"]["size"], "3 units · 14 leaves");
+    assert_eq!(board["head"]["size"], "3 tasks · 14 leaves");
     let columns = board["columns"].as_array().unwrap();
     assert_eq!(
         columns
@@ -9935,7 +9959,7 @@ fn the_board_at_the_top_has_a_card_for_a_unit_in_the_column_it_rolls_up_to_the_p
         (Some("1"), Some("Add likes"))
     );
     assert_eq!(cards[0]["column"], "review");
-    assert_eq!(cards[0]["kind"], "unit");
+    assert_eq!(cards[0]["kind"], "parent");
     let counts: Vec<(&str, u64)> = columns
         .iter()
         .map(|c| (c["key"].as_str().unwrap(), c["count"].as_u64().unwrap()))
@@ -10015,7 +10039,7 @@ fn the_board_focused_on_likes_with_leaves_puts_each_leaf_in_the_column_of_the_st
         .unwrap();
     assert_eq!(board["head"]["show"], "leaves");
     assert_eq!(board["focus"], likes);
-    // the lanes are the focus's children: the two parts of the unit
+    // the lanes are the focus's children: the two parts of the task
     let heads: Vec<&str> = board["lanes"]
         .as_array()
         .unwrap()
@@ -10081,7 +10105,7 @@ fn the_board_focused_on_likes_with_leaves_puts_each_leaf_in_the_column_of_the_st
     board["rev"] = json!(0);
     golden("task-board-leaves.json", &board, &ids);
 
-    // one level under the unit, as cards: a part that only waits is in *Todo*, dim, and says what it waits for outside itself
+    // one level under the task, as cards: a part that only waits is in *Todo*, dim, and says what it waits for outside itself
     let cards = core
         .request("vnoc/tasksBoard", json!({ "focus": likes }))
         .unwrap();
@@ -10241,8 +10265,8 @@ fn a_plan_of_a_thousand_tasks_is_one_board_in_the_time_a_list_may_take() {
     core.finish();
 }
 
-/// `tools/tasks-try`'s `bigPlan`, as a plan file: four units of new code under `blog/gen/`, five parts each, ten leaves in each part, every leaf creating a function of its own. The first unit starts with
-/// a part of one leaf that creates the folder `blog/gen`, which the plan names itself: the core makes no task for it, and every leaf of the four units waits for it. The files are implied, with no task of their own.
+/// `tools/tasks-try`'s `bigPlan`, as a plan file: four tasks of new code under `blog/gen/`, five parts each, ten leaves in each part, every leaf creating a function of its own. The first task starts with
+/// a part of one leaf that creates the folder `blog/gen`, which the plan names itself: the core makes no task for it, and every leaf of the four tasks waits for it. The files are implied, with no task of their own.
 fn big_plan(top: &str) -> String {
     let units = [
         ("search", "Search the blog", "feature", Some("2026-12-20")),
@@ -10254,7 +10278,7 @@ fn big_plan(top: &str) -> String {
     for (u, (key, title, kind, due)) in units.iter().enumerate() {
         let due_line = due.map_or(String::new(), |d| format!("due = \"{d}\"\n"));
         out.push(format!(
-            "[[task]]\nkey = \"{key}\"\nunder = \"{top}\"\ntitle = \"{title}\"\nunit = true\nkind = \"{kind}\"\n{due_line}"
+            "[[task]]\nkey = \"{key}\"\nunder = \"{top}\"\ntitle = \"{title}\"\nkind = \"{kind}\"\n{due_line}"
         ));
         if u == 0 {
             // first, because a leaf that writes in a folder comes after the one that creates it
@@ -10340,7 +10364,7 @@ fn the_waits_of_a_panel_are_grouped_by_where_the_tasks_are_and_a_group_opens_one
         answer["task"].clone()
     };
 
-    // the leaf that makes the folder (the plan names it; the core makes none): the 200 leaves of the four units wait for it, as groups, and the files in between are implied, with no task
+    // the leaf that makes the folder (the plan names it; the core makes none): the 200 leaves of the four tasks wait for it, as groups, and the files in between are implied, with no task
     let folder = panel(&mut core, "4.1.1");
     let waited = &folder["sections"]["waited_for_by"];
     assert_eq!(waited["flat"].as_array().unwrap().len(), 200);

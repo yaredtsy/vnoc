@@ -109,7 +109,6 @@ pub struct AddSpec {
     pub check: Option<String>,
     pub kind: Option<String>,
     pub plan: Option<String>,
-    pub unit: bool,
     /// an idea about nodes (a draft's scope): `New Task Here…` on a node (`screens/02` §8)
     pub about: Vec<(String, Option<String>)>,
 }
@@ -134,7 +133,6 @@ pub fn add(ctx: &Ctx, spec: &AddSpec) -> Checked {
         write: spec.write.clone(),
         node_kind: spec.node_kind.clone(),
         description: spec.description.clone(),
-        unit: spec.unit,
         about: spec.about.clone(),
         ..PlanTask::default()
     };
@@ -243,7 +241,7 @@ fn reviewer(text: &str) -> Result<Reviewer, String> {
     }
 }
 
-/// Edits one task. What an agent may change of a leaf of the unit it holds is only `--node` as a proposal: the caller sends that to
+/// Edits one task. What an agent may change of a leaf of the task it holds is only `--node` as a proposal: the caller sends that to
 /// [`rename_proposal`].
 pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
     let Some(node) = ctx.plan.task(id) else {
@@ -515,8 +513,8 @@ fn refused(task: Option<&str>, why: impl Into<String>, fix: impl Into<String>) -
 
 /// `edit <leaf> --node <new address>`: another name or place for a node that is planned and not built (`model/02` §1). **By you** it is made at once, and
 /// every task that reads it from this leaf (`from`) gets the new address in the same write, with a `touch` record each and a line that its brief prints,
-/// *since planned*. **By an agent** on a leaf of the unit it holds, `renamed` is a proposal (`tasks::when::who`): nothing changes, and the proposal is kept
-/// as an `answer` in the state `proposed` on the leaf, for *Your turn*. On a leaf of another unit: refused.
+/// *since planned*. **By an agent** on a leaf of the task it holds, `renamed` is a proposal (`tasks::when::who`): nothing changes, and the proposal is kept
+/// as an `answer` in the state `proposed` on the leaf, for *Your turn*. On a leaf of another task: refused.
 pub fn rename(
     ctx: &Ctx,
     leaf: &TaskId,
@@ -575,14 +573,14 @@ pub fn rename(
     }
     let proposal = !ctx.by.is_you() && matches!(who(Name::Renamed), Who::Confirm | Who::You);
     if !ctx.by.is_you() {
-        let unit = plan.unit_of(leaf);
-        if holds.is_none() || unit.as_ref() != holds {
+        let held = holds.is_some_and(|h| plan.path_to(leaf).contains(h));
+        if !held {
             return refused(
                 Some(&label),
                 format!(
-                    "{label} is not in a unit this worktree holds: an agent proposes a new name only for a leaf of the unit it holds"
+                    "{label} is not under a task this worktree holds: an agent proposes a new name only for a leaf of the task it holds"
                 ),
-                "`vnoc task next` takes a unit; a leaf of another unit is asked for with `vnoc task ask`",
+                "a leaf of another task is asked for with `vnoc task ask`",
             );
         }
     }
@@ -860,12 +858,12 @@ fn ok_table(words: &Words) -> Item {
     value(inline)
 }
 
-/// The plan as one plan file: each task a `[[task]]` with its id as its key, in the order of the plan. `unit`: one unit, with what is under it; with no
-/// unit, every top of the plan. The words of each task (`plan.md`) are its `plan`.
-pub fn export(plan: &Plan, unit: Option<&TaskId>, plans: &BTreeMap<TaskId, String>) -> String {
+/// The plan as one plan file: each task a `[[task]]` with its id as its key, in the order of the plan. `task`: one task, with what is under it; with none,
+/// every top of the plan. The words of each task (`plan.md`) are its `plan`.
+pub fn export(plan: &Plan, task: Option<&TaskId>, plans: &BTreeMap<TaskId, String>) -> String {
     let mut doc = DocumentMut::new();
     let mut tasks = ArrayOfTables::new();
-    let ids: Vec<TaskId> = match unit {
+    let ids: Vec<TaskId> = match task {
         Some(u) => {
             let mut out = Vec::new();
             fn walk(plan: &Plan, id: &TaskId, out: &mut Vec<TaskId>) {
@@ -904,12 +902,6 @@ pub fn export(plan: &Plan, unit: Option<&TaskId>, plans: &BTreeMap<TaskId, Strin
         }
         if let Some(c) = &f.check {
             t["check"] = value(c.as_str());
-        }
-        if f.unit {
-            t["unit"] = value(true);
-        }
-        if f.step {
-            t["step"] = value(true);
         }
         match &f.commit {
             Some(CommitMark::Auto) => t["commit"] = value(true),

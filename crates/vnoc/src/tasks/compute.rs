@@ -1,5 +1,5 @@
 //! What is computed from a plan and the code, and never stored (`docs/29-tasks/model/00-one-rule.md` §2 line 3, `model/01` §2 and §3, `model/02`, `model/03`;
-//! `build/03` TK3): the ghosts, the needs, the order inside a unit, ready and waiting, a parent's state, what a task waits for.
+//! `build/03` TK3): the ghosts, the needs, the order inside a task, ready and waiting, a parent's state, what a task waits for.
 //!
 //! Pure: it is given a [`Plan`] and a [`Code`], and reads no disk. The needs come from four places and are one list ([`Need`]):
 //!
@@ -7,7 +7,7 @@
 //! |---|---|
 //! | [`NeedKind::Ghost`] | a leaf that reads, changes or writes into a node another leaf creates (`model/02` §2, `model/03` §1) |
 //! | [`NeedKind::Giver`] | a read or a change of a node nothing creates yet, `from` a task that will (a draft: never met) |
-//! | [`NeedKind::Removal`] | a `removes` leaf waits for everything of its unit that reads or changes what it removes, or writes a node that names it, but not for a task that removes such a node (`model/01` §3) |
+//! | [`NeedKind::Removal`] | a `removes` leaf waits for everything of its task that reads or changes what it removes, or writes a node that names it, but not for a task that removes such a node (`model/01` §3) |
 //! | [`NeedKind::Typed`] | `[[need]]` in a `task.toml`: by hand, or from an answer |
 //!
 //! Two open tasks whose touches name one node **meet** ([`Meeting`], `model/00` §5, `model/03` §3): information, never a need. They are kept for each leaf, and a parent has those of
@@ -43,10 +43,8 @@ pub enum RefusalKind {
     CaseClash,
     /// the needs make a loop
     Loop,
-    /// a leaf that changes or reads what an earlier leaf of its unit removes, or whose write is on a node that names it
+    /// a leaf that changes or reads what an earlier leaf of its plan removes, or whose write is on a node that names it
     RemovedBefore,
-    /// a leaf that writes code under no unit, with units beside it
-    NoUnit,
 }
 
 /// Something the plan may not say. Every reason is given at once, and the way out is named (`agents/02` §2).
@@ -158,8 +156,6 @@ impl Counts {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     pub shown: Shown,
-    /// the unit it is worked in; `None` for a task above units
-    pub unit: Option<TaskId>,
     /// the leaves under it, added up (a leaf: itself)
     pub counts: Counts,
     /// reads and changes of a node that is nowhere: not in the code, not planned, and no `from`
@@ -369,7 +365,7 @@ fn whole(touch: &Touch) -> bool {
 
 /// Whether two touches meet (`model/03` §3): they name one node, or one names a node above the other's and is a touch on the whole of it. An `adds`
 /// on a file or a class is not a touch on the whole of it, so it does not meet a touch inside it; two touches under one node do not meet. It is the
-/// one function for the order inside a unit and for the flags between units.
+/// one function for the order inside a task and for the flags between tasks.
 pub fn meets(a: &Touch, b: &Touch) -> bool {
     match lie(&a.node, &b.node) {
         Lie::Same => true,
@@ -478,7 +474,7 @@ fn is_yours(plan: &Plan, id: &TaskId) -> bool {
     plan.task(id).is_some() && told::is_yours(plan, id)
 }
 
-/// The needs, a task's unit and what is under what, in one pass.
+/// The needs, a task's task and what is under what, in one pass.
 struct Builder<'p, 'c> {
     plan: &'p Plan,
     code: &'p dyn Code,
@@ -651,11 +647,11 @@ impl Builder<'_, '_> {
         }
     }
 
-    // ---- inside a unit
+    // ---- removals
 
-    /// The removals of a unit: what each waits for. (What two writes of one node do to each other is a meeting, not a need: [`Builder::meetings`].)
-    fn inside_a_unit(&mut self, marks: &[Mark]) {
-        let plan = self.plan;
+    /// What each removal waits for: every open leaf that reads or changes what it removes, or changes a node that names it, whatever the parent (`model/01` §3). A leaf placed after the
+    /// removal under the same top task is refused, with the two ways out: the plan is what says the order, and a need is on any two tasks; under another top task (a plan of its own) it is not.
+    fn removals(&mut self, marks: &[Mark]) {
         let mut by_owner: BTreeMap<TaskId, Vec<Touch>> = BTreeMap::new();
         for m in marks {
             by_owner
@@ -663,61 +659,44 @@ impl Builder<'_, '_> {
                 .or_default()
                 .push(m.touch.clone());
         }
-        // owners of one unit, in the order of the plan
-        let mut units: BTreeMap<Option<TaskId>, Vec<TaskId>> = BTreeMap::new();
-        for owner in by_owner.keys() {
-            units
-                .entry(plan.unit_of(owner))
-                .or_default()
-                .push(owner.clone());
-        }
-        for (unit, mut owners) in units {
-            if unit.is_none() {
-                continue;
-            }
-            owners.sort_by_key(|o| self.order.get(o).copied().unwrap_or(usize::MAX));
-            for j in 0..owners.len() {
-                for i in 0..j {
-                    let (early, late) = (&owners[i], &owners[j]);
-                    for a in &by_owner[early] {
-                        for b in &by_owner[late] {
-                            self.pair(early, a, late, b);
-                        }
-                    }
-                }
-            }
-            // a removal also waits for the callers: the leaves whose write is on a node that names what it removes. A file or a folder removes
-            // everything in it, so it waits for the callers of every function and class in it (`model/01` §3, one level up)
-            for remover in &owners {
-                for r in by_owner[remover]
-                    .iter()
-                    .filter(|t| t.role == Role::Removes)
-                {
-                    let callers = self.callers_of(&r.node);
-                    if callers.is_empty() {
+        let mut owners: Vec<TaskId> = by_owner.keys().cloned().collect();
+        owners.sort_by_key(|o| self.order.get(o).copied().unwrap_or(usize::MAX));
+        let top_of = |plan: &Plan, t: &TaskId| plan.path_to(t).first().cloned();
+        for remover in &owners {
+            for r in by_owner[remover]
+                .iter()
+                .filter(|t| t.role == Role::Removes)
+            {
+                let callers = self.callers_of(&r.node);
+                for user in &owners {
+                    // its own leaf
+                    if user == remover {
                         continue;
                     }
-                    for user in &owners {
-                        // its own leaf
-                        if user == remover {
+                    let same_top = top_of(self.plan, user) == top_of(self.plan, remover);
+                    let later = self.order.get(user) > self.order.get(remover) && same_top;
+                    for u in &by_owner[user] {
+                        // a removal waits for what uses what it removes, and a file or a folder is removed after what it holds
+                        if u.node == r.node || inside(&u.node, &r.node) {
+                            self.removal(remover, r, user, u, later);
                             continue;
                         }
-                        // a task that removes a node naming it is no wait: that caller goes too (`model/01` §3)
-                        for u in by_owner[user]
-                            .iter()
-                            .filter(|t| t.role.is_write() && t.role != Role::Removes)
+                        // a removal also waits for the callers: the leaves whose write is on a node that names what it removes. A file or a folder removes
+                        // everything in it, so it waits for the callers of every function and class in it (`model/01` §3, one level up). A task that removes a
+                        // node naming it is no wait: that caller goes too
+                        if callers.is_empty()
+                            || !u.role.is_write()
+                            || u.role == Role::Removes
+                            || lie(&u.node, &r.node) != Lie::Apart
                         {
-                            // the node itself, what is inside it and what holds it are the rules of `pair`, not this one
-                            if lie(&u.node, &r.node) != Lie::Apart {
-                                continue;
-                            }
-                            // `named_in` is by name (as for a tie): a node of the same name elsewhere can add a wait, and that is accepted
-                            let names = callers
-                                .iter()
-                                .find(|(a, _)| *a == u.node || inside(a, &u.node));
-                            if let Some((_, named)) = names {
-                                self.caller(remover, r, named, user, u);
-                            }
+                            continue;
+                        }
+                        // `named_in` is by name (as for a tie): a node of the same name elsewhere can add a wait, and that is accepted
+                        let names = callers
+                            .iter()
+                            .find(|(a, _)| *a == u.node || inside(a, &u.node));
+                        if let Some((_, named)) = names {
+                            self.caller(remover, r, named, user, u, later);
                         }
                     }
                 }
@@ -753,9 +732,16 @@ impl Builder<'_, '_> {
 
     /// `remover` removes `r.node`, and the node of `user`'s touch `u` names `named`, which is `r.node` or a node in it: the removal waits for that leaf,
     /// and the plan may not say the user comes after it (`model/01` §3).
-    fn caller(&mut self, remover: &TaskId, r: &Touch, named: &Address, user: &TaskId, u: &Touch) {
+    fn caller(
+        &mut self,
+        remover: &TaskId,
+        r: &Touch,
+        named: &Address,
+        user: &TaskId,
+        u: &Touch,
+        later: bool,
+    ) {
         self.need(remover, user, NeedKind::Removal, Some(&r.node), None);
-        let later = self.order.get(user) > self.order.get(remover);
         if !later {
             return;
         }
@@ -777,15 +763,6 @@ impl Builder<'_, '_> {
         };
         if !self.refusals.contains(&refusal) {
             self.refusals.push(refusal);
-        }
-    }
-
-    /// Two touches of one unit, `early` before `late` in the plan: a removal waits for what uses what it removes, and a file or a folder is removed after what it holds.
-    fn pair(&mut self, early: &TaskId, a: &Touch, late: &TaskId, b: &Touch) {
-        if a.role == Role::Removes && (a.node == b.node || inside(&b.node, &a.node)) {
-            self.removal(early, a, late, b, true);
-        } else if b.role == Role::Removes && (a.node == b.node || inside(&a.node, &b.node)) {
-            self.removal(late, b, early, a, false);
         }
     }
 
@@ -1101,7 +1078,7 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
     };
     b.needs_from_ghosts(&marks);
     b.typed();
-    b.inside_a_unit(&marks);
+    b.removals(&marks);
     let implied_adds = Builder::implied_adds_of(&marks);
     let meetings = b.meetings(&marks);
     let mut meets_at: HashMap<TaskId, Vec<usize>> = HashMap::new();
@@ -1155,7 +1132,6 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
             id.clone(),
             Item {
                 shown,
-                unit: plan.unit_of(&id),
                 counts,
                 unresolved: b.unresolved.get(&id).cloned().unwrap_or_default(),
             },
@@ -1187,27 +1163,10 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
             id.clone(),
             Item {
                 shown,
-                unit: plan.unit_of(&id),
                 counts,
                 unresolved: Vec::new(),
             },
         );
-    }
-
-    // a leaf that writes code under no unit, with units beside it
-    for leaf in plan.leaf_ids() {
-        let has_write = plan.task(&leaf).is_some_and(|n| n.file.has_write());
-        if has_write && !is_dropped(plan, &leaf) && plan.unit_of(&leaf).is_none() {
-            b.refusals.push(Refusal {
-                kind: RefusalKind::NoUnit,
-                tasks: vec![leaf.clone()],
-                why: format!(
-                    "{} writes code under no unit, with units beside it: a leaf with no branch has nowhere to be worked",
-                    plan.label(&leaf)
-                ),
-                fix: "put it under a unit (`vnoc task move <id> --under <unit>`)".to_string(),
-            });
-        }
     }
 
     let Builder {
@@ -1250,7 +1209,7 @@ fn rolled(counts: &Counts) -> Shown {
     .map_or(Shown::Dropped, |(_, s)| s)
 }
 
-/// A loop of needs, a leaf that changes or reads what an earlier leaf of its unit removes (or whose node names it): what the order of
+/// A loop of needs, a leaf that changes or reads what an earlier leaf of its task removes (or whose node names it): what the order of
 /// the plan may not be (`model/03` §2, `model/01` §3).
 pub fn check_order(plan: &Plan, code: &dyn Code) -> Vec<Refusal> {
     compute(plan, code)
@@ -1300,21 +1259,19 @@ impl<'c> Computed<'c> {
         (c.done, c.leaves())
     }
 
-    /// Ready to be taken: a leaf whose needs are met, in a unit; a unit with a leaf like that. A task above units is never ready (`build/03` TK3).
+    /// Ready to be taken: a leaf whose needs are met; a parent with a leaf like that under it (`model/00` §4).
     pub fn is_ready(&self, task: &TaskId) -> bool {
-        match self.items.get(task) {
-            Some(item) if item.unit.is_some() => {
-                if self
-                    .under
-                    .get(task)
-                    .is_some_and(|l| l.len() == 1 && l[0] == *task)
-                {
-                    item.shown == Shown::Ready
-                } else {
-                    item.counts.ready > 0
-                }
-            }
-            _ => false,
+        let Some(item) = self.items.get(task) else {
+            return false;
+        };
+        if self
+            .under
+            .get(task)
+            .is_some_and(|l| l.len() == 1 && l[0] == *task)
+        {
+            item.shown == Shown::Ready
+        } else {
+            item.counts.ready > 0
         }
     }
 
@@ -2037,7 +1994,7 @@ mod tests {
     // ---- meetings
 
     /// A plan of one top task: the touches of its leaves, one leaf each.
-    fn unit_of(touches: Vec<Vec<T>>) -> Rows {
+    fn one_part(touches: Vec<Vec<T>>) -> Rows {
         let mut r = Rows::new();
         let top = r.top("One unit");
         for t in touches {
@@ -2048,7 +2005,7 @@ mod tests {
 
     #[test]
     fn two_leaves_on_post_meet_and_nobody_waits() {
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::adds(
                 "blog/models/post.py::Post",
                 "a field likes, as a number",
@@ -2087,7 +2044,7 @@ mod tests {
 
     #[test]
     fn a_leaf_on_a_function_and_a_leaf_on_its_file_meet_on_the_file() {
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::changes(
                 "blog/feed.py::rank_posts",
                 "rank by likes, the newest first",
@@ -2106,7 +2063,7 @@ mod tests {
             vec!["1 + 2 on blog/feed.py: both-change"]
         );
         // and the other way round: the file first, then the function in it
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::changes(
                 "blog/feed.py",
                 "the module reads its settings once",
@@ -2128,7 +2085,7 @@ mod tests {
     #[test]
     fn two_functions_of_one_file_do_not_meet_and_neither_does_an_adds_on_the_file_and_a_function_in_it()
      {
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::changes(
                 "blog/feed.py::rank_posts",
                 "rank by likes, the newest first",
@@ -2157,8 +2114,8 @@ mod tests {
     fn two_leaves_of_different_units_on_one_node_meet_and_that_is_no_need() {
         let mut r = Rows::new();
         let top = r.top("Miniblog");
-        let u1 = r.unit(&top, "likes");
-        let u2 = r.unit(&top, "rename");
+        let u1 = r.group(&top, "likes");
+        let u2 = r.group(&top, "rename");
         r.leaf(
             &u1,
             "todo",
@@ -2192,7 +2149,7 @@ mod tests {
     #[test]
     fn a_creation_in_a_file_that_exists_is_an_implied_adds_kept_and_a_meeting_like_two_adds_on_one_node()
      {
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::creates(
                 "blog/feed.py::top_posts",
                 "the posts with most likes",
@@ -2236,7 +2193,7 @@ mod tests {
 
     #[test]
     fn a_method_adds_to_its_class_and_to_its_file() {
-        let plan = unit_of(vec![vec![T::creates(
+        let plan = one_part(vec![vec![T::creates(
             "blog/models/post.py::Post.likes",
             "how many likes the post has",
         )]])
@@ -2519,8 +2476,8 @@ mod tests {
     fn a_typed_need_is_a_need_and_is_met_when_the_leaf_is_in_review() {
         let mut r = Rows::new();
         let top = r.top("Miniblog");
-        let u1 = r.unit(&top, "likes");
-        let u2 = r.unit(&top, "rename");
+        let u1 = r.group(&top, "likes");
+        let u2 = r.group(&top, "rename");
         let first = r.leaf(
             &u1,
             "review",
@@ -2552,8 +2509,8 @@ mod tests {
         );
         let mut r2 = Rows::new();
         let top = r2.top("Miniblog");
-        let u1 = r2.unit(&top, "likes");
-        let u2 = r2.unit(&top, "rename");
+        let u1 = r2.group(&top, "likes");
+        let u2 = r2.group(&top, "rename");
         let first = r2.leaf(
             &u1,
             "doing",
@@ -2783,9 +2740,9 @@ mod tests {
         }
     }
 
-    /// A removal named by its callers, in a unit: the removal leaf, the leaves around it.
+    /// A removal named by its callers, in a task: the removal leaf, the leaves around it.
     fn removal_with(leaves: Vec<Vec<T>>, code: &str) -> (Plan, ListCode) {
-        (unit_of(leaves).plan(), ListCode::parse(code))
+        (one_part(leaves).plan(), ListCode::parse(code))
     }
 
     #[test]
@@ -2880,7 +2837,7 @@ mod tests {
     }
 
     #[test]
-    fn a_removal_waits_for_a_leaf_that_changes_a_class_or_a_file_holding_a_node_that_names_it_and_not_for_another_unit()
+    fn a_removal_waits_for_a_leaf_that_changes_a_class_or_a_file_holding_a_node_that_names_it_wherever_it_is()
      {
         let (plan, code) = removal_with(
             vec![
@@ -2915,41 +2872,70 @@ mod tests {
             meetings_text(&plan, &c),
             vec!["1 + 2 on blog/legacy/counts.py: used-while-removed"]
         );
-        // a caller in another unit: no wait (that is a flag, TK14)
-        let mut r = Rows::new();
-        let top = r.top("Two units");
-        let one = r.unit(&top, "drop it");
-        let two = r.unit(&top, "keep calling it");
-        r.leaf(
-            &one,
-            "todo",
-            &[T::removes(
-                "blog/legacy/counts.py::old_count",
-                "nothing calls it",
-            )],
-        );
-        r.leaf(
-            &two,
-            "todo",
-            &[T::changes(
-                "blog/api/posts.py::create_post",
-                "call it twice",
-            )],
-        );
-        let plan = r.plan();
+        // a caller in another part of the plan: it is waited for all the same, whatever the parent (`model/01` §3); placed after the removal, the plan is refused
         let code = ListCode::parse(
             "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/api/posts.py::create_post | n = old_count()",
         );
+        for caller_first in [true, false] {
+            let mut r = Rows::new();
+            let top = r.top("Two parts");
+            let one = r.group(&top, "drop it");
+            let two = r.group(&top, "keep calling it");
+            let (drops, calls) = if caller_first { (&two, &one) } else { (&one, &two) };
+            let remover = r.leaf(
+                drops,
+                "todo",
+                &[T::removes("blog/legacy/counts.py::old_count", "nothing calls it")],
+            );
+            let caller = r.leaf(
+                calls,
+                "todo",
+                &[T::changes("blog/api/posts.py::create_post", "call it twice")],
+            );
+            let plan = r.plan();
+            let c = compute(&plan, &code);
+            assert!(
+                c.needs()
+                    .iter()
+                    .any(|n| n.holder == remover && n.on == caller && n.kind == NeedKind::Removal),
+                "the removal waits for the caller, whatever the parent: {:?}",
+                c.needs()
+            );
+            // the caller after the removal under one top is refused; before it, not
+            assert_eq!(c.refusals().len(), usize::from(!caller_first), "{:?}", c.refusals());
+        }
+        // and under another top task, a plan of its own: the removal waits for it, and the order says nothing (a refusal is for one top)
+        let mut r = Rows::new();
+        let first = r.top("Drop it");
+        let second = r.top("Keep calling it");
+        let remover = r.leaf(
+            &first,
+            "todo",
+            &[T::removes("blog/legacy/counts.py::old_count", "nothing calls it")],
+        );
+        let caller = r.leaf(
+            &second,
+            "todo",
+            &[T::changes("blog/api/posts.py::create_post", "call it twice")],
+        );
+        let plan = r.plan();
         let c = compute(&plan, &code);
-        assert_eq!(c.needs(), &[]);
+        assert!(
+            c.needs()
+                .iter()
+                .any(|n| n.holder == remover && n.on == caller && n.kind == NeedKind::Removal),
+            "{:?}",
+            c.needs()
+        );
+        assert_eq!(c.refusals(), &[], "a leaf of another plan after the removal is not refused");
     }
 
     #[test]
-    fn a_removal_waits_for_every_leaf_of_its_unit_that_reads_or_changes_the_node() {
+    fn a_removal_waits_for_every_leaf_that_reads_or_changes_the_node() {
         let code = ListCode::parse(
             "blog/legacy/counts.py::old_count\nblog/feed.py::rank_posts\nblog/api/posts.py::create_post",
         );
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::changes(
                 "blog/legacy/counts.py::old_count",
                 "count only the posts that are shown",
@@ -2986,7 +2972,7 @@ mod tests {
     fn a_leaf_that_changes_what_an_earlier_leaf_removes_is_refused_with_both_numbers() {
         let code =
             ListCode::parse("blog/legacy/counts.py::old_count\nblog/legacy/counts.py::hello");
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::changes(
                 "blog/legacy/counts.py::other",
                 "keep the thing that is not removed",
@@ -3033,7 +3019,7 @@ mod tests {
     #[test]
     fn a_leaf_that_changes_a_function_in_a_file_a_later_leaf_removes_is_a_warning_naming_both() {
         let code = ListCode::parse("blog/legacy/counts.py::old_count");
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::changes(
                 "blog/legacy/counts.py::old_count",
                 "count only the posts that are shown",
@@ -3071,7 +3057,7 @@ mod tests {
             pairs(&[("1", NeedKind::Removal), ("2", NeedKind::Removal)])
         );
         // after it, the same leaf is a refusal
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::removes(
                 "blog/legacy/counts.py",
                 "the whole file goes with the feature",
@@ -3096,7 +3082,7 @@ mod tests {
     #[test]
     fn anything_under_a_folder_and_a_removal_of_the_folder_are_in_order_the_removal_last() {
         let code = ListCode::parse("blog/legacy/counts.py::old_count\nblog/legacy/more.py::g");
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::removes("blog/legacy", "the old counters are all gone")],
             vec![T::reads(
                 "blog/legacy/more.py::g",
@@ -3557,7 +3543,7 @@ mod tests {
     #[test]
     fn a_removed_file_waits_for_the_callers_of_its_top_level_names_and_not_of_its_methods() {
         let code = miniblog_names();
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::changes(
                 "blog/api/app.py::create_app",
                 "no memory store by default",
@@ -3582,7 +3568,7 @@ mod tests {
         assert_eq!(needs_of(&plan, &c, "5"), pairs(&[("1", NeedKind::Removal)]));
         assert_eq!(c.refusals(), &[]);
         // the removal first: only the caller of `MemoryStore` is refused, with both moves
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::removes(
                 "blog/store/memory.py",
                 "the store is a database now",
@@ -3609,7 +3595,7 @@ mod tests {
                 && c.refusals()[0].fix.contains("vnoc task move 1 --after 3")
         );
         // the folder that holds the file: the names at the top of every file in it
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::changes(
                 "blog/api/posts.py::update_post",
                 "keep the old title when none",
@@ -3635,7 +3621,7 @@ mod tests {
      {
         let code = miniblog_names();
         // the method, removed first: its bare name is in `get_post` and `update_post`, and neither is a caller
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::removes(
                 "blog/store/memory.py::MemoryStore.get",
                 "records are read by the index",
@@ -3654,7 +3640,7 @@ mod tests {
         assert_eq!(c.needs(), &[]);
         assert_eq!(c.refusals(), &[]);
         // a getter is a method too, and so is a nested function
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::removes(
                 "web/api.ts::PostQuery.word",
                 "the word is a field now",
@@ -3669,7 +3655,7 @@ mod tests {
         let code = ListCode::parse(
             "blog/a.py::outer | def outer(): return inner()\nblog/a.py::outer.<locals>.inner | def inner(): return 1\nblog/b.py::g | inner()",
         );
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::removes("blog/a.py::outer.<locals>.inner", "inlined")],
             vec![T::changes("blog/b.py::g", "no call")],
         ])
@@ -3678,7 +3664,7 @@ mod tests {
         assert_eq!((c.needs(), c.refusals()), (&[][..], &[][..]));
         // the class alone: by its own name, and not by the names of its methods
         let code = miniblog_names();
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::changes(
                 "blog/api/app.py::create_app",
                 "no memory store by default",
@@ -3702,7 +3688,7 @@ mod tests {
      {
         let code = miniblog_names();
         let get = "blog/store/memory.py::MemoryStore.get";
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::reads(get, "how it answers for an id that is not there")],
             vec![T::removes(get, "records are read by the index")],
         ])
@@ -3711,7 +3697,7 @@ mod tests {
         assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Removal)]));
         assert_eq!(c.refusals(), &[]);
         // a leaf that changes the removed node itself, placed after its removal
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::removes(get, "records are read by the index")],
             vec![T::changes(get, "return a copy")],
         ])
@@ -3737,7 +3723,7 @@ mod tests {
     #[test]
     fn two_removals_of_one_node_in_a_unit_are_no_need_and_no_refusal() {
         let code = ListCode::parse("blog/legacy/counts.py::old_count");
-        let plan = unit_of(vec![
+        let plan = one_part(vec![
             vec![T::removes(
                 "blog/legacy/counts.py::old_count",
                 "nothing needs it any more",
@@ -3762,10 +3748,10 @@ mod tests {
         let post = r.raw(
             Some(&top),
             None,
-            "title = \"add post\"\nunit = true\nstate = \"draft\"\n",
+            "title = \"add post\"\nstate = \"draft\"\n",
             &[],
         );
-        let comment = r.unit(&top, "add comment");
+        let comment = r.group(&top, "add comment");
         for (own, node, why) in [
             (
                 "blog/text.py::clean_text",
@@ -3866,8 +3852,8 @@ mod tests {
         let plan = r.plan();
         let code = miniblog();
         let c = compute(&plan, &code);
-        let unit = plan.roots()[1].clone();
-        (c.shown(&unit).unwrap(), c.counts(&unit), c.progress(&unit))
+        let whole = plan.roots()[1].clone();
+        (c.shown(&whole).unwrap(), c.counts(&whole), c.progress(&whole))
     }
 
     #[test]
@@ -3922,8 +3908,8 @@ mod tests {
     fn a_unit_with_one_question_in_it_needs_you_and_so_does_what_is_above_it() {
         let mut r = Rows::new();
         let top = r.top("Miniblog");
-        let u1 = r.unit(&top, "add post");
-        let u2 = r.unit(&top, "add comment");
+        let u1 = r.group(&top, "add post");
+        let u2 = r.group(&top, "add comment");
         r.leaf(
             &u1,
             "done",
@@ -4068,19 +4054,19 @@ mod tests {
         let top = r.top("Miniblog");
         let (post, comment);
         if split {
-            post = r.raw(Some(&top), None, "title = \"add post\"\nunit = true\n", &[]);
+            post = r.raw(Some(&top), None, "title = \"add post\"\n", &[]);
         } else {
             post = r.raw(
                 Some(&top),
                 None,
-                "title = \"add post\"\nunit = true\nstate = \"draft\"\n",
+                "title = \"add post\"\nstate = \"draft\"\n",
                 &[],
             );
         }
         comment = r.raw(
             Some(&top),
             None,
-            "title = \"add comment\"\nunit = true\n",
+            "title = \"add comment\"\n",
             &[],
         );
         r.leaf(
@@ -4434,15 +4420,15 @@ mod tests {
         assert_eq!(c.counts(&top).leaves(), 3);
     }
 
-    // ---- units
+    // ---- tasks
 
     #[test]
-    fn a_task_above_units_is_never_ready_and_a_leaf_that_writes_under_no_unit_is_one_problem() {
+    fn a_leaf_is_ready_when_its_needs_are_met_and_a_parent_when_a_leaf_under_it_is_at_any_depth() {
         let mut r = Rows::new();
         let top = r.top("Miniblog");
-        let unit = r.unit(&top, "add post");
+        let part = r.group(&top, "add post");
         let inside = r.leaf(
-            &unit,
+            &part,
             "todo",
             &[T::changes(
                 "blog/feed.py::rank_posts",
@@ -4460,23 +4446,11 @@ mod tests {
         let plan = r.plan();
         let code = miniblog();
         let c = compute(&plan, &code);
-        assert!(!c.is_ready(&top), "above units: nothing to take");
-        assert!(c.is_ready(&unit), "a unit with a ready leaf");
-        assert!(c.is_ready(&inside));
-        assert!(
-            !c.is_ready(&loose),
-            "a leaf with no branch has nowhere to be worked"
-        );
-        let problems: Vec<&Refusal> = c
-            .refusals()
-            .iter()
-            .filter(|x| x.kind == RefusalKind::NoUnit)
-            .collect();
-        assert_eq!(problems.len(), 1);
-        assert_eq!(problems[0].tasks, vec![loose.clone()]);
-        assert_eq!(c.item(&top).unwrap().unit, None);
-        assert_eq!(c.item(&inside).unwrap().unit, Some(unit.clone()));
-        // the same plan with no mark anywhere: the top is the unit
+        assert_eq!(c.refusals(), &[], "a leaf directly under the top is a task like any");
+        assert!(c.is_ready(&top), "the top has a ready leaf under it");
+        assert!(c.is_ready(&part), "a parent with a ready leaf");
+        assert!(c.is_ready(&inside) && c.is_ready(&loose));
+        // a lone top with a leaf under it
         let mut r = Rows::new();
         let top = r.top("Likes");
         let leaf = r.leaf(
@@ -4490,16 +4464,36 @@ mod tests {
         let plan = r.plan();
         let c = compute(&plan, &code);
         assert_eq!(c.refusals(), &[]);
-        assert_eq!(c.item(&leaf).unwrap().unit, Some(top.clone()));
         assert!(c.is_ready(&top) && c.is_ready(&leaf));
+        // a task that waits for what is not met is not ready, and a parent of such leaves only is not either
+        let mut r = Rows::new();
+        let top = r.top("Likes");
+        let part = r.group(&top, "store");
+        let first = r.leaf(
+            &part,
+            "todo",
+            &[T::creates("blog/store/likes.py::save_like", "keep one like")],
+        );
+        let second = r.leaf(
+            &part,
+            "todo",
+            &[
+                T::changes("blog/feed.py::rank_posts", "rank by likes"),
+                T::reads("blog/store/likes.py::save_like", "to rank by it"),
+            ],
+        );
+        let plan = r.plan();
+        let c = compute(&plan, &code);
+        assert!(c.is_ready(&first) && !c.is_ready(&second));
+        assert!(c.is_ready(&part), "one leaf of it is");
     }
 
     #[test]
     fn a_need_across_two_units_is_a_need_and_two_writes_of_one_node_are_a_meeting_only() {
         let mut r = Rows::new();
         let top = r.top("Miniblog");
-        let u1 = r.unit(&top, "likes");
-        let u2 = r.unit(&top, "feed");
+        let u1 = r.group(&top, "likes");
+        let u2 = r.group(&top, "feed");
         r.leaf(
             &u1,
             "todo",
@@ -4557,12 +4551,12 @@ mod tests {
         Day::parse(text).unwrap()
     }
 
-    /// `Miniblog` › `Add likes` (a unit) › `1 Store likes` (a part) › a leaf; the dates are set by the caller.
+    /// `Miniblog` › `Add likes` (a task) › `1 Store likes` (a part) › a leaf; the dates are set by the caller.
     fn dated() -> (Rows, TaskId, TaskId, TaskId, TaskId) {
         let mut rows = Rows::new();
         let top = rows.top("Miniblog");
-        let unit = rows.unit(&top, "Add likes");
-        let part = rows.group(&unit, "Store likes");
+        let whole = rows.group(&top, "Add likes");
+        let part = rows.group(&whole, "Store likes");
         let leaf = rows.leaf(
             &part,
             "todo",
@@ -4571,28 +4565,28 @@ mod tests {
                 "keep the likes of a post",
             )],
         );
-        (rows, top, unit, part, leaf)
+        (rows, top, whole, part, leaf)
     }
 
     #[test]
     fn a_task_has_the_nearest_date_at_or_above_it_and_says_which_task_it_is_from() {
-        let (mut rows, top, unit, part, leaf) = dated();
-        rows.due(&unit, "2026-12-20");
+        let (mut rows, top, whole, part, leaf) = dated();
+        rows.due(&whole, "2026-12-20");
         let plan = rows.plan();
         let code = miniblog();
         let c = compute(&plan, &code);
         let today = day("2026-12-01");
-        // nothing above the unit has a date
+        // nothing above the task has a date
         assert_eq!(due(&plan, &c, &top, today), None);
-        for id in [&unit, &part, &leaf] {
+        for id in [&whole, &part, &leaf] {
             let d = due(&plan, &c, id, today).unwrap();
-            assert_eq!((d.day, d.from.clone()), (day("2026-12-20"), unit.clone()));
+            assert_eq!((d.day, d.from.clone()), (day("2026-12-20"), whole.clone()));
             assert_eq!(d.mark, None, "eleven days away is neither soon nor late");
             assert_eq!(d.after, None);
         }
         // a date of its own wins
-        let (mut rows, _, unit, _, leaf) = dated();
-        rows.due(&unit, "2026-12-20");
+        let (mut rows, _, whole, _, leaf) = dated();
+        rows.due(&whole, "2026-12-20");
         rows.due(&leaf, "2026-12-10");
         let plan = rows.plan();
         let code = miniblog();
@@ -4612,8 +4606,8 @@ mod tests {
 
     #[test]
     fn a_child_due_after_its_parent_has_the_quiet_mark_and_the_parent_is_named() {
-        let (mut rows, _, unit, part, leaf) = dated();
-        rows.due(&unit, "2026-12-20");
+        let (mut rows, _, whole, part, leaf) = dated();
+        rows.due(&whole, "2026-12-20");
         rows.due(&leaf, "2026-12-28");
         let plan = rows.plan();
         let code = miniblog();
@@ -4624,14 +4618,14 @@ mod tests {
         assert_eq!(d.from, leaf);
         assert_eq!(
             d.after,
-            Some((unit.clone(), day("2026-12-20"))),
+            Some((whole.clone(), day("2026-12-20"))),
             "the nearest date above it"
         );
-        // the part has no date of its own: it has the unit's, and is not after anything
+        // the part has no date of its own: it has the task's, and is not after anything
         assert_eq!(due(&plan, &c, &part, today).unwrap().after, None);
         // the same day is not after
-        let (mut rows, _, unit, _, leaf) = dated();
-        rows.due(&unit, "2026-12-20");
+        let (mut rows, _, whole, _, leaf) = dated();
+        rows.due(&whole, "2026-12-20");
         rows.due(&leaf, "2026-12-20");
         let plan = rows.plan();
         let code = miniblog();
@@ -4641,8 +4635,8 @@ mod tests {
 
     #[test]
     fn late_and_due_soon_are_against_the_day_that_is_given_and_a_done_task_is_neither() {
-        let (mut rows, _, unit, _, leaf) = dated();
-        rows.due(&unit, "2026-12-20");
+        let (mut rows, _, whole, _, leaf) = dated();
+        rows.due(&whole, "2026-12-20");
         let plan = rows.plan();
         let code = miniblog();
         let c = compute(&plan, &code);
@@ -4658,12 +4652,12 @@ mod tests {
         assert_eq!(mark("2026-12-13"), Some(DueMark::Soon), "seven days away");
         assert_eq!(mark("2026-12-12"), None, "eight days away");
         // a done leaf is never late, and not soon either
-        let (mut rows, _, unit, _, leaf) = dated();
-        rows.due(&unit, "2026-12-20");
+        let (mut rows, _, whole, _, leaf) = dated();
+        rows.due(&whole, "2026-12-20");
         rows.restate(&leaf, "done");
-        // another leaf of the unit is still open, so the unit is not done with the first
+        // another leaf of the task is still open, so the task is not done with the first
         rows.leaf(
-            &unit,
+            &whole,
             "todo",
             &[T::changes(
                 "blog/feed.py::rank_posts",
@@ -4675,9 +4669,9 @@ mod tests {
         let c = compute(&plan, &code);
         let d = due(&plan, &c, &leaf, day("2026-12-21")).unwrap();
         assert_eq!((d.day, d.mark), (day("2026-12-20"), None));
-        // its unit is not done: it is late
+        // its task is not done: it is late
         assert_eq!(
-            due(&plan, &c, &unit, day("2026-12-21")).unwrap().mark,
+            due(&plan, &c, &whole, day("2026-12-21")).unwrap().mark,
             Some(DueMark::Late)
         );
     }

@@ -260,7 +260,10 @@ impl Rc<'_, '_> {
         ok: &[(String, String)],
         line: &mut AnswerTask,
     ) {
-        let found = similar::judge(self.plan, self.code, self.tree, id, node, &kind);
+        let new = self.b.new_ids().to_vec();
+        let found = similar::judge(self.plan, self.code, self.tree, id, node, &kind, &|t| {
+            new.contains(t)
+        });
         let answered = ok
             .iter()
             .find(|(n, _)| n == "similar")
@@ -272,16 +275,16 @@ impl Rc<'_, '_> {
                     format!("`{node}` exists"),
                     "use `changes` to change it, or `reads` to read it",
                 ),
-                Finding::SameUnit(other) => self.refuse(
+                Finding::SameFile(other) => self.refuse(
                     id,
-                    format!("`{node}` is also created by {} of the same unit: one unit does not create a thing twice", said(self.plan, &other)),
+                    format!("`{node}` is also created by {} of the same plan file: one plan does not create a thing twice", said(self.plan, &other)),
                     "read it instead (`reads`), or take one of the two out",
                 ),
-                Finding::OtherUnit(other) => {
+                Finding::OtherPlan(other) => {
                     line.similar.push(format!(
                         "`{node}` is planned by {} ({}): read it instead, and you will wait for it",
                         said(self.plan, &other),
-                        crate::tasks::brief::title_of(self.plan, self.plan.unit_of(&other).as_ref().unwrap_or(&other))
+                        crate::tasks::brief::title_of(self.plan, self.plan.work_of(&other).as_ref().unwrap_or(&other))
                     ));
                 }
                 Finding::Name(name, elsewhere) => {
@@ -438,7 +441,7 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
             rc.refuse(&id, "has subtasks and a write", "only a leaf writes");
         }
     }
-    // what the order of the plan may not be, that the file made: a loop, a removal before a caller, a path that is a file and a folder, a leaf under no unit
+    // what the order of the plan may not be, that the file made: a loop, a removal before a caller, a path that is a file and a folder, a leaf under no task
     let known: Vec<String> = compute::compute(before, code)
         .refusals()
         .iter()
@@ -525,12 +528,12 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
     }
     // new folders and files
     answer.new_files = new_tree(b, plan, &tree);
-    // a leaf another unit waits for that has no commit point of its own
+    // a leaf that a task elsewhere in the plan waits for and that has no commit point of its own
     for need in computed.needs() {
         if !b.new_ids().contains(&need.on) {
             continue;
         }
-        let (a, c) = (plan.unit_of(&need.holder), plan.unit_of(&need.on));
+        let (a, c) = (plan.work_of(&need.holder), plan.work_of(&need.on));
         if a == c {
             continue;
         }
@@ -538,7 +541,7 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
         let parent_commit = plan.parent(&need.on).is_some_and(has_commit);
         if !has_commit(&need.on) && !parent_commit {
             let line = format!(
-                "{} is waited for by {} of another unit and has no commit point of its own",
+                "{} is waited for by {} elsewhere in the plan and has no commit point of its own",
                 said(plan, &need.on),
                 said(plan, &need.holder)
             );

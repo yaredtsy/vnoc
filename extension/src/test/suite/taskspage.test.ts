@@ -65,7 +65,7 @@ function plan(file: string, top?: string, agent = false): string {
 function bigPlan(top: string): string {
   const out: string[] = [];
   for (let u = 0; u < 4; u++) {
-    out.push(`[[task]]\nkey = "u${u}"\nunder = "${top}"\ntitle = "Unit ${u + 1}"\ndescription = "a made-up unit of leaves, to draw"\nunit = true\nkind = "feature"\n`);
+    out.push(`[[task]]\nkey = "u${u}"\nunder = "${top}"\ntitle = "Unit ${u + 1}"\ndescription = "a made-up unit of leaves, to draw"\nkind = "feature"\n`);
     if (u === 0) out.push(`[[task]]\nkey = "u0f"\nunder = "u0"\ntitle = "Make the folder"\n`, `[[task]]\nkey = "u0f0"\nunder = "u0f"\ncreates = "blog/big"\nnode-kind = "folder"\ndescription = "the folder the made-up units write into"\n`);
     for (let p = 0; p < 5; p++) {
       out.push(`[[task]]\nkey = "u${u}p${p}"\nunder = "u${u}"\ntitle = "Part ${p + 1}"\n`);

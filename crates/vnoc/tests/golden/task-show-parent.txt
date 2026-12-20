@@ -1,4 +1,4 @@
- 1  ▣ Add likes                                     id k1a0 · feature · review
+ 1  ◇ Add likes                                     id k1a0 · feature · review
  under  Miniblog
         A small blog: posts, comments and a feed. Python, with a TypeScript client.
  assigned claude
@@ -17,6 +17,6 @@
  DOCS        docs/likes.md                  what a like is, and what it is not   this task
              docs/style.md                  how every part of the blog is written   this task
              https://example.com/api-notes  the notes of the client's team   this task
- MORE        vnoc task show k1a0 --log · --plan · --rules
+ MORE        vnoc task show k1a0 --log · --plan · --rules · --prompt
              vnoc task show m0a1
              vnoc task outline k1a0

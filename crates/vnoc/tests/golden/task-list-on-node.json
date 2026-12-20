@@ -91,7 +91,7 @@
           "has_children": true,
           "held_by": null,
           "id": "likes:likes",
-          "kind": "unit",
+          "kind": "parent",
           "labels": [],
           "line": "Add likes",
           "mark": "◎",
@@ -109,7 +109,7 @@
             "text": "6 nodes · 5 files"
           },
           "state": "review",
-          "unit_kind": "feature"
+          "task_kind": "feature"
         },
         {
           "all": 3,
@@ -161,7 +161,7 @@
           "has_children": true,
           "held_by": null,
           "id": "likes:store",
-          "kind": "part",
+          "kind": "parent",
           "labels": [],
           "line": "Store likes",
           "mark": "◎",
@@ -179,7 +179,7 @@
             "text": "3 nodes · 2 files"
           },
           "state": "review",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": null,
@@ -234,13 +234,13 @@
             "text": "blog/store"
           },
           "state": "doing",
+          "task_kind": null,
           "touch": {
             "how": "writes",
             "mark": "+",
             "node": "blog/store/likes.py::save_like",
             "words": "+ 1.1.2"
-          },
-          "unit_kind": null
+          }
         },
         {
           "all": null,
@@ -292,13 +292,13 @@
             "text": "blog/store"
           },
           "state": "ready",
+          "task_kind": null,
           "touch": {
             "how": "writes",
             "mark": "+",
             "node": "blog/store/likes.py::count_likes",
             "words": "+ 1.1.3"
-          },
-          "unit_kind": null
+          }
         },
         {
           "all": 3,
@@ -345,7 +345,7 @@
           "has_children": true,
           "held_by": null,
           "id": "likes:show",
-          "kind": "part",
+          "kind": "parent",
           "labels": [],
           "line": "Show them",
           "mark": "⊘",
@@ -363,7 +363,7 @@
             "text": "3 nodes · 3 files"
           },
           "state": "waiting",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": null,
@@ -418,13 +418,13 @@
             "text": "blog/api"
           },
           "state": "waiting",
+          "task_kind": null,
           "touch": {
             "how": "reads",
             "mark": "·",
             "node": "blog/store/likes.py::save_like",
             "words": "· reads 1.2.1"
-          },
-          "unit_kind": null
+          }
         },
         {
           "all": null,
@@ -485,13 +485,13 @@
             "text": "blog"
           },
           "state": "waiting",
+          "task_kind": null,
           "touch": {
             "how": "reads",
             "mark": "·",
             "node": "blog/store/likes.py::count_likes",
             "words": "· reads 1.2.2"
-          },
-          "unit_kind": null
+          }
         },
         {
           "all": 5,
@@ -533,7 +533,7 @@
           "has_children": true,
           "held_by": null,
           "id": "rename:rename",
-          "kind": "unit",
+          "kind": "parent",
           "labels": [],
           "line": "Rename Post.body to text",
           "mark": "◇",
@@ -554,7 +554,7 @@
             "text": "5 nodes · 4 files"
           },
           "state": "proposed",
-          "unit_kind": "refactor"
+          "task_kind": "refactor"
         },
         {
           "all": 4,
@@ -596,7 +596,7 @@
           "has_children": true,
           "held_by": null,
           "id": "rename:users",
-          "kind": "part",
+          "kind": "parent",
           "labels": [],
           "line": "update every user of the field",
           "mark": "◇",
@@ -614,7 +614,7 @@
             "text": "4 nodes · 3 files"
           },
           "state": "proposed",
-          "unit_kind": "list"
+          "task_kind": "list"
         },
         {
           "all": null,
@@ -666,13 +666,13 @@
             "text": "blog/store"
           },
           "state": "proposed",
+          "task_kind": null,
           "touch": {
             "how": "writes",
             "mark": "✎",
             "node": "blog/store/posts.py::search_posts",
             "words": "✎ 3.2.3"
-          },
-          "unit_kind": null
+          }
         }
       ],
       "title": ""

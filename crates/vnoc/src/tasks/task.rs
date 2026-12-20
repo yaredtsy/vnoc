@@ -719,16 +719,14 @@ pub struct TaskFile {
     /// among its siblings; between two it is their middle
     pub place: Option<f64>,
     pub state: Option<Stored>,
-    /// a stable name, shown in place of the number; unique in its unit
+    /// a stable name, shown in place of the number; unique under one top task
     pub key: Option<String>,
-    /// on a unit, your word for it: feature, bug
+    /// your word for it: feature, bug
     pub kind: Option<String>,
     /// `due = "2026-12-20"`: when it must be done, a day with no time (`storage/02` §2). Always a day: a value that is not one is a problem of the file
     pub due: Option<String>,
     pub check: Option<String>,
     pub commit: Option<CommitMark>,
-    pub step: bool,
-    pub unit: bool,
     pub experiment: bool,
     /// the answers a plan gives in advance, name → why: `ok = { similar = "…" }`
     pub ok: Answers,
@@ -858,8 +856,6 @@ impl TaskFile {
             due: get(&root, "due", p),
             check: get(&root, "check", p),
             commit: get(&root, "commit", p),
-            step: get(&root, "step", p).unwrap_or(false),
-            unit: get(&root, "unit", p).unwrap_or(false),
             experiment: get(&root, "experiment", p).unwrap_or(false),
             ok: get(&root, "ok", p).unwrap_or_default(),
             fixes: get(&root, "fixes", p),
@@ -984,8 +980,6 @@ impl TaskFile {
         some(&mut m, "due", &self.due);
         some(&mut m, "check", &self.check);
         some(&mut m, "commit", &self.commit);
-        flag(&mut m, "step", self.step);
-        flag(&mut m, "unit", self.unit);
         flag(&mut m, "experiment", self.experiment);
         if !self.ok.is_empty() {
             m.push(("ok".to_string(), to_j(&self.ok)));
@@ -1193,16 +1187,16 @@ pub(crate) mod tests {
         assert_eq!(question.options.as_ref().map(Vec::len), Some(2));
         assert!(!question.has_write(), "a question writes nothing");
 
-        let unit = file(&blocks[4]);
-        assert_eq!(unit.kind.as_deref(), Some("bug"));
-        assert_eq!(unit.assigned.as_deref(), Some("claude"));
-        assert_eq!(unit.due.as_deref(), Some("2026-12-20"));
+        let whole = file(&blocks[4]);
+        assert_eq!(whole.kind.as_deref(), Some("bug"));
+        assert_eq!(whole.assigned.as_deref(), Some("claude"));
+        assert_eq!(whole.due.as_deref(), Some("2026-12-20"));
         assert_eq!(
-            unit.due_day().map(|d| d.to_string()).as_deref(),
+            whole.due_day().map(|d| d.to_string()).as_deref(),
             Some("2026-12-20")
         );
-        assert_eq!(unit.lead.as_ref().unwrap().model.as_deref(), Some("opus"));
-        let stages: Vec<&ReviewBy> = unit
+        assert_eq!(whole.lead.as_ref().unwrap().model.as_deref(), Some("opus"));
+        let stages: Vec<&ReviewBy> = whole
             .reviewers
             .as_ref()
             .unwrap()
@@ -1213,10 +1207,10 @@ pub(crate) mod tests {
             stages,
             [&ReviewBy::Command, &ReviewBy::Agent, &ReviewBy::You]
         );
-        assert_eq!(unit.labels.get("area"), Some("checkout"));
-        assert_eq!(unit.when.get("gone"), Some("you"));
-        assert_eq!(unit.needs[0].task.as_str(), "k1a2");
-        assert_eq!(unit.needs[0].from.as_deref(), Some("you"));
+        assert_eq!(whole.labels.get("area"), Some("checkout"));
+        assert_eq!(whole.when.get("gone"), Some("you"));
+        assert_eq!(whole.needs[0].task.as_str(), "k1a2");
+        assert_eq!(whole.needs[0].from.as_deref(), Some("you"));
     }
 
     // ---- unknown keys and comments
@@ -1392,8 +1386,6 @@ a = 1
         f.kind = Some("feature".into());
         f.check = Some("pytest -q".into());
         f.commit = Some(CommitMark::Message("tasks TK1: the records".into()));
-        f.step = true;
-        f.unit = true;
         f.experiment = true;
         f.ok = Words::of(&[("similar", "a different table"), ("still-used", "a rename")]);
         f.fixes = Some(id("k9d1"));
@@ -1673,12 +1665,12 @@ why  = "to see what it returns"
     #[test]
     fn a_key_that_does_not_fit_is_one_problem_and_the_rest_of_the_file_loads() {
         let f = file(
-            "id = \"k7f3\"\nstate = \"bogus\"\nplace = \"first\"\nparent = \"NO!\"\ncheck = \"pytest -q\"\nstep = \"yes\"\n",
+            "id = \"k7f3\"\nstate = \"bogus\"\nplace = \"first\"\nparent = \"NO!\"\ncheck = \"pytest -q\"\nexperiment = \"yes\"\n",
         );
         assert_eq!(f.problems.len(), 4, "{:?}", f.problems);
         assert_eq!(f.check.as_deref(), Some("pytest -q"));
         assert_eq!(
-            (f.state, f.place, f.parent.clone(), f.step),
+            (f.state, f.place, f.parent.clone(), f.experiment),
             (None, None, None, false)
         );
         // and what did not fit is still in the file

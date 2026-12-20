@@ -119,7 +119,7 @@ export function TaskRow({
   plainBar,
 }: {
   face: Face;
-  /** what the row is (`unit`, `part`, `leaf`): a unit is bold */
+  /** what the row is (`parent`, `leaf`): a parent at the top of a tree is bold */
   kind?: string;
   inTree?: InTree;
   domId?: string;
@@ -137,7 +137,7 @@ export function TaskRow({
   /** the row is an item of a list and not of a tree */
   list?: boolean;
   dim?: boolean;
-  /** the line is bold: a unit's, and a plan that waits for you */
+  /** the line is bold: a parent at the top of a tree, and a plan that waits for you */
   strong?: boolean;
   /** a row of a block of the panel (layout A): flush with the block's left edge, with no column for a chevron, and room for a reason on its right */
   flush?: boolean;
@@ -147,9 +147,9 @@ export function TaskRow({
   plainBar?: boolean;
 }) {
   const dim = dimmed || face.state === "done";
-  const unit = kind === "unit" || strong === true;
   const depth = inTree?.depth ?? 0;
-  // the buttons this row can show: the column kept for them is exactly that wide (a leaf: one; a unit with all three: three)
+  const bold = (kind === "parent" && inTree !== undefined && depth === 0) || strong === true;
+  // the buttons this row can show: the column kept for them is exactly that wide (a leaf: one; a parent with all three: three)
   const keeps = actions === undefined ? 0 : countActions(actions, inTree?.hasChildren === true);
   // the number, the role and the name: what a row is. The name is never cut below 12 characters (see `nameRoom`)
   const head = (
@@ -160,7 +160,7 @@ export function TaskRow({
         </span>
       )}
       {face.role !== null && <RoleMark mark={face.role} />}
-      <span data-part="line" title={face.line} className={cn("flex-auto truncate", second === undefined ? (face.node !== null ? ROOM.node : ROOM.text) : "min-w-0", unit && "font-bold", dim && "text-muted-foreground", face.node !== null && "font-[family-name:var(--editor-font)]")} style={second === undefined ? ({ "--chars": keptChars(face.node?.name ?? face.line) } as CSSProperties) : undefined}>
+      <span data-part="line" title={face.line} className={cn("flex-auto truncate", second === undefined ? (face.node !== null ? ROOM.node : ROOM.text) : "min-w-0", bold && "font-bold", dim && "text-muted-foreground", face.node !== null && "font-[family-name:var(--editor-font)]")} style={second === undefined ? ({ "--chars": keptChars(face.node?.name ?? face.line) } as CSSProperties) : undefined}>
         {face.node !== null ? <NodeName node={face.node} className="flex" /> : face.line}
       </span>
     </>

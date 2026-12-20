@@ -6,7 +6,7 @@
   "tasks": [
     {
       "done": 0,
-      "glyph": "▣",
+      "glyph": "◇",
       "held_by": null,
       "id": "k1a0",
       "key": null,
@@ -18,7 +18,7 @@
     },
     {
       "done": 0,
-      "glyph": "▣",
+      "glyph": "◇",
       "held_by": null,
       "id": "f2w0",
       "key": null,
@@ -30,7 +30,7 @@
     },
     {
       "done": 0,
-      "glyph": "▣",
+      "glyph": "◇",
       "held_by": null,
       "id": "d3r0",
       "key": null,

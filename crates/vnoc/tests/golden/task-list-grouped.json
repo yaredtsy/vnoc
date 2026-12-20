@@ -104,7 +104,7 @@
             "text": "blog/api"
           },
           "state": "ready",
-          "unit_kind": null
+          "task_kind": null
         }
       ],
       "title": "blog/api/app.py"
@@ -174,7 +174,7 @@
             "text": "blog/api"
           },
           "state": "waiting",
-          "unit_kind": null
+          "task_kind": null
         }
       ],
       "title": "blog/api/likes.py"
@@ -250,7 +250,7 @@
             "text": "blog"
           },
           "state": "waiting",
-          "unit_kind": null
+          "task_kind": null
         }
       ],
       "title": "blog/feed.py"
@@ -326,7 +326,7 @@
             "text": "blog/models"
           },
           "state": "review",
-          "unit_kind": null
+          "task_kind": null
         }
       ],
       "title": "blog/models/like.py"
@@ -393,7 +393,7 @@
             "text": "blog/store"
           },
           "state": "ready",
-          "unit_kind": null
+          "task_kind": null
         },
         {
           "all": null,
@@ -456,7 +456,7 @@
             "text": "blog/store"
           },
           "state": "doing",
-          "unit_kind": null
+          "task_kind": null
         }
       ],
       "title": "blog/store/likes.py"

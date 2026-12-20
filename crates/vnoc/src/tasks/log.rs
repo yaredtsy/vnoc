@@ -190,7 +190,7 @@ pub enum ReopenHow {
 ///
 /// - `{"on":"e7"}`: an agent's `ask`.
 /// - `{"name":…,"node":…?,"with":…?}`: a question the core asks, about one task: a drift, any situation. `with` is the other task.
-/// - `{"name":…,"node":…,"a":…,"b":…}`: a meeting of two units, in `answers.jsonl` only (never `with` there). `a` is the task whose id sorts first.
+/// - `{"name":…,"node":…,"a":…,"b":…}`: a meeting of two tasks, in `answers.jsonl` only (never `with` there). `a` is the task whose id sorts first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum Q {
@@ -845,7 +845,7 @@ mod tests {
             r#"answer "q":{"name":"still-right"},"option":"still-right","why":"the node did not change","state":"answered""#,
             r#"answer "q":{"name":"changed-under","node":"app/a.py::f"},"option":"replanned","state":"proposed""#,
             r#"answer "q":{"name":"read-changed","node":"app/a.py::f","with":"k4c1"},"option":"ok","state":"answered""#,
-            // a meeting of two units
+            // a meeting of two tasks
             r#"answer "q":{"name":"both-change","node":"app/a.py::f","a":"k4c1","b":"k7f3"},"option":"no-effect","state":"answered""#,
             // words, and a reopened one
             r#"answer "q":{"on":"e7"},"text":"neither: ask me later","state":"answered""#,

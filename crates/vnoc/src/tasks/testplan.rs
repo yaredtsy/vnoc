@@ -1,4 +1,4 @@
-//! Plans written as tables, for the tests of TK3 (`docs/29-tasks/build/01-order.md` §4, *for unit tests*): a builder of `(id, task.toml)` rows. No disk.
+//! Plans written as tables, for the tests of TK3 (`docs/29-tasks/build/01-order.md` §4, *for task tests*): a builder of `(id, task.toml)` rows. No disk.
 //!
 //! A touch is written with the words it was given: for a read they are its `why`; for the write of a task they are the
 //! task's `description` (a write has no why, `build/06` FR1), put at the top of the file.
@@ -130,22 +130,22 @@ impl Rows {
         id
     }
 
-    /// A top task above units, or a unit by itself.
+    /// A top task.
     pub fn top(&mut self, title: &str) -> TaskId {
         self.raw(None, None, &format!("title = \"{title}\"\n"), &[])
     }
 
-    /// A task with the mark `unit`.
-    pub fn unit(&mut self, parent: &TaskId, title: &str) -> TaskId {
+    /// A task that is split further, and proposed: what an agent's plan makes of the tasks that have tasks under them.
+    pub fn proposed(&mut self, parent: &TaskId, title: &str) -> TaskId {
         self.raw(
             Some(parent),
             None,
-            &format!("title = \"{title}\"\nunit = true\n"),
+            &format!("title = \"{title}\"\nstate = \"proposed\"\n"),
             &[],
         )
     }
 
-    /// A task that is split further, with no mark.
+    /// A task that is split further.
     pub fn group(&mut self, parent: &TaskId, title: &str) -> TaskId {
         self.raw(Some(parent), None, &format!("title = \"{title}\"\n"), &[])
     }

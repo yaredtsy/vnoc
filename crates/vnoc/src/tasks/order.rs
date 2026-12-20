@@ -1,7 +1,7 @@
 //! The Order, ready to draw (`docs/29-tasks/screens/02-the-screens-plan.md` §5.4, `build/05` TK34a): what comes after what, and the longest chain. **Order, not time**: nobody
 //! estimated anything. Every lane, column, arrow, reason and count is made here (P1): the page draws what it is given.
 //!
-//! - **a lane** is a task one level under the focus, with its leaves in the order they can be done. At the top the lanes are the units (an idea is no lane: it is the Backlog's, and has
+//! - **a lane** is a task one level under the focus, with its leaves in the order they can be done. At the top the lanes are the tasks (an idea is no lane: it is the Backlog's, and has
 //!   no leaves). When what is under the focus is leaves only, there is one lane, the focus itself.
 //! - **a column** is *now* (0: ready, in work, or done) and then one more for each need the leaf still waits on, **the longest way**: a leaf's column is one more than the highest column of
 //!   the leaves it waits for. Only the needs that are not met and whose holder has not started count (as *next up* counts them). The columns are of what is under the focus.
@@ -421,12 +421,9 @@ fn head(
 
 // ------------------------------------------------------------------------------------------------------------------ making it
 
-/// Whether a task is an idea (`screens/02` §5.5): a draft that stands directly under a task above the units, with the mark `unit` or without it. It is the Backlog's, never a lane.
+/// Whether a task is an idea (`screens/02` §5.5): a draft that is a child of a task. It is the Backlog's of that task, never a lane.
 pub(super) fn is_idea(plan: &Plan, computed: &Computed, id: &TaskId) -> bool {
-    computed.shown(id) == Some(Shown::Draft)
-        && plan
-            .parent(id)
-            .is_some_and(|p| computed.item(p).is_some_and(|i| i.unit.is_none()))
+    computed.shown(id) == Some(Shown::Draft) && plan.parent(id).is_some()
 }
 
 /// The leaves of the work at or under `id`, in the plan's order: no subtasks, not dropped.
@@ -446,21 +443,6 @@ fn open_leaves(plan: &Plan, computed: &Computed, id: &TaskId, out: &mut Vec<Task
     }
 }
 
-/// The units under a task above units, in the plan's order.
-fn units_under(plan: &Plan, computed: &Computed, id: &TaskId, out: &mut Vec<TaskId>) {
-    for child in plan.children(id) {
-        if computed.shown(child) == Some(Shown::Dropped) {
-            continue;
-        }
-        let unit = computed.item(child).and_then(|i| i.unit.as_ref()) == Some(child);
-        if unit {
-            out.push(child.clone());
-        } else if !plan.children(child).is_empty() {
-            units_under(plan, computed, child, out);
-        }
-    }
-}
-
 /// The lanes of a focus: the tasks that each hold a row of the Order.
 fn lanes_of(draw: &Draw, focus: Option<&TaskId>) -> Vec<TaskId> {
     let (plan, computed) = (draw.plan, draw.computed);
@@ -472,17 +454,10 @@ fn lanes_of(draw: &Draw, focus: Option<&TaskId>) -> Vec<TaskId> {
             .filter(|t| !is_idea(plan, computed, t))
             .collect(),
         Some(f) => {
-            let above_units = computed.item(f).is_some_and(|i| i.unit.is_none());
-            if above_units {
-                let mut units = Vec::new();
-                units_under(plan, computed, f, &mut units);
-                units.retain(|u| !is_idea(plan, computed, u));
-                return units;
-            }
             let kids: Vec<TaskId> = plan
                 .children(f)
                 .iter()
-                .filter(|c| computed.shown(c) != Some(Shown::Dropped))
+                .filter(|c| computed.shown(c) != Some(Shown::Dropped) && !is_idea(plan, computed, c))
                 .cloned()
                 .collect();
             if kids.is_empty() {
@@ -1264,9 +1239,7 @@ pub fn order(
     let title = match &focus {
         Some(f) => brief::title_of(plan, f),
         None => plan
-            .roots()
-            .iter()
-            .find(|r| computed.item(r).is_some_and(|i| i.unit.is_none()))
+            .top()
             .map(|t| brief::title_of(plan, t))
             .unwrap_or_default(),
     };
@@ -1276,7 +1249,6 @@ pub fn order(
         frame: frame(
             plan,
             problems,
-            computed,
             rev,
             focus.as_ref(),
             focus_gone,
@@ -1393,12 +1365,12 @@ mod tests {
             .collect()
     }
 
-    /// A unit of one part: `a` makes `X`; `b` reads `X` and makes `Y`; `c` reads `Y`; `d` reads `X`.
+    /// A task of one part: `a` makes `X`; `b` reads `X` and makes `Y`; `c` reads `Y`; `d` reads `X`.
     fn chain_rows() -> (Rows, TaskId) {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let unit = r.unit(&top, "Add likes");
-        let part = r.group(&unit, "Likes");
+        let whole = r.group(&top, "Add likes");
+        let part = r.group(&whole, "Likes");
         r.leaf(&part, "todo", &[T::creates("a.py::x", "makes x")]);
         r.leaf(
             &part,
@@ -1424,7 +1396,7 @@ mod tests {
                 T::reads("a.py::x", "uses x too"),
             ],
         );
-        (r, unit)
+        (r, whole)
     }
 
     #[test]
@@ -1477,8 +1449,8 @@ mod tests {
     fn two_chains_of_one_length_give_the_one_that_comes_first_in_the_plan() {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let unit = r.unit(&top, "Two ways");
-        let part = r.group(&unit, "Ways");
+        let whole = r.group(&top, "Two ways");
+        let part = r.group(&whole, "Ways");
         let first = r.leaf(&part, "todo", &[T::creates("a.py::x", "x")]);
         let second = r.leaf(&part, "todo", &[T::creates("b.py::y", "y")]);
         r.leaf(
@@ -1503,8 +1475,8 @@ mod tests {
     fn a_need_that_is_met_is_an_arrow_and_puts_no_leaf_after_its_giver_and_a_started_leaf_is_now() {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let unit = r.unit(&top, "Add likes");
-        let part = r.group(&unit, "Likes");
+        let whole = r.group(&top, "Add likes");
+        let part = r.group(&whole, "Likes");
         r.leaf(&part, "done", &[T::creates("a.py::x", "x")]);
         r.leaf(
             &part,
@@ -1533,9 +1505,9 @@ mod tests {
     fn a_need_on_a_leaf_outside_the_focus_is_on_the_leaf_that_waits_and_is_no_arrow() {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let likes = r.unit(&top, "Add likes");
+        let likes = r.group(&top, "Add likes");
         let giver = r.leaf(&likes, "todo", &[T::creates("a.py::x", "x")]);
-        let follows = r.unit(&top, "Follow users");
+        let follows = r.group(&top, "Follow users");
         r.leaf(
             &follows,
             "todo",
@@ -1561,8 +1533,8 @@ mod tests {
     fn an_idea_is_no_lane_and_a_part_of_leaves_is_one_lane_of_itself() {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let unit = r.unit(&top, "Add likes");
-        let part = r.group(&unit, "Likes");
+        let whole = r.group(&top, "Add likes");
+        let part = r.group(&whole, "Likes");
         r.leaf(&part, "todo", &[T::creates("a.py::x", "x")]);
         r.leaf(&part, "todo", &[T::creates("b.py::y", "y")]);
         r.draft(&top, "Tags on a post");
@@ -1585,9 +1557,9 @@ mod tests {
      {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let unit = r.unit(&top, "Add likes");
+        let whole = r.group(&top, "Add likes");
         let part = r.raw(
-            Some(&unit),
+            Some(&whole),
             None,
             "title = \"Store\"\ncommit = \"likes: store them\"\n",
             &[],
@@ -1618,8 +1590,8 @@ mod tests {
     fn a_loop_that_is_read_is_cut_where_it_closes_and_does_not_end_the_answer() {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let unit = r.unit(&top, "Add likes");
-        let part = r.group(&unit, "Likes");
+        let whole = r.group(&top, "Add likes");
+        let part = r.group(&whole, "Likes");
         let a = r.leaf(&part, "todo", &[T::creates("a.py::x", "x")]);
         let b = r.leaf(&part, "todo", &[T::creates("b.py::y", "y")]);
         r.needs(&a, &b);
@@ -1717,8 +1689,8 @@ mod tests {
 
     #[test]
     fn a_pick_that_is_not_in_view_gives_no_chain_and_a_leaf_and_an_arrow_together_are_refused() {
-        let (rows, unit) = chain_rows();
-        let view = ask_of(&rows, Pick::Leaf(unit.clone()));
+        let (rows, whole) = chain_rows();
+        let view = ask_of(&rows, Pick::Leaf(whole.clone()));
         assert!(view.selection.is_none(), "a unit is no leaf of a lane");
         let plan = rows.plan();
         let none = ask_of(&rows, Pick::Arrow(n(&plan, "1.1.1"), n(&plan, "1.1.3")));
@@ -1735,11 +1707,11 @@ mod tests {
 
     // ------------------------------------------------------------------------------------------------------------ folding (TK34d)
 
-    /// Three units: 1 (8 leaves, two parts of 4: a chain of four, then four more of which one waits for the chain), 2 (one leaf that reads what 1.1.2 makes), 3 (7 leaves, one part: six wait for the first; the third also reads what 1.1.1 makes).
+    /// Three tasks: 1 (8 leaves, two parts of 4: a chain of four, then four more of which one waits for the chain), 2 (one leaf that reads what 1.1.2 makes), 3 (7 leaves, one part: six wait for the first; the third also reads what 1.1.1 makes).
     fn folding_rows() -> Rows {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let big = r.unit(&top, "Big unit");
+        let big = r.group(&top, "Big unit");
         let one = r.group(&big, "Chain");
         r.leaf(&one, "todo", &[T::creates("a1.py::x1", "x1")]);
         for k in 2..=4 {
@@ -1761,13 +1733,13 @@ mod tests {
         for k in 2..=4 {
             r.leaf(&two, "todo", &[T::creates(&format!("b{k}.py::y{k}"), "alone")]);
         }
-        let small = r.unit(&top, "Small unit");
+        let small = r.group(&top, "Small unit");
         r.leaf(
             &small,
             "todo",
             &[T::creates("c1.py::z1", "z1"), T::reads("a2.py::x2", "from the big unit")],
         );
-        let other = r.unit(&top, "Other big unit");
+        let other = r.group(&top, "Other big unit");
         let part = r.group(&other, "Seven");
         r.leaf(&part, "todo", &[T::creates("d1.py::w1", "w1")]);
         for k in 2..=7 {
@@ -1865,7 +1837,7 @@ mod tests {
     #[test]
     fn between_a_folded_lane_and_anything_there_is_one_arrow_for_the_pair_with_how_many_needs_and_between_two_cards_one_for_each() {
         let view = folded_view(&folding_rows(), Folds::default());
-        // lane 1 is folded, the small unit's leaf waits for 1.1.2; lane 3's leaves wait for 3.1.1 (inside) and 1.1.1 (one leaf)
+        // lane 1 is folded, the small task's leaf waits for 1.1.2; lane 3's leaves wait for 3.1.1 (inside) and 1.1.1 (one leaf)
         assert_eq!(arrow_words(&view), ["lane 1 → 2.1", "lane 1 → lane 3"]);
         let a = &view.arrows[0];
         assert!(a.from_band && !a.to_band && a.between);
@@ -1902,7 +1874,7 @@ mod tests {
         assert!(view.lanes[0].leaves.is_empty());
         assert_eq!(view.lanes[1].leaves.len(), 4);
         assert_eq!(view.lanes[2].leaves.len(), 4);
-        // the arrows: the chain's own, from card to card; the small unit's from the leaf; the other big unit's from the leaf, to its band
+        // the arrows: the chain's own, from card to card; the small task's from the leaf; the other big task's from the leaf, to its band
         let words = arrow_words(&view);
         assert!(words.contains(&"1.1.1 → 1.1.2".to_string()), "{words:?}");
         assert!(words.contains(&"1.1.2 → 2.1".to_string()), "{words:?}");
@@ -1933,7 +1905,7 @@ mod tests {
         assert!(all.lanes.iter().all(|l| l.open), "{:?}", lane_line(&all));
         assert_eq!(all.head.folded, 0);
         assert_eq!(all.head.size, "3 lanes · 16 leaves");
-        // the small unit's lane stays one row of cards: only a lane of more than six leaves shows its parts
+        // the small task's lane stays one row of cards: only a lane of more than six leaves shows its parts
         let none = folded_view(&rows, Folds::from_words(&[], &[], Some("fold")).unwrap());
         assert!(none.lanes.iter().all(|l| !l.open && l.leaves.is_empty()));
         assert_eq!(none.head.folded, 3);
@@ -1986,8 +1958,8 @@ mod tests {
         // 1.1.1 makes x; 1.1.2 reads x makes y; 1.1.3 reads x and y: 1.1.1 → 1.1.3 is implied by 1.1.1 → 1.1.2 → 1.1.3
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let unit = r.unit(&top, "Add likes");
-        let part = r.group(&unit, "Likes");
+        let whole = r.group(&top, "Add likes");
+        let part = r.group(&whole, "Likes");
         r.leaf(&part, "todo", &[T::creates("a.py::x", "x")]);
         r.leaf(
             &part,
@@ -2063,8 +2035,8 @@ mod tests {
     fn the_reduction_does_not_loop_on_a_need_that_is_read_in_a_circle_and_is_of_every_need() {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let unit = r.unit(&top, "Add likes");
-        let part = r.group(&unit, "Likes");
+        let whole = r.group(&top, "Add likes");
+        let part = r.group(&whole, "Likes");
         let a = r.leaf(&part, "todo", &[T::creates("a.py::x", "x")]);
         let b = r.leaf(&part, "todo", &[T::creates("b.py::y", "y")]);
         let c = r.leaf(&part, "todo", &[T::creates("c.py::z", "z")]);

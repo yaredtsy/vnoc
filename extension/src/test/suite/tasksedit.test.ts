@@ -81,7 +81,6 @@ const RETIRE = `
 key = "retire"
 title = "Retire rank_posts"
 description = "rank_posts goes: the feed does not rank by length any more"
-unit = true
 under = "TOP"
 
 [[task]]

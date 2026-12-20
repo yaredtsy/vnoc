@@ -19,7 +19,7 @@ export function foldRows(rows: readonly TaskListRow[], open: ReadonlySet<string>
 }
 
 /**
- * What is drawn, top to bottom. At *the plan* with every level it is one tree, folded (units at first); with a search it is everything the core kept, unfolded (it found those rows, and their parents are the way to them).
+ * What is drawn, top to bottom. At *the plan* with every level it is one tree, folded (tasks at first); with a search it is everything the core kept, unfolded (it found those rows, and their parents are the way to them).
  * Any other grouping is a head for each group and its rows, flat.
  */
 export function itemsOf(list: TasksList, open: ReadonlySet<string>, searching: boolean): Item[] {

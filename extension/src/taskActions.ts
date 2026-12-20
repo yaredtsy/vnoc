@@ -155,7 +155,7 @@ export class TaskActions {
       await this.send({ verb: "add", id: "", title, about: node }, "New Task Here");
       return;
     }
-    const parts = (await d.rows()).filter((r) => (r.kind === "unit" || r.kind === "part") && r.allows.add);
+    const parts = (await d.rows()).filter((r) => r.kind === "parent" && r.allows.add);
     if (parts.length === 0) return void (await d.say("info", "No part of a plan takes a leaf: plan the work first (`vnoc task plan`).", []));
     const parent = await d.choose(
       parts.map((r) => ({ id: r.id, label: `${"  ".repeat(r.depth)}${r.number ?? ""} ${r.line}`.trim() })),

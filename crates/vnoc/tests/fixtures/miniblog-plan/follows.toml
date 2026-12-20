@@ -6,7 +6,6 @@ under       = "TOP"
 title       = "Follow users"
 description = "a user follows other users, and the feed shows the posts of the ones they follow"
 kind        = "feature"
-unit        = true
 plan        = '''
 A user follows other users; the feed shows the posts of the ones they follow.
 '''

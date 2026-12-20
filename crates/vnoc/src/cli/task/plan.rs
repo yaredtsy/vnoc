@@ -58,7 +58,7 @@ struct Written<'a> {
     written: bool,
     dry_run: bool,
     rev: Option<u64>,
-    /// the same plan, sent twice: the unit that is there
+    /// the same plan, sent twice: the one that is there
     already: Option<&'a crate::tasks::plan_file::answer::Already>,
     /// the tasks that were written, in the order of the plan
     answer: &'a Answer,
@@ -502,7 +502,7 @@ fn id_of(
     pick(global, command, plan, text)
 }
 
-fn as_unit(plan: &Plan, text: &str, global: &Global) -> Result<TaskId, Failure> {
+fn as_task(plan: &Plan, text: &str, global: &Global) -> Result<TaskId, Failure> {
     id_of(plan, global, "task plan", text)
 }
 
@@ -552,16 +552,16 @@ async fn plan_text(
         dry_run,
         |plan| match (under, &replace) {
             (None, None) => Ok(Intent::New),
-            (None, Some(Some(unit))) => Ok(Intent::Replace(as_unit(plan, unit, global)?)),
+            (None, Some(Some(task))) => Ok(Intent::Replace(as_task(plan, task, global)?)),
             (None, Some(None)) => Err(Failure::Usage(
-                "`--replace` names the unit to swap: `vnoc task plan --replace <unit> --file <f>`; or `--under <id> --replace` to plan the part under a task again".to_string(),
+                "`--replace` names the task to swap: `vnoc task plan --replace <task> --file <f>`; or `--under <id> --replace` to plan the part under a task again".to_string(),
             )),
             (Some(draft), None) => Ok(Intent::Under {
-                draft: as_unit(plan, draft, global)?,
+                draft: as_task(plan, draft, global)?,
                 replace: false,
             }),
             (Some(draft), Some(None)) => Ok(Intent::Under {
-                draft: as_unit(plan, draft, global)?,
+                draft: as_task(plan, draft, global)?,
                 replace: true,
             }),
             (Some(_), Some(Some(_))) => Err(Failure::Usage(
@@ -620,7 +620,6 @@ pub async fn add(global: &Global, args: &TaskAddArgs) -> Result<(), Failure> {
                     check: args.check.clone(),
                     kind: args.kind.clone(),
                     plan: plan_text,
-                    unit: args.unit,
                     about: Vec::new(),
                 },
             ))
@@ -645,7 +644,7 @@ pub async fn edit(global: &Global, args: &TaskEditArgs) -> Result<(), Failure> {
         Place::find(&project)
             .ok()
             .and_then(|p| here::Here::read(&p).ok())
-            .and_then(|h| h.unit)
+            .and_then(|h| h.task)
     };
     run(
         global,
@@ -742,8 +741,8 @@ pub async fn export(global: &Global, args: &TaskExportArgs) -> Result<(), Failur
         ));
     }
     let loaded = store.read();
-    let unit = args
-        .unit
+    let task = args
+        .id
         .as_deref()
         .map(|u| id_of(&loaded.plan, global, "task export", u))
         .transpose()?;
@@ -753,5 +752,5 @@ pub async fn export(global: &Global, args: &TaskExportArgs) -> Result<(), Failur
         .into_iter()
         .filter_map(|id| store.read_plan(&id).map(|t| (id, t)))
         .collect();
-    out::raw(&edit::export(&loaded.plan, unit.as_ref(), &plans))
+    out::raw(&edit::export(&loaded.plan, task.as_ref(), &plans))
 }

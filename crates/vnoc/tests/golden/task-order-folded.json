@@ -239,7 +239,7 @@
       "has_children": true,
       "held_by": null,
       "id": "likes:likes",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [
         {
           "all": null,
@@ -569,7 +569,7 @@
       "has_children": true,
       "held_by": null,
       "id": "follows:follows",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [
         {
           "all": null,
@@ -755,7 +755,7 @@
       "has_children": true,
       "held_by": null,
       "id": "rename:rename",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [
         {
           "all": null,
@@ -1087,7 +1087,7 @@
       "has_children": true,
       "held_by": null,
       "id": "big:search",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [],
       "line": "Search the blog",
       "mark": "⊘",
@@ -1185,7 +1185,7 @@
       "has_children": true,
       "held_by": null,
       "id": "big:tags",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [],
       "line": "Tag posts",
       "mark": "⊘",
@@ -1275,7 +1275,7 @@
       "has_children": true,
       "held_by": null,
       "id": "big:export",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [],
       "line": "Export a blog",
       "mark": "⊘",
@@ -1365,7 +1365,7 @@
       "has_children": true,
       "held_by": null,
       "id": "big:stats",
-      "kind": "unit",
+      "kind": "parent",
       "leaves": [],
       "line": "Count what is read",
       "mark": "⊘",

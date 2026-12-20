@@ -1,5 +1,5 @@
 ▣ Miniblog                                    review · 0 of 14
-├── 1 ▣ Add likes                             review · 0 of 6
+├── 1 ◇ Add likes                             review · 0 of 6
 │   ├── 1.1 ◇ Store likes                     review · 0 of 3
 │   │   ├── 1.1.1 + Like                      review             ┄ + blog/models/like.py::Like
 │   │   ├── 1.1.2 + save_like                 doing              ┄ + blog/store/likes.py::save_like
@@ -8,11 +8,11 @@
 │       ├── 1.2.1 + like_post                 waiting            ┄ + blog/api/likes.py::like_post
 │       ├── 1.2.2 ✎ rank_posts                waiting            ✎ blog/feed.py::rank_posts
 │       └── 1.2.3 ⊕ create_app                ready              ⊕ blog/api/app.py::create_app
-├── 2 ▣ Follow users                          proposed · 0 of 3
+├── 2 ◇ Follow users                          proposed · 0 of 3
 │   ├── 2.1 ⊕ User                            proposed           ⊕ blog/models/user.py::User
 │   ├── 2.2 ✎ build_feed                      proposed           ✎ blog/feed.py::build_feed
 │   └── 2.3 + test_feed_follows               proposed           ┄ + tests/test_feed.py::test_feed_follows
-└── 3 ▣ Rename Post.body to text              proposed · 0 of 5
+└── 3 ◇ Rename Post.body to text              proposed · 0 of 5
     ├── 3.1 ✎ Post                            proposed           ✎ blog/models/post.py::Post
     └── 3.2 ◇ update every user of the field  proposed · 0 of 4
         ├── 3.2.1 ✎ update_post               proposed           ✎ blog/api/posts.py::update_post

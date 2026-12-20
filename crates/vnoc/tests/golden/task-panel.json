@@ -48,9 +48,7 @@
         "leaf": true,
         "number": "1.2.2",
         "shown": "waiting",
-        "step": false,
-        "title": "rank_posts",
-        "unit": "Add likes"
+        "title": "rank_posts"
       },
       "leave": "everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"",
       "meets": [

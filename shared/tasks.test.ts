@@ -112,7 +112,7 @@ test("task-tree.json is a TasksTree, every row a TaskRow", () => {
   assert.ok(golden.rows.length > 0);
   assert.deepEqual(problems, []);
   // the shapes the page draws: every kind of row, and every kind of right-side word, is in the golden
-  assert.deepEqual([...new Set(golden.rows.map((r: any) => r.kind))].sort(), ["leaf", "part", "unit"]);
+  assert.deepEqual([...new Set(golden.rows.map((r: any) => r.kind))].sort(), ["leaf", "parent"]);
   assert.ok(golden.rows.some((r: any) => r.right?.kind === "held") && golden.rows.some((r: any) => r.right?.kind === "needs") && golden.rows.some((r: any) => r.right?.kind === "proposed"));
 });
 
@@ -158,7 +158,7 @@ test("task-turn.json is a TasksTurn, every row a TaskTurnRow with its button", (
   assert.ok(golden.rows.every((r: any) => r.buttons.length > 0), "every row has a button");
 });
 
-test("a proposed unit's panel has its summary, and every kind of button with what it asks", () => {
+test("a proposed task's panel has its summary, and every kind of button with what it asks", () => {
   const panel = read("task-panel-proposed.json").task;
   assert.equal(panel.plan.leaves > 0, true);
   assert.deepEqual(panel.buttons.map((b: any) => b.verb), ["approve", "approve-without", "send-back", "delete", "drop"]);
@@ -177,11 +177,11 @@ test("the task-list goldens are TasksLists: every row a TaskListRow with its col
   assert.deepEqual(problems.slice(before), []);
   const all = read("task-list-view.json");
   const rows = all.groups.flatMap((g: any) => g.rows);
-  // a unit carries its date itself; below it a date is shown only because it is late
+  // a task carries its date itself; below it a date is shown only because it is late
   assert.ok(rows.some((r: any) => r.due && r.due.from === null && r.due.mark === "late"));
   assert.ok(rows.some((r: any) => r.due && r.due.from !== null && r.due.mark === "late"));
   assert.ok(rows.some((r: any) => r.size.folder !== null) && rows.some((r: any) => r.size.folder === null));
-  assert.ok(rows.some((r: any) => r.unit_kind === "feature"));
+  assert.ok(rows.some((r: any) => r.task_kind === "feature"));
   const grouped = read("task-list-grouped.json");
   assert.deepEqual(grouped.crumbs.map((c: any) => c.text), ["Miniblog", "1 Add likes"]);
   assert.ok(grouped.groups.every((g: any) => g.key !== "" && g.count === g.rows.length));
@@ -221,7 +221,7 @@ test("the task-order goldens are TasksOrders: lanes, columns and arrows with the
   // a folded lane has no leaves, a band and its words; an arrow with a band for an end says how many needs it stands for
   const folded = read("task-order-folded.json");
   const bands = folded.lanes.filter((l: any) => !l.open);
-  assert.equal(bands.length, 4, "likes has six leaves, no more than six: open; the four big units are folded");
+  assert.equal(bands.length, 4, "likes has six leaves, no more than six: open; the four big tasks are folded");
   assert.ok(bands.every((l: any) => l.leaves.length === 0 && l.band.length > 0 && typeof l.summary === "string" && l.size > 6));
   assert.ok(folded.arrows.some((a: any) => a.from_band && a.to_band && a.count_words === "5 needs" && a.count === 5));
   assert.equal(folded.head.folded, 4);
@@ -275,7 +275,7 @@ test("the task-overview goldens are TasksOverviews: every part with the keys the
   const focused = read("task-overview-focused.json");
   // a part that has rows is in a golden, so that its keys are checked against a real one
   assert.ok(top.your_turn.rows.length > 0 && top.work.rows.length > 0 && top.next_up.rows.length > 0 && top.busy.rows.length > 0 && top.lately.rows.length > 0 && top.due.rows.length > 0);
-  // Miniblog has nothing stuck (every leaf that waits waits for one that can move); the golden of a plan with a leaf that waits for a unit nobody approved has the row
+  // Miniblog has nothing stuck (every leaf that waits waits for one that can move); the golden of a plan with a leaf that waits for a task nobody approved has the row
   assert.deepEqual([top.stuck.count, top.stuck.rows, top.stuck.empty], [0, [], "nothing is stuck"]);
   const stuck = read("task-overview-stuck.json");
   assert.ok(stuck.stuck.rows.length > 0 && stuck.stuck.rows.every((r: any) => r.waits !== null && r.text.startsWith("needs ") && typeof r.why === "string"));

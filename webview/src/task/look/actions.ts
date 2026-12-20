@@ -10,7 +10,7 @@ export interface ActionSet {
   onFocus?: unknown;
 }
 
-/** How many buttons a row can show: `⌖` on a parent that has the page to focus, `+` where the core allows a child, `⋯` where it allows a move. A leaf that can only be moved has one; a unit with all three, three. */
+/** How many buttons a row can show: `⌖` on a parent that has the page to focus, `+` where the core allows a child, `⋯` where it allows a move. A leaf that can only be moved has one; a task with all three, three. */
 export function countActions(actions: ActionSet, hasChildren: boolean): number {
   return (actions.onFocus && hasChildren ? 1 : 0) + (actions.add ? 1 : 0) + (actions.moves ? 1 : 0);
 }

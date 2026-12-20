@@ -3,7 +3,7 @@
 //!
 //! A row is TK38's row ([`RowView`]: mark, number, role, line, right side, bar, chips, what it allows) with more columns: **size** (a parent: the nodes its leaves
 //! write and the files they are in; a leaf: its node's folder), **due** (on the task that carries it, and below it only when late), **kind and labels** (stored
-//! on units), and **changed** (the newest record of any log under it).
+//! on tasks), and **changed** (the newest record of any log under it).
 //!
 //! The answer is a list of groups. At *the plan* it is one group with no head, and its rows are the tree, depth first (`show: all`), or the leaves alone
 //! (`show: leaves`). Any other grouping lists **leaves** only, a head for each group with its count: a part has no one file, state or holder to be grouped by.
@@ -24,6 +24,7 @@ use super::plan::{Plan, Problem};
 use super::sections;
 use super::serve::{BarPiece, Draw, Legend, NO_TASKS, RowKind, RowView, bar_of, legend};
 use super::store::Store;
+use super::task::TaskFile;
 
 // ------------------------------------------------------------------------------------------------------------------ what is asked
 
@@ -37,9 +38,9 @@ pub enum Group {
     File,
     /// who has it
     Who,
-    /// the unit's `kind` (feature, bug)
+    /// the nearest `kind` at or above the task (feature, bug)
     Kind,
-    /// the value of one of the unit's `[labels]`
+    /// the value of one of the nearest `[labels]` at or above the task
     Label(String),
     /// *late · this week · later · none*
     Due,
@@ -218,7 +219,7 @@ pub struct Crumb {
     pub title: String,
     /// as the brief says a task above: the top by its title, the others by their number and title: `1 Add likes`
     pub text: String,
-    /// the task above the units (the project's): the page says *All tasks* in its place
+    /// the task above the tasks (the project's): the page says *All tasks* in its place
     pub project: bool,
 }
 
@@ -245,7 +246,7 @@ pub struct Changed {
     pub words: String,
 }
 
-/// One label of a unit.
+/// One label of a task.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Label {
     pub key: String,
@@ -288,8 +289,8 @@ pub struct ListRow {
     pub size: Size,
     /// its date, drawn: on the task that carries it, and below it only when late (`screens/02` §4). None where nothing is drawn
     pub due: Option<ListDue>,
-    /// the unit's word for it (feature, bug): stored on units
-    pub unit_kind: Option<String>,
+    /// the task's own word for it (feature, bug)
+    pub task_kind: Option<String>,
     pub labels: Vec<Label>,
     pub changed: Option<Changed>,
     /// the row is what a search found; false for a parent kept only because something under it was found
@@ -333,7 +334,7 @@ pub struct ListView {
     /// with no store, or no task: the words to say instead of rows
     pub message: Option<String>,
     pub plan_hint: Option<PlanHint>,
-    /// the task above the units (the project's), where `+` puts a new unit; none when the plan has no task above its units
+    /// the task above the tasks (the project's), where `+` puts a new task; none when the plan has no task above its tasks
     pub top: Option<String>,
     /// the focus as the core has it; none at *All tasks*
     pub focus: Option<String>,
@@ -562,7 +563,7 @@ impl Maker<'_> {
             .map(ListDue::of);
         let due = super::compute::due(self.plan(), self.computed(), id, self.today);
         let size = match kind {
-            RowKind::Unit | RowKind::Part => Size {
+            RowKind::Parent => Size {
                 leaves: agg.leaves,
                 nodes: agg.nodes.len(),
                 files: agg.files.len(),
@@ -590,7 +591,7 @@ impl Maker<'_> {
                 row,
                 size,
                 due: due_shown,
-                unit_kind: node.and_then(|n| n.file.kind.clone()),
+                task_kind: node.and_then(|n| n.file.kind.clone()),
                 labels: node
                     .map(|n| {
                         n.file
@@ -722,7 +723,7 @@ impl Maker<'_> {
                 (x.agg.nodes.len(), x.agg.files.len()).cmp(&(y.agg.nodes.len(), y.agg.files.len()))
             }
             Column::Due => opt(&x.due_day, &y.due_day),
-            Column::Kind => opt(&x.row.unit_kind, &y.row.unit_kind),
+            Column::Kind => opt(&x.row.task_kind, &y.row.task_kind),
             Column::Changed => opt(&x.agg.changed, &y.agg.changed),
         };
         by.then(x.order.cmp(&y.order))
@@ -790,12 +791,14 @@ impl Maker<'_> {
 
     fn group_of(&self, id: &TaskId) -> (usize, String, String) {
         let item = &self.items[id];
-        // the unit the leaf is in: its kind and its labels
-        let unit = self
-            .computed()
-            .item(id)
-            .and_then(|i| i.unit.clone())
-            .and_then(|u| self.items.get(&u).map(|i| (u, i)));
+        // the kind and the labels the leaf has: the nearest task at or above it that says one (`model/00` §7)
+        let above = self.plan().path_to(id);
+        let nearest = |find: &dyn Fn(&TaskFile) -> Option<String>| -> Option<String> {
+            above
+                .iter()
+                .rev()
+                .find_map(|t| self.plan().task(t).and_then(|n| find(&n.file)))
+        };
         match &self.ask.group {
             Group::Plan => (0, String::new(), String::new()),
             Group::State => {
@@ -811,18 +814,12 @@ impl Maker<'_> {
                 Some(who) => (0, who.to_lowercase(), who.clone()),
                 None => (1, "~".to_string(), "nobody".to_string()),
             },
-            Group::Kind => match unit.and_then(|(_, i)| i.row.unit_kind.clone()) {
+            Group::Kind => match nearest(&|f| f.kind.clone()) {
                 Some(kind) => (0, kind.to_lowercase(), kind),
                 None => (1, "~".to_string(), "no kind".to_string()),
             },
             Group::Label(key) => {
-                let value = unit.and_then(|(_, i)| {
-                    i.row
-                        .labels
-                        .iter()
-                        .find(|l| &l.key == key)
-                        .map(|l| l.value.clone())
-                });
+                let value = nearest(&|f| f.labels.get(key).map(str::to_string));
                 match value {
                     Some(value) => (0, value.to_lowercase(), value),
                     None => (1, "~".to_string(), format!("no {key}")),
@@ -1008,7 +1005,7 @@ pub fn list(
     };
 
     let (counts, crumbs) = match &focus {
-        Some(f) => (computed.counts(f), crumbs_of(plan, computed, f)),
+        Some(f) => (computed.counts(f), crumbs_of(plan, f)),
         None => (sum_counts(computed, &tops), Vec::new()),
     };
     let mut label_keys: BTreeSet<String> = BTreeSet::new();
@@ -1018,11 +1015,7 @@ pub fn list(
         }
     }
     let empty = total == 0 && focus.is_none();
-    let top = plan
-        .roots()
-        .iter()
-        .find(|r| computed.item(r).is_some_and(|i| i.unit.is_none()))
-        .cloned();
+    let top = plan.top().cloned();
     ListView {
         store: true,
         rev,
@@ -1064,7 +1057,7 @@ pub fn list(
     }
 }
 
-pub(super) fn crumbs_of(plan: &Plan, computed: &Computed, focus: &TaskId) -> Vec<Crumb> {
+pub(super) fn crumbs_of(plan: &Plan, focus: &TaskId) -> Vec<Crumb> {
     plan.path_to(focus)
         .iter()
         .enumerate()
@@ -1080,7 +1073,7 @@ pub(super) fn crumbs_of(plan: &Plan, computed: &Computed, focus: &TaskId) -> Vec
                 number,
                 title,
                 text,
-                project: computed.item(id).is_some_and(|i| i.unit.is_none()),
+                project: plan.top() == Some(id),
             }
         })
         .collect()

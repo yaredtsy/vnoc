@@ -7,7 +7,7 @@ import type { TaskButton, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
 import { on, request } from "../../host.ts";
 import { ON_PAGE } from "../../task/where.ts";
 
-/** Which list the section shows: every unit (`all`), only the tasks that touch the selected node (`node`, `screens/02` §8), or what waits for you (`turn`). */
+/** Which list the section shows: every task (`all`), only the tasks that touch the selected node (`node`, `screens/02` §8), or what waits for you (`turn`). */
 export type Filter = "all" | "node" | "turn";
 
 interface Held {

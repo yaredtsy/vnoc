@@ -5,8 +5,8 @@
 //! | it finds | it does |
 //! |---|---|
 //! | the same address, in the code | refuses: use `changes` or `reads` |
-//! | the same address, a ghost of the same unit | refuses: one unit does not create a thing twice |
-//! | the same address, a ghost of another unit | accepts, and says so (the flag *both create it* comes in TK14) |
+//! | the same address, a ghost made by the same plan file | refuses: one plan file does not create a thing twice |
+//! | the same address, a ghost of a plan already in the store | accepts, and says so (it is the meeting *both create it*, `compute::Meeting`) |
 //! | the same name elsewhere, real or planned | `similar`: accepted only when the task answers it, `ok = { similar = "…" }` |
 //!
 //! "Real" is the [`Code`], and a name is looked up through the index's names ([`Code::nodes_named`]); a planned name is looked up in the ghost tree. TK9 put the
@@ -41,10 +41,10 @@ impl Elsewhere {
 pub enum Finding {
     /// refused: the node is in the code
     InCode,
-    /// refused: another leaf of the same unit creates this address
-    SameUnit(TaskId),
-    /// accepted, and said: a leaf of another unit creates this address
-    OtherUnit(TaskId),
+    /// refused: another leaf of the same plan file creates this address
+    SameFile(TaskId),
+    /// accepted, and said: a leaf of a plan already in the store creates this address
+    OtherPlan(TaskId),
     /// the same name somewhere else: the task must answer it
     Name(String, Vec<Elsewhere>),
 }
@@ -57,25 +57,20 @@ pub fn judge(
     leaf: &TaskId,
     node: &Address,
     _kind: &Kind,
+    same_file: &dyn Fn(&TaskId) -> bool,
 ) -> Vec<Finding> {
     let mut out = Vec::new();
     if code.find(node, None).is_here() {
         out.push(Finding::InCode);
         return out;
     }
-    let same_unit = |other: &TaskId| {
-        let (a, b) = (plan.unit_of(leaf), plan.unit_of(other));
-        match (a, b) {
-            (Some(a), Some(b)) => a == b,
-            _ => plan.root_of(leaf) == plan.root_of(other),
-        }
-    };
+    let _ = plan;
     if let Some(ghost) = tree.ghost(node) {
         for other in ghost.creators.iter().filter(|c| *c != leaf) {
-            out.push(if same_unit(other) {
-                Finding::SameUnit(other.clone())
+            out.push(if same_file(other) {
+                Finding::SameFile(other.clone())
             } else {
-                Finding::OtherUnit(other.clone())
+                Finding::OtherPlan(other.clone())
             });
         }
     }
@@ -112,12 +107,12 @@ mod tests {
     }
 
     #[test]
-    fn the_same_address_in_the_code_is_refused_a_ghost_of_the_same_unit_too_and_another_units_is_said()
+    fn the_same_address_in_the_code_is_refused_a_ghost_of_the_same_file_too_and_another_plans_is_said()
      {
         let code = ListCode::parse("blog/store/posts.py::save_post\nblog/other.py::count");
         let mut p = Rows::new();
         let top = p.top("Blog");
-        let likes = p.unit(&top, "Likes");
+        let likes = p.group(&top, "Likes");
         let one = p.leaf(
             &likes,
             "todo",
@@ -134,7 +129,7 @@ mod tests {
                 "keep it again",
             )],
         );
-        let follows = p.unit(&top, "Follows");
+        let follows = p.group(&top, "Follows");
         let three = p.leaf(
             &follows,
             "todo",
@@ -166,9 +161,10 @@ mod tests {
                 &tree,
                 &one,
                 &a("blog/store/likes.py::save_like"),
-                &kind
+                &kind,
+                &|t| *t == one || *t == two
             ),
-            vec![Finding::SameUnit(two), Finding::OtherUnit(three)]
+            vec![Finding::SameFile(two), Finding::OtherPlan(three)]
         );
         assert_eq!(
             judge(
@@ -177,11 +173,20 @@ mod tests {
                 &tree,
                 &four,
                 &a("blog/store/posts.py::save_post"),
-                &kind
+                &kind,
+                &|_| false
             ),
             vec![Finding::InCode]
         );
-        let found = judge(&plan, &code, &tree, &five, &a("blog/new.py::count"), &kind);
+        let found = judge(
+            &plan,
+            &code,
+            &tree,
+            &five,
+            &a("blog/new.py::count"),
+            &kind,
+            &|_| false,
+        );
         assert_eq!(
             found,
             vec![Finding::Name(

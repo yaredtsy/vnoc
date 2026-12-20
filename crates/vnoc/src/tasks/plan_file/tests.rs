@@ -98,17 +98,16 @@ fn accepted(c: &Checked) {
     assert!(c.refusals.is_empty(), "{:#?}", c.refusals);
 }
 
-const UNIT: &str = r#"
+const ONE_PLAN: &str = r#"
 [[task]]
 key         = "u"
 title       = "Likes"
 description = "people can like a post, and see how many likes it has"
-unit        = true
 "#;
 
-/// A unit with one leaf, `extra` being the keys of the leaf after its `under`.
+/// A task with one leaf, `extra` being the keys of the leaf after its `under`.
 fn one_leaf(extra: &str) -> String {
-    format!("{UNIT}\n[[task]]\nkey = \"a\"\nunder = \"u\"\n{extra}\n")
+    format!("{ONE_PLAN}\n[[task]]\nkey = \"a\"\nunder = \"u\"\n{extra}\n")
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the file
@@ -208,7 +207,7 @@ fn a_leaf_with_two_writes_is_refused_with_the_rule() {
 #[test]
 fn a_plan_by_you_is_todo_by_an_agent_proposed_and_a_draft_is_a_draft() {
     let text = format!(
-        "{UNIT}\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n\n[[task]]\nkey = \"d\"\nunder = \"u\"\ntitle = \"Later\"\n"
+        "{ONE_PLAN}\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n\n[[task]]\nkey = \"d\"\nunder = \"u\"\ntitle = \"Later\"\n"
     );
     let mine = run_in(&text, &empty(), &you(), Intent::New);
     accepted(&mine);
@@ -234,7 +233,7 @@ fn a_plan_by_you_is_todo_by_an_agent_proposed_and_a_draft_is_a_draft() {
 #[test]
 fn places_are_the_order_of_the_file_and_the_core_makes_no_task() {
     let text = format!(
-        "{UNIT}\n{}",
+        "{ONE_PLAN}\n{}",
         ["f1", "f2", "f3"]
             .iter()
             .map(|n| format!(
@@ -244,7 +243,7 @@ fn places_are_the_order_of_the_file_and_the_core_makes_no_task() {
     );
     let c = run(&text);
     accepted(&c);
-    // the unit and the three leaves the file names: no step, no leaf for `blog/new.py`
+    // the top and the three leaves the file names: no leaf for `blog/new.py`
     let places: Vec<(Option<f64>, String)> = c
         .new
         .iter()
@@ -254,7 +253,6 @@ fn places_are_the_order_of_the_file_and_the_core_makes_no_task() {
         places.iter().map(|(p, _)| *p).collect::<Vec<_>>(),
         vec![Some(1.0), Some(1.0), Some(2.0), Some(3.0)]
     );
-    assert!(c.new.iter().all(|n| !n.file.step), "no step");
     assert!(
         c.new
             .iter()
@@ -311,16 +309,16 @@ fn a_description_is_one_line_of_at_most_120_characters_on_any_task() {
     );
     // a parent is held to the line too, though not to the count of words
     let c = run(&format!(
-        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Part\"\ndescription = \"{}\"\n",
+        "{ONE_PLAN}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Part\"\ndescription = \"{}\"\n",
         long.trim()
     ));
     assert!(refused_with(&c, "at most 120"), "{:?}", reasons(&c));
     let c = run(&format!(
-        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Part\"\ndescription = \"changes it\"\n"
+        "{ONE_PLAN}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Part\"\ndescription = \"changes it\"\n"
     ));
     accepted(&c);
     let c = run(&format!(
-        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Part\"\ndescription = \"  \"\n"
+        "{ONE_PLAN}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Part\"\ndescription = \"  \"\n"
     ));
     assert!(refused_with(&c, "it is empty"), "{:?}", reasons(&c));
 }
@@ -380,7 +378,7 @@ fn a_top_task_with_no_description_is_refused_and_one_with_its_own_is_not() {
 #[test]
 fn a_leaf_with_children_is_refused() {
     let text = format!(
-        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n\n[[task]]\nkey = \"c\"\nunder = \"p\"\nchanges = \"blog/feed.py::build_feed\"\ndescription = \"feed the ranked posts to the page\"\n"
+        "{ONE_PLAN}\n[[task]]\nkey = \"p\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n\n[[task]]\nkey = \"c\"\nunder = \"p\"\nchanges = \"blog/feed.py::build_feed\"\ndescription = \"feed the ranked posts to the page\"\n"
     );
     let c = run(&text);
     assert!(
@@ -483,7 +481,7 @@ fn a_creates_on_the_name_of_something_else_is_refused_until_it_is_answered_and_t
 
 // ------------------------------------------------------------------------------------------------------------------ a side effect is a leaf
 
-/// A unit with a leaf that changes `clean_text`, and under a list one leaf for each of `callers`, each changing the node it names.
+/// A task with a leaf that changes `clean_text`, and under a list one leaf for each of `callers`, each changing the node it names.
 fn side_effects(callers: &[&str]) -> String {
     let mut text = one_leaf(
         "changes = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n",
@@ -504,7 +502,7 @@ fn a_list_of_callers_is_a_parent_with_a_leaf_for_each_and_no_key_for_a_leaf_noth
         "tests/test_text.py::test_clean_text",
     ]));
     accepted(&c);
-    // the unit, its leaf, the list, and the four callers: seven tasks, each caller a leaf with the list's description
+    // the task, its leaf, the list, and the four callers: seven tasks, each caller a leaf with the list's description
     assert_eq!(c.new.len(), 7, "{:?}", c.new.len());
     let callers: Vec<&NewTask> = c
         .new
@@ -590,14 +588,14 @@ fn creates(key: &str, node: &str, kind: &str) -> String {
 fn three_leaves_in_a_new_file_and_none_for_the_file_make_no_task_and_the_file_is_listed_with_them()
 {
     let text = format!(
-        "{UNIT}\n{}{}{}",
+        "{ONE_PLAN}\n{}{}{}",
         creates("f1", "blog/likes.py::one", "function"),
         creates("f2", "blog/likes.py::two", "function"),
         creates("f3", "blog/likes.py::three", "function"),
     );
     let c = run(&text);
     accepted(&c);
-    // the unit and the three: the core adds nothing
+    // the task and the three: the core adds nothing
     assert_eq!(c.new.len(), 4, "{:?}", c.answer.tasks);
     assert!(c.new.iter().all(|n| {
         n.file
@@ -625,7 +623,7 @@ fn three_leaves_in_a_new_file_and_none_for_the_file_make_no_task_and_the_file_is
     assert!(file.waiting.is_empty());
     // the same file with a leaf for it already: it has its task, and the three wait for it
     let with = format!(
-        "{UNIT}\n{}{}{}",
+        "{ONE_PLAN}\n{}{}{}",
         creates("file", "blog/likes.py", "file"),
         creates("f1", "blog/likes.py::one", "function"),
         creates("f2", "blog/likes.py::two", "function")
@@ -646,7 +644,7 @@ fn three_leaves_in_a_new_file_and_none_for_the_file_make_no_task_and_the_file_is
 #[test]
 fn a_new_file_and_a_new_folder_with_two_new_files_get_no_task_and_are_listed_with_their_writers() {
     let alone = format!(
-        "{UNIT}\n{}",
+        "{ONE_PLAN}\n{}",
         creates("f1", "blog/likes.py::one", "function")
     );
     let c = run(&alone);
@@ -660,7 +658,7 @@ fn a_new_file_and_a_new_folder_with_two_new_files_get_no_task_and_are_listed_wit
     assert_eq!(file.writers.len(), 1, "one writer is enough");
     // two new files in a new folder: the folder and each file are implied, and no task is made for any of them
     let text = format!(
-        "{UNIT}\n{}{}",
+        "{ONE_PLAN}\n{}{}",
         creates("f1", "blog/likes/a.py::one", "function"),
         creates("f2", "blog/likes/b.py::two", "function"),
     );
@@ -733,7 +731,7 @@ fn a_removal_with_a_caller_that_nothing_changes_is_named_and_refused_until_it_is
 #[test]
 fn a_removal_with_every_caller_changed_by_an_earlier_leaf_of_a_list_is_accepted() {
     let mut text = format!(
-        "{UNIT}\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"its callers stop calling it\"\nkind = \"list\"\n"
+        "{ONE_PLAN}\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"its callers stop calling it\"\nkind = \"list\"\n"
     );
     for n in [
         "blog/api/posts.py::create_post",
@@ -749,14 +747,14 @@ fn a_removal_with_every_caller_changed_by_an_earlier_leaf_of_a_list_is_accepted(
 
 // ------------------------------------------------------------------------------------------------------------------ what is used, and drafts
 
-/// A plan with a draft, and a unit of another feature that reads two nodes from it.
+/// A plan with a draft, and a task of another feature that reads two nodes from it.
 fn with_draft() -> (Plan, TaskId, TaskId) {
     let mut rows = Rows::new();
     let top = rows.top("Miniblog");
-    let search = rows.unit(&top, "Search");
+    let search = rows.group(&top, "Search");
     let draft = rows.draft(&search, "Find posts");
     rows.also(&draft, "[[touch]]\nrole = \"about\"\nnode = \"blog/store/posts.py\"\n\n[[touch]]\nrole = \"about\"\nnode = \"blog/feed.py\"");
-    let show = rows.unit(&top, "Show");
+    let show = rows.group(&top, "Show");
     let reader = rows.leaf(
         &show,
         "todo",
@@ -777,7 +775,7 @@ fn a_read_of_what_nothing_creates_is_refused_naming_the_drafts_and_a_from_that_i
  {
     let (plan, draft, _) = with_draft();
     let text = format!(
-        "[[task]]\nkey = \"u\"\ntitle = \"U\"\ndescription = \"the unit of the test\"\nunit = true\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\nreads = [ {{ node = \"blog/nothing.py::x\", why = \"to look at it\"{} }} ]\n",
+        "[[task]]\nkey = \"u\"\ntitle = \"U\"\ndescription = \"the unit of the test\"\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\nreads = [ {{ node = \"blog/nothing.py::x\", why = \"to look at it\"{} }} ]\n",
         ""
     );
     let c = run_in(&text, &plan, &you(), Intent::New);
@@ -1018,16 +1016,16 @@ fn a_split_against_its_scope_names_what_nothing_writes_and_what_is_outside_and_a
 fn a_draft_that_becomes_a_leaf_keeps_its_id_and_its_place_and_its_old_words_are_in_the_log() {
     let mut rows = Rows::new();
     let top = rows.top("Miniblog");
-    let unit = rows.unit(&top, "Likes");
+    let whole = rows.group(&top, "Likes");
     let _first = rows.leaf(
-        &unit,
+        &whole,
         "todo",
         &[T::changes(
             "blog/feed.py::rank_posts",
             "rank by the count of likes",
         )],
     );
-    let draft = rows.draft(&unit, "Count them");
+    let draft = rows.draft(&whole, "Count them");
     let plan = rows.plan();
     let place = plan.task(&draft).unwrap().file.place;
     let text = format!(
@@ -1070,9 +1068,9 @@ fn a_draft_that_becomes_a_leaf_keeps_its_id_and_its_place_and_its_old_words_are_
 fn the_difference_of_a_replace_is_exact_and_a_leaf_in_review_is_kept_or_refused() {
     let mut rows = Rows::new();
     let top = rows.top("Miniblog");
-    let unit = rows.unit(&top, "Likes");
+    let whole = rows.group(&top, "Likes");
     let a = rows.leaf(
-        &unit,
+        &whole,
         "proposed",
         &[T::changes(
             "blog/feed.py::rank_posts",
@@ -1080,7 +1078,7 @@ fn the_difference_of_a_replace_is_exact_and_a_leaf_in_review_is_kept_or_refused(
         )],
     );
     let _b = rows.leaf(
-        &unit,
+        &whole,
         "proposed",
         &[T::changes(
             "blog/feed.py::build_feed",
@@ -1089,12 +1087,12 @@ fn the_difference_of_a_replace_is_exact_and_a_leaf_in_review_is_kept_or_refused(
     );
     let plan = rows.plan();
     let text = format!(
-        "[[task]]\nkey = \"u\"\nunder = \"{top}\"\ntitle = \"Likes\"\nunit = true\n\
+        "[[task]]\nkey = \"u\"\nunder = \"{top}\"\ntitle = \"Likes\"\n\
          [[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by how many likes a post has\"\n\
          [[task]]\nkey = \"c\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of a like's note\"\n"
     );
     let _ = a;
-    let c = run_in(&text, &plan, &agent(), Intent::Replace(unit.clone()));
+    let c = run_in(&text, &plan, &agent(), Intent::Replace(whole.clone()));
     accepted(&c);
     let rows: Vec<(String, String)> = c
         .answer
@@ -1113,14 +1111,14 @@ fn the_difference_of_a_replace_is_exact_and_a_leaf_in_review_is_kept_or_refused(
     );
     assert!(c.answer.difference[0].note.as_deref() == Some("the description changed"));
     let (old, trashed) = c.trash.clone().unwrap();
-    assert_eq!(old, unit);
-    assert!(trashed.contains(&unit) && trashed.len() == 3);
-    // a unit with anything approved is refused
+    assert_eq!(old, whole);
+    assert!(trashed.contains(&whole) && trashed.len() == 3);
+    // a task with anything approved is refused
     let mut rows = Rows::new();
     let top = rows.top("Miniblog");
-    let unit = rows.unit(&top, "Likes");
+    let whole = rows.group(&top, "Likes");
     rows.leaf(
-        &unit,
+        &whole,
         "todo",
         &[T::changes(
             "blog/feed.py::rank_posts",
@@ -1128,7 +1126,7 @@ fn the_difference_of_a_replace_is_exact_and_a_leaf_in_review_is_kept_or_refused(
         )],
     );
     let plan = rows.plan();
-    let c = run_in(&text, &plan, &agent(), Intent::Replace(unit));
+    let c = run_in(&text, &plan, &agent(), Intent::Replace(whole));
     assert!(
         refused_with(
             &c,
@@ -1144,8 +1142,8 @@ fn a_second_split_that_drops_a_leaf_in_review_is_refused_for_that_leaf_and_keeps
 {
     let mut rows = Rows::new();
     let top = rows.top("Miniblog");
-    let unit = rows.unit(&top, "Likes");
-    let split = rows.group(&unit, "Count");
+    let whole = rows.group(&top, "Likes");
+    let split = rows.group(&whole, "Count");
     let kept = rows.leaf(
         &split,
         "review",
@@ -1212,7 +1210,7 @@ fn a_second_split_that_drops_a_leaf_in_review_is_refused_for_that_leaf_and_keeps
 #[test]
 fn the_same_plan_sent_twice_is_answered_already_and_a_file_changed_a_little_is_another_plan() {
     let text = format!(
-        "{UNIT}\n{}",
+        "{ONE_PLAN}\n{}",
         creates("f1", "blog/likes.py::one", "function")
     );
     let first = run_in(&text, &empty(), &agent(), Intent::New);
@@ -1294,7 +1292,7 @@ fn the_one_check_serves_a_change_of_a_task_as_it_serves_a_plan() {
 #[test]
 fn a_needs_a_move_and_the_marks_of_a_task_by_hand_are_checked_too() {
     let first = run(&format!(
-        "{UNIT}\n{}{}",
+        "{ONE_PLAN}\n{}{}",
         creates("f1", "blog/likes.py::one", "function"),
         creates("f2", "blog/more.py::two", "function")
     ));
@@ -1358,7 +1356,7 @@ fn a_needs_a_move_and_the_marks_of_a_task_by_hand_are_checked_too() {
 fn a_rename_by_you_is_made_at_once_and_the_readers_follow_and_by_an_agent_it_is_a_proposal_on_the_leaf()
  {
     let text = format!(
-        "{UNIT}\n{}[[task]]\nkey = \"r\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\nreads = [ {{ node = \"blog/likes.py::tally\", why = \"how many likes a post has\" }} ]\n",
+        "{ONE_PLAN}\n{}[[task]]\nkey = \"r\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\nreads = [ {{ node = \"blog/likes.py::tally\", why = \"how many likes a post has\" }} ]\n",
         creates("c", "blog/likes.py::tally", "function")
     );
     let first = run(&text);
@@ -1411,14 +1409,14 @@ fn a_rename_by_you_is_made_at_once_and_the_readers_follow_and_by_an_agent_it_is_
             .any(|t| t.node.to_string() == new)
     );
     assert!(reader_now.records.iter().any(|r| matches!(r, Pending::Note(n) if n == "since planned: `blog/likes.py::tally` is now `blog/likes.py::like_count`")));
-    // by an agent that holds the unit: a proposal, and nothing changes
-    let unit = plan.unit_of(&giver.id);
+    // by an agent that holds a task above it: a proposal, and nothing changes
+    let whole = plan.parent(&giver.id).cloned();
     let c = crate::tasks::edit::rename(
         &ctx(&plan, &code(), &agent(), Intent::New),
         &giver.id,
         new,
         Some("it counts, it does not fetch"),
-        unit.as_ref(),
+        whole.as_ref(),
     );
     accepted(&c);
     assert_eq!(c.rewritten.len(), 1, "only the giver, and only to say so");
@@ -1430,7 +1428,7 @@ fn a_rename_by_you_is_made_at_once_and_the_readers_follow_and_by_an_agent_it_is_
     assert!(
         matches!(&c.rewritten[0].records[0], Pending::Proposal { name, text, .. } if name == "renamed" && text == new)
     );
-    // on a leaf of another unit: refused
+    // on a leaf that is not under a task it holds: refused
     let c = crate::tasks::edit::rename(
         &ctx(&plan, &code(), &agent(), Intent::New),
         &giver.id,
@@ -1439,7 +1437,7 @@ fn a_rename_by_you_is_made_at_once_and_the_readers_follow_and_by_an_agent_it_is_
         Some(&reader.id),
     );
     assert!(
-        refused_with(&c, "not in a unit this worktree holds"),
+        refused_with(&c, "not under a task this worktree holds"),
         "{:?}",
         reasons(&c)
     );
@@ -1463,7 +1461,7 @@ fn a_rename_by_you_is_made_at_once_and_the_readers_follow_and_by_an_agent_it_is_
 #[test]
 fn an_exported_plan_is_read_back_as_the_same_plan() {
     let text = format!(
-        "{UNIT}\n{}[[task]]\nkey = \"r\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\nplan = \"Words.\"\n\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"everyone who calls clean_text takes the new shape\"\nkind = \"list\"\n\n[[task]]\nunder = \"callers\"\nchanges = \"blog/api/posts.py::create_post\"\n",
+        "{ONE_PLAN}\n{}[[task]]\nkey = \"r\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\nplan = \"Words.\"\n\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"everyone who calls clean_text takes the new shape\"\nkind = \"list\"\n\n[[task]]\nunder = \"callers\"\nchanges = \"blog/api/posts.py::create_post\"\n",
         creates("c", "blog/likes.py::tally", "function")
     );
     let first = run(&text);
@@ -1514,7 +1512,7 @@ fn an_exported_plan_is_read_back_as_the_same_plan() {
 fn a_unit_of_three_drafts_is_accepted_and_nothing_is_ready_and_a_split_leaves_the_other_two_alone()
 {
     let text = format!(
-        "{UNIT}\n{}",
+        "{ONE_PLAN}\n{}",
         ["one", "two", "three"]
             .iter()
             .map(|k| format!("[[task]]\nkey = \"{k}\"\nunder = \"u\"\ntitle = \"The {k} part\"\nplan = \"What the {k} part is for.\"\n"))
@@ -1579,7 +1577,7 @@ fn a_second_leaf_that_writes_in_a_new_file_later_makes_no_task_and_the_answer_li
  {
     // one leaf alone in a new file, not started: a second leaf in it, added later, adds the leaf it names and nothing else
     let first = run(&format!(
-        "{UNIT}\n{}",
+        "{ONE_PLAN}\n{}",
         creates("f1", "blog/likes.py::one", "function")
     ));
     accepted(&first);
@@ -1590,9 +1588,9 @@ fn a_second_leaf_that_writes_in_a_new_file_later_makes_no_task_and_the_answer_li
             .map(|n| (n.id.clone(), n.file.clone()))
             .collect(),
     );
-    let unit = first.new[0].id.clone();
+    let whole = first.new[0].id.clone();
     let second = format!(
-        "[[task]]\nkey = \"f2\"\nunder = \"{unit}\"\ncreates = \"blog/likes.py::two\"\nnode-kind = \"function\"\ndescription = \"the second thing the module of likes keeps\"\n"
+        "[[task]]\nkey = \"f2\"\nunder = \"{whole}\"\ncreates = \"blog/likes.py::two\"\nnode-kind = \"function\"\ndescription = \"the second thing the module of likes keeps\"\n"
     );
     let c = run_in(&second, &plan, &you(), Intent::New);
     accepted(&c);
@@ -1611,8 +1609,8 @@ fn a_second_leaf_that_writes_in_a_new_file_later_makes_no_task_and_the_answer_li
     // a branch that is a draft, split with two leaves in a new file: the same, under the branch
     let mut rows = Rows::new();
     let top = rows.top("Miniblog");
-    let unit = rows.unit(&top, "Search");
-    let branch = rows.draft(&unit, "Find posts");
+    let whole = rows.group(&top, "Search");
+    let branch = rows.draft(&whole, "Find posts");
     let plan = rows.plan();
     let both = format!(
         "[[task]]\nkey = \"{branch}\"\nplan = \"Find posts by a word.\"\n{}{}",
@@ -1685,7 +1683,7 @@ fn a_rename_is_a_leaf_for_the_class_and_a_list_with_a_leaf_for_each_user_and_say
         &code,
     );
     accepted(&c);
-    // the unit, the class, the list and its two users
+    // the task, the class, the list and its two users
     assert_eq!(c.new.len(), 5);
     // every touch is on a leaf of its own
     assert!(
@@ -1715,10 +1713,10 @@ fn a_rename_is_a_leaf_for_the_class_and_a_list_with_a_leaf_for_each_user_and_say
 
 // ------------------------------------------------------------------------------------------------------------------ what a task allows (TK24a)
 
-/// A plan of a unit with a part, two leaves under it, and a leaf directly under the unit.
+/// A plan of a task with a part, two leaves under it, and a leaf directly under the task.
 fn plan_to_edit() -> (Plan, Vec<(String, TaskId)>) {
     let text = format!(
-        "{UNIT}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Clean the text\"\n\n[[task]]\nkey = \"a\"\nunder = \"p\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n\n[[task]]\nkey = \"b\"\nunder = \"p\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n\n[[task]]\nkey = \"c\"\nunder = \"u\"\nchanges = \"blog/feed.py::build_feed\"\ndescription = \"feed the ranked posts to the page\"\n"
+        "{ONE_PLAN}\n[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Clean the text\"\n\n[[task]]\nkey = \"a\"\nunder = \"p\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n\n[[task]]\nkey = \"b\"\nunder = \"p\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\n\n[[task]]\nkey = \"c\"\nunder = \"u\"\nchanges = \"blog/feed.py::build_feed\"\ndescription = \"feed the ranked posts to the page\"\n"
     );
     let first = run(&text);
     accepted(&first);
@@ -1875,17 +1873,17 @@ fn nothing_hangs_on_a_leaf() {
 
 #[test]
 fn a_date_in_a_plan_file_is_written_on_its_task_and_one_that_is_not_a_day_is_refused() {
-    let text = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post\"\nunit = true\ndue = \"2026-12-20\"\n\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\ndue = \"2026-12-10\"\n";
+    let text = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post\"\ndue = \"2026-12-20\"\n\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank by the count of likes\"\ndue = \"2026-12-10\"\n";
     let c = run(text);
     accepted(&c);
-    let unit = c.new.iter().find(|n| n.file.unit).unwrap();
+    let whole = c.new.iter().find(|n| n.file.parent.is_none()).unwrap();
     let leaf = c.new.iter().find(|n| n.file.has_write()).unwrap();
-    assert_eq!(unit.file.due.as_deref(), Some("2026-12-20"));
+    assert_eq!(whole.file.due.as_deref(), Some("2026-12-20"));
     assert_eq!(leaf.file.due.as_deref(), Some("2026-12-10"));
     assert!(
-        unit.file.print().contains("due = \"2026-12-20\"\n"),
+        whole.file.print().contains("due = \"2026-12-20\"\n"),
         "{}",
-        unit.file.print()
+        whole.file.print()
     );
     // a TOML date with no quotes is a day too
     let bare = text.replace("due = \"2026-12-20\"", "due = 2026-12-20");
@@ -1893,7 +1891,7 @@ fn a_date_in_a_plan_file_is_written_on_its_task_and_one_that_is_not_a_day_is_ref
         run(&bare)
             .new
             .iter()
-            .find(|n| n.file.unit)
+            .find(|n| n.file.parent.is_none())
             .unwrap()
             .file
             .due
@@ -1959,12 +1957,18 @@ fn edit_due_writes_the_date_and_its_note_and_none_takes_it_off_and_an_agent_is_r
             .map(|n| (n.id.clone(), n.file.clone()))
             .collect(),
     );
-    let unit = first.new.iter().find(|n| n.file.unit).unwrap().id.clone();
+    let whole = first
+        .new
+        .iter()
+        .find(|n| n.file.parent.is_none())
+        .unwrap()
+        .id
+        .clone();
     let (code, you, agent) = (code(), you(), agent());
     let set = |ctx: &Ctx, text: &str| {
         crate::tasks::edit::edit(
             ctx,
-            &unit,
+            &whole,
             &crate::tasks::edit::EditSpec {
                 due: Some(text.to_string()),
                 ..crate::tasks::edit::EditSpec::default()
@@ -1990,7 +1994,7 @@ fn edit_due_writes_the_date_and_its_note_and_none_takes_it_off_and_an_agent_is_r
             .into_iter()
             .map(|id| {
                 let mut file = plan.task(&id).unwrap().file.clone();
-                if id == unit {
+                if id == whole {
                     file.due = Some("2026-12-20".to_string());
                 }
                 (id, file)
@@ -2338,7 +2342,7 @@ fn research_may_read_and_a_draft_may_not() {
     );
     // `no-code` from above gives it too
     let text = format!(
-        "{UNIT}\n[[task]]\nkey = \"n\"\nunder = \"u\"\ntitle = \"Look\"\ndescription = \"look before building\"\nno-code = true\n\n[[task]]\nkey = \"a\"\nunder = \"n\"\ndescription = \"read the feed\"\n{read}"
+        "{ONE_PLAN}\n[[task]]\nkey = \"n\"\nunder = \"u\"\ntitle = \"Look\"\ndescription = \"look before building\"\nno-code = true\n\n[[task]]\nkey = \"a\"\nunder = \"n\"\ndescription = \"read the feed\"\n{read}"
     );
     accepted(&run(&text));
     // a draft: no write, no `no-code`: its scope is `about`
@@ -2387,7 +2391,10 @@ fn a_write_under_a_no_code_task_is_refused_whether_the_line_is_its_own_or_from_a
 #[test]
 fn the_keys_a_task_once_had_are_unknown_keys_and_no_word_says_what_they_were() {
     let finding = ["clo", "ses"].concat();
+    let (whole, step) = (["un", "it"].concat(), ["st", "ep"].concat());
     for (key, line) in [
+        (whole.as_str(), format!("{whole} = true")),
+        (step.as_str(), format!("{step} = true")),
         ("type", "type = \"no-code\"".to_string()),
         (finding.as_str(), format!("{finding} = \"agent\"")),
         (
@@ -2413,7 +2420,7 @@ fn the_keys_a_task_once_had_are_unknown_keys_and_no_word_says_what_they_were() {
     }
     // `[task.run]` as a table is the same
     let refusals = parse(&format!(
-        "{UNIT}\n[[task]]\nkey = \"a\"\nunder = \"u\"\n\n[task.run]\nagent = \"claude\"\n"
+        "{ONE_PLAN}\n[[task]]\nkey = \"a\"\nunder = \"u\"\n\n[task.run]\nagent = \"claude\"\n"
     ))
     .unwrap_err();
     assert_eq!(refusals.len(), 1, "{refusals:?}");

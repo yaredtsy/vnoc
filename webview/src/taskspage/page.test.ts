@@ -80,10 +80,10 @@ test("a page with no room for every column gives up the last ones first, one at 
   assert.deepEqual(fitHidden(["size"], 700), ["size", "changed"]);
 });
 
-test("a unit's rows are folded at first and a parent opens what is under it, one level at a time", () => {
+test("a task's rows are folded at first and a parent opens what is under it, one level at a time", () => {
   const tree = rows(all);
   const first = foldRows(tree, new Set());
-  assert.deepEqual(first.map((r) => r.number), ["1", "2", "3"], "the three units, and nothing under them");
+  assert.deepEqual(first.map((r) => r.number), ["1", "2", "3"], "the three tasks, and nothing under them");
   const likes = tree.find((r) => r.number === "1")!;
   const one = foldRows(tree, new Set([likes.id]));
   assert.ok(one.some((r) => r.number === "1.1") && !one.some((r) => r.number === "1.1.2"), "its parts, and not their leaves");
@@ -149,8 +149,8 @@ test("a plan of a thousand rows draws the rows on screen and a few beyond, and a
 test("a date is said as the core says it, whole, and coloured by its mark: late, due soon, or quiet", () => {
   const rowsWithDue = rows(all).filter((r) => r.due !== null);
   assert.ok(rowsWithDue.length > 0);
-  const unit = rowsWithDue.find((r) => r.due!.from === null)!;
-  assert.deepEqual(dueLook(unit.due!), { text: "Dec 20 · late", tone: "late", title: "due 2026-12-20" });
+  const task = rowsWithDue.find((r) => r.due!.from === null)!;
+  assert.deepEqual(dueLook(task.due!), { text: "Dec 20 · late", tone: "late", title: "due 2026-12-20" });
   const below = rowsWithDue.find((r) => r.due!.from !== null)!;
   assert.equal(dueLook(below.due!).title, "due 2026-12-20, from Add likes");
   // the page joins nothing: the line is the core's `text`, as it came

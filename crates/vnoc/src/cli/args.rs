@@ -312,9 +312,9 @@ pub enum Command {
 
 #[derive(Debug, Subcommand)]
 pub enum TaskCommand {
-    /// Lists the plan: its units, or one level under a task. `--all` lists every task; `--state ready` keeps one state; `--mine` the ones you hold.
+    /// Lists the plan: the tasks under its top, or one level under a task. `--all` lists every task; `--state ready` keeps one state; `--mine` the ones you hold.
     ///
-    /// With no id, one row for each unit (a task worked on its own branch, or the top of a plan with no unit marked): its id, its words, its state and
+    /// With no id, one row for each task under the top task (each top, when the plan has several): its id, its words, its state and
     /// how many of its leaves are done. With an id, the tasks one level under it. `--all` lists every task of the plan, the tree flat; `--state`
     /// keeps the rows in one state (draft, proposed, ready, waiting, doing, needs you, review, done, dropped); `--mine` keeps the tasks this worktree's
     /// agent holds (the name in `here.toml`, or `you`).
@@ -324,11 +324,11 @@ pub enum TaskCommand {
     /// The brief is one screen, in the order its parts change how the rest is read: the head and what it is under, the handoff of whoever let go of it,
     /// its plan, WRITE (the node, and why), CONTEXT (each node to read, with why and where it is), LEAVE, CHECK, RULES and SKILLS (each line
     /// with where it is from), DOCS and MORE. `--log` prints what happened to it, `--plan` the whole text of its plan, `--rules` every rule it is told in
-    /// full, and `--prompt`, on a step, the brief as a prompt to paste to an agent.
+    /// full, and `--prompt`, on a task with tasks under it, the brief as a prompt to paste to an agent.
     Show(TaskShowArgs),
     /// Prints what waits for you: plans nobody approved, leaves finished and not passed, questions not answered, the longest waiting first.
     ///
-    /// Everything that waits for a person: a proposed unit, a leaf in review, an open question (with the agent's pick, and what it holds up), each with
+    /// Everything that waits for a person: a proposed task, a leaf in review, an open question (with the agent's pick, and what it holds up), each with
     /// how long it has waited. Exit 0 whether there is something or not.
     Turn,
     /// Prints the tree of a plan as you draw it at the top of a file: levels, keys, states, one line each. `--nodes` adds each leaf's write.
@@ -336,12 +336,12 @@ pub enum TaskCommand {
     /// From the top, or from any task down: each row has its number, its key, its words and its state. `--depth n` stops n levels below the first row;
     /// `--nodes` puts each leaf's node beside it, with a node that is only planned marked `┄`.
     Outline(TaskOutlineArgs),
-    /// Writes a plan: a whole tree of tasks from one file, or every reason why not. `--file <f>|-` `--dry-run` `--replace <unit>` `--under <draft>` `--as <name>`.
+    /// Writes a plan: a whole tree of tasks from one file, or every reason why not. `--file <f>|-` `--dry-run` `--replace <task>` `--under <draft>` `--as <name>`.
     ///
     /// The file is flat TOML: `[[task]]` tables with a `key` each, `under` naming the key of the task it hangs on (or the id of a task that is there). A
     /// task has a `description`: one line of what it does (a top task must have one; a task with none has the one above it). A leaf has one write (`creates`, `changes`, `adds`, `removes`), its `[[task.reads]]`, each with a `why`. All of it becomes tasks, or none of it
     /// does: a refusal lists every reason at once and names what would work, exit `2`. A plan by you is approved as written; by an agent, or by a writer that
-    /// is not known, it comes out proposed. `--dry-run` prints the answer and writes nothing. `--replace <unit>` swaps a unit nobody approved; `--under <draft>`
+    /// is not known, it comes out proposed. `--dry-run` prints the answer and writes nothing. `--replace <task>` swaps a task nobody approved, with what is under it; `--under <draft>`
     /// splits a draft in place; `--under <id> --replace` plans the part under a task again.
     Plan(TaskPlanArgs),
     /// Adds one task by hand: `vnoc task add "<title>" [--under <id>] [--description "…"] [--creates|--changes|--adds|--removes <node>]`. A top task (no `--under`) needs `--description`.
@@ -352,13 +352,13 @@ pub enum TaskCommand {
     Move(TaskMoveArgs),
     /// A need by hand: `vnoc task need <id> --on <id> --why "…"`, or `--remove`. Most needs are computed from what a leaf reads; this is for what the code cannot say.
     Need(TaskNeedArgs),
-    /// Prints the plan, or one unit of it, as a plan file: each task a `[[task]]` with its id as its key. `import` reads it back.
+    /// Prints the plan, or one task of it with what is under it, as a plan file: each task a `[[task]]` with its id as its key. `import` reads it back.
     Export(TaskExportArgs),
     /// Reads an exported plan file: the same as `plan --file <f>`.
     Import(TaskImportArgs),
     /// Yours: a proposed plan becomes work. `vnoc task approve <id> [--without <id>…]`: it, and everything under it, becomes todo.
     ///
-    /// Works on a proposed unit, or on any proposed branch of one (not under a branch that is still proposed). `--without` leaves out the tasks it names,
+    /// Works on any task: what is proposed under it. `--without` leaves out the tasks it names,
     /// and what is under them: they are dropped first, and the approval is refused when what is left needs one of them. Only you approve: an agent
     /// proposes. Run by an agent program, it is yours through it (your tool asked first); with no terminal and no variable, add `--as you`.
     Approve(TaskApproveArgs),
@@ -369,7 +369,7 @@ pub enum TaskCommand {
     /// It changes no code. The answer lists the tasks that were waiting for what it creates, and the nodes its leaves wrote that are in the code, each with
     /// its leaf and that leaf's state. To take them out: plan a removal, or use git.
     Drop(TaskDropArgs),
-    /// Yours: a unit nobody started goes to the trash. `vnoc task delete <unit>`. A unit with work doing, in review or done is refused: drop it instead.
+    /// Yours: a task nobody started goes to the trash, with what is under it. `vnoc task delete <id>`. One with work doing, in review or done is refused: drop it instead.
     Delete(TaskDeleteArgs),
     /// Yours: an entry of the trash comes back. `vnoc task restore <entry>`. Nothing is overwritten.
     Restore(TaskRestoreArgs),
@@ -411,10 +411,10 @@ pub struct TaskDropArgs {
 #[derive(Debug, Args)]
 pub struct TaskDeleteArgs {
     #[arg(
-        value_name = "UNIT",
-        help = "the unit to delete: its id, or the start of it"
+        value_name = "TASK",
+        help = "the task to delete: its id, or the start of it"
     )]
-    pub unit: String,
+    pub id: String,
     #[arg(long = "as", value_name = "NAME")]
     pub as_name: Option<String>,
 }
@@ -439,8 +439,8 @@ pub struct TaskPlanArgs {
     /// Split this draft in place: the file's tasks become its subtasks, or it becomes a leaf with its write.
     #[arg(long, value_name = "DRAFT")]
     pub under: Option<String>,
-    /// Put the new tree in the place of a unit nobody approved (`--replace <unit>`); with `--under`, plan the part under that task again.
-    #[arg(long, value_name = "UNIT", num_args = 0..=1)]
+    /// Put the new tree in the place of a task nobody approved (`--replace <task>`); with `--under`, plan the part under that task again.
+    #[arg(long, value_name = "TASK", num_args = 0..=1)]
     pub replace: Option<Option<String>>,
     /// Who this is by: an agent's name, or `you`.
     #[arg(long = "as", value_name = "NAME")]
@@ -477,9 +477,6 @@ pub struct TaskAddArgs {
     /// The words of the task: a file, or `-` for standard input.
     #[arg(long, value_name = "FILE")]
     pub body_file: Option<String>,
-    /// Make it a unit: worked on its own branch.
-    #[arg(long)]
-    pub unit: bool,
     #[arg(long = "as", value_name = "NAME")]
     pub as_name: Option<String>,
 }
@@ -566,16 +563,16 @@ pub struct TaskNeedArgs {
 
 #[derive(Debug, Args)]
 pub struct TaskExportArgs {
-    /// One unit, with what is under it; with none, every top of the plan.
-    #[arg(value_name = "UNIT")]
-    pub unit: Option<String>,
+    /// One task, with what is under it; with none, every top of the plan.
+    #[arg(value_name = "TASK")]
+    pub id: Option<String>,
 }
 
 #[derive(Debug, Args)]
 pub struct TaskImportArgs {
     #[arg(
         value_name = "FILE",
-        help = "a unit file, as `vnoc task export` made it"
+        help = "a plan file, as `vnoc task export` made it"
     )]
     pub file: String,
     #[arg(long)]
@@ -612,7 +609,7 @@ pub struct TaskShowArgs {
     /// Every rule and skill it is told, in full, each with where it is from.
     #[arg(long, conflicts_with = "prompt")]
     pub rules: bool,
-    /// On a step: the brief as a prompt to paste (the files to read, what to build, the check, the commit message, the rules).
+    /// On a task with tasks under it: the brief as a prompt to paste (the files to read, what to build, the check, the commit message, the rules).
     #[arg(long)]
     pub prompt: bool,
 }

@@ -1,14 +1,14 @@
-//! The Backlog, ready to draw (`docs/29-tasks/screens/02-the-screens-plan.md` §5.5, `build/05` TK34b): what to do next. The board is about leaves; **the backlog is about units**, and about what is
-//! not a unit yet. Every section, row, rank and word is made here (P1): the page draws what it is given, and a drag sends `move`.
+//! The Backlog, ready to draw (`docs/29-tasks/screens/02-the-screens-plan.md` §5.5, `build/05` TK34b): what to do next. The board is about leaves; **the backlog is about tasks**, and about what is
+//! not a task yet. Every section, row, rank and word is made here (P1): the page draws what it is given, and a drag sends `move`.
 //!
-//! **One ranked list for each top task**: the task above the units (the project's), or the task the page is focused on when that is above units too (a release or an area has its own backlog). The rows
+//! **One ranked list for each top task**: the task above the tasks (the project's), or the task the page is focused on when that is above tasks too (a release or an area has its own backlog). The rows
 //! of a list are the tasks directly under its top task, in the order they stand among their siblings (`storage/02` §2): that order *is* the priority, and nothing else is stored.
 //!
 //! - **above the line**: **in work** (a plan that is approved and not finished) and **proposed** (a plan that waits for your yes). A planned idea is one of these: the line is *planned or not*.
 //! - **the line**, and **below it**: **next**, the ideas: a draft directly under the top task, with its kind, *not planned*, the nodes it is about (`~`) and **Plan it ▶**'s line.
 //! - **dropped**, with its why, and **done**, a plan whose leaves are all done: both folded. The mockup of `screens/02` has no place for what is finished; it is put last.
 //!
-//! A draft part inside a unit is never an idea: it stays in its unit's plan. A task under a unit is no row here at all.
+//! A draft part inside a task is never an idea: it stays in its task's plan. A task under a task is no row here at all.
 
 use std::collections::BTreeMap;
 
@@ -29,14 +29,14 @@ use super::task::{Role, Stored};
 
 pub use super::overview::OverviewAsk as BacklogAsk;
 
-/// What the Backlog says where there is nothing to rank: no task above the units to put an idea under, and no unit at all.
+/// What the Backlog says where there is nothing to rank: no task with tasks under it to put an idea under, and nothing under any.
 pub const NOTHING_IN_THE_BACKLOG: &str = "nothing to plan yet: add an idea";
 /// What a list with no top task says in place of *+ Add an idea…*.
 pub const NO_TOP_TASK: &str =
-    "an idea is a draft under the task above the units, and this plan has none";
-/// What a focus below the units says: ideas are the project's.
+    "an idea is a draft under a task that has tasks under it, and this plan has none";
+/// What a focus with nothing under it says: an idea is a draft child of a task.
 pub const NO_BACKLOG_HERE: &str =
-    "the Backlog is of the project and its releases: a unit has no ideas under it";
+    "the Backlog is of a task with tasks under it: a leaf has no ideas under it";
 
 // ------------------------------------------------------------------------------------------------------------------ what is answered
 
@@ -66,7 +66,7 @@ pub struct Section {
     pub key: &'static str,
     /// `IN WORK` · `PROPOSED` · `NEXT` · `DROPPED` · `DONE`
     pub title: &'static str,
-    /// what it says beside the title: `2 units · 7 leaves`, `a plan: your yes`, `drag to rank`
+    /// what it says beside the title: `2 tasks · 7 leaves`, `a plan: your yes`, `drag to rank`
     pub note: Option<String>,
     pub count: usize,
     /// the line is drawn over this section: it is the first below it
@@ -90,7 +90,7 @@ pub struct Owner {
 /// One ranked list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BacklogList {
-    /// none: the plan has no task above its units, so the list is of its units alone
+    /// none: the plan has no task above its tasks, so the list is of its tasks alone
     pub owner: Option<Owner>,
     /// *+ Add an idea…* puts a draft under the owner: its id, which the page sends to `add`; none when there is no owner
     pub add_under: Option<String>,
@@ -140,16 +140,15 @@ pub fn plan_it_line(id: &TaskId) -> String {
 
 // ------------------------------------------------------------------------------------------------------------------ making it
 
-/// A task above units that holds a ranked list: it has tasks under it, and is no draft and not dropped. **Its stored state, not its rolled-up one**: a project whose only tasks are ideas
+/// A task above tasks that holds a ranked list: it has tasks under it, and is no draft and not dropped. **Its stored state, not its rolled-up one**: a project whose only tasks are ideas
 /// shows *draft* when its leaves are added up, and is still where the ideas go.
 fn is_owner(plan: &Plan, computed: &Computed, id: &TaskId) -> bool {
     !plan.children(id).is_empty()
         && computed.shown(id) != Some(Shown::Dropped)
         && plan.state(id) != Some(Stored::Draft)
-        && computed.item(id).is_some_and(|i| i.unit.is_none())
 }
 
-/// The top tasks whose lists a focus has: at the top the roots above units, focused the focus when it is above units too, below the units none.
+/// The top tasks whose lists a focus has: at the top the roots above tasks, focused the focus when it is above tasks too, below the tasks none.
 pub(super) fn owners_of(plan: &Plan, computed: &Computed, focus: Option<&TaskId>) -> Vec<TaskId> {
     match focus {
         Some(f) if is_owner(plan, computed, f) => vec![f.clone()],
@@ -206,9 +205,9 @@ pub fn backlog(
     };
     let (focus, focus_gone) = focus_of(plan, computed, ask);
 
-    // the tops of the lists: the roots above units, or the focus when it is above units too
+    // the tops of the lists: the roots above tasks, or the focus when it is above tasks too
     let owners = owners_of(plan, computed, focus.as_ref());
-    // a plan whose roots are units has no task to put an idea under: its list is of the units alone
+    // a plan whose roots are tasks has no task to put an idea under: its list is of the tasks alone
     let loose: Vec<TaskId> = match &focus {
         None if owners.is_empty() => draw.tops().0,
         _ => Vec::new(),
@@ -300,7 +299,7 @@ pub fn backlog(
                     let leaves: usize = rows.iter().map(|r| r.row.size.leaves).sum();
                     Some(format!(
                         "{} · {}",
-                        plural(rows.len(), "unit", "units"),
+                        plural(rows.len(), "task", "tasks"),
                         plural(leaves, "leaf", "leaves")
                     ))
                 }
@@ -363,9 +362,7 @@ pub fn backlog(
     let title = match &focus {
         Some(f) => brief::title_of(plan, f),
         None => plan
-            .roots()
-            .iter()
-            .find(|r| computed.item(r).is_some_and(|i| i.unit.is_none()))
+            .top()
             .map(|t| brief::title_of(plan, t))
             .unwrap_or_default(),
     };
@@ -382,7 +379,6 @@ pub fn backlog(
         frame: frame(
             plan,
             problems,
-            computed,
             rev,
             focus.as_ref(),
             focus_gone,
@@ -440,23 +436,23 @@ mod tests {
             })
     }
 
-    /// A project task above: a unit in work, a unit all done, a unit nobody approved, three drafts (one marked `unit`), and a draft part inside the unit in work.
+    /// A project task above: a task in work, a task all done, a task nobody approved, three drafts (one marked `task`), and a draft part inside the task in work.
     fn rows() -> Rows {
         let mut r = Rows::new();
         let top = r.top("Minicart");
-        let work = r.unit(&top, "Add likes");
+        let work = r.group(&top, "Add likes");
         let part = r.group(&work, "Store");
         r.leaf(&part, "doing", &[T::creates("a.py::x", "x")]);
         r.draft(&part, "paging, later");
-        let done = r.unit(&top, "Rename");
+        let done = r.group(&top, "Rename");
         r.leaf(&done, "done", &[T::creates("b.py::y", "y")]);
-        let proposed = r.unit(&top, "Follow users");
+        let proposed = r.group(&top, "Follow users");
         r.leaf(&proposed, "proposed", &[T::creates("c.py::z", "z")]);
         r.draft(&top, "Comments can be edited");
         let about = r.raw(
             Some(&top),
             None,
-            "title = \"Tags on a post\"\nstate = \"draft\"\nunit = true\n",
+            "title = \"Tags on a post\"\nstate = \"draft\"\n",
             &[],
         );
         r.also(
@@ -477,7 +473,7 @@ mod tests {
         assert_eq!(
             lines(&view, "next"),
             ["Comments can be edited", "Tags on a post", "Move the store"],
-            "a draft with the mark `unit` is an idea too"
+            "a draft is an idea whatever else the file says of it"
         );
         let keys: Vec<&str> = view.lists[0].sections.iter().map(|s| s.key).collect();
         assert_eq!(keys, ["in_work", "proposed", "next", "done"]);
@@ -496,7 +492,7 @@ mod tests {
         assert_eq!(view.head.counts, "1 in work · 1 proposed · 3 ideas");
         assert_eq!(
             view.lists[0].sections[0].note.as_deref(),
-            Some("1 unit · 2 leaves"),
+            Some("1 task · 2 leaves"),
             "the draft part is a leaf in the counts, as everywhere"
         );
         assert_eq!(next.note.as_deref(), Some("drag to rank"));
@@ -529,8 +525,8 @@ mod tests {
         let top = r.top("Minicart");
         let gone = r.draft(&top, "Move the store");
         r.restate(&gone, "dropped");
-        let unit = r.unit(&top, "Add likes");
-        r.leaf(&unit, "todo", &[T::creates("a.py::x", "x")]);
+        let whole = r.group(&top, "Add likes");
+        r.leaf(&whole, "todo", &[T::creates("a.py::x", "x")]);
         let record = r#"{"type":"state","id":"e1","by":"you","at":"2026-12-10T10:00:00Z","from":"draft","to":"dropped","why":"SQLite is for later"}"#;
         let view = view_of(&r, None, &format!("{record}\n"));
         assert_eq!(lines(&view, "dropped"), ["Move the store"]);
@@ -554,11 +550,11 @@ mod tests {
             Some("no why was given")
         );
 
-        // the root is a unit: no task to put an idea under
+        // the root has nothing under it: no task to put an idea under
         let mut solo = Rows::new();
-        let unit = solo.top("Solo");
-        solo.raw(None, None, "title = \"Solo\"\nunit = true\n", &[]);
-        let _ = unit;
+        let whole = solo.top("Solo");
+        solo.raw(None, None, "title = \"Solo\"\n", &[]);
+        let _ = whole;
         let view = view_of(&solo, None, "");
         assert!(
             view.lists
@@ -569,15 +565,21 @@ mod tests {
     }
 
     #[test]
-    fn a_focus_below_the_units_has_no_backlog_and_a_focus_above_them_is_the_list_of_its_own() {
+    fn a_task_with_tasks_under_it_has_the_list_of_its_own_and_a_leaf_has_none() {
         let rows = rows();
         let plan = rows.plan();
-        let unit = plan.roots()[0].clone();
-        let view = view_of(&rows, Some(&unit), "");
-        let _ = view;
-        let work = plan.children(&unit)[0].clone();
+        let top = plan.roots()[0].clone();
+        let work = plan.children(&top)[0].clone();
+        // any task with tasks under it: its children are the list, its drafts the ideas
         let inside = view_of(&rows, Some(&work), "");
-        assert!(inside.lists.is_empty());
-        assert_eq!(inside.empty.as_deref(), Some(NO_BACKLOG_HERE));
+        assert_eq!(inside.lists.len(), 1);
+        assert_eq!(inside.lists[0].owner.as_ref().unwrap().id, work.to_string());
+        assert_eq!(lines(&inside, "in_work"), ["Store"]);
+        // a leaf: no list
+        let part = plan.children(&work)[0].clone();
+        let leaf = plan.children(&part)[0].clone();
+        let at_leaf = view_of(&rows, Some(&leaf), "");
+        assert!(at_leaf.lists.is_empty());
+        assert_eq!(at_leaf.empty.as_deref(), Some(NO_BACKLOG_HERE));
     }
 }

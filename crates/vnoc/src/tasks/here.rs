@@ -36,8 +36,8 @@ pub struct Here {
     pub agent: Option<String>,
     /// the agent's own session id, when a hook or `run` gave it
     pub session: Option<String>,
-    /// the unit it holds
-    pub unit: Option<TaskId>,
+    /// the task it holds (`model/00` §4)
+    pub task: Option<TaskId>,
     /// the leaf it is on
     pub leaf: Option<TaskId>,
     doc: DocumentMut,
@@ -47,7 +47,7 @@ fn text(doc: &DocumentMut, key: &str) -> Option<String> {
     doc.get(key)?.as_str().map(str::to_string)
 }
 
-fn task(doc: &DocumentMut, key: &str) -> Option<TaskId> {
+fn get_task(doc: &DocumentMut, key: &str) -> Option<TaskId> {
     TaskId::parse(doc.get(key)?.as_str()?).ok()
 }
 
@@ -89,8 +89,8 @@ impl Here {
             via: text(&doc, "via"),
             agent: text(&doc, "agent"),
             session: text(&doc, "session"),
-            unit: task(&doc, "unit"),
-            leaf: task(&doc, "leaf"),
+            task: get_task(&doc, "task"),
+            leaf: get_task(&doc, "leaf"),
             doc,
         })
     }
@@ -103,7 +103,7 @@ impl Here {
         put(&mut doc, "via", self.via.as_deref());
         put(&mut doc, "agent", self.agent.as_deref());
         put(&mut doc, "session", self.session.as_deref());
-        put(&mut doc, "unit", self.unit.as_ref().map(TaskId::as_str));
+        put(&mut doc, "task", self.task.as_ref().map(TaskId::as_str));
         put(&mut doc, "leaf", self.leaf.as_ref().map(TaskId::as_str));
         atomic::write_atomic(&file, doc.to_string().as_bytes()).map_err(|source| HereError::Io {
             path: file.display().to_string(),
@@ -448,7 +448,7 @@ mod tests {
         let (_root, place) = nogit("here-withnofile");
         let here = Here::read(&place).unwrap();
         assert_eq!(here.who(), "you");
-        assert!(here.unit.is_none() && here.leaf.is_none());
+        assert!(here.task.is_none() && here.leaf.is_none());
         Here::clear(&place).unwrap(); // nothing to remove is not an error
     }
 
@@ -459,7 +459,7 @@ mod tests {
             who: Some("claude-D".to_string()),
             via: Some("yared".to_string()),
             agent: Some("claude".to_string()),
-            unit: Some(TaskId::parse("k2b0").unwrap()),
+            task: Some(TaskId::parse("k2b0").unwrap()),
             leaf: Some(TaskId::parse("k7f3").unwrap()),
             ..Here::default()
         };
@@ -467,13 +467,13 @@ mod tests {
         let file = root.join(".vnoc/local/tasks-here.toml");
         assert_eq!(
             fs::read_to_string(&file).unwrap(),
-            "who = \"claude-D\"\nvia = \"yared\"\nagent = \"claude\"\nunit = \"k2b0\"\nleaf = \"k7f3\"\n"
+            "who = \"claude-D\"\nvia = \"yared\"\nagent = \"claude\"\ntask = \"k2b0\"\nleaf = \"k7f3\"\n"
         );
         let back = Here::read(&place).unwrap();
         assert_eq!(back.who(), "claude-D");
         assert_eq!(
-            (back.unit, back.leaf),
-            (here.unit.clone(), here.leaf.clone())
+            (back.task, back.leaf),
+            (here.task.clone(), here.leaf.clone())
         );
         assert_eq!(back.session, None);
         Here::clear(&place).unwrap();

@@ -89,8 +89,6 @@ pub struct PlanTask {
     pub node_kind: Option<String>,
     pub reads: Vec<ReadSpec>,
     pub ok: Vec<(String, String)>,
-    pub unit: bool,
-    pub step: bool,
     pub commit: Option<super::task::CommitMark>,
     /// `no-code`: the task writes no code. `Some(false)` under a task that says `true` is a task that writes
     pub no_code: Option<bool>,
@@ -143,8 +141,6 @@ const TASK_KEYS: &[&str] = &[
     "removes",
     "reads",
     "ok",
-    "unit",
-    "step",
     "commit",
     "no-code",
     "assigned",
@@ -414,8 +410,6 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
                 }
             }
             "ok" => task.ok = r.answers(v),
-            "unit" => task.unit = r.flag(k, v),
-            "step" => task.step = r.flag(k, v),
             "commit" => match v {
                 Value::Bool(true) => task.commit = Some(super::task::CommitMark::Auto),
                 Value::String(s) => {

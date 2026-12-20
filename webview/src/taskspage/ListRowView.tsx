@@ -40,7 +40,7 @@ const INDENT = 14;
  */
 export function ListRowView({ row, top, template, hidden, tree, open, selected, cursor, onSelect, onToggle, onZoom }: RowProps) {
   const dim = row.state === "done" || !row.matched;
-  const unit = row.kind === "unit";
+  const bold = row.kind === "parent" && row.depth === 0;
   const due = row.due !== null ? dueLook(row.due) : null;
   const cell = (c: Column) => {
     switch (c.key) {
@@ -62,7 +62,7 @@ export function ListRowView({ row, top, template, hidden, tree, open, selected, 
                 <span className="size-4 flex-none" />
               ))}
             {row.role !== null && <RoleMark mark={row.role} />}
-            <span data-part="line" title={row.line} className={cn("min-w-0 truncate", unit && "font-bold", dim && "text-muted-foreground", row.node !== null && "font-[family-name:var(--editor-font)]")}>
+            <span data-part="line" title={row.line} className={cn("min-w-0 truncate", bold && "font-bold", dim && "text-muted-foreground", row.node !== null && "font-[family-name:var(--editor-font)]")}>
               {row.node !== null ? <NodeName node={row.node} className="flex" /> : row.line}
             </span>
             {row.touch && (
@@ -117,7 +117,7 @@ export function ListRowView({ row, top, template, hidden, tree, open, selected, 
       case "kind":
         return (
           <span key={c.key} data-part="kind" className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
-            {row.unit_kind !== null && <span className="truncate">{row.unit_kind}</span>}
+            {row.task_kind !== null && <span className="truncate">{row.task_kind}</span>}
             {row.labels.map((l) => (
               <span key={l.key} title={`${l.key} = ${l.value}`} className="flex-none rounded-full bg-[color:var(--card-badge-bg)] px-1 text-[10px] text-[color:var(--card-badge-fg)]">
                 {l.key}={l.value}

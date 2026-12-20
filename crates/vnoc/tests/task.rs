@@ -202,13 +202,13 @@ impl Project {
     }
 }
 
-/// Miniblog in a temp repository, with its notes and its plan: the top task, the likes unit by you, the follows unit and the rename unit by an agent
+/// Miniblog in a temp repository, with its notes and its plan: the top task, the likes task by you, the follows task and the rename task by an agent
 /// (so they are proposed). What `plan` cannot make is written by hand: one leaf of likes in review, one doing with a question, one handed back. The
 /// copy is made once per test, and its folder goes at the end of the test.
 fn build(root: PathBuf) -> Project {
     tasks::miniblog_copy(&root, &tests_dir().join("fixtures/miniblog"));
     put_notes(&root);
-    // the docs the likes unit points at are files of the repository
+    // the docs the likes task points at are files of the repository
     std::fs::create_dir_all(root.join("docs")).unwrap();
     std::fs::write(root.join("docs/likes.md"), "# Likes\n").unwrap();
     std::fs::write(root.join("docs/style.md"), "# Style\n").unwrap();
@@ -725,7 +725,7 @@ fn show_of_a_waiting_leaf_says_what_it_waits_for_and_who_has_that() {
 #[test]
 fn show_of_a_leaf_that_writes_under_notes_prints_what_it_is_told() {
     let root = shared();
-    // the rules of `blog/` and `blog/store/`, the skill they name, the unit's rules, the project's, and a context node's notes
+    // the rules of `blog/` and `blog/store/`, the skill they name, the task's rules, the project's, and a context node's notes
     golden("task-show-told.txt", &root.ok(&["task", "show", "k1b2"]));
     golden(
         "task-show-rules.txt",
@@ -734,7 +734,7 @@ fn show_of_a_leaf_that_writes_under_notes_prints_what_it_is_told() {
 }
 
 #[test]
-fn show_of_a_step_as_a_prompt_to_paste() {
+fn show_of_a_parent_as_a_prompt_to_paste() {
     let root = shared();
     golden(
         "task-show-prompt.txt",
@@ -980,12 +980,12 @@ fn an_id_that_no_task_has_is_exit_2_with_the_nearest_ids_and_one_that_several_st
 }
 
 #[test]
-fn prompt_is_for_a_step_and_a_leaf_is_refused_with_the_command_that_works() {
+fn prompt_is_for_a_task_with_tasks_under_it_and_a_leaf_is_refused_with_the_command_that_works() {
     let root = shared();
     let out = root.run(&["task", "show", "k1b3", "--prompt"]);
     assert_eq!(code(&out), 2);
     assert!(
-        root.said(&out).contains("is not a step"),
+        root.said(&out).contains("has no tasks under it"),
         "{}",
         root.said(&out)
     );
@@ -1095,7 +1095,7 @@ fn no_read_writes_to_the_store() {
 fn list_filters_by_state_by_holder_and_to_every_task() {
     let root = shared();
     let all = root.json(&["task", "list", "--all"]);
-    // Miniblog, the likes unit with the tasks its file names (the core makes none: not for `blog/store/likes.py`, not a step) and the leaf that registers the router,
+    // Miniblog, the likes task with the tasks its file names (the core makes none: not for `blog/store/likes.py`, not a step) and the leaf that registers the router,
     // follows, and rename with its class, its list and the list's four users: 21 tasks, every one a row of its own
     assert_eq!(all["tasks"].as_array().unwrap().len(), 21);
     let users = all["tasks"]
@@ -1320,7 +1320,7 @@ fn the_likes_file_sent_twice_is_one_unit_and_the_second_answer_is_already_propos
     let value: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(value["already"], p.id("k1a0"));
     assert_eq!(value["tasks"], 9);
-    // one unit
+    // one task
     assert_eq!(
         p.json(&["task", "list"])["tasks"].as_array().unwrap().len(),
         1
@@ -1533,7 +1533,7 @@ fn replace_swaps_a_proposed_unit_and_trashes_the_old_one_and_refuses_one_with_an
             .to_string_lossy()
             .ends_with(&format!("_{old}"))
     );
-    // a unit with anything approved is refused
+    // a task with anything approved is refused
     let mut q = with_top("replace-approved");
     q.plan("likes.toml", By::You);
     let out = q.plan_text("likes.toml", By::You, &["--replace", "k1a0"]);
@@ -1543,6 +1543,35 @@ fn replace_swaps_a_proposed_unit_and_trashes_the_old_one_and_refuses_one_with_an
             .contains("an approved plan is not swapped under an agent that works on it"),
         "{}",
         q.said(&out)
+    );
+}
+
+#[test]
+fn replace_takes_any_proposed_task_a_part_of_a_plan_too_and_what_is_above_it_stays() {
+    let mut p = with_top("replace-part");
+    p.plan("rename.toml", By::Agent("session-1"));
+    let users = p.id("d3r2");
+    let rename = p.id("d3r0");
+    let body = "[[task]]\nkey = \"users\"\ntitle = \"update the one user that is left\"\ndescription = \"the one place that still reads the body of a post\"\n\n[[task]]\nkey = \"one\"\nunder = \"users\"\nchanges = \"blog/api/posts.py::show_post\"\ndescription = \"show the text of a post, not its body\"\n";
+    let out = p.plan_body(body, By::Agent("session-1"), &["--replace", &users]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let list = p.ok(&["task", "list", "--all"]);
+    assert!(list.contains("update the one user that is left"), "{list}");
+    assert!(!list.contains("update every user of the field"), "{list}");
+    // the task above it is where it was, and still proposed: the new part took the old one's place
+    let tree = p.ok(&["task", "list", &rename]);
+    assert!(tree.contains("update the one user that is left"), "{tree}");
+    assert_eq!(stored(&p, "d3r0"), "proposed");
+    let trash: Vec<_> = std::fs::read_dir(tasks::store_dir(&p.root).join("trash"))
+        .unwrap()
+        .flatten()
+        .collect();
+    assert_eq!(trash.len(), 1);
+    assert!(
+        trash[0]
+            .file_name()
+            .to_string_lossy()
+            .ends_with(&format!("_{users}"))
     );
 }
 
@@ -1596,7 +1625,7 @@ fn a_bare_repository_takes_a_plan_of_creates_and_refuses_a_touch_on_code_that_is
         root: bare,
         ids: Vec::new(),
     };
-    let creates = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post\"\nunit = true\n[[task]]\nkey = \"a\"\nunder = \"u\"\ncreates = \"blog/likes.py::one\"\nnode-kind = \"function\"\ndescription = \"the first thing the new module keeps\"\n";
+    let creates = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post\"\n[[task]]\nkey = \"a\"\nunder = \"u\"\ncreates = \"blog/likes.py::one\"\nnode-kind = \"function\"\ndescription = \"the first thing the new module keeps\"\n";
     let out = p.plan_body(creates, By::You, &[]);
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let touch = creates.replace(
@@ -1615,7 +1644,7 @@ fn a_bare_repository_takes_a_plan_of_creates_and_refuses_a_touch_on_code_that_is
 #[test]
 fn a_changed_node_is_said_to_be_named_in_as_many_other_nodes_as_vnoc_grep_names_counts() {
     let p = with_top("named");
-    let body = "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Clean\"\nunit = true\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"everyone who calls clean_text takes the new shape\"\nkind = \"list\"\n[[task]]\nunder = \"callers\"\nchanges = \"blog/api/posts.py::create_post\"\n";
+    let body = "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Clean\"\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"everyone who calls clean_text takes the new shape\"\nkind = \"list\"\n[[task]]\nunder = \"callers\"\nchanges = \"blog/api/posts.py::create_post\"\n";
     let out = p.plan_body(body, By::You, &["--dry-run", "--json"]);
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let value: Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -1663,7 +1692,7 @@ fn a_changed_node_is_said_to_be_named_in_as_many_other_nodes_as_vnoc_grep_names_
 fn a_leaf_under_a_folder_with_no_rule_note_is_named_once_and_a_note_and_its_skill_are_named_when_there_is_one()
  {
     let p = with_top("told");
-    let like = "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Likes\"\nunit = true\n[[task]]\nkey = \"like\"\nunder = \"u\"\ncreates = \"blog/models/like.py::Like\"\nnode-kind = \"class\"\ndescription = \"one user's one mark on one post\"\n";
+    let like = "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Likes\"\n[[task]]\nkey = \"like\"\nunder = \"u\"\ncreates = \"blog/models/like.py::Like\"\nnode-kind = \"class\"\ndescription = \"one user's one mark on one post\"\n";
     let out = p.plan_body(like, By::You, &["--dry-run"]);
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let said = text(&out.stdout);
@@ -1725,10 +1754,10 @@ fn your_edit_node_on_a_planned_node_makes_its_readers_follow_and_their_brief_say
 #[test]
 fn an_agents_edit_node_changes_no_address_is_kept_as_a_proposed_renamed_and_is_on_turn() {
     let p = project("rename-agent");
-    // the agent holds the unit: `here.toml`, in the worktree's own git folder
+    // the agent holds a task: `here.toml`, in the worktree's own git folder
     std::fs::write(
         p.root.join(".git/vnoc/here.toml"),
-        format!("who = \"claude-A\"\nunit = \"{}\"\n", p.id("k1a0")),
+        format!("who = \"claude-A\"\ntask = \"{}\"\n", p.id("k1a0")),
     )
     .unwrap();
     let mut command = p.command(&[
@@ -1757,7 +1786,7 @@ fn an_agents_edit_node_changes_no_address_is_kept_as_a_proposed_renamed_and_is_o
         turn.contains("proposal") && turn.contains("renamed") && turn.contains("like_count"),
         "{turn}"
     );
-    // on a leaf of another unit: refused
+    // on a leaf of another task: refused
     let mut command = p.command(&[
         "task",
         "edit",
@@ -1847,7 +1876,7 @@ fn add_edit_move_and_need_go_through_the_same_checks() {
 #[test]
 fn a_split_of_a_draft_in_place_makes_its_subtasks_proposed_and_the_readers_follow_a_gives() {
     let mut p = with_top("under");
-    let drafts = "[[task]]\nkey = \"search\"\nunder = \"TOP\"\ntitle = \"Search posts\"\nunit = true\nabout = [\"blog/store/posts.py\"]\nplan = \"Find posts by a word.\"\n[[task]]\nkey = \"reader\"\nunder = \"TOP\"\ntitle = \"Show results\"\nunit = true\n[[task]]\nkey = \"r1\"\nunder = \"reader\"\ncreates = \"blog/api/results.py::show_results\"\nnode-kind = \"function\"\ndescription = \"the page of results for a word\"\n[[task.reads]]\nnode = \"blog/search.py::search_posts\"\nwhy = \"to get the results for a word\"\nfrom = \"search\"\n";
+    let drafts = "[[task]]\nkey = \"search\"\nunder = \"TOP\"\ntitle = \"Search posts\"\nabout = [\"blog/store/posts.py\"]\nplan = \"Find posts by a word.\"\n[[task]]\nkey = \"reader\"\nunder = \"TOP\"\ntitle = \"Show results\"\n[[task]]\nkey = \"r1\"\nunder = \"reader\"\ncreates = \"blog/api/results.py::show_results\"\nnode-kind = \"function\"\ndescription = \"the page of results for a word\"\n[[task.reads]]\nnode = \"blog/search.py::search_posts\"\nwhy = \"to get the results for a word\"\nfrom = \"search\"\n";
     let out = p.plan_body(drafts, By::You, &["--json"]);
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let value: Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -1919,7 +1948,7 @@ fn a_creates_on_the_name_of_something_else_is_refused_until_it_is_answered_and_t
     let p = with_top("similar");
     let leaf = |ok: &str| {
         format!(
-            "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Tidy\"\nunit = true\n[[task]]\nkey = \"a\"\nunder = \"u\"\ncreates = \"blog/api/clean.py::clean_text\"\nnode-kind = \"function\"\ndescription = \"clean the text a comment has, which a post does not\"\n{ok}"
+            "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Tidy\"\n[[task]]\nkey = \"a\"\nunder = \"u\"\ncreates = \"blog/api/clean.py::clean_text\"\nnode-kind = \"function\"\ndescription = \"clean the text a comment has, which a post does not\"\n{ok}"
         )
     };
     let out = p.plan_body(&leaf(""), By::You, &["--dry-run"]);
@@ -1960,7 +1989,7 @@ fn the_rename_plan_is_a_leaf_for_the_class_and_a_list_with_a_leaf_for_each_of_it
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let value: Value = serde_json::from_slice(&out.stdout).unwrap();
     let tasks_ = value["answer"]["tasks"].as_array().unwrap();
-    // the unit, the class, the list and the four users
+    // the task, the class, the list and the four users
     assert_eq!(tasks_.len(), 7, "{value}");
     let post = tasks_.iter().find(|t| t["key"] == "post").unwrap();
     // the nodes that name `Post`, but for the class and what is in it: what `vnoc grep Post --names` lists. The four users read `post.body` and never
@@ -2102,7 +2131,7 @@ fn rows(p: &Project) -> Vec<(String, String, String)> {
         .collect()
 }
 
-/// The tasks of a unit's number: the ones whose number is `2` or starts `2.`.
+/// The tasks of a task's number: the ones whose number is `2` or starts `2.`.
 fn under(p: &Project, number: &str) -> Vec<String> {
     rows(p)
         .into_iter()
@@ -2135,7 +2164,7 @@ fn approve_makes_the_unit_and_everything_under_it_todo_and_writes_one_state_reco
             "{id}"
         );
     }
-    // the unit is not proposed any more, and nothing else was touched
+    // the task is not proposed any more, and nothing else was touched
     let shown: Vec<String> = rows(&p).into_iter().map(|(_, _, s)| s).collect();
     assert!(!shown.is_empty());
     assert_eq!(stored(&p, "d3r0"), "proposed");
@@ -2164,7 +2193,7 @@ fn approve_without_leaves_out_what_it_names_and_is_refused_when_what_is_left_nee
     assert!(last["why"].as_str().unwrap().contains("left out"), "{last}");
     // one leaf creates what the other reads: leaving the first out while the second is approved is refused, and the need is named
     let mut p = project("without-needs");
-    let pair = "[[task]]\nkey = \"pair\"\nunder = \"TOP\"\ntitle = \"A pair\"\nunit = true\n[[task]]\nkey = \"maker\"\nunder = \"pair\"\ncreates = \"blog/pairs.py::make_pair\"\nnode-kind = \"function\"\ndescription = \"a pair of a post and its author\"\n[[task]]\nkey = \"user\"\nunder = \"pair\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"show the author beside each post\"\n[[task.reads]]\nnode = \"blog/pairs.py::make_pair\"\nwhy = \"the pair to show\"\n";
+    let pair = "[[task]]\nkey = \"pair\"\nunder = \"TOP\"\ntitle = \"A pair\"\n[[task]]\nkey = \"maker\"\nunder = \"pair\"\ncreates = \"blog/pairs.py::make_pair\"\nnode-kind = \"function\"\ndescription = \"a pair of a post and its author\"\n[[task]]\nkey = \"user\"\nunder = \"pair\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"show the author beside each post\"\n[[task.reads]]\nnode = \"blog/pairs.py::make_pair\"\nwhy = \"the pair to show\"\n";
     let out = p.plan_body(pair, By::Agent("session-p"), &["--json"]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
     for (key, id) in ids_of(&p, &out) {
@@ -2199,7 +2228,7 @@ fn approve_without_leaves_out_what_it_names_and_is_refused_when_what_is_left_nee
         ],
     );
     assert_eq!(stored(&p, "t-user"), "dropped");
-    // a task that is not under the unit
+    // a task that is not under the task
     let p = project("without-outside");
     let out = yours(
         &p,
@@ -2251,8 +2280,8 @@ fn approve_is_yours_a_writer_not_known_is_refused_naming_as_you() {
     );
 }
 
-/// A unit of three drafts, planned by an agent: proposed, with each part a draft.
-const TRIO: &str = "[[task]]\nkey = \"trio\"\nunder = \"TOP\"\ntitle = \"Three parts\"\nunit = true\nplan = \"One feature in three parts.\"\n[[task]]\nkey = \"a\"\nunder = \"trio\"\ntitle = \"Part A\"\nplan = \"The first part.\"\n[[task]]\nkey = \"b\"\nunder = \"trio\"\ntitle = \"Part B\"\nplan = \"The second part.\"\n[[task]]\nkey = \"c\"\nunder = \"trio\"\ntitle = \"Part C\"\nplan = \"The third part.\"\n";
+/// A task of three drafts, planned by an agent: proposed, with each part a draft.
+const TRIO: &str = "[[task]]\nkey = \"trio\"\nunder = \"TOP\"\ntitle = \"Three parts\"\nplan = \"One feature in three parts.\"\n[[task]]\nkey = \"a\"\nunder = \"trio\"\ntitle = \"Part A\"\nplan = \"The first part.\"\n[[task]]\nkey = \"b\"\nunder = \"trio\"\ntitle = \"Part B\"\nplan = \"The second part.\"\n[[task]]\nkey = \"c\"\nunder = \"trio\"\ntitle = \"Part C\"\nplan = \"The third part.\"\n";
 
 fn ids_of(p: &Project, out: &Output) -> Vec<(String, String)> {
     let value: Value =
@@ -2308,37 +2337,28 @@ fn split_b(p: &mut Project) -> Vec<String> {
 }
 
 #[test]
-fn a_branch_whose_parent_is_still_proposed_is_refused_and_the_parents_approval_takes_it_along() {
+fn a_part_is_approved_alone_and_the_parent_approval_takes_the_rest_along() {
     let (p, leaves) = trio("branch-parent", true);
     // a draft has no plan to approve
     let out = yours(&p, &["task", "approve", "t-a"], By::You);
     assert_eq!(code(&out), 2);
     assert!(p.said(&out).contains("is a draft"), "{}", p.said(&out));
-    // B is proposed under a unit that is still proposed: approve the unit first
-    let out = yours(&p, &["task", "approve", "t-b"], By::You);
-    assert_eq!(code(&out), 2);
-    let said = p.said(&out);
-    assert!(
-        said.contains("in the middle of a proposed plan")
-            && said.contains("approve Three parts (t-trio)"),
-        "{said}"
+    // B is proposed under a task that is still proposed: it is approved alone, with what is under it, and the task above stays proposed
+    let said = yours_ok(&p, &["task", "approve", "t-b"]);
+    assert!(said.contains("still a draft") || !said.is_empty(), "{said}");
+    assert_eq!(stored(&p, "t-b"), "todo");
+    for leaf in &leaves {
+        assert_eq!(stored(&p, leaf), "todo", "{leaf}");
+    }
+    assert_eq!(
+        stored(&p, "t-trio"),
+        "proposed",
+        "the task above is not approved with it"
     );
-    assert_eq!(stored(&p, "t-b"), "proposed", "nothing was written");
-    // a leaf of that branch is refused with the same top, and not its parent
-    let out = yours(&p, &["task", "approve", &leaves[0]], By::You);
-    assert_eq!(code(&out), 2);
-    let said = p.said(&out);
-    assert!(said.contains("approve Three parts (t-trio)"), "{said}");
-    // the unit's approval is everything under it that is proposed: B and its leaves too; the drafts stay
+    // the task above, then: what is proposed under it is what is left of it, and the drafts stay
     let said = yours_ok(&p, &["task", "approve", "t-trio"]);
     assert!(said.contains("still a draft"), "{said}");
-    for id in ["t-trio", "t-b"]
-        .iter()
-        .map(ToString::to_string)
-        .chain(leaves)
-    {
-        assert_eq!(stored(&p, &id), "todo", "{id}");
-    }
+    assert_eq!(stored(&p, "t-trio"), "todo");
     assert_eq!(stored(&p, "t-a"), "draft");
     assert_eq!(stored(&p, "t-c"), "draft");
 }
@@ -2346,7 +2366,7 @@ fn a_branch_whose_parent_is_still_proposed_is_refused_and_the_parents_approval_t
 #[test]
 fn level_one_approved_then_one_branch_split_and_approved_only_that_branchs_leaves_are_todo() {
     let (mut p, _) = trio("branch-only", false);
-    // level 1: the unit is approved, and its three parts are drafts: nothing under it becomes todo
+    // level 1: the task is approved, and its three parts are drafts: nothing under it becomes todo
     let said = yours_ok(&p, &["task", "approve", "t-trio"]);
     assert!(said.contains("1 task is todo"), "{said}");
     assert_eq!(stored(&p, "t-trio"), "todo");
@@ -2532,7 +2552,7 @@ fn drop_says_what_stays_in_the_code_and_changes_no_file() {
         records(&p, "k1a0").pop().unwrap()["why"],
         "no likes in the first version"
     );
-    // everything the unit has is `dropped` in the outline (its ghosts are gone from `computed`: the lib test of `tasks/act.rs`)
+    // everything the task has is `dropped` in the outline (its ghosts are gone from `computed`: the lib test of `tasks/act.rs`)
     let outline = p.ok(&["task", "outline", "k1a0"]);
     assert!(
         outline.contains("1.1.3 + count_likes  dropped"),
@@ -2541,7 +2561,7 @@ fn drop_says_what_stays_in_the_code_and_changes_no_file() {
 }
 
 /// A plan of a new folder with a new file in it and two functions: the leaf names a node, the core makes no task.
-const NEW_FOLDER_PLAN: &str = "[[task]]\nkey = \"badges\"\nunder = \"TOP\"\ntitle = \"Badges\"\ndescription = \"a badge for the posts with the most likes\"\nunit = true\n\n[[task]]\nkey = \"one\"\nunder = \"badges\"\ncreates = \"blog/badges/store.py::save_badge\"\nnode-kind = \"function\"\ndescription = \"keep one badge for a post\"\n\n[[task]]\nkey = \"two\"\nunder = \"badges\"\ncreates = \"blog/badges/store.py::count_badges\"\nnode-kind = \"function\"\ndescription = \"how many badges a post has\"\n";
+const NEW_FOLDER_PLAN: &str = "[[task]]\nkey = \"badges\"\nunder = \"TOP\"\ntitle = \"Badges\"\ndescription = \"a badge for the posts with the most likes\"\n\n[[task]]\nkey = \"one\"\nunder = \"badges\"\ncreates = \"blog/badges/store.py::save_badge\"\nnode-kind = \"function\"\ndescription = \"keep one badge for a post\"\n\n[[task]]\nkey = \"two\"\nunder = \"badges\"\ncreates = \"blog/badges/store.py::count_badges\"\nnode-kind = \"function\"\ndescription = \"how many badges a post has\"\n";
 
 #[test]
 fn a_new_folder_and_a_new_file_with_no_task_are_said_in_the_brief_of_each_leaf_outermost_first_and_the_plan_lists_them()
@@ -2697,7 +2717,7 @@ fn two_removals_whose_nodes_name_each_other_plan_with_no_need_between_them_and_r
         "def ping():\n    return pong()\n\n\ndef pong():\n    return ping()\n",
     )
     .unwrap();
-    let plan = "[[task]]\nkey = \"gone\"\nunder = \"TOP\"\ntitle = \"Take the posts store out\"\ndescription = \"nothing reads posts from the store any more\"\nunit = true\n\n[[task]]\nkey = \"a\"\nunder = \"gone\"\nremoves = \"blog/pingpong.py::ping\"\ndescription = \"nothing calls ping once pong goes too\"\n\n[[task]]\nkey = \"b\"\nunder = \"gone\"\nremoves = \"blog/pingpong.py::pong\"\ndescription = \"nothing calls pong once ping goes too\"\n\n[[task]]\nkey = \"look\"\nunder = \"gone\"\ntitle = \"Who still reads posts?\"\ndescription = \"find every reader of the store before it goes\"\nno-code = true\nreads = [ { node = \"blog/store/posts.py::get_post\", why = \"the one read that stays\" } ]\n";
+    let plan = "[[task]]\nkey = \"gone\"\nunder = \"TOP\"\ntitle = \"Take the posts store out\"\ndescription = \"nothing reads posts from the store any more\"\n\n[[task]]\nkey = \"a\"\nunder = \"gone\"\nremoves = \"blog/pingpong.py::ping\"\ndescription = \"nothing calls ping once pong goes too\"\n\n[[task]]\nkey = \"b\"\nunder = \"gone\"\nremoves = \"blog/pingpong.py::pong\"\ndescription = \"nothing calls pong once ping goes too\"\n\n[[task]]\nkey = \"look\"\nunder = \"gone\"\ntitle = \"Who still reads posts?\"\ndescription = \"find every reader of the store before it goes\"\nno-code = true\nreads = [ { node = \"blog/store/posts.py::get_post\", why = \"the one read that stays\" } ]\n";
     let out = p.plan_body(plan, By::You, &["--json"]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
     let value: Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -2721,7 +2741,7 @@ fn two_removals_whose_nodes_name_each_other_plan_with_no_need_between_them_and_r
 #[test]
 fn drop_says_who_waits_for_what_it_creates_and_their_touches_are_gone() {
     let mut p = project("drop-waits");
-    let reader = "[[task]]\nkey = \"badges\"\nunder = \"TOP\"\ntitle = \"Badges\"\nunit = true\n[[task]]\nkey = \"badge\"\nunder = \"badges\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"a badge for the posts with the most likes\"\n[[task.reads]]\nnode = \"blog/store/likes.py::count_likes\"\nwhy = \"how many likes a post has\"\n";
+    let reader = "[[task]]\nkey = \"badges\"\nunder = \"TOP\"\ntitle = \"Badges\"\n[[task]]\nkey = \"badge\"\nunder = \"badges\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"a badge for the posts with the most likes\"\n[[task.reads]]\nnode = \"blog/store/likes.py::count_likes\"\nwhy = \"how many likes a post has\"\n";
     let out = p.plan_body(reader, By::You, &["--json"]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
     let badge = ids_of(&p, &out)
@@ -2785,16 +2805,18 @@ fn drop_on_a_leaf_a_done_leaf_and_a_task_with_no_line_is_refused_with_what_would
 }
 
 #[test]
-fn a_task_in_the_middle_of_a_proposed_unit_is_refused_naming_the_top_and_a_plan_of_one_task_made_by_add_is_approved()
+fn a_task_in_the_middle_of_a_proposed_plan_is_approved_alone_and_so_is_a_plan_of_one_task_made_by_add()
  {
     let p = project("approve-top");
-    // 2.1 of the follows unit (f2w0) is proposed under a proposed unit
-    let out = yours(&p, &["task", "approve", "f2w1"], By::You);
-    assert_eq!(code(&out), 2);
-    let said = p.said(&out);
-    assert!(said.contains("approve Follow users (f2w0)"), "{said}");
-    assert_eq!(stored(&p, "f2w1"), "proposed", "nothing was written");
-    // a plan of one task, made by an agent with `add`: it is the top of what is proposed
+    // 2.1 of the follows plan (f2w0) is proposed under a proposed task: approved alone, the task above stays proposed
+    yours_ok(&p, &["task", "approve", "f2w1"]);
+    assert_eq!(stored(&p, "f2w1"), "todo");
+    assert_eq!(
+        stored(&p, "f2w0"),
+        "proposed",
+        "the task above is not approved with it"
+    );
+    // a plan of one task, made by an agent with `add`: it is proposed on its own
     let out = p.run(&[
         "task",
         "add",
@@ -2879,11 +2901,11 @@ fn delete_is_refused_for_a_unit_with_anything_doing_review_or_done_and_says_drop
         "{said}"
     );
     assert_eq!(stored(&p, "k1a0"), "todo");
-    // a task that is not a unit
+    // a leaf with work done is refused the same way: any task is deleted, and one with work started is not
     let out = yours(&p, &["task", "delete", "k1b1"], By::You);
     assert_eq!(code(&out), 2);
-    assert!(p.said(&out).contains("is not a unit"), "{}", p.said(&out));
-    // an approved unit that nobody has started is deleted, and nothing is asked
+    assert!(p.said(&out).contains("drop it instead"), "{}", p.said(&out));
+    // an approved task that nobody has started is deleted, and nothing is asked
     yours_ok(&p, &["task", "approve", "f2w0"]);
     yours_ok(&p, &["task", "delete", "f2w0"]);
     assert!(!p.ok(&["task", "list"]).contains("Follow users"));
@@ -2970,7 +2992,7 @@ fn edit_due_writes_the_date_and_its_note_and_show_says_it_and_none_takes_it_off(
     assert!(p.json(&["task", "show", "k1b3"]).get("due").is_none());
     let out = p.run(&["task", "edit", "k1a0", "--due", "2026-12-20", "--as", "you"]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
-    // the leaf has the unit's date, from the unit, and it is due soon on the 15th
+    // the leaf has the task's date, from the task, and it is due soon on the 15th
     let shown = p.ok(&["task", "show", "k1b3"]);
     assert!(
         shown.contains(" due 2026-12-20, from Add likes · due soon\n"),
@@ -2980,7 +3002,7 @@ fn edit_due_writes_the_date_and_its_note_and_show_says_it_and_none_takes_it_off(
     assert_eq!(value["due"]["day"], "2026-12-20");
     assert_eq!(value["due"]["from"], "Add likes");
     assert_eq!(value["due"]["mark"], "due soon");
-    // the unit's own line has no `from`
+    // the task's own line has no `from`
     let unit = p.ok(&["task", "show", "k1a0"]);
     assert!(unit.contains(" due 2026-12-20 · due soon\n"), "{unit}");
     // the same leaf on the 21st is late, and on the 1st it is neither
@@ -3021,7 +3043,7 @@ fn a_date_that_is_not_a_day_is_refused_and_an_agents_edit_of_a_date_is_refused()
         "nothing was written"
     );
     // a plan file with a bad date is refused with its reason, nothing is written
-    let body = "[[task]]\nkey = \"d\"\ntitle = \"Dated\"\nunit = true\ndue = \"2026-02-30\"\n";
+    let body = "[[task]]\nkey = \"d\"\ntitle = \"Dated\"\ndue = \"2026-02-30\"\n";
     let out = p.plan_body(body, By::You, &["--dry-run"]);
     assert_eq!(code(&out), 2, "{}", p.said(&out));
     assert!(
@@ -3066,7 +3088,7 @@ fn edit_rules_file_writes_the_tasks_own_rules_whole_and_its_note_and_an_empty_fi
     );
     let log = p.ok(&["task", "show", "k1a0", "--log"]);
     assert!(log.contains("edited the rules"), "{log}");
-    // what is under the unit is told them, with the unit as where they are from
+    // what is under the task is told them, with the task as where they are from
     let told = p.ok(&["task", "show", "k1b3", "--rules"]);
     assert!(told.contains("never delete a like by hand"), "{told}");
     assert!(told.contains("Add likes"), "{told}");
