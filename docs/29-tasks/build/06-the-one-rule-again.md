@@ -412,6 +412,37 @@ task (`kind = "research"`) is `no-code` with no line typed; no removal need, no 
 Commits: `tasks FR5: what it owes (no rule about removal; room for meets on a card)` · `tasks FR6: kinds in the settings` ·
 `tasks FR6: review and branch on any task`.
 
+### FR7, written out
+
+Its rows of [`01-order.md`](01-order.md) §6 are decided. Two commits, each green, then a `docs:` commit with *FR7, as built*
+under this section.
+
+**Commit 1, owed by FR6** ([`01-order.md`](01-order.md) §6, FR7's first four rows): the List's names keep 12 characters (the bar
+and *meets N* give way first, to the row's hover); every line of a kind is read as if written on the task (`check`, `commit`,
+`[when]` too); `edit --review <true|false|none>` and `edit --branch <name|none>`; `plan`'s answer says once *nothing here
+commits*, as it says *nothing is reviewed*; `feature` brings `review = true` (`kinds.rs`'s text and `--defaults`).
+
+**Commit 2, documents** ([`../model/07`](../model/07-plans-and-tasks.md) §4.4):
+
+| Where | What changes |
+|---|---|
+| `tasks/task.rs` | `[[doc]]` has one of `file`, `path`, `url`, and may have `name`, `why`, `always`. A `file` is in the task's folder |
+| `tasks/store.rs` | `read_text` and `put_text` take any file name in the task's folder; every `.md` file there is a document of the task, with no line needed |
+| `tasks/told.rs`, `tasks/brief.rs`, `sections.rs` | the task's own files, then the files marked `always` of the tasks above, the top first, each with its source; 40 lines in all, then named only; `path` and `url` named with their why. No PLAN or RULES section of a fixed file: one DOCUMENTS. A rule note on a folder keeps its RULES |
+| `tasks/edit.rs`, `cli/args.rs` | `edit <id> --doc <name> --file <from> [--always]`, `--doc <name> --remove`, `--always false`; `--rules-file` is gone, and so is any flag for `plan.md` alone: `--doc plan.md` |
+| `plan_file.rs`, `plan_file/build.rs` | `plan` writes `plan.md`; `[[task.doc]]` with `name` and `text` (a file), or `path`, or `url`, and `always`, `why`; `rules` is an unknown key |
+| `serve.rs`, `shared/tasks.ts`, the panel (`BriefTab.tsx`), `extension/src/draftDocs.ts` | one DOCUMENTS block: own files (by name, text, ✎; `plan.md` first), `always` from above (with source), `path` and `url` (named); **+ document** asks a name; ✎ and + open the file by the flow of *Edit plan* |
+| the fixture, `tools/tasks-try` | the `rules` key in `miniblog.toml` and `likes.toml` becomes a `[[task.doc]]` `rules.md` with `always = true`; one task gets `spec.md` and `notes.md` |
+| `storage/02` §2, `agents/02` §4 | the examples, to the forms of §4 above; in the same commit |
+
+Tests: a task with `spec.md` and `notes.md` shows both, by name; a file marked `always` on the top is in the brief of a leaf three
+levels down, with its source; a task with one file and nothing else works; past 40 lines the rest are named; a `path` is named
+with its why, never printed; `rules` in a plan file is an unknown key; `edit --doc` writes, `--remove` takes away, `--always
+false` takes the mark off; the panel's + document and ✎ on Miniblog.
+
+Commits: `tasks FR6: what it owes (names keep 12 characters; every line of a kind; edit review and branch)` · `tasks FR7:
+documents with any names`.
+
 After FR8: **TK7**, as §5 has it.
 
 ### FR6, as built
