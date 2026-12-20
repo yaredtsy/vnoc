@@ -71,7 +71,7 @@ The last column says what the plan does, in one line, so the table can be read a
 | **C9** | the worktree's folder is moved or renamed | **open** | the claim's path heals itself: `here.toml` travels with the worktree, and the next command from there writes the new path. Until then: *its worktree is gone*. TK13 |
 | **C10** | the agent does the next leaf's work while holding this one | **in** | *not in the plan* for this leaf; `already-there` or drift for that one when it is taken. **open:** review could offer **Give these nodes to 2.4**. TK26 |
 | **C11** | the check itself changes files (a formatter, a snapshot update) | **open** | what changed while the check ran is as built too, marked *by the check*. TK17 |
-| **C12** | a function is removed while something still uses it | **in** | `still-used`: `plan` looks for every node that names it; each must be changed first by this plan or be in the removal's ripple. Looked at again when the removal is taken. TK5, TK16 |
+| **C12** | a function is removed while something still uses it | **out** | the remover deals with what still uses it; no check looks for it. The check on the parent shows a caller left behind, and a task that uses it meets the removal (*used while removed*) ([`01`](01-task-and-touch.md) §3) |
 | **C13** | a folder is removed and it carried rule notes | **in** | named in the brief and in review: move them, or let them go (`notes-on-removed`). TK17 |
 
 ## D. Ghosts

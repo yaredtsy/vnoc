@@ -19,7 +19,6 @@ A need: this task cannot start before that one.
 |---|---|---|
 | **a ghost**: a leaf reads or changes a node another leaf creates | 2.3 reads `find_discount`; 1.2 creates it | no: computed |
 | **what is not planned yet**: a leaf reads a node that a task will create, and that task is still a draft | 2.1 reads `Post`, `from` the draft *add post* | the `from` on the touch, until a leaf creates the node. Then it is the row above |
-| **a removal**: a leaf removes a node that another open task reads, changes or names ([`01`](01-task-and-touch.md) §3) | the removal after its users | no: computed |
 | **an answer** to a flag: *this one first* | B.1 needs 2.3 | yes, with the answer |
 | **you**, by hand | "not before legal says yes" | yes, in `task.toml` |
 

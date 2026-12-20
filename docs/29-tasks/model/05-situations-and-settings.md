@@ -98,7 +98,6 @@ changed-under = "agent"        # one name, over its family
 | `wide` | `plan-check` | a parent with more children than its limit ([`00`](00-one-rule.md) §2). It has a built-in row of its own: `show` in every preset. `ok = { wide = "…" }` answers it in the plan |
 | `single` | `plan-check` | a parent with one child. The same built-in row: `show` |
 | `similar` | `plan-check` | a `creates` with the same name as something else ([`02`](02-ghosts-and-new-code.md) §5) |
-| `still-used` | `plan-check` | a `removes` on a node that something still names, and that this plan does not change first ([`01`](01-task-and-touch.md) §3) |
 | `replanned` | `plan-change` | an agent changes the **description** of a leaf under what it holds |
 | `renamed` | `plan-change` | a planned node gets another name or place: proposed by the agent before it is built, or at `finish` when it was built that way (*the same?*). After a yes every task that reads the node follows ([`02`](02-ghosts-and-new-code.md) §1) |
 | `asked-up` | `plan-change` | an agent asks for something it cannot decide in the task it holds (`ask`). It goes to you |
@@ -247,7 +246,7 @@ vnoc task answer <q> <option> --why "…"
 | a meeting that is planned (`both-change`, `read-while-changed`, `both-create`, `used-while-removed`) | `first <task>` · `at-merge` (not for `used-while-removed`) · `no-effect` |
 | a meeting that happened (`changed-under`, `read-changed`, `gone`, `already-there`, `parent-changed`) | `still-right` · `replanned` (after the touch, its why or the plan was edited). For `gone` and `already-there` there is no `still-right` |
 | `take-from-branch` | `take` · `wait` (until the giver has landed) |
-| a `plan-check` (`similar`, `still-used`, `wide`, `single`) | `ok`, with the why. In a plan file it is given with the plan: `ok = { similar = "<why>" }` |
+| a `plan-check` (`similar`, `wide`, `single`) | `ok`, with the why. In a plan file it is given with the plan: `ok = { similar = "<why>" }` |
 | `left-the-plan` | `vnoc task touch <role> <node> --why "…"` is the answer |
 | anything | `vnoc task ask …`: hand it to you, whatever the table says |
 
