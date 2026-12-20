@@ -328,6 +328,89 @@ words and the tours' own (`tours/` is not tasks).
 Commits: `tasks FR4: what it owes (a path drawn as code)` · `tasks FR5: meetings for any two tasks; no order inside a unit` ·
 `tasks FR5: no unit, no step` · `tasks FR5: the screens by the children of the focus`.
 
+### FR6, written out
+
+Its rows of [`01-order.md`](01-order.md) §6 are decided. Three commits, each green, then a `docs:` commit with *FR6, as built*
+under this section.
+
+**Commit 1, owed by FR5** (HANDOFF §6, [`01-order.md`](01-order.md) §6 FR6): every rule about removal goes from the code: the
+removal needs (and FR3's *a removal does not wait for a removal*), the refusal and the warning by position, `still-used` (its
+check, its situation, its `ok` name), and the refusal of a write into a file another leaf removes
+([`../model/01`](../model/01-task-and-touch.md) §3). The meeting *used while removed* stays. And the Overview's part card gives the
+chip *meets N* its own room: the name, the bar, the chip and `⌖` all show at the card's usual width.
+
+**Commit 2, kinds:**
+
+| Where | What changes |
+|---|---|
+| `tasks/when.rs`, `tasks/told.rs` | `[tasks.kind.<name>]` read from `.vnoc/vnoc.toml` (the project's only): `icon`, `description`, `instruction`, and any line a task may have. The walk reads a task's kind as lines on that task, under the task's own; `instruction`s add up, the top first, each with its source. A word with no table is kept, with no lines |
+| `cli/` (`init`, `task kinds`) | `vnoc init` writes the seven below into `vnoc.toml` when it has no `[tasks.kind]`, with the comment line; on a project that has kinds it changes none. `vnoc task kinds` lists the kinds in force (icon, lines, the file). `vnoc task kinds --defaults` writes those of the seven the file does not have; yours, refused for an agent; never run by `plan` |
+| `tasks/brief.rs`, `sections.rs`, `serve.rs`, `shared/tasks.ts` | the brief prints INSTRUCTIONS (each with its source); the kind's icon and word on every row and card, a plain icon for a word with no table; the panel's fields show the kind and where each line from it comes from |
+| `plan_file/answer.rs`, `cli/task/plan.rs` | once: *the project has no kinds: `vnoc task kinds --defaults`*; once per plan, each word with no table |
+| the fixture, `tools/tasks-try` | the seven in Miniblog's `.vnoc/vnoc.toml`; the fixture's `kind = "refactor"` stays a word with no table (it shows the plain icon) |
+
+The seven, written by `init` and `--defaults` (icons are VS Code's codicon names):
+
+```toml
+# the kinds this project uses: yours to edit, remove, or add to (docs: vnoc guide task)
+[tasks.kind.feature]
+icon        = "sparkle"
+description = "something new people can use"
+
+[tasks.kind.bug]
+icon        = "bug"
+description = "something is wrong, and is put right"
+instruction = "Write the failing test first. Say in your finish note what caused it."
+review      = true
+
+[tasks.kind.spike]
+icon        = "beaker"
+description = "an experiment: find out whether something works"
+instruction = "Answer the question in your finish note. The code may be thrown away."
+experiment  = true
+reviewer    = []
+
+[tasks.kind.question]
+icon        = "question"
+description = "something to decide"
+instruction = "Pick one of the options, and say why."
+no-code     = true
+assigned    = "you"
+
+[tasks.kind.research]
+icon        = "search"
+description = "something to find out before building"
+instruction = "Put the answer first in your finish note, then how you know."
+no-code     = true
+
+[tasks.kind.by-hand]
+icon        = "person"
+description = "something a person does: a trial, a release"
+instruction = "Say in one line what you did."
+no-code     = true
+assigned    = "you"
+
+[tasks.kind.list]
+icon        = "list-unordered"
+description = "a plain list: update all callers, a backlog"
+children    = "any"
+```
+
+`children` is read from FR8; until then it is a line kept and not read.
+
+**Commit 3, two lines:** `review = true` and `branch = "<name>"` on any task and in a plan file, by the walk (the nearest wins).
+The brief and the panel show both; `plan`'s answer says once when nothing in the plan is reviewed, as it does for `commit`. Nothing
+else reads them before TK7.
+
+Tests: a `spike` task is an experiment with no reviewers without either line typed, and is not one when `experiment` is taken
+out of its table; `kind = "bug"` on a parent brings `review = true` and its instruction to a leaf two levels down, with the
+source; a kind of the project's own (`spec`, with an icon and an instruction) shows both; with the tables removed, `bug` is a word
+with the plain icon, named once; `init` on a project with kinds changes none; `--defaults` as an agent is refused; a research
+task (`kind = "research"`) is `no-code` with no line typed; no removal need, no `still-used` anywhere.
+
+Commits: `tasks FR5: what it owes (no rule about removal; room for meets on a card)` · `tasks FR6: kinds in the settings` ·
+`tasks FR6: review and branch on any task`.
+
 After FR8: **TK7**, as §5 has it.
 
 ### FR5, as built
