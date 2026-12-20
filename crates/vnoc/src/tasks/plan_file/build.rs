@@ -13,7 +13,7 @@ use crate::tasks::code::Code;
 use crate::tasks::here::By;
 use crate::tasks::id::TaskId;
 use crate::tasks::log::{self, EntryId, Head, How, Made, Record};
-use crate::tasks::plan::{Plan, fold};
+use crate::tasks::plan::{Plan, fold_with};
 use crate::tasks::store::{Change, StoreError};
 use crate::tasks::task::{Need, Role, Stored, TaskFile, Touch, Words};
 use crate::tasks::told::{self, ListNotes};
@@ -1283,7 +1283,7 @@ impl<'a> B<'a> {
         let plan_before = ctx.plan;
         self.expected_and_scope();
         // the hypothetical plan
-        let mut plan = fold(self.files.clone());
+        let mut plan = fold_with(self.files.clone(), plan_before.kinds.clone());
         self.mark_givers(&mut plan);
         let gives = self.gives();
         let mut out = rules::run(&mut self, &plan, plan_before, &gives);
@@ -1368,7 +1368,7 @@ impl<'a> B<'a> {
             }
         }
         if changed {
-            *plan = fold(self.files.clone());
+            *plan = fold_with(self.files.clone(), plan.kinds.clone());
             for r in self.rewritten.iter_mut() {
                 if let Some((_, f)) = self.files.iter().find(|(i, _)| *i == r.id) {
                     r.file = f.clone();

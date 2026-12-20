@@ -464,6 +464,7 @@
       "held_by": null,
       "id": "likes:likes",
       "kind": "parent",
+      "kind_icon": "sparkle",
       "leaves": [
         {
           "all": null,
@@ -500,6 +501,7 @@
           "held_by": null,
           "id": "likes:like",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "Like",
           "mark": "○",
           "node": {
@@ -542,6 +544,7 @@
           "held_by": null,
           "id": "likes:register",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "create_app",
           "mark": "○",
           "node": {
@@ -584,6 +587,7 @@
           "held_by": null,
           "id": "likes:save",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "save_like",
           "mark": "⊘",
           "node": {
@@ -629,6 +633,7 @@
           "held_by": null,
           "id": "likes:count",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "count_likes",
           "mark": "⊘",
           "node": {
@@ -674,6 +679,7 @@
           "held_by": null,
           "id": "likes:router",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "like_post",
           "mark": "⊘",
           "node": {
@@ -725,6 +731,7 @@
           "held_by": null,
           "id": "likes:rank",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "rank_posts",
           "mark": "⊘",
           "node": {
@@ -794,6 +801,7 @@
       "held_by": null,
       "id": "follows:follows",
       "kind": "parent",
+      "kind_icon": "sparkle",
       "leaves": [
         {
           "all": null,
@@ -821,6 +829,7 @@
           "held_by": null,
           "id": "follows:user",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "User",
           "mark": "◇",
           "node": {
@@ -869,6 +878,7 @@
           "held_by": null,
           "id": "follows:feed",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "build_feed",
           "mark": "◇",
           "node": {
@@ -911,6 +921,7 @@
           "held_by": null,
           "id": "follows:test",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "test_feed_follows",
           "mark": "◇",
           "node": {
@@ -980,6 +991,7 @@
       "held_by": null,
       "id": "rename:rename",
       "kind": "parent",
+      "kind_icon": "circle-outline",
       "leaves": [
         {
           "all": null,
@@ -1013,6 +1025,7 @@
           "held_by": null,
           "id": "rename:post",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "Post",
           "mark": "◇",
           "node": {
@@ -1055,6 +1068,7 @@
           "held_by": null,
           "id": "rename:update",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "update_post",
           "mark": "◇",
           "node": {
@@ -1097,6 +1111,7 @@
           "held_by": null,
           "id": "rename:show",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "show_post",
           "mark": "◇",
           "node": {
@@ -1139,6 +1154,7 @@
           "held_by": null,
           "id": "rename:search",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "search_posts",
           "mark": "◇",
           "node": {
@@ -1187,6 +1203,7 @@
           "held_by": null,
           "id": "rename:rank",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "rank_posts",
           "mark": "◇",
           "node": {
@@ -1266,6 +1283,7 @@
       "held_by": null,
       "id": "big:search",
       "kind": "parent",
+      "kind_icon": "sparkle",
       "leaves": [],
       "line": "Search the blog",
       "mark": "⊘",
@@ -1313,6 +1331,7 @@
       "held_by": null,
       "id": "big:folder",
       "kind": "parent",
+      "kind_icon": null,
       "leaves": [
         {
           "all": null,
@@ -1340,6 +1359,7 @@
           "held_by": null,
           "id": "big:folder-0",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "gen",
           "mark": "○",
           "node": {
@@ -1403,6 +1423,7 @@
       "held_by": null,
       "id": "big:search-0",
       "kind": "parent",
+      "kind_icon": null,
       "leaves": [
         {
           "all": null,
@@ -1430,6 +1451,7 @@
           "held_by": null,
           "id": "big:search-0-0",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "search_0_step_0",
           "mark": "⊘",
           "node": {
@@ -1475,6 +1497,7 @@
           "held_by": null,
           "id": "big:search-0-1",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "search_0_step_1",
           "mark": "⊘",
           "node": {
@@ -1520,6 +1543,7 @@
           "held_by": null,
           "id": "big:search-0-2",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "search_0_step_2",
           "mark": "⊘",
           "node": {
@@ -1565,6 +1589,7 @@
           "held_by": null,
           "id": "big:search-0-3",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "search_0_step_3",
           "mark": "⊘",
           "node": {
@@ -1610,6 +1635,7 @@
           "held_by": null,
           "id": "big:search-0-4",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "search_0_step_4",
           "mark": "⊘",
           "node": {
@@ -1655,6 +1681,7 @@
           "held_by": null,
           "id": "big:search-0-5",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "search_0_step_5",
           "mark": "⊘",
           "node": {
@@ -1700,6 +1727,7 @@
           "held_by": null,
           "id": "big:search-0-6",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "search_0_step_6",
           "mark": "⊘",
           "node": {
@@ -1745,6 +1773,7 @@
           "held_by": null,
           "id": "big:search-0-7",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "search_0_step_7",
           "mark": "⊘",
           "node": {
@@ -1790,6 +1819,7 @@
           "held_by": null,
           "id": "big:search-0-8",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "search_0_step_8",
           "mark": "⊘",
           "node": {
@@ -1835,6 +1865,7 @@
           "held_by": null,
           "id": "big:search-0-9",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "search_0_step_9",
           "mark": "⊘",
           "node": {
@@ -1943,6 +1974,7 @@
       "held_by": null,
       "id": "big:search-1",
       "kind": "parent",
+      "kind_icon": null,
       "leaves": [],
       "line": "Search the blog, part 2",
       "mark": "⊘",
@@ -2033,6 +2065,7 @@
       "held_by": null,
       "id": "big:search-2",
       "kind": "parent",
+      "kind_icon": null,
       "leaves": [],
       "line": "Search the blog, part 3",
       "mark": "⊘",
@@ -2123,6 +2156,7 @@
       "held_by": null,
       "id": "big:search-3",
       "kind": "parent",
+      "kind_icon": null,
       "leaves": [],
       "line": "Search the blog, part 4",
       "mark": "⊘",
@@ -2213,6 +2247,7 @@
       "held_by": null,
       "id": "big:search-4",
       "kind": "parent",
+      "kind_icon": null,
       "leaves": [],
       "line": "Search the blog, part 5",
       "mark": "⊘",
@@ -2311,6 +2346,7 @@
       "held_by": null,
       "id": "big:tags",
       "kind": "parent",
+      "kind_icon": "sparkle",
       "leaves": [],
       "line": "Tag posts",
       "mark": "⊘",
@@ -2401,6 +2437,7 @@
       "held_by": null,
       "id": "big:export",
       "kind": "parent",
+      "kind_icon": "circle-outline",
       "leaves": [],
       "line": "Export a blog",
       "mark": "⊘",
@@ -2491,6 +2528,7 @@
       "held_by": null,
       "id": "big:stats",
       "kind": "parent",
+      "kind_icon": "sparkle",
       "leaves": [],
       "line": "Count what is read",
       "mark": "⊘",

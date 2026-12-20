@@ -137,6 +137,8 @@ pub struct RowView {
     pub description: Option<String>,
     /// the task above that says it, when it is not the task's own
     pub description_from: Option<super::sections::DescribedFrom>,
+    /// the icon of the task's kind (a codicon's name): its table's, or the plain one for a word with no table. None for a task with no kind. The core picks it (`tasks/kinds.rs`)
+    pub kind_icon: Option<String>,
     /// a task or a part: the leaves done, and all of them (the dropped not counted)
     pub done: Option<usize>,
     pub all: Option<usize>,
@@ -441,6 +443,9 @@ impl Draw<'_> {
                 .as_ref()
                 .and_then(|d| d.from.as_ref())
                 .map(super::sections::DescribedFrom::of),
+            kind_icon: node
+                .and_then(|n| n.file.kind.as_deref())
+                .map(|k| plan.kinds.icon_of(k).to_string()),
             done,
             all,
             dropped: if parent_kind {

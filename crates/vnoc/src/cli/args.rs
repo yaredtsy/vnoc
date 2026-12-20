@@ -373,6 +373,22 @@ pub enum TaskCommand {
     Delete(TaskDeleteArgs),
     /// Yours: an entry of the trash comes back. `vnoc task restore <entry>`. Nothing is overwritten.
     Restore(TaskRestoreArgs),
+    /// Lists the kinds in force, each with its icon, its lines and the file it is from. `--defaults` (yours) writes the ones V-NOC starts a project with that the file does not have.
+    ///
+    /// A kind is a word on a task (`kind = "bug"`) and a table in `.vnoc/vnoc.toml` that says what the word brings: an `icon`, a `description`, an `instruction` (printed in the
+    /// brief of the task and of everything under it) and any line a task may have (`review`, `reviewer`, `experiment`, `no-code`, `assigned`, `children`). Every kind is in that
+    /// file, the default ones too: edit them, remove them, add your own. `--defaults` writes the seven (`feature`, `bug`, `spike`, `question`, `research`, `by-hand`, `list`) that
+    /// the file does not have, at its end; it changes none that it has. Yours: an agent is refused. `vnoc init` writes the seven into a new project.
+    Kinds(TaskKindsArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct TaskKindsArgs {
+    /// Write the default kinds the file does not have into `.vnoc/vnoc.toml` (yours).
+    #[arg(long)]
+    pub defaults: bool,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
 }
 
 #[derive(Debug, Args)]

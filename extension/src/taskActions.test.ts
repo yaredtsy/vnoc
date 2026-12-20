@@ -231,7 +231,7 @@ test("*As the agent reads it* opens the brief's tab, and its text is the core's,
 });
 
 const partRow = (id: string, number: string, depth: number, kind: TaskRow["kind"], add: boolean): TaskRow =>
-  ({ id, number, parent: null, depth, kind, mark: "◇", state: "proposed", role: null, line: id, description: null, description_from: null, right: null, done: null, all: null, dropped: 0, has_children: true, node: null, bar: [], chips: [], held_by: null, allows: { add, title: true, description: true, why: false, assigned: true, no_code: true, plan: true, rules: true, moves: true } }) as TaskRow;
+  ({ id, number, parent: null, depth, kind, mark: "◇", state: "proposed", role: null, line: id, description: null, description_from: null, kind_icon: null, right: null, done: null, all: null, dropped: 0, has_children: true, node: null, bar: [], chips: [], held_by: null, allows: { add, title: true, description: true, why: false, assigned: true, no_code: true, plan: true, rules: true, moves: true } }) as TaskRow;
 
 test("New Task Here asks an idea or a leaf first; an idea is a draft about the node, sent with no task for the core to find the top one; Escape sends nothing", async () => {
   const h = host({ choose: ["idea", undefined], input: ["Cache the feed", "x"] });

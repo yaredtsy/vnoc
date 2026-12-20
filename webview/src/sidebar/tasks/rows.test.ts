@@ -8,7 +8,7 @@ import { controlsOf, taskKey, unfolded, visibleRows } from "./rows.ts";
 // What the page makes of the core's rows: which are on screen, and what a key does. The rows are the core's; a table of them is enough.
 
 const row = (id: string, depth: number, parent: string | null, has_children: boolean): TaskRow => ({
-  id, number: null, parent, depth, kind: has_children ? "parent" : "leaf", mark: "○", state: "ready", role: null, line: id, description: null, description_from: null, right: null, done: null, all: null, dropped: 0, has_children, node: null, bar: [], chips: [], held_by: null,
+  id, number: null, parent, depth, kind: has_children ? "parent" : "leaf", mark: "○", state: "ready", role: null, line: id, description: null, description_from: null, kind_icon: null, right: null, done: null, all: null, dropped: 0, has_children, node: null, bar: [], chips: [], held_by: null,
   allows: { add: !(depth > 0 && !has_children), title: true, description: true, why: depth > 0 && !has_children, assigned: true, no_code: true, plan: true, rules: true, moves: depth > 0 },
 });
 

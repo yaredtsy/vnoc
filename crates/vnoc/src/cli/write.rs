@@ -59,6 +59,8 @@ struct Init {
     already: bool,
     /// `[ids] default` is not `none`: attaching writes `ID:` lines into the code
     markers: bool,
+    /// the task kinds this run wrote into `vnoc.toml`: the seven, when it had none (`tasks/kinds.rs`); none when it had kinds, which `init` never changes
+    kinds: Vec<String>,
     #[serde(skip)]
     config: String,
 }
@@ -70,9 +72,19 @@ impl Render for Init {
         } else {
             "no ID: lines are written; notes are attached by name"
         };
+        let kinds = if self.kinds.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "{}{} (in {}: yours to edit)\n",
+                label("kinds"),
+                self.kinds.join(" · "),
+                self.config
+            )
+        };
         if self.already {
             return format!(
-                "{}.vnoc/ is already set up\n{}{}\n{}{ids}\n",
+                "{}.vnoc/ is already set up\n{}{}\n{}{ids}\n{kinds}",
                 label("already"),
                 label("in"),
                 self.config,
@@ -83,6 +95,7 @@ impl Render for Init {
         for path in &self.created {
             text.push_str(&format!("{}{path}\n", label("created")));
         }
+        text.push_str(&kinds);
         // what the project does from now on: a hint about the first attach, so `--quiet` leaves it out
         if !quiet {
             text.push_str(&format!("{}{ids}\n", label("ids")));
@@ -104,6 +117,8 @@ pub async fn init(global: &Global, args: &InitArgs) -> Result<(), Failure> {
             .map_err(settings_failure)?;
         vec![doc_path(&project, &gitignore), doc_path(&project, &config)]
     };
+    // the seven kinds, when `vnoc.toml` has none; a project that has kinds keeps them as they are
+    let kinds = crate::tasks::kinds::write_defaults(project.git_root(), true).map_err(Failure::Environment)?;
     // what the project says now: the first start decides, a later `--markers` is not a change
     let markers = data.settings().map_err(settings_failure)?.markers;
     out::render(
@@ -113,6 +128,7 @@ pub async fn init(global: &Global, args: &InitArgs) -> Result<(), Failure> {
             already: created.is_empty(),
             created,
             markers,
+            kinds,
             config: doc_path(&project, &config),
         },
         global,

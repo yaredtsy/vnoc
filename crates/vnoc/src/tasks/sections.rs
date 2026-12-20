@@ -252,6 +252,9 @@ pub struct Fields {
     pub id: String,
     /// the task's word for it: `feature`, `bug`
     pub kind: Option<String>,
+    /// its icon (a codicon's name), and what its table says it is for: none for a task with no kind; a word with no table has the plain icon and no words
+    pub kind_icon: Option<String>,
+    pub kind_description: Option<String>,
     pub labels: Vec<LabelRow>,
     pub made: Option<Made>,
     pub skills: Vec<SkillRow>,
@@ -259,10 +262,37 @@ pub struct Fields {
     pub assigned: Option<String>,
     /// the task above that says it, when it is not the task's own
     pub assigned_from: Option<DescribedFrom>,
+    /// the kind whose table says it, when it is not written on a task
+    pub assigned_kind: Option<String>,
     /// `no-code`: the task writes no code. Only when it is `true`
     pub no_code: bool,
     /// the task above that says it, when it is not the task's own
     pub no_code_from: Option<DescribedFrom>,
+    /// the kind whose table says it, when it is not written on a task
+    pub no_code_kind: Option<String>,
+    /// the other lines the walk gives the task (`experiment`, `reviewers`), each with where it is from
+    pub lines: Vec<FieldLine>,
+    /// what the kinds on the way up say to do, the top first, each with its source
+    pub instructions: Vec<InstructionRow>,
+}
+
+/// One line the walk gives a task: its name, its words, and where it is from (a task above, a kind, or both).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FieldLine {
+    /// `experiment` · `reviewers`
+    pub name: String,
+    pub text: String,
+    pub from: Option<DescribedFrom>,
+    pub kind: Option<String>,
+}
+
+/// One instruction of a kind, with its source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct InstructionRow {
+    pub text: String,
+    pub kind: String,
+    /// the task above whose kind it is; none when it is the task's own
+    pub from: Option<DescribedFrom>,
 }
 
 /// The task a description is from: its id, to select it, and its title.
@@ -378,6 +408,17 @@ pub(super) fn sections(
         fields: Fields {
             id: id.to_string(),
             kind: brief.head.kind.clone(),
+            kind_icon: brief
+                .head
+                .kind
+                .as_deref()
+                .map(|k| ctx.plan.kinds.icon_of(k).to_string()),
+            kind_description: brief
+                .head
+                .kind
+                .as_deref()
+                .and_then(|k| ctx.plan.kinds.get(k))
+                .and_then(|k| k.description.clone()),
             labels: node
                 .map(|n| {
                     n.file
@@ -416,12 +457,47 @@ pub(super) fn sections(
                 .as_ref()
                 .and_then(|a| a.from.as_ref())
                 .map(DescribedFrom::of),
+            assigned_kind: brief.assigned.as_ref().and_then(|a| a.kind.clone()),
             no_code: brief.no_code.is_some(),
             no_code_from: brief
                 .no_code
                 .as_ref()
                 .and_then(|n| n.from.as_ref())
                 .map(DescribedFrom::of),
+            no_code_kind: brief.no_code.as_ref().and_then(|n| n.kind.clone()),
+            lines: {
+                let mut lines = Vec::new();
+                if let Some(e) = &brief.experiment {
+                    lines.push(FieldLine {
+                        name: "experiment".to_string(),
+                        text: "an experiment".to_string(),
+                        from: e.from.as_ref().map(DescribedFrom::of),
+                        kind: e.kind.clone(),
+                    });
+                }
+                if let Some(r) = &brief.reviewers {
+                    lines.push(FieldLine {
+                        name: "reviewers".to_string(),
+                        text: if r.value.is_empty() {
+                            "none".to_string()
+                        } else {
+                            r.value.join(", ")
+                        },
+                        from: r.from.as_ref().map(DescribedFrom::of),
+                        kind: r.kind.clone(),
+                    });
+                }
+                lines
+            },
+            instructions: brief
+                .instructions
+                .iter()
+                .map(|i| InstructionRow {
+                    text: i.text.clone(),
+                    kind: i.kind.clone(),
+                    from: i.from.as_ref().map(DescribedFrom::of),
+                })
+                .collect(),
         },
     }
 }

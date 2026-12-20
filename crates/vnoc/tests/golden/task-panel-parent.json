@@ -176,6 +176,7 @@
         "held_by": null,
         "id": "likes:like",
         "kind": "leaf",
+        "kind_icon": null,
         "line": "Like",
         "mark": "◎",
         "node": {
@@ -213,6 +214,7 @@
         "held_by": "claude-A",
         "id": "likes:save",
         "kind": "leaf",
+        "kind_icon": null,
         "line": "save_like",
         "mark": "◐",
         "node": {
@@ -253,6 +255,7 @@
         "held_by": null,
         "id": "likes:count",
         "kind": "leaf",
+        "kind_icon": null,
         "line": "count_likes",
         "mark": "○",
         "node": {
@@ -339,6 +342,7 @@
       "held_by": null,
       "id": "likes:store",
       "kind": "parent",
+      "kind_icon": null,
       "line": "Store likes",
       "mark": "◎",
       "node": null,
@@ -368,9 +372,14 @@
           "id": "likes:likes",
           "title": "Add likes"
         },
+        "assigned_kind": null,
         "id": "likes:store",
+        "instructions": [],
         "kind": null,
+        "kind_description": null,
+        "kind_icon": null,
         "labels": [],
+        "lines": [],
         "made": {
           "by": "you",
           "how": "plan",
@@ -378,6 +387,7 @@
         },
         "no_code": false,
         "no_code_from": null,
+        "no_code_kind": null,
         "skills": []
       },
       "handoff": null,
@@ -424,6 +434,7 @@
             "held_by": null,
             "id": "rename:post",
             "kind": "leaf",
+            "kind_icon": null,
             "line": "Post",
             "mark": "◇",
             "node": {

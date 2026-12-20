@@ -19,6 +19,7 @@ use serde::Serialize;
 
 use super::address::{Address, Kind};
 use super::brief;
+use super::kinds::Kinds;
 use super::code::{Found, IndexCode, chain, inside};
 use super::compute::{Computed, Shown, compute};
 use super::ghost_tree::{GhostNode, Presence};
@@ -685,7 +686,7 @@ pub fn of_project(project: &Project, index: &Index) -> Vec<GhostEntry> {
     let Ok(place) = Place::find(project) else {
         return Vec::new();
     };
-    let store = Store::open(place);
+    let store = Store::open(place).with_kinds(Kinds::read(project.git_root()));
     if !store.exists() {
         return Vec::new();
     }

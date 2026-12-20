@@ -206,6 +206,7 @@
       "held_by": null,
       "id": "likes:rank",
       "kind": "leaf",
+      "kind_icon": null,
       "line": "rank_posts",
       "mark": "⊘",
       "node": {
@@ -242,9 +243,14 @@
           "id": "likes:likes",
           "title": "Add likes"
         },
+        "assigned_kind": null,
         "id": "likes:rank",
+        "instructions": [],
         "kind": null,
+        "kind_description": null,
+        "kind_icon": null,
         "labels": [],
+        "lines": [],
         "made": {
           "by": "you",
           "how": "plan",
@@ -252,6 +258,7 @@
         },
         "no_code": false,
         "no_code_from": null,
+        "no_code_kind": null,
         "skills": []
       },
       "handoff": null,
@@ -294,6 +301,7 @@
             "held_by": null,
             "id": "rename:rank",
             "kind": "leaf",
+            "kind_icon": null,
             "line": "rank_posts",
             "mark": "◇",
             "node": {
@@ -422,6 +430,7 @@
               "held_by": null,
               "id": "likes:count",
               "kind": "leaf",
+              "kind_icon": null,
               "line": "count_likes",
               "mark": "○",
               "node": {
@@ -473,6 +482,7 @@
               "held_by": null,
               "id": "likes:count",
               "kind": "leaf",
+              "kind_icon": null,
               "line": "count_likes",
               "mark": "○",
               "node": {

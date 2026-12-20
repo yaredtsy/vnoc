@@ -543,6 +543,8 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
         }
         answer.unnamed_folders = unnamed_folders(b, plan, notes);
     }
+    // the kinds: said once when the project has none, and each word with no table once
+    answer.notices.extend(kind_notices(plan, &checked));
     // the difference, node by node
     if !b.difference_old().is_empty() || matches!(b.ctx.intent, super::build::Intent::Replace(_)) {
         answer.difference = difference(b, plan, before);
@@ -554,6 +556,34 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
     for (_key, _g) in gives {}
     refusals.dedup();
     RuleOut { refusals, answer }
+}
+
+// ------------------------------------------------------------------------------------------------------------------- the kinds
+
+/// What the answer says of kinds (`model/00` §7): **once** when the project has none (with the command that writes the seven), and **once** for each word the plan
+/// gives a task that has no table in the project's `vnoc.toml`: it is kept, drawn with a plain icon, and brings nothing.
+fn kind_notices(plan: &Plan, checked: &[TaskId]) -> Vec<String> {
+    let mut out = Vec::new();
+    if plan.kinds.is_empty() {
+        out.push(
+            "the project has no kinds: `vnoc task kinds --defaults` writes the seven V-NOC starts a project with into .vnoc/vnoc.toml"
+                .to_string(),
+        );
+    }
+    let mut named: Vec<String> = Vec::new();
+    for id in plan.depth_first().iter().filter(|t| checked.contains(t)) {
+        let Some(word) = plan.task(id).and_then(|n| n.file.kind.clone()) else {
+            continue;
+        };
+        if plan.kinds.get(&word).is_none() && !named.contains(&word) {
+            out.push(format!(
+                "`{word}` is a kind with no table in {}: it has a plain icon and brings nothing",
+                crate::tasks::kinds::FILE
+            ));
+            named.push(word);
+        }
+    }
+    out
 }
 
 // ------------------------------------------------------------------------------------------------------------------- the new tree

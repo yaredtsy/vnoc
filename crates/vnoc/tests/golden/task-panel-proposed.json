@@ -228,6 +228,7 @@
         "held_by": null,
         "id": "likes:store",
         "kind": "parent",
+        "kind_icon": null,
         "line": "Store likes",
         "mark": "◇",
         "node": null,
@@ -273,6 +274,7 @@
         "held_by": null,
         "id": "likes:show",
         "kind": "parent",
+        "kind_icon": null,
         "line": "Show them",
         "mark": "◇",
         "node": null,
@@ -353,6 +355,7 @@
       "held_by": null,
       "id": "likes:likes",
       "kind": "parent",
+      "kind_icon": "sparkle",
       "line": "Add likes",
       "mark": "◇",
       "node": null,
@@ -396,9 +399,14 @@
       "fields": {
         "assigned": "claude",
         "assigned_from": null,
+        "assigned_kind": null,
         "id": "likes:likes",
+        "instructions": [],
         "kind": "feature",
+        "kind_description": "something new people can use",
+        "kind_icon": "sparkle",
         "labels": [],
+        "lines": [],
         "made": {
           "by": "claude-A",
           "how": "plan",
@@ -406,6 +414,7 @@
         },
         "no_code": false,
         "no_code_from": null,
+        "no_code_kind": null,
         "skills": []
       },
       "handoff": null,
@@ -452,6 +461,7 @@
             "held_by": null,
             "id": "rename:post",
             "kind": "leaf",
+            "kind_icon": null,
             "line": "Post",
             "mark": "◇",
             "node": {
@@ -509,6 +519,7 @@
             "held_by": null,
             "id": "rename:rank",
             "kind": "leaf",
+            "kind_icon": null,
             "line": "rank_posts",
             "mark": "◇",
             "node": {

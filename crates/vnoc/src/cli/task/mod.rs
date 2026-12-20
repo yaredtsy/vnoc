@@ -24,6 +24,7 @@ use crate::tasks::brief::{Ctx, Style, Tone};
 use crate::tasks::code::IndexCode;
 use crate::tasks::compute::{Computed, compute};
 use crate::tasks::id::TaskId;
+use crate::tasks::kinds::Kinds;
 use crate::tasks::log::Log;
 use crate::tasks::place::Place;
 use crate::tasks::plan::{Plan, Problem};
@@ -49,6 +50,7 @@ pub async fn run(global: &Global, command: &TaskCommand) -> Result<(), Failure> 
         TaskCommand::Drop(args) => you::drop_(global, args).await,
         TaskCommand::Delete(args) => you::delete(global, args).await,
         TaskCommand::Restore(args) => you::restore(global, args).await,
+        TaskCommand::Kinds(args) => you::kinds(global, args).await,
     }
 }
 
@@ -88,7 +90,7 @@ pub async fn with_world<T>(
     let who = crate::tasks::here::Here::read(&place)
         .map(|h| h.who().to_string())
         .unwrap_or_else(|_| "you".to_string());
-    let store = Store::open(place);
+    let store = Store::open(place).with_kinds(Kinds::read(project.git_root()));
     if !store.exists() {
         return Ok(None);
     }

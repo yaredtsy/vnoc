@@ -1,4 +1,5 @@
 import { BarButton } from "@/components/BarButton.tsx";
+import { Codicon } from "@/components/Codicon.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import type { TaskDescribedFrom, TaskPanelCounts, TaskSections } from "@vnoc/shared/tasks.ts";
 import { request } from "../../host.ts";
@@ -96,10 +97,18 @@ function Field({ name, part, children }: { name: string; part: string; children:
 }
 
 /** *(from Store likes)*: the task above that says a line, as a link that selects it. */
-function FromAbove({ part, what, from }: { part: string; what: string; from: TaskDescribedFrom }) {
+function FromAbove({ part, what, from, kind }: { part: string; what: string; from: TaskDescribedFrom | null; kind?: string | null }) {
+  // a line that a kind brings says the kind: `(kind spike)`, and with a task above, `(kind bug of Add likes)`; one a task above writes is `(from Add likes)`
+  if (from === null) {
+    return kind == null ? null : (
+      <span data-part={`${part}-kind`} title={`The kind that says ${what}: ${kind}`} className="ml-1.5 text-[12px] text-muted-foreground">
+        (kind {kind})
+      </span>
+    );
+  }
   return (
     <button type="button" data-part={part} title={`The task that says ${what}: ${from.title}`} className="ml-1.5 text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => selectTask(from.id)}>
-      (from {from.title})
+      ({kind == null ? "from" : `kind ${kind} of`} {from.title})
     </button>
   );
 }
@@ -118,7 +127,9 @@ export function Fields({ sections }: { sections: TaskSections }) {
       </Field>
       {f.kind !== null && (
         <Field name="kind" part="field-kind">
-          {f.kind}
+          {f.kind_icon !== null && <Codicon name={f.kind_icon} className="mr-1 text-muted-foreground" />}
+          <span title={f.kind_description ?? undefined}>{f.kind}</span>
+          {f.kind_description !== null && <span className="ml-1.5 text-[12px] text-muted-foreground">{f.kind_description}</span>}
         </Field>
       )}
       {f.labels.map((label) => (
@@ -136,15 +147,27 @@ export function Fields({ sections }: { sections: TaskSections }) {
       {f.assigned !== null && (
         <Field name="assigned" part="assigned">
           <span>{f.assigned}</span>
-          {f.assigned_from !== null && <FromAbove part="assigned-from" what="who it is assigned to" from={f.assigned_from} />}
+          <FromAbove part="assigned-from" what="who it is assigned to" from={f.assigned_from} kind={f.assigned_kind} />
         </Field>
       )}
       {f.no_code && (
         <Field name="no-code" part="no-code">
           <span>writes no code</span>
-          {f.no_code_from !== null && <FromAbove part="no-code-from" what="that it writes no code" from={f.no_code_from} />}
+          <FromAbove part="no-code-from" what="that it writes no code" from={f.no_code_from} kind={f.no_code_kind} />
         </Field>
       )}
+      {f.lines.map((line) => (
+        <Field key={line.name} name={line.name} part={`line-${line.name}`}>
+          <span>{line.text}</span>
+          <FromAbove part={`line-${line.name}-from`} what={line.name} from={line.from} kind={line.kind} />
+        </Field>
+      ))}
+      {f.instructions.map((instruction) => (
+        <Field key={`${instruction.kind}:${instruction.from?.id ?? ""}`} name="instruction" part="instruction">
+          <span>{instruction.text}</span>
+          <FromAbove part="instruction-from" what="this instruction" from={instruction.from} kind={instruction.kind} />
+        </Field>
+      ))}
       {f.skills.map((skill) => (
         <Field key={skill.name} name="skill" part="skill">
           <span>{skill.name}</span>

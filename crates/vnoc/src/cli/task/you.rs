@@ -16,6 +16,7 @@ use crate::tasks::act::{self, Done, Move, Report, Verb, Who};
 use crate::tasks::brief::title_of;
 use crate::tasks::here::{self, Env};
 use crate::tasks::id::TaskId;
+use crate::tasks::kinds::Kinds;
 use crate::tasks::place::Place;
 use crate::tasks::plan::Plan;
 use crate::tasks::plan_file::{Refusal, said};
@@ -345,7 +346,7 @@ pub async fn restore(global: &Global, args: &TaskRestoreArgs) -> Result<(), Fail
     let env = Env::from_process(args.as_name.as_deref());
     let project = open_without_driver(global)?;
     let place = Place::find(&project).map_err(|e| Failure::Environment(e.to_string()))?;
-    let mut store = Store::open(place);
+    let mut store = Store::open(place).with_kinds(Kinds::read(project.git_root()));
     if !store.exists() {
         return Err(Failure::Usage(
             "there is no store of tasks here yet: `vnoc task plan` makes one".to_string(),
@@ -402,4 +403,152 @@ pub async fn restore(global: &Global, args: &TaskRestoreArgs) -> Result<(), Fail
         }
         Err(e) => Err(Failure::Environment(e.to_string())),
     }
+}
+
+// ------------------------------------------------------------------------------------------------------------------ kinds
+
+/// One kind as `vnoc task kinds` says it.
+#[derive(Serialize)]
+struct KindRow {
+    name: String,
+    icon: String,
+    description: Option<String>,
+    instruction: Option<String>,
+    /// the other lines of its table, one `key = value` each
+    lines: Vec<String>,
+    /// the file it is from
+    file: &'static str,
+}
+
+#[derive(Serialize)]
+struct KindsList {
+    kinds: Vec<KindRow>,
+    problems: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct KindsWritten<'a> {
+    written: bool,
+    /// the kinds that were put into the file
+    kinds: &'a [String],
+    file: &'static str,
+    by: String,
+}
+
+/// The lines of a kind's table that are not its own, one `key = value` each: what `print` of its lines holds, without the blank lines and the comments.
+fn line_words(def: &crate::tasks::kinds::KindDef) -> Vec<String> {
+    def.lines
+        .print()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(str::to_string)
+        .collect()
+}
+
+/// `vnoc task kinds`: the kinds in force, each with its icon, its lines and the file it is from. `--defaults` (yours) writes the seven V-NOC starts a project with that
+/// the file does not have. Opens no store and starts no driver.
+pub async fn kinds(
+    global: &Global,
+    args: &crate::cli::args::TaskKindsArgs,
+) -> Result<(), Failure> {
+    let command = "task kinds";
+    let project = open_without_driver(global)?;
+    if args.defaults {
+        let env = Env::from_process(args.as_name.as_deref());
+        let names = Place::find(&project)
+            .ok()
+            .map(|p| Store::open(p).read_names())
+            .unwrap_or_default();
+        let by = here::by(&env, &names);
+        let who: Who = act::who(&by, &env);
+        if let Err(refusals) = act::kinds_defaults(&who) {
+            return Err(print_refusals(global, command, &refusals));
+        }
+        let wrote = crate::tasks::kinds::write_defaults(project.git_root(), false).map_err(
+            |why| {
+                let fix = if std::fs::metadata(project.git_root().join(crate::tasks::kinds::FILE)).is_err() {
+                    "this project has no .vnoc/ yet: `vnoc init` starts it, and writes the kinds"
+                } else {
+                    "see the file: it must be valid TOML"
+                };
+                print_refusals(global, command, &[Refusal::new(None, why, fix)])
+            },
+        )?;
+        return if global.json {
+            print_json(
+                command,
+                KindsWritten {
+                    written: !wrote.is_empty(),
+                    kinds: &wrote,
+                    file: crate::tasks::kinds::FILE,
+                    by: who.text(),
+                },
+            )
+        } else if wrote.is_empty() {
+            out::text(&format!(
+                "nothing to write: {} has the seven already\n",
+                crate::tasks::kinds::FILE
+            ))
+        } else {
+            out::text(&format!(
+                "wrote {} to {}: yours to edit\n",
+                wrote.join(" · "),
+                crate::tasks::kinds::FILE
+            ))
+        };
+    }
+    let kinds = Kinds::read(project.git_root());
+    let rows: Vec<KindRow> = kinds
+        .all()
+        .iter()
+        .map(|k| KindRow {
+            name: k.name.clone(),
+            icon: k.icon().to_string(),
+            description: k.description.clone(),
+            instruction: k.instruction.clone(),
+            lines: line_words(k),
+            file: crate::tasks::kinds::FILE,
+        })
+        .collect();
+    if global.json {
+        return print_json(
+            command,
+            KindsList {
+                kinds: rows,
+                problems: kinds.problems.clone(),
+            },
+        );
+    }
+    if rows.is_empty() {
+        let mut text = String::from(
+            "no kinds: this project's .vnoc/vnoc.toml has none, so a `kind` is a word with a plain icon and brings nothing\n  to write the seven V-NOC starts a project with: vnoc task kinds --defaults\n",
+        );
+        for problem in &kinds.problems {
+            text.push_str(&format!("  {problem}\n"));
+        }
+        return out::text(&text);
+    }
+    let width = rows.iter().map(|r| r.name.chars().count()).max().unwrap_or(0);
+    let icon_width = rows.iter().map(|r| r.icon.chars().count()).max().unwrap_or(0);
+    let mut text = String::new();
+    for r in &rows {
+        text.push_str(&format!(
+            "{:<width$}  {:<icon_width$}  {}  ({})\n",
+            r.name,
+            r.icon,
+            r.description.as_deref().unwrap_or(""),
+            r.file
+        ));
+        if let Some(instruction) = &r.instruction {
+            text.push_str(&format!("{:<width$}  instruction: {instruction}\n", ""));
+        }
+        if !r.lines.is_empty() {
+            text.push_str(&format!("{:<width$}  lines: {}\n", "", r.lines.join(" · ")));
+        }
+    }
+    for problem in &kinds.problems {
+        text.push_str(&format!("problem: {problem}\n"));
+    }
+    out::text(&text)
 }

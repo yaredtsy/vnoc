@@ -73,6 +73,7 @@
       "held_by": null,
       "id": "follows:follows",
       "kind": "parent",
+      "kind_icon": "sparkle",
       "leaves": [
         {
           "all": null,
@@ -100,6 +101,7 @@
           "held_by": null,
           "id": "follows:user",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "User",
           "mark": "◇",
           "node": {
@@ -158,6 +160,7 @@
           "held_by": null,
           "id": "follows:feed",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "build_feed",
           "mark": "◇",
           "node": {
@@ -200,6 +203,7 @@
           "held_by": null,
           "id": "follows:test",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "test_feed_follows",
           "mark": "◇",
           "node": {

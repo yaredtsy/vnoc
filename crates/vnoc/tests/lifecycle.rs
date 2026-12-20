@@ -5710,6 +5710,13 @@ fn tasks_project(label: &str) -> PathBuf {
         &dir,
         &repo_root().join("crates/vnoc/tests/fixtures/miniblog"),
     );
+    // the project is started as a person starts it: `vnoc init` writes the seven kinds into `.vnoc/vnoc.toml`
+    let init = Command::new(env!("CARGO_BIN_EXE_vnoc"))
+        .current_dir(&dir)
+        .arg("init")
+        .output()
+        .unwrap();
+    assert!(init.status.success(), "{}", String::from_utf8_lossy(&init.stderr));
     dunce::canonicalize(dir).unwrap()
 }
 

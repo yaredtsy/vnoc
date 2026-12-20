@@ -34,6 +34,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -41,9 +42,10 @@ use serde_json::Value;
 use toml_edit::{Array, DocumentMut, value};
 
 use super::id::TaskId;
+use super::kinds::Kinds;
 use super::log::{self, EntryId, Log, Record};
 use super::place::Place;
-use super::plan::{Plan, Problem, fold};
+use super::plan::{Plan, Problem, fold_with};
 use super::task::{Stored, TaskFile};
 use crate::tours::time;
 use crate::userdata::{DEFAULT_WAIT, TasksLock, TasksLockError, UserData, UserDataError, atomic};
@@ -121,6 +123,8 @@ pub struct Store {
     place: Place,
     dir: PathBuf,
     wait: Duration,
+    /// the project's kinds (`.vnoc/vnoc.toml`): every plan this store reads has them, so that the walk can read what a `kind` brings
+    kinds: Arc<Kinds>,
 }
 
 impl Store {
@@ -131,7 +135,19 @@ impl Store {
             place,
             dir,
             wait: DEFAULT_WAIT,
+            kinds: Arc::new(Kinds::none()),
         }
+    }
+
+    /// The same store, reading the plan with the kinds of the project it is opened in (`Kinds::read`).
+    pub fn with_kinds(mut self, kinds: Kinds) -> Store {
+        self.kinds = Arc::new(kinds);
+        self
+    }
+
+    /// The kinds this store gives every plan it reads.
+    pub fn kinds(&self) -> Arc<Kinds> {
+        self.kinds.clone()
     }
 
     /// As `open`, waiting this long for the lock (a test that has many writers in a tight loop asks for more than the five seconds).
@@ -219,7 +235,7 @@ impl Store {
         });
         let (rev, rev_problem) = read_rev(&self.dir);
         let format = self.format().ok().flatten();
-        let (plan, mut problems) = read_plan(&self.dir);
+        let (plan, mut problems) = read_plan(&self.dir, &self.kinds);
         problems.extend(settled);
         problems.extend(rev_problem);
         problems.extend(plan.problems.iter().cloned());
@@ -302,6 +318,7 @@ impl Store {
         finish_journal(&self.dir)?;
         let rev = read_rev(&self.dir).0;
         let mut change = Change::new(&self.dir);
+        change.kinds = self.kinds.clone();
         let result = f(&mut change)?;
         if change.is_empty() {
             return Ok((result, rev));
@@ -382,7 +399,7 @@ fn read_rev(dir: &Path) -> (u64, Option<Problem>) {
 /// The names under `tasks/` that are ids and hold a `task.toml` are the tasks. A folder with none is a task being made (its `task.toml` is the last
 /// thing a new task gets) and is skipped without a word. Anything else under `tasks/` is ignored and reported once, except a name that starts with
 /// a `.` (a file manager's own).
-fn read_plan(dir: &Path) -> (Plan, Vec<Problem>) {
+fn read_plan(dir: &Path, kinds: &Arc<Kinds>) -> (Plan, Vec<Problem>) {
     let mut problems = Vec::new();
     let mut files: Vec<(TaskId, TaskFile)> = Vec::new();
     let mut names: Vec<String> = match fs::read_dir(dir.join("tasks")) {
@@ -437,7 +454,7 @@ fn read_plan(dir: &Path) -> (Plan, Vec<Problem>) {
             }),
         }
     }
-    (fold(files), problems)
+    (fold_with(files, kinds.clone()), problems)
 }
 
 fn log_file(dir: &Path, id: &TaskId) -> PathBuf {
@@ -504,6 +521,8 @@ pub struct Change {
     made: HashSet<TaskId>,
     /// `names.toml`, the whole file, when this change writes it
     names: Option<String>,
+    /// the project's kinds, which the plan this change reads has (`Store::with_kinds`)
+    kinds: Arc<Kinds>,
 }
 
 #[derive(Debug)]
@@ -531,6 +550,7 @@ impl Change {
             moves: Vec::new(),
             made: HashSet::new(),
             names: None,
+            kinds: Arc::new(Kinds::none()),
         }
     }
 
@@ -647,7 +667,7 @@ impl Change {
 
     /// The plan as it is now, from the disk (what this change has put is not in it).
     pub fn plan(&self) -> Plan {
-        read_plan(&self.dir).0
+        read_plan(&self.dir, &self.kinds).0
     }
 
     /// Moves a task and everything under it to `trash/`, with a `trashed.toml`.

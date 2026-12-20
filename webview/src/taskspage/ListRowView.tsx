@@ -61,6 +61,7 @@ export function ListRowView({ row, top, template, hidden, tree, open, selected, 
               ) : (
                 <span className="size-4 flex-none" />
               ))}
+            {row.kind_icon != null && <Codicon name={row.kind_icon} className="flex-none text-[13px] text-muted-foreground" />}
             {row.role !== null && <RoleMark mark={row.role} />}
             <span data-part="line" title={row.line} className={cn("min-w-0 truncate", bold && "font-bold", dim && "text-muted-foreground", row.node !== null && "font-[family-name:var(--editor-font)]")}>
               {row.node !== null ? <NodeName node={row.node} className="flex" /> : row.line}

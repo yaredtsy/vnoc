@@ -157,6 +157,7 @@
       "held_by": null,
       "id": "likes:likes",
       "kind": "parent",
+      "kind_icon": "sparkle",
       "leaves": [
         {
           "all": null,
@@ -193,6 +194,7 @@
           "held_by": null,
           "id": "likes:like",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "Like",
           "mark": "○",
           "node": {
@@ -235,6 +237,7 @@
           "held_by": null,
           "id": "likes:register",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "create_app",
           "mark": "○",
           "node": {
@@ -277,6 +280,7 @@
           "held_by": null,
           "id": "likes:save",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "save_like",
           "mark": "⊘",
           "node": {
@@ -322,6 +326,7 @@
           "held_by": null,
           "id": "likes:count",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "count_likes",
           "mark": "⊘",
           "node": {
@@ -367,6 +372,7 @@
           "held_by": null,
           "id": "likes:router",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "like_post",
           "mark": "⊘",
           "node": {
@@ -418,6 +424,7 @@
           "held_by": null,
           "id": "likes:rank",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "rank_posts",
           "mark": "⊘",
           "node": {
@@ -487,6 +494,7 @@
       "held_by": null,
       "id": "follows:follows",
       "kind": "parent",
+      "kind_icon": "sparkle",
       "leaves": [
         {
           "all": null,
@@ -514,6 +522,7 @@
           "held_by": null,
           "id": "follows:user",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "User",
           "mark": "◇",
           "node": {
@@ -562,6 +571,7 @@
           "held_by": null,
           "id": "follows:feed",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "build_feed",
           "mark": "◇",
           "node": {
@@ -604,6 +614,7 @@
           "held_by": null,
           "id": "follows:test",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "test_feed_follows",
           "mark": "◇",
           "node": {
@@ -673,6 +684,7 @@
       "held_by": null,
       "id": "rename:rename",
       "kind": "parent",
+      "kind_icon": "circle-outline",
       "leaves": [
         {
           "all": null,
@@ -706,6 +718,7 @@
           "held_by": null,
           "id": "rename:post",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "Post",
           "mark": "◇",
           "node": {
@@ -748,6 +761,7 @@
           "held_by": null,
           "id": "rename:update",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "update_post",
           "mark": "◇",
           "node": {
@@ -790,6 +804,7 @@
           "held_by": null,
           "id": "rename:show",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "show_post",
           "mark": "◇",
           "node": {
@@ -832,6 +847,7 @@
           "held_by": null,
           "id": "rename:search",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "search_posts",
           "mark": "◇",
           "node": {
@@ -880,6 +896,7 @@
           "held_by": null,
           "id": "rename:rank",
           "kind": "leaf",
+          "kind_icon": null,
           "line": "rank_posts",
           "mark": "◇",
           "node": {

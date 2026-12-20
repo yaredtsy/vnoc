@@ -57,6 +57,15 @@ pub struct Brief {
     pub assigned: Option<Said<String>>,
     /// the task writes no code: `no-code`, the task's own or the nearest above it. Only when it is `true`
     pub no_code: Option<Said<bool>>,
+    /// the work is an experiment: `experiment`, from the task, its kind or the nearest above it. Only when it is `true`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub experiment: Option<Said<bool>>,
+    /// who reviews it: the stages of `[[reviewer]]` as words (`you`, `command pytest -q`), from the task, its kind or the nearest above it; none says there is no stage
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewers: Option<Said<Vec<String>>>,
+    /// what the kinds on the way up say to do, the top first, each with its source
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub instructions: Vec<InstructionLine>,
     /// what you said no with, while nothing has answered it (`model/05` §5): the brief of a task that was sent back starts with it
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sent_back: Option<SentBackLine>,
@@ -344,26 +353,78 @@ pub struct Said<T> {
     pub value: T,
     /// the task above that says it: none when it is the task's own
     pub from: Option<DescriptionFrom>,
+    /// the kind whose table says it: none when it is written on a task
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
 }
 
 impl<T> Said<T> {
-    fn of(plan: &Plan, held: Held<T>) -> Said<T> {
+    pub fn of(plan: &Plan, held: Held<T>) -> Said<T> {
         Said {
             value: held.value,
-            from: held.from.map(|id| DescriptionFrom {
-                number: plan.number(&id).map(str::to_string),
-                title: title_of(plan, &id),
-                id: id.to_string(),
-            }),
+            from: held.from.map(|id| from_of(plan, &id)),
+            kind: held.kind,
         }
     }
 
-    /// ` (from 1.2 Store likes)` when it is from a task above; nothing when it is the task's own.
+    /// Where the line is from, in the words after it: nothing when it is written on the task itself; ` (from 1.2 Store likes)` when a task above says it;
+    /// ` (kind spike)` when the task's own kind does; ` (kind bug of 1.2 Fix likes)` when the kind of a task above does.
     pub fn because(&self) -> String {
-        self.from
-            .as_ref()
-            .map_or(String::new(), |from| format!(" {}", from.words()))
+        source_words(self.kind.as_deref(), self.from.as_ref())
     }
+}
+
+/// The task a line is from, said for a reader.
+pub fn from_of(plan: &Plan, id: &TaskId) -> DescriptionFrom {
+    DescriptionFrom {
+        number: plan.number(id).map(str::to_string),
+        title: title_of(plan, id),
+        id: id.to_string(),
+    }
+}
+
+/// The words after a line that is from a task above, or from a kind: see [`Said::because`].
+pub fn source_words(kind: Option<&str>, from: Option<&DescriptionFrom>) -> String {
+    match (kind, from) {
+        (None, None) => String::new(),
+        (None, Some(from)) => format!(" {}", from.words()),
+        (Some(kind), None) => format!(" (kind {kind})"),
+        (Some(kind), Some(from)) => {
+            let at = match &from.number {
+                Some(number) => format!("{number} {}", from.title),
+                None => from.title.clone(),
+            };
+            format!(" (kind {kind} of {at})")
+        }
+    }
+}
+
+/// One instruction of a kind, with where it is from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct InstructionLine {
+    pub text: String,
+    /// the kind whose table says it
+    pub kind: String,
+    /// the task above whose kind it is: none when it is the task's own kind
+    pub from: Option<DescriptionFrom>,
+}
+
+impl InstructionLine {
+    /// The line as the brief prints it: the instruction, and its source.
+    pub fn said(&self) -> String {
+        format!("{}{}", self.text, source_words(Some(&self.kind), self.from.as_ref()))
+    }
+}
+
+/// The stages of a review, as words: `you`, `command pytest -q`.
+pub fn reviewer_words(reviewers: &[crate::tasks::task::Reviewer]) -> Vec<String> {
+    reviewers
+        .iter()
+        .map(|r| match (r.by.as_str(), &r.run) {
+            (by, Some(run)) => format!("{by} {run}"),
+            (by, None) => by.to_string(),
+        })
+        .collect()
 }
 
 // ------------------------------------------------------------------------------------------------------------------ words
@@ -580,6 +641,30 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
             .clone()
             .filter(|held| held.value)
             .map(|held| Said::of(plan, held)),
+        experiment: told
+            .experiment
+            .clone()
+            .filter(|held| held.value)
+            .map(|held| Said::of(plan, held)),
+        reviewers: told.reviewers.clone().map(|held| {
+            Said::of(
+                plan,
+                Held {
+                    value: reviewer_words(&held.value),
+                    from: held.from,
+                    kind: held.kind,
+                },
+            )
+        }),
+        instructions: told
+            .instructions
+            .iter()
+            .map(|i| InstructionLine {
+                text: i.text.clone(),
+                kind: i.kind.clone(),
+                from: i.from.as_ref().map(|id| from_of(plan, id)),
+            })
+            .collect(),
         sent_back: sent_back(ctx, task),
         handoff: handoff(ctx, task),
         since_planned: since_planned(ctx, task),
@@ -1054,6 +1139,21 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
             no_code.because()
         ));
     }
+    if let Some(experiment) = &brief.experiment {
+        out.push_str(&format!(
+            " {}{}\n",
+            style.paint(Tone::Dim, "experiment"),
+            experiment.because()
+        ));
+    }
+    if let Some(reviewers) = &brief.reviewers {
+        out.push_str(&format!(
+            " {} {}{}\n",
+            style.paint(Tone::Dim, "reviewers"),
+            if reviewers.value.is_empty() { "none".to_string() } else { reviewers.value.join(", ") },
+            reviewers.because()
+        ));
+    }
     out.push('\n');
     for p in parts(brief) {
         part(style, &mut out, &p.name, &p.lines);
@@ -1068,6 +1168,8 @@ pub struct Part {
     pub lines: Vec<String>,
 }
 
+/// `INSTRUCTIONS`: what the kinds on the way up say to do, each with its source.
+pub const INSTRUCTIONS_PART: &str = "INSTRUCTIONS";
 /// `PLAN`: the brief's own words; the panel draws the whole of `plan.md` by itself, so it leaves this part out of its list.
 pub const PLAN_PART: &str = "PLAN";
 /// `UNDER IT`: a parent's children, one line each; the panel draws them as rows.
@@ -1148,6 +1250,14 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
             shown.push(format!("… {} more lines: --plan", lines.len() - PLAN_LINES));
         }
         put(&mut all, "PLAN", &shown);
+    }
+
+    if !brief.instructions.is_empty() {
+        put(
+            &mut all,
+            INSTRUCTIONS_PART,
+            brief.instructions.iter().map(InstructionLine::said).collect::<Vec<_>>(),
+        );
     }
 
     if !brief.write.is_empty() {

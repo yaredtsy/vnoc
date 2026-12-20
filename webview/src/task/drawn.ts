@@ -34,7 +34,7 @@ export function sectionsOf(s: TaskSections | null): TaskDrawn["sections"] {
     check: s.check,
     rules: s.rules.map((r) => ({ lines: r.lines, from: r.from, source: r.source.kind === "task" ? `task:${r.source.id}` : `node:${r.source.address}` })),
     documents: s.documents.map((d) => ({ at: d.at, why: d.why, because: d.because })),
-    fields: { id: s.fields.id, kind: s.fields.kind, labels: s.fields.labels.map((l) => `${l.key}=${l.value}`), made: s.fields.made && `${s.fields.made.how} by ${s.fields.made.by}`, skills: s.fields.skills.map((k) => k.name), assigned: s.fields.assigned, assignedFrom: s.fields.assigned_from?.title ?? null, noCode: s.fields.no_code, noCodeFrom: s.fields.no_code_from?.title ?? null },
+    fields: { id: s.fields.id, kind: s.fields.kind, kindIcon: s.fields.kind_icon, labels: s.fields.labels.map((l) => `${l.key}=${l.value}`), made: s.fields.made && `${s.fields.made.how} by ${s.fields.made.by}`, skills: s.fields.skills.map((k) => k.name), assigned: s.fields.assigned, assignedFrom: s.fields.assigned_from?.title ?? null, noCode: s.fields.no_code, noCodeFrom: s.fields.no_code_from?.title ?? null, assignedKind: s.fields.assigned_kind, noCodeKind: s.fields.no_code_kind, lines: s.fields.lines.map((l) => ({ name: l.name, text: l.text, from: l.from?.title ?? null, kind: l.kind })), instructions: s.fields.instructions.map((i) => ({ text: i.text, kind: i.kind, from: i.from?.title ?? null })) },
   };
 }
 

@@ -59,6 +59,8 @@ export interface TaskRow {
   description: string | null;
   /** the task above that says it, when it is not the task's own */
   description_from: TaskDescribedFrom | null;
+  /** the icon of the task's kind (a codicon's name): its table's, or a plain one for a word with no table; null for a task with no kind. The core picks it (`tasks/kinds.rs`) */
+  kind_icon: string | null;
   right: TaskRight | null;
   /** a parent: the leaves done and all of them (the dropped not counted); null on a leaf */
   done: number | null;
@@ -1169,6 +1171,9 @@ export interface TaskFields {
   id: string;
   /** your word for it: `feature`, `bug` */
   kind: string | null;
+  /** its icon (a codicon's name) and what its table says it is for: null for a task with no kind; a word with no table has the plain icon and no words */
+  kind_icon: string | null;
+  kind_description: string | null;
   labels: TaskLabelRow[];
   made: TaskMade | null;
   skills: TaskSkillRow[];
@@ -1176,10 +1181,35 @@ export interface TaskFields {
   assigned: string | null;
   /** the task above that says it, when it is not the task's own */
   assigned_from: TaskDescribedFrom | null;
+  /** the kind whose table says it, when it is not written on a task */
+  assigned_kind: string | null;
   /** it writes no code: only when it is `true` */
   no_code: boolean;
   /** the task above that says it, when it is not the task's own */
   no_code_from: TaskDescribedFrom | null;
+  /** the kind whose table says it, when it is not written on a task */
+  no_code_kind: string | null;
+  /** the other lines the walk gives the task (`experiment`, `reviewers`), each with where it is from */
+  lines: TaskFieldLine[];
+  /** what the kinds on the way up say to do, the top first, each with its source */
+  instructions: TaskInstructionRow[];
+}
+
+/** One line the walk gives a task: its name, its words, and where it is from (a task above, a kind, or both). */
+export interface TaskFieldLine {
+  /** `experiment` · `reviewers` */
+  name: string;
+  text: string;
+  from: TaskDescribedFrom | null;
+  kind: string | null;
+}
+
+/** One instruction of a kind, with its source. */
+export interface TaskInstructionRow {
+  text: string;
+  kind: string;
+  /** the task above whose kind it is; null when it is the task's own */
+  from: TaskDescribedFrom | null;
 }
 
 /** Every section of the panel's Brief tab, in the order of `screens/02` §6: the page draws each that has something. */

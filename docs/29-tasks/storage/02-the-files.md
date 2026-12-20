@@ -142,14 +142,14 @@ assigned    = "you"                    # who does it: "you", or an agent's name
 options     = ["a table of the database", "a file of the repository"]
 ```
 
-`kind` on a task is your word for it (feature, bug). `kind` inside a `[[touch]]` is what a planned node is.
+`kind` on a task is your word for it (feature, bug). `kind` inside a `[[touch]]` is what a planned node is. The word is a table in the project's own `.vnoc/vnoc.toml`, `[tasks.kind.<name>]`: an `icon`, a `description`, an `instruction` (printed in the brief of the task and of everything under it) and any line a task may have, read as if they were written on the task, under the task's own. A word with no table is kept, with a plain icon, and brings nothing ([`../build/06`](../build/06-the-one-rule-again.md) FR6).
 
 A task that mends something that has landed says so: `fixes = "k7f3"` ([`../model/08`](../model/08-done-and-wrong.md) §3).
 
 Any task may have `kind = "bug"`, `[labels]`, and needs given by hand; so may `assigned`, `no-code`, `[lead]`, `[[reviewer]]`, `[when]`, `experiment = true` and `due` may be on any task: they hold for it and everything under it ([`../model/00`](../model/00-one-rule.md) §7):
 
 ```toml
-kind     = "bug"
+kind     = "bug"            # its table in .vnoc/vnoc.toml: an icon, an instruction, and lines of its own
 due      = "2026-12-20"      # when it must be done: a day, no time (below)
 assigned = "claude"          # who does it, and everything under it that says nothing else
 

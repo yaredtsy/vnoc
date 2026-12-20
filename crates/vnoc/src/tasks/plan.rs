@@ -8,8 +8,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::sync::Arc;
 
 use super::id::TaskId;
+use super::kinds::Kinds;
 use super::task::{Role, Stored, TaskFile, Touch};
 use super::told;
 
@@ -49,6 +51,8 @@ pub struct Plan {
     roots: Vec<TaskId>,
     unplaced: Vec<TaskId>,
     pub problems: Vec<Problem>,
+    /// the kinds of the project (`.vnoc/vnoc.toml`), which the walk reads a task's `kind` through; none for a plan made with no project (`Plan::with_kinds`)
+    pub kinds: Arc<Kinds>,
 }
 
 /// The order of siblings: by place, and by id between two that have the same.
@@ -60,6 +64,11 @@ fn sort_by_place(ids: &mut [TaskId], nodes: &BTreeMap<TaskId, Node>) {
 /// Builds the plan from the files of the tasks, each with the id of its folder. The folder's name is the id: a file whose `id` says another is read
 /// as the folder says, with one problem. Never fails.
 pub fn fold(files: Vec<(TaskId, TaskFile)>) -> Plan {
+    fold_with(files, Arc::new(Kinds::none()))
+}
+
+/// [`fold`] in a project that has these kinds: what `kind = "research"` brings (`no-code`) is part of what a task is, and of the state it is shown in.
+pub fn fold_with(files: Vec<(TaskId, TaskFile)>, kinds: Arc<Kinds>) -> Plan {
     let mut problems: Vec<Problem> = Vec::new();
     let mut nodes: BTreeMap<TaskId, Node> = BTreeMap::new();
     for (id, file) in files {
@@ -182,6 +191,7 @@ pub fn fold(files: Vec<(TaskId, TaskFile)>) -> Plan {
         roots,
         unplaced: unplaced.into_iter().collect(),
         problems,
+        kinds,
     };
     plan.compute();
     plan

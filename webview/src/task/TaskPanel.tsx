@@ -1,3 +1,4 @@
+import { Codicon } from "@/components/Codicon.tsx";
 import { useEffect, useRef } from "react";
 
 import type { TaskButton } from "@vnoc/shared/tasks.ts";
@@ -98,6 +99,7 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
           <>
             <StateMark mark={row.mark} state={row.state} />
             {row.number !== null && <span className="flex-none font-semibold tabular-nums">{row.number}</span>}
+            {row.kind_icon != null && <Codicon name={row.kind_icon} className="flex-none text-[13px] text-muted-foreground" />}
             {row.role !== null && <RoleMark mark={row.role} />}
             {editing === "title" && panel ? (
               <InPlace

@@ -419,6 +419,20 @@ pub fn restore(who: &Who) -> Result<(), Vec<Refusal>> {
     only_you(who, "restore")
 }
 
+/// `kinds --defaults` writes into the project's own settings; it is yours.
+pub fn kinds_defaults(who: &Who) -> Result<(), Vec<Refusal>> {
+    match who {
+        Who::Agent(name) => Err(vec![Refusal::new(
+            None,
+            format!(
+                "`kinds --defaults` is yours: {name} is an agent, and the kinds are the project's own settings (`.vnoc/vnoc.toml`)"
+            ),
+            "ask the user to run `vnoc task kinds --defaults`, or to write the kind into `.vnoc/vnoc.toml`",
+        )]),
+        _ => only_you(who, "kinds --defaults"),
+    }
+}
+
 fn approve(
     plan: &Plan,
     computed: &Computed,

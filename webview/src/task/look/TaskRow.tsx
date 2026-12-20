@@ -34,6 +34,8 @@ export interface Face {
   dropped: number;
   bar: readonly TaskBarPiece[];
   chips: readonly TaskChip[];
+  /** the icon of the task's kind (a codicon's name), from the core; absent where a row has none (*Your turn*) */
+  kind_icon?: string | null;
 }
 
 /** What a row does with a drag (TK24a): where it was picked up, over which place it is, and the drop. Null where nothing is dragged (a panel's rows, *Your turn*). */
@@ -216,6 +218,7 @@ export function TaskRow({
         (!flush || gutter === true) && <span className={cn("flex-none", NO_CHEVRON)} />
       )}
       <StateMark mark={face.mark} state={face.state} />
+      {face.kind_icon != null && <Codicon name={face.kind_icon} className="flex-none text-[13px] text-muted-foreground @max-[240px]/row:hidden" />}
       {second === undefined ? (
         head
       ) : (

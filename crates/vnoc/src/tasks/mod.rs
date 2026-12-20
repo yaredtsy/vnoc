@@ -62,6 +62,7 @@ pub mod ghost_tree;
 pub mod ghosts;
 pub mod here;
 pub mod id;
+pub mod kinds;
 pub mod list;
 pub mod log;
 pub mod onnode;

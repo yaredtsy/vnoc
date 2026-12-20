@@ -3502,3 +3502,199 @@ fn a_project_with_no_store_has_no_ghosts_and_the_flags_change_nothing() {
     assert_eq!(ok(&root, &["find", "save_like"]), "no matches\n");
     assert!(!root.join(".git/vnoc").exists(), "a read makes no folder");
 }
+
+// ------------------------------------------------------------------------------------------------------------ kinds (FR6)
+
+/// A plan under the project's task: a part of the kind `kind`, a part under it, and a leaf under that (two levels below the part).
+fn kinded_plan(kind: &str) -> String {
+    format!(
+        "[[task]]\nkey = \"fix\"\nunder = \"TOP\"\ntitle = \"Fix likes\"\ndescription = \"likes count each user once\"\nkind = \"{kind}\"\n\n[[task]]\nkey = \"count\"\nunder = \"fix\"\ntitle = \"Count them\"\ndescription = \"the count is kept per user\"\n\n[[task]]\nkey = \"leaf\"\nunder = \"count\"\nchanges = \"blog/store/likes.py::count_likes\"\ndescription = \"count each user once, not once per like\"\n"
+    )
+}
+
+fn vnoc_toml(p: &Project) -> String {
+    std::fs::read_to_string(p.root.join(".vnoc/vnoc.toml")).unwrap()
+}
+
+#[test]
+fn init_writes_the_seven_kinds_into_a_new_project_and_changes_none_in_one_that_has_kinds() {
+    let root = scratch("init-kinds");
+    tasks::miniblog_copy(&root, &tests_dir().join("fixtures/miniblog"));
+    let out = run(&root, &["init"]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let said = text(&out.stdout);
+    assert!(
+        said.contains("feature · bug · spike · question · research · by-hand · list"),
+        "{said}"
+    );
+    let file = std::fs::read_to_string(root.join(".vnoc/vnoc.toml")).unwrap();
+    assert!(file.starts_with("format = 1\n"), "{file}");
+    assert!(file.contains("# the kinds this project uses: yours to edit"), "{file}");
+    for kind in ["feature", "bug", "spike", "question", "research", "by-hand", "list"] {
+        assert!(file.contains(&format!("[tasks.kind.{kind}]")), "{kind}: {file}");
+    }
+    // the project edits one and removes one: `init` again changes nothing, byte for byte
+    let edited = file
+        .replace("icon        = \"bug\"", "icon        = \"flame\"")
+        .replace("[tasks.kind.spike]", "[tasks.kind.trial]");
+    std::fs::write(root.join(".vnoc/vnoc.toml"), &edited).unwrap();
+    let again = run(&root, &["init"]);
+    assert_eq!(code(&again), 0, "{}", text(&again.stderr));
+    assert!(text(&again.stdout).contains("already set up"), "{}", text(&again.stdout));
+    assert_eq!(std::fs::read_to_string(root.join(".vnoc/vnoc.toml")).unwrap(), edited);
+    // a project started before kinds: `vnoc.toml` with no `[tasks.kind]` is given the seven, and nothing else of it moves
+    let old = "format = 1\n\n[ids]\ndefault = \"none\"\n";
+    std::fs::write(root.join(".vnoc/vnoc.toml"), old).unwrap();
+    let out = run(&root, &["init", "--json"]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(value["kinds"].as_array().unwrap().len(), 7, "{value}");
+    let file = std::fs::read_to_string(root.join(".vnoc/vnoc.toml")).unwrap();
+    assert!(file.starts_with(old), "{file}");
+}
+
+#[test]
+fn task_kinds_lists_the_kinds_in_force_with_their_icons_and_lines_and_the_file_and_says_so_when_there_are_none() {
+    let p = project("kinds-list");
+    let said = p.ok(&["task", "kinds"]);
+    assert!(said.contains(".vnoc/vnoc.toml"), "{said}");
+    let spike = said.lines().find(|l| l.starts_with("spike")).expect("a row");
+    assert!(spike.contains("beaker") && spike.contains("an experiment: find out whether something works"), "{said}");
+    assert!(said.contains("lines: experiment = true · reviewer = []"), "{said}");
+    assert!(said.contains("instruction: Write the failing test first."), "{said}");
+    let json = p.json(&["task", "kinds"]);
+    let names: Vec<&str> = json["kinds"].as_array().unwrap().iter().map(|k| k["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["feature", "bug", "spike", "question", "research", "by-hand", "list"]);
+    assert_eq!(json["kinds"][1]["icon"], "bug");
+    assert_eq!(json["kinds"][1]["file"], ".vnoc/vnoc.toml");
+    // with the tables removed there are none, and the command that writes them is named
+    std::fs::write(p.root.join(".vnoc/vnoc.toml"), "format = 1\n").unwrap();
+    let said = p.ok(&["task", "kinds"]);
+    assert!(said.starts_with("no kinds:") && said.contains("vnoc task kinds --defaults"), "{said}");
+}
+
+#[test]
+fn kinds_defaults_writes_the_ones_the_file_does_not_have_for_you_and_is_refused_for_an_agent() {
+    let p = project("kinds-defaults");
+    let original = vnoc_toml(&p);
+    // `spike` is removed and `bug` is edited
+    let edited = original
+        .replace("icon        = \"bug\"", "icon        = \"flame\"")
+        .replace(
+            "[tasks.kind.spike]\nicon        = \"beaker\"\ndescription = \"an experiment: find out whether something works\"\ninstruction = \"Answer the question in your finish note. The code may be thrown away.\"\nexperiment  = true\nreviewer    = []\n\n",
+            "",
+        );
+    assert_ne!(edited, original);
+    assert!(!edited.contains("[tasks.kind.spike]"));
+    std::fs::write(p.root.join(".vnoc/vnoc.toml"), &edited).unwrap();
+    // an agent is refused, with the reason, and nothing is written
+    let agent = p
+        .command(&["task", "kinds", "--defaults", "--as", "claude-D"])
+        .output()
+        .unwrap();
+    assert_eq!(code(&agent), 2, "{}", p.said(&agent));
+    assert!(p.said(&agent).contains("`kinds --defaults` is yours"), "{}", p.said(&agent));
+    assert_eq!(vnoc_toml(&p), edited);
+    // you: the one it does not have is written at the end, and the edited one is as it was
+    let said = p.ok(&["task", "kinds", "--defaults", "--as", "you"]);
+    assert!(said.starts_with("wrote spike to .vnoc/vnoc.toml"), "{said}");
+    let now = vnoc_toml(&p);
+    assert!(now.starts_with(&edited), "what was there is as it was");
+    assert!(now.contains("icon        = \"flame\""), "the file's own bug is kept");
+    assert!(now.contains("[tasks.kind.spike]") && now.contains("experiment  = true"));
+    // again: nothing to write
+    let said = p.ok(&["task", "kinds", "--defaults", "--as", "you"]);
+    assert!(said.starts_with("nothing to write"), "{said}");
+    assert_eq!(vnoc_toml(&p), now);
+}
+
+#[test]
+fn a_leaf_two_levels_under_a_bug_is_told_the_instruction_of_the_kind_with_its_source() {
+    let p = project("kind-bug");
+    let out = p.plan_body(&kinded_plan("bug"), By::You, &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let ids = ids_of(&p, &out);
+    let id = |key: &str| ids.iter().find(|(k, _)| k == key).unwrap().1.clone();
+    let said = p.ok(&["task", "show", &id("leaf")]);
+    assert!(
+        said.contains("INSTRUCTIONS")
+            && said.contains("Write the failing test first. Say in your finish note what caused it. (kind bug of 4 Fix likes)"),
+        "{said}"
+    );
+    // its own kind says it with no source of a task above
+    let said = p.ok(&["task", "show", &id("fix")]);
+    assert!(said.contains("Write the failing test first. Say in your finish note what caused it. (kind bug)"), "{said}");
+    let json = p.json(&["task", "show", &id("leaf")]);
+    assert_eq!(json["instructions"][0]["kind"], "bug");
+    assert_eq!(json["instructions"][0]["from"]["title"], "Fix likes");
+    // a part with no kind has none
+    let plain = p.ok(&["task", "show", &id("count")]);
+    assert!(plain.contains("(kind bug of 4 Fix likes)"), "the part between is under the bug, and told too: {plain}");
+    let top = p.ok(&["task", "show", "m0a1"]);
+    assert!(!top.contains("INSTRUCTIONS"), "{top}");
+}
+
+#[test]
+fn a_spike_is_an_experiment_with_no_reviewers_and_stops_being_one_when_experiment_leaves_its_table() {
+    let p = project("kind-spike");
+    let out = p.plan_body(&kinded_plan("spike"), By::You, &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let leaf = ids_of(&p, &out).into_iter().find(|(k, _)| k == "leaf").unwrap().1;
+    let said = p.ok(&["task", "show", &leaf]);
+    assert!(said.contains("experiment (kind spike of 4 Fix likes)"), "{said}");
+    assert!(said.contains("reviewers none (kind spike of 4 Fix likes)"), "{said}");
+    // the line leaves the table: the task is no experiment, and still has no reviewers
+    let file = vnoc_toml(&p).replace("experiment  = true\n", "");
+    std::fs::write(p.root.join(".vnoc/vnoc.toml"), file).unwrap();
+    let said = p.ok(&["task", "show", &leaf]);
+    assert!(!said.contains("experiment"), "{said}");
+    assert!(said.contains("reviewers none (kind spike of 4 Fix likes)"), "{said}");
+    // the task's own line wins over its kind's
+    let by_hand = p.json(&["task", "show", &leaf]);
+    assert!(by_hand.get("experiment").is_none(), "{by_hand}");
+}
+
+#[test]
+fn a_research_task_is_no_code_with_no_line_typed_and_a_kind_of_the_projects_own_shows_its_icon_and_instruction() {
+    let p = project("kind-own");
+    let out = p.plan_body(&kinded_plan("research"), By::You, &["--dry-run"]);
+    // a write under research (`no-code`) is refused: the kind brought the line
+    assert_eq!(code(&out), 2, "{}", p.said(&out));
+    assert!(p.said(&out).contains("`no-code`"), "{}", p.said(&out));
+    // a kind of the project's own
+    let mut file = vnoc_toml(&p);
+    file.push_str("\n[tasks.kind.spec]\nicon = \"book\"\ndescription = \"a written spec\"\ninstruction = \"Write it before the code.\"\n");
+    std::fs::write(p.root.join(".vnoc/vnoc.toml"), file).unwrap();
+    let out = p.plan_body(&kinded_plan("spec"), By::You, &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let ids = ids_of(&p, &out);
+    let fix = ids.iter().find(|(k, _)| k == "fix").unwrap().1.clone();
+    let said = p.ok(&["task", "show", &fix]);
+    assert!(said.contains("Write it before the code. (kind spec)"), "{said}");
+    let panel = p.json(&["task", "kinds"]);
+    assert!(panel["kinds"].as_array().unwrap().iter().any(|k| k["name"] == "spec" && k["icon"] == "book"));
+}
+
+#[test]
+fn plan_names_a_word_with_no_table_once_and_says_once_that_the_project_has_no_kinds_with_the_command() {
+    let p = project("kind-notices");
+    // a plan with `kind = "refactor"`: no table. Said once in the answer
+    let out = p.plan_body(&kinded_plan("refactor"), By::Agent("session-n"), &["--dry-run"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let said = text(&out.stdout);
+    let line = "`refactor` is a kind with no table in .vnoc/vnoc.toml: it has a plain icon and brings nothing";
+    assert_eq!(said.matches(line).count(), 1, "{said}");
+    assert!(!said.contains("the project has no kinds"), "{said}");
+    // a plan with only words that have a table says nothing of kinds
+    let out = p.plan_body(&kinded_plan("feature"), By::You, &["--dry-run"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert!(!text(&out.stdout).contains("kind"), "{}", text(&out.stdout));
+    // with the tables gone: said once, with the command, and `feature` is named once
+    std::fs::write(p.root.join(".vnoc/vnoc.toml"), "format = 1\n").unwrap();
+    let out = p.plan_body(&kinded_plan("feature"), By::You, &["--dry-run"]);
+    let said = text(&out.stdout);
+    assert_eq!(said.matches("the project has no kinds: `vnoc task kinds --defaults`").count(), 1, "{said}");
+    assert_eq!(said.matches("`feature` is a kind with no table").count(), 1, "{said}");
+    // and it says nothing about removal: a removal is a write like any other
+    assert!(!said.to_lowercase().contains("still"), "{said}");
+}

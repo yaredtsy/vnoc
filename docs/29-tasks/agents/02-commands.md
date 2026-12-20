@@ -26,6 +26,7 @@ commands
 | **read** (anyone) | `show <id>` | the brief (§3). `--log`, `--plan`, `--json`. `--changes`: what changed in its words since the tasks under it were written. `--rules`: every rule it is told, in full, with where each is from. On a task with tasks under it: `--prompt`, the brief as a prompt to paste | 1 |
 | | `list` | the tree: units; `<id>` for one level under it; `--all`; `--state ready`; `--mine` | 1 |
 | | `turn` | *Your turn*: everything that waits for a person | 1 |
+| | `kinds [--defaults]` | the kinds in force: each with its icon, its lines and the file it is from (`.vnoc/vnoc.toml`: every kind is there, the default ones too). `--defaults` is yours: it writes the seven V-NOC starts a project with that the file does not have. `vnoc init` writes them into a new project | 1 |
 | | `outline [<id>] [--depth n] [--nodes]` | the tree, as a plan draws it, from the top or from any task down: levels, keys, states, one line each (the title). `--nodes`: each leaf's write beside it, with a ghost marked | 1 |
 | | `check` | every open situation, computed now ([`../model/04`](../model/04-drift-and-as-built.md) §5). Exit `1` if any is `you` or `confirm` | 2 |
 | | `config` | the settings table in force ([`../model/05`](../model/05-situations-and-settings.md) §3) | 2 |
@@ -234,7 +235,7 @@ already proposed: likes (k1a0), the same 5 tasks. Nothing written.
 | **a side effect is a leaf**: *update all callers* is a parent (`kind = "list"`), and each caller a leaf under it. **The users are yours to find**: `vnoc grep <word> --names` lists every node that names a word; leave out the ones that only look the same | [`../model/01`](../model/01-task-and-touch.md) §4 |
 | the order of the file is the order of the plan | `place` is made from it |
 | each read has a `node` and a `why`: the why is required. A read is the one touch that has a why | a context node says what it is needed for |
-| `kind` on a task is your word for a unit (feature, bug). What a `creates` makes is `node-kind`: `function` · `class` · `file` · `folder` | one key, one meaning |
+| `kind` on a task is your word for it (feature, bug): its table in `.vnoc/vnoc.toml` brings an icon, an instruction (the brief's INSTRUCTIONS, each with its source) and lines. What a `creates` makes is `node-kind`: `function` · `class` · `file` · `folder` | one key, one meaning |
 | the mark: `commit = "<message>"` on any task ([`../model/00`](../model/00-one-rule.md) §4). A key the form does not have, `unit` and `step` too, is an unknown key | |
 | `no-code = true` on any task: it writes no code, and nothing under it does; a write under it is refused. With `options = […]` it is a question: `options` needs `no-code`, its own or from above. `assigned = "you"` or an agent's name says who does it; the nearest wins, and *Your turn* has a ready task assigned to you. A leaf with no write and no `no-code` is a draft | [`../model/07`](../model/07-plans-and-tasks.md) §4.2, [`../model/00`](../model/00-one-rule.md) §7 |
 | **a question the plan can answer, it answers**: `ok = { <name> = "<why>" }` on a task. For `similar` | one key for every check of a plan, in place of one key each |

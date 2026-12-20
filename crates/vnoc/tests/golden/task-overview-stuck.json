@@ -200,6 +200,7 @@
         "held_by": null,
         "id": "alpha:count",
         "kind": "leaf",
+        "kind_icon": null,
         "line": "count_tags",
         "mark": "⊘",
         "node": {
@@ -273,6 +274,7 @@
         "held_by": null,
         "id": "alpha:alpha",
         "kind": "parent",
+        "kind_icon": null,
         "labels": [],
         "line": "Count tags",
         "mark": "⊘",
@@ -330,6 +332,7 @@
         "held_by": null,
         "id": "beta:beta",
         "kind": "parent",
+        "kind_icon": null,
         "labels": [],
         "line": "Tag posts",
         "mark": "◇",

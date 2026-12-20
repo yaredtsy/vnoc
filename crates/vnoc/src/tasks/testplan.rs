@@ -4,7 +4,9 @@
 //! task's `description` (a write has no why, `build/06` FR1), put at the top of the file.
 
 use super::id::TaskId;
-use super::plan::{Plan, fold};
+use std::sync::Arc;
+
+use super::plan::{Plan, fold_with};
 use super::task::TaskFile;
 
 /// One touch, as the file writes it.
@@ -239,8 +241,17 @@ impl Rows {
         self.also(id, &format!("[[need]]\ntask = \"{on}\"\nwhy = \"by hand\""));
     }
 
+    /// The plan, in a project that has these kinds (`.vnoc/vnoc.toml`).
+    pub fn plan_with(&self, kinds: super::kinds::Kinds) -> Plan {
+        self.build(Arc::new(kinds))
+    }
+
     pub fn plan(&self) -> Plan {
-        fold(
+        self.build(Arc::new(super::kinds::Kinds::none()))
+    }
+
+    fn build(&self, kinds: Arc<super::kinds::Kinds>) -> Plan {
+        fold_with(
             self.files
                 .iter()
                 .map(|(id, text)| {
@@ -250,6 +261,7 @@ impl Rows {
                     )
                 })
                 .collect(),
+            kinds,
         )
     }
 }

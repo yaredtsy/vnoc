@@ -727,7 +727,8 @@ pub struct TaskFile {
     pub due: Option<String>,
     pub check: Option<String>,
     pub commit: Option<CommitMark>,
-    pub experiment: bool,
+    /// `experiment`: the work is an experiment (`model/03` §5). The nearest line wins (`tasks::told::experiment`), so `Some(false)` under a task that says `true` is work that is not
+    pub experiment: Option<bool>,
     /// the answers a plan gives in advance, name → why: `ok = { similar = "…" }`
     pub ok: Answers,
     /// a task that mends something that has landed
@@ -856,7 +857,7 @@ impl TaskFile {
             due: get(&root, "due", p),
             check: get(&root, "check", p),
             commit: get(&root, "commit", p),
-            experiment: get(&root, "experiment", p).unwrap_or(false),
+            experiment: get(&root, "experiment", p),
             ok: get(&root, "ok", p).unwrap_or_default(),
             fixes: get(&root, "fixes", p),
             options: get(&root, "options", p),
@@ -957,11 +958,6 @@ impl TaskFile {
                 m.push((key.to_string(), to_j(v)));
             }
         }
-        fn flag(m: &mut Vec<(String, J)>, key: &str, on: bool) {
-            if on {
-                m.push((key.to_string(), J::Bool(true)));
-            }
-        }
         fn list<T: Serialize>(m: &mut Vec<(String, J)>, key: &str, items: &[T]) {
             if !items.is_empty() {
                 m.push((key.to_string(), J::Arr(items.iter().map(to_j).collect())));
@@ -980,7 +976,7 @@ impl TaskFile {
         some(&mut m, "due", &self.due);
         some(&mut m, "check", &self.check);
         some(&mut m, "commit", &self.commit);
-        flag(&mut m, "experiment", self.experiment);
+        some(&mut m, "experiment", &self.experiment);
         if !self.ok.is_empty() {
             m.push(("ok".to_string(), to_j(&self.ok)));
         }
@@ -1386,7 +1382,7 @@ a = 1
         f.kind = Some("feature".into());
         f.check = Some("pytest -q".into());
         f.commit = Some(CommitMark::Message("tasks TK1: the records".into()));
-        f.experiment = true;
+        f.experiment = Some(true);
         f.ok = Words::of(&[("similar", "a different table"), ("renamed", "a rename")]);
         f.fixes = Some(id("k9d1"));
         f.options = Some(vec!["TOML".into(), "JSON".into()]);
@@ -1671,7 +1667,7 @@ why  = "to see what it returns"
         assert_eq!(f.check.as_deref(), Some("pytest -q"));
         assert_eq!(
             (f.state, f.place, f.parent.clone(), f.experiment),
-            (None, None, None, false)
+            (None, None, None, None)
         );
         // and what did not fit is still in the file
         let mut g = f.clone();

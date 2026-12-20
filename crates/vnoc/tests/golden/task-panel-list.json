@@ -206,6 +206,7 @@
         "held_by": null,
         "id": "rename:update",
         "kind": "leaf",
+        "kind_icon": null,
         "line": "update_post",
         "mark": "◇",
         "node": {
@@ -243,6 +244,7 @@
         "held_by": null,
         "id": "rename:show",
         "kind": "leaf",
+        "kind_icon": null,
         "line": "show_post",
         "mark": "◇",
         "node": {
@@ -280,6 +282,7 @@
         "held_by": null,
         "id": "rename:search",
         "kind": "leaf",
+        "kind_icon": null,
         "line": "search_posts",
         "mark": "◇",
         "node": {
@@ -323,6 +326,7 @@
         "held_by": null,
         "id": "rename:rank",
         "kind": "leaf",
+        "kind_icon": null,
         "line": "rank_posts",
         "mark": "◇",
         "node": {
@@ -407,6 +411,7 @@
       "held_by": null,
       "id": "rename:users",
       "kind": "parent",
+      "kind_icon": "list-unordered",
       "line": "update every user of the field",
       "mark": "◇",
       "node": null,
@@ -425,9 +430,14 @@
       "fields": {
         "assigned": null,
         "assigned_from": null,
+        "assigned_kind": null,
         "id": "rename:users",
+        "instructions": [],
         "kind": "list",
+        "kind_description": "a plain list: update all callers, a backlog",
+        "kind_icon": "list-unordered",
         "labels": [],
+        "lines": [],
         "made": {
           "by": "claude-A",
           "how": "plan",
@@ -435,6 +445,7 @@
         },
         "no_code": false,
         "no_code_from": null,
+        "no_code_kind": null,
         "skills": []
       },
       "handoff": null,
@@ -481,6 +492,7 @@
             "held_by": null,
             "id": "likes:rank",
             "kind": "leaf",
+            "kind_icon": null,
             "line": "rank_posts",
             "mark": "⊘",
             "node": {

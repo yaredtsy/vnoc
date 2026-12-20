@@ -3614,17 +3614,17 @@ fn init_starts_a_project_once_and_needs_no_driver() {
     assert_eq!(code(&first), 0, "{}", text(&first.stderr));
     assert_eq!(
         text(&first.stdout),
-        "created      .vnoc/.gitignore\ncreated      .vnoc/vnoc.toml\nids          attaching a note writes an ID: line into the code\n"
+        "created      .vnoc/.gitignore\ncreated      .vnoc/vnoc.toml\nkinds        feature · bug · spike · question · research · by-hand · list (in .vnoc/vnoc.toml: yours to edit)\nids          attaching a note writes an ID: line into the code\n"
     );
     assert!(first.stderr.is_empty());
     assert_eq!(
         std::fs::read_to_string(root.join(".vnoc/.gitignore")).unwrap(),
         "local/\n"
     );
-    assert_eq!(
-        std::fs::read_to_string(root.join(".vnoc/vnoc.toml")).unwrap(),
-        "format = 1\n"
-    );
+    // `format = 1`, then the seven kinds, as tables like any other (`tasks/kinds.rs`)
+    let written = std::fs::read_to_string(root.join(".vnoc/vnoc.toml")).unwrap();
+    assert!(written.starts_with("format = 1\n\n# the kinds this project uses: yours to edit"), "{written}");
+    assert_eq!(written.matches("[tasks.kind.").count(), 7, "{written}");
 
     // again: it says so, changes nothing, and the first answer stays even when `--markers off` is given
     let again = no_driver(&["init", "--markers", "off"]);
@@ -3635,7 +3635,7 @@ fn init_starts_a_project_once_and_needs_no_driver() {
     );
     assert_eq!(
         std::fs::read_to_string(root.join(".vnoc/vnoc.toml")).unwrap(),
-        "format = 1\n"
+        written
     );
 
     // `--json`
@@ -3647,16 +3647,17 @@ fn init_starts_a_project_once_and_needs_no_driver() {
     .unwrap();
     assert_eq!(
         made,
-        json!({ "schema": 1, "command": "init", "created": [".vnoc/.gitignore", ".vnoc/vnoc.toml"], "already": false, "markers": false })
+        json!({ "schema": 1, "command": "init", "created": [".vnoc/.gitignore", ".vnoc/vnoc.toml"], "already": false, "markers": false, "kinds": ["feature", "bug", "spike", "question", "research", "by-hand", "list"] })
     );
-    assert_eq!(
-        std::fs::read_to_string(json_root.join(".vnoc/vnoc.toml")).unwrap(),
-        "format = 1\nids = { default = \"none\" }\n"
+    assert!(
+        std::fs::read_to_string(json_root.join(".vnoc/vnoc.toml"))
+            .unwrap()
+            .starts_with("format = 1\nids = { default = \"none\" }\n\n# the kinds this project uses"),
     );
     let again: Value = serde_json::from_str(&stdout_of(&json_root, &["init", "--json"])).unwrap();
     assert_eq!(
         again,
-        json!({ "schema": 1, "command": "init", "created": [], "already": true, "markers": false })
+        json!({ "schema": 1, "command": "init", "created": [], "already": true, "markers": false, "kinds": [] })
     );
 }
 

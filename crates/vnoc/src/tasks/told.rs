@@ -18,7 +18,7 @@ use super::address::{Address, Kind};
 use super::code::{chain, infer_kind};
 use super::id::TaskId;
 use super::plan::Plan;
-use super::task::{Role, TaskFile};
+use super::task::{Reviewer, Role, TaskFile};
 use super::when::{self, Setting};
 
 /// A note on a node, as the walk needs it.
@@ -299,17 +299,66 @@ pub struct Held<T> {
     pub value: T,
     /// `None`: the task's own. `Some`: the task above it that says it
     pub from: Option<TaskId>,
+    /// the kind that brings it: the line is one of that kind's table, and not written on the task. `None`: it is written on the task
+    pub kind: Option<String>,
 }
 
 /// The nearest task, the asked one first and then each one above it, that has a value for `get`. The one walk of every line that holds for what is
-/// under it.
+/// under it. **A task's kind is lines on that task, under the task's own** (`model/00` §7, *A kind*): a task says the line itself, else its kind's table does, else the
+/// task above it is asked.
 fn nearest<T>(plan: &Plan, task: &TaskId, get: impl Fn(&TaskFile) -> Option<T>) -> Option<Held<T>> {
     plan.path_to(task).iter().rev().find_map(|t| {
-        Some(Held {
-            value: get(&plan.task(t)?.file)?,
-            from: (t != task).then(|| t.clone()),
-        })
+        let node = plan.task(t)?;
+        let from = (t != task).then(|| t.clone());
+        if let Some(value) = get(&node.file) {
+            return Some(Held { value, from, kind: None });
+        }
+        let def = plan.kinds.get(node.file.kind.as_deref()?)?;
+        let value = get(&def.lines)?;
+        Some(Held { value, from, kind: Some(def.name.clone()) })
     })
+}
+
+/// `experiment`: everything under the task is an experiment, from the task or its kind, or the nearest one above it (`model/03` §5).
+pub fn experiment(plan: &Plan, task: &TaskId) -> Option<Held<bool>> {
+    nearest(plan, task, |f| f.experiment)
+}
+
+/// Whether the task is an experiment: the nearest `experiment` says so.
+pub fn is_experiment(plan: &Plan, task: &TaskId) -> bool {
+    experiment(plan, task).is_some_and(|held| held.value)
+}
+
+/// The stages of the task's review (`[[reviewer]]`, `model/00` §3): the nearest list wins, whole. `Some([])` is *no review stage*; `None`: no task on the way up says, and
+/// the default is one stage, you.
+pub fn reviewers(plan: &Plan, task: &TaskId) -> Option<Held<Vec<Reviewer>>> {
+    nearest(plan, task, |f| f.reviewers.clone())
+}
+
+/// One instruction of a kind, and where it is from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Instruction {
+    pub text: String,
+    /// the kind whose table says it
+    pub kind: String,
+    /// the task whose kind it is: the task itself when `None`, else the one above it
+    pub from: Option<TaskId>,
+}
+
+/// The instructions that reach a task, **the top first** (`model/00` §7: they add up): for each task from the top down to this one, the `instruction` of its kind.
+pub fn instructions(plan: &Plan, task: &TaskId) -> Vec<Instruction> {
+    plan.path_to(task)
+        .iter()
+        .filter_map(|t| {
+            let kind = plan.task(t)?.file.kind.as_deref()?;
+            let def = plan.kinds.get(kind)?;
+            Some(Instruction {
+                text: def.instruction.clone()?,
+                kind: def.name.clone(),
+                from: (t != task).then(|| t.clone()),
+            })
+        })
+        .collect()
 }
 
 /// `no-code`, from the task or the nearest one above it: `true` says nothing under it writes code, and `false` on a task under one that says `true` says this one
@@ -363,6 +412,12 @@ pub struct Told {
     pub no_code: Option<Held<bool>>,
     /// `assigned`: the nearest line, and where it is from
     pub assigned: Option<Held<String>>,
+    /// `experiment`: the nearest line, and where it is from
+    pub experiment: Option<Held<bool>>,
+    /// `[[reviewer]]`: the nearest list, whole, and where it is from
+    pub reviewers: Option<Held<Vec<Reviewer>>>,
+    /// the instructions of the kinds on the way up, the top first
+    pub instructions: Vec<Instruction>,
     /// the documents: its own, those above it that it names, those above it marked `always`
     pub docs: Vec<DocRef>,
     /// the names in its `docs` that no task above it has a document called
@@ -415,6 +470,9 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
         description: described(plan, task),
         no_code: no_code(plan, task),
         assigned: assigned(plan, task),
+        experiment: experiment(plan, task),
+        reviewers: reviewers(plan, task),
+        instructions: instructions(plan, task),
         ..Told::default()
     };
 
@@ -1030,6 +1088,109 @@ mod tests {
         assert_eq!(top.docs.len(), 3);
         assert_eq!(top.docs[2].url.as_deref(), Some("https://example.com/api"));
         assert_eq!(top.docs[2].path, None);
+    }
+
+    // ---- kinds: a kind is lines on the task, under the task's own
+
+    /// A top, a part of the kind `kind` (when given) and a leaf two levels under it, and the kinds of a project that has the seven.
+    fn kinded(kind: &str, leaf_rest: &str) -> (Plan, TaskId, TaskId, TaskId) {
+        let mut r = Rows::new();
+        let top = r.top("Miniblog");
+        let part = r.raw(Some(&top), None, &format!("title = \"Fix likes\"\nkind = \"{kind}\"\n"), &[]);
+        let mid = r.group(&part, "Count them");
+        let leaf = r.leaf_with(
+            &mid,
+            "todo",
+            leaf_rest,
+            &[T::changes("blog/store/likes.py::count_likes", "count each user once")],
+        );
+        (r.plan_with(crate::tasks::kinds::defaults()), top, part, leaf)
+    }
+
+    #[test]
+    fn a_spike_is_an_experiment_with_no_reviewers_though_neither_line_is_typed_and_stops_being_one_when_its_table_loses_the_line() {
+        let (plan, _, part, leaf) = kinded("spike", "");
+        for id in [&part, &leaf] {
+            let e = experiment(&plan, id).expect("the kind says it");
+            assert!(e.value);
+            assert_eq!(e.kind.as_deref(), Some("spike"));
+            assert_eq!(reviewers(&plan, id).map(|h| h.value), Some(vec![]));
+        }
+        assert_eq!(experiment(&plan, &leaf).unwrap().from, Some(part.clone()), "from the part above, by its kind");
+        assert_eq!(experiment(&plan, &part).unwrap().from, None, "its own kind");
+        // the table without `experiment`
+        let text = crate::tasks::kinds::defaults_text(&["spike"], true).replace("experiment  = true\n", "");
+        let mut r = Rows::new();
+        let top = r.top("Miniblog");
+        let p = r.raw(Some(&top), None, "title = \"Try it\"\nkind = \"spike\"\n", &[]);
+        let plan = r.plan_with(crate::tasks::kinds::Kinds::parse(&text));
+        assert!(!is_experiment(&plan, &p));
+        assert_eq!(experiment(&plan, &p), None);
+        // a line typed on the task is the task's own and wins over its kind's
+        let (plan, _, _, leaf) = kinded("spike", "experiment = false\n");
+        assert_eq!(experiment(&plan, &leaf).map(|h| (h.value, h.kind)), Some((false, None)));
+    }
+
+    #[test]
+    fn a_kind_on_a_parent_brings_its_instruction_to_a_leaf_two_levels_down_with_its_source_and_the_instructions_add_up_the_top_first() {
+        let (plan, top, part, leaf) = kinded("bug", "kind = \"research\"\n");
+        let got = instructions(&plan, &leaf);
+        assert_eq!(
+            got.iter().map(|i| (i.kind.as_str(), i.from.clone())).collect::<Vec<_>>(),
+            vec![("bug", Some(part.clone())), ("research", None)],
+            "the part's first, then the leaf's own kind's"
+        );
+        assert!(got[0].text.starts_with("Write the failing test first"));
+        assert!(instructions(&plan, &top).is_empty());
+        // the part's own: from no one
+        assert_eq!(instructions(&plan, &part).len(), 1);
+        assert_eq!(instructions(&plan, &part)[0].from, None);
+    }
+
+    #[test]
+    fn research_is_no_code_and_a_question_is_assigned_to_you_with_no_line_typed_and_a_line_typed_wins() {
+        let (plan, _, part, leaf) = kinded("research", "");
+        assert!(is_no_code(&plan, &part), "research brings no-code");
+        assert_eq!(assigned(&plan, &part), None, "and assigns it to nobody");
+        let held = no_code(&plan, &leaf).expect("the leaf is under it");
+        assert_eq!((held.from, held.kind.as_deref()), (Some(part.clone()), Some("research")));
+        // a question: no-code and you
+        let (plan, _, part, leaf) = kinded("question", "");
+        assert!(is_yours(&plan, &leaf));
+        assert_eq!(assigned(&plan, &leaf).unwrap().kind.as_deref(), Some("question"));
+        // the leaf says `claude`: its own line wins over the kind of the part above
+        let (plan, ..) = kinded("question", "assigned = \"claude\"\nno-code = false\n");
+        let leaf = n(&plan, "1.1.1");
+        assert_eq!(assigned(&plan, &leaf).map(|h| (h.value, h.kind)), Some(("claude".to_string(), None)));
+        assert!(!is_no_code(&plan, &leaf));
+        let _ = part;
+    }
+
+    #[test]
+    fn a_word_with_no_table_brings_nothing_and_a_removed_table_takes_what_it_brought() {
+        let (plan, _, part, _) = kinded("refactor", "");
+        assert!(instructions(&plan, &part).is_empty());
+        assert_eq!(plan.kinds.icon_of("refactor"), crate::tasks::kinds::PLAIN_ICON);
+        // `bug` with the tables gone: the word is kept, and brings no instruction
+        let mut r = Rows::new();
+        let top = r.top("Miniblog");
+        let p = r.raw(Some(&top), None, "title = \"Fix it\"\nkind = \"bug\"\n", &[]);
+        let plan = r.plan();
+        assert!(instructions(&plan, &p).is_empty());
+        assert_eq!(plan.task(&p).unwrap().file.kind.as_deref(), Some("bug"));
+    }
+
+    #[test]
+    fn a_kind_of_the_projects_own_has_its_icon_and_its_instruction() {
+        let kinds = crate::tasks::kinds::Kinds::parse(
+            "format = 1\n[tasks.kind.spec]\nicon = \"book\"\ninstruction = \"Write it before the code.\"\n",
+        );
+        let mut r = Rows::new();
+        let top = r.top("Miniblog");
+        let p = r.raw(Some(&top), None, "title = \"The spec\"\nkind = \"spec\"\n", &[]);
+        let plan = r.plan_with(kinds);
+        assert_eq!(plan.kinds.icon_of("spec"), "book");
+        assert_eq!(instructions(&plan, &p)[0].text, "Write it before the code.");
     }
 
     // ---- a note as its file holds it
