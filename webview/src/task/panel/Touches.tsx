@@ -29,9 +29,9 @@ export function Touches({ sections, counts, editing, onEdit, onKeep, onCancel }:
             </span>
           </Line>
           {/* a write into a new file or folder that no task creates: the core says so, the outermost first */}
-          {touch.implied.map((line) => (
-            <div key={line} data-part="touch-implied" className="min-w-0 break-words pb-1 pl-8 text-[12px] leading-[17px] text-muted-foreground">
-              {line}
+          {touch.implied.map((one) => (
+            <div key={one.path} data-part="touch-implied" className="min-w-0 break-words pb-1 pl-8 text-[12px] leading-[17px] text-muted-foreground">
+              <Mono>{one.path}</Mono> {one.says}
             </div>
           ))}
           {/* a write has no why: its words are the task's description; a read says its own */}

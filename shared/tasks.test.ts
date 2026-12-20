@@ -34,7 +34,7 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TaskAnswer: { task: { type: "TaskPanel" } },
   TaskPanel: { row: { type: "TaskRow" }, sections: { type: "TaskSections" }, children: { type: "TaskRow", list: true }, dropped: { type: "TaskRow", list: true }, log: { type: "TaskLogEntry", list: true }, plan: { type: "TaskPlanSummary" }, buttons: { type: "TaskButton", list: true } },
   TaskSections: { sent_back: { type: "TaskSentBack" }, handoff: { type: "TaskHandoffNote" }, touches: { type: "TaskTouchRow", list: true }, waits_for: { type: "TaskWaits" }, waited_for_by: { type: "TaskWaits" }, rules: { type: "TaskRuleRow", list: true }, documents: { type: "TaskDocumentRow", list: true }, fields: { type: "TaskFields" } },
-  TaskTouchRow: { node: { type: "TaskNodeRef" }, place: { type: "TaskPlace" } },
+  TaskTouchRow: { node: { type: "TaskNodeRef" }, place: { type: "TaskPlace" }, implied: { type: "TaskImplied", list: true } },
   TaskWaits: { flat: { type: "TaskRelation", list: true }, tree: { type: "TaskWaitRow", list: true } },
   TaskWaitRow: { row: { type: "TaskRow" }, reason: { type: "TaskReason" } },
   TaskRelation: { row: { type: "TaskRow" }, reason: { type: "TaskReason" } },

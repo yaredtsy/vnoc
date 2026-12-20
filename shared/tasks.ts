@@ -1062,10 +1062,16 @@ export interface TaskTouchRow {
   /** a read's why; none for the task's own write */
   why: string | null;
   place: TaskPlace;
-  /** a write into a new file or folder that no task creates: one line each, the outermost first (*`blog/store/likes.py` does not exist yet: create it if it is not there*) */
-  implied: string[];
+  /** a write into a new file or folder that no task creates, the outermost first: its path, drawn as code, and the core's words about it (*does not exist yet: create it if it is not there*) */
+  implied: TaskImplied[];
   /** the why may be edited here (`edit --why --touch`): on a read, never on a write */
   edit: boolean;
+}
+
+/** A new file or folder that no task creates: its path and what is said of it. */
+export interface TaskImplied {
+  path: string;
+  says: string;
 }
 
 /** Why a task waits for another, or is waited for by it, in a few words: *reads* `save_like`. */

@@ -202,7 +202,7 @@ suite("the task panel", () => {
     // no task creates `blog/store/likes.py`: the write says it is not there yet, and a read says nothing of the kind
     assert.deepStrictEqual(
       sections().touches.map((t) => t.implied),
-      [["`blog/store/likes.py` does not exist yet: create it if it is not there"], []],
+      [[{ path: "blog/store/likes.py", says: "does not exist yet: create it if it is not there" }], []],
     );
     // what it waits for, each with why in a few words, as `vnoc task show` has them
     assert.deepStrictEqual(

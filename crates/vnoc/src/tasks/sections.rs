@@ -112,10 +112,17 @@ pub struct TouchRow {
     pub file: Option<String>,
     pub why: Option<String>,
     pub place: Place,
-    /// a write into a new file or folder that no task creates, one line for each, the outermost first: *`blog/store/likes.py` does not exist yet: create it if it is not there*
-    pub implied: Vec<String>,
+    /// a write into a new file or folder that no task creates, one for each, the outermost first: the path, and what is said of it (*does not exist yet: create it if it is not there*)
+    pub implied: Vec<Implied>,
     /// the why may be edited here (`edit --why --touch`): the core's `allows.why`, on the task's own reads (a write has no why)
     pub edit: bool,
+}
+
+/// A new file or folder that no task creates: its path, which the page draws as code, and the core's words about it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Implied {
+    pub path: String,
+    pub says: String,
 }
 
 /// Why a task waits for another, or is waited for by it, in a few words: *reads* `save_like`.
@@ -420,7 +427,13 @@ fn touch_row(ctx: &Ctx, task: &TaskId, touch: &Touch, edit: bool) -> TouchRow {
         why: touch.why.clone(),
         place: place_of(ctx, task, &touch.node),
         implied: if touch.role.is_write() {
-            brief::implied_of(ctx.computed, touch)
+            brief::implied_paths(ctx.computed, touch)
+                .into_iter()
+                .map(|path| Implied {
+                    path,
+                    says: brief::IMPLIED_SAYS.to_string(),
+                })
+                .collect()
         } else {
             Vec::new()
         },

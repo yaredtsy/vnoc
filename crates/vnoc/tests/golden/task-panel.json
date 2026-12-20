@@ -323,7 +323,10 @@
           "edit": false,
           "file": "blog/store/likes.py",
           "implied": [
-            "`blog/store/likes.py` does not exist yet: create it if it is not there"
+            {
+              "path": "blog/store/likes.py",
+              "says": "does not exist yet: create it if it is not there"
+            }
           ],
           "mark": "+",
           "node": {

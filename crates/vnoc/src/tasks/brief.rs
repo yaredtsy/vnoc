@@ -602,9 +602,12 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
     })
 }
 
-/// The files and folders that a write sits in, that do not exist, and that no leaf creates, the outermost first, each said as the brief says it. No task makes them: the
-/// first leaf that writes into one does (`model/02` §2).
-pub(super) fn implied_of(computed: &Computed, touch: &Touch) -> Vec<String> {
+/// What the brief and the panel say of a new file or folder that no task creates, after its path.
+pub(super) const IMPLIED_SAYS: &str = "does not exist yet: create it if it is not there";
+
+/// The paths of the files and folders that a write sits in, that do not exist, and that no leaf creates, the outermost first. No task makes them: the first leaf that writes
+/// into one does (`model/02` §2).
+pub(super) fn implied_paths(computed: &Computed, touch: &Touch) -> Vec<String> {
     let kind = touch
         .kind
         .clone()
@@ -617,7 +620,15 @@ pub(super) fn implied_of(computed: &Computed, touch: &Touch) -> Vec<String> {
                 && *at != touch.node
                 && tree.ghost(at).is_some_and(|g| g.implied())
         })
-        .map(|(at, _)| format!("`{at}` does not exist yet: create it if it is not there"))
+        .map(|(at, _)| at.to_string())
+        .collect()
+}
+
+/// The same, each said as the brief says it: the path in backticks, as text for a terminal and an agent. The panel draws the path as code and takes `implied_paths`.
+pub(super) fn implied_of(computed: &Computed, touch: &Touch) -> Vec<String> {
+    implied_paths(computed, touch)
+        .into_iter()
+        .map(|at| format!("`{at}` {IMPLIED_SAYS}"))
         .collect()
 }
 
