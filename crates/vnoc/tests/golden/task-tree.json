@@ -105,17 +105,23 @@
           "state": "review"
         },
         {
-          "count": 1,
+          "count": 2,
           "mark": "○",
           "state": "ready"
         },
         {
-          "count": 3,
+          "count": 2,
           "mark": "⊘",
           "state": "waiting"
         }
       ],
-      "chips": [],
+      "chips": [
+        {
+          "count": 2,
+          "mark": "meets",
+          "words": "meets other tasks on 2 nodes"
+        }
+      ],
       "depth": 0,
       "description": "people can like a post, and see how many likes it has",
       "description_from": null,
@@ -160,11 +166,17 @@
         },
         {
           "count": 1,
-          "mark": "⊘",
-          "state": "waiting"
+          "mark": "○",
+          "state": "ready"
         }
       ],
-      "chips": [],
+      "chips": [
+        {
+          "count": 1,
+          "mark": "meets",
+          "words": "meets other tasks on 1 node"
+        }
+      ],
       "depth": 1,
       "description": "where a like lives, and how it is counted",
       "description_from": null,
@@ -197,7 +209,13 @@
         "why": true
       },
       "bar": [],
-      "chips": [],
+      "chips": [
+        {
+          "count": 1,
+          "mark": "meets",
+          "words": "meets other tasks on 1 node"
+        }
+      ],
       "depth": 2,
       "description": "where a like lives, and how it is counted",
       "description_from": {
@@ -288,7 +306,7 @@
       "id": "likes:count",
       "kind": "leaf",
       "line": "count_likes",
-      "mark": "⊘",
+      "mark": "○",
       "node": {
         "address": "blog/store/likes.py::count_likes",
         "kind": "function",
@@ -296,12 +314,9 @@
       },
       "number": "1.1.3",
       "parent": "likes:store",
-      "right": {
-        "kind": "needs",
-        "text": "needs 1.1.2"
-      },
+      "right": null,
       "role": "+",
-      "state": "waiting"
+      "state": "ready"
     },
     {
       "all": 3,
@@ -328,7 +343,13 @@
           "state": "waiting"
         }
       ],
-      "chips": [],
+      "chips": [
+        {
+          "count": 1,
+          "mark": "meets",
+          "words": "meets other tasks on 1 node"
+        }
+      ],
       "depth": 1,
       "description": "a post shows its likes, and the feed ranks by them",
       "description_from": null,
@@ -401,7 +422,13 @@
         "why": true
       },
       "bar": [],
-      "chips": [],
+      "chips": [
+        {
+          "count": 1,
+          "mark": "meets",
+          "words": "meets other tasks on 1 node"
+        }
+      ],
       "depth": 2,
       "description": "rank by the count of likes",
       "description_from": null,
@@ -484,7 +511,13 @@
           "state": "proposed"
         }
       ],
-      "chips": [],
+      "chips": [
+        {
+          "count": 1,
+          "mark": "meets",
+          "words": "meets other tasks on 1 node"
+        }
+      ],
       "depth": 0,
       "description": "a user follows other users, and the feed shows the posts of the ones they follow",
       "description_from": null,
@@ -557,7 +590,13 @@
         "why": true
       },
       "bar": [],
-      "chips": [],
+      "chips": [
+        {
+          "count": 1,
+          "mark": "meets",
+          "words": "meets other tasks on 1 node"
+        }
+      ],
       "depth": 1,
       "description": "only the posts of the users one follows",
       "description_from": null,
@@ -637,7 +676,13 @@
           "state": "proposed"
         }
       ],
-      "chips": [],
+      "chips": [
+        {
+          "count": 2,
+          "mark": "meets",
+          "words": "meets other tasks on 2 nodes"
+        }
+      ],
       "depth": 0,
       "description": "the field body of a post becomes text, in every node that reads or writes it",
       "description_from": null,
@@ -673,7 +718,13 @@
         "why": false
       },
       "bar": [],
-      "chips": [],
+      "chips": [
+        {
+          "count": 1,
+          "mark": "meets",
+          "words": "meets other tasks on 1 node"
+        }
+      ],
       "depth": 1,
       "description": "the field body becomes text; Post.to_dict keeps the key body, so the API and the TypeScript client do not change",
       "description_from": null,
@@ -716,7 +767,13 @@
           "state": "proposed"
         }
       ],
-      "chips": [],
+      "chips": [
+        {
+          "count": 1,
+          "mark": "meets",
+          "words": "meets other tasks on 1 node"
+        }
+      ],
       "depth": 1,
       "description": "everything that reads or writes a post's body says text",
       "description_from": null,
@@ -860,7 +917,13 @@
         "why": false
       },
       "bar": [],
-      "chips": [],
+      "chips": [
+        {
+          "count": 1,
+          "mark": "meets",
+          "words": "meets other tasks on 1 node"
+        }
+      ],
       "depth": 2,
       "description": "orders posts by the length of post.text",
       "description_from": null,

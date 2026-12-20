@@ -20,6 +20,7 @@ const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
   touches: [{ role: "creates", mark: "+", node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, file: "blog/store/likes.py", why: null, place: { kind: "planned", text: "planned" }, implied: [], edit: false }],
   waits_for: { tree: [{ kind: "row", row: row({ id: "c0", number: "1.0.1", line: "likes.py", mark: "○", state: "ready", held_by: null }), reason: { words: "creates its file", node: null, more: 0 } }], flat: [{ row: row({ id: "c0", number: "1.0.1", line: "likes.py", mark: "○", state: "ready", held_by: null }), reason: { words: "creates its file", node: null, more: 0 } }] },
   waited_for_by: { tree: [], flat: [] },
+  meets: [],
   check: null,
   rules: [{ lines: ["stage files by path"], from: "the project", source: { kind: "task", id: "m0a1" } }],
   documents: [],
@@ -29,7 +30,7 @@ const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
 const answer = (over: Partial<NonNullable<TaskAnswer["task"]>> = {}): TaskAnswer => ({
   store: true,
   message: null,
-  task: { row: row({}), under: "Miniblog › 1 Add likes", handover: "Work on task ab12: run `vnoc task show ab12` first", holder: "claude-A has it", brief: {}, sections: sections(), counts: { touches: 1, waits_for: 1, waited_for_by: 0, under: 0, dropped: 0, rules: 1, documents: 0 }, agent_brief: " 1.1.2  + save_like\n", own_rules: null, children: [], dropped: [], plan: null, buttons: [], title: "", log: [{ id: "e1", at: "2026-12-01T09:30:00Z", when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }], log_problems: [], ...over },
+  task: { row: row({}), under: "Miniblog › 1 Add likes", handover: "Work on task ab12: run `vnoc task show ab12` first", holder: "claude-A has it", brief: {}, sections: sections(), counts: { touches: 1, waits_for: 1, waited_for_by: 0, meets: 0, under: 0, dropped: 0, rules: 1, documents: 0 }, agent_brief: " 1.1.2  + save_like\n", own_rules: null, children: [], dropped: [], plan: null, buttons: [], title: "", log: [{ id: "e1", at: "2026-12-01T09:30:00Z", when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }], log_problems: [], ...over },
 });
 
 test("a panel says its head, its sections and its log as the core gave them", () => {

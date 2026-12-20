@@ -11,12 +11,12 @@
       "state": "review"
     },
     {
-      "count": 1,
+      "count": 2,
       "mark": "○",
       "state": "ready"
     },
     {
-      "count": 3,
+      "count": 2,
       "mark": "⊘",
       "state": "waiting"
     },
@@ -61,12 +61,12 @@
               "state": "review"
             },
             {
-              "count": 1,
+              "count": 2,
               "mark": "○",
               "state": "ready"
             },
             {
-              "count": 3,
+              "count": 2,
               "mark": "⊘",
               "state": "waiting"
             }
@@ -75,7 +75,13 @@
             "at": "2026-12-01T11:00:00Z",
             "words": "Dec 1"
           },
-          "chips": [],
+          "chips": [
+            {
+              "count": 2,
+              "mark": "meets",
+              "words": "meets other tasks on 2 nodes"
+            }
+          ],
           "depth": 0,
           "description": "people can like a post, and see how many likes it has",
           "description_from": null,
@@ -131,15 +137,21 @@
             },
             {
               "count": 1,
-              "mark": "⊘",
-              "state": "waiting"
+              "mark": "○",
+              "state": "ready"
             }
           ],
           "changed": {
             "at": "2026-12-01T11:00:00Z",
             "words": "Dec 1"
           },
-          "chips": [],
+          "chips": [
+            {
+              "count": 1,
+              "mark": "meets",
+              "words": "meets other tasks on 1 node"
+            }
+          ],
           "depth": 1,
           "description": "where a like lives, and how it is counted",
           "description_from": null,
@@ -261,7 +273,7 @@
           "kind": "leaf",
           "labels": [],
           "line": "count_likes",
-          "mark": "⊘",
+          "mark": "○",
           "matched": true,
           "node": {
             "address": "blog/store/likes.py::count_likes",
@@ -270,10 +282,7 @@
           },
           "number": "1.1.3",
           "parent": "likes:store",
-          "right": {
-            "kind": "needs",
-            "text": "needs 1.1.2"
-          },
+          "right": null,
           "role": "+",
           "size": {
             "files": 1,
@@ -282,7 +291,7 @@
             "nodes": 1,
             "text": "blog/store"
           },
-          "state": "waiting",
+          "state": "ready",
           "touch": {
             "how": "writes",
             "mark": "+",
@@ -320,7 +329,13 @@
             "at": "2026-12-01T09:30:00Z",
             "words": "Dec 1"
           },
-          "chips": [],
+          "chips": [
+            {
+              "count": 1,
+              "mark": "meets",
+              "words": "meets other tasks on 1 node"
+            }
+          ],
           "depth": 1,
           "description": "a post shows its likes, and the feed ranks by them",
           "description_from": null,
@@ -429,7 +444,13 @@
             "at": "2026-12-01T09:30:00Z",
             "words": "Dec 1"
           },
-          "chips": [],
+          "chips": [
+            {
+              "count": 1,
+              "mark": "meets",
+              "words": "meets other tasks on 1 node"
+            }
+          ],
           "depth": 2,
           "description": "rank by the count of likes",
           "description_from": null,
@@ -496,7 +517,13 @@
             "at": "2026-12-01T09:30:00Z",
             "words": "Dec 1"
           },
-          "chips": [],
+          "chips": [
+            {
+              "count": 2,
+              "mark": "meets",
+              "words": "meets other tasks on 2 nodes"
+            }
+          ],
           "depth": 0,
           "description": "the field body of a post becomes text, in every node that reads or writes it",
           "description_from": null,
@@ -553,7 +580,13 @@
             "at": "2026-12-01T09:30:00Z",
             "words": "Dec 1"
           },
-          "chips": [],
+          "chips": [
+            {
+              "count": 1,
+              "mark": "meets",
+              "words": "meets other tasks on 1 node"
+            }
+          ],
           "depth": 1,
           "description": "everything that reads or writes a post's body says text",
           "description_from": null,
@@ -737,7 +770,7 @@
   "show": "all",
   "sort": null,
   "store": true,
-  "summary": "14 leaves · 1 doing · 1 review · 1 ready · 3 waiting · 8 proposed",
+  "summary": "14 leaves · 1 doing · 1 review · 2 ready · 2 waiting · 8 proposed",
   "today": "2026-12-15",
   "top": "miniblog:miniblog",
   "total": 20

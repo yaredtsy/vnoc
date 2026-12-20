@@ -6,7 +6,6 @@ planned: Add likes (t001) · 9 tasks · proposed: it waits for your approval (`v
            needs 1.1.1 (t003) for blog/models/like.py::Like
   1.1.3  t005  + blog/store/likes.py::count_likes  ┄ ghost
            needs 1.1.1 (t003) for blog/models/like.py::Like
-           needs 1.1.2 (t004) for blog/store/likes.py
   1.2    t006  Show them
   1.2.1  t007  + blog/api/likes.py::like_post  ┄ ghost
            needs 1.1.2 (t004) for blog/store/likes.py::save_like

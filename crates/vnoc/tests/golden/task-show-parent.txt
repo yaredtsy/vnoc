@@ -6,6 +6,8 @@
  DESCRIPTION people can like a post, and see how many likes it has
  PLAN        People can like a post, and see how many likes a post has. A like is one user's one mark on one post.
              The feed ranks by likes.
+ MEETS       1.1.1 ~ 3.1    blog/models/post.py::Post · read-while-changed
+             1.2.2 ~ 3.2.4  blog/feed.py::rank_posts · both-change
  UNDER IT    1.1 Store likes  review · 0 of 3
              1.2 Show them    waiting · 0 of 3
  CHECK       pytest

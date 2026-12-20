@@ -8,12 +8,12 @@
 //!   its leaves wait for outside it) and `waiting` set, so that the page dims it.
 //! - **the proposed line**: each proposed task at the cards' level, as one line with the core's *Approve* (the button the panel has, `serve::buttons`: there when the verb works). A draft and a dropped task are on no
 //!   column and no line: their leaves are not work.
-//! - **`meets`** on each card: the other cards on the Board that write a node it writes. **A card's nodes are what its leaf writes** (a card that is a parent: those of its leaves); two
-//!   cards meet where they have one node, exactly. A card in the proposed line is not on the Board and meets nothing.
+//! - **`meets`** on each card: the other cards on the Board that it meets (`compute::Computed::meets_of`: the meetings of the leaves under it with leaves outside it, by the weak rule and the table of
+//!   `model/03` §3), with the nodes they meet on. A card in the proposed line is not on the Board and meets nothing.
 //!
 //! Kept as the Order is, under the store's stamp and the day.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 
 use serde::Serialize;
 
@@ -21,7 +21,6 @@ use super::brief;
 use super::compute::{Computed, Shown};
 use super::day::Day;
 use super::frame::{Frame, focus_of, frame, no_store_frame};
-use super::ghosts::{How, leaf_touches};
 use super::id::TaskId;
 use super::list::{self, ListAsk, ListRow, gather, plural};
 use super::log::{Log, Record};
@@ -94,12 +93,12 @@ pub struct BoardColumn {
     pub empty: &'static str,
 }
 
-/// The other card a card meets, and the nodes they have in common.
+/// The other card a card meets, and the nodes they meet on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Meet {
     pub id: String,
     pub number: Option<String>,
-    /// the addresses of the nodes both write
+    /// the addresses of the nodes they meet on
     pub nodes: Vec<String>,
 }
 
@@ -111,7 +110,7 @@ pub struct BoardCard {
     pub column: &'static str,
     /// in *Todo*, and not ready: the page draws it dim, with what it waits for (`row.right`)
     pub waiting: bool,
-    /// the other cards that write a node this one writes
+    /// the other cards whose leaves meet this one's (`model/00` §5)
     pub meets: Vec<Meet>,
 }
 
@@ -222,18 +221,6 @@ fn board_row(maker: &list::Maker, id: &TaskId) -> ListRow {
     row
 }
 
-/// The nodes a leaf writes: where it can meet another card.
-fn nodes_of_leaf(plan: &Plan, leaf: &TaskId) -> Vec<String> {
-    leaf_touches(plan, leaf)
-        .into_iter()
-        .filter(|(touch, how)| match how {
-            How::Writes => touch.role.is_write() && !touch.found,
-            How::Reads | How::About => false,
-        })
-        .map(|(touch, _)| touch.node.to_string())
-        .collect()
-}
-
 /// What a waiting parent waits for outside itself, said as a leaf's row says it: `needs 2 Follow users`, with `+n` for more. None when it waits for nothing outside.
 fn parent_waits(plan: &Plan, computed: &Computed, id: &TaskId) -> Option<Right> {
     let groups = computed.waits_on(plan, id).groups;
@@ -341,46 +328,38 @@ pub fn board(
         lanes.retain(|(_, tasks)| !tasks.is_empty());
     }
 
-    // meets: the cards that have a node in common, exactly
-    let position: HashMap<TaskId, usize> = plan
-        .depth_first()
-        .into_iter()
-        .enumerate()
-        .map(|(i, id)| (id, i))
-        .collect();
-    let mut nodes_of: HashMap<TaskId, BTreeSet<String>> = HashMap::new();
-    let mut by_node: HashMap<String, Vec<TaskId>> = HashMap::new();
-    for (_, tasks) in &lanes {
-        for card in tasks {
-            let mut leaves = Vec::new();
-            leaves_under(&draw, card, &mut leaves);
-            let nodes: BTreeSet<String> = leaves
-                .iter()
-                .flat_map(|leaf| nodes_of_leaf(plan, leaf))
-                .collect();
-            for node in &nodes {
-                by_node.entry(node.clone()).or_default().push(card.clone());
-            }
-            nodes_of.insert(card.clone(), nodes);
-        }
-    }
+    // meets: the computed meetings (`model/00` §5) of the leaves under a card with the leaves under another card of the Board
+    let cards: Vec<TaskId> = lanes.iter().flat_map(|(_, t)| t.iter().cloned()).collect();
     let meets_of = |card: &TaskId| -> Vec<Meet> {
-        let mut shared: BTreeMap<&TaskId, Vec<String>> = BTreeMap::new();
-        for node in &nodes_of[card] {
-            for other in &by_node[node] {
-                if other != card {
-                    shared.entry(other).or_default().push(node.clone());
+        let mut shared: Vec<(TaskId, Vec<String>)> = Vec::new();
+        for met in computed
+            .meets_of(plan, card)
+            .groups
+            .into_iter()
+            .flat_map(|g| g.with)
+        {
+            let theirs = plan.path_to(&met.other);
+            let Some(other) = cards.iter().find(|c| theirs.contains(c)) else {
+                continue;
+            };
+            let node = met.node.to_string();
+            match shared.iter_mut().find(|(id, _)| id == other) {
+                Some((_, nodes)) => {
+                    if !nodes.contains(&node) {
+                        nodes.push(node);
+                    }
                 }
+                None => shared.push((other.clone(), vec![node])),
             }
         }
-        let mut meets: Vec<(&TaskId, Vec<String>)> = shared.into_iter().collect();
         // in the plan's order
-        meets.sort_by_key(|(id, _)| position.get(*id).copied().unwrap_or(usize::MAX));
-        meets
+        let position = |id: &TaskId| cards.iter().position(|c| c == id).unwrap_or(usize::MAX);
+        shared.sort_by_key(|(id, _)| position(id));
+        shared
             .into_iter()
             .map(|(id, nodes)| Meet {
+                number: plan.number(&id).map(str::to_string),
                 id: id.to_string(),
-                number: plan.number(id).map(str::to_string),
                 nodes,
             })
             .collect()

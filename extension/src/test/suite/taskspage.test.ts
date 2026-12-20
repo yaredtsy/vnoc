@@ -61,7 +61,7 @@ function plan(file: string, top?: string, agent = false): string {
   return JSON.parse(vnoc(["plan", "--file", "-", "--json"], body, agent)).answer.tasks[0].id;
 }
 
-/** A plan of 4 units of 5 parts of 10 leaves each (about 225 tasks): each leaf makes a function of its own, in a file no task creates. The first unit starts with a part of one leaf that creates the folder `blog/big`: the plan names it, the core makes none. */
+/** A plan of 4 units of 5 parts of 10 leaves each (about 225 tasks): each leaf makes a function of its own, in a file no task creates, and reads the one before it in its part. The first unit starts with a part of one leaf that creates the folder `blog/big`: the plan names it, the core makes none. */
 function bigPlan(top: string): string {
   const out: string[] = [];
   for (let u = 0; u < 4; u++) {
@@ -69,7 +69,11 @@ function bigPlan(top: string): string {
     if (u === 0) out.push(`[[task]]\nkey = "u0f"\nunder = "u0"\ntitle = "Make the folder"\n`, `[[task]]\nkey = "u0f0"\nunder = "u0f"\ncreates = "blog/big"\nnode-kind = "folder"\ndescription = "the folder the made-up units write into"\n`);
     for (let p = 0; p < 5; p++) {
       out.push(`[[task]]\nkey = "u${u}p${p}"\nunder = "u${u}"\ntitle = "Part ${p + 1}"\n`);
-      for (let l = 0; l < 10; l++) out.push(`[[task]]\nkey = "u${u}p${p}l${l}"\nunder = "u${u}p${p}"\ncreates = "blog/big/u${u}p${p}.py::u${u}_p${p}_leaf_${l}"\nnode-kind = "function"\ndescription = "makes step ${l + 1} of part ${p + 1} of unit ${u + 1}"\n`);
+      for (let l = 0; l < 10; l++) {
+        // each step builds on the one before it: what it reads is what it waits for
+        const builds = l > 0 ? `\n[[task.reads]]\nnode = "blog/big/u${u}p${p}.py::u${u}_p${p}_leaf_${l - 1}"\nwhy = "builds on the step before it"\n` : "";
+        out.push(`[[task]]\nkey = "u${u}p${p}l${l}"\nunder = "u${u}p${p}"\ncreates = "blog/big/u${u}p${p}.py::u${u}_p${p}_leaf_${l}"\nnode-kind = "function"\ndescription = "makes step ${l + 1} of part ${p + 1} of unit ${u + 1}"\n${builds}`);
+      }
     }
   }
   return out.join("\n");
@@ -563,7 +567,7 @@ suite("The Tasks page", () => {
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 
-  test("the Order at likes has four columns and the longest chain of four leaves; a click on a leaf selects it and a click on the arrow into 1.2.1 names save_like", async function () {
+  test("the Order at likes has three columns and the longest chain of three leaves; a click on a leaf selects it and a click on the arrow into 1.2.1 names save_like", async function () {
     this.timeout(120_000);
     api.tasksPageClick("view:overview");
     api.tasksPageClick(`focus:${likes}`);
@@ -571,14 +575,14 @@ suite("The Tasks page", () => {
     await until("the Order of likes", () => last()!.view === "order" && last()!.order !== null && last()!.focus === likes && last()!.order!.lanes.length > 0, 60_000);
     const o = last()!.order!;
     const core = await api.request<TasksOrder>("vnoc/tasksOrder", { focus: likes });
-    assert.deepStrictEqual(o.columns, ["now", "then", "after that", "after that +1"], "four columns, the core's words");
-    assert.strictEqual(o.chain, "the longest chain: 4 leaves");
+    assert.deepStrictEqual(o.columns, ["now", "then", "after that"], "three columns, the core's words");
+    assert.strictEqual(o.chain, "the longest chain: 3 leaves");
     assert.deepStrictEqual(o.lanes.map((l) => l.id), core.lanes.map((l) => l.id));
     // each leaf stands in the column the core gave it, and the page counted nothing
     const drawnColumns = o.lanes.flatMap((l) => l.leaves).map((l) => `${l.number}:${l.column}`);
     const coreColumns = core.lanes.flatMap((l) => l.leaves).map((l) => `${l.number}:${l.column}`);
     assert.deepStrictEqual(drawnColumns, coreColumns);
-    assert.ok(drawnColumns.includes("1.1.1:0") && drawnColumns.includes("1.1.2:1") && drawnColumns.includes("1.2.2:3"), drawnColumns.join());
+    assert.ok(drawnColumns.includes("1.1.1:0") && drawnColumns.includes("1.1.2:1") && drawnColumns.includes("1.2.2:2"), drawnColumns.join());
     const waited = o.lanes.flatMap((l) => l.leaves).find((l) => l.number === "1.1.2")!;
     assert.ok(waited.waited !== null && waited.waited.includes("wait for it"), `1.1.2: ${waited.waited}`);
     // the longest chain is drawn stronger, an arrow of it dashed never

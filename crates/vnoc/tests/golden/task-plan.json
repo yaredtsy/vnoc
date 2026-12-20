@@ -169,13 +169,6 @@
             ],
             "number": "1.1.1",
             "on": "t003"
-          },
-          {
-            "nodes": [
-              "blog/store/likes.py"
-            ],
-            "number": "1.1.2",
-            "on": "t004"
           }
         ],
         "number": "1.1.3",

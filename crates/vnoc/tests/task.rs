@@ -1116,10 +1116,12 @@ fn list_filters_by_state_by_holder_and_to_every_task() {
         .iter()
         .map(|t| t["id"].as_str().unwrap())
         .collect();
-    // what is ready: the leaf that registers the router, which nothing waits for; `Like` is in review in this work, and `save_like` and `count_likes` are waiting or held
+    // what is ready: the leaf that registers the router, which nothing waits for, and `count_likes`: `Like` is in review in this work, and it and `save_like` write into one new file,
+    // which is no order. The router waits for `save_like`, which is held
     assert!(ids.contains(&"k1c3"), "{ids:?}");
+    assert!(ids.contains(&"k1b3"), "{ids:?}");
     assert!(
-        ids.iter().all(|i| *i != "k1b3" && *i != "k1c1"),
+        ids.iter().all(|i| *i != "k1c1"),
         "a waiting leaf is not ready: {ids:?}"
     );
     // `--mine` is what this worktree's agent holds; with no `here.toml` that is `you`, and nobody holds anything as `you`

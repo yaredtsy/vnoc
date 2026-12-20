@@ -55,7 +55,13 @@
           "state": "proposed"
         }
       ],
-      "chips": [],
+      "chips": [
+        {
+          "count": 1,
+          "mark": "meets",
+          "words": "meets other tasks on 1 node"
+        }
+      ],
       "commits": [],
       "depth": 0,
       "description": "a user follows other users, and the feed shows the posts of the ones they follow",
@@ -135,7 +141,13 @@
           },
           "bar": [],
           "chain": false,
-          "chips": [],
+          "chips": [
+            {
+              "count": 1,
+              "mark": "meets",
+              "words": "meets other tasks on 1 node"
+            }
+          ],
           "column": 0,
           "depth": 0,
           "description": "only the posts of the users one follows",

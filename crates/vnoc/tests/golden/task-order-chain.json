@@ -19,15 +19,15 @@
     {
       "between": false,
       "by_hand": false,
-      "chain": true,
+      "chain": false,
       "count": 1,
-      "from": "likes:save",
+      "from": "likes:like",
       "from_band": false,
       "from_lane": "likes:store",
-      "kind": "order",
+      "kind": "ghost",
       "met": false,
-      "reason": "goes after 1.1.2: both write `likes.py`",
-      "sentence": "1.1.3 goes after 1.1.2: both write `likes.py`",
+      "reason": "reads `Like`, which 1.1.1 creates",
+      "sentence": "1.1.3 reads `Like`, which 1.1.1 creates",
       "to": "likes:count",
       "to_band": false,
       "to_lane": "likes:store"
@@ -35,7 +35,7 @@
     {
       "between": true,
       "by_hand": false,
-      "chain": false,
+      "chain": true,
       "count": 1,
       "from": "likes:save",
       "from_band": false,
@@ -51,7 +51,7 @@
     {
       "between": true,
       "by_hand": false,
-      "chain": true,
+      "chain": false,
       "count": 1,
       "from": "likes:count",
       "from_band": false,
@@ -77,10 +77,6 @@
     {
       "index": 2,
       "title": "after that"
-    },
-    {
-      "index": 3,
-      "title": "after that +1"
     }
   ],
   "crumbs": [
@@ -106,11 +102,10 @@
     "chain": [
       "likes:like",
       "likes:save",
-      "likes:count",
-      "likes:rank"
+      "likes:router"
     ],
-    "chain_length": 4,
-    "chain_words": "the longest chain: 4 leaves",
+    "chain_length": 3,
+    "chain_words": "the longest chain: 3 leaves",
     "folded": 0,
     "leaves": 6,
     "size": "2 lanes · 6 leaves",
@@ -142,7 +137,13 @@
           "state": "waiting"
         }
       ],
-      "chips": [],
+      "chips": [
+        {
+          "count": 1,
+          "mark": "meets",
+          "words": "meets other tasks on 1 node"
+        }
+      ],
       "commits": [
         {
           "after": "likes:count",
@@ -179,7 +180,13 @@
           },
           "bar": [],
           "chain": true,
-          "chips": [],
+          "chips": [
+            {
+              "count": 1,
+              "mark": "meets",
+              "words": "meets other tasks on 1 node"
+            }
+          ],
           "column": 0,
           "depth": 0,
           "description": "where a like lives, and how it is counted",
@@ -251,8 +258,8 @@
           },
           "role": "+",
           "state": "waiting",
-          "waited_for": 2,
-          "waited_words": "2 wait for it"
+          "waited_for": 1,
+          "waited_words": "1 waits for it"
         },
         {
           "all": null,
@@ -268,9 +275,9 @@
             "why": true
           },
           "bar": [],
-          "chain": true,
+          "chain": false,
           "chips": [],
-          "column": 2,
+          "column": 1,
           "depth": 0,
           "description": "how many likes a post has, zero when it has none",
           "description_from": null,
@@ -292,7 +299,7 @@
           "parent": "likes:store",
           "right": {
             "kind": "needs",
-            "text": "needs 1.1.1 +1"
+            "text": "needs 1.1.1"
           },
           "role": "+",
           "state": "waiting",
@@ -336,7 +343,13 @@
           "state": "waiting"
         }
       ],
-      "chips": [],
+      "chips": [
+        {
+          "count": 1,
+          "mark": "meets",
+          "words": "meets other tasks on 1 node"
+        }
+      ],
       "commits": [],
       "depth": 0,
       "description": "a post shows its likes, and the feed ranks by them",
@@ -405,7 +418,7 @@
             "why": true
           },
           "bar": [],
-          "chain": false,
+          "chain": true,
           "chips": [],
           "column": 2,
           "depth": 0,
@@ -450,9 +463,15 @@
             "why": true
           },
           "bar": [],
-          "chain": true,
-          "chips": [],
-          "column": 3,
+          "chain": false,
+          "chips": [
+            {
+              "count": 1,
+              "mark": "meets",
+              "words": "meets other tasks on 1 node"
+            }
+          ],
+          "column": 2,
           "depth": 0,
           "description": "rank by the count of likes",
           "description_from": null,
@@ -588,15 +607,7 @@
       },
       {
         "from": "likes:save",
-        "to": "likes:count"
-      },
-      {
-        "from": "likes:save",
         "to": "likes:router"
-      },
-      {
-        "from": "likes:count",
-        "to": "likes:rank"
       }
     ],
     "lanes": [
@@ -606,9 +617,7 @@
     "leaves": [
       "likes:like",
       "likes:save",
-      "likes:count",
-      "likes:router",
-      "likes:rank"
+      "likes:router"
     ],
     "of": {
       "leaf": "likes:save"

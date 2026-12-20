@@ -757,7 +757,6 @@ fn drop_task(
         let because = match need.kind {
             NeedKind::Ghost | NeedKind::Giver => "reads what this creates",
             NeedKind::Typed => "has a need on it, by hand",
-            NeedKind::Order => "comes after it on a node both write",
             NeedKind::Removal => "waits for what it removes",
         }
         .to_string();

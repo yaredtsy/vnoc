@@ -337,17 +337,31 @@ impl Draw<'_> {
 
     fn chips_of(&self, id: &TaskId) -> Vec<Chip> {
         let has_claim = self.plan.task(id).is_some_and(|n| n.file.claim.is_some());
+        let mut chips = Vec::new();
+        let meets = self.computed.meets_of(self.plan, id);
+        if meets.nodes > 0 {
+            chips.push(Chip {
+                mark: "meets",
+                count: meets.nodes,
+                words: format!(
+                    "meets other tasks on {} {}",
+                    meets.nodes,
+                    if meets.nodes == 1 { "node" } else { "nodes" }
+                ),
+            });
+        }
         match self.handed(id) {
-            n if has_claim && n > 0 => vec![Chip {
+            n if has_claim && n > 0 => chips.push(Chip {
                 mark: "↩",
                 count: n,
                 words: format!(
                     "changed hands {n} {}",
                     if n == 1 { "time" } else { "times" }
                 ),
-            }],
-            _ => Vec::new(),
+            }),
+            _ => {}
         }
+        chips
     }
 
     fn right_of(&self, id: &TaskId, kind: RowKind) -> Option<Right> {
@@ -637,6 +651,8 @@ pub struct PanelCounts {
     pub touches: usize,
     pub waits_for: usize,
     pub waited_for_by: usize,
+    /// the meetings
+    pub meets: usize,
     /// a parent: the tasks under it that are not dropped
     pub under: usize,
     pub dropped: usize,
@@ -780,6 +796,7 @@ fn panel_of(ctx: &Ctx, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
         touches: sections.touches.len(),
         waits_for: sections.waits_for.flat.len(),
         waited_for_by: sections.waited_for_by.flat.len(),
+        meets: sections.meets.len(),
         under: children.len(),
         dropped: dropped.len(),
         rules: sections.rules.len(),

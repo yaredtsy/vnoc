@@ -72,7 +72,9 @@ export function bigPlan(top) {
       out.push(`[[task]]\nkey = "${unit.key}-${p}"\nunder = "${unit.key}"\ntitle = "${unit.title}, part ${p + 1}"\n`);
       for (let l = 0; l < 10; l++) {
         const own = u === 0 && p === 0 && l === 0 ? 'due = "2027-02-01"\n' : "";
-        out.push(`[[task]]\nkey = "${unit.key}-${p}-${l}"\nunder = "${unit.key}-${p}"\ncreates = "blog/gen/${unit.key}_${p}.py::${unit.key}_${p}_step_${l}"\nnode-kind = "function"\ndescription = "step ${l + 1} of part ${p + 1} of ${unit.title.toLowerCase()}"\n${own}`);
+        // each step builds on the one before it: what it reads is what it waits for
+        const builds = l > 0 ? `\n[[task.reads]]\nnode = "blog/gen/${unit.key}_${p}.py::${unit.key}_${p}_step_${l - 1}"\nwhy = "builds on the step before it"\n` : "";
+        out.push(`[[task]]\nkey = "${unit.key}-${p}-${l}"\nunder = "${unit.key}-${p}"\ncreates = "blog/gen/${unit.key}_${p}.py::${unit.key}_${p}_step_${l}"\nnode-kind = "function"\ndescription = "step ${l + 1} of part ${p + 1} of ${unit.title.toLowerCase()}"\n${own}${builds}`);
       }
     }
   }

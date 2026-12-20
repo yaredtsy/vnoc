@@ -1,4 +1,4 @@
 proposed  f2w0  2      Follow users              since 2026-12-01 09:30
 proposed  d3r0  3      Rename Post.body to text  since 2026-12-01 09:30
-question  k1b2  1.1.2  save_like                 "may a user like their own post?" · 1 yes (the agent's pick) · 2 no · holds up 2 · since 2026-12-01 10:30
+question  k1b2  1.1.2  save_like                 "may a user like their own post?" · 1 yes (the agent's pick) · 2 no · holds up 1 · since 2026-12-01 10:30
 review    k1b1  1.1.1  Like                      since 2026-12-01 11:00

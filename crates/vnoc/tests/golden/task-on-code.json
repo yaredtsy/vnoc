@@ -426,8 +426,8 @@
           "mark": "·",
           "number": "1.1.3",
           "role": "reads",
-          "state": "waiting",
-          "state_mark": "⊘",
+          "state": "ready",
+          "state_mark": "○",
           "task": "likes:count"
         }
       ]

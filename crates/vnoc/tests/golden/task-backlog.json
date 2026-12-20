@@ -124,7 +124,13 @@
                 }
               ],
               "changed": null,
-              "chips": [],
+              "chips": [
+                {
+                  "count": 2,
+                  "mark": "meets",
+                  "words": "meets other tasks on 2 nodes"
+                }
+              ],
               "depth": 0,
               "description": "people can like a post, and see how many likes it has",
               "description_from": null,
@@ -184,7 +190,13 @@
                 }
               ],
               "changed": null,
-              "chips": [],
+              "chips": [
+                {
+                  "count": 1,
+                  "mark": "meets",
+                  "words": "meets other tasks on 1 node"
+                }
+              ],
               "depth": 0,
               "description": "a user follows other users, and the feed shows the posts of the ones they follow",
               "description_from": null,
@@ -244,7 +256,13 @@
                 }
               ],
               "changed": null,
-              "chips": [],
+              "chips": [
+                {
+                  "count": 2,
+                  "mark": "meets",
+                  "words": "meets other tasks on 2 nodes"
+                }
+              ],
               "depth": 0,
               "description": "the field body of a post becomes text, in every node that reads or writes it",
               "description_from": null,

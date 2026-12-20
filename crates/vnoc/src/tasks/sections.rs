@@ -167,6 +167,28 @@ pub struct Waits {
     pub flat: Vec<Relation>,
 }
 
+/// One meeting of two tasks on a node, from the side of the task the panel is about (`model/00` §5): information, never a wait.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MeetRow {
+    /// the leaf outside, as a task row
+    pub row: RowView,
+    /// the leaf under the task that meets it; none when the task is that leaf
+    pub mine: Option<MeetMine>,
+    pub node: NodeRef,
+    /// the situation's name: `both-change`
+    pub name: String,
+    /// its words: *both change it*
+    pub words: String,
+}
+
+/// The leaf under a task that meets another: its id, to select it, its number and what it is called.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MeetMine {
+    pub id: String,
+    pub number: Option<String>,
+    pub line: String,
+}
+
 /// Where a rule comes from, as data: the page makes a link of it (a task: select it; a node: reveal it).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -279,6 +301,8 @@ pub struct Sections {
     pub touches: Vec<TouchRow>,
     pub waits_for: Waits,
     pub waited_for_by: Waits,
+    /// what the leaves under the task meet outside it, one row for each meeting (`model/00` §5)
+    pub meets: Vec<MeetRow>,
     /// the command
     pub check: Option<String>,
     pub rules: Vec<RuleRow>,
@@ -330,6 +354,7 @@ pub(super) fn sections(
         touches: touches(ctx, id, allows),
         waits_for: grouped(draw, id, waits_on(draw, id), true),
         waited_for_by: grouped(draw, id, waited_on(draw, id), false),
+        meets: meet_rows(ctx, draw, id),
         check: brief.check.clone(),
         rules: rules(ctx, &told),
         documents: told
@@ -498,15 +523,6 @@ fn reason_of(draw: &Draw, need: &Need, waiting: bool) -> Reason {
             }
             _ => ("needs it".to_string(), None),
         },
-        NeedKind::Order => (
-            if waiting {
-                "goes after it on"
-            } else {
-                "goes after this on"
-            }
-            .to_string(),
-            node.map(node_ref),
-        ),
         NeedKind::Removal => (
             if waiting { "uses" } else { "removes" }.to_string(),
             node.map(node_ref),
@@ -532,6 +548,29 @@ fn node_ref_of(computed: &Computed, address: &Address, held: Option<&Touch>) -> 
         held.and_then(|t| t.id.as_ref()),
         held.and_then(|t| t.kind.as_ref()),
     )
+}
+
+/// What the leaves under `id` meet outside it, a row for each meeting, in the order of the plan.
+fn meet_rows(ctx: &Ctx, draw: &Draw, id: &TaskId) -> Vec<MeetRow> {
+    let plan = ctx.plan;
+    let leaf = plan.children(id).is_empty();
+    ctx.computed
+        .meets_of(plan, id)
+        .groups
+        .into_iter()
+        .flat_map(|g| g.with)
+        .map(|m| MeetRow {
+            row: draw.row(&m.other, plan.parent(&m.other), 0),
+            mine: (!leaf).then(|| MeetMine {
+                id: m.mine.to_string(),
+                number: plan.number(&m.mine).map(str::to_string),
+                line: brief::title_of(plan, &m.mine),
+            }),
+            node: node_ref_of(ctx.computed, &m.node, None),
+            name: m.name.as_str().to_string(),
+            words: m.name.words().to_string(),
+        })
+        .collect()
 }
 
 /// The tasks that `id` waits for, each with why: one row for each task, however many ways it is waited for.

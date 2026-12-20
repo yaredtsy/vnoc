@@ -653,6 +653,8 @@ export type Notes =
         touches: { role: string; mark: string; node: string; name: string; kind: string; file: string | null; why: string | null; place: string; implied: { path: string; says: string }[]; edit: boolean }[];
         waitsFor: { number: string | null; line: string; mark: string; named: string | null; reason: string; node: string | null; more: number }[];
         waitedForBy: { number: string | null; line: string; mark: string; named: string | null; reason: string; node: string | null; more: number }[];
+        /** what the leaves under the task meet outside it: the leaf outside, the one under the task (null when it is that leaf), the node, the situation's name */
+        meets: { number: string | null; line: string; mine: string | null; node: string; name: string }[];
         check: string | null;
         rules: { lines: string[]; from: string; source: string }[];
         documents: { at: string; why: string; because: string }[];

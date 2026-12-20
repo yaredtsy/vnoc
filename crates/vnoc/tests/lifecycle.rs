@@ -5920,7 +5920,7 @@ fn the_tree_is_the_units_each_with_its_parts_and_its_leaves() {
             "  ◎ 1.1  Store likes",
             "    ◎ 1.1.1 + Like",
             "    ◐ 1.1.2 + save_like   [claude-A]",
-            "    ⊘ 1.1.3 + count_likes   [needs 1.1.2]",
+            "    ○ 1.1.3 + count_likes",
             "  ⊘ 1.2  Show them",
             "    ⊘ 1.2.1 + like_post   [needs 1.1.2]",
             "    ⊘ 1.2.2 ✎ rank_posts   [needs 1.1.3]",
@@ -6210,7 +6210,8 @@ fn the_tree_and_the_panels_are_the_golden_files() {
     tree["rev"] = json!(0); // the number of writes is not what is kept
     golden("task-tree.json", &tree, &ids);
     for (file, name) in [
-        ("task-panel.json", "likes:count"),
+        ("task-panel.json", "likes:rank"),
+        ("task-panel-waited.json", "likes:count"),
         ("task-panel-parent.json", "likes:store"),
         ("task-panel-list.json", "rename:users"),
     ] {
@@ -6284,13 +6285,7 @@ fn the_panel_of_a_leaf_is_its_sections_and_the_agents_brief_is_what_show_prints(
         .iter()
         .map(relation_line)
         .collect();
-    assert_eq!(
-        by,
-        [
-            "1.2.1 like_post · reads save_like",
-            "1.1.3 count_likes · goes after this on likes.py"
-        ]
-    );
+    assert_eq!(by, ["1.2.1 like_post · reads save_like"]);
     let shown = &panel["brief"]["waits"];
     assert_eq!(
         shown.as_array().unwrap().len(),
@@ -7218,7 +7213,7 @@ fn the_list_at_all_tasks_has_every_task_of_the_three_units_in_the_plans_order_an
     assert_eq!(list_lines(&view), as_tree);
     assert_eq!(view["total"].as_u64().unwrap() as usize, as_tree.len());
     assert_eq!(
-        view["summary"], "14 leaves · 1 doing · 1 review · 1 ready · 3 waiting · 8 proposed",
+        view["summary"], "14 leaves · 1 doing · 1 review · 2 ready · 2 waiting · 8 proposed",
         "{}",
         view["summary"]
     );
@@ -7270,7 +7265,7 @@ fn the_list_at_all_tasks_has_every_task_of_the_three_units_in_the_plans_order_an
         "depth is from the focus"
     );
     assert_eq!(
-        focused["summary"], "6 leaves · 1 doing · 1 review · 1 ready · 3 waiting",
+        focused["summary"], "6 leaves · 1 doing · 1 review · 2 ready · 2 waiting",
         "{}",
         focused["summary"]
     );
@@ -7686,6 +7681,13 @@ fn thousand_tasks_plan() -> String {
                 text += &format!(
                     "\n[[task]]\nkey = \"u{u}p{p}l{l}\"\nunder = \"u{u}p{p}\"\ncreates = \"blog/gen/u{u}p{p}.py::step_{u}_{p}_{l}\"\nnode-kind = \"function\"\ndescription = \"makes step {l} of part {p} of unit {u}\"\n"
                 );
+                // each step builds on the one before it: a chain of ten, made of what each reads
+                if l > 0 {
+                    text += &format!(
+                        "\n[[task.reads]]\nnode = \"blog/gen/u{u}p{p}.py::step_{u}_{p}_{}\"\nwhy = \"builds on the step before it\"\n",
+                        l - 1
+                    );
+                }
             }
         }
     }
@@ -8992,16 +8994,16 @@ fn the_order_of_likes_has_four_columns_the_longest_chain_ends_at_the_ranking_and
     let columns = order_columns(&view);
     let col = |n: &str| columns[n];
     assert_eq!(col("1.1.1"), 0, "{columns:?}");
-    assert_eq!(col("1.1.2"), 1, "{columns:?}");
-    assert_eq!((col("1.1.3"), col("1.2.1")), (2, 2), "{columns:?}");
-    assert_eq!(col("1.2.2"), 3, "{columns:?}");
+    // 1.1.2 and 1.1.3 each read `Like`; they write into one new file, which is no order between them
+    assert_eq!((col("1.1.2"), col("1.1.3")), (1, 1), "{columns:?}");
+    assert_eq!((col("1.2.1"), col("1.2.2")), (2, 2), "{columns:?}");
     let titles: Vec<&str> = view["columns"]
         .as_array()
         .unwrap()
         .iter()
         .map(|c| c["title"].as_str().unwrap())
         .collect();
-    assert_eq!(titles, ["now", "then", "after that", "after that +1"]);
+    assert_eq!(titles, ["now", "then", "after that"]);
     // the arrow from save_like to like_post says what is read, and who makes it
     let arrow = order_arrow(&view, &ids, "1.1.2", "1.2.1");
     assert_eq!(arrow["reason"], "reads `save_like`, which 1.1.2 creates");
@@ -9014,33 +9016,36 @@ fn the_order_of_likes_has_four_columns_the_longest_chain_ends_at_the_ranking_and
         arrow["between"], true,
         "from the lane of Store likes to Show them"
     );
-    // inside a lane: two leaves that write into one new file go in an order
-    let inside = order_arrow(&view, &ids, "1.1.2", "1.1.3");
-    assert_eq!(inside["between"], false);
-    assert_eq!(inside["kind"], "order");
-    assert_eq!(inside["reason"], "goes after 1.1.2: both write `likes.py`");
-    // an arrow only where no other way gives the order (TK34d): 1.1.1 → 1.1.3 is implied through 1.1.2, so four arrows are drawn, not five; the needs are all counted
+    // inside a lane: two leaves that write into one new file have no arrow between them: the Order draws needs only, and a meeting is no need
     let arrows = order_arrow_lines(&view);
+    assert!(
+        !arrows.contains(&"1.1.2 → 1.1.3".to_string()),
+        "no arrow between 1.1.2 and 1.1.3: {arrows:?}"
+    );
+    // an arrow only where no other way gives the order (TK34d): four needs, four arrows
     assert_eq!(arrows.len(), 4, "{arrows:?}");
     assert!(
-        !arrows.contains(&"1.1.1 → 1.1.3".to_string()),
-        "1.1.1 → 1.1.3 is implied: {arrows:?}"
+        arrows.contains(&"1.1.1 → 1.1.3".to_string()),
+        "1.1.3 reads `Like` and waits for 1.1.1 alone: {arrows:?}"
     );
     assert_eq!(view["head"]["size"], "2 lanes · 6 leaves");
-    // the longest chain: four leaves, to the ranking
-    assert_eq!(view["head"]["chain_length"], 4);
-    assert_eq!(view["head"]["chain_words"], "the longest chain: 4 leaves");
+    // the longest chain: three leaves, to a read of what is made before it
+    assert_eq!(view["head"]["chain_length"], 3);
+    assert_eq!(view["head"]["chain_words"], "the longest chain: 3 leaves");
     let chain = view["head"]["chain"].as_array().unwrap();
-    assert_eq!(chain.len(), 4);
+    assert_eq!(chain.len(), 3);
     let last = view["lanes"]
         .as_array()
         .unwrap()
         .iter()
         .flat_map(|l| l["leaves"].as_array().unwrap().iter())
-        .find(|l| l["id"] == chain[3])
+        .find(|l| l["id"] == chain[2])
         .unwrap();
-    assert_eq!(last["number"], "1.2.2");
-    // the leaf most others wait for says so: save_like is waited for by count_likes (it writes after it) and like_post
+    assert!(
+        last["number"] == "1.2.1" || last["number"] == "1.2.2",
+        "{last}"
+    );
+    // the leaf most others wait for says so: save_like is waited for by like_post
     let waited: Vec<(String, u64)> = view["lanes"]
         .as_array()
         .unwrap()
@@ -9053,7 +9058,8 @@ fn the_order_of_likes_has_four_columns_the_longest_chain_ends_at_the_ranking_and
             )
         })
         .collect();
-    assert!(waited.contains(&("1.1.2".to_string(), 2)), "{waited:?}");
+    assert!(waited.contains(&("1.1.1".to_string(), 2)), "{waited:?}");
+    assert!(waited.contains(&("1.1.2".to_string(), 1)), "{waited:?}");
     // the lanes: the parts of likes
     let lanes: Vec<&str> = view["lanes"]
         .as_array()
@@ -9115,7 +9121,7 @@ fn the_chain_of_a_picked_leaf_or_arrow_is_the_cores_both_ways_and_none_of_the_ot
             .unwrap()
             .to_string()
     };
-    // `1.1.2 save_like`: what it waits for (1.1.1) and what waits for it (1.1.3, 1.2.1, 1.2.2)
+    // `1.1.2 save_like`: what it waits for (1.1.1) and what waits for it (1.2.1; 1.1.3 writes into the same new file, which is no order)
     let save_like = id_of_number(&plain, "1.1.2");
     let view = core
         .request(
@@ -9125,7 +9131,7 @@ fn the_chain_of_a_picked_leaf_or_arrow_is_the_cores_both_ways_and_none_of_the_ot
         .unwrap();
     assert_eq!(
         selection_numbers(&view),
-        ["1.1.1", "1.1.2", "1.1.3", "1.2.1", "1.2.2"]
+        ["1.1.1", "1.1.2", "1.2.1"]
     );
     assert_eq!(view["selection"]["of"]["leaf"], save_like.as_str());
     let mut kept = view.clone();
@@ -10051,7 +10057,9 @@ fn the_board_focused_on_likes_with_leaves_puts_each_leaf_in_the_column_of_the_st
     let waiting = board_card(&board, "1.2.1");
     assert_eq!(waiting["waiting"], true);
     assert_eq!(waiting["right"]["text"], "needs 1.1.2");
-    assert_eq!(board_card(&board, "1.1.3")["right"]["text"], "needs 1.1.2");
+    // 1.1.3 writes into the new file 1.1.2 writes into: that is no order, so it waits for nothing and is ready
+    assert_eq!(board_card(&board, "1.1.3")["waiting"], false);
+    assert!(board_card(&board, "1.1.3")["right"].is_null());
     // in *Todo* no ready card is after a waiting one, in any lane
     for lane in board["lanes"].as_array().unwrap() {
         let flags: Vec<bool> = lane["cells"][0]["cards"]
@@ -10105,7 +10113,7 @@ fn the_board_focused_on_likes_with_leaves_puts_each_leaf_in_the_column_of_the_st
 }
 
 #[test]
-fn two_cards_meet_where_they_write_a_node_and_only_when_both_are_on_the_board() {
+fn two_cards_meet_where_their_touches_meet_and_only_when_both_are_on_the_board() {
     let (root, ids) = tasks_planned("board-meets");
     let rename = id_of(&ids, "rename:rename").to_string();
     let mut core = list_core(&root, "2026-12-15");
@@ -10145,8 +10153,13 @@ fn two_cards_meet_where_they_write_a_node_and_only_when_both_are_on_the_board() 
         "1.2.2",
         "it goes both ways"
     );
+    // `Like` reads `Post`, which the rename's `post` leaf changes: *read while changed* is a meeting too
+    let like = &board_card(&after, "1.1.1")["meets"];
+    assert_eq!(like.as_array().unwrap().len(), 1, "{like}");
+    assert_eq!(like[0]["number"], "3.1");
+    assert_eq!(like[0]["nodes"], json!(["blog/models/post.py::Post"]));
     // a leaf that touches no node of another card meets nothing
-    assert_eq!(board_card(&after, "1.1.1")["meets"], json!([]));
+    assert_eq!(board_card(&after, "1.1.2")["meets"], json!([]));
     // a card that is a parent meets through its leaves
     let cards = core.request("vnoc/tasksBoard", json!({})).unwrap();
     assert_eq!(board_card(&cards, "1")["meets"][0]["number"], "3");
@@ -10260,8 +10273,17 @@ fn big_plan(top: &str) -> String {
                 } else {
                     ""
                 };
+                // each step builds on the one before it: what it reads is what it waits for
+                let builds = if l > 0 {
+                    format!(
+                        "\n[[task.reads]]\nnode = \"blog/gen/{key}_{p}.py::{key}_{p}_step_{}\"\nwhy = \"builds on the step before it\"\n",
+                        l - 1
+                    )
+                } else {
+                    String::new()
+                };
                 out.push(format!(
-                    "[[task]]\nkey = \"{key}-{p}-{l}\"\nunder = \"{key}-{p}\"\ncreates = \"blog/gen/{key}_{p}.py::{key}_{p}_step_{l}\"\nnode-kind = \"function\"\ndescription = \"step {} of part {} of {}\"\n{own}",
+                    "[[task]]\nkey = \"{key}-{p}-{l}\"\nunder = \"{key}-{p}\"\ncreates = \"blog/gen/{key}_{p}.py::{key}_{p}_step_{l}\"\nnode-kind = \"function\"\ndescription = \"step {} of part {} of {}\"\n{own}{builds}",
                     l + 1,
                     p + 1,
                     title.to_lowercase()
@@ -10384,12 +10406,12 @@ fn the_waits_of_a_panel_are_grouped_by_where_the_tasks_are_and_a_group_opens_one
     let save = panel(&mut core, "1.1.2");
     let mut by = Vec::new();
     wait_lines(&save["sections"]["waited_for_by"]["tree"], 0, &mut by);
-    assert_eq!(by, ["1.1.3", "1.2.1"]);
+    assert_eq!(by, ["1.2.1"]);
     let flat: Vec<&str> = save["sections"]["waited_for_by"]["flat"]
         .as_array()
         .unwrap()
         .iter()
         .map(|r| r["row"]["number"].as_str().unwrap())
         .collect();
-    assert_eq!(flat, ["1.2.1", "1.1.3"]);
+    assert_eq!(flat, ["1.2.1"]);
 }

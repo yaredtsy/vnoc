@@ -7,6 +7,7 @@ import { TaskRow } from "../look/TaskRow.tsx";
 import { selectTask, setEditing, togglePlanAll, useTaskPanel } from "../store.ts";
 import { Fields, Lists } from "./Lists.tsx";
 import { InPlace } from "./InPlace.tsx";
+import { Meets } from "./Meets.tsx";
 import { Notices } from "./Notices.tsx";
 import { Relations } from "./Relations.tsx";
 import { Section } from "./Section.tsx";
@@ -110,6 +111,7 @@ export function BriefTab({ id, panel, columns }: { id: string; panel: TaskPanel;
           )}
           <Relations name="Waits for" part="waits-for" count={counts.waits_for} waits={s.waits_for} />
           <Relations name="Waited for by" part="waited-for-by" count={counts.waited_for_by} waits={s.waited_for_by} />
+          <Meets count={counts.meets} meets={s.meets} />
           <Lists id={id} sections={s} counts={counts} canEditRules={allows.rules} />
           <Fields sections={s} />
         </div>

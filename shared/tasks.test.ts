@@ -33,8 +33,9 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TaskRow: { right: { type: "TaskRight" }, allows: { type: "TaskAllows" }, node: { type: "TaskNodeRef" }, bar: { type: "TaskBarPiece", list: true }, chips: { type: "TaskChip", list: true }, touch: { type: "TaskTouch" } },
   TaskAnswer: { task: { type: "TaskPanel" } },
   TaskPanel: { row: { type: "TaskRow" }, sections: { type: "TaskSections" }, children: { type: "TaskRow", list: true }, dropped: { type: "TaskRow", list: true }, log: { type: "TaskLogEntry", list: true }, plan: { type: "TaskPlanSummary" }, buttons: { type: "TaskButton", list: true } },
-  TaskSections: { sent_back: { type: "TaskSentBack" }, handoff: { type: "TaskHandoffNote" }, touches: { type: "TaskTouchRow", list: true }, waits_for: { type: "TaskWaits" }, waited_for_by: { type: "TaskWaits" }, rules: { type: "TaskRuleRow", list: true }, documents: { type: "TaskDocumentRow", list: true }, fields: { type: "TaskFields" } },
+  TaskSections: { sent_back: { type: "TaskSentBack" }, handoff: { type: "TaskHandoffNote" }, touches: { type: "TaskTouchRow", list: true }, waits_for: { type: "TaskWaits" }, waited_for_by: { type: "TaskWaits" }, meets: { type: "TaskMeetRow", list: true }, rules: { type: "TaskRuleRow", list: true }, documents: { type: "TaskDocumentRow", list: true }, fields: { type: "TaskFields" } },
   TaskTouchRow: { node: { type: "TaskNodeRef" }, place: { type: "TaskPlace" }, implied: { type: "TaskImplied", list: true } },
+  TaskMeetRow: { row: { type: "TaskRow" }, mine: { type: "TaskMeetMine" }, node: { type: "TaskNodeRef" } },
   TaskWaits: { flat: { type: "TaskRelation", list: true }, tree: { type: "TaskWaitRow", list: true } },
   TaskWaitRow: { row: { type: "TaskRow" }, reason: { type: "TaskReason" } },
   TaskRelation: { row: { type: "TaskRow" }, reason: { type: "TaskReason" } },
@@ -128,7 +129,7 @@ test("the answers about a node are a TasksTree and a TasksList whose rows say ho
 });
 
 test("the task-panel goldens are TaskAnswers, a TaskPanel in each", () => {
-  for (const name of ["task-panel.json", "task-panel-parent.json", "task-panel-list.json", "task-panel-proposed.json"]) {
+  for (const name of ["task-panel.json", "task-panel-waited.json", "task-panel-parent.json", "task-panel-list.json", "task-panel-proposed.json"]) {
     const golden = read(name);
     check("TaskAnswer", golden, name);
     assert.ok(golden.task, `${name} has a task`);
@@ -137,8 +138,8 @@ test("the task-panel goldens are TaskAnswers, a TaskPanel in each", () => {
   assert.ok(read("task-panel-parent.json").task.children.length > 0, "a parent's panel has its children as rows");
   assert.ok(read("task-panel.json").task.log.length > 0, "a log entry is in a golden");
   // every section the page draws has a value in some golden, so that its keys are checked against a real one
-  const all = ["task-panel.json", "task-panel-parent.json", "task-panel-list.json", "task-panel-proposed.json"].map((n) => read(n).task.sections);
-  for (const key of ["touches", "waits_for", "waited_for_by", "rules", "documents"]) assert.ok(all.some((s) => (Array.isArray(s[key]) ? s[key] : s[key].flat).length > 0), `a golden has ${key}`);
+  const all = ["task-panel.json", "task-panel-waited.json", "task-panel-parent.json", "task-panel-list.json", "task-panel-proposed.json"].map((n) => read(n).task.sections);
+  for (const key of ["touches", "waits_for", "waited_for_by", "meets", "rules", "documents"]) assert.ok(all.some((s) => (Array.isArray(s[key]) ? s[key] : s[key].flat).length > 0), `a golden has ${key}`);
 });
 
 test("the tree's legend has the nine marks and the five roles, a parent's row has its bar and every row its chips", () => {
@@ -207,8 +208,8 @@ test("the task-order goldens are TasksOrders: lanes, columns and arrows with the
   for (const name of ["task-order.json", "task-order-hand.json", "task-order-outside.json", "task-order-chain.json", "task-order-folded.json", "task-order-opened.json"]) check("TasksOrder", read(name), name);
   assert.deepEqual(problems.slice(before), []);
   const top = read("task-order.json");
-  assert.deepEqual(top.columns.map((c: any) => c.title), ["now", "then", "after that", "after that +1"]);
-  assert.equal(top.head.chain_words, "the longest chain: 4 leaves");
+  assert.deepEqual(top.columns.map((c: any) => c.title), ["now", "then", "after that"]);
+  assert.equal(top.head.chain_words, "the longest chain: 3 leaves");
   assert.equal(top.head.chain.length, top.head.chain_length);
   // every arrow joins two leaves of the lanes, and the leaves are in the order of their columns
   const leaves = new Map<string, any>(top.lanes.flatMap((l: any) => l.leaves).map((l: any) => [l.id, l]));

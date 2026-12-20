@@ -73,6 +73,8 @@ pub struct Brief {
     pub check: Option<String>,
     /// what a leaf that waits is waiting for
     pub waits: Vec<Wait>,
+    /// where its work meets other tasks': what the leaves under it meet outside it, each with the node and the name of the meeting. Information, never a wait
+    pub meets: Vec<MeetLine>,
     /// a task with subtasks: its children, one row each
     pub children: Vec<Child>,
     pub rules: Rules,
@@ -267,6 +269,21 @@ pub struct Wait {
     /// who has it, when someone does
     pub held_by: Option<String>,
     pub shown: String,
+}
+
+/// One meeting of two tasks on a node, from the side of the task the brief is about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MeetLine {
+    /// the label of the leaf outside
+    pub with: String,
+    pub with_id: String,
+    /// the label of the leaf under this task that meets it; none when the task is that leaf
+    pub mine: Option<String>,
+    pub node: String,
+    /// the situation's name: `both-change`
+    pub name: String,
+    /// its words: *both change it*
+    pub words: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -582,6 +599,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         }),
         check,
         waits: waits(ctx, task),
+        meets: meets(ctx, task),
         children,
         rules: rules(plan, &told, task),
         skills: told
@@ -720,6 +738,26 @@ fn waits(ctx: &Ctx, task: &TaskId) -> Vec<Wait> {
         });
     }
     out
+}
+
+/// What the leaves under the task meet outside it, one line for each meeting, in the order of the plan (`model/00` §5).
+fn meets(ctx: &Ctx, task: &TaskId) -> Vec<MeetLine> {
+    let plan = ctx.plan;
+    let leaf = plan.children(task).is_empty();
+    ctx.computed
+        .meets_of(plan, task)
+        .groups
+        .into_iter()
+        .flat_map(|g| g.with)
+        .map(|m| MeetLine {
+            with: plan.label(&m.other),
+            with_id: m.other.to_string(),
+            mine: (!leaf).then(|| plan.label(&m.mine)),
+            node: m.node.to_string(),
+            name: m.name.as_str().to_string(),
+            words: m.name.words().to_string(),
+        })
+        .collect()
 }
 
 /// The lines of the log that say what changed since the task was planned: a node it reads has another name.
@@ -1202,6 +1240,21 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
             rows.push((w.on.to_string(), format!("{what}  ({who})")));
         }
         put(&mut all, "WAITS FOR", columns(&rows));
+    }
+
+    if !brief.meets.is_empty() {
+        let rows: Vec<(String, String)> = brief
+            .meets
+            .iter()
+            .map(|m| {
+                let who = match &m.mine {
+                    Some(mine) => format!("{mine} ~ {}", m.with),
+                    None => m.with.clone(),
+                };
+                (who, format!("{} · {}", m.node, m.name))
+            })
+            .collect();
+        put(&mut all, "MEETS", columns(&rows));
     }
 
     if !brief.children.is_empty() {

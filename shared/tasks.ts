@@ -774,11 +774,11 @@ export interface TaskBoardColumn {
   empty: string;
 }
 
-/** Another card that writes a node a card writes. */
+/** Another card whose leaves meet this one's. */
 export interface TaskBoardMeet {
   id: string;
   number: string | null;
-  /** the addresses of the nodes both write */
+  /** the addresses of the nodes they meet on */
   nodes: string[];
 }
 
@@ -1201,6 +1201,8 @@ export interface TaskSections {
   touches: TaskTouchRow[];
   waits_for: TaskWaits;
   waited_for_by: TaskWaits;
+  /** what the leaves under the task meet outside it, a row for each meeting (information: no wait comes from one) */
+  meets: TaskMeetRow[];
   /** the command */
   check: string | null;
   rules: TaskRuleRow[];
@@ -1208,11 +1210,32 @@ export interface TaskSections {
   fields: TaskFields;
 }
 
+/** The leaf under a task that meets another: its id, to select it, its number and what it is called. */
+export interface TaskMeetMine {
+  id: string;
+  number: string | null;
+  line: string;
+}
+
+/** One meeting of two tasks on a node, from the side of the task the panel is about. */
+export interface TaskMeetRow {
+  /** the leaf outside, as a task row */
+  row: TaskRow;
+  /** the leaf under the task that meets it; null when the task is that leaf */
+  mine: TaskMeetMine | null;
+  node: TaskNodeRef;
+  /** the situation's name: `both-change` */
+  name: string;
+  /** its words: *both change it* */
+  words: string;
+}
+
 /** How many rows each block of a panel has: the number at the block's name. The core counts. */
 export interface TaskPanelCounts {
   touches: number;
   waits_for: number;
   waited_for_by: number;
+  meets: number;
   /** a parent: the tasks under it that are not dropped */
   under: number;
   dropped: number;

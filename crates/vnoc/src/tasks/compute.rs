@@ -1,21 +1,23 @@
 //! What is computed from a plan and the code, and never stored (`docs/29-tasks/model/00-one-rule.md` §2 line 3, `model/01` §2 and §3, `model/02`, `model/03`;
 //! `build/03` TK3): the ghosts, the needs, the order inside a unit, ready and waiting, a parent's state, what a task waits for.
 //!
-//! Pure: it is given a [`Plan`] and a [`Code`], and reads no disk. The needs come from five places and are one list ([`Need`]):
+//! Pure: it is given a [`Plan`] and a [`Code`], and reads no disk. The needs come from four places and are one list ([`Need`]):
 //!
 //! | kind | from |
 //! |---|---|
 //! | [`NeedKind::Ghost`] | a leaf that reads, changes or writes into a node another leaf creates (`model/02` §2, `model/03` §1) |
 //! | [`NeedKind::Giver`] | a read or a change of a node nothing creates yet, `from` a task that will (a draft: never met) |
-//! | [`NeedKind::Order`] | two leaves of one unit that write one node, or one inside the other (`model/03` §2) |
 //! | [`NeedKind::Removal`] | a `removes` leaf waits for everything of its unit that reads or changes what it removes, or writes a node that names it, but not for a task that removes such a node (`model/01` §3) |
 //! | [`NeedKind::Typed`] | `[[need]]` in a `task.toml`: by hand, or from an answer |
+//!
+//! Two open tasks whose touches name one node **meet** ([`Meeting`], `model/00` §5, `model/03` §3): information, never a need. They are kept for each leaf, and a parent has those of
+//! the leaves under it with leaves outside it ([`Computed::meets_of`]).
 //!
 //! A need is on a **leaf**. A need typed on a task with subtasks holds for every leaf
 //! under it (what is set on a task holds for everything under it). A need is *met* when the leaf it is on is in `review` or `done`, and when that leaf
 //! writes no code (a question, a thing done by hand), when it is `done`: answered, or passed.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use super::address::{Address, Kind};
 use super::code::{Code, Lie, chain, inside, lie, split_name};
@@ -72,7 +74,6 @@ pub struct Warning {
 pub enum NeedKind {
     Ghost,
     Giver,
-    Order,
     Removal,
     Typed,
 }
@@ -165,8 +166,8 @@ pub struct Item {
     pub unresolved: Vec<Address>,
 }
 
-/// A new node's container that its creation adds to: kept for the flags between units (TK14), and an order like any two writes on one node inside a
-/// unit (`model/01` §3).
+/// A new node's container that its creation adds to: two tasks that each create a node in one container that exists meet on it, mildly (*both add*,
+/// `model/01` §3). A container that is new and that no task creates is no meeting (`model/02` §2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImpliedAdd {
     pub task: TaskId,
@@ -174,6 +175,100 @@ pub struct ImpliedAdd {
     pub kind: Kind,
     /// the node the task creates in it
     pub node: Address,
+}
+
+// ------------------------------------------------------------------------------------------------------------------ meetings
+
+/// What two tasks that meet on a node are to each other (`model/00` §5, `model/03` §3): the five families, planned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum MeetName {
+    /// two writes on one node, one of them a `changes`
+    BothChange,
+    /// two `adds` on one node, or two creations in one container that exists
+    BothAdd,
+    /// one reads what the other changes
+    ReadWhileChanged,
+    /// two `creates` on one named address
+    BothCreate,
+    /// one removes what the other reads, changes or adds to
+    UsedWhileRemoved,
+}
+
+impl MeetName {
+    /// The situation's name (`model/03` §3): `both-change`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MeetName::BothChange => "both-change",
+            MeetName::BothAdd => "both-add",
+            MeetName::ReadWhileChanged => "read-while-changed",
+            MeetName::BothCreate => "both-create",
+            MeetName::UsedWhileRemoved => "used-while-removed",
+        }
+    }
+
+    /// The words of the flag, as a row says them: *both change it*.
+    pub fn words(self) -> &'static str {
+        match self {
+            MeetName::BothChange => "both change it",
+            MeetName::BothAdd => "both add to it",
+            MeetName::ReadWhileChanged => "read while changed",
+            MeetName::BothCreate => "both create it",
+            MeetName::UsedWhileRemoved => "used while removed",
+        }
+    }
+}
+
+/// Two open leaves whose touches name one node: one record, the two tasks, the node and the name. A meeting is information and makes no need.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Meeting {
+    /// the one that comes first in the plan
+    pub a: TaskId,
+    pub b: TaskId,
+    /// the node they meet on: the whole one, when one touch is inside the other's node
+    pub node: Address,
+    pub name: MeetName,
+}
+
+/// What a task meets, added up: the meetings of the leaves under it with leaves outside it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Meets {
+    /// the tasks outside it that it meets, each named at its own level, in the order of the plan
+    pub groups: Vec<MeetGroup>,
+    /// how many nodes they meet on, each counted once
+    pub nodes: usize,
+}
+
+/// One outside task, and where it meets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeetGroup {
+    /// the task directly under the deepest task above both (*Rename Post.body*)
+    pub outside: TaskId,
+    pub with: Vec<Met>,
+}
+
+/// One meeting, from the side of the task that is asked about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Met {
+    /// the leaf under the asked task (itself, when it is a leaf)
+    pub mine: TaskId,
+    /// the leaf outside it
+    pub other: TaskId,
+    pub node: Address,
+    pub name: MeetName,
+}
+
+/// What two touches on one node are to each other, by the table of `model/03` §3: none when they do not collide.
+fn meet_name(a: &Touch, b: &Touch) -> Option<MeetName> {
+    use Role::{Adds, Changes, Creates, Reads, Removes};
+    match (a.role, b.role) {
+        (Creates, Creates) => (a.node == b.node).then_some(MeetName::BothCreate),
+        (Creates, _) | (_, Creates) => None,
+        (Reads, Reads) | (Reads, Adds) | (Adds, Reads) | (Removes, Removes) => None,
+        (Reads, Changes) | (Changes, Reads) => Some(MeetName::ReadWhileChanged),
+        (Removes, _) | (_, Removes) => Some(MeetName::UsedWhileRemoved),
+        (Adds, Adds) => Some(MeetName::BothAdd),
+        _ => Some(MeetName::BothChange),
+    }
 }
 
 // ------------------------------------------------------------------------------------------------------------------ what a task waits for
@@ -354,6 +449,9 @@ pub struct Computed<'c> {
     needs: Vec<Need>,
     items: BTreeMap<TaskId, Item>,
     implied_adds: Vec<ImpliedAdd>,
+    meetings: Vec<Meeting>,
+    /// where in `meetings` each leaf's are
+    meets_at: HashMap<TaskId, Vec<usize>>,
     refusals: Vec<Refusal>,
     warnings: Vec<Warning>,
     order: BTreeMap<TaskId, usize>,
@@ -555,40 +653,15 @@ impl Builder<'_, '_> {
 
     // ---- inside a unit
 
-    fn inside_a_unit(&mut self, marks: &[Mark]) -> Vec<ImpliedAdd> {
+    /// The removals of a unit: what each waits for. (What two writes of one node do to each other is a meeting, not a need: [`Builder::meetings`].)
+    fn inside_a_unit(&mut self, marks: &[Mark]) {
         let plan = self.plan;
-        // the work of each owner: what its touches ask, and the adds that its creations imply
-        struct M {
-            touch: Touch,
-            implied: bool,
-        }
-        let mut implied_adds = Vec::new();
-        let mut by_owner: BTreeMap<TaskId, Vec<M>> = BTreeMap::new();
+        let mut by_owner: BTreeMap<TaskId, Vec<Touch>> = BTreeMap::new();
         for m in marks {
-            let list = by_owner.entry(m.owner.clone()).or_default();
-            list.push(M {
-                touch: m.touch.clone(),
-                implied: false,
-            });
-            if m.touch.role == Role::Creates && matches!(m.kind(), Kind::Function | Kind::Class) {
-                let links = chain(&m.touch.node, &m.kind());
-                for (container, k) in links.iter().take(links.len() - 1) {
-                    if matches!(k, Kind::File | Kind::Class) {
-                        let mut touch = Touch::new(Role::Adds, container.clone());
-                        touch.kind = Some(k.clone());
-                        list.push(M {
-                            touch,
-                            implied: true,
-                        });
-                        implied_adds.push(ImpliedAdd {
-                            task: m.owner.clone(),
-                            container: container.clone(),
-                            kind: k.clone(),
-                            node: m.touch.node.clone(),
-                        });
-                    }
-                }
-            }
+            by_owner
+                .entry(m.owner.clone())
+                .or_default()
+                .push(m.touch.clone());
         }
         // owners of one unit, in the order of the plan
         let mut units: BTreeMap<Option<TaskId>, Vec<TaskId>> = BTreeMap::new();
@@ -608,7 +681,7 @@ impl Builder<'_, '_> {
                     let (early, late) = (&owners[i], &owners[j]);
                     for a in &by_owner[early] {
                         for b in &by_owner[late] {
-                            self.pair(early, &a.touch, a.implied, late, &b.touch, b.implied);
+                            self.pair(early, a, late, b);
                         }
                     }
                 }
@@ -618,9 +691,9 @@ impl Builder<'_, '_> {
             for remover in &owners {
                 for r in by_owner[remover]
                     .iter()
-                    .filter(|m| !m.implied && m.touch.role == Role::Removes)
+                    .filter(|t| t.role == Role::Removes)
                 {
-                    let callers = self.callers_of(&r.touch.node);
+                    let callers = self.callers_of(&r.node);
                     if callers.is_empty() {
                         continue;
                     }
@@ -630,26 +703,47 @@ impl Builder<'_, '_> {
                             continue;
                         }
                         // a task that removes a node naming it is no wait: that caller goes too (`model/01` §3)
-                        for u in by_owner[user].iter().filter(|m| {
-                            !m.implied && m.touch.role.is_write() && m.touch.role != Role::Removes
-                        }) {
+                        for u in by_owner[user]
+                            .iter()
+                            .filter(|t| t.role.is_write() && t.role != Role::Removes)
+                        {
                             // the node itself, what is inside it and what holds it are the rules of `pair`, not this one
-                            if lie(&u.touch.node, &r.touch.node) != Lie::Apart {
+                            if lie(&u.node, &r.node) != Lie::Apart {
                                 continue;
                             }
                             // `named_in` is by name (as for a tie): a node of the same name elsewhere can add a wait, and that is accepted
                             let names = callers
                                 .iter()
-                                .find(|(a, _)| *a == u.touch.node || inside(a, &u.touch.node));
+                                .find(|(a, _)| *a == u.node || inside(a, &u.node));
                             if let Some((_, named)) = names {
-                                self.caller(remover, &r.touch, named, user, &u.touch);
+                                self.caller(remover, r, named, user, u);
                             }
                         }
                     }
                 }
             }
         }
-        implied_adds
+    }
+
+    /// The nodes that a creation puts something into, for each task: a function or a class created in a file or a class.
+    fn implied_adds_of(marks: &[Mark]) -> Vec<ImpliedAdd> {
+        let mut out = Vec::new();
+        for m in marks {
+            if m.touch.role == Role::Creates && matches!(m.kind(), Kind::Function | Kind::Class) {
+                let links = chain(&m.touch.node, &m.kind());
+                for (container, k) in links.iter().take(links.len() - 1) {
+                    if matches!(k, Kind::File | Kind::Class) {
+                        out.push(ImpliedAdd {
+                            task: m.owner.clone(),
+                            container: container.clone(),
+                            kind: k.clone(),
+                            node: m.touch.node.clone(),
+                        });
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// See [`callers_of`].
@@ -686,34 +780,12 @@ impl Builder<'_, '_> {
         }
     }
 
-    /// Two touches of one unit, `early` before `late` in the plan: what order they need.
-    fn pair(
-        &mut self,
-        early: &TaskId,
-        a: &Touch,
-        a_implied: bool,
-        late: &TaskId,
-        b: &Touch,
-        b_implied: bool,
-    ) {
-        // a removal waits for what uses what it removes, and a file or a folder is removed after what it holds
-        if !a_implied && !b_implied {
-            if a.role == Role::Removes && (a.node == b.node || inside(&b.node, &a.node)) {
-                self.removal(early, a, late, b, true);
-                return;
-            }
-            if b.role == Role::Removes && (a.node == b.node || inside(&a.node, &b.node)) {
-                self.removal(late, b, early, a, false);
-                return;
-            }
-        }
-        if a.role.is_write() && b.role.is_write() && meets(a, b) {
-            let upper = if inside(&a.node, &b.node) {
-                &b.node
-            } else {
-                &a.node
-            };
-            self.need(late, early, NeedKind::Order, Some(upper), None);
+    /// Two touches of one unit, `early` before `late` in the plan: a removal waits for what uses what it removes, and a file or a folder is removed after what it holds.
+    fn pair(&mut self, early: &TaskId, a: &Touch, late: &TaskId, b: &Touch) {
+        if a.role == Role::Removes && (a.node == b.node || inside(&b.node, &a.node)) {
+            self.removal(early, a, late, b, true);
+        } else if b.role == Role::Removes && (a.node == b.node || inside(&a.node, &b.node)) {
+            self.removal(late, b, early, a, false);
         }
     }
 
@@ -764,6 +836,102 @@ impl Builder<'_, '_> {
                 self.warnings.push(w);
             }
         }
+    }
+
+    // ---- meetings
+
+    /// Every pair of open leaves whose touches meet (`model/03` §3), for any two tasks: the weak rule of [`meets`] and the table of [`meet_name`]. A creation puts something
+    /// into the file or class it is in (an implied `adds`), but only into one that exists: two tasks that each write into a new file do not meet, whether a task creates the
+    /// file or not (`model/02` §2). Two leaves that a need already puts in order do not meet: it is the order that says what they are.
+    fn meetings(&self, marks: &[Mark]) -> Vec<Meeting> {
+        struct E {
+            owner: TaskId,
+            touch: Touch,
+        }
+        let mut entries: Vec<E> = marks
+            .iter()
+            .map(|m| E {
+                owner: m.owner.clone(),
+                touch: m.touch.clone(),
+            })
+            .collect();
+        for add in Self::implied_adds_of(marks) {
+            if self.tree.ghost(&add.container).is_some() {
+                continue;
+            }
+            let mut touch = Touch::new(Role::Adds, add.container.clone());
+            touch.kind = Some(add.kind.clone());
+            entries.push(E {
+                owner: add.task,
+                touch,
+            });
+        }
+        // the leaves a need puts in order, either way
+        let mut ordered: HashSet<(TaskId, TaskId)> = HashSet::new();
+        for need in &self.needs {
+            for target in self.targets(&need.on) {
+                ordered.insert((need.holder.clone(), target.clone()));
+                ordered.insert((target, need.holder.clone()));
+            }
+        }
+        // only touches whose paths are one inside the other can meet: look each one up by the paths above it, and by its own
+        let mut by_path: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (i, e) in entries.iter().enumerate() {
+            by_path.entry(e.touch.node.path.as_str()).or_default().push(i);
+        }
+        let position = |t: &TaskId| self.order.get(t).copied().unwrap_or(usize::MAX);
+        let mut seen: HashSet<(TaskId, TaskId, String, MeetName)> = HashSet::new();
+        let mut out: Vec<Meeting> = Vec::new();
+        for (i, e) in entries.iter().enumerate() {
+            let path = e.touch.node.path.as_str();
+            let mut paths: Vec<&str> = vec![path];
+            let mut up = path;
+            while let Some(at) = up.rfind('/') {
+                up = &path[..at];
+                paths.push(up);
+            }
+            for (depth, p) in paths.iter().enumerate() {
+                let Some(others) = by_path.get(p) else {
+                    continue;
+                };
+                for &j in others {
+                    // the same path: once for the pair
+                    if depth == 0 && j <= i {
+                        continue;
+                    }
+                    let o = &entries[j];
+                    if o.owner == e.owner || !meets(&e.touch, &o.touch) {
+                        continue;
+                    }
+                    let Some(name) = meet_name(&e.touch, &o.touch) else {
+                        continue;
+                    };
+                    if ordered.contains(&(e.owner.clone(), o.owner.clone())) {
+                        continue;
+                    }
+                    let (first, second) = if position(&e.owner) <= position(&o.owner) {
+                        (&e.owner, &o.owner)
+                    } else {
+                        (&o.owner, &e.owner)
+                    };
+                    let node = if inside(&e.touch.node, &o.touch.node) {
+                        o.touch.node.clone()
+                    } else {
+                        e.touch.node.clone()
+                    };
+                    if seen.insert((first.clone(), second.clone(), node.to_string(), name)) {
+                        out.push(Meeting {
+                            a: first.clone(),
+                            b: second.clone(),
+                            node,
+                            name,
+                        });
+                    }
+                }
+            }
+        }
+        out.sort_by_key(|m| (position(&m.a), position(&m.b)));
+        out
     }
 
     // ---- loops
@@ -933,7 +1101,14 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
     };
     b.needs_from_ghosts(&marks);
     b.typed();
-    let implied_adds = b.inside_a_unit(&marks);
+    b.inside_a_unit(&marks);
+    let implied_adds = Builder::implied_adds_of(&marks);
+    let meetings = b.meetings(&marks);
+    let mut meets_at: HashMap<TaskId, Vec<usize>> = HashMap::new();
+    for (i, m) in meetings.iter().enumerate() {
+        meets_at.entry(m.a.clone()).or_default().push(i);
+        meets_at.entry(m.b.clone()).or_default().push(i);
+    }
     b.loops();
 
     // met
@@ -1048,6 +1223,8 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
         needs,
         items,
         implied_adds,
+        meetings,
+        meets_at,
         refusals,
         warnings,
         order,
@@ -1144,6 +1321,57 @@ impl<'c> Computed<'c> {
     /// Every ghost, and the ones no leaf creates (*implied*), are in [`Computed::tree`]; this is what a creation in a container that exists adds to it.
     pub fn implied_adds(&self) -> &[ImpliedAdd] {
         &self.implied_adds
+    }
+
+    /// Every meeting of two open leaves, in the order of the plan (`model/00` §5). Information: no need comes from one.
+    pub fn meetings(&self) -> &[Meeting] {
+        &self.meetings
+    }
+
+    /// What a task meets, for **any** task: the meetings of the leaves under it with leaves outside it, added up, each outside task named at its own level. Two leaves under
+    /// one parent that meet show it on themselves, and the parent has nothing of it. At every level the same.
+    pub fn meets_of(&self, plan: &Plan, task: &TaskId) -> Meets {
+        let leaves: Vec<&TaskId> = match self.under.get(task) {
+            Some(l) => l.iter().collect(),
+            None => return Meets::default(),
+        };
+        let mine = plan.path_to(task);
+        let by_order = |t: &TaskId| self.order.get(t).copied().unwrap_or(usize::MAX);
+        let mut groups: BTreeMap<usize, MeetGroup> = BTreeMap::new();
+        let mut nodes: HashSet<&Address> = HashSet::new();
+        for leaf in leaves {
+            for &i in self.meets_at.get(leaf).into_iter().flatten() {
+                let m = &self.meetings[i];
+                let other = if m.a == *leaf { &m.b } else { &m.a };
+                let theirs = plan.path_to(other);
+                // under the asked task: that is not outside
+                if theirs.starts_with(&mine) {
+                    continue;
+                }
+                let common = mine.iter().zip(&theirs).take_while(|(a, b)| a == b).count();
+                let outside = theirs[common.min(theirs.len() - 1)].clone();
+                let group = groups.entry(by_order(&outside)).or_insert_with(|| MeetGroup {
+                    outside,
+                    with: Vec::new(),
+                });
+                nodes.insert(&m.node);
+                group.with.push(Met {
+                    mine: leaf.clone(),
+                    other: other.clone(),
+                    node: m.node.clone(),
+                    name: m.name,
+                });
+            }
+        }
+        let mut groups: Vec<MeetGroup> = groups.into_values().collect();
+        for g in &mut groups {
+            g.with
+                .sort_by_key(|m| (by_order(&m.other), by_order(&m.mine), m.name));
+        }
+        Meets {
+            groups,
+            nodes: nodes.len(),
+        }
     }
 
     pub fn refusals(&self) -> &[Refusal] {
@@ -1302,6 +1530,22 @@ mod tests {
     }
 
     /// The labels of what a leaf has a need of one kind on, sorted.
+    /// Every meeting as text, in the order of the plan: `1 + 2 on blog/feed.py::rank_posts: both-change`.
+    fn meetings_text(plan: &Plan, c: &Computed) -> Vec<String> {
+        c.meetings()
+            .iter()
+            .map(|m| {
+                format!(
+                    "{} + {} on {}: {}",
+                    plan.number(&m.a).unwrap(),
+                    plan.number(&m.b).unwrap(),
+                    m.node,
+                    m.name.as_str()
+                )
+            })
+            .collect()
+    }
+
     fn needs_kind(plan: &Plan, c: &Computed, number: &str, kind: NeedKind) -> Vec<String> {
         let id = n(plan, number);
         let mut out: Vec<String> = c
@@ -1501,12 +1745,12 @@ mod tests {
     }
 
     #[test]
-    fn in_the_likes_plan_what_is_read_is_waited_for_and_what_is_written_into_a_new_file_is_in_order()
+    fn in_the_likes_plan_what_is_read_is_waited_for_and_what_is_written_into_a_new_file_is_no_meeting()
      {
         let plan = likes(false, ["todo"; 5]).plan();
         let code = miniblog();
         let c = compute(&plan, &code);
-        // the file has no leaf: 1.2 and 1.3 wait for what they read, and the second is after the first (two creations in one new file)
+        // the file has no leaf: 1.2 and 1.3 wait for what they read, and nothing else: two creations in one new file that no task creates are no order and no meeting
         assert_eq!(needs_of(&plan, &c, "1.1"), vec![]);
         assert_eq!(
             needs_of(&plan, &c, "1.2"),
@@ -1514,8 +1758,9 @@ mod tests {
         );
         assert_eq!(
             needs_of(&plan, &c, "1.3"),
-            pairs(&[("1.1", NeedKind::Ghost), ("1.2", NeedKind::Order)])
+            pairs(&[("1.1", NeedKind::Ghost)])
         );
+        assert_eq!(c.meetings(), &[], "1.2 and 1.3 do not meet on likes.py");
         assert_eq!(
             needs_of(&plan, &c, "2.1"),
             pairs(&[("1.2", NeedKind::Ghost)])
@@ -1713,10 +1958,8 @@ mod tests {
         for function in ["3", "4", "5"] {
             assert_eq!(g(function), vec!["2"], "the functions' need the file's");
         }
-        // and between them, three writes into one new file: each after the one before
-        let o = |number: &str| needs_kind(&plan, &c, number, NeedKind::Order);
-        assert_eq!(o("4"), vec!["1", "2", "3"]);
-        assert_eq!(o("5"), vec!["1", "2", "3", "4"]);
+        // and between them, three writes into one new file: no order and no meeting
+        assert_eq!(c.meetings(), &[]);
         assert_eq!(c.refusals(), &[]);
         assert_eq!(
             (
@@ -1780,15 +2023,20 @@ mod tests {
         let code = ListCode::parse("folder blog/likes");
         let c = compute(&plan, &code);
         assert_eq!(needs_of(&plan, &c, "1"), vec![]);
-        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Order)]));
+        assert_eq!(
+            needs_of(&plan, &c, "2"),
+            vec![],
+            "two creations in one new file: no order"
+        );
+        assert_eq!(c.meetings(), &[], "and no meeting");
         let implied = c.tree().implied_files();
         assert_eq!(implied.len(), 1);
         assert_eq!(implied[0].2.len(), 2, "two leaves write into one new file");
     }
 
-    // ---- order inside a unit
+    // ---- meetings
 
-    /// A plan of one unit: the touches of its leaves, one leaf each.
+    /// A plan of one top task: the touches of its leaves, one leaf each.
     fn unit_of(touches: Vec<Vec<T>>) -> Rows {
         let mut r = Rows::new();
         let top = r.top("One unit");
@@ -1799,7 +2047,7 @@ mod tests {
     }
 
     #[test]
-    fn two_leaves_on_post_the_later_needs_the_earlier() {
+    fn two_leaves_on_post_meet_and_nobody_waits() {
         let plan = unit_of(vec![
             vec![T::adds(
                 "blog/models/post.py::Post",
@@ -1817,24 +2065,28 @@ mod tests {
         .plan();
         let code = miniblog();
         let c = compute(&plan, &code);
-        assert_eq!(needs_of(&plan, &c, "1"), vec![]);
+        assert_eq!(c.needs(), &[], "a meeting is no need");
         assert_eq!(
-            needs_of(&plan, &c, "2"),
-            pairs(&[("1", NeedKind::Order)]),
-            "two adds to one node: the later after the earlier"
+            meetings_text(&plan, &c),
+            vec![
+                "1 + 2 on blog/models/post.py::Post: both-add",
+                "1 + 3 on blog/models/post.py::Post: both-change",
+                "2 + 3 on blog/models/post.py::Post: both-change",
+            ],
+            "two adds to one node are mild; an add and a change are both-change"
         );
         assert_eq!(
-            needs_of(&plan, &c, "3"),
-            pairs(&[("1", NeedKind::Order), ("2", NeedKind::Order)])
-        );
-        assert_eq!(
-            (shown(&plan, &c, "1"), shown(&plan, &c, "2")),
-            (Shown::Ready, Shown::Waiting)
+            (
+                shown(&plan, &c, "1"),
+                shown(&plan, &c, "2"),
+                shown(&plan, &c, "3")
+            ),
+            (Shown::Ready, Shown::Ready, Shown::Ready)
         );
     }
 
     #[test]
-    fn a_leaf_on_a_function_and_a_later_leaf_on_its_file_the_same() {
+    fn a_leaf_on_a_function_and_a_leaf_on_its_file_meet_on_the_file() {
         let plan = unit_of(vec![
             vec![T::changes(
                 "blog/feed.py::rank_posts",
@@ -1848,7 +2100,11 @@ mod tests {
         .plan();
         let code = miniblog();
         let c = compute(&plan, &code);
-        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Order)]));
+        assert_eq!(c.needs(), &[]);
+        assert_eq!(
+            meetings_text(&plan, &c),
+            vec!["1 + 2 on blog/feed.py: both-change"]
+        );
         // and the other way round: the file first, then the function in it
         let plan = unit_of(vec![
             vec![T::changes(
@@ -1863,11 +2119,14 @@ mod tests {
         .plan();
         let code = miniblog();
         let c = compute(&plan, &code);
-        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Order)]));
+        assert_eq!(
+            meetings_text(&plan, &c),
+            vec!["1 + 2 on blog/feed.py: both-change"]
+        );
     }
 
     #[test]
-    fn two_functions_of_one_file_have_no_order_and_neither_does_an_adds_on_the_file_and_a_function_in_it()
+    fn two_functions_of_one_file_do_not_meet_and_neither_does_an_adds_on_the_file_and_a_function_in_it()
      {
         let plan = unit_of(vec![
             vec![T::changes(
@@ -1886,15 +2145,16 @@ mod tests {
         .plan();
         let code = miniblog();
         let c = compute(&plan, &code);
+        assert_eq!(c.needs(), &[]);
         assert_eq!(
-            c.needs(),
+            c.meetings(),
             &[],
             "two weak marks never meet, and an adds on a file takes nothing from the functions in it"
         );
     }
 
     #[test]
-    fn two_leaves_of_different_units_on_one_node_have_no_need_that_is_a_flag() {
+    fn two_leaves_of_different_units_on_one_node_meet_and_that_is_no_need() {
         let mut r = Rows::new();
         let top = r.top("Miniblog");
         let u1 = r.unit(&top, "likes");
@@ -1920,13 +2180,17 @@ mod tests {
         let c = compute(&plan, &code);
         assert_eq!(c.needs(), &[]);
         assert_eq!(
+            meetings_text(&plan, &c),
+            vec!["1.1 + 2.1 on blog/feed.py::rank_posts: both-change"]
+        );
+        assert_eq!(
             (shown(&plan, &c, "1.1"), shown(&plan, &c, "2.1")),
             (Shown::Ready, Shown::Ready)
         );
     }
 
     #[test]
-    fn a_creation_in_a_file_that_exists_is_an_implied_adds_kept_and_an_order_like_two_writes_on_one_node()
+    fn a_creation_in_a_file_that_exists_is_an_implied_adds_kept_and_a_meeting_like_two_adds_on_one_node()
      {
         let plan = unit_of(vec![
             vec![T::creates(
@@ -1962,13 +2226,12 @@ mod tests {
                 "4 adds to blog/models/post.py (blog/models/post.py::Draft)",
             ]
         );
-        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Order)]));
+        assert_eq!(c.needs(), &[]);
         assert_eq!(
-            needs_of(&plan, &c, "3"),
-            vec![],
+            meetings_text(&plan, &c),
+            vec!["1 + 2 on blog/feed.py: both-add"],
             "an adds on a file does not meet a function in it"
         );
-        assert_eq!(needs_of(&plan, &c, "4"), vec![]);
     }
 
     #[test]
@@ -2089,6 +2352,165 @@ mod tests {
             assert_eq!(meets(&t(x.0, x.1), &t(y.0, y.1)), want, "{what}");
             assert_eq!(meets(&t(y.0, y.1), &t(x.0, x.1)), want, "{what}, reversed");
         }
+    }
+
+    #[test]
+    fn the_five_names_come_from_the_table_of_model_03() {
+        use Role::{Adds, Changes, Creates, Reads, Removes};
+        let t = |role: Role| Touch::new(role, a("a/b.py::f"));
+        let name = |x: Role, y: Role| {
+            let (one, other) = (meet_name(&t(x), &t(y)), meet_name(&t(y), &t(x)));
+            assert_eq!(one, other, "{x:?} and {y:?}, either way round");
+            one.map(MeetName::as_str)
+        };
+        assert_eq!(name(Changes, Changes), Some("both-change"));
+        assert_eq!(name(Adds, Changes), Some("both-change"));
+        assert_eq!(name(Adds, Adds), Some("both-add"));
+        assert_eq!(name(Reads, Changes), Some("read-while-changed"));
+        assert_eq!(name(Creates, Creates), Some("both-create"));
+        for other in [Reads, Adds, Changes, Removes] {
+            assert_eq!(name(Removes, other).is_some(), other != Removes);
+            if other != Removes {
+                assert_eq!(name(Removes, other), Some("used-while-removed"));
+            }
+        }
+        assert_eq!(name(Reads, Reads), None);
+        assert_eq!(name(Reads, Adds), None, "a read of a node another adds to is no flag");
+        assert_eq!(name(Removes, Removes), None, "the second finds it gone");
+        for other in [Reads, Adds, Changes, Removes] {
+            assert_eq!(name(Creates, other), None, "a creation meets only another creation");
+        }
+        // two creations of different addresses are no meeting
+        assert_eq!(
+            meet_name(
+                &Touch::new(Creates, a("a/b.py::f")),
+                &Touch::new(Creates, a("a/b.py::g"))
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn two_leaves_that_create_one_address_meet_and_each_in_its_own_plan() {
+        let mut r = Rows::new();
+        let top = r.top("Miniblog");
+        let one = r.group(&top, "badges");
+        let two = r.group(&top, "medals");
+        r.leaf(&one, "todo", &[T::creates("blog/badges.py::Badge", "a badge")]);
+        r.leaf(&two, "todo", &[T::creates("blog/badges.py::Badge", "a medal")]);
+        let plan = r.plan();
+        let code = miniblog();
+        let c = compute(&plan, &code);
+        assert_eq!(
+            meetings_text(&plan, &c),
+            vec!["1.1 + 2.1 on blog/badges.py::Badge: both-create"]
+        );
+        assert_eq!(c.needs(), &[]);
+    }
+
+    #[test]
+    fn a_leaf_a_need_already_orders_with_another_does_not_meet_it() {
+        // a leaf that changes `old_count` and the leaf that removes it: the removal waits for the first, and what they are to each other is that wait
+        let (plan, code) = removal_with(
+            vec![
+                vec![T::changes("blog/legacy/counts.py::old_count", "stop using it")],
+                vec![T::removes("blog/legacy/counts.py::old_count", "nothing calls it")],
+            ],
+            "blog/legacy/counts.py::old_count | def old_count(): return 0",
+        );
+        let c = compute(&plan, &code);
+        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Removal)]));
+        assert_eq!(c.meetings(), &[]);
+    }
+
+    #[test]
+    fn a_dropped_leaf_meets_nobody() {
+        let mut r = Rows::new();
+        let top = r.top("Miniblog");
+        let one = r.group(&top, "a");
+        r.leaf(&one, "todo", &[T::changes("blog/feed.py::rank_posts", "rank by likes")]);
+        r.leaf(&one, "dropped", &[T::changes("blog/feed.py::rank_posts", "rank by date")]);
+        let plan = r.plan();
+        let code = miniblog();
+        let c = compute(&plan, &code);
+        assert_eq!(c.meetings(), &[]);
+    }
+
+    #[test]
+    fn a_parent_has_the_meetings_of_its_leaves_with_leaves_outside_it_and_two_siblings_show_it_on_themselves() {
+        let mut r = Rows::new();
+        let top = r.top("Miniblog");
+        let first = r.group(&top, "likes");
+        let second = r.group(&top, "rename");
+        r.leaf(&first, "todo", &[T::changes("blog/feed.py::rank_posts", "rank by likes")]);
+        r.leaf(&first, "todo", &[T::changes("blog/feed.py::rank_posts", "rank by likes, newest first")]);
+        r.leaf(
+            &second,
+            "todo",
+            &[
+                T::changes("blog/feed.py::rank_posts", "read text, not body"),
+                T::reads("blog/models/post.py::Post", "the field"),
+            ],
+        );
+        let plan = r.plan();
+        let code = miniblog();
+        let c = compute(&plan, &code);
+        assert_eq!(
+            meetings_text(&plan, &c),
+            vec![
+                "1.1 + 1.2 on blog/feed.py::rank_posts: both-change",
+                "1.1 + 2.1 on blog/feed.py::rank_posts: both-change",
+                "1.2 + 2.1 on blog/feed.py::rank_posts: both-change",
+            ]
+        );
+        let shape = |m: &Meets| {
+            m.groups
+                .iter()
+                .map(|g| {
+                    (
+                        plan.number(&g.outside).unwrap().to_string(),
+                        g.with
+                            .iter()
+                            .map(|w| {
+                                format!(
+                                    "{}~{} {} {}",
+                                    plan.number(&w.mine).unwrap(),
+                                    plan.number(&w.other).unwrap(),
+                                    w.node,
+                                    w.name.as_str()
+                                )
+                            })
+                            .collect::<Vec<_>>(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        // a leaf: its sibling, and the leaf of the other part
+        let m = c.meets_of(&plan, &n(&plan, "1.1"));
+        assert_eq!(
+            shape(&m),
+            vec![
+                ("1.2".to_string(), vec!["1.1~1.2 blog/feed.py::rank_posts both-change".to_string()]),
+                ("2".to_string(), vec!["1.1~2.1 blog/feed.py::rank_posts both-change".to_string()]),
+            ]
+        );
+        assert_eq!(m.nodes, 1);
+        // the part: only what is outside it. The two siblings under it are not there
+        let m = c.meets_of(&plan, &first);
+        assert_eq!(
+            shape(&m),
+            vec![(
+                "2".to_string(),
+                vec![
+                    "1.1~2.1 blog/feed.py::rank_posts both-change".to_string(),
+                    "1.2~2.1 blog/feed.py::rank_posts both-change".to_string()
+                ]
+            )]
+        );
+        assert_eq!(m.nodes, 1, "one node, however many leaves meet on it");
+        // the other part has the same, from its side, and the top has nothing: it has no task outside it
+        assert_eq!(c.meets_of(&plan, &second).groups.len(), 1);
+        assert_eq!(c.meets_of(&plan, &top), Meets::default());
     }
 
     // ---- typed needs, and loops
@@ -2487,8 +2909,12 @@ mod tests {
             "blog/legacy/counts.py::old_count | def old_count(): return 0",
         );
         let c = compute(&plan, &code);
-        // the order of `pair` for a change of the file and a removal inside it, and no second need from this rule
-        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Order)]));
+        // a change of the file and a removal inside it: a meeting (used while removed), and no need from this rule
+        assert_eq!(needs_of(&plan, &c, "2"), vec![]);
+        assert_eq!(
+            meetings_text(&plan, &c),
+            vec!["1 + 2 on blog/legacy/counts.py: used-while-removed"]
+        );
         // a caller in another unit: no wait (that is a flag, TK14)
         let mut r = Rows::new();
         let top = r.top("Two units");
@@ -3805,8 +4231,8 @@ mod tests {
         assert_eq!(c.waited_for_by(&n(&plan, "1.3")), vec![n(&plan, "2.2")]);
         assert_eq!(
             c.waited_for_by(&n(&plan, "1.2")),
-            vec![n(&plan, "1.3")],
-            "1.3 and 1.2 write into one new file"
+            vec![],
+            "1.3 and 1.2 write into one new file: nobody waits for the first"
         );
         // the whole of it: nothing points outside it
         let top = plan.roots()[0].clone();
@@ -3823,8 +4249,8 @@ mod tests {
         assert_eq!(w.groups.len(), 0);
         assert_eq!(
             w.ready.len(),
-            2,
-            "1.1 is ready, and so is 1.2; 1.3 follows 1.2 in the new file"
+            3,
+            "1.1, 1.2 and 1.3 are ready: 1.2 and 1.3 write into one new file, and that is no order"
         );
         // no need between the two features is typed anywhere
         assert!(
@@ -3835,7 +4261,7 @@ mod tests {
         assert!(
             c.needs()
                 .iter()
-                .all(|n| matches!(n.kind, NeedKind::Ghost | NeedKind::Giver | NeedKind::Order))
+                .all(|n| matches!(n.kind, NeedKind::Ghost | NeedKind::Giver))
         );
     }
 
@@ -4069,7 +4495,7 @@ mod tests {
     }
 
     #[test]
-    fn a_need_across_two_units_is_a_need_and_no_order_is_made_between_them() {
+    fn a_need_across_two_units_is_a_need_and_two_writes_of_one_node_are_a_meeting_only() {
         let mut r = Rows::new();
         let top = r.top("Miniblog");
         let u1 = r.unit(&top, "likes");
@@ -4110,13 +4536,18 @@ mod tests {
         );
         assert_eq!(
             needs_of(&plan, &c, "2.2"),
-            pairs(&[("2.1", NeedKind::Order)]),
-            "inside the unit an order; across, only the need"
+            vec![],
+            "two writes of one node are no need"
+        );
+        assert_eq!(
+            meetings_text(&plan, &c),
+            vec!["2.1 + 2.2 on blog/feed.py::rank_posts: both-change"]
         );
         assert_eq!(c.waits_on(&plan, &u2).groups.len(), 1);
         assert_eq!(
             render(&plan, &c.waits_on(&plan, &u2)),
-            "likes › 1.1 · 1 wait · 0 ready"
+            "likes › 1.1 · 1 wait · 1 ready",
+            "2.2 waits for nothing: it is ready, and meets 2.1"
         );
     }
 
