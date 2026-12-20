@@ -618,7 +618,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         })
         .collect();
 
-    let check = node.file.check.clone();
+    let check = told::check(plan, task).map(|held| held.value);
     let children = plan
         .children(task)
         .iter()
@@ -1465,7 +1465,7 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
 /// A task with tasks under it as a prompt to paste (`show <id> --prompt`): the files to read, what to build, the check, the commit message, the rules. Plain text.
 pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
     let plan = ctx.plan;
-    let node = plan.task(step)?;
+    plan.task(step)?;
     let told_of: Vec<(TaskId, Told)> = leaves_under(plan, step)
         .into_iter()
         .map(|l| (l.clone(), told::told(plan, &l, ctx.notes)))
@@ -1534,7 +1534,7 @@ pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
 
     let checks: Vec<String> = std::iter::once(step)
         .chain(told_of.iter().map(|(l, _)| l))
-        .filter_map(|t| plan.task(t).and_then(|n| n.file.check.clone()))
+        .filter_map(|t| told::check(plan, t).map(|held| held.value))
         .collect();
     if !checks.is_empty() {
         out.push_str("\nCheck:\n");
@@ -1543,8 +1543,8 @@ pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
         }
     }
 
-    if let Some(mark) = &node.file.commit {
-        let message = match mark {
+    if let Some(held) = told::commit(plan, step) {
+        let message = match &held.value {
             CommitMark::Message(m) => m.clone(),
             CommitMark::Auto => match &work {
                 Some(u) => format!("{}: {}", title_of(plan, u), title_of(plan, step)),

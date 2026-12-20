@@ -492,7 +492,7 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
         if a == c {
             continue;
         }
-        let has_commit = |t: &TaskId| plan.task(t).is_some_and(|n| n.file.commit.is_some());
+        let has_commit = |t: &TaskId| told::commit(plan, t).is_some();
         let parent_commit = plan.parent(&need.on).is_some_and(has_commit);
         if !has_commit(&need.on) && !parent_commit {
             let line = format!(
@@ -547,6 +547,8 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
     answer.notices.extend(kind_notices(plan, &checked));
     // and review, once: when nothing of this plan is reviewed, no one is asked to pass it (`model/00` §4)
     answer.notices.extend(review_notice(plan, &checked));
+    // and commit, once, the same way: no `commit` anywhere, so the agent never commits
+    answer.notices.extend(commit_notice(plan, &checked));
     // the difference, node by node
     if !b.difference_old().is_empty() || matches!(b.ctx.intent, super::build::Intent::Replace(_)) {
         answer.difference = difference(b, plan, before);
@@ -596,6 +598,19 @@ fn review_notice(plan: &Plan, checked: &[TaskId]) -> Option<String> {
     }
     Some(
         "nothing in this plan is reviewed: no task, kind or task above it says `review = true`, so a finished task is passed as it is finished"
+            .to_string(),
+    )
+}
+
+/// **Once**, when nothing of the plan commits (`model/00` §4): no task of it, and no task above it, says `commit` itself or by its kind, so the agent never commits. It may be what you want; it is never a surprise.
+fn commit_notice(plan: &Plan, checked: &[TaskId]) -> Option<String> {
+    let mine: Vec<&TaskId> = checked.iter().filter(|t| plan.task(t).is_some()).collect();
+    let commits = |t: &TaskId| plan.path_to(t).iter().any(|above| told::commit(plan, above).is_some());
+    if mine.is_empty() || mine.iter().any(|t| commits(t)) {
+        return None;
+    }
+    Some(
+        "nothing here commits: no task, kind or task above it says `commit`, so the agent never commits"
             .to_string(),
     )
 }

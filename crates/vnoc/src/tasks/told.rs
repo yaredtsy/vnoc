@@ -18,7 +18,7 @@ use super::address::{Address, Kind};
 use super::code::{chain, infer_kind};
 use super::id::TaskId;
 use super::plan::Plan;
-use super::task::{Reviewer, Role, TaskFile};
+use super::task::{CommitMark, Reviewer, Role, TaskFile};
 use super::when::{self, Setting};
 
 /// A note on a node, as the walk needs it.
@@ -317,6 +317,40 @@ fn nearest<T>(plan: &Plan, task: &TaskId, get: impl Fn(&TaskFile) -> Option<T>) 
         let value = get(&def.lines)?;
         Some(Held { value, from, kind: Some(def.name.clone()) })
     })
+}
+
+/// A line that holds for the task alone and is not inherited: the task's own, else its kind's table (`model/00` §7: *a kind reads as if its lines were written on the task*).
+/// `check` and `commit` are such lines: the check runs, and the commit is made, when **this** task closes.
+fn here<T>(plan: &Plan, task: &TaskId, get: impl Fn(&TaskFile) -> Option<T>) -> Option<Held<T>> {
+    let node = plan.task(task)?;
+    if let Some(value) = get(&node.file) {
+        return Some(Held { value, from: None, kind: None });
+    }
+    let def = plan.kinds.get(node.file.kind.as_deref()?)?;
+    let value = get(&def.lines)?;
+    Some(Held { value, from: None, kind: Some(def.name.clone()) })
+}
+
+/// `check`: what runs when the task closes: the task's own line, else its kind's. Not the one of a task above: a check on a parent runs once, when the parent closes.
+pub fn check(plan: &Plan, task: &TaskId) -> Option<Held<String>> {
+    here(plan, task, |f| {
+        f.check
+            .as_deref()
+            .map(str::trim)
+            .filter(|c| !c.is_empty())
+            .map(str::to_string)
+    })
+}
+
+/// `commit`: *commit here* when the task closes: the task's own line, else its kind's. A commit point is a task with `commit`, and nothing else makes one (`model/00` §4).
+pub fn commit(plan: &Plan, task: &TaskId) -> Option<Held<CommitMark>> {
+    here(plan, task, |f| f.commit.clone())
+}
+
+/// A row of `[when]` (`model/00` §7): who decides one situation. The nearest wins, row by row: the task's own, else its kind's, else the task above it is asked.
+/// The settings table that asks it is TK12's: until then nothing in the product reads a row, and this is the one place that will.
+pub fn when(plan: &Plan, task: &TaskId, row: &str) -> Option<Held<String>> {
+    nearest(plan, task, |f| f.when.get(row).map(str::to_string))
 }
 
 /// `review`: when a task closes it is reviewed by its reviewers (`model/00` §4), from the task, its kind or the nearest one above it. `false` under a task that says `true`
@@ -1229,8 +1263,11 @@ mod tests {
         assert_eq!((held.from, held.kind.as_deref()), (Some(part.clone()), Some("bug")));
         assert_eq!(review(&plan, &part).unwrap().from, None, "its own kind");
         assert!(!is_reviewed(&plan, &top));
-        // a feature is not reviewed: its table has no line
-        let (plan, _, _, leaf) = kinded("feature", "");
+        // a feature is reviewed too (`model/00` §4: a feature and a bug are reviewed when they close); a spike is not
+        let (plan, _, part, leaf) = kinded("feature", "");
+        assert!(is_reviewed(&plan, &leaf));
+        assert_eq!(review(&plan, &leaf).map(|h| (h.from, h.kind)), Some((Some(part), Some("feature".to_string()))));
+        let (plan, _, _, leaf) = kinded("spike", "");
         assert!(!is_reviewed(&plan, &leaf));
         // `review = false` on the leaf: its own line wins over the kind of the part above
         let (plan, _, _, leaf) = kinded("bug", "review = false\n");
@@ -1247,6 +1284,39 @@ mod tests {
         assert_eq!(branch(&plan, &leaf).map(|h| (h.value, h.from)), Some(("fix-count".to_string(), Some(inner))));
         assert_eq!(branch(&plan, &other).map(|h| (h.value, h.from)), Some(("fix-likes".to_string(), Some(part))));
         assert_eq!(branch(&plan, &top), None);
+    }
+
+    #[test]
+    fn check_commit_and_a_row_of_when_in_a_kinds_table_are_read_as_if_written_on_the_task_and_the_tasks_own_line_wins() {
+        let kinds = crate::tasks::kinds::Kinds::parse(
+            "format = 1\n[tasks.kind.release]\nicon = \"tag\"\ncheck = \"pytest -q\"\ncommit = \"release: cut it\"\n[tasks.kind.release.when]\ngone = \"you\"\n",
+        );
+        let mut r = Rows::new();
+        let top = r.top("Miniblog");
+        let part = r.raw(Some(&top), None, "title = \"Cut 0.2\"\nkind = \"release\"\n", &[]);
+        let leaf = r.leaf(&part, "todo", &[T::changes("blog/version.py::VERSION", "bump the version to 0.2")]);
+        let own = r.raw(Some(&top), None, "title = \"Cut 0.3\"\nkind = \"release\"\ncheck = \"pytest tests/\"\ncommit = true\n\n[when]\ngone = \"agent\"\n", &[]);
+        let plan = r.plan_with(kinds);
+        // the task's kind brings them: it is the kind's, said so, and from no task above
+        let held = check(&plan, &part).expect("its kind's check");
+        assert_eq!((held.value.as_str(), held.from, held.kind.as_deref()), ("pytest -q", None, Some("release")));
+        assert_eq!(commit(&plan, &part).map(|h| h.value), Some(CommitMark::Message("release: cut it".to_string())));
+        // a check and a commit are not inherited: a leaf under the part has neither
+        assert_eq!((check(&plan, &leaf), commit(&plan, &leaf)), (None, None));
+        // a row of `[when]` is: the nearest wins
+        let held = when(&plan, &leaf, "gone").expect("from the kind of the part above");
+        assert_eq!((held.value.as_str(), held.from, held.kind.as_deref()), ("you", Some(part.clone()), Some("release")));
+        assert_eq!(when(&plan, &leaf, "renamed"), None);
+        // the task's own line wins over its kind's
+        let held = check(&plan, &own).unwrap();
+        assert_eq!((held.value.as_str(), held.kind), ("pytest tests/", None));
+        assert_eq!(commit(&plan, &own).map(|h| h.value), Some(CommitMark::Auto));
+        assert_eq!(when(&plan, &own, "gone").map(|h| (h.value, h.kind)), Some(("agent".to_string(), None)));
+        // a word with no table brings none
+        let mut r = Rows::new();
+        let top = r.top("Miniblog");
+        let bare = r.raw(Some(&top), None, "title = \"Cut\"\nkind = \"release\"\n", &[]);
+        assert_eq!((check(&r.plan(), &bare), commit(&r.plan(), &bare)), (None, None));
     }
 
     // ---- a note as its file holds it

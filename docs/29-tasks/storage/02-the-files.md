@@ -152,7 +152,7 @@ Any task may have `kind = "bug"`, `[labels]`, and needs given by hand; so may `r
 kind     = "bug"            # its table in .vnoc/vnoc.toml: an icon, an instruction, and lines of its own
 due      = "2026-12-20"      # when it must be done: a day, no time (below)
 assigned = "claude"          # who does it, and everything under it that says nothing else
-review   = true              # reviewed when it closes (a kind may bring it: `bug` does); `false` here says this one is not
+review   = true              # reviewed when it closes (a kind may bring it: `feature` and `bug` do); `false` here says this one is not
 branch   = "fix-stock-leak"  # the branch this work is meant for: shown in the brief, and nothing more
 
 [lead]                     # the agent that speaks for this task and what is under it   (model/07 §4.5)

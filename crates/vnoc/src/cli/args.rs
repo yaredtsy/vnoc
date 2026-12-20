@@ -528,6 +528,12 @@ pub struct TaskEditArgs {
     /// `true`: the task writes no code (research, a question, a thing done by hand), and nothing under it does. `false` under a task that is `no-code` says this one writes.
     #[arg(long = "no-code", value_name = "BOOL")]
     pub no_code: Option<bool>,
+    /// `true`: when the task closes, it is reviewed. `false` under a task that says `true` says this one is not; `none` takes the line off. It holds for everything under the task, and a kind may bring it.
+    #[arg(long, value_name = "true|false|none")]
+    pub review: Option<String>,
+    /// The branch this work is meant for; `none` takes the line off. It holds for everything under the task. Shown in the brief, and nothing more: no branch is made.
+    #[arg(long, value_name = "NAME")]
+    pub branch: Option<String>,
     /// A stage of its review: `you` · `command:<run>` · `agent:<agent>:<model>`; `none` for no review. In order.
     #[arg(long, value_name = "STAGE")]
     pub reviewer: Vec<String>,

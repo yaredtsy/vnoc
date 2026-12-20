@@ -160,6 +160,7 @@ pub const DEFAULTS: [(&str, &str); 7] = [
         r#"[tasks.kind.feature]
 icon        = "sparkle"
 description = "something new people can use"
+review      = true
 "#,
     ),
     (

@@ -2,6 +2,7 @@
  under  Miniblog
         A small blog: posts, comments and a feed. Python, with a TypeScript client.
  assigned claude
+ review (kind feature)
 
  DESCRIPTION people can like a post, and see how many likes it has
  PLAN        People can like a post, and see how many likes a post has. A like is one user's one mark on one post.

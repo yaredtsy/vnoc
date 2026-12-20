@@ -2,6 +2,7 @@
  under  Miniblog › 1 Add likes › 1.1 Store likes
         A small blog: posts, comments and a feed. Python, with a TypeScript client.
  assigned claude (from 1 Add likes)
+ review (kind feature of 1 Add likes)
 
  WRITE       + blog/store/likes.py::save_like     keep one like, a second from the same user does nothing
              + `blog/store/likes.py` does not exist yet: create it if it is not there

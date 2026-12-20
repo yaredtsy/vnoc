@@ -2,7 +2,7 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1  ◇ Add likes                                     id likes:likes · feature · proposed\n under  Miniblog\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude\n\n DESCRIPTION people can like a post, and see how many likes it has\n PLAN        People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n             The feed ranks by likes.\n MEETS       1.1.1 ~ 3.1    blog/models/post.py::Post · read-while-changed\n             1.2.2 ~ 3.2.4  blog/feed.py::rank_posts · both-change\n UNDER IT    1.1 Store likes  proposed · 0 of 3\n             1.2 Show them    proposed · 0 of 3\n CHECK       pytest\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← this task\n DOCS        docs/likes.md                  what a like is, and what it is not   this task\n             docs/style.md                  how every part of the blog is written   this task\n             https://example.com/api-notes  the notes of the client's team   this task\n MORE        vnoc task show likes:likes --log · --plan · --rules · --prompt\n             vnoc task show miniblog:miniblog\n             vnoc task outline likes:likes\n",
+    "agent_brief": " 1  ◇ Add likes                                     id likes:likes · feature · proposed\n under  Miniblog\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude\n review (kind feature)\n\n DESCRIPTION people can like a post, and see how many likes it has\n PLAN        People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n             The feed ranks by likes.\n MEETS       1.1.1 ~ 3.1    blog/models/post.py::Post · read-while-changed\n             1.2.2 ~ 3.2.4  blog/feed.py::rank_posts · both-change\n UNDER IT    1.1 Store likes  proposed · 0 of 3\n             1.2 Show them    proposed · 0 of 3\n CHECK       pytest\n RULES       this work: Miniblog       stage files by path\n                                       never touch tests/snapshots by hand   ← the project task\n             this work: Add likes      a like is never deleted by a post's author   ← this task\n DOCS        docs/likes.md                  what a like is, and what it is not   this task\n             docs/style.md                  how every part of the blog is written   this task\n             https://example.com/api-notes  the notes of the client's team   this task\n MORE        vnoc task show likes:likes --log · --plan · --rules · --prompt\n             vnoc task show miniblog:miniblog\n             vnoc task outline likes:likes\n",
     "brief": {
       "assigned": {
         "from": null,
@@ -92,6 +92,11 @@
       ],
       "no_code": null,
       "plan": "People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n\nThe feed ranks by likes.\n",
+      "review": {
+        "from": null,
+        "kind": "feature",
+        "value": true
+      },
       "rules": {
         "code": [],
         "cut": false,
@@ -406,7 +411,14 @@
         "kind_description": "something new people can use",
         "kind_icon": "sparkle",
         "labels": [],
-        "lines": [],
+        "lines": [
+          {
+            "from": null,
+            "kind": "feature",
+            "name": "review",
+            "text": "reviewed when it closes"
+          }
+        ],
         "made": {
           "by": "claude-A",
           "how": "plan",

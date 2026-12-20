@@ -180,6 +180,10 @@ pub struct EditSpec {
     pub assigned: Option<String>,
     /// `no-code`: `true` or `false`; `false` under a task that is `no-code` says this one writes
     pub no_code: Option<bool>,
+    /// `review`: `true`, `false` (under a task that says `true`, this one is not reviewed) or `none` to take the line off (`model/00` §4)
+    pub review: Option<String>,
+    /// `branch`: the name of the branch this work is meant for, or `none` to take the line off (`model/00` §4)
+    pub branch: Option<String>,
     /// the stages of its review: `command:<run>` · `agent:<agent>[:<model>]` · `you`; `none` for no review
     pub reviewers: Vec<String>,
     /// the why of the read named by `touch` (a write has none)
@@ -408,6 +412,60 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
                     .map_or("not written".to_string(), |v| v.to_string())
             )));
             file.no_code = Some(on);
+        }
+    }
+    if let Some(word) = &spec.review {
+        let new = match word.trim() {
+            "true" => Ok(Some(true)),
+            "false" => Ok(Some(false)),
+            "none" => Ok(None),
+            _ => Err(()),
+        };
+        match new {
+            Ok(new) => {
+                if new != file.review {
+                    records.push(Pending::Note(format!(
+                        "review was {}, now {}",
+                        file.review.map_or("not written".to_string(), |v| v.to_string()),
+                        new.map_or("none".to_string(), |v| v.to_string())
+                    )));
+                    file.review = new;
+                }
+            }
+            Err(()) => refusals.push(Refusal::new(
+                Some(&label),
+                format!("`--review {word}` is not `true`, `false` or `none`"),
+                format!(
+                    "`vnoc task edit {id} --review true`: reviewed when it closes; `--review false`: not, under a task that is; `--review none` takes the line off"
+                ),
+            )),
+        }
+    }
+    if let Some(name) = &spec.branch {
+        let name = name.trim();
+        let new = match name {
+            "none" => Ok(None),
+            "" => Err(()),
+            name => Ok(Some(name.to_string())),
+        };
+        match new {
+            Ok(new) => {
+                if new != file.branch {
+                    records.push(Pending::Note(format!(
+                        "branch was {}, now {}",
+                        file.branch.as_deref().unwrap_or("none"),
+                        new.as_deref().unwrap_or("none")
+                    )));
+                    file.branch = new;
+                }
+            }
+            Err(()) => refusals.push(Refusal::new(
+                Some(&label),
+                "`--branch` names the branch this work is meant for",
+                format!(
+                    "`vnoc task edit {id} --branch fix-stock-leak`, or `--branch none` to take the line off"
+                ),
+            )),
         }
     }
     if !spec.reviewers.is_empty() {

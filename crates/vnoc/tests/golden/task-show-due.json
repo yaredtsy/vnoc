@@ -84,6 +84,15 @@
   ],
   "no_code": null,
   "plan": "Count the likes of one post. A post that has none has zero, not an error.\n",
+  "review": {
+    "from": {
+      "id": "k1a0",
+      "number": "1",
+      "title": "Add likes"
+    },
+    "kind": "feature",
+    "value": true
+  },
   "rules": {
     "code": [
       {

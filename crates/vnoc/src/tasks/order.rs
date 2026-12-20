@@ -1286,7 +1286,7 @@ fn commits_of(
         }
         // a part that is a lane of its own has its commit points there
         stack.extend(plan.children(&id).iter().filter(|c| !parts.contains(c)).cloned());
-        let Some(mark) = plan.task(&id).and_then(|n| n.file.commit.as_ref()) else {
+        let Some(mark) = super::told::commit(plan, &id).map(|held| held.value) else {
             continue;
         };
         let mut leaves = Vec::new();
@@ -1298,7 +1298,7 @@ fn commits_of(
         else {
             continue;
         };
-        let message = match mark {
+        let message = match &mark {
             CommitMark::Message(m) => m.clone(),
             CommitMark::Auto => brief::title_of(plan, &id),
         };

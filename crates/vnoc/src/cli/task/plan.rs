@@ -677,6 +677,8 @@ pub async fn edit(global: &Global, args: &TaskEditArgs) -> Result<(), Failure> {
                     labels,
                     assigned: args.assigned.clone(),
                     no_code: args.no_code,
+                    review: args.review.clone(),
+                    branch: args.branch.clone(),
                     reviewers: args.reviewer.clone(),
                     why: args.why.clone(),
                     touch: args.touch.clone(),

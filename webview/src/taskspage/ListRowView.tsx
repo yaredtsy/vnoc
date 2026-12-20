@@ -32,6 +32,16 @@ export interface RowProps {
 }
 
 const INDENT = 14;
+/** The Task column is drawn with its bar, its count and its *meets N* chip only when it is this wide; narrower, they give way to the row's hover (`screens/02` §4: a name is never cut below 12 characters). */
+const EXTRAS_FROM = "@min-[270px]/task:flex";
+
+/** What the row's hover says: its number, its words, its state, its id, and what the column gave up for the name: how far its leaves are, and what it meets. */
+function hoverOf(row: TaskListRow): string {
+  const parts = [`${row.number ?? ""} ${row.line}`.trim(), row.state, row.id];
+  if (row.all !== null && row.done !== null) parts.push(`${row.done}/${row.all} done`);
+  for (const chip of row.chips) if (chip.mark === "meets") parts.push(chip.words);
+  return parts.join(" · ");
+}
 
 /**
  * One row of the List (docs/29-tasks/screens/02 §5.2): **the task row's parts** (the chevron, the state mark, the number, the role, a node's name or the title, a parent's bar, its chips) laid in the columns
@@ -52,7 +62,7 @@ export function ListRowView({ row, top, template, hidden, tree, open, selected, 
         );
       case "task":
         return (
-          <span key={c.key} className="flex min-w-0 items-center gap-1" style={tree ? { paddingLeft: row.depth * INDENT } : undefined}>
+          <span key={c.key} className="@container/task flex min-w-0 items-center gap-1 overflow-hidden" style={tree ? { paddingLeft: row.depth * INDENT } : undefined}>
             {tree &&
               (row.has_children ? (
                 <button type="button" tabIndex={-1} aria-label={open ? "Fold" : "Unfold"} data-part="chevron" className="flex size-4 flex-none items-center justify-center rounded-sm hover:bg-toolbar-hover" onClick={onToggle}>
@@ -63,7 +73,7 @@ export function ListRowView({ row, top, template, hidden, tree, open, selected, 
               ))}
             {row.kind_icon != null && <Codicon name={row.kind_icon} className="flex-none text-[13px] text-muted-foreground" />}
             {row.role !== null && <RoleMark mark={row.role} />}
-            <span data-part="line" title={row.line} className={cn("min-w-0 truncate", bold && "font-bold", dim && "text-muted-foreground", row.node !== null && "font-[family-name:var(--editor-font)]")}>
+            <span data-part="line" title={row.line} className={cn("min-w-[12ch] truncate", bold && "font-bold", dim && "text-muted-foreground", row.node !== null && "font-[family-name:var(--editor-font)]")}>
               {row.node !== null ? <NodeName node={row.node} className="flex" /> : row.line}
             </span>
             {row.touch && (
@@ -71,20 +81,29 @@ export function ListRowView({ row, top, template, hidden, tree, open, selected, 
                 {row.touch.words}
               </span>
             )}
-            <Bar pieces={row.bar} />
-            {row.all !== null && row.done !== null && (
-              <span data-part="count" className="flex-none text-[11px] text-muted-foreground tabular-nums">
-                {row.done}/{row.all}
-              </span>
-            )}
+            <span data-part="extras" className={`hidden flex-none items-center gap-1 ${EXTRAS_FROM}`}>
+              <Bar pieces={row.bar} plain />
+              {row.all !== null && row.done !== null && (
+                <span data-part="count" className="flex-none text-[11px] text-muted-foreground tabular-nums">
+                  {row.done}/{row.all}
+                </span>
+              )}
+              {row.chips
+                .filter((chip) => chip.mark === "meets")
+                .map((chip) => (
+                  <Chip key={chip.mark} chip={chip} />
+                ))}
+            </span>
             {row.dropped > 0 && (
               <span data-part="dropped" className="flex-none text-[11px] text-muted-foreground">
                 {row.dropped} dropped
               </span>
             )}
-            {row.chips.map((chip) => (
-              <Chip key={chip.mark} chip={chip} />
-            ))}
+            {row.chips
+              .filter((chip) => chip.mark !== "meets")
+              .map((chip) => (
+                <Chip key={chip.mark} chip={chip} />
+              ))}
             {row.has_children && (
               <BarButton icon="target" label={`Focus on ${row.number ?? ""} ${row.line}`.trim()} data-part="zoom" className="size-[18px] opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100" onClick={onZoom} />
             )}
@@ -143,7 +162,7 @@ export function ListRowView({ row, top, template, hidden, tree, open, selected, 
       aria-expanded={tree && row.has_children ? open : undefined}
       data-task={row.id}
       data-kind={row.kind}
-      title={`${row.number ?? ""} ${row.line} · ${row.state} · ${row.id}`.trim()}
+      title={hoverOf(row)}
       className={cn(
         "group/row @container/row absolute right-0 left-0 grid cursor-pointer items-center gap-x-2 border-l-2 pr-2 pl-1 text-[13px]",
         selected ? "border-l-[color:var(--ring)] bg-[color:var(--list-inactive-bg)] text-[color:var(--list-inactive-fg)]" : "border-l-transparent hover:bg-[color:var(--list-hover-bg)]",

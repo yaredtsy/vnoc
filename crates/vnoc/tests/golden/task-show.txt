@@ -2,6 +2,7 @@
  under  Miniblog › 1 Add likes › 1.1 Store likes
         A small blog: posts, comments and a feed. Python, with a TypeScript client.
  assigned claude (from 1 Add likes)
+ review (kind feature of 1 Add likes)
 
  HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · branch likes-counts · out-of-context claude-B · 2026-12-01T10:40:00Z
  PLAN        Count the likes of one post. A post that has none has zero, not an error.

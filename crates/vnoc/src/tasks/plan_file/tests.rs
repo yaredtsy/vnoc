@@ -2528,6 +2528,60 @@ fn review_and_branch_are_read_on_any_task_of_a_plan_file_and_kept() {
 }
 
 #[test]
+fn an_edit_sets_review_and_branch_says_false_under_a_reviewed_task_and_none_takes_the_line_off() {
+    use crate::tasks::edit::{EditSpec, edit};
+    let text = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post\"\nreview = true\nbranch = \"likes\"\n\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank the posts that have the most likes first\"\n";
+    let c = run(text);
+    accepted(&c);
+    let plan = folded(&c);
+    let (code, you) = (code(), you());
+    let cx = ctx(&plan, &code, &you, Intent::New);
+    let (top, leaf) = (id_of_key(&c, "u"), id_of_key(&c, "a"));
+    let spec = |review: Option<&str>, branch: Option<&str>| EditSpec {
+        review: review.map(str::to_string),
+        branch: branch.map(str::to_string),
+        ..EditSpec::default()
+    };
+    // `false` on a leaf under a reviewed top: this one is not, and the log says so
+    let e = edit(&cx, &leaf, &spec(Some("false"), None));
+    accepted(&e);
+    assert_eq!(e.rewritten[0].file.review, Some(false));
+    assert!(e.rewritten[0].records.iter().any(|r| matches!(r, Pending::Note(n) if n == "review was not written, now false")), "{:?}", e.rewritten[0].records);
+    // `none` takes the top's line off, and nothing is reviewed
+    let e = edit(&cx, &top, &spec(Some("none"), Some("none")));
+    accepted(&e);
+    assert_eq!((e.rewritten[0].file.review, e.rewritten[0].file.branch.clone()), (None, None));
+    assert!(e.rewritten[0].records.iter().any(|r| matches!(r, Pending::Note(n) if n == "review was true, now none")));
+    assert!(e.rewritten[0].records.iter().any(|r| matches!(r, Pending::Note(n) if n == "branch was likes, now none")));
+    // a branch on a leaf, and `true` on a parent
+    let e = edit(&cx, &leaf, &spec(Some("true"), Some("rank-by-likes")));
+    accepted(&e);
+    assert_eq!((e.rewritten[0].file.review, e.rewritten[0].file.branch.as_deref()), (Some(true), Some("rank-by-likes")));
+    // a word that is none of the three, and a branch with no name, are refused with the form
+    let e = edit(&cx, &leaf, &spec(Some("yes"), None));
+    assert!(refused_with(&e, "`--review yes` is not `true`, `false` or `none`"), "{:?}", reasons(&e));
+    let e = edit(&cx, &leaf, &spec(None, Some(" ")));
+    assert!(refused_with(&e, "`--branch` names the branch"), "{:?}", reasons(&e));
+}
+
+#[test]
+fn the_answer_says_once_that_nothing_here_commits_and_says_nothing_when_a_task_a_kind_or_a_task_above_does() {
+    let line = "nothing here commits";
+    let c = run(&one_leaf("changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank the posts that have the most likes first\"\n"));
+    accepted(&c);
+    assert_eq!(c.answer.notices.iter().filter(|n| n.starts_with(line)).count(), 1, "{:?}", c.answer.notices);
+    // a task above the leaf says it
+    let committed = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post\"\ncommit = \"likes: show them\"\n\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank the posts that have the most likes first\"\n";
+    let c = run(committed);
+    accepted(&c);
+    assert!(!c.answer.notices.iter().any(|n| n.starts_with(line)), "{:?}", c.answer.notices);
+    // and the leaf alone, with `commit = true`
+    let c = run(&one_leaf("changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank the posts that have the most likes first\"\ncommit = true\n"));
+    accepted(&c);
+    assert!(!c.answer.notices.iter().any(|n| n.starts_with(line)), "{:?}", c.answer.notices);
+}
+
+#[test]
 fn a_review_that_is_not_a_flag_and_a_branch_that_is_empty_are_refused_with_the_form() {
     let bad = parse(&one_leaf("review = \"yes\"\n")).expect_err("review is a flag");
     assert!(bad.iter().any(|r| r.why.contains("`review`")), "{bad:?}");

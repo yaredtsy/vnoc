@@ -711,6 +711,41 @@ fn edit_sets_assigned_and_no_code_on_any_task_and_none_takes_the_line_off() {
 }
 
 #[test]
+fn edit_sets_review_and_branch_on_any_task_false_says_this_one_is_not_and_none_takes_the_line_off() {
+    let p = with_top("review-edit");
+    let out = p.plan_body(NO_CODE_PLAN, By::You, &[]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let listing = p.json(&["task", "list", "--all"]);
+    let id = |title: &str| {
+        listing["tasks"].as_array().unwrap().iter().find(|t| t["title"] == title).unwrap_or_else(|| panic!("{title}"))["id"].as_str().unwrap().to_string()
+    };
+    let (notify, leaf) = (id("Tell authors about likes"), id("Try the feed on a real blog"));
+    // a parent: reviewed, and the branch it is meant for; the leaf under it says both from above
+    let out = p.run(&["task", "edit", &notify, "--review", "true", "--branch", "notify-authors", "--as", "you"]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let shown = p.ok(&["task", "show", &leaf]);
+    assert!(shown.contains(" review (from "), "{shown}");
+    assert!(shown.contains(" branch notify-authors (from "), "{shown}");
+    // `false` on the leaf: this one is not reviewed; its own line, so no *from*
+    let out = p.run(&["task", "edit", &leaf, "--review", "false", "--as", "you"]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let shown = p.ok(&["task", "show", &leaf]);
+    assert!(!shown.contains(" review"), "a task that is not reviewed says nothing: {shown}");
+    assert!(shown.contains(" branch notify-authors (from "), "{shown}");
+    let log = p.ok(&["task", "show", &leaf, "--log"]);
+    assert!(log.contains("review was not written, now false"), "{log}");
+    // `none` takes both off the parent
+    let out = p.run(&["task", "edit", &notify, "--review", "none", "--branch", "none", "--as", "you"]);
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let shown = p.ok(&["task", "show", &notify]);
+    assert!(!shown.contains(" review") && !shown.contains(" branch"), "{shown}");
+    // a word that is not one of the three is refused, with the form
+    let out = p.run(&["task", "edit", &notify, "--review", "yes", "--as", "you"]);
+    assert_eq!(code(&out), 2, "{}", text(&out.stdout));
+    assert!(text(&out.stderr).contains("`--review yes` is not `true`, `false` or `none`"), "{}", text(&out.stderr));
+}
+
+#[test]
 fn show_of_a_parent_has_its_plan_and_its_children_as_rows() {
     let root = shared();
     golden("task-show-parent.txt", &root.ok(&["task", "show", "k1a0"]));
@@ -3561,6 +3596,9 @@ fn task_kinds_lists_the_kinds_in_force_with_their_icons_and_lines_and_the_file_a
     let spike = said.lines().find(|l| l.starts_with("spike")).expect("a row");
     assert!(spike.contains("beaker") && spike.contains("an experiment: find out whether something works"), "{said}");
     assert!(said.contains("lines: experiment = true · reviewer = []"), "{said}");
+    let feature = said.lines().find(|l| l.starts_with("feature")).expect("a row");
+    assert!(feature.contains("sparkle"), "{said}");
+    assert!(said.contains("lines: review = true"), "a feature is reviewed when it closes: {said}");
     assert!(said.contains("instruction: Write the failing test first."), "{said}");
     let json = p.json(&["task", "kinds"]);
     let names: Vec<&str> = json["kinds"].as_array().unwrap().iter().map(|k| k["name"].as_str().unwrap()).collect();
