@@ -6885,7 +6885,7 @@ description = "nothing ranks posts by length any more"
 "#;
 
 #[test]
-fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logged_by_you_and_a_move_renumbers_and_a_move_that_breaks_an_order_is_refused()
+fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logged_by_you_and_a_move_renumbers_and_a_removal_moved_before_its_callers_is_not_refused()
  {
     let (root, ids) = tasks_proposed("edit");
     let (mut core, _) = tasks_core(&root);
@@ -7037,7 +7037,7 @@ fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logge
             .unwrap();
         assert_eq!(refused["ok"], false, "{refused}");
     }
-    // a removal placed before a leaf that names its node is refused with both numbers and the move that works
+    // a removal is a write like any other: placed before the leaves that name its node, it is moved, and nothing is refused
     let top = id_of(&ids, "miniblog:miniblog");
     let out = vnoc_task(
         &root,
@@ -7060,20 +7060,13 @@ fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logge
     };
     let (test, removal) = (find(3), find(4));
     core.wait_for_tasks_rev(store_rev(&root));
-    let before = tasks::snapshot(&root);
-    let refused = core
+    let moved = core
         .request(
             "vnoc/tasksDo",
             json!({ "verb": "move", "id": removal, "before": test }),
         )
         .unwrap();
-    assert_eq!(refused["ok"], false, "{refused}");
-    let words = refused["text"].as_str().unwrap();
-    assert!(
-        words.contains("removes before it") && words.contains("vnoc task move"),
-        "{words}"
-    );
-    assert_eq!(tasks::snapshot(&root), before, "a refusal writes nothing");
+    assert_eq!(moved["ok"], true, "{moved}");
     assert_eq!(core.saw("vnoc/indexChanged"), 0);
     core.finish();
 }

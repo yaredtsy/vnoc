@@ -50,8 +50,6 @@ pub fn answer(setting: Setting) -> Value {
 pub enum Name {
     /// a `creates` with the name of something else (`plan-check`)
     Similar,
-    /// a `removes` on a node that something still names (`plan-check`)
-    StillUsed,
     /// a planned node gets another name or place (`plan-change`)
     Renamed,
     /// a plan or a split **you** wrote (`your-plan`)
@@ -76,7 +74,7 @@ pub enum Who {
 /// What `balanced` says of a situation's name: the family's answer (`model/05` §2). One function, which TK12's table replaces.
 pub fn who(name: Name) -> Who {
     match name {
-        Name::Similar | Name::StillUsed => Who::Agent,
+        Name::Similar => Who::Agent,
         Name::Renamed => Who::Confirm,
         Name::YourPlan => Who::Off,
     }
@@ -88,9 +86,7 @@ mod tests {
 
     #[test]
     fn balanced_has_the_agent_answer_the_checks_of_a_plan_and_a_plan_by_you_is_approved() {
-        for name in [Name::Similar, Name::StillUsed] {
-            assert_eq!(who(name), Who::Agent);
-        }
+        assert_eq!(who(Name::Similar), Who::Agent);
         assert_eq!(who(Name::Renamed), Who::Confirm);
         assert_eq!(who(Name::YourPlan), Who::Off);
     }

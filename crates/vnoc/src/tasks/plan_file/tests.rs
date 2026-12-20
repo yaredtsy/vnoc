@@ -695,54 +695,26 @@ fn a_new_file_and_a_new_folder_with_two_new_files_get_no_task_and_are_listed_wit
 // ------------------------------------------------------------------------------------------------------------------ removing
 
 #[test]
-fn a_removal_with_a_caller_that_nothing_changes_is_named_and_refused_until_it_is_answered() {
-    let removal = |extra: &str| {
-        one_leaf(&format!(
-            "removes = \"blog/text.py::clean_text\"\ndescription = \"the text is cleaned by the store now\"\n{extra}"
-        ))
-    };
-    let c = run(&removal(""));
-    assert!(refused_with(&c, "still-used: "), "{:?}", reasons(&c));
-    assert!(
-        refused_with(
-            &c,
-            "`clean_text` is still named in `blog/api/posts.py::create_post`, which nothing here changes"
-        ),
-        "{:?}",
-        reasons(&c)
-    );
-    // answered
-    let c = run(&removal(
-        "ok = { still-used = \"a word in a comment, no call\" }",
+fn a_removal_is_a_write_like_any_other_nothing_asks_what_still_uses_the_node() {
+    // `clean_text` is named in `create_post`, which nothing here changes: no refusal, no line of the answer, no answered question
+    let c = run(&one_leaf(
+        "removes = \"blog/text.py::clean_text\"\ndescription = \"the text is cleaned by the store now\"\n",
     ));
     accepted(&c);
-    assert_eq!(
-        c.new
-            .iter()
-            .find(|n| n.file.has_write())
-            .unwrap()
-            .file
-            .ok
-            .get("still-used"),
-        Some("a word in a comment, no call")
+    assert!(
+        c.answer.tasks.iter().all(|t| t.answered.is_empty()),
+        "{:?}",
+        c.answer.tasks
     );
-}
-
-#[test]
-fn a_removal_with_every_caller_changed_by_an_earlier_leaf_of_a_list_is_accepted() {
-    let mut text = format!(
-        "{ONE_PLAN}\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"its callers stop calling it\"\nkind = \"list\"\n"
-    );
-    for n in [
-        "blog/api/posts.py::create_post",
-        "blog/api/posts.py::update_post",
-        "blog/api/comments.py::create_comment",
-        "tests/test_text.py::test_clean_text",
-    ] {
-        text += &format!("\n[[task]]\nunder = \"callers\"\nchanges = \"{n}\"\n");
-    }
-    text += "\n[[task]]\nkey = \"gone\"\nunder = \"u\"\nremoves = \"blog/text.py::clean_text\"\ndescription = \"the text is cleaned by the store now\"\n";
-    accepted(&run(&text));
+    // the old name of that question is any other name: refused as an unknown one, with the list of the names there are and no word of what it was
+    let old = format!("{}-{}", "still", "used");
+    let refusals = parse(&format!(
+        "{ONE_PLAN}\n[[task]]\nkey = \"a\"\nunder = \"u\"\nremoves = \"blog/text.py::clean_text\"\ndescription = \"the text is cleaned by the store now\"\nok = {{ {old} = \"a word in a comment\" }}\n"
+    ))
+    .expect_err("an unknown name");
+    assert_eq!(refusals.len(), 1, "{refusals:?}");
+    assert_eq!(refusals[0].why, format!("`ok` has no answer called `{old}`"));
+    assert_eq!(refusals[0].fix, "what a plan can answer in advance: similar");
 }
 
 // ------------------------------------------------------------------------------------------------------------------ what is used, and drafts

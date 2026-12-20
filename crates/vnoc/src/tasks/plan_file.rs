@@ -161,7 +161,7 @@ const NOT_GIVEN_KEYS: &[&str] = &["expected", "why"];
 const ABOUT_KEYS: &[&str] = &["node", "why"];
 const DOC_KEYS: &[&str] = &["path", "url", "why", "name", "always"];
 /// The names a plan can answer in advance (`ok = { <name> = "<why>" }`).
-pub const OK_NAMES: &[&str] = &["similar", "still-used"];
+pub const OK_NAMES: &[&str] = &["similar"];
 
 /// How far two words are: letters that differ, with one inserted or dropped letter counted once.
 pub fn distance(a: &str, b: &str) -> usize {

@@ -319,7 +319,7 @@ suite("move a task", () => {
     await until("the numbers", () => last()!.rows.find((r) => r.id === second.id)?.number === "1.1.3", 30_000);
   });
 
-  test("a move that would break an order is refused with the reason, and nothing changes", async function () {
+  test("a removal dragged before the leaves that name its node is moved: a removal is a write like any other", async function () {
     this.timeout(90_000);
     plan(RETIRE, top);
     // the page's drawing, not a look at the core: a plan from another process is told to the page by the core's poll, and a look at the core would be the page's news taken away
@@ -327,13 +327,10 @@ suite("move a task", () => {
     const rows = (await tree()).rows.filter((r) => r.number?.startsWith("4."));
     const test = rows.find((r) => r.line === "test_rank_posts")!;
     const removal = rows.find((r) => r.line === "rank_posts")!;
-    const rev = (await tree()).rev;
     const before = said().length;
     api.tasksClick(`drop:${removal.id}:before:${test.id}`);
-    const refusal = await nextSaid(before, "the refusal");
-    assert.strictEqual(refusal.level, "error");
-    assert.ok(refusal.text.includes("removes before it") && refusal.text.includes("vnoc task move"), refusal.text);
-    assert.strictEqual((await tree()).rev, rev, "nothing was written");
+    const answer = await nextSaid(before, "the answer of move");
+    assert.strictEqual(answer.level, "info", answer.text);
   });
 });
 

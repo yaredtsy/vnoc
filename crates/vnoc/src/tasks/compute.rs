@@ -1,13 +1,12 @@
 //! What is computed from a plan and the code, and never stored (`docs/29-tasks/model/00-one-rule.md` §2 line 3, `model/01` §2 and §3, `model/02`, `model/03`;
 //! `build/03` TK3): the ghosts, the needs, the order inside a task, ready and waiting, a parent's state, what a task waits for.
 //!
-//! Pure: it is given a [`Plan`] and a [`Code`], and reads no disk. The needs come from four places and are one list ([`Need`]):
+//! Pure: it is given a [`Plan`] and a [`Code`], and reads no disk. The needs come from three places and are one list ([`Need`]):
 //!
 //! | kind | from |
 //! |---|---|
 //! | [`NeedKind::Ghost`] | a leaf that reads, changes or writes into a node another leaf creates (`model/02` §2, `model/03` §1) |
 //! | [`NeedKind::Giver`] | a read or a change of a node nothing creates yet, `from` a task that will (a draft: never met) |
-//! | [`NeedKind::Removal`] | a `removes` leaf waits for everything of its task that reads or changes what it removes, or writes a node that names it, but not for a task that removes such a node (`model/01` §3) |
 //! | [`NeedKind::Typed`] | `[[need]]` in a `task.toml`: by hand, or from an answer |
 //!
 //! Two open tasks whose touches name one node **meet** ([`Meeting`], `model/00` §5, `model/03` §3): information, never a need. They are kept for each leaf, and a parent has those of
@@ -20,7 +19,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use super::address::{Address, Kind};
-use super::code::{Code, Lie, chain, inside, lie, split_name};
+use super::code::{Code, Lie, chain, inside, lie};
 use super::day::Day;
 use super::ghost_tree::{GhostTree, Mark, Presence, is_dropped, marks};
 use super::id::TaskId;
@@ -43,8 +42,6 @@ pub enum RefusalKind {
     CaseClash,
     /// the needs make a loop
     Loop,
-    /// a leaf that changes or reads what an earlier leaf of its plan removes, or whose write is on a node that names it
-    RemovedBefore,
 }
 
 /// Something the plan may not say. Every reason is given at once, and the way out is named (`agents/02` §2).
@@ -58,13 +55,6 @@ pub struct Refusal {
     pub fix: String,
 }
 
-/// Something the plan may say and is told of.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Warning {
-    pub tasks: Vec<TaskId>,
-    pub why: String,
-}
-
 // ------------------------------------------------------------------------------------------------------------------ needs
 
 /// Where a need comes from.
@@ -72,7 +62,6 @@ pub struct Warning {
 pub enum NeedKind {
     Ghost,
     Giver,
-    Removal,
     Typed,
 }
 
@@ -302,63 +291,6 @@ pub struct Needed {
 
 // ------------------------------------------------------------------------------------------------------------------ meets
 
-/// What a touch does, for a refusal's words.
-fn role_verb(role: Role) -> &'static str {
-    match role {
-        Role::Reads => "reads",
-        Role::Changes => "changes",
-        Role::Adds => "adds to",
-        Role::Creates => "creates",
-        Role::Removes => "removes",
-        _ => "touches",
-    }
-}
-
-/// The name a removed node is searched for by (`model/01` §3, *which names are searched*): a function or a class at the top of its file, by its own
-/// name. **A method, a nested function and a nested class are never searched**: a method is called through a variable (`store.get(…)`), so its bare
-/// name finds what is not a use and its full name finds nothing, and a wrong wait costs more than the caller the leaf's check catches. A planner who
-/// wants the order says it, with a `reads` on the method in the caller's leaf. A file or a folder has no name of that kind: the names at its top are.
-fn removed_name(node: &Address) -> Option<String> {
-    let name = node.name.as_deref()?;
-    (split_name(name).len() == 1 && !name.contains("<locals>")).then(|| name.to_string())
-}
-
-/// The nodes that name what `removed` takes away, each with the removed node it names (the first, when it names several): for a function or a class
-/// the node itself, for a file or a folder every function and class in it (`Code::nodes_in`, the one list the `still-used` check will use too).
-/// **A node inside `removed` is not a caller**: it goes with it.
-pub fn callers_of(code: &dyn Code, removed: &Address) -> Vec<(Address, Address)> {
-    let gone = match removed.name {
-        Some(_) => vec![removed.clone()],
-        None => code.nodes_in(removed),
-    };
-    // one question to the code for each name, whatever the number of nodes that have it
-    let mut by_name: BTreeMap<String, Address> = BTreeMap::new();
-    for node in gone {
-        if let Some(name) = removed_name(&node) {
-            by_name.entry(name).or_insert(node);
-        }
-    }
-    let mut callers: Vec<(Address, Address)> = Vec::new();
-    for (name, node) in &by_name {
-        for a in code.named_in(name) {
-            if a != *removed
-                && !inside(&a, removed)
-                && !callers.iter().any(|(known, _)| *known == a)
-            {
-                callers.push((a, node.clone()));
-            }
-        }
-    }
-    callers
-}
-
-/// What a refusal says to do when a leaf that uses a node is placed after the leaf that removes it: either move.
-fn both_moves(user: &str, remover: &str) -> String {
-    format!(
-        "the caller before the removal (`vnoc task move {user} --before {remover}`), or the removal after the caller (`vnoc task move {remover} --after {user}`): what uses a node comes before the leaf that removes it"
-    )
-}
-
 fn whole(touch: &Touch) -> bool {
     touch.role != Role::Adds
 }
@@ -449,7 +381,6 @@ pub struct Computed<'c> {
     /// where in `meetings` each leaf's are
     meets_at: HashMap<TaskId, Vec<usize>>,
     refusals: Vec<Refusal>,
-    warnings: Vec<Warning>,
     order: BTreeMap<TaskId, usize>,
     /// the leaves of the work under each task, in the order of the plan
     under: BTreeMap<TaskId, Vec<TaskId>>,
@@ -477,11 +408,9 @@ fn is_yours(plan: &Plan, id: &TaskId) -> bool {
 /// The needs, a task's task and what is under what, in one pass.
 struct Builder<'p, 'c> {
     plan: &'p Plan,
-    code: &'p dyn Code,
     tree: &'p GhostTree<'c>,
     needs: Vec<Need>,
     refusals: Vec<Refusal>,
-    warnings: Vec<Warning>,
     unresolved: BTreeMap<TaskId, Vec<Address>>,
     order: BTreeMap<TaskId, usize>,
     under: BTreeMap<TaskId, Vec<TaskId>>,
@@ -647,63 +576,6 @@ impl Builder<'_, '_> {
         }
     }
 
-    // ---- removals
-
-    /// What each removal waits for: every open leaf that reads or changes what it removes, or changes a node that names it, whatever the parent (`model/01` §3). A leaf placed after the
-    /// removal under the same top task is refused, with the two ways out: the plan is what says the order, and a need is on any two tasks; under another top task (a plan of its own) it is not.
-    fn removals(&mut self, marks: &[Mark]) {
-        let mut by_owner: BTreeMap<TaskId, Vec<Touch>> = BTreeMap::new();
-        for m in marks {
-            by_owner
-                .entry(m.owner.clone())
-                .or_default()
-                .push(m.touch.clone());
-        }
-        let mut owners: Vec<TaskId> = by_owner.keys().cloned().collect();
-        owners.sort_by_key(|o| self.order.get(o).copied().unwrap_or(usize::MAX));
-        let top_of = |plan: &Plan, t: &TaskId| plan.path_to(t).first().cloned();
-        for remover in &owners {
-            for r in by_owner[remover]
-                .iter()
-                .filter(|t| t.role == Role::Removes)
-            {
-                let callers = self.callers_of(&r.node);
-                for user in &owners {
-                    // its own leaf
-                    if user == remover {
-                        continue;
-                    }
-                    let same_top = top_of(self.plan, user) == top_of(self.plan, remover);
-                    let later = self.order.get(user) > self.order.get(remover) && same_top;
-                    for u in &by_owner[user] {
-                        // a removal waits for what uses what it removes, and a file or a folder is removed after what it holds
-                        if u.node == r.node || inside(&u.node, &r.node) {
-                            self.removal(remover, r, user, u, later);
-                            continue;
-                        }
-                        // a removal also waits for the callers: the leaves whose write is on a node that names what it removes. A file or a folder removes
-                        // everything in it, so it waits for the callers of every function and class in it (`model/01` §3, one level up). A task that removes a
-                        // node naming it is no wait: that caller goes too
-                        if callers.is_empty()
-                            || !u.role.is_write()
-                            || u.role == Role::Removes
-                            || lie(&u.node, &r.node) != Lie::Apart
-                        {
-                            continue;
-                        }
-                        // `named_in` is by name (as for a tie): a node of the same name elsewhere can add a wait, and that is accepted
-                        let names = callers
-                            .iter()
-                            .find(|(a, _)| *a == u.node || inside(a, &u.node));
-                        if let Some((_, named)) = names {
-                            self.caller(remover, r, named, user, u, later);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     /// The nodes that a creation puts something into, for each task: a function or a class created in a file or a class.
     fn implied_adds_of(marks: &[Mark]) -> Vec<ImpliedAdd> {
         let mut out = Vec::new();
@@ -723,96 +595,6 @@ impl Builder<'_, '_> {
             }
         }
         out
-    }
-
-    /// See [`callers_of`].
-    fn callers_of(&self, removed: &Address) -> Vec<(Address, Address)> {
-        callers_of(self.code, removed)
-    }
-
-    /// `remover` removes `r.node`, and the node of `user`'s touch `u` names `named`, which is `r.node` or a node in it: the removal waits for that leaf,
-    /// and the plan may not say the user comes after it (`model/01` §3).
-    fn caller(
-        &mut self,
-        remover: &TaskId,
-        r: &Touch,
-        named: &Address,
-        user: &TaskId,
-        u: &Touch,
-        later: bool,
-    ) {
-        self.need(remover, user, NeedKind::Removal, Some(&r.node), None);
-        if !later {
-            return;
-        }
-        let (r_label, u_label) = (self.label(remover), self.label(user));
-        let held = if *named == r.node {
-            String::new()
-        } else {
-            format!(", in `{}`", r.node)
-        };
-        let refusal = Refusal {
-            kind: RefusalKind::RemovedBefore,
-            tasks: vec![user.clone(), remover.clone()],
-            why: format!(
-                "{u_label} {} `{}`, which names `{named}`{held}, which {r_label} removes before it",
-                role_verb(u.role),
-                u.node,
-            ),
-            fix: both_moves(&u_label, &r_label),
-        };
-        if !self.refusals.contains(&refusal) {
-            self.refusals.push(refusal);
-        }
-    }
-
-    /// `remover` removes `r.node`; `user` has the touch `u`, at that node or inside it. `user_is_later`: the user comes after the removal in the plan.
-    fn removal(
-        &mut self,
-        remover: &TaskId,
-        r: &Touch,
-        user: &TaskId,
-        u: &Touch,
-        user_is_later: bool,
-    ) {
-        let strictly_inside = u.node != r.node;
-        if u.role == Role::Removes {
-            // two removals of one node: the second finds it gone. One inside the other: the inner goes first, whatever the plan said
-            if strictly_inside {
-                self.need(remover, user, NeedKind::Removal, Some(&u.node), None);
-            }
-            return;
-        }
-        self.need(remover, user, NeedKind::Removal, Some(&r.node), None);
-        let (r_label, u_label) = (self.label(remover), self.label(user));
-        let verb = role_verb(u.role);
-        let target = if strictly_inside {
-            format!("`{}`, inside `{}`", u.node, r.node)
-        } else {
-            format!("`{}`", r.node)
-        };
-        if user_is_later {
-            let r = Refusal {
-                kind: RefusalKind::RemovedBefore,
-                tasks: vec![user.clone(), remover.clone()],
-                why: format!("{u_label} {verb} {target}, which {r_label} removes before it"),
-                fix: both_moves(&u_label, &r_label),
-            };
-            if !self.refusals.contains(&r) {
-                self.refusals.push(r);
-            }
-        } else if strictly_inside && u.role != Role::Reads {
-            let w = Warning {
-                tasks: vec![user.clone(), remover.clone()],
-                why: format!(
-                    "{u_label} {verb} `{}`, inside `{}`, which {r_label} removes after it: the work is thrown away",
-                    u.node, r.node
-                ),
-            };
-            if !self.warnings.contains(&w) {
-                self.warnings.push(w);
-            }
-        }
     }
 
     // ---- meetings
@@ -1066,11 +848,9 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
 
     let mut b = Builder {
         plan,
-        code,
         tree: &tree,
         needs: Vec::new(),
         refusals: tree.refusals().to_vec(),
-        warnings: Vec::new(),
         unresolved: BTreeMap::new(),
         order,
         under,
@@ -1078,7 +858,6 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
     };
     b.needs_from_ghosts(&marks);
     b.typed();
-    b.removals(&marks);
     let implied_adds = Builder::implied_adds_of(&marks);
     let meetings = b.meetings(&marks);
     let mut meets_at: HashMap<TaskId, Vec<usize>> = HashMap::new();
@@ -1172,7 +951,6 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
     let Builder {
         needs,
         refusals,
-        warnings,
         order,
         under,
         ..
@@ -1185,7 +963,6 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
         meetings,
         meets_at,
         refusals,
-        warnings,
         order,
         under,
     }
@@ -1209,13 +986,12 @@ fn rolled(counts: &Counts) -> Shown {
     .map_or(Shown::Dropped, |(_, s)| s)
 }
 
-/// A loop of needs, a leaf that changes or reads what an earlier leaf of its task removes (or whose node names it): what the order of
-/// the plan may not be (`model/03` §2, `model/01` §3).
+/// A loop of needs: what the order of the plan may not be (`model/03` §2).
 pub fn check_order(plan: &Plan, code: &dyn Code) -> Vec<Refusal> {
     compute(plan, code)
         .refusals
         .into_iter()
-        .filter(|r| matches!(r.kind, RefusalKind::Loop | RefusalKind::RemovedBefore))
+        .filter(|r| r.kind == RefusalKind::Loop)
         .collect()
 }
 
@@ -1333,10 +1109,6 @@ impl<'c> Computed<'c> {
 
     pub fn refusals(&self) -> &[Refusal] {
         &self.refusals
-    }
-
-    pub fn warnings(&self) -> &[Warning] {
-        &self.warnings
     }
 
     /// The leaves under a task, or itself, that are ready, in the order of the plan.
@@ -2367,17 +2139,43 @@ mod tests {
 
     #[test]
     fn a_leaf_a_need_already_orders_with_another_does_not_meet_it() {
-        // a leaf that changes `old_count` and the leaf that removes it: the removal waits for the first, and what they are to each other is that wait
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::changes("blog/legacy/counts.py::old_count", "stop using it")],
-                vec![T::removes("blog/legacy/counts.py::old_count", "nothing calls it")],
-            ],
-            "blog/legacy/counts.py::old_count | def old_count(): return 0",
-        );
+        // a leaf that creates `rank_by_likes` and the leaf that changes it: the second waits for the first, and what they are to each other is that wait
+        let mut r = Rows::new();
+        let top = r.top("Miniblog");
+        let one = r.group(&top, "a");
+        r.leaf(&one, "todo", &[T::creates("blog/feed.py::rank_by_likes", "rank by likes")]);
+        r.leaf(&one, "todo", &[T::changes("blog/feed.py::rank_by_likes", "break ties by date")]);
+        let plan = r.plan();
+        let code = miniblog();
         let c = compute(&plan, &code);
-        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Removal)]));
+        assert_eq!(needs_of(&plan, &c, "1.2"), pairs(&[("1.1", NeedKind::Ghost)]));
         assert_eq!(c.meetings(), &[]);
+    }
+
+    #[test]
+    fn a_removal_is_a_write_like_any_other_it_waits_for_nothing_and_meets_what_uses_its_node_in_either_order() {
+        for first_is_removal in [true, false] {
+            let mut r = Rows::new();
+            let top = r.top("Miniblog");
+            let one = r.group(&top, "a");
+            let removal = T::removes("blog/legacy/counts.py::old_count", "nothing calls it");
+            let user = T::changes("blog/api/posts.py::create_post", "stop calling the old counter");
+            let reader = T::reads("blog/legacy/counts.py::old_count", "what it returns");
+            let leaves = if first_is_removal { [removal, user, reader] } else { [reader, user, removal] };
+            for l in leaves {
+                r.leaf(&one, "todo", &[l]);
+            }
+            let plan = r.plan();
+            let code = ListCode::parse(
+                "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/api/posts.py::create_post | total = old_count()",
+            );
+            let c = compute(&plan, &code);
+            assert_eq!(c.needs().len(), 0, "no need from a removal");
+            assert_eq!(c.refusals(), &[], "no refusal, whatever the order");
+            // the read of the removed node meets it: used while removed. The caller's own node is another node: no meeting
+            let names: Vec<&str> = c.meetings().iter().map(|m| m.name.as_str()).collect();
+            assert_eq!(names, vec!["used-while-removed"], "first_is_removal={first_is_removal}");
+        }
     }
 
     #[test]
@@ -2639,1107 +2437,6 @@ mod tests {
             c.refusals()
         );
     }
-
-    // ---- removing
-
-    /// The four lines of `model/01` §3: the caller, the function, the file, the folder. `order` is the order the plan gives them in.
-    fn four_lines(order: [usize; 4]) -> Rows {
-        let mut r = Rows::new();
-        let top = r.top("Drop the old counter");
-        let lines: [Vec<T>; 4] = [
-            // the caller's leaf is a `changes` and nothing else: it names the removed function in its text, and that is all that ties them
-            vec![T::changes(
-                "blog/api/posts.py::create_post",
-                "stop calling the old counter",
-            )],
-            vec![T::removes(
-                "blog/legacy/counts.py::old_count",
-                "nothing calls it any more",
-            )],
-            vec![T::removes("blog/legacy/counts.py", "the file is empty now")],
-            vec![T::removes("blog/legacy", "the folder is empty now")],
-        ];
-        let mut lines: Vec<Option<Vec<T>>> = lines.into_iter().map(Some).collect();
-        for i in order {
-            r.leaf(&top, "todo", &lines[i].take().expect("each once"));
-        }
-        r
-    }
-
-    /// The order the needs allow, by Kahn's: the leaves with nothing left to wait for, in the order of the plan.
-    fn sequence(plan: &Plan, c: &Computed) -> Vec<String> {
-        let mut left: Vec<TaskId> = plan.leaf_ids();
-        let mut out = Vec::new();
-        while !left.is_empty() {
-            let at = left
-                .iter()
-                .position(|t| c.needs_of(t).all(|need| !left.contains(&need.on)))
-                .expect("no loop");
-            let t = left.remove(at);
-            out.push(plan.touches(&t)[0].node.to_string());
-        }
-        out
-    }
-
-    #[test]
-    fn the_four_lines_come_out_callers_function_file_folder_whatever_order_the_plan_had_the_last_three_in()
-     {
-        let code = ListCode::parse(
-            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/legacy/counts.py::new_count\nblog/api/posts.py::create_post | total = old_count()",
-        );
-        let want = vec![
-            "blog/api/posts.py::create_post",
-            "blog/legacy/counts.py::old_count",
-            "blog/legacy/counts.py",
-            "blog/legacy",
-        ];
-        // the caller first, then the other three in every order
-        for order in [
-            [0, 1, 2, 3],
-            [0, 1, 3, 2],
-            [0, 2, 1, 3],
-            [0, 2, 3, 1],
-            [0, 3, 1, 2],
-            [0, 3, 2, 1],
-        ] {
-            let plan = four_lines(order).plan();
-            let c = compute(&plan, &code);
-            assert_eq!(
-                c.refusals(),
-                &[],
-                "{order:?}: only the three removals moved"
-            );
-            assert_eq!(sequence(&plan, &c), want, "{order:?}");
-            // the caller's leaf has no read, and is waited for by the removal of the function, and (TK3c) by the removals of the file and of the folder,
-            // which hold the function: a need of its own kind each
-            let caller = plan.leaf_ids()[0].clone();
-            assert_eq!(
-                plan.touches(&caller).len(),
-                1,
-                "{order:?}: a `changes` only"
-            );
-            let mut waits: Vec<String> = c
-                .needs()
-                .iter()
-                .filter(|n| n.on == caller)
-                .map(|n| {
-                    assert_eq!(n.kind, NeedKind::Removal);
-                    plan.touches(&n.holder)[0].node.to_string()
-                })
-                .collect();
-            waits.sort();
-            assert_eq!(
-                waits,
-                vec![
-                    "blog/legacy",
-                    "blog/legacy/counts.py",
-                    "blog/legacy/counts.py::old_count"
-                ],
-                "{order:?}: the three removals wait for the caller"
-            );
-        }
-    }
-
-    /// A removal named by its callers, in a task: the removal leaf, the leaves around it.
-    fn removal_with(leaves: Vec<Vec<T>>, code: &str) -> (Plan, ListCode) {
-        (one_part(leaves).plan(), ListCode::parse(code))
-    }
-
-    #[test]
-    fn a_removal_waits_for_a_leaf_whose_write_is_on_a_node_that_names_it() {
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::removes(
-                    "blog/legacy/counts.py::old_count",
-                    "nothing calls it",
-                )],
-                vec![T::changes(
-                    "blog/api/posts.py::create_post",
-                    "stop calling it",
-                )],
-                vec![T::changes("blog/feed.py::rank_posts", "rank by the newest")],
-            ],
-            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/api/posts.py::create_post | n = old_count()\nblog/feed.py::rank_posts | sorted(posts)",
-        );
-        let c = compute(&plan, &code);
-        // the plan has the removal first: it waits all the same, and the plan is refused with both numbers
-        assert_eq!(needs_of(&plan, &c, "1"), pairs(&[("2", NeedKind::Removal)]));
-        assert_eq!(
-            needs_of(&plan, &c, "3"),
-            vec![],
-            "a node that does not name it is no wait"
-        );
-        assert_eq!(c.refusals().len(), 1, "{:?}", c.refusals());
-        assert_eq!(c.refusals()[0].kind, RefusalKind::RemovedBefore);
-        assert!(
-            c.refusals()[0]
-                .why
-                .starts_with("2 changes `blog/api/posts.py::create_post`, which names")
-                && c.refusals()[0].why.contains("which 1 removes before it"),
-            "{}",
-            c.refusals()[0].why
-        );
-        // the caller first: the same wait, and no refusal
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::changes(
-                    "blog/api/posts.py::create_post",
-                    "stop calling it",
-                )],
-                vec![T::removes(
-                    "blog/legacy/counts.py::old_count",
-                    "nothing calls it",
-                )],
-            ],
-            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/api/posts.py::create_post | n = old_count()",
-        );
-        let c = compute(&plan, &code);
-        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Removal)]));
-        assert_eq!(c.refusals(), &[]);
-    }
-
-    #[test]
-    fn a_read_of_a_node_that_names_what_is_removed_is_not_a_write_and_adds_no_wait() {
-        // a read of a node that names it is not a write: no wait
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::removes(
-                    "blog/legacy/counts.py::old_count",
-                    "nothing calls it",
-                )],
-                vec![T::reads(
-                    "blog/api/posts.py::create_post",
-                    "the shape of the caller",
-                )],
-            ],
-            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/api/posts.py::create_post | n = old_count()",
-        );
-        let c = compute(&plan, &code);
-        assert_eq!(needs_of(&plan, &c, "1"), vec![]);
-    }
-
-    #[test]
-    fn a_node_of_the_same_name_adds_a_wait_and_that_is_accepted() {
-        // `named_in` is by name: `blog/other.py::helper` has an `old_count` of its own, a variable, and the removal waits for the leaf that changes it
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::changes("blog/other.py::helper", "use the new total")],
-                vec![T::removes(
-                    "blog/legacy/counts.py::old_count",
-                    "nothing calls it",
-                )],
-            ],
-            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/other.py::helper | old_count = 3",
-        );
-        let c = compute(&plan, &code);
-        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Removal)]));
-        assert_eq!(c.refusals(), &[]);
-    }
-
-    #[test]
-    fn a_removal_waits_for_a_leaf_that_changes_a_class_or_a_file_holding_a_node_that_names_it_wherever_it_is()
-     {
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::changes(
-                    "blog/api/posts.py",
-                    "move the handlers to one style",
-                )],
-                vec![T::removes(
-                    "blog/legacy/counts.py::old_count",
-                    "nothing calls it",
-                )],
-            ],
-            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/api/posts.py::create_post | n = old_count()",
-        );
-        let c = compute(&plan, &code);
-        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Removal)]));
-        // a file with the function in it, changed as a whole by a leaf: not a caller of itself
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::changes("blog/legacy/counts.py", "tidy the file")],
-                vec![T::removes(
-                    "blog/legacy/counts.py::old_count",
-                    "nothing calls it",
-                )],
-            ],
-            "blog/legacy/counts.py::old_count | def old_count(): return 0",
-        );
-        let c = compute(&plan, &code);
-        // a change of the file and a removal inside it: a meeting (used while removed), and no need from this rule
-        assert_eq!(needs_of(&plan, &c, "2"), vec![]);
-        assert_eq!(
-            meetings_text(&plan, &c),
-            vec!["1 + 2 on blog/legacy/counts.py: used-while-removed"]
-        );
-        // a caller in another part of the plan: it is waited for all the same, whatever the parent (`model/01` §3); placed after the removal, the plan is refused
-        let code = ListCode::parse(
-            "blog/legacy/counts.py::old_count | def old_count(): return 0\nblog/api/posts.py::create_post | n = old_count()",
-        );
-        for caller_first in [true, false] {
-            let mut r = Rows::new();
-            let top = r.top("Two parts");
-            let one = r.group(&top, "drop it");
-            let two = r.group(&top, "keep calling it");
-            let (drops, calls) = if caller_first { (&two, &one) } else { (&one, &two) };
-            let remover = r.leaf(
-                drops,
-                "todo",
-                &[T::removes("blog/legacy/counts.py::old_count", "nothing calls it")],
-            );
-            let caller = r.leaf(
-                calls,
-                "todo",
-                &[T::changes("blog/api/posts.py::create_post", "call it twice")],
-            );
-            let plan = r.plan();
-            let c = compute(&plan, &code);
-            assert!(
-                c.needs()
-                    .iter()
-                    .any(|n| n.holder == remover && n.on == caller && n.kind == NeedKind::Removal),
-                "the removal waits for the caller, whatever the parent: {:?}",
-                c.needs()
-            );
-            // the caller after the removal under one top is refused; before it, not
-            assert_eq!(c.refusals().len(), usize::from(!caller_first), "{:?}", c.refusals());
-        }
-        // and under another top task, a plan of its own: the removal waits for it, and the order says nothing (a refusal is for one top)
-        let mut r = Rows::new();
-        let first = r.top("Drop it");
-        let second = r.top("Keep calling it");
-        let remover = r.leaf(
-            &first,
-            "todo",
-            &[T::removes("blog/legacy/counts.py::old_count", "nothing calls it")],
-        );
-        let caller = r.leaf(
-            &second,
-            "todo",
-            &[T::changes("blog/api/posts.py::create_post", "call it twice")],
-        );
-        let plan = r.plan();
-        let c = compute(&plan, &code);
-        assert!(
-            c.needs()
-                .iter()
-                .any(|n| n.holder == remover && n.on == caller && n.kind == NeedKind::Removal),
-            "{:?}",
-            c.needs()
-        );
-        assert_eq!(c.refusals(), &[], "a leaf of another plan after the removal is not refused");
-    }
-
-    #[test]
-    fn a_removal_waits_for_every_leaf_that_reads_or_changes_the_node() {
-        let code = ListCode::parse(
-            "blog/legacy/counts.py::old_count\nblog/feed.py::rank_posts\nblog/api/posts.py::create_post",
-        );
-        let plan = one_part(vec![
-            vec![T::changes(
-                "blog/legacy/counts.py::old_count",
-                "count only the posts that are shown",
-            )],
-            vec![T::reads(
-                "blog/legacy/counts.py::old_count",
-                "the shape of what it returns",
-            )],
-            vec![T::removes(
-                "blog/legacy/counts.py::old_count",
-                "nothing needs it after the two above",
-            )],
-            vec![T::changes(
-                "blog/feed.py::rank_posts",
-                "rank by likes, the newest first",
-            )],
-        ])
-        .plan();
-        let c = compute(&plan, &code);
-        assert_eq!(
-            needs_of(&plan, &c, "3"),
-            pairs(&[("1", NeedKind::Removal), ("2", NeedKind::Removal)])
-        );
-        assert_eq!(c.refusals(), &[]);
-        assert_eq!(c.warnings(), &[]);
-        assert_eq!(
-            needs_of(&plan, &c, "4"),
-            vec![],
-            "an unrelated leaf is not held"
-        );
-    }
-
-    #[test]
-    fn a_leaf_that_changes_what_an_earlier_leaf_removes_is_refused_with_both_numbers() {
-        let code =
-            ListCode::parse("blog/legacy/counts.py::old_count\nblog/legacy/counts.py::hello");
-        let plan = one_part(vec![
-            vec![T::changes(
-                "blog/legacy/counts.py::other",
-                "keep the thing that is not removed",
-            )],
-            vec![T::removes(
-                "blog/legacy/counts.py::hello",
-                "it said hello, and nothing else",
-            )],
-            vec![T::changes(
-                "blog/legacy/counts.py::hello",
-                "say hello in the language of the user",
-            )],
-            vec![T::reads(
-                "blog/legacy/counts.py::hello",
-                "how it greets, to copy the greeting",
-            )],
-        ])
-        .plan();
-        let c = compute(&plan, &code);
-        let got: Vec<&str> = c
-            .refusals()
-            .iter()
-            .filter(|x| x.kind == RefusalKind::RemovedBefore)
-            .map(|x| x.why.as_str())
-            .collect();
-        assert_eq!(
-            got,
-            vec![
-                "3 changes `blog/legacy/counts.py::hello`, which 2 removes before it",
-                "4 reads `blog/legacy/counts.py::hello`, which 2 removes before it",
-            ]
-        );
-        assert!(
-            c.refusals()[0].fix.contains("vnoc task move 3 --before 2")
-                && c.refusals()[0].fix.contains("vnoc task move 2 --after 3"),
-            "both moves: {}",
-            c.refusals()[0].fix
-        );
-        assert_eq!(c.refusals()[0].tasks, vec![n(&plan, "3"), n(&plan, "2")]);
-        // check_order is the same list
-        assert_eq!(check_order(&plan, &code).len(), 2);
-    }
-
-    #[test]
-    fn a_leaf_that_changes_a_function_in_a_file_a_later_leaf_removes_is_a_warning_naming_both() {
-        let code = ListCode::parse("blog/legacy/counts.py::old_count");
-        let plan = one_part(vec![
-            vec![T::changes(
-                "blog/legacy/counts.py::old_count",
-                "count only the posts that are shown",
-            )],
-            vec![T::reads(
-                "blog/legacy/counts.py::old_count",
-                "the shape of what it returns",
-            )],
-            vec![T::removes(
-                "blog/legacy/counts.py",
-                "the whole file goes with the feature",
-            )],
-        ])
-        .plan();
-        let c = compute(&plan, &code);
-        assert_eq!(
-            c.refusals(),
-            &[],
-            "before the removal: a warning, not a refusal"
-        );
-        assert_eq!(
-            c.warnings().len(),
-            1,
-            "a read before the removal is the usual order and is not warned about"
-        );
-        assert_eq!(c.warnings()[0].tasks, vec![n(&plan, "1"), n(&plan, "3")]);
-        assert!(
-            c.warnings()[0].why.starts_with("1 changes `blog/legacy/counts.py::old_count`, inside `blog/legacy/counts.py`, which 3 removes after it"),
-            "{}",
-            c.warnings()[0].why
-        );
-        // the removal is last
-        assert_eq!(
-            needs_of(&plan, &c, "3"),
-            pairs(&[("1", NeedKind::Removal), ("2", NeedKind::Removal)])
-        );
-        // after it, the same leaf is a refusal
-        let plan = one_part(vec![
-            vec![T::removes(
-                "blog/legacy/counts.py",
-                "the whole file goes with the feature",
-            )],
-            vec![T::changes(
-                "blog/legacy/counts.py::old_count",
-                "count only the posts that are shown",
-            )],
-        ])
-        .plan();
-        let c = compute(&plan, &code);
-        assert_eq!(c.refusals().len(), 1);
-        assert_eq!(c.refusals()[0].kind, RefusalKind::RemovedBefore);
-        assert!(
-            c.refusals()[0]
-                .why
-                .contains("inside `blog/legacy/counts.py`")
-                && c.refusals()[0].why.contains("removes before it")
-        );
-    }
-
-    #[test]
-    fn anything_under_a_folder_and_a_removal_of_the_folder_are_in_order_the_removal_last() {
-        let code = ListCode::parse("blog/legacy/counts.py::old_count\nblog/legacy/more.py::g");
-        let plan = one_part(vec![
-            vec![T::removes("blog/legacy", "the old counters are all gone")],
-            vec![T::reads(
-                "blog/legacy/more.py::g",
-                "what it returns, to move it first",
-            )],
-        ])
-        .plan();
-        let c = compute(&plan, &code);
-        assert_eq!(
-            needs_of(&plan, &c, "1"),
-            pairs(&[("2", NeedKind::Removal)]),
-            "the removal waits, though the plan had it first"
-        );
-        assert_eq!(
-            c.refusals().len(),
-            1,
-            "and the plan's order is refused, with both numbers"
-        );
-        assert!(c.refusals()[0].why.starts_with("2 reads"));
-    }
-
-    #[test]
-    fn the_callers_of_a_removal_are_leaves_under_a_list_it_waits_for_and_one_after_it_is_refused() {
-        let code = ListCode::parse(
-            "blog/legacy/counts.py::old_count\nblog/api/posts.py::create_post | n = old_count()",
-        );
-        let build = |callers_first: bool| {
-            let mut r = Rows::new();
-            let top = r.top("Drop it");
-            let callers = |r: &mut Rows, top: &TaskId| {
-                let list = r.raw(
-                    Some(top),
-                    None,
-                    "title = \"update all callers\"\nkind = \"list\"\n",
-                    &[],
-                );
-                r.leaf(
-                    &list,
-                    "todo",
-                    &[T::changes(
-                        "blog/api/posts.py::create_post",
-                        "stop calling the old counter",
-                    )],
-                );
-            };
-            let remove = |r: &mut Rows, top: &TaskId| {
-                r.leaf(
-                    top,
-                    "todo",
-                    &[T::removes(
-                        "blog/legacy/counts.py::old_count",
-                        "nothing needs it any more",
-                    )],
-                );
-            };
-            if callers_first {
-                callers(&mut r, &top);
-                remove(&mut r, &top);
-            } else {
-                remove(&mut r, &top);
-                callers(&mut r, &top);
-            }
-            r.plan()
-        };
-        // the callers first: the removal waits for them, and nothing is refused
-        let plan = build(true);
-        let c = compute(&plan, &code);
-        assert_eq!(c.refusals(), &[]);
-        let removal = plan.leaf_ids().pop().expect("the removal is last");
-        assert_eq!(
-            c.needs_of(&removal)
-                .filter(|n| n.kind == NeedKind::Removal)
-                .count(),
-            1
-        );
-        // the callers after it: the plan may not say so
-        let plan = build(false);
-        let c = compute(&plan, &code);
-        assert_eq!(c.refusals().len(), 1, "{:?}", c.refusals());
-        assert_eq!(c.refusals()[0].kind, RefusalKind::RemovedBefore);
-        assert_eq!(check_order(&plan, &code).len(), 1);
-    }
-
-    // ---- removing a file or a folder: it waits for the callers of what is in it
-
-    /// The code of `blog/text.py` and its caller, and of a folder `blog/legacy` with two files, and the callers of both.
-    const TEXT: &str = "blog/text.py::clean_text | def clean_text(s): return strip_marks(s)\n\
-         blog/text.py::strip_marks | def strip_marks(s): return s\n\
-         blog/api/posts.py::create_post | body = clean_text(body)\n\
-         blog/feed.py::rank_posts | sorted(posts)";
-
-    #[test]
-    fn a_file_that_is_removed_waits_for_the_leaf_that_changes_a_caller_of_what_is_in_it() {
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::changes(
-                    "blog/api/posts.py::create_post",
-                    "stop calling clean_text",
-                )],
-                vec![T::removes(
-                    "blog/text.py",
-                    "nothing cleans the text here now",
-                )],
-            ],
-            TEXT,
-        );
-        let c = compute(&plan, &code);
-        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Removal)]));
-        assert_eq!(c.refusals(), &[], "the caller first: no refusal");
-        assert_eq!(c.needs()[0].nodes, vec![a("blog/text.py")]);
-        // the file removed first: the same wait, and the plan is refused with both numbers and both moves
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::removes(
-                    "blog/text.py",
-                    "nothing cleans the text here now",
-                )],
-                vec![T::changes(
-                    "blog/api/posts.py::create_post",
-                    "stop calling clean_text",
-                )],
-            ],
-            TEXT,
-        );
-        let c = compute(&plan, &code);
-        assert_eq!(needs_of(&plan, &c, "1"), pairs(&[("2", NeedKind::Removal)]));
-        assert_eq!(c.refusals().len(), 1, "{:?}", c.refusals());
-        let r = &c.refusals()[0];
-        assert_eq!(r.kind, RefusalKind::RemovedBefore);
-        assert_eq!(r.tasks, vec![n(&plan, "2"), n(&plan, "1")]);
-        assert_eq!(
-            r.why,
-            "2 changes `blog/api/posts.py::create_post`, which names `blog/text.py::clean_text`, in `blog/text.py`, which 1 removes before it"
-        );
-        assert!(
-            r.fix
-                .contains("the caller before the removal (`vnoc task move 2 --before 1`)"),
-            "{}",
-            r.fix
-        );
-        assert!(
-            r.fix
-                .contains("the removal after the caller (`vnoc task move 1 --after 2`)"),
-            "{}",
-            r.fix
-        );
-        // a leaf whose node does not name what is in the file is no caller
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::changes("blog/feed.py::rank_posts", "rank by the newest")],
-                vec![T::removes(
-                    "blog/text.py",
-                    "nothing cleans the text here now",
-                )],
-            ],
-            TEXT,
-        );
-        let c = compute(&plan, &code);
-        assert_eq!(c.needs(), &[]);
-        assert_eq!(c.refusals(), &[]);
-    }
-
-    #[test]
-    fn a_folder_that_is_removed_waits_for_the_callers_of_every_file_in_it() {
-        let code_text = "blog/legacy/counts.py::old_count | def old_count(): return 0\n\
-             blog/legacy/more.py::more | def more(): return old_count() + 1\n\
-             blog/legacy/more.py::other | def other(): return 2\n\
-             blog/api/posts.py::create_post | n = old_count()\n\
-             blog/feed.py::build_feed | m = other()\n\
-             blog/feed.py::rank_posts | sorted(posts)";
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::changes("blog/api/posts.py", "stop counting")],
-                vec![T::changes("blog/feed.py::build_feed", "stop using other")],
-                vec![T::changes("blog/feed.py::rank_posts", "rank by the newest")],
-                vec![T::removes("blog/legacy", "the old counters are all gone")],
-            ],
-            code_text,
-        );
-        let c = compute(&plan, &code);
-        assert_eq!(
-            needs_of(&plan, &c, "4"),
-            pairs(&[("1", NeedKind::Removal), ("2", NeedKind::Removal)]),
-            "a leaf on the file that holds a caller, and one on the caller itself; not the one that names nothing"
-        );
-        assert_eq!(c.refusals(), &[]);
-        // the folder removed first: both callers placed after it are refused, each with both moves
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::removes("blog/legacy", "the old counters are all gone")],
-                vec![T::changes(
-                    "blog/api/posts.py::create_post",
-                    "stop counting",
-                )],
-                vec![T::changes("blog/feed.py::build_feed", "stop using other")],
-            ],
-            code_text,
-        );
-        let c = compute(&plan, &code);
-        assert_eq!(c.refusals().len(), 2, "{:?}", c.refusals());
-        assert!(c.refusals()[0].why.contains("which names `blog/legacy/counts.py::old_count`, in `blog/legacy`, which 1 removes before it"));
-        assert!(
-            c.refusals()[1]
-                .why
-                .contains("which names `blog/legacy/more.py::other`, in `blog/legacy`")
-        );
-        assert!(
-            c.refusals()[1].fix.contains("vnoc task move 3 --before 1")
-                && c.refusals()[1].fix.contains("vnoc task move 1 --after 3")
-        );
-    }
-
-    #[test]
-    fn a_removed_file_that_nothing_names_and_a_node_in_it_that_names_another_in_it_make_no_wait() {
-        // `clean_text` is named in `create_post`, and `strip_marks` in `clean_text`, which goes with the file: only the first is a caller. Here the first
-        // is not in the plan, and the second is not a caller at all
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::changes("blog/feed.py::rank_posts", "rank by the newest")],
-                vec![T::removes(
-                    "blog/text.py",
-                    "nothing cleans the text here now",
-                )],
-            ],
-            TEXT,
-        );
-        let c = compute(&plan, &code);
-        assert_eq!(c.needs(), &[]);
-        assert_eq!(c.refusals(), &[]);
-        assert_eq!(c.warnings(), &[]);
-        // a file that nothing names at all
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::changes("blog/api/posts.py::create_post", "call it")],
-                vec![T::removes("blog/lonely.py", "it is not used")],
-            ],
-            "blog/lonely.py::alone | def alone(): return strip_marks(1)\n\
-             blog/lonely.py::strip_marks | def strip_marks(x): return x\n\
-             blog/api/posts.py::create_post | body = 1",
-        );
-        let c = compute(&plan, &code);
-        assert_eq!(c.needs(), &[]);
-        assert_eq!(c.refusals(), &[]);
-        // a file with no function or class in it, or one no driver reads: nothing to name
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::changes("blog/api/posts.py::create_post", "call it")],
-                vec![T::removes("blog/notes.md", "it is old")],
-            ],
-            "blog/notes.md\nblog/api/posts.py::create_post | body = notes",
-        );
-        let c = compute(&plan, &code);
-        assert_eq!(c.needs(), &[]);
-    }
-
-    #[test]
-    fn two_removals_whose_nodes_name_each_other_have_no_need_between_them_and_no_refusal() {
-        // the functions: `f` calls `g` and `g` calls `f`
-        let functions = "blog/a.py::f | def f(): return g()\nblog/b.py::g | def g(): return f()";
-        // the files: the same, one level up
-        let files = "blog/a.py::f | def f(): return g()\nblog/b.py::g | def g(): return f()";
-        for (first, second, code) in [
-            ("blog/a.py::f", "blog/b.py::g", functions),
-            ("blog/a.py", "blog/b.py", files),
-        ] {
-            let (plan, code) = removal_with(
-                vec![
-                    vec![T::removes(first, "gone with the feature")],
-                    vec![T::removes(second, "gone with the feature")],
-                ],
-                code,
-            );
-            let c = compute(&plan, &code);
-            assert_eq!(c.needs(), &[], "{first}");
-            assert_eq!(c.refusals(), &[], "{first}");
-        }
-        // three removals in a ring: the same
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::removes("blog/a.py::f", "gone")],
-                vec![T::removes("blog/b.py::g", "gone")],
-                vec![T::removes("blog/c.py::h", "gone")],
-            ],
-            "blog/a.py::f | def f(): return g()\nblog/b.py::g | def g(): return h()\nblog/c.py::h | def h(): return f()",
-        );
-        let c = compute(&plan, &code);
-        assert_eq!(c.needs(), &[]);
-        assert_eq!(c.refusals(), &[]);
-        // a removal still waits for a caller that is changed, and a plan that puts the caller after it is refused: only a removal is no caller
-        let (plan, code) = removal_with(
-            vec![
-                vec![T::removes("blog/a.py::f", "gone")],
-                vec![T::changes("blog/b.py::g", "stop calling f")],
-            ],
-            "blog/a.py::f | def f(): return 1\nblog/b.py::g | def g(): return f()",
-        );
-        let c = compute(&plan, &code);
-        assert_eq!(needs_of(&plan, &c, "1"), pairs(&[("2", NeedKind::Removal)]));
-        assert_eq!(c.refusals().len(), 1, "{:?}", c.refusals());
-        assert_eq!(c.refusals()[0].kind, RefusalKind::RemovedBefore);
-    }
-
-    // ---- which names are searched: the top-level ones; a method is left to the check
-
-    /// Miniblog's code, as the tests of TK3d need it: the files of the fixture, and a node's text cut from them.
-    const MEMORY_PY: &str = include_str!("../../tests/fixtures/miniblog/blog/store/memory.py");
-    const APP_PY: &str = include_str!("../../tests/fixtures/miniblog/blog/api/app.py");
-    const API_POSTS_PY: &str = include_str!("../../tests/fixtures/miniblog/blog/api/posts.py");
-    const STORE_POSTS_PY: &str = include_str!("../../tests/fixtures/miniblog/blog/store/posts.py");
-    const POST_PY: &str = include_str!("../../tests/fixtures/miniblog/blog/models/post.py");
-    const API_TS: &str = include_str!("../../tests/fixtures/miniblog/web/api.ts");
-
-    /// The text of the def whose first line starts with `header`: down to the last line that is indented deeper than it (and a closing `}` at its
-    /// own indent), as the driver's range does.
-    fn def_text(file: &str, header: &str) -> String {
-        let indent = |l: &str| l.len() - l.trim_start().len();
-        let lines: Vec<&str> = file.lines().collect();
-        let first = lines
-            .iter()
-            .position(|l| l.trim_start().starts_with(header))
-            .unwrap_or_else(|| panic!("no `{header}` in the file"));
-        let at = indent(lines[first]);
-        let mut last = first;
-        for (i, l) in lines.iter().enumerate().skip(first + 1) {
-            if l.trim().is_empty() {
-                continue;
-            }
-            if indent(l) > at || (indent(l) == at && l.trim_start().starts_with('}')) {
-                last = i;
-            } else {
-                break;
-            }
-        }
-        lines[first..=last].join("\n")
-    }
-
-    /// A `Code` of a list of addresses, each with the text it has in the fixture: more than one line, which `ListCode::parse` cannot hold.
-    struct Real {
-        list: ListCode,
-        texts: BTreeMap<Address, String>,
-    }
-
-    impl Real {
-        fn new(nodes: &[(&str, String)]) -> Real {
-            let addresses: Vec<&str> = nodes.iter().map(|(a, _)| *a).collect();
-            Real {
-                list: ListCode::parse(&addresses.join("\n")),
-                texts: nodes
-                    .iter()
-                    .map(|(a, t)| (super::tests::a(a), t.clone()))
-                    .collect(),
-            }
-        }
-    }
-
-    impl Code for Real {
-        fn find(
-            &self,
-            address: &Address,
-            id: Option<&vnoc_domain::NodeId>,
-        ) -> super::super::code::Found {
-            self.list.find(address, id)
-        }
-        fn text(&self, address: &Address) -> Option<String> {
-            self.texts.get(address).cloned()
-        }
-        fn named_in(&self, name: &str) -> Vec<Address> {
-            let Some(re) = super::super::code::whole_word(name) else {
-                return Vec::new();
-            };
-            self.texts
-                .iter()
-                .filter(|(_, t)| re.is_match(t))
-                .map(|(a, _)| a.clone())
-                .collect()
-        }
-        fn nodes_in(&self, address: &Address) -> Vec<Address> {
-            self.list.nodes_in(address)
-        }
-        fn nodes_named(&self, name: &str) -> Vec<Address> {
-            self.list.nodes_named(name)
-        }
-    }
-
-    /// The nodes of Miniblog that the names `MemoryStore`, `get` and `__init__` are in, each with its text.
-    fn miniblog_names() -> Real {
-        Real::new(&[
-            (
-                "blog/store/memory.py::MemoryStore",
-                def_text(MEMORY_PY, "class MemoryStore"),
-            ),
-            (
-                "blog/store/memory.py::MemoryStore.__init__",
-                def_text(MEMORY_PY, "def __init__"),
-            ),
-            (
-                "blog/store/memory.py::MemoryStore.put",
-                def_text(MEMORY_PY, "def put"),
-            ),
-            (
-                "blog/store/memory.py::MemoryStore.get",
-                def_text(MEMORY_PY, "def get"),
-            ),
-            (
-                "blog/store/memory.py::MemoryStore.all",
-                def_text(MEMORY_PY, "def all"),
-            ),
-            (
-                "blog/store/memory.py::MemoryStore.next_id",
-                def_text(MEMORY_PY, "def next_id"),
-            ),
-            (
-                "blog/api/app.py::create_app",
-                def_text(APP_PY, "def create_app"),
-            ),
-            (
-                "blog/api/posts.py::update_post",
-                def_text(API_POSTS_PY, "def update_post"),
-            ),
-            (
-                "blog/store/posts.py::get_post",
-                def_text(STORE_POSTS_PY, "def get_post"),
-            ),
-            ("blog/models/post.py::Post", def_text(POST_PY, "class Post")),
-            (
-                "blog/models/post.py::Post.__init__",
-                def_text(POST_PY, "def __init__"),
-            ),
-            (
-                "web/api.ts::PostQuery",
-                def_text(API_TS, "export class PostQuery"),
-            ),
-            ("web/api.ts::PostQuery.word", def_text(API_TS, "get word")),
-            ("web/api.ts::PostQuery.word#2", def_text(API_TS, "set word")),
-        ])
-    }
-
-    #[test]
-    fn the_names_the_tests_rest_on_are_in_the_nodes_the_fixture_has_them_in() {
-        let code = miniblog_names();
-        let names = |name: &str| -> Vec<String> {
-            code.named_in(name).iter().map(Address::to_string).collect()
-        };
-        assert!(names("MemoryStore").contains(&"blog/api/app.py::create_app".to_string()));
-        // the words a method would be searched by, and where they are: `get` is in the callers' nodes and in a getter, `__init__` in `Post`
-        let get = names("get");
-        for n in [
-            "blog/api/posts.py::update_post",
-            "blog/store/posts.py::get_post",
-            "web/api.ts::PostQuery.word",
-            "blog/store/memory.py::MemoryStore.get",
-        ] {
-            assert!(get.contains(&n.to_string()), "{n} in {get:?}");
-        }
-        assert!(names("__init__").contains(&"blog/models/post.py::Post.__init__".to_string()));
-    }
-
-    #[test]
-    fn a_removed_file_waits_for_the_callers_of_its_top_level_names_and_not_of_its_methods() {
-        let code = miniblog_names();
-        let plan = one_part(vec![
-            vec![T::changes(
-                "blog/api/app.py::create_app",
-                "no memory store by default",
-            )],
-            vec![T::changes(
-                "blog/api/posts.py::update_post",
-                "keep the old title when none",
-            )],
-            vec![T::changes("blog/models/post.py::Post", "a post has a slug")],
-            vec![T::changes(
-                "web/api.ts::PostQuery",
-                "the word is lower-cased",
-            )],
-            vec![T::removes(
-                "blog/store/memory.py",
-                "the store is a database now",
-            )],
-        ])
-        .plan();
-        let c = compute(&plan, &code);
-        // `update_post` has `data.get`, `Post` has `super().__init__`, `PostQuery` has `get word()`: methods of `MemoryStore` by their bare names, not uses
-        assert_eq!(needs_of(&plan, &c, "5"), pairs(&[("1", NeedKind::Removal)]));
-        assert_eq!(c.refusals(), &[]);
-        // the removal first: only the caller of `MemoryStore` is refused, with both moves
-        let plan = one_part(vec![
-            vec![T::removes(
-                "blog/store/memory.py",
-                "the store is a database now",
-            )],
-            vec![T::changes(
-                "blog/api/posts.py::update_post",
-                "keep the old title when none",
-            )],
-            vec![T::changes(
-                "blog/api/app.py::create_app",
-                "no memory store by default",
-            )],
-        ])
-        .plan();
-        let c = compute(&plan, &code);
-        assert_eq!(needs_of(&plan, &c, "1"), pairs(&[("3", NeedKind::Removal)]));
-        assert_eq!(c.refusals().len(), 1, "{:?}", c.refusals());
-        assert_eq!(
-            c.refusals()[0].why,
-            "3 changes `blog/api/app.py::create_app`, which names `blog/store/memory.py::MemoryStore`, in `blog/store/memory.py`, which 1 removes before it"
-        );
-        assert!(
-            c.refusals()[0].fix.contains("vnoc task move 3 --before 1")
-                && c.refusals()[0].fix.contains("vnoc task move 1 --after 3")
-        );
-        // the folder that holds the file: the names at the top of every file in it
-        let plan = one_part(vec![
-            vec![T::changes(
-                "blog/api/posts.py::update_post",
-                "keep the old title when none",
-            )],
-            vec![T::changes(
-                "blog/api/app.py::create_app",
-                "no memory store by default",
-            )],
-            vec![T::removes("blog/store", "the stores are a database now")],
-        ])
-        .plan();
-        let c = compute(&plan, &code);
-        // `update_post` calls `get_post`, a function at the top of `blog/store/posts.py`: a caller of the folder as well
-        assert_eq!(
-            needs_of(&plan, &c, "3"),
-            pairs(&[("1", NeedKind::Removal), ("2", NeedKind::Removal)])
-        );
-        assert_eq!(c.refusals(), &[]);
-    }
-
-    #[test]
-    fn a_removed_method_gives_no_caller_wait_and_no_caller_refusal_and_a_removed_class_is_searched_by_its_own_name()
-     {
-        let code = miniblog_names();
-        // the method, removed first: its bare name is in `get_post` and `update_post`, and neither is a caller
-        let plan = one_part(vec![
-            vec![T::removes(
-                "blog/store/memory.py::MemoryStore.get",
-                "records are read by the index",
-            )],
-            vec![T::changes(
-                "blog/store/posts.py::get_post",
-                "read by the index",
-            )],
-            vec![T::changes(
-                "blog/api/posts.py::update_post",
-                "keep the old title when none",
-            )],
-        ])
-        .plan();
-        let c = compute(&plan, &code);
-        assert_eq!(c.needs(), &[]);
-        assert_eq!(c.refusals(), &[]);
-        // a getter is a method too, and so is a nested function
-        let plan = one_part(vec![
-            vec![T::removes(
-                "web/api.ts::PostQuery.word",
-                "the word is a field now",
-            )],
-            vec![T::changes(
-                "blog/api/posts.py::update_post",
-                "keep the old title when none",
-            )],
-        ])
-        .plan();
-        assert_eq!(compute(&plan, &code).needs(), &[]);
-        let code = ListCode::parse(
-            "blog/a.py::outer | def outer(): return inner()\nblog/a.py::outer.<locals>.inner | def inner(): return 1\nblog/b.py::g | inner()",
-        );
-        let plan = one_part(vec![
-            vec![T::removes("blog/a.py::outer.<locals>.inner", "inlined")],
-            vec![T::changes("blog/b.py::g", "no call")],
-        ])
-        .plan();
-        let c = compute(&plan, &code);
-        assert_eq!((c.needs(), c.refusals()), (&[][..], &[][..]));
-        // the class alone: by its own name, and not by the names of its methods
-        let code = miniblog_names();
-        let plan = one_part(vec![
-            vec![T::changes(
-                "blog/api/app.py::create_app",
-                "no memory store by default",
-            )],
-            vec![T::changes(
-                "blog/api/posts.py::update_post",
-                "keep the old title when none",
-            )],
-            vec![T::removes(
-                "blog/store/memory.py::MemoryStore",
-                "the store is a database now",
-            )],
-        ])
-        .plan();
-        let c = compute(&plan, &code);
-        assert_eq!(needs_of(&plan, &c, "3"), pairs(&[("1", NeedKind::Removal)]));
-    }
-
-    #[test]
-    fn a_reads_on_a_removed_method_still_makes_the_removal_wait_and_a_change_of_it_after_the_removal_is_refused_with_both_moves()
-     {
-        let code = miniblog_names();
-        let get = "blog/store/memory.py::MemoryStore.get";
-        let plan = one_part(vec![
-            vec![T::reads(get, "how it answers for an id that is not there")],
-            vec![T::removes(get, "records are read by the index")],
-        ])
-        .plan();
-        let c = compute(&plan, &code);
-        assert_eq!(needs_of(&plan, &c, "2"), pairs(&[("1", NeedKind::Removal)]));
-        assert_eq!(c.refusals(), &[]);
-        // a leaf that changes the removed node itself, placed after its removal
-        let plan = one_part(vec![
-            vec![T::removes(get, "records are read by the index")],
-            vec![T::changes(get, "return a copy")],
-        ])
-        .plan();
-        let c = compute(&plan, &code);
-        assert_eq!(c.refusals().len(), 1, "{:?}", c.refusals());
-        let r = &c.refusals()[0];
-        assert_eq!(r.kind, RefusalKind::RemovedBefore);
-        assert_eq!(
-            r.why,
-            "2 changes `blog/store/memory.py::MemoryStore.get`, which 1 removes before it"
-        );
-        assert!(
-            r.fix
-                .contains("the caller before the removal (`vnoc task move 2 --before 1`)")
-                && r.fix
-                    .contains("the removal after the caller (`vnoc task move 1 --after 2`)"),
-            "{}",
-            r.fix
-        );
-    }
-
-    #[test]
-    fn two_removals_of_one_node_in_a_unit_are_no_need_and_no_refusal() {
-        let code = ListCode::parse("blog/legacy/counts.py::old_count");
-        let plan = one_part(vec![
-            vec![T::removes(
-                "blog/legacy/counts.py::old_count",
-                "nothing needs it any more",
-            )],
-            vec![T::removes(
-                "blog/legacy/counts.py::old_count",
-                "the same, said again",
-            )],
-        ])
-        .plan();
-        let c = compute(&plan, &code);
-        assert_eq!(c.needs(), &[]);
-        assert_eq!(c.refusals(), &[]);
-    }
-
-    // ---- the whole plan
 
     #[test]
     fn a_draft_is_never_ready_and_never_waiting_and_three_leaves_waiting_on_it_are_not_ready() {

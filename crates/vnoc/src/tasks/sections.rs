@@ -523,10 +523,6 @@ fn reason_of(draw: &Draw, need: &Need, waiting: bool) -> Reason {
             }
             _ => ("needs it".to_string(), None),
         },
-        NeedKind::Removal => (
-            if waiting { "uses" } else { "removes" }.to_string(),
-            node.map(node_ref),
-        ),
         NeedKind::Typed => (
             need.why
                 .clone()

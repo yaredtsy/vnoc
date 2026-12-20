@@ -283,7 +283,7 @@ pub struct Arrow {
     pub between: bool,
     /// given by hand (`vnoc task need`)
     pub by_hand: bool,
-    /// where it comes from: `ghost` · `giver` · `order` · `removal` · `typed`
+    /// where it comes from: `ghost` · `giver` · `typed`
     pub kind: &'static str,
     /// the giver is closed: it waits for nothing any more
     pub met: bool,
@@ -486,13 +486,12 @@ impl Pair {
         self.needs.iter().any(|n| n.kind == NeedKind::Typed)
     }
 
-    /// The need that says the most: by hand first, then what is read, then a removal.
+    /// The need that says the most: by hand first, then what is read.
     fn main(&self) -> &Need {
         let rank = |k: NeedKind| match k {
             NeedKind::Typed => 0,
             NeedKind::Ghost => 1,
             NeedKind::Giver => 2,
-            NeedKind::Removal => 3,
         };
         self.needs
             .iter()
@@ -505,7 +504,6 @@ fn kind_word(kind: NeedKind) -> &'static str {
     match kind {
         NeedKind::Ghost => "ghost",
         NeedKind::Giver => "giver",
-        NeedKind::Removal => "removal",
         NeedKind::Typed => "typed",
     }
 }
@@ -543,10 +541,6 @@ fn reason_of(plan: &Plan, holder: &TaskId, giver: &TaskId, pair: &Pair) -> Strin
                 _ => format!("needs {theirs}"),
             }
         }
-        NeedKind::Removal => match node {
-            Some(n) => format!("uses {}, which {theirs} removes", name(n)),
-            None => format!("uses what {theirs} removes"),
-        },
     }
 }
 

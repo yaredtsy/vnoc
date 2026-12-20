@@ -207,9 +207,6 @@ impl Rc<'_, '_> {
             if matches!(w.role, Role::Changes | Role::Removes) {
                 self.named(id, &w.node, &mut line);
             }
-            if w.role == Role::Removes {
-                self.removal(id, &w.node, &file.ok.0, &mut line);
-            }
         }
         for t in file.touches.iter().filter(|t| t.role == Role::Reads) {
             self.exists(id, Role::Reads, &t.node, t.from.as_ref());
@@ -351,48 +348,6 @@ impl Rc<'_, '_> {
             })
             .collect()
     }
-
-    /// `still-used`: every node that names what is removed is changed by another leaf of the plan, or is answered.
-    fn removal(
-        &mut self,
-        id: &TaskId,
-        node: &Address,
-        ok: &[(String, String)],
-        line: &mut AnswerTask,
-    ) {
-        if !self.code.find(node, None).is_here() {
-            return;
-        }
-        let writers = self.writers_but(id);
-        let mut loose: Vec<(Address, Address)> = Vec::new();
-        for (caller, named) in compute::callers_of(self.code, node) {
-            let written = writers.iter().any(|w| *w == caller || inside(&caller, w));
-            if !written {
-                loose.push((caller, named));
-            }
-        }
-        if loose.is_empty() {
-            return;
-        }
-        let list: Vec<String> = loose
-            .iter()
-            .map(|(c, n)| {
-                format!(
-                    "`{}` is still named in `{c}`, which nothing here changes",
-                    short_name(n)
-                )
-            })
-            .collect();
-        match ok.iter().find(|(n, _)| n == "still-used") {
-            Some((_, why)) => line.answered.push(format!("still-used: {why} ({} caller{})", loose.len(), if loose.len() == 1 { "" } else { "s" })),
-            None if matches!(when::who(Name::StillUsed), Who::Off | Who::Show) => {}
-            None => self.refuse(
-                id,
-                format!("still-used: {}", list.join("; ")),
-                "change it in an earlier leaf, or say why it is not a use: `ok = { still-used = \"<why it is not a use>\" }`",
-            ),
-        }
-    }
 }
 
 fn mark(role: Role) -> &'static str {
@@ -441,7 +396,7 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
             rc.refuse(&id, "has subtasks and a write", "only a leaf writes");
         }
     }
-    // what the order of the plan may not be, that the file made: a loop, a removal before a caller, a path that is a file and a folder, a leaf under no task
+    // what the order of the plan may not be, that the file made: a loop, a path that is a file and a folder, a leaf under no task
     let known: Vec<String> = compute::compute(before, code)
         .refusals()
         .iter()

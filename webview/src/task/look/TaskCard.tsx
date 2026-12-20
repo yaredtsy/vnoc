@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { BarButton } from "@/components/BarButton.tsx";
 import { cn } from "@/lib/utils.ts";
+import { Chip } from "./Chip.tsx";
 import { type Face, TaskRow } from "./TaskRow.tsx";
 import { markColor } from "./marks.ts";
 
@@ -14,14 +15,15 @@ export interface CardMeta {
 
 /**
  * **The task card** (docs/29-tasks/screens/02 §4): the task row on two lines, with the bar for a parent. The first line is the row (mark, number, role, name, the bar, `done/all`, who has it); the second is what it
- * is: the state's word, its size and its date. It is one more part of the one look, built with its first user, the Overview, and it is the Board's card later. A click selects, and a double-click or `⌖` on a parent
+ * is: the state's word, its size, its date and **its chips** (`meets 2`: a chip has its own room on the second line, so that the name, the bar, `done/all` and `⌖` of the first keep theirs at the card's usual width). It is one more part of the one look, built with its first user, the Overview, and it is the Board's card later. A click selects, and a double-click or `⌖` on a parent
  * goes in (the focus). A card is never narrower than its number and mark: the page lays cards out in a grid that does not shrink them below that.
  * On the Board (TK35) it is **dim** when it waits (its name; what it waits for stays as plain as any right word), **lit** when the pointer is on a card that meets it, and `onHover` says when the pointer is on it.
  */
 export function TaskCard({ face, kind, meta, selected, onClick, onFocus, dim, lit, hovered, onHover }: { face: Face; kind: string; meta: CardMeta; selected: boolean; onClick: () => void; onFocus?: () => void; dim?: boolean; lit?: boolean; hovered?: boolean; onHover?: (on: boolean) => void }): ReactNode {
   const color = markColor(face.state);
   // the state's word is on the second line: a right word that only says it again (`proposed`, `draft`) is left off, for the name's room
-  const first: Face = face.right !== null && (face.right.kind === "proposed" || face.right.kind === "draft") ? { ...face, right: null } : face;
+  const quiet: Face = face.right !== null && (face.right.kind === "proposed" || face.right.kind === "draft") ? { ...face, right: null } : face;
+  const first: Face = { ...quiet, chips: [] };
   return (
     <div
       data-part="task-card"
@@ -54,6 +56,13 @@ export function TaskCard({ face, kind, meta, selected, onClick, onFocus, dim, li
         {meta.due !== null && (
           <span data-part="card-due" title={meta.due.title} style={meta.due.color === undefined ? undefined : { color: meta.due.color }}>
             · {meta.due.text}
+          </span>
+        )}
+        {face.chips.length > 0 && (
+          <span data-part="chips" className="flex flex-none gap-1">
+            {face.chips.map((chip) => (
+              <Chip key={chip.mark} chip={chip} />
+            ))}
           </span>
         )}
       </span>

@@ -632,7 +632,7 @@ export interface TaskOrderArrow {
   between: boolean;
   /** given by hand (`vnoc task need`): drawn dashed */
   by_hand: boolean;
-  /** `ghost` · `giver` · `order` · `removal` · `typed` */
+  /** `ghost` · `giver` · `typed` */
   kind: string;
   /** the one waited for is closed */
   met: boolean;

@@ -721,7 +721,6 @@ fn drop_task(
         let because = match need.kind {
             NeedKind::Ghost | NeedKind::Giver => "reads what this creates",
             NeedKind::Typed => "has a need on it, by hand",
-            NeedKind::Removal => "waits for what it removes",
         }
         .to_string();
         let nodes: Vec<String> = need.nodes.iter().map(ToString::to_string).collect();

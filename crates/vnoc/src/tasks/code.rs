@@ -47,10 +47,6 @@ pub trait Code {
     fn text(&self, address: &Address) -> Option<String>;
     /// The nodes whose text has `name` as a whole word.
     fn named_in(&self, name: &str) -> Vec<Address>;
-    /// The functions and classes inside a file or a folder (`model/01` §3: removing a file or a folder removes everything in it): a class, its methods,
-    /// the functions nested in a function. Never the node itself and never a file or a folder. Written once: the order of a removal and TK5's
-    /// `still-used` both ask it.
-    fn nodes_in(&self, address: &Address) -> Vec<Address>;
     /// The functions and classes with this name (`Post.body`, `save_like`) in any file: what `similar` looks for (`model/02` §5). The index's names.
     fn nodes_named(&self, name: &str) -> Vec<Address>;
 }
@@ -290,16 +286,6 @@ impl Code for ListCode {
             .collect()
     }
 
-    fn nodes_in(&self, address: &Address) -> Vec<Address> {
-        self.nodes
-            .iter()
-            .filter(|(a, (kind, _))| {
-                matches!(kind, Kind::Function | Kind::Class) && inside(a, address)
-            })
-            .map(|(a, _)| a.clone())
-            .collect()
-    }
-
     fn nodes_named(&self, name: &str) -> Vec<Address> {
         self.nodes
             .iter()
@@ -453,25 +439,6 @@ impl Code for IndexCode<'_> {
             .collect()
     }
 
-    fn nodes_in(&self, address: &Address) -> Vec<Address> {
-        fn walk(node: &Node, out: &mut Vec<String>) {
-            if matches!(node.kind, TreeKind::Class | TreeKind::Function) {
-                out.push(node.id.clone());
-            }
-            for child in &node.children {
-                walk(child, out);
-            }
-        }
-        // the tree has the defs of the files the driver outlined, in the order of the code, each as `path::qualname#n`
-        let tree = self.index.tree(&self.project.name(), self.project.prefix());
-        let mut ids = Vec::new();
-        walk(&tree, &mut ids);
-        ids.iter()
-            .filter_map(|id| self.address_of(id))
-            .filter(|a| inside(a, address))
-            .collect()
-    }
-
     fn nodes_named(&self, name: &str) -> Vec<Address> {
         fn walk(node: &Node, out: &mut Vec<String>) {
             if matches!(node.kind, TreeKind::Class | TreeKind::Function) {
@@ -618,142 +585,5 @@ mod tests {
             code.find(&a("blog/other.py::rank_posts"), None),
             Found::Near(vec![a("blog/feed.py::rank_posts")])
         );
-    }
-
-    #[test]
-    fn the_nodes_in_a_file_or_a_folder_are_its_functions_and_classes_and_nothing_else() {
-        let code = ListCode::parse(
-            "blog/legacy/counts.py::old_count\n\
-             blog/legacy/counts.py::Counter.add\n\
-             blog/legacy/more.py::more\n\
-             blog/legacy/notes.md\n\
-             blog/text.py::clean_text",
-        );
-        let at = |t: &str| {
-            code.nodes_in(&a(t))
-                .iter()
-                .map(Address::to_string)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            at("blog/legacy/counts.py"),
-            vec![
-                "blog/legacy/counts.py::Counter",
-                "blog/legacy/counts.py::Counter.add",
-                "blog/legacy/counts.py::old_count"
-            ],
-            "a class and its method, and a function"
-        );
-        assert_eq!(
-            at("blog/legacy"),
-            vec![
-                "blog/legacy/counts.py::Counter",
-                "blog/legacy/counts.py::Counter.add",
-                "blog/legacy/counts.py::old_count",
-                "blog/legacy/more.py::more"
-            ],
-            "every file of the folder, and not the file no driver reads"
-        );
-        assert_eq!(
-            at("blog/legacy/counts.py::Counter"),
-            vec!["blog/legacy/counts.py::Counter.add"]
-        );
-        assert_eq!(at("blog/legacy/counts.py::old_count"), Vec::<String>::new());
-        assert_eq!(at("blog/legacy/notes.md"), Vec::<String>::new());
-        assert_eq!(
-            at("blog/missing"),
-            Vec::<String>::new(),
-            "a folder that is not there"
-        );
-        assert_eq!(
-            at("blog/leg"),
-            Vec::<String>::new(),
-            "a part of a name is not the folder"
-        );
-    }
-
-    /// A project on disk with a folder `pkg` of two files, and the index a driver would make of it; `pkg/a.py` defines `K.m` twice.
-    fn project_on_disk(label: &str) -> (Project, Index) {
-        use vnoc_driver_protocol::{Def, DefKind, Position, Range};
-        let def = |qualname: &str, kind: DefKind, from: u32, to: u32| {
-            let at = |line| Position { line, character: 0 };
-            Def {
-                qualname: qualname.into(),
-                name: qualname.rsplit('.').next().unwrap().into(),
-                kind,
-                parent: String::new(),
-                parent_kind: None,
-                range: Range {
-                    start: at(from),
-                    end: at(to),
-                },
-                params: vec![],
-                id: None,
-                syntax_error: false,
-            }
-        };
-        let root = std::env::temp_dir().join(format!("vnoc-code-{label}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        crate::testdir::remove_at_end(&root);
-        std::fs::create_dir_all(root.join("pkg")).unwrap();
-        std::fs::write(root.join("top.py"), "def top():\n    return 1\n").unwrap();
-        std::fs::write(
-            root.join("pkg/a.py"),
-            "class K:\n    def m(self):\n        return 1\n    def m(self):\n        return 2\n",
-        )
-        .unwrap();
-        std::fs::write(root.join("pkg/b.py"), "def b():\n    return a_name()\n").unwrap();
-        let path = |p: &str| RepoPath::new(p).unwrap();
-        let index = Index::for_tests(
-            vec![
-                (path("top.py"), vec![def("top", DefKind::Function, 0, 1)]),
-                (
-                    path("pkg/a.py"),
-                    vec![
-                        def("K", DefKind::Class, 0, 4),
-                        def("K.m", DefKind::Function, 1, 2),
-                        def("K.m", DefKind::Function, 3, 4),
-                    ],
-                ),
-                (path("pkg/b.py"), vec![def("b", DefKind::Function, 0, 1)]),
-            ],
-            vec![],
-            vec![path("pkg")],
-        );
-        (Project::open(&root).unwrap(), index)
-    }
-
-    #[test]
-    fn the_index_gives_the_nodes_in_a_file_and_in_a_folder_with_a_second_definition_as_number_two()
-    {
-        let (project, index) = project_on_disk("nodes-in");
-        let code = IndexCode::new(&project, &index);
-        let at = |t: &str| {
-            code.nodes_in(&a(t))
-                .iter()
-                .map(Address::to_string)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            at("pkg/a.py"),
-            vec!["pkg/a.py::K", "pkg/a.py::K.m", "pkg/a.py::K.m#2"]
-        );
-        assert_eq!(
-            at("pkg"),
-            vec![
-                "pkg/a.py::K",
-                "pkg/a.py::K.m",
-                "pkg/a.py::K.m#2",
-                "pkg/b.py::b"
-            ],
-            "the folder, in the order of the code: and not `top.py`"
-        );
-        assert_eq!(at("pkg/a.py::K"), vec!["pkg/a.py::K.m", "pkg/a.py::K.m#2"]);
-        assert_eq!(at("pkg/b.py::b"), Vec::<String>::new());
-        assert_eq!(at("nothing"), Vec::<String>::new());
-        // the addresses are the ones `find` answers to
-        for node in code.nodes_in(&a("pkg")) {
-            assert!(code.find(&node, None).is_here(), "{node}");
-        }
     }
 }
