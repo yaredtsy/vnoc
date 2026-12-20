@@ -1189,7 +1189,7 @@ export interface TaskFields {
   no_code_from: TaskDescribedFrom | null;
   /** the kind whose table says it, when it is not written on a task */
   no_code_kind: string | null;
-  /** the other lines the walk gives the task (`experiment`, `reviewers`), each with where it is from */
+  /** the other lines the walk gives the task (`review`, `branch`, `experiment`, `reviewers`), each with where it is from */
   lines: TaskFieldLine[];
   /** what the kinds on the way up say to do, the top first, each with its source */
   instructions: TaskInstructionRow[];
@@ -1197,7 +1197,7 @@ export interface TaskFields {
 
 /** One line the walk gives a task: its name, its words, and where it is from (a task above, a kind, or both). */
 export interface TaskFieldLine {
-  /** `experiment` · `reviewers` */
+  /** `review` · `branch` · `experiment` · `reviewers` */
   name: string;
   text: string;
   from: TaskDescribedFrom | null;

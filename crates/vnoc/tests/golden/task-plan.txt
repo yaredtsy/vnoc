@@ -30,3 +30,4 @@ WHAT EACH LEAF IS TOLD
   1.2.3  rules: Layout (blog) · App wiring (blog/api/app.py) · rules.md of Miniblog
 NO RULE NOTE: `blog/models/` has no rule note of its own; `blog/store/` beside it has one
 NO RULE NOTE: `blog/api/` has no rule note of its own; `blog/store/` beside it has one
+nothing in this plan is reviewed: no task, kind or task above it says `review = true`, so a finished task is passed as it is finished

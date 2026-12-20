@@ -113,3 +113,21 @@ test("the panel draws a control for each edit the core allows, and none for one 
   const drawn = drawnOf("ab12", answer({ title: "Save a like" }), "brief", false, []);
   assert.equal(drawn.title, "Save a like");
 });
+
+test("the lines a kind brings are said with the kind and the task each is from, and the instructions with theirs", () => {
+  const fields = {
+    id: "ab12", kind: "bug", kind_icon: "bug", kind_description: "something is wrong, and is put right", labels: [], made: null, skills: [], assigned: null, assigned_from: null, assigned_kind: null, no_code: false, no_code_from: null, no_code_kind: null,
+    lines: [
+      { name: "review", text: "reviewed when it closes", from: { id: "ab00", title: "Fix likes" }, kind: "bug" },
+      { name: "branch", text: "fix-likes", from: { id: "ab00", title: "Fix likes" }, kind: null },
+    ],
+    instructions: [{ text: "Write the failing test first.", kind: "bug", from: { id: "ab00", title: "Fix likes" } }],
+  };
+  const drawn = drawnOf("ab12", answer({ sections: sections({ fields }) }), "brief", false, []);
+  assert.equal(drawn.sections?.fields.kindIcon, "bug");
+  assert.deepEqual(drawn.sections?.fields.lines, [
+    { name: "review", text: "reviewed when it closes", from: "Fix likes", kind: "bug" },
+    { name: "branch", text: "fix-likes", from: "Fix likes", kind: null },
+  ]);
+  assert.deepEqual(drawn.sections?.fields.instructions, [{ text: "Write the failing test first.", kind: "bug", from: "Fix likes" }]);
+});

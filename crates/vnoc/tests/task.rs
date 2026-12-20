@@ -3624,7 +3624,13 @@ fn a_leaf_two_levels_under_a_bug_is_told_the_instruction_of_the_kind_with_its_so
     // its own kind says it with no source of a task above
     let said = p.ok(&["task", "show", &id("fix")]);
     assert!(said.contains("Write the failing test first. Say in your finish note what caused it. (kind bug)"), "{said}");
+    // and review: the kind's table says `review = true`, and the brief says where it is from
+    assert!(said.contains(" review (kind bug)\n"), "{said}");
+    let leaf_said = p.ok(&["task", "show", &id("leaf")]);
+    assert!(leaf_said.contains(" review (kind bug of 4 Fix likes)\n"), "{leaf_said}");
     let json = p.json(&["task", "show", &id("leaf")]);
+    assert_eq!(json["review"]["value"], true);
+    assert_eq!(json["review"]["kind"], "bug");
     assert_eq!(json["instructions"][0]["kind"], "bug");
     assert_eq!(json["instructions"][0]["from"]["title"], "Fix likes");
     // a part with no kind has none
@@ -3688,7 +3694,7 @@ fn plan_names_a_word_with_no_table_once_and_says_once_that_the_project_has_no_ki
     // a plan with only words that have a table says nothing of kinds
     let out = p.plan_body(&kinded_plan("feature"), By::You, &["--dry-run"]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
-    assert!(!text(&out.stdout).contains("kind"), "{}", text(&out.stdout));
+    assert!(!text(&out.stdout).contains("a kind with no table") && !text(&out.stdout).contains("no kinds"), "{}", text(&out.stdout));
     // with the tables gone: said once, with the command, and `feature` is named once
     std::fs::write(p.root.join(".vnoc/vnoc.toml"), "format = 1\n").unwrap();
     let out = p.plan_body(&kinded_plan("feature"), By::You, &["--dry-run"]);
@@ -3697,4 +3703,33 @@ fn plan_names_a_word_with_no_table_once_and_says_once_that_the_project_has_no_ki
     assert_eq!(said.matches("`feature` is a kind with no table").count(), 1, "{said}");
     // and it says nothing about removal: a removal is a write like any other
     assert!(!said.to_lowercase().contains("still"), "{said}");
+}
+
+#[test]
+fn branch_and_review_are_lines_of_any_task_by_the_walk_and_the_answer_says_once_when_nothing_is_reviewed() {
+    let p = project("review-branch");
+    // a plan with a branch on the part and `review = true` on a leaf: the leaf under it has the part's branch, and its own review
+    let plan = "[[task]]\nkey = \"fix\"\nunder = \"TOP\"\ntitle = \"Fix likes\"\ndescription = \"likes count each user once\"\nbranch = \"fix-likes\"\n\n[[task]]\nkey = \"leaf\"\nunder = \"fix\"\nchanges = \"blog/store/likes.py::count_likes\"\ndescription = \"count each user once, not once per like\"\nreview = true\n\n[[task]]\nkey = \"other\"\nunder = \"fix\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank the posts that have the most likes first\"\n";
+    let out = p.plan_body(plan, By::You, &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let ids = ids_of(&p, &out);
+    let id = |key: &str| ids.iter().find(|(k, _)| k == key).unwrap().1.clone();
+    let said = p.ok(&["task", "show", &id("leaf")]);
+    assert!(said.contains(" branch fix-likes (from 4 Fix likes)"), "{said}");
+    assert!(said.contains(" review\n"), "its own: from no one: {said}");
+    let other = p.ok(&["task", "show", &id("other")]);
+    assert!(other.contains(" branch fix-likes (from 4 Fix likes)") && !other.contains(" review"), "{other}");
+    // the part says its branch, and the panel's lines have both with where each is from
+    let json = p.json(&["task", "show", &id("fix")]);
+    assert_eq!(json["branch"]["value"], "fix-likes");
+    // the answer: a plan with a task that is reviewed says nothing; one with none says it once
+    let out = p.plan_body(plan, By::You, &["--dry-run"]);
+    assert!(!text(&out.stdout).contains("nothing in this plan is reviewed"), "{}", text(&out.stdout));
+    let none = plan.replace("review = true\n", "");
+    let out = p.plan_body(&none, By::You, &["--dry-run"]);
+    assert_eq!(text(&out.stdout).matches("nothing in this plan is reviewed").count(), 1, "{}", text(&out.stdout));
+    // `review` is a flag and `branch` has a name: the plan file refuses what is neither
+    let bad = plan.replace("review = true", "review = \"yes\"");
+    let out = p.plan_body(&bad, By::You, &["--dry-run"]);
+    assert_eq!(code(&out), 2, "{}", p.said(&out));
 }

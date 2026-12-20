@@ -90,6 +90,10 @@ pub struct PlanTask {
     pub reads: Vec<ReadSpec>,
     pub ok: Vec<(String, String)>,
     pub commit: Option<super::task::CommitMark>,
+    /// `review = true`: when the task closes it is reviewed. `Some(false)` under a task that says `true` is work nobody is asked to pass
+    pub review: Option<bool>,
+    /// `branch = "<name>"`: the branch this work is meant for; shown in the brief and nothing more
+    pub branch: Option<String>,
     /// `no-code`: the task writes no code. `Some(false)` under a task that says `true` is a task that writes
     pub no_code: Option<bool>,
     /// `assigned`: `you`, or an agent's name
@@ -142,6 +146,8 @@ const TASK_KEYS: &[&str] = &[
     "reads",
     "ok",
     "commit",
+    "review",
+    "branch",
     "no-code",
     "assigned",
     "options",
@@ -420,6 +426,19 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
                     "write `commit = \"likes: store them\"`".to_string(),
                 ),
             },
+            "review" => task.review = Some(r.flag(k, v)),
+            "branch" => {
+                if let Some(name) = r.text(k, v) {
+                    if name.trim().is_empty() {
+                        r.refuse(
+                            "`branch` is empty".to_string(),
+                            "write the branch's name: `branch = \"fix-stock-leak\"`".to_string(),
+                        );
+                    } else {
+                        task.branch = Some(name.trim().to_string());
+                    }
+                }
+            }
             "no-code" => task.no_code = Some(r.flag(k, v)),
             "assigned" => {
                 if let Some(who) = r.text(k, v) {

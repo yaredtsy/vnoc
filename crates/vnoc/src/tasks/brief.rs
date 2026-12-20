@@ -57,6 +57,12 @@ pub struct Brief {
     pub assigned: Option<Said<String>>,
     /// the task writes no code: `no-code`, the task's own or the nearest above it. Only when it is `true`
     pub no_code: Option<Said<bool>>,
+    /// the task is reviewed when it closes: `review`, from the task, its kind or the nearest above it. Only when it is `true`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review: Option<Said<bool>>,
+    /// the branch this work is meant for: `branch`, from the task, its kind or the nearest above it. Shown, and nothing more
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<Said<String>>,
     /// the work is an experiment: `experiment`, from the task, its kind or the nearest above it. Only when it is `true`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub experiment: Option<Said<bool>>,
@@ -641,6 +647,12 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
             .clone()
             .filter(|held| held.value)
             .map(|held| Said::of(plan, held)),
+        review: told
+            .review
+            .clone()
+            .filter(|held| held.value)
+            .map(|held| Said::of(plan, held)),
+        branch: told.branch.clone().map(|held| Said::of(plan, held)),
         experiment: told
             .experiment
             .clone()
@@ -1137,6 +1149,21 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
             " {}{}\n",
             style.paint(Tone::Dim, "no-code"),
             no_code.because()
+        ));
+    }
+    if let Some(review) = &brief.review {
+        out.push_str(&format!(
+            " {}{}\n",
+            style.paint(Tone::Dim, "review"),
+            review.because()
+        ));
+    }
+    if let Some(branch) = &brief.branch {
+        out.push_str(&format!(
+            " {} {}{}\n",
+            style.paint(Tone::Dim, "branch"),
+            branch.value,
+            branch.because()
         ));
     }
     if let Some(experiment) = &brief.experiment {

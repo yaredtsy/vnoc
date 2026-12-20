@@ -545,6 +545,8 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
     }
     // the kinds: said once when the project has none, and each word with no table once
     answer.notices.extend(kind_notices(plan, &checked));
+    // and review, once: when nothing of this plan is reviewed, no one is asked to pass it (`model/00` §4)
+    answer.notices.extend(review_notice(plan, &checked));
     // the difference, node by node
     if !b.difference_old().is_empty() || matches!(b.ctx.intent, super::build::Intent::Replace(_)) {
         answer.difference = difference(b, plan, before);
@@ -584,6 +586,18 @@ fn kind_notices(plan: &Plan, checked: &[TaskId]) -> Vec<String> {
         }
     }
     out
+}
+
+/// **Once**, when nothing of the plan is reviewed (`model/00` §4): no task of it, and no task above it, says `review = true` itself or by its kind. It may be what you want; it is never a surprise.
+fn review_notice(plan: &Plan, checked: &[TaskId]) -> Option<String> {
+    let mine: Vec<&TaskId> = checked.iter().filter(|t| plan.task(t).is_some()).collect();
+    if mine.is_empty() || mine.iter().any(|t| told::is_reviewed(plan, t)) {
+        return None;
+    }
+    Some(
+        "nothing in this plan is reviewed: no task, kind or task above it says `review = true`, so a finished task is passed as it is finished"
+            .to_string(),
+    )
 }
 
 // ------------------------------------------------------------------------------------------------------------------- the new tree

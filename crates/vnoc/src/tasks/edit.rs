@@ -908,6 +908,12 @@ pub fn export(plan: &Plan, task: Option<&TaskId>, plans: &BTreeMap<TaskId, Strin
             Some(CommitMark::Message(m)) => t["commit"] = value(m.as_str()),
             None => {}
         }
+        if let Some(review) = f.review {
+            t["review"] = value(review);
+        }
+        if let Some(branch) = &f.branch {
+            t["branch"] = value(branch.as_str());
+        }
         if let Some(no_code) = f.no_code {
             t["no-code"] = value(no_code);
         }

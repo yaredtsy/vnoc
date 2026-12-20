@@ -90,7 +90,9 @@
         "writers": []
       }
     ],
-    "notices": [],
+    "notices": [
+      "nothing in this plan is reviewed: no task, kind or task above it says `review = true`, so a finished task is passed as it is finished"
+    ],
     "scope": [],
     "tasks": [
       {

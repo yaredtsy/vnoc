@@ -279,7 +279,7 @@ pub struct Fields {
 /// One line the walk gives a task: its name, its words, and where it is from (a task above, a kind, or both).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FieldLine {
-    /// `experiment` · `reviewers`
+    /// `review` · `branch` · `experiment` · `reviewers`
     pub name: String,
     pub text: String,
     pub from: Option<DescribedFrom>,
@@ -467,6 +467,22 @@ pub(super) fn sections(
             no_code_kind: brief.no_code.as_ref().and_then(|n| n.kind.clone()),
             lines: {
                 let mut lines = Vec::new();
+                if let Some(r) = &brief.review {
+                    lines.push(FieldLine {
+                        name: "review".to_string(),
+                        text: "reviewed when it closes".to_string(),
+                        from: r.from.as_ref().map(DescribedFrom::of),
+                        kind: r.kind.clone(),
+                    });
+                }
+                if let Some(b) = &brief.branch {
+                    lines.push(FieldLine {
+                        name: "branch".to_string(),
+                        text: b.value.clone(),
+                        from: b.from.as_ref().map(DescribedFrom::of),
+                        kind: b.kind.clone(),
+                    });
+                }
                 if let Some(e) = &brief.experiment {
                     lines.push(FieldLine {
                         name: "experiment".to_string(),

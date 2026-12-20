@@ -2506,3 +2506,44 @@ fn a_draft_is_turned_into_a_question_by_a_plan_under_it_and_it_keeps_the_lines_i
         reasons(&c)
     );
 }
+
+// ------------------------------------------------------------------------------------------------------------------ review and branch
+
+#[test]
+fn review_and_branch_are_read_on_any_task_of_a_plan_file_and_kept() {
+    let text = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post, and see how many likes it has\"\nreview = true\nbranch = \"likes\"\n\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank the posts that have the most likes first\"\nreview = false\n";
+    let c = run(text);
+    accepted(&c);
+    let (top, leaf) = (id_of_key(&c, "u"), id_of_key(&c, "a"));
+    let file = |id: &TaskId| c.new.iter().find(|n| n.id == *id).unwrap().file.clone();
+    assert_eq!((file(&top).review, file(&top).branch.as_deref()), (Some(true), Some("likes")));
+    assert_eq!((file(&leaf).review, file(&leaf).branch), (Some(false), None));
+    // by the walk: the leaf says false itself, and the branch is the top's
+    let plan = folded(&c);
+    assert!(!crate::tasks::told::is_reviewed(&plan, &leaf));
+    let held = crate::tasks::told::branch(&plan, &leaf).unwrap();
+    assert_eq!((held.value.as_str(), held.from), ("likes", Some(top)));
+    // and they print back as they were written
+    assert!(file(&leaf).print().contains("review = false"), "{}", file(&leaf).print());
+}
+
+#[test]
+fn a_review_that_is_not_a_flag_and_a_branch_that_is_empty_are_refused_with_the_form() {
+    let bad = parse(&one_leaf("review = \"yes\"\n")).expect_err("review is a flag");
+    assert!(bad.iter().any(|r| r.why.contains("`review`")), "{bad:?}");
+    let bad = parse(&one_leaf("branch = \"  \"\n")).expect_err("a branch has a name");
+    assert!(bad.iter().any(|r| r.why.contains("`branch` is empty") && r.fix.contains("branch = \"fix-stock-leak\"")), "{bad:?}");
+}
+
+#[test]
+fn the_answer_says_once_that_nothing_is_reviewed_and_says_nothing_when_a_task_a_kind_or_a_task_above_does() {
+    let line = "nothing in this plan is reviewed";
+    let c = run(&one_leaf("changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank the posts that have the most likes first\"\n"));
+    accepted(&c);
+    assert_eq!(c.answer.notices.iter().filter(|n| n.starts_with(line)).count(), 1, "{:?}", c.answer.notices);
+    // a task of the plan says it
+    let reviewed = "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post\"\nreview = true\n\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/feed.py::rank_posts\"\ndescription = \"rank the posts that have the most likes first\"\n";
+    let c = run(reviewed);
+    accepted(&c);
+    assert!(!c.answer.notices.iter().any(|n| n.starts_with(line)), "{:?}", c.answer.notices);
+}

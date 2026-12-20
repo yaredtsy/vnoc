@@ -12,3 +12,4 @@ NEW FOLDERS AND FILES
 WHAT EACH LEAF IS TOLD
   1.1    rules: Layout (blog) · rules.md of Miniblog
 NO RULE NOTE: `blog/api/` has no rule note of its own; `blog/store/` beside it has one
+nothing in this plan is reviewed: no task, kind or task above it says `review = true`, so a finished task is passed as it is finished

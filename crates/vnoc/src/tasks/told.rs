@@ -319,6 +319,28 @@ fn nearest<T>(plan: &Plan, task: &TaskId, get: impl Fn(&TaskFile) -> Option<T>) 
     })
 }
 
+/// `review`: when a task closes it is reviewed by its reviewers (`model/00` §4), from the task, its kind or the nearest one above it. `false` under a task that says `true`
+/// says this one is not. Read and shown (the brief, the panel, the answer of `plan`); `finish` and `pass` (TK7) are what use it.
+pub fn review(plan: &Plan, task: &TaskId) -> Option<Held<bool>> {
+    nearest(plan, task, |f| f.review)
+}
+
+/// Whether the task is reviewed when it closes: the nearest `review` says so. No `review` on a task or above it: nobody is asked to pass it.
+pub fn is_reviewed(plan: &Plan, task: &TaskId) -> bool {
+    review(plan, task).is_some_and(|held| held.value)
+}
+
+/// `branch`: the branch this work is meant for, from the task, its kind or the nearest one above it (`model/00` §4). Shown in the brief, and nothing reads it.
+pub fn branch(plan: &Plan, task: &TaskId) -> Option<Held<String>> {
+    nearest(plan, task, |f| {
+        f.branch
+            .as_deref()
+            .map(str::trim)
+            .filter(|b| !b.is_empty())
+            .map(str::to_string)
+    })
+}
+
 /// `experiment`: everything under the task is an experiment, from the task or its kind, or the nearest one above it (`model/03` §5).
 pub fn experiment(plan: &Plan, task: &TaskId) -> Option<Held<bool>> {
     nearest(plan, task, |f| f.experiment)
@@ -412,6 +434,10 @@ pub struct Told {
     pub no_code: Option<Held<bool>>,
     /// `assigned`: the nearest line, and where it is from
     pub assigned: Option<Held<String>>,
+    /// `review`: the nearest line, and where it is from
+    pub review: Option<Held<bool>>,
+    /// `branch`: the nearest line, and where it is from
+    pub branch: Option<Held<String>>,
     /// `experiment`: the nearest line, and where it is from
     pub experiment: Option<Held<bool>>,
     /// `[[reviewer]]`: the nearest list, whole, and where it is from
@@ -470,6 +496,8 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
         description: described(plan, task),
         no_code: no_code(plan, task),
         assigned: assigned(plan, task),
+        review: review(plan, task),
+        branch: branch(plan, task),
         experiment: experiment(plan, task),
         reviewers: reviewers(plan, task),
         instructions: instructions(plan, task),
@@ -1191,6 +1219,34 @@ mod tests {
         let plan = r.plan_with(kinds);
         assert_eq!(plan.kinds.icon_of("spec"), "book");
         assert_eq!(instructions(&plan, &p)[0].text, "Write it before the code.");
+    }
+
+    #[test]
+    fn a_bug_brings_review_to_a_leaf_two_levels_down_with_its_source_a_leaf_that_says_false_is_not_reviewed_and_the_nearest_branch_wins() {
+        let (plan, top, part, leaf) = kinded("bug", "");
+        assert!(is_reviewed(&plan, &leaf));
+        let held = review(&plan, &leaf).unwrap();
+        assert_eq!((held.from, held.kind.as_deref()), (Some(part.clone()), Some("bug")));
+        assert_eq!(review(&plan, &part).unwrap().from, None, "its own kind");
+        assert!(!is_reviewed(&plan, &top));
+        // a feature is not reviewed: its table has no line
+        let (plan, _, _, leaf) = kinded("feature", "");
+        assert!(!is_reviewed(&plan, &leaf));
+        // `review = false` on the leaf: its own line wins over the kind of the part above
+        let (plan, _, _, leaf) = kinded("bug", "review = false\n");
+        assert_eq!(review(&plan, &leaf).map(|h| (h.value, h.kind)), Some((false, None)));
+        assert!(!is_reviewed(&plan, &leaf));
+        // a branch: the nearest wins, and it is a task's line (a kind may hold one too)
+        let mut r = Rows::new();
+        let top = r.top("Miniblog");
+        let part = r.raw(Some(&top), None, "title = \"Fix likes\"\nbranch = \"fix-likes\"\n", &[]);
+        let inner = r.raw(Some(&part), None, "title = \"Count them\"\nbranch = \"fix-count\"\n", &[]);
+        let leaf = r.leaf(&inner, "todo", &[T::changes("blog/store/likes.py::count_likes", "count each user once")]);
+        let other = r.leaf(&part, "todo", &[T::changes("blog/feed.py::rank_posts", "rank by likes first")]);
+        let plan = r.plan();
+        assert_eq!(branch(&plan, &leaf).map(|h| (h.value, h.from)), Some(("fix-count".to_string(), Some(inner))));
+        assert_eq!(branch(&plan, &other).map(|h| (h.value, h.from)), Some(("fix-likes".to_string(), Some(part))));
+        assert_eq!(branch(&plan, &top), None);
     }
 
     // ---- a note as its file holds it

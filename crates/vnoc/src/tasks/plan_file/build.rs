@@ -746,6 +746,8 @@ impl<'a> B<'a> {
             file.kind = task.kind.clone();
             file.due = task.due.clone();
             file.commit = task.commit.clone();
+            file.review = task.review;
+            file.branch = task.branch.clone();
             file.ok = Words(task.ok.clone());
             file.options = task.options.clone();
             file.no_code = task.no_code;
@@ -936,6 +938,12 @@ impl<'a> B<'a> {
         }
         if task.assigned.is_some() {
             file.assigned = task.assigned.clone();
+        }
+        if task.review.is_some() {
+            file.review = task.review;
+        }
+        if task.branch.is_some() {
+            file.branch = task.branch.clone();
         }
         if task.options.is_some() {
             file.options = task.options.clone();

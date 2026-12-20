@@ -146,12 +146,14 @@ options     = ["a table of the database", "a file of the repository"]
 
 A task that mends something that has landed says so: `fixes = "k7f3"` ([`../model/08`](../model/08-done-and-wrong.md) §3).
 
-Any task may have `kind = "bug"`, `[labels]`, and needs given by hand; so may `assigned`, `no-code`, `[lead]`, `[[reviewer]]`, `[when]`, `experiment = true` and `due` may be on any task: they hold for it and everything under it ([`../model/00`](../model/00-one-rule.md) §7):
+Any task may have `kind = "bug"`, `[labels]`, and needs given by hand; so may `review`, `branch`, `assigned`, `no-code`, `[lead]`, `[[reviewer]]`, `[when]`, `experiment = true` and `due` may be on any task: they hold for it and everything under it ([`../model/00`](../model/00-one-rule.md) §7):
 
 ```toml
 kind     = "bug"            # its table in .vnoc/vnoc.toml: an icon, an instruction, and lines of its own
 due      = "2026-12-20"      # when it must be done: a day, no time (below)
 assigned = "claude"          # who does it, and everything under it that says nothing else
+review   = true              # reviewed when it closes (a kind may bring it: `bug` does); `false` here says this one is not
+branch   = "fix-stock-leak"  # the branch this work is meant for: shown in the brief, and nothing more
 
 [lead]                     # the agent that speaks for this task and what is under it   (model/07 §4.5)
 agent = "claude"

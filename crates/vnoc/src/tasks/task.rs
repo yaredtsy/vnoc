@@ -727,6 +727,10 @@ pub struct TaskFile {
     pub due: Option<String>,
     pub check: Option<String>,
     pub commit: Option<CommitMark>,
+    /// `review = true`: when the task closes it is reviewed by its reviewers (`model/00` §4). The nearest line wins (`tasks::told::review`); `Some(false)` under a task that says `true` is work nobody is asked to pass
+    pub review: Option<bool>,
+    /// `branch = "<name>"`: the branch this work is meant for. Shown in the brief and nothing more: the core makes no branch and checks none. The nearest wins (`tasks::told::branch`)
+    pub branch: Option<String>,
     /// `experiment`: the work is an experiment (`model/03` §5). The nearest line wins (`tasks::told::experiment`), so `Some(false)` under a task that says `true` is work that is not
     pub experiment: Option<bool>,
     /// the answers a plan gives in advance, name → why: `ok = { similar = "…" }`
@@ -858,6 +862,8 @@ impl TaskFile {
             check: get(&root, "check", p),
             commit: get(&root, "commit", p),
             experiment: get(&root, "experiment", p),
+            review: get(&root, "review", p),
+            branch: get(&root, "branch", p),
             ok: get(&root, "ok", p).unwrap_or_default(),
             fixes: get(&root, "fixes", p),
             options: get(&root, "options", p),
@@ -976,6 +982,8 @@ impl TaskFile {
         some(&mut m, "due", &self.due);
         some(&mut m, "check", &self.check);
         some(&mut m, "commit", &self.commit);
+        some(&mut m, "review", &self.review);
+        some(&mut m, "branch", &self.branch);
         some(&mut m, "experiment", &self.experiment);
         if !self.ok.is_empty() {
             m.push(("ok".to_string(), to_j(&self.ok)));
@@ -1383,6 +1391,8 @@ a = 1
         f.check = Some("pytest -q".into());
         f.commit = Some(CommitMark::Message("tasks TK1: the records".into()));
         f.experiment = Some(true);
+        f.review = Some(true);
+        f.branch = Some("fix-stock-leak".into());
         f.ok = Words::of(&[("similar", "a different table"), ("renamed", "a rename")]);
         f.fixes = Some(id("k9d1"));
         f.options = Some(vec!["TOML".into(), "JSON".into()]);
