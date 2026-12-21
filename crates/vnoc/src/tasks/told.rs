@@ -6,7 +6,7 @@
 //! |---|---|---|
 //! | the description | the task's own line, else the nearest above it (one walk up the tree, `model/00` §7) | a task |
 //! | `no-code`, `assigned` | the nearest wins: the task's own, else the nearest above it | a task |
-//! | `children` | the nearest wins, whole: the task's own, its kind's, else the nearest above it, else this clone's settings, the project's, built in | a task, a kind, or a file of settings |
+//! | `children` | each side (the least, the most) is the nearest line's that says it: the task's own, its kind's, else the nearest above it, else this clone's settings, the project's, built in | a task, a kind, or a file of settings |
 //! | the code's rules | for each node the task writes, the notes tagged `rule` on it and on every folder, file and class above it, the top first | a note on a node |
 //! | skills | the task's own, those of the tasks above it, and those the rule notes name | a task, or a note |
 //! | context | for each node a task reads, its why and its notes' titles; no rules of its folders: they are for writing there | the touch |
@@ -457,7 +457,38 @@ pub fn is_yours(plan: &Plan, task: &TaskId) -> bool {
 /// The word `assigned` has for a person, and not an agent's name.
 pub const YOU: &str = "you";
 
-/// `children` for a task, and where it is from: a line of a task or of its kind (`from`, `kind`), else a file of settings or what is built in (`layer`).
+/// Where a `children` line is from: a line of a task (its own: both `None`, or `from` a task above) or of its kind (`kind`), else a file of settings or what is built in (`layer`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LimitSource<'p> {
+    /// the task above that says it: none when it is the task's own, or when no task says it
+    pub from: Option<&'p TaskId>,
+    /// the kind whose table says it
+    pub kind: Option<&'p str>,
+    /// when no task and no kind says it: which file of settings does, or built in
+    pub layer: Option<when::Layer>,
+}
+
+/// A side of a limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// the least
+    Least,
+    /// the most
+    Most,
+}
+
+impl Side {
+    /// `at least` · `at most`
+    pub fn words(self) -> &'static str {
+        match self {
+            Side::Least => "at least",
+            Side::Most => "at most",
+        }
+    }
+}
+
+/// `children` for a task, and where it is from. The two sides each come from the nearest line that says them, so they may come from two lines: `from`, `kind` and `layer` are the
+/// source of the nearer of the two, and `besides` is the other side's when it is another line's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limit<'p> {
     pub value: Children,
@@ -467,32 +498,75 @@ pub struct Limit<'p> {
     pub kind: Option<&'p str>,
     /// when no task and no kind says it: which file of settings does, or built in
     pub layer: Option<when::Layer>,
+    /// the side the nearer line leaves out, and the line it falls back on: none when one line says both
+    pub besides: Option<(Side, LimitSource<'p>)>,
 }
 
-/// `children`: how many children the task may have before `plan` says so (`model/00` §2). The nearest line wins, **whole** (`{ max = 9 }` has no minimum, and `"any"` has neither):
-/// the task's own, else its kind's, else the one of the nearest task above it, else this clone's settings, the project's, built in.
+impl<'p> Limit<'p> {
+    /// The source of the nearer line.
+    pub fn source(&self) -> LimitSource<'p> {
+        LimitSource { from: self.from, kind: self.kind, layer: self.layer }
+    }
+}
+
+/// `children`: how many children the task may have before `plan` says so (`model/00` §2). Each side, the least and the most, is the nearest line's that says it: the task's own, else its
+/// kind's, else the one of the nearest task above (each of those: its own, else its kind's), else this clone's settings, the project's, built in. **A line that leaves a side out leaves it to the
+/// next**: `{ max = 9 }` has the least of the line under it, and `"any"` says no limit on both sides, so nothing under it is asked.
 pub fn children<'p>(plan: &'p Plan, task: &TaskId) -> Limit<'p> {
-    let found = plan.path_to(task).into_iter().rev().find_map(|t| {
-        let node = plan.task(&t)?;
-        let from = (t != *task).then_some(t);
+    // every line on the way, the nearest first, with where it is from
+    let mut lines: Vec<(Children, LimitSource<'p>)> = Vec::new();
+    for t in plan.path_to(task).into_iter().rev() {
+        let Some(node) = plan.task(&t) else { continue };
+        let from = if t == *task { None } else { Some(&node.id) };
         if let Some(value) = node.file.children {
-            return Some((value, from, None));
+            lines.push((value, LimitSource { from, kind: None, layer: None }));
         }
-        let def = plan.kinds.get(node.file.kind.as_deref()?)?;
-        Some((def.lines.children?, from, Some(def.name.as_str())))
-    });
-    match found {
-        Some((value, from, kind)) => Limit {
-            value,
-            from: from.and_then(|t| plan.task(&t).map(|n| &n.id)),
-            kind,
-            layer: None,
-        },
-        None => {
-            let (value, layer) = plan.settings.children();
-            Limit { value, from: None, kind: None, layer: Some(layer) }
+        if let Some(def) = node.file.kind.as_deref().and_then(|k| plan.kinds.get(k))
+            && let Some(value) = def.lines.children
+        {
+            lines.push((value, LimitSource { from, kind: Some(def.name.as_str()), layer: None }));
         }
     }
+    for (value, layer) in plan.settings.children_lines() {
+        lines.push((value, LimitSource { from: None, kind: None, layer: Some(layer) }));
+    }
+    // each side: the nearest line that says it. `"any"` says it for both, as no limit
+    // the value a side has (none: no limit) and the index of the line that says it
+    type Said = Option<(Option<usize>, usize)>;
+    let (mut least, mut most): (Said, Said) = (None, None);
+    for (i, (line, _)) in lines.iter().enumerate() {
+        match line {
+            Children::Any => {
+                least.get_or_insert((None, i));
+                most.get_or_insert((None, i));
+            }
+            Children::Between { min, max } => {
+                if let (None, Some(m)) = (least, min) {
+                    least = Some((Some(*m), i));
+                }
+                if let (None, Some(m)) = (most, max) {
+                    most = Some((Some(*m), i));
+                }
+            }
+        }
+        if least.is_some() && most.is_some() {
+            break;
+        }
+    }
+    // built in says both sides, so both are found; a plan with no line is the limit that is built in
+    let (least, at_least) = least.unwrap_or((when::CHILDREN.least(), lines.len().saturating_sub(1)));
+    let (most, at_most) = most.unwrap_or((when::CHILDREN.most(), lines.len().saturating_sub(1)));
+    let value = match (least, most) {
+        (None, None) => Children::Any,
+        (min, max) => Children::Between { min, max },
+    };
+    let nearer = at_least.min(at_most);
+    let near = lines.get(nearer).map_or(LimitSource { from: None, kind: None, layer: Some(when::Layer::BuiltIn) }, |l| l.1);
+    let besides = (at_least != at_most).then(|| {
+        let (side, at) = if at_least > at_most { (Side::Least, at_least) } else { (Side::Most, at_most) };
+        (side, lines.get(at).map_or(near, |l| l.1))
+    });
+    Limit { value, from: near.from, kind: near.kind, layer: near.layer, besides }
 }
 
 /// What is wrong with a parent's number of children.
@@ -500,7 +574,7 @@ pub fn children<'p>(plan: &'p Plan, task: &TaskId) -> Limit<'p> {
 pub enum Outside {
     /// more than the most (`wide`)
     Wide,
-    /// one child, where the limit asks for more (`single`)
+    /// fewer than the least the limit asks for (`single`): one child is not a split, and nor are two where three are asked
     Single,
 }
 
@@ -529,12 +603,14 @@ impl Fit<'_> {
         format!("{}: the limit is {}", children_words(self.count), self.limit.value.words())
     }
 
-    /// What `plan` says of a parent outside its limit: *7 children under Miniblog: group them*, *1 child under X: is it a split?* `None` for one inside.
+    /// What `plan` says of a parent outside its limit: *7 children under Miniblog: group them*, *1 child under X: is it a split?*, *2 children under X: the limit is 3–5* (fewer than the
+    /// least, and more than one). `None` for one inside.
     pub fn says(&self, title: &str) -> Option<String> {
         let count = children_words(self.count);
         Some(match self.outside? {
             Outside::Wide => format!("{count} under {title}: group them"),
-            Outside::Single => format!("{count} under {title}: is it a split?"),
+            Outside::Single if self.count == 1 => format!("{count} under {title}: is it a split?"),
+            Outside::Single => format!("{count} under {title}: the limit is {}", self.limit.value.words()),
         })
     }
 }
@@ -1505,18 +1581,30 @@ mod tests {
     }
 
     #[test]
-    fn a_line_on_a_task_wins_over_the_settings_and_the_nearest_line_wins_whole() {
-        // `{ max = 9 }` on the top: nine are fine, and it has no minimum, so one child is no `single`
+    fn a_line_on_a_task_wins_over_the_settings_and_each_side_it_leaves_out_is_the_next_lines() {
+        // `{ max = 9 }` on the top: nine are fine, and the least is built in: two
         let (r, top, _) = with_children(7, "children = { max = 9 }\n");
         let plan = r.plan();
         let got = children(&plan, &top);
-        assert_eq!((got.value, got.from, got.kind, got.layer), (Children::Between { min: None, max: Some(9) }, None, None, None));
+        assert_eq!((got.value, got.from, got.kind, got.layer), (Children::between(2, 9), None, None, None));
+        assert_eq!(got.besides.map(|(side, at)| (side, at.layer)), Some((Side::Least, Some(when::Layer::BuiltIn))), "the least is from built in");
         assert_eq!(fit(&plan, &top).unwrap().outside, None);
         let (r, top, _) = with_children(1, "children = { max = 9 }\n");
-        assert_eq!(fit(&r.plan(), &top).unwrap().outside, None, "no minimum");
-        // `{ min = 3 }` alone has no most
+        assert_eq!(fit(&r.plan(), &top).unwrap().outside, Some(Outside::Single), "the least of built in holds");
+        // `{ min = 3 }` alone has the most of built in: five
         let (r, top, _) = with_children(12, "children = { min = 3 }\n");
+        assert_eq!(fit(&r.plan(), &top).unwrap().outside, Some(Outside::Wide));
+        let (r, top, _) = with_children(2, "children = { min = 3 }\n");
+        let plan = r.plan();
+        let seen = fit(&plan, &top).unwrap();
+        assert_eq!((seen.outside, seen.count), (Some(Outside::Single), 2), "two are under the least of three");
+        assert_eq!(seen.says("Miniblog").as_deref(), Some("2 children under Miniblog: the limit is 3–5"));
+        assert_eq!(seen.tip(), "2 children: the limit is 3–5");
+        let (r, top, _) = with_children(3, "children = { min = 3 }\n");
         assert_eq!(fit(&r.plan(), &top).unwrap().outside, None);
+        // a line with both sides is one source
+        let (r, top, _) = with_children(7, "children = { min = 1, max = 9 }\n");
+        assert_eq!(children(&r.plan(), &top).besides, None);
         // a task above says it, for the parent under it: its source is that task
         let mut r = Rows::new();
         let top = r.raw(None, None, "title = \"Miniblog\"\nchildren = { min = 1, max = 3 }\n", &[]);
@@ -1528,7 +1616,7 @@ mod tests {
         let got = children(&plan, &part);
         assert_eq!((got.value, got.from), (Children::between(1, 3), Some(&top)));
         assert_eq!(fit(&plan, &part).unwrap().outside, Some(Outside::Wide), "four under a limit of three");
-        // and the part's own line is nearer
+        // and the part's own line is nearer: `"any"` says no limit on both sides, so nothing under it is asked
         let mut r = Rows::new();
         let top = r.raw(None, None, "title = \"Miniblog\"\nchildren = { min = 1, max = 3 }\n", &[]);
         let part = r.raw(Some(&top), None, "title = \"Likes\"\nchildren = \"any\"\n", &[]);
@@ -1538,6 +1626,23 @@ mod tests {
         let plan = r.plan();
         assert_eq!(fit(&plan, &part).unwrap().outside, None);
         assert_eq!(children(&plan, &part).value, Children::Any);
+        // a part that says one side takes the other from the task above, before the settings
+        let mut r = Rows::new();
+        let top = r.raw(None, None, "title = \"Miniblog\"\nchildren = { min = 3, max = 4 }\n", &[]);
+        let part = r.raw(Some(&top), None, "title = \"Likes\"\nchildren = { max = 8 }\n", &[]);
+        for i in 0..2 {
+            r.draft(&part, &format!("idea {i}"));
+        }
+        let plan = r.plan();
+        let got = children(&plan, &part);
+        assert_eq!(got.value, Children::between(3, 8), "the most is the part's, the least is Miniblog's");
+        assert_eq!(got.besides.map(|(side, at)| (side, at.from)), Some((Side::Least, Some(&top))));
+        assert_eq!(fit(&plan, &part).unwrap().outside, Some(Outside::Single));
+        // every child dropped: it has none, and says nothing
+        let (mut r, top, kids) = with_children(2, "");
+        r.restate(&kids[0], "dropped");
+        r.restate(&kids[1], "dropped");
+        assert_eq!(fit(&r.plan(), &top).unwrap().outside, None);
     }
 
     #[test]
@@ -1563,8 +1668,16 @@ mod tests {
         assert_eq!(fit(&plan, &users).unwrap().outside, None);
         let both = when::Settings::parse(Some("[tasks]\nchildren = { min = 2, max = 8 }\n"), Some("children = { max = 4 }\n"));
         let plan = r.plan_in(crate::tasks::kinds::Kinds::none(), both);
-        assert_eq!(children(&plan, &users).layer, Some(when::Layer::Clone));
+        let got = children(&plan, &users);
+        assert_eq!((got.value, got.layer), (Children::between(2, 4), Some(when::Layer::Clone)), "the most is the clone's, the least the project's");
+        assert_eq!(got.besides.map(|(side, at)| (side, at.layer)), Some((Side::Least, Some(when::Layer::Project))));
         assert_eq!(fit(&plan, &users).unwrap().outside, Some(Outside::Wide));
+        // the project says a most and no least: the least is built in
+        let project = when::Settings::parse(Some("[tasks]\nchildren = { max = 8 }\n"), None);
+        let plan = r.plan_in(crate::tasks::kinds::Kinds::none(), project);
+        let got = children(&plan, &users);
+        assert_eq!((got.value, got.layer), (Children::between(2, 8), Some(when::Layer::Project)));
+        assert_eq!(got.besides.map(|(side, at)| (side, at.layer)), Some((Side::Least, Some(when::Layer::BuiltIn))));
     }
 
     // ---- kinds: a kind is lines on the task, under the task's own

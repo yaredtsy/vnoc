@@ -190,6 +190,19 @@ impl Settings {
             (None, None) => (CHILDREN, Layer::BuiltIn),
         }
     }
+
+    /// Every `children` line the files have, the nearest first, and built in last: what a side a nearer line leaves out falls back on (`tasks::told::children`).
+    pub fn children_lines(&self) -> Vec<(Children, Layer)> {
+        let mut lines = Vec::new();
+        if let Some(c) = self.this_clone {
+            lines.push((c, Layer::Clone));
+        }
+        if let Some(c) = self.project {
+            lines.push((c, Layer::Project));
+        }
+        lines.push((CHILDREN, Layer::BuiltIn));
+        lines
+    }
 }
 
 #[cfg(test)]

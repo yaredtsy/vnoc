@@ -449,11 +449,32 @@ pub fn source_words(kind: Option<&str>, from: Option<&DescriptionFrom>) -> Strin
 
 /// Where a `children` limit is from, in the words after it: nothing when the task says it itself; ` (from 1.2 Store likes)`; ` (kind list)`; or the file of settings it is from:
 /// ` (.vnoc/vnoc.toml)`, ` (built in)`.
+///
+/// Each side of a limit is the nearest line's that says it, so a limit may be from two lines: then both are named, each with its side: ` (at most: this task · at least: built in)`.
 pub fn limit_because(plan: &Plan, limit: &told::Limit) -> String {
-    match limit.layer {
+    let Some((side, other)) = limit.besides else {
+        return source_because(plan, limit.source());
+    };
+    let near = match side {
+        told::Side::Least => told::Side::Most,
+        told::Side::Most => told::Side::Least,
+    };
+    format!(" ({}: {} · {}: {})", near.words(), source_bare(plan, limit.source()), side.words(), source_bare(plan, other))
+}
+
+/// The words after a limit that one line says: nothing for the task's own line.
+fn source_because(plan: &Plan, source: told::LimitSource) -> String {
+    match source.layer {
         Some(layer) => format!(" ({})", layer.words()),
-        None => source_words(limit.kind, limit.from.map(|id| from_of(plan, id)).as_ref()),
+        None => source_words(source.kind, source.from.map(|id| from_of(plan, id)).as_ref()),
     }
+}
+
+/// Where one of two lines is from, bare: `this task`, `from 1 Add likes`, `kind list`, `built in`.
+fn source_bare(plan: &Plan, source: told::LimitSource) -> String {
+    let words = source_because(plan, source);
+    let words = words.trim().trim_matches(['(', ')']);
+    if words.is_empty() { "this task".to_string() } else { words.to_string() }
 }
 
 /// The `children` line of a brief and of the panel: how many children the task has and the limit it is held to, and where the limit is from. Said by a task that has tasks under it, when a
@@ -465,6 +486,9 @@ pub fn children_line(plan: &Plan, task: &TaskId) -> Option<Said<String>> {
         return None;
     }
     let value = format!("{} · the limit is {}", told::children_words(fit.count), limit.value.words());
+    if limit.besides.is_some() {
+        return Some(Said { value: format!("{value}{}", limit_because(plan, &limit)), from: None, kind: None });
+    }
     let (from, kind) = match limit.layer {
         Some(layer) => {
             // a file of settings, or built in: said in the value, since no task says it

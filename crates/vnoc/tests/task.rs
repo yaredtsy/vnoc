@@ -3817,7 +3817,10 @@ fn children_on_a_task_wins_over_the_settings_and_show_says_where_it_is_from_and_
     let ids = ids_of(&p, &out);
     let part = ids.iter().find(|(k, _)| k == "nine").unwrap().1.clone();
     let said = p.ok(&["task", "show", &part]);
-    assert!(said.contains(" children 7 children · the limit is at most 9\n"), "its own line, from no one: {said}");
+    assert!(
+        said.contains(" children 7 children · the limit is 2–9 (at most: this task · at least: built in)\n"),
+        "the most is its own line's, the least is what is built in: {said}"
+    );
     let leaf = ids.last().map(|(_, id)| id.clone()).unwrap();
     let under = p.ok(&["task", "show", &leaf]);
     assert!(!under.contains(" children "), "a leaf has nothing under it to say: {under}");
@@ -3832,6 +3835,29 @@ fn children_on_a_task_wins_over_the_settings_and_show_says_where_it_is_from_and_
     let nine = limit_part("big", "Rank the feed", 9, "");
     let out = p.plan_body(&nine, By::You, &["--dry-run"]);
     assert_eq!(limit_lines(&text(&out.stdout)), ["WIDE: 9 children under Rank the feed: group them (the limit is 2–8, .vnoc/vnoc.toml)"], "{}", text(&out.stdout));
+    // a project line that says only a most has the least that is built in
+    let mut file = std::fs::read_to_string(&vnoc_toml).unwrap();
+    file = file.replace("children = { min = 2, max = 8 }", "children = { max = 8 }");
+    std::fs::write(&vnoc_toml, &file).unwrap();
+    let one = limit_part("one", "Tidy the store", 1, "");
+    let out = p.plan_body(&one, By::You, &["--dry-run"]);
+    assert_eq!(
+        limit_lines(&text(&out.stdout)),
+        ["SINGLE: 1 child under Tidy the store: is it a split? (the limit is 2–8, at most: .vnoc/vnoc.toml · at least: built in)"],
+        "the least is built in: {}",
+        text(&out.stdout)
+    );
+    // two under a least of three: under the minimum, with the count and the limit
+    let two = limit_part("two", "Group the likes", 2, "children = { min = 3 }\n");
+    let out = p.plan_body(&two, By::You, &["--dry-run"]);
+    assert_eq!(
+        limit_lines(&text(&out.stdout)),
+        ["SINGLE: 2 children under Group the likes: the limit is 3–8 (at least: this task · at most: .vnoc/vnoc.toml)"],
+        "{}",
+        text(&out.stdout)
+    );
+    file = file.replace("children = { max = 8 }", "children = { min = 2, max = 8 }");
+    std::fs::write(&vnoc_toml, &file).unwrap();
     // this clone's settings are nearer than the project's
     std::fs::write(p.root.join(".git/vnoc/tasks/settings.toml"), "children = \"any\"\n").unwrap();
     let out = p.plan_body(&nine, By::You, &["--dry-run"]);

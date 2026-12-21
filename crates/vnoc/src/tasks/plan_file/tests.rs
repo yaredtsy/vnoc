@@ -2806,6 +2806,17 @@ fn a_parent_with_more_children_than_its_limit_is_named_wide_and_one_with_a_singl
     accepted(&c);
     assert_eq!(c.answer.outside.len(), 1, "{:?}", c.answer.outside);
     assert_eq!((c.answer.outside[0].situation.as_str(), c.answer.outside[0].says.as_str()), ("single", "1 child under Store them: is it a split?"));
+    // two under a least of three are under the minimum too, with their count and the limit
+    let c = run(&limit_plan(2, "children = { min = 3 }\n"));
+    accepted(&c);
+    assert_eq!(c.answer.outside.len(), 1, "{:?}", c.answer.outside);
+    let o = &c.answer.outside[0];
+    assert_eq!((o.situation.as_str(), o.count, o.says.as_str(), o.limit.as_str()), ("single", 2, "2 children under Store them: the limit is 3–5", "3–5"));
+    assert_eq!(o.from, "at least: this task · at most: built in");
+    // three are inside it
+    let c = run(&limit_plan(3, "children = { min = 3 }\n"));
+    accepted(&c);
+    assert!(c.answer.outside.is_empty(), "{:?}", c.answer.outside);
 }
 
 #[test]
@@ -2829,7 +2840,11 @@ fn ok_answers_wide_and_single_in_advance_and_the_answer_prints_it_and_a_plain_li
     assert!(c.answer.outside.is_empty(), "{:?}", c.answer.outside);
     let c = run(&limit_plan(10, "children = { max = 9 }\n"));
     accepted(&c);
-    assert_eq!((c.answer.outside[0].situation.as_str(), c.answer.outside[0].limit.as_str(), c.answer.outside[0].from.as_str()), ("wide", "at most 9", ""));
+    // the side it leaves out is the next line's: the least of two is built in, and the answer says both
+    assert_eq!(
+        (c.answer.outside[0].situation.as_str(), c.answer.outside[0].limit.as_str(), c.answer.outside[0].from.as_str()),
+        ("wide", "2–9", "at most: this task · at least: built in")
+    );
     assert_eq!(c.new.iter().find(|t| t.key.as_deref() == Some("p")).unwrap().file.children, Some(Children::Between { min: None, max: Some(9) }));
 }
 

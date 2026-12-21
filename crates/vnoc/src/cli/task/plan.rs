@@ -493,12 +493,18 @@ pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Pla
     }
     // the parents outside their limit of children: said, never refused
     for o in &answer.outside {
-        let from = if o.from.is_empty() { String::new() } else { format!(", {}", o.from) };
+        // a sentence that already gives the limit (*2 children under X: the limit is 3–5*) is not given it again
+        let said = o.says.ends_with(&format!("the limit is {}", o.limit));
+        let brackets = match (said, o.from.is_empty()) {
+            (true, true) => String::new(),
+            (true, false) => format!(" ({})", o.from),
+            (false, true) => format!(" (the limit is {})", o.limit),
+            (false, false) => format!(" (the limit is {}, {})", o.limit, o.from),
+        };
         out.push_str(&format!(
-            "{}: {} (the limit is {}{from}){}\n",
+            "{}: {}{brackets}{}\n",
             o.situation.to_uppercase(),
             o.says,
-            o.limit,
             o.answered.as_ref().map_or(String::new(), |why| format!("; answered: {why}"))
         ));
     }

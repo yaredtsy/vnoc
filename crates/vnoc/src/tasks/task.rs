@@ -177,8 +177,8 @@ impl<'de> Deserialize<'de> for CommitMark {
     }
 }
 
-/// `children`: how many children a parent has before `plan` says so (`model/00` §2). `"any"` is a plain list: no limit. `{ min = 2, max = 5 }`, **either alone**, is a limit: a
-/// side it does not say has none. The nearest line wins, whole (`tasks::told::children`).
+/// `children`: how many children a parent has before `plan` says so (`model/00` §2). `"any"` is a plain list: no limit, and it says so for both sides. `{ min = 2, max = 5 }`,
+/// **either alone**, is a limit: **a side it does not say is the next line's** (`tasks::told::children`, each side on its own, at last the settings' and what is built in).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Children {
     Any,
@@ -196,9 +196,26 @@ impl Children {
         matches!(self, Children::Between { max: Some(max), .. } if count > max)
     }
 
-    /// Whether it has one child and the limit asks for more: a parent with one child is not a split.
+    /// Whether it has fewer children than the least, and some: a parent with one child is not a split, and one with two is not yet where the limit asks for three. A parent with none
+    /// (every child dropped) has nothing to say.
     pub fn is_single(self, count: usize) -> bool {
-        count == 1 && matches!(self, Children::Between { min: Some(min), .. } if min > 1)
+        count >= 1 && matches!(self, Children::Between { min: Some(min), .. } if count < min)
+    }
+
+    /// The least a limit asks for, when it asks.
+    pub fn least(self) -> Option<usize> {
+        match self {
+            Children::Between { min, .. } => min,
+            Children::Any => None,
+        }
+    }
+
+    /// The most a limit allows, when it says.
+    pub fn most(self) -> Option<usize> {
+        match self {
+            Children::Between { max, .. } => max,
+            Children::Any => None,
+        }
     }
 
     /// The limit in words: `2–5` · `at least 2` · `at most 9` · `any number`.
@@ -836,7 +853,7 @@ pub struct TaskFile {
     pub branch: Option<String>,
     /// `experiment`: the work is an experiment (`model/03` §5). The nearest line wins (`tasks::told::experiment`), so `Some(false)` under a task that says `true` is work that is not
     pub experiment: Option<bool>,
-    /// `children`: how many children it may have before `plan` says so, for it and everything under it (`model/00` §2). The nearest line wins, whole (`tasks::told::children`)
+    /// `children`: how many children it may have before `plan` says so, for it and everything under it (`model/00` §2). Each side is the nearest line's that says it (`tasks::told::children`)
     pub children: Option<Children>,
     /// the answers a plan gives in advance, name → why: `ok = { similar = "…" }`
     pub ok: Answers,

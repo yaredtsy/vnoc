@@ -165,7 +165,7 @@ due      = "2026-12-20"      # when it must be done: a day, no time (below)
 assigned = "claude"          # who does it, and everything under it that says nothing else
 review   = true              # reviewed when it closes (a kind may bring it: `feature` and `bug` do); `false` here says this one is not
 branch   = "fix-stock-leak"  # the branch this work is meant for: shown in the brief, and nothing more
-children = { max = 9 }       # how many children it may have before `plan` says so (`wide`, `single`): `{ min, max }`, either alone, or "any" for a plain list
+children = { max = 9 }       # how many children it may have before `plan` says so (`wide`, `single`): `{ min, max }`, either alone (the side left out is the next line's), or "any" for a plain list
 
 [lead]                     # the agent that speaks for this task and what is under it   (model/07 §4.5)
 agent = "claude"
