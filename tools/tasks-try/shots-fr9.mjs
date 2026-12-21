@@ -16,10 +16,12 @@ import { programs } from "./run.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const out = resolve(root, "..", "vnoc-tasks-try");
 const shots = join(out, "shots");
+// the window is opened on a copy when `VNOC_TRY_COPY` names one (so that what `tasks:try` made is left as it made it)
+const workspace = process.env.VNOC_TRY_COPY ? resolve(process.env.VNOC_TRY_COPY) : join(out, "miniblog");
 mkdirSync(shots, { recursive: true });
 const p = programs();
 
-const { app, page } = await launch({ workspace: join(out, "miniblog"), dev: true, settings: { "vnoc.drivers": [p.driver], "workbench.sideBar.location": "left" } });
+const { app, page } = await launch({ workspace, dev: true, settings: { "vnoc.drivers": [p.driver], "workbench.sideBar.location": "left" } });
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1500, 1000));
 const snap = async (name, target = page, options = {}) => {
   await page.waitForTimeout(900);
