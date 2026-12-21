@@ -491,6 +491,26 @@ Commit: `Merge branch 'main' into tasks-plan` (git's own message, with a body th
 
 After FR9: **TK7**, as §5 has it.
 
+### M1, as built
+
+One merge commit, `f72ccf63` (`Merge branch 'main' into tasks-plan`; `main` was `64b7ba1b`, 49 commits ahead; a version is `main`'s: 0.5.2). **No commit after it**: nothing the merge caused needed a fix. Nine conflicts, as the trial merge said, and no other.
+
+| What | As built |
+|---|---|
+| **`crates/vnoc/src/protocol.rs`** | both sides appended at the end of the file: kept the tasks requests, `TasksChanged` and its `impl`, then `main`'s `mod tests` (the `DocFormat` round trips of `AttachParams`, `DocInfo`, `SearchDoc`) after it |
+| **`crates/vnoc/src/search.rs`** | one `use` each: the tasks imports (`PlannedKind`, `split_name`, `GhostEntry`) and `main`'s `{DocFormat, DocTexts}` |
+| **`crates/vnoc/src/userdata/mod.rs`** | one `pub use` block each: the union: `MAX_DOC_BYTES`, `html_text` (`page_title`, `page_warnings`, `starter_page`) and `page_markdown` from `main`, `TasksLock` and `TasksLockError` from tasks, beside the tours' locks |
+| **the three `package.json`** | only the lists of tests: each side's tests kept (`main`'s `html.test.ts` in `extension`'s `test`, `docFormat.test.ts` and `addDocBox.test.ts` in its `unit`; `docFormat.test.ts` in `shared`; `pageForFrame`, `frameRules` and `textLarge` in `webview`), in the place `main` had them. The version is `main`'s, which git took without a conflict |
+| **`webview/src/tour/text.ts`** | tasks' `renderer(breaks)` (two instances, `md` and `mdBreaks`) with `main`'s `link_open` (a link to a doc says *Open the doc*), written with the renderer's `m` |
+| **`webview/src/tour/text.test.ts`** | both sides added a test at the same place: all kept (tasks' line breaks; `main`'s doc link, link action, large text) |
+| **`webview/src/tour/stage/Rich.tsx`** | tasks' `breaks` and `main`'s `diagrams` (`"pane"` · `"fit"`) in one signature and one comment. `Documents.tsx` still asks `Rich breaks`; the HTML viewer FR9 reuses is `main`'s `webview/src/docs/HtmlDoc.tsx`, which the merge brought untouched |
+| **fixes after the merge** | none |
+| **the checks** | `cargo build -p vnoc` · `cargo clippy -p vnoc --all-targets -- -D warnings` clean · `--lib` 1044 (996 + 48 of `main`) · `--test task` 94 · `--test lifecycle` 146 · `agent` 33 · `guide` 14 · `write` 8 · `release_version` 2 (the release Python driver, as an absolute path) · `shared` 448 · `webview` 1011 · `extension` unit 389 · `tsc` in `webview` and `extension` · `pnpm build` in both · the window suites with the three release drivers: tasks 21 + 14 + 15 + 30 + 13 and `html` 4, all passed |
+| **failures that are not the merge's** | `--test cli`: 293 passed and **10 failed**, the same ten on `6bebc17f` (276 passed + the same 10): `a_def_in_each_language_is_shown_and_its_code_printed`, `a_driver_that_cannot_start_among_two_is_a_failed_line_and_the_other_language_works`, `a_folder_with_no_python_files_says_so_on_the_drivers_line`, `a_tour_stop_on_a_typescript_private_name_is_written_and_found_again`, `an_empty_project_names_each_drivers_extensions`, `every_driver_beside_the_binary_is_found_with_no_flag_and_no_environment`, `status_lists_each_driver_when_they_come_from_vnoc_drivers`, `status_lists_each_driver_when_two_are_given_with_the_flag`, `the_calls_of_a_bend_def_are_answered_by_the_bend_driver`, `typescript_names_with_hash_quotes_and_brackets_are_named_by_the_cli_and_found_by_search`. Two causes: *the driver given with --driver does not exist: …/drivers/{bend,typescript}/target/debug/…* (no debug drivers are built) and the prebuilt drivers' `0.4.0` against the workspace's `0.5.x`. `languages` (7 of 7) and `driver_conformance` (1 of 1) fail on both with *the python driver is not built at …/drivers/python/target/debug/…*. None touches a file of the merge |
+| **flakes** | in the first whole run of `VNOC_SUITE=tasks`, `taskspage` failed *a plan of two hundred tasks is drawn only for what is on screen* (*timed out waiting for other rows*, after `scroll:2400`; the page took 55 s that time and 25 s after), and the first run of `VNOC_SUITE=html` failed in its `suiteSetup` (`listed.find(…)` of `vnoc/docs` had no page: the index had read one of the two docs yet). **Run again, each passed**: `taskspage` alone 30 of 30, the whole of tasks twice more, `html` alone twice, 4 of 4. A cause is not known: not looked for on `6bebc17f` |
+| **pictures** | `../vnoc-tasks-try/shots/m1-1-node-html-document.png` (the page *How the feed is built* on `blog/feed.py::build_feed`, in the docs tab, its button written with `addEventListener`) and `m1-2-list-with-panel.png` (the List at the top, *Search the blog* open: its Documents block, and the count after *Miniblog*), on a copy of `tools/tasks-try --big`'s Miniblog (`doc new … --html --body-file`: the page is in the copy only; `../vnoc-tasks-try/miniblog` is as the tool made it) |
+| **the disk** | 8.4 GB free at the start, 5.9 GB at the end; nothing deleted. `target/debug/vnoc` is the merge's build |
+
 ### FR8, as built
 
 What the rows above leave open, settled while FR8 was built. Where two documents differ, the one that is the model wins; each row says which line it reads. Two commits: `tasks FR7: what it owes (line breaks; notices from plan only; an agent writes any document)` · `tasks FR8: the child limit`.
