@@ -471,6 +471,24 @@ a task wins over the settings; an idea counts and a dropped task does not; `edit
 Commits: `tasks FR7: what it owes (line breaks; notices from plan only; an agent writes any document)` · `tasks FR8: the child
 limit`.
 
+### M1, written out
+
+`main` is merged into `tasks-plan`, once, before FR9. One merge commit, then a `docs:` commit with *M1, as built* under this
+section.
+
+A trial merge (`git merge-tree HEAD main` at `6bebc17f`) meets nine conflicts: `crates/vnoc/src/protocol.rs`, `search.rs`,
+`userdata/mod.rs`; `extension/package.json`, `shared/package.json`, `webview/package.json`; `webview/src/tour/text.ts`,
+`text.test.ts`, `stage/Rich.tsx`. Each is resolved **toward both**: `main`'s features whole (HTML documents on nodes, their viewer
+`webview/src/docs/HtmlDoc.tsx`, `vnoc doc read` of an HTML page), and tasks as FR8 left them (FR7's line breaks in a document:
+`Rich`'s `breaks`). A version is `main`'s. Nothing of either side is rewritten beyond what the conflict needs.
+
+Proof: every suite of both sides passes once on the merge: `cargo test -p vnoc` (lib and the integration tests that need no debug
+driver), clippy, the unit tests of `shared/`, `webview/`, `extension/`, `tsc`, `pnpm build`, and the window suites of tasks
+(`VNOC_SUITE=tasks`) and of HTML documents (`html.test.ts`'s suite). A node's HTML document opens as on `main`; the TASKS screens
+are as after FR8.
+
+Commit: `Merge branch 'main' into tasks-plan` (git's own message, with a body that lists each conflict and how it was resolved).
+
 After FR9: **TK7**, as §5 has it.
 
 ### FR8, as built
