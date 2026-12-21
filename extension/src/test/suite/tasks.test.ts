@@ -213,7 +213,7 @@ suite("the task panel", () => {
     assert.ok(sections().waitedForBy.some((r) => r.number === "1.2.1" && r.reason === "reads" && r.node === "save_like"), `waited for by: ${JSON.stringify(sections().waitedForBy)}`);
     assert.strictEqual(sections().description, "keep one like, a second from the same user does nothing");
     assert.strictEqual(sections().descriptionFrom, null, "its own");
-    assert.ok(!sections().documents.files.some((f) => f.from === null), "a leaf with no file of its own has none listed: its description is all it says");
+    assert.ok(!sections().documents.docs.some((d) => d.from === null), "a leaf with no file of its own has none listed: its description is all it says");
     assert.strictEqual(panel.under, "Miniblog › 1 Add likes › 1.1 Store likes");
     assert.strictEqual(panel.holder, "nobody has it");
     assert.strictEqual(panel.handover, `Work on task ${save}: run \`vnoc task show ${save}\` first`);
@@ -231,10 +231,10 @@ suite("the task panel", () => {
     const s = sections();
     assert.deepStrictEqual(
       blocks,
-      ["Description", `Documents ${s.documents.files.length + s.documents.links.length + s.documents.unknown.length}`, `Touches ${s.touches.length}`, `Waits for ${s.waitsFor.length}`, `Waited for by ${s.waitedForBy.length}`, "Fields"],
+      ["Description", `Documents ${s.documents.docs.length + s.documents.unknown.length}`, `Touches ${s.touches.length}`, `Waits for ${s.waitsFor.length}`, `Waited for by ${s.waitedForBy.length}`, "Fields"],
       "the words on the left (the documents are one block), then the rest, each part with the core's count; no rule note, no Rules block",
     );
-    assert.deepStrictEqual([s.touches.length, s.waitsFor.length, s.rules.length, s.documents.files.length, s.documents.links.length], [2, 1, 0, 2, 1], "the core's counts for the panel of 1.1.2: two files marked always above it, and a path");
+    assert.deepStrictEqual([s.touches.length, s.waitsFor.length, s.rules.length, s.documents.docs.length], [2, 1, 0, 3], "the core's counts for the panel of 1.1.2: two files marked always above it, and a path");
   });
 
   test("a document marked always above the task names the task it is from, and a click on its source selects that task", async function () {
@@ -243,31 +243,22 @@ suite("the task panel", () => {
     const likes = await idOf("Add likes");
     api.tasksClick(`row:${save}`);
     await until("the panel of save_like", () => lastPanel()?.id === save && lastPanel()!.sections !== null, 30_000);
-    const files = sections().documents.files;
-    assert.deepStrictEqual(files.map((f) => [f.file, f.always, f.from]), [["rules.md", true, "Miniblog"], ["rules.md", true, "Add likes"]], "the top's first, then the part's: files of any name, marked always");
+    const docs = sections().documents.docs;
+    assert.deepStrictEqual(docs.map((d) => [d.at, d.always, d.from, d.n]), [["rules.md", true, "Miniblog", null], ["rules.md", true, "Add likes", null], ["docs/style.md", true, "Add likes", null]], "the top's first, then the part's: documents of any name, marked always, none of them its own");
     api.tasksClick("docfrom:1");
     await until("Add likes is selected", () => api.taskSelected() === likes && lastPanel()?.id === likes && lastPanel()!.head?.line === "Add likes", 30_000).catch((e) => {
       throw new Error(`${e.message}: the host holds ${api.taskSelected()}, the panel is ${lastPanel()?.id} ${lastPanel()?.head?.line}`);
     });
   });
 
-  test("a document of more than 8 lines shows 8 and Show all; Show all shows the rest", async function () {
+  test("a document of twelve lines is drawn whole, with the count the core gave", async function () {
     this.timeout(60_000);
     const show = await idOf("Show them");
-    // twelve lines of a file
     const plan = () => lastPanel()?.docsShown.find((d) => d.file === "plan.md");
     vnoc(["edit", show, "--doc", "plan.md", "--file", "-"], Array.from({ length: 12 }, (_, i) => `- step ${i + 1} of showing them`).join("\n") + "\n");
     api.tasksClick(`row:${show}`);
-    await until("the cut plan", () => lastPanel()?.id === show && plan()?.showAll === true, 30_000);
-    assert.deepStrictEqual(plan(), { file: "plan.md", lines: 8, showAll: true });
-    assert.strictEqual(sections().documents.files.find((f) => f.file === "plan.md")?.lines, 12, "the core counted the lines of the file");
-    api.tasksClick("showall:plan.md");
-    await until("all of it", () => plan()?.lines === 12, 30_000);
-    api.tasksClick("showall:plan.md");
-    await until("cut again", () => plan()?.lines === 8, 30_000);
-    // a document of eight lines or fewer has no Show all
-    vnoc(["edit", show, "--doc", "plan.md", "--file", "-"], Array.from({ length: 8 }, (_, i) => `- step ${i + 1}`).join("\n") + "\n");
-    await until("the short plan", () => lastPanel()?.id === show && plan()?.lines === 8 && plan()?.showAll === false, 30_000);
+    await until("the whole plan", () => lastPanel()?.id === show && plan()?.lines === 12, 30_000);
+    assert.strictEqual(sections().documents.docs.find((d) => d.at === "plan.md")?.lines, 12, "the core counted the lines of the file");
   });
 
   test("nothing in the panel is in the editor's font but addresses, commands and ids", async () => {
@@ -280,7 +271,7 @@ suite("the task panel", () => {
       ...s.touches.flatMap((t) => [t.name, ...(t.file ? [t.file] : [])]),
       ...s.waitsFor.flatMap((r) => [...(r.node ? [r.node] : []), ...(r.named ? [r.named] : [])]),
       ...s.waitedForBy.flatMap((r) => [...(r.node ? [r.node] : []), ...(r.named ? [r.named] : [])]),
-      ...s.documents.links.filter((l) => l.kind !== "file").map((l) => l.at),
+      ...s.documents.docs.filter((d) => d.kind !== "file").map((d) => d.at),
       ...(s.check ? [s.check] : []),
       ...s.rules.filter((r) => r.source.startsWith("node:")).map((r) => r.from),
       s.fields.id,

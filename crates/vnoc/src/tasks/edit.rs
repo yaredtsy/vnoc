@@ -174,6 +174,8 @@ pub struct DocEdit {
     pub remove: bool,
     /// `--always` (`true`) or `--always false`: whether it reaches everything under the task
     pub always: Option<bool>,
+    /// `--at <n>`: its place among the task's own documents (`1` is first, the others move down); a file with no line gets one (`build/06` DOC1)
+    pub at: Option<usize>,
 }
 
 /// What `edit` changes.
@@ -182,7 +184,7 @@ pub struct EditSpec {
     pub title: Option<String>,
     /// one line: what the task does, on any task; an empty one takes it away (the task then has the one above it)
     pub description: Option<String>,
-    /// one of its documents: `--doc <name> [--file <from>] [--always [true|false]] [--remove]`
+    /// one of its documents: `--doc <name> [--file <from>] [--always [true|false]] [--at <n>] [--remove]`
     pub doc: Option<DocEdit>,
     pub check: Option<String>,
     pub kind: Option<String>,
@@ -567,10 +569,11 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
     checked
 }
 
-/// `edit --doc <name> [--file <from>] [--always [true|false]] [--remove]` on one task: writes the file whole, takes it away, or sets the mark that makes it reach everything under
-/// the task. The line a file needs (`always`; a name that is not `.md`) is in the task's `task.toml`; a `.md` file with nothing to say about it has none.
+/// `edit --doc <name> [--file <from>] [--always [true|false]] [--at <n>] [--remove]` on one task: writes the file whole, takes it away, sets the mark that makes it reach everything under
+/// the task, or gives it a place among the task's own documents. The line a file needs (`always`, a `name`, a `why`, a place that is not the one it has with no line; a name that is not `.md` or `.html`)
+/// is in the task's `task.toml`; a file with nothing to say about it has none (`docs::lines_for`).
 ///
-/// Anyone writes any document, an agent too, one that reaches everything under the task included: nothing is refused for a line (D21), as for `--assigned`.
+/// Anyone writes any document, an agent too, one that reaches everything under the task included, and puts it where it likes: nothing is refused for a line (D21), as for `--assigned`.
 #[allow(clippy::too_many_arguments)]
 fn edit_doc(
     ctx: &Ctx,
@@ -591,38 +594,64 @@ fn edit_doc(
         ));
         return;
     }
-    if doc.remove && (doc.text.is_some() || doc.always.is_some()) {
+    if doc.remove && (doc.text.is_some() || doc.always.is_some() || doc.at.is_some()) {
         refusals.push(Refusal::new(
             Some(label),
-            format!("`--doc {name} --remove` takes the document away: it does not write it or mark it"),
-            format!("`vnoc task edit {id} --doc {name} --remove`, or `--file <from>` / `--always` to change it"),
+            format!("`--doc {name} --remove` takes the document away: it does not write it, mark it or place it"),
+            format!("`vnoc task edit {id} --doc {name} --remove`, or `--file <from>` / `--always` / `--at <n>` to change it"),
         ));
         return;
     }
-    if doc.text.is_none() && doc.always.is_none() && !doc.remove {
+    if doc.text.is_none() && doc.always.is_none() && doc.at.is_none() && !doc.remove {
         refusals.push(Refusal::new(
             Some(label),
             format!("`--doc {name}` says which document, and not what to do with it"),
-            format!("`--file <from>` writes it, `--always` marks it, `--always false` takes the mark off, `--remove` takes it away: `vnoc task edit {id} --doc {name} --file <from>`"),
+            format!("`--file <from>` writes it, `--always` marks it, `--always false` takes the mark off, `--at <n>` places it, `--remove` takes it away: `vnoc task edit {id} --doc {name} --file <from>`"),
         ));
         return;
     }
-    let at = file
-        .docs
-        .iter()
-        .position(|d| d.file.as_deref() == Some(name));
-    let was_always = at.is_some_and(|i| file.docs[i].always);
+    if doc.at == Some(0) {
+        refusals.push(Refusal::new(
+            Some(label),
+            format!("`--doc {name} --at 0`: the first document is 1"),
+            format!("`vnoc task edit {id} --doc {name} --at 1` makes it the first; `vnoc task show {id} --docs` numbers them"),
+        ));
+        return;
+    }
+    // the line of the document: the one that names its file, else (a path or a url) the one that calls it `name`
+    let line_at = |lines: &[Doc]| {
+        lines
+            .iter()
+            .position(|d| d.file.as_deref() == Some(name))
+            .or_else(|| {
+                lines
+                    .iter()
+                    .position(|d| d.file.is_none() && d.name.as_deref() == Some(name))
+            })
+    };
+    let was_always = line_at(&file.docs).is_some_and(|i| file.docs[i].always);
     let will_be_always = if doc.remove {
         false
     } else {
         doc.always.unwrap_or(was_always)
     };
+    // the files of the folder that are documents, and the ones its lines name
+    let named: Vec<String> = file.docs.iter().filter_map(|d| d.file.clone()).collect();
+    let mut names: Vec<String> = ctx.notes.map_or_else(Vec::new, |n| {
+        n.task_files(id)
+            .into_iter()
+            .map(|f| f.name)
+            .filter(|f| docs::is_document(f) || named.contains(f))
+            .collect()
+    });
+    for line_file in &named {
+        if !names.contains(line_file) {
+            names.push(line_file.clone());
+        }
+    }
+    let there = names.iter().any(|n| n == name) || line_at(&file.docs).is_some();
     if doc.remove {
-        let named = file.docs.iter().any(|d| d.name.as_deref() == Some(name));
-        let there = ctx
-            .notes
-            .is_none_or(|n| n.task_files(id).iter().any(|f| f.name == name));
-        if at.is_none() && !named && !there {
+        if !there {
             refusals.push(Refusal::new(
                 Some(label),
                 format!("the task has no document called `{name}`"),
@@ -636,23 +665,26 @@ fn edit_doc(
         records.push(Pending::Note(format!("removed {name}")));
         return;
     }
-    if doc.text.is_none() {
-        // a mark on a file that is not written yet would name nothing
-        let there = ctx
-            .notes
-            .is_none_or(|n| n.task_files(id).iter().any(|f| f.name == name));
-        if !there {
-            refusals.push(Refusal::new(
-                Some(label),
-                format!("the task has no document called `{name}` to mark"),
-                format!("`vnoc task edit {id} --doc {name} --file <from> --always` writes it and marks it"),
-            ));
-            return;
-        }
+    if doc.text.is_none() && !there {
+        // a mark or a place for a file that is not written yet would name nothing
+        refusals.push(Refusal::new(
+            Some(label),
+            format!("the task has no document called `{name}` to {}", if doc.at.is_some() { "place" } else { "mark" }),
+            format!(
+                "`vnoc task edit {id} --doc {name} --file <from>{}{}` writes it{}",
+                if doc.always.is_some() { " --always" } else { "" },
+                doc.at.map_or(String::new(), |n| format!(" --at {n}")),
+                if doc.always.is_some() || doc.at.is_some() { " and says the rest" } else { "" }
+            ),
+        ));
+        return;
     }
     if let Some(text) = &doc.text {
         texts.push((name.to_string(), Some(text.replace("\r\n", "\n"))));
         records.push(Pending::Note(format!("edited {name}")));
+        if line_at(&file.docs).is_none() && !names.iter().any(|n| n == name) {
+            names.push(name.to_string());
+        }
     }
     if let Some(always) = doc.always
         && always != was_always
@@ -666,30 +698,54 @@ fn edit_doc(
             }
         )));
     }
-    // the line: what the file needs said. A `.md` file or an `.html` page with nothing to say has none
-    let needs_line =
-        |d: &Doc| d.always || d.name.is_some() || d.why.is_some() || !docs::is_document(name);
-    match at {
-        Some(i) => {
-            file.docs[i].always = will_be_always;
-            if !needs_line(&file.docs[i]) {
-                file.docs.remove(i);
-            }
+    // the documents in the order they are listed, each a line or a file with none; the change is made on that list and the lines are made again from it, so that the order of the others is the one they had
+    let mut order: Vec<Result<Doc, String>> = docs::arrange(&file.docs, &names)
+        .into_iter()
+        .map(|slot| match slot {
+            docs::Slot::Line(i) => Ok(file.docs[i].clone()),
+            docs::Slot::Bare(f) => Err(f),
+        })
+        .collect();
+    let place = order.iter().position(|d| match d {
+        Ok(line) => {
+            line.file.as_deref() == Some(name)
+                || (line.file.is_none() && line.name.as_deref() == Some(name))
         }
-        None => {
-            let line = Doc {
-                file: Some(name.to_string()),
+        Err(f) => f == name,
+    });
+    let Some(place) = place else { return };
+    // the mark, which a file with no line gets a line for (a line says nothing else about it)
+    if doc.always.is_some() {
+        let mut line = match &order[place] {
+            Ok(line) => line.clone(),
+            Err(f) => Doc {
+                file: Some(f.clone()),
                 path: None,
                 url: None,
                 why: None,
                 name: None,
-                always: will_be_always,
-            };
-            if needs_line(&line) {
-                file.docs.push(line);
-            }
+                always: false,
+            },
+        };
+        line.always = will_be_always;
+        order[place] = Ok(line);
+    }
+    if let Some(n) = doc.at {
+        if n > order.len() {
+            refusals.push(Refusal::new(
+                Some(label),
+                format!("`--doc {name} --at {n}`: the task has {} documents of its own", order.len()),
+                format!("`--at 1` to `--at {}`: `vnoc task show {id} --docs` numbers them", order.len()),
+            ));
+            return;
+        }
+        let moved = order.remove(place);
+        order.insert(n - 1, moved);
+        if n - 1 != place {
+            records.push(Pending::Note(format!("{name} is document {n}")));
         }
     }
+    file.docs = docs::lines_for(order);
 }
 
 fn refused(task: Option<&str>, why: impl Into<String>, fix: impl Into<String>) -> Checked {

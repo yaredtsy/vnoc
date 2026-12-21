@@ -20,7 +20,7 @@ const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
   meets: [],
   check: null,
   rules: [{ lines: ["stage files by path"], from: "the project", source: { kind: "task", id: "m0a1" } }],
-  documents: { files: [], links: [], unknown: [] },
+  documents: { docs: [], unknown: [] },
   fields: { id: "ab12", kind: null, labels: [], made: { by: "you", when: "2026-12-01 09:30", how: "plan" }, skills: [], assigned: null, assigned_from: null, no_code: false, no_code_from: null, kind_icon: null, kind_description: null, assigned_kind: null, no_code_kind: null, lines: [], instructions: [] },
   ...over,
 });
@@ -129,23 +129,23 @@ test("the lines a kind brings are said with the kind and the task each is from, 
   assert.deepEqual(drawn.sections?.fields.instructions, [{ text: "Write the failing test first.", kind: "bug", from: "Fix likes" }]);
 });
 
-test("the documents block is drawn as the core gave it: the files with where each is from, then what is only named, and the control is the core's allow", () => {
-  const files = [
-    { name: "plan.md", file: "plan.md", text: "the words", lines: 1, head: null, always: false, why: null, from: null, missing: false, page: false },
-    { name: "rules.md", file: "rules.md", text: "stage files by path", lines: 1, head: null, always: true, why: null, from: { id: "m0a1", title: "Miniblog" }, missing: false, page: false },
-    { name: "likes-flow.html", file: "likes-flow.html", text: "<p>the path of a like</p>", lines: 1, head: null, always: false, why: null, from: null, missing: false, page: true },
+test("the documents block is drawn as the core gave it: one list in the core's order, each with its place and where it is from, and the control is the core's allow", () => {
+  const docs = [
+    { n: 1, kind: "file" as const, name: "plan.md", at: "plan.md", doc: "plan.md", text: "the words", lines: 1, always: false, why: null, from: null, missing: false, page: false },
+    { n: 2, kind: "path" as const, name: "the store flow", at: "docs/flow/store.html", doc: "the store flow", text: null, lines: 0, always: false, why: null, from: null, missing: false, page: true },
+    { n: 3, kind: "file" as const, name: "likes-flow.html", at: "likes-flow.html", doc: "likes-flow.html", text: "<p>the path of a like</p>", lines: 1, always: false, why: null, from: null, missing: false, page: true },
+    { n: null, kind: "file" as const, name: "rules.md", at: "rules.md", doc: null, text: "stage files by path", lines: 1, always: true, why: null, from: { id: "m0a1", title: "Miniblog" }, missing: false, page: false },
+    { n: null, kind: "path" as const, name: "style", at: "docs/style.md", doc: null, text: null, lines: 0, always: false, why: "how it is written", from: { id: "m0a1", title: "Miniblog" }, missing: false, page: false },
   ];
-  const links = [
-    { kind: "path" as const, at: "docs/style.md", name: "style", why: "how it is written", from: { id: "m0a1", title: "Miniblog" }, page: false },
-    { kind: "path" as const, at: "docs/flow/store.html", name: "the store flow", why: null, from: null, page: true },
-  ];
-  const drawn = drawnOf("ab12", answer({ sections: sections({ documents: { files, links, unknown: ["nowhere"] } }) }), "brief", false, [], { blocks: [], docsShown: [{ file: "plan.md", lines: 8, showAll: true }] });
-  assert.deepEqual(drawn.sections?.documents.files.map((f) => [f.file, f.always, f.from, f.page]), [["plan.md", false, null, false], ["rules.md", true, "Miniblog", false], ["likes-flow.html", false, null, true]]);
-  assert.deepEqual(drawn.sections?.documents.links, [
-    { kind: "path", at: "docs/style.md", name: "style", why: "how it is written", from: "Miniblog", page: false },
-    { kind: "path", at: "docs/flow/store.html", name: "the store flow", why: null, from: null, page: true },
+  const drawn = drawnOf("ab12", answer({ sections: sections({ documents: { docs, unknown: ["nowhere"] } }) }), "brief", false, [], { blocks: [], docsShown: [{ file: "plan.md", lines: 8 }] });
+  assert.deepEqual(drawn.sections?.documents.docs.map((d) => [d.n, d.at, d.doc, d.always, d.from, d.page]), [
+    [1, "plan.md", "plan.md", false, null, false],
+    [2, "docs/flow/store.html", "the store flow", false, null, true],
+    [3, "likes-flow.html", "likes-flow.html", false, null, true],
+    [null, "rules.md", null, true, "Miniblog", false],
+    [null, "docs/style.md", null, false, "Miniblog", false],
   ]);
   assert.deepEqual(drawn.sections?.documents.unknown, ["nowhere"]);
-  assert.deepEqual(drawn.docsShown, [{ file: "plan.md", lines: 8, showAll: true }]);
+  assert.deepEqual(drawn.docsShown, [{ file: "plan.md", lines: 8 }]);
   assert.ok(drawn.controls.includes("documents"));
 });

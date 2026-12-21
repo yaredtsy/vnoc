@@ -506,7 +506,7 @@ pub struct TaskEditArgs {
     /// One line, at most 120 characters: what the task does, on any task; an empty one takes it away, and the task has the one above it.
     #[arg(long, value_name = "LINE")]
     pub description: Option<String>,
-    /// One of its documents: a file of its folder, with any name (`plan.md`, `spec.md`, `notes.md`). With `--file` it is written, with `--always` it is marked, with `--remove` it is taken away.
+    /// One of its documents: a file of its folder, with any name (`plan.md`, `spec.md`, `notes.md`). With `--file` it is written, with `--always` it is marked, with `--at` it is placed, with `--remove` it is taken away.
     #[arg(long, value_name = "NAME")]
     pub doc: Option<String>,
     /// With `--doc`: the whole new text of the document, from a file, or `-` for standard input.
@@ -515,6 +515,9 @@ pub struct TaskEditArgs {
     /// With `--doc`: it reaches everything under the task (rules for one piece of work are such a document); `--always false` takes the mark off.
     #[arg(long, value_name = "true|false", requires = "doc", num_args = 0..=1, default_missing_value = "true")]
     pub always: Option<bool>,
+    /// With `--doc`: its place among the task's own documents, as `show --docs` numbers them: `1` is the first and the others move down. A file with no line in the task's file gets one.
+    #[arg(long, value_name = "N", requires = "doc")]
+    pub at: Option<usize>,
     /// With `--doc`: the document is taken away.
     #[arg(long, requires = "doc")]
     pub remove: bool,

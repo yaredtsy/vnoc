@@ -949,6 +949,7 @@ fn do_edit(
                     text: params.text.clone(),
                     remove: params.remove.unwrap_or(false),
                     always: params.always,
+                    at: params.at,
                 }),
                 why: params.why.clone(),
                 touch: params.touch.clone(),

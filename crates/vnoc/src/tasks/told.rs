@@ -705,7 +705,7 @@ pub struct Told {
     pub reviewers: Option<Held<Vec<Reviewer>>>,
     /// the instructions of the kinds on the way up, the top first
     pub instructions: Vec<Instruction>,
-    /// the documents: its own (files first, `plan.md` before the others, then its `path`s and `url`s), then, the top first, the ones above it marked `always` or named in its `docs`
+    /// the documents: its own, in their order (its `[[doc]]` lines as they are written, then its files with no line: pages first, `plan.md`, then by name), then, the top first, the ones above it marked `always` or named in its `docs`, each task's in its own order
     pub docs: Vec<DocRef>,
     /// the names in its `docs` that no task above it has a document called
     pub unknown_docs: Vec<String>,
@@ -829,66 +829,71 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
                 level,
             };
             let lines = &node.file.docs;
-            let line_of = |file: &str| lines.iter().find(|d| d.file.as_deref() == Some(file));
-            // its files: every `.md` file of the folder, and the ones a line names; `plan.md` first
+            // its files: every `.md` file and `.html` page of the folder, and the ones a line names
             let named: Vec<String> = lines.iter().filter_map(|d| d.file.clone()).collect();
-            let mut files: Vec<Text> = notes
+            let files: Vec<Text> = notes
                 .task_files(t)
                 .into_iter()
                 .filter(|f| docs::is_document(&f.name) || named.contains(&f.name))
                 .collect();
-            docs::sort(&mut files);
-            let mut listed: Vec<(String, Option<String>)> =
-                files.into_iter().map(|f| (f.name, Some(f.text))).collect();
-            for name in &named {
-                if !listed.iter().any(|(n, _)| n == name) {
-                    listed.push((name.clone(), None));
-                }
-            }
+            let names: Vec<String> = files.iter().map(|f| f.name.clone()).collect();
             let sink = if t == task { &mut own } else { &mut above };
-            for (file, text) in listed {
-                let line = line_of(&file);
-                let name = line.and_then(|d| d.name.clone());
+            let mut seen: Vec<String> = Vec::new();
+            // in their order (`build/06` DOC1): the lines, then the files with none
+            for slot in docs::arrange(lines, &names) {
+                let line = match &slot {
+                    docs::Slot::Line(i) => Some(&lines[*i]),
+                    docs::Slot::Bare(_) => None,
+                };
+                let file = match (&slot, line) {
+                    (docs::Slot::Bare(f), _) => Some(f.clone()),
+                    (_, Some(d)) => d.file.clone(),
+                    _ => None,
+                };
+                let pointed = pointers.iter().find(|w| {
+                    docs::is_pointed_at(
+                        w,
+                        line.and_then(|d| d.name.as_deref()),
+                        file.as_deref(),
+                    )
+                });
+                if let Some(f) = &file {
+                    if seen.contains(f) {
+                        continue;
+                    }
+                    seen.push(f.clone());
+                }
                 let always = line.is_some_and(|d| d.always);
-                let pointed = pointers
-                    .iter()
-                    .find(|w| docs::is_pointed_at(w, name.as_deref(), Some(&file)));
                 if t != task
                     && let Some(w) = pointed
                 {
                     found.push(w);
                 }
-                if t == task || always || pointed.is_some() {
-                    let page = docs::is_page(&file);
-                    let missing = text.is_none();
-                    let told_of = text.filter(|_| t == task || always);
-                    sink.push(DocRef {
-                        missing,
-                        text: told_of.clone().filter(|_| !page),
-                        page,
-                        page_text: told_of.filter(|_| page),
-                        file: Some(file),
-                        path: None,
-                        url: None,
-                        why: line.and_then(|d| d.why.clone()),
-                        name,
-                        always,
-                        source: source.clone(),
-                    });
+                if !(t == task || always || pointed.is_some()) {
+                    continue;
                 }
-            }
-            // its pages and paths
-            for doc in lines.iter().filter(|d| d.file.is_none()) {
-                let pointed = pointers
-                    .iter()
-                    .find(|w| docs::is_pointed_at(w, doc.name.as_deref(), None));
-                if t != task
-                    && let Some(w) = pointed
-                {
-                    found.push(w);
-                }
-                if t == task || doc.always || pointed.is_some() {
-                    sink.push(DocRef {
+                match (file, line) {
+                    (Some(file), _) => {
+                        let text = files.iter().find(|f| f.name == file).map(|f| f.text.clone());
+                        let page = docs::is_page(&file);
+                        let missing = text.is_none();
+                        let told_of = text.filter(|_| t == task || always);
+                        sink.push(DocRef {
+                            missing,
+                            text: told_of.clone().filter(|_| !page),
+                            page,
+                            page_text: told_of.filter(|_| page),
+                            file: Some(file),
+                            path: None,
+                            url: None,
+                            why: line.and_then(|d| d.why.clone()),
+                            name: line.and_then(|d| d.name.clone()),
+                            always,
+                            source: source.clone(),
+                        });
+                    }
+                    // a path or a url
+                    (None, Some(doc)) => sink.push(DocRef {
                         file: None,
                         path: doc.path.as_ref().map(|p| match &node.file.home {
                             Some(home) => format!("{}/{}", home.trim_end_matches('/'), p),
@@ -903,7 +908,8 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
                         page_text: None,
                         missing: false,
                         source: source.clone(),
-                    });
+                    }),
+                    (None, None) => {}
                 }
             }
         }
@@ -1462,7 +1468,7 @@ mod tests {
     }
 
     #[test]
-    fn a_task_has_its_own_files_plan_first_then_by_name_and_then_the_always_files_above_it_with_their_text() {
+    fn a_task_has_its_own_files_pages_first_then_plan_then_by_name_and_then_the_always_files_above_it_with_their_text() {
         let (plan, top, part, leaf, notes) = with_files();
         let got = told(&plan, &leaf, &notes);
         let seen: Vec<(String, bool, Option<&str>)> = got
@@ -1473,14 +1479,14 @@ mod tests {
         assert_eq!(
             seen.iter().map(|(n, p, _)| (n.as_str(), *p)).collect::<Vec<_>>(),
             vec![
-                ("plan.md", true),
-                // a page is a document with no line, and its text is never the brief's
+                // a page is a document with no line, and it comes first (`build/06` DOC1); its text is never the brief's
                 ("likes-flow.html", false),
+                ("plan.md", true),
                 ("notes.md", true),
                 ("spec.md", true),
-                // the top first (by file name: the one a pointer names, never printed; the one marked `always`), then the part, marked `always`: a page, named and never printed
-                ("words", false),
+                // the top first, in the order of its lines (the one marked `always`, then the one a pointer names, never printed), then the part, marked `always`: a page, named and never printed
                 ("rules.md", true),
+                ("words", false),
                 ("design.html", false),
             ],
             "{seen:?}"
@@ -1498,8 +1504,8 @@ mod tests {
         assert_eq!(from[6], &task(&part, Level::Above));
         // the pointer that matches nothing is said; `words` is named by its line's `name`, and has its why
         assert_eq!(got.unknown_docs, vec!["nowhere"]);
-        assert_eq!(got.docs[4].why.as_deref(), Some("what we call things"));
-        assert_eq!(got.docs[4].file.as_deref(), Some("glossary.md"));
+        assert_eq!(got.docs[5].why.as_deref(), Some("what we call things"));
+        assert_eq!(got.docs[5].file.as_deref(), Some("glossary.md"));
     }
 
     #[test]
@@ -1538,13 +1544,13 @@ mod tests {
         let (plan, _, part, _, notes) = with_files();
         let got = told(&plan, &part, &notes);
         let seen: Vec<(String, bool, bool)> = got.docs.iter().map(|d| (d.called(), d.text.is_some(), d.missing)).collect();
-        // its own: `design.html` (a page: it has no text a brief reads), `ideas.md` (any .md file), `gone.md` (a line names it, and it is not there)
+        // its own: its lines in their order, `design.html` (a page: it has no text a brief reads) and `gone.md` (a line names it, and it is not there), then `ideas.md` (any .md file, with no line)
         assert_eq!(
             seen,
             vec![
                 ("design.html".to_string(), false, false),
-                ("ideas.md".to_string(), true, false),
                 ("gone.md".to_string(), false, true),
+                ("ideas.md".to_string(), true, false),
                 ("rules.md".to_string(), true, false),
             ]
             .into_iter()

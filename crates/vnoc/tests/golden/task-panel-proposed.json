@@ -2,7 +2,7 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1  ◇ Add likes                                     id likes:likes · feature · proposed\n under  Miniblog\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude\n review (kind feature)\n\n DESCRIPTION people can like a post, and see how many likes it has\n MEETS       1.1.1 ~ 3.1    blog/models/post.py::Post · read-while-changed\n             1.2.2 ~ 3.2.4  blog/feed.py::rank_posts · both-change\n UNDER IT    1.1 Store likes  proposed · 0 of 3\n             1.2 Show them    proposed · 0 of 3\n CHECK       pytest\n DOCUMENTS   plan.md                   People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n                                       The feed ranks by likes.   ← this task\n             rules.md                  a like is never deleted by a post's author   ← this task · always\n             rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n             likes-flow.html                a page for people: open it on screen   ← this task\n             docs/likes.md                  what a like is, and what it is not   ← this task\n             docs/style.md                  how every part of the blog is written   ← this task\n             https://example.com/api-notes  the notes of the client's team   ← this task\n MORE        vnoc task show likes:likes --log · --docs · --rules · --prompt\n             vnoc task show miniblog:miniblog\n             vnoc task outline likes:likes\n",
+    "agent_brief": " 1  ◇ Add likes                                     id likes:likes · feature · proposed\n under  Miniblog\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude\n review (kind feature)\n\n DESCRIPTION people can like a post, and see how many likes it has\n MEETS       1.1.1 ~ 3.1    blog/models/post.py::Post · read-while-changed\n             1.2.2 ~ 3.2.4  blog/feed.py::rank_posts · both-change\n UNDER IT    1.1 Store likes  proposed · 0 of 3\n             1.2 Show them    proposed · 0 of 3\n CHECK       pytest\n DOCUMENTS   rules.md                  a like is never deleted by a post's author   ← this task · always\n             plan.md                   People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n                                       The feed ranks by likes.   ← this task\n             rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n             docs/likes.md                  what a like is, and what it is not   ← this task\n             docs/style.md                  how every part of the blog is written   ← this task\n             https://example.com/api-notes  the notes of the client's team   ← this task\n             likes-flow.html                a page for people: open it on screen   ← this task\n MORE        vnoc task show likes:likes --log · --docs · --rules · --prompt\n             vnoc task show miniblog:miniblog\n             vnoc task outline likes:likes\n",
     "brief": {
       "assigned": {
         "from": null,
@@ -36,6 +36,19 @@
         "cut": false,
         "files": [
           {
+            "always": true,
+            "collapsed": false,
+            "count": 1,
+            "file": "rules.md",
+            "from": null,
+            "lines": [
+              "a like is never deleted by a post's author"
+            ],
+            "missing": false,
+            "name": "rules.md",
+            "why": null
+          },
+          {
             "always": false,
             "collapsed": false,
             "count": 2,
@@ -47,19 +60,6 @@
             ],
             "missing": false,
             "name": "plan.md",
-            "why": null
-          },
-          {
-            "always": true,
-            "collapsed": false,
-            "count": 1,
-            "file": "rules.md",
-            "from": null,
-            "lines": [
-              "a like is never deleted by a post's author"
-            ],
-            "missing": false,
-            "name": "rules.md",
             "why": null
           },
           {
@@ -84,14 +84,6 @@
         "lines": 5,
         "links": [
           {
-            "at": "likes-flow.html",
-            "from": null,
-            "kind": "file",
-            "name": null,
-            "page": true,
-            "why": null
-          },
-          {
             "at": "docs/likes.md",
             "from": null,
             "kind": "path",
@@ -114,6 +106,14 @@
             "name": "api-notes",
             "page": false,
             "why": "the notes of the client's team"
+          },
+          {
+            "at": "likes-flow.html",
+            "from": null,
+            "kind": "file",
+            "name": null,
+            "page": true,
+            "why": null
           }
         ],
         "unknown": []
@@ -416,83 +416,107 @@
       "description": "people can like a post, and see how many likes it has",
       "description_from": null,
       "documents": {
-        "files": [
-          {
-            "always": false,
-            "file": "plan.md",
-            "from": null,
-            "head": null,
-            "lines": 3,
-            "missing": false,
-            "name": "plan.md",
-            "page": false,
-            "text": "People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n\nThe feed ranks by likes.\n",
-            "why": null
-          },
-          {
-            "always": false,
-            "file": "likes-flow.html",
-            "from": null,
-            "head": null,
-            "lines": 44,
-            "missing": false,
-            "name": "likes-flow.html",
-            "page": true,
-            "text": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>The path of a like</title>\n<style>\n  :where(:root) { --vnoc-bg: #fff; --vnoc-fg: #1f2328; --vnoc-muted: #656d76; --vnoc-border: #d0d7de; --vnoc-accent: #0969da; }\n  body { margin: 0; padding: 24px; background: var(--vnoc-bg); color: var(--vnoc-fg); font: 14px/1.5 var(--vnoc-font, system-ui, sans-serif); }\n  main { max-width: 640px; }\n  h1 { margin: 0 0 4px; font-size: 20px; }\n  p { margin: 0 0 16px; color: var(--vnoc-muted); }\n  ol { margin: 0 0 16px; padding: 0; list-style: none; }\n  li { display: flex; gap: 12px; align-items: baseline; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--vnoc-border); opacity: 0.3; }\n  li.on { border-color: var(--vnoc-accent); opacity: 1; }\n  li code { font: 13px var(--vnoc-mono, ui-monospace, monospace); }\n  li span { color: var(--vnoc-muted); }\n  button { padding: 6px 12px; border: 1px solid var(--vnoc-border); background: transparent; color: var(--vnoc-fg); font: inherit; cursor: pointer; }\n  button:hover { border-color: var(--vnoc-accent); }\n</style>\n</head>\n<body>\n<main>\n<h1>The path of a like</h1>\n<p>A like goes from the post to the store, and the count goes back to the feed.</p>\n<ol id=\"path\">\n  <li><code>like_post</code><span>POST /posts/&lt;id&gt;/like</span></li>\n  <li><code>save_like</code><span>keeps one like; a second from the same user does nothing</span></li>\n  <li><code>count_likes</code><span>counts the pairs, zero when there are none</span></li>\n  <li><code>rank_posts</code><span>the feed puts the most liked first</span></li>\n</ol>\n<button id=\"draw\" type=\"button\">Draw the path</button>\n<p id=\"said\" aria-live=\"polite\"></p>\n</main>\n<script>\n  var steps = document.querySelectorAll(\"#path li\");\n  var said = document.getElementById(\"said\");\n  var shown = 0;\n  document.getElementById(\"draw\").addEventListener(\"click\", function () {\n    if (shown < steps.length) steps[shown++].className = \"on\";\n    said.textContent = shown + \" of \" + steps.length + \" steps drawn\";\n  });\n</script>\n</body>\n</html>\n",
-            "why": null
-          },
+        "docs": [
           {
             "always": true,
-            "file": "rules.md",
+            "at": "rules.md",
+            "doc": "rules.md",
             "from": null,
-            "head": null,
+            "kind": "file",
             "lines": 1,
             "missing": false,
+            "n": 1,
             "name": "rules.md",
             "page": false,
             "text": "a like is never deleted by a post's author\n",
             "why": null
           },
           {
+            "always": false,
+            "at": "docs/likes.md",
+            "doc": "likes",
+            "from": null,
+            "kind": "path",
+            "lines": 0,
+            "missing": false,
+            "n": 2,
+            "name": "likes",
+            "page": false,
+            "text": null,
+            "why": "what a like is, and what it is not"
+          },
+          {
             "always": true,
-            "file": "rules.md",
+            "at": "docs/style.md",
+            "doc": "style",
+            "from": null,
+            "kind": "path",
+            "lines": 0,
+            "missing": false,
+            "n": 3,
+            "name": "style",
+            "page": false,
+            "text": null,
+            "why": "how every part of the blog is written"
+          },
+          {
+            "always": false,
+            "at": "https://example.com/api-notes",
+            "doc": "api-notes",
+            "from": null,
+            "kind": "url",
+            "lines": 0,
+            "missing": false,
+            "n": 4,
+            "name": "api-notes",
+            "page": false,
+            "text": null,
+            "why": "the notes of the client's team"
+          },
+          {
+            "always": false,
+            "at": "likes-flow.html",
+            "doc": "likes-flow.html",
+            "from": null,
+            "kind": "file",
+            "lines": 44,
+            "missing": false,
+            "n": 5,
+            "name": "likes-flow.html",
+            "page": true,
+            "text": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>The path of a like</title>\n<style>\n  :where(:root) { --vnoc-bg: #fff; --vnoc-fg: #1f2328; --vnoc-muted: #656d76; --vnoc-border: #d0d7de; --vnoc-accent: #0969da; }\n  body { margin: 0; padding: 24px; background: var(--vnoc-bg); color: var(--vnoc-fg); font: 14px/1.5 var(--vnoc-font, system-ui, sans-serif); }\n  main { max-width: 640px; }\n  h1 { margin: 0 0 4px; font-size: 20px; }\n  p { margin: 0 0 16px; color: var(--vnoc-muted); }\n  ol { margin: 0 0 16px; padding: 0; list-style: none; }\n  li { display: flex; gap: 12px; align-items: baseline; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--vnoc-border); opacity: 0.3; }\n  li.on { border-color: var(--vnoc-accent); opacity: 1; }\n  li code { font: 13px var(--vnoc-mono, ui-monospace, monospace); }\n  li span { color: var(--vnoc-muted); }\n  button { padding: 6px 12px; border: 1px solid var(--vnoc-border); background: transparent; color: var(--vnoc-fg); font: inherit; cursor: pointer; }\n  button:hover { border-color: var(--vnoc-accent); }\n</style>\n</head>\n<body>\n<main>\n<h1>The path of a like</h1>\n<p>A like goes from the post to the store, and the count goes back to the feed.</p>\n<ol id=\"path\">\n  <li><code>like_post</code><span>POST /posts/&lt;id&gt;/like</span></li>\n  <li><code>save_like</code><span>keeps one like; a second from the same user does nothing</span></li>\n  <li><code>count_likes</code><span>counts the pairs, zero when there are none</span></li>\n  <li><code>rank_posts</code><span>the feed puts the most liked first</span></li>\n</ol>\n<button id=\"draw\" type=\"button\">Draw the path</button>\n<p id=\"said\" aria-live=\"polite\"></p>\n</main>\n<script>\n  var steps = document.querySelectorAll(\"#path li\");\n  var said = document.getElementById(\"said\");\n  var shown = 0;\n  document.getElementById(\"draw\").addEventListener(\"click\", function () {\n    if (shown < steps.length) steps[shown++].className = \"on\";\n    said.textContent = shown + \" of \" + steps.length + \" steps drawn\";\n  });\n</script>\n</body>\n</html>\n",
+            "why": null
+          },
+          {
+            "always": false,
+            "at": "plan.md",
+            "doc": "plan.md",
+            "from": null,
+            "kind": "file",
+            "lines": 3,
+            "missing": false,
+            "n": 6,
+            "name": "plan.md",
+            "page": false,
+            "text": "People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n\nThe feed ranks by likes.\n",
+            "why": null
+          },
+          {
+            "always": true,
+            "at": "rules.md",
+            "doc": null,
             "from": {
               "id": "miniblog:miniblog",
               "title": "Miniblog"
             },
-            "head": null,
+            "kind": "file",
             "lines": 2,
             "missing": false,
+            "n": null,
             "name": "rules.md",
             "page": false,
             "text": "stage files by path\nnever touch tests/snapshots by hand\n",
             "why": null
-          }
-        ],
-        "links": [
-          {
-            "at": "docs/likes.md",
-            "from": null,
-            "kind": "path",
-            "name": "likes",
-            "page": false,
-            "why": "what a like is, and what it is not"
-          },
-          {
-            "at": "docs/style.md",
-            "from": null,
-            "kind": "path",
-            "name": "style",
-            "page": false,
-            "why": "how every part of the blog is written"
-          },
-          {
-            "at": "https://example.com/api-notes",
-            "from": null,
-            "kind": "url",
-            "name": "api-notes",
-            "page": false,
-            "why": "the notes of the client's team"
           }
         ],
         "unknown": []

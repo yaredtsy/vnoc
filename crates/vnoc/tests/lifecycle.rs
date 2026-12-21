@@ -6139,7 +6139,7 @@ fn task_gives_every_part_of_the_brief_that_show_json_gives_and_its_log_oldest_fi
         "a leaf with no plan.md is its description"
     );
     assert!(sections["description_from"].is_null(), "its own");
-    assert!(sections["documents"]["files"].as_array().unwrap().iter().all(|f| f["file"] != "plan.md"), "no plan.md: no such file is listed");
+    assert!(sections["documents"]["docs"].as_array().unwrap().iter().all(|d| d["at"] != "plan.md"), "no plan.md: no such file is listed");
     assert!(save["task"].get("parts").is_none() && save["task"].get("words").is_none());
     assert_eq!(
         sections["touches"][0]["node"]["address"],
@@ -7050,7 +7050,7 @@ fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logge
         "{refused}"
     );
     assert_eq!(tasks::snapshot(&root), before);
-    // the plan.md of likes, written as a document: the panel's DOCUMENTS shows it first, and its log has the record
+    // the plan.md of likes, written as a document: the panel's DOCUMENTS has it among its own, after the lines and the page (it has no line), and its log has the record
     let text = "People can like a post.\n\nA like is kept once per user.\n";
     let done = core
         .request(
@@ -7060,9 +7060,9 @@ fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logge
         .unwrap();
     assert_eq!(done["ok"], true, "{done}");
     let panel = core.request("vnoc/task", json!({ "id": likes })).unwrap();
-    let first = &panel["task"]["sections"]["documents"]["files"][0];
-    assert_eq!((first["file"].as_str(), first["text"].as_str()), (Some("plan.md"), Some(text)));
-    assert_eq!(panel["task"]["brief"]["documents"]["files"][0]["file"], "plan.md");
+    let plan = panel["task"]["sections"]["documents"]["docs"].as_array().unwrap().iter().find(|d| d["at"] == "plan.md").unwrap();
+    assert_eq!((plan["kind"].as_str(), plan["text"].as_str(), plan["doc"].as_str()), (Some("file"), Some(text), Some("plan.md")));
+    assert!(panel["task"]["brief"]["documents"]["files"].as_array().unwrap().iter().any(|f| f["file"] == "plan.md"));
     let entry = panel["task"]["log"]
         .as_array()
         .unwrap()
@@ -7084,16 +7084,15 @@ fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logge
         .unwrap();
     assert_eq!(done["ok"], true, "{done}");
     let panel = core.request("vnoc/task", json!({ "id": likes })).unwrap();
-    let files = panel["task"]["sections"]["documents"]["files"].as_array().unwrap();
-    let map = files.iter().find(|f| f["file"] == "map.html").unwrap_or_else(|| panic!("{files:?}"));
-    assert_eq!((map["page"].as_bool(), map["text"].as_str(), map["always"].as_bool(), map["head"].is_null()), (Some(true), Some(page), Some(true), true), "{map}");
-    assert!(files.iter().filter(|f| f["file"] != "map.html" && f["file"] != "likes-flow.html").all(|f| f["page"] == false), "{files:?}");
+    let files = panel["task"]["sections"]["documents"]["docs"].as_array().unwrap();
+    let map = files.iter().find(|f| f["at"] == "map.html").unwrap_or_else(|| panic!("{files:?}"));
+    assert_eq!((map["page"].as_bool(), map["text"].as_str(), map["always"].as_bool()), (Some(true), Some(page), Some(true)), "{map}");
+    assert!(files.iter().filter(|f| f["at"] != "map.html" && f["at"] != "likes-flow.html").all(|f| f["page"] == false), "{files:?}");
     assert!(!panel["task"]["agent_brief"].as_str().unwrap().contains("document.title"), "the brief never has a page's words");
     // a leaf under it has the page named in its panel's links, as a page, with Open's task: the one it is from
     let leaf = core.request("vnoc/task", json!({ "id": count })).unwrap();
-    let link = leaf["task"]["sections"]["documents"]["links"].as_array().unwrap().iter().find(|l| l["at"] == "map.html");
-    let file = leaf["task"]["sections"]["documents"]["files"].as_array().unwrap().iter().find(|l| l["file"] == "map.html");
-    let from = file.map(|f| f["from"]["id"].clone()).or_else(|| link.map(|l| l["from"]["id"].clone())).unwrap_or_else(|| panic!("{leaf}"));
+    let file = leaf["task"]["sections"]["documents"]["docs"].as_array().unwrap().iter().find(|l| l["at"] == "map.html");
+    let from = file.map(|f| f["from"]["id"].clone()).unwrap_or_else(|| panic!("{leaf}"));
     assert_eq!(from, json!(likes), "a page marked always reaches the leaf, from the task it is of");
     assert!(!leaf["task"]["agent_brief"].as_str().unwrap().contains("document.title"));
     // `1.1.3` before `1.1.2`: the numbers follow

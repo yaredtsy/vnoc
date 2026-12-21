@@ -2569,7 +2569,7 @@ fn an_edit_of_a_document_writes_it_marks_it_and_takes_it_away_and_an_agent_may_d
     let top = id_of_key(&c, "u");
     let leaf = id_of_key(&c, "a");
     let spec = |name: &str, text: Option<&str>, remove: bool, always: Option<bool>| EditSpec {
-        doc: Some(DocEdit { name: name.to_string(), text: text.map(str::to_string), remove, always }),
+        doc: Some(DocEdit { name: name.to_string(), text: text.map(str::to_string), remove, always, at: None }),
         ..EditSpec::default()
     };
     let cx = ctx(&plan, &code, &you, Intent::New);
@@ -2595,11 +2595,11 @@ fn an_edit_of_a_document_writes_it_marks_it_and_takes_it_away_and_an_agent_may_d
     let e = edit(&cx, &leaf, &spec("page.html", Some("<p>x</p>"), false, Some(true)));
     accepted(&e);
     assert_eq!((e.rewritten[0].file.docs[0].file.as_deref(), e.rewritten[0].file.docs[0].always), (Some("page.html"), true), "always is the one line a page needs");
-    // `--always false` takes the mark off: the line of a `.md` file that says nothing else goes with it
+    // `--always false` takes the mark off, and the document stays where it was: its line is the place it has in the order, so it stays while a line comes after it
     let e = edit(&cx, &top, &spec("conventions.md", None, false, Some(false)));
     accepted(&e);
-    assert!(e.rewritten[0].file.docs.iter().all(|d| d.file.as_deref() != Some("conventions.md")), "{:?}", e.rewritten[0].file.docs);
-    assert!(e.rewritten[0].records.iter().any(|r| matches!(r, Pending::Note(n) if n == "conventions.md is no longer always")));
+    let kept = e.rewritten[0].file.docs.iter().position(|d| d.file.as_deref() == Some("conventions.md")).expect("it is still first");
+    assert_eq!((kept, e.rewritten[0].file.docs[kept].always), (0, false), "{:?}", e.rewritten[0].file.docs);
     // `--remove` takes the file and its line away
     let e = edit(&cx, &top, &spec("design.html", None, true, None));
     accepted(&e);
@@ -2620,6 +2620,60 @@ fn an_edit_of_a_document_writes_it_marks_it_and_takes_it_away_and_an_agent_may_d
     ] {
         accepted(&edit(&ax, &top, &spec));
     }
+}
+
+#[test]
+fn an_edit_places_a_document_and_the_lines_say_only_what_the_files_cannot() {
+    use crate::tasks::edit::{DocEdit, EditSpec, edit};
+    use crate::tasks::told::ListNotes;
+    let c = run(WITH_DOCS);
+    accepted(&c);
+    let plan = folded(&c);
+    let (code, you, agent) = (code(), you(), agent());
+    let top = id_of_key(&c, "u");
+    // the folder as the plan file made it: plan.md, conventions.md, spec.md, design.html; the lines are conventions.md, design.html, the path and the url
+    let mut notes = ListNotes::new();
+    for n in &c.new {
+        for (name, text) in &n.texts {
+            notes = notes.file(&n.id, name, text);
+        }
+    }
+    let at = |name: &str, n: Option<usize>, remove: bool| EditSpec {
+        doc: Some(DocEdit { name: name.to_string(), text: None, remove, always: None, at: n }),
+        ..EditSpec::default()
+    };
+    fn with<'a>(plan: &'a Plan, code: &'a ListCode, by: &'a By, notes: &'a ListNotes) -> Ctx<'a> {
+        Ctx { notes: Some(notes), ..ctx(plan, code, by, Intent::New) }
+    }
+    let lines = |e: &Checked| -> Vec<String> {
+        e.rewritten[0].file.docs.iter().map(|d| d.file.clone().or_else(|| d.name.clone()).or_else(|| d.url.clone()).unwrap_or_default()).collect()
+    };
+    let cx = with(&plan, &code, &you, &notes);
+    // a file with no line is placed first: it gets one, and the lines that were are after it; `plan.md` has none and stays where the files with no line are
+    let e = edit(&cx, &top, &at("spec.md", Some(1), false));
+    accepted(&e);
+    assert_eq!(lines(&e), ["spec.md", "conventions.md", "design.html", "webhooks", "https://docs.example.com/api"]);
+    assert!(e.rewritten[0].records.iter().any(|r| matches!(r, Pending::Note(n) if n == "spec.md is document 1")));
+    // a document that is a line moves down: the files with no line that it passes get lines, so that each stays in its place
+    let e = edit(&cx, &top, &at("conventions.md", Some(6), false));
+    accepted(&e);
+    assert_eq!(lines(&e), ["design.html", "webhooks", "https://docs.example.com/api", "plan.md", "spec.md", "conventions.md"]);
+    // a place it already has changes nothing, and writes no line: `plan.md` is the fifth, the first of the files with no line
+    let e = edit(&cx, &top, &at("plan.md", Some(5), false));
+    accepted(&e);
+    assert_eq!(lines(&e), ["conventions.md", "design.html", "webhooks", "https://docs.example.com/api"]);
+    assert!(!e.rewritten[0].records.iter().any(|r| matches!(r, Pending::Note(n) if n.contains("is document"))), "{:?}", e.rewritten[0].records);
+    // a path with a name is placed by its name
+    let e = edit(&cx, &top, &at("webhooks", Some(1), false));
+    accepted(&e);
+    assert_eq!(lines(&e)[0], "webhooks");
+    // there are six: a place past them, none, a document that is not there, and a place with a remove, are refused, each naming what would work
+    assert!(refused_with(&edit(&cx, &top, &at("spec.md", Some(7), false)), "has 6 documents of its own"));
+    assert!(refused_with(&edit(&cx, &top, &at("spec.md", Some(0), false)), "the first document is 1"));
+    assert!(refused_with(&edit(&cx, &top, &at("nothing.md", Some(1), false)), "has no document called `nothing.md` to place"));
+    assert!(refused_with(&edit(&cx, &top, &at("spec.md", Some(1), true)), "does not write it, mark it or place it"));
+    // an agent places a document too
+    accepted(&edit(&with(&plan, &code, &agent, &notes), &top, &at("spec.md", Some(2), false)));
 }
 
 #[test]

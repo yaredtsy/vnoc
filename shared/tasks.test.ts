@@ -34,9 +34,8 @@ const NESTED: Record<string, Record<string, { type: string; list?: boolean }>> =
   TaskAnswer: { task: { type: "TaskPanel" } },
   TaskPanel: { row: { type: "TaskRow" }, sections: { type: "TaskSections" }, children: { type: "TaskRow", list: true }, dropped: { type: "TaskRow", list: true }, log: { type: "TaskLogEntry", list: true }, plan: { type: "TaskPlanSummary" }, buttons: { type: "TaskButton", list: true } },
   TaskSections: { sent_back: { type: "TaskSentBack" }, handoff: { type: "TaskHandoffNote" }, touches: { type: "TaskTouchRow", list: true }, waits_for: { type: "TaskWaits" }, waited_for_by: { type: "TaskWaits" }, meets: { type: "TaskMeetRow", list: true }, rules: { type: "TaskRuleRow", list: true }, documents: { type: "TaskDocumentsBlock" }, fields: { type: "TaskFields" } },
-  TaskDocumentsBlock: { files: { type: "TaskDocFile", list: true }, links: { type: "TaskDocLink", list: true } },
-  TaskDocFile: { from: { type: "TaskDescribedFrom" } },
-  TaskDocLink: { from: { type: "TaskDescribedFrom" } },
+  TaskDocumentsBlock: { docs: { type: "TaskDocRow", list: true } },
+  TaskDocRow: { from: { type: "TaskDescribedFrom" } },
   TaskTouchRow: { node: { type: "TaskNodeRef" }, place: { type: "TaskPlace" }, implied: { type: "TaskImplied", list: true } },
   TaskMeetRow: { row: { type: "TaskRow" }, mine: { type: "TaskMeetMine" }, node: { type: "TaskNodeRef" } },
   TaskWaits: { flat: { type: "TaskRelation", list: true }, tree: { type: "TaskWaitRow", list: true } },
@@ -144,8 +143,9 @@ test("the task-panel goldens are TaskAnswers, a TaskPanel in each", () => {
   const all = ["task-panel.json", "task-panel-waited.json", "task-panel-parent.json", "task-panel-list.json", "task-panel-proposed.json"].map((n) => read(n).task.sections);
   // (no panel golden has a note on the code, so none has a rule: the rules of one piece of work are documents now)
   for (const key of ["touches", "waits_for", "waited_for_by", "meets"]) assert.ok(all.some((s) => (Array.isArray(s[key]) ? s[key] : s[key].flat).length > 0), `a golden has ${key}`);
-  assert.ok(all.some((s) => s.documents.files.length > 0 && s.documents.links.length > 0), "a golden has files and links of the documents");
-  assert.ok(all.some((s) => s.documents.files.some((f: any) => f.from !== null)), "a golden has a file that is from a task above");
+  assert.ok(all.some((s) => s.documents.docs.some((d: any) => d.kind === "file" && d.text !== null) && s.documents.docs.some((d: any) => d.kind !== "file" && d.text === null)), "a golden has files and links of the documents");
+  assert.ok(all.some((s) => s.documents.docs.some((d: any) => d.from !== null)), "a golden has a document that is from a task above");
+  assert.ok(all.some((s) => s.documents.docs.some((d: any) => d.n === 1) && s.documents.docs.some((d: any) => d.page)), "a golden has its own documents numbered from 1, and a page");
 });
 
 test("the tree's legend has the nine marks and the five roles, a parent's row has its bar and every row its chips", () => {

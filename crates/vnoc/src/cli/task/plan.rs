@@ -661,6 +661,7 @@ pub async fn edit(global: &Global, args: &TaskEditArgs) -> Result<(), Failure> {
                 text: body(args.file.as_deref())?,
                 remove: args.remove,
                 always: args.always,
+                at: args.at,
             })
         })
         .transpose()?;

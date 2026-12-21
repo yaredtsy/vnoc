@@ -1334,6 +1334,9 @@ pub struct TasksDoParams {
     /// `edit` of a document: it reaches everything under the task, or no longer does
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub always: Option<bool>,
+    /// `edit` of a document: its place among the task's own documents (`1` is first)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<usize>,
     /// `edit` of a why: the node of the read it is on
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub touch: Option<String>,

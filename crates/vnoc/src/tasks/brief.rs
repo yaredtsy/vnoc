@@ -2282,8 +2282,9 @@ mod tests {
         let brief = documents_brief([top, "", leaf], [&[("storage.md", "where the store is".to_string())], &[], &[]]);
         assert!(brief.documents.files.is_empty(), "a file only named is not printed");
         let links: Vec<(&str, &str)> = brief.documents.links.iter().map(|l| (l.kind.as_str(), l.at.as_str())).collect();
-        assert_eq!(links, [("path", "docs/own.md"), ("file", "storage.md"), ("path", "docs/api.md")]);
-        assert_eq!(brief.documents.links[2].why.as_deref(), Some("the routes"));
+        // the task's own first; then the top's, in the order of its lines
+        assert_eq!(links, [("path", "docs/own.md"), ("path", "docs/api.md"), ("file", "storage.md")]);
+        assert_eq!(brief.documents.links[1].why.as_deref(), Some("the routes"));
         assert_eq!(brief.documents.unknown, ["nowhere"]);
         let text = print(&brief, &Plain);
         assert!(text.contains("docs/api.md") && text.contains("the routes   ← from Miniblog"), "{text}");

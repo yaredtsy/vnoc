@@ -7,7 +7,7 @@ import { type Level, TaskActions, type TaskActionDeps, firstLine, insideRepo } f
 
 // What a click does in the host, with no VS Code: the button's own ask comes first, Escape sends nothing, the core's answer is said as it came.
 
-function host(answers: { input?: (string | undefined)[]; pick?: (string[] | undefined)[]; say?: (string | undefined)[]; reply?: unknown; choose?: (string | undefined)[]; node?: (string | undefined)[]; rows?: TaskRow[]; trash?: unknown; files?: { file: string; text: string; from: unknown }[]; line?: string; repo?: Record<string, string> } = {}) {
+function host(answers: { input?: (string | undefined)[]; pick?: (string[] | undefined)[]; say?: (string | undefined)[]; reply?: unknown; choose?: (string | undefined)[]; node?: (string | undefined)[]; rows?: TaskRow[]; trash?: unknown; files?: { kind: string; at: string; text: string; from: unknown }[]; line?: string; repo?: Record<string, string> } = {}) {
   const sent: { method: string; params?: object }[] = [];
   const chosen: { id: string; label: string }[][] = [];
   const opened: string[] = [];
@@ -21,7 +21,7 @@ function host(answers: { input?: (string | undefined)[]; pick?: (string[] | unde
       sent.push({ method, params });
       if (answers.reply instanceof Error) throw answers.reply;
       if (method === "vnoc/tasksTrash") return answers.trash;
-      if (method === "vnoc/task") return { store: true, message: null, task: { row: { line: answers.line ?? "Add likes" }, sections: { documents: { files: answers.files ?? [] } }, agent_brief: " 1.1.2  + save_like\n WRITE  + blog/x.py::f\n" } };
+      if (method === "vnoc/task") return { store: true, message: null, task: { row: { line: answers.line ?? "Add likes" }, sections: { documents: { docs: answers.files ?? [] } }, agent_brief: " 1.1.2  + save_like\n WRITE  + blog/x.py::f\n" } };
       return answers.reply ?? { ok: true, text: "done: it\n  more words", refusals: [] };
     },
     rows: async () => answers.rows ?? [],
@@ -160,7 +160,7 @@ test("an edit in place is the core's edit: a description is the task's, and the 
 });
 
 test("a document opens in an editor tab, whatever its name; its text is the core's, and saving it sends the whole text with the file's name; a refusal fails the save with its reason", async () => {
-  const h = host({ files: [{ file: "spec.md", text: "The spec.\n", from: null }, { file: "rules.md", text: "from above\n", from: { id: "m0a1" } }] });
+  const h = host({ files: [{ kind: "file", at: "spec.md", text: "The spec.\n", from: null }, { kind: "file", at: "rules.md", text: "from above\n", from: { id: "m0a1" } }] });
   h.actions.editDoc("ab12", "spec.md");
   assert.deepEqual(h.opened, ["ab12/spec.md"]);
   assert.equal(await h.actions.readDoc("ab12", "spec.md"), "The spec.\n");
@@ -181,7 +181,7 @@ test("+ document asks a name, the core makes the empty file, and its tab opens; 
   assert.deepEqual(h.inputs[0].title, "New document");
   assert.deepEqual(h.sent.at(-1), { method: "vnoc/tasksDo", params: { verb: "edit", id: "ab12", doc: "notes.md", text: "" } });
   assert.deepEqual(h.opened, ["ab12/notes.md"]);
-  const has = host({ input: ["spec.md"], files: [{ file: "spec.md", text: "kept\n", from: null }] });
+  const has = host({ input: ["spec.md"], files: [{ kind: "file", at: "spec.md", text: "kept\n", from: null }] });
   await has.actions.addDoc("ab12");
   assert.ok(!has.sent.some((s) => (s.params as { text?: string })?.text === ""), "it is not written over");
   assert.deepEqual(has.opened, ["ab12/spec.md"]);
@@ -283,7 +283,7 @@ test("an idea is one line in the input box, added as a draft under the top task;
 
 test("Open on a page for people names its tab by the file and the task's line, and the tab reads the page as the core's panel has it; a page that is gone has no text", async () => {
   const page = "<p>the path of a like</p>";
-  const h = host({ files: [{ file: "likes-flow.html", text: page, from: null }, { file: "map.html", text: "<p>from above</p>", from: { id: "m0a1" } }] });
+  const h = host({ files: [{ kind: "file", at: "likes-flow.html", text: page, from: null }, { kind: "file", at: "map.html", text: "<p>from above</p>", from: { id: "m0a1" } }] });
   await h.actions.openPage({ id: "k1a0", file: "likes-flow.html" });
   assert.deepEqual(h.pages, [{ ref: { id: "k1a0", file: "likes-flow.html" }, title: "likes-flow.html · Add likes" }]);
   assert.deepEqual(await h.actions.readPage({ id: "k1a0", file: "likes-flow.html" }), { title: "likes-flow.html · Add likes", text: page });

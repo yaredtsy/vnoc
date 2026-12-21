@@ -1149,48 +1149,42 @@ export interface TaskRuleRow {
   source: TaskRuleSource;
 }
 
-/** A file of a task's folder, drawn: its text, whole, and where it is from. Any file with any name is a document; the page draws the words and chooses nothing. */
-export interface TaskDocFile {
-  /** what it is called: its line's `name`, else its file's name */
+/**
+ * One document of a task, drawn (`build/06` DOC1): a file of a task's folder, a file of the repository or a page outside it. The core says everything the viewer needs to act: its place, whether it is the task's own or from
+ * above, whether it is a page, whether it is `always`. The page draws it and chooses nothing.
+ */
+export interface TaskDocRow {
+  /** its place among the task's own documents, from 1: what a drag sends (`edit --doc <name> --at <n>`); null for one from a task above */
+  n: number | null;
+  /** a file of a task's folder · a file of the repository · a page outside it */
+  kind: "file" | "path" | "url";
+  /** what it is called: its line's `name`, else its file's name, else where it is */
   name: string;
-  /** the file in its task's folder: what an edit of it is given */
-  file: string;
-  text: string;
-  /** how many lines it has */
+  /** the file's name, a path in the repository, or a page outside it */
+  at: string;
+  /** what the core is given to act on it (mark it, place it, take it away): its file's name, or its line's `name`. Null when the screen cannot act on it: it is from a task above, or it is a path or a url with no name */
+  doc: string | null;
+  /** the whole text of a file that is the task's own or marked `always`; for a page, the page, for the tab that opens it. Null for what is only named */
+  text: string | null;
+  /** how many lines `text` has (0 for none) */
   lines: number;
-  /** more than 8 lines: its first 8, what the panel shows until **Show all**; null for a shorter text */
-  head: string | null;
   /** it reaches everything under its task */
   always: boolean;
   why: string | null;
-  /** the task above it is from; null when it is the task's own (its ✎ is drawn) */
+  /** the task above it is from; null when it is the task's own */
   from: TaskDescribedFrom | null;
   /** a line names it and it is not in the folder */
   missing: boolean;
-  /** a page for people (`.html`): the panel draws a row with **Open**, not the words. `text` is the page, for the tab that opens it */
+  /** a page for people (`.html`): shown live in the sandboxed viewer, and **Open** shows it in a tab */
   page: boolean;
-}
-
-/** What the panel names and never prints: a path of the repository, a page outside it, a file of a task above that a pointer names. */
-export interface TaskDocLink {
-  kind: "file" | "path" | "url";
-  /** the file's name, a path in the repository, or a page */
-  at: string;
-  /** a page for people (`.html`): a `path` that ends in it, or a file of a task above that a pointer names. The panel draws **Open** on it */
-  page: boolean;
-  name: string | null;
-  why: string | null;
-  /** the task above it is from; null when it is the task's own */
-  from: TaskDescribedFrom | null;
 }
 
 /** A page for people of a task, as a tab opens it (`build/06` FR9): a file of the folder of task `id` (`file`), or a file of the repository (`path`) that a document of task `id` points at. */
 export type TaskPageRef = { id: string; file: string; path?: undefined } | { id: string; path: string; file?: undefined };
 
-/** The documents of a task, as one block: its own files (`plan.md` first), the files above it marked `always` (the top first), then what is only named. */
+/** The documents of a task, as one block, in their order: its own, numbered, then the ones above it marked `always` or that a pointer names (the top first). */
 export interface TaskDocumentsBlock {
-  files: TaskDocFile[];
-  links: TaskDocLink[];
+  docs: TaskDocRow[];
   /** names in its `docs` that no task above has a document called */
   unknown: string[];
 }

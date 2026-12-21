@@ -10,15 +10,15 @@
  UNDER IT    1.1 Store likes  review · 0 of 3
              1.2 Show them    waiting · 0 of 3
  CHECK       pytest
- DOCUMENTS   plan.md                   People can like a post, and see how many likes a post has. A like is one user's one mark on one post.
+ DOCUMENTS   rules.md                  a like is never deleted by a post's author   ← this task · always
+             plan.md                   People can like a post, and see how many likes a post has. A like is one user's one mark on one post.
                                        The feed ranks by likes.   ← this task
-             rules.md                  a like is never deleted by a post's author   ← this task · always
              rules.md                  stage files by path
                                        never touch tests/snapshots by hand   ← from Miniblog · always
-             likes-flow.html                a page for people: open it on screen   ← this task
              docs/likes.md                  what a like is, and what it is not   ← this task
              docs/style.md                  how every part of the blog is written   ← this task
              https://example.com/api-notes  the notes of the client's team   ← this task
+             likes-flow.html                a page for people: open it on screen   ← this task
  MORE        vnoc task show k1a0 --log · --docs · --rules · --prompt
              vnoc task show m0a1
              vnoc task outline k1a0

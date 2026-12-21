@@ -212,51 +212,41 @@ pub struct RuleRow {
     pub source: RuleSource,
 }
 
-/// The task's documents, as one block (`build/06` FR7): its own files, the ones above it that are marked `always`, and what is only named.
+/// The task's documents, as one block (`build/06` FR7, DOC1): every document it is told of, **in their order**: its own, numbered, then the ones above it that are marked `always` or that a pointer names, the
+/// top first, each with its source. The page draws one viewer from it: what it needs to act is on each row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DocumentsBlock {
-    /// the files: the task's own first (`plan.md` before the others, then by name), then the `always` ones from above, the top first. The text of each is whole
-    pub files: Vec<DocFile>,
-    /// what is named and never printed: a `path`, a `url`, and a file of a task above that a pointer names
-    pub links: Vec<DocLink>,
+    pub docs: Vec<DocRow>,
     /// names in its `docs` that no task above has a document called
     pub unknown: Vec<String>,
 }
 
-/// One file of a task's folder, drawn: its text, whole, with where it is from.
+/// One document of a task, drawn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct DocFile {
-    /// what it is called: its line's `name`, else its file's name
+pub struct DocRow {
+    /// its place among the task's own documents, from 1 (what `edit --doc <name> --at <n>` takes); none for one that is from a task above
+    pub n: Option<usize>,
+    /// `file` (a file of a task's folder) · `path` (a file of the repository) · `url` (a page outside it)
+    pub kind: String,
+    /// what it is called: its line's `name`, else its file's name, else where it is
     pub name: String,
-    /// the file in its task's folder: what `edit --doc` is given
-    pub file: String,
-    pub text: String,
-    /// how many lines it has
+    /// the file's name, a path in the repository, or a page outside it
+    pub at: String,
+    /// what `edit --doc` is given to act on it (mark it, place it, take it away): its file's name, or its line's `name`. None when the screen cannot act on it: it is from a task above, or it is a path or a url with no name
+    pub doc: Option<String>,
+    /// the whole text of a file that is the task's own or is marked `always`, line ends as `\n`. For a page, the page: for the tab that opens it. None for what is only named
+    pub text: Option<String>,
+    /// how many lines `text` has (0 for none)
     pub lines: usize,
-    /// more than [`PLAN_SHOWN`] lines: its first ones, what the panel shows until **Show all**; none for a shorter text
-    pub head: Option<String>,
+    /// it reaches everything under its task
     pub always: bool,
     pub why: Option<String>,
-    /// the task above it is from: none when it is the task's own (and its ✎ is drawn)
+    /// the task above it is from; none when it is the task's own
     pub from: Option<DescribedFrom>,
     /// a line names it and it is not in the folder
     pub missing: bool,
-    /// a page for people (`.html`, `build/06` FR9): the panel draws a row with **Open**, not its words. `text` is the page, for the tab that opens it; `head` is none
+    /// a page for people (`.html`, `build/06` FR9): the screen draws it live in the sandboxed viewer, and **Open** shows it in a tab
     pub page: bool,
-}
-
-/// What a panel names and does not print.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct DocLink {
-    /// `file` (of a task above, named by a pointer) · `path` · `url`
-    pub kind: String,
-    /// the file's name, a path in the repository, or a page outside it
-    pub at: String,
-    /// a page for people (`.html`): a `path` that ends in it, or a file of a task above that a pointer names. The panel draws **Open** on it
-    pub page: bool,
-    pub name: Option<String>,
-    pub why: Option<String>,
-    pub from: Option<DescribedFrom>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -873,7 +863,7 @@ fn rules(ctx: &Ctx, told: &told::Told) -> Vec<RuleRow> {
     rows
 }
 
-/// The documents of a task as the panel draws them: from the one walk (`told`), so that the panel and the brief name the same files in the same order.
+/// The documents of a task as the panel draws them: from the one walk (`told`), so that the panel and the brief name the same documents in the same order. Its own are numbered.
 fn documents_block(ctx: &Ctx, told: &told::Told, task: &TaskId) -> DocumentsBlock {
     let from = |source: &Source| match source {
         Source::Task { task: t, .. } if t != task => {
@@ -881,88 +871,46 @@ fn documents_block(ctx: &Ctx, told: &told::Told, task: &TaskId) -> DocumentsBloc
         }
         _ => None,
     };
-    let (mut files, mut links) = (Vec::new(), Vec::new());
-    for d in &told.docs {
-        // a page for people is a row with **Open**, never its words: a file of the task's own or marked `always` has its text for the tab that opens it, any other page is named
-        if d.page && !d.missing {
-            match &d.page_text {
-                Some(text) => files.push(DocFile {
-                    name: d.called(),
-                    file: d.file.clone().unwrap_or_default(),
-                    text: text.clone(),
-                    lines: text.lines().count(),
-                    head: None,
-                    always: d.always,
-                    why: d.why.clone(),
-                    from: from(&d.source),
-                    missing: false,
-                    page: true,
-                }),
-                None => links.push(DocLink {
-                    kind: if d.file.is_some() { "file" } else { "path" }.to_string(),
-                    at: d.file.clone().or_else(|| d.path.clone()).unwrap_or_default(),
-                    page: true,
-                    name: d.name.clone(),
-                    why: d.why.clone(),
-                    from: from(&d.source),
-                }),
-            }
-            continue;
-        }
-        match (&d.file, &d.text) {
-            (Some(file), Some(text)) => {
-                let lines = text.lines().count();
-                files.push(DocFile {
-                    name: d.called(),
-                    file: file.clone(),
-                    text: text.clone(),
-                    lines,
-                    head: (lines > PLAN_SHOWN)
-                        .then(|| text.lines().take(PLAN_SHOWN).collect::<Vec<_>>().join("\n")),
-                    always: d.always,
-                    why: d.why.clone(),
-                    from: from(&d.source),
-                    missing: false,
-                    page: false,
-                });
-            }
-            (Some(file), None)
-                if d.missing && matches!(&d.source, Source::Task { task: t, .. } if t == task) =>
-            {
-                files.push(DocFile {
-                    name: d.called(),
-                    file: file.clone(),
-                    text: String::new(),
-                    lines: 0,
-                    head: None,
-                    always: d.always,
-                    why: d.why.clone(),
-                    from: None,
-                    missing: true,
-                    page: false,
-                })
-            }
-            (Some(file), _) => links.push(DocLink {
-                kind: "file".to_string(),
-                at: file.clone(),
-                page: false,
-                name: d.name.clone(),
+    let mut own = 0;
+    let docs = told
+        .docs
+        .iter()
+        .map(|d| {
+            let from = from(&d.source);
+            let n = from.is_none().then(|| {
+                own += 1;
+                own
+            });
+            let (kind, at) = match (&d.file, &d.path, &d.url) {
+                (Some(f), _, _) => ("file", f.clone()),
+                (None, Some(p), _) => ("path", p.clone()),
+                (None, None, u) => ("url", u.clone().unwrap_or_default()),
+            };
+            // what a page or a file of the task's own says is there for the screen; a page's words are never a brief's
+            let text = d.page_text.clone().or_else(|| d.text.clone());
+            // a `.md` file of a task above that is only named is a link: no text
+            let doc = from.is_none().then(|| match &d.file {
+                Some(f) => Some(f.clone()),
+                None => d.name.clone().filter(|n| super::docs::check_name(n).is_ok()),
+            });
+            DocRow {
+                n,
+                kind: kind.to_string(),
+                name: d.called(),
+                at,
+                doc: doc.flatten(),
+                lines: text.as_deref().map_or(0, |t| t.lines().count()),
+                text,
+                always: d.always,
                 why: d.why.clone(),
-                from: from(&d.source),
-            }),
-            (None, _) => links.push(DocLink {
-                kind: if d.path.is_some() { "path" } else { "url" }.to_string(),
-                at: d.path.clone().or_else(|| d.url.clone()).unwrap_or_default(),
-                page: false,
-                name: d.name.clone(),
-                why: d.why.clone(),
-                from: from(&d.source),
-            }),
-        }
-    }
+                from,
+                missing: d.missing,
+                page: d.page,
+            }
+        })
+        .collect();
     DocumentsBlock {
-        files,
-        links,
+        docs,
         unknown: told.unknown_docs.clone(),
     }
 }

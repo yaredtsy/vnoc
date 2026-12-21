@@ -939,11 +939,11 @@ fn the_documents_of_a_task_are_its_own_files_then_the_always_ones_above_it_and_a
     // k1a0 (Add likes) has `rules.md` marked always, a page (`likes-flow.html`, with no line) and three it points at in the repository and outside it. Its own: all of them, the files first, and the page named and never printed
     let own = root.json(&["task", "show", "k1a0"]);
     let files: Vec<&str> = own["documents"]["files"].as_array().unwrap().iter().map(|f| f["file"].as_str().unwrap()).collect();
-    assert_eq!(files, vec!["plan.md", "rules.md", "rules.md"], "its own plan.md, then the project's rules.md; the likes' own rules.md is the second");
+    assert_eq!(files, vec!["rules.md", "plan.md", "rules.md"], "its own, in their order (the line of its rules.md first, then plan.md, which has none), then the project's rules.md");
     let links: Vec<&str> = own["documents"]["links"].as_array().unwrap().iter().map(|l| l["at"].as_str().unwrap()).collect();
-    assert_eq!(links, vec!["likes-flow.html", "docs/likes.md", "docs/style.md", "https://example.com/api-notes"]);
+    assert_eq!(links, vec!["docs/likes.md", "docs/style.md", "https://example.com/api-notes", "likes-flow.html"]);
     let pages: Vec<(&str, bool)> = own["documents"]["links"].as_array().unwrap().iter().map(|l| (l["at"].as_str().unwrap(), l["page"].as_bool().unwrap())).collect();
-    assert_eq!(pages, vec![("likes-flow.html", true), ("docs/likes.md", false), ("docs/style.md", false), ("https://example.com/api-notes", false)]);
+    assert_eq!(pages, vec![("docs/likes.md", false), ("docs/style.md", false), ("https://example.com/api-notes", false), ("likes-flow.html", true)]);
     // a leaf under it sees the files marked always, the top first, and the path marked always, named and never printed
     let leaf = root.json(&["task", "show", "k1b3"]);
     let files: Vec<(&str, &str)> = leaf["documents"]["files"].as_array().unwrap().iter().map(|f| (f["file"].as_str().unwrap(), f["from"]["title"].as_str().unwrap_or("this task"))).collect();
@@ -3264,7 +3264,9 @@ fn edit_doc_writes_a_file_of_any_name_whole_marks_it_always_takes_the_mark_off_a
     assert_eq!(code(&out), 0, "{}", p.said(&out));
     assert!(!p.ok(&["task", "show", "k1b3"]).contains("from the pipe"));
     assert!(folder.join("conventions.md").is_file());
-    assert!(!std::fs::read_to_string(folder.join("task.toml")).unwrap().contains("conventions.md"), "a `.md` file with nothing to say has no line");
+    // its line stays: it says where the document is (a line comes after it: `scratch.txt`), and nothing else about it
+    let task_toml = std::fs::read_to_string(folder.join("task.toml")).unwrap();
+    assert!(task_toml.contains("file = \"conventions.md\"") && !task_toml.contains("file = \"conventions.md\"\nalways"), "{task_toml}");
     // `--remove` takes the file and its line away; one that is not there is refused
     let out = edit(&["--doc", "scratch.txt", "--remove"]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
@@ -3419,6 +3421,66 @@ fn show_docs_prints_every_document_in_full_with_where_it_is_from_and_names_a_pat
     let json = p.json(&["task", "show", &p.id("k1b0"), "--docs"]);
     let names: Vec<&str> = json["documents"].as_array().unwrap().iter().map(|d| d["name"].as_str().unwrap()).collect();
     assert_eq!(&names[..3], ["plan.md", "notes.md", "spec.md"], "{json}");
+}
+
+// ------------------------------------------------------------------------------------------------------------ the order of a task's documents (DOC1)
+
+#[test]
+fn show_docs_numbers_a_tasks_own_documents_in_their_order_and_at_places_one_and_says_which_does_not_fit() {
+    let p = project("doc-order");
+    let given = p.root.join("given.txt");
+    std::fs::write(&given, "the spec of likes\n").unwrap();
+    let edit = |args: &[&str]| {
+        let mut all = vec!["task", "edit", "k1a0"];
+        all.extend_from_slice(args);
+        all.extend_from_slice(&["--as", "you"]);
+        p.run(&all)
+    };
+    let docs = |p: &Project| -> Vec<(Option<u64>, String)> {
+        p.json(&["task", "show", "k1a0", "--docs"])["documents"].as_array().unwrap().iter().map(|d| (d["n"].as_u64(), d["at"].as_str().unwrap().to_string())).collect()
+    };
+    // the fixture's own order: its lines (rules.md, the two paths, the url), then the files with no line: the page, then plan.md; the project's rules.md is from above and has no number
+    let before = p.ok(&["task", "show", "k1a0", "--docs"]);
+    let numbered: Vec<&str> = before.lines().filter(|l| l.chars().next().is_some_and(|c| c.is_ascii_digit())).collect();
+    assert_eq!(numbered.len(), 6, "{before}");
+    assert!(numbered[0].starts_with("1. rules.md") && numbered[4].starts_with("5. likes-flow.html") && numbered[5].starts_with("6. plan.md"), "{numbered:?}");
+    assert_eq!(docs(&p).iter().map(|(n, _)| *n).collect::<Vec<_>>(), [Some(1), Some(2), Some(3), Some(4), Some(5), Some(6), None]);
+    // a new file comes after the lines, among the files with no line: by name, after plan.md
+    let out = edit(&["--doc", "spec.md", "--file", given.to_str().unwrap()]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert_eq!(docs(&p)[6], (Some(7), "spec.md".to_string()), "{:?}", docs(&p));
+    // `--at 1` makes it the first and the others move down; it gets a line in the task's file
+    let out = edit(&["--doc", "spec.md", "--at", "1"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let after = docs(&p);
+    assert_eq!(after[0], (Some(1), "spec.md".to_string()));
+    assert_eq!(after[1], (Some(2), "rules.md".to_string()));
+    assert_eq!(after.last().unwrap().0, None, "the one from above stays last, with no number");
+    let toml = std::fs::read_to_string(p.root.join(".git/vnoc/tasks/tasks").join(p.id("k1a0")).join("task.toml")).unwrap();
+    assert!(toml.find("file = \"spec.md\"").unwrap() < toml.find("file = \"rules.md\"").unwrap(), "{toml}");
+    assert!(p.ok(&["task", "show", "k1a0", "--log"]).contains("spec.md is document 1"));
+    let shown = p.ok(&["task", "show", "k1a0", "--docs"]);
+    assert!(shown.contains("1. spec.md (this task)") && shown.contains("2. rules.md · always (this task)"), "{shown}");
+    // the brief prints its files in the same order
+    let brief = p.ok(&["task", "show", "k1a0"]);
+    assert!(brief.find("the spec of likes").unwrap() < brief.find("a like is never deleted by a post's author").unwrap(), "{brief}");
+    // the last place: the line it had is no longer needed where the files with no line come in the same order
+    assert_eq!(code(&edit(&["--doc", "spec.md", "--at", "7"])), 0);
+    assert_eq!(docs(&p)[6], (Some(7), "spec.md".to_string()));
+    // a place that does not fit is refused with the numbers that do; so is 0; so is a document that is not there
+    let out = edit(&["--doc", "spec.md", "--at", "9"]);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("the task has 7 documents of its own") && p.said(&out).contains("--at 1` to `--at 7"), "{}", p.said(&out));
+    let out = edit(&["--doc", "spec.md", "--at", "0"]);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("the first document is 1"), "{}", p.said(&out));
+    let out = edit(&["--doc", "nothing.md", "--at", "1"]);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("the task has no document called `nothing.md` to place"), "{}", p.said(&out));
+    // an agent places a document too, with no refusal for a line
+    let out = as_agent(p.command(&["task", "edit", "k1a0", "--doc", "plan.md", "--at", "1"])).output().unwrap();
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert_eq!(docs(&p)[0], (Some(1), "plan.md".to_string()));
 }
 
 #[test]

@@ -802,9 +802,7 @@ fn panel_of(ctx: &Ctx, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
         under: children.len(),
         dropped: dropped.len(),
         rules: sections.rules.len(),
-        documents: sections.documents.files.len()
-            + sections.documents.links.len()
-            + sections.documents.unknown.len(),
+        documents: sections.documents.docs.len() + sections.documents.unknown.len(),
     };
     PanelView {
         row: draw.row(id, plan.parent(id), 0),
@@ -2132,13 +2130,13 @@ mod tests {
             }
         );
         // the files are one block: the top's first, each with its source as data
-        let files = &panel.sections.documents.files;
+        let files = &panel.sections.documents.docs;
         let said: Vec<(&str, &str, Option<&str>)> = files
             .iter()
             .map(|f| {
                 (
-                    f.file.as_str(),
-                    f.text.trim_end(),
+                    f.at.as_str(),
+                    f.text.as_deref().unwrap_or("").trim_end(),
                     f.from.as_ref().map(|from| from.title.as_str()),
                 )
             })
@@ -2178,12 +2176,20 @@ mod tests {
         // the task's own page, a note, and the page of the top that is always, and the path page of the task itself
         let (panel, _) = panel_with(&rows, "1", notes, None);
         let documents = &panel.sections.documents;
-        let files: Vec<(&str, bool, bool, Option<&str>)> = documents.files.iter().map(|f| (f.file.as_str(), f.page, f.head.is_some(), f.from.as_ref().map(|from| from.title.as_str()))).collect();
-        assert_eq!(files, [("likes-flow.html", true, false, None), ("spec.md", false, false, None), ("map.html", true, false, Some("Minicart"))]);
-        assert_eq!(documents.files[0].text, page, "the page is there for the tab that opens it");
-        assert_eq!(documents.files[0].lines, 1);
-        let links: Vec<(&str, &str, bool)> = documents.links.iter().map(|l| (l.kind.as_str(), l.at.as_str(), l.page)).collect();
-        assert_eq!(links, [("path", "docs/flow/likes.html", true)]);
+        // its own in their order: the line (the path page) first, then the files with no line, the page before the note; then the top's, from above
+        let seen: Vec<_> = documents.docs.iter().map(|d| (d.n, d.kind.as_str(), d.at.as_str(), d.page, d.from.as_ref().map(|from| from.title.as_str()))).collect();
+        assert_eq!(
+            seen,
+            [
+                (Some(1), "path", "docs/flow/likes.html", true, None),
+                (Some(2), "file", "likes-flow.html", true, None),
+                (Some(3), "file", "spec.md", false, None),
+                (None, "file", "map.html", true, Some("Minicart")),
+            ]
+        );
+        assert_eq!(documents.docs[1].text.as_deref(), Some(page), "the page is there for the tab that opens it");
+        assert_eq!(documents.docs[1].lines, 1);
+        assert_eq!(documents.docs[0].text, None, "a path is named: the core never reads the repository");
         assert_eq!(panel.counts.documents, 4);
         // and the agent's brief names the three pages and prints none of them
         assert!(!panel.agent_brief.contains("document.title") && !panel.agent_brief.contains("the whole map"), "{}", panel.agent_brief);
@@ -2191,7 +2197,7 @@ mod tests {
     }
 
     #[test]
-    fn a_block_has_the_count_the_core_gives_and_a_long_plan_has_its_first_eight_lines() {
+    fn a_block_has_the_count_the_core_gives_and_a_long_plan_is_one_whole_document() {
         let (rows, _) = plan();
         let (rank, _) = panel_of_task(&rows, "1.2.1");
         let c = rank.counts;
@@ -2202,24 +2208,12 @@ mod tests {
         let (whole, _) = panel_of_task(&rows, "1");
         assert_eq!(whole.counts.under, whole.children.len());
         // no plan: no file; eight lines: shown whole; twelve: the first eight, and the count
-        assert!(rank.sections.documents.files.is_empty());
-        let eight: String = (1..=8).map(|i| format!("line {i}\n")).collect();
+        assert!(rank.sections.documents.docs.is_empty());
         let twelve: String = (1..=12).map(|i| format!("line {i}\n")).collect();
-        let (short, _) = panel_with(&rows, "1.2.1", ListNotes::new(), Some(&eight));
-        let plan_of = |p: &PanelView| {
-            let f = &p.sections.documents.files[0];
-            assert_eq!(f.file, "plan.md", "plan.md is listed first");
-            (f.lines, f.head.clone(), f.text.clone())
-        };
-        assert_eq!((plan_of(&short).0, plan_of(&short).1), (8, None));
         let (long, _) = panel_with(&rows, "1.2.1", ListNotes::new(), Some(&twelve));
-        let (lines, head, text) = plan_of(&long);
-        assert_eq!(lines, 12);
-        assert_eq!(
-            head.as_deref(),
-            Some("line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8")
-        );
-        assert_eq!(text, twelve, "the whole text is still there for Show all");
+        let plan = &long.sections.documents.docs[0];
+        assert_eq!((plan.at.as_str(), plan.n, plan.lines), ("plan.md", Some(1), 12));
+        assert_eq!(plan.text.as_deref(), Some(twelve.as_str()), "the whole text: the viewer scrolls it");
     }
 
     #[test]

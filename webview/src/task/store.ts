@@ -21,8 +21,6 @@ interface Held {
   copied: boolean;
   /** this surface's own ✕ closed its panel for this task (the selection is the window's, and stays): the other panel is not affected */
   dismissed: string | null;
-  /** the documents whose **Show all** was pressed, each as `<task it is from>:<file>` */
-  docsAll: string[];
   /** the rules (by their place in the core's list) whose other lines were opened by a click */
   rulesOpen: number[];
   /** how *waits for* and *waited for by* are drawn: grouped by where the tasks are, or in a line. One choice for both blocks, kept for the workspace */
@@ -31,10 +29,7 @@ interface Held {
   waitsOpen: string[];
 }
 
-export const useTaskPanel = create<Held>(() => ({ editing: null, selected: null, answer: null, tab: "brief", copied: false, dismissed: null, docsAll: [], rulesOpen: [], waitsMode: "tree", waitsOpen: [] }));
-
-/** **Show all** of a document of more than 8 lines, and **Show less**. `key`: `<task it is from>:<file>`. */
-export const toggleDocAll = (key: string) => useTaskPanel.setState((s) => ({ docsAll: s.docsAll.includes(key) ? s.docsAll.filter((k) => k !== key) : [...s.docsAll, key] }));
+export const useTaskPanel = create<Held>(() => ({ editing: null, selected: null, answer: null, tab: "brief", copied: false, dismissed: null, rulesOpen: [], waitsMode: "tree", waitsOpen: [] }));
 
 /** A rule of several lines: its first is drawn, and a click draws the rest (or takes them away again). */
 export const toggleRule = (index: number) => useTaskPanel.setState((s) => ({ rulesOpen: s.rulesOpen.includes(index) ? s.rulesOpen.filter((i) => i !== index) : [...s.rulesOpen, index] }));
@@ -93,7 +88,7 @@ function selectedNow(id: string | null, from?: "page"): void {
   const same = useTaskPanel.getState().selected === id;
   // the same task clicked again, outside the page, opens the dock's panel that its ✕ closed; the page's panel opens on a click on the page (`reopenPanel`)
   const reopen = !ON_PAGE && from !== "page";
-  useTaskPanel.setState(same ? (reopen ? { selected: id, dismissed: null } : { selected: id }) : { selected: id, answer: null, tab: "brief", editing: null, dismissed: null, docsAll: [], rulesOpen: [], waitsOpen: [] });
+  useTaskPanel.setState(same ? (reopen ? { selected: id, dismissed: null } : { selected: id }) : { selected: id, answer: null, tab: "brief", editing: null, dismissed: null, rulesOpen: [], waitsOpen: [] });
   loadPanel();
 }
 

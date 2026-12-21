@@ -15,15 +15,14 @@ import { Touches } from "./Touches.tsx";
 /**
  * The Brief tab (docs/29-tasks/screens/02 §6, design/02 §4): **layout A of `screens/mockups/panel-layouts.html`**, drawn from the core's sections and never from the lines the command line prints. Each part is a block
  * with its name, its count, space and a thin line. In the dock the words stand on the left (what it was sent back with, what an agent left, the description, the documents) and the other blocks on the right: touches, what it
- * waits for and is waited for by, the check, the rules, the fields; for a parent, its children as task rows with their bars and the ones dropped under it. On the Tasks page they are one column. A document
- * of more than 8 lines shows them and **Show all**. At the foot, *As the agent reads it*. Nothing is made here: every word, count and row is the core's.
+ * waits for and is waited for by, the check, the rules, the fields; for a parent, its children as task rows with their bars and the ones dropped under it. On the Tasks page they are one column. At the foot, *As the agent reads it*. Nothing is made here: every word, count and row is the core's.
  */
 export function BriefTab({ id, panel, columns }: { id: string; panel: TaskPanel; columns: boolean }) {
   const editing = useTaskPanel((s) => s.editing);
   const allows = panel.row.allows;
   const s = panel.sections;
   const counts = panel.counts;
-  const left = s.sent_back !== null || s.handoff !== null || s.changed_since.length > 0 || s.description !== null || allows.description || s.documents.files.length > 0 || s.documents.links.length > 0 || allows.documents;
+  const left = s.sent_back !== null || s.handoff !== null || s.changed_since.length > 0 || s.description !== null || allows.description || s.documents.docs.length > 0 || allows.documents;
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-part="brief">
       <div className={cn("min-h-0 flex-1", columns ? "flex" : "flex flex-col overflow-y-auto")}>

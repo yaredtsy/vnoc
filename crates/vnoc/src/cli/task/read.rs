@@ -269,6 +269,8 @@ pub async fn show(global: &Global, args: &TaskShowArgs) -> Result<(), Failure> {
 fn show_docs(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
     #[derive(Serialize)]
     struct DocOut {
+        /// its place among the task's own documents, from 1 (what `edit --doc <name> --at <n>` takes); none for one from above
+        n: Option<usize>,
         name: String,
         /// `file` · `path` · `url`
         kind: &'static str,
@@ -290,10 +292,18 @@ fn show_docs(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
         unknown: Vec<String>,
     }
     let told = told::told(w.plan, id, w.ctx.notes);
+    let mut own = 0;
     let documents: Vec<DocOut> = told
         .docs
         .iter()
         .map(|d| DocOut {
+            n: match &d.source {
+                Source::Task { task, .. } if task == id => {
+                    own += 1;
+                    Some(own)
+                }
+                _ => None,
+            },
             name: d.called(),
             kind: match (&d.file, &d.path) {
                 (Some(_), _) => "file",
@@ -342,7 +352,8 @@ fn show_docs(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
             paint(
                 Tone::Dim,
                 &format!(
-                    "{} {}{from}{why}",
+                    "{}{} {}{from}{why}",
+                    d.n.map_or(String::new(), |n| format!("{n}. ")),
                     d.name,
                     if d.always { "· always" } else { "" }
                 )

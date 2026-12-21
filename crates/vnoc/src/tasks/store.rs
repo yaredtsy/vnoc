@@ -293,7 +293,7 @@ impl Store {
     }
 
     /// The files of a task's folder that are its documents: every `.md` file and every `.html` page, and the ones `declared` (the `file` of its `[[doc]]` lines) names whatever their
-    /// extension; `plan.md` first, then by name. A declared file that is not there is not in the list. (`model/07` §4.4: no file name means anything.)
+    /// extension; pages first, then `plan.md`, then by name (`docs::sort`). A declared file that is not there is not in the list. (`model/07` §4.4: no file name means anything.)
     pub fn read_files(&self, id: &TaskId, declared: &[String]) -> Vec<super::docs::Text> {
         let _ = self.settle();
         let dir = self.dir.join("tasks").join(id.as_str());
@@ -1577,7 +1577,7 @@ mod tests {
     }
 
     #[test]
-    fn a_task_has_the_md_and_html_files_of_its_folder_as_documents_and_the_ones_it_names_plan_first_then_by_name()
+    fn a_task_has_the_md_and_html_files_of_its_folder_as_documents_and_the_ones_it_names_pages_first_then_plan_then_by_name()
      {
         let (_root, mut store) = made("read-files");
         let whole = id("k2b0");
@@ -1599,7 +1599,7 @@ mod tests {
         // no line names a file: the `.md` files and the `.html` pages, and nothing of task.toml, log.jsonl or a text file
         assert_eq!(
             names(store.read_files(&whole, &[])),
-            ["plan.md", "design.html", "notes.md", "spec.md"]
+            ["design.html", "plan.md", "notes.md", "spec.md"]
         );
         // a line names the text file: it is one too, and a name that is no file is not in the list
         assert_eq!(
@@ -1611,7 +1611,7 @@ mod tests {
                     "../x.md".to_string()
                 ]
             )),
-            ["plan.md", "design.html", "notes.md", "scratch.txt", "spec.md"]
+            ["design.html", "plan.md", "notes.md", "scratch.txt", "spec.md"]
         );
         let spec = store
             .read_files(&whole, &[])

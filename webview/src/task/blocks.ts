@@ -35,6 +35,5 @@ export function docsShownOf(root: Element): TaskDrawn["docsShown"] {
   return Array.from(root.querySelectorAll("[data-part=document-text]")).map((text) => ({
     file: text.getAttribute("data-file") ?? "",
     lines: Number(text.getAttribute("data-lines")),
-    showAll: text.closest("[data-part=document]")?.querySelector("[data-part=show-all]") != null,
   }));
 }

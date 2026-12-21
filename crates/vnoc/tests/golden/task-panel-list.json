@@ -435,24 +435,25 @@
       "description": "everything that reads or writes a post's body says text",
       "description_from": null,
       "documents": {
-        "files": [
+        "docs": [
           {
             "always": true,
-            "file": "rules.md",
+            "at": "rules.md",
+            "doc": null,
             "from": {
               "id": "miniblog:miniblog",
               "title": "Miniblog"
             },
-            "head": null,
+            "kind": "file",
             "lines": 2,
             "missing": false,
+            "n": null,
             "name": "rules.md",
             "page": false,
             "text": "stage files by path\nnever touch tests/snapshots by hand\n",
             "why": null
           }
         ],
-        "links": [],
         "unknown": []
       },
       "fields": {

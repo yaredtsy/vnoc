@@ -277,14 +277,16 @@
       "description": "how many likes a post has, zero when it has none",
       "description_from": null,
       "documents": {
-        "files": [
+        "docs": [
           {
             "always": false,
-            "file": "plan.md",
+            "at": "plan.md",
+            "doc": "plan.md",
             "from": null,
-            "head": null,
+            "kind": "file",
             "lines": 1,
             "missing": false,
+            "n": 1,
             "name": "plan.md",
             "page": false,
             "text": "Count the likes of one post. A post that has none has zero, not an error.\n",
@@ -292,14 +294,16 @@
           },
           {
             "always": true,
-            "file": "rules.md",
+            "at": "rules.md",
+            "doc": null,
             "from": {
               "id": "miniblog:miniblog",
               "title": "Miniblog"
             },
-            "head": null,
+            "kind": "file",
             "lines": 2,
             "missing": false,
+            "n": null,
             "name": "rules.md",
             "page": false,
             "text": "stage files by path\nnever touch tests/snapshots by hand\n",
@@ -307,30 +311,36 @@
           },
           {
             "always": true,
-            "file": "rules.md",
+            "at": "rules.md",
+            "doc": null,
             "from": {
               "id": "likes:likes",
               "title": "Add likes"
             },
-            "head": null,
+            "kind": "file",
             "lines": 1,
             "missing": false,
+            "n": null,
             "name": "rules.md",
             "page": false,
             "text": "a like is never deleted by a post's author\n",
             "why": null
-          }
-        ],
-        "links": [
+          },
           {
+            "always": true,
             "at": "docs/style.md",
+            "doc": null,
             "from": {
               "id": "likes:likes",
               "title": "Add likes"
             },
             "kind": "path",
+            "lines": 0,
+            "missing": false,
+            "n": null,
             "name": "style",
             "page": false,
+            "text": null,
             "why": "how every part of the blog is written"
           }
         ],

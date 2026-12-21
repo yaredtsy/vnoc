@@ -65,7 +65,7 @@ const tree = () => api.request<TasksTree>("vnoc/tasks");
 /** The text of one of a task's own files as the core's panel has it (none: the task has no such file). */
 const panelText = async (id: string, file: string): Promise<string | undefined> => {
   const answer = await api.request<TaskAnswer>("vnoc/task", { id });
-  return answer.task?.sections.documents.files.find((f) => f.file === file && f.from === null)?.text;
+  return answer.task?.sections.documents.docs.find((d) => d.kind === "file" && d.at === file && d.from === null)?.text ?? undefined;
 };
 const rowOf = async (line: string) => {
   const row = (await tree()).rows.find((r) => r.line === line);
@@ -240,11 +240,11 @@ suite("edit a task", () => {
     assert.ok(lastPanel()!.log.some((e) => e.by === "you" && e.kind === "touch"), "a touch record by you");
   });
 
-  test("the plan.md of likes edited in its editor tab and saved: the panel's Documents shows it first, and its log has the record", async function () {
+  test("the plan.md of likes edited in its editor tab and saved: the panel's Documents shows it, and its log has the record", async function () {
     this.timeout(90_000);
     const likes = (await rowOf("Add likes")).id;
     await open(likes, "Add likes");
-    const own = () => lastPanel()!.sections?.documents.files.find((f) => f.file === "plan.md" && f.from === null);
+    const own = () => lastPanel()!.sections?.documents.docs.find((d) => d.at === "plan.md" && d.from === null);
     const was = (await panelText(likes, "plan.md")) ?? "";
     api.tasksClick("editdoc:plan.md");
     await until("the plan in an editor tab", () => vscode.window.activeTextEditor?.document.uri.scheme === "vnoc-task" && vscode.window.activeTextEditor.document.uri.path === `/${likes}/documents/plan.md`, 30_000);
@@ -255,7 +255,7 @@ suite("edit a task", () => {
     await editor.edit((b) => b.insert(editor.document.positionAt(editor.document.getText().length), added));
     assert.ok(editor.document.isDirty);
     assert.ok(await editor.document.save(), "the save went through the core");
-    await until("the plan in the panel", () => lastPanel()?.id === likes && (own()?.lines ?? 0) > 0 && lastPanel()!.sections!.documents.files[0].file === "plan.md", 30_000);
+    await until("the plan in the panel", () => lastPanel()?.id === likes && (own()?.lines ?? 0) > 0 && own()?.n !== null, 30_000);
     assert.ok(((await panelText(likes, "plan.md")) ?? "").includes("cannot unlike it for them"));
     const entry = lastPanel()!.log.at(-1)!;
     assert.deepStrictEqual([entry.by, entry.kind, entry.text], ["you", "note", "edited plan.md"]);
@@ -283,9 +283,9 @@ suite("documents of a task", () => {
     // the task under it is told it, and says where it is from
     const save = (await tree()).rows.find((r) => r.number === "1.1.2")!;
     await open(save.id, save.line);
-    const doc = () => lastPanel()!.sections?.documents.files.find((f) => f.from === "Add likes");
+    const doc = () => lastPanel()!.sections?.documents.docs.find((d) => d.from === "Add likes" && d.kind === "file");
     await until("the new line in the panel of 1.1.2", () => (doc()?.lines ?? 0) === 2, 30_000);
-    assert.strictEqual(doc()!.file, "rules.md");
+    assert.strictEqual(doc()!.at, "rules.md");
     assert.strictEqual(doc()!.always, true);
     await open(likes, "Add likes");
     const entry = lastPanel()!.log.at(-1)!;
@@ -314,7 +314,7 @@ suite("documents of a task", () => {
     await until("ideas.md in an editor tab", () => vscode.window.activeTextEditor?.document.uri.path === `/${likes}/documents/ideas.md`, 30_000);
     const file = path.join(workspace(), ".git", "vnoc", "tasks", "tasks", likes, "ideas.md");
     assert.ok(fs.existsSync(file), "the core made the file");
-    await until("it is listed first by name, after plan.md", () => lastPanel()!.sections!.documents.files.some((f) => f.file === "ideas.md" && f.from === null), 30_000);
+    await until("it is listed among its own, by name, with no line", () => lastPanel()!.sections!.documents.docs.some((d) => d.at === "ideas.md" && d.from === null), 30_000);
     await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
     const before = vscode.window.tabGroups.all.flatMap((g) => g.tabs).length;
     api.answerTaskInputs(["../escape.md"]);
@@ -332,7 +332,7 @@ suite("a page for people (docs/29-tasks/build/06 FR9)", () => {
     const likes = (await rowOf("Add likes")).id;
     await open(likes, "Add likes");
     const key = `vnoc-task:/${likes}/documents/likes-flow.html`;
-    const flow = () => lastPanel()!.sections?.documents.files.find((f) => f.file === "likes-flow.html");
+    const flow = () => lastPanel()!.sections?.documents.docs.find((d) => d.at === "likes-flow.html");
     // the core says it is a page: the row is drawn with Open, and none of its words
     await until("the page in the Documents", () => flow()?.page === true, 30_000);
     assert.strictEqual(flow()!.from, null, "the task's own");
@@ -364,7 +364,7 @@ suite("a page for people (docs/29-tasks/build/06 FR9)", () => {
     // a leaf under it is not told it (it is not always), and its panel has no row for it
     const save = (await tree()).rows.find((r) => r.number === "1.1.2")!;
     await open(save.id, save.line);
-    assert.ok(!lastPanel()!.sections?.documents.files.some((f) => f.file === "likes-flow.html"));
+    assert.ok(!lastPanel()!.sections?.documents.docs.some((d) => d.at === "likes-flow.html"));
     api.taskPageClose();
     await until("the tab is closed", () => tabs().length === 0, 30_000);
   });

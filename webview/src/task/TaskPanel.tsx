@@ -16,10 +16,9 @@ import { InPlace } from "./panel/InPlace.tsx";
 import { BriefTab } from "./panel/BriefTab.tsx";
 import { LogTab } from "./panel/LogTab.tsx";
 import { drawnOf } from "./drawn.ts";
-import { copyHandover, dismissPanel, setEditing, setTab, selectTask, setWaitsMode, toggleDocAll, toggleWait, toggleRule, useTaskPanel } from "./store.ts";
+import { copyHandover, dismissPanel, setEditing, setTab, selectTask, setWaitsMode, toggleWait, toggleRule, useTaskPanel } from "./store.ts";
 import { waitGroupKey } from "./panel/waits.ts";
-import { docKey } from "./panel/Documents.tsx";
-import { pageOfFile, pageOfLink } from "./panel/pages.ts";
+import { pageOfDoc } from "./panel/pages.ts";
 import { followSource } from "./panel/follow.ts";
 
 /**
@@ -33,7 +32,6 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
   const tab = useTaskPanel((s) => s.tab);
   const copied = useTaskPanel((s) => s.copied);
   const editing = useTaskPanel((s) => s.editing);
-  const docsAll = useTaskPanel((s) => s.docsAll);
   const rulesOpen = useTaskPanel((s) => s.rulesOpen);
   const waitsMode = useTaskPanel((s) => s.waitsMode);
   const waitsOpen = useTaskPanel((s) => s.waitsOpen);
@@ -42,7 +40,7 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
   // (the panel on the Tasks page tells the suite through the page's own note)
   // a panel its own ✕ closed draws nothing, and says so: the task is still the window's selection
   const shown = selected !== null && dismissed !== selected;
-  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [], box.current ? { blocks: blocksOf(box.current), docsShown: docsShownOf(box.current) } : undefined) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown, docsAll, rulesOpen, waitsMode, waitsOpen]);
+  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [], box.current ? { blocks: blocksOf(box.current), docsShown: docsShownOf(box.current) } : undefined) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown, rulesOpen, waitsMode, waitsOpen]);
   // the extension's test suite cannot click in a webview: it sends the click
   const handover = useRef<string | null>(null);
   handover.current = answer?.task?.handover ?? null;
@@ -58,7 +56,7 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
         if (name !== (side === undefined ? "tasksClick" : "tasksPageClick") || !key) return;
         if (key === "tab:brief" || key === "tab:log") setTab(key === "tab:log" ? "log" : "brief");
         else if (key === "close") dismissPanel();
-        // an edit made in place, as typing in the box and Enter does: `title:<text>`, `description:<text>`, `why:<n>:<text>` (the n-th read), `editdoc:<file>`, `adddoc`, `openpage:<file or path>`, `showall:<file>`, `docfrom:<n>`
+        // an edit made in place, as typing in the box and Enter does: `title:<text>`, `description:<text>`, `why:<n>:<text>` (the n-th read), `editdoc:<file>`, `adddoc`, `openpage:<file or path>`, `docfrom:<n>`
         else if (key.startsWith("title:") && held.current?.row.allows.title && latest.current.id !== null) editTask(latest.current.id, "title", key.slice("title:".length));
         else if (key.startsWith("description:") && held.current?.row.allows.description && latest.current.id !== null) editTask(latest.current.id, "description", key.slice("description:".length));
         else if (key.startsWith("why:") && held.current?.row.allows.why && latest.current.id !== null) {
@@ -73,20 +71,14 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
         else if (key.startsWith("openpage:") && held.current && latest.current.id !== null) {
           const name = key.slice("openpage:".length);
           const id = latest.current.id;
-          const file = held.current.sections.documents.files.find((f) => f.page && f.file === name);
-          const link = held.current.sections.documents.links.find((l) => l.page && l.at === name);
-          if (file) openTaskPage(pageOfFile(id, file));
-          else if (link) openTaskPage(pageOfLink(id, link));
+          const page = held.current.sections.documents.docs.find((d) => d.page && d.at === name);
+          if (page) openTaskPage(pageOfDoc(id, page));
         }
         // the switch of the waits blocks, and a group of them opened by its task's number
         else if (key === "waitsmode:tree" || key === "waitsmode:flat") setWaitsMode(key === "waitsmode:flat" ? "flat" : "tree");
         else if (key.startsWith("waitsopen:") && held.current) {
           const group = waitGroupKey(held.current.sections, key.slice("waitsopen:".length));
           if (group !== null) toggleWait(group);
-        } else if (key.startsWith("showall:") && held.current) {
-          // a document of the core's list that has a head: its **Show all**
-          const file = held.current.sections.documents.files.find((f) => f.file === key.slice("showall:".length) && f.head !== null);
-          if (file) toggleDocAll(docKey(file));
         } else if (key.startsWith("rulesource:") || key.startsWith("rulemore:")) {
           // the n-th rule of the core's list: its source is followed, or its other lines drawn
           const [kind, n] = key.split(":");
@@ -94,8 +86,8 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
           if (rule && kind === "rulesource") followSource(rule.source);
           else if (rule && rule.lines.length > 1) toggleRule(Number(n));
         } else if (key.startsWith("docfrom:") && held.current) {
-          // the n-th file of the Documents block that is from a task above: a click on its source selects that task
-          const from = held.current.sections.documents.files[Number(key.slice("docfrom:".length))]?.from;
+          // the n-th document of the Documents block (0 is the first): a click on its source, when it is from a task above, selects that task
+          const from = held.current.sections.documents.docs[Number(key.slice("docfrom:".length))]?.from;
           if (from) selectTask(from.id);
         } else if (key === "handover" && handover.current !== null) copyHandover(handover.current);
         else if (key.startsWith("verb:")) {

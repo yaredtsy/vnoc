@@ -206,8 +206,8 @@ export class TaskActions {
 
   /** The text the editor tab of a document shows: the file as the core's panel has it (none: empty, a file that is not written yet). */
   async readDoc(id: string, name: string): Promise<string> {
-    const answer = (await this.deps.request("vnoc/task", { id })) as { task: { sections: { documents: { files: { file: string; text: string; from: unknown }[] } } } | null };
-    return answer.task?.sections.documents.files.find((f) => f.file === name && f.from === null)?.text ?? "";
+    const answer = (await this.deps.request("vnoc/task", { id })) as { task: { sections: { documents: { docs: { kind: string; at: string; text: string | null; from: unknown }[] } } } | null };
+    return answer.task?.sections.documents.docs.find((d) => d.kind === "file" && d.at === name && d.from === null)?.text ?? "";
   }
 
   /** Saving a document's editor tab: the whole text goes to the core's `edit --doc <name> --file`, by you. A refusal is said, and the save fails with it. */
@@ -222,8 +222,8 @@ export class TaskActions {
   async addDoc(id: string): Promise<void> {
     const name = (await this.deps.input({ title: "New document", prompt: "Its name: a file in this task's folder (spec.md, notes.md)" }))?.trim();
     if (name === undefined || name === "") return;
-    const answer = (await this.deps.request("vnoc/task", { id })) as { task: { sections: { documents: { files: { file: string; from: unknown }[] } } } | null };
-    const has = answer.task?.sections.documents.files.some((f) => f.file === name && f.from === null) ?? false;
+    const answer = (await this.deps.request("vnoc/task", { id })) as { task: { sections: { documents: { docs: { kind: string; at: string; from: unknown }[] } } } | null };
+    const has = answer.task?.sections.documents.docs.some((d) => d.kind === "file" && d.at === name && d.from === null) ?? false;
     if (!has) {
       const done = (await this.deps.request("vnoc/tasksDo", { verb: "edit", id, doc: name, text: "" })) as TaskDoAnswer;
       if (!done.ok) {
@@ -245,8 +245,8 @@ export class TaskActions {
   }
 
   private async page(ref: TaskPageRef): Promise<{ title: string; text: string | null }> {
-    const answer = (await this.deps.request("vnoc/task", { id: ref.id })) as { task: { row: { line: string }; sections: { documents: { files: { file: string; text: string; from: unknown }[] } } } | null };
-    const text = ref.file !== undefined ? (answer.task?.sections.documents.files.find((f) => f.file === ref.file && f.from === null)?.text ?? null) : await this.deps.repoText(ref.path);
+    const answer = (await this.deps.request("vnoc/task", { id: ref.id })) as { task: { row: { line: string }; sections: { documents: { docs: { kind: string; at: string; text: string | null; from: unknown }[] } } } | null };
+    const text = ref.file !== undefined ? (answer.task?.sections.documents.docs.find((d) => d.kind === "file" && d.at === ref.file && d.from === null)?.text ?? null) : await this.deps.repoText(ref.path);
     // *likes-flow.html · Add likes*: the page's file name, and the task's line as the core's panel says it
     const name = (ref.file ?? ref.path).split("/").pop() ?? "";
     const line = answer.task?.row.line ?? "";
