@@ -171,7 +171,7 @@ Open and not blocking a step: where rules, skills and documents go when a task i
 
 Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
-1. **FR8** (FR1 to FR7 are built; the user went on without the look after FR5). Its prompt starts with what FR7 owes (§6). **The user looks by hand after FR8.** For each: read the code its row names (the row says where the
+1. **FR8, then M1 (`main` merged in), then FR9 (HTML documents)** (FR1 to FR7 are built; the user went on without the look after FR5). FR8's prompt starts with what FR7 owes (§6). **The user looks by hand after FR9.** For each: read the code its row names (the row says where the
    thing is today, not every line that changes); bring what the row leaves open as rows of `build/01` §6, each with your pick;
    write the step out under it in `build/06`, in the form of `build/03` (files, tests, the examples of `storage/02` and
    `agents/02` that change in the same commit, the commit message); write its prompt; review its report against the diff and
