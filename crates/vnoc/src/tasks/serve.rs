@@ -34,7 +34,7 @@ use super::plan::{Plan, Problem};
 use super::sections::{self, NodeRef, Sections};
 use super::store::Store;
 use super::task::{Role, Stored};
-use super::told::Notes;
+use super::told::{self, Notes};
 use super::turn::{self, Kind};
 
 /// What *Your turn* says when it has no row (the words of `vnoc task turn`).
@@ -78,6 +78,28 @@ pub struct Chip {
     pub count: usize,
     /// what it counts, for its tooltip: `handed over 2 times`
     pub words: String,
+}
+
+/// A parent's children against its limit, when it is **outside** it (`wide`, `single`): a quiet mark, a dim count after the name, its tooltip the words. No colour and no sign: the core says
+/// it and the page draws it (`build/06` FR8).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ChildCount {
+    /// the tasks under it that are not dropped: a draft counts
+    pub count: usize,
+    /// `wide` · `single`
+    pub situation: &'static str,
+    /// `7 children: the limit is 2–5`
+    pub words: String,
+}
+
+/// The quiet mark of a parent outside its limit of children: none for a leaf, a dropped task, a parent inside its limit, and a plain list.
+pub(super) fn child_count(plan: &Plan, id: &TaskId) -> Option<ChildCount> {
+    let fit = told::fit(plan, id)?;
+    Some(ChildCount {
+        count: fit.count,
+        situation: fit.outside?.name(),
+        words: fit.tip(),
+    })
 }
 
 /// The order of a bar: what is finished, what is being done, what waits for a person, what may be taken, what waits, and what is not yet a task.
@@ -152,6 +174,9 @@ pub struct RowView {
     pub bar: Vec<BarPiece>,
     /// small counts with their mark: `↩ 1`, the times it changed hands
     pub chips: Vec<Chip>,
+    /// a parent outside its limit of children: a dim count after its name. Absent for a task inside it, for a leaf, and for a plain list (`children = "any"`)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub children: Option<ChildCount>,
     /// who has it
     pub held_by: Option<String>,
     /// which edits the commands allow on it now (`edit::allows`): a control is drawn where its edit is allowed
@@ -334,6 +359,11 @@ impl Draw<'_> {
         })
     }
 
+    /// The quiet mark of a parent outside its limit of children.
+    fn children_of(&self, id: &TaskId) -> Option<ChildCount> {
+        child_count(self.plan, id)
+    }
+
     fn chips_of(&self, id: &TaskId) -> Vec<Chip> {
         let has_claim = self.plan.task(id).is_some_and(|n| n.file.claim.is_some());
         let mut chips = Vec::new();
@@ -464,6 +494,7 @@ impl Draw<'_> {
                 Vec::new()
             },
             chips: self.chips_of(id),
+            children: self.children_of(id),
             held_by: node
                 .and_then(|n| n.file.claim.as_ref())
                 .map(|c| c.who.clone()),

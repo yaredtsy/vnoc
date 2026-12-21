@@ -8,7 +8,7 @@ use crate::tasks::code::ListCode;
 use crate::tasks::here::{By, Env, by};
 use crate::tasks::log;
 use crate::tasks::plan::{Plan, fold};
-use crate::tasks::task::{Role, Stored, TaskFile};
+use crate::tasks::task::{Children, Role, Stored, TaskFile};
 use crate::tasks::testplan::{Rows, T};
 
 const AGENTS_02: &str = include_str!("../../../../../docs/29-tasks/agents/02-commands.md");
@@ -714,7 +714,7 @@ fn a_removal_is_a_write_like_any_other_nothing_asks_what_still_uses_the_node() {
     .expect_err("an unknown name");
     assert_eq!(refusals.len(), 1, "{refusals:?}");
     assert_eq!(refusals[0].why, format!("`ok` has no answer called `{old}`"));
-    assert_eq!(refusals[0].fix, "what a plan can answer in advance: similar");
+    assert_eq!(refusals[0].fix, "what a plan can answer in advance: similar · wide · single");
 }
 
 // ------------------------------------------------------------------------------------------------------------------ what is used, and drafts
@@ -2772,6 +2772,99 @@ fn the_notices_said_once_are_a_plans_and_a_change_by_hand_says_none_of_them() {
     // a need
     let n = need(&cx, &leaf, &top, Some("by hand"), false);
     assert!(n.answer.notices.is_empty(), "{:?}", n.answer.notices);
+}
+
+/// A top, a part `p` under it with `n` leaves and `part_rest` on the part, and a leaf `q` beside the part (so that the top has two children and is inside the limit).
+fn limit_plan(n: usize, part_rest: &str) -> String {
+    let mut text = String::from(
+        "[[task]]\nkey = \"u\"\ntitle = \"Likes\"\ndescription = \"people can like a post, and see how many likes it has\"\n\n",
+    );
+    text += &format!("[[task]]\nkey = \"p\"\nunder = \"u\"\ntitle = \"Store them\"\ndescription = \"keep the likes where the feed can read them\"\n{part_rest}\n");
+    for i in 0..n {
+        text += &format!("[[task]]\nunder = \"p\"\ncreates = \"blog/store/likes.py::step_{i}\"\nnode-kind = \"function\"\ndescription = \"make the step number {i} of storing likes\"\n\n");
+    }
+    text += "[[task]]\nkey = \"q\"\nunder = \"u\"\ncreates = \"blog/feed.py::show_likes\"\nnode-kind = \"function\"\ndescription = \"show how many likes a post has in the feed\"\n";
+    text
+}
+
+#[test]
+fn a_parent_with_more_children_than_its_limit_is_named_wide_and_one_with_a_single_child_is_named_single_and_neither_is_refused() {
+    // six under a limit of five
+    let c = run(&limit_plan(6, ""));
+    accepted(&c);
+    let seen: Vec<(&str, &str, usize)> = c.answer.outside.iter().map(|o| (o.situation.as_str(), o.title.as_str(), o.count)).collect();
+    assert_eq!(seen, vec![("wide", "Store them", 6)], "{:?}", c.answer.outside);
+    assert_eq!(c.answer.outside[0].says, "6 children under Store them: group them");
+    assert_eq!((c.answer.outside[0].limit.as_str(), c.answer.outside[0].from.as_str()), ("2–5", "built in"));
+    assert_eq!(c.answer.outside[0].answered, None);
+    // five is inside it
+    let c = run(&limit_plan(5, ""));
+    accepted(&c);
+    assert!(c.answer.outside.is_empty(), "{:?}", c.answer.outside);
+    // one child is not a split
+    let c = run(&limit_plan(1, ""));
+    accepted(&c);
+    assert_eq!(c.answer.outside.len(), 1, "{:?}", c.answer.outside);
+    assert_eq!((c.answer.outside[0].situation.as_str(), c.answer.outside[0].says.as_str()), ("single", "1 child under Store them: is it a split?"));
+}
+
+#[test]
+fn ok_answers_wide_and_single_in_advance_and_the_answer_prints_it_and_a_plain_list_or_a_wider_limit_is_not_named() {
+    let c = run(&limit_plan(7, "ok = { wide = \"a plain list of the places that store a like\" }\n"));
+    accepted(&c);
+    assert_eq!(c.answer.outside.len(), 1);
+    assert_eq!(c.answer.outside[0].answered.as_deref(), Some("a plain list of the places that store a like"));
+    // it is kept on the task
+    assert_eq!(c.new.iter().find(|t| t.key.as_deref() == Some("p")).unwrap().file.ok.get("wide"), Some("a plain list of the places that store a like"));
+    let c = run(&limit_plan(1, "ok = { single = \"the rest comes with the next plan\" }\n"));
+    accepted(&c);
+    assert_eq!(c.answer.outside[0].answered.as_deref(), Some("the rest comes with the next plan"));
+    // `children = "any"` on the parent: a plain list is not named, however long
+    let c = run(&limit_plan(12, "children = \"any\"\n"));
+    accepted(&c);
+    assert!(c.answer.outside.is_empty(), "{:?}", c.answer.outside);
+    // `{ max = 9 }` wins over the setting for nine, and names ten
+    let c = run(&limit_plan(9, "children = { max = 9 }\n"));
+    accepted(&c);
+    assert!(c.answer.outside.is_empty(), "{:?}", c.answer.outside);
+    let c = run(&limit_plan(10, "children = { max = 9 }\n"));
+    accepted(&c);
+    assert_eq!((c.answer.outside[0].situation.as_str(), c.answer.outside[0].limit.as_str(), c.answer.outside[0].from.as_str()), ("wide", "at most 9", ""));
+    assert_eq!(c.new.iter().find(|t| t.key.as_deref() == Some("p")).unwrap().file.children, Some(Children::Between { min: None, max: Some(9) }));
+}
+
+#[test]
+fn children_that_is_not_a_limit_is_refused_with_the_form_and_a_dropped_or_changed_parent_by_hand_says_none_of_it() {
+    use crate::tasks::edit::{AddSpec, EditSpec, add, edit};
+    for (line, said) in [
+        ("children = \"many\"\n", "is not a limit"),
+        ("children = { min = 6, max = 5 }\n", "is more than `max = 5`"),
+        ("children = {}\n", "says `min`, `max` or both"),
+        ("children = { most = 5 }\n", "has no key `most`"),
+        ("children = 5\n", "`children`"),
+    ] {
+        let text = limit_plan(2, line);
+        let refusals = match parse(&text) {
+            Err(r) => r,
+            Ok(file) => check(&file, &ctx(&empty(), &code(), &you(), Intent::New)).refusals,
+        };
+        assert!(
+            refusals.iter().any(|r| r.why.contains(said) && r.fix.contains("children = \"any\"")),
+            "{line}: {refusals:?}"
+        );
+    }
+    // a plan names the parents it touches: a wide parent of a stored plan, and a task added to it by hand, say none of it
+    let c = run(&limit_plan(6, ""));
+    let plan = folded(&c);
+    let (code, you) = (code(), you());
+    let cx = ctx(&plan, &code, &you, Intent::New);
+    let part = id_of_key(&c, "p");
+    let a = add(&cx, &AddSpec { title: "One more".to_string(), under: Some(part.clone()), description: Some("one more thing the likes need".to_string()), ..AddSpec::default() });
+    accepted(&a);
+    assert!(a.answer.outside.is_empty(), "{:?}", a.answer.outside);
+    let e = edit(&cx, &part, &EditSpec { description: Some("keep the likes where the feed reads them".to_string()), ..EditSpec::default() });
+    accepted(&e);
+    assert!(e.answer.outside.is_empty(), "{:?}", e.answer.outside);
 }
 
 #[test]

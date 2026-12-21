@@ -2,7 +2,7 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 3.2  ◇ update every user of the field              id rename:users · list · proposed\n under  Miniblog › 3 Rename Post.body to text\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n DESCRIPTION everything that reads or writes a post's body says text\n MEETS       3.2.4 ~ 1.2.2  blog/feed.py::rank_posts · both-change\n UNDER IT    3.2.1 update_post   proposed · 0 of 1\n             3.2.2 show_post     proposed · 0 of 1\n             3.2.3 search_posts  proposed · 0 of 1\n             3.2.4 rank_posts    proposed · 0 of 1\n DOCUMENTS   rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n MORE        vnoc task show rename:users --log · --docs · --rules · --prompt\n             vnoc task show rename:rename\n             vnoc task outline rename:users\n",
+    "agent_brief": " 3.2  ◇ update every user of the field              id rename:users · list · proposed\n under  Miniblog › 3 Rename Post.body to text\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n children 4 children · the limit is any number (kind list)\n\n DESCRIPTION everything that reads or writes a post's body says text\n MEETS       3.2.4 ~ 1.2.2  blog/feed.py::rank_posts · both-change\n UNDER IT    3.2.1 update_post   proposed · 0 of 1\n             3.2.2 show_post     proposed · 0 of 1\n             3.2.3 search_posts  proposed · 0 of 1\n             3.2.4 rank_posts    proposed · 0 of 1\n DOCUMENTS   rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n MORE        vnoc task show rename:users --log · --docs · --rules · --prompt\n             vnoc task show rename:rename\n             vnoc task outline rename:users\n",
     "brief": {
       "assigned": null,
       "check": null,
@@ -40,6 +40,11 @@
           "title": "rank_posts"
         }
       ],
+      "children_limit": {
+        "from": null,
+        "kind": "list",
+        "value": "4 children · the limit is any number"
+      },
       "context": [],
       "description": {
         "from": null,
@@ -459,7 +464,14 @@
         "kind_description": "a plain list: update all callers, a backlog",
         "kind_icon": "list-unordered",
         "labels": [],
-        "lines": [],
+        "lines": [
+          {
+            "from": null,
+            "kind": "list",
+            "name": "children",
+            "text": "4 children · the limit is any number"
+          }
+        ],
         "made": {
           "by": "claude-A",
           "how": "plan",

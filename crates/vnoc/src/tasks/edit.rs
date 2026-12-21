@@ -19,7 +19,7 @@ use super::plan::Plan;
 use super::plan_file::{
     Checked, Ctx, Intent, Pending, PlanFile, PlanTask, Refusal, Rewritten, check_changed, check_saying,
 };
-use super::task::{CommitMark, Doc, Need, Reviewer, Role, Stored, TaskFile, Touch, Words};
+use super::task::{Children, CommitMark, Doc, Need, Reviewer, Role, Stored, TaskFile, Touch, Words};
 use super::told::Notes;
 
 // ------------------------------------------------------------------------------------------------------------------ what a task allows
@@ -1033,6 +1033,23 @@ fn put_touch_node(t: &mut Table, touch: &Touch) {
     }
 }
 
+/// `children = "any"` or `children = { min = 2, max = 5 }`, as an exported plan file has it.
+fn children_value(limit: Children) -> Item {
+    match limit {
+        Children::Any | Children::Between { min: None, max: None } => value("any"),
+        Children::Between { min, max } => {
+            let mut table = InlineTable::new();
+            if let Some(min) = min {
+                table.insert("min", i64::try_from(min).unwrap_or(i64::MAX).into());
+            }
+            if let Some(max) = max {
+                table.insert("max", i64::try_from(max).unwrap_or(i64::MAX).into());
+            }
+            value(table)
+        }
+    }
+}
+
 fn ok_table(words: &Words) -> Item {
     let mut inline = InlineTable::new();
     for (k, v) in &words.0 {
@@ -1096,6 +1113,9 @@ pub fn export(plan: &Plan, task: Option<&TaskId>, plans: &BTreeMap<TaskId, Strin
         }
         if let Some(branch) = &f.branch {
             t["branch"] = value(branch.as_str());
+        }
+        if let Some(limit) = f.children {
+            t["children"] = children_value(limit);
         }
         if let Some(no_code) = f.no_code {
             t["no-code"] = value(no_code);

@@ -43,6 +43,7 @@ use toml_edit::{Array, DocumentMut, value};
 
 use super::id::TaskId;
 use super::kinds::Kinds;
+use super::when::Settings;
 use super::log::{self, EntryId, Log, Record};
 use super::place::Place;
 use super::plan::{Plan, Problem, fold_with};
@@ -125,6 +126,8 @@ pub struct Store {
     wait: Duration,
     /// the project's kinds (`.vnoc/vnoc.toml`): every plan this store reads has them, so that the walk can read what a `kind` brings
     kinds: Arc<Kinds>,
+    /// what `.vnoc/vnoc.toml` and this clone's `settings.toml` say of tasks (`[tasks] children`), given to every plan too
+    settings: Arc<Settings>,
 }
 
 impl Store {
@@ -136,7 +139,25 @@ impl Store {
             dir,
             wait: DEFAULT_WAIT,
             kinds: Arc::new(Kinds::none()),
+            settings: Arc::new(Settings::none()),
         }
+    }
+
+    /// The same store, in the project whose git root this is: its kinds (`.vnoc/vnoc.toml`) and its settings, with this clone's (`<store>/settings.toml`), which every plan it reads has.
+    pub fn in_project(self, git_root: &Path) -> Store {
+        let settings = Settings::read(git_root, &self.dir);
+        self.with_kinds(Kinds::read(git_root)).with_settings(settings)
+    }
+
+    /// The same store, giving its plans these settings.
+    pub fn with_settings(mut self, settings: Settings) -> Store {
+        self.settings = Arc::new(settings);
+        self
+    }
+
+    /// The settings this store gives every plan it reads.
+    pub fn settings(&self) -> Arc<Settings> {
+        self.settings.clone()
     }
 
     /// The same store, reading the plan with the kinds of the project it is opened in (`Kinds::read`).
@@ -235,7 +256,7 @@ impl Store {
         });
         let (rev, rev_problem) = read_rev(&self.dir);
         let format = self.format().ok().flatten();
-        let (plan, mut problems) = read_plan(&self.dir, &self.kinds);
+        let (plan, mut problems) = read_plan(&self.dir, &self.kinds, &self.settings);
         problems.extend(settled);
         problems.extend(rev_problem);
         problems.extend(plan.problems.iter().cloned());
@@ -348,6 +369,7 @@ impl Store {
         let rev = read_rev(&self.dir).0;
         let mut change = Change::new(&self.dir);
         change.kinds = self.kinds.clone();
+        change.settings = self.settings.clone();
         let result = f(&mut change)?;
         if change.is_empty() {
             return Ok((result, rev));
@@ -428,7 +450,7 @@ fn read_rev(dir: &Path) -> (u64, Option<Problem>) {
 /// The names under `tasks/` that are ids and hold a `task.toml` are the tasks. A folder with none is a task being made (its `task.toml` is the last
 /// thing a new task gets) and is skipped without a word. Anything else under `tasks/` is ignored and reported once, except a name that starts with
 /// a `.` (a file manager's own).
-fn read_plan(dir: &Path, kinds: &Arc<Kinds>) -> (Plan, Vec<Problem>) {
+fn read_plan(dir: &Path, kinds: &Arc<Kinds>, settings: &Arc<Settings>) -> (Plan, Vec<Problem>) {
     let mut problems = Vec::new();
     let mut files: Vec<(TaskId, TaskFile)> = Vec::new();
     let mut names: Vec<String> = match fs::read_dir(dir.join("tasks")) {
@@ -483,7 +505,9 @@ fn read_plan(dir: &Path, kinds: &Arc<Kinds>) -> (Plan, Vec<Problem>) {
             }),
         }
     }
-    (fold_with(files, kinds.clone()), problems)
+    // a line of the files of settings that does not fit is a problem of the plan, and its layer says nothing
+    problems.extend(settings.problems.iter().map(|why| Problem { task: None, why: why.clone() }));
+    (fold_with(files, kinds.clone()).with_settings(settings.clone()), problems)
 }
 
 fn log_file(dir: &Path, id: &TaskId) -> PathBuf {
@@ -552,6 +576,7 @@ pub struct Change {
     names: Option<String>,
     /// the project's kinds, which the plan this change reads has (`Store::with_kinds`)
     kinds: Arc<Kinds>,
+    settings: Arc<Settings>,
 }
 
 #[derive(Debug)]
@@ -580,6 +605,7 @@ impl Change {
             made: HashSet::new(),
             names: None,
             kinds: Arc::new(Kinds::none()),
+            settings: Arc::new(Settings::none()),
         }
     }
 
@@ -687,7 +713,7 @@ impl Change {
 
     /// The plan as it is now, from the disk (what this change has put is not in it).
     pub fn plan(&self) -> Plan {
-        read_plan(&self.dir, &self.kinds).0
+        read_plan(&self.dir, &self.kinds, &self.settings).0
     }
 
     /// Moves a task and everything under it to `trash/`, with a `trashed.toml`.

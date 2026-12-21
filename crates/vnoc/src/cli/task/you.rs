@@ -346,7 +346,7 @@ pub async fn restore(global: &Global, args: &TaskRestoreArgs) -> Result<(), Fail
     let env = Env::from_process(args.as_name.as_deref());
     let project = open_without_driver(global)?;
     let place = Place::find(&project).map_err(|e| Failure::Environment(e.to_string()))?;
-    let mut store = Store::open(place).with_kinds(Kinds::read(project.git_root()));
+    let mut store = Store::open(place).in_project(project.git_root());
     if !store.exists() {
         return Err(Failure::Usage(
             "there is no store of tasks here yet: `vnoc task plan` makes one".to_string(),

@@ -24,7 +24,6 @@ use crate::tasks::brief::{Ctx, Style, Tone};
 use crate::tasks::code::IndexCode;
 use crate::tasks::compute::{Computed, compute};
 use crate::tasks::id::TaskId;
-use crate::tasks::kinds::Kinds;
 use crate::tasks::log::Log;
 use crate::tasks::place::Place;
 use crate::tasks::plan::{Plan, Problem};
@@ -90,7 +89,7 @@ pub async fn with_world<T>(
     let who = crate::tasks::here::Here::read(&place)
         .map(|h| h.who().to_string())
         .unwrap_or_else(|_| "you".to_string());
-    let store = Store::open(place).with_kinds(Kinds::read(project.git_root()));
+    let store = Store::open(place).in_project(project.git_root());
     if !store.exists() {
         return Ok(None);
     }

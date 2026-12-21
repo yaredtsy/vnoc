@@ -60,6 +60,26 @@ pub struct NewNode {
     pub waiting: Vec<String>,
 }
 
+/// A parent outside its limit of children: `wide` or `single` (`model/00` §2, `model/05` §2). Said, and never refused; `ok = { wide = "<why>" }` on the parent answers it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OutsideLine {
+    pub id: String,
+    pub number: Option<String>,
+    pub title: String,
+    /// `wide` · `single`
+    pub situation: String,
+    /// the tasks under it that are not dropped: a draft counts
+    pub count: usize,
+    /// the limit in words: `2–5`
+    pub limit: String,
+    /// where the limit is from, in words: `built in`, `.vnoc/vnoc.toml`, `the task`, `kind list`, `from 1 Add likes`
+    pub from: String,
+    /// *7 children under Miniblog: group them*
+    pub says: String,
+    /// what the parent answered in advance (`ok`)
+    pub answered: Option<String>,
+}
+
 /// What a leaf is told of the rules and skills its nodes bring.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ToldLeaf {
@@ -110,6 +130,8 @@ pub struct Answer {
     pub difference: Vec<DiffRow>,
     /// the nodes of a draft's scope that nothing writes, a write outside it, a draft with no scope
     pub scope: Vec<String>,
+    /// the parents this plan touches that are outside their limit of children, each said once
+    pub outside: Vec<OutsideLine>,
     /// what else is said, one line each (a ghost of another task, …)
     pub notices: Vec<String>,
     /// the nodes the split was expected to give, and how each was answered

@@ -1064,6 +1064,11 @@
           "state": "waiting"
         }
       ],
+      "children": {
+        "count": 6,
+        "situation": "wide",
+        "words": "6 children: the limit is 2–5"
+      },
       "chips": [],
       "commits": [],
       "depth": 0,
@@ -1466,6 +1471,11 @@
   "problems": [],
   "problems_line": null,
   "project": "Miniblog",
+  "project_children": {
+    "count": 7,
+    "situation": "wide",
+    "words": "7 children: the limit is 2–5"
+  },
   "rev": 0,
   "store": true,
   "today": "2026-12-15",

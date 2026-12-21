@@ -188,6 +188,7 @@ export function TasksSection() {
             node: r.node?.address ?? null,
             bar: r.bar.map((p) => `${p.count} ${p.state}`),
             chips: r.chips.map((c) => `${c.mark} ${c.count}`),
+            children: r.children ? { count: r.children.count, words: r.children.words } : null,
             right: r.right?.text ?? null,
             count: r.all !== null && r.done !== null ? `${r.done}/${r.all}` : null,
             dropped: r.dropped > 0 ? `${r.dropped} dropped` : null,

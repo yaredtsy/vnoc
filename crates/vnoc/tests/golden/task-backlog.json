@@ -496,6 +496,11 @@
   "problems": [],
   "problems_line": null,
   "project": "Miniblog",
+  "project_children": {
+    "count": 6,
+    "situation": "wide",
+    "words": "6 children: the limit is 2–5"
+  },
   "rev": 0,
   "store": true,
   "today": "2026-12-15",

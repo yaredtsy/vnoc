@@ -221,6 +221,9 @@ pub struct Crumb {
     pub text: String,
     /// the task above the tasks (the project's): the page says *All tasks* in its place
     pub project: bool,
+    /// this task has more tasks under it than its limit, or one where the limit asks for more: a dim count after its name
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub children: Option<super::serve::ChildCount>,
 }
 
 /// How big a task is: computed, never typed (`screens/02` §2).
@@ -331,6 +334,9 @@ pub struct ListView {
     pub rev: u64,
     /// what the page's head says at the top, as a title: the top task's title when the plan has one, else the folder the project is in (`screens/02` §5, *the focus*)
     pub project: String,
+    /// the top task is outside its limit of children: a dim count after the project's name (the top has no row of its own at the top)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_children: Option<super::serve::ChildCount>,
     /// with no store, or no task: the words to say instead of rows
     pub message: Option<String>,
     pub plan_hint: Option<PlanHint>,
@@ -373,6 +379,7 @@ pub fn no_store(ask: &ListAsk, today: Day, folder: &str) -> ListView {
         store: false,
         rev: 0,
         project: folder.to_string(),
+        project_children: None,
         message: Some(NO_TASKS.to_string()),
         plan_hint: Some(plan_hint()),
         top: None,
@@ -1024,6 +1031,7 @@ pub fn list(
             .as_ref()
             .map(|t| brief::title_of(plan, t))
             .unwrap_or_default(),
+        project_children: top.as_ref().and_then(|t| super::serve::child_count(plan, t)),
         message: empty.then(|| NO_TASKS.to_string()),
         plan_hint: empty.then(plan_hint),
         top: top.as_ref().map(ToString::to_string),
@@ -1074,6 +1082,7 @@ pub(super) fn crumbs_of(plan: &Plan, focus: &TaskId) -> Vec<Crumb> {
                 title,
                 text,
                 project: plan.top() == Some(id),
+                children: super::serve::child_count(plan, id),
             }
         })
         .collect()

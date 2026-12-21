@@ -91,6 +91,19 @@
       }
     ],
     "notices": [],
+    "outside": [
+      {
+        "answered": null,
+        "count": 1,
+        "from": "built in",
+        "id": "m0a1",
+        "limit": "2–5",
+        "number": null,
+        "says": "1 child under Miniblog: is it a split?",
+        "situation": "single",
+        "title": "Miniblog"
+      }
+    ],
     "scope": [],
     "tasks": [
       {

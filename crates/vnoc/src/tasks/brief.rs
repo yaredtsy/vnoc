@@ -65,6 +65,9 @@ pub struct Brief {
     /// the work is an experiment: `experiment`, from the task, its kind or the nearest above it. Only when it is `true`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub experiment: Option<Said<bool>>,
+    /// how many children it has and the limit it is held to (`children`), when a line writes the limit or the task is outside the built-in one
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub children_limit: Option<Said<String>>,
     /// who reviews it: the stages of `[[reviewer]]` as words (`you`, `command pytest -q`), from the task, its kind or the nearest above it; none says there is no stage
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reviewers: Option<Said<Vec<String>>>,
@@ -444,6 +447,34 @@ pub fn source_words(kind: Option<&str>, from: Option<&DescriptionFrom>) -> Strin
     }
 }
 
+/// Where a `children` limit is from, in the words after it: nothing when the task says it itself; ` (from 1.2 Store likes)`; ` (kind list)`; or the file of settings it is from:
+/// ` (.vnoc/vnoc.toml)`, ` (built in)`.
+pub fn limit_because(plan: &Plan, limit: &told::Limit) -> String {
+    match limit.layer {
+        Some(layer) => format!(" ({})", layer.words()),
+        None => source_words(limit.kind, limit.from.map(|id| from_of(plan, id)).as_ref()),
+    }
+}
+
+/// The `children` line of a brief and of the panel: how many children the task has and the limit it is held to, and where the limit is from. Said by a task that has tasks under it, when a
+/// task, a kind or a file of settings writes the limit, and when the task is outside the one that is built in. A leaf has nothing to limit.
+pub fn children_line(plan: &Plan, task: &TaskId) -> Option<Said<String>> {
+    let fit = told::fit(plan, task)?;
+    let limit = fit.limit;
+    if limit.layer == Some(super::when::Layer::BuiltIn) && fit.outside.is_none() {
+        return None;
+    }
+    let value = format!("{} · the limit is {}", told::children_words(fit.count), limit.value.words());
+    let (from, kind) = match limit.layer {
+        Some(layer) => {
+            // a file of settings, or built in: said in the value, since no task says it
+            return Some(Said { value: format!("{value} ({})", layer.words()), from: None, kind: None });
+        }
+        None => (limit.from.map(|id| from_of(plan, id)), limit.kind.map(str::to_string)),
+    };
+    Some(Said { value, from, kind })
+}
+
 /// One instruction of a kind, with where it is from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct InstructionLine {
@@ -706,6 +737,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
             .clone()
             .filter(|held| held.value)
             .map(|held| Said::of(plan, held)),
+        children_limit: children_line(plan, task),
         reviewers: told.reviewers.clone().map(|held| {
             Said::of(
                 plan,
@@ -1260,6 +1292,14 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
             " {}{}\n",
             style.paint(Tone::Dim, "experiment"),
             experiment.because()
+        ));
+    }
+    if let Some(children) = &brief.children_limit {
+        out.push_str(&format!(
+            " {} {}{}\n",
+            style.paint(Tone::Dim, "children"),
+            children.value,
+            children.because()
         ));
     }
     if let Some(reviewers) = &brief.reviewers {

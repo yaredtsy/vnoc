@@ -5992,6 +5992,70 @@ fn an_idea_under_the_top_task_is_a_row_of_the_tree_and_every_view_groups_by_the_
     core.finish();
 }
 
+/// A part under `top` with `n` leaves that each create a function of their own, and `rest` on the part.
+fn limit_part(top: &str, key: &str, title: &str, n: usize, rest: &str) -> String {
+    let mut text = format!(
+        "[[task]]\nkey = \"{key}\"\nunder = \"{top}\"\ntitle = \"{title}\"\ndescription = \"{title}, one small thing after the other\"\n{rest}\n"
+    );
+    for i in 0..n {
+        text += &format!(
+            "[[task]]\nunder = \"{key}\"\ncreates = \"blog/lim/{key}.py::{key}_step_{i}\"\nnode-kind = \"function\"\ndescription = \"make the step number {i} of {title}\"\n\n"
+        );
+    }
+    text
+}
+
+#[test]
+fn a_parent_outside_its_limit_has_a_quiet_count_in_the_tree_and_the_list_and_a_list_parent_and_a_parent_inside_have_none() {
+    let root = tasks_project("children-mark");
+    let ids = plan_miniblog(&root);
+    let top = id_of(&ids, "miniblog:miniblog").to_string();
+    // a part with six leaves (one more than five), a part of the kind `list` with six, a part with one, and one with three
+    for body in [
+        limit_part(&top, "wide", "Fix the feed", 6, ""),
+        limit_part(&top, "users", "Update every user", 6, "kind = \"list\"\n"),
+    ] {
+        let out = vnoc_task(&root, &["plan", "--file", "-", "--json"], &body, None);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    }
+    let single = limit_part(&top, "one", "Tidy the store", 1, "");
+    let out = vnoc_task(&root, &["plan", "--file", "-", "--json"], &single, None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let (mut core, _) = tasks_core(&root);
+    let tree = core.request("vnoc/tasks", Value::Null).unwrap();
+    let mark = |view: &Value, line: &str| -> (Option<u64>, Option<String>, Option<String>) {
+        let row = view["rows"].as_array().unwrap().iter().find(|r| r["line"] == line).unwrap_or_else(|| panic!("no row {line}"));
+        (
+            row["children"]["count"].as_u64(),
+            row["children"]["situation"].as_str().map(str::to_string),
+            row["children"]["words"].as_str().map(str::to_string),
+        )
+    };
+    assert_eq!(
+        mark(&tree, "Fix the feed"),
+        (Some(6), Some("wide".to_string()), Some("6 children: the limit is 2–5".to_string())),
+        "the tree has the count, quiet, with its words"
+    );
+    assert_eq!(
+        mark(&tree, "Tidy the store"),
+        (Some(1), Some("single".to_string()), Some("1 child: the limit is 2–5".to_string()))
+    );
+    assert_eq!(mark(&tree, "Update every user"), (None, None, None), "six under a list parent: `children = \"any\"`");
+    // Add likes has two parts and six leaves under them: inside
+    assert_eq!(mark(&tree, "Add likes"), (None, None, None));
+    // the List has the same rows with the same mark
+    let list = core.request("vnoc/tasksList", json!({})).unwrap();
+    let row = |line: &str| list_rows(&list).into_iter().find(|r| r["line"] == line).unwrap_or_else(|| panic!("no List row {line}")).clone();
+    assert_eq!(row("Fix the feed")["children"], json!({ "count": 6, "situation": "wide", "words": "6 children: the limit is 2–5" }));
+    assert_eq!(row("Tidy the store")["children"]["situation"], "single");
+    assert!(row("Update every user").get("children").is_none());
+    // the top has no row of its own: the head's name carries its count (three plans and three parts under it: six)
+    assert_eq!(list["project_children"], json!({ "count": 6, "situation": "wide", "words": "6 children: the limit is 2–5" }));
+    let overview = core.request("vnoc/tasksOverview", json!({})).unwrap();
+    assert_eq!(overview["project_children"]["count"], 6);
+    core.finish();
+}
+
 #[test]
 fn the_tree_is_the_plans_each_with_its_parts_and_its_leaves() {
     let (root, _) = tasks_planned("rows");

@@ -309,7 +309,7 @@ pub struct Fields {
 /// One line the walk gives a task: its name, its words, and where it is from (a task above, a kind, or both).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FieldLine {
-    /// `review` · `branch` · `experiment` · `reviewers`
+    /// `review` · `branch` · `experiment` · `children` · `reviewers`
     pub name: String,
     pub text: String,
     pub from: Option<DescribedFrom>,
@@ -489,6 +489,14 @@ pub(super) fn sections(
                         text: "an experiment".to_string(),
                         from: e.from.as_ref().map(DescribedFrom::of),
                         kind: e.kind.clone(),
+                    });
+                }
+                if let Some(c) = &brief.children_limit {
+                    lines.push(FieldLine {
+                        name: "children".to_string(),
+                        text: c.value.clone(),
+                        from: c.from.as_ref().map(DescribedFrom::of),
+                        kind: c.kind.clone(),
                     });
                 }
                 if let Some(r) = &brief.reviewers {

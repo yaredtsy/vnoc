@@ -39,6 +39,15 @@ export interface TaskChip {
   words: string;
 }
 
+/** A parent outside its limit of children: a dim count after its name, with its tooltip. The core says it (`wide`, `single`); the page draws it quiet: no colour, no sign. */
+export interface TaskChildCount {
+  /** the tasks under it that are not dropped: a draft counts */
+  count: number;
+  situation: "wide" | "single";
+  /** `7 children: the limit is 2–5` */
+  words: string;
+}
+
 /** One task as a row of the tree, and as the head of its panel. */
 export interface TaskRow {
   id: string;
@@ -75,6 +84,8 @@ export interface TaskRow {
   bar: TaskBarPiece[];
   /** small counts with their mark: `↩ 1`, the times it changed hands */
   chips: TaskChip[];
+  /** a parent outside its limit of children; absent for a task inside it, a leaf, and a plain list */
+  children?: TaskChildCount;
   held_by: string | null;
   /** which edits the commands allow on it now: a control is drawn where its edit is allowed, and nowhere else */
   allows: TaskAllows;
@@ -255,6 +266,8 @@ export interface TaskCrumb {
   text: string;
   /** the top task: the page says *All tasks* in its place */
   project: boolean;
+  /** this task is outside its limit of children: a dim count after its name; absent otherwise */
+  children?: TaskChildCount;
 }
 
 /** What a plan is, and the line to hand an agent, said where there are no tasks. */
@@ -285,6 +298,8 @@ export interface TasksFrame {
   rev: number;
   /** what the head says at the top, as a title (the first piece of the path when focused): the top task's title when the plan has one, else the project's folder */
   project: string;
+  /** the top task is outside its limit of children: a dim count after the project's name (the top has no row of its own at the top); absent otherwise */
+  project_children?: TaskChildCount;
   /** with no store, or no task: what to say instead of rows */
   message: string | null;
   plan_hint: TaskPlanHint | null;

@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use super::answer::{Answer, AnswerTask, DiffRow, NamedIn, NeedLine, NewNode, ToldLeaf};
+use super::answer::{Answer, AnswerTask, DiffRow, NamedIn, NeedLine, NewNode, OutsideLine, ToldLeaf};
 use super::build::B;
 use super::{GiveSpec, Refusal, said};
 use crate::tasks::address::{Address, Kind};
@@ -567,9 +567,10 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
         }
         answer.unnamed_folders = unnamed_folders(b, plan, notes);
     }
-    // the notices said once, by `plan` and never by a change by hand (`edit`, `add`, `move`, `need`): the kinds, when the project has none and for each word with no
-    // table; review, when nothing of this plan is reviewed (`model/00` §4); commit, the same way
-    if b.says_once {
+    // what `plan` says and a change by hand (`edit`, `add`, `move`, `need`) never does: the parents outside their limit of children, and the notices said once: the kinds, when the
+    // project has none and for each word with no table; review, when nothing of this plan is reviewed (`model/00` §4); commit, the same way
+    if b.says_plan {
+        answer.outside = outside_limit(b, plan, &checked);
         answer.notices.extend(kind_notices(plan, &checked));
         answer.notices.extend(review_notice(plan, &checked));
         answer.notices.extend(commit_notice(plan, &checked));
@@ -585,6 +586,48 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
     for (_key, _g) in gives {}
     refusals.dedup();
     RuleOut { refusals, answer }
+}
+
+// ------------------------------------------------------------------------------------------------------------------- the limit of children
+
+/// The parents this plan touches that are outside their limit of children (`model/00` §2): a task of the plan that has tasks under it, and the task each of them hangs under. `wide` is
+/// more than the most, `single` is one child where the limit asks for more; a draft counts and a dropped task does not. **Said, never refused**; `ok = { wide = "<why>" }` on the
+/// parent answers it in advance.
+fn outside_limit(b: &B, plan: &Plan, checked: &[TaskId]) -> Vec<OutsideLine> {
+    let mut touched: Vec<TaskId> = checked.to_vec();
+    touched.extend(b.own_ids());
+    let mut out = Vec::new();
+    for id in plan.depth_first() {
+        let holds = plan.children(&id).iter().any(|c| touched.contains(c));
+        if !(holds || (touched.contains(&id) && !plan.children(&id).is_empty())) {
+            continue;
+        }
+        let Some(fit) = told::fit(plan, &id) else { continue };
+        let Some(outside) = fit.outside else { continue };
+        let name = match outside {
+            told::Outside::Wide => Name::Wide,
+            told::Outside::Single => Name::Single,
+        };
+        if when::who(name) == Who::Off {
+            continue;
+        }
+        let title = crate::tasks::brief::title_of(plan, &id);
+        out.push(OutsideLine {
+            id: id.to_string(),
+            number: plan.number(&id).map(str::to_string),
+            says: fit.says(&title).unwrap_or_default(),
+            title,
+            situation: outside.name().to_string(),
+            count: fit.count,
+            limit: fit.limit.value.words(),
+            from: crate::tasks::brief::limit_because(plan, &fit.limit).trim().trim_matches(['(', ')']).to_string(),
+            answered: plan
+                .task(&id)
+                .and_then(|n| n.file.ok.get(outside.name()))
+                .map(str::to_string),
+        });
+    }
+    out
 }
 
 // ------------------------------------------------------------------------------------------------------------------- the kinds

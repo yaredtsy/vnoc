@@ -9,6 +9,7 @@ import { on, post, request } from "../host.ts";
 import { doButton, moveTask, selectTask, useTasks } from "../sidebar/tasks/store.ts";
 import { useSession } from "../state/session.ts";
 import { focusedNode, selectedNode } from "../task/codeNode.ts";
+import { ChildCount } from "../task/look/ChildCount.tsx";
 import { Legend } from "../task/look/Legend.tsx";
 import { TaskPanel } from "../task/TaskPanel.tsx";
 import { blocksOf } from "../task/blocks.ts";
@@ -322,13 +323,19 @@ export function TasksPage() {
         {frame !== null && frame.focus !== null && <BarButton icon="arrow-left" label="Up one level" data-part="up" onClick={up} />}
         <nav aria-label="Focus" data-part="crumbs" className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap">
           {frame === null ? null : frame.focus === null ? (
-            <span data-part="title" data-title className="min-w-0 truncate font-semibold">
-              {frame.project}
-            </span>
+            <>
+              <span data-part="title" data-title className="min-w-0 truncate font-semibold">
+                {frame.project}
+              </span>
+              {frame.project_children != null && <ChildCount of={frame.project_children} />}
+            </>
           ) : (
-            <button type="button" data-crumb="all" data-title={crumbs.length === 0 ? "" : undefined} className={cn("min-w-0 truncate hover:underline", crumbs.length === 0 && "font-semibold")} onClick={() => setFocus(null)}>
-              {frame.project}
-            </button>
+            <>
+              <button type="button" data-crumb="all" data-title={crumbs.length === 0 ? "" : undefined} className={cn("min-w-0 truncate hover:underline", crumbs.length === 0 && "font-semibold")} onClick={() => setFocus(null)}>
+                {frame.project}
+              </button>
+              {frame.project_children != null && <ChildCount of={frame.project_children} />}
+            </>
           )}
           {frame !== null &&
             frame.focus !== null &&
@@ -338,6 +345,7 @@ export function TasksPage() {
                 <button type="button" data-crumb={c.id} data-title={i === crumbs.length - 1 ? "" : undefined} title={c.text} className={cn("min-w-0 truncate hover:underline", i === crumbs.length - 1 && "font-semibold")} onClick={() => setFocus(c.id)}>
                   {c.text}
                 </button>
+                {c.children != null && <ChildCount of={c.children} />}
               </span>
             ))}
         </nav>

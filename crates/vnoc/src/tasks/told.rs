@@ -6,6 +6,7 @@
 //! |---|---|---|
 //! | the description | the task's own line, else the nearest above it (one walk up the tree, `model/00` §7) | a task |
 //! | `no-code`, `assigned` | the nearest wins: the task's own, else the nearest above it | a task |
+//! | `children` | the nearest wins, whole: the task's own, its kind's, else the nearest above it, else this clone's settings, the project's, built in | a task, a kind, or a file of settings |
 //! | the code's rules | for each node the task writes, the notes tagged `rule` on it and on every folder, file and class above it, the top first | a note on a node |
 //! | skills | the task's own, those of the tasks above it, and those the rule notes name | a task, or a note |
 //! | context | for each node a task reads, its why and its notes' titles; no rules of its folders: they are for writing there | the touch |
@@ -18,7 +19,7 @@ use super::code::{chain, infer_kind};
 use super::docs::{self, Text};
 use super::id::TaskId;
 use super::plan::Plan;
-use super::task::{CommitMark, Reviewer, Role, TaskFile};
+use super::task::{Children, CommitMark, Reviewer, Role, Stored, TaskFile};
 use super::when::{self, Setting};
 
 /// A note on a node, as the walk needs it.
@@ -455,6 +456,114 @@ pub fn is_yours(plan: &Plan, task: &TaskId) -> bool {
 
 /// The word `assigned` has for a person, and not an agent's name.
 pub const YOU: &str = "you";
+
+/// `children` for a task, and where it is from: a line of a task or of its kind (`from`, `kind`), else a file of settings or what is built in (`layer`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limit<'p> {
+    pub value: Children,
+    /// the task above that says it: none when it is the task's own, or when no task says it
+    pub from: Option<&'p TaskId>,
+    /// the kind whose table says it
+    pub kind: Option<&'p str>,
+    /// when no task and no kind says it: which file of settings does, or built in
+    pub layer: Option<when::Layer>,
+}
+
+/// `children`: how many children the task may have before `plan` says so (`model/00` §2). The nearest line wins, **whole** (`{ max = 9 }` has no minimum, and `"any"` has neither):
+/// the task's own, else its kind's, else the one of the nearest task above it, else this clone's settings, the project's, built in.
+pub fn children<'p>(plan: &'p Plan, task: &TaskId) -> Limit<'p> {
+    let found = plan.path_to(task).into_iter().rev().find_map(|t| {
+        let node = plan.task(&t)?;
+        let from = (t != *task).then_some(t);
+        if let Some(value) = node.file.children {
+            return Some((value, from, None));
+        }
+        let def = plan.kinds.get(node.file.kind.as_deref()?)?;
+        Some((def.lines.children?, from, Some(def.name.as_str())))
+    });
+    match found {
+        Some((value, from, kind)) => Limit {
+            value,
+            from: from.and_then(|t| plan.task(&t).map(|n| &n.id)),
+            kind,
+            layer: None,
+        },
+        None => {
+            let (value, layer) = plan.settings.children();
+            Limit { value, from: None, kind: None, layer: Some(layer) }
+        }
+    }
+}
+
+/// What is wrong with a parent's number of children.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outside {
+    /// more than the most (`wide`)
+    Wide,
+    /// one child, where the limit asks for more (`single`)
+    Single,
+}
+
+impl Outside {
+    /// The situation's name, as `ok = { <name> = "<why>" }` answers it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Outside::Wide => "wide",
+            Outside::Single => "single",
+        }
+    }
+}
+
+/// A parent's children against its limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fit<'p> {
+    /// the tasks under it that are not dropped: a draft (an idea) counts
+    pub count: usize,
+    pub limit: Limit<'p>,
+    pub outside: Option<Outside>,
+}
+
+impl Fit<'_> {
+    /// `7 children: the limit is 2–5`: what a quiet mark on a row says.
+    pub fn tip(&self) -> String {
+        format!("{}: the limit is {}", children_words(self.count), self.limit.value.words())
+    }
+
+    /// What `plan` says of a parent outside its limit: *7 children under Miniblog: group them*, *1 child under X: is it a split?* `None` for one inside.
+    pub fn says(&self, title: &str) -> Option<String> {
+        let count = children_words(self.count);
+        Some(match self.outside? {
+            Outside::Wide => format!("{count} under {title}: group them"),
+            Outside::Single => format!("{count} under {title}: is it a split?"),
+        })
+    }
+}
+
+/// `1 child` · `7 children`.
+pub fn children_words(count: usize) -> String {
+    format!("{count} {}", if count == 1 { "child" } else { "children" })
+}
+
+/// A task's children against its limit. `None` for a task with nothing under it (a leaf has no limit to keep), and for a dropped one.
+pub fn fit<'p>(plan: &'p Plan, task: &TaskId) -> Option<Fit<'p>> {
+    if plan.children(task).is_empty() || plan.state(task) == Some(Stored::Dropped) {
+        return None;
+    }
+    let count = plan
+        .children(task)
+        .iter()
+        .filter(|c| plan.state(c) != Some(Stored::Dropped))
+        .count();
+    let limit = children(plan, task);
+    let outside = if limit.value.is_wide(count) {
+        Some(Outside::Wide)
+    } else if limit.value.is_single(count) {
+        Some(Outside::Single)
+    } else {
+        None
+    };
+    Some(Fit { count, limit, outside })
+}
 
 /// A document a task is told of: where it is, why, and whose it is. The text of a **file** that is the task's own, or marked `always` on a task above, is here and is printed
 /// by the brief; a `path`, a `url` and a file that is only named (a pointer of `docs`) are named and never printed.
@@ -1348,6 +1457,114 @@ mod tests {
             "{seen:?}"
         );
         assert!(got.unknown_docs.is_empty());
+    }
+
+    // ---- children: how many a parent has before `plan` says so
+
+    /// A top with `n` children of one leaf each, and the top's own extra lines.
+    fn with_children(n: usize, top_rest: &str) -> (Rows, TaskId, Vec<TaskId>) {
+        let mut r = Rows::new();
+        let top = r.raw(None, None, &format!("title = \"Miniblog\"\n{top_rest}"), &[]);
+        let kids: Vec<TaskId> = (0..n).map(|i| r.draft(&top, &format!("idea {i}"))).collect();
+        (r, top, kids)
+    }
+
+    #[test]
+    fn a_parent_has_two_to_five_children_built_in_and_is_named_wide_or_single_outside_it() {
+        for (n, outside) in [(1, Some(Outside::Single)), (2, None), (5, None), (6, Some(Outside::Wide)), (7, Some(Outside::Wide))] {
+            let (r, top, _) = with_children(n, "");
+            let plan = r.plan();
+            let seen = fit(&plan, &top).expect("a parent");
+            assert_eq!((seen.count, seen.outside), (n, outside), "{n} children");
+            assert_eq!(seen.limit.layer, Some(when::Layer::BuiltIn));
+        }
+        let (r, top, kids) = with_children(7, "");
+        let plan = r.plan();
+        assert_eq!(fit(&plan, &top).unwrap().tip(), "7 children: the limit is 2–5");
+        assert_eq!(fit(&plan, &top).unwrap().says("Miniblog").as_deref(), Some("7 children under Miniblog: group them"));
+        // a leaf has no limit to keep
+        assert!(fit(&plan, &kids[0]).is_none());
+        let (r, top, _) = with_children(1, "");
+        let plan = r.plan();
+        assert_eq!(fit(&plan, &top).unwrap().says("Miniblog").as_deref(), Some("1 child under Miniblog: is it a split?"));
+    }
+
+    #[test]
+    fn a_draft_counts_as_a_child_and_a_dropped_task_does_not() {
+        let (mut r, top, kids) = with_children(6, "");
+        assert_eq!(fit(&r.plan(), &top).unwrap().count, 6, "six drafts: ideas count");
+        r.restate(&kids[0], "dropped");
+        let plan = r.plan();
+        let seen = fit(&plan, &top).unwrap();
+        assert_eq!((seen.count, seen.outside), (5, None), "one dropped: five are left");
+        // all but one dropped: one child counts
+        let (mut r, top, kids) = with_children(3, "");
+        r.restate(&kids[0], "dropped");
+        r.restate(&kids[1], "dropped");
+        assert_eq!(fit(&r.plan(), &top).unwrap().outside, Some(Outside::Single));
+    }
+
+    #[test]
+    fn a_line_on_a_task_wins_over_the_settings_and_the_nearest_line_wins_whole() {
+        // `{ max = 9 }` on the top: nine are fine, and it has no minimum, so one child is no `single`
+        let (r, top, _) = with_children(7, "children = { max = 9 }\n");
+        let plan = r.plan();
+        let got = children(&plan, &top);
+        assert_eq!((got.value, got.from, got.kind, got.layer), (Children::Between { min: None, max: Some(9) }, None, None, None));
+        assert_eq!(fit(&plan, &top).unwrap().outside, None);
+        let (r, top, _) = with_children(1, "children = { max = 9 }\n");
+        assert_eq!(fit(&r.plan(), &top).unwrap().outside, None, "no minimum");
+        // `{ min = 3 }` alone has no most
+        let (r, top, _) = with_children(12, "children = { min = 3 }\n");
+        assert_eq!(fit(&r.plan(), &top).unwrap().outside, None);
+        // a task above says it, for the parent under it: its source is that task
+        let mut r = Rows::new();
+        let top = r.raw(None, None, "title = \"Miniblog\"\nchildren = { min = 1, max = 3 }\n", &[]);
+        let part = r.group(&top, "Likes");
+        for i in 0..4 {
+            r.draft(&part, &format!("idea {i}"));
+        }
+        let plan = r.plan();
+        let got = children(&plan, &part);
+        assert_eq!((got.value, got.from), (Children::between(1, 3), Some(&top)));
+        assert_eq!(fit(&plan, &part).unwrap().outside, Some(Outside::Wide), "four under a limit of three");
+        // and the part's own line is nearer
+        let mut r = Rows::new();
+        let top = r.raw(None, None, "title = \"Miniblog\"\nchildren = { min = 1, max = 3 }\n", &[]);
+        let part = r.raw(Some(&top), None, "title = \"Likes\"\nchildren = \"any\"\n", &[]);
+        for i in 0..9 {
+            r.draft(&part, &format!("idea {i}"));
+        }
+        let plan = r.plan();
+        assert_eq!(fit(&plan, &part).unwrap().outside, None);
+        assert_eq!(children(&plan, &part).value, Children::Any);
+    }
+
+    #[test]
+    fn a_list_kind_is_any_by_its_table_and_a_clone_beats_the_project_beats_built_in() {
+        // the kind `list`: `children = "any"` in its table
+        let mut r = Rows::new();
+        let top = r.top("Miniblog");
+        let users = r.raw(Some(&top), None, "title = \"update every user\"\nkind = \"list\"\n", &[]);
+        for i in 0..6 {
+            r.draft(&users, &format!("user {i}"));
+        }
+        let plan = r.plan_with(crate::tasks::kinds::defaults());
+        let got = children(&plan, &users);
+        assert_eq!((got.value, got.kind, got.from), (Children::Any, Some("list"), None));
+        assert_eq!(fit(&plan, &users).unwrap().outside, None, "six under a list parent");
+        // with no table for the kind, the word is a word and the built-in limit holds
+        assert_eq!(fit(&r.plan(), &users).unwrap().outside, Some(Outside::Wide));
+        // the files of settings: the project's, then the clone's over it
+        let project = when::Settings::parse(Some("[tasks]\nchildren = { min = 2, max = 8 }\n"), None);
+        let plan = r.plan_in(crate::tasks::kinds::Kinds::none(), project);
+        let got = children(&plan, &users);
+        assert_eq!((got.value, got.layer), (Children::between(2, 8), Some(when::Layer::Project)));
+        assert_eq!(fit(&plan, &users).unwrap().outside, None);
+        let both = when::Settings::parse(Some("[tasks]\nchildren = { min = 2, max = 8 }\n"), Some("children = { max = 4 }\n"));
+        let plan = r.plan_in(crate::tasks::kinds::Kinds::none(), both);
+        assert_eq!(children(&plan, &users).layer, Some(when::Layer::Clone));
+        assert_eq!(fit(&plan, &users).unwrap().outside, Some(Outside::Wide));
     }
 
     // ---- kinds: a kind is lines on the task, under the task's own

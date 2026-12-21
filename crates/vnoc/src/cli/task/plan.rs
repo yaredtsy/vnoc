@@ -21,7 +21,6 @@ use crate::tasks::code::IndexCode;
 use crate::tasks::edit::{self, AddSpec, EditSpec, MoveTo};
 use crate::tasks::here::{self, Env};
 use crate::tasks::id::TaskId;
-use crate::tasks::kinds::Kinds;
 use crate::tasks::place::Place;
 use crate::tasks::plan::{Plan, fold_with};
 use crate::tasks::plan_file::answer::Answer;
@@ -136,7 +135,7 @@ struct World {
 async fn open_world(global: &Global) -> Result<World, Failure> {
     let opened = open_from(global).await?;
     let place = Place::find(&opened.project).map_err(|e| Failure::Environment(e.to_string()))?;
-    let store = Store::open(place.clone()).with_kinds(Kinds::read(opened.project.git_root()));
+    let store = Store::open(place.clone()).in_project(opened.project.git_root());
     Ok(World {
         opened,
         store,
@@ -156,7 +155,7 @@ async fn run(
     let world = open_world(global).await?;
     let exists = world.store.exists();
     let loaded = exists.then(|| world.store.read());
-    let empty = fold_with(Vec::new(), world.store.kinds());
+    let empty = fold_with(Vec::new(), world.store.kinds()).with_settings(world.store.settings());
     let plan: &Plan = loaded.as_ref().map_or(&empty, |l| &l.plan);
     if let Some(l) = &loaded
         && l.format.is_some_and(|f| f > crate::tasks::store::FORMAT)
@@ -492,6 +491,17 @@ pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Pla
     for s in &answer.scope {
         out.push_str(&format!("SCOPE: {s}\n"));
     }
+    // the parents outside their limit of children: said, never refused
+    for o in &answer.outside {
+        let from = if o.from.is_empty() { String::new() } else { format!(", {}", o.from) };
+        out.push_str(&format!(
+            "{}: {} (the limit is {}{from}){}\n",
+            o.situation.to_uppercase(),
+            o.says,
+            o.limit,
+            o.answered.as_ref().map_or(String::new(), |why| format!("; answered: {why}"))
+        ));
+    }
     for n in &answer.notices {
         out.push_str(&format!("{n}\n"));
     }
@@ -752,7 +762,7 @@ pub async fn need(global: &Global, args: &TaskNeedArgs) -> Result<(), Failure> {
 pub async fn export(global: &Global, args: &TaskExportArgs) -> Result<(), Failure> {
     let project = crate::cli::project::open_without_driver(global)?;
     let place = Place::find(&project).map_err(|e| Failure::Environment(e.to_string()))?;
-    let store = Store::open(place).with_kinds(Kinds::read(project.git_root()));
+    let store = Store::open(place).in_project(project.git_root());
     if !store.exists() {
         return Err(Failure::Usage(
             "there is no store of tasks here yet: `vnoc task plan` makes one".to_string(),

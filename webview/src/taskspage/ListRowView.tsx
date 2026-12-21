@@ -5,6 +5,7 @@ import { Codicon } from "@/components/Codicon.tsx";
 import { cn } from "@/lib/utils.ts";
 import type { TaskListRow } from "@vnoc/shared/tasks.ts";
 import { Bar } from "../task/look/Bar.tsx";
+import { ChildCount } from "../task/look/ChildCount.tsx";
 import { Chip } from "../task/look/Chip.tsx";
 import { NodeName } from "../task/look/NodeName.tsx";
 import { RoleMark } from "../task/look/RoleMark.tsx";
@@ -76,6 +77,7 @@ export function ListRowView({ row, top, template, hidden, tree, open, selected, 
             <span data-part="line" title={row.line} className={cn("min-w-[12ch] truncate", bold && "font-bold", dim && "text-muted-foreground", row.node !== null && "font-[family-name:var(--editor-font)]")}>
               {row.node !== null ? <NodeName node={row.node} className="flex" /> : row.line}
             </span>
+            {row.children != null && <ChildCount of={row.children} />}
             {row.touch && (
               <span data-part="touch" title={`touches ${row.touch.node}`} className="flex-none text-[11px] text-muted-foreground">
                 {row.touch.words}

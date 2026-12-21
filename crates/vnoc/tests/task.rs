@@ -3751,6 +3751,138 @@ fn plan_names_a_word_with_no_table_once_and_says_once_that_the_project_has_no_ki
     assert!(!said.to_lowercase().contains("still"), "{said}");
 }
 
+/// A part under the top with `n` leaves that each create a function of their own, and `rest` on the part.
+fn limit_part(key: &str, title: &str, n: usize, rest: &str) -> String {
+    let mut text = format!(
+        "[[task]]\nkey = \"{key}\"\nunder = \"TOP\"\ntitle = \"{title}\"\ndescription = \"{title}, one small thing after the other\"\n{rest}\n"
+    );
+    for i in 0..n {
+        text += &format!(
+            "[[task]]\nunder = \"{key}\"\ncreates = \"blog/lim/{key}.py::{key}_step_{i}\"\nnode-kind = \"function\"\ndescription = \"make the step number {i} of {title}\"\n\n"
+        );
+    }
+    text
+}
+
+fn limit_lines(said: &str) -> Vec<&str> {
+    said.lines()
+        .filter(|l| l.starts_with("WIDE:") || l.starts_with("SINGLE:"))
+        .collect()
+}
+
+#[test]
+fn plan_names_a_wide_parent_and_a_single_one_and_not_a_list_and_never_refuses_and_ok_answers_it() {
+    let p = project("children-limit");
+    // seven under a limit of five, one under one of two, a list of six, and a wide parent that answers in advance
+    let wide = limit_part("wide", "Fix the feed", 7, "");
+    let single = limit_part("one", "Tidy the store", 1, "");
+    let list = limit_part("users", "Update every user", 6, "kind = \"list\"\n");
+    let answered = limit_part("ans", "Move the likes", 7, "ok = { wide = \"each one is a place a like is stored\" }\n");
+    for (plan, want) in [
+        (&wide, vec!["WIDE: 7 children under Fix the feed: group them (the limit is 2–5, built in)"]),
+        (&single, vec!["SINGLE: 1 child under Tidy the store: is it a split? (the limit is 2–5, built in)"]),
+        (&list, vec![]),
+        (
+            &answered,
+            vec!["WIDE: 7 children under Move the likes: group them (the limit is 2–5, built in); answered: each one is a place a like is stored"],
+        ),
+    ] {
+        let out = p.plan_body(plan, By::You, &["--dry-run"]);
+        assert_eq!(code(&out), 0, "never a refusal: {}", p.said(&out));
+        let said = text(&out.stdout);
+        // the top (Miniblog) has the three plans under it and this one: four, inside the limit
+        let lines = limit_lines(&said);
+        assert_eq!(lines, want, "{said}");
+    }
+    // sent for real, it is written: said, and never refused
+    let out = p.plan_body(&wide, By::You, &[]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert!(text(&out.stdout).contains("WIDE: 7 children under Fix the feed"), "{}", text(&out.stdout));
+    // `--json` has it as data
+    let out = p.plan_body(&single, By::You, &["--dry-run", "--json"]);
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let first = &json["answer"]["outside"][0];
+    assert_eq!((first["situation"].as_str(), first["count"].as_u64(), first["limit"].as_str()), (Some("single"), Some(1), Some("2–5")), "{json}");
+}
+
+#[test]
+fn children_on_a_task_wins_over_the_settings_and_show_says_where_it_is_from_and_a_file_of_settings_is_read() {
+    let p = project("children-lines");
+    // `{ max = 9 }` on the part: nine are inside it, and `show` says whose line it is
+    let nine = limit_part("nine", "Fix the feed", 7, "children = { max = 9 }\n");
+    let out = p.plan_body(&nine, By::You, &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["answer"]["outside"], serde_json::json!([]), "nine is inside `{{ max = 9 }}`: {json}");
+    let ids = ids_of(&p, &out);
+    let part = ids.iter().find(|(k, _)| k == "nine").unwrap().1.clone();
+    let said = p.ok(&["task", "show", &part]);
+    assert!(said.contains(" children 7 children · the limit is at most 9\n"), "its own line, from no one: {said}");
+    let leaf = ids.last().map(|(_, id)| id.clone()).unwrap();
+    let under = p.ok(&["task", "show", &leaf]);
+    assert!(!under.contains(" children "), "a leaf has nothing under it to say: {under}");
+    // the project's settings: `[tasks] children` of `.vnoc/vnoc.toml`
+    let vnoc_toml = p.root.join(".vnoc/vnoc.toml");
+    let mut file = std::fs::read_to_string(&vnoc_toml).unwrap();
+    file.push_str("\n[tasks]\nchildren = { min = 2, max = 8 }\n");
+    std::fs::write(&vnoc_toml, file).unwrap();
+    let wide = limit_part("wide", "Sort the feed", 7, "");
+    let out = p.plan_body(&wide, By::You, &["--dry-run"]);
+    assert!(limit_lines(&text(&out.stdout)).is_empty(), "seven is inside two to eight: {}", text(&out.stdout));
+    let nine = limit_part("big", "Rank the feed", 9, "");
+    let out = p.plan_body(&nine, By::You, &["--dry-run"]);
+    assert_eq!(limit_lines(&text(&out.stdout)), ["WIDE: 9 children under Rank the feed: group them (the limit is 2–8, .vnoc/vnoc.toml)"], "{}", text(&out.stdout));
+    // this clone's settings are nearer than the project's
+    std::fs::write(p.root.join(".git/vnoc/tasks/settings.toml"), "children = \"any\"\n").unwrap();
+    let out = p.plan_body(&nine, By::You, &["--dry-run"]);
+    assert!(limit_lines(&text(&out.stdout)).is_empty(), "{}", text(&out.stdout));
+    // a line that does not fit is a problem of the store, and its layer says nothing
+    std::fs::write(p.root.join(".git/vnoc/tasks/settings.toml"), "children = \"many\"\n").unwrap();
+    let list = p.ok(&["task", "list"]);
+    assert!(list.contains("settings.toml: `children`") && list.contains("not a limit"), "{list}");
+    let out = p.plan_body(&nine, By::You, &["--dry-run"]);
+    assert_eq!(limit_lines(&text(&out.stdout)).len(), 1, "the project's limit holds: {}", text(&out.stdout));
+}
+
+#[test]
+fn an_idea_counts_as_a_child_a_dropped_task_does_not_and_edit_and_add_print_no_word_of_the_limit() {
+    let p = project("children-count");
+    // five tasks and one idea (a title and no write): six
+    let mut plan = limit_part("five", "Fix the feed", 5, "");
+    plan.push_str("[[task]]\nunder = \"five\"\ntitle = \"An idea about ranking\"\n");
+    let out = p.plan_body(&plan, By::You, &["--dry-run"]);
+    assert_eq!(
+        limit_lines(&text(&out.stdout)),
+        ["WIDE: 6 children under Fix the feed: group them (the limit is 2–5, built in)"],
+        "the idea counts: {}",
+        text(&out.stdout)
+    );
+    let out = p.plan_body(&plan, By::You, &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let ids = ids_of(&p, &out);
+    let part = ids.iter().find(|(k, _)| k == "five").unwrap().1.clone();
+    let idea = ids.last().unwrap().1.clone();
+    let before = p.ok(&["task", "show", &part]);
+    assert!(before.contains(" children 6 children · the limit is 2–5 (built in)\n"), "{before}");
+    // the idea dropped: five are left, and nothing is outside the limit
+    p.ok(&["task", "drop", &idea, "not wanted any more", "--as", "you"]);
+    let after = p.ok(&["task", "show", &part]);
+    assert!(!after.contains(" children "), "a dropped task is not counted: {after}");
+    // `edit` and `add` on the same part say nothing of the limit, nor of the once-only notices
+    let out = p.command(&["task", "edit", &part, "--description", "fix the feed, one small thing after the other"]).output().unwrap();
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    for word in ["WIDE", "SINGLE", "nothing here commits", "nothing in this plan is reviewed"] {
+        assert!(!p.said(&out).contains(word), "edit says {word}: {}", p.said(&out));
+    }
+    let out = p.command(&["task", "add", "--under", &part, "One more", "--description", "one more thing the feed needs"]).output().unwrap();
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    for word in ["WIDE", "SINGLE", "nothing here commits", "nothing in this plan is reviewed"] {
+        assert!(!p.said(&out).contains(word), "add says {word}: {}", p.said(&out));
+    }
+    // and the part is now six again: `add` said nothing, and `show` says it
+    assert!(p.ok(&["task", "show", &part]).contains(" children 6 children"), "six again");
+}
+
 #[test]
 fn branch_and_review_are_lines_of_any_task_by_the_walk_and_the_answer_says_once_when_nothing_is_reviewed() {
     let p = project("review-branch");

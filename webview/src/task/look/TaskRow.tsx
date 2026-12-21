@@ -4,10 +4,11 @@ import { BarButton } from "@/components/BarButton.tsx";
 import { Codicon } from "@/components/Codicon.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
 import { cn } from "@/lib/utils.ts";
-import type { TaskBarPiece, TaskChip, TaskNodeRef, TaskRight } from "@vnoc/shared/tasks.ts";
+import type { TaskBarPiece, TaskChildCount, TaskChip, TaskNodeRef, TaskRight } from "@vnoc/shared/tasks.ts";
 import { type Place, dropPlace } from "../../sidebar/tasks/drag.ts";
 import { Bar } from "./Bar.tsx";
 import { Chip } from "./Chip.tsx";
+import { ChildCount } from "./ChildCount.tsx";
 import { NodeName } from "./NodeName.tsx";
 import { RoleMark } from "./RoleMark.tsx";
 import { StateMark } from "./StateMark.tsx";
@@ -34,6 +35,8 @@ export interface Face {
   dropped: number;
   bar: readonly TaskBarPiece[];
   chips: readonly TaskChip[];
+  /** a parent outside its limit of children: a dim count after its name; absent where the core does not say it */
+  children?: TaskChildCount | null;
   /** the icon of the task's kind (a codicon's name), from the core; absent where a row has none (*Your turn*) */
   kind_icon?: string | null;
 }
@@ -165,6 +168,7 @@ export function TaskRow({
       <span data-part="line" title={face.line} className={cn("flex-auto truncate", second === undefined ? (face.node !== null ? ROOM.node : ROOM.text) : "min-w-0", bold && "font-bold", dim && "text-muted-foreground", face.node !== null && "font-[family-name:var(--editor-font)]")} style={second === undefined ? ({ "--chars": keptChars(face.node?.name ?? face.line) } as CSSProperties) : undefined}>
         {face.node !== null ? <NodeName node={face.node} className="flex" /> : face.line}
       </span>
+      {face.children != null && <ChildCount of={face.children} />}
     </>
   );
   return (

@@ -96,6 +96,8 @@ pub struct PlanTask {
     pub review: Option<bool>,
     /// `branch = "<name>"`: the branch this work is meant for; shown in the brief and nothing more
     pub branch: Option<String>,
+    /// `children = { max = 9 }` or `"any"`: how many children it may have before `plan` says so, for it and everything under it
+    pub children: Option<super::task::Children>,
     /// `no-code`: the task writes no code. `Some(false)` under a task that says `true` is a task that writes
     pub no_code: Option<bool>,
     /// `assigned`: `you`, or an agent's name
@@ -159,6 +161,7 @@ const TASK_KEYS: &[&str] = &[
     "commit",
     "review",
     "branch",
+    "children",
     "no-code",
     "assigned",
     "options",
@@ -178,7 +181,7 @@ const NOT_GIVEN_KEYS: &[&str] = &["expected", "why"];
 const ABOUT_KEYS: &[&str] = &["node", "why"];
 const DOC_KEYS: &[&str] = &["name", "text", "path", "url", "why", "always"];
 /// The names a plan can answer in advance (`ok = { <name> = "<why>" }`).
-pub const OK_NAMES: &[&str] = &["similar"];
+pub const OK_NAMES: &[&str] = &["similar", "wide", "single"];
 
 /// How far two words are: letters that differ, with one inserted or dropped letter counted once.
 pub fn distance(a: &str, b: &str) -> usize {
@@ -449,6 +452,13 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
                     }
                 }
             }
+            "children" => match serde_json::from_value::<super::task::Children>(v.clone()) {
+                Ok(limit) => task.children = Some(limit),
+                Err(e) => r.refuse(
+                    format!("`children`: {e}"),
+                    "write `children = \"any\"` for a plain list, or a limit: `children = { min = 2, max = 9 }`".to_string(),
+                ),
+            },
             "no-code" => task.no_code = Some(r.flag(k, v)),
             "assigned" => {
                 if let Some(who) = r.text(k, v) {

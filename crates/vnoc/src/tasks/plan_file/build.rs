@@ -225,16 +225,16 @@ pub(super) struct B<'a> {
     root_place: Option<f64>,
     answered_expected: Vec<String>,
     difference_old: Vec<TaskId>,
-    /// the once-only notices (*nothing here commits*, *nothing is reviewed*, *no kinds*) are `plan`'s: a change by hand does not say them
-    pub(super) says_once: bool,
+    /// what `plan` says that a change by hand does not: the once-only notices (*nothing here commits*, *nothing is reviewed*, *no kinds*) and the parents outside their limit of children (`wide`, `single`)
+    pub(super) says_plan: bool,
 }
 
 pub fn check(file: &PlanFile, ctx: &Ctx) -> Checked {
     check_saying(file, ctx, true)
 }
 
-/// [`check`], with the once-only notices said (`plan`, `import`) or not (a task made by hand: `add`).
-pub fn check_saying(file: &PlanFile, ctx: &Ctx, says_once: bool) -> Checked {
+/// [`check`], with what `plan` says said (`plan`, `import`) or not (a task made by hand: `add`).
+pub fn check_saying(file: &PlanFile, ctx: &Ctx, says_plan: bool) -> Checked {
     let b = B {
         ctx,
         file,
@@ -253,7 +253,7 @@ pub fn check_saying(file: &PlanFile, ctx: &Ctx, says_once: bool) -> Checked {
         root_place: None,
         answered_expected: Vec::new(),
         difference_old: Vec::new(),
-        says_once,
+        says_plan,
     };
     b.run()
 }
@@ -280,7 +280,7 @@ pub fn check_changed(ctx: &Ctx, changed: Vec<Rewritten>) -> Checked {
         root_place: None,
         answered_expected: Vec::new(),
         difference_old: Vec::new(),
-        says_once: false,
+        says_plan: false,
     };
     for r in &changed {
         if let Some(slot) = b.files.iter_mut().find(|(id, _)| *id == r.id) {
@@ -750,6 +750,7 @@ impl<'a> B<'a> {
             file.commit = task.commit.clone();
             file.review = task.review;
             file.branch = task.branch.clone();
+            file.children = task.children;
             file.ok = Words(task.ok.clone());
             file.options = task.options.clone();
             file.no_code = task.no_code;
@@ -954,6 +955,12 @@ impl<'a> B<'a> {
         }
         if task.branch.is_some() {
             file.branch = task.branch.clone();
+        }
+        if task.children.is_some() {
+            file.children = task.children;
+        }
+        if !task.ok.is_empty() {
+            file.ok = Words(task.ok.clone());
         }
         if task.options.is_some() {
             file.options = task.options.clone();
@@ -1299,7 +1306,7 @@ impl<'a> B<'a> {
         let plan_before = ctx.plan;
         self.expected_and_scope();
         // the hypothetical plan
-        let mut plan = fold_with(self.files.clone(), plan_before.kinds.clone());
+        let mut plan = fold_with(self.files.clone(), plan_before.kinds.clone()).with_settings(plan_before.settings.clone());
         self.mark_givers(&mut plan);
         let gives = self.gives();
         let mut out = rules::run(&mut self, &plan, plan_before, &gives);
@@ -1383,7 +1390,7 @@ impl<'a> B<'a> {
             }
         }
         if changed {
-            *plan = fold_with(self.files.clone(), plan.kinds.clone());
+            *plan = fold_with(self.files.clone(), plan.kinds.clone()).with_settings(plan.settings.clone());
             for r in self.rewritten.iter_mut() {
                 if let Some((_, f)) = self.files.iter().find(|(i, _)| *i == r.id) {
                     r.file = f.clone();

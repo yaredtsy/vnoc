@@ -12,5 +12,7 @@ NEW FOLDERS AND FILES
 WHAT EACH LEAF IS TOLD
   1.1    rules: Layout (blog)  documents: rules.md of Miniblog
 NO RULE NOTE: `blog/api/` has no rule note of its own; `blog/store/` beside it has one
+SINGLE: 1 child under Miniblog: is it a split? (the limit is 2–5, built in)
+SINGLE: 1 child under Tidy: is it a split? (the limit is 2–5, built in)
 nothing in this plan is reviewed: no task, kind or task above it says `review = true`, so a finished task is passed as it is finished
 nothing here commits: no task, kind or task above it says `commit`, so the agent never commits

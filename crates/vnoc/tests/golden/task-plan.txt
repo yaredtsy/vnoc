@@ -30,3 +30,4 @@ WHAT EACH LEAF IS TOLD
   1.2.3  rules: Layout (blog) · App wiring (blog/api/app.py)  documents: rules.md of Miniblog · rules.md of Add likes
 NO RULE NOTE: `blog/models/` has no rule note of its own; `blog/store/` beside it has one
 NO RULE NOTE: `blog/api/` has no rule note of its own; `blog/store/` beside it has one
+SINGLE: 1 child under Miniblog: is it a split? (the limit is 2–5, built in)

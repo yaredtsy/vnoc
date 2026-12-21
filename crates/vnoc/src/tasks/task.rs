@@ -177,6 +177,104 @@ impl<'de> Deserialize<'de> for CommitMark {
     }
 }
 
+/// `children`: how many children a parent has before `plan` says so (`model/00` §2). `"any"` is a plain list: no limit. `{ min = 2, max = 5 }`, **either alone**, is a limit: a
+/// side it does not say has none. The nearest line wins, whole (`tasks::told::children`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Children {
+    Any,
+    Between { min: Option<usize>, max: Option<usize> },
+}
+
+impl Children {
+    /// `{ min = 2, max = 5 }` as a value.
+    pub const fn between(min: usize, max: usize) -> Children {
+        Children::Between { min: Some(min), max: Some(max) }
+    }
+
+    /// Whether a parent with `count` children has too many: more than the most.
+    pub fn is_wide(self, count: usize) -> bool {
+        matches!(self, Children::Between { max: Some(max), .. } if count > max)
+    }
+
+    /// Whether it has one child and the limit asks for more: a parent with one child is not a split.
+    pub fn is_single(self, count: usize) -> bool {
+        count == 1 && matches!(self, Children::Between { min: Some(min), .. } if min > 1)
+    }
+
+    /// The limit in words: `2–5` · `at least 2` · `at most 9` · `any number`.
+    pub fn words(self) -> String {
+        match self {
+            Children::Any => "any number".to_string(),
+            Children::Between { min: Some(min), max: Some(max) } if min == max => format!("exactly {min}"),
+            Children::Between { min: Some(min), max: Some(max) } => format!("{min}–{max}"),
+            Children::Between { min: Some(min), max: None } => format!("at least {min}"),
+            Children::Between { min: None, max: Some(max) } => format!("at most {max}"),
+            Children::Between { min: None, max: None } => "any number".to_string(),
+        }
+    }
+}
+
+impl Serialize for Children {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Children::Any | Children::Between { min: None, max: None } => s.serialize_str("any"),
+            Children::Between { min, max } => {
+                let mut map = s.serialize_map(None)?;
+                if let Some(min) = min {
+                    map.serialize_entry("min", min)?;
+                }
+                if let Some(max) = max {
+                    map.serialize_entry("max", max)?;
+                }
+                map.end()
+            }
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Children {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = Children;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("`\"any\"`, or a limit: `{ min = 2, max = 5 }`")
+            }
+            fn visit_str<E: de::Error>(self, v: &str) -> Result<Children, E> {
+                if v == "any" {
+                    Ok(Children::Any)
+                } else {
+                    Err(E::custom(format!("`\"{v}\"` is not a limit: write `\"any\"`, or `{{ min = 2, max = 5 }}`")))
+                }
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Children, A::Error> {
+                let (mut min, mut max): (Option<usize>, Option<usize>) = (None, None);
+                while let Some(key) = map.next_key::<String>()? {
+                    match key.as_str() {
+                        "min" => min = Some(map.next_value()?),
+                        "max" => max = Some(map.next_value()?),
+                        other => {
+                            return Err(de::Error::custom(format!(
+                                "a limit has no key `{other}`: its keys are `min` and `max`"
+                            )));
+                        }
+                    }
+                }
+                match (min, max) {
+                    (None, None) => Err(de::Error::custom(
+                        "a limit says `min`, `max` or both: `{ max = 9 }`; a plain list is `\"any\"`",
+                    )),
+                    (Some(min), Some(max)) if min > max => Err(de::Error::custom(format!(
+                        "`min = {min}` is more than `max = {max}`"
+                    ))),
+                    _ => Ok(Children::Between { min, max }),
+                }
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
 /// Names and words, in the order they were written: `[labels]`, `[when]`, and `ok` (the answers a plan gives in advance: `ok = { similar = "…" }`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Words(pub Vec<(String, String)>);
@@ -510,7 +608,7 @@ fn table_to_j(table: &Table) -> J {
 /// The keys whose value is a time, which TOML writes with no quotes.
 const TIMES: [&str; 2] = ["made", "since"];
 /// The keys whose value is written as `key = { a = "…" }` and not as a table of its own.
-const INLINE: [&str; 1] = ["ok"];
+const INLINE: [&str; 2] = ["ok", "children"];
 /// The keys of a task that are `[[tables]]`.
 const ARRAYS: [&str; 4] = ["need", "reviewer", "doc", "touch"];
 
@@ -738,6 +836,8 @@ pub struct TaskFile {
     pub branch: Option<String>,
     /// `experiment`: the work is an experiment (`model/03` §5). The nearest line wins (`tasks::told::experiment`), so `Some(false)` under a task that says `true` is work that is not
     pub experiment: Option<bool>,
+    /// `children`: how many children it may have before `plan` says so, for it and everything under it (`model/00` §2). The nearest line wins, whole (`tasks::told::children`)
+    pub children: Option<Children>,
     /// the answers a plan gives in advance, name → why: `ok = { similar = "…" }`
     pub ok: Answers,
     /// a task that mends something that has landed
@@ -867,6 +967,7 @@ impl TaskFile {
             check: get(&root, "check", p),
             commit: get(&root, "commit", p),
             experiment: get(&root, "experiment", p),
+            children: get(&root, "children", p),
             review: get(&root, "review", p),
             branch: get(&root, "branch", p),
             ok: get(&root, "ok", p).unwrap_or_default(),
@@ -990,6 +1091,7 @@ impl TaskFile {
         some(&mut m, "review", &self.review);
         some(&mut m, "branch", &self.branch);
         some(&mut m, "experiment", &self.experiment);
+        some(&mut m, "children", &self.children);
         if !self.ok.is_empty() {
             m.push(("ok".to_string(), to_j(&self.ok)));
         }
@@ -1867,5 +1969,44 @@ why  = "to see what it returns"
         assert_eq!(g.problems, Vec::<String>::new());
         assert_eq!(g.due.as_deref(), Some("2026-12-20"));
         assert_eq!(g.print(), "due = 2026-12-20\n");
+    }
+
+    #[test]
+    fn children_is_any_or_a_limit_with_either_side_alone_and_is_printed_as_it_was_written() {
+        for (text, want) in [
+            ("children = \"any\"\n", Children::Any),
+            ("children = { max = 9 }\n", Children::Between { min: None, max: Some(9) }),
+            ("children = { min = 3 }\n", Children::Between { min: Some(3), max: None }),
+            ("children = { min = 2, max = 5 }\n", Children::between(2, 5)),
+        ] {
+            let f = file(text);
+            assert!(f.problems.is_empty(), "{text}: {:?}", f.problems);
+            assert_eq!(f.children, Some(want), "{text}");
+            assert_eq!(f.print(), text, "a file nobody changed is printed back");
+        }
+        // a value set on a task is written inline, as `ok` is
+        let mut f = file("title = \"Likes\"\n");
+        f.children = Some(Children::Between { min: None, max: Some(9) });
+        assert_eq!(f.print(), "title = \"Likes\"\nchildren = { max = 9 }\n");
+        f.children = Some(Children::Any);
+        assert_eq!(f.print(), "title = \"Likes\"\nchildren = \"any\"\n");
+        // what is not a limit is one problem, and the rest loads
+        for (text, said) in [
+            ("children = \"many\"\n", "is not a limit"),
+            ("children = {}\n", "says `min`, `max` or both"),
+            ("children = { min = 6, max = 5 }\n", "`min = 6` is more than `max = 5`"),
+            ("children = { least = 2 }\n", "has no key `least`"),
+            ("children = -1\n", "children"),
+        ] {
+            let f = file(&format!("{text}check = \"pytest -q\"\n"));
+            assert_eq!(f.children, None, "{text}");
+            assert_eq!(f.problems.len(), 1, "{text}: {:?}", f.problems);
+            assert!(f.problems[0].contains(said), "{text}: {:?}", f.problems);
+            assert_eq!(f.check.as_deref(), Some("pytest -q"));
+        }
+        assert_eq!(Children::between(2, 5).words(), "2–5");
+        assert_eq!(Children::Between { min: Some(3), max: None }.words(), "at least 3");
+        assert_eq!(Children::Between { min: None, max: Some(9) }.words(), "at most 9");
+        assert_eq!(Children::Any.words(), "any number");
     }
 }

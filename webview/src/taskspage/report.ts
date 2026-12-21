@@ -41,6 +41,14 @@ export function crumbWords(frame: TasksFrame): string[] {
   return [frame.project, ...frame.crumbs.filter((c) => !c.project).map((c) => c.text)];
 }
 
+/** The names of the head that carry the dim count of a parent outside its limit of children: the project's, and each task above the focus and the focus. */
+export function headChildren(frame: TasksFrame): { name: string; count: number; words: string }[] {
+  const out: { name: string; count: number; words: string }[] = [];
+  if (frame.project_children) out.push({ name: frame.project, count: frame.project_children.count, words: frame.project_children.words });
+  for (const c of frame.crumbs) if (!c.project && c.children) out.push({ name: c.text, count: c.children.count, words: c.children.words });
+  return out;
+}
+
 export function drawnOf(seen: Seen): Drawn {
   const { list, kept, frame } = seen;
   const rowWords = (r: TaskListRow) => ({
@@ -57,6 +65,7 @@ export function drawnOf(seen: Seen): Drawn {
     selected: r.id === seen.selected,
     matched: r.matched,
     touch: r.touch?.words ?? null,
+    children: r.children ? { count: r.children.count, words: r.children.words } : null,
   });
   return {
     type: "tasksPageDrawn",
@@ -90,6 +99,7 @@ export function drawnOf(seen: Seen): Drawn {
     rowsTotal: seen.items.filter((i) => i.kind === "row").length,
     rowsDrawn: seen.drawn.length,
     rows: seen.drawn.map(rowWords),
+    headChildren: frame ? headChildren(frame) : [],
     narrow: seen.narrow,
     legend: seen.legend,
     panelHead: seen.panelHead,

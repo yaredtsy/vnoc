@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use super::id::TaskId;
 use super::kinds::Kinds;
+use super::when::Settings;
 use super::task::{Role, Stored, TaskFile, Touch};
 use super::told;
 
@@ -53,6 +54,8 @@ pub struct Plan {
     pub problems: Vec<Problem>,
     /// the kinds of the project (`.vnoc/vnoc.toml`), which the walk reads a task's `kind` through; none for a plan made with no project (`Plan::with_kinds`)
     pub kinds: Arc<Kinds>,
+    /// what the project's and this clone's files of settings say of tasks (`[tasks] children`), which the walk reads under a task's own lines; built in for a plan made with no project
+    pub settings: Arc<Settings>,
 }
 
 /// The order of siblings: by place, and by id between two that have the same.
@@ -192,12 +195,19 @@ pub fn fold_with(files: Vec<(TaskId, TaskFile)>, kinds: Arc<Kinds>) -> Plan {
         unplaced: unplaced.into_iter().collect(),
         problems,
         kinds,
+        settings: Arc::new(Settings::none()),
     };
     plan.compute();
     plan
 }
 
 impl Plan {
+    /// The same plan in a project and a clone whose files of settings say this.
+    pub fn with_settings(mut self, settings: Arc<Settings>) -> Plan {
+        self.settings = settings;
+        self
+    }
+
     /// Everything that is computed from the tree and never stored: the numbers, the states, and the rules of the marks.
     fn compute(&mut self) {
         self.number_the_tree();

@@ -397,6 +397,34 @@ suite("The Tasks page", () => {
     assert.deepStrictEqual(api.webviewErrors(), []);
   });
 
+  test("a parent outside its limit of children has a quiet count after its name: in the tree, the List and the head, with its tooltip, and a parent inside it has none", async function () {
+    this.timeout(120_000);
+    api.tasksPageClick("focus:");
+    api.tasksPageClick("group:plan");
+    api.tasksPageClick("show:all");
+    // the core's List says it: Unit 1 has the part that makes the folder and five parts: six, one more than the limit; Miniblog has the three plans and the units: more than five
+    const core = (await list({})).groups.flatMap((g) => g.rows);
+    const unit = core.find((r) => r.line === "Unit 1");
+    assert.ok(unit, "the core has Unit 1");
+    assert.deepStrictEqual(unit.children, { count: 6, situation: "wide", words: "6 children: the limit is 2–5" });
+    assert.strictEqual(core.find((r) => r.line === "Add likes")?.children, undefined, "two parts: inside");
+    // the page draws the same on the row of the List, and on the head's name of the project
+    await until("the page's row of Unit 1 with its count", () => last()?.rows.find((r) => r.line === "Unit 1")?.children?.count === 6, 60_000);
+    assert.deepStrictEqual(last()!.rows.find((r) => r.line === "Unit 1")!.children, { count: 6, words: "6 children: the limit is 2–5" });
+    assert.strictEqual(last()!.rows.find((r) => r.line === "Add likes")?.children, null, "a parent inside its limit has none");
+    const said = (await list({})).project_children;
+    assert.ok(said && said.situation === "wide" && said.count >= 6, `the core says the top is wide: ${JSON.stringify(said)}`);
+    assert.deepStrictEqual(last()!.headChildren, [{ name: "Miniblog", count: said.count, words: said.words }], "the top has no row of its own: the head says it");
+    // the TASKS section's tree draws it on the same row
+    await until("the tree's row of Unit 1 with its count", () => api.tasksDrawn().at(-1)?.rows.find((r) => r.line === "Unit 1")?.children?.count === 6, 60_000);
+    assert.strictEqual(api.tasksDrawn().at(-1)!.rows.find((r) => r.line === "Add likes")?.children, null);
+    // focused on a wide unit, its own name in the head carries it
+    api.tasksPageOpen({ focus: unit.id });
+    await until("focused on Unit 1", () => last()?.focus === unit.id && last()!.headChildren.some((h) => h.name === "1 Unit 1" || h.name.endsWith("Unit 1")), 60_000);
+    assert.deepStrictEqual(api.webviewErrors(), []);
+    api.tasksPageClick("focus:");
+  });
+
   test("the panel's waits are grouped by where the tasks are, a group opens one level at a time, and flat draws them all and is kept for the workspace", async function () {
     this.timeout(180_000);
     // the leaf that makes the folder of the big plan (the plan names it): every other leaf of it waits for this one

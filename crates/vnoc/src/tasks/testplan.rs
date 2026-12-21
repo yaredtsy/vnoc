@@ -246,6 +246,11 @@ impl Rows {
         self.build(Arc::new(kinds))
     }
 
+    /// The plan, in a project that has these kinds and these files of settings.
+    pub fn plan_in(&self, kinds: super::kinds::Kinds, settings: super::when::Settings) -> Plan {
+        self.build(Arc::new(kinds)).with_settings(Arc::new(settings))
+    }
+
     pub fn plan(&self) -> Plan {
         self.build(Arc::new(super::kinds::Kinds::none()))
     }

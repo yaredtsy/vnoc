@@ -1242,6 +1242,11 @@
           "state": "waiting"
         }
       ],
+      "children": {
+        "count": 6,
+        "situation": "wide",
+        "words": "6 children: the limit is 2–5"
+      },
       "chips": [],
       "commits": [],
       "depth": 0,
@@ -1297,6 +1302,11 @@
           "state": "ready"
         }
       ],
+      "children": {
+        "count": 1,
+        "situation": "single",
+        "words": "1 child: the limit is 2–5"
+      },
       "chips": [],
       "commits": [],
       "depth": 1,
@@ -1387,6 +1397,11 @@
           "state": "waiting"
         }
       ],
+      "children": {
+        "count": 10,
+        "situation": "wide",
+        "words": "10 children: the limit is 2–5"
+      },
       "chips": [],
       "commits": [],
       "depth": 1,
@@ -1927,6 +1942,11 @@
           "state": "waiting"
         }
       ],
+      "children": {
+        "count": 10,
+        "situation": "wide",
+        "words": "10 children: the limit is 2–5"
+      },
       "chips": [],
       "commits": [],
       "depth": 1,
@@ -2017,6 +2037,11 @@
           "state": "waiting"
         }
       ],
+      "children": {
+        "count": 10,
+        "situation": "wide",
+        "words": "10 children: the limit is 2–5"
+      },
       "chips": [],
       "commits": [],
       "depth": 1,
@@ -2107,6 +2132,11 @@
           "state": "waiting"
         }
       ],
+      "children": {
+        "count": 10,
+        "situation": "wide",
+        "words": "10 children: the limit is 2–5"
+      },
       "chips": [],
       "commits": [],
       "depth": 1,
@@ -2197,6 +2227,11 @@
           "state": "waiting"
         }
       ],
+      "children": {
+        "count": 10,
+        "situation": "wide",
+        "words": "10 children: the limit is 2–5"
+      },
       "chips": [],
       "commits": [],
       "depth": 1,
@@ -2594,6 +2629,11 @@
   "problems": [],
   "problems_line": null,
   "project": "Miniblog",
+  "project_children": {
+    "count": 7,
+    "situation": "wide",
+    "words": "7 children: the limit is 2–5"
+  },
   "rev": 0,
   "selection": {
     "arrows": [

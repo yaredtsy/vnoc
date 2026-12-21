@@ -258,6 +258,11 @@
           "at": "2026-12-01T09:30:00Z",
           "words": "Dec 1"
         },
+        "children": {
+          "count": 1,
+          "situation": "single",
+          "words": "1 child: the limit is 2–5"
+        },
         "chips": [],
         "depth": 0,
         "description": "a shop",
@@ -314,6 +319,11 @@
         "changed": {
           "at": "2026-12-01T09:30:00Z",
           "words": "Dec 1"
+        },
+        "children": {
+          "count": 1,
+          "situation": "single",
+          "words": "1 child: the limit is 2–5"
         },
         "chips": [],
         "depth": 0,

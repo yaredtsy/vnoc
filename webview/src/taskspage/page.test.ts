@@ -6,7 +6,7 @@ import type { TaskListRow, TasksList } from "@vnoc/shared/tasks.ts";
 import { COLUMNS, arrowOf, fitHidden, nextSort, shownColumns, templateOf } from "./columns.ts";
 import { dueLook } from "./due.ts";
 import { foldRows, isTree, itemsOf, pageKey, rowsOf } from "./items.ts";
-import { crumbWords, drawnOf } from "./report.ts";
+import { crumbWords, drawnOf, headChildren } from "./report.ts";
 import { chainOf, LAYER } from "./order/chain.ts";
 import { DEFAULT_STATE, askBoardOf, askOf, askOrderOf, askOverviewOf, foldsKey, readKept } from "./state.ts";
 import { ROW_H, scrollTo, windowOf } from "./window.ts";
@@ -170,6 +170,23 @@ test("what the page tells the suite is the words it drew: crumbs, columns, group
   assert.deepEqual(drawn.groups.map((g) => g.title), grouped.groups.map((g) => g.title));
   assert.equal(drawn.rows[0].line, rows(grouped)[0].node?.name ?? rows(grouped)[0].line, "a node is named by its name");
   assert.equal(drawn.turnCount, 2);
+});
+
+test("the head says which of its names carry the dim count of a parent outside its limit, as the core said it, and the rows carry theirs", () => {
+  const wide = { count: 7, situation: "wide" as const, words: "7 children: the limit is 2–5" };
+  const single = { count: 1, situation: "single" as const, words: "1 child: the limit is 2–5" };
+  assert.deepEqual(headChildren(all), [], "a plan inside its limits says nothing");
+  const top = { ...all, project_children: wide };
+  assert.deepEqual(headChildren(top), [{ name: top.project, count: 7, words: "7 children: the limit is 2–5" }]);
+  // focused: the project's name, and the crumbs that carry one (the project's own crumb is its name, not a second mark)
+  const focused = { ...grouped, project_children: wide, crumbs: grouped.crumbs.map((c, i) => (i === grouped.crumbs.length - 1 ? { ...c, children: single } : c)) };
+  const names = headChildren(focused).map((h) => h.name);
+  assert.deepEqual(names, [grouped.project, grouped.crumbs.filter((c) => !c.project).at(-1)!.text]);
+  const items = itemsOf(grouped, new Set(), false);
+  const first = rowsOf(items)[0];
+  const marked = drawnOf({ kept: { ...DEFAULT_STATE }, search: "", list: grouped, frame: focused, overview: null, order: null, backlog: null, board: null, items, drawn: [{ ...first, children: wide }], turnOpen: false, turnCount: null, selected: null, panel: null, panelHead: null, panelBlocks: [], open: new Set(), narrow: false, legend: false });
+  assert.deepEqual(marked.rows[0].children, { count: 7, words: "7 children: the limit is 2–5" });
+  assert.deepEqual(marked.headChildren.map((h) => h.count), [7, 1]);
 });
 
 test("the five views are what was kept, and one that is none of them is the Overview; every view is asked only where the page is", () => {

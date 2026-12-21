@@ -27,7 +27,6 @@ use crate::tasks::edit::{self, AddSpec, EditSpec, MoveTo};
 use crate::tasks::ghosts;
 use crate::tasks::here::{self, Env};
 use crate::tasks::id::TaskId;
-use crate::tasks::kinds::Kinds;
 use crate::tasks::list::{self, ListAsk, NodeAsk};
 use crate::tasks::order::{self, Folds, OrderAsk};
 use crate::tasks::overview::{self, OverviewAsk};
@@ -47,7 +46,7 @@ const POLL: Duration = Duration::from_secs(1);
 fn open_store(state: &State) -> Result<Store, ResponseError> {
     let project = open_project(state)?;
     let place = Place::find(project).map_err(internal)?;
-    Ok(Store::open(place).with_kinds(Kinds::read(project.git_root())))
+    Ok(Store::open(place).in_project(project.git_root()))
 }
 
 /// What a request asks for.
