@@ -3,7 +3,7 @@
 
 import type { DocFormat } from "./docFormat";
 import type { ContextId, Intent, Session } from "./session";
-import type { BacklogDrawn, BoardDrawn, OnCodeDrawn, OrderDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TaskPageRef, TaskPanelState, TasksList, TasksBacklog, TasksBacklogParams, TasksBoard, TasksBoardParams, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
+import type { BacklogDrawn, BoardDrawn, OnCodeDrawn, OrderDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskDocChange, TaskNodes, TaskNodesParams, TaskPageRef, TaskPanelState, TasksList, TasksBacklog, TasksBacklogParams, TasksBoard, TasksBoardParams, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
 import type { AsWritten, Place, SettingChoice, StopId, TourAskAnswer, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourSettingsAnswer, TourUnreadable, TourView } from "./tours";
 
 export type Kind = "folder" | "file" | "class" | "function";
@@ -458,6 +458,8 @@ export interface Requests {
   taskEdit: { params: { id: string; field: "title" | "description" | "why"; text: string; touch?: string }; result: void };
   /** `✎` on one of a task's own documents: its file opens in an editor tab, saved through the core (`edit --doc`) */
   taskEditDoc: { params: { id: string; file: string }; result: void };
+  /** The viewer of a task's documents changed one of its own (`TaskDocRow.doc` names it): marked `always` or not, put at a place (a drag: the core's `edit --doc <name> --at <n>`), or taken away (🗑: the host asks first). The host sends the core's `edit`, by you, and says what came back */
+  taskDoc: { params: { id: string; doc: string; change: TaskDocChange }; result: void };
   /** **Open** on a page for people (`.html`, docs/29-tasks/build/06 FR9): it opens in an editor tab of its own (*likes-flow.html · Add likes*), in the sandboxed viewer of the docs (`docs/36` §4). One tab for each page: opened again, it is shown again */
   taskOpenPage: { params: TaskPageRef; result: void };
   /** The page a tab shows (`TaskPageRef`): its text as the core's panel has it (a file of the folder of task `id`) or as the editor has it (a `path` of the repository: unsaved typing shows), and the tab's title. `text: null`: the page is not there any more. The tab asks again on each `tasksChanged` */
@@ -567,6 +569,26 @@ export interface Events {
 }
 
 /** webview → extension, no answer. */
+/** The documents viewer of a task's panel as laid out (what the extension's test suite reads): the document it shows, and the body's height against the most it may be. */
+export interface ViewerDrawn {
+  /** the file or path of the document shown */
+  at: string;
+  /** its place among the task's own, null for one from above */
+  n: number | null;
+  /** the title of the task above it is from, null when it is the task's own */
+  from: string | null;
+  page: boolean;
+  /** the page is in a frame */
+  framed: boolean;
+  /** the body's height in px, and the most the viewer may be (the panel's visible height) */
+  height: number;
+  max: number | null;
+  /** the words are longer than the body and scroll inside it */
+  scrolls: boolean;
+  /** the dropdown's rows while it is open; 0 shut */
+  options: number;
+}
+
 export type Notes =
   | { type: "intent"; context: ContextId; intent: Intent } // the one way a webview changes the session
   | { type: "rendered"; context: string; visible: number; hidden: number; callCards: number; chevrons: number } // the extension's test suite uses it; `context`: the context the canvas drew; `callCards`: call cards drawn; `chevrons`: function and class cards that show a chevron for their calls
@@ -626,6 +648,10 @@ export type Notes =
       selected: string | null;
       /** the page's panel is showing this task (null: closed) */
       panel: string | null;
+      /** the page's panel's width in px as laid out; null while it is closed or under the rows */
+      panelWidth: number | null;
+      /** the page's panel's documents viewer as laid out (null: closed, or the task has no document) */
+      panelViewer: ViewerDrawn | null;
       /** the blocks of the page's panel, as drawn, in order: each one's name and count (empty while the panel is closed) */
       panelBlocks: { name: string; count: number | null; waits?: { mode: string; items: { number: string | null; group: boolean; open: boolean; depth: number; words: string | null }[] } | null }[];
       /** the one line instead of rows: no store, no plan */
@@ -691,6 +717,8 @@ export type Notes =
       blocks: { name: string; count: number | null; waits?: { mode: string; items: { number: string | null; group: boolean; open: boolean; depth: number; words: string | null }[] } | null }[];
       /** each document of the Documents block whose words are drawn: its file and how many lines of it */
       docsShown: { file: string; lines: number }[];
+      /** the documents viewer as laid out: the document it shows and how tall its body is (null: the task has no document) */
+      viewer: ViewerDrawn | null;
     } // the canvas's task panel drew this (`blocks`: each block of the Brief tab, read from the page as drawn; `docsShown`: the lines of each document drawn; `sections`: what the Brief tab drew from the core's sections, in its words; `mono`: the text of the panel that is set in the editor's font, read from the page as drawn: addresses, commands and ids and nothing else; `plan`: a proposed task's summary line, `buttons`: the verbs it has, in the order drawn; `id`: the selected task, null: no panel; `gone`: the core's words when the task is not in the store any more; `head`: its row's words; `under`: the line above it, `holder`: who has it; `children` and `dropped`: a parent's rows, each with its bar as `n state`; `log`: the entries, oldest first; `handover`: what `▶` copies, `copied`: it was just copied, `title`: its own title as written, `controls`: what the panel draws to edit it, from the core's `allows`: `title`, `description`, `why` (on each touch) and `documents` (`✎` on a file, `+ document`)): the extension's test suite uses it
   | { type: "docPanel"; open: boolean; node: string | null } // the canvas's doc panel (the bar's ⓘ) opened or closed, and the node it shows: the extension's test suite uses it
   | { type: "searchDim"; query: string; dimmed: string[] } // the canvas applied an answer of `searchCards` (`query`: the text it answers, `dimmed`: the ids of the cards it dimmed, the selected one never among them; a call card with no key is dimmed), and once with `dimmed: []` when the search ended: the extension's test suite uses it

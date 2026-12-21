@@ -1,6 +1,7 @@
 // What the suite reads of the blocks of the Brief tab (docs/29-tasks/build/05 TK38b): their names and counts in the order they stand on the page, and the documents as drawn, read from the page as it is laid out and not from
 // what the components mean to do.
 
+import type { ViewerDrawn } from "@vnoc/shared/messages.ts";
 import type { TaskDrawn } from "./drawn.ts";
 
 /** Each block under `root`, in document order: its name, and the count at it (null: none). */
@@ -30,7 +31,26 @@ function waitsOf(block: Element): NonNullable<TaskDrawn["blocks"][number]["waits
   };
 }
 
-/** The lines of each document drawn, and whether **Show all** is there. */
+/** The documents viewer as laid out: the document it shows, how tall its body is against the most it may be, and whether the words scroll inside it. Null when there is none. */
+export function viewerOf(root: Element): ViewerDrawn | null {
+  const v = root.querySelector("[data-part=document-viewer]");
+  if (!v) return null;
+  const body = v.querySelector("[data-part=document-text], [data-part=document-page]") as HTMLElement | null;
+  const max = Number(v.getAttribute("data-max"));
+  return {
+    at: v.getAttribute("data-file") ?? "",
+    n: v.getAttribute("data-n") === "" || v.getAttribute("data-n") === null ? null : Number(v.getAttribute("data-n")),
+    from: v.getAttribute("data-from-title") || null,
+    page: v.getAttribute("data-page") === "true",
+    framed: v.querySelector("iframe") !== null,
+    height: body ? Math.round(body.getBoundingClientRect().height) : 0,
+    max: max > 0 ? max : null,
+    scrolls: body ? body.scrollHeight > body.clientHeight + 1 : false,
+    options: v.querySelectorAll("[data-part=document-option]").length,
+  };
+}
+
+/** The lines of each document drawn. */
 export function docsShownOf(root: Element): TaskDrawn["docsShown"] {
   return Array.from(root.querySelectorAll("[data-part=document-text]")).map((text) => ({
     file: text.getAttribute("data-file") ?? "",

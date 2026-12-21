@@ -30,6 +30,8 @@ export interface Seen {
   selected: string | null;
   panel: string | null;
   panelHead: string | null;
+  panelWidth: number | null;
+  panelViewer: Drawn["panelViewer"];
   panelBlocks: { name: string; count: number | null; waits?: { mode: string; items: { number: string | null; group: boolean; open: boolean; depth: number; words: string | null }[] } | null }[];
   open: ReadonlySet<string>;
   narrow: boolean;
@@ -103,6 +105,8 @@ export function drawnOf(seen: Seen): Drawn {
     narrow: seen.narrow,
     legend: seen.legend,
     panelHead: seen.panelHead,
+    panelWidth: seen.panelWidth,
+    panelViewer: seen.panelViewer,
     panelBlocks: seen.panelBlocks,
   };
 }

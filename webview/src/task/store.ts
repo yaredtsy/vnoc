@@ -27,9 +27,14 @@ interface Held {
   waitsMode: "tree" | "flat";
   /** the groups of the two blocks that are opened, as `<block>:<task id>`; a task's own panel, forgotten with it */
   waitsOpen: string[];
+  /** the document the viewer shows, by its key (`panel/viewer.ts`); none: the first. A task's own panel, forgotten with it */
+  docChosen: string | null;
 }
 
-export const useTaskPanel = create<Held>(() => ({ editing: null, selected: null, answer: null, tab: "brief", copied: false, dismissed: null, rulesOpen: [], waitsMode: "tree", waitsOpen: [] }));
+export const useTaskPanel = create<Held>(() => ({ editing: null, selected: null, answer: null, tab: "brief", copied: false, dismissed: null, rulesOpen: [], waitsMode: "tree", waitsOpen: [], docChosen: null }));
+
+/** The viewer shows this document (`panel/viewer.ts`: `docKey`). */
+export const chooseDoc = (key: string | null) => useTaskPanel.setState({ docChosen: key });
 
 /** A rule of several lines: its first is drawn, and a click draws the rest (or takes them away again). */
 export const toggleRule = (index: number) => useTaskPanel.setState((s) => ({ rulesOpen: s.rulesOpen.includes(index) ? s.rulesOpen.filter((i) => i !== index) : [...s.rulesOpen, index] }));
@@ -88,7 +93,7 @@ function selectedNow(id: string | null, from?: "page"): void {
   const same = useTaskPanel.getState().selected === id;
   // the same task clicked again, outside the page, opens the dock's panel that its ✕ closed; the page's panel opens on a click on the page (`reopenPanel`)
   const reopen = !ON_PAGE && from !== "page";
-  useTaskPanel.setState(same ? (reopen ? { selected: id, dismissed: null } : { selected: id }) : { selected: id, answer: null, tab: "brief", editing: null, dismissed: null, rulesOpen: [], waitsOpen: [] });
+  useTaskPanel.setState(same ? (reopen ? { selected: id, dismissed: null } : { selected: id }) : { selected: id, answer: null, tab: "brief", editing: null, dismissed: null, rulesOpen: [], waitsOpen: [], docChosen: null });
   loadPanel();
 }
 

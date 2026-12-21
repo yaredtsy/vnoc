@@ -367,6 +367,34 @@ suite("The Tasks page", () => {
     assert.deepStrictEqual(last()!.crumbs, ["Miniblog", "1 Add likes"]);
   });
 
+  test("the panel's left edge drags to resize it: the width is kept for the window across a close and an open, and at its widest the List keeps its room", async function () {
+    this.timeout(90_000);
+    api.tasksPageClick("width:1400");
+    api.tasksPageClick(`row:${likes}`);
+    await until("the panel beside the rows", () => !last()!.narrow && last()!.panel === likes && last()!.panelWidth !== null, 30_000);
+    assert.strictEqual(last()!.panelWidth, 420, "until it is dragged");
+    api.tasksPageClick("panelwidth:640");
+    await until("640", () => last()!.panelWidth === 640, 30_000);
+    await until("kept", () => api.tasksPageKept()?.panel === 640, 30_000);
+    // the least, and the most: the List keeps the three columns that stay, each at its least (56 + 180 + 104), and the bar
+    api.tasksPageClick("panelwidth:10");
+    await until("the least", () => last()!.panelWidth === 300, 30_000);
+    api.tasksPageClick("panelwidth:5000");
+    await until("the most", () => last()!.panelWidth === 1400 - 346, 30_000);
+    assert.ok(1400 - last()!.panelWidth! >= 346, "the List keeps its room");
+    // closed and opened again: the width is the one kept
+    api.tasksPageClick("panelwidth:640");
+    await until("kept again", () => api.tasksPageKept()?.panel === 640, 30_000);
+    api.tasksPageClose();
+    await until("closed", () => !api.tasksPageIsOpen());
+    const before = api.tasksPageDrawn().length;
+    await vscode.commands.executeCommand("vnoc.openTasks");
+    await until("drawn again", () => api.tasksPageDrawn().length > before && last()!.panel !== null, 30_000);
+    api.tasksPageClick("width:1400");
+    await until("640 again", () => last()!.panelWidth === 640, 30_000);
+    api.tasksPageClick("width:");
+  });
+
   test("`⌖` and the status bar open the page where they were asked to: focused, or on Your turn", async function () {
     this.timeout(60_000);
     api.tasksPageClose();

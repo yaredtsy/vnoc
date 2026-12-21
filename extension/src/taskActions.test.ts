@@ -309,3 +309,30 @@ test("a page of the repository is read only from inside it: a path out of it, or
   assert.equal(insideRepo(root, "docs/../flow.html"), "/work/miniblog/flow.html");
   for (const out of ["../outside.html", "docs/../../outside.html", "/etc/passwd.html", "/work/miniblog-other/a.html"]) assert.equal(insideRepo(root, out), null, out);
 });
+
+test("a change from the viewer is the core's own edit --doc: marked, placed, or taken away; the delete asks first and dismissed sends nothing", async () => {
+  const h = host();
+  await h.actions.doc("ab12", "spec.md", { always: true });
+  await h.actions.doc("ab12", "spec.md", { at: 1 });
+  assert.deepEqual(
+    h.sent.map((s) => s.params),
+    [
+      { verb: "edit", id: "ab12", doc: "spec.md", always: true },
+      { verb: "edit", id: "ab12", doc: "spec.md", at: 1 },
+    ],
+  );
+  assert.deepEqual(h.said.map((s) => s.level), ["info", "info"], "what came back is said");
+  // 🗑: a message with one button; dismissed, nothing is sent
+  const asked = host({ say: [undefined] });
+  await asked.actions.doc("ab12", "spec.md", { remove: true });
+  assert.deepEqual(asked.said, [{ level: "warn", text: "Delete spec.md? Its file is taken away from the task.", buttons: ["Delete spec.md"] }]);
+  assert.deepEqual(asked.sent, []);
+  // the button: it is sent, by you
+  const yes = host({ say: ["Delete spec.md"] });
+  await yes.actions.doc("ab12", "spec.md", { remove: true });
+  assert.deepEqual(yes.sent.map((s) => s.params), [{ verb: "edit", id: "ab12", doc: "spec.md", remove: true }]);
+  // a refusal of the core (a place that does not fit) is said as an error
+  const refused = host({ reply: { ok: false, text: "refused: 1 reason\n  1. the task has 3 documents of its own", refusals: [] } });
+  await refused.actions.doc("ab12", "spec.md", { at: 9 });
+  assert.equal(refused.said[0].level, "error");
+});

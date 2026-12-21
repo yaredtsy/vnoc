@@ -1,6 +1,6 @@
 import * as path from "node:path";
 
-import type { TaskAsk, TaskButton, TaskDoAnswer, TaskPageRef, TaskRow, TasksDoParams, TasksTrash } from "@vnoc/shared/tasks.ts";
+import type { TaskAsk, TaskButton, TaskDoAnswer, TaskDocChange, TaskPageRef, TaskRow, TasksDoParams, TasksTrash } from "@vnoc/shared/tasks.ts";
 
 // What a click on a button of a task does in the host (docs/29-tasks/build/05 TK24), and what making and changing a task does (TK24a). The button, with what it asks first, is the core's (`vnoc/task`,
 // `vnoc/tasksTurn`): this file asks it in VS Code's own input box (one line, Enter sends, Escape cancels), a pick or one yes, sends the verb to the core (`vnoc/tasksDo`, by you) and says what came back.
@@ -202,6 +202,18 @@ export class TaskActions {
   /** `✎` on one of a task's own documents: the file opens in an editor tab; saving it sends the text (`saveDoc`). */
   editDoc(id: string, name: string): void {
     this.deps.openDoc(id, name);
+  }
+
+  /**
+   * The viewer changed one of the task's own documents (`build/06` DOC1): marked `always` or not, put at a place, or taken away. It is sent as the core's own `edit --doc`, by you, and what came back is said. 🗑 asks first, in a
+   * message with one button: dismissed, nothing is sent. Which documents may be changed, and where one may go, are the core's (it refuses a place that does not fit, and says why).
+   */
+  async doc(id: string, doc: string, change: TaskDocChange): Promise<void> {
+    if ("remove" in change) {
+      const yes = `Delete ${doc}`;
+      if ((await this.deps.say("warn", `Delete ${doc}? Its file is taken away from the task.`, [yes])) !== yes) return;
+    }
+    await this.send({ verb: "edit", id, doc, ...change }, "Edit");
   }
 
   /** The text the editor tab of a document shows: the file as the core's panel has it (none: empty, a file that is not written yet). */

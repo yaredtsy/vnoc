@@ -13,3 +13,6 @@ export function pageRefOf(data: Record<string, string | undefined>): TaskPageRef
 
 /** What the viewer is given for a page as its key (the host's notes name the page by it): a task's page has no folder of its own, so no relative link has anything to be relative to. */
 export const pageKey = (ref: TaskPageRef): string => (ref.file !== undefined ? `vnoc-task:/${ref.id}/documents/${ref.file}` : `vnoc-task:/${ref.id}/path/${ref.path}`);
+
+/** The key the panel's own preview of a page gives the viewer: not the tab's key, so that what the host is told of one is not taken for the other. */
+export const previewKey = (ref: TaskPageRef): string => `${pageKey(ref)}#panel`;

@@ -21,8 +21,15 @@ const rows = (list: TasksList): TaskListRow[] => list.groups.flatMap((g) => g.ro
 test("a kept state is read defensively: what is wrong in it is the default, and an unknown column is not hidden", () => {
   assert.deepEqual(readKept(null), DEFAULT_STATE);
   assert.deepEqual(readKept("nonsense"), DEFAULT_STATE);
-  assert.deepEqual(readKept({ focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size", "number", 3], open: ["a", 1, "b"] }), { view: "overview", focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size"], open: ["a", "b"], code: "all", order: {}, board: "cards" });
+  assert.deepEqual(readKept({ focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size", "number", 3], open: ["a", 1, "b"] }), { view: "overview", focus: "k1a0", group: "file", show: "leaves", sort: { by: "due", desc: true }, hidden: ["size"], open: ["a", "b"], code: "all", order: {}, board: "cards", panel: null });
   assert.deepEqual(readKept({ focus: "", group: 7, show: "weird", sort: { by: 1 } }), DEFAULT_STATE);
+});
+
+test("the panel's width is kept as a number of px and read back as one, and anything else is none", () => {
+  assert.equal(DEFAULT_STATE.panel, null);
+  assert.equal(readKept({ panel: 512 }).panel, 512);
+  assert.equal(readKept({ panel: "512" }).panel, null);
+  assert.equal(readKept({ panel: 3 }).panel, null, "under the least a panel has");
 });
 
 test("the first view is the Overview, and the List is kept when it was the one on screen; a view nobody knows is the Overview", () => {
@@ -163,7 +170,7 @@ test("what the page tells the suite is the words it drew: crumbs, columns, group
   assert.deepEqual(crumbWords(grouped), [grouped.project, "1 Add likes"]);
   assert.deepEqual(crumbWords(all), [all.project], "at the top: the project's name alone, a title");
   const items = itemsOf(grouped, new Set(), false);
-  const drawn = drawnOf({ kept: { ...DEFAULT_STATE, group: "file", show: "leaves", hidden: ["kind"] }, search: "", list: grouped, frame: grouped, overview: null, order: null, backlog: null, board: null, items, drawn: rowsOf(items).slice(0, 3), turnOpen: false, turnCount: 2, selected: null, panel: null, panelHead: null, panelBlocks: [], open: new Set(), narrow: false, legend: false });
+  const drawn = drawnOf({ kept: { ...DEFAULT_STATE, group: "file", show: "leaves", hidden: ["kind"] }, search: "", list: grouped, frame: grouped, overview: null, order: null, backlog: null, board: null, items, drawn: rowsOf(items).slice(0, 3), turnOpen: false, turnCount: 2, selected: null, panel: null, panelHead: null, panelWidth: null, panelViewer: null, panelBlocks: [], open: new Set(), narrow: false, legend: false });
   assert.deepEqual(drawn.columns, ["#", "Task", "State", "Who / waits for", "Size", "Due", "Changed"]);
   assert.equal(drawn.rowsDrawn, 3);
   assert.equal(drawn.rowsTotal, rows(grouped).length);
@@ -184,7 +191,7 @@ test("the head says which of its names carry the dim count of a parent outside i
   assert.deepEqual(names, [grouped.project, grouped.crumbs.filter((c) => !c.project).at(-1)!.text]);
   const items = itemsOf(grouped, new Set(), false);
   const first = rowsOf(items)[0];
-  const marked = drawnOf({ kept: { ...DEFAULT_STATE }, search: "", list: grouped, frame: focused, overview: null, order: null, backlog: null, board: null, items, drawn: [{ ...first, children: wide }], turnOpen: false, turnCount: null, selected: null, panel: null, panelHead: null, panelBlocks: [], open: new Set(), narrow: false, legend: false });
+  const marked = drawnOf({ kept: { ...DEFAULT_STATE }, search: "", list: grouped, frame: focused, overview: null, order: null, backlog: null, board: null, items, drawn: [{ ...first, children: wide }], turnOpen: false, turnCount: null, selected: null, panel: null, panelHead: null, panelWidth: null, panelViewer: null, panelBlocks: [], open: new Set(), narrow: false, legend: false });
   assert.deepEqual(marked.rows[0].children, { count: 7, words: "7 children: the limit is 2–5" });
   assert.deepEqual(marked.headChildren.map((h) => h.count), [7, 1]);
 });

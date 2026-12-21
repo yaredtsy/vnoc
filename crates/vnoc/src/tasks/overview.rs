@@ -262,7 +262,7 @@ pub struct DocRow {
     /// whose it is: `this task`, `the project`, or the title of the task above
     pub from: String,
     pub from_id: String,
-    /// an `.html` page
+    /// a page for people: a `path` that ends in `.html` (`docs::is_page`); a click opens it live in a tab of its own
     pub html: bool,
 }
 
@@ -953,7 +953,7 @@ pub fn overview(
             let at = d.path.clone().or_else(|| d.url.clone()).unwrap_or_default();
             docs.push(DocRow {
                 kind: if d.path.is_some() { "path" } else { "url" },
-                html: at.ends_with(".html") || at.ends_with(".htm"),
+                html: d.path.is_some() && super::docs::is_page(&at),
                 at,
                 name: d.name.clone(),
                 why: d.why.clone().unwrap_or_default(),
@@ -1514,7 +1514,7 @@ mod tests {
         let likes = n(&plan, "1");
         rows.also(
             &likes,
-            "[[doc]]\npath = \"docs/likes.html\"\nwhy = \"what a like is\"",
+            "[[doc]]\npath = \"docs/likes.html\"\nwhy = \"what a like is\"\n\n[[doc]]\npath = \"docs/old.htm\"\nwhy = \"not a page\"\n\n[[doc]]\nurl = \"https://example.com/x.html\"\nwhy = \"a url is never a page\"",
         );
         let plan = rows.plan();
         let code = ListCode::parse(CODE);
@@ -1545,6 +1545,8 @@ mod tests {
             [
                 ("plan", "plan.md", "Likes", "this task"),
                 ("path", "docs/likes.html", "what a like is", "this task"),
+                ("path", "docs/old.htm", "not a page", "this task"),
+                ("url", "https://example.com/x.html", "a url is never a page", "this task"),
                 (
                     "path",
                     "docs/style.md",
@@ -1559,7 +1561,10 @@ mod tests {
                 ),
             ]
         );
-        assert!(v.documents.rows[1].html && !v.documents.rows[2].html);
+        assert!(v.documents.rows[1].html && !v.documents.rows[2].html && !v.documents.rows[3].html);
+        // a page is a path that ends in `.html` (`docs::is_page`): `.htm` is not one, and a url never is
+        let html: Vec<(&str, bool)> = v.documents.rows.iter().map(|r| (r.at.as_str(), r.html)).collect();
+        assert!(html.contains(&("docs/old.htm", false)) && html.contains(&("https://example.com/x.html", false)), "{html:?}");
         // at the top: the project's own
         let v = overview(
             &plan,

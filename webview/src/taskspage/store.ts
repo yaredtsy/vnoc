@@ -185,6 +185,8 @@ export const setCursor = (cursor: string | null) => usePage.setState({ cursor })
 export const setTurnOpen = (turnOpen: boolean) => usePage.setState({ turnOpen });
 export const setLegend = (legendOpen: boolean) => usePage.setState({ legendOpen });
 export const setProblemsOpen = (problemsOpen: boolean) => usePage.setState({ problemsOpen });
+/** The panel beside the views was dragged to this width (px), kept for the window. */
+export const setPanelWidth = (panel: number | null) => change({ panel }, false);
 export const holdWidth = (heldWidth: number | null) => usePage.setState({ heldWidth });
 export const askForSearch = () => usePage.setState((s) => ({ searchAsk: s.searchAsk + 1 }));
 

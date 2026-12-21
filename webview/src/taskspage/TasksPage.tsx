@@ -12,7 +12,7 @@ import { focusedNode, selectedNode } from "../task/codeNode.ts";
 import { ChildCount } from "../task/look/ChildCount.tsx";
 import { Legend } from "../task/look/Legend.tsx";
 import { TaskPanel } from "../task/TaskPanel.tsx";
-import { blocksOf } from "../task/blocks.ts";
+import { blocksOf, viewerOf } from "../task/blocks.ts";
 import { reopenPanel, useTaskPanel } from "../task/store.ts";
 import { BacklogView } from "./backlog/BacklogView.tsx";
 import { drawnBacklog } from "./backlog/drawn.ts";
@@ -25,8 +25,10 @@ import { OrderView } from "./order/OrderView.tsx";
 import { drawnOverview } from "./overview/drawn.ts";
 import { OverviewView } from "./overview/OverviewView.tsx";
 import { drawnOf } from "./report.ts";
-import { askForSearch, chainLeaf, frameOf, holdWidth, loadList, pickArrow, setBoardShow, setHelp, setHovered, setCopied, setCursor, setCode, setFocus, setGroup, setHidden, setLegend, setOpen, setAllLanes, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, toggleLane, up, usePage } from "./store.ts";
+import { askForSearch, chainLeaf, frameOf, holdWidth, loadList, pickArrow, setBoardShow, setHelp, setHovered, setCopied, setCursor, setCode, setFocus, setGroup, setHidden, setLegend, setOpen, setAllLanes, setPanelWidth, setProblemsOpen, setSearch, setShow, setSort, setTurnOpen, setView, showDrafts, toggleColumn, toggleLane, up, usePage } from "./store.ts";
 import { nextSort } from "./columns.ts";
+import { PanelResize } from "./PanelResize.tsx";
+import { panelWidthOf } from "./panelWidth.ts";
 import { windowOf } from "./window.ts";
 import { YourTurn } from "./YourTurn.tsx";
 
@@ -62,6 +64,8 @@ export function TasksPage() {
   const [top, setTop] = useState(0);
   // for the suite: the page held to a height (the window it stands for), and a box that was scrolled (the report is made again)
   const [heldHeight, setHeldHeight] = useState<number | null>(null);
+  // the panel as wide as its edge is being dragged now (none: the width that was kept)
+  const [live, setLive] = useState<number | null>(null);
   const [boxMoved, setBoxMoved] = useState(0);
   const [height, setHeight] = useState(480);
   const open = useMemo(() => new Set(kept.open), [kept.open]);
@@ -74,6 +78,8 @@ export function TasksPage() {
   const width = heldWidth ?? wide;
   const narrow = width < NARROW;
   const panelShown = selected !== null && dismissed !== selected;
+  // the panel beside the views: the width kept for the window, held where the List keeps its room; the width of the drag while it lasts
+  const panelPx = live ?? panelWidthOf(kept.panel, width);
 
   useEffect(() => {
     const measure = () => setWide(window.innerWidth);
@@ -160,8 +166,8 @@ export function TasksPage() {
   };
 
   // the extension's test suite cannot click in a webview: it sends the click
-  const latest = useRef({ rows, items, list, frame, doKey, turnOpen, legendOpen, problemsOpen, selected, turn, backlog, order });
-  latest.current = { rows, items, list, frame, doKey, turnOpen, legendOpen, problemsOpen, selected, turn, backlog, order };
+  const latest = useRef({ rows, items, list, frame, doKey, turnOpen, legendOpen, problemsOpen, selected, turn, backlog, order, width });
+  latest.current = { rows, items, list, frame, doKey, turnOpen, legendOpen, problemsOpen, selected, turn, backlog, order, width };
   useEffect(
     () =>
       on("viewCommand", ({ name, key }) => {
@@ -209,6 +215,9 @@ export function TasksPage() {
             return;
           case "width":
             return holdWidth(arg === "" ? null : Number(arg));
+          case "panelwidth":
+            // the panel dragged to this width, as the bar keeps it when it lets go
+            return setPanelWidth(panelWidthOf(Number(arg), now.width));
           case "height":
             return setHeldHeight(arg === "" ? null : Number(arg));
           case "key":
@@ -284,8 +293,8 @@ export function TasksPage() {
   useEffect(() => {
     // the blocks of the panel as laid out (it is in this page, and has been drawn by now)
     const panelBox = box.current?.querySelector("[data-part=task-panel]");
-    post(drawnOf({ kept, search, list, frame, overview: view === "overview" && overview !== null ? drawnOverview(box.current) : null, order: view === "order" && order !== null ? drawnOrder(box.current, picked, chained) : null, backlog: view === "backlog" && backlog !== null ? drawnBacklog(box.current, copied) : null, board: view === "board" && board !== null ? drawnBoard(box.current, hovered) : null, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, panelBlocks: panelShown && panelBox ? blocksOf(panelBox) : [], open, narrow, legend: legendOpen }));
-  }, [kept, search, list, overview, order, backlog, board, hovered, picked, chained, help, copied, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen, heldHeight, boxMoved, waitsMode, waitsOpen]);
+    post(drawnOf({ kept, search, list, frame, overview: view === "overview" && overview !== null ? drawnOverview(box.current) : null, order: view === "order" && order !== null ? drawnOrder(box.current, picked, chained) : null, backlog: view === "backlog" && backlog !== null ? drawnBacklog(box.current, copied) : null, board: view === "board" && board !== null ? drawnBoard(box.current, hovered) : null, items, drawn, turnOpen, turnCount: turn?.count ?? null, selected, panel: panelShown ? selected : null, panelHead, panelWidth: panelShown && panelBox && !narrow ? Math.round(panelBox.getBoundingClientRect().width) : null, panelViewer: panelShown && panelBox ? viewerOf(panelBox) : null, panelBlocks: panelShown && panelBox ? blocksOf(panelBox) : [], open, narrow, legend: legendOpen }));
+  }, [kept, search, list, overview, order, backlog, board, hovered, picked, chained, help, copied, view, frame, items, drawn, turnOpen, turn, selected, panelShown, panelHead, panelAnswer, open, narrow, legendOpen, heldHeight, boxMoved, waitsMode, waitsOpen, panelPx]);
 
   const crumbs = frame?.crumbs.filter((c) => !c.project) ?? [];
   const yours = turn?.count ?? 0;
@@ -459,7 +468,8 @@ export function TasksPage() {
             </>
           )}
         </div>
-        {panelShown && <TaskPanel side={narrow ? "under" : "right"} />}
+        {panelShown && !narrow && <PanelResize width={panelPx} page={width} onLive={setLive} onKeep={setPanelWidth} />}
+        {panelShown && <TaskPanel side={narrow ? "under" : "right"} width={panelPx} />}
       </div>
     </div>
   );

@@ -454,3 +454,103 @@ suite("what a task does not allow has no control", () => {
     assert.strictEqual((await tree()).rev, rev);
   });
 });
+
+suite("the documents viewer (docs/29-tasks/build/06 DOC1)", () => {
+  const docsOf = () => lastPanel()!.sections!.documents.docs;
+  const own = () => docsOf().filter((d) => d.from === null).map((d) => d.at);
+  const viewer = () => lastPanel()!.viewer;
+
+  test("the first document is shown when the panel opens; a pick shows another, and a page is shown live in a frame of the panel's own", async function () {
+    this.timeout(90_000);
+    const likes = (await rowOf("Add likes")).id;
+    await open(likes, "Add likes");
+    await until("the viewer", () => viewer() !== null && lastPanel()!.id === likes, 30_000);
+    assert.strictEqual(viewer()!.at, docsOf()[0].at, "the first of the core's list");
+    assert.strictEqual(docsOf()[0].n, 1);
+    // the page: its frame is in the panel, with no tab opened for it
+    const at = docsOf().findIndex((d) => d.at === "likes-flow.html");
+    api.tasksClick(`docpick:${at}`);
+    await until("the page in the viewer", () => viewer()?.at === "likes-flow.html" && viewer()!.framed, 30_000);
+    assert.strictEqual(viewer()!.page, true);
+    assert.deepStrictEqual(api.taskPageTabs(), [], "the viewer opens no tab");
+    // a document with words: its words, no frame
+    api.tasksClick("docpick:0");
+    await until("words again", () => viewer()?.at === docsOf()[0].at && !viewer()!.framed, 30_000);
+  });
+
+  test("a drop puts a document at the core's place for it, the same as `edit --doc <name> --at <n>`; one from above has none to move", async function () {
+    this.timeout(90_000);
+    const likes = (await rowOf("Add likes")).id;
+    await open(likes, "Add likes");
+    vnoc(["edit", likes, "--doc", "viewer-notes.md", "--file", "-"], "words of the viewer's test\n");
+    await until("it is the last of its own", () => own().at(-1) === "viewer-notes.md", 30_000);
+    const was = own();
+    const from = docsOf().findIndex((d) => d.at === "viewer-notes.md");
+    api.tasksClick(`docmove:${from}:1`);
+    await until("it is the first", () => own()[0] === "viewer-notes.md", 30_000);
+    assert.deepStrictEqual(own(), ["viewer-notes.md", ...was.filter((a) => a !== "viewer-notes.md")], "the others moved down, in their order");
+    assert.deepStrictEqual(docsOf().filter((d) => d.from === null).map((d) => d.n), docsOf().filter((d) => d.from === null).map((_, i) => i + 1), "numbered from 1");
+    // the core says the same as the command line does
+    assert.ok(vnoc(["show", likes, "--docs"]).includes("1. viewer-notes.md"));
+    // a document from above has no place of its own: nothing moves
+    const above = docsOf().findIndex((d) => d.from !== null);
+    api.tasksClick(`docmove:${above}:1`);
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.strictEqual(own()[0], "viewer-notes.md");
+    assert.ok(docsOf()[above].n === null && docsOf()[above].doc === null);
+  });
+
+  test("Always is turned on and off from the viewer, and 🗑 asks first: no answer is no delete, the button is the delete", async function () {
+    this.timeout(90_000);
+    const likes = (await rowOf("Add likes")).id;
+    await open(likes, "Add likes");
+    const notes = () => docsOf().find((d) => d.at === "viewer-notes.md");
+    api.tasksClick(`docpick:${docsOf().findIndex((d) => d.at === "viewer-notes.md")}`);
+    await until("it is shown", () => viewer()?.at === "viewer-notes.md", 30_000);
+    assert.strictEqual(notes()!.always, false);
+    api.tasksClick("docalways");
+    await until("always", () => notes()?.always === true, 30_000);
+    // a leaf under it is told it, from this task
+    api.tasksClick("docalways");
+    await until("not always", () => notes()?.always === false, 30_000);
+    // 🗑 asks: dismissed, the file stays
+    const file = path.join(workspace(), ".git", "vnoc", "tasks", "tasks", likes, "viewer-notes.md");
+    api.answerTaskMessages([undefined]);
+    const asked = said().length;
+    api.tasksClick("docdelete");
+    const question = await nextSaid(asked, "the question before the delete");
+    assert.ok(question.level === "warn" && question.buttons.includes("Delete viewer-notes.md"), JSON.stringify(question));
+    await new Promise((r) => setTimeout(r, 1000));
+    assert.ok(fs.existsSync(file), "dismissed: nothing was deleted");
+    api.answerTaskMessages(["Delete viewer-notes.md"]);
+    api.tasksClick("docdelete");
+    await until("it is gone", () => !fs.existsSync(file) && notes() === undefined, 30_000);
+    api.answerTaskMessages([]);
+  });
+
+  test("a document from above shows with Go to its task, and has neither Always nor a delete: only the task it is from may", async function () {
+    this.timeout(90_000);
+    const save = (await tree()).rows.find((r) => r.number === "1.1.2")!;
+    await open(save.id, save.line);
+    await until("its panel", () => lastPanel()?.id === save.id && viewer() !== null, 30_000);
+    assert.ok(docsOf().every((d) => d.from !== null && d.n === null && d.doc === null), "a leaf with no file of its own has only what is above it");
+    assert.ok(viewer()!.from !== null, "the first one is from above");
+    const files = fs.readdirSync(path.join(workspace(), ".git", "vnoc", "tasks", "tasks")).length;
+    api.tasksClick("docalways");
+    api.tasksClick("docdelete");
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.strictEqual(fs.readdirSync(path.join(workspace(), ".git", "vnoc", "tasks", "tasks")).length, files);
+    assert.ok(docsOf().every((d) => d.from !== null));
+  });
+
+  test("⤢ shows a page in a tab of its own, and the viewer's own frame stays", async function () {
+    this.timeout(90_000);
+    const likes = (await rowOf("Add likes")).id;
+    await open(likes, "Add likes");
+    api.tasksClick(`docpick:${docsOf().findIndex((d) => d.at === "likes-flow.html")}`);
+    await until("the page shown", () => viewer()?.at === "likes-flow.html" && viewer()!.framed, 30_000);
+    api.tasksClick("docexpand");
+    await until("its tab", () => api.taskPageTabs().includes("likes-flow.html · Add likes"), 30_000);
+    api.taskPageClose();
+  });
+});

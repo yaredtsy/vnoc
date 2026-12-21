@@ -11,6 +11,7 @@ import { Notices } from "./Notices.tsx";
 import { Relations } from "./Relations.tsx";
 import { Section } from "./Section.tsx";
 import { Touches } from "./Touches.tsx";
+import { useVisibleHeight } from "./visibleHeight.ts";
 
 /**
  * The Brief tab (docs/29-tasks/screens/02 §6, design/02 §4): **layout A of `screens/mockups/panel-layouts.html`**, drawn from the core's sections and never from the lines the command line prints. Each part is a block
@@ -19,15 +20,17 @@ import { Touches } from "./Touches.tsx";
  */
 export function BriefTab({ id, panel, columns }: { id: string; panel: TaskPanel; columns: boolean }) {
   const editing = useTaskPanel((s) => s.editing);
+  // the part that scrolls: the left column in the dock, the whole tab on the page. The documents viewer is at most as tall as it is
+  const [scroller, visible] = useVisibleHeight();
   const allows = panel.row.allows;
   const s = panel.sections;
   const counts = panel.counts;
   const left = s.sent_back !== null || s.handoff !== null || s.changed_since.length > 0 || s.description !== null || allows.description || s.documents.docs.length > 0 || allows.documents;
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-part="brief">
-      <div className={cn("min-h-0 flex-1", columns ? "flex" : "flex flex-col overflow-y-auto")}>
+      <div ref={columns ? undefined : scroller} className={cn("min-h-0 flex-1", columns ? "flex" : "flex flex-col overflow-y-auto")}>
         {left && (
-          <div data-part="plan" className={cn("px-3.5 py-1 text-[13px] [&>section]:border-b-0", columns ? "flex min-w-0 flex-[2] flex-col overflow-y-auto border-r border-r-[color:var(--panel-line)]" : "flex-none border-b border-b-[color:var(--panel-line)]")}>
+          <div ref={columns ? scroller : undefined} data-part="plan" className={cn("px-3.5 py-1 text-[13px] [&>section]:border-b-0", columns ? "flex min-w-0 flex-[2] flex-col overflow-y-auto border-r border-r-[color:var(--panel-line)]" : "flex-none border-b border-b-[color:var(--panel-line)]")}>
             <Notices sections={s} />
             {(s.description !== null || allows.description) && (
               <Section name="Description" part="description">
@@ -52,7 +55,7 @@ export function BriefTab({ id, panel, columns }: { id: string; panel: TaskPanel;
                 )}
               </Section>
             )}
-            <Documents id={id} sections={s} count={counts.documents} canEdit={allows.documents} />
+            <Documents id={id} sections={s} count={counts.documents} canEdit={allows.documents} maxHeight={visible} />
           </div>
         )}
         <div data-part="parts" className={cn("px-3.5 pt-0.5 pb-2", columns ? "min-w-0 flex-[3] overflow-y-auto" : "flex-none")}>

@@ -1,11 +1,12 @@
 // What the Tasks page keeps for the workspace, and what it asks the core (docs/29-tasks/screens/02 §5). Pure: the store reads and writes these, the tests read them.
 
+import { readWidth } from "./panelWidth.ts";
 import type { OrderFolds, TasksBacklogParams, TasksBoardParams, TasksListParams, TasksOrderParams, TasksOverviewParams, TasksPageState } from "@vnoc/shared/tasks.ts";
 
 /** The columns that can be hidden: number, task and state stay (a narrow window keeps them). */
 export const HIDEABLE = ["who", "size", "due", "kind", "changed"] as const;
 
-export const DEFAULT_STATE: TasksPageState = { view: "overview", focus: null, group: "plan", show: "all", sort: null, hidden: [], open: [], code: "all", order: {}, board: "cards" };
+export const DEFAULT_STATE: TasksPageState = { view: "overview", focus: null, group: "plan", show: "all", sort: null, hidden: [], open: [], code: "all", order: {}, board: "cards", panel: null };
 
 /** What was kept, read defensively: a state written by a newer or older version, or by hand, never breaks the page. */
 export function readKept(raw: unknown): TasksPageState {
@@ -25,6 +26,7 @@ export function readKept(raw: unknown): TasksPageState {
     code: r.code === "focus" || r.code === "node" ? r.code : "all",
     order: readFolds(r.order),
     board: r.board === "leaves" ? "leaves" : "cards",
+    panel: readWidth(r.panel),
   };
 }
 

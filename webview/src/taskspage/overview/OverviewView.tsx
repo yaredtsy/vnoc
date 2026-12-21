@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils.ts";
 import type { TaskButton, TaskRow as TaskRowData, TasksOverview } from "@vnoc/shared/tasks.ts";
 import { request } from "../../host.ts";
+import { openTaskPage } from "../../sidebar/tasks/store.ts";
 import { TurnRowView } from "../../sidebar/tasks/TurnRowView.tsx";
 import { Bar } from "../../task/look/Bar.tsx";
 import { Mono } from "../../task/look/Mono.tsx";
@@ -25,9 +26,10 @@ export interface OverviewActions {
 
 const openAt = (path: string) => void request("openAt", { path, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } } }).catch(() => {});
 
-/** What a click on a document does: the plan opens in its editor tab, a file of the project opens, a page outside it opens in the browser. */
+/** What a click on a document does: the plan opens in its editor tab, a page for people (the core says which) opens in a tab of its own, a file of the project opens, a page outside it opens in the browser. */
 function openDocument(doc: TasksOverview["documents"]["rows"][number]): void {
   if (doc.kind === "plan") void request("taskEditDoc", { id: doc.from_id, file: doc.at }).catch(() => {});
+  else if (doc.kind === "path" && doc.html) openTaskPage({ id: doc.from_id, path: doc.at });
   else if (doc.kind === "path") openAt(doc.at);
   else void request("openUrl", { url: doc.at }).catch(() => {});
 }

@@ -1417,7 +1417,16 @@ export interface TasksDoParams {
   under?: string;
   before?: string;
   after?: string;
+  /** `edit` of a document: what `TaskDocRow.doc` says (its file's name, or its line's `name`), and what is done to it: `text` writes it whole, `always` marks it, `at` places it, `remove` takes it away */
+  doc?: string;
+  text?: string;
+  always?: boolean;
+  at?: number;
+  remove?: boolean;
 }
+
+/** What the viewer does to one of a task's own documents: marks it `always` or not, puts it at a place among the task's own (`1` is first: the core's `--at`), or takes it away (the host asks first). */
+export type TaskDocChange = { always: boolean } | { at: number } | { remove: true };
 
 /** One entry of the trash, as *Restore a deleted plan…* lists it. */
 export interface TrashRow {
@@ -1476,6 +1485,8 @@ export interface TasksPageState {
   order: Record<string, OrderFolds>;
   /** the Board's `cards · leaves`: a card for each task one level under the focus, or for each leaf in rows by the focus's children */
   board: "cards" | "leaves";
+  /** the panel beside the views, as wide as its left edge was dragged, in px; null until it is (`build/06` DOC1). The page holds it between its least and the most that leaves the List its room */
+  panel: number | null;
 }
 
 /** What the page changed of the Order's lanes under one focus: *open all* / *fold all*, the lanes opened by hand and the lanes folded by hand. */

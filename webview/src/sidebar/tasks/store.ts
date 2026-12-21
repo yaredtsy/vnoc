@@ -3,7 +3,7 @@
 
 import { create } from "zustand";
 
-import type { TaskButton, TaskPageRef, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskButton, TaskDocChange, TaskPageRef, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
 import { on, request } from "../../host.ts";
 import { ON_PAGE } from "../../task/where.ts";
 
@@ -87,6 +87,11 @@ export function editDoc(id: string, file: string): void {
 /** **Open** on a page for people (`.html`): it opens in an editor tab of its own, in the sandboxed viewer. Which documents are pages is the core's. */
 export function openTaskPage(ref: TaskPageRef): void {
   void request("taskOpenPage", ref).catch(() => {});
+}
+
+/** The viewer changed one of the task's own documents: marked `always` or not, put at a place, or taken away (the host asks first). The core says whether it may be, and the host says what came back. */
+export function docDo(id: string, doc: string, change: TaskDocChange): void {
+  void request("taskDoc", { id, doc, change }).catch(() => {});
 }
 
 /** `+ document`: asks a name, the core makes the file, and it opens in an editor tab. */

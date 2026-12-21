@@ -7,25 +7,26 @@ import { cn } from "@/lib/utils.ts";
 import { NodeName } from "./look/NodeName.tsx";
 import { StateMark } from "./look/StateMark.tsx";
 import { RoleMark } from "./look/RoleMark.tsx";
-import { blocksOf, docsShownOf } from "./blocks.ts";
+import { blocksOf, docsShownOf, viewerOf } from "./blocks.ts";
 import { monoTexts } from "./mono.ts";
 import { on, post } from "../host.ts";
-import { addDoc, doButton, editDoc, editTask, openBrief, openTaskPage } from "../sidebar/tasks/store.ts";
+import { addDoc, docDo, doButton, editDoc, editTask, openBrief, openTaskPage } from "../sidebar/tasks/store.ts";
 import { Actions } from "./panel/Actions.tsx";
 import { InPlace } from "./panel/InPlace.tsx";
 import { BriefTab } from "./panel/BriefTab.tsx";
 import { LogTab } from "./panel/LogTab.tsx";
 import { drawnOf } from "./drawn.ts";
-import { copyHandover, dismissPanel, setEditing, setTab, selectTask, setWaitsMode, toggleWait, toggleRule, useTaskPanel } from "./store.ts";
+import { chooseDoc, copyHandover, dismissPanel, setEditing, setTab, selectTask, setWaitsMode, toggleWait, toggleRule, useTaskPanel } from "./store.ts";
 import { waitGroupKey } from "./panel/waits.ts";
 import { pageOfDoc } from "./panel/pages.ts";
+import { chosenOf, docKey, dropAt } from "./panel/viewer.ts";
 import { followSource } from "./panel/follow.ts";
 
 /**
  * The task panel (docs/29-tasks/screens/01 §2, 02 §4, 07 §8): the dock under the canvas while a task is selected. Its head is the task's row (number, role, line, state, who has it), `▶` copies the words
  * that hand it to an agent, ✕ closes it. Two tabs: **Brief** (the plan, and the brief's other parts) and **Log** (oldest first). It draws what `vnoc/task` gave and decides nothing.
  */
-export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
+export function TaskPanel({ side, width }: { side?: "right" | "under"; width?: number } = {}) {
   const selected = useTaskPanel((s) => s.selected);
   const dismissed = useTaskPanel((s) => s.dismissed);
   const answer = useTaskPanel((s) => s.answer);
@@ -40,7 +41,7 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
   // (the panel on the Tasks page tells the suite through the page's own note)
   // a panel its own ✕ closed draws nothing, and says so: the task is still the window's selection
   const shown = selected !== null && dismissed !== selected;
-  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [], box.current ? { blocks: blocksOf(box.current), docsShown: docsShownOf(box.current) } : undefined) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown, rulesOpen, waitsMode, waitsOpen]);
+  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [], box.current ? { blocks: blocksOf(box.current), docsShown: docsShownOf(box.current), viewer: viewerOf(box.current) } : undefined) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown, rulesOpen, waitsMode, waitsOpen]);
   // the extension's test suite cannot click in a webview: it sends the click
   const handover = useRef<string | null>(null);
   handover.current = answer?.task?.handover ?? null;
@@ -74,6 +75,26 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
           const page = held.current.sections.documents.docs.find((d) => d.page && d.at === name);
           if (page) openTaskPage(pageOfDoc(id, page));
         }
+        // the documents viewer, by what the core's list says: `docpick:<i>` shows the i-th document (0 is the first), `docalways` marks the one shown or takes the mark off, `docdelete` takes it away (the host asks first),
+        // `docmove:<i>:<n>` is the drop of the i-th document on the place n, and `docexpand` is ⤢
+        else if (key.startsWith("docpick:") && held.current) {
+          const d = held.current.sections.documents.docs[Number(key.slice("docpick:".length))];
+          if (d) chooseDoc(docKey(d));
+        } else if ((key === "docalways" || key === "docdelete" || key === "docexpand") && held.current && latest.current.id !== null) {
+          const shown = chosenOf(held.current.sections.documents.docs, useTaskPanel.getState().docChosen);
+          const id = latest.current.id;
+          if (shown && key === "docexpand") {
+            if (shown.page) openTaskPage(pageOfDoc(id, shown));
+            else if (shown.kind === "file" && shown.from === null) editDoc(id, shown.at);
+          } else if (shown && shown.doc !== null && shown.from === null && held.current.row.allows.documents) docDo(id, shown.doc, key === "docalways" ? { always: !shown.always } : { remove: true });
+        } else if (key.startsWith("docmove:") && held.current && latest.current.id !== null) {
+          const [, from, to] = key.split(":");
+          const docs = held.current.sections.documents.docs;
+          const dragged = docs[Number(from)];
+          const onto = docs.find((d) => d.n === Number(to));
+          const send = dragged && onto && held.current.row.allows.documents ? dropAt(dragged, onto) : null;
+          if (send !== null) docDo(latest.current.id, send.doc, { at: send.at });
+        }
         // the switch of the waits blocks, and a group of them opened by its task's number
         else if (key === "waitsmode:tree" || key === "waitsmode:flat") setWaitsMode(key === "waitsmode:flat" ? "flat" : "tree");
         else if (key.startsWith("waitsopen:") && held.current) {
@@ -103,7 +124,7 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
   const panel = answer?.task ?? null;
   const row = panel?.row ?? null;
   return (
-    <section ref={box} aria-label="Task" data-part="task-panel" className={cn("relative flex min-h-0 flex-none flex-col border-[color:var(--vscode-panel-border,var(--border))] bg-[color:var(--vscode-panel-background,var(--background))] text-foreground", side === "right" ? "h-full w-[420px] border-l" : "h-[290px] border-t")}>
+    <section ref={box} aria-label="Task" data-part="task-panel" className={cn("relative flex min-h-0 flex-none flex-col border-[color:var(--vscode-panel-border,var(--border))] bg-[color:var(--vscode-panel-background,var(--background))] text-foreground", side === "right" ? "h-full border-l" : "h-[290px] border-t")} style={side === "right" ? { width: width ?? 420 } : undefined}>
       <div className="flex h-[26px] flex-none items-center gap-2 px-3 whitespace-nowrap" data-part="head">
         {row ? (
           <>
