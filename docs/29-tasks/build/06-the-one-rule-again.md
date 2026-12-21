@@ -445,6 +445,32 @@ false` takes the mark off; the panel's + document and ✎ on Miniblog.
 Commits: `tasks FR6: what it owes (names keep 12 characters; every line of a kind; edit review and branch)` · `tasks FR7:
 documents with any names`.
 
+### FR8, written out
+
+Its rows of [`01-order.md`](01-order.md) §6 are decided. Two commits, each green, then a `docs:` commit with *FR8, as built*
+under this section.
+
+**Commit 1, owed by FR7** ([`01-order.md`](01-order.md) §6, FR8's first three rows): a document's line breaks are kept on screen;
+the once-only notices (*nothing here commits*, *nothing is reviewed*, *no kinds*) come from `plan` only, never from `edit`; an
+agent may write any document, `always` too.
+
+**Commit 2, the child limit** ([`../model/00`](../model/00-one-rule.md) §2, [`../model/05`](../model/05-situations-and-settings.md)):
+
+| Where | What changes |
+|---|---|
+| `tasks/when.rs`, `tasks/told.rs` | `[tasks] children = { min = 2, max = 5 }` built in, then `.vnoc/vnoc.toml`, then `<store>/settings.toml`; `children` on a task (`{ min = …, max = … }`, either alone, or `"any"`) and in a kind's table; the nearest wins, with its source |
+| `plan_file/rules.rs`, `plan_file/answer.rs`, `cli/task/plan.rs` | each parent outside its limit is named once: `wide` (*7 children under Miniblog: group them*), `single` (*1 child under X: is it a split?*). A draft counts as a child; a dropped task does not. `ok = { wide = "<why>" }` and `ok = { single = "<why>" }` answer it, printed as answered. Never a refusal |
+| `tasks/list.rs`, `serve.rs`, `shared/tasks.ts`, the tree's and the List's rows | a parent outside its limit: a dim count after its name, its tooltip *7 children: the limit is 2–5*. The core says it |
+| `plan_file.rs`, `task.rs` | `children` read on a `[[task]]` and in `task.toml` |
+| `storage/02` §2, `agents/02` §4 | the examples, if one shows `children`; in the same commit |
+
+Tests: the top of `--big` is `wide`, with the mark; *update every user of the field* (`kind = "list"`) is not, by the kind's
+`children = "any"`; a parent with one child is `single`; `ok = { wide = "…" }` is printed as answered; `children = { max = 9 }` on
+a task wins over the settings; an idea counts and a dropped task does not; `edit` prints no notice.
+
+Commits: `tasks FR7: what it owes (line breaks; notices from plan only; an agent writes any document)` · `tasks FR8: the child
+limit`.
+
 After FR9: **TK7**, as §5 has it.
 
 ### FR7, as built
