@@ -879,6 +879,7 @@ Written from the report of TK35a and TK35 and the diff (`3cdefa8f`, `2bdfbfa6`).
 | **later, with hooks:** a plan approved by the session that wrote it. A known agent program's `approve` is *you, through <agent>* (D22): its tool asks you, unless its permissions are bypassed. Nothing stops it now | the hooks of TK19, or a plan approved by its own agent in real use |
 | **later, with hooks:** an agent's `edit` refused for everything but `--node` ([`../agents/02`](../agents/02-commands.md) §1). Today only `--due` and `--rules-file` refuse an agent; its `--title`, `--why`, `--body-file`, kind and labels are written (seen 2026-12-14 on a copy of Miniblog: exit 0) | the hooks of TK19, or an agent that edits a plan it should not, in real use (the user, 2026-12-14) |
 | the settings page: the kinds listed and edited there, and a button that writes the defaults ([`../model/00`](../model/00-one-rule.md) §7) | the first project that makes kinds of its own; until then `vnoc task kinds` and the file |
+| **later, with hooks:** a document marked `always` written by you alone; an agent's is a proposal | a rule an agent wrote that should not have reached everything under its task |
 | a unit mirrored to a GitHub issue; a tour made from a task | the playground's "later" (03 §4), unchanged |
 | MCP | 21.08 §1's three conditions, unchanged |
 | a drivers' rule for folders (a package needs `__init__.py`) | the first plan that gets it wrong |

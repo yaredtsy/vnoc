@@ -98,8 +98,8 @@ Some rules are about **this job**, not about the code: *"in this refactor, no pu
 | Rule | Why |
 |---|---|
 | **they are a document of the task, marked `always`** ([`07`](07-plans-and-tasks.md) §4.4): a file of any name, and a task may have several. A task with one file for everything marks that file | a plan can be its rules. Nothing is called a rule by its file's name |
-| **they add up down the plan**: a task's brief has the project task's, then each parent's, then its own | the same adding-up, on the other tree. An agent given one leaf gets all of it |
-| a child adds; it cannot switch off what is above it. Two that disagree are both printed, the nearer last | a rule a child can silence is not a rule |
+| **they add up down the plan**: a task's brief has its own documents first, then the project task's, then each parent's down to it | the same adding-up, on the other tree. An agent given one leaf gets all of it |
+| a child adds; it cannot switch off what is above it. Two that disagree are both printed, each with its source: the task's own first, and of those above, the nearer later | a rule a child can silence is not a rule |
 | they live in the store, so every worktree has the same ones at once, and they are gone with the plan | right for rules about a job |
 | **a rule that turns out to be about the code is moved to the code**: when a task with `review` closes, each `always` document under it is offered with **Keep on a node…** | "every model has an id" was written on the task that made the first model, because `app/models/` did not exist yet. Now it does |
 
@@ -141,7 +141,7 @@ Skills and rules can also be chosen, or added, when the plan is made.
 | Rule | Why |
 |---|---|
 | every line says where it is from: which node's note, or which task | "why am I told this" has an answer, and you know where to change it |
-| **the order**: the code's rules first (the root `/`, then each folder down to the file, the class, the node), then the work's (the top task, then each task down to this one, its own last). The instruction of each kind that reaches the task is printed with them, with its source ([`00`](00-one-rule.md) §7) | the general before the particular, twice |
+| **the order**: the code's rules first (the root `/`, then each folder down to the file, the class, the node), then the work's (the task's own documents, then the top task's, then each task down to this one). The instruction of each kind that reaches the task is printed with them, with its source ([`00`](00-one-rule.md) §7) | the general before the particular, twice |
 | a limit: 40 lines of rules in all; past it each source is one line with its length and its command | every line of a brief is paid for in every session. Rules that fill the brief hide the task |
 | READ is called CONTEXT, and each node has its why, then its notes | §2 |
 | DOCS are this task's own documents, those of the tasks above it that it points at by name, and those above it marked `always` ([`07`](07-plans-and-tasks.md) §4.4): the path or the address, and its why. The text is never printed | the agent opens what it needs; a brief that carries documents hides the task |
