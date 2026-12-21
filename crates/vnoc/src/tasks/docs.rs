@@ -43,9 +43,25 @@ pub fn check_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether a file of a task's folder is a document with no line to say so: any `.md` file.
+/// Whether a name ends in `ending` (ASCII, any case). Bytes, so that a name that ends in a letter of another script is no cut in the middle of it.
+fn ends_with_ignoring_case(name: &str, ending: &str) -> bool {
+    name.len() > ending.len() && name.as_bytes()[name.len() - ending.len()..].eq_ignore_ascii_case(ending.as_bytes())
+}
+
+/// Whether a file of a task's folder is a note: a `.md` file.
 pub fn is_markdown(name: &str) -> bool {
-    name.len() > 3 && name[name.len() - 3..].eq_ignore_ascii_case(".md")
+    ends_with_ignoring_case(name, ".md")
+}
+
+/// Whether a file, or a `path`, is **a page for people** (`model/07` §4.4, `build/06` FR9): an `.html` file. A brief names it and never prints it; on screen it opens in the sandboxed viewer
+/// of the docs (`docs/36`). A `url` is never one: it is outside the project, and nothing is fetched.
+pub fn is_page(name: &str) -> bool {
+    ends_with_ignoring_case(name, ".html")
+}
+
+/// Whether a file of a task's folder is a document with no line to say so: any `.md` file, and any `.html` file.
+pub fn is_document(name: &str) -> bool {
+    is_markdown(name) || is_page(name)
 }
 
 /// A file of a task's folder, and its text (line ends as `\n`).
@@ -66,12 +82,12 @@ pub fn sort(texts: &mut [Text]) {
     });
 }
 
-/// Whether a pointer (`docs = ["storage"]`) names a document: by its `name`, else by its file's name, with or without `.md`.
+/// Whether a pointer (`docs = ["storage"]`) names a document: by its `name`, else by its file's name, with or without `.md` or `.html`.
 pub fn is_pointed_at(pointer: &str, name: Option<&str>, file: Option<&str>) -> bool {
     if name == Some(pointer) {
         return true;
     }
-    file.is_some_and(|f| f == pointer || f.strip_suffix(".md") == Some(pointer))
+    file.is_some_and(|f| f == pointer || f.strip_suffix(".md") == Some(pointer) || f.strip_suffix(".html") == Some(pointer))
 }
 
 #[cfg(test)]
@@ -135,11 +151,29 @@ mod tests {
     }
 
     #[test]
-    fn a_pointer_names_a_document_by_its_name_or_by_its_file_with_or_without_md() {
+    fn a_pointer_names_a_document_by_its_name_or_by_its_file_with_or_without_md_or_html() {
         assert!(is_pointed_at("storage", Some("storage"), None));
         assert!(is_pointed_at("storage", None, Some("storage.md")));
         assert!(is_pointed_at("storage.md", None, Some("storage.md")));
+        assert!(is_pointed_at("likes-flow", None, Some("likes-flow.html")));
+        assert!(is_pointed_at("likes-flow.html", None, Some("likes-flow.html")));
         assert!(!is_pointed_at("storage", Some("other"), Some("other.md")));
         assert!(!is_pointed_at("storage", None, None));
+    }
+
+    #[test]
+    fn an_html_file_is_a_page_and_a_document_with_no_line_as_a_md_file_is_and_any_other_file_is_neither() {
+        for page in ["likes-flow.html", "FLOW.HTML", "a.b.Html"] {
+            assert!(is_page(page) && is_document(page) && !is_markdown(page), "{page}");
+        }
+        for note in ["spec.md", "SPEC.MD"] {
+            assert!(is_markdown(note) && is_document(note) && !is_page(note), "{note}");
+        }
+        for other in ["notes.txt", ".html", ".md", "flow.htm", "flow.html.bak", "page.xhtml", "html"] {
+            assert!(!is_document(other), "{other}");
+        }
+        // a name that ends in a letter of another script is not cut in the middle of it
+        assert!(!is_document("a€b") && !is_document("日本語"));
+        assert!(is_page("日本語.html"));
     }
 }

@@ -15,6 +15,7 @@
              rules.md                  a like is never deleted by a post's author   ← this task · always
              rules.md                  stage files by path
                                        never touch tests/snapshots by hand   ← from Miniblog · always
+             likes-flow.html                a page for people: open it on screen   ← this task
              docs/likes.md                  what a like is, and what it is not   ← this task
              docs/style.md                  how every part of the blog is written   ← this task
              https://example.com/api-notes  the notes of the client's team   ← this task

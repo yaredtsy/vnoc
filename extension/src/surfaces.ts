@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 
 import type { Events, Notes, Page, RequestMessage } from "@vnoc/shared/messages";
+import type { TaskPageRef } from "@vnoc/shared/tasks.ts";
 
 import { type Handlers, event, serve } from "./relay";
 import { SidebarSlot } from "./sidebarSlot";
@@ -15,11 +16,15 @@ export const CANVAS = "vnoc.canvas";
 export const DOCS = "vnoc.docs";
 /** The Tasks page: an editor tab of its own (docs/29-tasks/screens/02 §5). It is the one bundle's third mode, `data-mode="tasks"`. */
 export const TASKS_PAGE = "vnoc.tasks";
+/** A page for people of a task (`.html`, docs/29-tasks/build/06 FR9): an editor tab for each page, with the viewer of the docs in it. The bundle's fourth mode, `data-mode="page"`. */
+export const TASK_PAGE = "vnoc.taskPage";
 
 export class Surfaces {
   private canvasPanel: vscode.WebviewPanel | undefined;
   private docsPanel: vscode.WebviewPanel | undefined;
   private tasksPanel: vscode.WebviewPanel | undefined;
+  /** the tabs of the pages of tasks, one for each page: `id` and the file (or the path) */
+  private readonly pagePanels = new Map<string, vscode.WebviewPanel>();
   private readonly sidebarSlot: SidebarSlot<vscode.WebviewView>;
 
   constructor(
@@ -51,11 +56,17 @@ export class Surfaces {
     return this.sidebarSlot.view;
   }
 
+  /** The tabs of the pages of tasks that are open. */
+  get taskPages(): vscode.WebviewPanel[] {
+    return [...this.pagePanels.values()];
+  }
+
   /** Sends an event to every open V-NOC page: the tabs and the side bar. */
   emit<E extends keyof Events>(name: E, data: Events[E]): void {
     this.canvasPanel?.webview.postMessage(event(name, data));
     this.docsPanel?.webview.postMessage(event(name, data));
     this.tasksPanel?.webview.postMessage(event(name, data));
+    for (const page of this.pagePanels.values()) page.webview.postMessage(event(name, data));
     this.sidebarSlot.view?.webview.postMessage(event(name, data));
   }
 
@@ -117,6 +128,30 @@ export class Surfaces {
       return this.tasksPanel;
     }
     return this.adoptTasksPage(vscode.window.createWebviewPanel(TASKS_PAGE, "V-NOC Tasks", { viewColumn: vscode.ViewColumn.Active }, this.options()), opts);
+  }
+
+  /**
+   * A page for people of a task, in an editor tab of its own (`build/06` FR9). One tab for each page: opened again, it is shown again. The page learns which it is from its own element (`data-page-id` and `data-page-file`
+   * or `data-page-path`), so that no message can be lost before it listens, and asks the host for its text. It runs only in the sandboxed frame of the docs' viewer (`HtmlDoc`), never in this webview's own context.
+   */
+  showTaskPage(ref: TaskPageRef, title: string): vscode.WebviewPanel {
+    const key = `${ref.id}\0${ref.file ?? `path:${ref.path}`}`;
+    const open = this.pagePanels.get(key);
+    if (open) {
+      open.title = title;
+      open.reveal(undefined, false);
+      return open;
+    }
+    const panel = vscode.window.createWebviewPanel(TASK_PAGE, title, { viewColumn: vscode.ViewColumn.Active }, this.options());
+    this.pagePanels.set(key, panel);
+    panel.iconPath = { light: vscode.Uri.joinPath(this.ctx.extensionUri, "media", "tab-light.svg"), dark: vscode.Uri.joinPath(this.ctx.extensionUri, "media", "tab-dark.svg") };
+    panel.onDidDispose(() => {
+      if (this.pagePanels.get(key) === panel) this.pagePanels.delete(key);
+    });
+    const which = ref.file !== undefined ? `data-page-file="${escapeAttribute(ref.file)}"` : `data-page-path="${escapeAttribute(ref.path)}"`;
+    panel.webview.html = this.html(panel.webview, { script: "assets/index.js", css: "assets/index.css", attributes: `data-mode="page" data-page-id="${escapeAttribute(ref.id)}" ${which}` });
+    panel.webview.onDidReceiveMessage((m: RequestMessage | Notes) => void this.receive(panel.webview, m, () => panel.dispose()));
+    return panel;
   }
 
   /** The Tasks page VS Code restored after a restart: it asks the host for what it kept. */

@@ -99,6 +99,7 @@
             },
             "kind": "path",
             "name": "style",
+            "page": false,
             "why": "how every part of the blog is written"
           }
         ],
@@ -285,6 +286,7 @@
             "lines": 1,
             "missing": false,
             "name": "plan.md",
+            "page": false,
             "text": "Count the likes of one post. A post that has none has zero, not an error.\n",
             "why": null
           },
@@ -299,6 +301,7 @@
             "lines": 2,
             "missing": false,
             "name": "rules.md",
+            "page": false,
             "text": "stage files by path\nnever touch tests/snapshots by hand\n",
             "why": null
           },
@@ -313,6 +316,7 @@
             "lines": 1,
             "missing": false,
             "name": "rules.md",
+            "page": false,
             "text": "a like is never deleted by a post's author\n",
             "why": null
           }
@@ -326,6 +330,7 @@
             },
             "kind": "path",
             "name": "style",
+            "page": false,
             "why": "how every part of the blog is written"
           }
         ],

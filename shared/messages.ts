@@ -3,7 +3,7 @@
 
 import type { DocFormat } from "./docFormat";
 import type { ContextId, Intent, Session } from "./session";
-import type { BacklogDrawn, BoardDrawn, OnCodeDrawn, OrderDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TaskPanelState, TasksList, TasksBacklog, TasksBacklogParams, TasksBoard, TasksBoardParams, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
+import type { BacklogDrawn, BoardDrawn, OnCodeDrawn, OrderDrawn, OverviewDrawn, TaskAnswer, TaskButton, TaskNodes, TaskNodesParams, TaskPageRef, TaskPanelState, TasksList, TasksBacklog, TasksBacklogParams, TasksBoard, TasksBoardParams, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "./tasks";
 import type { AsWritten, Place, SettingChoice, StopId, TourAskAnswer, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourSettingsAnswer, TourUnreadable, TourView } from "./tours";
 
 export type Kind = "folder" | "file" | "class" | "function";
@@ -458,6 +458,10 @@ export interface Requests {
   taskEdit: { params: { id: string; field: "title" | "description" | "why"; text: string; touch?: string }; result: void };
   /** `✎` on one of a task's own documents: its file opens in an editor tab, saved through the core (`edit --doc`) */
   taskEditDoc: { params: { id: string; file: string }; result: void };
+  /** **Open** on a page for people (`.html`, docs/29-tasks/build/06 FR9): it opens in an editor tab of its own (*likes-flow.html · Add likes*), in the sandboxed viewer of the docs (`docs/36` §4). One tab for each page: opened again, it is shown again */
+  taskOpenPage: { params: TaskPageRef; result: void };
+  /** The page a tab shows (`TaskPageRef`): its text as the core's panel has it (a file of the folder of task `id`) or as the editor has it (a `path` of the repository: unsaved typing shows), and the tab's title. `text: null`: the page is not there any more. The tab asks again on each `tasksChanged` */
+  taskPage: { params: TaskPageRef; result: { title: string; text: string | null } };
   /** *As the agent reads it* (docs/29-tasks/build/05 TK38): the text `vnoc task show <id>` prints, whole, opens in a read-only editor tab (`vnoc-task:/<id>/brief.txt`), read again from the core each time */
   taskOpenBrief: { params: { id: string }; result: void };
   /** `+ document`: asks a name, makes the file through the core, and opens it by the same flow */
@@ -670,7 +674,7 @@ export type Notes =
         check: string | null;
         rules: { lines: string[]; from: string; source: string }[];
         /** its files (`from`: the title of the task above, null when it is its own), then what is only named */
-        documents: { files: { name: string; file: string; lines: number; always: boolean; why: string | null; from: string | null; missing: boolean }[]; links: { kind: string; at: string; name: string | null; why: string | null; from: string | null }[]; unknown: string[] };
+        documents: { files: { name: string; file: string; lines: number; always: boolean; why: string | null; from: string | null; missing: boolean; page: boolean }[]; links: { kind: string; at: string; name: string | null; why: string | null; from: string | null; page: boolean }[]; unknown: string[] };
         fields: { id: string; kind: string | null; kindIcon: string | null; labels: string[]; made: string | null; skills: string[]; assigned: string | null; assignedFrom: string | null; assignedKind: string | null; noCode: boolean; noCodeFrom: string | null; noCodeKind: string | null; lines: { name: string; text: string; from: string | null; kind: string | null }[]; instructions: { text: string; kind: string; from: string | null }[] };
       } | null;
       children: { id: string; number: string | null; mark: string; line: string; state: string; count: string | null; right: string | null; bar: string[] }[];

@@ -666,9 +666,9 @@ fn edit_doc(
             }
         )));
     }
-    // the line: what the file needs said. A `.md` file with nothing to say has none
+    // the line: what the file needs said. A `.md` file or an `.html` page with nothing to say has none
     let needs_line =
-        |d: &Doc| d.always || d.name.is_some() || d.why.is_some() || !docs::is_markdown(name);
+        |d: &Doc| d.always || d.name.is_some() || d.why.is_some() || !docs::is_document(name);
     match at {
         Some(i) => {
             file.docs[i].always = will_be_always;

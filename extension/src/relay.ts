@@ -2,7 +2,7 @@ import type { CallTreeResult, CodeResult, Draft, EditDiffParams, EditSaveParams,
 import type { ContextId, Session } from "@vnoc/shared/session.ts";
 import type { AsWritten, Place, StopId, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourUnreadable, TourView } from "@vnoc/shared/tours.ts";
 
-import type { TaskAnswer, TaskButton, TaskNodes, TaskPanelState, TasksBacklog, TasksBacklogParams, TasksBoard, TasksBoardParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskButton, TaskNodes, TaskPageRef, TaskPanelState, TasksBacklog, TasksBacklogParams, TasksBoard, TasksBoardParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "@vnoc/shared/tasks.ts";
 
 import { asksAgain } from "./askAgain.ts";
 import type { Docs } from "./docs";
@@ -120,6 +120,8 @@ export interface Deps {
     edit(id: string, field: "title" | "description" | "why", text: string, touch?: string): Promise<void>;
     editDoc(id: string, name: string): void;
     addDoc(id: string): Promise<void>;
+    openPage(ref: TaskPageRef): Promise<void>;
+    readPage(ref: TaskPageRef): Promise<{ title: string; text: string | null }>;
     openBrief(id: string): void;
     move(id: string, to: { under?: string; before?: string; after?: string }): Promise<void>;
     moveTo(id: string): Promise<void>;
@@ -218,6 +220,8 @@ export function createHandlers(d: Deps): Handlers {
     taskAddIdea: async ({ id }) => d.taskActions.addIdea(id),
     taskEdit: async ({ id, field, text, touch }) => d.taskActions.edit(id, field, text, touch),
     taskEditDoc: async ({ id, file }) => d.taskActions.editDoc(id, file),
+    taskOpenPage: async (ref) => d.taskActions.openPage(ref),
+    taskPage: async (ref) => d.taskActions.readPage(ref),
     taskOpenBrief: async ({ id }) => d.taskActions.openBrief(id),
     taskAddDoc: async ({ id }) => d.taskActions.addDoc(id),
     taskMove: async ({ id, ...to }) => d.taskActions.move(id, to),

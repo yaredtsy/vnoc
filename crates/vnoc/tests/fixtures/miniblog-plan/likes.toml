@@ -22,6 +22,55 @@ a like is never deleted by a post's author
 '''
 
 [[task.doc]]
+name = "likes-flow.html"
+text = '''
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The path of a like</title>
+<style>
+  :where(:root) { --vnoc-bg: #fff; --vnoc-fg: #1f2328; --vnoc-muted: #656d76; --vnoc-border: #d0d7de; --vnoc-accent: #0969da; }
+  body { margin: 0; padding: 24px; background: var(--vnoc-bg); color: var(--vnoc-fg); font: 14px/1.5 var(--vnoc-font, system-ui, sans-serif); }
+  main { max-width: 640px; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  p { margin: 0 0 16px; color: var(--vnoc-muted); }
+  ol { margin: 0 0 16px; padding: 0; list-style: none; }
+  li { display: flex; gap: 12px; align-items: baseline; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--vnoc-border); opacity: 0.3; }
+  li.on { border-color: var(--vnoc-accent); opacity: 1; }
+  li code { font: 13px var(--vnoc-mono, ui-monospace, monospace); }
+  li span { color: var(--vnoc-muted); }
+  button { padding: 6px 12px; border: 1px solid var(--vnoc-border); background: transparent; color: var(--vnoc-fg); font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--vnoc-accent); }
+</style>
+</head>
+<body>
+<main>
+<h1>The path of a like</h1>
+<p>A like goes from the post to the store, and the count goes back to the feed.</p>
+<ol id="path">
+  <li><code>like_post</code><span>POST /posts/&lt;id&gt;/like</span></li>
+  <li><code>save_like</code><span>keeps one like; a second from the same user does nothing</span></li>
+  <li><code>count_likes</code><span>counts the pairs, zero when there are none</span></li>
+  <li><code>rank_posts</code><span>the feed puts the most liked first</span></li>
+</ol>
+<button id="draw" type="button">Draw the path</button>
+<p id="said" aria-live="polite"></p>
+</main>
+<script>
+  var steps = document.querySelectorAll("#path li");
+  var said = document.getElementById("said");
+  var shown = 0;
+  document.getElementById("draw").addEventListener("click", function () {
+    if (shown < steps.length) steps[shown++].className = "on";
+    said.textContent = shown + " of " + steps.length + " steps drawn";
+  });
+</script>
+</body>
+</html>
+'''
+
+[[task.doc]]
 path = "docs/likes.md"
 name = "likes"
 why  = "what a like is, and what it is not"

@@ -241,6 +241,8 @@ pub struct DocFile {
     pub from: Option<DescribedFrom>,
     /// a line names it and it is not in the folder
     pub missing: bool,
+    /// a page for people (`.html`, `build/06` FR9): the panel draws a row with **Open**, not its words. `text` is the page, for the tab that opens it; `head` is none
+    pub page: bool,
 }
 
 /// What a panel names and does not print.
@@ -250,6 +252,8 @@ pub struct DocLink {
     pub kind: String,
     /// the file's name, a path in the repository, or a page outside it
     pub at: String,
+    /// a page for people (`.html`): a `path` that ends in it, or a file of a task above that a pointer names. The panel draws **Open** on it
+    pub page: bool,
     pub name: Option<String>,
     pub why: Option<String>,
     pub from: Option<DescribedFrom>,
@@ -879,6 +883,32 @@ fn documents_block(ctx: &Ctx, told: &told::Told, task: &TaskId) -> DocumentsBloc
     };
     let (mut files, mut links) = (Vec::new(), Vec::new());
     for d in &told.docs {
+        // a page for people is a row with **Open**, never its words: a file of the task's own or marked `always` has its text for the tab that opens it, any other page is named
+        if d.page && !d.missing {
+            match &d.page_text {
+                Some(text) => files.push(DocFile {
+                    name: d.called(),
+                    file: d.file.clone().unwrap_or_default(),
+                    text: text.clone(),
+                    lines: text.lines().count(),
+                    head: None,
+                    always: d.always,
+                    why: d.why.clone(),
+                    from: from(&d.source),
+                    missing: false,
+                    page: true,
+                }),
+                None => links.push(DocLink {
+                    kind: if d.file.is_some() { "file" } else { "path" }.to_string(),
+                    at: d.file.clone().or_else(|| d.path.clone()).unwrap_or_default(),
+                    page: true,
+                    name: d.name.clone(),
+                    why: d.why.clone(),
+                    from: from(&d.source),
+                }),
+            }
+            continue;
+        }
         match (&d.file, &d.text) {
             (Some(file), Some(text)) => {
                 let lines = text.lines().count();
@@ -893,6 +923,7 @@ fn documents_block(ctx: &Ctx, told: &told::Told, task: &TaskId) -> DocumentsBloc
                     why: d.why.clone(),
                     from: from(&d.source),
                     missing: false,
+                    page: false,
                 });
             }
             (Some(file), None)
@@ -908,11 +939,13 @@ fn documents_block(ctx: &Ctx, told: &told::Told, task: &TaskId) -> DocumentsBloc
                     why: d.why.clone(),
                     from: None,
                     missing: true,
+                    page: false,
                 })
             }
             (Some(file), _) => links.push(DocLink {
                 kind: "file".to_string(),
                 at: file.clone(),
+                page: false,
                 name: d.name.clone(),
                 why: d.why.clone(),
                 from: from(&d.source),
@@ -920,6 +953,7 @@ fn documents_block(ctx: &Ctx, told: &told::Told, task: &TaskId) -> DocumentsBloc
             (None, _) => links.push(DocLink {
                 kind: if d.path.is_some() { "path" } else { "url" }.to_string(),
                 at: d.path.clone().or_else(|| d.url.clone()).unwrap_or_default(),
+                page: false,
                 name: d.name.clone(),
                 why: d.why.clone(),
                 from: from(&d.source),

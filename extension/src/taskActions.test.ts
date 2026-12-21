@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { TaskAsk, TaskButton, TaskRow } from "@vnoc/shared/tasks.ts";
+import type { TaskAsk, TaskButton, TaskPageRef, TaskRow } from "@vnoc/shared/tasks.ts";
 
-import { type Level, TaskActions, type TaskActionDeps, firstLine } from "./taskActions.ts";
+import { type Level, TaskActions, type TaskActionDeps, firstLine, insideRepo } from "./taskActions.ts";
 
 // What a click does in the host, with no VS Code: the button's own ask comes first, Escape sends nothing, the core's answer is said as it came.
 
-function host(answers: { input?: (string | undefined)[]; pick?: (string[] | undefined)[]; say?: (string | undefined)[]; reply?: unknown; choose?: (string | undefined)[]; node?: (string | undefined)[]; rows?: TaskRow[]; trash?: unknown; files?: { file: string; text: string; from: unknown }[] } = {}) {
+function host(answers: { input?: (string | undefined)[]; pick?: (string[] | undefined)[]; say?: (string | undefined)[]; reply?: unknown; choose?: (string | undefined)[]; node?: (string | undefined)[]; rows?: TaskRow[]; trash?: unknown; files?: { file: string; text: string; from: unknown }[]; line?: string; repo?: Record<string, string> } = {}) {
   const sent: { method: string; params?: object }[] = [];
   const chosen: { id: string; label: string }[][] = [];
   const opened: string[] = [];
+  const pages: { ref: TaskPageRef; title: string }[] = [];
   const briefs: string[] = [];
   const said: { level: Level; text: string; buttons: string[] }[] = [];
   const inputs: { title: string; prompt: string }[] = [];
@@ -20,7 +21,7 @@ function host(answers: { input?: (string | undefined)[]; pick?: (string[] | unde
       sent.push({ method, params });
       if (answers.reply instanceof Error) throw answers.reply;
       if (method === "vnoc/tasksTrash") return answers.trash;
-      if (method === "vnoc/task") return { store: true, message: null, task: { sections: { documents: { files: answers.files ?? [] } }, agent_brief: " 1.1.2  + save_like\n WRITE  + blog/x.py::f\n" } };
+      if (method === "vnoc/task") return { store: true, message: null, task: { row: { line: answers.line ?? "Add likes" }, sections: { documents: { files: answers.files ?? [] } }, agent_brief: " 1.1.2  + save_like\n WRITE  + blog/x.py::f\n" } };
       return answers.reply ?? { ok: true, text: "done: it\n  more words", refusals: [] };
     },
     rows: async () => answers.rows ?? [],
@@ -28,12 +29,14 @@ function host(answers: { input?: (string | undefined)[]; pick?: (string[] | unde
     node: async () => answers.node?.shift(),
     openDoc: (id, name) => void opened.push(`${id}/${name}`),
     openBrief: (id) => void briefs.push(id),
+    openPage: (ref, title) => void pages.push({ ref, title }),
+    repoText: async (file) => answers.repo?.[file] ?? null,
     say: async (level, text, buttons) => (said.push({ level, text, buttons }), answers.say?.shift()),
     input: async (options) => (inputs.push(options), answers.input?.shift()),
     pick: async () => answers.pick?.shift(),
     select: (id) => void selected.push(id),
   };
-  return { actions: new TaskActions(deps), sent, said, inputs, selected, chosen, opened, briefs };
+  return { actions: new TaskActions(deps), sent, said, inputs, selected, chosen, opened, briefs, pages };
 }
 
 const button = (verb: string, ask: TaskAsk | null = null): TaskButton => ({ verb, label: verb, primary: false, ask });
@@ -276,4 +279,33 @@ test("an idea is one line in the input box, added as a draft under the top task;
   await h.actions.addIdea("top1");
   await h.actions.addIdea("top1");
   assert.equal(h.sent.length, 1, "Escape and a blank line: nothing was sent");
+});
+
+test("Open on a page for people names its tab by the file and the task's line, and the tab reads the page as the core's panel has it; a page that is gone has no text", async () => {
+  const page = "<p>the path of a like</p>";
+  const h = host({ files: [{ file: "likes-flow.html", text: page, from: null }, { file: "map.html", text: "<p>from above</p>", from: { id: "m0a1" } }] });
+  await h.actions.openPage({ id: "k1a0", file: "likes-flow.html" });
+  assert.deepEqual(h.pages, [{ ref: { id: "k1a0", file: "likes-flow.html" }, title: "likes-flow.html · Add likes" }]);
+  assert.deepEqual(await h.actions.readPage({ id: "k1a0", file: "likes-flow.html" }), { title: "likes-flow.html · Add likes", text: page });
+  // a page of a task above is read from that task's own panel: only the files that are its own are the answer
+  assert.equal((await h.actions.readPage({ id: "k1a0", file: "map.html" })).text, null, "from above: this panel does not have it as its own");
+  assert.equal((await h.actions.readPage({ id: "k1a0", file: "gone.html" })).text, null);
+});
+
+test("a page that is a file of the repository is read as the editor has it, and its title is its file name and the task's line; one outside the repository has no text", async () => {
+  const h = host({ repo: { "docs/flow/store.html": "<p>store</p>" }, line: "Store likes" });
+  await h.actions.openPage({ id: "k1b0", path: "docs/flow/store.html" });
+  assert.deepEqual(h.pages, [{ ref: { id: "k1b0", path: "docs/flow/store.html" }, title: "store.html · Store likes" }]);
+  assert.deepEqual(await h.actions.readPage({ id: "k1b0", path: "docs/flow/store.html" }), { title: "store.html · Store likes", text: "<p>store</p>" });
+  assert.equal((await h.actions.readPage({ id: "k1b0", path: "../outside.html" })).text, null);
+  // a task with no line says only the file's name
+  const bare = host({ repo: { "a.html": "x" }, line: "" });
+  assert.equal((await bare.actions.readPage({ id: "k1b0", path: "a.html" })).title, "a.html");
+});
+
+test("a page of the repository is read only from inside it: a path out of it, or an absolute one, is none", () => {
+  const root = "/work/miniblog";
+  assert.equal(insideRepo(root, "docs/flow/store.html"), "/work/miniblog/docs/flow/store.html");
+  assert.equal(insideRepo(root, "docs/../flow.html"), "/work/miniblog/flow.html");
+  for (const out of ["../outside.html", "docs/../../outside.html", "/etc/passwd.html", "/work/miniblog-other/a.html"]) assert.equal(insideRepo(root, out), null, out);
 });

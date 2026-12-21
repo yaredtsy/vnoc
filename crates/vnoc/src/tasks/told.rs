@@ -642,7 +642,8 @@ pub fn fit<'p>(plan: &'p Plan, task: &TaskId) -> Option<Fit<'p>> {
 }
 
 /// A document a task is told of: where it is, why, and whose it is. The text of a **file** that is the task's own, or marked `always` on a task above, is here and is printed
-/// by the brief; a `path`, a `url` and a file that is only named (a pointer of `docs`) are named and never printed.
+/// by the brief; a `path`, a `url` and a file that is only named (a pointer of `docs`) are named and never printed. **A page for people (`.html`, `docs::is_page`) is named and never printed,
+/// wherever it is from**: its `text` is none, so nothing that prints a document can print it by mistake, and its words are in `page_text`, for the screen to open (`build/06` FR9).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocRef {
     /// a file of the folder of the task `source`
@@ -656,14 +657,24 @@ pub struct DocRef {
     pub name: Option<String>,
     /// the line says `always = true`
     pub always: bool,
-    /// the text of a file that is printed: the task's own, or one marked `always` above
+    /// the text of a file that is printed: the task's own, or one marked `always` above. Never a page's
     pub text: Option<String>,
+    /// a page for people: an `.html` file, or a `path` that ends in `.html`
+    pub page: bool,
+    /// the words of a page that is a file of the task's own or marked `always`: for the screen, never for a brief
+    pub page_text: Option<String>,
     /// a `[[doc]]` line names a file that is not in the folder
     pub missing: bool,
     pub source: Source,
 }
 
 impl DocRef {
+    /// The name of its file, or none for a `path` and a `url`.
+    #[cfg(test)]
+    fn called_file(&self) -> &str {
+        self.file.as_deref().unwrap_or_default()
+    }
+
     /// What it is called: its line's `name`, else its file's name, else where it is.
     pub fn called(&self) -> String {
         self.name
@@ -824,7 +835,7 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
             let mut files: Vec<Text> = notes
                 .task_files(t)
                 .into_iter()
-                .filter(|f| docs::is_markdown(&f.name) || named.contains(&f.name))
+                .filter(|f| docs::is_document(&f.name) || named.contains(&f.name))
                 .collect();
             docs::sort(&mut files);
             let mut listed: Vec<(String, Option<String>)> =
@@ -848,9 +859,14 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
                     found.push(w);
                 }
                 if t == task || always || pointed.is_some() {
+                    let page = docs::is_page(&file);
+                    let missing = text.is_none();
+                    let told_of = text.filter(|_| t == task || always);
                     sink.push(DocRef {
-                        missing: text.is_none(),
-                        text: text.filter(|_| t == task || always),
+                        missing,
+                        text: told_of.clone().filter(|_| !page),
+                        page,
+                        page_text: told_of.filter(|_| page),
                         file: Some(file),
                         path: None,
                         url: None,
@@ -883,6 +899,8 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
                         name: doc.name.clone(),
                         always: doc.always,
                         text: None,
+                        page: doc.path.as_deref().is_some_and(docs::is_page),
+                        page_text: None,
                         missing: false,
                         source: source.clone(),
                     });
@@ -1436,6 +1454,7 @@ mod tests {
             .file(&top, "readme.txt", "not a document: no line, not .md")
             .file(&part, "design.html", "<p>one page</p>")
             .file(&part, "ideas.md", "an .md file above that is not always: not told")
+            .file(&leaf, "likes-flow.html", "<p>the path of a like</p>")
             .file(&leaf, "spec.md", "the spec")
             .file(&leaf, "plan.md", "the words of the leaf")
             .file(&leaf, "notes.md", "a note\nof two lines");
@@ -1455,26 +1474,63 @@ mod tests {
             seen.iter().map(|(n, p, _)| (n.as_str(), *p)).collect::<Vec<_>>(),
             vec![
                 ("plan.md", true),
+                // a page is a document with no line, and its text is never the brief's
+                ("likes-flow.html", false),
                 ("notes.md", true),
                 ("spec.md", true),
-                // the top first (by file name: the one a pointer names, never printed; the one marked `always`), then the part, marked `always`
+                // the top first (by file name: the one a pointer names, never printed; the one marked `always`), then the part, marked `always`: a page, named and never printed
                 ("words", false),
                 ("rules.md", true),
-                ("design.html", true),
+                ("design.html", false),
             ],
             "{seen:?}"
         );
-        assert_eq!(seen[1].2, Some("a note\nof two lines"));
+        assert_eq!(seen[2].2, Some("a note\nof two lines"));
+        // the pages: marked, and their words are there for the screen and nowhere a brief reads
+        let pages: Vec<(&str, bool, Option<&str>)> = got.docs.iter().filter(|d| d.page).map(|d| (d.called_file(), d.always, d.page_text.as_deref())).collect();
+        assert_eq!(pages, vec![("likes-flow.html", false, Some("<p>the path of a like</p>")), ("design.html", true, Some("<p>one page</p>"))]);
+        assert!(got.docs.iter().filter(|d| !d.page).all(|d| d.page_text.is_none()));
         // where each is from
         let from: Vec<&Source> = got.docs.iter().map(|d| &d.source).collect();
         let task = |t: &TaskId, level| Source::Task { task: t.clone(), level };
         assert_eq!(from[0], &task(&leaf, Level::Own));
-        assert_eq!(from[3], &task(&top, Level::Project));
-        assert_eq!(from[5], &task(&part, Level::Above));
+        assert_eq!(from[4], &task(&top, Level::Project));
+        assert_eq!(from[6], &task(&part, Level::Above));
         // the pointer that matches nothing is said; `words` is named by its line's `name`, and has its why
         assert_eq!(got.unknown_docs, vec!["nowhere"]);
-        assert_eq!(got.docs[3].why.as_deref(), Some("what we call things"));
-        assert_eq!(got.docs[3].file.as_deref(), Some("glossary.md"));
+        assert_eq!(got.docs[4].why.as_deref(), Some("what we call things"));
+        assert_eq!(got.docs[4].file.as_deref(), Some("glossary.md"));
+    }
+
+    #[test]
+    fn a_page_is_found_by_a_pointer_without_its_ending_and_a_path_that_ends_in_html_is_a_page_and_a_url_never_is() {
+        let mut r = Rows::new();
+        let top = r.raw(
+            None,
+            None,
+            "title = \"Miniblog\"\nhome = \"docs/\"\n\n[[doc]]\nfile = \"flow.html\"\n\n[[doc]]\npath = \"pages/map.HTML\"\nname = \"map\"\n\n[[doc]]\npath = \"api.md\"\n\n[[doc]]\nurl = \"https://example.com/p.html\"\n",
+            &[],
+        );
+        let leaf = r.leaf_with(&top, "todo", "docs = [\"flow\", \"map\"]\n", &[T::changes("blog/store/likes.py::count_likes", "count each user once")]);
+        let notes = ListNotes::new().file(&top, "flow.html", "<p>flow</p>");
+        let plan = r.plan();
+        let own = told(&plan, &top, &notes);
+        let seen: Vec<(String, bool, Option<&str>)> = own.docs.iter().map(|d| (d.called(), d.page, d.page_text.as_deref())).collect();
+        assert_eq!(
+            seen,
+            vec![
+                ("flow.html".to_string(), true, Some("<p>flow</p>")),
+                ("map".to_string(), true, None),
+                ("docs/api.md".to_string(), false, None),
+                ("https://example.com/p.html".to_string(), false, None),
+            ],
+            "a file, a path and a url: the path's ending is read in any case, a url is never a page"
+        );
+        // under it, `docs` names a page by its file without the ending, and a path page by its name: named, with no text
+        let under = told(&plan, &leaf, &notes);
+        let seen: Vec<(String, bool, bool)> = under.docs.iter().map(|d| (d.called(), d.page, d.text.is_some() || d.page_text.is_some())).collect();
+        assert_eq!(seen, vec![("flow.html".to_string(), true, false), ("map".to_string(), true, false)], "{seen:?}");
+        assert!(under.unknown_docs.is_empty(), "{:?}", under.unknown_docs);
     }
 
     #[test]
@@ -1482,11 +1538,11 @@ mod tests {
         let (plan, _, part, _, notes) = with_files();
         let got = told(&plan, &part, &notes);
         let seen: Vec<(String, bool, bool)> = got.docs.iter().map(|d| (d.called(), d.text.is_some(), d.missing)).collect();
-        // its own: `design.html` (a line names it), `ideas.md` (any .md file), `gone.md` (a line names it, and it is not there)
+        // its own: `design.html` (a page: it has no text a brief reads), `ideas.md` (any .md file), `gone.md` (a line names it, and it is not there)
         assert_eq!(
             seen,
             vec![
-                ("design.html".to_string(), true, false),
+                ("design.html".to_string(), false, false),
                 ("ideas.md".to_string(), true, false),
                 ("gone.md".to_string(), false, true),
                 ("rules.md".to_string(), true, false),

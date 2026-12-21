@@ -28,6 +28,9 @@ pub const RULE_LINES: usize = 40;
 /// that prints it (`model/07` §4.4). The rules a note on the code brings have a limit of their own: [`RULE_LINES`].
 pub const DOCUMENT_LINES: usize = 40;
 
+/// What a brief says of a page for people (`.html`, `build/06` FR9): it is named, and its words are never printed.
+pub const PAGE_WORDS: &str = "a page for people: open it on screen";
+
 /// What [`make`] reads from.
 pub struct Ctx<'a> {
     pub plan: &'a Plan,
@@ -385,10 +388,12 @@ pub struct FileLine {
 /// What a brief names and does not print.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LinkLine {
-    /// `file` (of a task above, named by a pointer) · `path` · `url`
+    /// `file` (of a task above, named by a pointer, or a page that is a file) · `path` · `url`
     pub kind: String,
     /// the file's name, a path in the repository, or a page outside it
     pub at: String,
+    /// a page for people (`.html`): named, with *a page for people: open it on screen*; its text is never printed
+    pub page: bool,
     pub why: Option<String>,
     pub name: Option<String>,
     /// the task above it is from: none when it is the task's own
@@ -1080,6 +1085,18 @@ fn documents(plan: &Plan, told: &Told, task: &TaskId) -> Documents {
             Source::Task { task: t, .. } if t != task => Some(from_of(plan, t)),
             _ => None,
         };
+        // a page for people is named and never printed, and it is not counted in the lines (`model/07` §4.4)
+        if doc.page && !doc.missing {
+            links.push(LinkLine {
+                kind: if doc.file.is_some() { "file" } else { "path" }.to_string(),
+                at: doc.file.clone().or_else(|| doc.path.clone()).unwrap_or_default(),
+                page: true,
+                why: doc.why.clone(),
+                name: doc.name.clone(),
+                from,
+            });
+            continue;
+        }
         match (&doc.file, &doc.text) {
             (Some(file), Some(text)) => {
                 let lines = text_lines(text);
@@ -1116,6 +1133,7 @@ fn documents(plan: &Plan, told: &Told, task: &TaskId) -> Documents {
             (Some(file), _) => links.push(LinkLine {
                 kind: "file".to_string(),
                 at: file.clone(),
+                page: false,
                 why: doc.why.clone(),
                 name: doc.name.clone(),
                 from,
@@ -1123,6 +1141,7 @@ fn documents(plan: &Plan, told: &Told, task: &TaskId) -> Documents {
             (None, _) => links.push(LinkLine {
                 kind: if doc.path.is_some() { "path" } else { "url" }.to_string(),
                 at: doc.path.clone().or_else(|| doc.url.clone()).unwrap_or_default(),
+                page: false,
                 why: doc.why.clone(),
                 name: doc.name.clone(),
                 from,
@@ -1622,7 +1641,8 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
             .links
             .iter()
             .map(|d| {
-                let extra: Vec<String> = d.why.iter().cloned().collect();
+                // a page says what it is first: it is the one thing a brief names that a person reads on screen
+                let extra: Vec<String> = d.page.then(|| PAGE_WORDS.to_string()).into_iter().chain(d.why.iter().cloned()).collect();
                 (d.at.clone(), format!("{}   ← {}", extra.join(" · "), because(&d.from, &[])).trim_start().to_string())
             })
             .chain(docs.unknown.iter().map(|name| {
@@ -1765,9 +1785,11 @@ pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
         };
         match &doc.text {
             Some(text) => files.push((format!("{}{from}", doc.called()), text_lines(text))),
-            None if doc.file.is_none() || !doc.missing => named.push(match doc.why.as_deref() {
-                Some(why) => format!("- {}{from}: {why}\n", doc.called()),
-                None => format!("- {}{from}\n", doc.called()),
+            None if doc.file.is_none() || !doc.missing => named.push(match (doc.page, doc.why.as_deref()) {
+                (true, Some(why)) => format!("- {}{from}: {PAGE_WORDS} · {why}\n", doc.called()),
+                (true, None) => format!("- {}{from}: {PAGE_WORDS}\n", doc.called()),
+                (false, Some(why)) => format!("- {}{from}: {why}\n", doc.called()),
+                (false, None) => format!("- {}{from}\n", doc.called()),
             }),
             None => {}
         }
@@ -2216,6 +2238,41 @@ mod tests {
         assert!(!exact.documents.cut && !exact.documents.files[0].collapsed);
         // the rule notes have a limit of their own: forty lines of documents do not use it up
         assert_eq!(exact.rules.lines, 0);
+    }
+
+    #[test]
+    fn a_page_is_named_with_its_source_and_never_printed_and_it_is_not_counted_in_the_forty_lines_and_always_reaches_below() {
+        let secret = "<script>alert('NEVER PRINTED')</script><p>the path of a like</p>";
+        // not always: its own page is named, the leaf's, and the one above that is not always is not in the brief at all
+        let brief = documents_brief(
+            ["", "", ""],
+            [&[("map.html", secret.to_string())], &[], &[("likes-flow.html", secret.to_string()), ("spec.md", lines(40, "a"))]],
+        );
+        assert_eq!(brief.documents.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["spec.md"]);
+        assert!(!brief.documents.cut && brief.documents.lines == 40, "the page is no line of the forty: {:?}", brief.documents);
+        let links: Vec<(&str, &str, bool)> = brief.documents.links.iter().map(|l| (l.kind.as_str(), l.at.as_str(), l.page)).collect();
+        assert_eq!(links, [("file", "likes-flow.html", true)]);
+        let text = print(&brief, &Plain);
+        assert!(text.contains(&format!("likes-flow.html  {PAGE_WORDS}   ← this task")), "{text}");
+        assert!(!text.contains("NEVER PRINTED") && !text.contains("the path of a like"), "{text}");
+        // marked `always` on the top, it reaches the leaf three levels down, with its source, and still none of it is printed
+        let always = "[[doc]]\nfile = \"map.html\"\nalways = true\nwhy = \"the whole flow\"\n";
+        let brief = documents_brief([always, "", ""], [&[("map.html", secret.to_string())], &[], &[]]);
+        assert!(brief.documents.files.is_empty());
+        assert_eq!(brief.documents.links.len(), 1);
+        let text = print(&brief, &Plain);
+        assert!(text.contains(&format!("map.html  {PAGE_WORDS} · the whole flow   ← from Miniblog")), "{text}");
+        assert!(!text.contains("NEVER PRINTED"), "{text}");
+        // as data
+        let json = serde_json::to_value(&brief).unwrap();
+        assert_eq!(json["documents"]["links"][0]["page"], true);
+        assert!(!json.to_string().contains("NEVER PRINTED"), "{json}");
+        // a path that ends in `.html` is a page too: named, with the same words
+        let top = "home = \"docs/\"\n\n[[doc]]\npath = \"flow.html\"\nalways = true\n";
+        let brief = documents_brief([top, "", ""], [&[], &[], &[]]);
+        let text = print(&brief, &Plain);
+        assert!(text.contains(&format!("docs/flow.html  {PAGE_WORDS}   ← from Miniblog")), "{text}");
+        assert_eq!(brief.documents.links[0].kind, "path");
     }
 
     #[test]

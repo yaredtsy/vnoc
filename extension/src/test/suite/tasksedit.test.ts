@@ -28,6 +28,10 @@ interface Api {
   answerTaskInputs(answers: (string | undefined)[] | null): void;
   answerTaskChoices(answers: (string | undefined)[] | null): void;
   taskDo(id: string, button: TaskButton): Promise<void>;
+  /** the titles of the tabs of the pages for people that are open, and each page's frame having loaded (`ready`), in order */
+  taskPageTabs(): string[];
+  taskPageClose(): void;
+  htmlDocStates(): { key: string; state: string }[];
   sidebarOpen(): boolean;
   cli: { binaryPath(): string | undefined; driverPaths(): string[] };
   request<T>(method: string, params?: object): Promise<T>;
@@ -319,6 +323,50 @@ suite("documents of a task", () => {
     assert.strictEqual(vscode.window.tabGroups.all.flatMap((g) => g.tabs).length, before, "nothing was opened");
     assert.ok(!fs.existsSync(path.join(workspace(), ".git", "vnoc", "tasks", "tasks", "escape.md")));
     assert.ok(!fs.existsSync(path.join(workspace(), ".git", "vnoc", "tasks", "tasks", likes, "..", "escape.md")));
+  });
+});
+
+suite("a page for people (docs/29-tasks/build/06 FR9)", () => {
+  test("likes-flow.html of Add likes is a row of the panel's Documents with Open: it shows in a tab of its own, in the docs' sandboxed viewer; ✎ opens its source, and a save loads the page again", async function () {
+    this.timeout(120_000);
+    const likes = (await rowOf("Add likes")).id;
+    await open(likes, "Add likes");
+    const key = `vnoc-task:/${likes}/documents/likes-flow.html`;
+    const flow = () => lastPanel()!.sections?.documents.files.find((f) => f.file === "likes-flow.html");
+    // the core says it is a page: the row is drawn with Open, and none of its words
+    await until("the page in the Documents", () => flow()?.page === true, 30_000);
+    assert.strictEqual(flow()!.from, null, "the task's own");
+    const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith("vnoc.taskPage"));
+    const readies = () => api.htmlDocStates().filter((p) => p.key === key && p.state === "ready").length;
+    assert.strictEqual(tabs().length, 0);
+    api.tasksClick("openpage:likes-flow.html");
+    await until("its tab", () => tabs().length === 1, 30_000);
+    assert.strictEqual(tabs()[0].label, "likes-flow.html · Add likes");
+    assert.deepStrictEqual(api.taskPageTabs(), ["likes-flow.html · Add likes"]);
+    // the viewer's own script told the host the frame loaded the page (what the page's script does is the probe's and the pictures': the suite cannot see into a frame)
+    await until("the page's frame loaded", () => readies() === 1, 30_000);
+    // opened again, it is the same tab
+    api.tasksClick("openpage:likes-flow.html");
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.strictEqual(tabs().length, 1, "one tab for each page");
+    // ✎: its source, as html, in an editor tab; a save goes through the core, and the page loads again
+    api.tasksClick("editdoc:likes-flow.html");
+    await until("the source in an editor tab", () => vscode.window.activeTextEditor?.document.uri.path === `/${likes}/documents/likes-flow.html`, 30_000);
+    const editor = vscode.window.activeTextEditor!;
+    assert.strictEqual(editor.document.languageId, "html");
+    assert.ok(editor.document.getText().includes("The path of a like"));
+    const before = readies();
+    const at = editor.document.getText().indexOf("The path of a like");
+    await editor.edit((b) => b.insert(editor.document.positionAt(at), "Edited: "));
+    assert.ok(await editor.document.save(), "the save went through the core");
+    await until("the page loaded again", () => readies() > before, 30_000);
+    await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+    // a leaf under it is not told it (it is not always), and its panel has no row for it
+    const save = (await tree()).rows.find((r) => r.number === "1.1.2")!;
+    await open(save.id, save.line);
+    assert.ok(!lastPanel()!.sections?.documents.files.some((f) => f.file === "likes-flow.html"));
+    api.taskPageClose();
+    await until("the tab is closed", () => tabs().length === 0, 30_000);
   });
 });
 

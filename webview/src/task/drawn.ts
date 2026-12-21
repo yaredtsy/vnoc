@@ -32,8 +32,8 @@ export function sectionsOf(s: TaskSections | null): TaskDrawn["sections"] {
     check: s.check,
     rules: s.rules.map((r) => ({ lines: r.lines, from: r.from, source: r.source.kind === "task" ? `task:${r.source.id}` : `node:${r.source.address}` })),
     documents: {
-      files: s.documents.files.map((f) => ({ name: f.name, file: f.file, lines: f.lines, always: f.always, why: f.why, from: f.from?.title ?? null, missing: f.missing })),
-      links: s.documents.links.map((l) => ({ kind: l.kind, at: l.at, name: l.name, why: l.why, from: l.from?.title ?? null })),
+      files: s.documents.files.map((f) => ({ name: f.name, file: f.file, lines: f.lines, always: f.always, why: f.why, from: f.from?.title ?? null, missing: f.missing, page: f.page })),
+      links: s.documents.links.map((l) => ({ kind: l.kind, at: l.at, name: l.name, why: l.why, from: l.from?.title ?? null, page: l.page })),
       unknown: s.documents.unknown,
     },
     fields: { id: s.fields.id, kind: s.fields.kind, kindIcon: s.fields.kind_icon, labels: s.fields.labels.map((l) => `${l.key}=${l.value}`), made: s.fields.made && `${s.fields.made.how} by ${s.fields.made.by}`, skills: s.fields.skills.map((k) => k.name), assigned: s.fields.assigned, assignedFrom: s.fields.assigned_from?.title ?? null, noCode: s.fields.no_code, noCodeFrom: s.fields.no_code_from?.title ?? null, assignedKind: s.fields.assigned_kind, noCodeKind: s.fields.no_code_kind, lines: s.fields.lines.map((l) => ({ name: l.name, text: l.text, from: l.from?.title ?? null, kind: l.kind })), instructions: s.fields.instructions.map((i) => ({ text: i.text, kind: i.kind, from: i.from?.title ?? null })) },

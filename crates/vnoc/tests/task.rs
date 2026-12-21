@@ -936,12 +936,14 @@ fn what_a_task_is_told_comes_in_the_order_of_model_09_and_each_line_has_its_sour
 #[test]
 fn the_documents_of_a_task_are_its_own_files_then_the_always_ones_above_it_and_a_path_and_a_url_are_only_named() {
     let root = shared();
-    // k1a0 (Add likes) has `rules.md` marked always and three it points at in the repository and outside it. Its own: all four, the file first
+    // k1a0 (Add likes) has `rules.md` marked always, a page (`likes-flow.html`, with no line) and three it points at in the repository and outside it. Its own: all of them, the files first, and the page named and never printed
     let own = root.json(&["task", "show", "k1a0"]);
     let files: Vec<&str> = own["documents"]["files"].as_array().unwrap().iter().map(|f| f["file"].as_str().unwrap()).collect();
     assert_eq!(files, vec!["plan.md", "rules.md", "rules.md"], "its own plan.md, then the project's rules.md; the likes' own rules.md is the second");
     let links: Vec<&str> = own["documents"]["links"].as_array().unwrap().iter().map(|l| l["at"].as_str().unwrap()).collect();
-    assert_eq!(links, vec!["docs/likes.md", "docs/style.md", "https://example.com/api-notes"]);
+    assert_eq!(links, vec!["likes-flow.html", "docs/likes.md", "docs/style.md", "https://example.com/api-notes"]);
+    let pages: Vec<(&str, bool)> = own["documents"]["links"].as_array().unwrap().iter().map(|l| (l["at"].as_str().unwrap(), l["page"].as_bool().unwrap())).collect();
+    assert_eq!(pages, vec![("likes-flow.html", true), ("docs/likes.md", false), ("docs/style.md", false), ("https://example.com/api-notes", false)]);
     // a leaf under it sees the files marked always, the top first, and the path marked always, named and never printed
     let leaf = root.json(&["task", "show", "k1b3"]);
     let files: Vec<(&str, &str)> = leaf["documents"]["files"].as_array().unwrap().iter().map(|f| (f["file"].as_str().unwrap(), f["from"]["title"].as_str().unwrap_or("this task"))).collect();
@@ -3247,10 +3249,13 @@ fn edit_doc_writes_a_file_of_any_name_whole_marks_it_always_takes_the_mark_off_a
     std::io::Write::write_all(&mut child.stdin.take().unwrap(), b"from the pipe\n").unwrap();
     assert!(child.wait().unwrap().success());
     assert_eq!(std::fs::read_to_string(folder.join("conventions.md")).unwrap(), "from the pipe\n");
-    // a file that is not `.md` has a line whatever; `plan.md` is a file like any other
+    // a file that is neither `.md` nor `.html` has a line whatever; an `.html` page has none, as a note has none; `plan.md` is a file like any other
+    let out = edit(&["--doc", "scratch.txt", "--file", given.to_str().unwrap()]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert!(std::fs::read_to_string(folder.join("task.toml")).unwrap().contains("file = \"scratch.txt\""));
     let out = edit(&["--doc", "design.html", "--file", given.to_str().unwrap()]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
-    assert!(std::fs::read_to_string(folder.join("task.toml")).unwrap().contains("file = \"design.html\""));
+    assert!(!std::fs::read_to_string(folder.join("task.toml")).unwrap().contains("design.html"), "a page is a document with no line");
     let out = edit(&["--doc", "plan.md", "--file", given.to_str().unwrap()]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
     assert_eq!(std::fs::read_to_string(folder.join("plan.md")).unwrap(), "one rule only\n");
@@ -3261,10 +3266,13 @@ fn edit_doc_writes_a_file_of_any_name_whole_marks_it_always_takes_the_mark_off_a
     assert!(folder.join("conventions.md").is_file());
     assert!(!std::fs::read_to_string(folder.join("task.toml")).unwrap().contains("conventions.md"), "a `.md` file with nothing to say has no line");
     // `--remove` takes the file and its line away; one that is not there is refused
+    let out = edit(&["--doc", "scratch.txt", "--remove"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert!(!folder.join("scratch.txt").exists());
+    assert!(!std::fs::read_to_string(folder.join("task.toml")).unwrap().contains("scratch.txt"));
     let out = edit(&["--doc", "design.html", "--remove"]);
     assert_eq!(code(&out), 0, "{}", p.said(&out));
     assert!(!folder.join("design.html").exists());
-    assert!(!std::fs::read_to_string(folder.join("task.toml")).unwrap().contains("design.html"));
     assert!(p.ok(&["task", "show", "k1a0", "--log"]).contains("removed design.html"));
     let out = edit(&["--doc", "never-there.md", "--remove"]);
     assert_eq!(code(&out), 2);
@@ -3299,6 +3307,100 @@ fn an_agent_writes_any_document_and_one_that_reaches_everything_under_a_task_too
     let out = as_agent(p.command(&["task", "edit", &top, "--doc", "rules.md", "--remove"])).output().unwrap();
     assert_eq!(code(&out), 0, "{}", p.said(&out));
     assert!(!p.root.join(".git/vnoc/tasks/tasks").join(&top).join("rules.md").exists(), "taken away");
+}
+
+// ------------------------------------------------------------------------------------------------------------ pages for people (FR9)
+
+/// What the fixture's page says, and what it must never be printed as: a word of its script and a word of its text.
+const FLOW_SCRIPT: &str = "addEventListener";
+const FLOW_TEXT: &str = "Draw the path";
+
+#[test]
+fn a_page_on_add_likes_is_named_and_never_printed_by_show_and_show_docs_and_a_leaf_under_it_names_it_only_when_it_is_always() {
+    let p = project("page-named");
+    let page = "a page for people: open it on screen";
+    // the fixture's own page is a file of Add likes, with no line
+    let folder = p.root.join(".git/vnoc/tasks/tasks").join(p.id("k1a0"));
+    assert!(folder.join("likes-flow.html").is_file());
+    assert!(!std::fs::read_to_string(folder.join("task.toml")).unwrap().contains("likes-flow.html"), "an .html file of the folder is a document with no line");
+    // the brief of the task: named, with its source, and none of it printed
+    let own = p.ok(&["task", "show", "k1a0"]);
+    let line = own.lines().find(|l| l.contains("likes-flow.html")).unwrap_or_else(|| panic!("{own}"));
+    assert!(line.contains(page) && line.ends_with("← this task"), "{own}");
+    assert!(!own.contains(FLOW_SCRIPT) && !own.contains(FLOW_TEXT), "{own}");
+    // `show --docs`: the line above, and its text is not printed
+    let docs = p.ok(&["task", "show", "k1a0", "--docs"]);
+    assert!(docs.contains(&format!("likes-flow.html: {page}; it is never printed")), "{docs}");
+    assert!(!docs.contains(FLOW_SCRIPT) && !docs.contains(FLOW_TEXT), "{docs}");
+    // and as data: a page, with no text
+    let json = p.json(&["task", "show", "k1a0", "--docs"]);
+    let flow = json["documents"].as_array().unwrap().iter().find(|d| d["name"] == "likes-flow.html").unwrap();
+    assert_eq!((flow["page"].as_bool(), flow["text"].is_null(), flow["always"].as_bool()), (Some(true), true, Some(false)), "{flow}");
+    // the brief of a leaf under it does not name it: it is not `always`
+    let leaf = p.ok(&["task", "show", "k1b3"]);
+    assert!(!leaf.contains("likes-flow"), "{leaf}");
+    assert!(!p.ok(&["task", "show", "k1b3", "--docs"]).contains("likes-flow"));
+    // marked `always`, the brief of the leaf names it with its source and prints none of it
+    let out = p.run(&["task", "edit", "k1a0", "--doc", "likes-flow.html", "--always", "--as", "you"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let leaf = p.ok(&["task", "show", "k1b3"]);
+    let line = leaf.lines().find(|l| l.contains("likes-flow.html")).unwrap_or_else(|| panic!("{leaf}"));
+    assert!(line.contains(page) && line.ends_with("← from 1 Add likes"), "{leaf}");
+    assert!(!leaf.contains(FLOW_SCRIPT) && !leaf.contains(FLOW_TEXT), "{leaf}");
+    let docs = p.ok(&["task", "show", "k1b3", "--docs"]);
+    assert!(docs.contains("likes-flow.html · always (from 1 Add likes)") && docs.contains(page), "{docs}");
+    assert!(!docs.contains(FLOW_SCRIPT) && !docs.contains(FLOW_TEXT), "{docs}");
+    // the brief as data has it in its links, with `page`, and the page's words nowhere
+    let brief = p.json(&["task", "show", "k1b3"]);
+    let link = brief["documents"]["links"].as_array().unwrap().iter().find(|l| l["at"] == "likes-flow.html").unwrap_or_else(|| panic!("{brief}"));
+    assert_eq!((link["page"].as_bool(), link["kind"].as_str()), (Some(true), Some("file")), "{link}");
+    assert!(!brief.to_string().contains(FLOW_TEXT), "{brief}");
+    // a parent's prompt names it too, never prints it
+    let prompt = p.ok(&["task", "show", "k1a0", "--prompt"]);
+    assert!(prompt.contains(&format!("- likes-flow.html: {page}")), "{prompt}");
+    assert!(!prompt.contains(FLOW_SCRIPT) && !prompt.contains(FLOW_TEXT), "{prompt}");
+    // the 40 lines do not count it: the page is long, and the notes beside it are still in full
+    let part = p.ok(&["task", "show", &p.id("k1b0")]);
+    assert!(part.contains("Count the pairs instead."), "{part}");
+}
+
+#[test]
+fn a_page_written_by_an_agent_with_edit_doc_or_by_a_plan_file_is_a_document_of_the_task_and_named_not_printed() {
+    let p = project("page-written");
+    let given = p.root.join("page.html");
+    std::fs::write(&given, "<!doctype html><title>Walk</title><p>PAGEWORDS</p><script>document.title = 'x'</script>\n").unwrap();
+    let folder = p.root.join(".git/vnoc/tasks/tasks").join(p.id("k1b3"));
+    // an agent's `edit --doc page.html`: written, with no line, named
+    let out = as_agent(p.command(&["task", "edit", "k1b3", "--doc", "page.html", "--file", given.to_str().unwrap()])).output().unwrap();
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert_eq!(std::fs::read_to_string(folder.join("page.html")).unwrap(), std::fs::read_to_string(&given).unwrap());
+    assert!(!std::fs::read_to_string(folder.join("task.toml")).unwrap().contains("page.html"));
+    let shown = p.ok(&["task", "show", "k1b3"]);
+    let line = shown.lines().find(|l| l.contains("page.html")).unwrap_or_else(|| panic!("{shown}"));
+    assert!(line.contains("a page for people: open it on screen") && line.ends_with("← this task"), "{shown}");
+    assert!(!shown.contains("PAGEWORDS"), "{shown}");
+    assert!(p.ok(&["task", "show", "k1b3", "--log"]).contains("edited page.html"));
+    // one that reaches everything under the task: the agent writes it too
+    let out = as_agent(p.command(&["task", "edit", "k1b3", "--doc", "page.html", "--always"])).output().unwrap();
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert!(std::fs::read_to_string(folder.join("task.toml")).unwrap().contains("file = \"page.html\""));
+    // a `[[task.doc]]` page in a plan file is written into the folder of the task it makes
+    let body = "[[task]]\nkey = \"flow\"\ntitle = \"Walk the feed\"\ndescription = \"how a post gets to the feed, for a person to read\"\n\n[[task.doc]]\nname = \"feed-flow.html\"\ntext = \"<p>FEEDWORDS</p>\"\n\n[[task]]\nkey = \"leaf\"\nunder = \"flow\"\nchanges = \"blog/feed.py::build_feed\"\ndescription = \"build the feed from the posts, newest first\"\n";
+    let out = p.plan_body(body, By::You, &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let ids = ids_of(&p, &out);
+    let flow = ids.iter().find(|(k, _)| k == "flow").unwrap().1.clone();
+    let written = p.root.join(".git/vnoc/tasks/tasks").join(&flow).join("feed-flow.html");
+    assert_eq!(std::fs::read_to_string(written).unwrap(), "<p>FEEDWORDS</p>");
+    let docs = p.ok(&["task", "show", &flow, "--docs"]);
+    assert!(docs.contains("feed-flow.html: a page for people: open it on screen; it is never printed") && !docs.contains("FEEDWORDS"), "{docs}");
+    // a `path` that ends in .html is a page too: named, with the same words
+    let body = "[[task]]\nkey = \"flow2\"\ntitle = \"Walk the store\"\ndescription = \"how a like gets stored, for a person to read\"\n\n[[task.doc]]\npath = \"docs/flow/store.html\"\nname = \"the store flow\"\nwhy = \"the path of a like\"\n\n[[task]]\nkey = \"leaf2\"\nunder = \"flow2\"\nchanges = \"blog/feed.py::build_feed\"\ndescription = \"build the feed from the posts, oldest first\"\n";
+    let out = p.plan_body(body, By::You, &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let flow2 = ids_of(&p, &out).iter().find(|(k, _)| k == "flow2").unwrap().1.clone();
+    let docs = p.ok(&["task", "show", &flow2, "--docs"]);
+    assert!(docs.contains("docs/flow/store.html: a page for people: open it on screen; it is never printed"), "{docs}");
 }
 
 #[test]

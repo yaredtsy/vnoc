@@ -2168,6 +2168,29 @@ mod tests {
     }
 
     #[test]
+    fn the_core_says_which_documents_are_pages_and_the_panel_gets_a_page_as_a_row_with_its_text_for_the_tab_that_opens_it_and_never_as_words() {
+        let (mut rows, top) = plan();
+        let whole = n(&rows.plan(), "1");
+        rows.also(&top, "[[doc]]\nfile = \"map.html\"\nalways = true");
+        rows.also(&whole, "[[doc]]\npath = \"docs/flow/likes.html\"\nname = \"the flow\"");
+        let page = "<p>the path of a like</p><script>document.title = 'x'</script>";
+        let notes = ListNotes::new().file(&top, "map.html", "<p>the whole map</p>").file(&whole, "likes-flow.html", page).file(&whole, "spec.md", "the spec\n");
+        // the task's own page, a note, and the page of the top that is always, and the path page of the task itself
+        let (panel, _) = panel_with(&rows, "1", notes, None);
+        let documents = &panel.sections.documents;
+        let files: Vec<(&str, bool, bool, Option<&str>)> = documents.files.iter().map(|f| (f.file.as_str(), f.page, f.head.is_some(), f.from.as_ref().map(|from| from.title.as_str()))).collect();
+        assert_eq!(files, [("likes-flow.html", true, false, None), ("spec.md", false, false, None), ("map.html", true, false, Some("Minicart"))]);
+        assert_eq!(documents.files[0].text, page, "the page is there for the tab that opens it");
+        assert_eq!(documents.files[0].lines, 1);
+        let links: Vec<(&str, &str, bool)> = documents.links.iter().map(|l| (l.kind.as_str(), l.at.as_str(), l.page)).collect();
+        assert_eq!(links, [("path", "docs/flow/likes.html", true)]);
+        assert_eq!(panel.counts.documents, 4);
+        // and the agent's brief names the three pages and prints none of them
+        assert!(!panel.agent_brief.contains("document.title") && !panel.agent_brief.contains("the whole map"), "{}", panel.agent_brief);
+        assert!(panel.agent_brief.contains("a page for people: open it on screen"), "{}", panel.agent_brief);
+    }
+
+    #[test]
     fn a_block_has_the_count_the_core_gives_and_a_long_plan_has_its_first_eight_lines() {
         let (rows, _) = plan();
         let (rank, _) = panel_of_task(&rows, "1.2.1");

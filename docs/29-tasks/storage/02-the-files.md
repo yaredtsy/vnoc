@@ -115,19 +115,23 @@ A task with no `state` (written by hand) is read as `proposed`: it waits for you
 
 The mark ([`../model/00`](../model/00-one-rule.md) §4) is one line on any task: `commit = "<message>"` (commit here when it closes). A claim is on any task, and holds for everything under it (TK7).
 
-A task has documents ([`../model/07`](../model/07-plans-and-tasks.md) §4.4): none, one or many. A `[[doc]]` is **one of three**: a `file` in the task's own folder, a `path` in the repository, or a `url` outside it; it may have a `name` (what a `docs` pointer calls it), a `why` and `always = true` (it reaches everything under the task). A `.md` file in the task's folder is a document with no line at all; a line is for what a file needs said, and for a file that is not `.md`. A task may have `home` (a folder its documents' paths are read from) and `docs` (the names it points at, of the tasks above it). A task's brief has its own files, the files above it marked `always`, and the paths and pages it names ([`../model/07`](../model/07-plans-and-tasks.md) §4.4):
+A task has documents ([`../model/07`](../model/07-plans-and-tasks.md) §4.4): none, one or many. A `[[doc]]` is **one of three**: a `file` in the task's own folder, a `path` in the repository, or a `url` outside it; it may have a `name` (what a `docs` pointer calls it), a `why` and `always = true` (it reaches everything under the task). A `.md` file in the task's folder is a document with no line at all, and so is an `.html` file, **a page for people** ([`../model/07`](../model/07-plans-and-tasks.md) §4.4): a brief names it and never prints it, and on screen it opens in a tab of its own, its scripts running in a sandboxed frame. A line is for what a file needs said, and for a file that is neither. A task may have `home` (a folder its documents' paths are read from) and `docs` (the names it points at, of the tasks above it). A task's brief has its own files, the files above it marked `always`, and the paths and pages it names ([`../model/07`](../model/07-plans-and-tasks.md) §4.4):
 
 ```toml
 [[doc]]
-file = "spec.md"                           # a file in this task's folder: printed in its brief (a `.md` file needs no line)
+file = "spec.md"                           # a file in this task's folder: printed in its brief (a `.md` file needs no line, nor an `.html` page)
 
 [[doc]]
 file   = "conventions.md"
 always = true                              # it reaches everything under this task: rules for one piece of work are such a file
 
 [[doc]]
-file = "design.html"                       # a file that is not `.md` is a document when a line says so
-why  = "the layout the page is drawn from"
+file = "likes-flow.html"                   # an `.html` file is a page for people: a document with no line, as a `.md` file is. Named in the brief, never printed; on screen, Open shows it in a tab
+why  = "how a like gets from the post to the feed"
+
+[[doc]]
+file = "scratch.txt"                       # a file that is neither `.md` nor `.html` is a document when a line says so
+why  = "what was tried first"
 
 [[doc]]
 path = "docs/payments/webhooks.md"         # in the repository: named, with its why, never printed
@@ -212,7 +216,7 @@ date makes nothing wait and does not change the order `next` gives.
 
 ## 3. Documents
 
-A task's folder holds its documents: plain files, with any names (`plan.md`, `spec.md`, `notes.md`, `conventions.md`). No name means anything: a plan can be its own rules, one person keeps one file, another keeps a spec, a plan and notes. Every `.md` file in the folder is a document with no line needed; any other file is one when a `[[doc]]` names it (§2). The store keeps two other files there, `task.toml` and `log.jsonl`, and a document cannot have those names. A document's name is a file name: it has no folder in it.
+A task's folder holds its documents: plain files, with any names (`plan.md`, `spec.md`, `notes.md`, `conventions.md`). No name means anything: a plan can be its own rules, one person keeps one file, another keeps a spec, a plan and notes. Every `.md` file and every `.html` file in the folder is a document with no line needed; any other file is one when a `[[doc]]` names it (§2). An `.html` file is a page for people: whoever writes it, an agent too, writes it as any file (`edit --doc page.html --file <from>`); a `path` that ends in `.html` is a page too, and a `url` never is. The store keeps two other files there, `task.toml` and `log.jsonl`, and a document cannot have those names. A document's name is a file name: it has no folder in it.
 
 Plain markdown, yours or the agent's. No frontmatter: a document is opened in an editor tab and edited as a file. A leaf's `plan.md` can be two lines; it can be missing (then the leaf is its description). A plan file an agent sends ([`../agents/02`](../agents/02-commands.md) §4) puts each task's `plan` text in `plan.md`, and each `[[task.doc]]` that has a `text` in the file its `name` says.
 

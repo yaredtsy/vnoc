@@ -264,8 +264,8 @@ pub async fn show(global: &Global, args: &TaskShowArgs) -> Result<(), Failure> {
     }
 }
 
-/// `show --docs`: every document that reaches the task, each with where it is from. A file the brief would cut at forty lines is here whole; a `path`, a `url` and a pointed-at
-/// file are named.
+/// `show --docs`: every document that reaches the task, each with where it is from. A file the brief would cut at forty lines is here whole; a `path`, a `url`, a pointed-at
+/// file and a page for people (`.html`) are named.
 fn show_docs(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
     #[derive(Serialize)]
     struct DocOut {
@@ -277,7 +277,9 @@ fn show_docs(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
         why: Option<String>,
         always: bool,
         from: Option<brief::DescriptionFrom>,
-        /// the whole text of a file that is the task's own or is marked `always`
+        /// a page for people (`.html`): named, and its text is never printed
+        page: bool,
+        /// the whole text of a file that is the task's own or is marked `always`; none for a page
         text: Option<String>,
         missing: bool,
     }
@@ -310,6 +312,7 @@ fn show_docs(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
                 Source::Task { task, .. } if task != id => Some(brief::from_of(w.plan, task)),
                 _ => None,
             },
+            page: d.page,
             text: d.text.clone(),
             missing: d.missing,
         })
@@ -352,6 +355,7 @@ fn show_docs(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
             }
             (Some(_), _) => text.push_str("(empty)\n\n"),
             (None, true) => text.push_str("(not in the task's folder)\n\n"),
+            (None, false) if d.page => text.push_str(&format!("{}: {}; it is never printed\n\n", d.at, brief::PAGE_WORDS)),
             (None, false) => text.push_str(&format!("{}: named, and not printed\n\n", d.at)),
         }
     }

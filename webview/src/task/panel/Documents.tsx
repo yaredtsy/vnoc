@@ -1,10 +1,21 @@
 import { Button } from "@/components/ui/button.tsx";
-import type { TaskDocFile, TaskSections } from "@vnoc/shared/tasks.ts";
-import { addDoc, editDoc } from "../../sidebar/tasks/store.ts";
+import type { TaskDocFile, TaskPageRef, TaskSections } from "@vnoc/shared/tasks.ts";
+import { request } from "../../host.ts";
+import { addDoc, editDoc, openTaskPage } from "../../sidebar/tasks/store.ts";
 import { Rich } from "../../tour/stage/Rich.tsx";
 import { Mono } from "../look/Mono.tsx";
 import { selectTask, toggleDocAll, useTaskPanel } from "../store.ts";
+import { pageOfFile, pageOfLink } from "./pages.ts";
 import { Line, Section } from "./Section.tsx";
+
+/** **Open**: a page for people shows in a tab of its own (the core says which documents are pages; the host opens the viewer). */
+function OpenPage({ page, file }: { page: TaskPageRef; file: string }) {
+  return (
+    <button type="button" data-part="open-page" data-file={file} title={`Open ${file} on screen`} className="ml-auto flex-none rounded border border-border px-1.5 text-[11.5px] text-foreground hover:bg-[color:var(--list-hover-bg)]" onClick={() => openTaskPage(page)}>
+      Open
+    </button>
+  );
+}
 
 /** The longest document path drawn whole. */
 const LONGEST = 40;
@@ -15,7 +26,7 @@ export const docKey = (file: TaskDocFile): string => `${file.from?.id ?? "own"}:
 /**
  * **Documents** (docs/29-tasks/screens/02 §6, `build/06` FR7): one block for everything the task is told to read. Its own files first, `plan.md` before the others, each by name with its text and a `✎` that opens the file in an
  * editor tab (the flow of *Edit plan*); then the files marked `always` on the tasks above it, each with the task it is from as a link that selects it; then the paths and pages that are only named, and a pointer that names nothing.
- * **+ document** asks a name. A text of more than 8 lines is cut, and **Show all** draws the rest. Every word, count and row is the core's: the page chooses only how they are drawn.
+ * A page for people (`.html`) is a row with **Open**, never its words: it shows in a tab of its own, and `✎` opens its source. **+ document** asks a name. A text of more than 8 lines is cut, and **Show all** draws the rest. Every word, count and row is the core's: the page chooses only how they are drawn.
  */
 export function Documents({ id, sections, count, canEdit }: { id: string; sections: TaskSections; count: number; canEdit: boolean }) {
   const all = useTaskPanel((s) => s.docsAll);
@@ -51,18 +62,23 @@ export function Documents({ id, sections, count, canEdit }: { id: string; sectio
                 </span>
               )}
               {file.why !== null && <span className="min-w-0 flex-1 truncate text-muted-foreground">{file.why}</span>}
+              {file.page && <OpenPage page={pageOfFile(id, file)} file={file.file} />}
               {file.from !== null && (
-                <button type="button" data-part="document-from" title={`The document of ${file.from.title}`} className="ml-auto flex-none text-[11.5px] text-[color:var(--panel-dim)] underline-offset-2 hover:text-foreground hover:underline" onClick={() => selectTask(file.from?.id ?? id)}>
+                <button type="button" data-part="document-from" title={`The document of ${file.from.title}`} className={`${file.page ? "" : "ml-auto "}flex-none text-[11.5px] text-[color:var(--panel-dim)] underline-offset-2 hover:text-foreground hover:underline`} onClick={() => selectTask(file.from?.id ?? id)}>
                   from {file.from.title}
                 </button>
               )}
               {file.from === null && canEdit && (
-                <button type="button" data-part="edit-document" title={`Edit ${file.file}`} className="ml-auto flex-none text-[12px] text-muted-foreground hover:text-foreground" onClick={() => editDoc(id, file.file)}>
+                <button type="button" data-part="edit-document" title={file.page ? `Edit the source of ${file.file}` : `Edit ${file.file}`} className={`${file.page ? "" : "ml-auto "}flex-none text-[12px] text-muted-foreground hover:text-foreground`} onClick={() => editDoc(id, file.file)}>
                   ✎
                 </button>
               )}
             </Line>
-            {file.missing ? (
+            {file.page ? (
+              <p data-part="document-page" data-file={file.file} className="m-0 text-[12px] text-muted-foreground">
+                A page for people: it opens on screen.
+              </p>
+            ) : file.missing ? (
               <p className="m-0 text-[12px] text-muted-foreground">Not in the task's folder yet.</p>
             ) : file.lines === 0 ? (
               <p className="m-0 text-[12px] text-muted-foreground">Empty.</p>
@@ -85,6 +101,12 @@ export function Documents({ id, sections, count, canEdit }: { id: string; sectio
         <Line key={`${link.kind} ${link.at} ${link.from?.id ?? ""}`} part="document-link">
           {link.kind === "file" ? <span className="flex-none">{link.name ?? link.at}</span> : <Mono cut={LONGEST} className="flex-none">{link.at}</Mono>}
           <span className="min-w-0 flex-1 truncate text-muted-foreground">{link.why}</span>
+          {link.page && <OpenPage page={pageOfLink(id, link)} file={link.at} />}
+          {link.page && link.kind === "path" && (
+            <button type="button" data-part="edit-document" title={`Open the source of ${link.at} in the editor`} className="flex-none text-[12px] text-muted-foreground hover:text-foreground" onClick={() => void request("openAt", { path: link.at, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } } }).catch(() => {})}>
+              ✎
+            </button>
+          )}
           {link.from !== null && (
             <button type="button" data-part="document-from" title={`The document of ${link.from.title}`} className="flex-none text-[11.5px] text-[color:var(--panel-dim)] underline-offset-2 hover:text-foreground hover:underline" onClick={() => selectTask(link.from?.id ?? id)}>
               from {link.from.title}

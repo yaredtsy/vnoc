@@ -1,4 +1,6 @@
-import type { TaskAsk, TaskButton, TaskDoAnswer, TaskRow, TasksDoParams, TasksTrash } from "@vnoc/shared/tasks.ts";
+import * as path from "node:path";
+
+import type { TaskAsk, TaskButton, TaskDoAnswer, TaskPageRef, TaskRow, TasksDoParams, TasksTrash } from "@vnoc/shared/tasks.ts";
 
 // What a click on a button of a task does in the host (docs/29-tasks/build/05 TK24), and what making and changing a task does (TK24a). The button, with what it asks first, is the core's (`vnoc/task`,
 // `vnoc/tasksTurn`): this file asks it in VS Code's own input box (one line, Enter sends, Escape cancels), a pick or one yes, sends the verb to the core (`vnoc/tasksDo`, by you) and says what came back.
@@ -28,6 +30,10 @@ export interface TaskActionDeps {
   openDoc(id: string, name: string): void;
   /** the brief the agent reads opens in a read-only editor tab, read again from the core */
   openBrief(id: string): void;
+  /** a page for people opens in an editor tab of its own, with this title; one tab for each page */
+  openPage(ref: TaskPageRef, title: string): void;
+  /** a file of the repository, as the editor has it (unsaved typing shows): null when there is none, or when it is not inside the repository */
+  repoText(path: string): Promise<string | null>;
   /** a message, with the buttons it offers; the answer is the button clicked, or undefined when it was dismissed */
   say(level: Level, text: string, buttons: string[]): Promise<string | undefined>;
   /** one line in the input box at the top of the window; undefined: Escape */
@@ -36,6 +42,12 @@ export interface TaskActionDeps {
   pick(items: { id: string; label: string }[], options: { title: string; prompt: string }): Promise<string[] | undefined>;
   /** the task's panel opens: what `look` does */
   select(id: string): void;
+}
+
+/** Where a page that is a file of the repository is, from the repository's root: none when it points outside the repository (`../x.html`, an absolute path), so that a task file that came by `git pull` reads nothing else. */
+export function insideRepo(root: string, file: string): string | null {
+  const target = path.resolve(root, file);
+  return target.startsWith(root + path.sep) ? target : null;
 }
 
 /** The first line of the command's answer: *approved: Add likes (k1a0) · 4 tasks are todo*. The rest of it (what to do next) is for the terminal. */
@@ -220,6 +232,25 @@ export class TaskActions {
       }
     }
     this.deps.openDoc(id, name);
+  }
+
+  /** **Open** on a page for people (`.html`): a tab of its own, *likes-flow.html · Add likes*, in the sandboxed viewer. Which documents are pages is the core's (`page` on a row of the panel's Documents). */
+  async openPage(ref: TaskPageRef): Promise<void> {
+    this.deps.openPage(ref, (await this.page(ref)).title);
+  }
+
+  /** What the tab of a page shows: its title and its text. A file of a task's folder is read as the core's panel has it; a `path`, as the editor has it. `text: null`: it is not there any more. */
+  async readPage(ref: TaskPageRef): Promise<{ title: string; text: string | null }> {
+    return this.page(ref);
+  }
+
+  private async page(ref: TaskPageRef): Promise<{ title: string; text: string | null }> {
+    const answer = (await this.deps.request("vnoc/task", { id: ref.id })) as { task: { row: { line: string }; sections: { documents: { files: { file: string; text: string; from: unknown }[] } } } | null };
+    const text = ref.file !== undefined ? (answer.task?.sections.documents.files.find((f) => f.file === ref.file && f.from === null)?.text ?? null) : await this.deps.repoText(ref.path);
+    // *likes-flow.html · Add likes*: the page's file name, and the task's line as the core's panel says it
+    const name = (ref.file ?? ref.path).split("/").pop() ?? "";
+    const line = answer.task?.row.line ?? "";
+    return { title: line === "" ? name : `${name} · ${line}`, text };
   }
 
   /** *As the agent reads it*: the text `vnoc task show <id>` prints, whole, in a read-only tab (`vnoc-task:/<id>/brief.txt`). */

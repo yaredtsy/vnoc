@@ -2492,6 +2492,54 @@ fn a_task_doc_with_a_text_is_a_file_of_the_task_and_a_path_or_a_url_is_a_line_an
     assert!(leaf.texts.is_empty() && leaf.file.docs.is_empty());
 }
 
+const WITH_PAGES: &str = r#"
+[[task]]
+key         = "u"
+title       = "Likes"
+description = "people can like a post, and see how many likes it has"
+
+[[task.doc]]
+name = "likes-flow.html"
+text = "<p>the path of a like</p><script>document.title = 'x'</script>"
+
+[[task.doc]]
+name   = "map.html"
+text   = "<p>the whole map</p>"
+always = true
+
+[[task.doc]]
+path = "docs/flow/likes.html"
+name = "the flow"
+
+[[task.doc]]
+name = "notes.md"
+text = "a note"
+
+[[task]]
+key         = "a"
+under       = "u"
+changes     = "blog/feed.py::rank_posts"
+description = "rank the posts that have the most likes first"
+"#;
+
+#[test]
+fn a_task_doc_that_is_a_page_is_a_file_of_the_task_with_no_line_as_a_note_is_and_always_and_a_path_page_are_lines() {
+    let c = run(WITH_PAGES);
+    accepted(&c);
+    let top = c.new.iter().find(|n| n.key.as_deref() == Some("u")).unwrap();
+    assert_eq!(
+        top.texts.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(),
+        ["likes-flow.html", "map.html", "notes.md"],
+        "each page is a file of the task's folder"
+    );
+    assert!(top.texts[0].1.contains("<script>"), "the page is written as it is");
+    // a line only for what a file needs said: `always` for `map.html`, and the path; none for `likes-flow.html` and none for the note
+    let lines: Vec<(Option<&str>, Option<&str>, bool)> = top.file.docs.iter().map(|d| (d.file.as_deref(), d.path.as_deref(), d.always)).collect();
+    assert_eq!(lines, vec![(Some("map.html"), None, true), (None, Some("docs/flow/likes.html"), false)]);
+    // what the answer says each leaf is told: a page is not told in full, so it is no document of that list and no line of the forty (the leaf's only document above it is `map.html`, a page)
+    assert!(c.answer.told.is_empty(), "{:?}", c.answer.told.iter().map(|t| (&t.documents, t.document_lines)).collect::<Vec<_>>());
+}
+
 #[test]
 fn a_task_doc_that_is_two_things_none_or_a_file_with_no_name_or_a_folder_in_it_is_refused_with_the_form() {
     for (doc, said) in [
@@ -2531,14 +2579,22 @@ fn an_edit_of_a_document_writes_it_marks_it_and_takes_it_away_and_an_agent_may_d
     assert_eq!(e.rewritten[0].texts, vec![("notes.md".to_string(), Some("a note\n".to_string()))]);
     assert!(e.rewritten[0].file.docs.is_empty());
     assert!(e.rewritten[0].records.iter().any(|r| matches!(r, Pending::Note(n) if n == "edited notes.md")));
-    // `--always` writes the line; a name that is not `.md` has one whatever
+    // `--always` writes the line; a name that is neither `.md` nor `.html` has one whatever
     let e = edit(&cx, &leaf, &spec("rules.md", Some("no globals"), false, Some(true)));
     accepted(&e);
     assert_eq!(e.rewritten[0].file.docs.len(), 1);
     assert_eq!((e.rewritten[0].file.docs[0].file.as_deref(), e.rewritten[0].file.docs[0].always), (Some("rules.md"), true));
+    let e = edit(&cx, &leaf, &spec("scratch.txt", Some("x"), false, None));
+    accepted(&e);
+    assert_eq!(e.rewritten[0].file.docs[0].file.as_deref(), Some("scratch.txt"));
+    // a page is written as a note is, and has no line either: an `.html` file of the folder is a document
     let e = edit(&cx, &leaf, &spec("page.html", Some("<p>x</p>"), false, None));
     accepted(&e);
-    assert_eq!(e.rewritten[0].file.docs[0].file.as_deref(), Some("page.html"));
+    assert_eq!(e.rewritten[0].texts, vec![("page.html".to_string(), Some("<p>x</p>".to_string()))]);
+    assert!(e.rewritten[0].file.docs.is_empty(), "{:?}", e.rewritten[0].file.docs);
+    let e = edit(&cx, &leaf, &spec("page.html", Some("<p>x</p>"), false, Some(true)));
+    accepted(&e);
+    assert_eq!((e.rewritten[0].file.docs[0].file.as_deref(), e.rewritten[0].file.docs[0].always), (Some("page.html"), true), "always is the one line a page needs");
     // `--always false` takes the mark off: the line of a `.md` file that says nothing else goes with it
     let e = edit(&cx, &top, &spec("conventions.md", None, false, Some(false)));
     accepted(&e);

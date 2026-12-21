@@ -98,6 +98,7 @@
         },
         "kind": "path",
         "name": "style",
+        "page": false,
         "why": "how every part of the blog is written"
       }
     ],

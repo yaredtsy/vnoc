@@ -1300,19 +1300,23 @@ pub(crate) mod tests {
         assert_eq!(about.touches.len(), 1);
 
         let docs = file(&blocks[2]);
-        assert_eq!(docs.docs.len(), 5);
+        assert_eq!(docs.docs.len(), 6);
         assert_eq!(docs.docs[0].file.as_deref(), Some("spec.md"));
         assert_eq!(
             (docs.docs[1].file.as_deref(), docs.docs[1].always),
             (Some("conventions.md"), true)
         );
-        assert_eq!(docs.docs[2].file.as_deref(), Some("design.html"));
+        // a page for people, and a file that is neither `.md` nor `.html`: each is a document by its line
+        assert_eq!(docs.docs[2].file.as_deref(), Some("likes-flow.html"));
+        assert!(crate::tasks::docs::is_page(docs.docs[2].file.as_deref().unwrap()));
+        assert_eq!(docs.docs[3].file.as_deref(), Some("scratch.txt"));
+        assert!(!crate::tasks::docs::is_document("scratch.txt"));
         assert_eq!(
-            docs.docs[3].path.as_deref(),
+            docs.docs[4].path.as_deref(),
             Some("docs/payments/webhooks.md")
         );
         assert_eq!(
-            docs.docs[4].url.as_deref(),
+            docs.docs[5].url.as_deref(),
             Some("https://docs.example.com/api/webhooks")
         );
 

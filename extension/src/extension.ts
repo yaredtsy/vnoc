@@ -20,7 +20,7 @@ import { slowdown } from "@vnoc/shared/slowdown.ts";
 import { createHandlers } from "./relay";
 import { SessionStore } from "./session";
 import type { TaskButton, TaskPanelState, TasksPageState } from "@vnoc/shared/tasks.ts";
-import { TaskActions } from "./taskActions";
+import { TaskActions, insideRepo } from "./taskActions";
 import { pickNode } from "./pickNode";
 import { TASK_SCHEME, TaskPlanFiles, briefUri, docUri } from "./taskPlanFiles";
 import { Tasks } from "./tasks";
@@ -295,6 +295,20 @@ export function activate(ctx: vscode.ExtensionContext) {
       return pickNode(c, options);
     },
     openDoc: (id, name) => void vscode.window.showTextDocument(docUri(id, name)),
+    // a page for people (`.html`): a tab of its own, in the docs' sandboxed viewer; the page's own words are read by the tab (`taskPage`)
+    openPage: (ref, title) => void panels.showTaskPage(ref, title),
+    // a page that is a file of the repository is read as the editor has it, and never from outside the repository
+    repoText: async (file) => {
+      const root = c.gitRoot;
+      if (!root) return null;
+      const target = insideRepo(root, file);
+      if (target === null) return null;
+      try {
+        return (await vscode.workspace.openTextDocument(vscode.Uri.file(target))).getText();
+      } catch {
+        return null;
+      }
+    },
     // read again from the core each time it is opened: what an open tab had is what the core said then
     openBrief: (id) => {
       taskFiles.refreshBrief(id);
@@ -831,6 +845,10 @@ export function activate(ctx: vscode.ExtensionContext) {
     tasksPageDrawn: () => tasksPagePosts,
     /** opens the Tasks page as the command does (`focus`: a task; `turn`: with *Your turn* open) */
     tasksPageOpen: (opts?: { focus?: string; turn?: boolean }) => tasks.openPage(opts ?? {}),
+    /** the titles of the tabs of the pages for people that are open (`build/06` FR9) */
+    taskPageTabs: () => panels.taskPages.map((p) => p.title),
+    /** closes the tabs of the pages for people, as their ✕ does */
+    taskPageClose: () => panels.taskPages.forEach((p) => p.dispose()),
     /** whether the Tasks page is open */
     tasksPageIsOpen: () => panels.tasksPage !== undefined,
     /** closes the Tasks page, as its tab's ✕ does */

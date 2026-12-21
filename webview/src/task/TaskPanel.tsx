@@ -10,7 +10,7 @@ import { RoleMark } from "./look/RoleMark.tsx";
 import { blocksOf, docsShownOf } from "./blocks.ts";
 import { monoTexts } from "./mono.ts";
 import { on, post } from "../host.ts";
-import { addDoc, doButton, editDoc, editTask, openBrief } from "../sidebar/tasks/store.ts";
+import { addDoc, doButton, editDoc, editTask, openBrief, openTaskPage } from "../sidebar/tasks/store.ts";
 import { Actions } from "./panel/Actions.tsx";
 import { InPlace } from "./panel/InPlace.tsx";
 import { BriefTab } from "./panel/BriefTab.tsx";
@@ -19,6 +19,7 @@ import { drawnOf } from "./drawn.ts";
 import { copyHandover, dismissPanel, setEditing, setTab, selectTask, setWaitsMode, toggleDocAll, toggleWait, toggleRule, useTaskPanel } from "./store.ts";
 import { waitGroupKey } from "./panel/waits.ts";
 import { docKey } from "./panel/Documents.tsx";
+import { pageOfFile, pageOfLink } from "./panel/pages.ts";
 import { followSource } from "./panel/follow.ts";
 
 /**
@@ -57,7 +58,7 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
         if (name !== (side === undefined ? "tasksClick" : "tasksPageClick") || !key) return;
         if (key === "tab:brief" || key === "tab:log") setTab(key === "tab:log" ? "log" : "brief");
         else if (key === "close") dismissPanel();
-        // an edit made in place, as typing in the box and Enter does: `title:<text>`, `description:<text>`, `why:<n>:<text>` (the n-th read), `editdoc:<file>`, `adddoc`, `showall:<file>`, `docfrom:<n>`
+        // an edit made in place, as typing in the box and Enter does: `title:<text>`, `description:<text>`, `why:<n>:<text>` (the n-th read), `editdoc:<file>`, `adddoc`, `openpage:<file or path>`, `showall:<file>`, `docfrom:<n>`
         else if (key.startsWith("title:") && held.current?.row.allows.title && latest.current.id !== null) editTask(latest.current.id, "title", key.slice("title:".length));
         else if (key.startsWith("description:") && held.current?.row.allows.description && latest.current.id !== null) editTask(latest.current.id, "description", key.slice("description:".length));
         else if (key.startsWith("why:") && held.current?.row.allows.why && latest.current.id !== null) {
@@ -68,6 +69,15 @@ export function TaskPanel({ side }: { side?: "right" | "under" } = {}) {
         } else if (key === "brief") openBrief(latest.current.id ?? "");
         else if (key.startsWith("editdoc:") && held.current?.row.allows.documents && latest.current.id !== null) editDoc(latest.current.id, key.slice("editdoc:".length));
         else if (key === "adddoc" && held.current?.row.allows.documents && latest.current.id !== null) addDoc(latest.current.id);
+        // **Open** on a page for people: its file or path, as the core's list has it
+        else if (key.startsWith("openpage:") && held.current && latest.current.id !== null) {
+          const name = key.slice("openpage:".length);
+          const id = latest.current.id;
+          const file = held.current.sections.documents.files.find((f) => f.page && f.file === name);
+          const link = held.current.sections.documents.links.find((l) => l.page && l.at === name);
+          if (file) openTaskPage(pageOfFile(id, file));
+          else if (link) openTaskPage(pageOfLink(id, link));
+        }
         // the switch of the waits blocks, and a group of them opened by its task's number
         else if (key === "waitsmode:tree" || key === "waitsmode:flat") setWaitsMode(key === "waitsmode:flat" ? "flat" : "tree");
         else if (key.startsWith("waitsopen:") && held.current) {

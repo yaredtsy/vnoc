@@ -1167,6 +1167,8 @@ export interface TaskDocFile {
   from: TaskDescribedFrom | null;
   /** a line names it and it is not in the folder */
   missing: boolean;
+  /** a page for people (`.html`): the panel draws a row with **Open**, not the words. `text` is the page, for the tab that opens it */
+  page: boolean;
 }
 
 /** What the panel names and never prints: a path of the repository, a page outside it, a file of a task above that a pointer names. */
@@ -1174,11 +1176,16 @@ export interface TaskDocLink {
   kind: "file" | "path" | "url";
   /** the file's name, a path in the repository, or a page */
   at: string;
+  /** a page for people (`.html`): a `path` that ends in it, or a file of a task above that a pointer names. The panel draws **Open** on it */
+  page: boolean;
   name: string | null;
   why: string | null;
   /** the task above it is from; null when it is the task's own */
   from: TaskDescribedFrom | null;
 }
+
+/** A page for people of a task, as a tab opens it (`build/06` FR9): a file of the folder of task `id` (`file`), or a file of the repository (`path`) that a document of task `id` points at. */
+export type TaskPageRef = { id: string; file: string; path?: undefined } | { id: string; path: string; file?: undefined };
 
 /** The documents of a task, as one block: its own files (`plan.md` first), the files above it marked `always` (the top first), then what is only named. */
 export interface TaskDocumentsBlock {

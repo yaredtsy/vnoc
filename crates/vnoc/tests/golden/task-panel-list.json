@@ -447,6 +447,7 @@
             "lines": 2,
             "missing": false,
             "name": "rules.md",
+            "page": false,
             "text": "stage files by path\nnever touch tests/snapshots by hand\n",
             "why": null
           }

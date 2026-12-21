@@ -292,7 +292,7 @@ impl Store {
         self.read_text(id, name)
     }
 
-    /// The files of a task's folder that are its documents: every `.md` file, and the ones `declared` (the `file` of its `[[doc]]` lines) names whatever their
+    /// The files of a task's folder that are its documents: every `.md` file and every `.html` page, and the ones `declared` (the `file` of its `[[doc]]` lines) names whatever their
     /// extension; `plan.md` first, then by name. A declared file that is not there is not in the list. (`model/07` §4.4: no file name means anything.)
     pub fn read_files(&self, id: &TaskId, declared: &[String]) -> Vec<super::docs::Text> {
         let _ = self.settle();
@@ -303,7 +303,7 @@ impl Store {
             .flatten()
             .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
             .filter_map(|e| e.file_name().into_string().ok())
-            .filter(|n| super::docs::is_markdown(n) && super::docs::check_name(n).is_ok())
+            .filter(|n| super::docs::is_document(n) && super::docs::check_name(n).is_ok())
             .collect();
         for name in declared {
             if !names.contains(name) && super::docs::check_name(name).is_ok() {
@@ -1577,7 +1577,7 @@ mod tests {
     }
 
     #[test]
-    fn a_task_has_the_md_files_of_its_folder_as_documents_and_the_ones_it_names_plan_first_then_by_name()
+    fn a_task_has_the_md_and_html_files_of_its_folder_as_documents_and_the_ones_it_names_plan_first_then_by_name()
      {
         let (_root, mut store) = made("read-files");
         let whole = id("k2b0");
@@ -1596,22 +1596,22 @@ mod tests {
         let names = |files: Vec<crate::tasks::docs::Text>| {
             files.into_iter().map(|t| t.name).collect::<Vec<_>>()
         };
-        // no line names a file: the `.md` files, and nothing of task.toml, log.jsonl, an html page or a text file
+        // no line names a file: the `.md` files and the `.html` pages, and nothing of task.toml, log.jsonl or a text file
         assert_eq!(
             names(store.read_files(&whole, &[])),
-            ["plan.md", "notes.md", "spec.md"]
+            ["plan.md", "design.html", "notes.md", "spec.md"]
         );
-        // a line names the page: it is one too, and a name that is no file is not in the list
+        // a line names the text file: it is one too, and a name that is no file is not in the list
         assert_eq!(
             names(store.read_files(
                 &whole,
                 &[
-                    "design.html".to_string(),
+                    "scratch.txt".to_string(),
                     "gone.md".to_string(),
                     "../x.md".to_string()
                 ]
             )),
-            ["plan.md", "design.html", "notes.md", "spec.md"]
+            ["plan.md", "design.html", "notes.md", "scratch.txt", "spec.md"]
         );
         let spec = store
             .read_files(&whole, &[])

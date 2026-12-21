@@ -3,7 +3,7 @@
 
 import { create } from "zustand";
 
-import type { TaskButton, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskButton, TaskPageRef, TasksTree, TasksTurn } from "@vnoc/shared/tasks.ts";
 import { on, request } from "../../host.ts";
 import { ON_PAGE } from "../../task/where.ts";
 
@@ -82,6 +82,11 @@ export function editTask(id: string, field: "title" | "description" | "why", tex
 /** `✎` on one of a task's own documents: the file opens in an editor tab, saved through the core. */
 export function editDoc(id: string, file: string): void {
   void request("taskEditDoc", { id, file }).catch(() => {});
+}
+
+/** **Open** on a page for people (`.html`): it opens in an editor tab of its own, in the sandboxed viewer. Which documents are pages is the core's. */
+export function openTaskPage(ref: TaskPageRef): void {
+  void request("taskOpenPage", ref).catch(() => {});
 }
 
 /** `+ document`: asks a name, the core makes the file, and it opens in an editor tab. */

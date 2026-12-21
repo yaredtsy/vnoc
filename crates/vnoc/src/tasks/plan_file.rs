@@ -593,8 +593,8 @@ fn read_task(r: &mut Reader, t: &serde_json::Map<String, Value>, order: usize) -
                                         "one text for each file: `plan` is the text of `plan.md`, and each `[[task.doc]]` has its own name".to_string(),
                                     );
                                 } else {
-                                    // a line is for what the file needs said; a `.md` file is a document with none
-                                    if always || why.is_some() || !super::docs::is_markdown(&file) {
+                                    // a line is for what the file needs said; a `.md` file and an `.html` page are documents with none
+                                    if always || why.is_some() || !super::docs::is_document(&file) {
                                         task.docs.push(super::task::Doc {
                                             file: Some(file.clone()),
                                             path: None,

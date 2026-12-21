@@ -7074,6 +7074,28 @@ fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logge
         (json!("you"), json!("note"))
     );
     assert_eq!(entry["text"], "edited plan.md");
+    // a page for people (`.html`), written the same way: the panel says it is one, and has its words for the tab that opens it; the brief names it and never has them
+    let page = "<p>the path of a like</p><script>document.title = 'x'</script>";
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "edit", "id": likes, "doc": "map.html", "text": page, "always": true }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    let panel = core.request("vnoc/task", json!({ "id": likes })).unwrap();
+    let files = panel["task"]["sections"]["documents"]["files"].as_array().unwrap();
+    let map = files.iter().find(|f| f["file"] == "map.html").unwrap_or_else(|| panic!("{files:?}"));
+    assert_eq!((map["page"].as_bool(), map["text"].as_str(), map["always"].as_bool(), map["head"].is_null()), (Some(true), Some(page), Some(true), true), "{map}");
+    assert!(files.iter().filter(|f| f["file"] != "map.html" && f["file"] != "likes-flow.html").all(|f| f["page"] == false), "{files:?}");
+    assert!(!panel["task"]["agent_brief"].as_str().unwrap().contains("document.title"), "the brief never has a page's words");
+    // a leaf under it has the page named in its panel's links, as a page, with Open's task: the one it is from
+    let leaf = core.request("vnoc/task", json!({ "id": count })).unwrap();
+    let link = leaf["task"]["sections"]["documents"]["links"].as_array().unwrap().iter().find(|l| l["at"] == "map.html");
+    let file = leaf["task"]["sections"]["documents"]["files"].as_array().unwrap().iter().find(|l| l["file"] == "map.html");
+    let from = file.map(|f| f["from"]["id"].clone()).or_else(|| link.map(|l| l["from"]["id"].clone())).unwrap_or_else(|| panic!("{leaf}"));
+    assert_eq!(from, json!(likes), "a page marked always reaches the leaf, from the task it is of");
+    assert!(!leaf["task"]["agent_brief"].as_str().unwrap().contains("document.title"));
     // `1.1.3` before `1.1.2`: the numbers follow
     let tree = tree_now(&mut core);
     assert_eq!(

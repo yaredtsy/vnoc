@@ -23,7 +23,7 @@ commands
 
 | Group | Command | Does | Phase |
 |---|---|---|---|
-| **read** (anyone) | `show <id>` | the brief (§3). `--log`, `--docs` (every document that reaches it, in full, each with where it is from), `--json`. `--changes`: what changed in its words since the tasks under it were written. `--rules`: every rule it is told, in full, with where each is from. On a task with tasks under it: `--prompt`, the brief as a prompt to paste | 1 |
+| **read** (anyone) | `show <id>` | the brief (§3). `--log`, `--docs` (every document that reaches it, in full, each with where it is from; a page for people is named and never printed), `--json`. `--changes`: what changed in its words since the tasks under it were written. `--rules`: every rule it is told, in full, with where each is from. On a task with tasks under it: `--prompt`, the brief as a prompt to paste | 1 |
 | | `list` | the tree: units; `<id>` for one level under it; `--all`; `--state ready`; `--mine` | 1 |
 | | `turn` | *Your turn*: everything that waits for a person | 1 |
 | | `kinds [--defaults]` | the kinds in force: each with its icon, its lines and the file it is from (`.vnoc/vnoc.toml`: every kind is there, the default ones too). `--defaults` is yours: it writes the seven V-NOC starts a project with that the file does not have. `vnoc init` writes them into a new project | 1 |
@@ -116,7 +116,7 @@ change how the rest is read:
 | CONTEXT's right side | where the node is: *here* · *on a branch* · *planned*, and by which leaf. For one that is finished on another branch: the command that takes it from there ([`../model/03`](../model/03-needs-flags-experiments.md) §1) |
 | MEETS's second line | what the settings table lets this agent do about it |
 | RULES · SKILLS | the rules of the nodes it writes and of every folder above them (notes tagged `rule`); the skills they name. Each line with where it is from; past 40 lines, one line per source ([`../model/09`](../model/09-context-rules-skills.md) §6) |
-| DOCUMENTS | the task's own files (every `.md` file of its folder, and the ones its `[[doc]]` lines name; `plan.md` first, then by name), then the files marked `always` on the tasks above it, the top first, each with where it is from: **40 lines in all**, and past that each file is one line with its length and `vnoc task show <id> --docs`. A `path`, a `url` and a file of a task above that a pointer names are named, with their why, and never printed. The rules of one piece of work are such a file ([`../model/07`](../model/07-plans-and-tasks.md) §4.4, [`../model/09`](../model/09-context-rules-skills.md) §4) |
+| DOCUMENTS | the task's own files (every `.md` file of its folder, and the ones its `[[doc]]` lines name; `plan.md` first, then by name; an `.html` file is a page for people: named, with *a page for people: open it on screen*, never printed, and not one of the 40 lines), then the files marked `always` on the tasks above it, the top first, each with where it is from: **40 lines in all**, and past that each file is one line with its length and `vnoc task show <id> --docs`. A `path`, a `url` and a file of a task above that a pointer names are named, with their why, and never printed. The rules of one piece of work are such a file ([`../model/07`](../model/07-plans-and-tasks.md) §4.4, [`../model/09`](../model/09-context-rules-skills.md) §4) |
 | CONTEXT | each node it must read, **with why**, then that node's notes by title ([`../model/09`](../model/09-context-rules-skills.md) §2) |
 | EXPECTED | on the job of splitting a draft: each node that tasks elsewhere read `from` this draft, with the reader and its why. The split creates each one, or answers it in the plan file: `gives` (another name or place) or `not-given`, each with a why ([`../model/03`](../model/03-needs-flags-experiments.md) §1) |
 | LEARNED | what tasks beside this one called unexpected or left out when they closed ([`../model/07`](../model/07-plans-and-tasks.md) §4.5). Only when there is something |
@@ -151,6 +151,12 @@ name   = "conventions.md"                  # a file in this task's folder, with 
 always = true                              # it reaches everything under the task: the rules of one piece of work are such a file
 text   = '''
 Stage files by path. Do not touch the payment provider's sandbox.
+'''
+
+[[task.doc]]
+name = "discount-flow.html"                # an `.html` name is a page for people: a file of the folder like any other, named in the brief and never printed; on screen, Open shows it in a tab
+text = '''
+<!doctype html><title>Discount flow</title><p>A code goes from the checkout to the store, and the total comes back.</p>
 '''
 
 [[task.doc]]
@@ -246,7 +252,7 @@ already proposed: likes (k1a0), the same 5 tasks. Nothing written.
 | `description = "…"` on any task: one line, at most 120 characters, what the task does. A leaf's is what it does to its node: after the role's word and the node's name are dropped, at least three words are left. A task with none has the one of the nearest task above it; **a top task has its own, or the plan is refused**. A write has no `why`: a `why` on a `[[task]]` is refused with *say it as the task's `description`* | [`../model/01`](../model/01-task-and-touch.md) §3 |
 | a `removes` is a leaf like any other: nothing waits for it, it waits for nothing, and nothing checks what still uses the node (the check on the parent shows a caller left behind). Clean-up (a helper nothing else used, a test) is a `removes` leaf of its own | [`../model/01`](../model/01-task-and-touch.md) §3 |
 | **a side effect is a leaf**: *update all callers* is a parent (`kind = "list"`), and each caller a leaf under it. **The users are yours to find**: `vnoc grep <word> --names` lists every node that names a word; leave out the ones that only look the same | [`../model/01`](../model/01-task-and-touch.md) §4 |
-| `plan = "…"` is the text of the task's `plan.md`. A `[[task.doc]]` is one of three: **`name` and `text`** (a file in the task's folder, with any name), **`path`** (a file of the repository) or **`url`** (a page outside it); it may have `why`, `always = true` (it reaches everything under the task), and a `name` for a `path` or a `url` (what a `docs = ["…"]` pointer calls it). A name with a folder in it, a text that is empty, and two texts for one file are refused. A key the form does not have, `rules` too, is an unknown key | [`../model/07`](../model/07-plans-and-tasks.md) §4.4 |
+| `plan = "…"` is the text of the task's `plan.md`. A `[[task.doc]]` is one of three: **`name` and `text`** (a file in the task's folder, with any name), **`path`** (a file of the repository) or **`url`** (a page outside it); it may have `why`, `always = true` (it reaches everything under the task), and a `name` for a `path` or a `url` (what a `docs = ["…"]` pointer calls it). A name that ends in `.html` is **a page for people**: it is written as any file is, a brief names it (*a page for people: open it on screen*) and never prints it, and `show --docs` does the same; a `path` that ends in `.html` is one too. A name with a folder in it, a text that is empty, and two texts for one file are refused. A key the form does not have, `rules` too, is an unknown key | [`../model/07`](../model/07-plans-and-tasks.md) §4.4 |
 | the order of the file is the order of the plan | `place` is made from it |
 | each read has a `node` and a `why`: the why is required. A read is the one touch that has a why | a context node says what it is needed for |
 | `kind` on a task is your word for it (feature, bug): its table in `.vnoc/vnoc.toml` brings an icon, an instruction (the brief's INSTRUCTIONS, each with its source) and lines. What a `creates` makes is `node-kind`: `function` · `class` · `file` · `folder` | one key, one meaning |

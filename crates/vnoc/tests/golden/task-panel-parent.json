@@ -134,6 +134,7 @@
             },
             "kind": "path",
             "name": "style",
+            "page": false,
             "why": "how every part of the blog is written"
           }
         ],
@@ -433,6 +434,7 @@
             "lines": 1,
             "missing": false,
             "name": "plan.md",
+            "page": false,
             "text": "Where a like lives, and how it is counted.\n",
             "why": null
           },
@@ -444,6 +446,7 @@
             "lines": 1,
             "missing": false,
             "name": "notes.md",
+            "page": false,
             "text": "Tried a counter on the post: it drifts when a like is undone. Count the pairs instead.\n",
             "why": null
           },
@@ -455,6 +458,7 @@
             "lines": 2,
             "missing": false,
             "name": "spec.md",
+            "page": false,
             "text": "A like is the pair (user, post). One user likes a post once; the second like does nothing.\nCounting a post's likes never loads the posts.\n",
             "why": null
           },
@@ -469,6 +473,7 @@
             "lines": 2,
             "missing": false,
             "name": "rules.md",
+            "page": false,
             "text": "stage files by path\nnever touch tests/snapshots by hand\n",
             "why": null
           },
@@ -483,6 +488,7 @@
             "lines": 1,
             "missing": false,
             "name": "rules.md",
+            "page": false,
             "text": "a like is never deleted by a post's author\n",
             "why": null
           }
@@ -496,6 +502,7 @@
             },
             "kind": "path",
             "name": "style",
+            "page": false,
             "why": "how every part of the blog is written"
           }
         ],
