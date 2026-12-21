@@ -517,7 +517,37 @@ count it.
 
 Commits: `tasks FR8: what it owes (a missing side falls back; under the minimum is single)` · `tasks FR9: HTML documents for people`.
 
-After FR9: **TK7**, as §5 has it.
+### DOC1, written out: the documents viewer
+
+From the user's look at FR9. Its rows of [`01-order.md`](01-order.md) §6 are decided. Two commits, each green, then a `docs:`
+commit with *DOC1, as built* under this section.
+
+**Commit 1, the order** (core and CLI):
+
+| Where | What changes |
+|---|---|
+| `tasks/docs.rs`, `tasks/told.rs` | a task's own documents have an order: the order of its `[[doc]]` lines; a file with no line comes after them, pages first, then by name. The panel and `show --docs` list them in it, numbered; those from above after, each with its source |
+| `tasks/edit.rs`, `cli/args.rs` | `edit <id> --doc <name> --at <n>`: `1` is first, the others move down; a file with no line gets one. An agent may use it |
+| `serve.rs`, `sections.rs`, `shared/tasks.ts` | the panel's documents in that order, each with what the screen needs to act (own or from above, page or not, `always`); a `move` of a document is the core's `--at` |
+
+**Commit 2, the viewer** (the screens):
+
+| Where | What changes |
+|---|---|
+| the panel (`Documents.tsx`, `BriefTab.tsx`) | DOCUMENTS is one viewer: a dropdown of the documents (own ones with a drag handle; from above, with their source, not draggable), the chosen one's actions (**Always** on/off, **✎**, **⤢**: a page in its tab, Markdown in an editor; **🗑**, asking first; from above: *Go to <task>*), and the chosen one shown: a page live in `main`'s sandboxed viewer, Markdown with its line breaks, a link with its why and Open. The first is chosen when the panel opens. The viewer's height is at most the panel's visible height (from the Brief and Log tabs to the bottom of the panel), and it scrolls inside; scrolling outside it moves the panel on to the next sections |
+| `TasksPage.tsx` (the panel beside the views) | its left edge drags to resize; the width is remembered per window; a minimum, and a maximum that leaves the List its 12 characters |
+| the Overview's Documents box (`overview.rs` and its view) | a `path` ending in `.html` opens as a page |
+| `model/00` §2, `model/05` (`single`) | already brought in line by the planner |
+
+Tests: `--at 1` on `spec.md` makes it first in `show --docs` and in the panel; a drag sends the same; an agent's `--at` is
+written; with no order, a page is first; Always off and on, and 🗑, from the panel; a document from above has no handle and no 🗑;
+a 200-line document does not push TOUCHES below the panel's height, and scrolls inside; the page previews and its button works;
+⤢ opens its tab; the panel, widened, keeps its width after the page is reloaded; the List keeps 12 characters at the panel's
+widest.
+
+Commits: `tasks DOC1: the order of a task's documents` · `tasks DOC1: the documents viewer; the panel resizes`.
+
+After DOC1: **TK7**, as §5 has it.
 
 ### FR9, as built
 

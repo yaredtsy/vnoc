@@ -96,7 +96,7 @@ changed-under = "agent"        # one name, over its family
 | `no-task-work` | `off-plan` | a worktree or branch of this clone has changed nodes and no task |
 | `merge-doubled` | `off-plan` | a line both sides added is in the merged node twice ([`03`](03-needs-flags-experiments.md) §4) |
 | `wide` | `plan-check` | a parent with more children than its limit ([`00`](00-one-rule.md) §2). It has a built-in row of its own: `show` in every preset. `ok = { wide = "…" }` answers it in the plan |
-| `single` | `plan-check` | a parent with one child. The same built-in row: `show` |
+| `single` | `plan-check` | a parent with fewer children than its limit, one at the least. The same built-in row: `show` |
 | `similar` | `plan-check` | a `creates` with the same name as something else ([`02`](02-ghosts-and-new-code.md) §5) |
 | `replanned` | `plan-change` | an agent changes the **description** of a leaf under what it holds |
 | `renamed` | `plan-change` | a planned node gets another name or place: proposed by the agent before it is built, or at `finish` when it was built that way (*the same?*). After a yes every task that reads the node follows ([`02`](02-ghosts-and-new-code.md) §1) |

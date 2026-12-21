@@ -60,8 +60,8 @@ Two relations go across the tree (§5), and one way of asking (§6). Nothing els
 **How many children.** A parent has from two to five children: a list of twenty is hard to read and hard to understand, and a
 parent with one child is not a split. It is a setting, `[tasks] children = { min = 2, max = 5 }`, and `children` on any task
 (§7): a task that is a plain list (*update all references*, a backlog) says `children = "any"`. It is **said, never refused**:
-`plan`'s answer names each parent outside the limit (*"9 children under 2: group them"*, the situation `wide`; one child:
-`single`), and a plan may answer it in advance: `ok = { wide = "<why>" }`.
+`plan`'s answer names each parent outside the limit (*"9 children under 2: group them"*, the situation `wide`; fewer than
+the minimum: `single`), and a plan may answer it in advance: `ok = { wide = "<why>" }`.
 
 ## 3. The same rule, at every size
 
