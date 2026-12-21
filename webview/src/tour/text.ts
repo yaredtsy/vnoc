@@ -23,37 +23,49 @@ export type Env = {
   languages?: readonly string[];
   /** the name of a fence's language as an id: `py` is `python` */
   fenceLanguage?: (info: string, loaded: readonly string[]) => string | null;
+  /** a line break inside a paragraph is a line break (a task's document), not a space (a tour's step) */
+  breaks?: boolean;
 };
 
-const md = new MarkdownIt({ html: false, linkify: true });
+/**
+ * A renderer: a tour's step is read as Markdown reads it (a line break inside a paragraph is a space); a task's document keeps its line breaks (`breaks`), so a document of two lines
+ * is two lines on screen (`build/06` FR8).
+ */
+function renderer(breaks: boolean): InstanceType<typeof MarkdownIt> {
+  const m = new MarkdownIt({ html: false, linkify: true, breaks });
 
-// an image is its alt text: a step has none (the core refuses them), but a tour from a pull may
-md.renderer.rules.image = (tokens, i) => `<span class="tour-image">${md.utils.escapeHtml(tokens[i].content || "image")}</span>`;
+  // an image is its alt text: a step has none (the core refuses them), but a tour from a pull may
+  m.renderer.rules.image = (tokens, i) => `<span class="tour-image">${m.utils.escapeHtml(tokens[i].content || "image")}</span>`;
 
-// a link is not followed inside the webview: the click goes to the host. The target travels in `data-href`
-md.renderer.rules.link_open = (tokens, i) => `<a href="#" data-href="${md.utils.escapeHtml(String(tokens[i].attrGet("href") ?? ""))}">`;
+  // a link is not followed inside the webview: the click goes to the host. The target travels in `data-href`
+  m.renderer.rules.link_open = (tokens, i) => `<a href="#" data-href="${m.utils.escapeHtml(String(tokens[i].attrGet("href") ?? ""))}">`;
 
-// a table scrolls sideways inside the pane when it is wide
-md.renderer.rules.table_open = () => '<div class="tour-table"><table>';
-md.renderer.rules.table_close = () => "</table></div>";
+  // a table scrolls sideways inside the pane when it is wide
+  m.renderer.rules.table_open = () => '<div class="tour-table"><table>';
+  m.renderer.rules.table_close = () => "</table></div>";
 
-md.renderer.rules.fence = (tokens, i, _options, rawEnv) => {
-  const env = rawEnv as Env;
-  const token = tokens[i];
-  const info = token.info.trim();
-  if (info.split(/\s+/)[0]?.toLowerCase() === "mermaid") {
-    env.diagrams.push(token.content);
-    return `<div class="tour-diagram" data-diagram="${env.diagrams.length - 1}" role="img" aria-label="diagram"><pre class="tour-fence"><code>${md.utils.escapeHtml(token.content)}</code></pre></div>\n`;
-  }
-  const lang = env.fenceLanguage && env.languages ? env.fenceLanguage(info, env.languages) : null;
-  const coloured = lang && env.highlight ? env.highlight(token.content, lang) : null;
-  return coloured ? `<div class="tour-fence-box">${coloured}</div>\n` : `<pre class="tour-fence"><code>${md.utils.escapeHtml(token.content)}</code></pre>\n`;
-};
+  m.renderer.rules.fence = (tokens, i, _options, rawEnv) => {
+    const env = rawEnv as Env;
+    const token = tokens[i];
+    const info = token.info.trim();
+    if (info.split(/\s+/)[0]?.toLowerCase() === "mermaid") {
+      env.diagrams.push(token.content);
+      return `<div class="tour-diagram" data-diagram="${env.diagrams.length - 1}" role="img" aria-label="diagram"><pre class="tour-fence"><code>${m.utils.escapeHtml(token.content)}</code></pre></div>\n`;
+    }
+    const lang = env.fenceLanguage && env.languages ? env.fenceLanguage(info, env.languages) : null;
+    const coloured = lang && env.highlight ? env.highlight(token.content, lang) : null;
+    return coloured ? `<div class="tour-fence-box">${coloured}</div>\n` : `<pre class="tour-fence"><code>${m.utils.escapeHtml(token.content)}</code></pre>\n`;
+  };
+  return m;
+}
+
+const md = renderer(false);
+const mdBreaks = renderer(true);
 
 /** Renders a step's text. The diagrams' placeholders hold the source as plain code until the page draws them (or when it cannot). */
 export function renderText(text: string, env: Partial<Env> = {}): Rendered {
   const full: Env = { diagrams: [], ...env };
-  const html = md.render(text, full);
+  const html = (full.breaks ? mdBreaks : md).render(text, full);
   return { html, diagrams: full.diagrams };
 }
 

@@ -512,7 +512,7 @@ pub struct TaskEditArgs {
     /// With `--doc`: the whole new text of the document, from a file, or `-` for standard input.
     #[arg(long, value_name = "FROM", requires = "doc")]
     pub file: Option<String>,
-    /// With `--doc`: it reaches everything under the task (rules for one piece of work are such a document); `--always false` takes the mark off. A document that is always is yours: an agent's is refused.
+    /// With `--doc`: it reaches everything under the task (rules for one piece of work are such a document); `--always false` takes the mark off.
     #[arg(long, value_name = "true|false", requires = "doc", num_args = 0..=1, default_missing_value = "true")]
     pub always: Option<bool>,
     /// With `--doc`: the document is taken away.

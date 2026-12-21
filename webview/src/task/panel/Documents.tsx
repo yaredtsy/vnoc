@@ -68,7 +68,7 @@ export function Documents({ id, sections, count, canEdit }: { id: string; sectio
               <p className="m-0 text-[12px] text-muted-foreground">Empty.</p>
             ) : (
               <div data-part="document-text" data-file={file.file} data-lines={cut ? (text ?? "").split("\n").length : file.lines} className="text-[13px]">
-                <Rich text={text ?? ""} />
+                <Rich text={text ?? ""} breaks />
               </div>
             )}
             {file.head !== null && (

@@ -17,7 +17,7 @@ use super::id::TaskId;
 use super::log::TouchHow;
 use super::plan::Plan;
 use super::plan_file::{
-    Checked, Ctx, Intent, Pending, PlanFile, PlanTask, Refusal, Rewritten, check, check_changed,
+    Checked, Ctx, Intent, Pending, PlanFile, PlanTask, Refusal, Rewritten, check_changed, check_saying,
 };
 use super::task::{CommitMark, Doc, Need, Reviewer, Role, Stored, TaskFile, Touch, Words};
 use super::told::Notes;
@@ -134,12 +134,13 @@ pub fn add(ctx: &Ctx, spec: &AddSpec) -> Checked {
         about: spec.about.clone(),
         ..PlanTask::default()
     };
-    let mut checked = check(
+    let mut checked = check_saying(
         &PlanFile { tasks: vec![task] },
         &Ctx {
             intent: Intent::New,
             ..clone_ctx(ctx)
         },
+        false,
     );
     // a task made by hand says so in its first line
     for new in &mut checked.new {
@@ -569,7 +570,7 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
 /// `edit --doc <name> [--file <from>] [--always [true|false]] [--remove]` on one task: writes the file whole, takes it away, or sets the mark that makes it reach everything under
 /// the task. The line a file needs (`always`; a name that is not `.md`) is in the task's `task.toml`; a `.md` file with nothing to say about it has none.
 ///
-/// A document that reaches everything under the task is what the task's whole subtree is told: **it is yours** (an agent does not change what it is told), as the rules were.
+/// Anyone writes any document, an agent too, one that reaches everything under the task included: nothing is refused for a line (D21), as for `--assigned`.
 #[allow(clippy::too_many_arguments)]
 fn edit_doc(
     ctx: &Ctx,
@@ -616,14 +617,6 @@ fn edit_doc(
     } else {
         doc.always.unwrap_or(was_always)
     };
-    if !ctx.by.is_you() && (was_always || will_be_always) {
-        refusals.push(Refusal::new(
-            Some(label),
-            format!("`{name}` reaches everything under the task: it is yours, and an agent does not change what it is told"),
-            format!("`vnoc task edit {id} --doc {name} …` by you"),
-        ));
-        return;
-    }
     if doc.remove {
         let named = file.docs.iter().any(|d| d.name.as_deref() == Some(name));
         let there = ctx

@@ -567,12 +567,13 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
         }
         answer.unnamed_folders = unnamed_folders(b, plan, notes);
     }
-    // the kinds: said once when the project has none, and each word with no table once
-    answer.notices.extend(kind_notices(plan, &checked));
-    // and review, once: when nothing of this plan is reviewed, no one is asked to pass it (`model/00` §4)
-    answer.notices.extend(review_notice(plan, &checked));
-    // and commit, once, the same way: no `commit` anywhere, so the agent never commits
-    answer.notices.extend(commit_notice(plan, &checked));
+    // the notices said once, by `plan` and never by a change by hand (`edit`, `add`, `move`, `need`): the kinds, when the project has none and for each word with no
+    // table; review, when nothing of this plan is reviewed (`model/00` §4); commit, the same way
+    if b.says_once {
+        answer.notices.extend(kind_notices(plan, &checked));
+        answer.notices.extend(review_notice(plan, &checked));
+        answer.notices.extend(commit_notice(plan, &checked));
+    }
     // the difference, node by node
     if !b.difference_old().is_empty() || matches!(b.ctx.intent, super::build::Intent::Replace(_)) {
         answer.difference = difference(b, plan, before);

@@ -117,3 +117,12 @@ test("an SVG drawn a second time (the enlarged diagram) has ids of its own: the 
   const ids = (s: string) => Array.from(s.matchAll(/\bid="([^"]+)"/g), (m) => m[1]);
   assert.equal(new Set([...ids(svg), ...ids(second)]).size, ids(svg).length * 2, "no id of the first is in the second");
 });
+
+test("a task's document keeps the line breaks of a paragraph; a tour's step reads them as a space", () => {
+  const text = "first line\nsecond line";
+  assert.ok(!renderText(text).html.includes("<br"), renderText(text).html);
+  const kept = renderText(text, { breaks: true }).html;
+  assert.ok(kept.includes("first line<br>\nsecond line"), kept);
+  // a code fence is the same in both
+  assert.equal(renderText("```\na\nb\n```", { breaks: true }).html, renderText("```\na\nb\n```").html);
+});

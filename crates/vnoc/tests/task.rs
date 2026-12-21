@@ -3279,26 +3279,26 @@ fn edit_doc_writes_a_file_of_any_name_whole_marks_it_always_takes_the_mark_off_a
 }
 
 #[test]
-fn an_agent_writes_a_document_of_its_own_and_not_one_that_reaches_everything_under_a_task() {
+fn an_agent_writes_any_document_and_one_that_reaches_everything_under_a_task_too() {
     let p = project("doc-agent");
     let given = p.root.join("given.txt");
     std::fs::write(&given, "an agent writes its own words\n").unwrap();
     let folder = p.root.join(".git/vnoc/tasks/tasks").join(p.id("k1b3"));
-    // a note of its own: allowed
+    // a note of its own
     let out = as_agent(p.command(&["task", "edit", "k1b3", "--doc", "notes.md", "--file", given.to_str().unwrap()])).output().unwrap();
     assert_eq!(code(&out), 0, "{}", p.said(&out));
     assert!(folder.join("notes.md").is_file());
-    // one that reaches everything under the task: yours
+    // one that reaches everything under the task: nothing is refused for a line
     let out = as_agent(p.command(&["task", "edit", "k1b3", "--doc", "rules.md", "--file", given.to_str().unwrap(), "--always"])).output().unwrap();
-    assert_eq!(code(&out), 2, "{}", p.said(&out));
-    assert!(p.said(&out).contains("it is yours"), "{}", p.said(&out));
-    assert!(p.said(&out).contains("vnoc task edit"), "the refusal names the command that works: {}", p.said(&out));
-    assert!(!folder.join("rules.md").exists(), "nothing was written");
-    // and the one the project's top has is not the agent's to change either
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert!(folder.join("rules.md").is_file(), "it was written");
+    // and it takes the mark off, and takes away the one the project's top has
+    let out = as_agent(p.command(&["task", "edit", "k1b3", "--doc", "rules.md", "--always", "false"])).output().unwrap();
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
     let top = p.id("m0a1");
     let out = as_agent(p.command(&["task", "edit", &top, "--doc", "rules.md", "--remove"])).output().unwrap();
-    assert_eq!(code(&out), 2, "{}", p.said(&out));
-    assert!(p.root.join(".git/vnoc/tasks/tasks").join(&top).join("rules.md").is_file());
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    assert!(!p.root.join(".git/vnoc/tasks/tasks").join(&top).join("rules.md").exists(), "taken away");
 }
 
 #[test]
@@ -3774,6 +3774,15 @@ fn branch_and_review_are_lines_of_any_task_by_the_walk_and_the_answer_says_once_
     let none = plan.replace("review = true\n", "");
     let out = p.plan_body(&none, By::You, &["--dry-run"]);
     assert_eq!(text(&out.stdout).matches("nothing in this plan is reviewed").count(), 1, "{}", text(&out.stdout));
+    // the notices are `plan`'s: a task of it changed by `edit`, or one made by `add`, says none of them
+    let out = p.command(&["task", "edit", &id("other"), "--description", "rank the posts with the most likes first"]).output().unwrap();
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let edited = p.said(&out);
+    assert!(!edited.contains("nothing here commits") && !edited.contains("nothing in this plan is reviewed"), "{edited}");
+    let out = p.command(&["task", "add", "--under", &id("fix"), "Another", "--description", "another thing the likes need"]).output().unwrap();
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let added = p.said(&out);
+    assert!(!added.contains("nothing here commits") && !added.contains("nothing in this plan is reviewed"), "{added}");
     // `review` is a flag and `branch` has a name: the plan file refuses what is neither
     let bad = plan.replace("review = true", "review = \"yes\"");
     let out = p.plan_body(&bad, By::You, &["--dry-run"]);

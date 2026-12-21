@@ -2512,7 +2512,7 @@ fn a_task_doc_that_is_two_things_none_or_a_file_with_no_name_or_a_folder_in_it_i
 }
 
 #[test]
-fn an_edit_of_a_document_writes_it_marks_it_and_takes_it_away_and_an_agent_leaves_what_reaches_everything_to_you() {
+fn an_edit_of_a_document_writes_it_marks_it_and_takes_it_away_and_an_agent_may_do_each_too() {
     use crate::tasks::edit::{DocEdit, EditSpec, edit};
     let c = run(WITH_DOCS);
     accepted(&c);
@@ -2553,15 +2553,16 @@ fn an_edit_of_a_document_writes_it_marks_it_and_takes_it_away_and_an_agent_leave
     assert!(refused_with(&edit(&cx, &top, &spec("../x.md", Some("x"), false, None)), "no folder in it"));
     assert!(refused_with(&edit(&cx, &top, &spec("x.md", None, false, None)), "says which document, and not what to do with it"));
     assert!(refused_with(&edit(&cx, &top, &spec("x.md", Some("x"), true, None)), "takes the document away"));
-    // an agent writes a document that does not reach everything, and not one that does
+    // an agent writes any document, one that reaches everything under the task too: nothing is refused for a line
     let ax = ctx(&plan, &code, &agent, Intent::New);
     accepted(&edit(&ax, &leaf, &spec("notes.md", Some("a note"), false, None)));
     for spec in [
         spec("rules.md", Some("x"), false, Some(true)),
         spec("conventions.md", Some("x"), false, None),
+        spec("conventions.md", None, false, Some(false)),
         spec("conventions.md", None, true, None),
     ] {
-        assert!(refused_with(&edit(&ax, &top, &spec), "it is yours"), "{spec:?}");
+        accepted(&edit(&ax, &top, &spec));
     }
 }
 
@@ -2745,6 +2746,32 @@ fn the_answer_says_once_that_nothing_here_commits_and_says_nothing_when_a_task_a
     let c = run(&one_leaf("changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank the posts that have the most likes first\"\ncommit = true\n"));
     accepted(&c);
     assert!(!c.answer.notices.iter().any(|n| n.starts_with(line)), "{:?}", c.answer.notices);
+}
+
+#[test]
+fn the_notices_said_once_are_a_plans_and_a_change_by_hand_says_none_of_them() {
+    use crate::tasks::edit::{AddSpec, EditSpec, add, edit, need};
+    let text = one_leaf("changes = \"blog/feed.py::rank_posts\"\ndescription = \"rank the posts that have the most likes first\"\n");
+    let c = run(&text);
+    accepted(&c);
+    let said = |c: &Checked| c.answer.notices.iter().any(|n| n.starts_with("nothing here commits") || n.starts_with("nothing in this plan is reviewed"));
+    assert!(said(&c), "a plan says them: {:?}", c.answer.notices);
+    let plan = folded(&c);
+    let (code, you) = (code(), you());
+    let cx = ctx(&plan, &code, &you, Intent::New);
+    let leaf = id_of_key(&c, "a");
+    let top = id_of_key(&c, "u");
+    // an edit
+    let e = edit(&cx, &leaf, &EditSpec { description: Some("rank the posts with the most likes first".to_string()), ..EditSpec::default() });
+    accepted(&e);
+    assert!(e.answer.notices.is_empty(), "{:?}", e.answer.notices);
+    // a task made by hand
+    let a = add(&cx, &AddSpec { title: "Another".to_string(), under: Some(top.clone()), description: Some("another thing the likes need".to_string()), ..AddSpec::default() });
+    accepted(&a);
+    assert!(a.answer.notices.is_empty(), "{:?}", a.answer.notices);
+    // a need
+    let n = need(&cx, &leaf, &top, Some("by hand"), false);
+    assert!(n.answer.notices.is_empty(), "{:?}", n.answer.notices);
 }
 
 #[test]

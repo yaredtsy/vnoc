@@ -225,9 +225,16 @@ pub(super) struct B<'a> {
     root_place: Option<f64>,
     answered_expected: Vec<String>,
     difference_old: Vec<TaskId>,
+    /// the once-only notices (*nothing here commits*, *nothing is reviewed*, *no kinds*) are `plan`'s: a change by hand does not say them
+    pub(super) says_once: bool,
 }
 
 pub fn check(file: &PlanFile, ctx: &Ctx) -> Checked {
+    check_saying(file, ctx, true)
+}
+
+/// [`check`], with the once-only notices said (`plan`, `import`) or not (a task made by hand: `add`).
+pub fn check_saying(file: &PlanFile, ctx: &Ctx, says_once: bool) -> Checked {
     let b = B {
         ctx,
         file,
@@ -246,6 +253,7 @@ pub fn check(file: &PlanFile, ctx: &Ctx) -> Checked {
         root_place: None,
         answered_expected: Vec::new(),
         difference_old: Vec::new(),
+        says_once,
     };
     b.run()
 }
@@ -272,6 +280,7 @@ pub fn check_changed(ctx: &Ctx, changed: Vec<Rewritten>) -> Checked {
         root_place: None,
         answered_expected: Vec::new(),
         difference_old: Vec::new(),
+        says_once: false,
     };
     for r in &changed {
         if let Some(slot) = b.files.iter_mut().find(|(id, _)| *id == r.id) {
