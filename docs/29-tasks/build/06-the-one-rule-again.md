@@ -489,6 +489,34 @@ are as after FR8.
 
 Commit: `Merge branch 'main' into tasks-plan` (git's own message, with a body that lists each conflict and how it was resolved).
 
+### FR9, written out
+
+Its rows of [`01-order.md`](01-order.md) §6 are decided ([`../model/07`](../model/07-plans-and-tasks.md) §4.4: an `.html` document is
+for people). Two commits, each green, then a `docs:` commit with *FR9, as built* under this section. **The user looks by hand
+after it.**
+
+**Commit 1, owed by FR8** ([`01-order.md`](01-order.md) §6, FR9's first two rows): a `children` line's missing side falls back on
+the next line's; anything under the minimum is `single`, with its count.
+
+**Commit 2, HTML documents for people:**
+
+| Where | What changes |
+|---|---|
+| `tasks/docs.rs`, `tasks/store.rs` | any `.html` file in a task's folder is a document, with no line, as a `.md` is; a `[[doc]]` `file` or `path` ending in `.html` too; in a plan file, a `[[task.doc]]` with `name = "<x>.html"` and `text` |
+| `tasks/told.rs`, `tasks/brief.rs`, `sections.rs` | a page is **named, never printed**: *`likes-flow.html` · a page for people: open it on screen*, with its source; it is not counted in the 40 lines. `always` reaches below as any document's |
+| `serve.rs`, `shared/tasks.ts`, the panel's Documents | a page is a row with **Open** (and ✎: its source in the text editor). The core says which documents are pages |
+| `extension/src/surfaces.ts` (and what opens a node's HTML document), `webview/src/docs/HtmlDoc.tsx` | **Open** shows the page in an editor tab of its own (*likes-flow.html · Add likes*), in `main`'s viewer as it is: `<iframe sandbox="allow-scripts">`, with its theme. Nothing of the viewer is changed beyond what a second caller needs |
+| `vnoc task show --docs` | a page is named, with the line above; its text is not printed |
+| the fixture, `tools/tasks-try` | *Add likes* has `likes-flow.html`: a small page with a script (a button that draws the like's path), for the tests and the user's look |
+| `storage/02` §2, `agents/02` §4 | the examples, if one shows a document's file; in the same commit |
+
+Tests: `likes-flow.html` on *Add likes* is in the panel's Documents with Open; Open shows it in a tab and its script runs; the
+brief of a leaf under it does not name it (it is not `always`); marked `always`, the brief names it with its source and prints
+none of it; a `[[task.doc]]` page in a plan file is written; an agent's `edit --doc page.html` is written; the 40 lines do not
+count it.
+
+Commits: `tasks FR8: what it owes (a missing side falls back; under the minimum is single)` · `tasks FR9: HTML documents for people`.
+
 After FR9: **TK7**, as §5 has it.
 
 ### M1, as built
