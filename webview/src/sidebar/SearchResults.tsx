@@ -100,7 +100,7 @@ export function SearchResults({ rows, docs, total, docsTotal, notes, noMatches, 
                 >
                   <div className="flex h-[20px] items-center gap-1">
                     <span className="flex size-4 flex-none items-center justify-center">
-                      <Codicon name="markdown" className="text-[16px]" />
+                      <Codicon name={d.format === "html" ? "browser" : "markdown"} className="text-[16px]" />
                     </span>
                     <span className="min-w-0 flex-1 truncate">
                       <Marked pieces={splitMatch(d.title, d.title_match)} />

@@ -11,7 +11,7 @@ of it 0.1 creates**, plus one suggested field (`kind`).
 │   ├── vnoc.toml
 │   ├── .gitignore
 │   ├── node.toml
-│   ├── docs (*.md)
+│   ├── docs (*.md, *.html)
 │   └── local/trash/
 ├── 4. when it is created
 └── 5. rules for every file in here
@@ -87,7 +87,8 @@ All paths V-NOC stores are relative to the project root, with `/` separators. Th
 │   │       └── 0Q8V5W4T2F7KX9M3B6D1RZ4H7K/        one folder per documented node
 │   │           ├── node.toml                       where the node is + its state
 │   │           ├── why-we-parse-twice.md           a doc
-│   │           └── edge-cases.md                   another doc
+│   │           ├── edge-cases.md                   another doc
+│   │           └── request-path.html               a doc that is an HTML page
 │   └── local/                         NOT committed (ignored by .vnoc/.gitignore)
 │       └── trash/
 │           └── 20261110T142233_0Q8V…H7K/           a removed node, restorable
@@ -192,8 +193,9 @@ The upstream API sends…
 
 - `node` repeats the folder's ID so a doc that someone moved by hand can be noticed. **The folder wins** if they disagree.
 - `hint` is for humans reading a pull request. It is never used to find anything.
-- **The folder is the doc list.** There is no index file to keep in sync: every `*.md` in the node folder is a doc of that node.
-- **File name** = a slug of the title. Rules for the slug, so it is a legal file name on all three operating systems:
+- **The folder is the doc list.** There is no index file to keep in sync: every `*.md` and every `*.html` in the node folder is a doc of that node.
+  An `.html` doc starts with the same `---` frontmatter block as a `.md`, and the page comes after it (`../36-html-docs.md`).
+- **File name** = a slug of the title, then `.md` (a note) or `.html` (a page). Rules for the slug, so it is a legal file name on all three operating systems:
   - drop `< > : " / \ | ? *` and control characters; spaces become `-`; lower-case ASCII letters; keep other Unicode letters
   - no leading dot, no trailing dot or space; at most 60 characters
   - empty after cleaning, or a Windows reserved name (`con`, `nul`, `aux`, `prn`, `com1`…) → `doc`

@@ -1,6 +1,7 @@
 import * as path from "path";
 import * as vscode from "vscode";
 
+import { docFormat } from "@vnoc/shared/docFormat.ts";
 import type { Events } from "@vnoc/shared/messages";
 
 // What the doc panel needs from the editor: the text of a doc (from VS Code's own copy, so unsaved typing shows), opening a doc or a
@@ -18,15 +19,15 @@ export class Docs {
     private readonly emit: <E extends keyof Events>(name: E, data: Events[E]) => void,
   ) {}
 
-  /** A doc is a Markdown file inside `<git root>/.vnoc/nodes/`. The webview names files, so nothing else is ever read for it. */
+  /** A doc is a `.md` or a `.html` file inside `<git root>/.vnoc/nodes/`. The webview names files, so nothing else is ever read for it. */
   private check(file: string): string {
     const nodes = path.join(this.gitRoot() ?? "\0", ".vnoc", "nodes") + path.sep;
     const resolved = path.resolve(file);
-    if (!resolved.startsWith(nodes) || !resolved.endsWith(".md")) throw new Error(`${file} is not a V-NOC doc`);
+    if (!resolved.startsWith(nodes) || docFormat(resolved) === null) throw new Error(`${file} is not a V-NOC doc (.md or .html in .vnoc/nodes/)`);
     return resolved;
   }
 
-  /** The path of a doc, checked: inside `<git root>/.vnoc/nodes/` and a `.md`, else an error. Editing a doc (§8) goes through this too. */
+  /** The path of a doc, checked: inside `<git root>/.vnoc/nodes/` and a `.md` or `.html`, else an error. Editing a doc (§8) goes through this too. */
   resolve(file: string): string {
     return this.check(file);
   }

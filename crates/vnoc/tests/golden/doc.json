@@ -5,10 +5,12 @@
       "arg": "billing/charge.py",
       "docs": [
         {
+          "format": "md",
           "path": ".vnoc/nodes/PS/4Q57CGHF0HJ23TTYWXTZXQ8DPS/handover-notes.md",
           "title": "Handover notes"
         },
         {
+          "format": "md",
           "path": ".vnoc/nodes/PS/4Q57CGHF0HJ23TTYWXTZXQ8DPS/why-charges-are-retried.md",
           "title": "Why charges are retried"
         }
@@ -21,6 +23,7 @@
       "arg": "7N1HNCPA163HHSN91HX48T9QGE",
       "docs": [
         {
+          "format": "md",
           "path": ".vnoc/nodes/GE/7N1HNCPA163HHSN91HX48T9QGE/the-old-csv-export.md",
           "title": "The old CSV export"
         }

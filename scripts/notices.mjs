@@ -2,6 +2,7 @@
 //   - the Rust crates of every Cargo workspace (the core, and every driver in drivers/: Python's with ruff, ty and salsa, TypeScript's with tsrs), through `cargo about`
 //   - the NOTICE files of those crates (tsrs's, with TypeScript's notices in it), copied unchanged
 //   - the npm packages the extension and the webview bundle (their production dependencies), through `pnpm licenses`
+//   - the three Geist fonts the HTML docs' viewer ships (webview/src/docs/fonts/), with the SIL Open Font License that comes with them
 // Usage: node scripts/notices.mjs [--check]     --check writes nothing and fails if the committed file is not what this would write.
 // Needs `cargo install cargo-about --locked --features cli`. The file is committed; scripts/package.mjs fails without it.
 import { execFileSync } from "node:child_process";
@@ -135,6 +136,14 @@ function npmSection() {
   return [...byText.entries()].sort(([, a], [, b]) => a.id.localeCompare(b.id) || b.packages.size - a.packages.size);
 }
 
+// ── fonts ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The fonts are files in the repository, not an npm dependency (webview/src/docs/fonts/README.md says why), so they are listed here with the licence text that came with them. */
+function fontSection() {
+  const dir = join(root, "webview/src/docs/fonts");
+  return { files: readdirSync(dir).filter((f) => f.endsWith(".woff2")).sort(), licence: clean(readFileSync(join(dir, "OFL.txt"), "utf8")) };
+}
+
 // ── the file ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 function render() {
@@ -144,7 +153,7 @@ function render() {
     "V-NOC is licensed under the Apache License 2.0 (see `LICENSE`). This extension also contains the third-party code listed below, under its own licences.",
     "",
     "- **The V-NOC core and the language drivers** (programs in `bin/`) are written in Rust. The language analysis comes from [language_driver_rs](https://github.com/yaredtsy/language_driver_rs): the Python driver includes the Python analysis of [ruff](https://github.com/astral-sh/ruff) and [ty](https://github.com/astral-sh/ty) (MIT) and [salsa](https://github.com/salsa-rs/salsa) (Apache-2.0 / MIT); the TypeScript driver includes [tsrs](https://github.com/oxc-project/tsrs) (Apache-2.0), a port of [TypeScript](https://github.com/microsoft/TypeScript) (Apache-2.0, Microsoft) that carries TypeScript's `lib.*.d.ts` files; its NOTICE, with TypeScript's notices, is under \"NOTICE files\" below.",
-    "- **The extension and its pages** (`dist/`, `media/webview/`) bundle the npm packages listed under *npm packages*.",
+    "- **The extension and its pages** (`dist/`, `media/webview/`) bundle the npm packages listed under *npm packages*, and the fonts listed under *Fonts*.",
     "",
     "This file is written by `node scripts/notices.mjs`; do not edit it by hand.",
     "",
@@ -164,6 +173,12 @@ function render() {
   for (const [text, e] of npmSection()) {
     lines.push("", `### ${e.id}`, "", "Used by:", "", ...[...e.packages].sort(([a], [b]) => a.localeCompare(b)).map(([name, url]) => `- [${name}](${url})`), "", "```text", text, "```");
   }
+  const fonts = fontSection();
+  lines.push(
+    "", "## Fonts", "", "### SIL Open Font License 1.1 (OFL-1.1)", "",
+    "The viewer of HTML docs gives every page three fonts of the [Geist](https://vercel.com/font) family (Vercel, with Basement Studio and Andrés Briganti), taken unchanged from the npm package `geist` 1.9.2. They are inside `media/webview/` as `data:` URLs.",
+    "", "Files:", "", ...fonts.files.map((f) => `- \`${f}\``), "", "```text", fonts.licence, "```",
+  );
   return lines.join("\n") + "\n";
 }
 

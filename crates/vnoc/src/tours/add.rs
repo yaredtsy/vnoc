@@ -326,6 +326,7 @@ pub fn plan_stop(
         tour.detail,
         rules::Options {
             same_as: options.same_as.is_some(),
+            docs_root: Some(project.git_root()),
         },
     ));
 
@@ -721,6 +722,7 @@ pub fn plan_more(
         tour.detail,
         rules::Options {
             same_as: stop.same_as.is_some(),
+            docs_root: Some(project.git_root()),
         },
     ));
 
@@ -1141,6 +1143,7 @@ pub fn plan_tour<'t>(
                 detail,
                 rules::Options {
                     same_as: stop.same_as.is_some(),
+                    docs_root: Some(project.git_root()),
                 },
             )
             .into_iter()

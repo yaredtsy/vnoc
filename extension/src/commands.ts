@@ -3,7 +3,7 @@ import * as vscode from "vscode";
 
 import { type CallId, isCallId, listedSites, resolveCall, siteChoice } from "@vnoc/shared/calls.ts";
 import type { CallTreeNode, Range, TreeNode } from "@vnoc/shared/messages";
-import { chainAt, findNode, nodeAtPath } from "@vnoc/shared/tree";
+import { allNodes, chainAt, findNode, nodeAtPath } from "@vnoc/shared/tree";
 import type { CodeResult, EditDiffParams, EditSaveParams, EditSaveResult, EditStartResult, Events } from "@vnoc/shared/messages";
 import { reindent } from "@vnoc/shared/indent";
 import { MISSING_PIN } from "@vnoc/shared/tree";
@@ -69,7 +69,7 @@ export class Commands {
     private readonly callTrees: CallTrees,
     /** the in-memory documents "Show Diff" puts beside the file */
     private readonly draftDocs: DraftDocs,
-    /** a doc's path is checked here (§8): inside `<git root>/.vnoc/nodes/`, a `.md` */
+    /** a doc's path is checked here (§8): inside `<git root>/.vnoc/nodes/`, a `.md` or a `.html` */
     private readonly docs: Docs,
     /** the command in PATH, the coding agents, and the offer made after a first attach (07 §3) */
     private readonly cli: CliSetup,
@@ -520,12 +520,31 @@ export class Commands {
 
   /**
    * A doc row of the search was picked (`Requests.showDoc`). The page revealed the node and sent the click already. A node in the tree: the docs tab pinned to it with the doc chosen.
-   * A Missing node: the tab pinned to it the way *Needs attention* does. Neither: its code was not read, there is nothing to pin, and the `.md` opens in an editor tab.
+   * A Missing node: the tab pinned to it the way *Needs attention* does. Neither: its code was not read, there is nothing to pin, and the doc's file opens in an editor tab.
    */
   async showDoc({ node, nodeId, missing, path }: { node: string | null; nodeId: string; missing: boolean; path: string }): Promise<void> {
     if (node !== null) this.panels.showDocs(node, path);
     else if (missing) this.panels.showDocs(MISSING_PIN + nodeId, path);
     else await this.docs.open(path);
+  }
+
+  /**
+   * A click on a doc link of a tour's step (docs/39 §3). The path is checked as any doc path is (`Docs.resolve`: inside `.vnoc/nodes/`, `.md` or `.html`); the node's ID is the folder's name.
+   * Where the search was told by the core whether the node is in the tree and whether it is Missing (`SearchDoc.node`, `.missing`), the host reads the same two things it holds: the tree
+   * (`TreeNode.node_id`) and the Missing list (`Core.missing`). Then it is `showDoc`. A doc that is no longer on disk: a warning, and nothing opens.
+   */
+  async showDocLink({ path: link }: { path: string }): Promise<void> {
+    const structure = this.core.tree ? undefined : await this.core.loadStructure();
+    const root = this.core.gitRoot ?? structure!.git_root;
+    const file = this.docs.resolve(path.join(root, ...link.split("/")));
+    if (!(await vscode.workspace.fs.stat(vscode.Uri.file(file)).then(() => true, () => false))) {
+      void vscode.window.showWarningMessage(`V-NOC: the doc this tour links to is gone: ${link}`);
+      return;
+    }
+    const nodeId = path.basename(path.dirname(file));
+    const tree = this.core.tree ?? structure!.root;
+    const node = allNodes(tree).find((n) => n.node_id === nodeId);
+    await this.showDoc({ node: node?.id ?? null, nodeId, missing: this.core.missing.some((m) => m.id === nodeId), path: file });
   }
 
   /** Opens (or reuses) the docs tab beside the editor. From a card or a row it shows that node; from the editor's menu it follows the cursor. */
@@ -568,7 +587,7 @@ export class Commands {
 
   /**
    * Edit on a doc (§8): the same answer as for a function, with the whole file as the range and no prefix. A doc with unsaved changes in a tab is refused (E5), or saved first.
-   * There is no range to refresh after the save, so "Save and Edit" answers the draft's start at once. The path is the Markdown file's own (`DocInfo.path`), checked by `Docs`.
+   * There is no range to refresh after the save, so "Save and Edit" answers the draft's start at once. The path is the doc file's own (`DocInfo.path`), checked by `Docs`.
    */
   async editStartDocOf(file: string, saveFirst: boolean): Promise<EditStartResult> {
     const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(this.docs.resolve(file)));
@@ -581,7 +600,7 @@ export class Commands {
   }
 
   /**
-   * The document a draft is of: a function's file below the opened folder, or, for a doc (§8), the Markdown file. A doc that cannot be opened (deleted or renamed since the draft
+   * The document a draft is of: a function's file below the opened folder, or, for a doc (§8), the doc's file. A doc that cannot be opened (deleted or renamed since the draft
    * started) is `null`: the function is gone, as for a function the core cannot find (§7). A path that is not a V-NOC doc is an error, not "gone".
    */
   private async draftDocument(p: { kind?: "doc"; path: string }): Promise<vscode.TextDocument | null> {
@@ -606,8 +625,8 @@ export class Commands {
    */
   async editSaveOf(p: EditSaveParams, locate?: Locate, ask: AskToDropId = (key) => this.askToDropId(key)): Promise<EditSaveResult> {
     const doc = await this.draftDocument(p);
-    if (doc === null) return { gone: true }; // §8: the `.md` was deleted or renamed
-    // §8: a doc is all of one file, so the core has nothing to look for (the whole document is where it is), and a Markdown file has no ID line to take away
+    if (doc === null) return { gone: true }; // §8: the doc's file was deleted or renamed
+    // §8: a doc is all of one file, so the core has nothing to look for (the whole document is where it is), and a doc has no ID line to take away
     const where: Locate = locate ?? (p.kind === "doc" ? docLocate : (key, document) => this.locateInCore(key, document));
     const written = reindent(p.text, p.base, p.prefix, p.eol);
     const vsRange = (r: Range) => new vscode.Range(r.start.line, r.start.character, r.end.line, r.end.character);

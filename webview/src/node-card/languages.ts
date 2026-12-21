@@ -13,6 +13,7 @@ const LANGUAGES: Record<string, string> = {
   ts: "typescript", mts: "typescript", cts: "typescript", tsx: "tsx", js: "javascript", jsx: "jsx", mjs: "javascript", cjs: "javascript",
   json: "json",
   md: "markdown",
+  html: "html",
 };
 
 export function languageOf(path: string): string {

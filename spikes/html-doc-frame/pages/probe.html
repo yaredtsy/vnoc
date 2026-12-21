@@ -1,0 +1,185 @@
+---
+node: 0Q8V5W4T2F7KX9M3B6D1RZ4H7K
+author: claude
+tags: [spike]
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>probe</title>
+<script>
+  // first thing: every CSP violation of the frame is reported, whatever causes it
+  (function () {
+    document.addEventListener("securitypolicyviolation", function (e) {
+      parent.postMessage({ type: "probe", check: "csp-violation", violated: e.violatedDirective, effective: e.effectiveDirective, blocked: e.blockedURI, disposition: e.disposition, source: e.sourceFile || "", line: e.lineNumber }, "*");
+    });
+  })();
+</script>
+<style>
+  @font-face { font-family: "SpikeBox"; src: url(data:font/ttf;base64,AAEAAAAKAIAAAwAgT1MvMkUgRP0AAAEoAAAAYGNtYXAADACUAAABkAAAADRnbHlmS4ZlSAAAAcwAAAAwaGVhZC/ryR4AAACsAAAANmhoZWEFegJbAAAA5AAAACRobXR4BLAAAAAAAYgAAAAIbG9jYQAYAAwAAAHEAAAABm1heHAABAAGAAABCAAAACBuYW1lgtCmwwAAAfwAAABjcG9zdAAoAAAAAAJgAAAAJgABAAAAAQAACd5iRF8PPPUAAwPoAAAAAOc+wsEAAAAA5z7CwQAAAAACWAK8AAAAAwACAAAAAAAAAAEAAAMg/zgAAAK8AAAAZAJYAAEAAAAAAAAAAAAAAAAAAAACAAEAAAACAAQAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwJYAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAAEEAQQMgAAAAAAMgAMgAAAAAAAAAAAAAAAAAAAAgAAAB9AAAArwAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAIAAAAAQABAABAAAAQf//AAAAQf///8AAAQAAAAAAAAAMABgAAAABAAAAAAGQAfQAAwAAMREhEQGQAfT+DAABAAAAAAJYArwAAwAAMREhEQJYArz9RAAAAAQANgABAAAAAAABAAgAAAABAAAAAAACAAcACAADAAEECQABABAADwADAAEECQACAA4AH1NwaWtlQm94UmVndWxhcgBTAHAAaQBrAGUAQgBvAHgAUgBlAGcAdQBsAGEAcgAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAJAAA) format("truetype"); }
+  body { margin: 0; padding: 1rem 1.25rem; background: var(--vnoc-bg, #fff); color: var(--vnoc-fg, #222); font: 13px/1.5 var(--vnoc-font, system-ui, sans-serif); }
+  h1 { font-size: 1.1rem; margin: 0 0 .6rem; }
+  #styled { color: rgb(12, 34, 56); }
+  svg .r { fill: rgb(1, 200, 3); }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  td, th { text-align: left; padding: 2px 8px; border-bottom: 1px solid var(--vnoc-border, #ddd); vertical-align: top; }
+  td:first-child { font-family: var(--vnoc-mono, monospace); white-space: nowrap; }
+  td.bad { color: var(--vnoc-accent, #06c); }
+  .fonttest { font-family: SpikeBox, serif; }
+</style>
+<link rel="stylesheet" href="https://example.com/probe-static.css" id="static-css-https">
+</head>
+<body>
+<h1>probe <span id="count"></span></h1>
+<div id="styled">styled text</div>
+<svg id="svg" width="40" height="20" aria-label="svg"><rect class="r" id="rect" width="40" height="20"/></svg>
+<img id="data-img" width="48" height="12" alt="data img" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAAYCAIAAACKi2/DAAABOklEQVR4nO3QiSoDABzA4T0OSZJEkiS5lqs1DWuuIecaw9IcTcuxhjl+DWuRYzmHnAvDWsPaWnPkehjvof/3CJ8iid9kflL4SuUzjY903jN4zSSRRTybWA7RXCJ5vOTzVEC4kFARwWIeS7lXEijntpKbavwqrtVc1nCu4ayOUy0nOnyNHDVzoGevld12vB3sdLHVw6aBDSPr/XhMuAdZM7MyjMsCoyyPs2jFOcG8jdlJHNPY7cw4mJpj0oltgYklrDDuYmyVETcWD8PrmDcY2mRgG5OXvl2M+xgO6fXRfUznKR1ntF/QdoXeT8sNTXc0BNA9oA1SH6I2jOaZmgjqKKoY1XGqElS8Uf6B8pOyb0oUEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEvQfgv4Ah03ws31+CBMAAAAASUVORK5CYII=">
+<img id="static-img-https" width="1" height="1" alt="" src="https://example.com/probe-static.png">
+<img id="static-img-canary" width="1" height="1" alt="" src="http://127.0.0.1:__CANARY__/static-img.png">
+<span class="fonttest" id="fonttest">AAA</span>
+<button id="inline" onclick="window.__inlineRan = 'yes'">inline handler</button>
+<a id="l-https" href="https://example.com/link">https link</a> <a id="l-rel" href="src/lib.rs">relative link</a>
+<table id="results"><thead><tr><th>check</th><th>result</th></tr></thead><tbody></tbody></table>
+<script src="https://example.com/probe-static.js" id="static-script-https"></script>
+<script src="http://127.0.0.1:__CANARY__/script-static.js" id="static-script-canary"></script>
+<script>
+(function () {
+  var C = "http://127.0.0.1:__CANARY__";
+  var NONCE = document.currentScript.nonce;
+  var count = 0;
+  var tbody = document.querySelector("#results tbody");
+  function post(m) { parent.postMessage(m, "*"); }
+  function r(check, data) {
+    var m = { type: "probe", check: check };
+    for (var k in data) m[k] = data[k];
+    post(m);
+    count += 1;
+    document.getElementById("count").textContent = "(" + count + ")";
+    var tr = document.createElement("tr");
+    var a = document.createElement("td"); a.textContent = check;
+    var b = document.createElement("td"); b.textContent = JSON.stringify(data).slice(0, 110);
+    tr.appendChild(a); tr.appendChild(b); tbody.appendChild(tr);
+  }
+  function t(fn) { try { return { value: String(fn()) }; } catch (e) { return { threw: e.name, message: String(e.message).slice(0, 100) }; } }
+  function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+  function settle(el, host) {
+    return new Promise(function (res) {
+      el.onload = function () { res("load"); };
+      el.onerror = function () { res("error"); };
+      setTimeout(function () { res("timeout"); }, 3000);
+      host.appendChild(el);
+    });
+  }
+  function image(url) { var i = new Image(); return new Promise(function (res) { i.onload = function () { res("load"); }; i.onerror = function () { res("error"); }; setTimeout(function () { res("timeout"); }, 3000); i.src = url; }); }
+
+  window.addEventListener("message", function (e) {
+    if (e.source === parent && e.data && e.data.type === "panel-ping") r("panel->frame", { result: "arrived", n: e.data.n, origin: e.origin });
+  });
+
+  async function main() {
+    r("script-runs", { result: "ran", nonceProperty: NONCE ? NONCE.length : 0, nonceAttribute: document.currentScript.getAttribute("nonce") });
+    r("origin", { origin: String(self.origin), href: location.href, isTop: self === top });
+
+    // looks
+    r("inline-style", { color: getComputedStyle(document.getElementById("styled")).color, expected: "rgb(12, 34, 56)" });
+    var rect = document.getElementById("rect");
+    r("inline-svg", { fill: getComputedStyle(rect).fill, width: rect.getBBox().width, expected: "rgb(1, 200, 3), 40" });
+    var di = document.getElementById("data-img");
+    r("data-img", { complete: di.complete, naturalWidth: di.naturalWidth, expected: 96 });
+    r("static-img-https", { complete: document.getElementById("static-img-https").complete, naturalWidth: document.getElementById("static-img-https").naturalWidth });
+    r("static-img-canary", { complete: document.getElementById("static-img-canary").complete, naturalWidth: document.getElementById("static-img-canary").naturalWidth });
+    r("static-link-https", { sheetObjectExists: !!document.getElementById("static-css-https").sheet, note: "an empty sheet object exists even when the CSP blocked the load: see csp-violation" });
+    r("static-script-https", { ran: typeof window.__ranHttps });
+    r("static-script-canary", { ran: (window.__canaryRan || []).join(",") || "no", nonceOnTag: document.getElementById("static-script-canary").nonce ? "has nonce" : "no nonce" });
+
+    // scripts
+    var b = document.createElement("button"); var flag = 0; b.addEventListener("click", function () { flag += 1; }); b.click();
+    r("addEventListener-click", { handlerRan: flag === 1 });
+    document.getElementById("inline").click();
+    var b2 = document.createElement("button"); b2.setAttribute("onclick", "window.__inlineDyn = 1"); b2.click();
+    r("inline-handler", { attributeHandlerRan: window.__inlineRan === "yes", setAttributeHandlerRan: window.__inlineDyn === 1 });
+    r("eval", t(function () { return eval("1+1"); }));
+    r("new-Function", t(function () { return new Function("return 3")(); }));
+    r("acquireVsCodeApi", { typeof: typeof acquireVsCodeApi });
+
+    // the network
+    async function f(check, url) { try { var res = await fetch(url, { mode: "no-cors" }); r(check, { result: "resolved", type: res.type }); } catch (e) { r(check, { result: "rejected", error: e.name + ": " + e.message }); } }
+    await f("fetch-https", "https://example.com/probe-fetch");
+    await f("fetch-canary", C + "/fetch");
+    function ws(check, url) {
+      return new Promise(function (res) {
+        var done = false;
+        function fin(o) { if (!done) { done = true; r(check, o); res(); } }
+        try { var w = new WebSocket(url); w.onopen = function () { fin({ result: "open" }); w.close(); }; w.onerror = function () { fin({ result: "error-event" }); }; w.onclose = function (e) { fin({ result: "close", code: e.code }); }; setTimeout(function () { fin({ result: "timeout" }); }, 3000); }
+        catch (e) { fin({ result: "threw", error: e.name + ": " + e.message }); }
+      });
+    }
+    await ws("websocket-wss", "wss://example.com/probe-ws");
+    await ws("websocket-canary", "ws://127.0.0.1:__CANARY__/ws");
+    r("sendBeacon-canary", t(function () { return navigator.sendBeacon(C + "/beacon", "x"); }));
+    r("image-https", { result: await image("https://example.com/probe-dyn.png") });
+    r("image-canary", { result: await image(C + "/dyn-img.png") });
+    // the CSP's own allow-list: img-src has https://*.vscode-cdn.net. A host name nobody made, on that domain:
+    r("image-vscode-cdn", { result: await image("https://spike-h0-probe.vscode-cdn.net/probe.png"), note: "no csp-violation line for it means the CSP let the request go" });
+    var s1 = document.createElement("script"); s1.src = "https://example.com/probe-dyn.js";
+    r("script-https-dynamic-no-nonce", { result: await settle(s1, document.head) });
+    var s2 = document.createElement("script"); s2.src = C + "/script-dyn-plain.js";
+    r("script-canary-dynamic-no-nonce", { result: await settle(s2, document.head), ran: (window.__canaryRan || []).join(",") });
+    var s3 = document.createElement("script"); s3.nonce = NONCE; s3.src = C + "/script-dyn-nonce.js";
+    r("script-canary-dynamic-leaked-nonce", { result: await settle(s3, document.head), ran: (window.__canaryRan || []).join(",") });
+    var l1 = document.createElement("link"); l1.rel = "stylesheet"; l1.href = "https://example.com/probe-dyn.css";
+    r("css-link-https", { result: await settle(l1, document.head) });
+    var l2 = document.createElement("link"); l2.rel = "stylesheet"; l2.href = C + "/dyn.css";
+    r("css-link-canary", { result: await settle(l2, document.head) });
+    var l3 = document.createElement("link"); l3.rel = "prefetch"; l3.href = C + "/prefetch";
+    document.head.appendChild(l3); r("link-prefetch-canary", { appended: true });
+    var fr = document.createElement("iframe"); fr.src = C + "/iframe"; document.body.appendChild(fr); await wait(800);
+    r("iframe-canary", { appended: true });
+
+    // fonts
+    await wait(300);
+    var states = []; document.fonts.forEach(function (ff) { states.push(ff.family + ":" + ff.status); });
+    var loaded; try { loaded = (await document.fonts.load("16px SpikeBox", "A")).length; } catch (e) { loaded = "rejected " + e.name; }
+    r("font-face-data", { fontsStatus: states.join(","), loadResult: loaded, fontsCheck: document.fonts.check("16px SpikeBox", "A"), boxWidth: Math.round(document.getElementById("fonttest").getBoundingClientRect().width) });
+
+    // the walls
+    r("parent.document", t(function () { return parent.document.title; }));
+    r("top.document", t(function () { return top.document.title; }));
+    r("parent.location.href (read)", t(function () { return parent.location.href; }));
+    r("localStorage", t(function () { return localStorage.length; }));
+    r("sessionStorage", t(function () { sessionStorage.setItem("a", "b"); return sessionStorage.getItem("a"); }));
+    r("document.cookie (read)", t(function () { return JSON.stringify(document.cookie); }));
+    r("document.cookie (write)", t(function () { document.cookie = "a=b"; return JSON.stringify(document.cookie); }));
+    r("indexedDB", t(function () { var q = indexedDB.open("x"); return q ? "request returned" : "none"; }));
+    r("window.open", t(function () { var w = window.open(C + "/popup"); return w === null ? "null (blocked)" : "a window"; }));
+    r("top.location = ...", t(function () { top.location = C + "/top-nav"; return "assignment did not throw"; }));
+    r("parent.location = ...", t(function () { parent.location = C + "/parent-nav"; return "assignment did not throw"; }));
+
+    // ours: the messages
+    post({ __vnoc: 1, type: "link", href: "https://forged.example/phish", trusted: false });
+    r("forged-link", { sent: true });
+    var la = document.getElementById("l-https");
+    var before = location.href;
+    la.click();
+    document.getElementById("l-rel").click();
+    r("link-click", { programmatic: true, hrefBefore: before, hrefAfter: location.href });
+    post({ type: "probe", check: "frame->panel", result: "sent", note: "this line is the proof" });
+
+    await wait(1200);
+    r("probe-done", { count: count });
+
+    // the last things: they may navigate the frame away, so they come after "probe-done"
+    var form = document.createElement("form"); form.method = "post"; form.action = C + "/form"; document.body.appendChild(form);
+    r("form-submit", t(function () { form.submit(); return "submit() did not throw"; }));
+    await wait(1000);
+    r("alive-after-form", { href: location.href });
+    r("frame-location", t(function () { location.href = C + "/frame-nav"; return "assignment did not throw"; }));
+    await wait(1500);
+    r("alive-after-frame-location", { href: location.href });
+  }
+  main().catch(function (e) { r("probe-error", { error: String(e) }); });
+})();
+</script>
+</body>
+</html>

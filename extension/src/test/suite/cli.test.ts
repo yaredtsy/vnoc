@@ -45,9 +45,32 @@ function cliDir(): string {
 const clean = (dir: string) => fs.readdirSync(dir).forEach((name) => fs.rmSync(path.join(dir, name), { recursive: true, force: true }));
 const exists = (p: string) => fs.existsSync(p) || (() => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } })();
 
-/** Every file under `dir`, relative, without `.git`. */
+/**
+ * Takes `names` out of `root` and waits until the folder no longer lists them. On Windows a removed folder can stay listed for a moment
+ * ("delete pending") while a watcher still holds it, and the next test's `files` then fails reading it with EPERM.
+ */
+function removeAll(root: string, names: string[]): void {
+  names.forEach((name) => fs.rmSync(path.join(root, name), { recursive: true, force: true, maxRetries: 5 }));
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (let waited = 0; fs.readdirSync(root).some((name) => names.includes(name)); waited += 50) {
+    if (waited >= 5_000) return; // someone else holds it: `files` lists it as unreadable rather than failing
+    Atomics.wait(pause, 0, 0, 50);
+  }
+}
+
+/**
+ * Every file under `dir`, relative, without `.git`. A folder that cannot be read is listed as `<folder>/ (unreadable)`: on Windows a folder
+ * someone else holds (EPERM) is still compared by its name, and the test does not fail on the listing itself.
+ */
 function files(dir: string, base = dir): string[] {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch (e) {
+    if (dir === base || (e as NodeJS.ErrnoException).code !== "EPERM") throw e;
+    return [`${path.relative(base, dir).split(path.sep).join("/")}/ (unreadable)`];
+  }
+  return entries.flatMap((e) => {
     if (e.name === ".git") return [];
     const full = path.join(dir, e.name);
     return e.isDirectory() ? files(full, base) : [path.relative(base, full).split(path.sep).join("/")];
@@ -165,7 +188,7 @@ suite("cli", () => {
       } catch {
         /* nothing was written */
       }
-      added.forEach((name) => fs.rmSync(path.join(root, name), { recursive: true, force: true }));
+      removeAll(root, added);
     };
     cleanUp();
     try {
@@ -206,7 +229,7 @@ suite("cli", () => {
       } catch {
         /* nothing was written */
       }
-      ["AGENTS.md", "CLAUDE.md", ".claude"].forEach((name) => fs.rmSync(path.join(root, name), { recursive: true, force: true }));
+      removeAll(root, ["AGENTS.md", "CLAUDE.md", ".claude"]);
     };
     const entries = (): string[] => (JSON.parse(fs.readFileSync(settings, "utf8")) as { permissions: { allow: string[] } }).permissions.allow;
     cleanUp();
@@ -268,7 +291,7 @@ suite("cli", () => {
       } catch {
         /* nothing to remove */
       }
-      ["AGENTS.md", "CLAUDE.md", ".claude", ".agents"].forEach((name) => fs.rmSync(path.join(root, name), { recursive: true, force: true }));
+      removeAll(root, ["AGENTS.md", "CLAUDE.md", ".claude", ".agents"]);
       await api.cli.resetOffer();
     }
   });

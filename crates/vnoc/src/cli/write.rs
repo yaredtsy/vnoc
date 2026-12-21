@@ -18,10 +18,13 @@ use super::{Failure, Global, style};
 use crate::identity::folder_marker;
 use crate::identity::{
     AttachError, AttachOptions, EditSink, Env, MAX_BODY_BYTES, MarkerWritten, attach, check_note,
+    resolve_title,
 };
 use crate::project::Project;
 use crate::protocol::AttachParams;
-use crate::userdata::{UserData, UserDataError, WriteLock};
+use crate::userdata::{
+    DocFormat, UserData, UserDataError, WriteLock, after_frontmatter, frontmatter, page_warnings,
+};
 
 /// 04 §3: what a command that needs `.vnoc/` says when the project has none. The user decides to start V-NOC, not the agent.
 pub(super) const NO_VNOC: &str = "this project has no .vnoc/ yet. Starting it adds ID: lines to code when a note is attached. Ask the user, then: vnoc init";
@@ -160,6 +163,13 @@ struct DocNew {
     /// the body's own `# <title>` line was left out: present (true) only when it happened
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     title_line_dropped: bool,
+    /// `"md"` for a note, `"html"` for a page
+    format: DocFormat,
+    /// what the viewer will not run or load in the page: one sentence each; empty for a note and for a page that has none (warnings never refuse)
+    warnings: Vec<String>,
+    /// a page whose own title is not `--title`: the doc is listed under the page's (`note: the page's title is "…"; …`); left out when they are the same
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title_note: Option<String>,
     /// a tag given that no other doc has and `tags.toml` does not describe: `note: "<t>" is a new tag in this project …` (04 §4); left out when there is none
     #[serde(skip_serializing_if = "Vec::is_empty")]
     tag_notices: Vec<String>,
@@ -170,7 +180,7 @@ struct DocNew {
 /// What the text of the answer says that the JSON says in fields.
 struct Lines {
     head: String,
-    /// the doc has its title only: the agent writes the note into it
+    /// the doc has its title only (or the starter page): the agent writes the note into it
     empty: bool,
     /// the file of the code that was changed, and what was added to it (04 §8)
     marker: Option<(String, String)>,
@@ -193,7 +203,11 @@ impl Render for DocNew {
             )));
         }
         if self.text.empty && !quiet {
-            text.push_str(&continued("← write the note here"));
+            text.push_str(&continued(if self.format == DocFormat::Html {
+                "← this is the starter page: fill it in here"
+            } else {
+                "← write the note here"
+            }));
         }
         if let Some(folder_marker) = &self.text.folder_marker {
             text.push_str(&format!("{}{folder_marker}\n", label("created")));
@@ -210,6 +224,12 @@ impl Render for DocNew {
         // about the data, not a hint: `--quiet` keeps it
         for note in &self.tag_notices {
             text.push_str(&format!("{note}\n"));
+        }
+        if let Some(note) = &self.title_note {
+            text.push_str(&format!("{note}\n"));
+        }
+        for warning in &self.warnings {
+            text.push_str(&format!("warning: {warning}\n"));
         }
         text
     }
@@ -262,6 +282,7 @@ pub(super) fn attach_failure(e: AttachError, project: &Project) -> Failure {
             doc_path(project, &path)
         )),
         AttachError::BadTitle
+        | AttachError::TitleEnding { .. }
         | AttachError::BodyTooLarge
         | AttachError::BodyHasFrontmatter
         | AttachError::BadTag(_)
@@ -272,7 +293,38 @@ pub(super) fn attach_failure(e: AttachError, project: &Project) -> Failure {
     }
 }
 
-/// `vnoc doc new <node> --title "…" [--body-file <file>|-] [--no-marker] [--again] [--author <name>] [--tag <t>]…`
+/// What `doc new` was asked for besides the title's ending: a page with `--html` or a body file that ends in `.html`, a note with a body file that
+/// ends in `.md`; `None` when nothing was said. The words are for the refusal when the title's ending says otherwise.
+fn asked_format(args: &DocNewArgs) -> Option<(DocFormat, String)> {
+    let file = args.body_file.as_deref();
+    let ends = |ending: &str| file.is_some_and(|f| f.to_ascii_lowercase().ends_with(ending));
+    if args.html {
+        Some((DocFormat::Html, "--html asks for an HTML page".into()))
+    } else if ends(".html") {
+        Some((
+            DocFormat::Html,
+            format!("--body-file {} is an HTML page", file.unwrap_or_default()),
+        ))
+    } else if ends(".md") {
+        Some((
+            DocFormat::Md,
+            format!("--body-file {} is a note", file.unwrap_or_default()),
+        ))
+    } else {
+        None
+    }
+}
+
+/// A title for comparing: trimmed, in lower case, runs of white space as one space.
+fn same_words(title: &str) -> String {
+    title
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// `vnoc doc new <node> --title "…" [--html] [--body-file <file>|-] [--no-marker] [--again] [--author <name>] [--tag <t>]…`
 pub async fn doc_new(global: &Global, args: &DocNewArgs) -> Result<(), Failure> {
     // what needs no driver, and nothing is read from standard input before the project says it is started
     let project = open_without_driver(global)?;
@@ -283,14 +335,24 @@ pub async fn doc_new(global: &Global, args: &DocNewArgs) -> Result<(), Failure> 
     {
         return Err(Failure::Usage(NO_VNOC.into()));
     }
+    // the title's ending decides the kind, and is not part of the title (docs/39 §1)
+    let asked = asked_format(args);
+    let (title, format) = resolve_title(
+        &args.title,
+        asked
+            .as_ref()
+            .map(|(format, words)| (*format, words.as_str())),
+    )
+    .map_err(|e| attach_failure(e, &project))?;
     let options = AttachOptions {
         body: read_body(args.body_file.as_deref())?,
+        format,
         author: args.author.clone(),
         tags: args.tags.clone(),
         again: args.again,
         no_marker: args.no_marker,
     };
-    check_note(&args.title, &options).map_err(|e| attach_failure(e, &project))?;
+    check_note(&title, &options).map_err(|e| attach_failure(e, &project))?;
 
     let opened = open_from(global).await?;
     let lookup = Lookup::new(&opened, 1);
@@ -322,9 +384,10 @@ pub async fn doc_new(global: &Global, args: &DocNewArgs) -> Result<(), Failure> 
     };
     let params = AttachParams {
         key: node.id.clone(),
-        title: args.title.trim().to_string(),
+        title: title.clone(),
         markers: None,
         document: None,
+        format,
     };
     let attached = attach(env, params, options)
         .await
@@ -364,6 +427,11 @@ pub async fn doc_new(global: &Global, args: &DocNewArgs) -> Result<(), Failure> 
         std::path::Path::new(&attached.result.doc),
         &given,
     );
+    // a page is listed under its own title, and what it says about itself is read from the file just written
+    let (warnings, title_note) = match format {
+        DocFormat::Md => (Vec::new(), None),
+        DocFormat::Html => page_notes(&attached.result.doc, &title),
+    };
     out::render(
         &DocNew {
             schema: 1,
@@ -379,16 +447,39 @@ pub async fn doc_new(global: &Global, args: &DocNewArgs) -> Result<(), Failure> 
             id_in_code: attached.result.id_in_code,
             notice: attached.result.notice,
             title_line_dropped: attached.result.title_line_dropped,
+            format,
+            warnings,
+            title_note,
             tag_notices,
             text: Lines {
                 head: head_line(kind_word(node.kind), &location, None, Some(&id)),
                 empty: args.body_file.is_none(),
                 marker,
                 folder_marker,
-                title: args.title.trim().to_string(),
+                title: title.clone(),
             },
         },
         global,
     )?;
     Ok(())
+}
+
+/// What the page just written says about itself: the warnings of `page_warnings`, and the note when the title it is listed under (its `<title>`, else its
+/// `<h1>`, else the file's name) is not the `--title` it was named by.
+fn page_notes(doc: &str, title: &str) -> (Vec<String>, Option<String>) {
+    // the file was written a moment ago by this command; if it cannot be read there is nothing to say
+    let Ok(text) = std::fs::read_to_string(doc) else {
+        return (Vec::new(), None);
+    };
+    let warnings = page_warnings(after_frontmatter(&text).unwrap_or(&text));
+    let file = std::path::Path::new(doc)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    let listed = frontmatter(&text, DocFormat::Html)
+        .title
+        .unwrap_or_else(|| DocFormat::Html.stem(file).to_string());
+    let note = (same_words(&listed) != same_words(title))
+        .then(|| format!("note: the page's title is \"{listed}\"; the doc is listed under it"));
+    (warnings, note)
 }

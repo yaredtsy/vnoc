@@ -5,12 +5,15 @@
 //! driver could not read (`Index::failed`). So CI and the editor agree. A file that does not parse is a **warning**: a syntax error in the middle of
 //! an edit is normal, and it fails nothing.
 
+use std::fs;
+
 use serde::Serialize;
 use vnoc_domain::RepoPath;
 
 use crate::index::{Index, Kind};
 use crate::project::Project;
 use crate::protocol::Problem;
+use crate::userdata::{DocFormat, MAX_DOC_BYTES, after_frontmatter, page_warnings};
 
 /// What a finding is about. The words are stable: they are the `kind` of `--json`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -26,6 +29,8 @@ pub enum FindingKind {
     Broken,
     /// a file the driver could not outline
     Unread,
+    /// an HTML doc that has what the viewer will not run or load (a warning)
+    Page,
 }
 
 impl FindingKind {
@@ -37,6 +42,7 @@ impl FindingKind {
             FindingKind::DuplicateId => "duplicate_id",
             FindingKind::Broken => "broken",
             FindingKind::Unread => "unread",
+            FindingKind::Page => "page",
         }
     }
 
@@ -48,6 +54,7 @@ impl FindingKind {
             FindingKind::DuplicateId => "duplicate ID",
             FindingKind::Broken => "broken",
             FindingKind::Unread => "unread",
+            FindingKind::Page => "page",
         }
     }
 }
@@ -56,7 +63,7 @@ impl FindingKind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Finding {
     pub kind: FindingKind,
-    /// whether it fails the check: all but a file that could not be read
+    /// whether it fails the check: all but a file that could not be read and a page with warnings
     pub fails: bool,
     /// relative to the opened folder; absolute when the file is not under it (`.vnoc/` above the root)
     pub path: String,
@@ -189,7 +196,56 @@ fn from_problem(project: &Project, problem: &Problem, kind: FindingKind) -> Find
     }
 }
 
-/// Every finding, in the order of the table of 03 §9: Missing, lost markers, IDs twice, broken files, files that could not be read; each group in
+/// One finding for each HTML doc that has warnings (`page_warnings`), in the doc index's order. The pages are read here, when `check` runs, and not when the
+/// index is built: a page is read once for each `check`.
+fn page_findings(index: &Index, project: &Project) -> Vec<Finding> {
+    let fix = "move what it loads into the page (vnoc guide page)";
+    let mut found = Vec::new();
+    for (id, _, doc) in index.doc_texts().iter() {
+        if doc.format != DocFormat::Html {
+            continue;
+        }
+        let Some(text) = fs::read(&doc.path)
+            .ok()
+            .filter(|bytes| bytes.len() as u64 <= MAX_DOC_BYTES)
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+        else {
+            continue;
+        };
+        let warnings = page_warnings(after_frontmatter(&text).unwrap_or(&text));
+        if warnings.is_empty() {
+            continue;
+        }
+        let repo_path = doc
+            .path
+            .strip_prefix(project.git_root())
+            .ok()
+            .and_then(|rel| RepoPath::new(rel.to_string_lossy().replace('\\', "/")).ok());
+        // below the opened folder, as a doc file is printed; absolute when `.vnoc/` is not under it
+        let path = doc
+            .path
+            .strip_prefix(project.open_dir())
+            .unwrap_or(&doc.path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let message = warnings.join("; ");
+        found.push(Finding {
+            kind: FindingKind::Page,
+            fails: false,
+            location: path.clone(),
+            said: message.clone(),
+            fix_lines: vec![fix.to_string()],
+            path,
+            message,
+            fix: fix.to_string(),
+            repo_path,
+            id: Some(id.to_string()),
+        });
+    }
+    found
+}
+
+/// Every finding, in the order of the table of 03 §9: Missing, lost markers, IDs twice, broken files, files that could not be read, pages with warnings; each group in
 /// the order the index gives it (by path). `only` keeps the findings in those files (a Missing node counts for the last file it was known in).
 pub fn check(index: &Index, project: &Project, only: Option<&[RepoPath]>) -> Vec<Finding> {
     let prefix = project.prefix();
@@ -278,6 +334,8 @@ pub fn check(index: &Index, project: &Project, only: Option<&[RepoPath]>) -> Vec
             id: None,
         });
     }
+
+    found.extend(page_findings(index, project));
 
     if let Some(only) = only {
         found.retain(|f| {

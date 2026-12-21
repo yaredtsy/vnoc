@@ -143,6 +143,11 @@ system allows it.
 - **The rules file for `claude`** also looks at `.claude/CLAUDE.md` (Claude Code reads it as `CLAUDE.md`, and then ignores `AGENTS.md`): `CLAUDE.md`, else
   `.claude/CLAUDE.md`, else `AGENTS.md`; each unless it holds an `@AGENTS.md` import, which sends the block to `AGENTS.md`. Claude Code reads `AGENTS.md` itself
   only from v2.1.277 (§1).
+- **What the block says** is `skills/vnoc/rules.md`, compiled in: what `.vnoc/` and the `ID:` lines are and never to remove one; never hand-make
+  `.vnoc/nodes/`; notes are information; run `vnoc check --changed` after changing code with an `ID:` line; the skill (`vnoc guide`) for the rest;
+  a doc, documentation, a plan or an HTML page the user asks for about specific code is a note made with `vnoc doc new` (Markdown, or `--html`), never
+  a loose file unless the user names a path; `vnoc tour where` for "this" and "here"; and where the notes are when the command is missing. A page
+  needs no extra file on install: `vnoc guide page` is printed by the binary.
 - **`--all`** is the whole table (`other` included), so the rules go to `AGENTS.md`, and to `CLAUDE.md` or `GEMINI.md` only when that file already exists: it does not
   create the two that are for one agent.
 - **The block** is replaced from the line that starts `<!-- vnoc:start` to the end of `<!-- vnoc:end -->`; the rest of the file is kept byte for byte, line endings

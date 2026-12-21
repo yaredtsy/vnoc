@@ -7,17 +7,24 @@ use crate::protocol::{
     RestorePlanParams, TrashInfoResult, TrashItem, TrashParams, WriteIdParams, WriteIdResult,
 };
 use crate::protocol::{LocateParams, Located};
-use crate::userdata::{TrashError, UserData};
+use crate::userdata::{DocFormat, TrashError, UserData};
 use crate::watchdog::timed;
 use vnoc_domain::NodeId;
 
 /// `vnoc/attach`: see `identity::attach`.
 pub(super) fn attach(
     core: &mut Core,
-    params: AttachParams,
+    mut params: AttachParams,
 ) -> impl std::future::Future<Output = Result<AttachResult, ResponseError>> + Send + use<> {
     let core = core.clone();
     timed("attach", async move {
+        // a title that ends in `.html` or `.md` says the kind (docs/39 §1); `format: "html"` is an ask that an ending of `.md` contradicts
+        let asked = (params.format == DocFormat::Html)
+            .then_some((DocFormat::Html, "format \"html\" asks for an HTML page"));
+        let (title, format) = identity::resolve_title(&params.title, asked)
+            .map_err(|e| ResponseError::new(ErrorCode::INVALID_PARAMS, e))?;
+        params.title = title;
+        params.format = format;
         let _one_at_a_time = core.state.attaching.lock().await;
         let project = core
             .state
@@ -31,7 +38,8 @@ pub(super) fn attach(
             host: &core.host,
             edits: EditSink::Editor(core.client.clone()),
         };
-        let result = identity::attach(env, params, identity::AttachOptions::editor())
+        let options = identity::AttachOptions::editor(params.format);
+        let result = identity::attach(env, params, options)
             .await
             .map_err(internal)?
             .result;
@@ -264,6 +272,7 @@ pub(super) fn docs(
             .map(|d| DocInfo {
                 file: d.file,
                 title: d.title,
+                format: d.format,
                 path: d.path.to_string_lossy().into_owned(),
                 tags: d.tags,
                 author: d.author,

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.2
+
+HTML docs, the follow-up.
+
+### HTML docs and tours
+
+- **A title that ends in `.html` makes an HTML page** (`flow.html` is the page `flow`), in Add doc and in `vnoc doc new`; `.md` makes a note.
+- **Agents read an HTML doc as Markdown:** `vnoc doc read` prints the page's text, and `--source` prints its HTML.
+- **A tour's step can link to a doc**, by its path from `vnoc doc path`; a click opens the doc in the docs tab.
+- **A step's text opens large,** in a dialog with Prev and Next; a diagram there fits the dialog.
+
+## 0.5.1
+
+HTML docs.
+
+### HTML docs
+
+- **A doc can be an HTML page** as well as a Markdown note. It is a doc like any other (list, search, tags, `check`, Missing and relink), and the doc panel shows it in a sandboxed frame:
+  it runs its own script and loads nothing from the network, and it takes the editor's colours and the Geist fonts.
+- **Add doc has a page button:** the title box switches between a Markdown note and an HTML page. The doc picker marks a page.
+- **`vnoc doc new --html`** makes a page from a starter page; `vnoc doc read` prints a page's source.
+- **`vnoc guide page`** tells an agent when a page is better than a note and how to draw one. A doc about code that the user asks an agent for is a V-NOC note, not a loose file.
+- **Page warnings:** `doc new` and `vnoc check` say when a page loads something from a file or the network, or has an inline handler, `eval` or `new Function`: those do not run in the panel.
+
 ## 0.5.0
 
 TypeScript and JavaScript, as a third language.

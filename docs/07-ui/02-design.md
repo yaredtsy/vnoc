@@ -298,7 +298,7 @@ prompt.
 |---|---|
 | open | the **ⓘ** button at the top right of the canvas (as in the web version; click again to close) · `📄 n` on a card · "Show docs" in a menu · after adding a doc |
 | which node | the selected card, else the focused node. While the panel is open, selecting another card switches the panel to that card's docs. Nothing selected and no focus: "Select a node to see its docs." (Docs on the project itself are open question Q1; when that is settled, this state shows the project's Overview, like the web version.) |
-| `▾` dropdown | the docs of this node by title · last entry "＋ New doc…" |
+| `▾` dropdown | the docs of this node by title · last entry "＋ New doc…"; an HTML page has a small browser mark before its title |
 | `✎ Edit` | opens the `.md` in a normal editor tab (`showTextDocument(uri, { viewColumn: ViewColumn.Beside })`) |
 | `✕` | closes the panel; the canvas takes the full width again |
 | empty state | a node with no docs: "No docs on `parse_order` yet." and a **Write the first doc** button (runs the flow above) |
@@ -319,6 +319,11 @@ editor tab (the .md)                    extension                              w
 
 Rendering rules:
 
+- **An HTML doc is a page, not Markdown.** The panel shows it in a sandboxed frame (`<iframe sandbox="allow-scripts" srcdoc>`, no
+  `allow-same-origin`, its own CSP), with the editor's colours and Geist fonts given to it as variables; a link in it goes to the host as a
+  Markdown link does. The pencil edits its source as `html`. How it is built and what it cannot do: [`../36-html-docs.md`](../36-html-docs.md) §4.
+- **Add doc** asks for the title in one box. A button on the box switches it between *Markdown note* (the default, so a note is still one
+  Enter) and *HTML page*; the box's title says which. A page starts from the starter page and opens in a tab with the panel beside it.
 - Strip the frontmatter (`---` … `---`) before rendering; show the title from the first `# heading`.
 - Use a small Markdown renderer (`markdown-it`, or `react-markdown`) with **raw HTML turned off**. Docs arrive by `git pull` from other people, so treat
   them as untrusted input: no `<script>`, no inline HTML at all.

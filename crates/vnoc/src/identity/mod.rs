@@ -10,7 +10,7 @@ mod write_id;
 
 pub use attach::{
     AttachError, AttachOptions, Attached, Done, Ensured, Env, MAX_BODY_BYTES, MarkerWritten,
-    attach, check_note, ensure_node,
+    attach, check_note, ensure_node, resolve_title, title_without_ending,
 };
 pub use edits::EditSink;
 pub use locate::{LocateError, locate, locate_in};

@@ -971,4 +971,19 @@ a full renderer, and a ` ```mermaid ` fence is drawn as a diagram. Built in **TR
   screen (an example call, a payload), never the stop's own code.
 - **The stage's code pane gets syntax colours** in the same step (the cards' Shiki highlighter and themes), moved up from TR23.
 
+**A step may link to a doc** (docs/39 §3). A link whose target is a doc's path as `vnoc doc path <node>` prints it
+(`.vnoc/nodes/<xx>/<ID>/<file>.md` or `.html`, a leading `./` or `/` allowed, a `#…` dropped) is a doc link; every other link is as above.
+`vnoc tour add` and `import` refuse a doc link that names no doc on disk. A click on one asks the host to show the doc (`showDocLink { path }`,
+tooltip `Open the doc`): a node in the tree → the docs tab pinned to it with that doc chosen; a Missing node → the tab pinned as *Needs
+attention* does; neither → the file in an editor tab. A doc that is gone gives a warning and opens nothing. The tour guide tells the agent to
+link a doc only when a step needs what it says.
+
+**The stage's text, large** (docs/39 §3b). A `⤢` button in the text pane's top-right corner (`Open the text large`; on every step the pane
+shows, never on the cover or the end card) opens the step's title and text in a dialog over the page (`stage/TextLarge.tsx`): a column of at
+most about 760 px that scrolls, and a bottom bar with where the step is, the stage's own foot (`Prev`, `Next`, a segment per stop) and the
+stage's keys. Esc, `✕` or a click outside closes it. A diagram there uses the dialog's whole inner width and is shrunk to fit it, so it never
+scrolls sideways; a click on it opens it large above the dialog. The dialog follows the step (a move from it, a key, or the agent adding a
+stop) and closes when the move reaches the cover or the end card. It leaves out the code, the header, the parent line, `⇢ Explained at stop N`
+and the changed-code note. Its state is not kept.
+
 Next: [`06-build-order.md`](06-build-order.md)

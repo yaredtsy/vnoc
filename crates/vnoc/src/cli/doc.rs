@@ -19,7 +19,7 @@ use super::show::{head_line, missing_line};
 use super::{Failure, Global, style};
 use crate::index::Node;
 use crate::node_ref::{self, NodeRef};
-use crate::userdata::{UserData, after_frontmatter};
+use crate::userdata::{DocFormat, UserData, after_frontmatter, page_markdown};
 
 pub async fn run(global: &Global, command: &DocCommand) -> Result<(), Failure> {
     match command {
@@ -31,10 +31,13 @@ pub async fn run(global: &Global, command: &DocCommand) -> Result<(), Failure> {
                 args.where_.as_deref(),
                 "doc read",
                 View::Read,
+                args.source,
             )
             .await
         }
-        DocCommand::Path(args) => file_command(global, args, None, "doc path", View::Path).await,
+        DocCommand::Path(args) => {
+            file_command(global, args, None, "doc path", View::Path, false).await
+        }
         DocCommand::Tag(args) => super::tags::tag(global, args).await,
         DocCommand::New(args) => super::write::doc_new(global, args).await,
     }
@@ -66,8 +69,11 @@ enum View {
 pub struct DocBody {
     title: String,
     path: String,
-    /// the text after the frontmatter, as it is in the file
+    format: DocFormat,
+    /// the text after the frontmatter, as it is in the file (a Markdown doc without its `# title` line); a page as Markdown, unless `--source`
     body: String,
+    /// `body` is a page turned into Markdown (`false`: a note, or a page's own HTML with `--source`)
+    converted: bool,
 }
 
 /// A node and its docs: what `doc list` and `doc path` answer for it, and `doc read` with the text.
@@ -127,18 +133,25 @@ impl DocsAnswer {
         }
     }
 
-    /// The same node with its texts read, for `doc read`.
-    fn read(mut self) -> DocsAnswer {
+    /// The same node with its texts read, for `doc read`: a page as Markdown, or as its HTML with `source`.
+    fn read(mut self, source: bool) -> DocsAnswer {
         let bodies = self
             .docs
             .iter()
             .map(|doc| DocBody {
                 title: doc.title.clone(),
                 path: doc.path.clone(),
+                format: doc.format,
+                converted: doc.format == DocFormat::Html && !source,
                 body: std::fs::read_to_string(&doc.abs)
                     .map(|text| {
-                        without_title(after_frontmatter(&text).unwrap_or(&text), &doc.title)
-                            .to_string()
+                        let body = after_frontmatter(&text).unwrap_or(&text);
+                        match doc.format {
+                            DocFormat::Md => without_title(body, &doc.title).to_string(),
+                            // a page's source is printed whole: its title is in it, and nothing is cut
+                            DocFormat::Html if source => body.to_string(),
+                            DocFormat::Html => page_markdown(body),
+                        }
                     })
                     .unwrap_or_default(),
             })
@@ -188,8 +201,23 @@ impl Render for DocsAnswer {
                 let notes = bodies
                     .iter()
                     .map(|doc| {
+                        // a page says what its text is: the agent that wants the HTML asks for it
+                        let kind = match (doc.format, doc.converted) {
+                            (DocFormat::Md, _) => String::new(),
+                            (DocFormat::Html, true) => format!(
+                                "   {}\n",
+                                style::paint(
+                                    style::dim(),
+                                    "HTML page, shown as Markdown (--source for its HTML)"
+                                )
+                            ),
+                            (DocFormat::Html, false) => format!(
+                                "   {}\n",
+                                style::paint(style::dim(), "HTML page, its source")
+                            ),
+                        };
                         let mut text = format!(
-                            "{} {}\n   {}\n{}",
+                            "{} {}\n   {}\n{kind}{}",
                             style::paint(style::dim(), "──"),
                             style::paint(style::title(), &doc.title),
                             style::paint(style::dim(), &doc.path),
@@ -353,6 +381,7 @@ async fn file_command(
     narrow_by: Option<&str>,
     command: &'static str,
     view: View,
+    source: bool,
 ) -> Result<(), Failure> {
     let narrow_by = narrowing(narrow_by)?;
     let nodes = expand(std::slice::from_ref(&args.node))?;
@@ -360,23 +389,8 @@ async fn file_command(
     let finish =
         |mut answer: DocsAnswer, lookup: Option<&Lookup>| -> Result<DocsAnswer, NodeError> {
             if let Some(file) = &args.file {
-                let wanted = |doc: &Doc| doc.file == *file || doc.file == format!("{file}.md");
-                if !answer.docs.iter().any(wanted) {
-                    let have: Vec<&str> = answer.docs.iter().map(|d| d.file.as_str()).collect();
-                    return Err(NodeError::new(
-                        "no_doc",
-                        format!(
-                            "no doc named {file} on {}: it has {}",
-                            answer.name(),
-                            if have.is_empty() {
-                                "no docs".to_string()
-                            } else {
-                                have.join(" · ")
-                            }
-                        ),
-                    ));
-                }
-                answer.docs.retain(wanted);
+                let wanted = named(&answer.name(), &answer.docs, file)?;
+                answer.docs.retain(|doc| doc.file == wanted);
             }
             if let (Some(text), Some(lookup)) = (narrow_by, lookup) {
                 narrow
@@ -386,7 +400,7 @@ async fn file_command(
             }
             answer.view = Some(view);
             Ok(if view == View::Read {
-                answer.read()
+                answer.read(source)
             } else {
                 answer
             })
@@ -423,6 +437,7 @@ fn whole_project(opened: &Opened) -> Vec<DocsAnswer> {
             tags: text.tags.clone(),
             author: text.author.clone(),
             path: super::nodes::doc_path(project, &text.path),
+            format: text.format,
             file: file.to_string(),
             abs: text.path.clone(),
         });
@@ -498,6 +513,44 @@ pub(super) async fn node_docs(
     Ok((opened.project.clone(), answer))
 }
 
+/// The file name of the one doc `file` names: the file itself (`flow.md`), else the name without its ending (`flow`) when exactly one of `flow.md` and
+/// `flow.html` is there. Both is an error that asks for the ending; none is an error that says what the node has.
+fn named(name: &str, docs: &[Doc], file: &str) -> Result<String, NodeError> {
+    if let Some(doc) = docs.iter().find(|doc| doc.file == file) {
+        return Ok(doc.file.clone());
+    }
+    let fits: Vec<&str> = DocFormat::ALL
+        .iter()
+        .map(|format| format!("{file}{}", format.ending()))
+        .filter_map(|with_ending| docs.iter().find(|doc| doc.file == with_ending))
+        .map(|doc| doc.file.as_str())
+        .collect();
+    match fits.as_slice() {
+        [one] => Ok((*one).to_string()),
+        [] => {
+            let have = if docs.is_empty() {
+                "no docs".to_string()
+            } else {
+                docs.iter()
+                    .map(|d| d.file.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            };
+            Err(NodeError::new(
+                "no_doc",
+                format!("no doc named {file} on {name}: it has {have}"),
+            ))
+        }
+        _ => Err(NodeError::new(
+            "no_doc",
+            format!(
+                "two docs on {name} are called {file}: {}; name it with its ending",
+                fits.join(" · ")
+            ),
+        )),
+    }
+}
+
 /// The one doc of `docs` that `file` names, or the node's only doc when no file is given. A node with none, or with several and no file, is an error
 /// that says what it has.
 pub(super) fn choose_doc(name: &str, docs: Vec<Doc>, file: Option<&str>) -> Result<Doc, NodeError> {
@@ -513,14 +566,11 @@ pub(super) fn choose_doc(name: &str, docs: Vec<Doc>, file: Option<&str>) -> Resu
     };
     match (file, docs.len()) {
         (Some(file), _) => {
-            let wanted = |doc: &Doc| doc.file == file || doc.file == format!("{file}.md");
-            match docs.iter().position(wanted) {
-                Some(at) => Ok(docs.into_iter().nth(at).expect("found above")),
-                None => Err(NodeError::new(
-                    "no_doc",
-                    format!("no doc named {file} on {name}: it has {}", have(&docs)),
-                )),
-            }
+            let wanted = named(name, &docs, file)?;
+            Ok(docs
+                .into_iter()
+                .find(|doc| doc.file == wanted)
+                .expect("found above"))
         }
         (None, 1) => Ok(docs.into_iter().next().expect("one")),
         (None, 0) => Err(NodeError::new("no_doc", format!("no docs on {name}"))),
