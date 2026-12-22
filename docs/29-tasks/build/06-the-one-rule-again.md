@@ -611,6 +611,35 @@ Commits: `tasks LOOK1: a leaf's touches as write and reads` · `tasks LOOK1: pla
 
 After LOOK1: **TK7**, as §5 has it.
 
+### LOOK1, as built
+
+What the rows above leave open or had wrong, settled while LOOK1 was built. Three commits: `tasks LOOK1: a leaf's touches as write and reads` · `tasks LOOK1: planned nodes off by default; a switch that shows it` · `tasks LOOK1: one selection, shown in the tree`. The four rows marked **(the user)** were asked before the first commit.
+
+| What | As built |
+|---|---|
+| **the panel's wire** | `sections.touches` is now three lists, `write`, `reads` and `about`, and `counts` has the same three. Each row has `word`, the role as the core says it (*creates*, *changes*, *adds to*, *removes*). Each block has its count |
+| **a draft's `about` nodes** | the row *a leaf's panel has its write apart from its reads* names neither them nor where they go: they are neither written nor read (the brief's CONTEXT has reads only, `told.rs`), so they are a third block, **ABOUT** |
+| **what is in WRITE** | every touch with a write's role, a `found` one too (the brief leaves those out; nothing writes one today), so no row is lost |
+| ***waits for it*** | only on a read whose node another task makes while this one still waits for it (an unmet need on that node). With its maker done it says *planned 1.1.1*. A write's place is unchanged |
+| **a parent's rolled-up line** | nothing changed: it is the proposed plan's line in the panel's head; an approved parent has none, as before |
+| **the check of the `⋯` item** (the user) | the row says the palette's and the menu's item *keep their check (`toggled`)*. **They never had one**: VS Code (1.151.1, `menusExtensionPoint`) reads `icon`, `enablement`, `category`, `title`, `shortTitle` and `command` of an extension's command, and `toggled` is none of them; `menus.test.ts` only asserted the field. Now two commands with `when` clauses, *Show Planned Nodes* while off and *✓ Show Planned Nodes* while on |
+| **the two buttons** | the Structure view's title (two more commands, for their words): `circle-large-outline` off, `pass-filled` on, tooltips *Planned nodes: hidden* and *shown*; VS Code redraws it a moment after (73 ms measured). The canvas's bar: the same icons, pressed, the same words; a tour's bar has none |
+| **the one setting** | `plannedNodes { set? }` for the webviews; kept under the key it had, so a workspace that had switched it keeps what was chosen |
+| **where *not shown* is said** (the user) | the task panel only, under each planned row of WRITE, READS and ABOUT, with **Show**. The tree's *On the selected node* says nothing of it |
+| **the page's *Your turn* and the focus** (the user) | [`../screens/02`](../screens/02-the-screens-plan.md) line 143 said the view keeps its focus; the row above clears it. **The row above wins**, and line 143 is changed |
+| **a filtered tree that does not hold the task** (the user) | the tree goes to **All** |
+| **the focused task itself** | it is not outside the focus, and has no row: the focus stays and no row is marked; the focus bar names it |
+| **a dropped task** | it has no row, so nothing unfolds; outside the focus it still clears it (the path is the core's) |
+| **a folded TASKS section** | stays folded, and shows the row when it is opened: nothing opens by itself |
+| **the same task again** | a click that selects it again shows its row again (`taskRevealed`), so a row folded away since comes back |
+| **its path** | `vnoc/taskNodes` answers `path`, the ids above the task from the top; the host asks it only with a focus set. The tree unfolds by its rows' `parent` |
+| **what a reload keeps** | planned nodes and the focus. **The selected task and the tree's folds are not kept across a reload of the window**, as before: *the selection is the window's, as the focus is* could ask for it: left to the user |
+| **the suites** | only `taskscode` assumed planned nodes on: its first test is the new workspace, and switches them on by the canvas's button. New hooks: `plannedSwitch`, `plannedClick`, `clickCard`, `taskDrawn.notShown`, `tasksDrawn.inView` |
+| **tests** | `serve.rs` (write and reads with the wait, a met one, a draft's ABOUT); `lifecycle.rs` (the two lists, `path`; six goldens, read: five panels and `task-nodes.json`); `shared`; webview `drawn.test.ts`, `rows.test.ts` (the parents, what the tree does); extension `tasks.test.ts` (the focus rule), `menus.test.ts` (the buttons, the ✓); the window suite `taskscode` (the new workspace, the panel's words, the switch kept across a reload of the webviews, the ghost clicked, a row of the page, the two focuses, *Your turn*) |
+| **not changed, and stale** | [`../screens/02`](../screens/02-the-screens-plan.md) §6's picture and row still say TOUCHES; `tools/tasks-try/shots-blocks.mjs` and `shots-doc1.mjs` wait for that block, and `shots-code.mjs`, `shots-node.mjs` and `shots-structure.mjs` for ghosts with the switch untouched (their pictures were their own steps'). A ghost file's name is squeezed to nothing beside *created by the first of …* in a narrow side bar (seen in the pictures; the row was not touched) |
+| **the disk** | 2.0 GB free at the first start: stopped. The user had the debug builds cleared (`target/debug` of this worktree and of the three `language_driver_rs` crates): 20 GB, and nothing was deleted after |
+| **pictures** | `../vnoc-tasks-try/shots/look1-1-new-workspace-nothing-planned.png`, `-1b-the-menu-while-off`, `-2-planned-shown-after-the-button`, `-2b-the-menu-while-on`, `-3-panel-of-like_post`, `-4-panel-of-a-draft`, `-5-panel-not-shown`, `-6-ghost-clicked-selected-in-the-tree`, `-7-focused-on-follow-users`, `-7b-the-focus-cleared`, `-8-after-a-reload`; taken by `tools/tasks-try/shots-look1.mjs` on a copy of `--big`'s Miniblog with one draft added |
+
 ### TF1, as built
 
 What the rows above leave open, settled while TF1 was built. Two commits: `tasks DOC1: its window suites, run` · `tasks TF1: one focus for the tree and the page`. Where two documents differ, each row says which line it reads.

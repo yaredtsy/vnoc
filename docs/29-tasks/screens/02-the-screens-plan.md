@@ -140,7 +140,7 @@ An editor tab. It is opened by `⊞` on the title of TASKS, by the status bar, a
 | what the focus is for | a big project. Four hundred leaves are fifteen cards, and you open the one you care about. `⌖` on a row of the outline focuses it there, and the page with it: the TASKS tree and the page have **one focus**, as the Structure tree and the canvas have, and the tree shows only what is under it, below a focus bar |
 | `code ▾` | which code: All · Under the canvas's focus · On the selected node (§8) |
 | search | title, number, id, node name, label. It filters the view and keeps the parents of what it found |
-| **Your turn 5** | everything that waits for a person, in one list that drops over the view from the head ([`01`](01-first-screens.md) §4): the task rows of *Your turn*, each with *Look*. A click selects the task and closes the list; the view under it keeps its focus and scroll |
+| **Your turn 5** | everything that waits for a person, in one list that drops over the view from the head ([`01`](01-first-screens.md) §4): the task rows of *Your turn*, each with *Look*. A click selects the task and closes the list; the view under it keeps its scroll, and its focus unless the task is outside it: then the focus goes to the top, as for every selection (the window has one selection and one focus) |
 | `+` | a new task: an idea into the backlog, or a child of the selected task (TK24a) |
 | what is kept | the view, the focus, the fold state, the sort and the filter are kept for the workspace: closing and opening the page comes back to them |
 
