@@ -38,6 +38,13 @@ tasks
 │   ├── 04-the-skill.md             how the skill is made: five places for words · the order of work · ten rules
 │   ├── 05-going-around.md          when an agent goes around the command: three layers · work with no task · the guard
 │   └── 06-context-and-seams.md     a direction: a clean start for each task · zoom · the path · the finder · seven seams
+├── loop/                   THE AGENT LOOP (2026-12-22; the user said yes to its order; L0 is done, L1 is next)
+│   ├── README.md                   the promise · the one idea: a task is what its brief shows, its words and the messages it kept · what is open
+│   ├── 1-context/                  the brief: seven parts, its size · the plan as a graph, the path · zoom, a page for people
+│   ├── 2-change/                   a change is a message: a note passed to the tasks it concerns, a copy for each, one answer · seven cases
+│   ├── 3-agent/                    ten verbs · writing a plan · six hooks, a task held by a session's name · three skills · later: agents and roles
+│   ├── 4-measure/                  the ledger: context given, spend by phase · the report · the benchmark
+│   └── 5-build/                    three phases, the slices L0 to L9, each ending with a real agent and a number
 ├── screens/
 │   └── 01-first-screens.md         what of the playground's screens is built first, and what waits
 ├── stories/                HOW THE DESIGN IS TESTED

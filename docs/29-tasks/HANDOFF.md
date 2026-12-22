@@ -32,11 +32,15 @@ high-level questions (§8).
 1. `README.md`: what ships first, the decisions D1 to D57, the open questions.
 2. `model/00-one-rule.md`: the rule everything follows, and **the test at its top for every addition**. Where another file says more,
    or another thing, this one wins. Several files still use the words of before (`unit`, `step`, `ripple`): `build/06` §6 lists them.
-3. `build/06-the-one-rule-again.md`: what the built code drops, the steps FR1 to FR8 in order, the formats after them, and what
+3. **`loop/README.md`**, then the folder: the agent loop (context, change as messages, the agent's side, measuring) and its build
+   order: three phases, slices L0 to L9. Fable's, 2026-12-21 and 22, from the user's direction of those days. **The user said yes to
+   its order on 2026-12-22.** L0 (checks, no product code) is done; TK7 is its L1, which starts by clearing the
+   ground (`loop/5-build/1-slices.md` §4). `loop/README.md`, *Still open*, has what is not decided, and by which slice.
+4. `build/06-the-one-rule-again.md`: what the built code drops, the steps FR1 to FR8 in order, the formats after them, and what
    TK7 and phase 2 become. **It is the work in front of you.** `model/10-later.md` is not to be built.
-4. `build/01-order.md`: the rules for every step (§2), the module (§3), and **§6: what must be decided before which step**.
-5. The step you are about to hand out, in `build/03` (phase 1) or `build/04` (phase 2), and every model file it names.
-6. `stories/03`, `04`, `05`: the three stories on paper, with their findings.
+5. `build/01-order.md`: the rules for every step (§2), the module (§3), and **§6: what must be decided before which step**.
+6. The step you are about to hand out, in `build/03` (phase 1) or `build/04` (phase 2), and every model file it names.
+7. `stories/03`, `04`, `05`: the three stories on paper, with their findings.
 
 `agents/06-context-and-seams.md` is a direction, not a build step. Nothing in it is built until the user says so.
 
@@ -179,7 +183,9 @@ Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
    `agents/02` that change in the same commit, the commit message); write its prompt; review its report against the diff and
    against `model/00`. Each step ends with the fixture, `tools/tasks-try` and the golden files true. **The user looks by hand after
    FR5 and after FR8**; their notes become rows of `build/01` §6.
-2. **Then TK7 and the skill's first page**, as `build/06` §5 has it: a claim on any task, `next`, `take`, `finish`. No screen; the
+2. **L1 of `loop/5-build/1-slices.md`** (its §3 has what L0 found; its §4 is L1). TK7 is that L1
+   (work one task from the store, with the plugin's hooks and a benchmark); the line below is then replaced by it.
+   **Then TK7 and the skill's first page**, as `build/06` §5 has it: a claim on any task, `next`, `take`, `finish`. No screen; the
    user tries it in a terminal with a real agent on Miniblog's likes plan. Then the Board's drags and its verbs. TK7's text in
    `build/03` is written again first: it also asks for a fix already made (`e9843c6`), and carries what the user's rule of
    2026-12-13 puts after the core (a rule note's own `check:`).

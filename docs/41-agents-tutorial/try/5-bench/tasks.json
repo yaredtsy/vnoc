@@ -1,0 +1,20 @@
+[
+  {
+    "id": "shout",
+    "task": "add a function `shout(name)` to src/greet.py that returns the greeting in capital letters (\"HELLO, ANN!\"), and a test for it.",
+    "allowed": ["src/greet.py", "tests/test_greet.py"],
+    "check": "import sys; sys.path.insert(0,'src'); import greet; assert greet.shout('Ann') == 'HELLO, ANN!'; assert greet.greet('Ann') == 'Hello, Ann!'"
+  },
+  {
+    "id": "stranger",
+    "task": "make `greet` in src/greet.py return \"Hello, stranger!\" when the name is empty or only spaces, and add a test for it.",
+    "allowed": ["src/greet.py", "tests/test_greet.py"],
+    "check": "import sys; sys.path.insert(0,'src'); import greet; assert greet.greet('') == 'Hello, stranger!'; assert greet.greet('  ') == 'Hello, stranger!'; assert greet.greet('Ann') == 'Hello, Ann!'"
+  },
+  {
+    "id": "farewell",
+    "task": "add a function `farewell(name)` to src/greet.py that returns \"Goodbye, <name>!\", and a test for it.",
+    "allowed": ["src/greet.py", "tests/test_greet.py"],
+    "check": "import sys; sys.path.insert(0,'src'); import greet; assert greet.farewell('Ann') == 'Goodbye, Ann!'; assert greet.greet('Ann') == 'Hello, Ann!'"
+  }
+]

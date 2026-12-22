@@ -1,0 +1,6 @@
+{
+  "name": "state-keeper",
+  "description": "Keeps one task in STATE.md: loads it at the start, guards its files, asks for a handoff note at the end",
+  "version": "0.1.0",
+  "author": { "name": "V-NOC tutorial" }
+}
