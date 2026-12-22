@@ -724,7 +724,10 @@ pub struct LogEntry {
 /// How many rows each block of a panel has (`screens/02` §6, layout A: a block's name has its count). The core counts; the page draws the number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct PanelCounts {
-    pub touches: usize,
+    pub write: usize,
+    pub reads: usize,
+    /// a draft's `about` nodes
+    pub about: usize,
     pub waits_for: usize,
     pub waited_for_by: usize,
     /// the meetings
@@ -857,7 +860,9 @@ fn panel_of(ctx: &Ctx, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
         .collect();
     let sections = sections::sections(ctx, &draw, &brief, id, &edit::allows(plan, id), log);
     let counts = PanelCounts {
-        touches: sections.touches.len(),
+        write: sections.write.len(),
+        reads: sections.reads.len(),
+        about: sections.about.len(),
         waits_for: sections.waits_for.flat.len(),
         waited_for_by: sections.waited_for_by.flat.len(),
         meets: sections.meets.len(),
@@ -2070,7 +2075,7 @@ mod tests {
         let kids: Vec<&str> = view.children.iter().map(|r| r.line.as_str()).collect();
         assert_eq!(kids, ["Store likes", "Show them"]);
         assert!(view.dropped.is_empty());
-        assert!(view.sections.touches.is_empty(), "a part writes nothing");
+        assert!(view.sections.write.is_empty(), "a part writes nothing");
         assert_eq!(
             view.handover,
             format!("Work on task {likes}: run `vnoc task show {likes}` first")
@@ -2385,8 +2390,8 @@ mod tests {
         let (rank, _) = panel_of_task(&rows, "1.2.1");
         let c = rank.counts;
         assert_eq!(
-            (c.touches, c.waits_for, c.waited_for_by, c.under, c.dropped),
-            (2, 1, 0, 0, 0)
+            (c.write, c.reads, c.waits_for, c.waited_for_by, c.under, c.dropped),
+            (1, 1, 1, 0, 0, 0)
         );
         let (whole, _) = panel_of_task(&rows, "1");
         assert_eq!(whole.counts.under, whole.children.len());
@@ -2482,7 +2487,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sections_of_a_leaf_are_touches_with_their_place_and_what_it_waits_for_and_is_waited_for_by()
+    fn the_sections_of_a_leaf_are_its_write_and_its_reads_and_what_it_waits_for_and_is_waited_for_by()
      {
         let (rows, _) = plan();
         let (panel, _) = panel_of_task(&rows, "1.2.1");
@@ -2493,27 +2498,33 @@ mod tests {
             "its leaf's description"
         );
         assert!(s.description_from.is_none(), "its own");
-        let touches: Vec<String> = s
-            .touches
-            .iter()
-            .map(|t| {
-                format!(
-                    "{} {} {} {} · {}",
-                    t.mark,
-                    t.node.address,
-                    t.node.kind,
-                    t.file.clone().unwrap_or_default(),
-                    t.place.text
-                )
-            })
-            .collect();
+        let said = |rows: &[sections::TouchRow]| -> Vec<String> {
+            rows.iter()
+                .map(|t| {
+                    format!(
+                        "{} {} {} {} {} · {}",
+                        t.mark,
+                        t.word,
+                        t.node.address,
+                        t.node.kind,
+                        t.file.clone().unwrap_or_default(),
+                        t.place.text
+                    )
+                })
+                .collect()
+        };
         assert_eq!(
-            touches,
+            said(&s.write),
+            ["✎ changes blog/feed.py::rank_posts function blog/feed.py · here"]
+        );
+        assert_eq!(
+            said(&s.reads),
             [
-                "✎ blog/feed.py::rank_posts function blog/feed.py · here",
-                "· blog/store/likes.py::save_like function blog/store/likes.py · planned 1.1.2",
+                "· reads blog/store/likes.py::save_like function blog/store/likes.py · planned 1.1.2 · waits for it"
             ]
         );
+        assert!(s.about.is_empty());
+        assert_eq!((panel.counts.write, panel.counts.reads), (1, 1));
         assert_eq!(s.waits_for.flat.len(), 1);
         assert_eq!(s.waits_for.flat[0].row.number.as_deref(), Some("1.1.2"));
         assert_eq!(s.waits_for.flat[0].reason.words, "reads");
@@ -2538,6 +2549,34 @@ mod tests {
         assert!(
             panel.agent_brief.contains(" LEAVE "),
             "the agent has it; the panel has none"
+        );
+        // a node another task makes and that is not waited for says only who makes it: 1.1.1 is done
+        assert_eq!(said_places(&save.sections.reads), ["planned 1.1.1"]);
+        assert_eq!(said_places(&save.sections.write), ["planned"], "its own");
+    }
+
+    fn said_places(rows: &[sections::TouchRow]) -> Vec<&str> {
+        rows.iter().map(|t| t.place.text.as_str()).collect()
+    }
+
+    #[test]
+    fn a_draft_has_no_write_and_the_nodes_it_is_about_are_apart_from_its_reads() {
+        let (mut rows, _) = plan();
+        let top = rows.plan().top().unwrap().clone();
+        let idea = rows.raw(
+            Some(&top),
+            None,
+            "title = \"an idea\"\nstate = \"draft\"\n",
+            &[T::about("blog/feed.py::rank_posts", "page it")],
+        );
+        let number = rows.plan().number(&idea).unwrap().to_string();
+        let (panel, _) = panel_of_task(&rows, &number);
+        let s = &panel.sections;
+        assert!(s.write.is_empty() && s.reads.is_empty());
+        assert_eq!(s.about.len(), 1);
+        assert_eq!(
+            (s.about[0].word, s.about[0].mark, panel.counts.about),
+            ("is about", "○", 1)
         );
     }
 

@@ -6142,7 +6142,7 @@ fn task_gives_every_part_of_the_brief_that_show_json_gives_and_its_log_oldest_fi
     assert!(sections["documents"]["docs"].as_array().unwrap().iter().all(|d| d["at"] != "plan.md"), "no plan.md: no such file is listed");
     assert!(save["task"].get("parts").is_none() && save["task"].get("words").is_none());
     assert_eq!(
-        sections["touches"][0]["node"]["address"],
+        sections["write"][0]["node"]["address"],
         "blog/store/likes.py::save_like"
     );
     let log: Vec<(&str, &str)> = save["task"]["log"]
@@ -6422,20 +6422,21 @@ fn the_panel_of_a_leaf_is_its_sections_and_the_agents_brief_is_what_show_prints(
     let answer = core.request("vnoc/task", json!({ "id": save })).unwrap();
     let panel = &answer["task"];
     let s = &panel["sections"];
-    // what it touches: its write (a function that is planned, in its file) and what it reads (a class that 1.1.1 plans)
-    let touches: Vec<String> = s["touches"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(touch_line)
-        .collect();
+    // its write (a function that is planned, in its file), apart from what it reads (a class that 1.1.1 plans, so this one waits for it)
+    let touched = |block: &str| -> Vec<String> {
+        s[block].as_array().unwrap().iter().map(touch_line).collect()
+    };
     assert_eq!(
-        touches,
-        [
-            "+ function blog/store/likes.py::save_like blog/store/likes.py · planned",
-            "· class blog/models/like.py::Like blog/models/like.py · planned 1.1.1",
-        ]
+        touched("write"),
+        ["+ function blog/store/likes.py::save_like blog/store/likes.py · planned"]
     );
+    assert_eq!(
+        touched("reads"),
+        ["· class blog/models/like.py::Like blog/models/like.py · planned 1.1.1 · waits for it"]
+    );
+    assert_eq!(s["write"][0]["word"], "creates");
+    assert!(s["about"].as_array().unwrap().is_empty());
+    assert!(!s.as_object().unwrap().contains_key("touches"), "one list no more");
     // what it waits for, as `vnoc task show` has them, each with why; and who waits for it
     let waits: Vec<String> = s["waits_for"]["flat"]
         .as_array()
@@ -7039,9 +7040,9 @@ fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logge
     let panel = core.request("vnoc/task", json!({ "id": like })).unwrap();
     assert_eq!(panel["task"]["sections"]["description"], description);
     assert!(panel["task"]["sections"]["description_from"].is_null());
-    assert_eq!(panel["task"]["sections"]["touches"][0]["role"], "creates");
+    assert_eq!(panel["task"]["sections"]["write"][0]["role"], "creates");
     assert!(
-        panel["task"]["sections"]["touches"][0]["why"].is_null(),
+        panel["task"]["sections"]["write"][0]["why"].is_null(),
         "a write has no why"
     );
     // the why of a read is edited on its touch
@@ -7054,8 +7055,8 @@ fn a_title_a_description_the_why_of_a_read_and_a_plan_edited_on_screen_are_logge
         .unwrap();
     assert_eq!(done["ok"], true, "{done}");
     let panel = core.request("vnoc/task", json!({ "id": like })).unwrap();
-    assert_eq!(panel["task"]["sections"]["touches"][1]["why"], why);
-    assert_eq!(panel["task"]["sections"]["touches"][1]["role"], "reads");
+    assert_eq!(panel["task"]["sections"]["reads"][0]["why"], why);
+    assert_eq!(panel["task"]["sections"]["reads"][0]["role"], "reads");
     // a why on the write is refused: it is no read, and nothing is said of a key that is gone
     let before = tasks::snapshot(&root);
     let refused = core

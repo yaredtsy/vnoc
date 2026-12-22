@@ -1077,15 +1077,17 @@ export interface TaskHandoffNote {
 export interface TaskPlace {
   /** `here` · `planned` · `nowhere` */
   kind: string;
-  /** `here`, `planned`, `planned 1.1.1`, `nowhere` */
+  /** `here`, `planned`, `planned 1.1.1`, a read's `planned 1.1.1 · waits for it`, `nowhere` */
   text: string;
 }
 
 /** One touch: what the task does to a node. A read has a why; a write has none, the task's description says it. */
 export interface TaskTouchRow {
-  /** `creates` · `changes` · `adds` · `removes` · `reads` */
+  /** `creates` · `changes` · `adds` · `removes` · `reads` · `about` */
   role: string;
-  /** `+` · `✎` · `⊕` · `−` · `·` */
+  /** the role as a word: `creates` · `changes` · `adds to` · `removes` · `reads` · `is about` */
+  word: string;
+  /** `+` · `✎` · `⊕` · `−` · `·` · `○` */
   mark: string;
   node: TaskNodeRef;
   /** the file the node is in; null for a file or a folder */
@@ -1279,7 +1281,11 @@ export interface TaskSections {
   description: string | null;
   /** the task above that says it, when it is not the task's own */
   description_from: TaskDescribedFrom | null;
-  touches: TaskTouchRow[];
+  /** what the task writes, apart from what it reads */
+  write: TaskTouchRow[];
+  reads: TaskTouchRow[];
+  /** the nodes a draft is about: neither written nor read */
+  about: TaskTouchRow[];
   waits_for: TaskWaits;
   waited_for_by: TaskWaits;
   /** what the leaves under the task meet outside it, a row for each meeting (information: no wait comes from one) */
@@ -1313,7 +1319,9 @@ export interface TaskMeetRow {
 
 /** How many rows each block of a panel has: the number at the block's name. The core counts. */
 export interface TaskPanelCounts {
-  touches: number;
+  write: number;
+  reads: number;
+  about: number;
   waits_for: number;
   waited_for_by: number;
   meets: number;

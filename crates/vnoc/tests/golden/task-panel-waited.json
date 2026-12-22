@@ -194,14 +194,16 @@
     ],
     "children": [],
     "counts": {
+      "about": 0,
       "documents": 4,
       "dropped": 0,
       "meets": 0,
+      "reads": 2,
       "rules": 0,
-      "touches": 3,
       "under": 0,
       "waited_for_by": 1,
-      "waits_for": 0
+      "waits_for": 0,
+      "write": 1
     },
     "dropped": [],
     "handover": "Work on task likes:count: run `vnoc task show likes:count` first",
@@ -272,6 +274,7 @@
       "state": "ready"
     },
     "sections": {
+      "about": [],
       "changed_since": [],
       "check": null,
       "description": "how many likes a post has, zero when it has none",
@@ -390,31 +393,7 @@
         "why": "out-of-context"
       },
       "meets": [],
-      "rules": [],
-      "sent_back": null,
-      "touches": [
-        {
-          "edit": false,
-          "file": "blog/store/likes.py",
-          "implied": [
-            {
-              "path": "blog/store/likes.py",
-              "says": "does not exist yet: create it if it is not there"
-            }
-          ],
-          "mark": "+",
-          "node": {
-            "address": "blog/store/likes.py::count_likes",
-            "kind": "function",
-            "name": "count_likes"
-          },
-          "place": {
-            "kind": "planned",
-            "text": "planned"
-          },
-          "role": "creates",
-          "why": null
-        },
+      "reads": [
         {
           "edit": true,
           "file": "blog/models/like.py",
@@ -430,7 +409,8 @@
             "text": "planned 1.1.1"
           },
           "role": "reads",
-          "why": "what a like holds"
+          "why": "what a like holds",
+          "word": "reads"
         },
         {
           "edit": true,
@@ -447,9 +427,12 @@
             "text": "here"
           },
           "role": "reads",
-          "why": "the store's own shape, to follow"
+          "why": "the store's own shape, to follow",
+          "word": "reads"
         }
       ],
+      "rules": [],
+      "sent_back": null,
       "waited_for_by": {
         "flat": [
           {
@@ -574,7 +557,32 @@
       "waits_for": {
         "flat": [],
         "tree": []
-      }
+      },
+      "write": [
+        {
+          "edit": false,
+          "file": "blog/store/likes.py",
+          "implied": [
+            {
+              "path": "blog/store/likes.py",
+              "says": "does not exist yet: create it if it is not there"
+            }
+          ],
+          "mark": "+",
+          "node": {
+            "address": "blog/store/likes.py::count_likes",
+            "kind": "function",
+            "name": "count_likes"
+          },
+          "place": {
+            "kind": "planned",
+            "text": "planned"
+          },
+          "role": "creates",
+          "why": null,
+          "word": "creates"
+        }
+      ]
     },
     "title": "",
     "under": "Miniblog › 1 Add likes › 1.1 Store likes"

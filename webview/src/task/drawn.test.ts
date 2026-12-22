@@ -14,7 +14,9 @@ const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
   changed_since: [],
   description: "keep one like",
   description_from: null,
-  touches: [{ role: "creates", mark: "+", node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, file: "blog/store/likes.py", why: null, place: { kind: "planned", text: "planned" }, implied: [], edit: false }],
+  write: [{ role: "creates", word: "creates", mark: "+", node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, file: "blog/store/likes.py", why: null, place: { kind: "planned", text: "planned" }, implied: [], edit: false }],
+  reads: [{ role: "reads", word: "reads", mark: "·", node: { address: "blog/models/like.py::Like", name: "Like", kind: "class" }, file: "blog/models/like.py", why: "what a like holds", place: { kind: "planned", text: "planned 1.1.1 · waits for it" }, implied: [], edit: true }],
+  about: [],
   waits_for: { tree: [{ kind: "row", row: row({ id: "c0", number: "1.0.1", line: "likes.py", mark: "○", state: "ready", held_by: null }), reason: { words: "creates its file", node: null, more: 0 } }], flat: [{ row: row({ id: "c0", number: "1.0.1", line: "likes.py", mark: "○", state: "ready", held_by: null }), reason: { words: "creates its file", node: null, more: 0 } }] },
   waited_for_by: { tree: [], flat: [] },
   meets: [],
@@ -27,7 +29,7 @@ const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
 const answer = (over: Partial<NonNullable<TaskAnswer["task"]>> = {}): TaskAnswer => ({
   store: true,
   message: null,
-  task: { row: row({}), under: "Miniblog › 1 Add likes", handover: "Work on task ab12: run `vnoc task show ab12` first", holder: "claude-A has it", brief: {}, sections: sections(), counts: { touches: 1, waits_for: 1, waited_for_by: 0, meets: 0, under: 0, dropped: 0, rules: 1, documents: 0 }, agent_brief: " 1.1.2  + save_like\n", children: [], dropped: [], plan: null, buttons: [], title: "", log: [{ id: "e1", at: "2026-12-01T09:30:00Z", when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }], log_problems: [], ...over },
+  task: { row: row({}), under: "Miniblog › 1 Add likes", handover: "Work on task ab12: run `vnoc task show ab12` first", holder: "claude-A has it", brief: {}, sections: sections(), counts: { write: 1, reads: 1, about: 0, waits_for: 1, waited_for_by: 0, meets: 0, under: 0, dropped: 0, rules: 1, documents: 0 }, agent_brief: " 1.1.2  + save_like\n", children: [], dropped: [], plan: null, buttons: [], title: "", log: [{ id: "e1", at: "2026-12-01T09:30:00Z", when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }], log_problems: [], ...over },
 });
 
 test("a panel says its head, its sections and its log as the core gave them", () => {
@@ -36,7 +38,9 @@ test("a panel says its head, its sections and its log as the core gave them", ()
   assert.equal(drawn.holder, "claude-A has it");
   assert.equal(drawn.sections?.description, "keep one like");
   assert.equal(drawn.sections?.descriptionFrom, null, "its own");
-  assert.deepEqual(drawn.sections?.touches.map((t) => [t.role, t.name, t.kind, t.file, t.place, t.edit]), [["creates", "save_like", "function", "blog/store/likes.py", "planned", false]]);
+  assert.deepEqual(drawn.sections?.write.map((t) => [t.word, t.name, t.kind, t.file, t.place, t.edit]), [["creates", "save_like", "function", "blog/store/likes.py", "planned", false]]);
+  assert.deepEqual(drawn.sections?.reads.map((t) => [t.word, t.name, t.why, t.place, t.edit]), [["reads", "Like", "what a like holds", "planned 1.1.1 · waits for it", true]]);
+  assert.deepEqual(drawn.sections?.about, []);
   assert.deepEqual(drawn.sections?.waitsFor, [{ number: "1.0.1", line: "likes.py", mark: "○", named: "save_like", reason: "creates its file", node: null, more: 0 }]);
   assert.deepEqual(drawn.sections?.rules, [{ lines: ["stage files by path"], from: "the project", source: "task:m0a1" }]);
   assert.deepEqual(drawn.log, [{ when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }]);

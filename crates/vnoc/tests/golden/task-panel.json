@@ -183,14 +183,16 @@
     ],
     "children": [],
     "counts": {
+      "about": 0,
       "documents": 3,
       "dropped": 0,
       "meets": 1,
+      "reads": 1,
       "rules": 0,
-      "touches": 2,
       "under": 0,
       "waited_for_by": 0,
-      "waits_for": 1
+      "waits_for": 1,
+      "write": 1
     },
     "dropped": [],
     "handover": "Work on task likes:rank: run `vnoc task show likes:rank` first",
@@ -254,6 +256,7 @@
       "state": "waiting"
     },
     "sections": {
+      "about": [],
       "changed_since": [],
       "check": null,
       "description": "rank by the count of likes",
@@ -404,26 +407,7 @@
           "words": "both change it"
         }
       ],
-      "rules": [],
-      "sent_back": null,
-      "touches": [
-        {
-          "edit": false,
-          "file": "blog/feed.py",
-          "implied": [],
-          "mark": "✎",
-          "node": {
-            "address": "blog/feed.py::rank_posts",
-            "kind": "function",
-            "name": "rank_posts"
-          },
-          "place": {
-            "kind": "here",
-            "text": "here"
-          },
-          "role": "changes",
-          "why": null
-        },
+      "reads": [
         {
           "edit": true,
           "file": "blog/store/likes.py",
@@ -436,12 +420,15 @@
           },
           "place": {
             "kind": "planned",
-            "text": "planned 1.1.3"
+            "text": "planned 1.1.3 · waits for it"
           },
           "role": "reads",
-          "why": "how many likes a post has"
+          "why": "how many likes a post has",
+          "word": "reads"
         }
       ],
+      "rules": [],
+      "sent_back": null,
       "waited_for_by": {
         "flat": [],
         "tree": []
@@ -548,7 +535,27 @@
             }
           }
         ]
-      }
+      },
+      "write": [
+        {
+          "edit": false,
+          "file": "blog/feed.py",
+          "implied": [],
+          "mark": "✎",
+          "node": {
+            "address": "blog/feed.py::rank_posts",
+            "kind": "function",
+            "name": "rank_posts"
+          },
+          "place": {
+            "kind": "here",
+            "text": "here"
+          },
+          "role": "changes",
+          "why": null,
+          "word": "changes"
+        }
+      ]
     },
     "title": "",
     "under": "Miniblog › 1 Add likes › 1.2 Show them"

@@ -352,14 +352,16 @@
       }
     ],
     "counts": {
+      "about": 0,
       "documents": 1,
       "dropped": 0,
       "meets": 1,
+      "reads": 0,
       "rules": 0,
-      "touches": 0,
       "under": 4,
       "waited_for_by": 0,
-      "waits_for": 0
+      "waits_for": 0,
+      "write": 0
     },
     "dropped": [],
     "handover": "Work on task rename:users: run `vnoc task show rename:users` first",
@@ -430,6 +432,7 @@
       "state": "proposed"
     },
     "sections": {
+      "about": [],
       "changed_since": [],
       "check": null,
       "description": "everything that reads or writes a post's body says text",
@@ -547,9 +550,9 @@
           "words": "both change it"
         }
       ],
+      "reads": [],
       "rules": [],
       "sent_back": null,
-      "touches": [],
       "waited_for_by": {
         "flat": [],
         "tree": []
@@ -557,7 +560,8 @@
       "waits_for": {
         "flat": [],
         "tree": []
-      }
+      },
+      "write": []
     },
     "title": "update every user of the field",
     "under": "Miniblog › 3 Rename Post.body to text"

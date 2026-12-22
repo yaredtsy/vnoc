@@ -185,7 +185,7 @@ function show(id: string): string {
 }
 
 suite("the task panel", () => {
-  test("selecting 1.1.2 + save_like shows its touches, what it waits for and what waits for it", async function () {
+  test("selecting 1.1.2 + save_like shows its write, its reads, what it waits for and what waits for it", async function () {
     this.timeout(60_000);
     const save = await idOf("save_like");
     api.tasksClick(`row:${save}`);
@@ -195,14 +195,18 @@ suite("the task panel", () => {
     assert.deepStrictEqual([panel.head!.number, panel.head!.role, panel.head!.state], ["1.1.2", "+", "waiting"]);
     assert.strictEqual(panel.head!.node, "blog/store/likes.py::save_like", "a leaf with no title is named by its node");
     assert.strictEqual(panel.tab, "brief");
-    // touches: what it creates (a function, in its file, planned) and what it reads (a class that 1.1.1 plans)
+    // WRITE: what it creates (a function, in its file, planned), with its role as a word. READS: a class that 1.1.1 plans, with its why and that this one waits for it
     assert.deepStrictEqual(
-      sections().touches.map((t) => [t.role, t.name, t.kind, t.file, t.place]),
-      [["creates", "save_like", "function", "blog/store/likes.py", "planned"], ["reads", "Like", "class", "blog/models/like.py", "planned 1.1.1"]],
+      sections().write.map((t) => [t.word, t.name, t.kind, t.file, t.place]),
+      [["creates", "save_like", "function", "blog/store/likes.py", "planned"]],
+    );
+    assert.deepStrictEqual(
+      sections().reads.map((t) => [t.name, t.file, t.place, t.why !== null]),
+      [["Like", "blog/models/like.py", "planned 1.1.1 · waits for it", true]],
     );
     // no task creates `blog/store/likes.py`: the write says it is not there yet, and a read says nothing of the kind
     assert.deepStrictEqual(
-      sections().touches.map((t) => t.implied),
+      [...sections().write, ...sections().reads].map((t) => t.implied),
       [[{ path: "blog/store/likes.py", says: "does not exist yet: create it if it is not there" }], []],
     );
     // what it waits for, each with why in a few words, as `vnoc task show` has them
@@ -231,10 +235,10 @@ suite("the task panel", () => {
     const s = sections();
     assert.deepStrictEqual(
       blocks,
-      ["Description", `Documents ${s.documents.docs.length + s.documents.unknown.length}`, `Touches ${s.touches.length}`, `Waits for ${s.waitsFor.length}`, `Waited for by ${s.waitedForBy.length}`, "Fields"],
+      ["Description", `Documents ${s.documents.docs.length + s.documents.unknown.length}`, `Write ${s.write.length}`, `Reads ${s.reads.length}`, `Waits for ${s.waitsFor.length}`, `Waited for by ${s.waitedForBy.length}`, "Fields"],
       "the words on the left (the documents are one block), then the rest, each part with the core's count; no rule note, no Rules block",
     );
-    assert.deepStrictEqual([s.touches.length, s.waitsFor.length, s.rules.length, s.documents.docs.length], [2, 1, 0, 3], "the core's counts for the panel of 1.1.2: two files marked always above it, and a path");
+    assert.deepStrictEqual([s.write.length, s.reads.length, s.waitsFor.length, s.rules.length, s.documents.docs.length], [1, 1, 1, 0, 3], "the core's counts for the panel of 1.1.2: two files marked always above it, and a path");
   });
 
   test("a document marked always above the task names the task it is from, and a click on its source selects that task", async function () {
@@ -268,7 +272,7 @@ suite("the task panel", () => {
     const s = sections();
     // what the core says is an address, a command or an id: a node's name, its file, a document's path, the check, the id, the node a rule is on
     const allowed = new Set<string>([
-      ...s.touches.flatMap((t) => [t.name, ...(t.file ? [t.file] : [])]),
+      ...[...s.write, ...s.reads].flatMap((t) => [t.name, ...(t.file ? [t.file] : [])]),
       ...s.waitsFor.flatMap((r) => [...(r.node ? [r.node] : []), ...(r.named ? [r.named] : [])]),
       ...s.waitedForBy.flatMap((r) => [...(r.node ? [r.node] : []), ...(r.named ? [r.named] : [])]),
       ...s.documents.docs.filter((d) => d.kind !== "file").map((d) => d.at),

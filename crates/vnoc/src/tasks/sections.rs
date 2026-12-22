@@ -91,20 +91,22 @@ pub struct HandoffNote {
     pub branch: Option<String>,
 }
 
-/// Where a node is: *here*, *planned* (and by which task), or *nowhere*.
+/// Where a node is: *here*, *planned* (and by which task, and whether this one waits for it), or *nowhere*.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Place {
     /// `here` · `planned` · `nowhere`
     pub kind: String,
-    /// `here`, `planned`, `planned 1.1.1`, `nowhere`
+    /// `here`, `planned`, `planned 1.1.1`, a read's `planned 1.1.1 · waits for it`, `nowhere`
     pub text: String,
 }
 
 /// One touch: what the task does to a node, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TouchRow {
-    /// `creates` · `changes` · `adds` · `removes` · `reads`
+    /// `creates` · `changes` · `adds` · `removes` · `reads` · `about`
     pub role: String,
+    /// the role as a word: `creates` · `changes` · `adds to` · `removes` · `reads` · `is about`
+    pub word: &'static str,
     /// `+` · `✎` · `⊕` · `−` · `·`
     pub mark: &'static str,
     pub node: NodeRef,
@@ -346,7 +348,11 @@ pub struct Sections {
     pub description: Option<String>,
     /// the task above that says it, when it is not the task's own
     pub description_from: Option<DescribedFrom>,
-    pub touches: Vec<TouchRow>,
+    /// what the task writes, apart from what it reads, as the brief's WRITE and CONTEXT are
+    pub write: Vec<TouchRow>,
+    pub reads: Vec<TouchRow>,
+    /// the nodes a draft is about: neither written nor read
+    pub about: Vec<TouchRow>,
     pub waits_for: Waits,
     pub waited_for_by: Waits,
     /// what the leaves under the task meet outside it, one row for each meeting (`model/00` §5)
@@ -370,6 +376,7 @@ pub(super) fn sections(
     let plan = ctx.plan;
     let node = plan.task(id);
     let told = told::told(plan, id, ctx.notes);
+    let (write, reads, about) = touches(ctx, id, allows);
     Sections {
         sent_back: brief.sent_back.as_ref().map(|s| SentBack {
             by: s.by.clone(),
@@ -392,7 +399,9 @@ pub(super) fn sections(
             .as_ref()
             .and_then(|d| d.from.as_ref())
             .map(DescribedFrom::of),
-        touches: touches(ctx, id, allows),
+        write,
+        reads,
+        about,
         waits_for: grouped(draw, id, waits_on(draw, id), true),
         waited_for_by: grouped(draw, id, waited_on(draw, id), false),
         meets: meet_rows(ctx, draw, id),
@@ -522,12 +531,24 @@ pub(super) fn sections(
 
 // ------------------------------------------------------------------------------------------------------------------ touches
 
-/// Where a node is, in words: the plan says *planned 1.1.1* of a node another leaf makes, and only *planned* of one this task makes itself.
-fn place_of(ctx: &Ctx, task: &TaskId, node: &Address) -> Place {
-    let (kind, by) = brief::whereabouts(ctx, task, node);
+/// Where a node is, in words: the plan says *planned 1.1.1* of a node another leaf makes, and only *planned* of one this task makes itself. A read of a node the task
+/// waits for says so.
+fn place_of(ctx: &Ctx, task: &TaskId, touch: &Touch) -> Place {
+    let (kind, by) = brief::whereabouts(ctx, task, &touch.node);
     let own = ctx.plan.label(task);
     let text = match (kind.as_str(), by) {
-        ("planned", Some(by)) if by != own => format!("planned {by}"),
+        ("planned", Some(by)) if by != own => {
+            let waits = touch.role == Role::Reads
+                && ctx
+                    .computed
+                    .unmet(task)
+                    .any(|need| need.nodes.contains(&touch.node));
+            if waits {
+                format!("planned {by} · waits for it")
+            } else {
+                format!("planned {by}")
+            }
+        }
         (word, _) => word.to_string(),
     };
     Place { kind, text }
@@ -537,6 +558,7 @@ fn touch_row(ctx: &Ctx, task: &TaskId, touch: &Touch, edit: bool) -> TouchRow {
     let node = touch_ref(ctx.computed, touch);
     TouchRow {
         role: touch.role.as_str().to_string(),
+        word: verb_of(touch.role),
         mark: brief::glyph_of(touch.role),
         file: touch
             .node
@@ -544,7 +566,7 @@ fn touch_row(ctx: &Ctx, task: &TaskId, touch: &Touch, edit: bool) -> TouchRow {
             .is_some()
             .then(|| touch.node.path.to_string()),
         why: touch.why.clone(),
-        place: place_of(ctx, task, &touch.node),
+        place: place_of(ctx, task, touch),
         implied: if touch.role.is_write() {
             brief::implied_paths(ctx.computed, touch)
                 .into_iter()
@@ -561,24 +583,23 @@ fn touch_row(ctx: &Ctx, task: &TaskId, touch: &Touch, edit: bool) -> TouchRow {
     }
 }
 
-/// The task's own writes; then what it reads.
-fn touches(ctx: &Ctx, id: &TaskId, allows: &Allows) -> Vec<TouchRow> {
-    let plan = ctx.plan;
-    let own = plan.touches(id);
-    // the why of a touch is edited where the core says (`edit::has_a_why`): a read's; never a write's
-    let editable = |t: &Touch| allows.why && super::edit::has_a_why(t);
-    let is_write = |t: &&Touch| t.role.is_write() && !t.found;
-    let mut rows: Vec<TouchRow> = own
-        .iter()
-        .filter(is_write)
-        .map(|t| touch_row(ctx, id, t, editable(t)))
-        .collect();
-    rows.extend(
-        own.iter()
-            .filter(|t| !is_write(t))
-            .map(|t| touch_row(ctx, id, t, editable(t))),
-    );
-    rows
+/// The task's writes; what it reads; what a draft is about.
+fn touches(
+    ctx: &Ctx,
+    id: &TaskId,
+    allows: &Allows,
+) -> (Vec<TouchRow>, Vec<TouchRow>, Vec<TouchRow>) {
+    let (mut write, mut reads, mut about) = (Vec::new(), Vec::new(), Vec::new());
+    for t in ctx.plan.touches(id) {
+        // the why of a touch is edited where the core says (`edit::has_a_why`): a read's; never a write's
+        let row = touch_row(ctx, id, t, allows.why && super::edit::has_a_why(t));
+        match t.role {
+            Role::Reads => reads.push(row),
+            Role::About => about.push(row),
+            _ => write.push(row),
+        }
+    }
+    (write, reads, about)
 }
 
 // ------------------------------------------------------------------------------------------------------------------ waits for, waited for by

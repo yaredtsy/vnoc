@@ -1,7 +1,7 @@
 // What the suite reads of the panel: the `taskDrawn` note, made from the core's answer and the tab. Pure, so that what the note says of a row (its words, in the order drawn) is a test.
 
 import type { Notes } from "@vnoc/shared/messages.ts";
-import type { TaskAnswer, TaskRelation, TaskRow, TaskSections } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskRelation, TaskRow, TaskSections, TaskTouchRow } from "@vnoc/shared/tasks.ts";
 import type { Tab } from "./store.ts";
 
 export type TaskDrawn = Extract<Notes, { type: "taskDrawn" }>;
@@ -16,6 +16,8 @@ export const controlsOf = (task: Pick<NonNullable<TaskAnswer["task"]>, "row"> | 
   return allows ? [...(allows.title ? ["title"] : []), ...(allows.description ? ["description"] : []), ...(allows.why ? ["why"] : []), ...(allows.documents ? ["documents"] : [])] : [];
 };
 
+const touchOf = (t: TaskTouchRow) => ({ role: t.role, word: t.word, mark: t.mark, node: t.node.address, name: t.node.name, kind: t.node.kind, file: t.file, why: t.why, place: t.place.text, implied: t.implied, edit: t.edit });
+
 /** The sections as drawn, in the words the core gave: what the suite checks the panel against. */
 export function sectionsOf(s: TaskSections | null): TaskDrawn["sections"] {
   if (s === null) return null;
@@ -25,7 +27,9 @@ export function sectionsOf(s: TaskSections | null): TaskDrawn["sections"] {
     changedSince: s.changed_since,
     description: s.description,
     descriptionFrom: s.description_from?.title ?? null,
-    touches: s.touches.map((t) => ({ role: t.role, mark: t.mark, node: t.node.address, name: t.node.name, kind: t.node.kind, file: t.file, why: t.why, place: t.place.text, implied: t.implied, edit: t.edit })),
+    write: s.write.map(touchOf),
+    reads: s.reads.map(touchOf),
+    about: s.about.map(touchOf),
     waitsFor: s.waits_for.flat.map(relationOf),
     waitedForBy: s.waited_for_by.flat.map(relationOf),
     meets: s.meets.map((m) => ({ number: m.row.number, line: m.row.line, mine: m.mine && `${m.mine.number ?? ""} ${m.mine.line}`.trim(), node: m.node.address, name: m.name })),

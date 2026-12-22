@@ -58,6 +58,10 @@ impl T {
     pub fn reads(node: &str, why: &str) -> T {
         T::new("reads", node, None, why)
     }
+    /// a node a draft is about
+    pub fn about(node: &str, why: &str) -> T {
+        T::new("about", node, None, why)
+    }
     /// the task that gives what is read, until a leaf creates it
     pub fn from(mut self, task: &TaskId) -> T {
         self.from = Some(task.clone());

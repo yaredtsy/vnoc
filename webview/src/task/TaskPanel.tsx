@@ -64,7 +64,7 @@ export function TaskPanel({ side, width }: { side?: "right" | "under"; width?: n
         else if (key.startsWith("why:") && held.current?.row.allows.why && latest.current.id !== null) {
           const [, n, ...text] = key.split(":");
           // the n-th read whose why the core lets be edited
-          const touch = held.current.sections.touches.filter((t) => t.edit)[Number(n)];
+          const touch = held.current.sections.reads.filter((t) => t.edit)[Number(n)];
           if (touch) editTask(latest.current.id, "why", text.join(":"), touch.node.address);
         } else if (key === "brief") openBrief(latest.current.id ?? "");
         else if (key.startsWith("editdoc:") && held.current?.row.allows.documents && latest.current.id !== null) editDoc(latest.current.id, key.slice("editdoc:".length));

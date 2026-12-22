@@ -340,14 +340,16 @@
       }
     ],
     "counts": {
+      "about": 0,
       "documents": 6,
       "dropped": 0,
       "meets": 1,
+      "reads": 0,
       "rules": 0,
-      "touches": 0,
       "under": 3,
       "waited_for_by": 0,
-      "waits_for": 0
+      "waits_for": 0,
+      "write": 0
     },
     "dropped": [],
     "handover": "Work on task likes:store: run `vnoc task show likes:store` first",
@@ -420,6 +422,7 @@
       "state": "review"
     },
     "sections": {
+      "about": [],
       "changed_since": [],
       "check": "pytest tests/test_posts.py",
       "description": "where a like lives, and how it is counted",
@@ -616,9 +619,9 @@
           "words": "read while changed"
         }
       ],
+      "reads": [],
       "rules": [],
       "sent_back": null,
-      "touches": [],
       "waited_for_by": {
         "flat": [],
         "tree": []
@@ -626,7 +629,8 @@
       "waits_for": {
         "flat": [],
         "tree": []
-      }
+      },
+      "write": []
     },
     "title": "Store likes",
     "under": "Miniblog › 1 Add likes"

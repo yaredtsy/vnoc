@@ -162,7 +162,7 @@ suite("add a task", () => {
     assert.ok(lastPanel()!.log.some((e) => e.by === "you" && e.kind === "made"), "the log says by you");
     assert.strictEqual(lastPanel()!.sections!.description, "undo a like: take a user's mark off a post");
     assert.strictEqual(lastPanel()!.sections!.descriptionFrom, null, "its own");
-    assert.strictEqual(lastPanel()!.sections!.touches[0].why, null, "a write has no why");
+    assert.strictEqual(lastPanel()!.sections!.write[0].why, null, "a write has no why");
   });
 
   test("a part with a title only is added the same way: a draft under 1.2", async function () {
@@ -236,8 +236,8 @@ suite("edit a task", () => {
     assert.ok(lastPanel()!.controls.includes("why"), "the leaf reads a node");
     // the n-th read the core lets be edited: the first, since a write has no why
     api.tasksClick("why:0:a like points at a post by its id, and nothing else");
-    await until("the new why", () => lastPanel()!.sections?.touches.find((t) => t.role === "reads")?.why === "a like points at a post by its id, and nothing else", 30_000);
-    assert.ok(lastPanel()!.sections!.touches.filter((t) => t.role !== "reads").every((t) => t.why === null && !t.edit), "no write has a why to edit");
+    await until("the new why", () => lastPanel()!.sections?.reads[0]?.why === "a like points at a post by its id, and nothing else", 30_000);
+    assert.ok(lastPanel()!.sections!.write.every((t) => t.why === null && !t.edit), "no write has a why to edit");
     assert.ok(lastPanel()!.log.some((e) => e.by === "you" && e.kind === "touch"), "a touch record by you");
   });
 
