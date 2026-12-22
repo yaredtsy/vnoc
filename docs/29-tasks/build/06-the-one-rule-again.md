@@ -576,7 +576,7 @@ focus for the tree and the page`.
 
 ### LOOK1, written out: two notes of the user's look after TF1
 
-Its row of [`01-order.md`](01-order.md) §6 is decided. Two commits, each green, then a `docs:` commit with *LOOK1, as built*
+Its rows of [`01-order.md`](01-order.md) §6 are decided. Three commits, each green, then a `docs:` commit with *LOOK1, as built*
 under this section.
 
 **Commit 1, a leaf's touches as WRITE and READS** (the panel):
@@ -595,11 +595,19 @@ under this section.
 | the panel, *Tasks on This Node* | while it is off, a task's touch on a ghost says *planned: not shown (Show Planned Nodes is off)*, with the switch; selecting a task still lights the code nodes it touches |
 | [`../screens/02`](../screens/02-the-screens-plan.md) §7 | *on by default* is brought in line by the planner |
 
+**Commit 3, one selection:** whatever selects a task (a ghost clicked on the canvas or in the Structure tree, a row of the page,
+*Tasks on This Node*, a link in a brief or the panel) selects it in the TASKS tree too: its parents unfolded, the row selected and
+scrolled into view. The selection is the window's, as the focus is (TF1). A task outside the tree's focus clears the focus to the
+top; inside it, the focus stays. `webview/src/sidebar/tasks/*`, `extension/src` (where the selection is held), `shared/messages.ts`.
+
 Tests: a leaf's panel has WRITE with one node and READS with its reads, each with its why and its wait; a draft has no WRITE; a new
 workspace shows no ghost and no *+N planned* in the Structure tree or on the canvas; the button turns them on and shows it, and the
 menu's item has its check; after a reload the state is kept; with it off, a task's ghost touch says *not shown*.
 
-Commits: `tasks LOOK1: a leaf's touches as write and reads` · `tasks LOOK1: planned nodes off by default; a switch that shows it`.
+Tests of commit 3: a ghost of *count_likes* clicked on the canvas selects *1.1.3 count_likes* in the TASKS tree, *Add likes* and *Store likes* unfolded, the row in view; the same from a row of the page; focused on *Follow users*, the click clears the focus; focused on *Add likes*, it stays.
+
+Commits: `tasks LOOK1: a leaf's touches as write and reads` · `tasks LOOK1: planned nodes off by default; a switch that shows it` ·
+`tasks LOOK1: one selection, shown in the tree`.
 
 After LOOK1: **TK7**, as §5 has it.
 
