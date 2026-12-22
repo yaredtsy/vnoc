@@ -88,7 +88,7 @@ task's `due`.
 | a leaf, on any surface (a row, a card, a bar, a line of the panel) | click | the task is selected: its row in the outline, its row or card on the page, the panel. **Its node is brought into view on the canvas and ringed** |
 | a parent | click | selected; all the nodes under it are lit on the canvas, the rest dim |
 | a node (a card, a structure row) | click its task mark | that task is selected, as above |
-| a parent | `⌖`, double-click, `Enter` on a selected one | **focus**: the page shows only what is under it (§5) |
+| a parent | `⌖`, `Enter` on a selected one; on the page, a double-click too | **focus**: the page and the TASKS tree show only what is under it (§5). In the tree a double-click opens the page |
 | a task | `↗`, `Ctrl/Cmd+Enter` | the node's code. A ghost has none: dim, *not written yet* |
 
 Nothing opens by itself: a click selects, and never moves you to another tab.
