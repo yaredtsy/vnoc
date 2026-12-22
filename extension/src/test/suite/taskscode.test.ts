@@ -6,7 +6,7 @@ import * as vscode from "vscode";
 
 import type { Intent } from "@vnoc/shared/session.ts";
 import type { Notes, StructureResult } from "@vnoc/shared/messages";
-import type { TasksTree } from "@vnoc/shared/tasks.ts";
+import type { TasksOnCode, TasksTree } from "@vnoc/shared/tasks.ts";
 import { approveTop, guarded, soft, until } from "./util";
 
 // The plan on the code, in a real window, on Miniblog (docs/29-tasks/build/05 TK25; `runTest.ts` gives this suite a window of its own, a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository).
@@ -20,6 +20,9 @@ interface Api {
   onCodeDrawn(surface: "sidebar" | "canvas"): Drawn | null;
   structureShown(): Extract<Notes, { type: "structureShown" }> | null;
   plannedShown(): boolean;
+  plannedSwitch(): Extract<Notes, { type: "plannedSwitch" }> | null;
+  plannedClick(): void;
+  taskDrawn(): Extract<Notes, { type: "taskDrawn" }>[];
   taskSelect(id: string | null): void;
   taskSelected(): string | null;
   openMarks(key: string): void;
@@ -107,6 +110,31 @@ suiteSetup(async function () {
 });
 
 suite("the plan on the structure", () => {
+  test("a new workspace shows no ghost and no +N planned; a task's touch on a ghost says *not shown*, and its code is still lit; the canvas's button turns them on and says so", async function () {
+    this.timeout(150_000);
+    assert.strictEqual(api.plannedShown(), false, "off until it is switched on");
+    // there is something to hide: the core puts ghosts on the code, and the host passes none on
+    assert.ok((await api.request<TasksOnCode>("vnoc/tasksOnCode", {})).ghosts.length > 0);
+    assert.ok(!JSON.stringify((await api.structure()).root).includes('"planned":true'), "the structure is the code's");
+    // the panel of 1.1.2 save_like, which creates a ghost and reads another: both rows say so, and the canvas is up with its button not pressed
+    const save = (await tree()).rows.find((r) => r.number === "1.1.2")!.id;
+    api.taskSelect(save);
+    const panel = () => api.taskDrawn().at(-1);
+    await seen("both rows not shown", () => panel()?.id === save && panel()!.notShown.length === 2, 60_000);
+    assert.deepStrictEqual(panel()!.notShown, [SAVE, LIKE]);
+    await until("the button of the canvas", () => api.plannedSwitch() !== null);
+    assert.deepStrictEqual([api.plannedSwitch()!.pressed, api.plannedSwitch()!.label], [false, "Planned nodes: hidden"]);
+    assert.deepStrictEqual([ghostIds(sidebar()), sidebar()?.marks ?? [], ghostIds(canvas()), canvas()?.marks ?? []], [[], [], [], []], "no ghost, no ▣, no +N planned");
+    // selecting a task still lights the code it touches: 1.2.2 changes rank_posts, which is there
+    api.taskSelect((await tree()).rows.find((r) => r.number === "1.2.2")!.id);
+    await seen("rank_posts lit with the planned nodes off", () => canvas()?.lens?.lit.includes(RANK) === true, 60_000);
+    api.taskSelect(save);
+    await until("the panel of save_like again", () => panel()?.id === save && panel()!.notShown.length === 2);
+    api.plannedClick();
+    await seen("the ghosts", () => api.plannedShown() && api.plannedSwitch()?.pressed === true && ghostIds(sidebar()).includes("blog/store/likes.py") && panel()?.notShown.length === 0, 60_000);
+    assert.strictEqual(api.plannedSwitch()!.label, "Planned nodes: shown");
+  });
+
   test("blog/store/likes.py is a ghost row with two ghost rows under it, in the plan's order, and `blog/store` says +1 planned", async function () {
     this.timeout(90_000);
     // the ghost file stands in `blog/store` once the host has laid the plan into its tree; then it can be opened, as a folder is
@@ -196,16 +224,22 @@ suite("the plan on the structure", () => {
     assert.deepStrictEqual(api.webviewErrors(), [], "no page showed an error");
   });
 
-  test("Show Planned Nodes off: no ghost row and no mark; on again, they are back", async function () {
-    this.timeout(90_000);
-    assert.strictEqual(api.plannedShown(), true, "on by default");
-    await vscode.commands.executeCommand("vnoc.togglePlanned");
+  test("Show Planned Nodes off: no ghost row and no mark; on again, they are back, and a reload keeps what was chosen", async function () {
+    this.timeout(150_000);
+    assert.strictEqual(api.plannedShown(), true, "switched on by the first test");
+    // the item of the ⋯ menu while they are shown (`✓ Show Planned Nodes`)
+    await vscode.commands.executeCommand("vnoc.togglePlannedOn");
     await until("no ghost row and no mark", () => sidebar()!.ghosts.length === 0 && sidebar()!.marks.length === 0, 30_000);
     assert.strictEqual(api.plannedShown(), false);
     assert.ok(!(await api.structure()).root.children.some((c) => c.planned), "the structure is the code's");
-    await vscode.commands.executeCommand("vnoc.togglePlanned");
+    // the button of the view's title while they are hidden
+    await vscode.commands.executeCommand("vnoc.plannedHiddenButton");
     // (what was open in a ghost is forgotten when the ghost went: the session closes what the tree no longer has)
     await until("the ghosts again", () => ghostIds(sidebar()).includes("blog/store/likes.py") && marksOf(sidebar(), RANK)?.count === 2, 60_000);
+    assert.strictEqual(api.plannedShown(), true);
+    const before = api.sidebarPosts().length;
+    await vscode.commands.executeCommand("workbench.action.webview.reloadWebviewAction");
+    await until("the pages again, with the ghosts", () => api.sidebarPosts().length > before && ghostIds(sidebar()).includes("blog/store/likes.py") && api.plannedSwitch()?.pressed === true, 60_000);
     assert.strictEqual(api.plannedShown(), true);
   });
 });

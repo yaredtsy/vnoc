@@ -479,8 +479,24 @@
       {
         "command": "vnoc.togglePlanned",
         "title": "Show Planned Nodes",
+        "category": "V-NOC"
+      },
+      {
+        "command": "vnoc.togglePlannedOn",
+        "title": "✓ Show Planned Nodes",
+        "category": "V-NOC"
+      },
+      {
+        "command": "vnoc.plannedHiddenButton",
+        "title": "Planned nodes: hidden",
         "category": "V-NOC",
-        "toggled": "vnoc.plannedShown"
+        "icon": "$(circle-large-outline)"
+      },
+      {
+        "command": "vnoc.plannedShownButton",
+        "title": "Planned nodes: shown",
+        "category": "V-NOC",
+        "icon": "$(pass-filled)"
       }
     ],
     "menus": {
@@ -558,12 +574,43 @@
           "group": "9_help@1"
         },
         {
+          "command": "vnoc.plannedHiddenButton",
+          "when": "view == vnoc.structure && !vnoc.plannedShown",
+          "group": "navigation@3"
+        },
+        {
+          "command": "vnoc.plannedShownButton",
+          "when": "view == vnoc.structure && vnoc.plannedShown",
+          "group": "navigation@3"
+        },
+        {
           "command": "vnoc.togglePlanned",
-          "when": "view == vnoc.structure",
+          "when": "view == vnoc.structure && !vnoc.plannedShown",
+          "group": "1_more@4"
+        },
+        {
+          "command": "vnoc.togglePlannedOn",
+          "when": "view == vnoc.structure && vnoc.plannedShown",
           "group": "1_more@4"
         }
       ],
       "commandPalette": [
+        {
+          "command": "vnoc.togglePlanned",
+          "when": "!vnoc.plannedShown"
+        },
+        {
+          "command": "vnoc.togglePlannedOn",
+          "when": "vnoc.plannedShown"
+        },
+        {
+          "command": "vnoc.plannedHiddenButton",
+          "when": "false"
+        },
+        {
+          "command": "vnoc.plannedShownButton",
+          "when": "false"
+        },
         {
           "command": "vnoc.tasksStatus",
           "when": "false"

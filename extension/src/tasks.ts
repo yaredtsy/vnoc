@@ -15,7 +15,7 @@ export interface TasksDeps {
   emit<E extends "tasksChanged" | "taskSelected" | "taskFocused" | "tasksShow" | "onCodeChanged">(name: E, data: Events[E]): void;
   /** the window's one focus (`screens/02` §5), kept for the workspace with the Tasks page's state */
   focus: { get(): string | null; set(focus: string | null): void };
-  /** **Show Planned Nodes**: on by default, kept for the workspace */
+  /** **Show Planned Nodes**: off until it is switched on, kept for the workspace */
   plannedShown: { get(): boolean; set(on: boolean): void };
   /** the ghosts moved (or are shown or hidden): the structure the host holds is made again with them, and the pages ask for it */
   recompose(): void;
@@ -105,7 +105,8 @@ export class Tasks {
     return askUntilAnswered(() => this.deps.request("vnoc/taskNodes", { id }) as Promise<TaskNodes>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
   }
 
-  private plannedShown(): boolean {
+  /** Whether **Show Planned Nodes** is on. */
+  plannedShown(): boolean {
     return this.deps.plannedShown.get();
   }
 

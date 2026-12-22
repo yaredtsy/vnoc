@@ -51,6 +51,10 @@ export function viewerOf(root: Element): ViewerDrawn | null {
 }
 
 /** The lines of each document drawn. */
+export function notShownOf(root: Element): TaskDrawn["notShown"] {
+  return Array.from(root.querySelectorAll("[data-part=not-shown]")).map((el) => el.getAttribute("data-node") ?? "");
+}
+
 export function docsShownOf(root: Element): TaskDrawn["docsShown"] {
   return Array.from(root.querySelectorAll("[data-part=document-text]")).map((text) => ({
     file: text.getAttribute("data-file") ?? "",

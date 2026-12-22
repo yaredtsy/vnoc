@@ -141,7 +141,7 @@ test("the documents block is drawn as the core gave it: one list in the core's o
     { n: null, kind: "file" as const, name: "rules.md", at: "rules.md", doc: null, text: "stage files by path", lines: 1, always: true, why: null, from: { id: "m0a1", title: "Miniblog" }, missing: false, page: false },
     { n: null, kind: "path" as const, name: "style", at: "docs/style.md", doc: null, text: null, lines: 0, always: false, why: "how it is written", from: { id: "m0a1", title: "Miniblog" }, missing: false, page: false },
   ];
-  const drawn = drawnOf("ab12", answer({ sections: sections({ documents: { docs, unknown: ["nowhere"] } }) }), "brief", false, [], { blocks: [], docsShown: [{ file: "plan.md", lines: 8 }], viewer: null });
+  const drawn = drawnOf("ab12", answer({ sections: sections({ documents: { docs, unknown: ["nowhere"] } }) }), "brief", false, [], { blocks: [], docsShown: [{ file: "plan.md", lines: 8 }], viewer: null, notShown: [] });
   assert.deepEqual(drawn.sections?.documents.docs.map((d) => [d.n, d.at, d.doc, d.always, d.from, d.page]), [
     [1, "plan.md", "plan.md", false, null, false],
     [2, "docs/flow/store.html", "the store flow", false, null, true],

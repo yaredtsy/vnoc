@@ -1,4 +1,5 @@
 import type { TaskPanelCounts, TaskSections, TaskTouchRow } from "@vnoc/shared/tasks.ts";
+import { setPlannedShown, usePlannedShown } from "../../state/plannedShown.ts";
 import { Mono } from "../look/Mono.tsx";
 import { NodeName } from "../look/NodeName.tsx";
 import { RoleMark } from "../look/RoleMark.tsx";
@@ -20,6 +21,7 @@ interface Editing {
  * as a chip at the right; the touch's why on a line of its own under it. The pencil on a why is drawn where the core says its edit is allowed (`edit`): it is the TK24a edit, where it was.
  */
 function Touch({ touch, word, editing, onEdit, onKeep, onCancel }: { touch: TaskTouchRow; word: boolean } & Editing) {
+  const off = usePlannedShown((s) => s.shown) === false;
   return (
     <div data-part="touch" data-role={touch.role}>
       <Line className="flex-wrap">
@@ -38,6 +40,15 @@ function Touch({ touch, word, editing, onEdit, onKeep, onCancel }: { touch: Task
           <Mono>{one.path}</Mono> {one.says}
         </div>
       ))}
+      {/* a node that is planned is on the code only while Show Planned Nodes is on */}
+      {off && touch.place.kind === "planned" && (
+        <div data-part="not-shown" data-node={touch.node.address} className="flex min-w-0 flex-wrap items-baseline gap-1.5 pb-1 pl-8 text-[12px] leading-[17px] text-muted-foreground">
+          <span>planned: not shown (Show Planned Nodes is off)</span>
+          <button type="button" data-part="show-planned" className="flex-none underline underline-offset-2 hover:text-foreground" onClick={() => setPlannedShown(true)}>
+            Show
+          </button>
+        </div>
+      )}
       {/* a write has no why: its words are the task's description; a read says its own */}
       {(touch.why !== null || touch.edit) && (
         <div className="flex min-w-0 items-baseline gap-1.5 pb-1 pl-8 text-[12px] leading-[17px] text-muted-foreground">

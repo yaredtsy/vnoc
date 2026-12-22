@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils.ts";
 import { NodeName } from "./look/NodeName.tsx";
 import { StateMark } from "./look/StateMark.tsx";
 import { RoleMark } from "./look/RoleMark.tsx";
-import { blocksOf, docsShownOf, viewerOf } from "./blocks.ts";
+import { blocksOf, docsShownOf, notShownOf, viewerOf } from "./blocks.ts";
+import { setPlannedShown, usePlannedShown } from "../state/plannedShown.ts";
 import { monoTexts } from "./mono.ts";
 import { on, post } from "../host.ts";
 import { addDoc, docDo, doButton, editDoc, editTask, openBrief, openTaskPage } from "../sidebar/tasks/store.ts";
@@ -37,12 +38,13 @@ export function TaskPanel({ side, width }: { side?: "right" | "under"; width?: n
   const waitsMode = useTaskPanel((s) => s.waitsMode);
   const waitsOpen = useTaskPanel((s) => s.waitsOpen);
   const docChosen = useTaskPanel((s) => s.docChosen);
+  const plannedShown = usePlannedShown((s) => s.shown);
   // what the suite reads of what was drawn, and which of the text drawn is in the editor's font (docs/29-tasks/screens/02 §4: addresses, commands and ids, and nothing else)
   const box = useRef<HTMLElement>(null);
   // (the panel on the Tasks page tells the suite through the page's own note)
   // a panel its own ✕ closed draws nothing, and says so: the task is still the window's selection
   const shown = selected !== null && dismissed !== selected;
-  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [], box.current ? { blocks: blocksOf(box.current), docsShown: docsShownOf(box.current), viewer: viewerOf(box.current) } : undefined) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown, rulesOpen, waitsMode, waitsOpen, docChosen]);
+  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [], box.current ? { blocks: blocksOf(box.current), docsShown: docsShownOf(box.current), viewer: viewerOf(box.current), notShown: notShownOf(box.current) } : undefined) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown, rulesOpen, waitsMode, waitsOpen, docChosen, plannedShown]);
   // the extension's test suite cannot click in a webview: it sends the click
   const handover = useRef<string | null>(null);
   handover.current = answer?.task?.handover ?? null;
@@ -58,6 +60,7 @@ export function TaskPanel({ side, width }: { side?: "right" | "under"; width?: n
         if (name !== (side === undefined ? "tasksClick" : "tasksPageClick") || !key) return;
         if (key === "tab:brief" || key === "tab:log") setTab(key === "tab:log" ? "log" : "brief");
         else if (key === "close") dismissPanel();
+        else if (key === "showplanned") setPlannedShown(true); // the switch beside *not shown*
         // an edit made in place, as typing in the box and Enter does: `title:<text>`, `description:<text>`, `why:<n>:<text>` (the n-th read), `editdoc:<file>`, `adddoc`, `openpage:<file or path>`, `docfrom:<n>`
         else if (key.startsWith("title:") && held.current?.row.allows.title && latest.current.id !== null) editTask(latest.current.id, "title", key.slice("title:".length));
         else if (key.startsWith("description:") && held.current?.row.allows.description && latest.current.id !== null) editTask(latest.current.id, "description", key.slice("description:".length));

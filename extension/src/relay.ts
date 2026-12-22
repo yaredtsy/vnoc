@@ -99,6 +99,9 @@ export interface Deps {
     board(params: TasksBoardParams): Promise<TasksBoard>;
     /** the Tasks page comes up */
     openPage(opts: { focus?: string; turn?: boolean }): void;
+    /** **Show Planned Nodes**, and switching it */
+    plannedShown(): boolean;
+    setShown(on: boolean): void;
     /** what the plan puts on the code: the ghosts and the marks, none while **Show Planned Nodes** is off */
     onCode(params?: TasksOnCodeParams): Promise<TasksOnCode>;
     /** the nodes a task lights on the canvas */
@@ -250,6 +253,10 @@ export function createHandlers(d: Deps): Handlers {
       return d.taskPanelState.get();
     },
     tasksPageOpen: async (opts) => d.tasks.openPage(opts ?? {}),
+    plannedNodes: async ({ set } = {}) => {
+      if (set !== undefined) d.tasks.setShown(set);
+      return { shown: d.tasks.plannedShown() };
+    },
     taskFocus: async ({ set } = {}) => {
       if (set !== undefined) d.tasks.setFocus(set);
       return { focus: d.tasks.focus() };

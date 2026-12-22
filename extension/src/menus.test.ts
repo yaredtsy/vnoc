@@ -346,7 +346,7 @@ test("every key a card's, a row's, a pane's or a header's `when` clause tests is
 });
 
 test("the global keys a `when` tests are ones V-NOC sets", () => {
-  const known = new Set(["vnoc.extensions", "vnoc.callTreeExtensions", "vnoc.hasMissing", "vnoc.canvasOpen", "vnoc.focused", "vnoc.hasSelection", "vnoc.activeIsExplore", "vnoc.hasAttention", "vnoc.tourJson"]);
+  const known = new Set(["vnoc.extensions", "vnoc.callTreeExtensions", "vnoc.hasMissing", "vnoc.canvasOpen", "vnoc.focused", "vnoc.hasSelection", "vnoc.activeIsExplore", "vnoc.hasAttention", "vnoc.tourJson", "vnoc.plannedShown"]);
   for (const e of Object.values(menus).flat()) for (const key of whenOf(e).match(/vnoc\.[A-Za-z]+/g) ?? []) assert.ok(known.has(key) || /^vnoc\.(canvas|structure|attention|editorMenu|explorerMenu)$/.test(key), `${e.command ?? e.submenu}: ${key}`);
 });
 
@@ -409,12 +409,23 @@ test("the two key bindings that tested `focusedView` are gone: a webview view ne
   assert.equal(pkg.contributes.viewsWelcome, undefined, "the states are the page's now");
 });
 
-test("the view's title: Open Canvas and Collapse All are buttons; Refresh, Search, Restore and Show Planned Nodes are in the ⋯ menu, Help and Feedback in its last group (06 §9, 18.03 §5, docs/29-tasks/screens/02 §7)", () => {
-  const title = (menus["view/title"] as Entry[]).filter((e) => e.when === "view == vnoc.structure").map((e) => [e.command, e.group]);
-  assert.deepEqual(title.sort(), [["vnoc.collapseAll", "navigation@2"], ["vnoc.openCanvas", "navigation@1"], ["vnoc.help", "9_help@1"], ["vnoc.refreshStructure", "1_more@1"], ["vnoc.restoreRemoved", "1_more@3"], ["vnoc.search", "1_more@2"], ["vnoc.togglePlanned", "1_more@4"]].sort());
-  for (const command of ["vnoc.openCanvas", "vnoc.collapseAll"]) assert.ok((pkg.contributes.commands as { command: string; icon?: string }[]).find((c) => c.command === command)?.icon, `${command} needs an icon to be a button`);
-  // Show Planned Nodes is a toggle: its entry carries a check while the nodes are shown (the context key is set by the host)
-  assert.equal((pkg.contributes.commands as { command: string; toggled?: string }[]).find((c) => c.command === "vnoc.togglePlanned")?.toggled, "vnoc.plannedShown");
+test("the view's title: Open Canvas, Collapse All and Planned nodes are buttons; Refresh, Search, Restore and Show Planned Nodes are in the ⋯ menu, Help and Feedback in its last group (06 §9, 18.03 §5, docs/29-tasks/screens/02 §7)", () => {
+  // the entries of the view with the planned nodes off, and with them on (the context key is set by the host)
+  const title = (shown: boolean) => (menus["view/title"] as Entry[]).filter((e) => evalWhen(whenOf(e), { view: "vnoc.structure", "vnoc.plannedShown": shown })).map((e) => [e.command, e.group]);
+  const rest = [["vnoc.collapseAll", "navigation@2"], ["vnoc.openCanvas", "navigation@1"], ["vnoc.help", "9_help@1"], ["vnoc.refreshStructure", "1_more@1"], ["vnoc.restoreRemoved", "1_more@3"], ["vnoc.search", "1_more@2"]];
+  assert.deepEqual(title(false).sort(), [...rest, ["vnoc.plannedHiddenButton", "navigation@3"], ["vnoc.togglePlanned", "1_more@4"]].sort());
+  assert.deepEqual(title(true).sort(), [...rest, ["vnoc.plannedShownButton", "navigation@3"], ["vnoc.togglePlannedOn", "1_more@4"]].sort());
+  const command = (name: string) => (pkg.contributes.commands as { command: string; title: string; icon?: string; toggled?: string }[]).find((c) => c.command === name);
+  for (const button of ["vnoc.openCanvas", "vnoc.collapseAll", "vnoc.plannedHiddenButton", "vnoc.plannedShownButton"]) assert.ok(command(button)?.icon, `${button} needs an icon to be a button`);
+  // the button's tooltip says which it is, and its icon is filled when the nodes are shown
+  assert.deepEqual([command("vnoc.plannedHiddenButton")!.title, command("vnoc.plannedShownButton")!.title], ["Planned nodes: hidden", "Planned nodes: shown"]);
+  assert.equal(command("vnoc.plannedShownButton")!.icon, "$(pass-filled)");
+  // VS Code reads no `toggled` of an extension's command: the ✓ is in the title of the item that is shown while the nodes are
+  assert.deepEqual([command("vnoc.togglePlanned")!.title, command("vnoc.togglePlannedOn")!.title], ["Show Planned Nodes", "✓ Show Planned Nodes"]);
+  for (const c of pkg.contributes.commands as { toggled?: string }[]) assert.equal(c.toggled, undefined);
+  // the palette offers the one that fits the state, and neither button
+  const offered = (shown: boolean) => ["vnoc.togglePlanned", "vnoc.togglePlannedOn", "vnoc.plannedHiddenButton", "vnoc.plannedShownButton"].filter((name) => evalWhen(whenOf((menus.commandPalette as Entry[]).find((e) => e.command === name)!), { "vnoc.plannedShown": shown }));
+  assert.deepEqual([offered(false), offered(true)], [["vnoc.togglePlanned"], ["vnoc.togglePlannedOn"]]);
 });
 
 test("the evaluator reads the clauses it is asked to (so a test above cannot pass by reading nothing)", () => {

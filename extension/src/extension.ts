@@ -115,8 +115,10 @@ const TASKS_PAGE_KEY = "vnoc.tasksPage.v1";
 const TASK_PANEL_KEY = "vnoc.taskPanel.v1";
 /** What the Tasks page drew, each time it changed (for the test suite). */
 const tasksPagePosts: Extract<Notes, { type: "tasksPageDrawn" }>[] = [];
-/** The key **Show Planned Nodes** is kept under, for the workspace: on until it is switched off. */
+/** The key **Show Planned Nodes** is kept under, for the workspace: off until it is switched on. */
 const PLANNED_KEY = "vnoc.showPlanned.v1";
+/** How the canvas bar last drew the button of **Show Planned Nodes** (for the test suite). */
+let plannedSwitch: Extract<Notes, { type: "plannedSwitch" }> | null = null;
 /** What each surface drew of the plan on the code, each time it changed (for the test suite). */
 const onCodePosts: Extract<Notes, { type: "onCodeDrawn" }>[] = [];
 /** What the STRUCTURE rows were as laid out, each time it changed while the suite held a width or a row (for the test suite). */
@@ -259,9 +261,9 @@ export function activate(ctx: vscode.ExtensionContext) {
       }
     },
     showSection: () => void vscode.commands.executeCommand("vnoc.structure.focus"),
-    // **Show Planned Nodes** (`screens/02` §7): on until it is switched off; the structure the host holds is made again with the ghosts, and the pages read it again
+    // **Show Planned Nodes** (`screens/02` §7): off until it is switched on; the structure the host holds is made again with the ghosts, and the pages read it again
     plannedShown: {
-      get: () => ctx.workspaceState.get<boolean>(PLANNED_KEY, true),
+      get: () => ctx.workspaceState.get<boolean>(PLANNED_KEY, false),
       set: (on) => {
         void ctx.workspaceState.update(PLANNED_KEY, on);
         void vscode.commands.executeCommand("setContext", "vnoc.plannedShown", on);
@@ -274,7 +276,7 @@ export function activate(ctx: vscode.ExtensionContext) {
   });
   // every structure the core sends has the plan's ghosts laid into it, after the real children of what they stand in (the session's tree and the pages' are this one)
   c.compose = (structure) => tasks.compose(structure);
-  void vscode.commands.executeCommand("setContext", "vnoc.plannedShown", ctx.workspaceState.get<boolean>(PLANNED_KEY, true));
+  void vscode.commands.executeCommand("setContext", "vnoc.plannedShown", ctx.workspaceState.get<boolean>(PLANNED_KEY, false));
   // what a click on a button of a task does: the host asks what the button says to ask (the input box at the top of the window), sends the verb to the core and says what came back (`taskActions.ts`).
   // The suite cannot click a message's button or type in an input box: it queues the answers (`answerTaskMessages`, `answerTaskInputs`, `answerTaskPicks`), and reads what was said
   const taskSaid: { level: Level; text: string; buttons: string[] }[] = [];
@@ -553,7 +555,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     // a node's menu (card, row, editor): the tasks on it, and a new one with the node filled in (`screens/02` §8)
     vscode.commands.registerCommand("vnoc.tasksOnNode", async (arg?: unknown, selected?: unknown) => commands.showTasksOf((await commands.nodeFor(arg, selected)).id, commands.contextOf(arg))),
     vscode.commands.registerCommand("vnoc.newTaskHere", async (arg?: unknown, selected?: unknown) => taskActions.newHere((await commands.nodeFor(arg, selected)).id)),
-    vscode.commands.registerCommand("vnoc.togglePlanned", () => tasks.setShown(!ctx.workspaceState.get<boolean>(PLANNED_KEY, true))),
+    // one switch under four commands: VS Code draws no check for an extension's item and one title for each command, so the menu item with its ✓ and the two faces of the button are each their own
+    ...["vnoc.togglePlanned", "vnoc.togglePlannedOn", "vnoc.plannedHiddenButton", "vnoc.plannedShownButton"].map((command) => vscode.commands.registerCommand(command, () => tasks.setShown(!tasks.plannedShown()))),
     vscode.commands.registerCommand("vnoc.openTasks", (focus?: unknown) => tasks.openPage(typeof focus === "string" ? { focus } : {})),
     // a click on the status bar item: the canvas, with the tour that is open active
     // a click on the status bar item (TR23a): what can be done to the open tour; **Show Tour** is the click it was
@@ -879,8 +882,11 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** every drawing of the plan on the code, in order */
     onCodeDrawings: () => onCodePosts,
     /** **Show Planned Nodes**, switched on or off as the command does */
-    plannedShown: () => ctx.workspaceState.get<boolean>(PLANNED_KEY, true),
+    plannedShown: () => ctx.workspaceState.get<boolean>(PLANNED_KEY, false),
     setPlannedShown: (on: boolean) => tasks.setShown(on),
+    /** the canvas bar's button: how it was last drawn, and a click on it */
+    plannedSwitch: () => plannedSwitch,
+    plannedClick: () => panels.emit("viewCommand", { name: "plannedClick" }),
     /** a click on `▣ n` of the card with this id: the lines of its tasks open or close */
     openMarks: (key: string) => panels.emit("viewCommand", { name: "openMarks", key }),
     /** selects a task, as a click on its row does; null closes the panel */
@@ -1039,6 +1045,9 @@ function onNote(note: Notes, store: SessionStore, output: vscode.OutputChannel, 
       break;
     case "onCodeDrawn":
       onCodePosts.push(note);
+      break;
+    case "plannedSwitch":
+      plannedSwitch = note;
       break;
     case "structureShown":
       structurePosts.push(note);

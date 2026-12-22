@@ -44,7 +44,7 @@ export function sectionsOf(s: TaskSections | null): TaskDrawn["sections"] {
 }
 
 /** The note for a panel that shows `answer` (null: the core has not answered yet) on `tab`, with `copied`: the handover words were just copied. `mono`: the text drawn in the editor's font. `shape`: the blocks and the documents as laid out. */
-export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, copied: boolean, mono: string[], shape: Pick<TaskDrawn, "blocks" | "docsShown" | "viewer"> = { blocks: [], docsShown: [], viewer: null }): TaskDrawn {
+export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, copied: boolean, mono: string[], shape: Pick<TaskDrawn, "blocks" | "docsShown" | "viewer" | "notShown"> = { blocks: [], docsShown: [], viewer: null, notShown: [] }): TaskDrawn {
   const task = answer?.task ?? null;
   return {
     type: "taskDrawn",
@@ -68,5 +68,6 @@ export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, 
     blocks: shape.blocks,
     docsShown: shape.docsShown,
     viewer: shape.viewer,
+    notShown: shape.notShown,
   };
 }
