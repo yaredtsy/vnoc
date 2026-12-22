@@ -107,7 +107,7 @@ leaf at a time is started.
 |---|---|
 | **a claim on a parent reserves everything under it.** Its leaves stay `todo`: nobody else can take one, and none of them is being worked yet | how much one agent reserves is its choice, or yours. Nothing in the plan says it. What is `doing` is what someone is working on now |
 | **starting is one leaf's**: only that leaf becomes `doing`. `take` on a parent claims it and starts one leaf; `take` on a leaf claims and starts that one | a session is given one leaf's brief at a time |
-| `next` starts the next ready leaf under what the caller holds; with nothing held, it claims and starts the next ready leaf that nobody holds. While a leaf is started it asks about that one first. A leaf that was handed back comes after the other ready ones | |
+| `next` starts the next ready leaf under what the caller holds; with nothing held, it claims and starts the next ready leaf that nobody holds. While a leaf is started it asks about that one first. A leaf that was handed back as `waiting` comes after the other ready ones; one handed back for another reason keeps its place | |
 | **a command with no id means the started leaf** under what the caller holds. With two, it asks which | the agent types the least, and never writes on the wrong task |
 | **`finish` finishes that leaf, and the parent closes with its last one** (§3); then its claim is let go. `finish <parent>` finishes everything left under it | the same closing, whoever holds what |
 | **a claim that is taken over keeps what was started**: that leaf stays `doing`, and the new holder is told which it is, and that it was not finished | the code of it may be half written |

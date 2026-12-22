@@ -9,7 +9,8 @@ a change is a message
 ├── 5. one answer             kept · not mine. Where it stops
 ├── 6. when it is read        when the task is next taken. Not before
 ├── 7. where it came from     one line in the brief; the whole chain by one command
-└── 8. what is stored         so that a lost session loses nothing
+├── 8. what is stored         so that a lost session loses nothing
+└── 9. a request              a message that carries a change: yes · no · ask the user
 ```
 
 ## 1. The problem
@@ -68,7 +69,7 @@ of a task's words already writes one.
 | **whoever has the note chooses**: `vnoc task pass <note>` with no target prints the outline around the task, with the hints: who needs it, who meets it, who holds what | the agent reads the outline and sees who needs to know. The hints are computed; the choice is the agent's |
 | **a need is a hint, and the best one.** *add comment needs add post*: the message is best passed to the task that has the dependency, and that task decides for what is under it | the leaves of *add comment* depend on *add comment*, not each on a leaf of *add post*. One decision there spares everything under it the question |
 | **a task that another session holds is told**: its holder gets one line at its next prompt ([`../3-agent/3-hooks.md`](../3-agent/3-hooks.md)) | work in hand is not stopped, and not left unaware |
-| **a task that nobody else holds may also be edited**, by an ordinary edit, decided as the settings say. A task in hand by another session is never edited by you: it is passed a message | two sessions never rewrite each other's task |
+| **a task that nobody else holds may also be edited**, by an ordinary edit, decided as the settings say. A task in hand by another session is never edited by you: it is passed a message. A change of the plan that its holder must agree to is a request (§9) | two sessions never rewrite each other's task |
 | a message never blocks. Whoever cannot go on hands the task back, or asks ([`../3-agent/1-verbs-and-output.md`](../3-agent/1-verbs-and-output.md)) | |
 
 **Two ways to choose. The core is the same for both**: a copy on each task named, and its answer.
@@ -157,6 +158,7 @@ Everything is a line appended to a task's log, written under the store's lock. T
 | a **note** (exists) | the task where it was said | who, when, the text |
 | a **copy** | each task it was passed to | what it was passed from · where it began · who passed it · its own words, if any |
 | an **answer** | the task that answered | which copy · kept, or not mine · the why |
+| a **request**, and its **answer** (§9) | the task that would change | the change, as it was asked · who asks · the why · whether it is the second time — which request · yes, no, or ask the user · the why |
 
 | When the session is lost | What is there |
 |---|---|
@@ -165,6 +167,41 @@ Everything is a line appended to a task's log, written under the store's lock. T
 | in the middle of passing to five tasks | all five or none: one command is one write |
 
 Nothing about a message lives in a session, and nothing about it depends on a place: a copy belongs to a task.
+
+## 9. A request: a message that carries a change
+
+A message says what changed, and is answered *kept* or *not mine*. **A request says what someone wants to change, and is answered
+`yes` or `no`.** Nothing has changed yet when it is sent.
+
+**It is only for a change that touches work another session holds**: the two moves that are refused until L3
+([`../5-build/2-l1.md`](../5-build/2-l1.md), commit 4), one that takes a started leaf away, and one that would make two owners. Every other
+change is made at once.
+
+```
+ claude-B   vnoc task move 2.1 --under 5 --ask "it belongs to the clean-up"
+            asked claude-A, who is working on 2.1. Nothing has moved. Go on with your work
+
+ claude-A   at its next prompt, or in the answer of its next command:
+            claude-B asks: move 2.1 under 5 clean-up · "it belongs to the clean-up"
+              vnoc task answer e9 yes  ·  no --why "…"  ·  ask-user
+```
+
+| The holder answers | Then |
+|---|---|
+| **`yes`** | **the change is checked again, and made.** What moves is let go by its holder in the same change: a started leaf is `todo` again with a handoff, and a claim on what moves goes. If it is not possible any more (the leaf was finished, its new parent is gone), nothing is changed, the request is closed, and both are told why |
+| **`no --why "…"`** | nothing changes. The asker is told, with the why. It may **ask once more**, with its answer to that why |
+| a second **`no`** | it goes to you, in *Your turn*: the change, and both reasons |
+| **`ask-user`** | it goes to you at once |
+
+| Rule | Why |
+|---|---|
+| **nobody waits for an answer.** The asker goes on with other work, and the holder with its own; the answer reaches the asker as the request reached the holder | two sessions that wait for each other are two sessions that stopped |
+| **a quiet holder is not asked**: the request goes to *Your turn* directly. So does one that is still open when its holder goes quiet ([`../3-agent/3-hooks.md`](../3-agent/3-hooks.md) §3) | a session that ended would never answer. Quiet is computed from the last beat, so nothing has to notice it |
+| **you can always do it at once.** Your own change asks nobody: it is made, and the holder is told: *2.1, which you started, was moved under 5 by the user: stop work on it* | an agent does not refuse you |
+| in *Your turn* a request has two buttons: **Do it** and **Leave it**. Both sessions are told | it is settled there |
+| two times, and no more | a third exchange says what the first two did, and costs both sessions their context |
+| the holder that is asked is the one that would lose something: who works on the leaf, or holds the task that moves. Whoever holds the part it moves *into* is told | nothing is taken from that one: its part has one more task |
+| a held task's **words** are not changed by a request: that is a message, and its holder makes the edit | one way for each thing |
 
 Next: [`2-cases.md`](2-cases.md)
 

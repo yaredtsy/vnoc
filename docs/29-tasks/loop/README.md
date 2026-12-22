@@ -34,7 +34,7 @@ loop
 │   ├── 2-the-graph.md          the plan as a graph: the path between two tasks · what travels on an edge
 │   └── 3-zoom-and-pages.md     four levels, one at a time · a page for people at every level
 ├── 2-change/               WHEN SOMETHING CHANGES
-│   ├── 1-messages.md           a note passed on · to the tasks someone names · a copy for each · one answer · where it came from
+│   ├── 1-messages.md           a note passed on · to the tasks someone names · a copy for each · one answer · where it came from · a request
 │   └── 2-cases.md              seven cases on Miniblog, each counted
 ├── 3-agent/                THE AGENT'S SIDE
 │   ├── 1-verbs-and-output.md   ten verbs · what a command prints

@@ -68,7 +68,7 @@ leaf made, and *named in 14 nodes; 12 have a leaf here* ([`../../model/01`](../.
 |---|---|
 | a short form writes what the long form would: the answer of `plan`, the same checks, the same *proposed* | one path in the core |
 | piped addresses make leaves only: no reads, no check. Each shows its parent's description until it has its own | it is for what is the same twelve times |
-| a parent with twelve leaves is said to be `wide`, like any other. Nothing exempts it; grouping them (by folder, by layer) is the planner's choice | one rule for the number of children, with no kind that switches it off |
+| a parent with twelve leaves is said to be `wide`, like any other. No kind V-NOC starts a project with exempts it; grouping them (by folder, by layer) is the planner's choice | one rule for the number of children. A project may write a kind of its own that says `children = "any"` |
 | a plan sent twice writes nothing the second time | an agent retries after a timeout ([`../../agents/02`](../../agents/02-commands.md) §4) |
 
 ## 4. What the planner is given, and what it gets back

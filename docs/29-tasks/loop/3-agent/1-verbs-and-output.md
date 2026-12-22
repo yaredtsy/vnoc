@@ -21,6 +21,7 @@ tools is that a person should be able to say at once which one applies.
 | **`outline [<id>]`** · **`path <id> --to …`** | the level under a task · the way to another task or node | has · L1 |
 | **`note "<text>"`** | something worth keeping, on the started leaf. `--up` or `--to <task>` passes it on as a message | L1 · L3 |
 | **`pass <note> --to <task>…`** · **`thread <message>`** | this concerns those tasks · where a message came from, whole ([`../2-change/1-messages.md`](../2-change/1-messages.md)) | L3 |
+| **`move … --ask "<why>"`** · **`answer <request> yes`**, **`no --why`**, **`ask-user`** | I want a change that touches your work · the holder's answer ([`../2-change/1-messages.md`](../2-change/1-messages.md) §9) | L3 |
 | **`ask "<question>" --option … --pick n --why "…"`** | I need a decision, and here is my pick | L5 |
 | **`answer <it> <option> --why "…"`** | my answer: to a message (`kept`, `not-mine`), or to a question | L3 |
 | **`plan`** · **`split <id>`** · **`add`** | tasks: a file · one level · one task | has · L2 · has |
