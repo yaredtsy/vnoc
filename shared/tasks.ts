@@ -165,16 +165,24 @@ export interface TaskLegend {
   roles: TaskLegendRole[];
 }
 
-/** `vnoc/tasks`: the tasks under the top, each with what is under it, depth first. */
+/** `vnoc/tasks`: the tasks under the top, or under the focus, each with what is under it, depth first. */
 export interface TasksTree {
   /** false: there is no store, and `rows` is empty */
   store: boolean;
   /** the store's `rev` the rows were made from; 0 with no store */
   rev: number;
-  /** with no store: what to say instead of rows */
+  /** with no store, or a focus with nothing under it: what to say instead of rows */
   message: string | null;
+  /** the task the rows are under; null is the whole tree */
+  focus: string | null;
+  /** the focus that was asked for is not in the plan any more: these are the rows of the whole tree */
+  focus_gone: string | null;
+  /** what the path starts with: the top task's title, else the folder the project is in */
+  project: string;
+  /** from the top to the focus, the focus last; empty with no focus */
+  crumbs: TaskCrumb[];
   rows: TaskRow[];
-  /** tasks at the top that were dropped: they are no row, and have no parent row to count them */
+  /** tasks directly under the top, or under the focus, that were dropped: they are no row, and have no parent row to count them */
   dropped: number;
   /** what is wrong in the files, as `vnoc task list` says it */
   problems: string[];
@@ -188,6 +196,14 @@ export interface TasksTree {
 export interface TasksTreeParams {
   /** only the open tasks that touch this node (a tree id: a file or a folder counts everything in it, a class its methods), each with its parents and how it touches */
   node?: string;
+  /** only what is under this task; none is the whole tree */
+  focus?: string;
+}
+
+/** What `vnoc/tasksTurn` is asked: none is everything that waits for you. */
+export interface TasksTurnParams {
+  /** only what waits at or under this task */
+  focus?: string;
 }
 
 /** A date as the List draws it: the day, its short form, and where it holds from. */
@@ -1381,7 +1397,7 @@ export interface TasksTurn {
   rev: number;
   /** with no store: what to say instead of rows */
   message: string | null;
-  /** the number on the TASKS title and in the status bar */
+  /** the number on the TASKS title and in the status bar: everything that waits, whatever `rows` were asked under */
   count: number;
   rows: TaskTurnRow[];
 }
@@ -1469,7 +1485,7 @@ export interface TasksCoreNotifications {
 export interface TasksPageState {
   /** the view on the bar: the Overview, the List, the Board, the Order, the Backlog */
   view: "overview" | "list" | "board" | "order" | "backlog";
-  /** the focused task; null: *All tasks* */
+  /** the window's one focus, the TASKS tree's and the page's; null: *All tasks*. Set by `taskFocus`, never by `tasksPageState` */
   focus: string | null;
   /** `plan` · `state` · `file` · `who` · `kind` · `label:<key>` · `due` */
   group: string;

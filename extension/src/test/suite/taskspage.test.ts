@@ -409,6 +409,51 @@ suite("The Tasks page", () => {
     await until("Your turn is open", () => last()!.turnOpen, 30_000);
   });
 
+  test("one focus for the tree and the page: ⌖ in the tree focuses both, the bar leads back, Your turn is about the focus, and a reload keeps it", async function () {
+    this.timeout(120_000);
+    const tree = () => api.tasksDrawn().at(-1)!;
+    const top = () => tree().rows.filter((r) => r.depth === 0).map((r) => r.line);
+    const path = () => tree().crumbs.join(" › ");
+    api.tasksClick("filter:all");
+    // the test before left the page at All tasks: a click here to say so again would race the tree's first ⌖
+    await until("All tasks in both", () => last()!.focus === null && path() === "" && top().includes("Add likes"), 30_000);
+    api.tasksClick(`focusrow:${likes}`);
+    await until("the tree under Add likes", () => path() === "Miniblog › 1 Add likes", 30_000);
+    assert.deepStrictEqual(top(), ["Store likes", "Show them"]);
+    await until("the page follows", () => last()!.focus === likes && last()!.crumbs.join() === "Miniblog,1 Add likes", 30_000);
+    // Your turn is what waits at or under the focus; the number on the title is everything that waits
+    api.tasksClick("filter:turn");
+    await until("nothing under likes waits", () => tree().filter === "turn" && tree().empty === "nothing under Add likes waits for you", 30_000);
+    assert.deepStrictEqual([tree().turn.length, tree().yourTurn], [0, 1]);
+    api.tasksClick("filter:all");
+    // ← goes one level up, which from Add likes is the top
+    api.tasksClick("focusup");
+    await until("the top again", () => path() === "" && top().includes("Add likes") && last()!.focus === null, 30_000);
+    // ⌖ on the page moves the tree; ✕ clears both
+    api.tasksPageClick(`focus:${likes}`);
+    await until("the tree follows the page", () => path() === "Miniblog › 1 Add likes", 30_000);
+    api.tasksClick("focusclear");
+    await until("cleared", () => path() === "" && last()!.focus === null, 30_000);
+    // Enter selects the parent under the cursor, then focuses on it
+    api.tasksClick(`focusrow:${likes}`);
+    await until("under likes", () => path() === "Miniblog › 1 Add likes", 30_000);
+    const store = tree().rows.find((r) => r.line === "Store likes")!.id;
+    api.tasksClick("key:ArrowDown");
+    api.tasksClick("key:Enter");
+    await until("Store likes selected", () => api.taskSelected() === store && tree().selected === store, 30_000);
+    assert.strictEqual(path(), "Miniblog › 1 Add likes", "the first Enter only selects");
+    api.tasksClick("key:Enter");
+    await until("under Store likes", () => path() === "Miniblog › 1 Add likes › 1.1 Store likes" && last()!.focus === store, 30_000);
+    api.tasksClick(`crumb:${likes}`);
+    await until("the crumb leads back", () => path() === "Miniblog › 1 Add likes", 30_000);
+    // a double-click (and ⊞) opens the page, on the window's focus
+    api.tasksPageClose();
+    await until("closed", () => !api.tasksPageIsOpen());
+    let before = api.tasksPageDrawn().length;
+    api.tasksClick(`dblclick:${likes}`);
+    await until("the page on the focus", () => api.tasksPageIsOpen() && api.tasksPageDrawn().length > before && last()!.focus === likes && last()!.crumbs.join() === "Miniblog,1 Add likes", 30_000);
+  });
+
   test("a plan of two hundred tasks is drawn only for what is on screen", async function () {
     this.timeout(180_000);
     await vscode.commands.executeCommand("vnoc.openTasks");
@@ -954,5 +999,20 @@ suite("The Tasks page", () => {
     await until("cards", () => last()!.board?.show === "cards" && api.tasksPageKept()?.board === "cards", 30_000);
     api.tasksPageClick("view:overview");
     assert.deepStrictEqual(api.webviewErrors(), []);
+  });
+
+  // last: a reload of the webviews is not a state any other test starts from
+  test("the focus is kept across a reload: the tree and the page start again on it", async function () {
+    this.timeout(120_000);
+    const tree = () => api.tasksDrawn().at(-1)!;
+    await vscode.commands.executeCommand("vnoc.openTasks");
+    api.tasksClick("filter:all");
+    api.tasksClick(`focusrow:${likes}`);
+    await until("both under Add likes", () => tree().crumbs.join(" › ") === "Miniblog › 1 Add likes" && last()!.focus === likes, 30_000);
+    const [drawn, paged] = [api.tasksDrawn().length, api.tasksPageDrawn().length];
+    await vscode.commands.executeCommand("workbench.action.webview.reloadWebviewAction");
+    await until("the focus kept", () => api.tasksDrawn().length > drawn && tree().crumbs.join(" › ") === "Miniblog › 1 Add likes" && tree().rows.filter((r) => r.depth === 0).map((r) => r.line).join() === "Store likes,Show them" && api.tasksPageDrawn().length > paged && last()!.focus === likes, 60_000);
+    api.tasksClick("focusclear");
+    await until("cleared", () => tree().crumbs.length === 0 && last()!.focus === null, 30_000);
   });
 });

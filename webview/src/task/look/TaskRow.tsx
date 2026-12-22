@@ -64,7 +64,7 @@ export interface RowActions {
   /** the core's `allows.add` and `allows.moves` of this row */
   add: boolean;
   moves: boolean;
-  /** `⌖` on a parent: the Tasks page opens focused on it (the outline itself stays whole) */
+  /** `⌖` on a parent: the window is focused on it, the outline and the Tasks page */
   onFocus?: () => void;
   /** the window suite holds the row as hovered (it cannot move a pointer): the buttons show, as on a hover */
   held?: boolean;
@@ -111,6 +111,7 @@ export function TaskRow({
   selected,
   focused,
   onClick,
+  onDoubleClick,
   drag,
   actions,
   right,
@@ -131,6 +132,8 @@ export function TaskRow({
   selected: boolean;
   focused: boolean;
   onClick: () => void;
+  /** a double-click that is not on a control: the tree's rows open the Tasks page */
+  onDoubleClick?: () => void;
   drag?: RowDrag;
   actions?: RowActions;
   /** what stands on the right in place of the core's one word: a reason, how long it waited */
@@ -212,6 +215,7 @@ export function TaskRow({
       }}
       style={{ paddingLeft: flush ? 0 : INDENT_FIRST }}
       onClick={(e) => !(e.target as Element).closest("button") && onClick()}
+      onDoubleClick={(e) => !(e.target as Element).closest("button") && onDoubleClick?.()}
     >
       {depth > 0 && <span aria-hidden data-part="depth" className={cn("-mr-1 flex-none", DEPTH)} style={{ "--depth": depth } as CSSProperties} />}
       {inTree?.hasChildren ? (
@@ -274,7 +278,7 @@ export function TaskRow({
             selected ? "@max-[240px]/row:bg-[color:var(--list-inactive-bg)]" : "@max-[240px]/row:bg-[color:var(--list-hover-bg)]",
           )}
         >
-          {actions.onFocus && inTree?.hasChildren && <BarButton icon="target" label={`Focus the Tasks page on ${face.number ?? ""} ${face.line}`.trim()} data-part="focus" className="size-[18px]" onClick={actions.onFocus} />}
+          {actions.onFocus && inTree?.hasChildren && <BarButton icon="target" label={`Focus on ${face.number ?? ""} ${face.line}`.trim()} data-part="focus" className="size-[18px]" onClick={actions.onFocus} />}
           {actions.add && <BarButton icon="add" label={`Add a task under ${face.number ?? ""} ${face.line}`.trim()} data-part="add" className="size-[18px]" onClick={actions.onAdd} />}
           {actions.moves && (
             <DropdownMenu>

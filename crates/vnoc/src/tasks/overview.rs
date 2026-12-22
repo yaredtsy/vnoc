@@ -326,7 +326,7 @@ const NOTHING_STUCK: &str = "nothing is stuck";
 const NOTHING_BUSY: &str = "no node has two open tasks";
 const NOTHING_LATELY: &str = "nothing has happened yet";
 const NOTHING_DOCS: &str = "no document is pointed at";
-const NOTHING_UNDER: &str = "nothing under this task";
+pub(super) const NOTHING_UNDER: &str = "nothing under this task";
 
 /// The Overview of a project with no store: no part, and what to say.
 pub fn no_store(ask: &OverviewAsk, today: Day, folder: &str) -> OverviewView {

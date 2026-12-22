@@ -1,18 +1,20 @@
 import type { Events, StructureResult } from "@vnoc/shared/messages";
 import { graftGhosts } from "@vnoc/shared/ghosts.ts";
-import type { TaskAnswer, TaskNodes, TasksBacklog, TasksBacklogParams, TasksBoard, TasksBoardParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksTree, TasksTreeParams, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskNodes, TasksBacklog, TasksBacklogParams, TasksBoard, TasksBoardParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksTree, TasksTreeParams, TasksTurn, TasksTurnParams } from "@vnoc/shared/tasks.ts";
 
 import { askUntilAnswered } from "./askAgain.ts";
 
 // The host's part of the TASKS screens (docs/29-tasks/build/05 TK22, TK23, TK24). It asks the core for the tree, for one task's panel and for *Your turn*, tells the pages when the core says the
-// store moved, holds which task is selected, and keeps the count in the status bar. It computes nothing about a task (P1): every row, mark, word and count is the core's answer. No `vscode` in this file: what the host gives it is in `TasksDeps`.
+// store moved, holds which task is selected and which one the window is focused on, and keeps the count in the status bar. It computes nothing about a task (P1): every row, mark, word and count is the core's answer. No `vscode` in this file: what the host gives it is in `TasksDeps`.
 
 /** What the holder needs from the host. */
 export interface TasksDeps {
   /** a request to the core */
   request(method: "vnoc/tasks" | "vnoc/task" | "vnoc/tasksTurn" | "vnoc/tasksList" | "vnoc/tasksOverview" | "vnoc/tasksOrder" | "vnoc/tasksBacklog" | "vnoc/tasksBoard" | "vnoc/tasksOnCode" | "vnoc/taskNodes", params?: object): Promise<unknown>;
   /** to every open page */
-  emit<E extends "tasksChanged" | "taskSelected" | "tasksShow" | "onCodeChanged">(name: E, data: Events[E]): void;
+  emit<E extends "tasksChanged" | "taskSelected" | "taskFocused" | "tasksShow" | "onCodeChanged">(name: E, data: Events[E]): void;
+  /** the window's one focus (`screens/02` §5), kept for the workspace with the Tasks page's state */
+  focus: { get(): string | null; set(focus: string | null): void };
   /** **Show Planned Nodes**: on by default, kept for the workspace */
   plannedShown: { get(): boolean; set(on: boolean): void };
   /** the ghosts moved (or are shown or hidden): the structure the host holds is made again with them, and the pages ask for it */
@@ -24,7 +26,7 @@ export interface TasksDeps {
   /** brings the canvas up without taking the keyboard: the panel is in it */
   showCanvas(): void;
   /** brings the Tasks page up (an editor tab), told where to be */
-  showPage(opts: { focus?: string; turn?: boolean }): void;
+  showPage(opts: { turn?: boolean }): void;
   /** waits `ms` (the host's timer) */
   sleep(ms: number): Promise<void>;
 }
@@ -49,9 +51,10 @@ export class Tasks {
     this.deps = deps;
   }
 
-  /** The rows of the tree, as the core made them; with `node`, only the open tasks that touch it. The core says to ask again while the first build is not done: asked again until it answers. */
+  /** The rows of the tree, as the core made them; with `node`, only the open tasks that touch it; with `focus`, only what is under it. The core says to ask again while the first build is not done: asked again until it answers. */
   tree(params: TasksTreeParams = {}): Promise<TasksTree> {
-    return askUntilAnswered(() => this.deps.request("vnoc/tasks", params.node ? { node: params.node } : undefined) as Promise<TasksTree>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
+    const ask: TasksTreeParams = { ...(params.node ? { node: params.node } : {}), ...(params.focus ? { focus: params.focus } : {}) };
+    return askUntilAnswered(() => this.deps.request("vnoc/tasks", ask.node || ask.focus ? ask : undefined) as Promise<TasksTree>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
   }
 
   /** One task's panel, as the core made it. */
@@ -59,9 +62,9 @@ export class Tasks {
     return askUntilAnswered(() => this.deps.request("vnoc/task", { id }) as Promise<TaskAnswer>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
   }
 
-  /** *Your turn*, as the core made it: the rows, the longest waiting first, and their count. */
-  turn(): Promise<TasksTurn> {
-    return askUntilAnswered(() => this.deps.request("vnoc/tasksTurn") as Promise<TasksTurn>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
+  /** *Your turn*, as the core made it: the rows, the longest waiting first (with `focus`, those at or under it), and the count of all of them. */
+  turn(params: TasksTurnParams = {}): Promise<TasksTurn> {
+    return askUntilAnswered(() => this.deps.request("vnoc/tasksTurn", params.focus ? { focus: params.focus } : undefined) as Promise<TasksTurn>, () => true, { sleep: (ms) => this.deps.sleep(ms) });
   }
 
   /** The List of the Tasks page, as the core made it for this ask: its rows are searched, grouped and sorted by the core. */
@@ -165,9 +168,22 @@ export class Tasks {
     this.deps.showPage({ turn: true });
   }
 
-  /** `⊞` on the title of TASKS, `⌖` on a row, `V-NOC: Open Tasks`: the Tasks page comes up, focused where it was asked to be. */
+  /** `⊞` on the title of TASKS, a double-click on a row, `V-NOC: Open Tasks`: the Tasks page comes up on the window's focus (`focus`: moved there first). */
   openPage(opts: { focus?: string; turn?: boolean } = {}): void {
-    this.deps.showPage(opts);
+    if (opts.focus !== undefined) this.setFocus(opts.focus);
+    this.deps.showPage(opts.turn ? { turn: true } : {});
+  }
+
+  /** The window's one focus: the TASKS tree's and the Tasks page's. Null: *All tasks*. */
+  focus(): string | null {
+    return this.deps.focus.get();
+  }
+
+  /** Moves the focus, and tells every page. */
+  setFocus(focus: string | null): void {
+    if (focus === this.focus()) return;
+    this.deps.focus.set(focus);
+    this.deps.emit("taskFocused", { focus });
   }
 
   /** The TASKS section comes up on *Your turn* (the command `Show Your Turn`). */

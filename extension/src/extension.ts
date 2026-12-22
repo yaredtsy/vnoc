@@ -242,6 +242,11 @@ export function activate(ctx: vscode.ExtensionContext) {
     emit: (name, data) => panels.emit(name, data),
     showCanvas: () => void panels.showCanvas({ preserveFocus: true }),
     showPage: (opts) => void panels.showTasksPage(opts),
+    // the window's one focus, the tree's and the page's: kept with the page's state
+    focus: {
+      get: () => ctx.workspaceState.get<TasksPageState>(TASKS_PAGE_KEY)?.focus ?? null,
+      set: (focus) => void ctx.workspaceState.update(TASKS_PAGE_KEY, { ...ctx.workspaceState.get<TasksPageState>(TASKS_PAGE_KEY), focus }),
+    },
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     // the count of what waits for you, in the status bar (TK24): the core's number, hidden when it is none; a click shows the TASKS section on *Your turn*
     statusBar: (count) => {
@@ -497,7 +502,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     tasks,
     tasksPageState: {
       get: () => ctx.workspaceState.get<TasksPageState>(TASKS_PAGE_KEY) ?? null,
-      set: (state) => void ctx.workspaceState.update(TASKS_PAGE_KEY, state),
+      // the focus is the window's, moved by `taskFocus` only: what a page keeps a moment later never moves it back
+      set: (state) => void ctx.workspaceState.update(TASKS_PAGE_KEY, { ...state, focus: tasks.focus() }),
     },
     taskPanelState: {
       get: () => ctx.workspaceState.get<TaskPanelState>(TASK_PANEL_KEY) ?? null,
@@ -858,7 +864,10 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** what the Tasks page kept for the workspace */
     tasksPageKept: () => ctx.workspaceState.get<TasksPageState>(TASKS_PAGE_KEY) ?? null,
     /** forgets what the Tasks page kept (the suite starts each test from the same page) */
-    tasksPageForget: () => ctx.workspaceState.update(TASKS_PAGE_KEY, undefined),
+    tasksPageForget: () => {
+      tasks.setFocus(null);
+      return ctx.workspaceState.update(TASKS_PAGE_KEY, undefined);
+    },
     /** the task the host holds as selected (a click on a row), or null */
     taskSelected: () => tasks.selected(),
     /** a click in the TASKS section (`fold`, `unfold`, `row:<id>`, `open:<id>`, `shut:<id>`, `key:<Key>`; the panel's `tab:brief`, `tab:log`, `handover`, `close`), as the page handles it */

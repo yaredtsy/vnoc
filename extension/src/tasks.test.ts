@@ -8,6 +8,7 @@ import { Tasks, type TasksDeps } from "./tasks.ts";
 // What the host's holder of tasks does that needs no VS Code: it asks the core and passes the answer as it is, holds the selection, tells the pages.
 
 function holder(answers: ((method: string, params?: object) => unknown)[] | ((method: string, params?: object) => unknown) = [], planned = { shown: true }) {
+  const kept: { focus: string | null } = { focus: null };
   const said: { name: string; data: unknown }[] = [];
   const asked: { method: string; params?: object }[] = [];
   let canvas = 0;
@@ -22,7 +23,8 @@ function holder(answers: ((method: string, params?: object) => unknown)[] | ((me
       if (!answer) throw new Error("nothing was to be asked");
       return answer(method, params);
     },
-    emit: <E extends "tasksChanged" | "taskSelected" | "tasksShow" | "onCodeChanged">(name: E, data: Events[E]) => void said.push({ name, data }),
+    emit: <E extends "tasksChanged" | "taskSelected" | "taskFocused" | "tasksShow" | "onCodeChanged">(name: E, data: Events[E]) => void said.push({ name, data }),
+    focus: { get: () => kept.focus, set: (focus) => void (kept.focus = focus) },
     plannedShown: { get: () => planned.shown, set: (on) => void (planned.shown = on) },
     recompose: () => void recomposed++,
     showCanvas: () => void canvas++,
@@ -126,7 +128,28 @@ test("a click on the Tasks page selects and brings nothing else up; the status b
   assert.deepEqual(said, [{ name: "taskSelected", data: { id: "ab12", from: "page" } }], "the other surfaces are told, and where the click was");
   tasks.showTurnOnPage();
   tasks.openPage({ focus: "k1a0" });
-  assert.deepEqual(pages, [{ turn: true }, { focus: "k1a0" }]);
+  assert.deepEqual(pages, [{ turn: true }, {}]);
+  assert.equal(tasks.focus(), "k1a0", "the page is opened on the window's focus, moved there first");
+});
+
+test("the window has one focus: moving it keeps it and tells the pages, and moving it to where it is says nothing", () => {
+  const { tasks, said, pages } = holder();
+  assert.equal(tasks.focus(), null);
+  tasks.setFocus("k1a0");
+  tasks.setFocus("k1a0");
+  tasks.openPage();
+  assert.equal(tasks.focus(), "k1a0", "opening the page moves nothing");
+  tasks.setFocus(null);
+  assert.deepEqual(said, [{ name: "taskFocused", data: { focus: "k1a0" } }, { name: "taskFocused", data: { focus: null } }]);
+  assert.deepEqual(pages, [{}]);
+});
+
+test("the tree and Your turn are asked under a focus when one is given", async () => {
+  const { tasks, asked } = holder([() => ({}), () => ({}), () => ({})]);
+  await tasks.tree({ focus: "k1a0" });
+  await tasks.tree({ node: "blog", focus: "k1a0" });
+  await tasks.turn({ focus: "k1a0" });
+  assert.deepEqual(asked, [{ method: "vnoc/tasks", params: { focus: "k1a0" } }, { method: "vnoc/tasks", params: { node: "blog", focus: "k1a0" } }, { method: "vnoc/tasksTurn", params: { focus: "k1a0" } }]);
 });
 
 test("the List is asked of the core with what the page asked, and handed back as it came", async () => {

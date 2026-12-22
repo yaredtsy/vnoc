@@ -12,11 +12,12 @@ import { Splitter } from "../Splitter.tsx";
 import { Legend } from "../../task/look/Legend.tsx";
 import { rowShown } from "../../task/shown.ts";
 import { TASK_ROW_H, TaskRow } from "../../task/look/TaskRow.tsx";
+import { TaskFocusBar } from "./TaskFocusBar.tsx";
 import type { Place } from "./drag.ts";
-import { controlsOf, taskKey, unfolded, visibleRows } from "./rows.ts";
+import { controlsOf, focusSteps, taskKey, unfolded, visibleRows } from "./rows.ts";
 import { DEFAULT_TASKS_SHARE, dragTasks, tasksShare } from "./split.ts";
 import { TurnRowView } from "./TurnRowView.tsx";
-import { type Filter, addTask, loadOnNode, moveTask, moveTo, openPage, restoreTask, selectTask, setFilter, setOpen, useTasks } from "./store.ts";
+import { type Filter, addTask, loadOnNode, moveTask, moveTo, openPage, restoreTask, selectTask, setFilter, setFocus, setOpen, useTasks } from "./store.ts";
 
 /** What a row drew of its name, bar and right side, read from the page as laid out (`task/shown.ts`); none when the row is not on the page. */
 const shownOf = (box: HTMLElement | null, id: string) => {
@@ -26,8 +27,8 @@ const shownOf = (box: HTMLElement | null, id: string) => {
 
 /**
  * The TASKS section (docs/29-tasks/screens/02 §2, build/05 TK22): under TOURS. Folded it says its name; open it is the tasks the core gave, each folded, and what is under one a level at a time.
- * It draws the core's rows (`TasksTree`) and nothing computed here: which rows are on screen is `rows.ts`'s, and a click is a request (`taskSelect`). It unfolds by itself the first time a
- * plan appears, as the TOURS section does for a tour somebody else started.
+ * It draws the core's rows (`TasksTree`) and nothing computed here: which rows are on screen is `rows.ts`'s, and a click is a request (`taskSelect`). With a focus, the window's one (`screens/02` §5), a bar
+ * stands over the list (`TaskFocusBar`) and the core's rows are those under it, in every tab. It unfolds by itself the first time a plan appears, as the TOURS section does for a tour somebody else started.
  */
 export function TasksSection() {
   const whole = useTasks((s) => s.tree);
@@ -70,19 +71,24 @@ export function TasksSection() {
         })
       : setOpen(id, to);
   const rows = useMemo(() => (tree ? visibleRows(tree.rows, open) : []), [tree, open]);
+  // the focus the bar is drawn from: the whole tree's answer, so it is there in every tab
+  const focused = whole !== null && whole.store && whole.focus !== null ? whole : null;
+  // another focus is another list: the cursor starts over
+  useEffect(() => setCursor(-1), [whole?.focus]);
 
   // rows the page sees for the first time (a plan that appears, or one that was there when the page started) unfold the section: somebody wrote them, and they are what is wanted. After that the fold is yours
   const had = useRef(false);
   useEffect(() => {
     if (whole === null) return;
-    const now = whole.rows.length > 0;
+    const now = whole.rows.length > 0 || whole.focus !== null;
     if (now && !had.current) setTasksFolded(false);
     had.current = now;
   }, [whole]);
 
   const act = (index: number) => {
-    const move = taskKey("Enter", index, rows, open);
+    const move = taskKey("Enter", index, rows, open, selected);
     if (move?.type === "select") selectTask(move.id);
+    else if (move?.type === "zoom") setFocus(move.id);
   };
   const drop = () => {
     if (dragging !== null && over !== null && over.id !== dragging) moveTask(dragging, over.place, over.id);
@@ -90,7 +96,7 @@ export function TasksSection() {
     setOver(null);
   };
   const key = (k: string): boolean => {
-    const move = taskKey(k, cursor, rows, open);
+    const move = taskKey(k, cursor, rows, open, selected);
     if (!move) return false;
     if (move.type === "focus") setCursor(move.index);
     else if (move.type === "open") setOpenRow(move.id, true);
@@ -129,6 +135,13 @@ export function TasksSection() {
         else if (kind === "width") setHeldWidth(Number(id) > 0 ? Number(id) : null);
         // the suite cannot move a pointer: `hover:<id>` holds a row as hovered (its buttons show), `hover:` lets it go
         else if (kind === "hover") setHeldRow(id === "" ? null : id);
+        // a click on `⌖` (only a row with something under it draws it), a step of the focus bar, `←`, `✕`, and a double-click on a row
+        else if (kind === "focusrow" && tree?.rows.find((r) => r.id === id)?.has_children) setFocus(id);
+        else if (kind === "crumb" && focused) setFocus(id === "all" ? null : id);
+        else if (what === "focusup" && focused) setFocus(focusSteps(focused.project, focused.crumbs).at(-2)?.to ?? null);
+        else if (what === "focusclear" && focused) setFocus(null);
+        // ⊞, and a double-click on a row
+        else if (what === "openpage" || kind === "dblclick") openPage();
         // a click on a control a row draws, and a drop: only where the row has the control (the core's `allows`); `drop:<id>:<place>:<target>`
         else if (kind === "add" && tree?.rows.find((r) => r.id === id)?.allows.add) addTask(id);
         else if (kind === "moveto" && tree?.rows.find((r) => r.id === id)?.allows.moves) moveTo(id);
@@ -137,7 +150,7 @@ export function TasksSection() {
           if (tree?.rows.find((r) => r.id === moved)?.allows.moves) moveTask(moved, place as Place, target);
         } else if (what === "restore") restoreTask();
       }),
-    [tree, selection],
+    [tree, selection, focused],
   );
 
   // the status bar's count was clicked (*Your turn*), or `▣ n` and **Tasks on This Node** were (the node is selected, and the list is the tasks on it)
@@ -167,13 +180,14 @@ export function TasksSection() {
   useEffect(() => {
     post({
       type: "tasksDrawn",
+      crumbs: folded || focused === null ? [] : focusSteps(focused.project, focused.crumbs).map((s) => s.label),
       folded,
       filter,
       on: about?.on?.words ?? null,
       yourTurn,
       turn: folded || filter !== "turn" || turn === null ? [] : turn.rows.map((r) => ({ id: r.id, number: r.number, mark: r.mark, line: r.line, about: r.about, waited: r.waited, button: r.buttons[0]?.label ?? "" })),
       count: folded ? 0 : rows.length,
-      empty: filter === "turn" ? (turn !== null && turn.rows.length === 0 ? turn.message : null) : tree !== null && !tree.store ? tree.message : onNode ? (about?.on?.none ?? null) : null,
+      empty: filter === "turn" ? (turn !== null && turn.rows.length === 0 ? turn.message : null) : tree !== null && !tree.store ? tree.message : onNode ? (about?.on?.none ?? null) : (tree?.message ?? null),
       selected,
       dropped: tree !== null && tree.dropped > 0 ? `${tree.dropped} dropped` : null,
       legend: legendOpen && tree !== null ? tree.legend : null,
@@ -201,7 +215,7 @@ export function TasksSection() {
           })),
       width,
     });
-  }, [tree, rows, open, folded, selected, filter, about, turn, yourTurn, legendOpen, width, heldRow]);
+  }, [tree, rows, open, folded, selected, filter, about, turn, yourTurn, legendOpen, width, heldRow, focused]);
 
   return (
     <section ref={section} aria-label="Tasks" data-section="tasks" className={cn("relative flex min-h-0 flex-none flex-col border-t border-t-border", !folded && "min-h-[112px] max-h-[calc(100%-112px)]")} style={{ ...(folded ? {} : { height: `${share * 100}%` }), ...(heldWidth === null ? {} : { width: heldWidth, flexShrink: 0 }) }}>
@@ -245,6 +259,8 @@ export function TasksSection() {
         </DropdownMenu>
       </div>
       {legendOpen && tree !== null && <Legend legend={tree.legend} />}
+      {/* the focus, above the tabs: they are about what is under it */}
+      {!folded && focused !== null && <TaskFocusBar project={focused.project} crumbs={focused.crumbs} onJump={setFocus} />}
       {/* the two lists: every task, or what waits for you (build/01 §6, TK22 and TK24) */}
       {!folded && (
         <div role="tablist" aria-label="Show" data-part="filter" className="flex h-[22px] flex-none items-center gap-2.5 border-b border-b-border px-3 text-[12px]">
@@ -318,6 +334,11 @@ export function TasksSection() {
             </div>
           ) : (
             <>
+              {!onNode && tree.message !== null && (
+                <p data-part="empty" className="px-3 py-2 text-[12px] text-muted-foreground">
+                  {tree.message}
+                </p>
+              )}
               {rows.map((r, i) => (
                 <TaskRow
                   key={r.id}
@@ -332,7 +353,8 @@ export function TasksSection() {
                     setCursor(i);
                     selectTask(r.id);
                   }}
-                  actions={{ onAdd: () => addTask(r.id), onMoveTo: () => moveTo(r.id), add: r.allows.add, moves: r.allows.moves, onFocus: () => openPage(r.id), held: r.id === heldRow }}
+                  onDoubleClick={openPage}
+                  actions={{ onAdd: () => addTask(r.id), onMoveTo: () => moveTo(r.id), add: r.allows.add, moves: r.allows.moves, onFocus: () => setFocus(r.id), held: r.id === heldRow }}
                   drag={{
                     active: dragging !== null && dragging !== r.id,
                     mark: dragging !== null && over?.id === r.id ? over.place : null,

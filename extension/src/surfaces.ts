@@ -118,13 +118,13 @@ export class Surfaces {
   }
 
   /**
-   * The one Tasks page. Opened again, it is shown again and told where to be (`focus`: a task to focus on; `turn`: *Your turn* open over the List); a new tab learns both from its own element, so
-   * that no message can be lost before it listens. One page at a time.
+   * The one Tasks page. Opened again, it is shown again (`turn`: told to open *Your turn* over the List); a new tab learns that from its own element, so that no message can be lost before it
+   * listens. Where it is focused is the window's, which it asks for. One page at a time.
    */
-  showTasksPage(opts: { focus?: string; turn?: boolean } = {}): vscode.WebviewPanel {
+  showTasksPage(opts: { turn?: boolean } = {}): vscode.WebviewPanel {
     if (this.tasksPanel) {
       this.tasksPanel.reveal(undefined, false);
-      if (opts.focus !== undefined || opts.turn) this.tasksPanel.webview.postMessage(event("tasksPage", opts));
+      if (opts.turn) this.tasksPanel.webview.postMessage(event("tasksPage", opts));
       return this.tasksPanel;
     }
     return this.adoptTasksPage(vscode.window.createWebviewPanel(TASKS_PAGE, "V-NOC Tasks", { viewColumn: vscode.ViewColumn.Active }, this.options()), opts);
@@ -160,13 +160,13 @@ export class Surfaces {
     this.adoptTasksPage(panel, {});
   }
 
-  private adoptTasksPage(panel: vscode.WebviewPanel, opts: { focus?: string; turn?: boolean }): vscode.WebviewPanel {
+  private adoptTasksPage(panel: vscode.WebviewPanel, opts: { turn?: boolean }): vscode.WebviewPanel {
     this.tasksPanel = panel;
     panel.iconPath = { light: vscode.Uri.joinPath(this.ctx.extensionUri, "media", "tab-light.svg"), dark: vscode.Uri.joinPath(this.ctx.extensionUri, "media", "tab-dark.svg") };
     panel.onDidDispose(() => {
       if (this.tasksPanel === panel) this.tasksPanel = undefined;
     });
-    const attributes = `data-mode="tasks"${opts.focus !== undefined ? ` data-focus="${escapeAttribute(opts.focus)}"` : ""}${opts.turn ? ` data-turn="true"` : ""}`;
+    const attributes = `data-mode="tasks"${opts.turn ? ` data-turn="true"` : ""}`;
     panel.webview.html = this.html(panel.webview, { script: "assets/index.js", css: "assets/index.css", attributes });
     panel.webview.onDidReceiveMessage((m: RequestMessage | Notes) => void this.receive(panel.webview, m, () => panel.dispose()));
     return panel;

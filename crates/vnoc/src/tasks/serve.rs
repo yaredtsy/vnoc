@@ -7,7 +7,8 @@
 //! there exactly when the verb works, and what a click sends is the verb back (`vnoc/tasksDo`, `server/tasks.rs`).
 //!
 //! - [`tree`] is the rows: the tasks, each with what is under it, depth first, every row with its parent and its depth so that the page folds and unfolds
-//!   with no walk of its own. A draft is a row; a dropped task is none (its parent's row counts it).
+//!   with no walk of its own. A draft is a row; a dropped task is none (its parent's row counts it). With a focus (`screens/02` §5) the rows are those under
+//!   it, and *Your turn* what waits at or under it.
 //! - [`panel`] is one task: its row, the brief as data and its parts as lines, its children and the ones dropped under it, its log; for a proposed one the
 //!   plan's summary line; for every one its buttons.
 //! - [`turn`] is *Your turn*: the rows of [`super::turn::your_turn`], each with its mark, its line, how long it has waited and its button, and their count.
@@ -27,9 +28,12 @@ use super::code::Code;
 use super::compute::{Computed, Counts, Shown};
 use super::day::Day;
 use super::edit::{self, Allows};
+use super::frame;
 use super::id::TaskId;
+use super::list::{Crumb, crumbs_of};
 use super::log::{Log, Record};
 use super::onnode::{self, OnNodeView, TouchView};
+use super::overview::{NOTHING_UNDER, OverviewAsk};
 use super::plan::{Plan, Problem};
 use super::sections::{self, NodeRef, Sections};
 use super::store::Store;
@@ -193,10 +197,18 @@ pub struct TreeView {
     pub store: bool,
     /// the store's `rev` these rows were made from; `0` with no store
     pub rev: u64,
-    /// with no store: what to say instead of rows
+    /// with no store, or a focus with nothing under it: what to say instead of rows
     pub message: Option<String>,
+    /// the task the rows are under; none is the whole tree
+    pub focus: Option<String>,
+    /// the focus that was asked for is not in the plan any more: these are the rows of the whole tree
+    pub focus_gone: Option<String>,
+    /// what the path starts with: the top task's title, else the folder the project is in
+    pub project: String,
+    /// from the top to the focus, the focus last; empty with no focus
+    pub crumbs: Vec<Crumb>,
     pub rows: Vec<RowView>,
-    /// tasks that were dropped: they are no row and have no parent row to count them
+    /// tasks directly under the top, or under the focus, that were dropped: they are no row and have no parent row to count them
     pub dropped: usize,
     /// what is wrong in the files, as `list` says it
     pub problems: Vec<String>,
@@ -270,11 +282,15 @@ pub fn legend() -> Legend {
 }
 
 /// The tree of a project with no store: no row, and what to say.
-pub fn no_store() -> TreeView {
+pub fn no_store(focus: Option<&TaskId>, folder: &str) -> TreeView {
     TreeView {
         store: false,
         rev: 0,
         message: Some(NO_TASKS.to_string()),
+        focus: None,
+        focus_gone: focus.map(ToString::to_string),
+        project: folder.to_string(),
+        crumbs: Vec::new(),
         rows: Vec::new(),
         dropped: 0,
         problems: Vec::new(),
@@ -576,38 +592,80 @@ pub fn claimed_logs(plan: &Plan, store: &Store) -> BTreeMap<TaskId, Log> {
         .collect()
 }
 
-/// The rows of the tree.
-pub fn tree(
+/// The focus a view of the TASKS section was asked for, as the plan has it (the page's rule: [`frame::focus_of`]).
+fn focus_in(
+    plan: &Plan,
+    computed: &Computed,
+    asked: Option<&TaskId>,
+) -> (Option<TaskId>, Option<String>) {
+    let ask = OverviewAsk {
+        focus: asked.cloned(),
+    };
+    frame::focus_of(plan, computed, &ask)
+}
+
+/// A tree view with no row yet: where it is, and what is wrong in the files.
+fn tree_frame(
     plan: &Plan,
     problems: &[Problem],
-    computed: &Computed,
-    logs: &BTreeMap<TaskId, Log>,
     rev: u64,
+    focus: Option<&TaskId>,
+    focus_gone: Option<String>,
 ) -> TreeView {
-    let draw = Draw {
-        plan,
-        computed,
-        logs,
-    };
-    let (tops, dropped) = draw.tops();
-    let mut rows = Vec::new();
-    for top in &tops {
-        draw.walk(top, None, 0, &mut rows);
-    }
     TreeView {
         store: true,
         rev,
         message: None,
-        rows,
-        dropped,
+        focus: focus.map(ToString::to_string),
+        focus_gone,
+        project: plan
+            .top()
+            .map(|t| brief::title_of(plan, t))
+            .unwrap_or_default(),
+        crumbs: focus.map_or_else(Vec::new, |f| crumbs_of(plan, f)),
+        rows: Vec::new(),
+        dropped: 0,
         problems: problems.iter().map(ToString::to_string).collect(),
         legend: legend(),
         on: None,
     }
 }
 
+/// The rows of the tree; with a focus, the rows under it.
+pub fn tree(
+    plan: &Plan,
+    problems: &[Problem],
+    computed: &Computed,
+    logs: &BTreeMap<TaskId, Log>,
+    rev: u64,
+    asked: Option<&TaskId>,
+) -> TreeView {
+    let draw = Draw {
+        plan,
+        computed,
+        logs,
+    };
+    let (focus, gone) = focus_in(plan, computed, asked);
+    let (tops, dropped) = match &focus {
+        Some(f) => {
+            let under = draw.shown_under(f);
+            let dropped = plan.children(f).len() - under.len();
+            (under, dropped)
+        }
+        None => draw.tops(),
+    };
+    let mut view = tree_frame(plan, problems, rev, focus.as_ref(), gone);
+    for top in &tops {
+        draw.walk(top, None, 0, &mut view.rows);
+    }
+    view.message = (focus.is_some() && view.rows.is_empty()).then(|| NOTHING_UNDER.to_string());
+    view.dropped = dropped;
+    view
+}
+
 /// The tree about a node (`screens/02` §8): only the open tasks that touch `node`, each with its parents above it, and each touching row saying how. At every level the tasks that write
-/// stand first, then those that read, then an idea about the node; inside one way, the plan's order.
+/// stand first, then those that read, then an idea about the node; inside one way, the plan's order. With a focus, only the tasks under it.
+#[allow(clippy::too_many_arguments)]
 pub fn tree_on(
     plan: &Plan,
     problems: &[Problem],
@@ -616,30 +674,34 @@ pub fn tree_on(
     rev: u64,
     node: &Address,
     prefix: &str,
+    asked: Option<&TaskId>,
 ) -> TreeView {
     let draw = Draw {
         plan,
         computed,
         logs,
     };
-    let touching = onnode::touching(plan, computed, node, prefix);
+    let (focus, gone) = focus_in(plan, computed, asked);
+    let mut touching = onnode::touching(plan, computed, node, prefix);
+    if let Some(f) = &focus {
+        touching.retain(|id, _| id != f && plan.path_to(id).contains(f));
+    }
     let ranked = onnode::ranked(plan, &touching);
-    let mut tops = draw.tops_on(&ranked);
+    let mut tops = match &focus {
+        Some(f) => {
+            let mut under = draw.shown_under(f);
+            under.retain(|t| ranked.contains_key(t));
+            under
+        }
+        None => draw.tops_on(&ranked),
+    };
     tops.sort_by_key(|t| ranked[t]);
-    let mut rows = Vec::new();
+    let mut view = tree_frame(plan, problems, rev, focus.as_ref(), gone);
     for top in &tops {
-        draw.walk_on(top, None, 0, &touching, &ranked, &mut rows);
+        draw.walk_on(top, None, 0, &touching, &ranked, &mut view.rows);
     }
-    TreeView {
-        store: true,
-        rev,
-        message: None,
-        rows,
-        dropped: 0,
-        problems: problems.iter().map(ToString::to_string).collect(),
-        legend: legend(),
-        on: Some(OnNodeView::of(node, touching.len(), prefix)),
-    }
+    view.on = Some(OnNodeView::of(node, touching.len(), prefix));
+    view
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the panel
@@ -1348,23 +1410,39 @@ pub(super) fn turn_row(plan: &Plan, row: &turn::Row, now: i64) -> TurnRowView {
     }
 }
 
-/// The view of *Your turn*, at `now` (seconds since 1970).
+/// The view of *Your turn*, at `now` (seconds since 1970). With a focus, the rows are what waits at or under it; the count stays all of it: it is the number on the TASKS title
+/// and in the status bar.
 pub fn turn(
     plan: &Plan,
     computed: &Computed,
     logs: &BTreeMap<TaskId, Log>,
     now: i64,
     rev: u64,
+    asked: Option<&TaskId>,
 ) -> TurnView {
-    let rows: Vec<TurnRowView> = turn::your_turn(plan, computed, logs)
+    let (focus, _) = focus_in(plan, computed, asked);
+    let all = turn::your_turn(plan, computed, logs);
+    let count = all.len();
+    let rows: Vec<TurnRowView> = all
         .into_iter()
+        .filter(|row| {
+            focus
+                .as_ref()
+                .is_none_or(|f| plan.path_to(&row.task).contains(f))
+        })
         .map(|row| turn_row(plan, &row, now))
         .collect();
+    let message = rows.is_empty().then(|| match &focus {
+        Some(f) if count > 0 => {
+            format!("nothing under {} waits for you", brief::title_of(plan, f))
+        }
+        _ => NOTHING_WAITS.to_string(),
+    });
     TurnView {
         store: true,
         rev,
-        message: rows.is_empty().then(|| NOTHING_WAITS.to_string()),
-        count: rows.len(),
+        message,
+        count,
         rows,
     }
 }
@@ -1410,12 +1488,10 @@ pub fn stamp(store: &Store, code: u64) -> Option<Stamp> {
 type Kept1 = Option<(Option<Stamp>, Arc<serde_json::Value>)>;
 /// Panels are kept under the stamp and the day: a date's *late* moves at midnight.
 type KeptPanels = (Option<Stamp>, Day, HashMap<String, Arc<serde_json::Value>>);
-/// *Your turn* is kept under the stamp and the minute it was made in: how long a row has waited is words that move.
-type KeptTurn = Option<(Option<Stamp>, i64, Arc<serde_json::Value>)>;
 /// The Lists, each under the ask it answers: they are kept under the stamp and the day (a date's *late* moves at midnight). A few are kept, the page asks the same one again.
 type KeptLists = (Option<Stamp>, Day, Vec<(String, Arc<serde_json::Value>)>);
 
-/// The Overviews, each under the ask it answers: kept under the stamp and the minute (how long a row has waited is words that move, and a day's end is a minute's end).
+/// The Overviews, and *Your turn*, each under the ask it answers: kept under the stamp and the minute (how long a row has waited is words that move, and a day's end is a minute's end).
 type KeptOverviews = (Option<Stamp>, i64, Vec<(String, Arc<serde_json::Value>)>);
 
 /// The views that carry a day, each under the ask it answers: the Order, the Backlog and the Board (a date's *late* moves at midnight). A few are kept.
@@ -1434,7 +1510,7 @@ const KEPT_LISTS: usize = 8;
 pub struct Kept {
     tree: Mutex<Kept1>,
     panels: Mutex<KeptPanels>,
-    turn: Mutex<KeptTurn>,
+    turn: Mutex<KeptOverviews>,
     lists: Mutex<KeptLists>,
     overviews: Mutex<KeptOverviews>,
     orders: Mutex<KeptDaily>,
@@ -1467,24 +1543,15 @@ impl Kept {
         view
     }
 
-    /// *Your turn* under `stamp`, in the minute `minute`: kept as the tree is, and made again when a minute has passed (its waiting times moved).
+    /// *Your turn* asked as `ask` (the focus, or nothing), under `stamp`, in the minute `minute`: made again when a minute has passed (its waiting times moved).
     pub fn turn(
         &self,
+        ask: &str,
         stamp: Option<Stamp>,
         minute: i64,
         make: impl FnOnce() -> serde_json::Value,
     ) -> Arc<serde_json::Value> {
-        let mut kept = self.turn.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((at, when, view)) = kept.as_ref()
-            && *at == stamp
-            && *when == minute
-        {
-            return view.clone();
-        }
-        let view = Arc::new(make());
-        *kept = Some((stamp, minute, view.clone()));
-        self.told_first(stamp);
-        view
+        self.by_minute(&self.turn, ask, stamp, minute, make)
     }
 
     /// The List asked as `ask`, under `stamp` and the day: the one kept when it was made under the same, else made by `make` and kept.
@@ -1518,7 +1585,19 @@ impl Kept {
         minute: i64,
         make: impl FnOnce() -> serde_json::Value,
     ) -> Arc<serde_json::Value> {
-        let mut kept = self.overviews.lock().unwrap_or_else(|e| e.into_inner());
+        self.by_minute(&self.overviews, ask, stamp, minute, make)
+    }
+
+    /// What `slot` keeps for `ask` under `stamp` and `minute`, else made by `make` and kept.
+    fn by_minute(
+        &self,
+        slot: &Mutex<KeptOverviews>,
+        ask: &str,
+        stamp: Option<Stamp>,
+        minute: i64,
+        make: impl FnOnce() -> serde_json::Value,
+    ) -> Arc<serde_json::Value> {
+        let mut kept = slot.lock().unwrap_or_else(|e| e.into_inner());
         if kept.0 != stamp || kept.1 != minute {
             *kept = (stamp, minute, Vec::new());
         } else if let Some((_, view)) = kept.2.iter().find(|(a, _)| a == ask) {
@@ -1761,7 +1840,7 @@ mod tests {
                 logs.insert(id, held.clone());
             }
         }
-        (tree(&plan, &[], &computed, &logs, 7), plan)
+        (tree(&plan, &[], &computed, &logs, 7, None), plan)
     }
 
     fn line(row: &RowView) -> String {
@@ -1866,6 +1945,110 @@ mod tests {
         let (tree, _) = view(&rows);
         assert_eq!(tree.rows.iter().filter(|r| r.parent.is_none()).count(), 1);
         assert_eq!(tree.dropped, 1);
+    }
+
+    /// The tree of [`plan`]'s rows under the task numbered `focus`, or about `node` under it; and *Your turn* there.
+    fn focused(rows: &Rows, focus: &TaskId, node: Option<&str>) -> (TreeView, TurnView) {
+        let plan = rows.plan();
+        let code = ListCode::parse(CODE);
+        let computed = compute(&plan, &code);
+        let logs = BTreeMap::new();
+        let asked = Some(focus);
+        let tree = match node {
+            Some(node) => {
+                let node = Address::parse(node).unwrap();
+                tree_on(&plan, &[], &computed, &logs, 7, &node, "", asked)
+            }
+            None => tree(&plan, &[], &computed, &logs, 7, asked),
+        };
+        (tree, turn(&plan, &computed, &logs, 0, 7, asked))
+    }
+
+    #[test]
+    fn a_focus_has_the_rows_under_it_as_the_top_and_the_path_to_it() {
+        let (rows, _) = plan();
+        let likes = n(&rows.plan(), "1");
+        let (view, _) = focused(&rows, &likes, None);
+        let lines: Vec<String> = view.rows.iter().map(line).collect();
+        assert_eq!(
+            lines,
+            [
+                "◐ 1.1  Store likes",
+                "  ✓ 1.1.1 + Like",
+                "  ◐ 1.1.2 + save_like   [claude-A]",
+                "⊘ 1.2  Show them",
+                "  ⊘ 1.2.1 ✎ rank_posts   [needs 1.1.2]",
+                "  ◌ 1.2.2  think about paging   [draft]",
+                "  ⊘ 1.2.3 ⊕ create_app",
+            ]
+        );
+        assert!(view.rows.iter().filter(|r| r.depth == 0).all(|r| r.parent.is_none()));
+        assert_eq!(view.focus.as_deref(), Some(likes.as_str()));
+        assert_eq!(view.project, "Minicart");
+        let path: Vec<(&str, bool)> = view.crumbs.iter().map(|c| (c.text.as_str(), c.project)).collect();
+        assert_eq!(path, [("Minicart", true), ("1 Add likes", false)]);
+        assert_eq!((view.focus_gone, view.message, view.dropped), (None, None, 0));
+    }
+
+    #[test]
+    fn a_focus_counts_what_was_dropped_under_it_and_says_when_nothing_is_there() {
+        let (mut rows, _) = plan();
+        let plan = rows.plan();
+        let (store, draft) = (n(&plan, "1.1"), n(&plan, "1.2.2"));
+        let doing = n(&plan, "1.1.2");
+        rows.restate(&doing, "dropped");
+        let (view, _) = focused(&rows, &store, None);
+        assert_eq!((view.rows.len(), view.dropped), (1, 1));
+        let (view, _) = focused(&rows, &draft, None);
+        assert_eq!(view.message.as_deref(), Some(NOTHING_UNDER));
+        assert!(view.rows.is_empty());
+    }
+
+    #[test]
+    fn a_focus_that_is_gone_gives_the_whole_tree_and_says_so() {
+        let (rows, _) = plan();
+        let gone = TaskId::parse("zzzz").unwrap();
+        let (view, turn) = focused(&rows, &gone, None);
+        assert_eq!((view.focus, view.focus_gone.as_deref()), (None, Some("zzzz")));
+        assert!(view.crumbs.is_empty());
+        assert_eq!(view.rows.iter().filter(|r| r.parent.is_none()).count(), 2);
+        assert_eq!(turn.rows.len(), 1);
+    }
+
+    #[test]
+    fn your_turn_under_a_focus_is_what_waits_at_or_under_it_and_counts_all() {
+        let (rows, _) = plan();
+        let plan = rows.plan();
+        let (likes, follows) = (n(&plan, "1"), n(&plan, "2"));
+        let (_, turn) = focused(&rows, &likes, None);
+        assert_eq!((turn.rows.len(), turn.count), (0, 1));
+        assert_eq!(
+            turn.message.as_deref(),
+            Some("nothing under Add likes waits for you")
+        );
+        // the focus itself is in it
+        let (_, turn) = focused(&rows, &follows, None);
+        assert_eq!((turn.rows.len(), turn.count, turn.message), (1, 1, None));
+    }
+
+    #[test]
+    fn the_tree_about_a_node_is_about_the_tasks_under_the_focus() {
+        let (rows, _) = plan();
+        let plan = rows.plan();
+        let (store, follows) = (n(&plan, "1.1"), n(&plan, "2"));
+        // `save_like`: 1.1.2 creates it and 1.2.1 reads it
+        let (view, _) = focused(&rows, &store, Some("blog/store/likes.py::save_like"));
+        assert_eq!(
+            view.rows.iter().map(|r| r.line.as_str()).collect::<Vec<_>>(),
+            ["save_like"]
+        );
+        assert_eq!(view.on.as_ref().map(|o| o.count), Some(1));
+        let (view, _) = focused(&rows, &follows, Some("blog/store/likes.py::save_like"));
+        assert!(view.rows.is_empty());
+        assert_eq!(
+            view.on.and_then(|o| o.none),
+            Some(crate::tasks::onnode::NOTHING_PLANNED)
+        );
     }
 
     #[test]
@@ -2037,7 +2220,7 @@ mod tests {
             m
         };
         let now = crate::tours::time::parse("2026-12-01T09:18:30Z").unwrap();
-        let view = turn(&plan, &computed, &logs, now, 5);
+        let view = turn(&plan, &computed, &logs, now, 5, None);
         assert_eq!((view.store, view.count, view.rev), (true, 1, 5));
         let row = &view.rows[0];
         assert_eq!(
@@ -2236,7 +2419,7 @@ mod tests {
     fn the_legend_has_nine_marks_and_five_roles_with_their_words_on_every_tree() {
         let (rows, _) = plan();
         let (tree, _) = view(&rows);
-        for legend in [&tree.legend, &no_store().legend] {
+        for legend in [&tree.legend, &no_store(None, "cart").legend] {
             assert_eq!(legend.marks.len(), 9);
             assert_eq!(legend.roles.len(), 5);
             assert_eq!(
@@ -2390,7 +2573,7 @@ mod tests {
         // the store moved, and another asker looks before the poll does: the views are made again, and the editor was told nothing
         kept.tree(b, json);
         kept.panel("k7f3", b, TODAY, json);
-        kept.turn(b, 0, json);
+        kept.turn("", b, 0, json);
         assert!(kept.moved(b), "the poll's next look still has the news");
         assert!(!kept.moved(b), "told once");
         // with no change, nothing is told

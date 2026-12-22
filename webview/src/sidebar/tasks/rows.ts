@@ -1,11 +1,25 @@
 // The TASKS tree's rows, as the page draws them (docs/29-tasks/build/05 TK22). The core gave every row, in order, with its parent and its depth (`TaskRow`); what is made here is only which of them
 // are on screen (a row is, when everything above it is unfolded), and what a key does. Nothing is sorted, counted or named here.
 
-import type { TaskRow } from "@vnoc/shared/tasks.ts";
+import type { TaskChildCount, TaskCrumb, TaskRow } from "@vnoc/shared/tasks.ts";
 
 /** The controls a row draws: `add` (the `+` on its hover) and `move` (*Move to…* in its menu, and the drag), as the core's `allows` says. A row the core allows nothing on draws none. */
 export function controlsOf(row: Pick<TaskRow, "allows">): string[] {
   return [...(row.allows.add ? ["add"] : []), ...(row.allows.moves ? ["move"] : [])];
+}
+
+/** One step of the focus bar's path: what it says, and the task a click on it focuses (null: all of them). `depth` is its place, 0 the project. */
+export interface FocusStep {
+  id: string;
+  label: string;
+  depth: number;
+  to: string | null;
+  children?: TaskChildCount;
+}
+
+/** The focus bar's path: the project's name, the way back to all tasks, then each of the core's crumbs under it. The words are the core's. */
+export function focusSteps(project: string, crumbs: readonly TaskCrumb[]): FocusStep[] {
+  return [{ id: "all", label: project, depth: 0, to: null }, ...crumbs.filter((c) => !c.project).map((c, i) => ({ id: c.id, label: c.text, depth: i + 1, to: c.id, children: c.children }))];
 }
 
 /** The rows on screen: every row whose parents are all unfolded. `open` is the ids of the rows that are unfolded; the rows are in the core's order, each before what is under it. */
@@ -27,14 +41,14 @@ export function unfolded(rows: readonly TaskRow[], shut: ReadonlySet<string>): S
   return new Set(rows.filter((r) => r.has_children && !shut.has(r.id)).map((r) => r.id));
 }
 
-/** What a key does to the tree: the row that has the focus moves, a row folds or unfolds, or a row is selected. */
-export type TaskKey = { type: "focus"; index: number } | { type: "open"; id: string } | { type: "shut"; id: string } | { type: "select"; id: string } | { type: "add"; id: string } | { type: "moveTo"; id: string } | null;
+/** What a key does to the tree: the cursor moves, a row folds or unfolds, a row is selected, or the window is focused on a parent (`zoom`). */
+export type TaskKey = { type: "focus"; index: number } | { type: "open"; id: string } | { type: "shut"; id: string } | { type: "select"; id: string } | { type: "zoom"; id: string } | { type: "add"; id: string } | { type: "moveTo"; id: string } | null;
 
 /**
  * `↑` `↓` move the focus (never past the first or the last row), `Home` and `End` go to the ends, `→` unfolds a folded row and goes into an unfolded one, `←` folds an unfolded row and goes to the parent of
- * a folded one, `Enter` and `Space` select, `+` adds a task under the row and `m` moves it (*Move to…*), each only where the row's `allows` has it. `rows` are the rows on screen, `index` the one that has the focus (-1: none yet).
+ * a folded one, `Enter` and `Space` select, `Enter` on the selected parent focuses on it (as on the Tasks page: it selects, then focuses), `+` adds a task under the row and `m` moves it (*Move to…*), each only where the row's `allows` has it. `rows` are the rows on screen, `index` the one that has the cursor (-1: none yet), `selected` the selected task.
  */
-export function taskKey(key: string, index: number, rows: readonly TaskRow[], open: ReadonlySet<string>): TaskKey {
+export function taskKey(key: string, index: number, rows: readonly TaskRow[], open: ReadonlySet<string>, selected: string | null = null): TaskKey {
   if (rows.length === 0) return null;
   const row = rows[index];
   switch (key) {
@@ -56,6 +70,8 @@ export function taskKey(key: string, index: number, rows: readonly TaskRow[], op
       return parent >= 0 ? { type: "focus", index: parent } : null;
     }
     case "Enter":
+      if (!row) return null;
+      return row.id === selected && row.has_children ? { type: "zoom", id: row.id } : { type: "select", id: row.id };
     case " ":
       return row ? { type: "select", id: row.id } : null;
     case "+":

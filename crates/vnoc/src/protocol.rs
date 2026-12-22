@@ -1086,6 +1086,9 @@ pub struct TasksParams {
     /// only the open tasks that touch this node (a tree id: a file or a folder counts everything in it, a class its methods), each with its parents and how it touches; none is the whole tree
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node: Option<String>,
+    /// only what is under this task (its id); none is the whole tree
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
 }
 
 impl Request for Tasks {
@@ -1291,7 +1294,15 @@ impl Request for TaskNodes {
 /// waited and its button; and the count that is on the TASKS title and in the status bar. Asked again after `vnoc/tasksChanged`, and once a minute while it is drawn.
 pub enum TasksTurn {}
 
+#[derive(Debug, Serialize, Deserialize, Default)]
+pub struct TasksTurnParams {
+    /// only what waits at or under this task (its id); none is everything that waits
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+}
+
 impl Request for TasksTurn {
+    /// `TasksTurnParams`, or nothing: a client that asks for everything sends no params
     type Params = serde_json::Value;
     /// `TurnView`
     type Result = serde_json::Value;

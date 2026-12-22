@@ -6359,6 +6359,21 @@ fn the_tree_and_the_panels_are_the_golden_files() {
     let mut tree = core.request("vnoc/tasks", Value::Null).unwrap();
     tree["rev"] = json!(0); // the number of writes is not what is kept
     golden("task-tree.json", &tree, &ids);
+    // the focus on *Add likes*: its two parts at the top, and the path to it
+    let likes = id_of(&ids, "likes:likes");
+    let mut focused = core
+        .request("vnoc/tasks", json!({ "focus": likes }))
+        .unwrap();
+    focused["rev"] = json!(0);
+    golden("task-tree-focus.json", &focused, &ids);
+    // the whole tree is kept apart from the one under a focus
+    let mut again = core.request("vnoc/tasks", Value::Null).unwrap();
+    again["rev"] = json!(0);
+    assert_eq!(again, tree);
+    assert!(
+        core.request("vnoc/tasks", json!({ "focus": "not an id" }))
+            .is_err()
+    );
     for (file, name) in [
         ("task-panel.json", "likes:rank"),
         ("task-panel-waited.json", "likes:count"),
@@ -6547,6 +6562,23 @@ fn your_turn_lists_the_three_plans_with_their_buttons_and_the_panel_of_a_propose
         row["waited"] = json!("N days");
     }
     golden("task-turn.json", &turn, &ids);
+    // under a focus: what waits at or under it; the count stays everything that waits
+    let under = core
+        .request(
+            "vnoc/tasksTurn",
+            json!({ "focus": id_of(&ids, "likes:likes") }),
+        )
+        .unwrap();
+    assert_eq!(under["count"], 3);
+    assert_eq!(under["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(under["rows"][0]["line"], "Add likes");
+    assert_eq!(
+        core.request("vnoc/tasksTurn", Value::Null).unwrap()["rows"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
     // the panel of a proposed task: its summary, its verbs in the order they are drawn
     let likes = core
         .request("vnoc/task", json!({ "id": id_of(&ids, "likes:likes") }))

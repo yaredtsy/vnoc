@@ -118,6 +118,14 @@ test("task-tree.json is a TasksTree, every row a TaskRow", () => {
   assert.ok(golden.rows.some((r: any) => r.right?.kind === "held") && golden.rows.some((r: any) => r.right?.kind === "needs") && golden.rows.some((r: any) => r.right?.kind === "proposed"));
 });
 
+test("task-tree-focus.json is a TasksTree under a focus: the focus's children at the top, and the path to it", () => {
+  const golden = read("task-tree-focus.json");
+  check("TasksTree", golden, "task-tree-focus.json");
+  assert.deepEqual(problems, []);
+  assert.deepEqual(golden.crumbs.map((c: any) => [c.text, c.project]), [["Miniblog", true], ["1 Add likes", false]]);
+  assert.deepEqual(golden.rows.filter((r: any) => r.depth === 0).map((r: any) => [r.line, r.parent]), [["Store likes", null], ["Show them", null]]);
+});
+
 test("the answers about a node are a TasksTree and a TasksList whose rows say how they touch it", () => {
   const tree = read("task-tree-on-node.json");
   check("TasksTree", tree, "task-tree-on-node.json");

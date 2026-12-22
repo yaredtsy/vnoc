@@ -7,6 +7,7 @@ import type { TasksBacklog, TasksBoard, TasksFrame, TasksList, TasksOrder, Tasks
 import { on, request } from "../host.ts";
 import { useSession } from "../state/session.ts";
 import { focusedNode, selectedNode } from "../task/codeNode.ts";
+import { ON_PAGE } from "../task/where.ts";
 import { DEFAULT_STATE, askBoardOf, askOf, askOrderOf, askOverviewOf, foldsKey, readKept } from "./state.ts";
 
 interface Held {
@@ -70,9 +71,10 @@ export function loadList(): void {
   const gone = (frame: TasksFrame): boolean => frame.focus_gone !== null && usePage.getState().kept.focus !== null;
   const take = (patch: Partial<typeof NONE>, frame: TasksFrame): void => {
     if (mine !== asked) return;
-    if (gone(frame)) usePage.setState((s) => ({ ...NONE, ...patch, kept: { ...s.kept, focus: null } }));
-    else usePage.setState({ ...NONE, ...patch });
-    if (frame.focus_gone !== null) keep();
+    if (gone(frame)) {
+      usePage.setState((s) => ({ ...NONE, ...patch, kept: { ...s.kept, focus: null } }));
+      void request("taskFocus", { set: null }).catch(() => {});
+    } else usePage.setState({ ...NONE, ...patch });
   };
   switch (kept.view) {
     case "overview":
@@ -156,7 +158,17 @@ export const setCopied = (copied: string | null) => usePage.setState({ copied })
 export const setCode = (code: TasksPageState["code"]) => change(code !== "all" && usePage.getState().kept.view === "overview" ? { code, view: "list" } : { code });
 /** *n drafts, not planned yet*: where the core says they are, `to`: the Backlog for ideas, the List grouped by state for a draft part of a task. */
 export const showDrafts = (to: "backlog" | "list") => change(to === "backlog" ? { view: "backlog" } : { view: "list", group: "state" });
-export const setFocus = (focus: string | null) => (usePage.setState({ cursor: null, picked: null, chained: null, help: null, hovered: null }), change({ focus }));
+/** The focus is the window's, the TASKS tree's too: the page moves at once, and tells the host, which tells the tree. */
+export function setFocus(focus: string | null): void {
+  focusOn(focus);
+  void request("taskFocus", { set: focus }).catch(() => {});
+}
+
+/** The page is at `focus`: what was picked, chained, hovered and helped belonged to the place it left. */
+function focusOn(focus: string | null): void {
+  usePage.setState({ cursor: null, picked: null, chained: null, help: null, hovered: null });
+  change({ focus });
+}
 export const setGroup = (group: string) => change({ group });
 export const setShow = (show: "all" | "leaves") => change({ show });
 export const setSort = (sort: { by: string; desc: boolean } | null) => change({ sort });
@@ -198,31 +210,41 @@ export function up(): void {
   setFocus(path.length >= 2 ? path[path.length - 2].id : null);
 }
 
-/** The host told the page where to be (`⌖` on a row, `V-NOC: Open Tasks`, the status bar's item). */
-function told(where: { focus?: string; turn?: boolean }): void {
-  if (where.focus !== undefined) setFocus(where.focus);
+/** The host told the page to open *Your turn* (the status bar's item). */
+function told(where: { turn?: boolean }): void {
   if (where.turn) setTurnOpen(true);
 }
 
-// start: what was kept, then what the host says this page was opened for (its own element), then the first ask
-const root = document.getElementById("root");
-request("tasksPageState", {}).then(
-  (raw) => {
-    usePage.setState({ kept: readKept(raw), ready: true });
-    told({ ...(root?.dataset.focus ? { focus: root.dataset.focus } : {}), turn: root?.dataset.turn === "true" });
-    loadList();
-  },
-  () => {
-    usePage.setState({ ready: true });
-    loadList();
-  },
-);
-on("tasksChanged", loadList);
-// the code the page follows moves with the window: the selection, the canvas's focus
-useSession.subscribe((now, before) => {
-  const { code } = usePage.getState().kept;
-  if (code === "all") return;
-  const [a, b] = code === "focus" ? [focusedNode(now), focusedNode(before)] : [selectedNode(now), selectedNode(before)];
-  if (a !== b) loadList();
-});
-on("tasksPage", told);
+/**
+ * Start: what was kept, then what the host says this page was opened for (its own element), then the first ask; then what the window says moved. **Only on the Tasks page**: every webview of the bundle
+ * loads this file, and a hidden copy that heard the focus move would keep its own old state over the page's.
+ */
+function start(): void {
+  const root = document.getElementById("root");
+  request("tasksPageState", {}).then(
+    (raw) => {
+      usePage.setState({ kept: readKept(raw), ready: true });
+      told({ turn: root?.dataset.turn === "true" });
+      loadList();
+    },
+    () => {
+      usePage.setState({ ready: true });
+      loadList();
+    },
+  );
+  on("tasksChanged", loadList);
+  // the tree, or a command, moved the window's focus
+  on("taskFocused", ({ focus }) => {
+    if (usePage.getState().ready && focus !== usePage.getState().kept.focus) focusOn(focus);
+  });
+  // the code the page follows moves with the window: the selection, the canvas's focus
+  useSession.subscribe((now, before) => {
+    const { code } = usePage.getState().kept;
+    if (code === "all") return;
+    const [a, b] = code === "focus" ? [focusedNode(now), focusedNode(before)] : [selectedNode(now), selectedNode(before)];
+    if (a !== b) loadList();
+  });
+  on("tasksPage", told);
+}
+
+if (ON_PAGE) start();

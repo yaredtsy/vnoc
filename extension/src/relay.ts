@@ -2,7 +2,7 @@ import type { CallTreeResult, CodeResult, Draft, EditDiffParams, EditSaveParams,
 import type { ContextId, Session } from "@vnoc/shared/session.ts";
 import type { AsWritten, Place, StopId, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourUnreadable, TourView } from "@vnoc/shared/tours.ts";
 
-import type { TaskAnswer, TaskButton, TaskDocChange, TaskNodes, TaskPageRef, TaskPanelState, TasksBacklog, TasksBacklogParams, TasksBoard, TasksBoardParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn } from "@vnoc/shared/tasks.ts";
+import type { TaskAnswer, TaskButton, TaskDocChange, TaskNodes, TaskPageRef, TaskPanelState, TasksBacklog, TasksBacklogParams, TasksBoard, TasksBoardParams, TasksList, TasksListParams, TasksOnCode, TasksOnCodeParams, TasksOrder, TasksOrderParams, TasksOverview, TasksOverviewParams, TasksPageState, TasksTree, TasksTreeParams, TasksTurn, TasksTurnParams } from "@vnoc/shared/tasks.ts";
 
 import { asksAgain } from "./askAgain.ts";
 import type { Docs } from "./docs";
@@ -81,7 +81,10 @@ export interface Deps {
   tasks: {
     tree(params?: TasksTreeParams): Promise<TasksTree>;
     panel(id: string): Promise<TaskAnswer>;
-    turn(): Promise<TasksTurn>;
+    turn(params?: TasksTurnParams): Promise<TasksTurn>;
+    /** the window's one focus, and moving it */
+    focus(): string | null;
+    setFocus(focus: string | null): void;
     selected(): string | null;
     select(id: string | null, from?: "page" | "elsewhere"): void;
     /** the List of the Tasks page, as the core made it for this ask */
@@ -215,7 +218,7 @@ export function createHandlers(d: Deps): Handlers {
     newTaskHere: ({ key }) => d.newTaskHere(key),
     tasks: (params) => d.tasks.tree(params ?? {}),
     task: ({ id }) => d.tasks.panel(id),
-    tasksTurn: () => d.tasks.turn(),
+    tasksTurn: (params) => d.tasks.turn(params ?? {}),
     taskDo: async ({ id, button }) => d.taskActions.act(id, button),
     taskAdd: async ({ id }) => d.taskActions.add(id),
     taskAddIdea: async ({ id }) => d.taskActions.addIdea(id),
@@ -247,6 +250,10 @@ export function createHandlers(d: Deps): Handlers {
       return d.taskPanelState.get();
     },
     tasksPageOpen: async (opts) => d.tasks.openPage(opts ?? {}),
+    taskFocus: async ({ set } = {}) => {
+      if (set !== undefined) d.tasks.setFocus(set);
+      return { focus: d.tasks.focus() };
+    },
   };
 }
 

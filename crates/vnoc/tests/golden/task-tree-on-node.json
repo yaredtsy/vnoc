@@ -1,5 +1,8 @@
 {
+  "crumbs": [],
   "dropped": 0,
+  "focus": null,
+  "focus_gone": null,
   "legend": {
     "marks": [
       {
@@ -84,6 +87,7 @@
     "words": "On blog/store"
   },
   "problems": [],
+  "project": "Miniblog",
   "rev": 0,
   "rows": [
     {

@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { TaskRow } from "@vnoc/shared/tasks.ts";
 
-import { controlsOf, taskKey, unfolded, visibleRows } from "./rows.ts";
+import { controlsOf, focusSteps, taskKey, unfolded, visibleRows } from "./rows.ts";
 
 // What the page makes of the core's rows: which are on screen, and what a key does. The rows are the core's; a table of them is enough.
 
@@ -65,6 +65,23 @@ test("Enter and Space select the row that has the focus", () => {
   assert.equal(taskKey("Enter", -1, rows, new Set(["likes"])), null);
   assert.equal(taskKey("a", 0, rows, new Set()), null);
   assert.equal(taskKey("Enter", 0, [], new Set()), null);
+});
+
+test("Enter on the selected parent focuses on it; on a leaf, and Space, only select", () => {
+  const open = new Set(["likes"]);
+  const rows = visibleRows(ROWS, open);
+  assert.deepEqual(taskKey("Enter", 0, rows, open, "likes"), { type: "zoom", id: "likes" });
+  assert.deepEqual(taskKey("Enter", 0, rows, open, "store"), { type: "select", id: "likes" });
+  assert.deepEqual(taskKey(" ", 0, rows, open, "likes"), { type: "select", id: "likes" });
+  const deep = new Set(["likes", "store"]);
+  assert.deepEqual(taskKey("Enter", 2, visibleRows(ROWS, deep), deep, "like"), { type: "select", id: "like" });
+});
+
+test("the focus bar's path is the project, the way to all tasks, then the core's crumbs under it", () => {
+  const crumb = (id: string, text: string, project: boolean) => ({ id, number: null, title: text, text, project });
+  assert.deepEqual(focusSteps("Miniblog", [crumb("top", "Miniblog", true), crumb("likes", "1 Add likes", false), crumb("store", "1.1 Store likes", false)]).map((s) => [s.label, s.depth, s.to]), [["Miniblog", 0, null], ["1 Add likes", 1, "likes"], ["1.1 Store likes", 2, "store"]]);
+  // a plan with several tops has no project crumb: the project's name is still the way back
+  assert.deepEqual(focusSteps("shop", [crumb("likes", "1 Add likes", false)]).map((s) => [s.label, s.to]), [["shop", null], ["1 Add likes", "likes"]]);
 });
 
 test("`+` adds under a row that takes a child and `m` moves a row that moves; a row that does not has neither key and neither control", () => {

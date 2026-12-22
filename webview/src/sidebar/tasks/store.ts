@@ -1,4 +1,4 @@
-// The TASKS tree as the host gave it (the core's rows, in the core's order), and which task is selected: asked once when the page starts, then again whenever the core says the store moved
+// The TASKS tree as the host gave it (the core's rows, in the core's order), which task is selected, and the window's focus: asked once when the page starts, then again whenever the core says the store moved
 // (`tasksChanged`). *Your turn* is asked the same way, and once a minute (how long a row has waited moves). Nothing is sorted or counted here. Which rows are unfolded is the page's own (the core cannot know what you opened).
 
 import { create } from "zustand";
@@ -20,13 +20,15 @@ interface Held {
   onTree: { node: string; tree: TasksTree } | null;
   /** the task the panel shows; the host holds it */
   selected: string | null;
+  /** the window's one focus, the tree's and the Tasks page's; the host holds it. The tree's rows, *Your turn* and the node's list are those under it */
+  focus: string | null;
   /** the rows that are unfolded */
   open: ReadonlySet<string>;
 }
 
 // the Tasks page uses this store for *Your turn* and the selection; it draws no tree, so it does not ask for one
 
-export const useTasks = create<Held>(() => ({ tree: null, turn: null, filter: "all", onTree: null, selected: null, open: new Set() }));
+export const useTasks = create<Held>(() => ({ tree: null, turn: null, filter: "all", onTree: null, selected: null, focus: null, open: new Set() }));
 
 let asked = 0;
 let askedTurn = 0;
@@ -34,10 +36,16 @@ let askedOn = 0;
 /** the node the tree about a node was last asked for: asked again for it when the store moves */
 let wantedOn: string | null = null;
 
+/** What the focus adds to an ask: nothing with none. The Tasks page asks for no focus here: its *Your turn* in the head is all of it. */
+const under = (): { focus?: string } => {
+  const { focus } = useTasks.getState();
+  return focus === null ? {} : { focus };
+};
+
 /** Asks the host for *Your turn* again; the newest ask is the one taken, and a failed ask keeps what is drawn. */
 export function loadTurn(): void {
   const mine = ++askedTurn;
-  request("tasksTurn").then(
+  request("tasksTurn", under()).then(
     (turn) => mine === askedTurn && useTasks.setState({ turn }),
     () => {},
   );
@@ -53,7 +61,7 @@ export function loadOnNode(node: string | null): void {
   wantedOn = node;
   const mine = ++askedOn;
   if (node === null) return void useTasks.setState({ onTree: null });
-  request("tasks", { node }).then(
+  request("tasks", { node, ...under() }).then(
     (tree) => mine === askedOn && useTasks.setState({ onTree: { node, tree } }),
     () => {},
   );
@@ -64,9 +72,14 @@ export function doButton(id: string, button: TaskButton): void {
   void request("taskDo", { id, button }).catch(() => {});
 }
 
-/** `⊞` on the title of TASKS, and `⌖` on a parent's row: the Tasks page comes up (an editor tab), focused on the task when one is given. */
-export function openPage(focus?: string): void {
-  void request("tasksPageOpen", focus === undefined ? {} : { focus }).catch(() => {});
+/** `⊞` on the title of TASKS, and a double-click on a row: the Tasks page comes up (an editor tab), on the window's focus. */
+export function openPage(): void {
+  void request("tasksPageOpen", {}).catch(() => {});
+}
+
+/** `⌖`, `Enter` on a selected parent, a step of the focus bar, `←` and `✕`: moves the window's focus (null: all tasks). The host tells every page (`taskFocused`), and the tree is asked again there. */
+export function setFocus(focus: string | null): void {
+  void request("taskFocus", { set: focus }).catch(() => {});
 }
 
 /** `+` on a row: the host asks what the new task is, one question at a time, and the core adds it under this one. */
@@ -122,8 +135,14 @@ export function restoreTask(): void {
 /** Asks the host for the rows again. Only the newest ask is taken: a slow answer to an older one never replaces a newer. A failed ask keeps what is drawn (the core is starting again, or stopped). */
 export function loadTree(): void {
   const mine = ++asked;
-  request("tasks").then(
-    (tree) => mine === asked && useTasks.setState({ tree }),
+  const ask = under();
+  request("tasks", ask).then(
+    (tree) => {
+      if (mine !== asked) return;
+      useTasks.setState({ tree });
+      // the focused task is not in the plan any more: the rows are the whole tree, and the window says so too
+      if (tree.focus_gone !== null && tree.focus_gone === useTasks.getState().focus) setFocus(null);
+    },
     () => {},
   );
 }
@@ -143,8 +162,12 @@ export function selectTask(id: string | null): void {
   void request("taskSelect", ON_PAGE ? { id, from: "page" } : { id }).catch(() => {});
 }
 
-if (!ON_PAGE) loadTree();
-loadTurn();
+if (ON_PAGE) loadTurn();
+else {
+  // the focus first: the rows and *Your turn* are asked under it
+  const start = () => (loadTree(), loadTurn());
+  request("taskFocus", {}).then(({ focus }) => (useTasks.setState({ focus }), start()), start);
+}
 // how long a row has waited moves with the clock, and the store does not
 setInterval(loadTurn, 60_000);
 request("taskSelected").then(
@@ -157,3 +180,10 @@ on("tasksChanged", () => {
   if (wantedOn !== null) loadOnNode(wantedOn);
 });
 on("taskSelected", ({ id }) => useTasks.setState({ selected: id }));
+on("taskFocused", ({ focus }) => {
+  if (ON_PAGE) return;
+  useTasks.setState({ focus });
+  loadTree();
+  loadTurn();
+  if (wantedOn !== null) loadOnNode(wantedOn);
+});

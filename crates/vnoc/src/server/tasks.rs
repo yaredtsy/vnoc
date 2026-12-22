@@ -51,11 +51,13 @@ fn open_store(state: &State) -> Result<Store, ResponseError> {
 
 /// What a request asks for.
 enum Ask {
-    Tree,
+    /// the tree, under a focus or whole
+    Tree(Option<TaskId>),
     /// the tree about a node: only the tasks that touch it
-    TreeOn(Address),
+    TreeOn(Address, Option<TaskId>),
     Panel(String),
-    Turn,
+    /// *Your turn*, at or under a focus or all of it
+    Turn(Option<TaskId>),
     List(ListAsk),
     Overview(OverviewAsk),
     Order(OrderAsk),
@@ -83,9 +85,11 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
     };
     if none.is_some() {
         let view = match &ask {
-            Ask::Tree | Ask::TreeOn(_) => serde_json::to_value(serve::no_store()),
+            Ask::Tree(focus) | Ask::TreeOn(_, focus) => {
+                serde_json::to_value(serve::no_store(focus.as_ref(), &folder))
+            }
             Ask::Panel(_) => serde_json::to_value(TaskAnswer::no_store()),
-            Ask::Turn => serde_json::to_value(serve::no_store_turn()),
+            Ask::Turn(_) => serde_json::to_value(serve::no_store_turn()),
             Ask::List(ask) => serde_json::to_value(list::no_store(ask, day::today(), &folder)),
             Ask::Overview(ask) => {
                 serde_json::to_value(overview::no_store(ask, day::today(), &folder))
@@ -100,10 +104,15 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
         }
         .map_err(internal)?;
         return Ok(match ask {
-            Ask::Tree => state.tasks.tree(None, || view),
-            Ask::TreeOn(node) => state.tasks.tree_on(&node.to_string(), None, || view),
+            Ask::Tree(None) => state.tasks.tree(None, || view),
+            Ask::Tree(focus) => state.tasks.tree_on(&tree_key(None, &focus), None, || view),
+            Ask::TreeOn(node, focus) => {
+                state
+                    .tasks
+                    .tree_on(&tree_key(Some(&node), &focus), None, || view)
+            }
             Ask::Panel(id) => state.tasks.panel(&id, None, Day(0), || view),
-            Ask::Turn => state.tasks.turn(None, 0, || view),
+            Ask::Turn(focus) => state.tasks.turn(&focus_key(&focus), None, 0, || view),
             Ask::List(ask) => state.tasks.list(&ask.key(), None, day::today(), || view),
             Ask::Overview(ask) => state.tasks.overview(&ask.key(), None, 0, || view),
             Ask::Order(ask) => state.tasks.order(&ask.key(), None, day::today(), || view),
@@ -120,21 +129,28 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
         let index = state.index.read().unwrap_or_else(|e| e.into_inner());
         let stamp = serve::stamp(&store, index.revision());
         let view = match ask {
-            Ask::Tree => state
+            Ask::Tree(None) => state
                 .tasks
-                .tree(stamp, || make_tree(&store, project, &index, stamp)),
-            Ask::TreeOn(node) => state.tasks.tree_on(&node.to_string(), stamp, || {
-                make_tree_on(&store, project, &index, stamp, &node)
+                .tree(stamp, || make_tree(&store, project, &index, stamp, None)),
+            Ask::Tree(focus) => state.tasks.tree_on(&tree_key(None, &focus), stamp, || {
+                make_tree(&store, project, &index, stamp, focus.as_ref())
             }),
+            Ask::TreeOn(node, focus) => {
+                state
+                    .tasks
+                    .tree_on(&tree_key(Some(&node), &focus), stamp, || {
+                        make_tree_on(&store, project, &index, stamp, &node, focus.as_ref())
+                    })
+            }
             Ask::Panel(id) => {
                 let today = day::today();
                 let made = || make_panel(&store, project, &index, today, &id);
                 state.tasks.panel(&id, stamp, today, made)
             }
-            Ask::Turn => {
+            Ask::Turn(focus) => {
                 let now = now_seconds();
-                state.tasks.turn(stamp, now / 60, || {
-                    make_turn(&store, project, &index, stamp, now)
+                state.tasks.turn(&focus_key(&focus), stamp, now / 60, || {
+                    make_turn(&store, project, &index, stamp, now, focus.as_ref())
                 })
             }
             Ask::List(ask) => {
@@ -205,11 +221,23 @@ fn with_reading<T>(
     f(&loaded, &computed, &code, &notes)
 }
 
+/// What a focus is kept under.
+fn focus_key(focus: &Option<TaskId>) -> String {
+    focus.as_ref().map_or_else(String::new, ToString::to_string)
+}
+
+/// What a tree under a focus, or about a node, is kept under.
+fn tree_key(node: Option<&Address>, focus: &Option<TaskId>) -> String {
+    let node = node.map_or_else(String::new, ToString::to_string);
+    format!("{}\0{node}", focus_key(focus))
+}
+
 fn make_tree(
     store: &Store,
     project: &crate::project::Project,
     index: &Index,
     stamp: Option<Stamp>,
+    focus: Option<&TaskId>,
 ) -> serde_json::Value {
     let rev = stamp.map_or(0, |s| s.rev);
     with_reading(
@@ -218,7 +246,10 @@ fn make_tree(
         index,
         |loaded, computed, _, _| {
             let logs = serve::claimed_logs(&loaded.plan, store);
-            let view = serve::tree(&loaded.plan, &loaded.problems, computed, &logs, rev);
+            let mut view = serve::tree(&loaded.plan, &loaded.problems, computed, &logs, rev, focus);
+            if view.project.is_empty() {
+                view.project = project.name();
+            }
             serde_json::to_value(view).unwrap_or_default()
         },
         false,
@@ -231,6 +262,7 @@ fn make_tree_on(
     index: &Index,
     stamp: Option<Stamp>,
     node: &Address,
+    focus: Option<&TaskId>,
 ) -> serde_json::Value {
     let rev = stamp.map_or(0, |s| s.rev);
     with_reading(
@@ -239,7 +271,7 @@ fn make_tree_on(
         index,
         |loaded, computed, _, _| {
             let logs = serve::claimed_logs(&loaded.plan, store);
-            let view = serve::tree_on(
+            let mut view = serve::tree_on(
                 &loaded.plan,
                 &loaded.problems,
                 computed,
@@ -247,7 +279,11 @@ fn make_tree_on(
                 rev,
                 node,
                 project.prefix(),
+                focus,
             );
+            if view.project.is_empty() {
+                view.project = project.name();
+            }
             serde_json::to_value(view).unwrap_or_default()
         },
         false,
@@ -289,6 +325,7 @@ fn make_turn(
     index: &Index,
     stamp: Option<Stamp>,
     now: i64,
+    focus: Option<&TaskId>,
 ) -> serde_json::Value {
     let rev = stamp.map_or(0, |s| s.rev);
     with_reading(
@@ -297,7 +334,7 @@ fn make_turn(
         index,
         |loaded, computed, _, _| {
             let logs = serve::turn_logs(&loaded.plan, store);
-            let view = serve::turn(&loaded.plan, computed, &logs, now, rev);
+            let view = serve::turn(&loaded.plan, computed, &logs, now, rev, focus);
             serde_json::to_value(view).unwrap_or_default()
         },
         false,
@@ -657,9 +694,10 @@ pub(super) fn tasks(
                 ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, e.to_string())
             })?
         };
+        let focus = focus_of(params.focus.as_deref())?;
         let ask = match node_of(&core, params.node.as_deref())? {
-            Some(node) => Ask::TreeOn(node.address),
-            None => Ask::Tree,
+            Some(node) => Ask::TreeOn(node.address, focus),
+            None => Ask::Tree(focus),
         };
         Ok(answer(&core, ask).await?.as_ref().clone())
     })
@@ -694,12 +732,27 @@ pub(super) fn task(
 /// `vnoc/tasksTurn`: *Your turn*.
 pub(super) fn tasks_turn(
     core: &mut Core,
-    _: serde_json::Value,
+    params: serde_json::Value,
 ) -> impl std::future::Future<Output = Result<serde_json::Value, ResponseError>> + Send + use<> {
     let core = core.clone();
     timed("tasksTurn", async move {
-        Ok(answer(&core, Ask::Turn).await?.as_ref().clone())
+        let params: protocol::TasksTurnParams = if params.is_null() {
+            protocol::TasksTurnParams::default()
+        } else {
+            serde_json::from_value(params).map_err(|e| {
+                ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, e.to_string())
+            })?
+        };
+        let ask = Ask::Turn(focus_of(params.focus.as_deref())?);
+        Ok(answer(&core, ask).await?.as_ref().clone())
     })
+}
+
+/// The focus a request of the TASKS section is about: none for no id; a text that is no task's id is refused.
+fn focus_of(text: Option<&str>) -> Result<Option<TaskId>, ResponseError> {
+    OverviewAsk::from_words(text)
+        .map(|ask| ask.focus)
+        .map_err(|why| ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, why))
 }
 
 /// A refusal as the screen is told it: every reason, and the text the command would print.
