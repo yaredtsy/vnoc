@@ -29,7 +29,7 @@ answers as that event expects. **All logic is in the core**, where it is tested 
 | Event | When | `vnoc task hook …` does | Answers with | Slice |
 |---|---|---|---|---|
 | **`SessionStart`** | a session starts, resumes, is cleared, or was just compacted | **state in**: the brief of the leaf this session started, not of the parent it may hold. A parent held and nothing started: one line, *nothing is started: `vnoc task next`*. Holding none: one line, *no task in hand: `vnoc task next`*, and the tasks other sessions hold (§4). In a project with no plan: nothing | text: it becomes context | L1 |
-| **`UserPromptSubmit`** | you send a prompt | **what is new**: every change someone else made inside the part this session holds, one line for each kind, told once ([`../5-build/2-l1.md`](../5-build/2-l1.md), commit 8); an answer, a *sent back*; from L3 a message or a request. Nothing new: nothing printed. An agent that works alone gets no prompt from you, so `next` and `finish` print the same lines first | text | L1 · L3 |
+| **`UserPromptSubmit`** | you send a prompt | **what is new**: every change someone else made inside the part this session holds, one line for each kind, told once ([`../5-build/2-l1.md`](../5-build/2-l1.md), commit 8b); an answer, a *sent back*; from L3 a message or a request. Nothing new: nothing printed. An agent that works alone gets no prompt from you, so `next` and `finish` print the same lines first | text | L1 · L3 |
 | **`PostToolUse`** on `Edit\|Write` | a file was edited | **a beat**: when this agent last moved. Nothing is said. (A line for an edit outside the task is a later tightening, L9) | nothing | L1 |
 | **`Stop`** | the agent ends an answer | **nothing, by default.** With `[tasks.hooks] stop = "remind"` and a leaf started: a question, once for a leaf in a session (§3) | nothing; or exit `2` with the question | L1 |
 | **`PreCompact`** | before the conversation is summarized | says what the summary must keep: the ids of the started leaf and of the task held, and the notes of this session. The brief comes again after it, by `SessionStart` | text: instructions for the summary | L1 |
@@ -95,8 +95,8 @@ work in one checkout, or each in its own worktree; the store is the same and say
 | When | What happens |
 |---|---|
 | a session **resumes**, or was compacted | the same `session_id`, so the same name and the same task: the brief comes again |
-| a session is **cleared** (`/clear`) | Claude Code gives it a **new** `session_id`, and does not say the old one. Both run in the same program process, so the name is tied to that process too: `SessionEnd` with the reason `clear`, then `SessionStart` with the source `clear` from the same process, is the same name and the same task. The brief comes again: this is how a person starts a task with an empty context |
-| a **new session**, after the last one ended or was lost (the usage limit, a restart) | a new name, holding nothing. It is told what other sessions hold, which leaf each started, and when it last moved: *2 add comment · claude-A · 2.3 is started · last moved 10:31: `vnoc task take 2 --over` goes on with it*. The leaf that was started stays started, and its brief says who did not finish it: *look at what is written before you write* |
+| a session is **cleared** (`/clear`) | Claude Code gives it a **new** `session_id`, and does not say the old one. Both run in the same program process (`CLAUDE_PID`, in the environment of every hook and command), so the name is tied to that process too: `SessionEnd` with the reason `clear`, then `SessionStart` with the source `clear` from the same process, is the same name and the same task. The brief comes again: this is how a person starts a task with an empty context |
+| a **new session**, after the last one ended or was lost (the usage limit, a restart) | a new name, holding nothing. It is told what other sessions hold, which leaf each started, and when it last moved: *2 add comment · claude-A · 2.3 is started · last moved 12 min ago: `vnoc task take k8c2 --over` goes on with it*. The leaf that was started stays started, and its brief says who did not finish it: *look at what is written before you write* |
 | **two sessions at once** | two names, two tasks. Each sees its own; a claim stops both from taking one task; a message to a task the other holds reaches it at its next prompt |
 | **what a lost session leaves** | everything a verb wrote: the claim, the notes, the messages. The code on disk, committed or not. **Not** what the agent thought since its last note: so a note is written when something is learned, never saved for the end |
 
@@ -113,8 +113,8 @@ and those assumptions are worth stress testing", because they go stale as models
 | each hook has a switch: `[tasks.hooks] prompt = "off"` | the benchmark runs with one off, and the difference is that hook's worth ([`../4-measure/2-report-and-benchmark.md`](../4-measure/2-report-and-benchmark.md) §3) |
 | a hook that stops paying is removed | the plugin gets smaller with better models, not larger |
 
-The facts this file rests on were checked on the real program: [`../5-build/1-slices.md`](../5-build/1-slices.md) §3. Not checked:
-whether text from `PreCompact` changes what the summary keeps. The brief comes again after a compaction, so nothing depends on it.
+The facts this file rests on were checked on the real program: [`../5-build/1-slices.md`](../5-build/1-slices.md) §3. The text of
+`PreCompact` is the summary's instructions: what it asked for was kept in 4 of 5 runs. The brief comes again after a compaction, so nothing depends on it.
 
 Next: [`4-skills.md`](4-skills.md)
 

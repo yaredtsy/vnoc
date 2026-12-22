@@ -146,6 +146,7 @@ Rules that every prompt carries:
 | **L1, commit 5** | built and reviewed: `9964b83f` (`note`, `finish`, `hand-back`; the check; the commit points), as built `9c1d9496`. Four small things go first in 5b's prompt, in a commit of their own (`2-l1.md`, *Commit 5b*). The Windows side of the check (a job object) is compiled and has never run: CI runs its tests when the branch has a PR. Open: a check from a pulled file (`build/01` §6, *L1, 5*) |
 | **L1, commit 5b** | built and reviewed: `0feb8a28` (the four mends), `260a9829` (an agent proposes; `answer <id> yes\|no`; Accept and Refuse), as built `148e9d63`. Four small things go first in commit 6's prompt, in a commit of their own (`2-l1.md`, *Commit 6*) |
 | **L1, commit 6** | built and reviewed: `ab20cad1` (the four mends), `4c36960f` (`path`), as built `6c73d974`. Two older bugs found in the review go first in commit 7's prompt: a number taken for an id (`drop 1` drops the wrong task), and a task that cannot be edited after a drop |
+| **L1, commit 7** | built and reviewed: `9107bc15` (a number is not an id; an edit is checked for what it changes), `a8a6410b` (the brief), as built `778f974f`. The two checks by hand for commit 8 are done, and commit 8 is two: the hooks (8), and what others changed (8b) |
 | **flaky window tests** | for `docs/28`, none with a known cause: *a plan of two hundred tasks is drawn only for what is on screen*, *the Order at likes* (both `taskspage`), the html suite's setup. *A click on a rule's source* may be mended by `5fa65dac` (two answers in the wrong order) |
 | **guarding against the agent** | no new rule and no new code now (hooks come later): the answer with no code, one row under *later, with hooks*, and go on. These need not go to Fable |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
@@ -188,9 +189,9 @@ Open and not blocking a step: where rules, skills and documents go when a task i
 
 Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
-1. **L1, written out in `loop/5-build/2-l1.md`**: eleven commits, one prompt each, the ground first. It is TK7. What L0 found is in
-   `1-slices.md` §3. FR1 to FR9, M1, DOC1, TF1 and LOOK1 are done. Commits 1 to 6
-   are done, and reviewed. **Next: commit 7**, the brief, with four mends first. For each commit after it: read the code it names; bring what
+1. **L1, written out in `loop/5-build/2-l1.md`**: twelve commits, one prompt each, the ground first. It is TK7. What L0 found is in
+   `1-slices.md` §3. FR1 to FR9, M1, DOC1, TF1 and LOOK1 are done. Commits 1 to 7
+   are done, and reviewed. **Next: commit 8**, the hooks, with three mends first; then 8b. For each commit after it: read the code it names; bring what
    it leaves open as rows of `build/01` §6, each with your pick; write it out (files, tests, the examples of `storage/02` and
    `agents/02` that change in the same commit, the commit message); write its prompt; review its report against the diff and
    against `model/00`. Each step ends with the fixture, `tools/tasks-try` and the golden files true.
@@ -200,7 +201,7 @@ Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 4. **The documents of `build/06` §6** are brought in line when its table says, never all at once.
 5. **Open from the user's looks:** nothing.
 6. **Questions:** none open. `screens/02`'s were all answered on 2026-12-13 (`3cd8f1fb`) and are in the files.
-7. **The disk** had 4.9 GB free on 2026-12-22. Check `df -h` before each prompt; ask the user to free space below 3 GB; never delete.
+7. **The disk** had 4.3 GB free on 2026-12-23. Check `df -h` before each prompt; ask the user to free space below 3 GB; never delete.
 
 **One planner at a time.** Two sessions planning in this tree at once edit the same files; the user names which one plans.
 

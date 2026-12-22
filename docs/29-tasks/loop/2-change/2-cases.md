@@ -83,7 +83,7 @@ In case 2, the usage limit ends the session right after the note. No hook runs a
 |---|---|
 | **on disk** | the code as it was written, committed or not |
 | **lost** | what the agent was thinking since its last note |
-| **the next session** | is told at its start: *1.3 is held by a session that did not end; it last moved at 10:31: `vnoc task take 1.3` goes on with it*. It takes it, and the brief says: *look at what is written before you write*. The copy on *add comment* waits there, as in case 2 |
+| **the next session** | is told at its start: *1.3 is held by a session that did not end; it last moved 12 min ago: `vnoc task take k8c2 --over` goes on with it*. It takes it, and the brief says: *look at what is written before you write*. The copy on *add comment* waits there, as in case 2 |
 | **Readings** | the same **3**, later |
 
 ## 6. The task is in hand by another session

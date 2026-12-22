@@ -25,7 +25,7 @@ Each is one command, and each has a limit, so that opening one more thing never 
 | **an agent is given level 1 for its own task. Everything else it opens itself** | *just in time*: a path costs a line, the thing at its end costs a page. The agent loads what it chooses ([Anthropic](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents)) |
 | **what a leaf surely needs is not left to zoom**: its path, its context nodes and where each is, what holds from above | agents are poor at noticing what they miss |
 | **`outline` unfolds one level by default** | a plan is read as it was written: the top, then one branch. An agent that asks for the whole tree of a big project has filled its window with tasks that are not its own |
-| **every answer ends with the next step**: the brief's MORE; under an outline, *`vnoc task outline 2` opens add comment* | reveal on demand needs a visible door |
+| **every answer ends with the next step**: the brief's MORE; under an outline, *`vnoc task outline k8c2` opens add comment* | reveal on demand needs a visible door |
 | a planner that splits a draft is given: the draft's brief, its level (BESIDE), and what others expect from it. Not the levels below its siblings | a split is made with the level in view, and nothing further ([`../3-agent/2-writing-a-plan.md`](../3-agent/2-writing-a-plan.md)) |
 
 ## 3. A page for people
