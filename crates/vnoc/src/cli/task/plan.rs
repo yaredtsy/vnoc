@@ -9,6 +9,7 @@ use std::io::Read;
 
 use serde::Serialize;
 
+use super::work::{flags, quoted};
 use super::{pick, print_json};
 use crate::cli::args::{
     TaskAddArgs, TaskEditArgs, TaskExportArgs, TaskImportArgs, TaskMoveArgs, TaskNeedArgs,
@@ -695,33 +696,87 @@ pub async fn edit(global: &Global, args: &TaskEditArgs) -> Result<(), Failure> {
         |_| Ok(Intent::New),
         |ctx, plan| {
             let id = id_of(plan, global, "task edit", &args.id)?;
-            if let Some(node) = &args.node {
-                return Ok(edit::rename(ctx, &id, node, args.why.as_deref()));
-            }
-            Ok(edit::edit(
-                ctx,
-                &id,
-                &EditSpec {
-                    title: args.title.clone(),
-                    description: args.description.clone(),
-                    doc: doc.clone(),
-                    check: args.check.clone(),
-                    kind: args.kind.clone(),
-                    labels,
-                    assigned: args.assigned.clone(),
-                    no_code: args.no_code,
-                    review: args.review.clone(),
-                    branch: args.branch.clone(),
-                    reviewers: args.reviewer.clone(),
-                    why: args.why.clone(),
-                    touch: args.touch.clone(),
-                    node: None,
-                    due: args.due.clone(),
-                },
-            ))
+            let spec = EditSpec {
+                title: args.title.clone(),
+                description: args.description.clone(),
+                doc: doc.clone(),
+                check: args.check.clone(),
+                kind: args.kind.clone(),
+                labels,
+                assigned: args.assigned.clone(),
+                no_code: args.no_code,
+                review: args.review.clone(),
+                branch: args.branch.clone(),
+                reviewers: args.reviewer.clone(),
+                why: args.why.clone(),
+                touch: args.touch.clone(),
+                node: None,
+                due: args.due.clone(),
+            };
+            let Some(node) = &args.node else {
+                return Ok(edit::edit(ctx, &id, &spec));
+            };
+            Ok(renamed(ctx, plan, &id, node, args, spec))
         },
     )
     .await
+}
+
+/// `edit --node`: a rename. With another flag beside it (`--why` is the rename's, `--as` says who), it is refused.
+fn renamed(
+    ctx: &Ctx,
+    plan: &Plan,
+    id: &TaskId,
+    node: &str,
+    args: &TaskEditArgs,
+    spec: EditSpec,
+) -> Checked {
+    let why = args.why.as_deref();
+    let others: Vec<String> = args
+        .given
+        .iter()
+        .map(|f| f.long.clone())
+        .filter(|long| !["node", "why", "as"].contains(&long.as_str()))
+        .collect();
+    if others.is_empty() {
+        return edit::rename(ctx, id, node, why);
+    }
+    let as_name = args.as_name.as_deref();
+    let name_line = format!(
+        "vnoc task edit {id}{}",
+        flags(&[("--node", Some(node)), ("--why", why)], as_name)
+    );
+    // the rest is what was typed, without the name; `--why` goes with `--touch` when that is there, else it is the name's
+    let mut rest_line = format!("vnoc task edit {id}");
+    for flag in &args.given {
+        let long = flag.long.as_str();
+        if long == "node" || long == "as" || (long == "why" && args.touch.is_none()) {
+            continue;
+        }
+        if flag.values.is_empty() {
+            rest_line.push_str(&format!(" --{long}"));
+        }
+        for value in &flag.values {
+            // a value that starts with `-` is given with `=`, or it is read as a flag
+            let by = if value.len() > 1 && value.starts_with('-') {
+                '='
+            } else {
+                ' '
+            };
+            rest_line.push_str(&format!(" --{long}{by}{}", quoted(value)));
+        }
+    }
+    rest_line.push_str(&flags(&[], as_name));
+    let rest_spec = EditSpec {
+        why: args.touch.as_ref().and(spec.why.clone()),
+        ..spec
+    };
+    edit::node_is_alone(
+        &plan.label(id),
+        &others,
+        (&name_line, edit::rename(ctx, id, node, why)),
+        (&rest_line, edit::edit(ctx, id, &rest_spec)),
+    )
 }
 
 pub async fn move_(global: &Global, args: &TaskMoveArgs) -> Result<(), Failure> {

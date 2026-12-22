@@ -858,11 +858,15 @@ fn do_verb(state: &State, params: &protocol::TasksDoParams) -> Result<DoAnswer, 
             };
             Verb::Approve { id, without }
         }
-        "send-back" => Verb::SendBack {
-            on: act::proposal_of(&store.read_log(&id)),
-            line: params.line.clone().unwrap_or_default(),
-            id,
-        },
+        "send-back" => {
+            let log = store.read_log(&id);
+            Verb::SendBack {
+                on: act::proposal_of(&log),
+                waiting: act::waiting_on(&log),
+                line: params.line.clone().unwrap_or_default(),
+                id,
+            }
+        }
         "drop" => Verb::Drop {
             id,
             why: params.line.clone().unwrap_or_default(),

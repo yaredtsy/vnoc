@@ -584,7 +584,7 @@ fn words(text: &Option<String>) -> Option<String> {
 }
 
 /// A text as a shell takes it back, in a line that a refusal offers.
-fn quoted(text: &str) -> String {
+pub(super) fn quoted(text: &str) -> String {
     let text = text.replace(['\r', '\n'], " ");
     if text.contains(['"', '$', '`', '\\', '!']) {
         format!("'{}'", text.replace('\'', "'\\''"))
@@ -594,7 +594,7 @@ fn quoted(text: &str) -> String {
 }
 
 /// ` --flag "text"` for each that was given, and ` --as name` when the command had it: a line a refusal offers runs under the same name.
-fn flags(given: &[(&str, Option<&str>)], as_name: Option<&str>) -> String {
+pub(super) fn flags(given: &[(&str, Option<&str>)], as_name: Option<&str>) -> String {
     let mut out: String = given
         .iter()
         .filter_map(|(flag, value)| value.map(|v| format!(" {flag} {}", quoted(v))))

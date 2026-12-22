@@ -108,9 +108,66 @@ impl Cli {
         I: IntoIterator<Item = T>,
         T: Into<std::ffi::OsString> + Clone,
     {
-        let matches = Cli::definition().try_get_matches_from(args)?;
-        Cli::from_arg_matches(&matches)
+        let definition = Cli::definition();
+        let matches = definition.clone().try_get_matches_from(args)?;
+        let mut cli = Cli::from_arg_matches(&matches)?;
+        if let Command::Task(TaskCommand::Edit(edit)) = &mut cli.command {
+            edit.given = given_flags(&definition, &matches, &["task", "edit"]);
+        }
+        Ok(cli)
     }
+}
+
+/// A flag of a command as the command line gave it: its long name, and what it was given (nothing for a switch).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GivenFlag {
+    pub long: String,
+    pub values: Vec<String>,
+}
+
+/// The flags of the command at `path` that were typed, in the order the command defines them; the global ones (`--json`, `--root`, …) are not the command's own.
+/// Read from what clap parsed, so that a flag added to a command is here without a line of its own.
+fn given_flags(
+    definition: &clap::Command,
+    matches: &clap::ArgMatches,
+    path: &[&str],
+) -> Vec<GivenFlag> {
+    let mut command = definition;
+    let mut matches = matches;
+    for name in path {
+        let (Some(below), Some(under)) = (
+            command.find_subcommand(name),
+            matches.subcommand_matches(name),
+        ) else {
+            return Vec::new();
+        };
+        command = below;
+        matches = under;
+    }
+    command
+        .get_arguments()
+        .filter(|arg| !arg.is_global_set())
+        .filter(|arg| {
+            matches.value_source(arg.get_id().as_str())
+                == Some(clap::parser::ValueSource::CommandLine)
+        })
+        .filter_map(|arg| {
+            let values = if arg.get_action().takes_values() {
+                matches
+                    .get_raw(arg.get_id().as_str())
+                    .into_iter()
+                    .flatten()
+                    .map(|v| v.to_string_lossy().into_owned())
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            Some(GivenFlag {
+                long: arg.get_long()?.to_string(),
+                values,
+            })
+        })
+        .collect()
 }
 
 /// Whether the command at `path` (its names from the first, none for `vnoc` itself) starts the driver. Of `tour`, only `add` reads the code.
@@ -713,6 +770,9 @@ pub struct TaskEditArgs {
     pub node: Option<String>,
     #[arg(long = "as", value_name = "NAME")]
     pub as_name: Option<String>,
+    /// the flags as they were typed, filled by [`Cli::parse_args`]: `--node` is made with no other, and names the ones that came with it
+    #[arg(skip)]
+    pub given: Vec<GivenFlag>,
 }
 
 #[derive(Debug, Args)]

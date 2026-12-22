@@ -101,6 +101,20 @@ impl Address {
         Ok(Address { path, name })
     }
 
+    /// The address as a shell takes it back, in a line that is offered to be run: bare when nothing in it means anything to a shell, else in single quotes
+    /// (`web/api.ts::routes."/posts"` keeps its quotes).
+    pub fn typed(&self) -> String {
+        let text = self.to_string();
+        if text
+            .chars()
+            .all(|c| c.is_alphanumeric() || "_./:#-@+,=".contains(c))
+        {
+            text
+        } else {
+            format!("'{}'", text.replace('\'', "'\\''"))
+        }
+    }
+
     /// A function or a class has a name; a file and a folder have none; a kind this version does not know agrees with either.
     pub fn agrees(&self, kind: &Kind) -> bool {
         match kind {

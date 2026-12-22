@@ -2104,6 +2104,7 @@ fn an_agents_title_and_description_are_a_proposal_that_changes_nothing_and_is_on
         "{said}"
     );
     assert!(!said.contains("made at once"), "{said}");
+    assert!(!said.contains("WHAT EACH LEAF IS TOLD"), "nothing changed: {said}");
     assert_eq!(before, file_of(&p, "k1b1"), "nothing in task.toml changes");
     let rows = proposals(&p);
     assert_eq!(rows.len(), 1, "{rows:?}");
@@ -2135,6 +2136,10 @@ fn an_agents_title_and_description_are_a_proposal_that_changes_nothing_and_is_on
         0,
     );
     assert!(said.contains("made at once: --check\n"), "{said}");
+    assert!(
+        said.contains("WHAT EACH LEAF IS TOLD"),
+        "something was made: {said}"
+    );
     assert!(file_of(&p, "k1b1").contains("check = \"pytest -q\""));
     assert!(!file_of(&p, "k1b1").contains("Like one post"));
     let rows = proposals(&p);
@@ -6176,4 +6181,297 @@ fn the_line_that_leave_names_runs() {
         ],
         0,
     );
+}
+
+// ------------------------------------------------------------------------------------------------------------ every flag of an edit is made or refused
+
+/// The words of a line that is offered between backticks, as a shell reads them: `"…"` and `'…'` are one word each, `\'` outside quotes is a quote.
+fn shell_words(line: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word: Option<String> = None;
+    let mut quote: Option<char> = None;
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => word.get_or_insert_with(String::new).push(c),
+            None if c == '"' || c == '\'' => {
+                quote = Some(c);
+                word.get_or_insert_with(String::new);
+            }
+            None if c == '\\' => word.get_or_insert_with(String::new).extend(chars.next()),
+            None if c.is_whitespace() => words.extend(word.take()),
+            None => word.get_or_insert_with(String::new).push(c),
+        }
+    }
+    words.extend(word);
+    words
+}
+
+/// The `vnoc` commands a refusal offers, as arguments.
+fn lines_offered(said: &str) -> Vec<Vec<String>> {
+    said.split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|line| line.starts_with("vnoc "))
+        .map(|line| shell_words(line)[1..].to_vec())
+        .collect()
+}
+
+fn refs(words: &[String]) -> Vec<&str> {
+    words.iter().map(String::as_str).collect()
+}
+
+/// Every flag `edit` has, read from the command itself: a flag added later is here with no line of this test.
+fn flags_of_edit() -> Vec<(String, bool)> {
+    let mut definition = vnoc::cli::Cli::definition();
+    definition.build();
+    let edit = definition
+        .find_subcommand("task")
+        .and_then(|task| task.find_subcommand("edit"))
+        .unwrap();
+    edit.get_arguments()
+        .filter(|a| !a.is_global_set())
+        .filter_map(|a| Some((a.get_long()?.to_string(), a.get_action().takes_values())))
+        .filter(|(long, _)| !["node", "why", "as", "help"].contains(&long.as_str()))
+        .collect()
+}
+
+#[test]
+fn edit_node_with_any_other_flag_is_refused_by_name_for_you_and_for_an_agent_and_writes_nothing() {
+    let p = proposing("node-alone");
+    let file = scratch("node-alone-file").join("words.md");
+    std::fs::write(&file, "words\n").unwrap();
+    let file = file.to_string_lossy().into_owned();
+    let flags = flags_of_edit();
+    assert!(flags.len() >= 16, "{flags:?}");
+    let new = "blog/store/likes.py::like_count";
+    for (long, takes) in &flags {
+        let value = match long.as_str() {
+            "title" => "Like a post",
+            "description" => "one like of one user on one post",
+            "doc" => "plan.md",
+            "file" => file.as_str(),
+            "always" => "true",
+            "at" => "1",
+            "check" => "pytest -q",
+            "kind" => "bug",
+            "due" => "2026-12-20",
+            "label" => "area=likes",
+            "assigned" => "claude",
+            "no-code" => "false",
+            "review" => "true",
+            "branch" => "likes",
+            "reviewer" => "you",
+            "touch" => "blog/models/like.py::Like",
+            _ => "x",
+        };
+        let flag = format!("--{long}");
+        let mut args = vec!["task", "edit", "k1b3", "--node", new, flag.as_str()];
+        if *takes {
+            args.push(value);
+        }
+        if ["file", "always", "at", "remove"].contains(&long.as_str()) {
+            args.extend(["--doc", "plan.md"]);
+        }
+        let said = p.refuses("one", &args);
+        assert!(
+            said.contains("does nothing else: ") && said.contains(&format!("`{flag}`")),
+            "{flag}: {said}"
+        );
+        let mut yours = args.clone();
+        yours.extend(["--as", "you"]);
+        let before = tasks::snapshot(&p.root);
+        let out = p.run(&yours);
+        assert_eq!(code(&out), 2, "{flag}: {}", text(&out.stdout));
+        assert!(
+            p.said(&out).contains(&format!("`{flag}`")),
+            "{flag}: {}",
+            p.said(&out)
+        );
+        assert_eq!(before, tasks::snapshot(&p.root), "{flag} wrote");
+    }
+    // `--why`, `--as` and `--json` go with it
+    let out = p.run(&[
+        "task",
+        "edit",
+        "k1b3",
+        "--node",
+        new,
+        "--why",
+        "it counts",
+        "--as",
+        "you",
+        "--json",
+    ]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+}
+
+#[test]
+fn the_two_commands_a_refused_node_offers_run_as_printed_for_you_and_for_an_agent() {
+    let new = "blog/store/likes.py::like_count";
+    for agent in [false, true] {
+        let p = proposing(&format!("node-offered-{agent}"));
+        let mut args = vec![
+            "task",
+            "edit",
+            "k1b3",
+            "--node",
+            new,
+            "--why",
+            "it counts, it doesn't fetch",
+            "--title",
+            "Count a post's \"likes\" for $0",
+            "--check",
+            "pytest -q",
+            "--label",
+            "area=likes",
+            "--label",
+            "size=small",
+        ];
+        if !agent {
+            args.extend(["--as", "you"]);
+        }
+        let said = if agent {
+            p.refuses("one", &args)
+        } else {
+            let out = p.run(&args);
+            assert_eq!(code(&out), 2, "{}", text(&out.stdout));
+            p.said(&out)
+        };
+        assert!(said.contains("1.1.3: `--node` renames a planned node and does nothing else: `--title`, `--check` and `--label` do not go with it"), "{said}");
+        let lines = lines_offered(&said);
+        assert_eq!(lines.len(), 2, "{said}");
+        for line in &lines {
+            if agent {
+                p.says("one", &refs(line), 0);
+            } else {
+                p.ok(&refs(line));
+            }
+        }
+        let file = file_of(&p, "k1b3");
+        assert!(
+            file.contains("check = \"pytest -q\"") && file.contains("size"),
+            "{file}"
+        );
+        if agent {
+            let rows = proposals(&p);
+            assert!(
+                rows.iter()
+                    .any(|r| r.contains("renamed") && r.contains("like_count")),
+                "{rows:?}"
+            );
+            assert!(
+                rows.iter().any(|r| r.contains("Count a post's")),
+                "{rows:?}"
+            );
+        } else {
+            assert!(file.contains(new), "{file}");
+            assert!(file.contains("Count a post's"), "{file}");
+        }
+    }
+}
+
+#[test]
+fn a_half_of_a_refused_node_that_would_be_refused_too_says_why_and_is_not_offered() {
+    let p = proposing("node-half");
+    // a date is yours: the rest would be refused, so only the name's command is offered
+    let said = p.refuses(
+        "one",
+        &[
+            "task",
+            "edit",
+            "k1b3",
+            "--node",
+            "blog/store/likes.py::like_count",
+            "--due",
+            "2026-12-20",
+        ],
+    );
+    assert!(
+        said.contains("refused: 2 reasons") && said.contains("a date is yours"),
+        "{said}"
+    );
+    let lines = lines_offered(&said);
+    assert!(
+        lines.iter().any(|l| l.contains(&"--node".to_string())),
+        "{said}"
+    );
+    assert!(
+        !said.contains("one command for the name, and one for the rest"),
+        "{said}"
+    );
+    p.says("one", &refs(&lines[0]), 0);
+}
+
+#[test]
+fn edit_touch_with_no_why_is_refused_and_the_line_it_offers_runs() {
+    let p = proposing("lone-touch");
+    let said = p.refuses(
+        "one",
+        &[
+            "task",
+            "edit",
+            "k1b3",
+            "--touch",
+            "blog/models/like.py::Like",
+        ],
+    );
+    assert!(
+        said.contains("with no `--why` nothing is done with it"),
+        "{said}"
+    );
+    let lines = lines_offered(&said);
+    p.says("one", &refs(&lines[0]), 0);
+}
+
+#[test]
+fn send_back_on_an_approved_task_with_a_proposal_names_the_no_of_the_proposal() {
+    let p = proposing("send-back-no");
+    p.says(
+        "one",
+        &["task", "edit", "k1b1", "--title", "Like a post"],
+        0,
+    );
+    let out = p.run(&["task", "send-back", "k1b1", "no", "--as", "you"]);
+    assert_eq!(code(&out), 2);
+    let said = p.said(&out);
+    assert!(
+        said.contains("say no to what was proposed: `vnoc task answer k1b1 no --why \"…\"`"),
+        "{said}"
+    );
+    assert!(!said.contains("call it off"), "{said}");
+    // two wait: each no says which
+    p.says(
+        "one",
+        &[
+            "task",
+            "edit",
+            "k1b1",
+            "--node",
+            "blog/models/like.py::Liked",
+        ],
+        0,
+    );
+    let out = p.run(&["task", "send-back", "k1b1", "no", "--as", "you"]);
+    let said = p.said(&out);
+    assert!(
+        said.contains("--of replanned`") && said.contains("--of renamed`"),
+        "{said}"
+    );
+    for line in lines_offered(&said) {
+        let mut args = refs(&line);
+        args.extend(["--as", "you"]);
+        p.ok(&args);
+    }
+    assert!(proposals(&p).is_empty());
+}
+
+#[test]
+fn a_move_under_a_task_that_writes_is_refused_under_that_tasks_name() {
+    let p = proposing("move-under-leaf");
+    let out = p.run(&["task", "move", "k1c2", "--under", "k1b1", "--as", "you"]);
+    assert_eq!(code(&out), 2);
+    let said = p.said(&out);
+    assert!(said.contains("1. 1.1.1: is a leaf"), "{said}");
 }

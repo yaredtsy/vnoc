@@ -260,11 +260,12 @@ pub enum Verb {
         id: TaskId,
         without: Vec<TaskId>,
     },
-    /// `on`: the record that was refused ([`proposal_of`])
+    /// `on`: the record that was refused ([`proposal_of`]); `waiting`: what an agent proposed on the task and you have not answered ([`waiting_on`])
     SendBack {
         id: TaskId,
         line: String,
         on: EntryId,
+        waiting: Vec<String>,
     },
     Drop {
         id: TaskId,
@@ -288,6 +289,16 @@ pub fn proposal_of(log: &Log) -> EntryId {
         })
         .or_else(|| log.records.first().and_then(|r| r.head().map(|h| h.id)))
         .unwrap_or_else(|| EntryId::entry(1).expect("1 is an entry"))
+}
+
+/// The proposals that wait on a task for your yes or no, by name: what [`answer`] can answer.
+pub fn waiting_on(log: &Log) -> Vec<String> {
+    turn::open_proposals(log)
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| ANSWERED.contains(name))
+        .map(str::to_string)
+        .collect()
 }
 
 /// One state that changes.
@@ -459,9 +470,14 @@ pub fn act(plan: &Plan, computed: &Computed, who: &Who, verb: &Verb) -> Result<D
             only_you(who, "approve")?;
             approve(plan, computed, &by, id, without)
         }
-        Verb::SendBack { id, line, on } => {
+        Verb::SendBack {
+            id,
+            line,
+            on,
+            waiting,
+        } => {
             only_you(who, "send-back")?;
-            send_back(plan, &by, id, line, *on)
+            send_back(plan, &by, id, line, *on, waiting)
         }
         Verb::Drop { id, why } => {
             only_you(who, "drop")?;
@@ -648,6 +664,7 @@ fn send_back(
     id: &TaskId,
     line: &str,
     on: EntryId,
+    waiting: &[String],
 ) -> Result<Done, Vec<Refusal>> {
     if plan.task(id).is_none() {
         return Err(missing(id));
@@ -663,7 +680,24 @@ fn send_back(
     }
     let state = stored_of(plan, id);
     if arrow_of(state, VerbName::SendBack).is_none() {
-        let (why, fix) = no_arrow(VerbName::SendBack, state, id);
+        let (why, mut fix) = no_arrow(VerbName::SendBack, state, id);
+        // what is meant by a no on an approved task with a proposal on it: the no of the proposal. A dropped task took its proposals with it
+        if !waiting.is_empty() && state != Stored::Dropped {
+            fix = waiting
+                .iter()
+                .map(|of| {
+                    let of = if waiting.len() > 1 {
+                        format!(" --of {of}")
+                    } else {
+                        String::new()
+                    };
+                    format!(
+                        "say no to what was proposed: `vnoc task answer {id} no --why \"…\"{of}`"
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+        }
         return Err(refuse(id, plan, why, fix));
     }
     let again = format!("vnoc task plan --replace {id} --file <file>");
@@ -1634,6 +1668,7 @@ mod tests {
                 id: id.clone(),
                 line: "no".to_string(),
                 on: EntryId::entry(1).unwrap(),
+                waiting: Vec::new(),
             },
             VerbName::Drop => Verb::Drop {
                 id: id.clone(),
@@ -2189,6 +2224,7 @@ mod tests {
                     id: whole.clone(),
                     line: line.to_string(),
                     on: EntryId::entry(1).unwrap(),
+                    waiting: Vec::new(),
                 },
             )
             .expect_err("a line is required");
@@ -2201,6 +2237,7 @@ mod tests {
                 id: whole.clone(),
                 line: "  Split the feed change.  ".to_string(),
                 on: EntryId::entry(1).unwrap(),
+                waiting: Vec::new(),
             },
         )
         .unwrap();

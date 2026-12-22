@@ -1138,6 +1138,7 @@ pub fn buttons(plan: &Plan, computed: &Computed, id: &TaskId) -> Vec<Button> {
             id: id.clone(),
             line: "x".to_string(),
             on: act::proposal_of(&Log::default()),
+            waiting: Vec::new(),
         }) {
             out.push(Button {
                 verb: "send-back",

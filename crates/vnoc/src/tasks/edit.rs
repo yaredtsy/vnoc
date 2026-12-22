@@ -554,6 +554,16 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
             file.reviewers = Some(stages);
         }
     }
+    if let Some(touch) = &spec.touch
+        && spec.why.is_none()
+    {
+        let typed = Address::parse(touch).map_or_else(|_| touch.clone(), |a| a.typed());
+        refusals.push(Refusal::new(
+            Some(&label),
+            format!("`--touch {touch}` names the read whose why `--why` changes: with no `--why` nothing is done with it"),
+            format!("`vnoc task edit {id} --why \"…\" --touch {typed}`"),
+        ));
+    }
     if let Some(why) = &spec.why {
         let target = match &spec.touch {
             Some(n) => match Address::parse(n) {
@@ -676,6 +686,10 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
         }],
     );
     checked.answer.dry_run = false;
+    // only a proposal: no leaf is told anything new
+    if nothing_else && !proposed.is_empty() {
+        checked.answer.told.clear();
+    }
     checked.answer.proposed = proposed;
     if agents_words {
         checked.answer.made = made_at_once(spec);
@@ -685,6 +699,55 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
         }
     }
     checked
+}
+
+/// `edit --node` renames a planned node and does nothing else: with another flag of `edit` beside it the command is refused and those flags are named,
+/// with a command for each half. `name` is what `--node` alone would do, and `rest` what the other flags alone would do, each with the line that runs it:
+/// a half that would be refused gives its reasons here, and its line is not offered.
+pub fn node_is_alone(
+    label: &str,
+    others: &[String],
+    name: (&str, Checked),
+    rest: (&str, Checked),
+) -> Checked {
+    let named: Vec<String> = others.iter().map(|flag| format!("`--{flag}`")).collect();
+    let said = match named.as_slice() {
+        [one] => format!("{one} does not go with it"),
+        [first @ .., last] => format!("{} and {last} do not go with it", first.join(", ")),
+        [] => return name.1,
+    };
+    let fix = match (name.1.is_refused(), rest.1.is_refused()) {
+        (false, false) => format!(
+            "one command for the name, and one for the rest:\n`{}`\n`{}`",
+            name.0, rest.0
+        ),
+        (false, true) => format!(
+            "the name alone: `{}`; then the rest, once what is below is mended",
+            name.0
+        ),
+        (true, false) => format!(
+            "the rest alone: `{}`; then the name, once what is below is mended",
+            rest.0
+        ),
+        (true, true) => {
+            "mend what is below, then give the name in one command and the rest in another"
+                .to_string()
+        }
+    };
+    let mut refusals = vec![Refusal::new(
+        Some(label),
+        format!("`--node` renames a planned node and does nothing else: {said}"),
+        fix,
+    )];
+    for refusal in name.1.refusals.into_iter().chain(rest.1.refusals) {
+        if !refusals.contains(&refusal) {
+            refusals.push(refusal);
+        }
+    }
+    Checked {
+        refusals,
+        ..Checked::default()
+    }
 }
 
 /// The flags of an `edit` beside `--title` and `--description`: an agent's are made at once, and the answer says which.
@@ -1113,7 +1176,8 @@ pub fn move_to(ctx: &Ctx, id: &TaskId, to: &MoveTo) -> Checked {
     if let Some(p) = &parent
         && let Some(refusal) = cannot_take_children(plan, p)
     {
-        return refused(Some(&label), refusal.why, refusal.fix);
+        // under the name of the task it is about: the one that would take a child
+        return refused(refusal.task.as_deref(), refusal.why, refusal.fix);
     }
     if parent != node.file.parent
         && let Some((why, fix)) = super::work::move_breaks(plan, id, parent.as_ref(), true)

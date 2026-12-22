@@ -336,14 +336,12 @@ pub async fn approve(global: &Global, args: &TaskApproveArgs) -> Result<(), Fail
 pub async fn send_back(global: &Global, args: &TaskSendBackArgs) -> Result<(), Failure> {
     run(global, "task send-back", args.as_name.as_deref(), |world| {
         let id = pick(global, "task send-back", world.plan, &args.id)?;
-        let on = world.ctx.logs.get(&id).map_or_else(
-            || act::proposal_of(&crate::tasks::log::Log::default()),
-            act::proposal_of,
-        );
+        let log = world.ctx.logs.get(&id).cloned().unwrap_or_default();
         Ok(Verb::SendBack {
-            id,
             line: args.line.clone().unwrap_or_default(),
-            on,
+            on: act::proposal_of(&log),
+            waiting: act::waiting_on(&log),
+            id,
         })
     })
     .await
