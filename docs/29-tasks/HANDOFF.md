@@ -136,6 +136,11 @@ Rules that every prompt carries:
 | **FR7** | built and reviewed: `dd19f7b1` (FR6's owed), `3d9126ec` (documents with any names), as built `e185d63e`. One DOCUMENTS block; `plan` stays, `rules` is a `[[task.doc]]`. **Owed, as the first commit of FR8's prompt** (`build/01` §6, FR8): a document's line breaks kept on screen; the once-only notices are `plan`'s only; an agent may write any document. The 10 `--test cli` failures: this worktree has no debug drivers, and the prebuilt ones report old versions |
 | **FR8** | built and reviewed: `fedda915` (FR7's owed), `58ace286` (the child limit), as built `6bebc17f`. A count after a parent's name outside its limit; the top's in the page's head. Owed to FR9's first commit: a missing side of `children` falls back; under the minimum is `single` |
 | **M1** | done and reviewed: `f72ccf63` (`main` merged in, nine conflicts toward both), as built `8c604190`. `main`'s HTML viewer works on the branch. Two window tests failed once and passed on rerun (*a plan of two hundred tasks is drawn only for what is on screen*; the html suite's setup): for `docs/28` |
+| **FR9** | built and reviewed: `2f12071a` (FR8's owed), `e3f9f2df` (HTML documents for people), as built `597f3609`. A page is named in a brief and never printed; it runs only in `main`'s sandboxed frame |
+| **DOC1** | built and reviewed, from the user's look at FR9: `48f3dbfe` (the order of a task's documents, `--at`), `410df579` (one viewer; the panel resizes), as built `7587739a`. Its window suites ran in TF1's first commit |
+| **TF1** | built and reviewed, from the user's look at DOC1: `d7820f47`, `75b06004` (one focus for the TASKS tree and the page), as built `c05b5fac` |
+| **LOOK1** | built and reviewed, from the user's look at TF1: `eb994dc9` (WRITE and READS), `c6bafc66` (planned nodes off by default, a switch that shows it), `913fbce8` (one selection, shown in the tree), as built `003b5020`, two window tests `5fa65dac`. Seen by the reviewer: in a narrow side bar a planned file's row in the Structure tree shows *created by the first of …* and no name |
+| **flaky window tests** | for `docs/28`, none with a known cause: *a plan of two hundred tasks is drawn only for what is on screen*, *the Order at likes* (both `taskspage`), the html suite's setup. *A click on a rule's source* may be mended by `5fa65dac` (two answers in the wrong order) |
 | **guarding against the agent** | no new rule and no new code now (hooks come later): the answer with no code, one row under *later, with hooks*, and go on. These need not go to Fable |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
 | TK4 and on | each has rows in `build/01` §6 |
@@ -177,23 +182,16 @@ Open and not blocking a step: where rules, skills and documents go when a task i
 
 Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
-1. **FR9 (HTML documents)** (FR1 to FR8 and M1 are done; the user went on without the look after FR5). FR9's prompt starts with what FR8 owes (§6). **The user looks by hand after FR9.** For each: read the code its row names (the row says where the
-   thing is today, not every line that changes); bring what the row leaves open as rows of `build/01` §6, each with your pick;
-   write the step out under it in `build/06`, in the form of `build/03` (files, tests, the examples of `storage/02` and
+1. **L1 of `loop/5-build/1-slices.md`** (its §3 has what L0 found; its §4 is L1): work one task from the store, with the plugin's
+   hooks and a benchmark. It is TK7. FR1 to FR9, M1, DOC1, TF1 and LOOK1 are done. For each part: read the code it names; bring what
+   it leaves open as rows of `build/01` §6, each with your pick; write it out (files, tests, the examples of `storage/02` and
    `agents/02` that change in the same commit, the commit message); write its prompt; review its report against the diff and
-   against `model/00`. Each step ends with the fixture, `tools/tasks-try` and the golden files true. **The user looks by hand after
-   FR5 and after FR8**; their notes become rows of `build/01` §6.
-2. **L1 of `loop/5-build/1-slices.md`** (its §3 has what L0 found; its §4 is L1). TK7 is that L1
-   (work one task from the store, with the plugin's hooks and a benchmark); the line below is then replaced by it.
-   **Then TK7 and the skill's first page**, as `build/06` §5 has it: a claim on any task, `next`, `take`, `finish`. No screen; the
-   user tries it in a terminal with a real agent on Miniblog's likes plan. Then the Board's drags and its verbs. TK7's text in
-   `build/03` is written again first: it also asks for a fix already made (`e9843c6`), and carries what the user's rule of
-   2026-12-13 puts after the core (a rule note's own `check:`).
+   against `model/00`. Each step ends with the fixture, `tools/tasks-try` and the golden files true.
+2. **Then L2 to L9**, in the order of `loop/5-build/1-slices.md` §2. `loop/README.md`, *Still open*, says what must be decided, and by which slice.
 3. **Before TK12: phase 2 (`build/04`) is read against the model and written again** (`build/06` §5): no unit, no merge leaf; a
    meeting is a question only in two places; a landing is one message. Bring it to Fable if a rule of `model/03` does not hold.
 4. **The documents of `build/06` §6** are brought in line when its table says, never all at once.
-5. **Open from the user's look:** the Order's tangle at the top of `--big`. Look again after FR5: the Order then draws needs only,
-   and a meeting is no need.
+5. **Open from the user's looks:** nothing.
 6. **Questions:** none open. `screens/02`'s were all answered on 2026-12-13 (`3cd8f1fb`) and are in the files.
 7. **The disk** had 9.9 GB free on 2026-12-16. Check `df -h` before each prompt; ask the user to free space below 3 GB; never delete.
 
