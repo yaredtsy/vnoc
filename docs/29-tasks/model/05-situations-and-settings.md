@@ -98,7 +98,7 @@ changed-under = "agent"        # one name, over its family
 | `wide` | `plan-check` | a parent with more children than its limit ([`00`](00-one-rule.md) §2). It has a built-in row of its own: `show` in every preset. `ok = { wide = "…" }` answers it in the plan |
 | `single` | `plan-check` | a parent with fewer children than its limit, one at the least. The same built-in row: `show` |
 | `similar` | `plan-check` | a `creates` with the same name as something else ([`02`](02-ghosts-and-new-code.md) §5) |
-| `replanned` | `plan-change` | an agent changes the **description** of a leaf under what it holds |
+| `replanned` | `plan-change` | an agent changes the **title or the description** of a task under what it holds. Not on a task that is still proposed or a draft: nothing approved changes there |
 | `renamed` | `plan-change` | a planned node gets another name or place: proposed by the agent before it is built, or at `finish` when it was built that way (*the same?*). After a yes every task that reads the node follows ([`02`](02-ghosts-and-new-code.md) §1) |
 | `asked-up` | `plan-change` | an agent asks for something it cannot decide in the task it holds (`ask`). It goes to you |
 | `out-of-scope` | `plan-change` | a subtask writes outside its draft's scope |

@@ -142,6 +142,7 @@ Rules that every prompt carries:
 | **LOOK1** | built and reviewed, from the user's look at TF1: `eb994dc9` (WRITE and READS), `c6bafc66` (planned nodes off by default, a switch that shows it), `913fbce8` (one selection, shown in the tree), as built `003b5020`, two window tests `5fa65dac`. Seen by the reviewer: in a narrow side bar a planned file's row in the Structure tree shows *created by the first of …* and no name |
 | **L1, commit 1** | built and reviewed: `305f8d6d` (a task is held by a session's name, no place in any state), as built `1ea210b7`. `drop`, `delete` and `move` do not look at a claim yet: rows of `build/01` §6, for commit 4 |
 | **L1, commit 2** | built and reviewed: `8ce10ab0` (six default kinds), as built `c3a154ff`. Commit 3 is `1168fb28`, documents only |
+| **L1, commit 4** | built and reviewed: `7f886978` (`next` and `take`; a claim in `drop`, `delete` and `move`), as built `401d6ff6`. Open: a leaf assigned to you, taken by an agent by name (`build/01` §6, *L1, 5*) |
 | **flaky window tests** | for `docs/28`, none with a known cause: *a plan of two hundred tasks is drawn only for what is on screen*, *the Order at likes* (both `taskspage`), the html suite's setup. *A click on a rule's source* may be mended by `5fa65dac` (two answers in the wrong order) |
 | **guarding against the agent** | no new rule and no new code now (hooks come later): the answer with no code, one row under *later, with hooks*, and go on. These need not go to Fable |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
@@ -184,9 +185,9 @@ Open and not blocking a step: where rules, skills and documents go when a task i
 
 Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
-1. **L1, written out in `loop/5-build/2-l1.md`**: ten commits, one prompt each, the ground first. It is TK7. What L0 found is in
-   `1-slices.md` §3. FR1 to FR9, M1, DOC1, TF1 and LOOK1 are done. Commits 1, 2 and
-   3 are done, and reviewed. **Next: commit 4**, `next` and `take`: every row of `build/01` §6 that it needs is decided or has a pick. For each commit after it: read the code it names; bring what
+1. **L1, written out in `loop/5-build/2-l1.md`**: eleven commits, one prompt each, the ground first. It is TK7. What L0 found is in
+   `1-slices.md` §3. FR1 to FR9, M1, DOC1, TF1 and LOOK1 are done. Commits 1 to 4
+   are done, and reviewed. **Next: commit 5**, `note`, `finish` and `hand-back`, then 5b. For each commit after it: read the code it names; bring what
    it leaves open as rows of `build/01` §6, each with your pick; write it out (files, tests, the examples of `storage/02` and
    `agents/02` that change in the same commit, the commit message); write its prompt; review its report against the diff and
    against `model/00`. Each step ends with the fixture, `tools/tasks-try` and the golden files true.

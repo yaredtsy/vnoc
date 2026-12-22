@@ -47,7 +47,7 @@ loop
 │   └── 2-report-and-benchmark.md   the report of a task · the benchmark of the tool
 └── 5-build/                THE ORDER
     ├── 1-slices.md             three phases, L0 to L9, each slice ending with a real agent and a number
-    └── 2-l1.md                 L1, written out: ten commits, the ground first
+    └── 2-l1.md                 L1, written out: eleven commits, the ground first
 ```
 
 ## What you said, and where it is

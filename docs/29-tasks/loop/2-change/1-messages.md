@@ -158,7 +158,7 @@ Everything is a line appended to a task's log, written under the store's lock. T
 | a **note** (exists) | the task where it was said | who, when, the text |
 | a **copy** | each task it was passed to | what it was passed from · where it began · who passed it · its own words, if any |
 | an **answer** | the task that answered | which copy · kept, or not mine · the why |
-| a **request**, and its **answer** (§9) | the task that would change | the change, as it was asked · who asks · the why · whether it is the second time — which request · yes, no, or ask the user · the why |
+| a **request**, and its **answer** (§9) | the task that would change | the change, as it was asked · who asks · the why · whether it is the second time — which request · yes, no, or ask the user · the why, or the words of the handoff. Your question about it, and each session's answer, are lines under it |
 
 | When the session is lost | What is there |
 |---|---|
@@ -183,12 +183,12 @@ change is made at once.
 
  claude-A   at its next prompt, or in the answer of its next command:
             claude-B asks: move 2.1 under 5 clean-up · "it belongs to the clean-up"
-              vnoc task answer e9 yes  ·  no --why "…"  ·  ask-user
+              vnoc task answer e9 yes --next "…"  ·  no --why "…"  ·  ask-user
 ```
 
 | The holder answers | Then |
 |---|---|
-| **`yes`** | **the change is checked again, and made.** What moves is let go by its holder in the same change: a started leaf is `todo` again with a handoff, and a claim on what moves goes. If it is not possible any more (the leaf was finished, its new parent is gone), nothing is changed, the request is closed, and both are told why |
+| **`yes`**, with `--next "…"` when a started leaf moves | **the change is checked again, and made.** What moves is let go by its holder in the same change: a started leaf is `todo` again, and a claim on what moves goes. **`--next` is the words of its handoff**, as in `hand-back`: whoever goes on with the leaf reads them first. Without it a `yes` on a started leaf is refused, and says so. If it is not possible any more (the leaf was finished, its new parent is gone), nothing is changed, the request is closed, and both are told why |
 | **`no --why "…"`** | nothing changes. The asker is told, with the why. It may **ask once more**, with its answer to that why |
 | a second **`no`** | it goes to you, in *Your turn*: the change, and both reasons |
 | **`ask-user`** | it goes to you at once |
@@ -198,8 +198,9 @@ change is made at once.
 | **nobody waits for an answer.** The asker goes on with other work, and the holder with its own; the answer reaches the asker as the request reached the holder | two sessions that wait for each other are two sessions that stopped |
 | **a quiet holder is not asked**: the request goes to *Your turn* directly. So does one that is still open when its holder goes quiet ([`../3-agent/3-hooks.md`](../3-agent/3-hooks.md) §3) | a session that ended would never answer. Quiet is computed from the last beat, so nothing has to notice it |
 | **you can always do it at once.** Your own change asks nobody: it is made, and the holder is told: *2.1, which you started, was moved under 5 by the user: stop work on it* | an agent does not refuse you |
-| in *Your turn* a request has two buttons: **Do it** and **Leave it**. Both sessions are told | it is settled there |
-| two times, and no more | a third exchange says what the first two did, and costs both sessions their context |
+| in *Your turn* a request has three buttons: **Do it**, **Leave it** and **Ask**. The first two settle it, and both sessions are told | it is settled there |
+| **Ask**: your question goes to one session or to both, as the request did. Each answers with a line (`vnoc task answer <it> --text "…"`), shown with the request. **The request stays open until you choose *Do it* or *Leave it***, answered or not | you may need one fact more before you choose, and a session that ended must not keep you from choosing |
+| two times, and no more. Your question and its answers do not count | a third exchange says what the first two did, and costs both sessions their context |
 | the holder that is asked is the one that would lose something: who works on the leaf, or holds the task that moves. Whoever holds the part it moves *into* is told | nothing is taken from that one: its part has one more task |
 | a held task's **words** are not changed by a request: that is a message, and its holder makes the edit | one way for each thing |
 
