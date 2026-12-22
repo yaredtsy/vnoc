@@ -94,7 +94,7 @@ pub struct HandoffNote {
 /// Where a node is: *here*, *planned* (and by which task, and whether this one waits for it), or *nowhere*.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Place {
-    /// `here` · `planned` · `nowhere`
+    /// `here` · `planned` · `dropped` · `nowhere`
     pub kind: String,
     /// `here`, `planned`, `planned 1.1.1`, a read's `planned 1.1.1 · waits for it`, `nowhere`
     pub text: String,
@@ -542,6 +542,7 @@ fn place_of(ctx: &Ctx, task: &TaskId, touch: &Touch) -> Place {
     let (kind, by) = brief::whereabouts(ctx, task, &touch.node);
     let own = ctx.plan.label(task);
     let text = match (kind.as_str(), by) {
+        ("dropped", Some(by)) => super::ghost_tree::dropped_words(&by),
         ("planned", Some(by)) if by != own => {
             let waits = touch.role == Role::Reads
                 && ctx

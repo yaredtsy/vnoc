@@ -150,6 +150,14 @@ pub struct AddSpec {
 
 /// One task, by hand: a plan file of one task (so every rule is the rules of a plan).
 pub fn add(ctx: &Ctx, spec: &AddSpec) -> Checked {
+    // the kind of a new node is said of the node `--creates` names, and of no other
+    if spec.node_kind.is_some() && !matches!(spec.write, Some((Role::Creates, _))) {
+        return refused(
+            None,
+            "`--node-kind` says what a new node is, and there is no `--creates`",
+            "add `--creates <node>`, or leave `--node-kind` out",
+        );
+    }
     if let Some(under) = &spec.under
         && let Some(refusal) = cannot_take_children(ctx.plan, under)
     {

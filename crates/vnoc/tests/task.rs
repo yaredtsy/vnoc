@@ -978,10 +978,11 @@ fn a_start_of_an_id_is_enough_when_one_task_has_it() {
     let root = shared();
     let all = real_ids(&root);
     let real = root.id("d3r0");
-    // the shortest start that no other id has
+    // the shortest start that no other id has, and that is no task's number: the ids are random, and `3` is the number of a task
+    let numbers: Vec<String> = rows(&root).into_iter().map(|(_, n, _)| n).collect();
     let start = (1..=real.len())
         .map(|n| &real[..n])
-        .find(|s| all.iter().filter(|i| i.starts_with(s)).count() == 1)
+        .find(|s| all.iter().filter(|i| i.starts_with(s)).count() == 1 && !numbers.iter().any(|n| n == s))
         .unwrap();
     let by_start = root.json(&["task", "show", start]);
     assert_eq!(by_start["head"]["id"], "d3r0");
@@ -6692,7 +6693,7 @@ fn a_dropped_task_is_at_the_end_of_a_path_only_when_it_is_named_by_its_id() {
     ]);
     assert_eq!(
         said,
-        "blog/store/likes.py::save_like is planned, not in the code yet. 1.1.2 was to give it, and is dropped: no path is drawn. You wait for 1.1.2.\n"
+        "blog/store/likes.py::save_like is not in the code V-NOC reads, and nobody plans it any more: 1.1.2 was to create it, and is dropped. No path is drawn. You wait for 1.1.2.\n"
     );
     let by_id = p.ok(&["task", "path", "k1c1", "--to", "k1b2"]);
     assert!(by_id.contains("+ save_like    dropped"), "{by_id}");
@@ -6736,4 +6737,185 @@ fn a_path_writes_nothing_not_even_a_sessions_name() {
         before == tasks::snapshot(&p.root),
         "a path wrote in the store"
     );
+}
+
+// ================================================================================================= L1, commit 7: a number is not an id; an edit and its touches
+
+/// The numbers of the fixture's likes plan, as the tests below type them.
+fn numbers_of_likes(p: &Project) {
+    let all = rows(p);
+    for (id, number) in [("k1a0", "1"), ("k1b0", "1.1"), ("k1b1", "1.1.1"), ("k1b2", "1.1.2")] {
+        assert!(all.iter().any(|(i, n, _)| i == id && n == number), "{id} is {number}: {all:?}");
+    }
+}
+
+#[test]
+fn a_tasks_number_is_no_id_every_command_refuses_it_with_the_id_and_writes_nothing() {
+    let p = project("number");
+    numbers_of_likes(&p);
+    // a plan file, for `plan --under` and `--replace`
+    let file = p.root.join("more.toml");
+    std::fs::write(&file, "[[task]]\nkey = \"x\"\ntitle = \"x\"\n").unwrap();
+    let file = file.to_str().unwrap();
+    const LIKES: &str = "1 is a number, and numbers move: Add likes is `k1a0`";
+    const STORE: &str = "1.1 is a number, and numbers move: Store likes is `k1b0`";
+    const SAVE: &str = "1.1.2 is a number, and numbers move: save_like is `k1b2`";
+    const LIKE: &str = "1.1.1 is a number, and numbers move: Like is `k1b1`";
+    // every place where a command takes an id: what was typed, what it says, and whether the command takes `--as`
+    let cases: &[(&[&str], &str, bool)] = &[
+        (&["show", "1"], LIKES, false),
+        (&["list", "1"], LIKES, false),
+        (&["outline", "1.1"], STORE, false),
+        (&["path", "1", "--to", "k1b2"], LIKES, false),
+        (&["path", "k1b2", "--to", "1"], LIKES, false),
+        (&["path", "k1b2", "--to", "1.1.2"], SAVE, false),
+        (&["export", "1"], LIKES, false),
+        (&["next", "1"], LIKES, true),
+        (&["take", "1"], LIKES, true),
+        (&["note", "words", "--on", "1"], LIKES, true),
+        (&["finish", "1", "--changed", "x"], LIKES, true),
+        (&["hand-back", "1", "--next", "x"], LIKES, true),
+        (&["approve", "1"], LIKES, true),
+        (&["approve", "f2w0", "--without", "1"], LIKES, true),
+        (&["send-back", "1", "again"], LIKES, true),
+        (&["answer", "1", "yes"], LIKES, true),
+        (&["drop", "1", "no"], LIKES, true),
+        (&["delete", "1"], LIKES, true),
+        (&["edit", "1", "--title", "x"], LIKES, true),
+        (&["move", "1", "--under", "k1b0"], LIKES, true),
+        (&["move", "k1b2", "--under", "1"], LIKES, true),
+        (&["move", "k1b2", "--before", "1.1.1"], LIKE, true),
+        (&["move", "k1b2", "--after", "1.1.1"], LIKE, true),
+        (&["need", "1", "--on", "k1b2", "--why", "x"], LIKES, true),
+        (&["need", "k1b2", "--on", "1", "--why", "x"], LIKES, true),
+        (&["add", "a badge", "--under", "1"], LIKES, true),
+        (&["plan", "--file", file, "--under", "1"], LIKES, true),
+        (&["plan", "--file", file, "--replace", "1"], LIKES, true),
+    ];
+    for (args, said, takes_as) in cases {
+        let mut all = vec!["task"];
+        all.extend(args.iter().copied());
+        if *takes_as {
+            all.extend(["--as", "you"]);
+        }
+        let before = tasks::snapshot(&p.root);
+        let out = p.run(&all);
+        assert_eq!(code(&out), 2, "{args:?}: {}{}", text(&out.stdout), p.said(&out));
+        assert!(p.said(&out).contains(said), "{args:?}: {}", p.said(&out));
+        assert!(before == tasks::snapshot(&p.root), "{args:?} wrote");
+    }
+    // as data
+    let out = p.run(&["task", "show", "1", "--json"]);
+    let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(value["error"]["why"], "number", "{value}");
+    assert!(p.stable(value["error"]["message"].as_str().unwrap()).contains(LIKES), "{value}");
+    // the exact id is that task, and a start of an id is still enough
+    assert_eq!(p.json(&["task", "show", "k1a0"])["head"]["id"], "k1a0");
+    // a number no task has is no task, as before
+    let out = p.run(&["task", "show", "9.9"]);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("no task 9.9"), "{}", p.said(&out));
+}
+
+/// A plan of one task more, by an agent, that reads what `count` creates: it is proposed.
+const BADGES: &str = "[[task]]\nkey = \"badges\"\nunder = \"TOP\"\ntitle = \"Badges\"\n[[task]]\nkey = \"badge\"\nunder = \"badges\"\nchanges = \"blog/feed.py::build_feed\"\ndescription = \"a badge for the posts with the most likes\"\n[[task.reads]]\nnode = \"blog/store/likes.py::count_likes\"\nwhy = \"how many likes a post has\"\n";
+
+/// A project where `rank` (k1c2) reads what `count` (k1b3) creates, and `count` is dropped; with a proposed plan that reads it too (`b4dg` its leaf).
+fn creator_dropped(name: &str) -> Project {
+    let mut p = project(name);
+    let out = p.plan_body(BADGES, By::Agent("session-b"), &["--json"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    for (key, id) in ids_of(&p, &out) {
+        let stable = match key.as_str() {
+            "badges" => "b4d0",
+            _ => "b4dg",
+        };
+        p.ids.push((stable.to_string(), id));
+    }
+    yours_ok(&p, &["task", "drop", "k1b3", "not needed"]);
+    p
+}
+
+#[test]
+fn a_dropped_creator_does_not_stop_an_edit_of_what_did_not_change() {
+    let p = creator_dropped("edit-dropped");
+    tasks::set_name(&p.root, "holder", "claude-H");
+    tasks::set_claim(&p.root, &p.id("k1c0"), "claude-H");
+    yours_ok(&p, &["task", "edit", "k1c2", "--due", "2026-12-20"]);
+    yours_ok(&p, &["task", "edit", "k1c2", "--description", "rank by likes, the newest first"]);
+    // an agent's new words are a proposal, and your yes makes them
+    let said = p.says("holder", &["task", "edit", "k1c2", "--title", "Rank"], 0);
+    assert!(said.contains("proposed"), "{said}");
+    p.yours_says(&["task", "answer", "k1c2", "yes"]);
+    // beside it: a task added, the task moved, and the proposed reader approved
+    yours_ok(&p, &["task", "add", "a footer", "--under", "k1c0", "--changes", "blog/api/app.py::create_app"]);
+    yours_ok(&p, &["task", "move", "k1c2", "--before", "k1c1"]);
+    yours_ok(&p, &["task", "approve", "b4d0"]);
+    // a touch that changes is checked as today
+    let out = yours(&p, &["task", "edit", "k1c2", "--why", "the counts", "--touch", "blog/store/likes.py::count_likes"], By::You);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("which is not a draft"), "{}", p.said(&out));
+}
+
+#[test]
+fn a_node_that_left_the_code_does_not_stop_an_edit_of_what_did_not_change() {
+    let p = project("edit-gone");
+    tasks::set_name(&p.root, "holder", "claude-H");
+    tasks::set_claim(&p.root, &p.id("k1c0"), "claude-H");
+    // `rank` changes `rank_posts`, `like` reads `Post`: both leave the code, and `like`'s own node is written
+    std::fs::write(p.root.join("blog/feed.py"), "def build_feed():\n    return []\n").unwrap();
+    std::fs::write(p.root.join("blog/models/post.py"), "").unwrap();
+    std::fs::write(
+        p.root.join("blog/models/like.py"),
+        "class Like:\n    def __init__(self, user_id, post_id):\n        self.user_id = user_id\n",
+    )
+    .unwrap();
+    for id in ["k1c2", "k1b1"] {
+        yours_ok(&p, &["task", "edit", id, "--due", "2026-12-20"]);
+        yours_ok(&p, &["task", "edit", id, "--description", "the words that are new"]);
+    }
+    let said = p.says("holder", &["task", "edit", "k1c2", "--title", "Rank"], 0);
+    assert!(said.contains("proposed"), "{said}");
+    p.yours_says(&["task", "answer", "k1c2", "yes"]);
+    yours_ok(&p, &["task", "move", "k1c2", "--before", "k1c1"]);
+    yours_ok(&p, &["task", "add", "a footer", "--under", "k1c0", "--changes", "blog/api/app.py::create_app"]);
+    // a new touch on what is not there is refused, as before
+    let out = yours(&p, &["task", "add", "rank again", "--under", "k1c0", "--changes", "blog/feed.py::rank_posts"], By::You);
+    assert_eq!(code(&out), 2);
+    assert!(p.said(&out).contains("is not in the code"), "{}", p.said(&out));
+}
+
+#[test]
+fn a_node_whose_creator_was_dropped_is_said_the_same_by_the_brief_and_by_path() {
+    let p = creator_dropped("dropped-words");
+    let words = "nobody plans it any more: 1.1.3 was to create it, and is dropped";
+    let brief = p.ok(&["task", "show", "k1c2"]);
+    assert!(brief.contains(words), "{brief}");
+    let data = p.json(&["task", "show", "k1c2"]);
+    let context = &data["context"][0];
+    assert_eq!(context["whereabouts"], "dropped", "{data}");
+    assert_eq!(context["by"], "1.1.3", "{data}");
+    assert_eq!(context["says"], words, "{data}");
+    let path = p.ok(&["task", "path", "k1c2", "--to", "blog/store/likes.py::count_likes"]);
+    assert!(path.contains(words), "{path}");
+    let data = p.json(&["task", "path", "k1c2", "--to", "blog/store/likes.py::count_likes"]);
+    assert_eq!(data["end"]["stands"], "dropped", "{data}");
+    assert_eq!(data["end"]["says"], words, "{data}");
+    // what waits still waits, and says on whom
+    let brief = p.ok(&["task", "show", "k1c2"]);
+    assert!(brief.contains("WAITS FOR") && brief.contains("(dropped, nobody has it)"), "{brief}");
+}
+
+#[test]
+fn add_with_a_node_kind_and_nothing_to_create_is_refused_by_name() {
+    let p = project("node-kind");
+    let before = tasks::snapshot(&p.root);
+    for extra in [&["--changes", "blog/feed.py::rank_posts"][..], &[]] {
+        let mut args = vec!["task", "add", "a badge", "--under", "k1c0", "--node-kind", "class"];
+        args.extend(extra);
+        let out = yours(&p, &args, By::You);
+        assert_eq!(code(&out), 2, "{args:?}: {}", text(&out.stdout));
+        assert!(p.said(&out).contains("`--node-kind`") && p.said(&out).contains("`--creates"), "{}", p.said(&out));
+        assert!(before == tasks::snapshot(&p.root), "{args:?} wrote");
+    }
 }

@@ -29,7 +29,7 @@ use crate::tasks::compute::{Computed, compute};
 use crate::tasks::id::TaskId;
 use crate::tasks::log::Log;
 use crate::tasks::place::Place;
-use crate::tasks::plan::{Plan, Problem};
+use crate::tasks::plan::{Plan, Problem, Typed};
 use crate::tasks::store::Store;
 use crate::tasks::told::ListNotes;
 use crate::tasks::who::{self, Env};
@@ -191,7 +191,8 @@ fn refused(global: &Global, command: &'static str, error: NodeError) -> Failure 
     Failure::Reported
 }
 
-/// The task the command line names: the start of an id is enough when one task has it; several are listed; none says what is nearest.
+/// The task the command line names ([`Plan::typed`]): the start of an id is enough when one task has it; several are listed; none says what is nearest. A task's number
+/// is refused with its id. **Every command that takes an id takes it here.**
 pub fn pick(
     global: &Global,
     command: &'static str,
@@ -199,21 +200,28 @@ pub fn pick(
     text: &str,
 ) -> Result<TaskId, Failure> {
     let text = text.trim();
-    let ids: Vec<TaskId> = plan.depth_first();
-    if let Some(exact) = ids.iter().find(|i| i.as_str() == text) {
-        return Ok(exact.clone());
-    }
-    let starts: Vec<&TaskId> = ids
-        .iter()
-        .filter(|i| !text.is_empty() && i.as_str().starts_with(text))
-        .collect();
+    let title = |id: &TaskId| crate::tasks::brief::title_of(plan, id);
+    let starts = match plan.typed(text) {
+        Typed::Id(id) => return Ok(id),
+        Typed::Number(id) => {
+            return Err(refused(
+                global,
+                command,
+                NodeError::new(
+                    "number",
+                    format!("{text} is a number, and numbers move: {} is `{id}`", title(&id)),
+                ),
+            ));
+        }
+        Typed::Starts(starts) => starts,
+    };
     match starts.as_slice() {
-        [one] => return Ok((*one).clone()),
+        [one] => return Ok(one.clone()),
         [] => {}
         several => {
             let items: Vec<String> = several
                 .iter()
-                .map(|i| format!("{}  {}", i, crate::tasks::brief::title_of(plan, i)))
+                .map(|i| format!("{i}  {}", title(i)))
                 .collect();
             return Err(refused(
                 global,

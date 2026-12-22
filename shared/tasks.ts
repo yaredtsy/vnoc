@@ -1074,9 +1074,9 @@ export interface TaskHandoffNote {
   watch_out: string | null;
 }
 
-/** Where a node is: *here*, *planned* (and by which task), or *nowhere*. */
+/** Where a node is: *here*, *planned* (and by which task), planned by a task that is *dropped*, or *nowhere*. */
 export interface TaskPlace {
-  /** `here` · `planned` · `nowhere` */
+  /** `here` · `planned` · `dropped` · `nowhere` */
   kind: string;
   /** `here`, `planned`, `planned 1.1.1`, a read's `planned 1.1.1 · waits for it`, `nowhere` */
   text: string;

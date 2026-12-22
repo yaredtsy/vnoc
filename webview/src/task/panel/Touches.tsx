@@ -30,7 +30,7 @@ function Touch({ touch, word, editing, onEdit, onKeep, onCancel }: { touch: Task
         <NodeName node={touch.node} className="flex-none" />
         {touch.file !== null && <Mono cut={FILE} className="min-w-0 flex-none text-[11px] text-muted-foreground">{touch.file}</Mono>}
         <span className="min-w-0 flex-1" />
-        <span data-part="place" data-place={touch.place.kind} className="flex-none rounded-full border border-[color:var(--panel-line)] px-1.5 text-[11px] text-muted-foreground">
+        <span data-part="place" data-place={touch.place.kind} className="max-w-full flex-none rounded-full border border-[color:var(--panel-line)] px-1.5 text-[11px] text-muted-foreground">
           {touch.place.text}
         </span>
       </Line>

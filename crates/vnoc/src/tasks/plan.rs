@@ -45,6 +45,17 @@ pub struct Node {
     touches_ignored: bool,
 }
 
+/// What a text typed where an id is asked names ([`Plan::typed`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Typed {
+    /// the task with exactly this id
+    Id(TaskId),
+    /// the number of this task, and no task's id: it is refused, with the id
+    Number(TaskId),
+    /// the tasks whose id starts so: one is that task, several are ambiguous, none is no task
+    Starts(Vec<TaskId>),
+}
+
 /// The plan: every task that was given, in a tree.
 #[derive(Debug, Clone)]
 pub struct Plan {
@@ -387,6 +398,24 @@ impl Plan {
         self.nodes.get(id)?.parent.as_ref()
     }
 
+    /// **What a text typed where a command takes an id names.** One rule for every such place (`--to`, `--under`, `--on` and the rest too): the exact id wins; then a
+    /// text that is the number of a task names no task, since numbers move when the plan does; then it is the start of an id.
+    pub fn typed(&self, text: &str) -> Typed {
+        let text = text.trim();
+        let ids = self.depth_first();
+        if let Some(exact) = ids.iter().find(|i| i.as_str() == text) {
+            return Typed::Id(exact.clone());
+        }
+        if let Some(numbered) = ids.iter().find(|i| self.number(i) == Some(text)) {
+            return Typed::Number(numbered.clone());
+        }
+        Typed::Starts(
+            ids.into_iter()
+                .filter(|i| !text.is_empty() && i.as_str().starts_with(text))
+                .collect(),
+        )
+    }
+
     /// The tasks `name` holds, the claim being on them, in the order of the tree. What is under them is not listed.
     pub fn held_by(&self, name: &str) -> Vec<TaskId> {
         self.depth_first()
@@ -519,6 +548,32 @@ impl Node {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A number is no id, and a start of an id still is when it is no task's number: the ids here begin with digits, as a real one may.
+    #[test]
+    fn a_text_typed_as_an_id_is_the_exact_id_then_a_number_that_is_refused_then_the_start_of_an_id() {
+        let file = |text: &str| TaskFile::parse(text).unwrap();
+        let top = TaskId::parse("9999").unwrap();
+        let first = TaskId::parse("x1aa").unwrap();
+        let second = TaskId::parse("14rn").unwrap();
+        let child = |place: u32| file(&format!("parent = \"9999\"\nplace = {place}.0\ntitle = \"a\"\n"));
+        let plan = fold_with(
+            vec![
+                (top.clone(), file("title = \"top\"\n")),
+                (first.clone(), child(1)),
+                (second.clone(), child(2)),
+            ],
+            Arc::new(Kinds::none()),
+        );
+        // `1` is the number of the first, and the start of the second's id: it is neither taken for the second nor for anything
+        assert_eq!(plan.typed("1"), Typed::Number(first.clone()));
+        assert_eq!(plan.typed(" 2 "), Typed::Number(second.clone()));
+        assert_eq!(plan.typed("14rn"), Typed::Id(second.clone()));
+        assert_eq!(plan.typed("14"), Typed::Starts(vec![second]));
+        assert_eq!(plan.typed("9"), Typed::Starts(vec![top]));
+        assert_eq!(plan.typed("7.7"), Typed::Starts(Vec::new()));
+        assert_eq!(plan.typed(""), Typed::Starts(Vec::new()));
+    }
 
     fn id(text: &str) -> TaskId {
         TaskId::parse(text).unwrap()

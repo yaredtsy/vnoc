@@ -14,7 +14,7 @@ use super::address::{Address, Kind};
 use super::code::{Code, chain, infer_kind};
 use super::compute::{self, Computed, DueMark, Shown};
 use super::day::Day;
-use super::ghost_tree::{Presence, Stands};
+use super::ghost_tree::{Presence, Stands, dropped_words};
 use super::id::TaskId;
 use super::log::{AnswerState, HandoffWhy, Log, Record};
 use super::plan::Plan;
@@ -281,10 +281,13 @@ pub struct Write {
 pub struct Context {
     pub node: String,
     pub why: Option<String>,
-    /// `here` · `planned` · `nowhere`
+    /// `here` · `planned` · `dropped` · `nowhere`
     pub whereabouts: String,
-    /// when planned: the leaf that creates it (its label), or the draft that will give it
+    /// when planned: the leaf that creates it (its label), or the draft that will give it; when dropped: the one that was to
     pub by: Option<String>,
+    /// the words for where it is, when they are said the same everywhere: of a node whose creator was dropped
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub says: Option<String>,
     pub notes: Vec<String>,
     /// the command that reads the node
     pub command: String,
@@ -744,7 +747,12 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         .iter()
         .map(|c| {
             let (whereabouts, by) = whereabouts(ctx, task, &c.node);
+            let says = by
+                .as_deref()
+                .filter(|_| whereabouts == "dropped")
+                .map(dropped_words);
             Context {
+                says,
                 node: c.node.to_string(),
                 why: c.why.clone(),
                 whereabouts,
@@ -917,6 +925,7 @@ pub fn whereabouts(ctx: &Ctx, task: &TaskId, node: &Address) -> (String, Option<
             "planned".to_string(),
             creator.or(given).map(|t| ctx.plan.label(&t)),
         ),
+        Stands::Dropped { creator } => ("dropped".to_string(), Some(ctx.plan.label(&creator))),
         Stands::Nowhere => ("nowhere".to_string(), None),
     }
 }
@@ -1564,6 +1573,7 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
         let mut lines = Vec::new();
         for c in &brief.context {
             let place = match (c.whereabouts.as_str(), &c.by) {
+                ("dropped", _) => c.says.clone().unwrap_or_default(),
                 ("planned", Some(by)) => format!("planned · created by {by}"),
                 ("planned", None) => "planned".to_string(),
                 (other, _) => other.to_string(),

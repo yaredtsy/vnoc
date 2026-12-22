@@ -12,9 +12,9 @@ use super::address::{Address, AddressError};
 use super::brief::{mark_of, shown_of, title_of};
 use super::code::{Code, chain, infer_kind, inside};
 use super::compute::Computed;
-use super::ghost_tree::{Mark, Presence, Stands, is_dropped, marks};
+use super::ghost_tree::{Mark, Presence, Stands, dropped_words, marks};
 use super::id::TaskId;
-use super::plan::Plan;
+use super::plan::{Plan, Typed};
 use super::task::{Role, Stored};
 
 /// What `--to` names.
@@ -33,8 +33,9 @@ pub enum Asked {
 /// the code or planned (`blog` may be a folder and the start of an id).
 pub fn asked(plan: &Plan, computed: &Computed, code: &dyn Code, text: &str) -> Asked {
     let text = text.trim();
-    let ids = plan.depth_first();
-    if ids.iter().any(|i| i.as_str() == text) {
+    let typed = plan.typed(text);
+    // a task's number is an id that is refused, whatever else it may be written as
+    if matches!(typed, Typed::Id(_) | Typed::Number(_)) {
         return Asked::Id;
     }
     let written_as_one = text.contains("::") || text.contains(['/', '\\', '.']);
@@ -48,7 +49,7 @@ pub fn asked(plan: &Plan, computed: &Computed, code: &dyn Code, text: &str) -> A
             Err(why) => Asked::Bad(why),
         };
     }
-    if !text.is_empty() && ids.iter().any(|i| i.as_str().starts_with(text)) {
+    if matches!(typed, Typed::Starts(ids) if !ids.is_empty()) {
         return Asked::Id;
     }
     let mut named = code.nodes_named(text);
@@ -127,6 +128,8 @@ pub enum Standing {
     Planned,
     /// the leaf that creates it is done, and the node is not in this checkout
     Finished,
+    /// the leaf that was to create it is dropped, and no other plans it
+    Dropped,
     Nowhere,
 }
 
@@ -146,6 +149,9 @@ pub struct End {
     pub node: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stands: Option<Standing>,
+    /// the words for where it stands, when they are said the same everywhere: of a node whose creator was dropped
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub says: Option<String>,
     /// the tasks that create the node, else the ones that change it: with one, the path goes to it; with several, no path is drawn
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub writers: Vec<Writer>,
@@ -251,6 +257,7 @@ pub fn to_task(plan: &Plan, computed: &Computed, from: &TaskId, to: &TaskId) -> 
             task: Some(to.to_string()),
             node: None,
             stands: None,
+            says: None,
             writers: Vec::new(),
             was_to_give: None,
             inside: None,
@@ -320,16 +327,16 @@ pub fn to_node(plan: &Plan, computed: &Computed, from: &TaskId, node: &Address) 
     let (mut found, implies) = creators(computed, &marks, node);
     let created = !found.is_empty();
     let mut dropped = None;
-    if found.is_empty()
+    let mut says = None;
+    if let Stands::Dropped { creator } = &stands {
+        says = Some(dropped_words(&plan.label(creator)));
+        dropped = Some(creator.clone());
+    } else if found.is_empty()
         && let Stands::Planned {
             given: Some(given), ..
         } = &stands
     {
-        if is_dropped(plan, given) {
-            dropped = Some(given.clone());
-        } else {
-            found = vec![(given.clone(), None)];
-        }
+        found = vec![(given.clone(), None)];
     }
     if found.is_empty() {
         found = owners(&marks, |m| {
@@ -347,6 +354,7 @@ pub fn to_node(plan: &Plan, computed: &Computed, from: &TaskId, node: &Address) 
             Standing::Finished
         }
         Stands::Planned { .. } => Standing::Planned,
+        Stands::Dropped { .. } => Standing::Dropped,
         Stands::Nowhere => Standing::Nowhere,
     };
     // a node nobody plans, inside one that is planned: who makes the outer one is whom it concerns
@@ -384,6 +392,7 @@ pub fn to_node(plan: &Plan, computed: &Computed, from: &TaskId, node: &Address) 
             task,
             node: Some(node.to_string()),
             stands: Some(standing),
+            says,
             writers: writers(plan, computed, from, found, implies),
             was_to_give,
             inside: around,
@@ -652,6 +661,8 @@ mod tests {
         assert!(by_node.steps.is_empty());
         assert_eq!(by_node.end.task, None);
         assert!(by_node.end.writers.is_empty());
+        assert_eq!(by_node.end.stands, Some(Standing::Dropped));
+        assert_eq!(by_node.end.says.as_deref(), Some("nobody plans it any more: 1.2 was to create it, and is dropped"));
         let was = by_node.end.was_to_give.unwrap();
         assert_eq!(was.at.id, m.save.to_string());
         assert_eq!(was.at.state, "dropped");

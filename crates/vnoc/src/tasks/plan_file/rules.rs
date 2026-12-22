@@ -15,7 +15,7 @@ use crate::tasks::ghost_tree::{GhostTree, Presence};
 use crate::tasks::id::TaskId;
 use crate::tasks::plan::Plan;
 use crate::tasks::similar::{self, Elsewhere, Finding};
-use crate::tasks::task::{Role, Stored};
+use crate::tasks::task::{Role, Stored, Touch};
 use crate::tasks::told::{self, Source};
 use crate::tasks::when::{self, Name, Who};
 use crate::tasks::why;
@@ -25,8 +25,17 @@ pub(super) struct RuleOut {
     pub answer: Answer,
 }
 
+/// The touch was on the task before this change, and is as it was: it is not held against anything. A new or a changed touch is checked.
+fn stayed(before: &Plan, id: &TaskId, touch: &Touch) -> bool {
+    before
+        .task(id)
+        .is_some_and(|n| n.file.touches.contains(touch))
+}
+
 struct Rc<'a, 'b> {
     plan: &'a Plan,
+    /// the plan as it was, before the change
+    before: &'a Plan,
     code: &'a dyn Code,
     tree: &'a GhostTree<'a>,
     b: &'a B<'b>,
@@ -178,10 +187,11 @@ impl Rc<'_, '_> {
             .to_string();
         }
         // every read says why, in one line (a write has no why: its words are the task's description, checked with every task's, in `description`)
+        let before = self.before;
         for t in file
             .touches
             .iter()
-            .filter(|t| t.role == Role::Reads && !t.found)
+            .filter(|t| t.role == Role::Reads && !t.found && !stayed(before, id, t))
         {
             if let Err(problem) = why::check(t.why.as_deref()) {
                 self.refuse(
@@ -199,16 +209,17 @@ impl Rc<'_, '_> {
                     &w.node,
                     w.kind.clone().unwrap_or(Kind::Function),
                     &file.ok.0,
+                    stayed(before, id, &w),
                     &mut line,
                 );
-            } else {
+            } else if !stayed(before, id, &w) {
                 self.exists(id, w.role, &w.node, w.from.as_ref());
             }
             if matches!(w.role, Role::Changes | Role::Removes) {
                 self.named(id, &w.node, &mut line);
             }
         }
-        for t in file.touches.iter().filter(|t| t.role == Role::Reads) {
+        for t in file.touches.iter().filter(|t| t.role == Role::Reads && !stayed(before, id, t)) {
             self.exists(id, Role::Reads, &t.node, t.from.as_ref());
         }
         self.tasks.insert(id.clone(), line);
@@ -255,6 +266,7 @@ impl Rc<'_, '_> {
         node: &Address,
         kind: Kind,
         ok: &[(String, String)],
+        stayed: bool,
         line: &mut AnswerTask,
     ) {
         let new = self.b.new_ids().to_vec();
@@ -267,6 +279,8 @@ impl Rc<'_, '_> {
             .map(|(_, w)| w.clone());
         for f in found {
             match f {
+                // the write was there and stays: what it names is not held against it again
+                Finding::InCode | Finding::SameFile(_) if stayed => {}
                 Finding::InCode => self.refuse(
                     id,
                     format!("`{node}` exists"),
@@ -295,6 +309,7 @@ impl Rc<'_, '_> {
                     match (&answered, when::who(Name::Similar)) {
                         (Some(why), _) => line.similar.push(format!("`{name}` is also at {}; answered: {why}", where_.join(" · "))),
                         (None, Who::Off | Who::Show) => line.similar.push(format!("`{name}` is also at {}", where_.join(" · "))),
+                        (None, _) if stayed => line.similar.push(format!("`{name}` is also at {}", where_.join(" · "))),
                         (None, _) => {
                             line.similar.push(format!("`{name}` is also at {}: to answer", where_.join(" · ")));
                             self.refuse(
@@ -377,6 +392,7 @@ pub(super) fn run(b: &mut B, plan: &Plan, before: &Plan, gives: &[(String, GiveS
     };
     let mut rc = Rc {
         plan,
+        before,
         code,
         tree: &tree,
         b,

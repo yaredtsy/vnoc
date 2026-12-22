@@ -895,21 +895,22 @@ fn end_lines(route: &Route) -> Vec<String> {
         Standing::Planned => {
             let head = format!("{node} is planned, not in the code yet.");
             match writers {
-                [] => match &end.was_to_give {
-                    None => vec![head],
-                    Some(was) => {
-                        let name = names(std::slice::from_ref(was));
-                        let waits = if was.waited_for {
-                            format!(" You wait for {name}.")
-                        } else {
-                            String::new()
-                        };
-                        vec![format!(
-                            "{head} {name} was to give it, and is dropped: no path is drawn.{waits}"
-                        )]
-                    }
-                },
+                [] => vec![head],
                 [w] => vec![format!("{head} {}", one(w))],
+                _ => std::iter::once(head).chain(several(what)).collect(),
+            }
+        }
+        Standing::Dropped => {
+            let said = end.says.as_deref().unwrap_or("");
+            let mut head = format!("{node} is not in the code V-NOC reads, and {said}.");
+            if let Some(was) = end.was_to_give.as_ref().filter(|w| writers.is_empty() && w.waited_for) {
+                head.push_str(&format!(" No path is drawn. You wait for {}.", names(std::slice::from_ref(was))));
+            } else if writers.is_empty() {
+                head.push_str(" No path is drawn.");
+            }
+            match writers {
+                [] => vec![head],
+                [w] => vec![head, one(w)],
                 _ => std::iter::once(head).chain(several(what)).collect(),
             }
         }
@@ -1007,6 +1008,7 @@ mod tests {
                 task: Some("a001".to_string()),
                 node: None,
                 stands: None,
+                says: None,
                 writers: Vec::new(),
                 was_to_give: None,
                 inside: None,
