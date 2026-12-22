@@ -14,6 +14,8 @@
 //!
 //! The brief (TK4) lays this out and cuts it to its lines; this file is what is put in front of it.
 
+use std::collections::BTreeMap;
+
 use super::address::{Address, Kind};
 use super::code::{chain, infer_kind};
 use super::docs::{self, Text};
@@ -160,6 +162,8 @@ pub trait Notes {
     fn on(&self, node: &Address) -> Vec<Note>;
     /// The files of a task's folder: the `.md` ones, and the ones its `[[doc]]` lines name. The walk keeps the ones that are documents, so a file that is neither is never told.
     fn task_files(&self, task: &TaskId) -> Vec<Text>;
+    /// The characters of a file of the repository that a `[[doc]]` names by its `path`: none when it is not there.
+    fn repo_file(&self, path: &str) -> Option<usize>;
 }
 
 /// Notes as a list, for tests.
@@ -167,6 +171,8 @@ pub trait Notes {
 pub struct ListNotes {
     notes: Vec<(Address, Note)>,
     files: Vec<(TaskId, Text)>,
+    /// the files of the repository a `path` names, with their characters
+    repo: BTreeMap<String, usize>,
 }
 
 impl ListNotes {
@@ -190,6 +196,18 @@ impl ListNotes {
             },
         ));
         self
+    }
+
+    /// A file of the repository a `path` names.
+    #[cfg(test)]
+    pub fn repo(mut self, path: &str, text: &str) -> ListNotes {
+        self.repo.insert(path.to_string(), text.chars().count());
+        self
+    }
+
+    /// The characters of a file of the repository, as it was read.
+    pub fn push_repo_file(&mut self, path: &str, chars: usize) {
+        self.repo.insert(path.to_string(), chars);
     }
 
     /// A note read from the project, on the node it is attached to.
@@ -224,6 +242,10 @@ impl Notes for ListNotes {
             .filter(|(t, _)| t == task)
             .map(|(_, f)| f.clone())
             .collect()
+    }
+
+    fn repo_file(&self, path: &str) -> Option<usize> {
+        self.repo.get(path).copied()
     }
 }
 
@@ -670,6 +692,9 @@ pub struct DocRef {
     pub page_text: Option<String>,
     /// a `[[doc]]` line names a file that is not in the folder
     pub missing: bool,
+    /// the characters of the document, whether it is printed or only named: a file of a task's folder, or a `path` of the repository. None for a `url`, and for
+    /// what is not there
+    pub chars: Option<usize>,
     pub source: Source,
 }
 
@@ -882,8 +907,10 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
                         let text = files.iter().find(|f| f.name == file).map(|f| f.text.clone());
                         let page = docs::is_page(&file);
                         let missing = text.is_none();
+                        let chars = text.as_ref().map(|t| t.chars().count());
                         let told_of = text.filter(|_| t == task || always);
                         sink.push(DocRef {
+                            chars,
                             missing,
                             text: told_of.clone().filter(|_| !page),
                             page,
@@ -898,12 +925,15 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
                         });
                     }
                     // a path or a url
-                    (None, Some(doc)) => sink.push(DocRef {
-                        file: None,
-                        path: doc.path.as_ref().map(|p| match &node.file.home {
+                    (None, Some(doc)) => {
+                        let path = doc.path.as_ref().map(|p| match &node.file.home {
                             Some(home) => format!("{}/{}", home.trim_end_matches('/'), p),
                             None => p.clone(),
-                        }),
+                        });
+                        sink.push(DocRef {
+                        chars: path.as_deref().and_then(|p| notes.repo_file(p)),
+                        file: None,
+                        path,
                         url: doc.url.clone(),
                         why: doc.why.clone(),
                         name: doc.name.clone(),
@@ -913,7 +943,8 @@ pub fn told(plan: &Plan, task: &TaskId, notes: &dyn Notes) -> Told {
                         page_text: None,
                         missing: false,
                         source: source.clone(),
-                    }),
+                    })
+                    }
                     (None, None) => {}
                 }
             }

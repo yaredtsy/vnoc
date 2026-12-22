@@ -23,7 +23,7 @@ commands
 
 | Group | Command | Does | Phase |
 |---|---|---|---|
-| **read** (anyone) | `show <id>` | the brief (§3). `--log`, `--docs` (every document that reaches it, in full, each with where it is from; its own are numbered in their order, `1.` first, the ones from above after them and not numbered; a page for people is named and never printed), `--json`. `--changes`: what changed in its words since the tasks under it were written. `--rules`: every rule it is told, in full, with where each is from. On a task with tasks under it: `--prompt`, the brief as a prompt to paste | 1 |
+| **read** (anyone) | `show <id>` | the brief (§3). `--size`: what it costs to read, by part and by source, and the documents it names and does not print. `--log`, `--docs` (every document that reaches it, in full, each with where it is from; its own are numbered in their order, `1.` first, the ones from above after them and not numbered; a page for people is named and never printed), `--json`. `--changes`: what changed in its words since the tasks under it were written. `--rules`: every rule it is told, in full, with where each is from. On a task with tasks under it: `--prompt`, the brief as a prompt to paste | 1 |
 | | `list` | the tree: units; `<id>` for one level under it; `--all`; `--state ready`; `--mine` | 1 |
 | | `turn` | *Your turn*: everything that waits for a person | 1 |
 | | `kinds [--defaults]` | the kinds in force: each with its icon, its lines and the file it is from (`.vnoc/vnoc.toml`: every kind is there, the default ones too). `--defaults` is yours: it writes the six V-NOC starts a project with that the file does not have. `vnoc init` writes them into a new project | 1 |
@@ -86,53 +86,85 @@ commands
 
 ## 3. The brief
 
-`vnoc task show <id>`, and what `next` prints. The parts are in the order they
-change how the rest is read:
+`vnoc task show <id>`, and what `next` prints. A leaf of the likes plan, as printed (the ids are the tests' own):
 
 ```
- 2.3  ✎ checkout_order                       id k4c1 · feature · ready
- under  Add discount codes › 2 Apply a discount
-        A code typed at checkout takes a percentage off the total. …
+ 1.1.3  + count_likes                               id k1b3 · ready
+ PATH        Miniblog           a small blog: posts, comments and a feed
+             › 1 Add likes      people can like a post, and see how many likes it has
+             › 1.1 Store likes  where a like lives, and how it is counted
+ assigned claude (from 1 Add likes)
+ review (kind feature of 1 Add likes)
 
- SENT BACK   by you 10:44 · "Return None for an unknown code, do not raise."            ← only if there is one
- HANDOFF     next: … · tried: … · check ✗ 1 failing                                     ← only if there is one
- CHANGED SINCE PLANNED                                                                  ← only if there is drift
-             ✎ app/checkout.py::checkout_order   changed on main by 9b21d04 · +14 −9
-             answer first: vnoc task answer q7 still-right --why "<why>" | replanned
- WRITE       ✎ app/checkout.py::checkout_order     refuse an unknown code before reserving
-             + rest of app/checkout.py, as far as this needs (imports)
- CONTEXT     · app/discounts.py::find_discount     to look the code up · created by 1.2 · here since 3fa9c1e
- LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why "…"
- CHECK       pytest tests/test_checkout.py
- MEETS       ! B.1 (claude-D, doing) also changes checkout_order: "catch every error from charge_payment"
-             yours to answer (balanced: confirm): vnoc task answer q12 first <id> --why "…"
- RULES       app/checkout.py   never charge before stock is reserved                   ← notes tagged rule on its nodes and the folders above
- SKILLS      payments-sandbox  from the rules of app/
- DOCUMENTS   plan.md           Look the code up before reserving stock. An unknown code is a ValueError, like "out of stock".   ← this task
-             conventions.md    stage files by path                                     ← from Add discount codes · always
-             docs/payments/webhooks.md   the events we must handle, and their order   ← from Add discount codes
- MORE        vnoc task show k4c1 --log · --docs · vnoc task show <parent>
+ HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · out-of-context claude-B · 2026-12-01T10:40:00Z
+ WRITE       + blog/store/likes.py::count_likes     how many likes a post has, zero when it has none
+             + `blog/store/likes.py` does not exist yet: create it if it is not there
+ LEAVE       everything else. A node you find you must change is a leaf of its own: vnoc task add "<title>" --under k1b0 --changes <node>
+ DOCUMENTS   plan.md                   Count the likes of one post. A post that has none has zero, not an error.   ← this task
+ CONTEXT     · blog/models/like.py::Like     what a like holds · planned by 1.1.1 (Add likes › Store likes) · review
+             · blog/store/base.py::Store     the store's own shape, to follow · here
+                   notes: "put returns the id" · "Why a dictionary"     vnoc show blog/store/base.py::Store
+ RULES       blog                      Tests live in tests/, one file per part.
+                                       One folder per part of the blog.   ← a note on blog: Layout
+             blog/store                A store is a class with put, get and all.
+                                       Nothing outside blog/store/ reads the dictionary.   ← a note on blog/store: Stores
+ SKILLS      store-contract  from the rules of blog/store
+ DOCUMENTS   rules.md                  stage files by path
+                                       never touch tests/snapshots by hand   ← from Miniblog · always
+             rules.md                  a like is never deleted by a post's author   ← from 1 Add likes · always
+             docs/style.md  how every part of the blog is written   ← from 1 Add likes
+ BESIDE      1.1.1 + Like  review    1.1.2 + save_like  doing
+ MORE        vnoc task show k1b3 --log · --docs · --rules
+             vnoc task path k1b3 --to <task or node>
+             vnoc task show k1b0
+ size        584 tokens (est.) · path 59 · task 195 · context 78 · from above 200 · beside 16 · more 36
 ```
 
-| Part | Is |
+A leaf whose parent another name has taken over, on two of its lines:
+
+```
+             › 1.1 Store likes  where a like lives, and how it is counted · held by claude-C · 0 of 3 done
+ claude-B started this at 09:30 and did not finish it: look at what is written before you write
+```
+
+The order is the seven parts', from the general to the specific ([`../loop/1-context/1-the-brief.md`](../loop/1-context/1-the-brief.md) §2), under the labels of their blocks. The last line says the size: tokens estimated, the characters of the part as printed divided by four; the total is the sum of the parts. `--size` counts each part by source. `--json` gives the parts, their lines, and each line's source and size.
+
+| Part | Its blocks |
 |---|---|
-| SENT BACK | [`../model/05`](../model/05-situations-and-settings.md) §5 |
-| CHANGED SINCE PLANNED | [`../model/04`](../model/04-drift-and-as-built.md) §3 |
-| WRITE's second line | rest of file ([`../model/02`](../model/02-ghosts-and-new-code.md) §3); *"`app/discounts.py` does not exist yet: create it if it is not there"* for each implied file or folder the write sits in, the outermost first |
-| CONTEXT's right side | where the node is: *here* · *on a branch* · *planned*, and by which leaf · *nobody plans it any more: 1.1.3 was to create it, and is dropped* (the wait stays under WAITS FOR; `path` says the same words). For one that is finished on another branch: the command that takes it from there ([`../model/03`](../model/03-needs-flags-experiments.md) §1) |
-| MEETS's second line | what the settings table lets this agent do about it |
+| **path** | **PATH**: every task above, the top first, with its number, its title, its own description (the first line, `…` when there is more), and *held by claude-B · 2 of 5 done* when the claim is on it |
+| **task** | the head; `due`, `assigned` and the other lines of the task; *proposed:*; the line of a leaf somebody else started; SENT BACK · HANDOFF · RENAMED; DESCRIPTION; WRITE or UNDER IT; LEAVE; CHECK; WAITS FOR; MEETS; its own DOCUMENTS |
+| **context** | **CONTEXT** |
+| **from above** | INSTRUCTIONS · RULES · SKILLS · the DOCUMENTS of the tasks above |
+| **beside** | **BESIDE**: the other tasks under the same parent, but the dropped ones. Up to 12, each with its number, mark, title and state; more, the counts by state and `vnoc task outline <parent>` |
+| **more** | **MORE**: the commands for one level more |
+
+| Block | Is |
+|---|---|
+| SENT BACK | only when you sent it back: your line ([`../model/05`](../model/05-situations-and-settings.md) §5) |
+| RENAMED | *since planned:* a node it was planned against has another name now ([`../model/04`](../model/04-drift-and-as-built.md) §3) |
+| the line of a leaf somebody else started | the leaf is `doing`, and the name that started it is not the one that holds it now: *claude-A started this at 10:12 and did not finish it: look at what is written before you write*. It goes with the new holder's first note on the leaf |
+| the head's `assigned` and `no-code` lines | `assigned claude (from 1 Add likes)` and `no-code (from 1.2 Research)`: one line each under PATH, only when the task or one above it says it (`no-code` only when it is `true`); *(from …)* names the task above that says it. In the panel they are two of its Fields ([`../model/00`](../model/00-one-rule.md) §7) |
+| the head's `due` line | `due 2026-12-20, from Add likes`, and `· late` or `· due soon`: one line under PATH, only when the task or one above it has a date ([`../storage/02`](../storage/02-the-files.md) §2) |
+| DESCRIPTION | only the task's own, and only when it writes nothing: a task that writes says it on its WRITE line. A description from above is in PATH, once |
+| WRITE's second lines | the node's notes by title, with the command that reads it; rest of file ([`../model/02`](../model/02-ghosts-and-new-code.md) §3); *"`blog/store/likes.py` does not exist yet: create it if it is not there"* for each implied file or folder the write sits in, the outermost first |
+| CONTEXT | each node it must read, **with why**, then where the node is, then that node's notes by title ([`../model/09`](../model/09-context-rules-skills.md) §2). Where it is, in the words `path` uses: *here* · *planned by 1.1.2 (Add likes › Store likes) · ready · you wait for it* · *1.1.2 finished it, and it is not in this checkout* · *nobody plans it* · *nobody plans it any more: 1.1.3 was to create it, and is dropped* (the wait stays under WAITS FOR) |
 | RULES · SKILLS | the rules of the nodes it writes and of every folder above them (notes tagged `rule`); the skills they name. Each line with where it is from; past 40 lines, one line per source ([`../model/09`](../model/09-context-rules-skills.md) §6) |
-| DOCUMENTS | the task's own files, in their order (the `[[doc]]` lines as they are written, then every `.md` file and `.html` page of its folder that has no line: pages first, then `plan.md`, then by name; an `.html` file is a page for people: named, with *a page for people: open it on screen*, never printed, and not one of the 40 lines), then the files marked `always` on the tasks above it, the top first, each with where it is from: **40 lines in all**, and past that each file is one line with its length and `vnoc task show <id> --docs`. A `path`, a `url` and a file of a task above that a pointer names are named, with their why, and never printed. The rules of one piece of work are such a file ([`../model/07`](../model/07-plans-and-tasks.md) §4.4, [`../model/09`](../model/09-context-rules-skills.md) §4) |
-| CONTEXT | each node it must read, **with why**, then that node's notes by title ([`../model/09`](../model/09-context-rules-skills.md) §2) |
-| EXPECTED | on the job of splitting a draft: each node that tasks elsewhere read `from` this draft, with the reader and its why. The split creates each one, or answers it in the plan file: `gives` (another name or place) or `not-given`, each with a why ([`../model/03`](../model/03-needs-flags-experiments.md) §1) |
-| LEARNED | what tasks beside this one called unexpected or left out when they closed ([`../model/07`](../model/07-plans-and-tasks.md) §4.5). Only when there is something |
-| the head's `assigned` and `no-code` lines | `assigned claude (from 1 Add likes)` and `no-code (from 1.2 Research)`: one line each under `under`, only when the task or one above it says it (`no-code` only when it is `true`); *(from …)* names the task above that says it. In the panel they are two of its Fields ([`../model/00`](../model/00-one-rule.md) §7) |
-| the head's `due` line | `due 2026-12-20, from Add likes`, and `· late` or `· due soon`: one line under `under`, only when the task or one above it has a date ([`../storage/02`](../storage/02-the-files.md) §2) |
+| DOCUMENTS | the task's own files, in their order (the `[[doc]]` lines as they are written, then every `.md` file and `.html` page of its folder that has no line: pages first, then `plan.md`, then by name; an `.html` file is a page for people: named, with *a page for people: open it on screen*, never printed, and not one of the 40 lines), then, further down, the files marked `always` on the tasks above it, the top first, each with where it is from: **40 lines in all**, and past that each file is one line with its length and `vnoc task show <id> --docs`. A `path`, a `url` and a file of a task above that a pointer names are named, with their why, and never printed. The rules of one piece of work are such a file ([`../model/07`](../model/07-plans-and-tasks.md) §4.4, [`../model/09`](../model/09-context-rules-skills.md) §4) |
 
-A merge leaf's brief is its own shape: *merge `main` into `<branch>`*, then each node to keep both in, with both sides' whys, and the unit's check ([`../model/03`](../model/03-needs-flags-experiments.md) §4).
+A waiting leaf's brief says what it waits for and who has that. A parent's brief has its children as rows in place of a write, and its check.
+Never more than one level: `MORE` says what to ask next (*reveal on demand*). `take` and `next` give the leaf that is started, never the
+parent with every leaf in it.
 
-A waiting leaf's brief says what it waits for and who has that. A parent's brief: its plan, its children as rows, its check.
-Never more than one level: `MORE` says what to ask next (*reveal on demand*).
+**A brief that is cut.** A hook's program cuts what it says past its own limit, so there the brief is given whole under 10,000 characters, and
+over it whole parts are left out, each with one line and its command: BESIDE, from above, CONTEXT, PATH. Then of the task's part its own
+documents, MEETS, WAITS FOR, CHECK and LEAVE. The head, the notices, DESCRIPTION, WRITE and UNDER IT are never left out: a line of them that is
+too long is cut inside, and the block says so. It is a function of the core with no command of its own; the hook of commit 8 is its first user.
+
+**Not built.** FOR YOU and the messages kept in TASK (L3); CHANGED SINCE PLANNED with its question (drift); where a node is on another branch,
+and the command that takes it from there ([`../model/03`](../model/03-needs-flags-experiments.md) §1); what the settings table lets an agent do
+about a meeting; EXPECTED, on the job of splitting a draft (each node that tasks elsewhere read `from` this draft, with the reader and its
+why); LEARNED, what tasks beside it called unexpected when they closed ([`../model/07`](../model/07-plans-and-tasks.md) §4.5); and a merge
+leaf's own shape ([`../model/03`](../model/03-needs-flags-experiments.md) §4).
 
 ## 4. The plan file
 

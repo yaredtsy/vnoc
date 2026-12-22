@@ -1,10 +1,12 @@
-//! The brief: what `vnoc task show <id>` prints, as data and as text (`docs/29-tasks/agents/02-commands.md` §3, `model/09` §6; `build/03` TK4).
+//! The brief: what `vnoc task show <id>` prints, as data (`docs/29-tasks/agents/02-commands.md` §3, `loop/1-context/1-the-brief.md`, `model/09` §6).
 //!
-//! The parts come in the order they change how the rest is read. [`make`] fills them from a plan, what is computed of it, what a task is told and the
-//! texts and logs of the store; [`print`] lays them out. Nothing here reads a disk: [`Ctx`] holds what was read.
+//! [`make`] fills it from a plan, what is computed of it, what a task is told and the texts and logs of the store. How it is laid out, what each part costs to read and
+//! how it is cut are [`super::parts`]'s: [`make`] ends by making the parts, and everything that shows a brief reads them. Nothing here reads a disk: [`Ctx`] holds what
+//! was read.
 //!
-//! What this phase has: the head, *under*, HANDOFF, WRITE (with the rest-of-file line and the implied-file line), CONTEXT with where each node is, LEAVE, CHECK, what a waiting leaf waits for, RULES, SKILLS, DOCUMENTS, MORE. Left
-//! for later steps: SENT BACK (TK6), CHANGED SINCE PLANNED (TK16), MEETS (TK14), EXPECTED (TK5), LEARNED (TK7).
+//! What this phase has: the head, PATH, what you sent it back with, HANDOFF, WRITE (with the rest-of-file line and the implied-file line), CONTEXT with where each node
+//! is, LEAVE, CHECK, what a waiting leaf waits for, MEETS, a parent's children, the instructions of its kinds, RULES, SKILLS, DOCUMENTS, BESIDE, MORE. Not built: FOR
+//! YOU and KEPT (L3), CHANGED SINCE PLANNED's question, EXPECTED, LEARNED.
 
 use std::collections::BTreeMap;
 
@@ -14,14 +16,18 @@ use super::address::{Address, Kind};
 use super::code::{Code, chain, infer_kind};
 use super::compute::{self, Computed, DueMark, Shown};
 use super::day::Day;
-use super::ghost_tree::{Presence, Stands, dropped_words};
+use super::ghost_tree::{Presence, Stands};
 use super::id::TaskId;
 use super::log::{AnswerState, HandoffWhy, Log, Record};
+use super::parts::{self, Origin, Part};
+use super::path;
 use super::plan::Plan;
 use super::task::{CommitMark, Role, Stored, Touch};
 use super::told::{self, Held, Level, Notes, Source, Told};
 use super::turn;
 use super::who::wrote;
+
+pub use super::parts::{cut, print, print_sizes, sizes};
 
 /// Lines of rules a brief shows in full; past them each source is one line (`model/09` §6).
 pub const RULE_LINES: usize = 40;
@@ -50,7 +56,8 @@ pub struct Ctx<'a> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Brief {
     pub head: Head,
-    pub under: Option<Under>,
+    /// the tasks above it, the top first
+    pub path: Vec<PathStep>,
     /// what the task does, in one line: its own, or the one of the nearest task above it, which says where it is from (`model/00` §7)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<DescriptionLine>,
@@ -83,6 +90,9 @@ pub struct Brief {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sent_back: Option<SentBackLine>,
     pub handoff: Option<Handoff>,
+    /// somebody else started this leaf and did not finish it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub started: Option<Started>,
     /// what an agent proposed for the task and you have not answered, the new words only: `title "Like a post"`, one line for each proposal
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub proposed: Vec<String>,
@@ -94,6 +104,9 @@ pub struct Brief {
     /// a leaf says what it leaves alone; a task with subtasks has none
     pub leave: Option<String>,
     pub check: Option<String>,
+    /// where the check is from: this task, a task above, or a kind
+    #[serde(skip)]
+    pub check_source: Option<Origin>,
     /// what a leaf that waits is waiting for
     pub waits: Vec<Wait>,
     /// where its work meets other tasks': what the leaves under it meet outside it, each with the node and the name of the meeting. Information, never a wait
@@ -103,7 +116,14 @@ pub struct Brief {
     pub rules: Rules,
     pub skills: Vec<Skill>,
     pub documents: Documents,
+    /// its siblings, a line of each, or their counts when there are many
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub beside: Option<Beside>,
     pub more: Vec<String>,
+    /// the brief as it is printed, in its parts, each line with its source and size ([`parts::parts`])
+    pub parts: Vec<Part>,
+    /// the size of the whole: the sum of the parts' sizes, in tokens, estimated
+    pub size: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -179,21 +199,70 @@ pub fn description_line(plan: &Plan, task: &TaskId) -> Option<DescriptionLine> {
     })
 }
 
+/// One line of PATH: a task above, with its own words, and who holds it when the claim is on it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct UnderStep {
+pub struct PathStep {
     pub id: String,
+    pub number: Option<String>,
+    /// its key, else its number, else its id
     pub label: String,
     pub title: String,
+    /// its own description, never one from above
+    pub description: Option<String>,
+    /// the name whose claim is on it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held_by: Option<String>,
+    /// leaves done, of the leaves under it
+    pub done: usize,
+    pub leaves: usize,
 }
 
-/// The tasks above, from the top; and one line of what the top is (the project's task, when it is the only one).
+/// A leaf that is `doing`, and that the name that holds it now did not start.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Under {
-    pub path: Vec<UnderStep>,
-    /// the first line of the top task's `plan.md`
-    pub line: Option<String>,
-    /// the top is the project's task: the only task with no parent
-    pub project: bool,
+pub struct Started {
+    pub by: String,
+    /// `10:12`
+    pub at: String,
+}
+
+impl Started {
+    /// The line the brief and the panel say.
+    pub fn words(&self) -> String {
+        format!(
+            "{} started this at {} and did not finish it: look at what is written before you write",
+            self.by, self.at
+        )
+    }
+}
+
+/// How many siblings BESIDE names one by one.
+pub const BESIDE_NAMED: usize = 12;
+
+/// The other tasks under the same parent, but the dropped ones: each by name, or past [`BESIDE_NAMED`] their counts by state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Beside {
+    /// the parent they hang on
+    pub under: String,
+    pub tasks: Vec<BesideTask>,
+    pub counts: Vec<StateCount>,
+    #[serde(skip)]
+    pub source: Origin,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BesideTask {
+    pub id: String,
+    pub number: Option<String>,
+    /// `+ ✎ ⊕ −` for a leaf, `◇` for a parent, `◌` for a draft
+    pub mark: &'static str,
+    pub title: String,
+    pub state: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StateCount {
+    pub state: &'static str,
+    pub tasks: usize,
 }
 
 /// A task's date as it is said: the day, where it comes from, and what is computed of it (`storage/02` §2, `screens/02` §4).
@@ -275,19 +344,25 @@ pub struct Write {
     /// the files and folders this write sits in that do not exist yet and that nothing creates, the outermost first: *`blog/store/likes.py` does not exist yet: create it if
     /// it is not there*. No task makes them: the first leaf that writes into one does (`model/02` §2)
     pub implied: Vec<String>,
+    /// the command that reads the node
+    #[serde(skip)]
+    pub command: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Context {
     pub node: String,
     pub why: Option<String>,
-    /// `here` · `planned` · `dropped` · `nowhere`
+    /// `here` · `planned` · `finished` · `dropped` · `nowhere`
     pub whereabouts: String,
-    /// when planned: the leaf that creates it (its label), or the draft that will give it; when dropped: the one that was to
+    /// when planned: the task that plans it (its key or number), or the one that was to
     pub by: Option<String>,
-    /// the words for where it is, when they are said the same everywhere: of a node whose creator was dropped
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub says: Option<String>,
+    /// where it is, in the words the brief prints: what `path` says at the end of the way to it
+    pub says: String,
+    /// the state of the task that plans it, when one does
+    pub state: Option<String>,
+    /// this task waits for it
+    pub waits: bool,
     pub notes: Vec<String>,
     /// the command that reads the node
     pub command: String,
@@ -298,6 +373,8 @@ pub struct Wait {
     /// the label of the task it waits for
     pub on: String,
     pub on_id: String,
+    #[serde(skip)]
+    pub source: Origin,
     pub nodes: Vec<String>,
     pub why: Option<String>,
     /// who has it, when someone does
@@ -311,6 +388,8 @@ pub struct MeetLine {
     /// the label of the leaf outside
     pub with: String,
     pub with_id: String,
+    #[serde(skip)]
+    pub source: Origin,
     /// the label of the leaf under this task that meets it; none when the task is that leaf
     pub mine: Option<String>,
     pub node: String,
@@ -323,6 +402,8 @@ pub struct MeetLine {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Child {
     pub id: String,
+    #[serde(skip)]
+    pub source: Origin,
     pub label: String,
     pub title: String,
     pub shown: String,
@@ -350,12 +431,16 @@ pub struct RuleLine {
     pub lines: Vec<String>,
     /// past the limit: the text is not here, and this is how many lines it has
     pub collapsed: bool,
+    #[serde(skip)]
+    pub source: Origin,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Skill {
     pub name: String,
     pub because: String,
+    #[serde(skip)]
+    pub source: Origin,
 }
 
 /// A task's documents, as the brief tells them (`model/07` §4.4): the files it prints, and what it only names.
@@ -389,6 +474,9 @@ pub struct FileLine {
     pub lines: Vec<String>,
     /// how many lines it has
     pub count: usize,
+    /// how many characters it has; none for one that is not there
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chars: Option<usize>,
     /// past the limit: the text is not here
     pub collapsed: bool,
     /// a `[[doc]]` line names it and it is not in the folder
@@ -408,6 +496,9 @@ pub struct LinkLine {
     pub name: Option<String>,
     /// the task above it is from: none when it is the task's own
     pub from: Option<DescriptionFrom>,
+    /// how many characters it has: a file of a task's folder or a `path` of the repository; none for a `url`, and for what is not there
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chars: Option<usize>,
 }
 
 /// A line that holds for a task, and where it is from: the task's own, or the nearest task above it that says it (`model/00` §7).
@@ -716,22 +807,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         leaf,
     };
 
-    let path = plan.path_to(task);
-    let under = (path.len() > 1).then(|| {
-        let top = &path[0];
-        Under {
-            path: path[..path.len() - 1]
-                .iter()
-                .map(|t| UnderStep {
-                    id: t.to_string(),
-                    label: plan.label(t),
-                    title: title_of(plan, t),
-                })
-                .collect(),
-            line: plan_words(ctx.notes, top).and_then(|p| first_line(&p)),
-            project: plan.top() == Some(top),
-        }
-    });
+    let steps = path_steps(ctx, task);
 
     let write: Vec<Write> = if leaf {
         own_touches
@@ -746,24 +822,26 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         .context
         .iter()
         .map(|c| {
-            let (whereabouts, by) = whereabouts(ctx, task, &c.node);
-            let says = by
-                .as_deref()
-                .filter(|_| whereabouts == "dropped")
-                .map(dropped_words);
+            let at = path::where_is(plan, ctx.computed, task, &c.node);
             Context {
-                says,
                 node: c.node.to_string(),
                 why: c.why.clone(),
-                whereabouts,
-                by,
+                whereabouts: at.stands.word().to_string(),
+                by: at.by,
+                says: at.words,
+                state: at.state.map(str::to_string),
+                waits: at.waits,
                 notes: c.notes.clone(),
-                command: format!("vnoc show {}", c.node),
+                command: format!("vnoc show {}", c.node.typed()),
             }
         })
         .collect();
 
-    let check = told::check(plan, task).map(|held| held.value);
+    let held_check = told::check(plan, task);
+    let check_source = held_check
+        .as_ref()
+        .map(|h| source_of(plan, task, h.kind.as_deref(), h.from.as_ref()));
+    let check = held_check.map(|held| held.value);
     let children = plan
         .children(task)
         .iter()
@@ -771,6 +849,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
             let (done, leaves) = ctx.computed.progress(c);
             Child {
                 id: c.to_string(),
+                source: task_source(plan, task, c),
                 label: plan.label(c),
                 title: title_of(plan, c),
                 shown: shown_of(ctx.computed, plan, c).to_string(),
@@ -781,10 +860,10 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         .collect();
 
     let due = due_line(plan, ctx.computed, task, ctx.today);
-    Some(Brief {
+    let mut brief = Brief {
         due,
         head,
-        under,
+        path: steps,
         description: description_line(plan, task),
         assigned: told.assigned.clone().map(|held| Said::of(plan, held)),
         no_code: told
@@ -825,23 +904,26 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
             .collect(),
         sent_back: sent_back(ctx, task),
         handoff: handoff(ctx, task),
+        started: started_by_another(ctx, task),
         proposed: proposed(ctx, task),
         since_planned: since_planned(ctx, task),
         write,
         context,
-        leave: leaf.then(|| {
-            let above = plan.parent(task).map_or(String::new(), |p| format!(" --under {p}"));
-            format!("everything else. A node you find you must change is a leaf of its own: vnoc task add \"<title>\"{above} --changes <node>")
-        }),
+        leave: leaf.then(|| leave_words(plan, task)),
         check,
+        check_source,
         waits: waits(ctx, task),
         meets: meets(ctx, task),
         children,
-        rules: rules(plan, &told),
+        rules: rules(plan, &told, task),
         skills: told
             .skills
             .iter()
             .map(|s| Skill {
+                source: match &s.source {
+                    Source::Note(node) => Origin::node(node.to_string()),
+                    Source::Task { task: t, .. } => task_source(plan, task, t),
+                },
                 name: s.name.clone(),
                 because: match &s.source {
                     Source::Note(node) => format!("from the rules of {node}"),
@@ -852,7 +934,147 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
             })
             .collect(),
         documents: documents(plan, &told, task),
+        beside: beside(ctx, task),
         more: more(plan, task, leaf),
+        parts: Vec::new(),
+        size: 0,
+    };
+    brief.parts = parts::parts(&brief);
+    brief.size = parts::size_of(&brief.parts);
+    Some(brief)
+}
+
+/// The tasks above, the top first, each with its own words and who holds it.
+fn path_steps(ctx: &Ctx, task: &TaskId) -> Vec<PathStep> {
+    let plan = ctx.plan;
+    let path = plan.path_to(task);
+    path.iter()
+        .take(path.len().saturating_sub(1))
+        .map(|t| {
+            let (done, leaves) = ctx.computed.progress(t);
+            PathStep {
+                id: t.to_string(),
+                number: plan.number(t).map(str::to_string),
+                label: plan.label(t),
+                title: title_of(plan, t),
+                description: plan.task(t).and_then(|n| n.file.description.clone()),
+                held_by: plan
+                    .task(t)
+                    .and_then(|n| n.file.claim.as_ref())
+                    .map(|c| c.who.clone()),
+                done,
+                leaves,
+            }
+        })
+        .collect()
+}
+
+/// A task as the source of a line: *this task*, or its number and title.
+fn task_source(plan: &Plan, mine: &TaskId, task: &TaskId) -> Origin {
+    if task == mine {
+        return Origin::this_task();
+    }
+    Origin::task(match plan.number(task) {
+        Some(number) => format!("{number} {}", title_of(plan, task)),
+        None => title_of(plan, task),
+    })
+}
+
+/// Where a line the walk gives a task is from: the kind whose table says it, else the task that does.
+fn source_of(plan: &Plan, mine: &TaskId, kind: Option<&str>, from: Option<&TaskId>) -> Origin {
+    match (kind, from) {
+        (Some(kind), _) => Origin::kind(kind),
+        (None, Some(from)) => task_source(plan, mine, from),
+        (None, None) => Origin::this_task(),
+    }
+}
+
+/// What a leaf leaves alone, and how a node found to need a change is taken up: a command that works as it is printed. A top task has no parent to hang on and needs a
+/// description of its own; under a task that writes no code, no leaf writes.
+fn leave_words(plan: &Plan, task: &TaskId) -> String {
+    let line = match plan.parent(task) {
+        Some(p) if told::is_no_code(plan, p) => return "everything else: nothing here writes code".to_string(),
+        Some(p) => format!("vnoc task add \"<title>\" --under {p} --changes <node>"),
+        None => "vnoc task add \"<title>\" --description \"<what it does>\" --changes <node>".to_string(),
+    };
+    format!("everything else. A node you find you must change is a leaf of its own: {line}")
+}
+
+/// The other tasks under the parent, but the dropped ones.
+fn beside(ctx: &Ctx, task: &TaskId) -> Option<Beside> {
+    let plan = ctx.plan;
+    let parent = plan.parent(task)?;
+    let others: Vec<&TaskId> = plan
+        .children(parent)
+        .iter()
+        .filter(|c| *c != task && shown_of(ctx.computed, plan, c) != "dropped")
+        .collect();
+    if others.is_empty() {
+        return None;
+    }
+    let mut tasks = Vec::new();
+    let mut counts = Vec::new();
+    if others.len() <= BESIDE_NAMED {
+        tasks = others
+            .iter()
+            .map(|c| BesideTask {
+                id: c.to_string(),
+                number: plan.number(c).map(str::to_string),
+                mark: mark_of(plan, c),
+                title: title_of(plan, c),
+                state: shown_of(ctx.computed, plan, c),
+            })
+            .collect();
+    } else {
+        for state in ["done", "review", "doing", "needs you", "reserved", "ready", "waiting", "proposed", "draft"] {
+            let tasks = others
+                .iter()
+                .filter(|c| shown_of(ctx.computed, plan, c) == state)
+                .count();
+            if tasks > 0 {
+                counts.push(StateCount { state, tasks });
+            }
+        }
+    }
+    let under = match plan.number(parent) {
+        Some(number) => format!("under {number} {}", title_of(plan, parent)),
+        None => format!("under {}", title_of(plan, parent)),
+    };
+    Some(Beside {
+        under: parent.to_string(),
+        tasks,
+        counts,
+        source: Origin::task(under),
+    })
+}
+
+/// A leaf that is `doing`, started by a name that does not hold it now: it was taken over. It goes with the new holder's first note on it, and a leaf the holder started
+/// itself never has it. Read from the leaf's log.
+fn started_by_another(ctx: &Ctx, task: &TaskId) -> Option<Started> {
+    let plan = ctx.plan;
+    if !plan.children(task).is_empty() || plan.state(task) != Some(Stored::Doing) {
+        return None;
+    }
+    let holder = plan.holder_of(task).map(|(_, c)| c.who.as_str())?;
+    let records = &ctx.logs.get(task)?.records;
+    let at = records
+        .iter()
+        .rposition(|r| matches!(r, Record::State(s) if s.to == Stored::Doing))?;
+    let Record::State(start) = &records[at] else {
+        return None;
+    };
+    if wrote(&start.head.by, holder) {
+        return None;
+    }
+    if records[at + 1..]
+        .iter()
+        .any(|r| matches!(r, Record::Note(n) if wrote(&n.head.by, holder)))
+    {
+        return None;
+    }
+    Some(Started {
+        by: start.head.by.clone(),
+        at: clock(&start.head.at).to_string(),
     })
 }
 
@@ -899,6 +1121,7 @@ fn write_part(ctx: &Ctx, task: &TaskId, touch: &Touch, told: &Told) -> Write {
     };
     let _ = task;
     Write {
+        command: format!("vnoc show {}", touch.node.typed()),
         role: touch.role.as_str().to_string(),
         node: touch.node.to_string(),
         notes: told
@@ -948,6 +1171,7 @@ fn waits(ctx: &Ctx, task: &TaskId) -> Vec<Wait> {
             continue;
         }
         out.push(Wait {
+            source: task_source(plan, task, &need.on),
             on: plan.label(&need.on),
             on_id: need.on.to_string(),
             nodes,
@@ -969,6 +1193,7 @@ fn meets(ctx: &Ctx, task: &TaskId) -> Vec<MeetLine> {
         .into_iter()
         .flat_map(|g| g.with)
         .map(|m| MeetLine {
+            source: task_source(plan, task, &m.other),
             with: plan.label(&m.other),
             with_id: m.other.to_string(),
             mine: (!leaf).then(|| plan.label(&m.mine)),
@@ -1106,7 +1331,7 @@ fn handoff(ctx: &Ctx, task: &TaskId) -> Option<Handoff> {
     })
 }
 
-fn rules(plan: &Plan, told: &Told) -> Rules {
+fn rules(plan: &Plan, told: &Told, task: &TaskId) -> Rules {
     let mut left = RULE_LINES;
     let mut cut = false;
     let mut line_of = |rule: &told::Rule| -> RuleLine {
@@ -1123,6 +1348,10 @@ fn rules(plan: &Plan, told: &Told) -> Rules {
             left -= lines.len();
         }
         RuleLine {
+            source: match &rule.source {
+                Source::Note(node) => Origin::node(node.to_string()),
+                Source::Task { task: t, .. } => task_source(plan, task, t),
+            },
             from,
             because,
             title: rule.title.clone(),
@@ -1171,6 +1400,7 @@ fn documents(plan: &Plan, told: &Told, task: &TaskId) -> Documents {
                 why: doc.why.clone(),
                 name: doc.name.clone(),
                 from,
+                chars: doc.chars,
             });
             continue;
         }
@@ -1190,6 +1420,7 @@ fn documents(plan: &Plan, told: &Told, task: &TaskId) -> Documents {
                     always: doc.always,
                     why: doc.why.clone(),
                     from,
+                    chars: doc.chars,
                     count: lines.len(),
                     lines: if collapsed { Vec::new() } else { lines },
                     collapsed,
@@ -1204,6 +1435,7 @@ fn documents(plan: &Plan, told: &Told, task: &TaskId) -> Documents {
                 from,
                 lines: Vec::new(),
                 count: 0,
+                chars: None,
                 collapsed: false,
                 missing: true,
             }),
@@ -1214,6 +1446,7 @@ fn documents(plan: &Plan, told: &Told, task: &TaskId) -> Documents {
                 why: doc.why.clone(),
                 name: doc.name.clone(),
                 from,
+                chars: doc.chars,
             }),
             (None, _) => links.push(LinkLine {
                 kind: if doc.path.is_some() { "path" } else { "url" }.to_string(),
@@ -1222,6 +1455,7 @@ fn documents(plan: &Plan, told: &Told, task: &TaskId) -> Documents {
                 why: doc.why.clone(),
                 name: doc.name.clone(),
                 from,
+                chars: doc.chars,
             }),
         }
     }
@@ -1244,6 +1478,7 @@ fn more(plan: &Plan, task: &TaskId, leaf: bool) -> Vec<String> {
             ""
         }
     )];
+    more.push(format!("vnoc task path {id} --to <task or node>"));
     if let Some(parent) = plan.parent(task) {
         more.push(format!("vnoc task show {parent}"));
     }
@@ -1283,36 +1518,9 @@ impl Style for Plain {
     }
 }
 
-/// The part's name, then its lines under it, the first on the same row. A part's name is as wide as the widest, `CONTEXT`.
-fn part(style: &dyn Style, out: &mut String, name: &str, lines: &[String]) {
-    for (i, line) in lines.iter().enumerate() {
-        let head = if i == 0 {
-            style.paint(Tone::Dim, &format!("{name:<11}"))
-        } else {
-            " ".repeat(11)
-        };
-        let row = format!(" {head} {line}");
-        out.push_str(row.trim_end());
-        out.push('\n');
-    }
-}
-
-/// Text in columns: each row's first cell is padded to the widest.
-fn columns(rows: &[(String, String)]) -> Vec<String> {
-    let width = rows.iter().map(|r| r.0.chars().count()).max().unwrap_or(0);
-    rows.iter()
-        .map(|(a, b)| {
-            let pad = " ".repeat(width - a.chars().count());
-            format!("{a}{pad}  {b}").trim_end().to_string()
-        })
-        .collect()
-}
-
 /// The tasks above, from the top, as one line: `Add likes › 1.1 Store likes`.
-pub fn under_line(under: &Under) -> String {
-    under
-        .path
-        .iter()
+pub fn under_line(path: &[PathStep]) -> String {
+    path.iter()
         .enumerate()
         .map(|(i, s)| {
             if i == 0 || s.label == s.id {
@@ -1335,413 +1543,6 @@ pub fn due_text(due: &DueLine) -> String {
         text += &format!(" · {mark}");
     }
     text
-}
-
-/// The brief as text, laid out as `agents/02` §3 draws it.
-pub fn print(brief: &Brief, style: &dyn Style) -> String {
-    let mut out = String::new();
-    let h = &brief.head;
-    let name = match &h.number {
-        Some(n) => n.clone(),
-        None if h.leaf => h.label.clone(),
-        None => h.label.clone(),
-    };
-    let mut right = vec![format!("id {}", h.id)];
-    if let Some(kind) = &h.kind {
-        right.push(kind.clone());
-    }
-    right.push(h.shown.clone());
-    let left = format!(" {name}  {} {}", h.glyph, h.title);
-    let pad = 52usize.saturating_sub(left.chars().count()).max(2);
-    out.push_str(&format!(
-        "{}{}{}\n",
-        style.paint(Tone::Strong, &left),
-        " ".repeat(pad),
-        style.paint(Tone::Dim, &right.join(" · "))
-    ));
-
-    if let Some(under) = &brief.under {
-        out.push_str(&format!(
-            " {}  {}\n",
-            style.paint(Tone::Dim, "under"),
-            under_line(under)
-        ));
-        if let Some(line) = &under.line {
-            out.push_str(&format!("        {line}\n"));
-        }
-    }
-    if let Some(due) = &brief.due {
-        out.push_str(&format!(
-            " {} {}\n",
-            style.paint(Tone::Dim, "due"),
-            due_text(due)
-        ));
-    }
-    if let Some(who) = &brief.assigned {
-        out.push_str(&format!(
-            " {} {}{}\n",
-            style.paint(Tone::Dim, "assigned"),
-            who.value,
-            who.because()
-        ));
-    }
-    if let Some(no_code) = &brief.no_code {
-        out.push_str(&format!(
-            " {}{}\n",
-            style.paint(Tone::Dim, "no-code"),
-            no_code.because()
-        ));
-    }
-    if let Some(review) = &brief.review {
-        out.push_str(&format!(
-            " {}{}\n",
-            style.paint(Tone::Dim, "review"),
-            review.because()
-        ));
-    }
-    if let Some(branch) = &brief.branch {
-        out.push_str(&format!(
-            " {} {}{}\n",
-            style.paint(Tone::Dim, "branch"),
-            branch.value,
-            branch.because()
-        ));
-    }
-    if let Some(experiment) = &brief.experiment {
-        out.push_str(&format!(
-            " {}{}\n",
-            style.paint(Tone::Dim, "experiment"),
-            experiment.because()
-        ));
-    }
-    if let Some(children) = &brief.children_limit {
-        out.push_str(&format!(
-            " {} {}{}\n",
-            style.paint(Tone::Dim, "children"),
-            children.value,
-            children.because()
-        ));
-    }
-    if let Some(reviewers) = &brief.reviewers {
-        out.push_str(&format!(
-            " {} {}{}\n",
-            style.paint(Tone::Dim, "reviewers"),
-            if reviewers.value.is_empty() { "none".to_string() } else { reviewers.value.join(", ") },
-            reviewers.because()
-        ));
-    }
-    for words in &brief.proposed {
-        out.push_str(&format!(
-            " {} {words}\n",
-            style.paint(Tone::Dim, "proposed:")
-        ));
-    }
-    out.push('\n');
-    for p in parts(brief) {
-        part(style, &mut out, &p.name, &p.lines);
-    }
-    out
-}
-
-/// One part of a brief as the text lays it out: its name (`SENT BACK`, `WRITE`, `CHECK`, …) and its lines. A part with no line is not there.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Part {
-    pub name: String,
-    pub lines: Vec<String>,
-}
-
-/// `INSTRUCTIONS`: what the kinds on the way up say to do, each with its source.
-pub const INSTRUCTIONS_PART: &str = "INSTRUCTIONS";
-/// `DOCUMENTS`: the task's files, and what it is told of the ones above it.
-pub const DOCUMENTS_PART: &str = "DOCUMENTS";
-/// `UNDER IT`: a parent's children, one line each; the panel draws them as rows.
-pub const UNDER_PART: &str = "UNDER IT";
-
-fn put<L: AsRef<[String]>>(parts: &mut Vec<Part>, name: &str, lines: L) {
-    let lines = lines.as_ref();
-    if !lines.is_empty() {
-        parts.push(Part {
-            name: name.to_string(),
-            lines: lines.to_vec(),
-        });
-    }
-}
-
-/// The parts of the brief in the order the text lays them out, each with its lines as the text has them. [`print`] is the head and these.
-pub fn parts(brief: &Brief) -> Vec<Part> {
-    let mut all: Vec<Part> = Vec::new();
-
-    if let Some(sent) = &brief.sent_back {
-        put(
-            &mut all,
-            "SENT BACK",
-            &[format!(
-                "by {} {} · \"{}\"{}",
-                sent.by,
-                clock(&sent.at),
-                sent.text,
-                sent.about
-                    .as_ref()
-                    .map_or(String::new(), |a| format!(" · refused: {a}"))
-            )],
-        );
-    }
-
-    if let Some(handoff) = &brief.handoff {
-        let mut parts = Vec::new();
-        if let Some(next) = &handoff.next {
-            parts.push(format!("next: {next}"));
-        }
-        if let Some(tried) = &handoff.tried {
-            parts.push(format!("tried: {tried}"));
-        }
-        if let Some(watch) = &handoff.watch_out {
-            parts.push(format!("watch out: {watch}"));
-        }
-        if parts.is_empty() {
-            parts.push(format!("no words from {}", handoff.by));
-        }
-        parts.push(format!("{} {} · {}", handoff.why, handoff.by, handoff.at));
-        put(&mut all, "HANDOFF", &[parts.join(" · ")]);
-    }
-
-    if !brief.since_planned.is_empty() {
-        put(
-            &mut all,
-            "RENAMED",
-            brief
-                .since_planned
-                .iter()
-                .map(|l| format!("since planned: {l}"))
-                .collect::<Vec<_>>(),
-        );
-    }
-
-    // a task that writes says its description on its WRITE line; any other says it here
-    if brief.write.is_empty()
-        && let Some(d) = &brief.description
-    {
-        put(&mut all, "DESCRIPTION", &[d.said()]);
-    }
-
-    if !brief.instructions.is_empty() {
-        put(
-            &mut all,
-            INSTRUCTIONS_PART,
-            brief.instructions.iter().map(InstructionLine::said).collect::<Vec<_>>(),
-        );
-    }
-
-    if !brief.write.is_empty() {
-        let mut lines = Vec::new();
-        for w in &brief.write {
-            let glyph = match w.role.as_str() {
-                "creates" => "+",
-                "changes" => "✎",
-                "adds" => "⊕",
-                "removes" => "−",
-                _ => "·",
-            };
-            let said = brief
-                .description
-                .as_ref()
-                .map(DescriptionLine::said)
-                .unwrap_or_default();
-            lines.push(format!("{glyph} {}     {said}", w.node));
-            if !w.notes.is_empty() {
-                lines.push(format!(
-                    "    notes: {}     vnoc show {}",
-                    w.notes
-                        .iter()
-                        .map(|n| format!("\"{n}\""))
-                        .collect::<Vec<_>>()
-                        .join(" · "),
-                    w.node
-                ));
-            }
-            if let Some(rest) = &w.rest_of_file {
-                lines.push(format!("+ {rest}"));
-            }
-            for implied in &w.implied {
-                lines.push(format!("+ {implied}"));
-            }
-        }
-        put(&mut all, "WRITE", &lines);
-    }
-
-    if !brief.context.is_empty() {
-        let mut lines = Vec::new();
-        for c in &brief.context {
-            let place = match (c.whereabouts.as_str(), &c.by) {
-                ("dropped", _) => c.says.clone().unwrap_or_default(),
-                ("planned", Some(by)) => format!("planned · created by {by}"),
-                ("planned", None) => "planned".to_string(),
-                (other, _) => other.to_string(),
-            };
-            lines.push(format!(
-                "· {}     {} · {place}",
-                c.node,
-                c.why.clone().unwrap_or_default()
-            ));
-            if !c.notes.is_empty() {
-                lines.push(format!(
-                    "      notes: {}     {}",
-                    c.notes
-                        .iter()
-                        .map(|n| format!("\"{n}\""))
-                        .collect::<Vec<_>>()
-                        .join(" · "),
-                    c.command
-                ));
-            }
-        }
-        put(&mut all, "CONTEXT", &lines);
-    }
-
-    if !brief.waits.is_empty() {
-        let mut rows = Vec::new();
-        for w in &brief.waits {
-            let who = match &w.held_by {
-                Some(who) => format!("{} has it, {}", who, w.shown),
-                None => format!("{}, nobody has it", w.shown),
-            };
-            let what = if w.nodes.is_empty() {
-                w.why.clone().unwrap_or_default()
-            } else {
-                w.nodes.join(" · ")
-            };
-            rows.push((w.on.to_string(), format!("{what}  ({who})")));
-        }
-        put(&mut all, "WAITS FOR", columns(&rows));
-    }
-
-    if !brief.meets.is_empty() {
-        let rows: Vec<(String, String)> = brief
-            .meets
-            .iter()
-            .map(|m| {
-                let who = match &m.mine {
-                    Some(mine) => format!("{mine} ~ {}", m.with),
-                    None => m.with.clone(),
-                };
-                (who, format!("{} · {}", m.node, m.name))
-            })
-            .collect();
-        put(&mut all, "MEETS", columns(&rows));
-    }
-
-    if !brief.children.is_empty() {
-        let rows: Vec<(String, String)> = brief
-            .children
-            .iter()
-            .map(|c| {
-                (
-                    format!("{} {}", c.label, c.title),
-                    format!("{} · {} of {}", c.shown, c.done, c.leaves),
-                )
-            })
-            .collect();
-        put(&mut all, "UNDER IT", columns(&rows));
-    }
-
-    if let Some(leave) = &brief.leave {
-        put(&mut all, "LEAVE", std::slice::from_ref(leave));
-    }
-    if let Some(check) = &brief.check {
-        put(&mut all, "CHECK", std::slice::from_ref(check));
-    }
-
-    // what it is told
-    if !brief.rules.code.is_empty() {
-        let mut lines = Vec::new();
-        for rule in &brief.rules.code {
-            if rule.collapsed {
-                lines.push(format!(
-                    "{}   {} · vnoc task show {} --rules   ← {}",
-                    rule.from,
-                    rule.lines.first().map_or("", String::as_str),
-                    brief.head.id,
-                    rule.because
-                ));
-                continue;
-            }
-            let last = rule.lines.len().saturating_sub(1);
-            for (i, line) in rule.lines.iter().enumerate() {
-                let from = if i == 0 { rule.from.as_str() } else { "" };
-                let because = if i == last {
-                    format!("   ← {}", rule.because)
-                } else {
-                    String::new()
-                };
-                lines.push(format!("{from:<24}  {line}{because}"));
-            }
-        }
-        put(&mut all, "RULES", &lines);
-    }
-    if !brief.skills.is_empty() {
-        let rows: Vec<(String, String)> = brief
-            .skills
-            .iter()
-            .map(|s| (s.name.clone(), s.because.clone()))
-            .collect();
-        put(&mut all, "SKILLS", columns(&rows));
-    }
-    let docs = &brief.documents;
-    if !docs.files.is_empty() || !docs.links.is_empty() || !docs.unknown.is_empty() {
-        let mut lines = Vec::new();
-        let because = |from: &Option<DescriptionFrom>, extra: &[String]| -> String {
-            let mut words = vec![match from {
-                None => "this task".to_string(),
-                Some(from) => format!("from {}", from.at()),
-            }];
-            words.extend(extra.iter().cloned());
-            words.join(" · ")
-        };
-        for file in &docs.files {
-            let extra: Vec<String> = [file.always.then(|| "always".to_string()), file.why.clone()]
-                .into_iter()
-                .flatten()
-                .collect();
-            let because = because(&file.from, &extra);
-            if file.missing {
-                lines.push(format!("{:<24}  (not in the task's folder)   ← {because}", file.name));
-            } else if file.collapsed {
-                lines.push(format!(
-                    "{:<24}  {} lines · vnoc task show {} --docs   ← {because}",
-                    file.name, file.count, brief.head.id
-                ));
-            } else if file.lines.is_empty() {
-                lines.push(format!("{:<24}  (empty)   ← {because}", file.name));
-            } else {
-                let last = file.lines.len() - 1;
-                for (i, line) in file.lines.iter().enumerate() {
-                    let name = if i == 0 { file.name.as_str() } else { "" };
-                    let arrow = if i == last { format!("   ← {because}") } else { String::new() };
-                    lines.push(format!("{name:<24}  {line}{arrow}"));
-                }
-            }
-        }
-        let rows: Vec<(String, String)> = docs
-            .links
-            .iter()
-            .map(|d| {
-                // a page says what it is first: it is the one thing a brief names that a person reads on screen
-                let extra: Vec<String> = d.page.then(|| PAGE_WORDS.to_string()).into_iter().chain(d.why.iter().cloned()).collect();
-                (d.at.clone(), format!("{}   ← {}", extra.join(" · "), because(&d.from, &[])).trim_start().to_string())
-            })
-            .chain(docs.unknown.iter().map(|name| {
-                (
-                    format!("docs = \"{name}\""),
-                    "no task above has a document of that name".to_string(),
-                )
-            }))
-            .collect();
-        lines.extend(columns(&rows));
-        put(&mut all, DOCUMENTS_PART, &lines);
-    }
-
-    put(&mut all, "MORE", &brief.more);
-    all
 }
 
 // ------------------------------------------------------------------------------------------------------------------ a parent, as a prompt
@@ -2155,29 +1956,141 @@ mod tests {
     }
 
     #[test]
-    fn the_write_line_says_the_description_and_a_description_from_above_ends_with_where_it_is_from()
-    {
+    fn the_write_line_says_the_tasks_own_description_and_one_from_above_is_said_once_on_path() {
         let (own, from_above, part) = described_briefs();
-        // its own: the line, and nothing after it
+        // its own: on the line, and nothing after it
         assert!(
             own.contains("✎ blog/models/post.py::Post     a field that counts the likes\n"),
             "{own}"
         );
         assert!(!own.contains("(from"), "{own}");
-        // none of its own: the nearest above, and its number and title
-        assert!(
-            from_above.contains(
-                "⊕ blog/models/post.py::Post     people can like a post (from 1 Add likes)"
-            ),
-            "{from_above}"
-        );
-        // a task that writes nothing says it on a line of its own, after the head; here from the task
-        assert!(
-            part.contains("DESCRIPTION")
-                && part.contains("people can like a post (from 1 Add likes)"),
-            "{part}"
-        );
+        // none of its own: the words above are on their line of PATH, and are not printed twice
+        for text in [&from_above, &part] {
+            let above = text.lines().find(|l| l.contains("› 1 Add likes")).unwrap_or_default();
+            assert!(above.ends_with("people can like a post"), "{text}");
+            assert_eq!(text.matches("people can like a post").count(), 1, "{text}");
+            assert!(!text.contains("DESCRIPTION"), "{text}");
+        }
+        assert!(from_above.contains(" WRITE       ⊕ blog/models/post.py::Post\n"), "{from_above}");
         assert!(!part.contains("WRITE"), "{part}");
+    }
+
+    /// A leaf with everything a brief can be heavy with: words of several bytes over three thousand characters, a check of five thousand, a long document, two
+    /// hundred siblings, rules and reads. Gives it, its parent's id and the top's.
+    fn heavy() -> (Brief, TaskId, TaskId) {
+        let mut r = Rows::new();
+        let top = r.raw(
+            None,
+            None,
+            "title = \"Minicart\"\ndescription = \"a small shop ✓\"\n",
+            &[],
+        );
+        let whole = r.raw(
+            Some(&top),
+            None,
+            "title = \"Add likes\"\ndescription = \"people can like a post\"\n",
+            &[],
+        );
+        let long = "é → 🎉 ".repeat(500);
+        let check = format!("pytest -q {}", "tests/é_long_name.py ".repeat(250));
+        let leaf = r.raw(
+            Some(&whole),
+            None,
+            &format!("state = \"todo\"\ncheck = \"{check}\"\ndescription = \"{long}\"\n"),
+            &[
+                T::changes("blog/models/post.py::Post", "a field likes"),
+                T::reads("blog/models/user.py::User", "who likes"),
+            ],
+        );
+        for i in 0..200 {
+            r.leaf(&whole, "todo", &[T::changes(&format!("gen/f{i}.py::g{i}"), "made")]);
+        }
+        let plan = r.plan();
+        let code = ListCode::parse("blog/models/post.py::Post\nblog/models/user.py::User");
+        let computed = compute(&plan, &code);
+        let logs = BTreeMap::new();
+        let document: String = (1..=30).map(|i| format!("{i} {}\n", "word ".repeat(50))).collect();
+        let notes = ListNotes::new()
+            .file(&leaf, "plan.md", &document)
+            .note("blog/models/post.py", Note::new("Posts", &lines(20, "a rule of posts")).tagged("rule"));
+        let ctx = Ctx {
+            plan: &plan,
+            computed: &computed,
+            code: &code,
+            notes: &notes,
+            logs: &logs,
+            today: Day::parse("2026-12-01").unwrap(),
+        };
+        (make(&ctx, &leaf).unwrap(), whole, top)
+    }
+
+    /// The parts add up: each line's size from its characters, each part's from its lines', the whole from the parts; and the text is those lines and the `size` line.
+    fn adds_up(brief: &Brief) {
+        let text = print(brief, &Plain);
+        for part in &brief.parts {
+            for line in &part.lines {
+                assert_eq!((line.chars, line.size), (line.text.chars().count() + 1, line.chars.div_ceil(4)), "{}", line.text);
+            }
+            assert_eq!(part.size, part.lines.iter().map(|l| l.chars).sum::<usize>().div_ceil(4));
+        }
+        assert_eq!(brief.size, brief.parts.iter().map(|p| p.size).sum::<usize>());
+        let (body, size) = text.trim_end().rsplit_once('\n').unwrap();
+        let chars: usize = brief.parts.iter().flat_map(|p| &p.lines).map(|l| l.chars).sum();
+        assert_eq!(body.chars().count() + 1, chars);
+        assert!(size.starts_with(" size        ") && size.contains(&format!("{} tokens (est.)", parts::thousands(brief.size))), "{size}");
+    }
+
+    #[test]
+    fn two_hundred_siblings_are_one_line_of_counts_and_the_command() {
+        let (brief, parent, _) = heavy();
+        adds_up(&brief);
+        let text = print(&brief, &Plain);
+        let beside: Vec<&str> = text.lines().filter(|l| l.contains("BESIDE")).collect();
+        assert_eq!(beside, [format!(" BESIDE      200 tasks: 200 waiting · vnoc task outline {parent}")]);
+        assert!(!text.contains("g199"), "none is named: {text}");
+    }
+
+    #[test]
+    fn a_cut_brief_is_the_whole_text_under_the_limit_and_never_over_it() {
+        let (brief, parent, top) = heavy();
+        let id = &brief.head.id;
+        let whole = print(&brief, &Plain);
+        let length = whole.chars().count();
+        assert!(length > 10_000, "{length}");
+        for most in [length, length + 1, 100_000] {
+            assert_eq!(cut(&brief, most), whole, "letter for letter");
+        }
+        for most in (0..length).step_by(97).chain([length - 1, 10_000, 1_500, 120, 40, 1]) {
+            let text = cut(&brief, most);
+            assert!(text.chars().count() <= most, "{most}: {}", text.chars().count());
+        }
+        // whole parts go first, BESIDE before what is above, before CONTEXT, before PATH; each is one line with its command
+        let beside = format!(" BESIDE      left out: vnoc task outline {parent}\n");
+        let just = cut(&brief, length - 1);
+        assert!(just.contains(&beside) && just.contains(" RULES ") && just.contains(" CONTEXT ") && just.contains(" PATH "), "{just}");
+        let at_ten = cut(&brief, 10_000);
+        for line in [
+            beside,
+            format!(" FROM ABOVE  left out: vnoc task show {id}\n"),
+            format!(" CONTEXT     left out: vnoc task show {id}\n"),
+            format!(" PATH        left out: vnoc task path {id} --to {top}\n"),
+            format!(" DOCUMENTS   left out: vnoc task show {id} --docs\n"),
+        ] {
+            assert!(at_ten.contains(&line), "{line}: {at_ten}");
+        }
+        assert!(at_ten.contains("tests/é_long_name.py \n") || at_ten.contains("tests/é_long_name.py\n"), "the check is whole: {at_ten}");
+        assert!(!at_ten.contains("… cut"), "{at_ten}");
+        // what is never left out is cut inside, with a line that says so; MORE and the size stay
+        let at_small = cut(&brief, 1_500);
+        for words in [
+            " WRITE       ✎ blog/models/post.py::Post     é → 🎉",
+            &format!("… cut: vnoc task show {id}\n"),
+            &format!(" CHECK       left out: vnoc task show {id}\n"),
+            " MORE        vnoc task show",
+            "tokens (est.)",
+        ] {
+            assert!(at_small.contains(words), "{words}: {at_small}");
+        }
     }
 
     #[test]

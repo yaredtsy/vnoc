@@ -24,6 +24,7 @@ use serde::Serialize;
 use super::act::{self, Verb, Who};
 use super::address::Address;
 use super::brief::{self, Brief, Ctx};
+use super::parts;
 use super::check_run;
 use super::code::Code;
 use super::compute::{Computed, Counts, Shown};
@@ -785,6 +786,8 @@ pub struct PanelView {
     pub counts: PanelCounts,
     /// what the agent reads: the text `vnoc task show <id>` prints, whole
     pub agent_brief: String,
+    /// its size, as the brief's last line says it: `612 tokens (est.)`
+    pub agent_size: String,
     /// a parent: the tasks directly under it, as rows
     pub children: Vec<RowView>,
     /// a parent: the ones that were dropped
@@ -899,12 +902,13 @@ fn panel_of(ctx: &Ctx, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
     };
     PanelView {
         row: draw.row(id, plan.parent(id), 0),
-        under: brief.under.as_ref().map(brief::under_line),
+        under: (!brief.path.is_empty()).then(|| brief::under_line(&brief.path)),
         handover: format!("Work on task {id}: run `vnoc task show {id}` first"),
         holder: holder_words(&draw, id),
         sections,
         counts,
         agent_brief: brief::print(&brief, &brief::Plain),
+        agent_size: format!("{} tokens (est.)", parts::thousands(brief.size)),
         brief,
         children,
         dropped,

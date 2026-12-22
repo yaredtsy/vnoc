@@ -2,9 +2,23 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 3.2  ◇ update every user of the field              id rename:users · proposed\n under  Miniblog › 3 Rename Post.body to text\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n\n DESCRIPTION everything that reads or writes a post's body says text\n MEETS       3.2.4 ~ 1.2.2  blog/feed.py::rank_posts · both-change\n UNDER IT    3.2.1 update_post   proposed · 0 of 1\n             3.2.2 show_post     proposed · 0 of 1\n             3.2.3 search_posts  proposed · 0 of 1\n             3.2.4 rank_posts    proposed · 0 of 1\n DOCUMENTS   rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n MORE        vnoc task show rename:users --log · --docs · --rules · --prompt\n             vnoc task show rename:rename\n             vnoc task outline rename:users\n",
+    "agent_brief": " 3.2  ◇ update every user of the field              id rename:users · proposed\n PATH        Miniblog                      a small blog: posts, comments and a feed\n             › 3 Rename Post.body to text  the field body of a post becomes text, in every node that reads or writes it\n\n DESCRIPTION everything that reads or writes a post's body says text\n UNDER IT    3.2.1 update_post   proposed · 0 of 1\n             3.2.2 show_post     proposed · 0 of 1\n             3.2.3 search_posts  proposed · 0 of 1\n             3.2.4 rank_posts    proposed · 0 of 1\n MEETS       3.2.4 ~ 1.2.2  blog/feed.py::rank_posts · both-change\n DOCUMENTS   rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n BESIDE      3.1 ✎ Post  proposed\n MORE        vnoc task show rename:users --log · --docs · --rules · --prompt\n             vnoc task path rename:users --to <task or node>\n             vnoc task show rename:rename\n             vnoc task outline rename:users\n size        252 tokens (est.) · path 51 · task 103 · from above 41 · beside 9 · more 48\n",
+    "agent_size": "252 tokens (est.)",
     "brief": {
       "assigned": null,
+      "beside": {
+        "counts": [],
+        "tasks": [
+          {
+            "id": "rename:post",
+            "mark": "✎",
+            "number": "3.1",
+            "state": "proposed",
+            "title": "Post"
+          }
+        ],
+        "under": "rename:rename"
+      },
       "check": null,
       "children": [
         {
@@ -50,6 +64,7 @@
         "files": [
           {
             "always": true,
+            "chars": 56,
             "collapsed": false,
             "count": 2,
             "file": "rules.md",
@@ -95,32 +110,225 @@
       ],
       "more": [
         "vnoc task show rename:users --log · --docs · --rules · --prompt",
+        "vnoc task path rename:users --to <task or node>",
         "vnoc task show rename:rename",
         "vnoc task outline rename:users"
       ],
       "no_code": null,
+      "parts": [
+        {
+          "lines": [
+            {
+              "chars": 84,
+              "size": 21,
+              "source": {
+                "kind": "task",
+                "name": "Miniblog"
+              },
+              "text": " PATH        Miniblog                      a small blog: posts, comments and a feed"
+            },
+            {
+              "chars": 120,
+              "size": 30,
+              "source": {
+                "kind": "task",
+                "name": "3 Rename Post.body to text"
+              },
+              "text": "             › 3 Rename Post.body to text  the field body of a post becomes text, in every node that reads or writes it"
+            }
+          ],
+          "part": "path",
+          "size": 51
+        },
+        {
+          "lines": [
+            {
+              "chars": 71,
+              "size": 18,
+              "source": {
+                "kind": "task",
+                "name": "this task"
+              },
+              "text": " 3.2  ◇ update every user of the field              id rename:users · proposed"
+            },
+            {
+              "chars": 1,
+              "size": 1,
+              "source": {
+                "kind": "task",
+                "name": "this task"
+              },
+              "text": ""
+            },
+            {
+              "chars": 69,
+              "size": 18,
+              "source": {
+                "kind": "task",
+                "name": "this task"
+              },
+              "text": " DESCRIPTION everything that reads or writes a post's body says text"
+            },
+            {
+              "chars": 51,
+              "size": 13,
+              "source": {
+                "kind": "task",
+                "name": "3.2.1 update_post"
+              },
+              "text": " UNDER IT    3.2.1 update_post   proposed · 0 of 1"
+            },
+            {
+              "chars": 51,
+              "size": 13,
+              "source": {
+                "kind": "task",
+                "name": "3.2.2 show_post"
+              },
+              "text": "             3.2.2 show_post     proposed · 0 of 1"
+            },
+            {
+              "chars": 51,
+              "size": 13,
+              "source": {
+                "kind": "task",
+                "name": "3.2.3 search_posts"
+              },
+              "text": "             3.2.3 search_posts  proposed · 0 of 1"
+            },
+            {
+              "chars": 51,
+              "size": 13,
+              "source": {
+                "kind": "task",
+                "name": "3.2.4 rank_posts"
+              },
+              "text": "             3.2.4 rank_posts    proposed · 0 of 1"
+            },
+            {
+              "chars": 67,
+              "size": 17,
+              "source": {
+                "kind": "task",
+                "name": "1.2.2 rank_posts"
+              },
+              "text": " MEETS       3.2.4 ~ 1.2.2  blog/feed.py::rank_posts · both-change"
+            }
+          ],
+          "part": "task",
+          "size": 103
+        },
+        {
+          "lines": [
+            {
+              "chars": 59,
+              "size": 15,
+              "source": {
+                "kind": "document",
+                "name": "rules.md",
+                "of": "Miniblog"
+              },
+              "text": " DOCUMENTS   rules.md                  stage files by path"
+            },
+            {
+              "chars": 102,
+              "size": 26,
+              "source": {
+                "kind": "document",
+                "name": "rules.md",
+                "of": "Miniblog"
+              },
+              "text": "                                       never touch tests/snapshots by hand   ← from Miniblog · always"
+            }
+          ],
+          "part": "from above",
+          "size": 41
+        },
+        {
+          "lines": [
+            {
+              "chars": 34,
+              "size": 9,
+              "source": {
+                "kind": "task",
+                "name": "under 3 Rename Post.body to text"
+              },
+              "text": " BESIDE      3.1 ✎ Post  proposed"
+            }
+          ],
+          "part": "beside",
+          "size": 9
+        },
+        {
+          "lines": [
+            {
+              "chars": 69,
+              "size": 18,
+              "source": {
+                "kind": "commands",
+                "name": "commands"
+              },
+              "text": " MORE        vnoc task show rename:users --log · --docs · --rules · --prompt"
+            },
+            {
+              "chars": 53,
+              "size": 14,
+              "source": {
+                "kind": "commands",
+                "name": "commands"
+              },
+              "text": "             vnoc task path rename:users --to <task or node>"
+            },
+            {
+              "chars": 33,
+              "size": 9,
+              "source": {
+                "kind": "commands",
+                "name": "commands"
+              },
+              "text": "             vnoc task show rename:rename"
+            },
+            {
+              "chars": 36,
+              "size": 9,
+              "source": {
+                "kind": "commands",
+                "name": "commands"
+              },
+              "text": "             vnoc task outline rename:users"
+            }
+          ],
+          "part": "more",
+          "size": 48
+        }
+      ],
+      "path": [
+        {
+          "description": "a small blog: posts, comments and a feed",
+          "done": 0,
+          "id": "miniblog:miniblog",
+          "label": "miniblog:miniblog",
+          "leaves": 14,
+          "number": null,
+          "title": "Miniblog"
+        },
+        {
+          "description": "the field body of a post becomes text, in every node that reads or writes it",
+          "done": 0,
+          "id": "rename:rename",
+          "label": "3",
+          "leaves": 5,
+          "number": "3",
+          "title": "Rename Post.body to text"
+        }
+      ],
       "rules": {
         "code": [],
         "cut": false,
         "lines": 0
       },
+      "size": 252,
       "skills": [],
-      "under": {
-        "line": "A small blog: posts, comments and a feed. Python, with a TypeScript client.",
-        "path": [
-          {
-            "id": "miniblog:miniblog",
-            "label": "miniblog:miniblog",
-            "title": "Miniblog"
-          },
-          {
-            "id": "rename:rename",
-            "label": "3",
-            "title": "Rename Post.body to text"
-          }
-        ],
-        "project": true
-      },
       "waits": [],
       "write": []
     },
@@ -538,9 +746,11 @@
           "words": "both change it"
         }
       ],
+      "proposed": [],
       "reads": [],
       "rules": [],
       "sent_back": null,
+      "started": null,
       "waited_for_by": {
         "flat": [],
         "tree": []

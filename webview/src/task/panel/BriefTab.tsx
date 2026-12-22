@@ -25,7 +25,7 @@ export function BriefTab({ id, panel, columns }: { id: string; panel: TaskPanel;
   const allows = panel.row.allows;
   const s = panel.sections;
   const counts = panel.counts;
-  const left = s.sent_back !== null || s.handoff !== null || s.changed_since.length > 0 || s.description !== null || allows.description || s.documents.docs.length > 0 || allows.documents;
+  const left = s.proposed.length > 0 || s.started !== null || s.sent_back !== null || s.handoff !== null || s.changed_since.length > 0 || s.description !== null || allows.description || s.documents.docs.length > 0 || allows.documents;
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-part="brief">
       <div ref={columns ? undefined : scroller} className={cn("min-h-0 flex-1", columns ? "flex" : "flex flex-col overflow-y-auto")}>
@@ -93,6 +93,9 @@ export function BriefTab({ id, panel, columns }: { id: string; panel: TaskPanel;
         <button type="button" data-part="agent-brief" className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => openBrief(id)}>
           As the agent reads it ↗
         </button>
+        <span data-part="agent-size" className="ml-2 text-muted-foreground tabular-nums">
+          {panel.agent_size}
+        </span>
       </div>
     </div>
   );

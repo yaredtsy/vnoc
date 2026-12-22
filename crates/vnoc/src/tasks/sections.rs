@@ -340,6 +340,10 @@ impl DescribedFrom {
 /// Every section of the panel's Brief tab.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Sections {
+    /// a proposed change that waits for your yes, each as the brief's line says it
+    pub proposed: Vec<String>,
+    /// somebody else started this leaf and did not finish it: the brief's line
+    pub started: Option<String>,
     pub sent_back: Option<SentBack>,
     pub handoff: Option<HandoffNote>,
     /// what changed in what it was planned against: *`a.py::f` is now `a.py::g`*
@@ -381,6 +385,8 @@ pub(super) fn sections(
     let told = told::told(plan, id, ctx.notes);
     let (write, reads, about) = touches(ctx, id, allows);
     Sections {
+        proposed: brief.proposed.iter().map(|words| format!("proposed: {words}")).collect(),
+        started: brief.started.as_ref().map(brief::Started::words),
         sent_back: brief.sent_back.as_ref().map(|s| SentBack {
             by: s.by.clone(),
             when: time_of(&s.at),

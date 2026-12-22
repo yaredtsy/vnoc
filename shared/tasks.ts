@@ -1274,6 +1274,10 @@ export interface TaskInstructionRow {
 
 /** Every section of the panel's Brief tab, in the order of `screens/02` §6: the page draws each that has something. */
 export interface TaskSections {
+  /** a proposed change that waits for your yes, each as the brief's line says it */
+  proposed: string[];
+  /** somebody else started this leaf and did not finish it: the brief's line */
+  started: string | null;
   sent_back: TaskSentBack | null;
   handoff: TaskHandoffNote | null;
   /** what changed in what it was planned against */
@@ -1355,6 +1359,8 @@ export interface TaskPanel {
   counts: TaskPanelCounts;
   /** what the agent reads: the text `vnoc task show <id>` prints, whole */
   agent_brief: string;
+  /** its size, as the brief's last line says it: `612 tokens (est.)` */
+  agent_size: string;
   /** a parent: the tasks directly under it, as rows */
   children: TaskRow[];
   /** a parent: the ones that were dropped */

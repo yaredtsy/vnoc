@@ -9,6 +9,26 @@
       },
       "value": "claude"
     },
+    "beside": {
+      "counts": [],
+      "tasks": [
+        {
+          "id": "k1c1",
+          "mark": "+",
+          "number": "1.2.1",
+          "state": "waiting",
+          "title": "like_post"
+        },
+        {
+          "id": "k1c2",
+          "mark": "✎",
+          "number": "1.2.2",
+          "state": "waiting",
+          "title": "rank_posts"
+        }
+      ],
+      "under": "k1c0"
+    },
     "check": null,
     "children": [],
     "context": [],
@@ -21,6 +41,7 @@
       "files": [
         {
           "always": true,
+          "chars": 56,
           "collapsed": false,
           "count": 2,
           "file": "rules.md",
@@ -39,6 +60,7 @@
         },
         {
           "always": true,
+          "chars": 43,
           "collapsed": false,
           "count": 1,
           "file": "rules.md",
@@ -59,6 +81,7 @@
       "links": [
         {
           "at": "docs/style.md",
+          "chars": 8,
           "from": {
             "id": "k1a0",
             "number": "1",
@@ -87,9 +110,264 @@
     "meets": [],
     "more": [
       "vnoc task show k1c3 --log · --docs · --rules",
+      "vnoc task path k1c3 --to <task or node>",
       "vnoc task show k1c0"
     ],
     "no_code": null,
+    "parts": [
+      {
+        "lines": [
+          {
+            "chars": 71,
+            "size": 18,
+            "source": {
+              "kind": "task",
+              "name": "Miniblog"
+            },
+            "text": " PATH        Miniblog         a small blog: posts, comments and a feed"
+          },
+          {
+            "chars": 84,
+            "size": 21,
+            "source": {
+              "kind": "task",
+              "name": "1 Add likes"
+            },
+            "text": "             › 1 Add likes    people can like a post, and see how many likes it has"
+          },
+          {
+            "chars": 81,
+            "size": 21,
+            "source": {
+              "kind": "task",
+              "name": "1.2 Show them"
+            },
+            "text": "             › 1.2 Show them  a post shows its likes, and the feed ranks by them"
+          }
+        ],
+        "part": "path",
+        "size": 59
+      },
+      {
+        "lines": [
+          {
+            "chars": 68,
+            "size": 17,
+            "source": {
+              "kind": "task",
+              "name": "this task"
+            },
+            "text": " 1.2.3  ⊕ create_app                                id k1c3 · doing"
+          },
+          {
+            "chars": 36,
+            "size": 9,
+            "source": {
+              "kind": "task",
+              "name": "1 Add likes"
+            },
+            "text": " assigned claude (from 1 Add likes)"
+          },
+          {
+            "chars": 38,
+            "size": 10,
+            "source": {
+              "kind": "kind",
+              "name": "feature"
+            },
+            "text": " review (kind feature of 1 Add likes)"
+          },
+          {
+            "chars": 1,
+            "size": 1,
+            "source": {
+              "kind": "task",
+              "name": "this task"
+            },
+            "text": ""
+          },
+          {
+            "chars": 96,
+            "size": 24,
+            "source": {
+              "kind": "task",
+              "name": "this task"
+            },
+            "text": " WRITE       ⊕ blog/api/app.py::create_app     the app serves the new likes router: register it"
+          },
+          {
+            "chars": 71,
+            "size": 18,
+            "source": {
+              "kind": "task",
+              "name": "this task"
+            },
+            "text": "             + rest of blog/api/app.py, as far as this needs (imports)"
+          },
+          {
+            "chars": 138,
+            "size": 35,
+            "source": {
+              "kind": "task",
+              "name": "this task"
+            },
+            "text": " LEAVE       everything else. A node you find you must change is a leaf of its own: vnoc task add \"<title>\" --under k1c0 --changes <node>"
+          }
+        ],
+        "part": "task",
+        "size": 112
+      },
+      {
+        "lines": [
+          {
+            "chars": 80,
+            "size": 20,
+            "source": {
+              "kind": "node",
+              "name": "blog"
+            },
+            "text": " RULES       blog                      Tests live in tests/, one file per part."
+          },
+          {
+            "chars": 99,
+            "size": 25,
+            "source": {
+              "kind": "node",
+              "name": "blog"
+            },
+            "text": "                                       One folder per part of the blog.   ← a note on blog: Layout"
+          },
+          {
+            "chars": 143,
+            "size": 36,
+            "source": {
+              "kind": "node",
+              "name": "blog/api/app.py"
+            },
+            "text": "             blog/api/app.py           create_app registers every router, in the order of the parts.   ← a note on blog/api/app.py: App wiring"
+          },
+          {
+            "chars": 59,
+            "size": 15,
+            "source": {
+              "kind": "document",
+              "name": "rules.md",
+              "of": "Miniblog"
+            },
+            "text": " DOCUMENTS   rules.md                  stage files by path"
+          },
+          {
+            "chars": 102,
+            "size": 26,
+            "source": {
+              "kind": "document",
+              "name": "rules.md",
+              "of": "Miniblog"
+            },
+            "text": "                                       never touch tests/snapshots by hand   ← from Miniblog · always"
+          },
+          {
+            "chars": 112,
+            "size": 28,
+            "source": {
+              "kind": "document",
+              "name": "rules.md",
+              "of": "1 Add likes"
+            },
+            "text": "             rules.md                  a like is never deleted by a post's author   ← from 1 Add likes · always"
+          },
+          {
+            "chars": 87,
+            "size": 22,
+            "source": {
+              "kind": "document",
+              "name": "docs/style.md",
+              "of": "1 Add likes"
+            },
+            "text": "             docs/style.md  how every part of the blog is written   ← from 1 Add likes"
+          }
+        ],
+        "part": "from above",
+        "size": 171
+      },
+      {
+        "lines": [
+          {
+            "chars": 71,
+            "size": 18,
+            "source": {
+              "kind": "task",
+              "name": "under 1.2 Show them"
+            },
+            "text": " BESIDE      1.2.1 + like_post  waiting    1.2.2 ✎ rank_posts  waiting"
+          }
+        ],
+        "part": "beside",
+        "size": 18
+      },
+      {
+        "lines": [
+          {
+            "chars": 58,
+            "size": 15,
+            "source": {
+              "kind": "commands",
+              "name": "commands"
+            },
+            "text": " MORE        vnoc task show k1c3 --log · --docs · --rules"
+          },
+          {
+            "chars": 53,
+            "size": 14,
+            "source": {
+              "kind": "commands",
+              "name": "commands"
+            },
+            "text": "             vnoc task path k1c3 --to <task or node>"
+          },
+          {
+            "chars": 33,
+            "size": 9,
+            "source": {
+              "kind": "commands",
+              "name": "commands"
+            },
+            "text": "             vnoc task show k1c0"
+          }
+        ],
+        "part": "more",
+        "size": 36
+      }
+    ],
+    "path": [
+      {
+        "description": "a small blog: posts, comments and a feed",
+        "done": 0,
+        "id": "m0a1",
+        "label": "m0a1",
+        "leaves": 14,
+        "number": null,
+        "title": "Miniblog"
+      },
+      {
+        "description": "people can like a post, and see how many likes it has",
+        "done": 0,
+        "id": "k1a0",
+        "label": "1",
+        "leaves": 6,
+        "number": "1",
+        "title": "Add likes"
+      },
+      {
+        "description": "a post shows its likes, and the feed ranks by them",
+        "done": 0,
+        "id": "k1c0",
+        "label": "1.2",
+        "leaves": 3,
+        "number": "1.2",
+        "title": "Show them"
+      }
+    ],
     "review": {
       "from": {
         "id": "k1a0",
@@ -124,28 +402,8 @@
       "cut": false,
       "lines": 3
     },
+    "size": 396,
     "skills": [],
-    "under": {
-      "line": "A small blog: posts, comments and a feed. Python, with a TypeScript client.",
-      "path": [
-        {
-          "id": "m0a1",
-          "label": "m0a1",
-          "title": "Miniblog"
-        },
-        {
-          "id": "k1a0",
-          "label": "1",
-          "title": "Add likes"
-        },
-        {
-          "id": "k1c0",
-          "label": "1.2",
-          "title": "Show them"
-        }
-      ],
-      "project": true
-    },
     "waits": [],
     "write": [
       {

@@ -693,8 +693,12 @@ export type Notes =
       gone: string | null;
       head: { number: string | null; mark: string; role: string | null; line: string; state: string; held: string | null; node: string | null } | null;
       under: string | null;
+      /** the size at *As the agent reads it* */
+      agentSize: string | null;
       holder: string | null;
       sections: {
+        proposed: string[];
+        started: string | null;
         sentBack: { by: string; when: string; text: string } | null;
         handoff: { by: string; next: string | null; tried: string | null; watchOut: string | null } | null;
         changedSince: string[];

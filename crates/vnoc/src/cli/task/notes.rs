@@ -23,6 +23,17 @@ pub fn load(project: &Project, tree: &Node, plan: &Plan, store: &Store) -> ListN
             .map(|n| n.file.docs.iter().filter_map(|d| d.file.clone()).collect())
             .unwrap_or_default();
         notes.push_files(&id, store.read_files(&id, &named));
+        // a document that is a `path` of the repository is named, never printed: its size is what `show --size` says of it
+        for doc in plan.task(&id).map(|n| n.file.docs.as_slice()).unwrap_or_default() {
+            let Some(path) = &doc.path else { continue };
+            let path = match plan.task(&id).and_then(|n| n.file.home.as_deref()) {
+                Some(home) => format!("{}/{path}", home.trim_end_matches('/')),
+                None => path.clone(),
+            };
+            if let Ok(bytes) = std::fs::read(project.git_root().join(&path)) {
+                notes.push_repo_file(&path, String::from_utf8_lossy(&bytes).chars().count());
+            }
+        }
     }
     notes
 }

@@ -474,12 +474,16 @@ fn show_of_a_leaf_with_no_description_of_its_own_says_the_one_above_and_where_it
             .any(|l| l.starts_with("+ ") && l.contains("(from")),
         "{own}"
     );
-    // none: the part's, with its number and its title (the class Like, 1.1.1, under 1.1 Store likes)
+    // none: the part's words are on its line of PATH, and are not said again (the class Like, 1.1.1, under 1.1 Store likes)
     let none = p.ok(&["task", "show", "k1b1"]);
     assert!(
-        none.contains(
-            "+ blog/models/like.py::Like     where a like lives, and how it is counted (from 1.1 Store likes)\n"
-        ),
+        none.contains("› 1.1 Store likes  where a like lives, and how it is counted\n"),
+        "{none}"
+    );
+    assert!(none.contains(" WRITE       + blog/models/like.py::Like\n"), "{none}");
+    assert_eq!(
+        none.matches("where a like lives, and how it is counted").count(),
+        1,
         "{none}"
     );
     // as data, in the same words
@@ -819,8 +823,9 @@ fn json_has_schema_1_and_every_part_of_the_brief_as_a_key() {
     assert_eq!(brief["schema"], 1);
     assert_eq!(brief["command"], "task show");
     for key in [
-        "head", "under", "handoff", "write", "context", "leave", "check", "waits",
-        "children", "rules", "skills", "documents", "assigned", "no_code", "more",
+        "head", "path", "handoff", "write", "context", "leave", "check", "waits",
+        "children", "rules", "skills", "documents", "assigned", "no_code", "beside", "more",
+        "parts", "size",
     ] {
         assert!(
             brief.get(key).is_some(),
@@ -1009,11 +1014,12 @@ fn an_id_that_no_task_has_is_exit_2_with_the_nearest_ids_and_one_that_several_st
     assert!(said.contains(&format!("no task {wrong}")), "{said}");
     assert!(said.contains("did you mean"), "{said}");
     assert!(said.contains("k1b3"), "{said}");
-    // a start that several ids have: the first character that two ids share
+    // a start that several ids have, and that is no task's number: the first character that two ids share
+    let numbers: Vec<String> = rows(&root).into_iter().map(|(_, n, _)| n).collect();
     let first = all
         .iter()
         .map(|i| i.chars().next().unwrap())
-        .find(|c| all.iter().filter(|i| i.starts_with(*c)).count() > 1)
+        .find(|c| all.iter().filter(|i| i.starts_with(*c)).count() > 1 && !numbers.contains(&c.to_string()))
         .unwrap()
         .to_string();
     let out = root.run(&["task", "show", &first]);
@@ -6918,4 +6924,205 @@ fn add_with_a_node_kind_and_nothing_to_create_is_refused_by_name() {
         assert!(p.said(&out).contains("`--node-kind`") && p.said(&out).contains("`--creates"), "{}", p.said(&out));
         assert!(before == tasks::snapshot(&p.root), "{args:?} wrote");
     }
+}
+
+// ------------------------------------------------------------------------------------------------- L1, commit 7: the brief's parts, PATH, BESIDE, the sizes
+
+/// The parts of one task's brief add up to its size: in the text, in `--json` and in `--size`.
+fn adds_up(p: &Project, id: &str) {
+    let text = p.ok(&["task", "show", id]);
+    let brief = p.json(&["task", "show", id]);
+    let (body, size) = text.trim_end().rsplit_once('\n').unwrap();
+    let parts = brief["parts"].as_array().unwrap();
+    let mut total = 0;
+    let mut words = Vec::new();
+    for part in parts {
+        let lines = part["lines"].as_array().unwrap();
+        let chars: u64 = lines
+            .iter()
+            .map(|l| {
+                let chars = l["text"].as_str().unwrap().chars().count() as u64 + 1;
+                assert_eq!((l["chars"].as_u64(), l["size"].as_u64()), (Some(chars), Some(chars.div_ceil(4))), "{l}");
+                assert!(l["source"]["kind"].is_string() && !l["source"]["name"].as_str().unwrap().is_empty(), "{l}");
+                chars
+            })
+            .sum();
+        assert_eq!(part["size"].as_u64(), Some(chars.div_ceil(4)), "{id}: {part}");
+        total += chars.div_ceil(4);
+        words.push(format!("{} {}", part["part"].as_str().unwrap(), part["size"]));
+    }
+    assert_eq!(brief["size"].as_u64(), Some(total), "{id}");
+    let said = size.replace(',', "");
+    assert_eq!(said.split_whitespace().collect::<Vec<_>>().join(" "), format!("size {total} tokens (est.) · {}", words.join(" · ")), "{id}");
+    // the text is those lines, in the order head, PATH, the rest of the task, and the parts after it
+    let of = |name: &str| -> Vec<&str> {
+        parts
+            .iter()
+            .filter(|part| part["part"] == name)
+            .flat_map(|part| part["lines"].as_array().unwrap())
+            .map(|l| l["text"].as_str().unwrap())
+            .collect()
+    };
+    let task = of("task");
+    let mut expected = vec![task[0]];
+    expected.extend(of("path"));
+    expected.extend(&task[1..]);
+    for name in ["context", "from above", "beside", "more"] {
+        expected.extend(of(name));
+    }
+    assert_eq!(body.split('\n').collect::<Vec<_>>(), expected, "{id}");
+    // `--size` is the same numbers, by source
+    let sizes = p.json(&["task", "show", id, "--size"]);
+    assert_eq!(sizes["size"].as_u64(), Some(total), "{id}");
+    for (part, sized) in parts.iter().zip(sizes["parts"].as_array().unwrap()) {
+        assert_eq!((&part["part"], &part["size"]), (&sized["part"], &sized["size"]), "{id}");
+        let lines: u64 = part["lines"].as_array().unwrap().iter().map(|l| l["chars"].as_u64().unwrap()).sum();
+        let sources: u64 = sized["sources"].as_array().unwrap().iter().map(|s| s["chars"].as_u64().unwrap()).sum();
+        assert_eq!(lines, sources, "{id}: {sized}");
+    }
+}
+
+#[test]
+fn the_parts_of_every_brief_of_the_fixture_add_up_to_its_size_in_text_and_in_json() {
+    let root = shared();
+    let ids: Vec<String> = rows(&root).into_iter().map(|(id, _, _)| id).chain(["m0a1".to_string()]).collect();
+    assert!(ids.len() >= 21, "{ids:?}");
+    for id in &ids {
+        adds_up(&root, id);
+    }
+}
+
+#[test]
+fn a_leaf_under_a_held_parent_has_three_lines_of_path_the_mark_on_it_and_the_other_leaves_only_beside() {
+    let p = planned(scratch("brief-held"));
+    p.says("one", &["task", "take", "k1b0"], 0);
+    let brief = p.ok(&["task", "show", "k1b1"]);
+    let lines: Vec<&str> = brief.lines().collect();
+    assert_eq!(
+        lines[1..4],
+        [
+            " PATH        Miniblog           a small blog: posts, comments and a feed",
+            "             › 1 Add likes      people can like a post, and see how many likes it has",
+            "             › 1.1 Store likes  where a like lives, and how it is counted · held by claude-B · 0 of 3 done",
+        ]
+    );
+    assert!(brief.contains("\n BESIDE      1.1.2 + save_like  waiting    1.1.3 + count_likes  waiting\n"), "{brief}");
+    // nothing of what the other leaves write or read
+    for theirs in ["blog/store/likes.py", "blog/store/base.py", "keep one like", "how many likes a post has", "pytest tests/test_posts.py"] {
+        assert!(!brief.contains(theirs), "{theirs}: {brief}");
+    }
+    let data = p.json(&["task", "show", "k1b1"]);
+    let path = data["path"].as_array().unwrap();
+    assert_eq!(path.iter().map(|s| s["title"].as_str().unwrap()).collect::<Vec<_>>(), ["Miniblog", "Add likes", "Store likes"]);
+    assert_eq!(path[2]["held_by"], "claude-B");
+    assert!(path[1].get("held_by").is_none(), "no claim on it: {data}");
+    adds_up(&p, "k1b1");
+    adds_up(&p, "k1b0");
+}
+
+#[test]
+fn a_leaf_somebody_else_started_says_so_until_the_new_holder_writes_a_note_on_it() {
+    let p = planned(scratch("brief-started"));
+    p.says("one", &["task", "take", "k1b0"], 0);
+    tasks::fix_times(&p.root);
+    const LINE: &str = "claude-B started this at 09:30 and did not finish it: look at what is written before you write";
+    let has = |id: &str| p.ok(&["task", "show", id]).contains("started this at");
+    assert!(!has("k1b1"), "the holder started it itself");
+    p.says("two", &["task", "take", "k1b0", "--over"], 0);
+    let brief = p.ok(&["task", "show", "k1b1"]);
+    assert!(brief.contains(&format!("\n {LINE}\n")), "{brief}");
+    let data = p.json(&["task", "show", "k1b1"]);
+    assert_eq!((&data["started"]["by"], &data["started"]["at"]), (&serde_json::json!("claude-B"), &serde_json::json!("09:30")), "{data}");
+    // a leaf the new holder starts has none
+    p.says("two", &["task", "take", "k1b3"], 0);
+    assert!(!has("k1b3"));
+    // another's note does not take it off; the new holder's does
+    p.yours_says(&["task", "note", "look at the class", "--on", "k1b1"]);
+    assert!(has("k1b1"));
+    p.says("two", &["task", "note", "the class is half written", "--on", "k1b1"], 0);
+    assert!(!has("k1b1"));
+    assert!(p.json(&["task", "show", "k1b1"]).get("started").is_none());
+
+    // handed back and started again, by the same name and by another: nobody else's start is left
+    for again in ["one", "two"] {
+        let q = planned(scratch(&format!("brief-again-{again}")));
+        q.says("one", &["task", "take", "k1b0"], 0);
+        q.says("one", &["task", "hand-back", "k1b0", "--why", "stopped", "--next", "the class"], 0);
+        q.says(again, &["task", "take", "k1b0"], 0);
+        assert_eq!(state_of(&q, "k1b1"), "doing");
+        assert!(!q.ok(&["task", "show", "k1b1"]).contains("started this at"), "{again}");
+    }
+
+    // a leaf taken alone, with no parent held
+    let q = planned(scratch("brief-started-leaf"));
+    q.says("one", &["task", "take", "k1b1"], 0);
+    q.says("two", &["task", "take", "k1b1", "--over"], 0);
+    assert!(q.ok(&["task", "show", "k1b1"]).contains("claude-B started this at"));
+}
+
+#[test]
+fn show_size_counts_each_part_by_source_and_says_a_document_that_is_not_there() {
+    let p = project("brief-size");
+    tasks::patch_task(&p.root, &p.id("k1b3"), |t| format!("{t}\n[[doc]]\npath = \"docs/gone.md\"\nwhy = \"the old counter\"\n"));
+    let text = p.ok(&["task", "show", "k1b3", "--size"]);
+    let brief = p.json(&["task", "show", "k1b3"]);
+    assert!(text.starts_with(" 1.1.3 + count_likes"), "{text}");
+    assert!(text.lines().next().unwrap().ends_with(&format!("{} tokens (est.)", brief["size"])), "{text}");
+    for words in ["\n   path  ", "Miniblog ", "1 Add likes ", "this task ", "feature 10 (kind)", "blog/models/like.py::Like ", "(Miniblog)", "under 1.1 Store likes ", "\n   more  "] {
+        assert!(text.contains(words), "{words}: {text}");
+    }
+    assert!(text.contains("\n if opened   docs/gone.md not there · docs/style.md +2 (named, not printed)\n"), "{text}");
+    let data = p.json(&["task", "show", "k1b3", "--size"]);
+    let opened = data["if_opened"].as_array().unwrap();
+    assert!(opened.contains(&serde_json::json!({ "name": "docs/gone.md", "size": null })), "{data}");
+    assert!(opened.contains(&serde_json::json!({ "name": "docs/style.md", "size": 2 })), "{data}");
+    adds_up(&p, "k1b3");
+    // it is one way to show a task, not two
+    assert_eq!(code(&p.run(&["task", "show", "k1b3", "--size", "--log"])), 2);
+}
+
+#[test]
+fn every_command_a_brief_names_runs_as_it_is_printed() {
+    let p = project("brief-commands");
+    let runs = |p: &Project, id: &str| {
+        let data = p.json(&["task", "show", id]);
+        let more: Vec<String> = data["more"].as_array().unwrap().iter().map(|m| m.as_str().unwrap().to_string()).collect();
+        for line in &more {
+            let mut words = line.split(" · ");
+            let first: Vec<&str> = words.next().unwrap().split_whitespace().skip(1).collect();
+            let show: Vec<&str> = first.iter().copied().take_while(|w| !w.starts_with("--")).collect();
+            let args: Vec<&str> = first.iter().map(|w| if *w == "<task" { "k1b1" } else { *w }).filter(|w| !matches!(*w, "or" | "node>")).collect();
+            p.ok(&args);
+            for flag in words {
+                p.ok(&[&show[..], &[flag]].concat());
+            }
+        }
+    };
+    for id in ["k1b3", "k1b0", "k1a0", "m0a1"] {
+        runs(&p, id);
+    }
+    // the line that stands for PATH when a brief is cut
+    p.ok(&["task", "path", "k1b3", "--to", "m0a1"]);
+    // LEAVE: a leaf of its own, under the parent
+    let leave = p.json(&["task", "show", "k1b3"])["leave"].as_str().unwrap().to_string();
+    assert!(leave.ends_with("vnoc task add \"<title>\" --under k1b0 --changes <node>"), "{leave}");
+    yours_ok(&p, &["task", "add", "a footer", "--under", "k1b0", "--changes", "blog/feed.py::rank_posts"]);
+    // a top task that is a leaf has no parent to hang on, and needs words of its own
+    let e = project("brief-alone");
+    std::fs::remove_dir_all(e.root.join(".git/vnoc/tasks")).unwrap();
+    yours_ok(&e, &["task", "add", "solo", "--description", "rank the posts by likes", "--changes", "blog/feed.py::rank_posts"]);
+    let id = rows(&e)[0].0.clone();
+    let brief = e.ok(&["task", "show", &id]);
+    assert!(brief.contains("vnoc task add \"<title>\" --description \"<what it does>\" --changes <node>"), "{brief}");
+    assert!(!brief.contains("PATH") && !brief.contains("BESIDE"), "{brief}");
+    yours_ok(&e, &["task", "add", "two", "--description", "the newest posts come first", "--changes", "blog/feed.py::rank_posts"]);
+    // under a task that writes no code, no command to add one that does
+    let out = p.plan_body(
+        "[[task]]\nkey = \"research\"\nunder = \"TOP\"\ntitle = \"Research\"\nno-code = true\n[[task]]\nkey = \"papers\"\nunder = \"research\"\ntitle = \"Read the two papers\"\ndescription = \"what they say about ranking\"\n",
+        By::You,
+        &["--json"],
+    );
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let brief = p.ok(&["task", "show", &p.plan_json_id(&out, "papers")]);
+    assert!(brief.contains(" LEAVE       everything else: nothing here writes code\n"), "{brief}");
 }

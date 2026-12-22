@@ -15,7 +15,7 @@ use crate::tasks::address::Address;
 use crate::tasks::brief::{self, OutlineRow, Style, Tone};
 use crate::tasks::id::TaskId;
 use crate::tasks::log::Log;
-use crate::tasks::path::{self, Asked, At, Go, Route, Standing, Writer};
+use crate::tasks::path::{self, Asked, At, Go, Route, Standing, Writer, state_words};
 use crate::tasks::serve::{NO_TASKS, log_words, time_of};
 use crate::tasks::told::{self, Source};
 use crate::tasks::turn::{self, Kind, Row};
@@ -251,6 +251,13 @@ pub async fn show(global: &Global, args: &TaskShowArgs) -> Result<(), Failure> {
         let Some(brief) = brief::make(&w.ctx, &id) else {
             return Err(Failure::Usage(format!("no task {id}")));
         };
+        if args.size {
+            return if global.json {
+                print_json("task show", brief::sizes(&brief))
+            } else {
+                out::text(&brief::print_sizes(&brief, &Paint))
+            };
+        }
         if global.json {
             print_json("task show", brief)
         } else {
@@ -697,14 +704,6 @@ fn neither(global: &Global, w: &World, text: &str, nodes: &[Address]) -> Failure
     super::refused(global, "task path", error)
 }
 
-/// What a task's state is called on a path and at its end: a plan not yet approved says so.
-fn state_words(at: &At) -> &'static str {
-    match at.state {
-        "proposed" => "not approved yet",
-        state => state,
-    }
-}
-
 /// Who holds it, as the line of a step says it: the name, or *nobody has it* for a leaf that somebody could.
 fn holder_words(at: &At) -> Option<String> {
     let open = matches!(
@@ -736,7 +735,7 @@ fn path_text(route: &Route, width: Option<usize>) -> String {
             if route.above_both.as_deref() == Some(s.at.id.as_str()) && route.steps.len() > 1 {
                 state.push("the lowest task above both".to_string());
             }
-            state.push(state_words(&s.at).to_string());
+            state.push(state_words(s.at.state).to_string());
             if let (Some(done), Some(leaves)) = (s.at.done, s.at.leaves) {
                 state.push(format!("{done} of {leaves}"));
             }
@@ -803,7 +802,7 @@ fn names(writers: &[Writer]) -> String {
 
 /// `waiting, nobody has it`.
 fn state_and_holder(at: &At) -> String {
-    let mut said = state_words(at).to_string();
+    let mut said = state_words(at.state).to_string();
     match &at.held_by {
         Some(name) => said.push_str(&format!(", {name} has it")),
         None if holder_words(at).is_some() => said.push_str(", nobody has it"),
@@ -841,7 +840,7 @@ fn end_lines(route: &Route) -> Vec<String> {
     };
     let one = |w: &Writer| {
         if mine {
-            format!("You are the task that {}: {}.", verb(w), state_words(&w.at))
+            format!("You are the task that {}: {}.", verb(w), state_words(w.at.state))
         } else {
             format!(
                 "{} {}: {}. {waits}",

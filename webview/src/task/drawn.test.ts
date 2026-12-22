@@ -9,6 +9,8 @@ import { controlsOf, drawnOf } from "./drawn.ts";
 
 const row = (over: Partial<TaskRow>): TaskRow => ({ id: "ab12", number: "1.1.2", parent: "ab00", depth: 0, kind: "leaf", mark: "◐", state: "doing", role: "+", line: "save_like", description: "keep one like", description_from: null, kind_icon: null, right: null, done: null, all: null, dropped: 0, has_children: false, node: { address: "blog/store/likes.py::save_like", name: "save_like", kind: "function" }, bar: [], chips: [], held_by: "claude-A", allows: { add: false, title: true, description: true, why: true, assigned: true, no_code: true, documents: true, moves: true }, ...over });
 const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
+  proposed: [],
+  started: null,
   sent_back: null,
   handoff: null,
   changed_since: [],
@@ -29,7 +31,7 @@ const sections = (over: Partial<TaskSections> = {}): TaskSections => ({
 const answer = (over: Partial<NonNullable<TaskAnswer["task"]>> = {}): TaskAnswer => ({
   store: true,
   message: null,
-  task: { row: row({}), under: "Miniblog › 1 Add likes", handover: "Work on task ab12: run `vnoc task show ab12` first", holder: "claude-A has it", brief: {}, sections: sections(), counts: { write: 1, reads: 1, about: 0, waits_for: 1, waited_for_by: 0, meets: 0, under: 0, dropped: 0, rules: 1, documents: 0 }, agent_brief: " 1.1.2  + save_like\n", children: [], dropped: [], plan: null, buttons: [], title: "", log: [{ id: "e1", at: "2026-12-01T09:30:00Z", when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }], log_problems: [], ...over },
+  task: { row: row({}), under: "Miniblog › 1 Add likes", handover: "Work on task ab12: run `vnoc task show ab12` first", holder: "claude-A has it", brief: {}, sections: sections(), counts: { write: 1, reads: 1, about: 0, waits_for: 1, waited_for_by: 0, meets: 0, under: 0, dropped: 0, rules: 1, documents: 0 }, agent_brief: " 1.1.2  + save_like\n", agent_size: "5 tokens (est.)", children: [], dropped: [], plan: null, buttons: [], title: "", log: [{ id: "e1", at: "2026-12-01T09:30:00Z", when: "2026-12-01 09:30", by: "you", kind: "made", text: "plan" }], log_problems: [], ...over },
 });
 
 test("a panel says its head, its sections and its log as the core gave them", () => {

@@ -401,6 +401,131 @@ pub fn to_node(plan: &Plan, computed: &Computed, from: &TaskId, node: &Address) 
     }
 }
 
+// ------------------------------------------------------------------------------------------------------------------ where a node is, in one line
+
+/// What a task's state is called on a path and at its end: a plan not yet approved says so.
+pub fn state_words(state: &'static str) -> &'static str {
+    match state {
+        "proposed" => "not approved yet",
+        state => state,
+    }
+}
+
+/// Where a node a task reads is, in the words of its brief's CONTEXT (`loop/5-build/2-l1.md` commit 7): what [`to_node`] finds at the end of the path to it, in one line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Where {
+    /// `here`, `planned by 1.1.2 (Add likes › Store likes) · ready · you wait for it`, …
+    pub words: String,
+    pub stands: Standing,
+    /// the task that plans it, by its key or number; several: `1.1.2 and 1.1.3`
+    pub by: Option<String>,
+    /// its state, when one task plans it
+    pub state: Option<&'static str>,
+    /// the reader waits for it
+    pub waits: bool,
+}
+
+/// Where `node` is for `reader`. **The same [`to_node`] that `path` prints**, so the two never say two things of one node.
+pub fn where_is(plan: &Plan, computed: &Computed, reader: &TaskId, node: &Address) -> Where {
+    let route = to_node(plan, computed, reader, node);
+    let end = route.end;
+    let stands = end.stands.unwrap_or(Standing::Nowhere);
+    let name = |w: &Writer| w.at.number.clone().unwrap_or_else(|| w.at.id.clone());
+    // the tasks above the one that plans it, but for the top of the plan: what it is a part of
+    let above = |w: &Writer| -> String {
+        let Ok(id) = TaskId::parse(&w.at.id) else {
+            return String::new();
+        };
+        let path = plan.path_to(&id);
+        let titles: Vec<String> = path
+            .iter()
+            .take(path.len().saturating_sub(1))
+            .filter(|t| plan.top() != Some(*t))
+            .map(|t| title_of(plan, t))
+            .collect();
+        if titles.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", titles.join(" › "))
+        }
+    };
+    let writers = end.writers.as_slice();
+    let by = match writers {
+        [] => end.was_to_give.as_ref().map(&name),
+        [one] => Some(name(one)),
+        several => Some(listed(&several.iter().map(&name).collect::<Vec<_>>())),
+    };
+    let waited: Vec<String> = writers.iter().filter(|w| w.waited_for).map(&name).collect();
+    let waits = !waited.is_empty() || end.was_to_give.as_ref().is_some_and(|w| w.waited_for);
+    let state = match writers {
+        [one] => Some(state_words(one.at.state)),
+        _ => None,
+    };
+    let words = match stands {
+        Standing::Here => "here".to_string(),
+        Standing::Dropped => end.says.clone().unwrap_or_default(),
+        Standing::Finished => format!(
+            "{} finished it, and it is not in this checkout",
+            by.clone().unwrap_or_default()
+        ),
+        Standing::Nowhere => "nobody plans it".to_string(),
+        Standing::Planned => match writers {
+            [] => "planned".to_string(),
+            [one] => {
+                let mut said = match one.role {
+                    // the draft it is expected from
+                    None => format!("{}{} is to give it", name(one), above(one)),
+                    Some(_) => format!("planned by {}{}", name(one), above(one)),
+                };
+                said.push_str(&format!(" · {}", state_words(one.at.state)));
+                if one.waited_for {
+                    said.push_str(" · you wait for it");
+                }
+                said
+            }
+            several => {
+                let each: Vec<String> = several
+                    .iter()
+                    .map(|w| format!("{}{} ({})", name(w), above(w), state_words(w.at.state)))
+                    .collect();
+                let mut said = format!("planned by {}", listed(&each));
+                if waits {
+                    said.push_str(&format!(" · you wait for {}", listed(&waited)));
+                }
+                said
+            }
+        },
+    };
+    Where {
+        words,
+        stands,
+        by,
+        state,
+        waits,
+    }
+}
+
+/// `1.1.2 and 1.1.3`, `1.1, 1.2 and 1.3`.
+fn listed(names: &[String]) -> String {
+    match names {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        _ => names.concat(),
+    }
+}
+
+impl Standing {
+    /// The word `--json` gives it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Standing::Here => "here",
+            Standing::Planned => "planned",
+            Standing::Finished => "finished",
+            Standing::Dropped => "dropped",
+            Standing::Nowhere => "nowhere",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::code::ListCode;

@@ -866,6 +866,9 @@ pub struct TaskShowArgs {
     /// On a task with tasks under it: the brief as a prompt to paste (the files to read, what to build, the check, the commit message, the rules).
     #[arg(long)]
     pub prompt: bool,
+    /// What the brief costs to read, by part and by source, in tokens estimated (characters divided by four); and what it names and does not print.
+    #[arg(long, conflicts_with_all = ["log", "docs", "rules", "prompt"])]
+    pub size: bool,
 }
 
 #[derive(Debug, Args)]

@@ -2,11 +2,32 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1  ◇ Add likes                                     id likes:likes · feature · proposed\n under  Miniblog\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude\n review (kind feature)\n\n DESCRIPTION people can like a post, and see how many likes it has\n MEETS       1.1.1 ~ 3.1    blog/models/post.py::Post · read-while-changed\n             1.2.2 ~ 3.2.4  blog/feed.py::rank_posts · both-change\n UNDER IT    1.1 Store likes  proposed · 0 of 3\n             1.2 Show them    proposed · 0 of 3\n CHECK       pytest\n DOCUMENTS   rules.md                  a like is never deleted by a post's author   ← this task · always\n             plan.md                   People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n                                       The feed ranks by likes.   ← this task\n             rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n             docs/likes.md                  what a like is, and what it is not   ← this task\n             docs/style.md                  how every part of the blog is written   ← this task\n             https://example.com/api-notes  the notes of the client's team   ← this task\n             likes-flow.html                a page for people: open it on screen   ← this task\n MORE        vnoc task show likes:likes --log · --docs · --rules · --prompt\n             vnoc task show miniblog:miniblog\n             vnoc task outline likes:likes\n",
+    "agent_brief": " 1  ◇ Add likes                                     id likes:likes · feature · proposed\n PATH        Miniblog  a small blog: posts, comments and a feed\n assigned claude\n review (kind feature)\n\n DESCRIPTION people can like a post, and see how many likes it has\n UNDER IT    1.1 Store likes  proposed · 0 of 3\n             1.2 Show them    proposed · 0 of 3\n CHECK       pytest\n MEETS       1.1.1 ~ 3.1    blog/models/post.py::Post · read-while-changed\n             1.2.2 ~ 3.2.4  blog/feed.py::rank_posts · both-change\n DOCUMENTS   rules.md                  a like is never deleted by a post's author   ← this task · always\n             plan.md                   People can like a post, and see how many likes a post has. A like is one user's one mark on one post.\n                                       The feed ranks by likes.   ← this task\n             docs/likes.md                  what a like is, and what it is not   ← this task\n             docs/style.md                  how every part of the blog is written   ← this task\n             https://example.com/api-notes  the notes of the client's team   ← this task\n             likes-flow.html                a page for people: open it on screen   ← this task\n DOCUMENTS   rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n BESIDE      2 ◇ Follow users  proposed    3 ◇ Rename Post.body to text  proposed\n MORE        vnoc task show likes:likes --log · --docs · --rules · --prompt\n             vnoc task path likes:likes --to <task or node>\n             vnoc task show miniblog:miniblog\n             vnoc task outline likes:likes\n size        412 tokens (est.) · path 16 · task 286 · from above 41 · beside 21 · more 48\n",
+    "agent_size": "412 tokens (est.)",
     "brief": {
       "assigned": {
         "from": null,
         "value": "claude"
+      },
+      "beside": {
+        "counts": [],
+        "tasks": [
+          {
+            "id": "follows:follows",
+            "mark": "◇",
+            "number": "2",
+            "state": "proposed",
+            "title": "Follow users"
+          },
+          {
+            "id": "rename:rename",
+            "mark": "◇",
+            "number": "3",
+            "state": "proposed",
+            "title": "Rename Post.body to text"
+          }
+        ],
+        "under": "miniblog:miniblog"
       },
       "check": "pytest",
       "children": [
@@ -37,6 +58,7 @@
         "files": [
           {
             "always": true,
+            "chars": 43,
             "collapsed": false,
             "count": 1,
             "file": "rules.md",
@@ -50,6 +72,7 @@
           },
           {
             "always": false,
+            "chars": 128,
             "collapsed": false,
             "count": 2,
             "file": "plan.md",
@@ -64,6 +87,7 @@
           },
           {
             "always": true,
+            "chars": 56,
             "collapsed": false,
             "count": 2,
             "file": "rules.md",
@@ -109,6 +133,7 @@
           },
           {
             "at": "likes-flow.html",
+            "chars": 2055,
             "from": null,
             "kind": "file",
             "name": null,
@@ -150,10 +175,281 @@
       ],
       "more": [
         "vnoc task show likes:likes --log · --docs · --rules · --prompt",
+        "vnoc task path likes:likes --to <task or node>",
         "vnoc task show miniblog:miniblog",
         "vnoc task outline likes:likes"
       ],
       "no_code": null,
+      "parts": [
+        {
+          "lines": [
+            {
+              "chars": 64,
+              "size": 16,
+              "source": {
+                "kind": "task",
+                "name": "Miniblog"
+              },
+              "text": " PATH        Miniblog  a small blog: posts, comments and a feed"
+            }
+          ],
+          "part": "path",
+          "size": 16
+        },
+        {
+          "lines": [
+            {
+              "chars": 81,
+              "size": 21,
+              "source": {
+                "kind": "task",
+                "name": "this task"
+              },
+              "text": " 1  ◇ Add likes                                     id likes:likes · feature · proposed"
+            },
+            {
+              "chars": 17,
+              "size": 5,
+              "source": {
+                "kind": "task",
+                "name": "this task"
+              },
+              "text": " assigned claude"
+            },
+            {
+              "chars": 23,
+              "size": 6,
+              "source": {
+                "kind": "kind",
+                "name": "feature"
+              },
+              "text": " review (kind feature)"
+            },
+            {
+              "chars": 1,
+              "size": 1,
+              "source": {
+                "kind": "task",
+                "name": "this task"
+              },
+              "text": ""
+            },
+            {
+              "chars": 67,
+              "size": 17,
+              "source": {
+                "kind": "task",
+                "name": "this task"
+              },
+              "text": " DESCRIPTION people can like a post, and see how many likes it has"
+            },
+            {
+              "chars": 48,
+              "size": 12,
+              "source": {
+                "kind": "task",
+                "name": "1.1 Store likes"
+              },
+              "text": " UNDER IT    1.1 Store likes  proposed · 0 of 3"
+            },
+            {
+              "chars": 48,
+              "size": 12,
+              "source": {
+                "kind": "task",
+                "name": "1.2 Show them"
+              },
+              "text": "             1.2 Show them    proposed · 0 of 3"
+            },
+            {
+              "chars": 20,
+              "size": 5,
+              "source": {
+                "kind": "task",
+                "name": "this task"
+              },
+              "text": " CHECK       pytest"
+            },
+            {
+              "chars": 75,
+              "size": 19,
+              "source": {
+                "kind": "task",
+                "name": "3.1 Post"
+              },
+              "text": " MEETS       1.1.1 ~ 3.1    blog/models/post.py::Post · read-while-changed"
+            },
+            {
+              "chars": 67,
+              "size": 17,
+              "source": {
+                "kind": "task",
+                "name": "3.2.4 rank_posts"
+              },
+              "text": "             1.2.2 ~ 3.2.4  blog/feed.py::rank_posts · both-change"
+            },
+            {
+              "chars": 105,
+              "size": 27,
+              "source": {
+                "kind": "document",
+                "name": "rules.md"
+              },
+              "text": " DOCUMENTS   rules.md                  a like is never deleted by a post's author   ← this task · always"
+            },
+            {
+              "chars": 141,
+              "size": 36,
+              "source": {
+                "kind": "document",
+                "name": "plan.md"
+              },
+              "text": "             plan.md                   People can like a post, and see how many likes a post has. A like is one user's one mark on one post."
+            },
+            {
+              "chars": 78,
+              "size": 20,
+              "source": {
+                "kind": "document",
+                "name": "plan.md"
+              },
+              "text": "                                       The feed ranks by likes.   ← this task"
+            },
+            {
+              "chars": 93,
+              "size": 24,
+              "source": {
+                "kind": "document",
+                "name": "docs/likes.md"
+              },
+              "text": "             docs/likes.md                  what a like is, and what it is not   ← this task"
+            },
+            {
+              "chars": 96,
+              "size": 24,
+              "source": {
+                "kind": "document",
+                "name": "docs/style.md"
+              },
+              "text": "             docs/style.md                  how every part of the blog is written   ← this task"
+            },
+            {
+              "chars": 89,
+              "size": 23,
+              "source": {
+                "kind": "document",
+                "name": "https://example.com/api-notes"
+              },
+              "text": "             https://example.com/api-notes  the notes of the client's team   ← this task"
+            },
+            {
+              "chars": 95,
+              "size": 24,
+              "source": {
+                "kind": "document",
+                "name": "likes-flow.html"
+              },
+              "text": "             likes-flow.html                a page for people: open it on screen   ← this task"
+            }
+          ],
+          "part": "task",
+          "size": 286
+        },
+        {
+          "lines": [
+            {
+              "chars": 59,
+              "size": 15,
+              "source": {
+                "kind": "document",
+                "name": "rules.md",
+                "of": "Miniblog"
+              },
+              "text": " DOCUMENTS   rules.md                  stage files by path"
+            },
+            {
+              "chars": 102,
+              "size": 26,
+              "source": {
+                "kind": "document",
+                "name": "rules.md",
+                "of": "Miniblog"
+              },
+              "text": "                                       never touch tests/snapshots by hand   ← from Miniblog · always"
+            }
+          ],
+          "part": "from above",
+          "size": 41
+        },
+        {
+          "lines": [
+            {
+              "chars": 82,
+              "size": 21,
+              "source": {
+                "kind": "task",
+                "name": "under Miniblog"
+              },
+              "text": " BESIDE      2 ◇ Follow users  proposed    3 ◇ Rename Post.body to text  proposed"
+            }
+          ],
+          "part": "beside",
+          "size": 21
+        },
+        {
+          "lines": [
+            {
+              "chars": 69,
+              "size": 18,
+              "source": {
+                "kind": "commands",
+                "name": "commands"
+              },
+              "text": " MORE        vnoc task show likes:likes --log · --docs · --rules · --prompt"
+            },
+            {
+              "chars": 53,
+              "size": 14,
+              "source": {
+                "kind": "commands",
+                "name": "commands"
+              },
+              "text": "             vnoc task path likes:likes --to <task or node>"
+            },
+            {
+              "chars": 33,
+              "size": 9,
+              "source": {
+                "kind": "commands",
+                "name": "commands"
+              },
+              "text": "             vnoc task show miniblog:miniblog"
+            },
+            {
+              "chars": 36,
+              "size": 9,
+              "source": {
+                "kind": "commands",
+                "name": "commands"
+              },
+              "text": "             vnoc task outline likes:likes"
+            }
+          ],
+          "part": "more",
+          "size": 48
+        }
+      ],
+      "path": [
+        {
+          "description": "a small blog: posts, comments and a feed",
+          "done": 0,
+          "id": "miniblog:miniblog",
+          "label": "miniblog:miniblog",
+          "leaves": 14,
+          "number": null,
+          "title": "Miniblog"
+        }
+      ],
       "review": {
         "from": null,
         "kind": "feature",
@@ -164,18 +460,8 @@
         "cut": false,
         "lines": 0
       },
+      "size": 412,
       "skills": [],
-      "under": {
-        "line": "A small blog: posts, comments and a feed. Python, with a TypeScript client.",
-        "path": [
-          {
-            "id": "miniblog:miniblog",
-            "label": "miniblog:miniblog",
-            "title": "Miniblog"
-          }
-        ],
-        "project": true
-      },
       "waits": [],
       "write": []
     },
@@ -669,9 +955,11 @@
           "words": "both change it"
         }
       ],
+      "proposed": [],
       "reads": [],
       "rules": [],
       "sent_back": null,
+      "started": null,
       "waited_for_by": {
         "flat": [],
         "tree": []

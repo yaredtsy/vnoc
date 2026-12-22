@@ -77,6 +77,7 @@ pub mod log;
 pub mod onnode;
 pub mod order;
 pub mod overview;
+pub mod parts;
 pub mod path;
 pub mod place;
 pub mod plan;

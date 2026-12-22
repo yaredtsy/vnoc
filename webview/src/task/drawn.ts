@@ -22,6 +22,8 @@ const touchOf = (t: TaskTouchRow) => ({ role: t.role, word: t.word, mark: t.mark
 export function sectionsOf(s: TaskSections | null): TaskDrawn["sections"] {
   if (s === null) return null;
   return {
+    proposed: s.proposed,
+    started: s.started,
     sentBack: s.sent_back && { by: s.sent_back.by, when: s.sent_back.when, text: s.sent_back.text },
     handoff: s.handoff && { by: s.handoff.by, next: s.handoff.next, tried: s.handoff.tried, watchOut: s.handoff.watch_out },
     changedSince: s.changed_since,
@@ -53,6 +55,7 @@ export function drawnOf(id: string | null, answer: TaskAnswer | null, tab: Tab, 
     gone: id !== null && answer !== null && task === null ? (answer.message ?? "the task is gone") : null,
     head: task && { number: task.row.number, mark: task.row.mark, role: task.row.role, line: task.row.line, state: task.row.state, held: task.row.held_by, node: task.row.node?.address ?? null },
     under: task?.under ?? null,
+    agentSize: task?.agent_size ?? null,
     holder: task?.holder ?? null,
     sections: sectionsOf(task?.sections ?? null),
     children: task?.children.map(rowOf) ?? [],

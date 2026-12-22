@@ -6183,6 +6183,11 @@ fn task_gives_every_part_of_the_brief_that_show_json_gives_and_its_log_oldest_fi
             task["brief"], said,
             "{name}: the panel's brief is `show --json`"
         );
+        // the size at *As the agent reads it*, in the core's words, and the text it is the size of
+        let size = format!("{} tokens (est.)", task["brief"]["size"]);
+        assert_eq!(task["agent_size"], json!(size), "{name}");
+        assert!(task["agent_brief"].as_str().unwrap().contains(&format!(" size        {size}")), "{name}");
+        assert_eq!((&task["sections"]["proposed"], &task["sections"]["started"]), (&json!([]), &Value::Null), "{name}");
         assert_eq!(
             task["handover"],
             format!("Work on task {id}: run `vnoc task show {id}` first")
@@ -6215,6 +6220,24 @@ fn task_gives_every_part_of_the_brief_that_show_json_gives_and_its_log_oldest_fi
         save["task"]["log"][1]["text"],
         "may a user like their own post?"
     );
+    // the two notices: a title an agent proposes for what it holds, and a leaf another name started
+    let like = id_of(&ids, "likes:register");
+    for (session, args) in [
+        ("first", vec!["take", like]),
+        ("second", vec!["take", like, "--over"]),
+        ("second", vec!["edit", like, "--title", "register the router"]),
+    ] {
+        let out = vnoc_task(&root, &args, "", Some(session));
+        assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+    let noticed = core.request("vnoc/task", json!({ "id": like })).unwrap();
+    let sections = &noticed["task"]["sections"];
+    let started = sections["started"].as_str().unwrap_or_else(|| panic!("{sections}"));
+    assert!(started.starts_with("claude-") && started.ends_with("and did not finish it: look at what is written before you write"), "{started}");
+    let proposed = sections["proposed"][0].as_str().unwrap_or_else(|| panic!("{sections}"));
+    assert!(proposed.starts_with("proposed: "), "{proposed}");
+    let text = noticed["task"]["agent_brief"].as_str().unwrap();
+    assert!(text.contains(&format!(" {started}\n")) && text.contains(&format!(" {proposed}\n")), "{text}");
     // a part: its children as rows
     let store = core
         .request("vnoc/task", json!({ "id": id_of(&ids, "likes:store") }))
