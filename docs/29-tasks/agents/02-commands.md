@@ -299,7 +299,7 @@ Each is one record, `by: "you"`.
 | Verb | On | Effect |
 |---|---|---|
 | `approve` | **any task**: what is proposed under it. A task in the middle of a proposed plan is approved alone, and what is above it stays proposed | it and everything under it that is proposed becomes `todo`. `--without <id>` drops those first |
-| `send-back` | a proposed task · a leaf in review · a proposal | [`../model/05`](../model/05-situations-and-settings.md) §5. The line is required |
+| `send-back` | a proposed task · a leaf in review (a proposed title, description or name: `answer <id> no`) | [`../model/05`](../model/05-situations-and-settings.md) §5. The line is required |
 | `pass` | a leaf in review, or any task above it that has closed. By an agent: refused in the first build. Once an agent's stage is built: only at a stage `by = "agent"` of the task's `[[reviewer]]`, with a why, and never by the agent that finished it or anything under it | `done`; a `passed` record with each node's hash. On a parent it passes everything under it that is not passed yet |
 | `answer` | a question | the leaf is ready again; whoever takes it reads the answer first |
 | `answer` | a question: an agent's, the core's, a leaf that is one | an `answer` record; it is kept |
