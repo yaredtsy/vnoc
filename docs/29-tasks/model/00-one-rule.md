@@ -59,7 +59,8 @@ Two relations go across the tree (§5), and one way of asking (§6). Nothing els
 
 **How many children.** A parent has from two to five children: a list of twenty is hard to read and hard to understand, and a
 parent with one child is not a split. It is a setting, `[tasks] children = { min = 2, max = 5 }`, and `children` on any task
-(§7): a task that is a plain list (*update all references*, a backlog) says `children = "any"`. It is **said, never refused**:
+(§7): a task that is a plain list (a backlog) says `children = "any"`. The same small change in many places (*update all references*) is
+a plain parent with a leaf for each. It is **said, never refused**:
 `plan`'s answer names each parent outside the limit (*"9 children under 2: group them"*, the situation `wide`; fewer than
 the minimum: `single`), and a plan may answer it in advance: `ok = { wide = "<why>" }`.
 
@@ -239,8 +240,8 @@ review      = true
 |---|---|
 | a kind has an `icon`, a `description` (for whoever picks it) and an `instruction` (printed in the brief of the task and of everything under it) | a tag, and the words that say what to do with it |
 | **it may hold any line a task may have** (`review`, `commit`, `[[reviewer]]`, `experiment`, `children`, `assigned`, `no-code`, `[when]`, `check`). `kind = "spike"` on a task reads as if the kind's lines were written on that task; a line on the task itself wins | one walk: a kind is a set of lines, written once and used by name |
-| **every kind is in the configuration, the default ones too.** V-NOC starts a project with seven, written into `.vnoc/vnoc.toml` as tables like the two above: `feature` · `bug` · `spike` · `question` · `research` · `by-hand` · `list` (`children = "any"`). Each is yours to edit or remove, and you add your own beside them: `spec`, `release`, `migration` | a default you cannot see cannot be changed, and one the core keeps for itself is a second place to look. The file is the one place a kind is read from |
-| **the core has no kind of its own.** `vnoc init` writes the seven; in a project whose `vnoc.toml` has none, `vnoc task kinds --defaults` writes them (your command, and a button on the settings page). `plan`'s answer says once when a project has no kinds | writing into your repository is your act, never a side effect of a plan |
+| **every kind is in the configuration, the default ones too.** V-NOC starts a project with six, written into `.vnoc/vnoc.toml` as tables like the two above: `feature` · `bug` · `spike` · `question` · `research` · `by-hand`. Each is yours to edit or remove, and you add your own beside them: `spec`, `release`, `migration` | a default you cannot see cannot be changed, and one the core keeps for itself is a second place to look. The file is the one place a kind is read from |
+| **the core has no kind of its own.** `vnoc init` writes the six; in a project whose `vnoc.toml` has none, `vnoc task kinds --defaults` writes them (your command, and a button on the settings page). `plan`'s answer says once when a project has no kinds | writing into your repository is your act, never a side effect of a plan |
 | `vnoc task kinds` lists the kinds in force, each with its icon, its lines and the file it is from. On screen they are a list on the settings page, edited there | |
 | a kind is set on any task. A word with no table is kept, shown with a plain icon, and named once in `plan`'s answer | |
 | a kind never changes what the core computes: needs, meetings and drift come from the touches alone | a kind is words and settings, so a new one needs no code |

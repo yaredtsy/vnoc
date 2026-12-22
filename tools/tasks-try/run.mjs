@@ -7,7 +7,7 @@
 //                             review with its finish, and a question to answer. It writes the files as the tests' `the_work_by_hand` does, only to have something to look at; the product never does
 //
 // It makes `../vnoc-tasks-try/miniblog` fresh: a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository, and its store made by the built `vnoc task plan` on
-// `crates/vnoc/tests/fixtures/miniblog-plan/` (after `vnoc init`, which writes the seven kinds into its `.vnoc/vnoc.toml`): the project's task by you, then the three plans (likes, follows, rename) by an agent, as `extension/src/test/suite/turn.test.ts` starts. Three plans
+// `crates/vnoc/tests/fixtures/miniblog-plan/` (after `vnoc init`, which writes the six kinds into its `.vnoc/vnoc.toml`): the project's task by you, then the three plans (likes, follows, rename) by an agent, as `extension/src/test/suite/turn.test.ts` starts. Three plans
 // nobody approved: *Your turn* lists three. `../vnoc-tasks-try/profile` is the window's own settings (`vnoc.drivers`: the release drivers). It writes nothing anywhere else, and the repository's own
 // files are not touched.
 //
@@ -134,7 +134,7 @@ export function make({ big = false, worked: byHand = false } = {}) {
   mkdirSync(out, { recursive: true });
   cpSync(join(fixtures, "miniblog"), workspace, { recursive: true });
   git(workspace, "init", "-q");
-  // `vnoc init`: the project starts as a person starts it, with the seven kinds in `.vnoc/vnoc.toml` (`feature`, `bug`, `spike`, `question`, `research`, `by-hand`, `list`; the plans' `refactor` has no table: it shows the plain icon)
+  // `vnoc init`: the project starts as a person starts it, with the six kinds in `.vnoc/vnoc.toml` (`feature`, `bug`, `spike`, `question`, `research`, `by-hand`; the plans' `refactor` has no table: it shows the plain icon)
   const started = spawnSync(p.core, ["--driver", p.driver, "init"], { cwd: workspace, encoding: "utf8" });
   if (started.status !== 0) throw new Error(`vnoc init: ${started.stderr}${started.stdout}`);
   git(workspace, "add", "-A");

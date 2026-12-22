@@ -62,7 +62,7 @@ struct Init {
     already: bool,
     /// `[ids] default` is not `none`: attaching writes `ID:` lines into the code
     markers: bool,
-    /// the task kinds this run wrote into `vnoc.toml`: the seven, when it had none (`tasks/kinds.rs`); none when it had kinds, which `init` never changes
+    /// the task kinds this run wrote into `vnoc.toml`: the six, when it had none (`tasks/kinds.rs`); none when it had kinds, which `init` never changes
     kinds: Vec<String>,
     #[serde(skip)]
     config: String,
@@ -120,7 +120,7 @@ pub async fn init(global: &Global, args: &InitArgs) -> Result<(), Failure> {
             .map_err(settings_failure)?;
         vec![doc_path(&project, &gitignore), doc_path(&project, &config)]
     };
-    // the seven kinds, when `vnoc.toml` has none; a project that has kinds keeps them as they are
+    // the six kinds, when `vnoc.toml` has none; a project that has kinds keeps them as they are
     let kinds = crate::tasks::kinds::write_defaults(project.git_root(), true).map_err(Failure::Environment)?;
     // what the project says now: the first start decides, a later `--markers` is not a change
     let markers = data.settings().map_err(settings_failure)?.markers;

@@ -197,7 +197,7 @@ not-in-plan = "confirm"
 | `[tasks] commit-message` | `"{top}: {title}"` | the message for a task that says `commit = true`. `{key}`, `{title}`, `{top}` (the title of the top task above it). **Where** commits are made is not a setting: it is the line `commit` on a task ([`00`](00-one-rule.md) §4) |
 | `[tasks] description-min-words` | `3` | the check of [`01`](01-task-and-touch.md) §3 |
 | `[tasks] children` | `{ min = 2, max = 5 }` | how many children a parent has before `plan` says so (`wide`, `single`). On a task: `children`, with `"any"` for a plain list ([`00`](00-one-rule.md) §2) |
-| `[tasks.kind.<name>]` | none in the core. `vnoc init` writes seven into `.vnoc/vnoc.toml`, yours to edit: `feature` · `bug` · `spike` · `question` · `research` · `by-hand` · `list` | what a kind brings: `icon`, `description`, `instruction`, and any line a task may have ([`00`](00-one-rule.md) §7) |
+| `[tasks.kind.<name>]` | none in the core. `vnoc init` writes six into `.vnoc/vnoc.toml`, yours to edit: `feature` · `bug` · `spike` · `question` · `research` · `by-hand` | what a kind brings: `icon`, `description`, `instruction`, and any line a task may have ([`00`](00-one-rule.md) §7) |
 
 ## 5. Saying no
 

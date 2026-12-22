@@ -3073,7 +3073,7 @@ mod tests {
             let users = r.raw(
                 Some(&top),
                 None,
-                "title = \"update every user\"\nkind = \"list\"\n",
+                "title = \"update every user\"\n",
                 &[],
             );
             let user = r.leaf(

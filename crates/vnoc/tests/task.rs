@@ -1892,7 +1892,7 @@ fn a_bare_repository_takes_a_plan_of_creates_and_refuses_a_touch_on_code_that_is
 #[test]
 fn a_changed_node_is_said_to_be_named_in_as_many_other_nodes_as_vnoc_grep_names_counts() {
     let p = with_top("named");
-    let body = "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Clean\"\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"everyone who calls clean_text takes the new shape\"\nkind = \"list\"\n[[task]]\nunder = \"callers\"\nchanges = \"blog/api/posts.py::create_post\"\n";
+    let body = "[[task]]\nkey = \"u\"\nunder = \"TOP\"\ntitle = \"Clean\"\n[[task]]\nkey = \"a\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"everyone who calls clean_text takes the new shape\"\n[[task]]\nunder = \"callers\"\nchanges = \"blog/api/posts.py::create_post\"\n";
     let out = p.plan_body(body, By::You, &["--dry-run", "--json"]);
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let value: Value = serde_json::from_slice(&out.stdout).unwrap();
@@ -2265,7 +2265,7 @@ fn the_rename_plan_is_a_leaf_for_the_class_and_a_list_with_a_leaf_for_each_of_it
         );
         assert_eq!(user["needs"], serde_json::json!([]), "{key}: {user}");
     }
-    // written, the rename is the class and the list with its four users, and none of the nodes that only name the word
+    // written, the rename is the class and the parent with its four users, and none of the nodes that only name the word
     let mut p = p;
     p.plan("rename.toml", By::You);
     let exported = p.ok(&["task", "export", "d3r0"]);
@@ -2289,7 +2289,7 @@ fn the_rename_plan_is_a_leaf_for_the_class_and_a_list_with_a_leaf_for_each_of_it
             "{out_} only names the word and is no user: {exported}"
         );
     }
-    assert!(exported.contains("kind = \"list\""), "{exported}");
+    assert!(exported.contains("title = \"update every user of the field\""), "{exported}");
 }
 
 #[test]
@@ -3818,22 +3818,23 @@ fn vnoc_toml(p: &Project) -> String {
 }
 
 #[test]
-fn init_writes_the_seven_kinds_into_a_new_project_and_changes_none_in_one_that_has_kinds() {
+fn init_writes_the_six_kinds_into_a_new_project_and_changes_none_in_one_that_has_kinds() {
     let root = scratch("init-kinds");
     tasks::miniblog_copy(&root, &tests_dir().join("fixtures/miniblog"));
     let out = run(&root, &["init"]);
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let said = text(&out.stdout);
     assert!(
-        said.contains("feature · bug · spike · question · research · by-hand · list"),
+        said.contains("feature · bug · spike · question · research · by-hand (in "),
         "{said}"
     );
     let file = std::fs::read_to_string(root.join(".vnoc/vnoc.toml")).unwrap();
     assert!(file.starts_with("format = 1\n"), "{file}");
     assert!(file.contains("# the kinds this project uses: yours to edit"), "{file}");
-    for kind in ["feature", "bug", "spike", "question", "research", "by-hand", "list"] {
+    for kind in ["feature", "bug", "spike", "question", "research", "by-hand"] {
         assert!(file.contains(&format!("[tasks.kind.{kind}]")), "{kind}: {file}");
     }
+    assert_eq!(file.matches("[tasks.kind.").count(), 6, "{file}");
     // the project edits one and removes one: `init` again changes nothing, byte for byte
     let edited = file
         .replace("icon        = \"bug\"", "icon        = \"flame\"")
@@ -3843,13 +3844,13 @@ fn init_writes_the_seven_kinds_into_a_new_project_and_changes_none_in_one_that_h
     assert_eq!(code(&again), 0, "{}", text(&again.stderr));
     assert!(text(&again.stdout).contains("already set up"), "{}", text(&again.stdout));
     assert_eq!(std::fs::read_to_string(root.join(".vnoc/vnoc.toml")).unwrap(), edited);
-    // a project started before kinds: `vnoc.toml` with no `[tasks.kind]` is given the seven, and nothing else of it moves
+    // a project started before kinds: `vnoc.toml` with no `[tasks.kind]` is given the six, and nothing else of it moves
     let old = "format = 1\n\n[ids]\ndefault = \"none\"\n";
     std::fs::write(root.join(".vnoc/vnoc.toml"), old).unwrap();
     let out = run(&root, &["init", "--json"]);
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let value: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(value["kinds"].as_array().unwrap().len(), 7, "{value}");
+    assert_eq!(value["kinds"].as_array().unwrap().len(), 6, "{value}");
     let file = std::fs::read_to_string(root.join(".vnoc/vnoc.toml")).unwrap();
     assert!(file.starts_with(old), "{file}");
 }
@@ -3868,7 +3869,7 @@ fn task_kinds_lists_the_kinds_in_force_with_their_icons_and_lines_and_the_file_a
     assert!(said.contains("instruction: Write the failing test first."), "{said}");
     let json = p.json(&["task", "kinds"]);
     let names: Vec<&str> = json["kinds"].as_array().unwrap().iter().map(|k| k["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["feature", "bug", "spike", "question", "research", "by-hand", "list"]);
+    assert_eq!(names, ["feature", "bug", "spike", "question", "research", "by-hand"]);
     assert_eq!(json["kinds"][1]["icon"], "bug");
     assert_eq!(json["kinds"][1]["file"], ".vnoc/vnoc.toml");
     // with the tables removed there are none, and the command that writes them is named
@@ -3910,6 +3911,35 @@ fn kinds_defaults_writes_the_ones_the_file_does_not_have_for_you_and_is_refused_
     let said = p.ok(&["task", "kinds", "--defaults", "--as", "you"]);
     assert!(said.starts_with("nothing to write"), "{said}");
     assert_eq!(vnoc_toml(&p), now);
+    // a file that has none is given the six, after what is there
+    std::fs::write(p.root.join(".vnoc/vnoc.toml"), "format = 1\n").unwrap();
+    let said = p.ok(&["task", "kinds", "--defaults", "--as", "you"]);
+    assert!(said.starts_with("wrote feature · bug · spike · question · research · by-hand to .vnoc/vnoc.toml"), "{said}");
+    let now = vnoc_toml(&p);
+    assert!(now.starts_with("format = 1\n\n# the kinds this project uses"), "{now}");
+    assert_eq!(now.matches("[tasks.kind.").count(), 6, "{now}");
+}
+
+#[test]
+fn a_list_kind_a_project_wrote_itself_is_kept_like_any_kind_of_its_own() {
+    let p = project("kinds-own-list");
+    let own = "\n[tasks.kind.list]\nicon        = \"checklist\"\ndescription = \"our own list\"\nchildren    = \"any\"\n";
+    let file = format!("{}{own}", vnoc_toml(&p));
+    std::fs::write(p.root.join(".vnoc/vnoc.toml"), &file).unwrap();
+    // neither `init` nor `--defaults` touches it
+    let again = run(&p.root, &["init"]);
+    assert_eq!(code(&again), 0, "{}", text(&again.stderr));
+    let said = p.ok(&["task", "kinds", "--defaults", "--as", "you"]);
+    assert!(said.starts_with("nothing to write"), "{said}");
+    assert_eq!(vnoc_toml(&p), file);
+    let said = p.ok(&["task", "kinds"]);
+    let row = said.lines().find(|l| l.starts_with("list ")).expect("a row");
+    assert!(row.contains("checklist") && row.contains("our own list"), "{said}");
+    // and its lines hold: six under it are not `wide`, and the word has a table
+    let out = p.plan_body(&limit_part("users", "Update every user", 6, "kind = \"list\"\n"), By::You, &["--dry-run"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let said = text(&out.stdout);
+    assert!(limit_lines(&said).is_empty() && !said.contains("a kind with no table"), "{said}");
 }
 
 #[test]
@@ -4031,10 +4061,12 @@ fn limit_lines(said: &str) -> Vec<&str> {
 #[test]
 fn plan_names_a_wide_parent_and_a_single_one_and_not_a_list_and_never_refuses_and_ok_answers_it() {
     let p = project("children-limit");
+    let file = format!("{}\n[tasks.kind.backlog]\nchildren = \"any\"\n", vnoc_toml(&p));
+    std::fs::write(p.root.join(".vnoc/vnoc.toml"), file).unwrap();
     // seven under a limit of five, one under one of two, a list of six, and a wide parent that answers in advance
     let wide = limit_part("wide", "Fix the feed", 7, "");
     let single = limit_part("one", "Tidy the store", 1, "");
-    let list = limit_part("users", "Update every user", 6, "kind = \"list\"\n");
+    let list = limit_part("users", "Update every user", 6, "kind = \"backlog\"\n");
     let answered = limit_part("ans", "Move the likes", 7, "ok = { wide = \"each one is a place a like is stored\" }\n");
     for (plan, want) in [
         (&wide, vec!["WIDE: 7 children under Fix the feed: group them (the limit is 2–5, built in)"]),
@@ -4061,6 +4093,20 @@ fn plan_names_a_wide_parent_and_a_single_one_and_not_a_list_and_never_refuses_an
     let json: Value = serde_json::from_slice(&out.stdout).unwrap();
     let first = &json["answer"]["outside"][0];
     assert_eq!((first["situation"].as_str(), first["count"].as_u64(), first["limit"].as_str()), (Some("single"), Some(1), Some("2–5")), "{json}");
+}
+
+#[test]
+fn twelve_leaves_under_a_parent_with_no_kind_are_said_wide_and_written() {
+    let p = project("children-twelve");
+    let out = p.plan_body(&limit_part("twelve", "Pass the order", 12, ""), By::You, &["--json"]);
+    assert_eq!(code(&out), 0, "never a refusal: {}", p.said(&out));
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let wide = &json["answer"]["outside"][0];
+    assert_eq!((wide["situation"].as_str(), wide["count"].as_u64()), (Some("wide"), Some(12)), "{json}");
+    let ids = ids_of(&p, &out);
+    let part = ids.iter().find(|(k, _)| k == "twelve").unwrap().1.clone();
+    let said = p.ok(&["task", "show", &part]);
+    assert!(said.contains(" children 12 children · the limit is 2–5 (built in)\n"), "{said}");
 }
 
 #[test]

@@ -451,7 +451,7 @@ pub fn source_words(kind: Option<&str>, from: Option<&DescriptionFrom>) -> Strin
     }
 }
 
-/// Where a `children` limit is from, in the words after it: nothing when the task says it itself; ` (from 1.2 Store likes)`; ` (kind list)`; or the file of settings it is from:
+/// Where a `children` limit is from, in the words after it: nothing when the task says it itself; ` (from 1.2 Store likes)`; ` (kind backlog)`; or the file of settings it is from:
 /// ` (.vnoc/vnoc.toml)`, ` (built in)`.
 ///
 /// Each side of a limit is the nearest line's that says it, so a limit may be from two lines: then both are named, each with its side: ` (at most: this task · at least: built in)`.
@@ -474,7 +474,7 @@ fn source_because(plan: &Plan, source: told::LimitSource) -> String {
     }
 }
 
-/// Where one of two lines is from, bare: `this task`, `from 1 Add likes`, `kind list`, `built in`.
+/// Where one of two lines is from, bare: `this task`, `from 1 Add likes`, `kind backlog`, `built in`.
 fn source_bare(plan: &Plan, source: told::LimitSource) -> String {
     let words = source_because(plan, source);
     let words = words.trim().trim_matches(['(', ')']);

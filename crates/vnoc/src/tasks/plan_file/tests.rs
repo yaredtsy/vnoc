@@ -134,8 +134,8 @@ fn the_example_of_the_plan_file_and_its_inline_spelling_give_the_same_tasks() {
         "the unit's date"
     );
     assert_eq!(file.tasks[3].reads.len(), 1);
-    // a side effect is a leaf: a list parent, and a leaf for each write under it, with no key of its own
-    assert_eq!(file.tasks[5].kind.as_deref(), Some("list"));
+    // a side effect is a leaf: a plain parent, and a leaf for each write under it, with no key of its own
+    assert_eq!(file.tasks[5].kind, None);
     assert_eq!(file.tasks[6].under.as_deref(), Some("tests"));
     assert!(
         file.tasks[6].key.starts_with('#'),
@@ -483,12 +483,12 @@ fn a_creates_on_the_name_of_something_else_is_refused_until_it_is_answered_and_t
 
 // ------------------------------------------------------------------------------------------------------------------ a side effect is a leaf
 
-/// A task with a leaf that changes `clean_text`, and under a list one leaf for each of `callers`, each changing the node it names.
+/// A task with a leaf that changes `clean_text`, and under a parent one leaf for each of `callers`, each changing the node it names.
 fn side_effects(callers: &[&str]) -> String {
     let mut text = one_leaf(
         "changes = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\n",
     );
-    text += "\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"everyone who calls clean_text takes the new shape\"\nkind = \"list\"\n";
+    text += "\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"everyone who calls clean_text takes the new shape\"\n";
     for node in callers {
         text += &format!("\n[[task]]\nunder = \"callers\"\nchanges = \"{node}\"\n");
     }
@@ -496,7 +496,7 @@ fn side_effects(callers: &[&str]) -> String {
 }
 
 #[test]
-fn a_list_of_callers_is_a_parent_with_a_leaf_for_each_and_no_key_for_a_leaf_nothing_hangs_under() {
+fn the_callers_are_a_parent_with_a_leaf_for_each_and_no_key_for_a_leaf_nothing_hangs_under() {
     let c = run(&side_effects(&[
         "blog/api/posts.py::create_post",
         "blog/api/posts.py::update_post",
@@ -504,7 +504,7 @@ fn a_list_of_callers_is_a_parent_with_a_leaf_for_each_and_no_key_for_a_leaf_noth
         "tests/test_text.py::test_clean_text",
     ]));
     accepted(&c);
-    // the task, its leaf, the list, and the four callers: seven tasks, each caller a leaf with the list's description
+    // the task, its leaf, the parent, and the four callers: seven tasks, each caller a leaf with the parent's description
     assert_eq!(c.new.len(), 7, "{:?}", c.new.len());
     let callers: Vec<&NewTask> = c
         .new
@@ -521,7 +521,7 @@ fn a_list_of_callers_is_a_parent_with_a_leaf_for_each_and_no_key_for_a_leaf_noth
     assert_eq!(callers.len(), 4);
     assert!(
         callers.iter().all(|n| n.file.description.is_none()),
-        "they say it once, on the list"
+        "they say it once, on the parent"
     );
 }
 
@@ -1457,7 +1457,7 @@ fn a_rename_by_you_is_made_at_once_and_the_readers_follow_and_by_an_agent_it_is_
 #[test]
 fn an_exported_plan_is_read_back_as_the_same_plan() {
     let text = format!(
-        "{ONE_PLAN}\n{}[[task]]\nkey = \"r\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\nplan = \"Words.\"\n\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"everyone who calls clean_text takes the new shape\"\nkind = \"list\"\n\n[[task]]\nunder = \"callers\"\nchanges = \"blog/api/posts.py::create_post\"\n",
+        "{ONE_PLAN}\n{}[[task]]\nkey = \"r\"\nunder = \"u\"\nchanges = \"blog/text.py::clean_text\"\ndescription = \"strip the text of every title and body\"\nplan = \"Words.\"\n\n[[task]]\nkey = \"callers\"\nunder = \"u\"\ntitle = \"update all callers\"\ndescription = \"everyone who calls clean_text takes the new shape\"\n\n[[task]]\nunder = \"callers\"\nchanges = \"blog/api/posts.py::create_post\"\n",
         creates("c", "blog/likes.py::tally", "function")
     );
     let first = run(&text);
@@ -1639,12 +1639,12 @@ fn creates_bare(key: &str, node: &str) -> String {
 
 // ------------------------------------------------------------------------------------------------------------------ a rename: the field, and its users
 
-/// The rename of a field: a leaf for the class, and a list of `users` with a leaf for each.
+/// The rename of a field: a leaf for the class, and a parent `users` with a leaf for each.
 fn rename(users: &[&str]) -> String {
     let mut text = one_leaf(
         "changes = \"blog/models/post.py::Post\"\ndescription = \"the field body becomes text, and excerpt reads it\"\n",
     );
-    text += "\n[[task]]\nkey = \"users\"\nunder = \"u\"\ntitle = \"update every user of the field\"\ndescription = \"everything that reads or writes a post's body says text\"\nkind = \"list\"\n";
+    text += "\n[[task]]\nkey = \"users\"\nunder = \"u\"\ntitle = \"update every user of the field\"\ndescription = \"everything that reads or writes a post's body says text\"\n";
     for node in users {
         text += &format!("\n[[task]]\nunder = \"users\"\nchanges = \"{node}\"\n");
     }
@@ -1671,7 +1671,7 @@ fn run_with(text: &str, code: &ListCode) -> Checked {
 }
 
 #[test]
-fn a_rename_is_a_leaf_for_the_class_and_a_list_with_a_leaf_for_each_user_and_says_how_many_nodes_name_it()
+fn a_rename_is_a_leaf_for_the_class_and_a_parent_with_a_leaf_for_each_user_and_says_how_many_nodes_name_it()
  {
     let code = with_posts();
     let c = run_with(
@@ -1679,7 +1679,7 @@ fn a_rename_is_a_leaf_for_the_class_and_a_list_with_a_leaf_for_each_user_and_say
         &code,
     );
     accepted(&c);
-    // the task, the class, the list and its two users
+    // the task, the class, the parent and its two users
     assert_eq!(c.new.len(), 5);
     // every touch is on a leaf of its own
     assert!(

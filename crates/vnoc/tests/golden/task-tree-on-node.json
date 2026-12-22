@@ -525,7 +525,7 @@
       "held_by": null,
       "id": "rename:users",
       "kind": "parent",
-      "kind_icon": "list-unordered",
+      "kind_icon": null,
       "line": "update every user of the field",
       "mark": "◇",
       "node": null,

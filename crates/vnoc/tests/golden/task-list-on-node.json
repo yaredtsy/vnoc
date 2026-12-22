@@ -596,7 +596,7 @@
           "held_by": null,
           "id": "rename:users",
           "kind": "parent",
-          "kind_icon": "list-unordered",
+          "kind_icon": null,
           "labels": [],
           "line": "update every user of the field",
           "mark": "◇",
@@ -614,7 +614,7 @@
             "text": "4 nodes · 3 files"
           },
           "state": "proposed",
-          "task_kind": "list"
+          "task_kind": null
         },
         {
           "all": null,

@@ -223,7 +223,7 @@ that says what they are.** There is no second kind of task for it.
 ```
  2.3    charge_payment takes the order           check: pytest tests/test_payments.py · commit        ◐ 8 of 13
  2.3.1  ✎ charge_payment                         takes the order, not the amount                      ✓
- 2.3.2  update all callers             list      everyone who calls charge_payment passes the order   ◐ 7 of 12
+ 2.3.2  update all callers                       everyone who calls charge_payment passes the order   ◐ 7 of 12
         ✓ checkout_order   ✓ retry_charge   ✓ refund_order   ○ capture_later   – void_order   +7  ▸
 ```
 
@@ -231,7 +231,7 @@ that says what they are.** There is no second kind of task for it.
 |---|---|
 | **each write is a leaf, however small**: a caller that changes two lines is a leaf | a task is a task. One rule for a write means one path in the code, and nothing to learn twice |
 | **the parent says what its leaves are**: its title and its description (*update all callers* · *everyone who calls charge_payment passes the order*). A leaf under it needs no line of its own ([`00`](00-one-rule.md) §7) | twelve leaves cost twelve addresses to write, and no more |
-| **a parent that is a plain list has the kind `list`**: it may have any number of children ([`00`](00-one-rule.md) §2) | a list of callers is not a branch of the plan to be grouped by five |
+| **the same small change in many places is a plain parent with a leaf for each**: more than five is said (`wide`), never refused ([`00`](00-one-rule.md) §2) | one rule for the number of children; whether to group them is the planner's choice |
 | **when the code does not run until all of it is done, the check is on the parent above both**, and none is on the leaves: it runs once, when that parent closes ([`00`](00-one-rule.md) §3). Whoever takes that parent reserves all of it, so nobody else works between its leaves | a parent's check cannot pass with half its leaves done (§5) |
 | **when each piece can stand alone, each has its own check, or needs the one before it** | the work can stop in the middle with the code still running |
 

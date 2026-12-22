@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The pictures of FR6 (docs/29-tasks/build/06, *FR6, written out*): the kinds, on `pnpm tasks:try`'s Miniblog (which `vnoc init` gave the seven kinds), in the development build, driven with tools/media's harness.
+// The pictures of FR6 (docs/29-tasks/build/06, *FR6, written out*): the kinds, on `pnpm tasks:try`'s Miniblog (which `vnoc init` gave the six kinds), in the development build, driven with tools/media's harness.
 //
 //   pnpm tasks:try && node tools/tasks-try/shots-fr6.mjs
 //

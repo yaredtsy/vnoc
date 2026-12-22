@@ -632,13 +632,13 @@ fn outside_limit(b: &B, plan: &Plan, checked: &[TaskId]) -> Vec<OutsideLine> {
 
 // ------------------------------------------------------------------------------------------------------------------- the kinds
 
-/// What the answer says of kinds (`model/00` §7): **once** when the project has none (with the command that writes the seven), and **once** for each word the plan
+/// What the answer says of kinds (`model/00` §7): **once** when the project has none (with the command that writes the six), and **once** for each word the plan
 /// gives a task that has no table in the project's `vnoc.toml`: it is kept, drawn with a plain icon, and brings nothing.
 fn kind_notices(plan: &Plan, checked: &[TaskId]) -> Vec<String> {
     let mut out = Vec::new();
     if plan.kinds.is_empty() {
         out.push(
-            "the project has no kinds: `vnoc task kinds --defaults` writes the seven V-NOC starts a project with into .vnoc/vnoc.toml"
+            "the project has no kinds: `vnoc task kinds --defaults` writes the six V-NOC starts a project with into .vnoc/vnoc.toml"
                 .to_string(),
         );
     }

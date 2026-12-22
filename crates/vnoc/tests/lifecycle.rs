@@ -5710,7 +5710,7 @@ fn tasks_project(label: &str) -> PathBuf {
         &dir,
         &repo_root().join("crates/vnoc/tests/fixtures/miniblog"),
     );
-    // the project is started as a person starts it: `vnoc init` writes the seven kinds into `.vnoc/vnoc.toml`
+    // the project is started as a person starts it: `vnoc init` writes the six kinds into `.vnoc/vnoc.toml`
     let init = Command::new(env!("CARGO_BIN_EXE_vnoc"))
         .current_dir(&dir)
         .arg("init")
@@ -6008,12 +6008,15 @@ fn limit_part(top: &str, key: &str, title: &str, n: usize, rest: &str) -> String
 #[test]
 fn a_parent_outside_its_limit_has_a_quiet_count_in_the_tree_and_the_list_and_a_list_parent_and_a_parent_inside_have_none() {
     let root = tasks_project("children-mark");
+    let settings = root.join(".vnoc/vnoc.toml");
+    let file = std::fs::read_to_string(&settings).unwrap();
+    std::fs::write(&settings, format!("{file}\n[tasks.kind.backlog]\nchildren = \"any\"\n")).unwrap();
     let ids = plan_miniblog(&root);
     let top = id_of(&ids, "miniblog:miniblog").to_string();
-    // a part with six leaves (one more than five), a part of the kind `list` with six, a part with one, and one with three
+    // a part with six leaves (one more than five), a part of the kind `backlog`, the project's own, with six, a part with one, and one with three
     for body in [
         limit_part(&top, "wide", "Fix the feed", 6, ""),
-        limit_part(&top, "users", "Update every user", 6, "kind = \"list\"\n"),
+        limit_part(&top, "users", "Update every user", 6, "kind = \"backlog\"\n"),
     ] {
         let out = vnoc_task(&root, &["plan", "--file", "-", "--json"], &body, None);
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -6040,7 +6043,7 @@ fn a_parent_outside_its_limit_has_a_quiet_count_in_the_tree_and_the_list_and_a_l
         mark(&tree, "Tidy the store"),
         (Some(1), Some("single".to_string()), Some("1 child: the limit is 2–5".to_string()))
     );
-    assert_eq!(mark(&tree, "Update every user"), (None, None, None), "six under a list parent: `children = \"any\"`");
+    assert_eq!(mark(&tree, "Update every user"), (None, None, None), "six under a backlog parent: `children = \"any\"`");
     // Add likes has two parts and six leaves under them: inside
     assert_eq!(mark(&tree, "Add likes"), (None, None, None));
     // the List has the same rows with the same mark
@@ -6053,6 +6056,20 @@ fn a_parent_outside_its_limit_has_a_quiet_count_in_the_tree_and_the_list_and_a_l
     assert_eq!(list["project_children"], json!({ "count": 6, "situation": "wide", "words": "6 children: the limit is 2–5" }));
     let overview = core.request("vnoc/tasksOverview", json!({})).unwrap();
     assert_eq!(overview["project_children"]["count"], 6);
+    // the panel says the line of a parent outside the built-in limit, and of one whose kind writes a limit, each with where it is from
+    let id = |line: &str| tree["rows"].as_array().unwrap().iter().find(|r| r["line"] == line).unwrap()["id"].as_str().unwrap().to_string();
+    // built in: no kind is said. A kind that writes the limit is named
+    for (line, limit) in [
+        ("Fix the feed", json!({ "value": "6 children · the limit is 2–5 (built in)", "from": null })),
+        ("Update every user", json!({ "value": "6 children · the limit is any number", "from": null, "kind": "backlog" })),
+    ] {
+        let answer = core.request("vnoc/task", json!({ "id": id(line) })).unwrap();
+        let panel = &answer["task"];
+        assert_eq!(panel["brief"]["children_limit"], limit, "{line}");
+        let lines = panel["sections"]["fields"]["lines"].as_array().unwrap();
+        let shown = lines.iter().find(|l| l["name"] == "children").unwrap_or_else(|| panic!("{line}: {lines:?}"));
+        assert_eq!((&shown["text"], &shown["kind"]), (&limit["value"], &limit["kind"]), "{line}");
+    }
     core.finish();
 }
 

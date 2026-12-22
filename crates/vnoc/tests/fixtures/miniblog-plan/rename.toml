@@ -1,4 +1,4 @@
-# The rename unit: one change that reaches many nodes. The class is a leaf; what else must say the new name is a list, with a leaf for each user.
+# The rename unit: one change that reaches many nodes. The class is a leaf; what else must say the new name is a parent, with a leaf for each user.
 #
 # The users are the nodes that read or write the field `body` of a post, chosen by reading the 15 nodes `vnoc grep body --names` finds (TK3a): the
 # leaf's own class is the leaf (`Post.__init__`, `Post.excerpt`); `create_post`, `build_feed`, `migrations/0002_posts.py::upgrade`, `new_post` and the
@@ -26,7 +26,6 @@ key         = "users"
 under       = "rename"
 title       = "update every user of the field"
 description = "everything that reads or writes a post's body says text"
-kind        = "list"
 
 [[task]]
 key         = "update"

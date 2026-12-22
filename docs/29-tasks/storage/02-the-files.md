@@ -103,7 +103,7 @@ role = "about"
 node = "blog/api/posts.py::create_post"
 ```
 
-A side effect is a task ([`../model/01`](../model/01-task-and-touch.md) §4): a parent with `kind = "list"` and one leaf for each write, the forms of
+A side effect is a task ([`../model/01`](../model/01-task-and-touch.md) §4): a plain parent with one leaf for each write (more than five is said, `wide`, never refused), the forms of
 [`../build/06`](../build/06-the-one-rule-again.md) §4. The core makes no task: a new file or folder that no task creates has none, and the first leaf that writes into it makes it ([`../model/02`](../model/02-ghosts-and-new-code.md) §2); a plan that wants a task for it writes a leaf with `creates`, like any other.
 
 A task with no `state` (written by hand) is read as `proposed`: it waits for your approval.

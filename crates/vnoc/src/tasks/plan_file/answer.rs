@@ -72,7 +72,7 @@ pub struct OutsideLine {
     pub count: usize,
     /// the limit in words: `2–5`
     pub limit: String,
-    /// where the limit is from, in words: `built in`, `.vnoc/vnoc.toml`, `the task`, `kind list`, `from 1 Add likes`
+    /// where the limit is from, in words: `built in`, `.vnoc/vnoc.toml`, `the task`, `kind backlog`, `from 1 Add likes`
     pub from: String,
     /// *7 children under Miniblog: group them*
     pub says: String,

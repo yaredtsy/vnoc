@@ -1708,18 +1708,18 @@ mod tests {
     }
 
     #[test]
-    fn a_list_kind_is_any_by_its_table_and_a_clone_beats_the_project_beats_built_in() {
-        // the kind `list`: `children = "any"` in its table
+    fn a_kind_is_any_by_its_table_and_a_clone_beats_the_project_beats_built_in() {
+        // a kind of the project's own, `backlog`: `children = "any"` in its table
         let mut r = Rows::new();
         let top = r.top("Miniblog");
-        let users = r.raw(Some(&top), None, "title = \"update every user\"\nkind = \"list\"\n", &[]);
+        let users = r.raw(Some(&top), None, "title = \"update every user\"\nkind = \"backlog\"\n", &[]);
         for i in 0..6 {
             r.draft(&users, &format!("user {i}"));
         }
-        let plan = r.plan_with(crate::tasks::kinds::defaults());
+        let plan = r.plan_with(crate::tasks::kinds::Kinds::parse("[tasks.kind.backlog]\nchildren = \"any\"\n"));
         let got = children(&plan, &users);
-        assert_eq!((got.value, got.kind, got.from), (Children::Any, Some("list"), None));
-        assert_eq!(fit(&plan, &users).unwrap().outside, None, "six under a list parent");
+        assert_eq!((got.value, got.kind, got.from), (Children::Any, Some("backlog"), None));
+        assert_eq!(fit(&plan, &users).unwrap().outside, None, "six under a backlog parent");
         // with no table for the kind, the word is a word and the built-in limit holds
         assert_eq!(fit(&r.plan(), &users).unwrap().outside, Some(Outside::Wide));
         // the files of settings: the project's, then the clone's over it
@@ -1744,7 +1744,7 @@ mod tests {
 
     // ---- kinds: a kind is lines on the task, under the task's own
 
-    /// A top, a part of the kind `kind` (when given) and a leaf two levels under it, and the kinds of a project that has the seven.
+    /// A top, a part of the kind `kind` (when given) and a leaf two levels under it, and the kinds of a project that has the six.
     fn kinded(kind: &str, leaf_rest: &str) -> (Plan, TaskId, TaskId, TaskId) {
         let mut r = Rows::new();
         let top = r.top("Miniblog");

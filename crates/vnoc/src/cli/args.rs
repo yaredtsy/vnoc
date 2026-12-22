@@ -377,8 +377,8 @@ pub enum TaskCommand {
     ///
     /// A kind is a word on a task (`kind = "bug"`) and a table in `.vnoc/vnoc.toml` that says what the word brings: an `icon`, a `description`, an `instruction` (printed in the
     /// brief of the task and of everything under it) and any line a task may have (`review`, `reviewer`, `experiment`, `no-code`, `assigned`, `children`). Every kind is in that
-    /// file, the default ones too: edit them, remove them, add your own. `--defaults` writes the seven (`feature`, `bug`, `spike`, `question`, `research`, `by-hand`, `list`) that
-    /// the file does not have, at its end; it changes none that it has. Yours: an agent is refused. `vnoc init` writes the seven into a new project.
+    /// file, the default ones too: edit them, remove them, add your own. `--defaults` writes the six (`feature`, `bug`, `spike`, `question`, `research`, `by-hand`) that
+    /// the file does not have, at its end; it changes none that it has. Yours: an agent is refused. `vnoc init` writes the six into a new project.
     Kinds(TaskKindsArgs),
 }
 

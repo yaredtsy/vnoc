@@ -446,7 +446,7 @@ fn line_words(def: &crate::tasks::kinds::KindDef) -> Vec<String> {
         .collect()
 }
 
-/// `vnoc task kinds`: the kinds in force, each with its icon, its lines and the file it is from. `--defaults` (yours) writes the seven V-NOC starts a project with that
+/// `vnoc task kinds`: the kinds in force, each with its icon, its lines and the file it is from. `--defaults` (yours) writes the six V-NOC starts a project with that
 /// the file does not have. Opens no store and starts no driver.
 pub async fn kinds(
     global: &Global,
@@ -487,7 +487,7 @@ pub async fn kinds(
             )
         } else if wrote.is_empty() {
             out::text(&format!(
-                "nothing to write: {} has the seven already\n",
+                "nothing to write: {} has the six already\n",
                 crate::tasks::kinds::FILE
             ))
         } else {
@@ -522,7 +522,7 @@ pub async fn kinds(
     }
     if rows.is_empty() {
         let mut text = String::from(
-            "no kinds: this project's .vnoc/vnoc.toml has none, so a `kind` is a word with a plain icon and brings nothing\n  to write the seven V-NOC starts a project with: vnoc task kinds --defaults\n",
+            "no kinds: this project's .vnoc/vnoc.toml has none, so a `kind` is a word with a plain icon and brings nothing\n  to write the six V-NOC starts a project with: vnoc task kinds --defaults\n",
         );
         for problem in &kinds.problems {
             text.push_str(&format!("  {problem}\n"));

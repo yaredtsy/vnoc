@@ -1,7 +1,7 @@
 //! The kinds (`docs/29-tasks/model/00-one-rule.md` §7, *A kind*; `build/06` FR6): a word on a task, and a table in the project's settings that says what the word brings.
 //!
 //! **The core has no kind of its own.** Every kind is read from `[tasks.kind.<name>]` in `.vnoc/vnoc.toml`, the default ones too: a kind that was edited or removed in
-//! the file is edited or removed, with nothing behind it. What is in this file is the one place that knows the seven V-NOC starts a project with, as the text `vnoc init`
+//! the file is edited or removed, with nothing behind it. What is in this file is the one place that knows the six V-NOC starts a project with, as the text `vnoc init`
 //! and `vnoc task kinds --defaults` write into that file ([`DEFAULTS`]): [`defaults`] reads them for the tests and for no walk.
 //!
 //! A kind has an `icon` (a codicon's name), a `description` (for whoever picks it) and an `instruction` (printed in the brief of the task and of everything under it); every other
@@ -153,8 +153,8 @@ impl Kinds {
 pub const HEADER: &str =
     "# the kinds this project uses: yours to edit, remove, or add to (docs: vnoc guide task)\n";
 
-/// The seven kinds V-NOC starts a project with, each as the table that is written into `vnoc.toml` (`model/00` §7). The icons are VS Code's codicon names.
-pub const DEFAULTS: [(&str, &str); 7] = [
+/// The six kinds V-NOC starts a project with, each as the table that is written into `vnoc.toml` (`model/00` §7). The icons are VS Code's codicon names.
+pub const DEFAULTS: [(&str, &str); 6] = [
     (
         "feature",
         r#"[tasks.kind.feature]
@@ -211,17 +211,9 @@ no-code     = true
 assigned    = "you"
 "#,
     ),
-    (
-        "list",
-        r#"[tasks.kind.list]
-icon        = "list-unordered"
-description = "a plain list: update all callers, a backlog"
-children    = "any"
-"#,
-    ),
 ];
 
-/// The text to put at the end of a `vnoc.toml` for the seven (or for those of them in `names`), each table after a blank line, with the header above the first when
+/// The text to put at the end of a `vnoc.toml` for the six (or for those of them in `names`), each table after a blank line, with the header above the first when
 /// `header` says the file has no kinds yet.
 pub fn defaults_text(names: &[&str], header: bool) -> String {
     let mut text = String::new();
@@ -237,13 +229,13 @@ pub fn defaults_text(names: &[&str], header: bool) -> String {
     text
 }
 
-/// The seven, read as a file holds them. For the tests, and for no walk: a project's kinds are what its file says (`Kinds::read`).
+/// The six, read as a file holds them. For the tests, and for no walk: a project's kinds are what its file says (`Kinds::read`).
 pub fn defaults() -> Kinds {
     let all: Vec<&str> = DEFAULTS.iter().map(|(n, _)| *n).collect();
     Kinds::parse(&defaults_text(&all, true))
 }
 
-/// What to add to a `vnoc.toml`'s text so that it has the seven: all of them when it has no kinds, else those of the seven it does not have. `None` when it has them all.
+/// What to add to a `vnoc.toml`'s text so that it has the six: all of them when it has no kinds, else those of the six it does not have. `None` when it has them all.
 pub fn missing_from(text: &str) -> Option<String> {
     let have = Kinds::parse(text);
     let names: Vec<&str> = DEFAULTS
@@ -265,7 +257,7 @@ pub fn missing_from(text: &str) -> Option<String> {
     Some(add)
 }
 
-/// Writes the seven into the `vnoc.toml` of the project whose git root this is, at the end of the file: all of them when it has no kinds, else (`only_when_none`
+/// Writes the six into the `vnoc.toml` of the project whose git root this is, at the end of the file: all of them when it has no kinds, else (`only_when_none`
 /// false) those it does not have. The names that were written; none when there was nothing to write. A file that does not exist is not made here, and one that is
 /// not TOML is not touched. Writing into the repository is a person's act (`model/00` §7): no plan, and no read, ever comes here.
 pub fn write_defaults(git_root: &Path, only_when_none: bool) -> Result<Vec<String>, String> {
@@ -296,13 +288,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_seven_are_read_from_the_text_that_is_written_and_each_has_its_lines() {
+    fn the_six_are_read_from_the_text_that_is_written_and_each_has_its_lines() {
         let kinds = defaults();
         assert_eq!(kinds.problems, Vec::<String>::new());
         let names: Vec<&str> = kinds.all().iter().map(|k| k.name.as_str()).collect();
         assert_eq!(
             names,
-            ["feature", "bug", "spike", "question", "research", "by-hand", "list"]
+            ["feature", "bug", "spike", "question", "research", "by-hand"]
         );
         let spike = kinds.get("spike").unwrap();
         assert_eq!(spike.icon(), "beaker");
@@ -339,20 +331,20 @@ mod tests {
     }
 
     #[test]
-    fn what_is_missing_is_the_whole_seven_with_the_header_or_only_the_ones_the_file_does_not_have() {
-        let all = missing_from("format = 1\n").expect("all seven");
+    fn what_is_missing_is_the_whole_six_with_the_header_or_only_the_ones_the_file_does_not_have() {
+        let all = missing_from("format = 1\n").expect("all six");
         assert!(all.starts_with("\n# the kinds this project uses"), "{all}");
-        assert_eq!(Kinds::parse(&format!("format = 1\n{all}")).all().len(), 7);
+        assert_eq!(Kinds::parse(&format!("format = 1\n{all}")).all().len(), 6);
         // nothing is missing from a file that has them
         let full = format!("format = 1\n{all}");
         assert_eq!(missing_from(&full), None);
-        // a file with `bug` only is given the other six, with no second header
+        // a file with `bug` only is given the other five, with no second header
         let some = "format = 1\n\n[tasks.kind.bug]\nicon = \"bug\"\n";
-        let add = missing_from(some).expect("six");
+        let add = missing_from(some).expect("five");
         assert!(!add.contains("# the kinds"), "{add}");
         assert!(!add.contains("[tasks.kind.bug]"), "{add}");
         let kinds = Kinds::parse(&format!("{some}{add}"));
-        assert_eq!(kinds.all().len(), 7);
+        assert_eq!(kinds.all().len(), 6);
         assert_eq!(kinds.get("bug").unwrap().icon.as_deref(), Some("bug"), "the file's own is not touched");
     }
 

@@ -139,7 +139,7 @@ key or wrong touch gets.
 |---|---|---|
 | `rename` | the top | *Rename Post.body to text*, its description, `unit = true` (FR5 takes the mark away) |
 | `post` | `rename` | `changes = "blog/models/post.py::Post"`, its description as FR1 left it |
-| `users` | `rename` | *update every user of the field*, `kind = "list"`, description *everything that reads or writes a post's body says text* |
+| `users` | `rename` | *update every user of the field*, description *everything that reads or writes a post's body says text* |
 | four leaves | `users` | `changes` `update_post`, `show_post`, `search_posts`, `rank_posts`; each one's description is its old why |
 
 **In commit 2 too:** the golden files made again and read (a ripple golden is renamed or deleted, said in the report), and
