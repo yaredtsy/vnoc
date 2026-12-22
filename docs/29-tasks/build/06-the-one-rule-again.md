@@ -574,7 +574,34 @@ only what waits under it; the focus is there after a reload; `⊞` opens the pag
 Commits: `tasks DOC1: its window suites, run` (if anything needs fixing; else none, and the report says so) · `tasks TF1: one
 focus for the tree and the page`.
 
-After TF1: **TK7**, as §5 has it.
+### LOOK1, written out: two notes of the user's look after TF1
+
+Its row of [`01-order.md`](01-order.md) §6 is decided. Two commits, each green, then a `docs:` commit with *LOOK1, as built*
+under this section.
+
+**Commit 1, a leaf's touches as WRITE and READS** (the panel):
+
+| Where | What changes |
+|---|---|
+| `tasks/sections.rs`, `serve.rs`, `shared/tasks.ts` | a leaf's panel has its write apart from its reads: the write with its role as a word (*creates*, *changes*, *adds to*, *removes*), its node, its place, and the line about a file that does not exist yet; each read with its why, its place, and, when another task makes the node, *planned 1.1.2 · waits for it*. A parent keeps its rolled-up line (*creates 4 · reads 5*) |
+| the panel (`Touches.tsx`, `BriefTab.tsx`) | two blocks, **WRITE** and **READS**, as the brief has (WRITE and CONTEXT); a leaf with no write (a draft, a `no-code` task) has no WRITE block |
+
+**Commit 2, planned nodes off by default, and a switch that shows its state:**
+
+| Where | What changes |
+|---|---|
+| `extension/src/extension.ts`, `tasks.ts` | **Show Planned Nodes** is **off** until it is switched on; kept per workspace as today |
+| the Structure panel's title bar, the canvas's top bar (`webview/src/sidebar/*`, `webview/src/canvas/top-bar/*`), `extension/package.json` | a button in each that switches it and shows its state: pressed or not, with a check or a filled icon when on, and a tooltip that says which (*Planned nodes: shown* / *hidden*). The palette's and the `⋯` menu's item keep their check (`toggled`). The two buttons and the menu are one setting |
+| the panel, *Tasks on This Node* | while it is off, a task's touch on a ghost says *planned: not shown (Show Planned Nodes is off)*, with the switch; selecting a task still lights the code nodes it touches |
+| [`../screens/02`](../screens/02-the-screens-plan.md) §7 | *on by default* is brought in line by the planner |
+
+Tests: a leaf's panel has WRITE with one node and READS with its reads, each with its why and its wait; a draft has no WRITE; a new
+workspace shows no ghost and no *+N planned* in the Structure tree or on the canvas; the button turns them on and shows it, and the
+menu's item has its check; after a reload the state is kept; with it off, a task's ghost touch says *not shown*.
+
+Commits: `tasks LOOK1: a leaf's touches as write and reads` · `tasks LOOK1: planned nodes off by default; a switch that shows it`.
+
+After LOOK1: **TK7**, as §5 has it.
 
 ### TF1, as built
 
