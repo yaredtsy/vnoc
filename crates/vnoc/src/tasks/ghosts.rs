@@ -175,11 +175,10 @@ pub fn entries(plan: &Plan, computed: &Computed) -> Vec<GhostEntry> {
         } else {
             &node.creators
         };
-        let who = node.creators.iter().find_map(|t| {
-            plan.task(t)
-                .and_then(|n| n.file.claim.as_ref())
-                .map(|c| c.who.clone())
-        });
+        let who = node
+            .creators
+            .iter()
+            .find_map(|t| computed.holder(plan, t).map(str::to_string));
         let mut waiting: Vec<TaskId> = Vec::new();
         for need in computed.needs() {
             if !need.met

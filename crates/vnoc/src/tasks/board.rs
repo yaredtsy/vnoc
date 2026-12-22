@@ -195,7 +195,7 @@ pub fn no_store(ask: &BoardAsk, today: Day, folder: &str) -> BoardView {
 /// The column a state is in: none for a draft, a proposed task and a dropped one (they are not work).
 pub(super) fn column_of(shown: Option<Shown>) -> Option<&'static str> {
     match shown? {
-        Shown::Ready | Shown::Waiting => Some("todo"),
+        Shown::Ready | Shown::Reserved | Shown::Waiting => Some("todo"),
         Shown::Doing => Some("doing"),
         Shown::NeedsYou => Some("needs-you"),
         Shown::Review => Some("review"),

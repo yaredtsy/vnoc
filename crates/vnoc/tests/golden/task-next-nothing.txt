@@ -1,0 +1,13 @@
+ nothing is ready for claude-D:
+   1.1.1 Like is started: claude-B has it
+   1.1.2 save_like waits for 1.1.1 Like (claude-B has it)
+   1.1.3 count_likes waits for 1.1.1 Like (claude-B has it)
+   1.2.1 like_post waits for 1.1.2 save_like (nobody has it)
+   1.2.2 rank_posts waits for 1.1.3 count_likes (nobody has it)
+   1.2.3 create_app is started: claude-C has it
+   2.1 User is proposed: it waits for your yes
+   2.2 build_feed is proposed: it waits for your yes
+   2.3 test_feed_follows is proposed: it waits for your yes
+   3.1 Post is proposed: it waits for your yes
+   and 4 more
+ see the plan: `vnoc task list --all`

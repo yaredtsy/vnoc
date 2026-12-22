@@ -107,7 +107,9 @@ pub async fn list(global: &Global, args: &TaskListArgs) -> Result<(), Failure> {
             .state
             .as_deref()
             .map(|s| s.replace('-', " ").to_lowercase());
-        let mine = w.plan.held_by(&w.who);
+        // the task held, and its started leaves
+        let mut mine = w.plan.held_by(&w.who);
+        mine.extend(crate::tasks::work::started(w.plan, &w.who));
         let tasks: Vec<ListRow> = ids
             .iter()
             .filter(|t| !args.mine || mine.contains(t))
@@ -161,9 +163,7 @@ fn row_of(w: &World, id: &TaskId) -> ListRow {
         shown: brief::shown_of(w.computed, w.plan, id).to_string(),
         done,
         leaves,
-        held_by: node
-            .and_then(|n| n.file.claim.as_ref())
-            .map(|c| c.who.clone()),
+        held_by: w.computed.holder(w.plan, id).map(str::to_string),
     }
 }
 

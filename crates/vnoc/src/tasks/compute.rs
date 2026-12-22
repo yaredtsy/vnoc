@@ -90,6 +90,8 @@ pub enum Shown {
     /// a plan not yet approved
     Proposed,
     Ready,
+    /// a `todo` leaf that could be taken but for a claim on it or above it: ready for its holder only (`model/01` §2, `model/00` §8 C2)
+    Reserved,
     Waiting,
     Doing,
     /// a question that is open, or a thing for you to do by hand
@@ -103,6 +105,7 @@ pub enum Shown {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Counts {
     pub ready: usize,
+    pub reserved: usize,
     pub waiting: usize,
     pub doing: usize,
     pub needs_you: usize,
@@ -117,6 +120,7 @@ impl Counts {
     fn add(&mut self, shown: Shown) {
         match shown {
             Shown::Ready => self.ready += 1,
+            Shown::Reserved => self.reserved += 1,
             Shown::Waiting => self.waiting += 1,
             Shown::Doing => self.doing += 1,
             Shown::NeedsYou => self.needs_you += 1,
@@ -131,6 +135,7 @@ impl Counts {
     /// The leaves that are still part of the work: all but the dropped.
     pub fn leaves(&self) -> usize {
         self.ready
+            + self.reserved
             + self.waiting
             + self.doing
             + self.needs_you
@@ -893,6 +898,8 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
                         Shown::Waiting
                     } else if is_yours(plan, id) {
                         Shown::NeedsYou
+                    } else if plan.holder_of(id).is_some() {
+                        Shown::Reserved
                     } else {
                         Shown::Ready
                     }
@@ -968,7 +975,7 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
     }
 }
 
-/// The state of a task with subtasks that most needs a look among its leaves: needs you, review, doing, waiting, ready, done
+/// The state of a task with subtasks that most needs a look among its leaves: needs you, review, doing, waiting, ready, reserved, done
 /// ([`vnoc_playground/tasks/01-model.md`] §2.1). A draft or a proposed leaf shows only when nothing else does.
 fn rolled(counts: &Counts) -> Shown {
     [
@@ -977,6 +984,7 @@ fn rolled(counts: &Counts) -> Shown {
         (counts.doing, Shown::Doing),
         (counts.waiting, Shown::Waiting),
         (counts.ready, Shown::Ready),
+        (counts.reserved, Shown::Reserved),
         (counts.done, Shown::Done),
         (counts.draft, Shown::Draft),
         (counts.proposed, Shown::Proposed),
@@ -1128,6 +1136,30 @@ impl<'c> Computed<'c> {
             self.shown(holder),
             Some(Shown::Doing | Shown::Review | Shown::Done | Shown::Dropped)
         )
+    }
+
+    /// Who has a task: the name on its own claim; for a leaf that is still open, else the name on a claim above it ([`Plan::holder_of`]): that leaf is
+    /// theirs too, and nobody else's. What a row says of it.
+    pub fn holder<'p>(&self, plan: &'p Plan, task: &TaskId) -> Option<&'p str> {
+        if let Some(claim) = plan.task(task).and_then(|n| n.file.claim.as_ref()) {
+            return Some(&claim.who);
+        }
+        let open = !matches!(self.shown(task), None | Some(Shown::Done | Shown::Dropped));
+        (open && plan.children(task).is_empty())
+            .then(|| plan.holder_of(task).map(|(_, c)| c.who.as_str()))
+            .flatten()
+    }
+
+    /// **The order leaves are taken in**, of `next` and of *Next up*: the one most others wait for first, then the plan's order. A leaf that was handed back
+    /// as `waiting` and not started since (`back`) comes after the others, whatever it is waited for by: it was just put down for something that was not there.
+    pub fn next_order(&self, leaves: &mut [TaskId], back: impl Fn(&TaskId) -> bool) {
+        leaves.sort_by_cached_key(|leaf| {
+            (
+                back(leaf),
+                std::cmp::Reverse(self.waited_for_by(leaf).len()),
+                self.order.get(leaf).copied().unwrap_or(usize::MAX),
+            )
+        });
     }
 
     /// The leaves that wait for this one: those that have not started and have a need on it that is not met.

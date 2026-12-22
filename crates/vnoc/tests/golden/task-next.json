@@ -1,0 +1,168 @@
+{
+  "answer": "start",
+  "brief": {
+    "assigned": {
+      "from": {
+        "id": "k1a0",
+        "number": "1",
+        "title": "Add likes"
+      },
+      "value": "claude"
+    },
+    "check": null,
+    "children": [],
+    "context": [],
+    "description": {
+      "from": null,
+      "text": "the app serves the new likes router: register it"
+    },
+    "documents": {
+      "cut": false,
+      "files": [
+        {
+          "always": true,
+          "collapsed": false,
+          "count": 2,
+          "file": "rules.md",
+          "from": {
+            "id": "m0a1",
+            "number": null,
+            "title": "Miniblog"
+          },
+          "lines": [
+            "stage files by path",
+            "never touch tests/snapshots by hand"
+          ],
+          "missing": false,
+          "name": "rules.md",
+          "why": null
+        },
+        {
+          "always": true,
+          "collapsed": false,
+          "count": 1,
+          "file": "rules.md",
+          "from": {
+            "id": "k1a0",
+            "number": "1",
+            "title": "Add likes"
+          },
+          "lines": [
+            "a like is never deleted by a post's author"
+          ],
+          "missing": false,
+          "name": "rules.md",
+          "why": null
+        }
+      ],
+      "lines": 3,
+      "links": [
+        {
+          "at": "docs/style.md",
+          "from": {
+            "id": "k1a0",
+            "number": "1",
+            "title": "Add likes"
+          },
+          "kind": "path",
+          "name": "style",
+          "page": false,
+          "why": "how every part of the blog is written"
+        }
+      ],
+      "unknown": []
+    },
+    "handoff": null,
+    "head": {
+      "glyph": "⊕",
+      "id": "k1c3",
+      "kind": null,
+      "label": "1.2.3",
+      "leaf": true,
+      "number": "1.2.3",
+      "shown": "doing",
+      "title": "create_app"
+    },
+    "leave": "everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"",
+    "meets": [],
+    "more": [
+      "vnoc task show k1c3 --log · --docs · --rules",
+      "vnoc task show k1c0"
+    ],
+    "no_code": null,
+    "review": {
+      "from": {
+        "id": "k1a0",
+        "number": "1",
+        "title": "Add likes"
+      },
+      "kind": "feature",
+      "value": true
+    },
+    "rules": {
+      "code": [
+        {
+          "because": "a note on blog: Layout",
+          "collapsed": false,
+          "from": "blog",
+          "lines": [
+            "Tests live in tests/, one file per part.",
+            "One folder per part of the blog."
+          ],
+          "title": "Layout"
+        },
+        {
+          "because": "a note on blog/api/app.py: App wiring",
+          "collapsed": false,
+          "from": "blog/api/app.py",
+          "lines": [
+            "create_app registers every router, in the order of the parts."
+          ],
+          "title": "App wiring"
+        }
+      ],
+      "cut": false,
+      "lines": 3
+    },
+    "skills": [],
+    "under": {
+      "line": "A small blog: posts, comments and a feed. Python, with a TypeScript client.",
+      "path": [
+        {
+          "id": "m0a1",
+          "label": "m0a1",
+          "title": "Miniblog"
+        },
+        {
+          "id": "k1a0",
+          "label": "1",
+          "title": "Add likes"
+        },
+        {
+          "id": "k1c0",
+          "label": "1.2",
+          "title": "Show them"
+        }
+      ],
+      "project": true
+    },
+    "waits": [],
+    "write": [
+      {
+        "implied": [],
+        "node": "blog/api/app.py::create_app",
+        "notes": [],
+        "rest_of_file": "rest of blog/api/app.py, as far as this needs (imports)",
+        "role": "adds"
+      }
+    ]
+  },
+  "by": "claude-C",
+  "command": "task next",
+  "held": "k1c3",
+  "leaves": [
+    "k1c3"
+  ],
+  "schema": 1,
+  "written": true
+}

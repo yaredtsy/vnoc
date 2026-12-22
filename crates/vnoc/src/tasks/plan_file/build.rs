@@ -108,6 +108,7 @@ impl Checked {
     /// Puts the change on the write: every new task whole, the tasks that were rewritten, what is swapped out. `by` is who it is by **now**, under the lock
     /// (a session's first write has taken its name).
     pub fn write(&self, change: &mut Change, by: &str, now: &str) -> Result<(), StoreError> {
+        self.claims_still_allow(change)?;
         if let Some((entry, tasks)) = &self.trash {
             change.trash_tasks(entry, tasks)?;
         }
@@ -135,6 +136,44 @@ impl Checked {
                 }
             }
             append(change, &re.id, by, now, &re.records);
+        }
+        Ok(())
+    }
+}
+
+impl Checked {
+    /// `next` and `take` write while another command is being checked: read under the lock, a task that is rewritten must have the claim the check saw
+    /// and not have been started since, a move must still break no claim, and nothing that goes to the trash may be held.
+    fn claims_still_allow(&self, change: &Change) -> Result<(), StoreError> {
+        let plan = change.plan();
+        let again = |id: &TaskId| {
+            StoreError::Refused(format!(
+                "who holds {} or what is started there changed while the command was checked. Run it again",
+                super::said(&plan, id)
+            ))
+        };
+        for re in &self.rewritten {
+            let Some(now) = plan.task(&re.id) else {
+                continue;
+            };
+            if now.file.claim != re.file.claim
+                || (now.file.state == Some(Stored::Doing) && re.file.state != Some(Stored::Doing))
+            {
+                return Err(again(&re.id));
+            }
+            if now.file.parent != re.file.parent
+                && let Some((why, fix)) =
+                    crate::tasks::work::move_breaks(&plan, &re.id, re.file.parent.as_ref())
+            {
+                return Err(StoreError::Refused(format!("{why}. {fix}")));
+            }
+        }
+        if let Some((_, tasks)) = &self.trash {
+            for id in tasks {
+                if plan.task(id).is_some_and(|n| n.file.claim.is_some()) {
+                    return Err(again(id));
+                }
+            }
         }
         Ok(())
     }
@@ -456,6 +495,20 @@ impl<'a> B<'a> {
                     if !keeps {
                         gone.push(t.clone());
                     }
+                }
+                if let Some((held, who)) = gone
+                    .iter()
+                    .find_map(|t| Some((t, plan.task(t)?.file.claim.as_ref()?.who.clone())))
+                {
+                    self.refuse(
+                        Some(draft.as_str()),
+                        format!(
+                            "{who} holds {}, which this plan would take to the trash",
+                            said(plan, held)
+                        ),
+                        format!("{who} finishes it or hands it back first"),
+                    );
+                    return;
                 }
                 self.removed.extend(gone.iter().cloned());
                 if !gone.is_empty() {

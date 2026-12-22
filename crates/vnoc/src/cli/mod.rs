@@ -51,16 +51,19 @@ pub enum Failure {
     /// the reader stopped the tour (02 §5): the refusal was **already** printed in its place, as the answer, and the exit is `1`
     #[error("the reader stopped this tour")]
     Stopped,
+    /// `next` or `take` started nothing: its answer, **already** printed, says why, and the exit is `1`
+    #[error("no leaf was started")]
+    NotStarted,
     /// the reader of standard output went away (`vnoc tree | head`): the command ends quietly, successfully
     #[error("standard output was closed")]
     Closed,
 }
 
-/// C6 (05 §5): `0` done · `1` `check` found problems, or the reader stopped the tour · `2` the request cannot be met · `3` the environment.
+/// C6 (05 §5): `0` done · `1` `check` found problems, the reader stopped the tour, or `task next` started nothing · `2` the request cannot be met · `3` the environment.
 pub fn exit_code(failure: &Failure) -> i32 {
     match failure {
         Failure::Closed => 0,
-        Failure::CheckFailed | Failure::Stopped => 1,
+        Failure::CheckFailed | Failure::Stopped | Failure::NotStarted => 1,
         Failure::Usage(_) | Failure::NoSuchNode(_) | Failure::Reported => 2,
         Failure::Environment(_) => 3,
     }
@@ -88,7 +91,11 @@ pub async fn run(args: Vec<OsString>) -> i32 {
             // `check` printed its findings and its summary: they are its answer, and the exit code says the rest
             if !matches!(
                 failure,
-                Failure::Closed | Failure::Reported | Failure::CheckFailed | Failure::Stopped
+                Failure::Closed
+                    | Failure::Reported
+                    | Failure::CheckFailed
+                    | Failure::Stopped
+                    | Failure::NotStarted
             ) {
                 out::error(&failure.to_string());
             }

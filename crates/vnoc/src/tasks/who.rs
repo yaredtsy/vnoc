@@ -84,6 +84,15 @@ impl By {
         self.kind == Kind::You
     }
 
+    /// The agent program this name is of: the one whose variables were seen, else the name's own prefix (`claude` of `claude-A`). A task's `assigned`
+    /// may name it.
+    pub fn program(&self) -> Option<&str> {
+        self.program
+            .as_deref()
+            .or_else(|| self.name.rsplit_once('-').map(|(program, _)| program))
+            .filter(|_| self.kind == Kind::Agent)
+    }
+
     /// The text of a record's `by`, and of a task's: `you`, `you, through claude`, `claude-A`, `unknown`.
     pub fn text(&self) -> String {
         match &self.through {

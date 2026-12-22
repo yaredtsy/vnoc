@@ -1,0 +1,21 @@
+ you hold 1.1 Store likes · 3 leaves, 0 done
+
+ 1.1.1  + Like                                      id k1b1 · doing
+ under  Miniblog › 1 Add likes › 1.1 Store likes
+        A small blog: posts, comments and a feed. Python, with a TypeScript client.
+ assigned claude (from 1 Add likes)
+ review (kind feature of 1 Add likes)
+
+ WRITE       + blog/models/like.py::Like     where a like lives, and how it is counted (from 1.1 Store likes)
+             + `blog/models/like.py` does not exist yet: create it if it is not there
+ CONTEXT     · blog/models/post.py::Post     a like points at a post by its id · here
+ MEETS       3.1  blog/models/post.py::Post · read-while-changed
+ LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why "…"
+ RULES       blog                      Tests live in tests/, one file per part.
+                                       One folder per part of the blog.   ← a note on blog: Layout
+ DOCUMENTS   rules.md                  stage files by path
+                                       never touch tests/snapshots by hand   ← from Miniblog · always
+             rules.md                  a like is never deleted by a post's author   ← from 1 Add likes · always
+             docs/style.md  how every part of the blog is written   ← from 1 Add likes
+ MORE        vnoc task show k1b1 --log · --docs · --rules
+             vnoc task show k1b0

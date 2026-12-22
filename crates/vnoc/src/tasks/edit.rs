@@ -985,6 +985,11 @@ pub fn move_to(ctx: &Ctx, id: &TaskId, to: &MoveTo) -> Checked {
     {
         return refused(Some(&label), refusal.why, refusal.fix);
     }
+    if parent != node.file.parent
+        && let Some((why, fix)) = super::work::move_breaks(plan, id, parent.as_ref())
+    {
+        return refused(Some(&label), why, fix);
+    }
     let mut file = node.file.clone();
     file.parent = parent;
     file.place = Some(place);

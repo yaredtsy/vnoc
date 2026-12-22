@@ -32,7 +32,8 @@ commands
 | | `config` | the settings table in force ([`../model/05`](../model/05-situations-and-settings.md) §3) | 2 |
 | | `built <id>` | planned and as built | 2 |
 | **the agent's** | `plan --file <f>\|-` | a whole tree, proposed (§4). `--under <draft>`: split one draft into its subtasks. `--experiment`, `--replace`, `--dry-run` | 1 |
-| | `next` | take the next ready leaf under what this worktree holds, print its brief. `next <unit>`: take that unit first | 1 |
+| | `next [<id>]` | give me work: **start one leaf** and print its brief. Holding a task, the next ready leaf under it; holding nothing, the next ready leaf that nobody holds and that is assigned to nobody or to this agent's program, which it claims. In both, the leaf most others wait for first, then the plan's order; one handed back as `waiting` last. With a leaf started already it starts no other. `next <id>`: under that task. Exit `1` when none was started | 1 |
+| | `take <id> [--over]` | I take this task. A leaf: claimed and started. A task with tasks under it: claimed, all of it reserved, and **one** leaf of it started. A leaf under the task held: started too, with no second claim. `--over`: from the name that holds it, what it had started staying started. `--as <name>` on both | 1 |
 | | `note "<text>" [--ran "<command>" --got "<result>"]` | a line in the log of the leaf in hand: what you will do, or what was just done and what came of it | 1 |
 | | `touch reads <node> --why "…"` | "I must also read this node": a read on the leaf in hand. A write found while working is a new leaf beside it (`add --changes <node>`), never a second write on the leaf | 1 |
 | | `ask "<text>" --option "…" --option "…" --pick <n> --why "…"` | a question; the leaf needs you; go to `next`. In the first build it goes to you; once leads are built, to the lead above the leaf, who decides or passes it up ([`../model/07`](../model/07-plans-and-tasks.md) §4.5) | 1 |
@@ -54,7 +55,7 @@ commands
 | | `send-back <id> "<line>"` | say no (§6). Works on any leaf that has not landed, passed or not | 1 |
 | | `pass <id>` | a reviewed leaf is done. On a unit: the closing review, which passes every leaf of it not passed yet | 1 |
 | | `answer <id or q> [<option>\|--text "…"]` | the same verb, yours: answer an agent's question · close a leaf that writes no code (a question, a thing done by hand) · answer a situation that is yours · with no option: take the agent's proposed pick · `--reopen "<why>"`: open again what an agent decided | 1 |
-| | `give <id> --to <name>` · `take <id>` | hand a task to a named agent; take it yourself, or over | 1 |
+| | `give <id> --to <name>` | hand a task to a named agent | 1 |
 | | `stop <id>` | ask its holder to hand back | 1 |
 | | `need <id> --on <id> --why "…"` · `--remove` | a need by hand. An agent may add one between leaves of the unit it holds | 1 |
 | | `drop <id> "<why>"` · `keep <id>` | call a task off; keep an experiment | 1 · 2 |
@@ -67,6 +68,8 @@ commands
 | Rule | Why |
 |---|---|
 | **a command with no id means the started leaf** under what this session's name holds: `note`, `touch`, `finish`, `hand-back`, `ask` | an agent types the least possible; and cannot write to a leaf it does not hold |
+| **held is not started.** A claim (`[claim]`) is on any task and reserves everything under it: its leaves stay `todo`, *reserved*, ready for the holder only. A started leaf is `doing`. `next` and `take` write the claim and start one leaf, under the store's lock, from the plan read there | two sessions never get one leaf |
+| **one claim for a name**, you too, and one or none on any path from the top to a leaf | one way through the code |
 | every command prints the inbox first ([`01`](01-reaching-the-agent.md) §2), from TK19, with the hooks | |
 | **a text that breaks a rule is refused when it is written, with every reason at once** (tours D9) | the agent is in a loop with a shell: it reads the refusal and sends it again |
 | `--json` on every command, with `"schema": 1` | as the rest of `vnoc` |
@@ -280,7 +283,8 @@ already proposed: likes (k1a0), the same 5 tasks. Nothing written.
 
 | Verb | Refused when | Writes |
 |---|---|---|
-| `next` | nothing is ready (it says what is waiting, and for what); the unit is held by another | the claim, a `claim` record, the touches' drift check |
+| `next [<id>]` | nothing is started when: one is started already (it asks whether it is done); nothing is ready (it says what waits, and for what); nothing open is left under the task held (it says `finish` it, or `hand-back` when none was done). Exit `1` | when it holds nothing: the claim on the leaf, a `claim` record. The leaf `todo → doing`, a `state` record. A session's first: its name |
+| `take <id> [--over]` | the task is proposed, a draft, done or dropped, or has nothing open; another name holds it, or part of it, or a task above (the refusal names the `--over` line); this name holds another task; a leaf assigned to you, for an agent | the claim on `<id>` and a `claim` record, unless the name holds it or a task above it; one leaf `todo → doing`. `--over`: first a `release` (`taken-over`) and a `handoff` with no words for the old holder |
 | `note` | no leaf in hand; a message that must be read first | one record, a beat |
 | `touch` | the node is not found (and the role is not `creates`); the `why` is missing or empty of meaning | the touch, a `touch` record; flags are computed at once and printed |
 | `ask` | fewer than two options; no pick | an `ask` record. The leaf *needs you* |

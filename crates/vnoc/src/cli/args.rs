@@ -316,8 +316,8 @@ pub enum TaskCommand {
     ///
     /// With no id, one row for each task under the top task (each top, when the plan has several): its id, its words, its state and
     /// how many of its leaves are done. With an id, the tasks one level under it. `--all` lists every task of the plan, the tree flat; `--state`
-    /// keeps the rows in one state (draft, proposed, ready, waiting, doing, needs you, review, done, dropped); `--mine` keeps the tasks this session's
-    /// name holds.
+    /// keeps the rows in one state (draft, proposed, ready, reserved, waiting, doing, needs you, review, done, dropped); `--mine` keeps the tasks this
+    /// session's name holds, and the leaves it has started.
     List(TaskListArgs),
     /// Prints the brief of a task: what to write, what to read first, the rules that hold there, what it waits for. `--log` `--plan` `--rules` `--prompt`.
     ///
@@ -356,6 +356,17 @@ pub enum TaskCommand {
     Export(TaskExportArgs),
     /// Reads an exported plan file: the same as `plan --file <f>`.
     Import(TaskImportArgs),
+    /// Gives you work: the next leaf that is ready, claimed and started, and its brief. `next [<id>]`.
+    ///
+    /// Holding nothing: the leaf most others wait for, then the plan's order, among those assigned to nobody or to your agent program. Holding a task: the next
+    /// leaf under it. With a leaf started already it starts no other, and asks whether that one is done. With an id: the same, under that task. A claim is one
+    /// name's, and nobody else is given what is under it. Exit 0 when a leaf was started, 1 when none was (and why).
+    Next(TaskNextArgs),
+    /// Takes a task by name: a claim on it, and one leaf of it started. `take <id> [--over]`.
+    ///
+    /// On a leaf: it is claimed and started. On a task with tasks under it: all of it is reserved for you, and one leaf is started. A task another name holds is
+    /// refused; `--over` takes it over (a session that is gone): what it had started stays started, and is yours.
+    Take(TaskTakeArgs),
     /// Yours: a proposed plan becomes work. `vnoc task approve <id> [--without <id>…]`: it, and everything under it, becomes todo.
     ///
     /// Works on any task: what is proposed under it. `--without` leaves out the tasks it names,
@@ -387,6 +398,25 @@ pub struct TaskKindsArgs {
     /// Write the default kinds the file does not have into `.vnoc/vnoc.toml` (yours).
     #[arg(long)]
     pub defaults: bool,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskNextArgs {
+    #[arg(value_name = "ID", help = "give a leaf under this task: its id, or the start of it")]
+    pub id: Option<String>,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskTakeArgs {
+    #[arg(value_name = "ID", help = "the task to take: its id, or the start of it")]
+    pub id: String,
+    /// Take it from the name that holds it.
+    #[arg(long)]
+    pub over: bool,
     #[arg(long = "as", value_name = "NAME")]
     pub as_name: Option<String>,
 }
@@ -619,7 +649,7 @@ pub struct TaskListArgs {
     /// Every task of the plan, flat, not only the units.
     #[arg(long)]
     pub all: bool,
-    /// Keep the rows in this state: draft, proposed, ready, waiting, doing, needs-you, review, done, dropped.
+    /// Keep the rows in this state: draft, proposed, ready, reserved, waiting, doing, needs-you, review, done, dropped.
     #[arg(long, value_name = "STATE")]
     pub state: Option<String>,
     /// Keep the tasks this session's name holds.

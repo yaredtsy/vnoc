@@ -1,11 +1,12 @@
-//! Your verbs on a plan: `approve`, `send-back`, `drop`, `delete` (`docs/29-tasks/agents/02-commands.md` §6, `model/01` §2, `build/03` TK6).
+//! Your verbs on a plan: `approve`, `send-back`, `drop`, `delete` (`docs/29-tasks/agents/02-commands.md` §6, `model/01` §2, `build/03` TK6); and the two acts of
+//! `next` and `take`, **claiming** and **starting** (`loop/5-build/2-l1.md` commit 4), with what one of those commands writes ([`take_up`]).
 //!
 //! **The state machine, with no disk.** One function for each verb: `(plan, computed, who, verb) → Result<Done, Vec<Refusal>>`. A [`Done`] is what would be
 //! written: the state changes, each with its why; the `sent-back` line; the task that goes to the trash; and the report the command prints. Nothing is
 //! written here: [`Done::write`] puts it on a store's [`Change`], under the lock, after reading the stored states again.
 //!
-//! **The arrows are data.** [`ARROWS`] is the table of `model/01` §2, from → to, by whom, with which verb, for the verbs of this step; every state change
-//! [`act`] makes is one row of it, so a change that is not an arrow cannot be written (`model/00` §8, S7). The test of this step walks the same table.
+//! **The arrows are data.** [`ARROWS`] is the table of `model/01` §2, from → to, by whom, with which verb, for the verbs that are built; every state change
+//! made here is one row of it, so a change that is not an arrow cannot be written (`model/00` §8, S7). The test of this step walks the same table.
 //!
 //! **Who a command is by** is TK5's (`who.rs`): [`Who`] is what a `By` comes to for a verb that is only yours. You, or you *through* a known agent
 //! program (its tool asked you first, D22), may. A writer that is not known is refused, naming `--as you`; a named agent is refused.
@@ -17,12 +18,13 @@ use serde::Serialize;
 use super::compute::{Computed, NeedKind};
 use super::ghost_tree::Presence;
 use super::id::TaskId;
-use super::log::{EntryId, Head, Log, Record, SentBack};
+use super::log::{ClaimRecord, EntryId, Handoff, HandoffWhy, Head, Log, Record, Release, ReleaseHow, SentBack};
 use super::plan::Plan;
 use super::plan_file::{Pending, Refusal, append, said};
 use super::store::{Change, StoreError, TrashEntry};
-use super::task::{Role, Stored};
+use super::task::{Claim, Role, Stored};
 use super::who::{By, Env, Kind as ByKind};
+use super::work::{Answer, Taking};
 
 // ------------------------------------------------------------------------------------------------------------------ who
 
@@ -93,7 +95,7 @@ fn only_you(who: &Who, verb: &str) -> Result<(), Vec<Refusal>> {
 
 // ------------------------------------------------------------------------------------------------------------------ the arrows
 
-/// The verbs of this step that change a stored state.
+/// The verbs that change a stored state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum VerbName {
@@ -101,6 +103,8 @@ pub enum VerbName {
     SendBack,
     Drop,
     Delete,
+    /// `take`, and `next`: a leaf is started
+    Take,
 }
 
 impl VerbName {
@@ -110,6 +114,7 @@ impl VerbName {
             VerbName::SendBack => "send-back",
             VerbName::Drop => "drop",
             VerbName::Delete => "delete",
+            VerbName::Take => "take",
         }
     }
 }
@@ -118,6 +123,8 @@ impl VerbName {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Actor {
     You,
+    /// who holds the leaf, or a task above it (`model/00` §8, S13)
+    Holder,
 }
 
 /// One way a stored state may change (`model/01` §2): from, to, by whom, with which verb.
@@ -138,7 +145,7 @@ const fn arrow(from: Stored, to: Stored, verb: VerbName) -> Arrow {
     }
 }
 
-/// The arrows of this step, as data. `proposed → proposed` is *sent back*. `done → dropped` is an arrow too (`model/01` §2: *anything not landed*): nothing
+/// The arrows that are built, as data. `todo → doing` is one leaf's, started by who holds it. `proposed → proposed` is *sent back*. `done → dropped` is an arrow too (`model/01` §2: *anything not landed*): nothing
 /// has landed yet, so a done leaf named to `drop` goes, and its nodes are listed as what stays. A parent's drop keeps the leaves under it that are done
 /// (`agents/02` §6's answer: *1 done kept*). `delete` is not a state change: it moves a task to the trash.
 pub const ARROWS: &[Arrow] = &[
@@ -150,6 +157,12 @@ pub const ARROWS: &[Arrow] = &[
     arrow(Stored::Doing, Stored::Dropped, VerbName::Drop),
     arrow(Stored::Review, Stored::Dropped, VerbName::Drop),
     arrow(Stored::Done, Stored::Dropped, VerbName::Drop),
+    Arrow {
+        from: Stored::Todo,
+        to: Stored::Doing,
+        by: Actor::Holder,
+        verb: VerbName::Take,
+    },
 ];
 
 /// The arrow a verb has from a state, if it has one.
@@ -288,6 +301,29 @@ pub struct Stays {
     pub was: Stored,
 }
 
+/// A claim that `drop` or `delete` let go of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LetGo {
+    pub task: TaskId,
+    pub number: Option<String>,
+    pub who: String,
+}
+
+/// The claims on a task and on every task under it, never one above it.
+fn claims_under(plan: &Plan, id: &TaskId) -> Vec<LetGo> {
+    tree_of(plan, id)
+        .into_iter()
+        .filter_map(|task| {
+            let who = plan.task(&task)?.file.claim.as_ref()?.who.clone();
+            Some(LetGo {
+                number: plan.number(&task).map(str::to_string),
+                task,
+                who,
+            })
+        })
+        .collect()
+}
+
 /// What a verb says it did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "verb", rename_all = "kebab-case")]
@@ -320,11 +356,16 @@ pub enum Report {
         dropped: Vec<TaskId>,
         waiting: Vec<Waiting>,
         stays: Vec<Stays>,
+        /// who held it, or a task under it: let go
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        let_go: Vec<LetGo>,
     },
     Delete {
         task: TaskId,
         /// the tasks that went to the trash, the task first
         tasks: Vec<TaskId>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        let_go: Vec<LetGo>,
     },
 }
 
@@ -793,6 +834,7 @@ fn drop_task(
             dropped,
             waiting,
             stays,
+            let_go: claims_under(plan, id),
         },
     })
 }
@@ -839,6 +881,7 @@ fn delete(plan: &Plan, by: &str, id: &TaskId) -> Result<Done, Vec<Refusal>> {
         report: Report::Delete {
             task: id.clone(),
             tasks: tree,
+            let_go: claims_under(plan, id),
         },
     })
 }
@@ -883,6 +926,25 @@ impl Done {
                 }
             }
         }
+        // the claims that go with it are the ones the check saw: a claim taken or let go since is not passed over in silence
+        let (about, seen) = match &self.report {
+            Report::Drop { task, let_go, .. } | Report::Delete { task, let_go, .. } => {
+                (Some(task), let_go.as_slice())
+            }
+            Report::Approve { .. } | Report::SendBack { .. } => (None, &[][..]),
+        };
+        if let Some(task) = about
+            && claims_under(&plan, task) != seen
+        {
+            return Err(StoreError::Refused(format!(
+                "who holds {} changed while the command was checked. Run it again",
+                said(&plan, task)
+            )));
+        }
+        // let go first, then what becomes of the task
+        for claim in seen {
+            release(change, &claim.task, ReleaseHow::Stopped, &self.by, now)?;
+        }
         for m in &self.moves {
             let mut file = change
                 .task(&m.id)
@@ -918,6 +980,111 @@ impl Done {
             None => Ok(None),
         }
     }
+}
+
+// ------------------------------------------------------------------------------------------------------------------ claiming and starting
+
+/// **Claiming**: `[claim]` and a `claim` record, on the task that was taken. No state changes.
+fn claim(change: &mut Change, task: &TaskId, name: &str, by: &str, now: &str) -> Result<(), StoreError> {
+    let mut file = change
+        .task(task)
+        .ok_or_else(|| StoreError::NoSuchTask(task.clone()))?;
+    file.claim = Some(Claim {
+        who: name.to_string(),
+        via: None,
+        since: Some(now.to_string()),
+    });
+    change.put_task(task, &file);
+    let head = Head::new(change.next_entry(task), by, now);
+    change.append(
+        task,
+        Record::Claim(ClaimRecord {
+            head,
+            who: name.to_string(),
+        }),
+    );
+    Ok(())
+}
+
+/// The claim taken off a task, and why, in its log.
+fn release(
+    change: &mut Change,
+    task: &TaskId,
+    how: ReleaseHow,
+    by: &str,
+    now: &str,
+) -> Result<(), StoreError> {
+    let mut file = change
+        .task(task)
+        .ok_or_else(|| StoreError::NoSuchTask(task.clone()))?;
+    file.claim = None;
+    change.put_task(task, &file);
+    let head = Head::new(change.next_entry(task), by, now);
+    change.append(task, Record::Release(Release { head, how }));
+    Ok(())
+}
+
+/// **Starting**: one leaf, `todo → doing`, the one arrow of [`VerbName::Take`].
+fn start(change: &mut Change, leaf: &TaskId, from: Stored, by: &str, now: &str) -> Result<(), StoreError> {
+    let Some(arrow) = arrow_of(from, VerbName::Take) else {
+        return Err(StoreError::Refused(format!(
+            "{leaf} is {from}: only a todo leaf is started"
+        )));
+    };
+    let mut file = change
+        .task(leaf)
+        .ok_or_else(|| StoreError::NoSuchTask(leaf.clone()))?;
+    file.state = Some(arrow.to);
+    change.put_task(leaf, &file);
+    append(
+        change,
+        leaf,
+        by,
+        now,
+        &[Pending::State {
+            from,
+            to: arrow.to,
+            why: "started".to_string(),
+        }],
+    );
+    Ok(())
+}
+
+/// What one `next` or `take` writes, in one change: when the claim moves (`--over`), its release and a handoff with no words for the old holder; then the
+/// claim; then the leaf that is started. `plan` is the plan the answer was made from, read under the same lock.
+pub fn take_up(
+    change: &mut Change,
+    plan: &Plan,
+    taking: &Taking,
+    name: &str,
+    by: &str,
+    now: &str,
+) -> Result<(), StoreError> {
+    if let Some(task) = &taking.held {
+        if let Some(from) = &taking.over {
+            release(change, task, ReleaseHow::TakenOver, by, now)?;
+            let head = Head::new(change.next_entry(task), from, now);
+            change.append(
+                task,
+                Record::Handoff(Handoff {
+                    head,
+                    why: HandoffWhy::TakenOver,
+                    next: None,
+                    tried: None,
+                    watch_out: None,
+                }),
+            );
+        }
+        if taking.claim {
+            claim(change, task, name, by, now)?;
+        }
+    }
+    if let Answer::Start { leaf } = &taking.answer
+        && stored_of(plan, leaf) != Stored::Doing
+    {
+        start(change, leaf, stored_of(plan, leaf), by, now)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1001,6 +1168,7 @@ mod tests {
             VerbName::Delete => Verb::Delete {
                 id: plan.parent(id).cloned().expect("a parent"),
             },
+            VerbName::Take => unreachable!("not a verb of yours"),
         }
     }
 
@@ -1096,8 +1264,8 @@ mod tests {
                 }
             }
         }
-        // every arrow is in the table above
-        for a in ARROWS {
+        // every arrow of yours is in the table above; the holder's is walked by `the_one_arrow_of_take_is_todo_to_doing`
+        for a in ARROWS.iter().filter(|a| a.by == Actor::You) {
             assert!(
                 table
                     .iter()
@@ -1105,6 +1273,21 @@ mod tests {
                 "{a:?} is not tested"
             );
         }
+    }
+
+    #[test]
+    fn the_one_arrow_of_take_is_todo_to_doing() {
+        for state in STATES {
+            let arrow = arrow_of(state, VerbName::Take);
+            match state {
+                Stored::Todo => assert_eq!(
+                    arrow.map(|a| (a.to, a.by)),
+                    Some((Stored::Doing, Actor::Holder))
+                ),
+                _ => assert!(arrow.is_none(), "{state} is started"),
+            }
+        }
+        assert_eq!(ARROWS.iter().filter(|a| a.by == Actor::Holder).count(), 1);
     }
 
     /// `delete` is no arrow: it takes a task to the trash, with what is under it, and it is refused when anything in it is started or finished.

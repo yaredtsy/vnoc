@@ -106,13 +106,14 @@ pub(super) fn child_count(plan: &Plan, id: &TaskId) -> Option<ChildCount> {
     })
 }
 
-/// The order of a bar: what is finished, what is being done, what waits for a person, what may be taken, what waits, and what is not yet a task.
-const BAR: [Shown; 8] = [
+/// The order of a bar: what is finished, what is being done, what waits for a person, what may be taken, what is reserved, what waits, and what is not yet a task.
+const BAR: [Shown; 9] = [
     Shown::Done,
     Shown::Doing,
     Shown::Review,
     Shown::NeedsYou,
     Shown::Ready,
+    Shown::Reserved,
     Shown::Waiting,
     Shown::Proposed,
     Shown::Draft,
@@ -127,6 +128,7 @@ pub(super) fn bar_of(counts: Counts) -> Vec<BarPiece> {
                 Shown::Review => counts.review,
                 Shown::NeedsYou => counts.needs_you,
                 Shown::Ready => counts.ready,
+                Shown::Reserved => counts.reserved,
                 Shown::Waiting => counts.waiting,
                 Shown::Proposed => counts.proposed,
                 _ => counts.draft,
@@ -150,7 +152,7 @@ pub struct RowView {
     pub parent: Option<String>,
     pub depth: usize,
     pub kind: RowKind,
-    /// `◇` proposed · `○` ready · `⊘` waiting · `◐` doing · `?` needs you · `◎` review · `✓` done · `◌` draft · `✕` dropped
+    /// `◇` proposed · `○` ready or reserved · `⊘` waiting · `◐` doing · `?` needs you · `◎` review · `✓` done · `◌` draft · `✕` dropped
     pub mark: &'static str,
     /// the word the brief says: `ready`, `waiting`, `needs you`, …
     pub state: String,
@@ -311,7 +313,7 @@ pub(super) fn mark_of(shown: Shown) -> &'static str {
     match shown {
         Shown::Draft => "◌",
         Shown::Proposed => "◇",
-        Shown::Ready => "○",
+        Shown::Ready | Shown::Reserved => "○",
         Shown::Waiting => "⊘",
         Shown::Doing => "◐",
         Shown::NeedsYou => "?",
@@ -411,11 +413,19 @@ impl Draw<'_> {
 
     fn right_of(&self, id: &TaskId, kind: RowKind) -> Option<Right> {
         let plan = self.plan;
-        let claim = plan.task(id).and_then(|n| n.file.claim.as_ref());
-        if let Some(claim) = claim {
+        // a claim on the task itself; or, for a leaf that is reserved, started or in review, the claim above it. A leaf that waits says what it waits for
+        let own = plan.task(id).and_then(|n| n.file.claim.as_ref());
+        let above = matches!(
+            self.computed.shown(id),
+            Some(Shown::Reserved | Shown::Doing | Shown::Review)
+        );
+        let held = own
+            .map(|c| c.who.as_str())
+            .or_else(|| above.then(|| self.computed.holder(plan, id)).flatten());
+        if let Some(who) = held {
             return Some(Right {
                 kind: "held",
-                text: claim.who.clone(),
+                text: who.to_string(),
             });
         }
         let mut waits: Vec<&TaskId> = Vec::new();
@@ -511,9 +521,7 @@ impl Draw<'_> {
             },
             chips: self.chips_of(id),
             children: self.children_of(id),
-            held_by: node
-                .and_then(|n| n.file.claim.as_ref())
-                .map(|c| c.who.clone()),
+            held_by: self.computed.holder(plan, id).map(str::to_string),
             allows: edit::allows(plan, id),
             touch: None,
         }
@@ -898,8 +906,8 @@ fn panel_of(ctx: &Ctx, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
 
 /// Who has it, in words: the holder's name, or that nobody has an open leaf. Nothing of a part or a task that is finished or dropped.
 fn holder_words(draw: &Draw, id: &TaskId) -> Option<String> {
-    if let Some(claim) = draw.plan.task(id).and_then(|n| n.file.claim.as_ref()) {
-        return Some(format!("{} has it", claim.who));
+    if let Some(who) = draw.computed.holder(draw.plan, id) {
+        return Some(format!("{who} has it"));
     }
     let open = !matches!(
         draw.computed.shown(id),
@@ -1037,7 +1045,7 @@ pub struct Button {
 }
 
 /// A task as a sentence in a title or a label: its number and its line (`1.1 Store likes`).
-fn numbered(plan: &Plan, id: &TaskId) -> String {
+pub(crate) fn numbered(plan: &Plan, id: &TaskId) -> String {
     match plan.number(id) {
         Some(n) => format!("{n} {}", brief::title_of(plan, id)),
         None => brief::title_of(plan, id),

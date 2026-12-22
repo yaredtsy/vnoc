@@ -56,7 +56,7 @@ export interface TaskRow {
   parent: string | null;
   depth: number;
   kind: TaskRowKind;
-  /** `◇` proposed · `○` ready · `⊘` waiting · `◐` doing · `?` needs you · `◎` review · `✓` done · `◌` draft · `✕` dropped */
+  /** `◇` proposed · `○` ready or reserved (a claim holds it, and nobody has started it) · `⊘` waiting · `◐` doing · `?` needs you · `◎` review · `✓` done · `◌` draft · `✕` dropped */
   mark: string;
   /** the word the brief says: `ready`, `waiting`, `needs you`, … */
   state: string;

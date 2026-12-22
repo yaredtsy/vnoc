@@ -19,6 +19,7 @@ use crate::tasks::kinds::Kinds;
 use crate::tasks::place::Place;
 use crate::tasks::plan::Plan;
 use crate::tasks::plan_file::{Refusal, said};
+use crate::tasks::serve::numbered;
 use crate::tasks::store::{Store, StoreError, TrashEntry};
 use crate::tasks::who::{self, Env};
 use crate::tours::time;
@@ -67,7 +68,11 @@ pub(crate) fn refusal_text(refusals: &[Refusal]) -> String {
 }
 
 /// Every reason, at once, on standard error; with `--json` as a value on standard output.
-fn print_refusals(global: &Global, command: &'static str, refusals: &[Refusal]) -> Failure {
+pub(super) fn print_refusals(
+    global: &Global,
+    command: &'static str,
+    refusals: &[Refusal],
+) -> Failure {
     if global.json {
         let _ = print_json(
             command,
@@ -146,6 +151,7 @@ pub(crate) fn answer_text(plan: &Plan, done: &Done, trash: Option<&TrashEntry>) 
             done_dropped,
             waiting,
             stays,
+            let_go,
             ..
         } => {
             // a done leaf that was named goes; under a parent, what is done stays
@@ -206,17 +212,37 @@ pub(crate) fn answer_text(plan: &Plan, done: &Done, trash: Option<&TrashEntry>) 
                     "  V-NOC changes no code. To take it out: plan a removal, or use git.\n",
                 );
             }
+            out.push_str(&let_go_text(plan, let_go));
         }
-        Report::Delete { task, tasks } => {
+        Report::Delete {
+            task,
+            tasks,
+            let_go,
+        } => {
             let entry = trash.map_or(String::new(), |t| t.entry.clone());
             out.push_str(&format!(
                 "deleted: {} · {} in the trash: {entry}\n  to put it back: vnoc task restore {entry}\n",
                 name(plan, task),
                 plural(tasks.len(), "task is", "tasks are"),
             ));
+            out.push_str(&let_go_text(plan, let_go));
         }
     }
     out
+}
+
+/// *claude-A held 2 add comment: let go*, one line for each claim that went.
+fn let_go_text(plan: &Plan, let_go: &[act::LetGo]) -> String {
+    let_go
+        .iter()
+        .map(|claim| {
+            format!(
+                "  {} held {}: let go\n",
+                claim.who,
+                numbered(plan, &claim.task)
+            )
+        })
+        .collect()
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the common walk

@@ -388,7 +388,7 @@ fn card_rank(shown: Option<Shown>) -> Option<usize> {
         Some(Shown::NeedsYou) => Some(0),
         Some(Shown::Review) => Some(1),
         Some(Shown::Doing) => Some(2),
-        Some(Shown::Ready) => Some(3),
+        Some(Shown::Ready | Shown::Reserved) => Some(3),
         Some(Shown::Waiting) => Some(4),
         Some(Shown::Proposed) | None => Some(5),
         Some(Shown::Done) => Some(6),
@@ -727,20 +727,24 @@ pub fn overview(
         about: about("work"),
     };
 
-    // next up: the ready leaves, the one most others wait for first, then the plan's order
-    let mut ready: Vec<(usize, usize, &TaskId)> = leaves
+    // next up: the ready leaves, in the order `next` takes them (`Computed::next_order`)
+    let mut takeable: Vec<TaskId> = leaves
         .iter()
         .copied()
         .filter(|id| computed.shown(id) == Some(Shown::Ready))
-        .map(|id| (computed.waited_for_by(id).len(), order[id], id))
+        .cloned()
         .collect();
-    ready.sort_by_key(|(waited, at, _)| (std::cmp::Reverse(*waited), *at));
+    computed.next_order(&mut takeable, |id| logs.get(id).is_some_and(super::work::handed_back_waiting));
+    let ready: Vec<(usize, &TaskId)> = takeable
+        .iter()
+        .map(|id| (computed.waited_for_by(id).len(), id))
+        .collect();
     let next_up = Part {
         count: ready.len(),
         empty: ready.is_empty().then(|| NOTHING_NEXT.to_string()),
         rows: ready
             .iter()
-            .map(|(waited, _, id)| NextRow {
+            .map(|(waited, id)| NextRow {
                 row: draw.row(id, plan.parent(id), 0),
                 waited_by: *waited,
                 words: match waited {
@@ -1173,6 +1177,47 @@ mod tests {
         // a draft child of the focus is an idea of it: its line goes to the Backlog of the focus
         assert_eq!(v.work.drafts.as_ref().unwrap().to, "backlog");
         assert_eq!(v.work.rows.len(), 1);
+    }
+
+    /// What a claim reserves is nobody else's to take: it is not in *Next up*, and its row says who has it. A leaf handed back as waiting is listed last,
+    /// as `next` takes it last.
+    #[test]
+    fn next_up_leaves_out_what_is_reserved_and_puts_a_leaf_handed_back_as_waiting_last() {
+        let mut rows = rows();
+        let plan = rows.plan();
+        let (likes, like) = (n(&plan, "1"), n(&plan, "1.1.1"));
+        let loose = rows.leaf(
+            &likes,
+            "todo",
+            &[T::changes("blog/feed.py::build_feed", "show the count")],
+        );
+        let first = |v: &OverviewView| -> Vec<String> {
+            v.next_up.rows.iter().map(|r| r.row.line.clone()).collect()
+        };
+        assert_eq!(first(&view_of(&rows, &[], None)), ["Like", "build_feed"]);
+        let waiting = r#"{"type":"handoff","id":"e1","by":"claude-A","at":"2026-12-14T10:00:00Z","why":"waiting"}"#;
+        assert_eq!(
+            first(&view_of(&rows, &[(&like, waiting)], None)),
+            ["build_feed", "Like"],
+            "after the others, though another waits for it"
+        );
+        let other = r#"{"type":"handoff","id":"e1","by":"claude-A","at":"2026-12-14T10:00:00Z","why":"out-of-context"}"#;
+        assert_eq!(
+            first(&view_of(&rows, &[(&like, other)], None)),
+            ["Like", "build_feed"]
+        );
+
+        let store = n(&rows.plan(), "1.1");
+        rows.also(&store, "[claim]\nwho = \"claude-A\"");
+        let v = view_of(&rows, &[], None);
+        assert_eq!(first(&v), ["build_feed"]);
+        let plan = rows.plan();
+        let code = ListCode::parse(CODE);
+        let computed = compute(&plan, &code);
+        assert_eq!(computed.shown(&like), Some(Shown::Reserved));
+        assert_eq!(computed.shown(&loose), Some(Shown::Ready));
+        assert_eq!(computed.holder(&plan, &like), Some("claude-A"));
+        assert_eq!(computed.holder(&plan, &loose), None);
     }
 
     #[test]

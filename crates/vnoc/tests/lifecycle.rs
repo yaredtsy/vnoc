@@ -6742,6 +6742,7 @@ fn a_click_is_the_verb_of_the_command_by_you_a_refusal_has_every_reason_and_writ
     assert_eq!(refused["ok"], false);
     // a drop with its why: the row goes and the parent counts it
     let like = id_of(&ids, "likes:like");
+    tasks::set_claim(&root, like, "claude-B");
     let done = core
         .request(
             "vnoc/tasksDo",
@@ -6749,12 +6750,22 @@ fn a_click_is_the_verb_of_the_command_by_you_a_refusal_has_every_reason_and_writ
         )
         .unwrap();
     assert_eq!(done["ok"], true, "{done}");
+    assert!(
+        done["text"].as_str().unwrap().contains("claude-B held"),
+        "{done}"
+    );
     assert_eq!(stored_state(&root, like), "dropped");
-    // a delete of a proposed task: it is in the trash, and `vnoc task restore` in a terminal brings it back
+    // a delete of a proposed task: it is in the trash, and `vnoc task restore` in a terminal brings it back. It was held: the button's answer says by whom
+    tasks::set_claim(&root, follows, "claude-A");
     let done = core
         .request("vnoc/tasksDo", json!({ "verb": "delete", "id": follows }))
         .unwrap();
     assert_eq!(done["ok"], true, "{done}");
+    let said = done["text"].as_str().unwrap();
+    assert!(
+        said.contains("claude-A held") && said.contains("Follow users: let go"),
+        "{said}"
+    );
     let entry = done["text"]
         .as_str()
         .unwrap()

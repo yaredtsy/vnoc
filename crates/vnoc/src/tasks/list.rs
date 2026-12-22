@@ -463,7 +463,7 @@ fn state_rank(shown: Option<Shown>) -> usize {
         Some(Shown::NeedsYou) => 0,
         Some(Shown::Review) => 1,
         Some(Shown::Doing) => 2,
-        Some(Shown::Ready) => 3,
+        Some(Shown::Ready | Shown::Reserved) => 3,
         Some(Shown::Waiting) => 4,
         Some(Shown::Proposed) => 5,
         Some(Shown::Draft) => 6,
@@ -889,6 +889,7 @@ pub(super) fn sum_counts(computed: &Computed, ids: &[TaskId]) -> Counts {
     for id in ids {
         let c = computed.counts(id);
         sum.ready += c.ready;
+        sum.reserved += c.reserved;
         sum.waiting += c.waiting;
         sum.doing += c.doing;
         sum.needs_you += c.needs_you;

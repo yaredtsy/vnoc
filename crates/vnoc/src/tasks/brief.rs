@@ -538,6 +538,7 @@ pub fn shown_word(shown: Shown) -> &'static str {
         Shown::Draft => "draft",
         Shown::Proposed => "proposed",
         Shown::Ready => "ready",
+        Shown::Reserved => "reserved",
         Shown::Waiting => "waiting",
         Shown::Doing => "doing",
         Shown::NeedsYou => "needs you",
@@ -927,10 +928,7 @@ fn waits(ctx: &Ctx, task: &TaskId) -> Vec<Wait> {
             on_id: need.on.to_string(),
             nodes,
             why: need.why.clone(),
-            held_by: plan
-                .task(&need.on)
-                .and_then(|n| n.file.claim.as_ref())
-                .map(|c| c.who.clone()),
+            held_by: ctx.computed.holder(plan, &need.on).map(str::to_string),
             shown: shown_of(ctx.computed, plan, &need.on).to_string(),
         });
     }

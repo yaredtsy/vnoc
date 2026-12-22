@@ -13,13 +13,15 @@
 //! what it finds, deletes it, and only then reads. So a crash leaves all of a change or none of it ([`model/00`] §8, S6). The journal is the store's own:
 //! its form is private to this file. Applying is safe to do twice: a file is replaced whole; a log line whose id the log holds is skipped; a torn last
 //! line (no `\n`: its writer was killed) is cut off before a line is added; a move whose source is gone is done; `rev` is set to the number the journal
-//! holds and never increased.
+//! holds and never increased; and what is written to a task that leaves is written only while its folder is still in `tasks/`, so that a journal
+//! finished after the move does not make the folder again.
 //!
 //! **The order of the writes** (the same in the journal, and in the milliseconds of a write a reader that takes no part sees it):
 //!
 //! 1. the texts (a task's documents: files with any names in its folder), each replaced whole;
 //! 2. the `task.toml` files, each replaced whole. A new task appears in a reader's list when its `task.toml` does (*the folder is the list*), so by
-//!    then its texts are there;
+//!    then its texts are there. A task that leaves in this same change (a delete of a task that is held: its claim is let go first) has its
+//!    `task.toml`, and then the lines of its log, written here, before its folder moves;
 //! 3. the moves to the trash and back, a leaf before what it hangs under when going out, a task before its subtasks when coming back: every step
 //!    between is a smaller or a larger plan that holds together;
 //! 4. the lines added to the logs, one `write` for all the lines of one log. A log never gets ahead of its `task.toml`;
@@ -544,6 +546,13 @@ fn taken_ids(dir: &Path) -> HashSet<TaskId> {
 enum Step {
     /// a file replaced whole
     Put { path: PathBuf, bytes: Vec<u8> },
+    /// a file of a task that leaves in this change, replaced whole; done when the task's folder is gone
+    PutLeaving { path: PathBuf, bytes: Vec<u8> },
+    /// lines added to the log of a task that leaves in this change; done when the task's folder is gone
+    AppendLeaving {
+        path: PathBuf,
+        lines: Vec<(String, String)>,
+    },
     /// a file taken away; done when it is not there
     Remove { path: PathBuf },
     /// a folder moved: done when its source is there and its target is not
@@ -847,15 +856,50 @@ impl Change {
                 path: task_dir(id).join(name),
             });
         }
+        // a task that leaves may be written too, while it is still there: its `task.toml`, then its log, then the move
+        let there = |id: &TaskId| leaving.contains(id) && task_dir(id).join("task.toml").is_file();
         for (id, text) in &self.tasks {
-            if leaving.contains(id) {
+            let path = task_dir(id).join("task.toml");
+            let bytes = text.clone().into_bytes();
+            steps.push(if there(id) {
+                Step::PutLeaving { path, bytes }
+            } else {
+                Step::Put { path, bytes }
+            });
+        }
+        let mut next: BTreeMap<&TaskId, u32> = BTreeMap::new();
+        let mut lines: Vec<(&TaskId, Vec<(String, String)>)> = Vec::new();
+        for (id, record) in &self.appended {
+            if !exists_after(id) && !there(id) {
+                return Err(StoreError::NoSuchTask(id.clone()));
+            }
+            let Some(head) = record.head() else {
+                return Err(StoreError::Refused(
+                    "a record of a type this version does not know cannot be written".to_string(),
+                ));
+            };
+            let floor = *next
+                .entry(id)
+                .or_insert_with(|| highest_entry(&self.dir, id));
+            if head.id.is_question() || head.id.number() <= floor {
                 return Err(StoreError::Refused(format!(
-                    "{id} is deleted and written in one change"
+                    "the line {} for {id} is not above the highest id its log holds (e{floor}): an id is never reused",
+                    head.id
                 )));
             }
-            steps.push(Step::Put {
-                path: task_dir(id).join("task.toml"),
-                bytes: text.clone().into_bytes(),
+            next.insert(id, head.id.number());
+            let line = (head.id.to_string(), log::print_line(record));
+            match lines.iter_mut().find(|(t, _)| *t == id) {
+                Some((_, list)) => list.push(line),
+                None => lines.push((id, vec![line])),
+            }
+        }
+        let (of_leaving, lines): (Vec<_>, Vec<_>) =
+            lines.into_iter().partition(|(id, _)| there(id));
+        for (id, list) in of_leaving {
+            steps.push(Step::AppendLeaving {
+                path: log_file(&self.dir, id),
+                lines: list,
             });
         }
         for m in &self.moves {
@@ -899,33 +943,6 @@ impl Change {
                     }
                     steps.push(Step::EndEntry { dir: folder });
                 }
-            }
-        }
-        let mut next: BTreeMap<&TaskId, u32> = BTreeMap::new();
-        let mut lines: Vec<(&TaskId, Vec<(String, String)>)> = Vec::new();
-        for (id, record) in &self.appended {
-            if !exists_after(id) {
-                return Err(StoreError::NoSuchTask(id.clone()));
-            }
-            let Some(head) = record.head() else {
-                return Err(StoreError::Refused(
-                    "a record of a type this version does not know cannot be written".to_string(),
-                ));
-            };
-            let floor = *next
-                .entry(id)
-                .or_insert_with(|| highest_entry(&self.dir, id));
-            if head.id.is_question() || head.id.number() <= floor {
-                return Err(StoreError::Refused(format!(
-                    "the line {} for {id} is not above the highest id its log holds (e{floor}): an id is never reused",
-                    head.id
-                )));
-            }
-            next.insert(id, head.id.number());
-            let line = (head.id.to_string(), log::print_line(record));
-            match lines.iter_mut().find(|(t, _)| *t == id) {
-                Some((_, list)) => list.push(line),
-                None => lines.push((id, vec![line])),
             }
         }
         for (id, list) in lines {
@@ -998,6 +1015,14 @@ enum JournalStep {
         path: String,
         lines: Vec<JournalLine>,
     },
+    PutLeaving {
+        path: String,
+        text: String,
+    },
+    AppendLeaving {
+        path: String,
+        lines: Vec<JournalLine>,
+    },
     EndEntry {
         dir: String,
     },
@@ -1052,13 +1077,15 @@ fn journal_of(dir: &Path, steps: &[Step]) -> Journal {
             },
             Step::Append { path, lines } => JournalStep::Append {
                 path: relative(dir, path),
-                lines: lines
-                    .iter()
-                    .map(|(id, text)| JournalLine {
-                        id: id.clone(),
-                        text: text.clone(),
-                    })
-                    .collect(),
+                lines: journal_lines(lines),
+            },
+            Step::PutLeaving { path, bytes } => JournalStep::PutLeaving {
+                path: relative(dir, path),
+                text: String::from_utf8_lossy(bytes).into_owned(),
+            },
+            Step::AppendLeaving { path, lines } => JournalStep::AppendLeaving {
+                path: relative(dir, path),
+                lines: journal_lines(lines),
             },
             Step::EndEntry { dir: entry } => JournalStep::EndEntry {
                 dir: relative(dir, entry),
@@ -1070,6 +1097,16 @@ fn journal_of(dir: &Path, steps: &[Step]) -> Journal {
         version: JOURNAL_VERSION,
         steps,
     }
+}
+
+fn journal_lines(lines: &[(String, String)]) -> Vec<JournalLine> {
+    lines
+        .iter()
+        .map(|(id, text)| JournalLine {
+            id: id.clone(),
+            text: text.clone(),
+        })
+        .collect()
 }
 
 fn steps_of(dir: &Path, journal: Journal) -> Result<Vec<Step>, StoreError> {
@@ -1090,6 +1127,14 @@ fn steps_of(dir: &Path, journal: Journal) -> Result<Vec<Step>, StoreError> {
                     to: inside(dir, &to)?,
                 },
                 JournalStep::Append { path, lines } => Step::Append {
+                    path: inside(dir, &path)?,
+                    lines: lines.into_iter().map(|l| (l.id, l.text)).collect(),
+                },
+                JournalStep::PutLeaving { path, text } => Step::PutLeaving {
+                    path: inside(dir, &path)?,
+                    bytes: text.into_bytes(),
+                },
+                JournalStep::AppendLeaving { path, lines } => Step::AppendLeaving {
                     path: inside(dir, &path)?,
                     lines: lines.into_iter().map(|l| (l.id, l.text)).collect(),
                 },
@@ -1197,6 +1242,19 @@ fn do_step(step: &Step) -> Result<(), StoreError> {
             rename_folder(from, to).map_err(io_error(format!("moving {}", from.display())))
         }
         Step::Append { path, lines } => {
+            append(path, lines).map_err(io_error(format!("adding to {}", path.display())))
+        }
+        Step::PutLeaving { path, bytes } => {
+            if !path.parent().is_some_and(Path::is_dir) {
+                return Ok(());
+            }
+            atomic::write_atomic(path, bytes)
+                .map_err(io_error(format!("writing {}", path.display())))
+        }
+        Step::AppendLeaving { path, lines } => {
+            if !path.parent().is_some_and(Path::is_dir) {
+                return Ok(());
+            }
             append(path, lines).map_err(io_error(format!("adding to {}", path.display())))
         }
         Step::EndEntry { dir } => {
@@ -2196,6 +2254,118 @@ rev        rev 2 · tasks 2 · c doing · log of c 2 · n todo · log of n 1",
                 }
             }
         }
+    }
+
+    /// A delete of a task that is held writes it and moves it in one change: the claim taken off and the `release` line first, then the folders. Cut after
+    /// any step, the next to open the store finishes it: nothing is left in `tasks/`, and the entry holds the task as it was written.
+    #[test]
+    fn a_delete_that_also_writes_the_task_is_finished_whole_after_any_step() {
+        for stop in 0..=9 {
+            let (_root, mut store) = made(&format!("crash-write-trash{stop}"));
+            a_plan(&mut store);
+            // it is held: the claim is let go in the same change that takes it away
+            store
+                .write::<_, StoreError>(|c| {
+                    let mut file = c.task(&id("k2b0")).unwrap();
+                    file.claim = Some(crate::tasks::task::Claim {
+                        who: "claude-A".to_string(),
+                        via: None,
+                        since: None,
+                    });
+                    c.put_task(&id("k2b0"), &file);
+                    Ok(())
+                })
+                .unwrap();
+            let rev = store.rev();
+            let mut change = Change::new(store.dir());
+            let mut file = change.task(&id("k2b0")).unwrap();
+            file.title = "written as it leaves".to_string();
+            file.claim = None;
+            change.put_task(&id("k2b0"), &file);
+            let head = Head::new(change.next_entry(&id("k2b0")), "you", "2026-12-01T10:00:00Z");
+            let note = Record::Note(Note {
+                head,
+                text: "let go".to_string(),
+                command: None,
+                result: None,
+            });
+            change.append(&id("k2b0"), note);
+            let entry = change.trash(&id("k2b0")).unwrap();
+            let steps = change.steps(rev + 1).unwrap();
+            assert_eq!(
+                steps.len(),
+                8,
+                "task.toml, the line, trashed.toml, four moves, rev: {steps:?}"
+            );
+            begin_journal(store.dir(), &steps).unwrap();
+            run_upto(&steps, stop.min(steps.len())).unwrap();
+            let loaded = store.read();
+            assert!(
+                loaded.problems.is_empty(),
+                "after {stop}: {:?}",
+                loaded.problems
+            );
+            assert_eq!(
+                (loaded.plan.len(), loaded.rev),
+                (1, rev + 1),
+                "after {stop}"
+            );
+            assert!(
+                !store.dir().join("tasks").join("k2b0").exists(),
+                "after {stop}"
+            );
+            let gone = store.dir().join("trash").join(&entry.entry).join("k2b0");
+            let file = fs::read_to_string(gone.join("task.toml")).unwrap();
+            assert!(file.contains("written as it leaves"), "after {stop}: {file}");
+            assert!(!file.contains("[claim]"), "after {stop}: {file}");
+            let log = fs::read_to_string(gone.join("log.jsonl")).unwrap();
+            assert_eq!(log.matches("let go").count(), 1, "after {stop}: {log}");
+            assert!(!store.dir().join(JOURNAL).exists());
+        }
+    }
+
+    /// A plan's change is checked before the lock is taken: a claim written since, by `next` or `take`, is not written over, and a task that is held by then
+    /// does not go to the trash.
+    #[test]
+    fn a_change_checked_before_a_claim_was_written_is_refused_under_the_lock() {
+        use crate::tasks::plan_file::{Checked, Rewritten};
+        let (_root, mut store) = made("claim-race");
+        a_plan(&mut store);
+        let seen = store.read().plan.task(&id("k2b0")).unwrap().file.clone();
+        let rewrite = Checked {
+            rewritten: vec![Rewritten {
+                id: id("k2b0"),
+                file: seen,
+                texts: Vec::new(),
+                records: Vec::new(),
+            }],
+            ..Checked::default()
+        };
+        let swap = Checked {
+            trash: Some((id("k2b0"), vec![id("k2b0")])),
+            ..Checked::default()
+        };
+        store
+            .write::<_, StoreError>(|c| {
+                let mut file = c.task(&id("k2b0")).unwrap();
+                file.claim = Some(crate::tasks::task::Claim {
+                    who: "claude-A".to_string(),
+                    via: None,
+                    since: None,
+                });
+                c.put_task(&id("k2b0"), &file);
+                Ok(())
+            })
+            .unwrap();
+        for checked in [rewrite, swap] {
+            let got = store.write::<_, StoreError>(|c| checked.write(c, "you", "2026-12-01T10:00:00Z"));
+            assert!(
+                matches!(&got, Err(StoreError::Refused(why)) if why.contains("changed while the command was checked")),
+                "{got:?}"
+            );
+        }
+        let claim = store.read().plan.task(&id("k2b0")).unwrap().file.claim.clone();
+        assert_eq!(claim.map(|c| c.who).as_deref(), Some("claude-A"));
     }
 
     /// The same for a delete, which is moves: a crash after any step, and the entry is whole in the trash or the store is as it was.
