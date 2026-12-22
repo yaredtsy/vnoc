@@ -182,8 +182,9 @@ Open and not blocking a step: where rules, skills and documents go when a task i
 
 Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
-1. **L1 of `loop/5-build/1-slices.md`** (its §3 has what L0 found; its §4 is L1): work one task from the store, with the plugin's
-   hooks and a benchmark. It is TK7. FR1 to FR9, M1, DOC1, TF1 and LOOK1 are done. For each part: read the code it names; bring what
+1. **L1, written out in `loop/5-build/2-l1.md`**: ten commits, one prompt each, the ground first. It is TK7. What L0 found is in
+   `1-slices.md` §3. FR1 to FR9, M1, DOC1, TF1 and LOOK1 are done. **Next: commit 1**, a task held by a session's name: its prompt
+   is given (2026-12-22). For each commit after it: read the code it names; bring what
    it leaves open as rows of `build/01` §6, each with your pick; write it out (files, tests, the examples of `storage/02` and
    `agents/02` that change in the same commit, the commit message); write its prompt; review its report against the diff and
    against `model/00`. Each step ends with the fixture, `tools/tasks-try` and the golden files true.

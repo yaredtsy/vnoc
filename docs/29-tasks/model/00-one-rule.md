@@ -99,12 +99,17 @@ one is final).
 
 ### A claim
 
-**A claim is set on any task, and it holds for everything under it** (line 4).
+**A claim is set on any task, and it holds for everything under it** (line 4). **Holding is not starting**: a claim reserves, and one
+leaf at a time is started.
 
 | Rule | Why |
 |---|---|
-| **taking a leaf takes that leaf. Taking a parent takes all of it**: one brief with every leaf under it in order, and one `finish` when the last is done | how much one agent takes at once is its choice, or yours. Nothing in the plan says it |
-| `next` gives the next ready leaf under what the caller holds; with nothing held, the next ready leaf that nobody holds, and the caller holds that leaf. `take <id>` takes any task | |
+| **a claim on a parent reserves everything under it.** Its leaves stay `todo`: nobody else can take one, and none of them is being worked yet | how much one agent reserves is its choice, or yours. Nothing in the plan says it. What is `doing` is what someone is working on now |
+| **starting is one leaf's**: only that leaf becomes `doing`. `take` on a parent claims it and starts one leaf; `take` on a leaf claims and starts that one | a session is given one leaf's brief at a time |
+| `next` starts the next ready leaf under what the caller holds; with nothing held, it claims and starts the next ready leaf that nobody holds. While a leaf is started it asks about that one first. A leaf that was handed back comes after the other ready ones | |
+| **a command with no id means the started leaf** under what the caller holds. With two, it asks which | the agent types the least, and never writes on the wrong task |
+| **`finish` finishes that leaf, and the parent closes with its last one** (§3); then its claim is let go. `finish <parent>` finishes everything left under it | the same closing, whoever holds what |
+| **a claim that is taken over keeps what was started**: that leaf stays `doing`, and the new holder is told which it is, and that it was not finished | the code of it may be half written |
 | **on any path from the top down to a leaf there is one claim, or none.** A task under a held task, or above one, cannot be taken by another: the command says who has it | one write wins ([`../storage/02`](../storage/02-the-files.md) §6) |
 | **where it is worked is recorded, never chosen by the core**: the claim keeps the worktree and the branch the command was run in | a worktree, a branch, or this checkout as it is: the agent or the person decides. The core makes no branch and refuses no place |
 | two tasks worked in **one place** (the same worktree and branch) are simply done one after the other. Two tasks worked in **two places** can meet: §5 | |
@@ -252,6 +257,7 @@ write to the store must leave it true. The numbers are names: S3, S4, C3 and C9 
 | S1 | a task has one parent or none, and the tree has no loop |
 | S2 | a task with children has no write of its own; a leaf has one write, or none |
 | S5 | on any path from the top down to a leaf there is one claim, or none |
+| S13 | a leaf is `doing` only under a claim, on it or on a task above it. A claim alone changes no state |
 | S6 | a log only grows, and every stored change has its record in the same write |
 | S7 | a task's stored state moves only along the arrows of [`01`](01-task-and-touch.md) §2 |
 | S8 | a task that has landed never changes again |
@@ -265,7 +271,7 @@ write to the store must leave it true. The numbers are names: S3, S4, C3 and C9 
 | # | Always |
 |---|---|
 | C1 | everything shown of a parent is its children's, added up |
-| C2 | a task is *ready* only when every need on it is met and nobody else holds it, or a task above it |
+| C2 | a task is *ready* only when every need on it is met and nobody else holds it, or a task above it. A leaf under a claim is ready for its holder only: for everyone else it is reserved |
 | C4 | the same touches give the same questions; an answered question stays answered until one of its touches changes |
 | C5 | a question of the family `yours` is never answered by an agent |
 | C6 | an address that has code where you are is not a ghost there |
@@ -281,7 +287,11 @@ is written, or none of it ([`../build/03`](../build/03-phase-1-files-and-command
 | a plan is sent; a draft is split | every task of the plan, or of the split |
 | approve; pass on a parent; drop | the task and everything under it |
 | a planned node's address changes ([`02`](02-ghosts-and-new-code.md) §1) | the leaf, and every task that reads the node |
-| a parent is taken, or finished | the parent, and each leaf under it |
+| a task is taken | the task, for the claim; and the one leaf that starts |
+| a task is taken over | the task the claim is on. The leaf that was started is not changed |
+| the last leaf under a parent is finished | the leaf, and each task above it that closes with it |
+| a parent is finished by its id | the parent, and each leaf left under it |
+| a parent is handed back | the parent, and each leaf that was started |
 | an answer between two tasks | no task: one line in `answers.jsonl` |
 
 ## 9. One purpose for each word

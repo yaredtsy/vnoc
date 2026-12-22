@@ -2,7 +2,7 @@
 
 A plan for the part of tasks that an agent lives in. Written 2026-12-21 and 22, after FR1 to FR9, from the user's direction
 and the research listed at the end. The user said yes to its order on 2026-12-22, and L0 is done:
-L1 is next, as [`5-build/1-slices.md`](5-build/1-slices.md) has it, with the planner writing each slice out first. Where it and an older file of this folder differ,
+L1 is next, written out in [`5-build/2-l1.md`](5-build/2-l1.md); each later slice is written out the same way before it is built. Where it and an older file of this folder differ,
 [`../model/00`](../model/00-one-rule.md) still wins, and the list of what this plan replaces is in
 [`5-build/1-slices.md`](5-build/1-slices.md) §5.
 
@@ -46,7 +46,8 @@ loop
 │   ├── 1-the-ledger.md         context given · spend by phase · where each number comes from
 │   └── 2-report-and-benchmark.md   the report of a task · the benchmark of the tool
 └── 5-build/                THE ORDER
-    └── 1-slices.md             three phases, L0 to L9, each slice ending with a real agent and a number
+    ├── 1-slices.md             three phases, L0 to L9, each slice ending with a real agent and a number
+    └── 2-l1.md                 L1, written out: ten commits, the ground first
 ```
 
 ## What you said, and where it is

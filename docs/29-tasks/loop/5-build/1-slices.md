@@ -5,7 +5,7 @@ the build order
 ├── 1. three phases          the agent you already use · an agent for each job · better together
 ├── 2. the slices            L0 to L9: each ends with a real agent, and a number
 ├── 3. L0, done              nine checks, and what each found
-├── 4. L1, written out       work one task from the store
+├── 4. L1                    work one task from the store: its parts. Written out in 2-l1.md
 └── 5. what this replaces    in the older files, and in the code
 ```
 
@@ -90,7 +90,9 @@ project for the rest.
 | 8 | a command the agent runs sees its session's id, the same id the hooks are given | **holds** | [`../3-agent/3-hooks.md`](../3-agent/3-hooks.md) §4 |
 | 9 | a session killed in the middle of a tool | **no hook runs**: no `Stop`, no `SessionEnd`. The edit made before it is on disk. A new session gets its start text; the killed one can also be resumed, and knew where it was | the same; [`../2-change/2-cases.md`](../2-change/2-cases.md) §5 |
 
-## 4. L1, written out
+## 4. L1
+
+Written out, commit by commit: [`2-l1.md`](2-l1.md).
 
 **What is true after it:** an approved plan, the plugin, and the word *go* are enough for an agent to take the next leaf, do
 it, and leave the state for the next reader. In a worktree of its own or in the one checkout: it makes no difference.
@@ -120,8 +122,8 @@ it, and leave the state for the next reader. In a worktree of its own or in the 
 | by the benchmark | the likes plan: *plain* against *tool*; tasks done and never finished, with `stop` off and with `remind`; and the test of a second session after the first was killed |
 | by hand | the user's watch of §2 |
 
-Before its prompts are written, the planner reads what L0 found (§3), and writes each of these parts out in the form of
-[`../../build/03`](../../build/03-phase-1-files-and-commands.md) (files, tests, commit message), one commit a part.
+Each part is one commit, with its files, its tests and its message, in [`2-l1.md`](2-l1.md). The picks still open are rows of
+[`../../build/01`](../../build/01-order.md) §6.
 
 ## 5. What this replaces
 
@@ -142,4 +144,4 @@ These are brought in line each by the slice that builds it. Until then they stan
 | [`../../model/10`](../../model/10-later.md) §7 | `[run]`: which program, which model | agents in the configuration, and roles ([`../3-agent/5-agents-and-roles.md`](../3-agent/5-agents-and-roles.md)) | L6 |
 | [`../../model/00`](../../model/00-one-rule.md) §5 (C10) · [`../../build/04`](../../build/04-phase-2-two-worktrees.md) | a meeting is a question when both sides are in hand in two places | in hand by two sessions, wherever they work | L8 |
 
-Back: [`../README.md`](../README.md)
+Next: [`2-l1.md`](2-l1.md) · Back: [`../README.md`](../README.md)
