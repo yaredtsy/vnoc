@@ -980,6 +980,8 @@ export interface TaskNodes {
   store: boolean;
   /** the task asked for; none when the store has no such task */
   task: string | null;
+  /** where it is in the plan: the ids of the tasks above it, from the top */
+  path: string[];
   /** `ring` (a leaf: its node, ringed and brought into view) or `fit` (a parent: the canvas fits its nodes) */
   mode: string;
   /** the node to ring and bring into view, in `ring` mode */

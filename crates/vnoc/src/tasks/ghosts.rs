@@ -600,6 +600,8 @@ pub struct TaskNodesView {
     pub store: bool,
     /// the task asked for; none when the store has no such task
     pub task: Option<String>,
+    /// where it is in the plan: the ids of the tasks above it, from the top
+    pub path: Vec<String>,
     /// `ring` (a leaf: its node, ringed and brought into view) or `fit` (a parent: the canvas fits its nodes)
     pub mode: &'static str,
     /// the node to ring and bring into view, in `ring` mode
@@ -611,6 +613,7 @@ pub fn no_task_nodes(store: bool) -> TaskNodesView {
     TaskNodesView {
         store,
         task: None,
+        path: Vec::new(),
         mode: "ring",
         ring: None,
         nodes: Vec::new(),
@@ -668,9 +671,14 @@ pub fn task_nodes(plan: &Plan, computed: &Computed, id: &TaskId, prefix: &str) -
             });
         }
     }
+    let mut path: Vec<String> = std::iter::successors(plan.parent(id), |above| plan.parent(above))
+        .map(ToString::to_string)
+        .collect();
+    path.reverse();
     TaskNodesView {
         store: true,
         task: Some(id.to_string()),
+        path,
         mode: if is_leaf { "ring" } else { "fit" },
         ring: is_leaf
             .then(|| nodes.first().map(|n| n.id.clone()))

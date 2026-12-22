@@ -15,6 +15,10 @@ interface Held {
   tree: TasksTree | null;
   /** *Your turn* as the core made it; null until the first answer */
   turn: TasksTurn | null;
+  /** the focus `turn` was asked under */
+  turnUnder: string | null;
+  /** a task that was selected and whose row the tree has not shown yet */
+  reveal: string | null;
   filter: Filter;
   /** the tree about a node, as the core made it: only the open tasks that touch the node it was asked for; null until it answers. `node` is what it was asked for */
   onTree: { node: string; tree: TasksTree } | null;
@@ -28,7 +32,7 @@ interface Held {
 
 // the Tasks page uses this store for *Your turn* and the selection; it draws no tree, so it does not ask for one
 
-export const useTasks = create<Held>(() => ({ tree: null, turn: null, filter: "all", onTree: null, selected: null, focus: null, open: new Set() }));
+export const useTasks = create<Held>(() => ({ tree: null, turn: null, turnUnder: null, reveal: null, filter: "all", onTree: null, selected: null, focus: null, open: new Set() }));
 
 let asked = 0;
 let askedTurn = 0;
@@ -45,8 +49,9 @@ const under = (): { focus?: string } => {
 /** Asks the host for *Your turn* again; the newest ask is the one taken, and a failed ask keeps what is drawn. */
 export function loadTurn(): void {
   const mine = ++askedTurn;
-  request("tasksTurn", under()).then(
-    (turn) => mine === askedTurn && useTasks.setState({ turn }),
+  const ask = under();
+  request("tasksTurn", ask).then(
+    (turn) => mine === askedTurn && useTasks.setState({ turn, turnUnder: ask.focus ?? null }),
     () => {},
   );
 }
@@ -171,7 +176,7 @@ else {
 // how long a row has waited moves with the clock, and the store does not
 setInterval(loadTurn, 60_000);
 request("taskSelected").then(
-  ({ id }) => useTasks.setState({ selected: id }),
+  ({ id }) => useTasks.setState({ selected: id, ...(ON_PAGE ? {} : { reveal: id }) }),
   () => {},
 );
 on("tasksChanged", () => {
@@ -180,6 +185,9 @@ on("tasksChanged", () => {
   if (wantedOn !== null) loadOnNode(wantedOn);
 });
 on("taskSelected", ({ id }) => useTasks.setState({ selected: id }));
+on("taskRevealed", ({ id }) => {
+  if (!ON_PAGE) useTasks.setState({ reveal: id });
+});
 on("taskFocused", ({ focus }) => {
   if (ON_PAGE) return;
   useTasks.setState({ focus });

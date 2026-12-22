@@ -47,7 +47,7 @@ test("the sidebar's note lists its ghost rows in the list's order and the marks 
 
 test("the canvas's note has the lines of the marks that are open and the lens as it dimmed and ringed the cards it has", () => {
   const cards = [{ id: "a", depth: 0 }, { id: "blog/feed.py::rank_posts", depth: 1 }, { id: "c", depth: 1 }];
-  const lit: TaskNodes = { store: true, task: "t1", mode: "ring", ring: "c", nodes: [{ id: "c", kind: "function", ghost: false, mark: "✎", task: "t1", number: "1.1" }, { id: "gone", kind: "function", ghost: true, mark: "+", task: "t1", number: "1.2" }] };
+  const lit: TaskNodes = { store: true, task: "t1", path: [], mode: "ring", ring: "c", nodes: [{ id: "c", kind: "function", ghost: false, mark: "✎", task: "t1", number: "1.1" }, { id: "gone", kind: "function", ghost: true, mark: "+", task: "t1", number: "1.2" }] };
   const m = new Map([["blog/feed.py::rank_posts", marks({})]]);
   const closed = canvasNote(cards, new Map(), m, new Set(), lit, new Set(["c", "gone"]));
   assert.deepEqual(closed.marks[0].lines, []);

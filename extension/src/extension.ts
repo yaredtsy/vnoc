@@ -887,6 +887,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** the canvas bar's button: how it was last drawn, and a click on it */
     plannedSwitch: () => plannedSwitch,
     plannedClick: () => panels.emit("viewCommand", { name: "plannedClick" }),
+    /** a click on the canvas's card with this id */
+    clickCard: (key: string) => panels.emit("viewCommand", { name: "clickCard", key }),
     /** a click on `▣ n` of the card with this id: the lines of its tasks open or close */
     openMarks: (key: string) => panels.emit("viewCommand", { name: "openMarks", key }),
     /** selects a task, as a click on its row does; null closes the panel */

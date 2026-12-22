@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { BarButton } from "@/components/BarButton.tsx";
 import { Codicon } from "@/components/Codicon.tsx";
@@ -14,7 +14,7 @@ import { rowShown } from "../../task/shown.ts";
 import { TASK_ROW_H, TaskRow } from "../../task/look/TaskRow.tsx";
 import { TaskFocusBar } from "./TaskFocusBar.tsx";
 import type { Place } from "./drag.ts";
-import { controlsOf, focusSteps, taskKey, unfolded, visibleRows } from "./rows.ts";
+import { controlsOf, focusSteps, revealOf, taskKey, unfolded, visibleRows } from "./rows.ts";
 import { DEFAULT_TASKS_SHARE, dragTasks, tasksShare } from "./split.ts";
 import { TurnRowView } from "./TurnRowView.tsx";
 import { type Filter, addTask, loadOnNode, moveTask, moveTo, openPage, restoreTask, selectTask, setFilter, setFocus, setOpen, useTasks } from "./store.ts";
@@ -109,10 +109,27 @@ export function TasksSection() {
   const latest = useRef({ key, rows });
   latest.current = { key, rows };
 
-  // the selected row stays in view
+  // **one selection** (build/06 LOOK1): whatever selected a task, its parents are unfolded here and its row brought into view. Waits for the rows of the focus it now has
+  const reveal = useTasks((s) => s.reveal);
+  const focus = useTasks((s) => s.focus);
+  const turnUnder = useTasks((s) => s.turnUnder);
+  const [revealed, setRevealed] = useState(0);
   useEffect(() => {
+    if (reveal === null) return;
+    const step = revealOf(reveal, focus, filter, whole, turn === null ? null : { ids: turn.rows.map((r) => r.id), under: turnUnder }, selection, about);
+    if (step.type === "wait") return;
+    if (step.type === "all") return setFilter("all"); // and this runs again, on the list of all
+    if (step.type === "show") {
+      for (const id of step.above) setOpenRow(id, true);
+      setRevealed((n) => n + 1);
+    }
+    useTasks.setState({ reveal: null });
+  }, [reveal, focus, filter, whole, turn, turnUnder, selection, about]);
+
+  // the selected row stays in view
+  useLayoutEffect(() => {
     box.current?.querySelector<HTMLElement>("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
-  }, [selected, folded]);
+  }, [selected, folded, revealed]);
 
   // the extension's test suite cannot click in a webview: it sends the click
   useEffect(
@@ -178,6 +195,8 @@ export function TasksSection() {
 
   // what the suite reads of what was drawn
   useEffect(() => {
+    const row = box.current?.querySelector("[aria-selected=true]")?.getBoundingClientRect();
+    const area = box.current?.getBoundingClientRect();
     post({
       type: "tasksDrawn",
       crumbs: folded || focused === null ? [] : focusSteps(focused.project, focused.crumbs).map((s) => s.label),
@@ -189,6 +208,7 @@ export function TasksSection() {
       count: folded ? 0 : rows.length,
       empty: filter === "turn" ? (turn !== null && turn.rows.length === 0 ? turn.message : null) : tree !== null && !tree.store ? tree.message : onNode ? (about?.on?.none ?? null) : (tree?.message ?? null),
       selected,
+      inView: folded || !row || !area ? null : row.top >= area.top - 1 && row.bottom <= area.bottom + 1,
       dropped: tree !== null && tree.dropped > 0 ? `${tree.dropped} dropped` : null,
       legend: legendOpen && tree !== null ? tree.legend : null,
       rows: folded
@@ -215,7 +235,7 @@ export function TasksSection() {
           })),
       width,
     });
-  }, [tree, rows, open, folded, selected, filter, about, turn, yourTurn, legendOpen, width, heldRow, focused]);
+  }, [tree, rows, open, folded, selected, filter, about, turn, yourTurn, legendOpen, width, heldRow, focused, revealed]);
 
   return (
     <section ref={section} aria-label="Tasks" data-section="tasks" className={cn("relative flex min-h-0 flex-none flex-col border-t border-t-border", !folded && "min-h-[112px] max-h-[calc(100%-112px)]")} style={{ ...(folded ? {} : { height: `${share * 100}%` }), ...(heldWidth === null ? {} : { width: heldWidth, flexShrink: 0 }) }}>

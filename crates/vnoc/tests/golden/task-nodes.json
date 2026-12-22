@@ -26,6 +26,10 @@
       "task": "likes:count"
     }
   ],
+  "path": [
+    "miniblog:miniblog",
+    "likes:likes"
+  ],
   "rev": 0,
   "ring": null,
   "store": true,

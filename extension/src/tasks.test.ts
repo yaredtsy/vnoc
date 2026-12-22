@@ -23,7 +23,7 @@ function holder(answers: ((method: string, params?: object) => unknown)[] | ((me
       if (!answer) throw new Error("nothing was to be asked");
       return answer(method, params);
     },
-    emit: <E extends "tasksChanged" | "taskSelected" | "taskFocused" | "tasksShow" | "onCodeChanged">(name: E, data: Events[E]) => void said.push({ name, data }),
+    emit: <E extends "tasksChanged" | "taskSelected" | "taskRevealed" | "taskFocused" | "tasksShow" | "onCodeChanged">(name: E, data: Events[E]) => void said.push({ name, data }),
     focus: { get: () => kept.focus, set: (focus) => void (kept.focus = focus) },
     plannedShown: { get: () => planned.shown, set: (on) => void (planned.shown = on) },
     recompose: () => void recomposed++,
@@ -62,22 +62,24 @@ test("the core's ask again is asked again, and any other refusal is the caller's
   await assert.rejects(refused.tasks.tree(), /not running/);
 });
 
+const told = (said: { name: string; data: unknown }[]) => said.filter((e) => e.name !== "taskRevealed");
+
 test("a selected task is told to the pages, and brings the canvas up; the same task clicked again outside the page is told again, for a panel that was closed; the task going is told", () => {
   const { tasks, said, canvasCount } = holder();
   assert.equal(tasks.selected(), null);
   tasks.select("ab12");
   tasks.select("ab12");
   assert.equal(tasks.selected(), "ab12");
-  assert.deepEqual(said, [{ name: "taskSelected", data: { id: "ab12" } }, { name: "taskSelected", data: { id: "ab12" } }], "a panel's ✕ keeps the task selected: its row again is news to that panel");
+  assert.deepEqual(told(said), [{ name: "taskSelected", data: { id: "ab12" } }, { name: "taskSelected", data: { id: "ab12" } }], "a panel's ✕ keeps the task selected: its row again is news to that panel");
   assert.equal(canvasCount(), 2, "the canvas comes up whenever a task is selected");
   // a click on the page selects and says where it was; the same task again there says nothing new
   tasks.select("cd34", "page");
   tasks.select("cd34", "page");
-  assert.deepEqual(said.slice(2), [{ name: "taskSelected", data: { id: "cd34", from: "page" } }]);
+  assert.deepEqual(told(said).slice(2), [{ name: "taskSelected", data: { id: "cd34", from: "page" } }]);
   assert.equal(canvasCount(), 2, "a click on the page brings nothing up");
   tasks.select(null);
   assert.equal(tasks.selected(), null);
-  assert.deepEqual(said.at(-1), { name: "taskSelected", data: { id: null } });
+  assert.deepEqual(told(said).at(-1), { name: "taskSelected", data: { id: null } });
   assert.equal(canvasCount(), 2, "the task going opens nothing");
 });
 
@@ -125,7 +127,7 @@ test("a click on the Tasks page selects and brings nothing else up; the status b
   tasks.select("ab12", "page");
   assert.equal(tasks.selected(), "ab12");
   assert.equal(canvasCount(), 0, "nothing opens by itself: a click selects, and never moves you to another tab");
-  assert.deepEqual(said, [{ name: "taskSelected", data: { id: "ab12", from: "page" } }], "the other surfaces are told, and where the click was");
+  assert.deepEqual(told(said), [{ name: "taskSelected", data: { id: "ab12", from: "page" } }], "the other surfaces are told, and where the click was");
   tasks.showTurnOnPage();
   tasks.openPage({ focus: "k1a0" });
   assert.deepEqual(pages, [{ turn: true }, {}]);
@@ -142,6 +144,36 @@ test("the window has one focus: moving it keeps it and tells the pages, and movi
   tasks.setFocus(null);
   assert.deepEqual(said, [{ name: "taskFocused", data: { focus: "k1a0" } }, { name: "taskFocused", data: { focus: null } }]);
   assert.deepEqual(pages, [{}]);
+});
+
+test("a selected task is shown in the tree: each time, a focus it is outside of moved to the top first; inside it, or the focused task itself, the focus stays", async () => {
+  const at = (path: string[]) => () => ({ store: true, task: "ab12", path, mode: "ring", ring: null, nodes: [] });
+  const settled = () => new Promise((resolve) => setImmediate(resolve));
+  const { tasks, said, asked } = holder([at(["top", "k1a0"]), at(["top", "zz99"]), () => Promise.reject(new Error("the core is not running"))]);
+  const seen = () => said.filter((e) => e.name !== "taskSelected").map((e) => `${e.name} ${JSON.stringify(e.data)}`);
+  // no focus: nothing to ask, and every click shows the row again (one the user folded away since)
+  tasks.select("ab12", "page");
+  tasks.select("ab12", "page");
+  assert.deepEqual(seen(), ['taskRevealed {"id":"ab12"}', 'taskRevealed {"id":"ab12"}']);
+  assert.equal(asked.length, 0);
+  tasks.setFocus("k1a0");
+  said.length = 0;
+  tasks.select("ab12");
+  await settled();
+  assert.deepEqual([tasks.focus(), seen()], ["k1a0", ['taskRevealed {"id":"ab12"}']], "under the focus: it stays");
+  said.length = 0;
+  tasks.select("ab12");
+  await settled();
+  assert.deepEqual([tasks.focus(), seen()], [null, ['taskFocused {"focus":null}', 'taskRevealed {"id":"ab12"}']], "outside it: the focus goes to the top, before the row is shown");
+  assert.deepEqual(asked.map((a) => a.method), ["vnoc/taskNodes", "vnoc/taskNodes"]);
+  tasks.setFocus("k1a0");
+  said.length = 0;
+  tasks.select("k1a0");
+  await settled();
+  assert.deepEqual([tasks.focus(), asked.length], ["k1a0", 2], "the focused task is not outside itself");
+  tasks.select("cd34");
+  await settled();
+  assert.equal(tasks.focus(), "k1a0", "a core that cannot say leaves the focus");
 });
 
 test("the tree and Your turn are asked under a focus when one is given", async () => {

@@ -1,7 +1,7 @@
 // The TASKS tree's rows, as the page draws them (docs/29-tasks/build/05 TK22). The core gave every row, in order, with its parent and its depth (`TaskRow`); what is made here is only which of them
 // are on screen (a row is, when everything above it is unfolded), and what a key does. Nothing is sorted, counted or named here.
 
-import type { TaskChildCount, TaskCrumb, TaskRow } from "@vnoc/shared/tasks.ts";
+import type { TaskChildCount, TaskCrumb, TaskRow, TasksTree } from "@vnoc/shared/tasks.ts";
 
 /** The controls a row draws: `add` (the `+` on its hover) and `move` (*Move to…* in its menu, and the drag), as the core's `allows` says. A row the core allows nothing on draws none. */
 export function controlsOf(row: Pick<TaskRow, "allows">): string[] {
@@ -39,6 +39,41 @@ export function visibleRows(rows: readonly TaskRow[], open: ReadonlySet<string>)
 /** The rows of an answer about a node, all unfolded (each task is shown with its parents above it, so its place is clear) but the ones `shut`: the set `visibleRows` takes as `open`. */
 export function unfolded(rows: readonly TaskRow[], shut: ReadonlySet<string>): Set<string> {
   return new Set(rows.filter((r) => r.has_children && !shut.has(r.id)).map((r) => r.id));
+}
+
+/** The ids of the rows above the row of `id`, from the top, by the core's `parent`; null when no row is `id`. */
+export function rowsAbove(rows: readonly TaskRow[], id: string): string[] | null {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  let row = byId.get(id);
+  if (row === undefined) return null;
+  const above: string[] = [];
+  while (row !== undefined && row.parent !== null) {
+    row = byId.get(row.parent);
+    if (row !== undefined) above.unshift(row.id);
+  }
+  return above;
+}
+
+/** What the tree does to show a task that was selected: `wait` for the rows of the window's focus, go to `all` when the list on screen does not hold it, unfold what is `above` it, or nothing (`none`: no list has a row for it). */
+export type Reveal = { type: "wait" } | { type: "all" } | { type: "show"; above: string[] } | { type: "none" };
+
+/**
+ * **One selection, shown in the tree** (build/06 LOOK1). `whole` is the tree of all tasks under its own focus; `turn` the ids of *Your turn* and the focus it was asked under; `about` the tree about `node`, the selected
+ * node. A task with no row in `whole` has none anywhere: it was dropped, it is gone, or it is the focused task itself, which the focus bar names.
+ */
+export function revealOf(id: string, focus: string | null, filter: "all" | "node" | "turn", whole: TasksTree | null, turn: { ids: readonly string[]; under: string | null } | null, node: string | null, about: TasksTree | null): Reveal {
+  if (whole === null || whole.focus !== focus) return { type: "wait" };
+  const above = rowsAbove(whole.rows, id);
+  if (above === null) return { type: "none" };
+  if (filter === "all") return { type: "show", above };
+  if (filter === "turn") {
+    if (turn === null || turn.under !== focus) return { type: "wait" };
+    return turn.ids.includes(id) ? { type: "show", above: [] } : { type: "all" };
+  }
+  if (node === null) return { type: "all" };
+  if (about === null || about.focus !== focus) return { type: "wait" };
+  const inAbout = rowsAbove(about.rows, id);
+  return inAbout === null ? { type: "all" } : { type: "show", above: inAbout };
 }
 
 /** What a key does to the tree: the cursor moves, a row folds or unfolds, a row is selected, or the window is focused on a parent (`zoom`). */

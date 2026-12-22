@@ -222,6 +222,7 @@ function ViewCommands({ laid }: { laid: Layout }) {
       }
       else if (name === "checkKeys") post({ type: "keysChecked", ...checkKeys() });
       else if (name === "openMarks" && key) toggleMarks(key); // the suite cannot click `▣ n`: this is the click
+      else if (name === "clickCard" && key && cards.current.some((p) => p.id === key)) onNodeClick(undefined, { id: key }); // nor a card: this is the click on it
       else if (key && (name === "edit" || name === "setDraft" || name === "save" || name === "saveFile")) {
         const card = cards.current.find((p) => p.id === key);
         if (!card) return;

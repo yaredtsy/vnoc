@@ -8816,6 +8816,14 @@ fn a_task_lights_what_it_writes_and_not_what_it_reads() {
     // a parent: everything its leaves write, and the canvas fits them
     let store = nodes_of(&mut core, "likes:store");
     assert_eq!(store["mode"], "fit");
+    // and where it is in the plan: the tasks above it, from the top
+    let above = |view: &Value| -> Vec<String> {
+        view["path"].as_array().unwrap().iter().map(|p| p.as_str().unwrap().to_string()).collect()
+    };
+    let count = above(&nodes_of(&mut core, "likes:count"));
+    assert_eq!(count.len(), 3, "the project, Add likes, Store likes: {count:?}");
+    assert_eq!(count[2], id_of(&ids, "likes:store"));
+    assert_eq!(count[..2], above(&store)[..]);
     assert_eq!(
         lit(&store),
         [

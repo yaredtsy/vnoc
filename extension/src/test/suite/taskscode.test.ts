@@ -22,6 +22,7 @@ interface Api {
   plannedShown(): boolean;
   plannedSwitch(): Extract<Notes, { type: "plannedSwitch" }> | null;
   plannedClick(): void;
+  clickCard(key: string): void;
   taskDrawn(): Extract<Notes, { type: "taskDrawn" }>[];
   taskSelect(id: string | null): void;
   taskSelected(): string | null;
@@ -374,5 +375,70 @@ suite("from a node to its tasks", () => {
     assert.strictEqual(page()!.rows.find((r) => r.number === "1.1.3")?.touch, "+ 1.1.3", "and each row says how it touches the node");
     api.tasksPageClick("code:all");
     await until("every task again", () => page()?.code === "all" && page()?.on === null && page()!.rows.some((r) => r.number === "2"), 60_000);
+  });
+});
+
+// last: it moves the window's focus and opens the Tasks page
+suite("one selection, shown in the TASKS tree", () => {
+  const TASKS = () => api.tasksDrawn().at(-1);
+  const rowOf = (id: string) => TASKS()?.rows.find((r) => r.id === id);
+  const said = () => JSON.stringify({ selected: TASKS()?.selected, inView: TASKS()?.inView, filter: TASKS()?.filter, crumbs: TASKS()?.crumbs, rows: TASKS()?.rows.map((r) => `${r.number} ${r.open}`) });
+  const shownAs = async (label: string, cond: () => boolean) => {
+    try {
+      await until(label, cond, 30_000);
+    } catch (e) {
+      throw new Error(`${(e as Error).message}: ${said()}`);
+    }
+  };
+
+  test("a ghost of count_likes clicked on the canvas selects 1.1.3 in the TASKS tree, its parents unfolded, the row in view; the same from a row of the page; a focus it is outside of is cleared, one it is inside stays; *Your turn* gives way to All", async function () {
+    this.timeout(180_000);
+    const [likes, store, follows, count, save] = [await idOf("Add likes"), await idOf("Store likes"), await idOf("Follow users"), await idOf("count_likes"), await idOf("save_like")];
+    const shown = () => TASKS()?.selected === count && rowOf(count)?.selected === true && rowOf(likes)?.open !== false && rowOf(store)?.open === true && TASKS()?.inView === true;
+    const fold = async () => {
+      api.taskSelect(null);
+      api.tasksClick(`shut:${store}`);
+      api.tasksClick(`shut:${likes}`);
+      await shownAs("folded again", () => TASKS()?.selected === null && rowOf(count) === undefined);
+    };
+    if (!api.plannedShown()) await vscode.commands.executeCommand("vnoc.plannedHiddenButton");
+    api.tasksClick("unfold");
+    api.tasksClick("filter:all");
+    await fold();
+    api.dispatch({ type: "expand", ids: ["blog", "blog/store", "blog/store/likes.py"] });
+    await until("the ghost card of count_likes", () => ghostIds(canvas()).includes(COUNT), 60_000);
+    api.clickCard(COUNT);
+    await shownAs("1.1.3 selected in the tree, unfolded and in view", shown);
+    assert.strictEqual(rowOf(count)!.number, "1.1.3");
+    // the same from a row of the Tasks page
+    await vscode.commands.executeCommand("vnoc.openTasks");
+    await until("the page's List", () => api.tasksPageDrawn().length > 0, 60_000);
+    await fold();
+    api.tasksPageClick(`row:${count}`);
+    await shownAs("from the page's row", shown);
+    // focused on Follow users: count_likes is outside it, so the focus goes to the top
+    api.taskSelect(null);
+    api.tasksClick(`focusrow:${follows}`);
+    await shownAs("focused on Follow users", () => TASKS()?.crumbs.at(-1)?.includes("Follow users") === true);
+    api.clickCard(COUNT);
+    await shownAs("the focus cleared, and the row", () => TASKS()?.crumbs.length === 0 && shown());
+    // focused on Add likes: inside, so the focus stays
+    await fold();
+    api.tasksClick(`focusrow:${likes}`);
+    await shownAs("focused on Add likes", () => TASKS()?.crumbs.at(-1)?.includes("Add likes") === true && rowOf(likes) === undefined);
+    api.tasksClick(`shut:${store}`);
+    await shownAs("Store likes folded under the focus", () => rowOf(store)?.open === false);
+    api.clickCard(COUNT);
+    await shownAs("the row under the focus", () => TASKS()?.selected === count && rowOf(count)?.selected === true && TASKS()?.inView === true);
+    assert.ok(TASKS()!.crumbs.at(-1)!.includes("Add likes"), "the focus stayed");
+    api.tasksClick("focusclear");
+    await shownAs("all tasks again", () => TASKS()?.crumbs.length === 0 && rowOf(likes) !== undefined);
+    // *Your turn* does not hold count_likes: the list goes to All. save_like is selected first, so that the click is a new selection
+    api.taskSelect(save);
+    api.tasksClick("filter:turn");
+    await shownAs("Your turn", () => TASKS()?.filter === "turn" && (TASKS()?.turn.length ?? 0) > 0);
+    api.clickCard(COUNT);
+    await shownAs("All, with the row", () => TASKS()?.filter === "all" && shown());
+    assert.deepStrictEqual(api.webviewErrors(), [], "no page showed an error");
   });
 });

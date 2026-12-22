@@ -12,7 +12,7 @@ export interface TasksDeps {
   /** a request to the core */
   request(method: "vnoc/tasks" | "vnoc/task" | "vnoc/tasksTurn" | "vnoc/tasksList" | "vnoc/tasksOverview" | "vnoc/tasksOrder" | "vnoc/tasksBacklog" | "vnoc/tasksBoard" | "vnoc/tasksOnCode" | "vnoc/taskNodes", params?: object): Promise<unknown>;
   /** to every open page */
-  emit<E extends "tasksChanged" | "taskSelected" | "taskFocused" | "tasksShow" | "onCodeChanged">(name: E, data: Events[E]): void;
+  emit<E extends "tasksChanged" | "taskSelected" | "taskRevealed" | "taskFocused" | "tasksShow" | "onCodeChanged">(name: E, data: Events[E]): void;
   /** the window's one focus (`screens/02` §5), kept for the workspace with the Tasks page's state */
   focus: { get(): string | null; set(focus: string | null): void };
   /** **Show Planned Nodes**: off until it is switched on, kept for the workspace */
@@ -208,6 +208,25 @@ export class Tasks {
     // a click on the Tasks page stays on the page: it selects, and brings nothing else up (screens/02 §3: *nothing opens by itself*)
     if (id !== null && from !== "page") this.deps.showCanvas();
     if (id !== was || (id !== null && from !== "page")) this.deps.emit("taskSelected", from === "page" ? { id, from } : { id });
+    if (id !== null) void this.reveal(id);
+  }
+
+  /**
+   * **One selection, shown in the tree** (build/06 LOOK1): a task outside the window's focus moves the focus to the top, and then the pages are told to show its row. Where the task is, is the core's (`path`). The focused
+   * task itself is not outside. A core that cannot say leaves the focus as it is, and a later selection takes this one's place.
+   */
+  private async reveal(id: string): Promise<void> {
+    const focus = this.focus();
+    if (focus !== null && focus !== id) {
+      try {
+        const where = await this.taskNodes(id);
+        if (this.chosen !== id) return;
+        if (where.task !== null && this.focus() === focus && !where.path.includes(focus)) this.setFocus(null);
+      } catch {
+        if (this.chosen !== id) return;
+      }
+    }
+    this.deps.emit("taskRevealed", { id });
   }
 
   /** The core said the store moved (`vnoc/tasksChanged`), or it was started again: the pages ask for what they show. */

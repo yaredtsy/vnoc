@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { TaskRow } from "@vnoc/shared/tasks.ts";
+import type { TaskRow, TasksTree } from "@vnoc/shared/tasks.ts";
 
-import { controlsOf, focusSteps, taskKey, unfolded, visibleRows } from "./rows.ts";
+import { controlsOf, focusSteps, revealOf, rowsAbove, taskKey, unfolded, visibleRows } from "./rows.ts";
 
 // What the page makes of the core's rows: which are on screen, and what a key does. The rows are the core's; a table of them is enough.
 
@@ -92,4 +92,33 @@ test("`+` adds under a row that takes a child and `m` moves a row that moves; a 
   assert.deepEqual(controlsOf(ROWS[1]), ["add", "move"]);
   assert.deepEqual(controlsOf(ROWS[2]), ["move"]);
   assert.deepEqual(controlsOf(ROWS[0]), ["add"]);
+});
+
+test("the rows above a row are the core's parents, from the top", () => {
+  assert.deepEqual(rowsAbove(ROWS, "save"), ["likes", "store"]);
+  assert.deepEqual(rowsAbove(ROWS, "likes"), []);
+  assert.equal(rowsAbove(ROWS, "nowhere"), null);
+  // under a focus the top rows name the focus as their parent: it is no row, and the walk stops there
+  assert.deepEqual(rowsAbove([row("store", 0, "likes", true), row("like", 1, "store", false)], "like"), ["store"]);
+});
+
+test("a selected task is shown in the tree: its parents unfolded in the list on screen; a list that does not hold it gives way to All; the rows of another focus are waited for", () => {
+  const tree = (rows: readonly TaskRow[], focus: string | null = null) => ({ rows, focus }) as TasksTree;
+  const whole = tree(ROWS);
+  const turn = { ids: ["user"], under: null };
+  // the tasks on a node: the ones that touch it, with their parents
+  const about = tree(ROWS.filter((r) => ["likes", "store", "save"].includes(r.id)));
+  assert.deepEqual(revealOf("save", null, "all", whole, null, null, null), { type: "show", above: ["likes", "store"] });
+  assert.deepEqual(revealOf("save", null, "turn", whole, turn, null, null), { type: "all" });
+  assert.deepEqual(revealOf("user", null, "turn", whole, turn, null, null), { type: "show", above: [] });
+  assert.deepEqual(revealOf("save", null, "node", whole, null, "blog", about), { type: "show", above: ["likes", "store"] });
+  assert.deepEqual(revealOf("rank", null, "node", whole, null, "blog", about), { type: "all" });
+  assert.deepEqual(revealOf("save", null, "node", whole, null, null, null), { type: "all" }, "no node is selected: the list holds nothing");
+  // not there yet: the tree, the list of the filter, and the rows of the focus it now has
+  assert.deepEqual(revealOf("save", null, "all", null, null, null, null), { type: "wait" });
+  assert.deepEqual(revealOf("save", null, "all", tree(ROWS, "follows"), null, null, null), { type: "wait" }, "the focus was cleared: its whole tree is on the way");
+  assert.deepEqual(revealOf("save", null, "turn", whole, { ids: [], under: "follows" }, null, null), { type: "wait" });
+  assert.deepEqual(revealOf("save", null, "node", whole, null, "blog", null), { type: "wait" });
+  // no row anywhere: dropped, gone, or the focused task itself
+  assert.deepEqual(revealOf("gone", null, "turn", whole, turn, null, null), { type: "none" });
 });
