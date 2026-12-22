@@ -111,7 +111,7 @@ leaf at a time is started.
 | **`finish` finishes that leaf, and the parent closes with its last one** (§3); then its claim is let go. `finish <parent>` finishes everything left under it | the same closing, whoever holds what |
 | **a claim that is taken over keeps what was started**: that leaf stays `doing`, and the new holder is told which it is, and that it was not finished | the code of it may be half written |
 | **on any path from the top down to a leaf there is one claim, or none.** A task under a held task, or above one, cannot be taken by another: the command says who has it | one write wins ([`../storage/02`](../storage/02-the-files.md) §6) |
-| **where it is worked is recorded, never chosen by the core**: the claim keeps the worktree and the branch the command was run in | a worktree, a branch, or this checkout as it is: the agent or the person decides. The core makes no branch and refuses no place |
+| **a claim is a name, and no place** | the agent or the person decides where a task is worked: a worktree, a branch, this checkout. The core records none, makes no branch and refuses no place |
 | two tasks worked in **one place** (the same worktree and branch) are simply done one after the other. Two tasks worked in **two places** can meet: §5 | |
 
 ### Three lines
@@ -306,7 +306,7 @@ A word that has no purpose of its own, or two, is cut. This is the test for ever
 | **why** | says the reason of one read |
 | **ghost** | gives planned code a place before it exists |
 | **need** | orders two tasks by what one uses of the other |
-| **claim** | says who has a task now, and where it is worked |
+| **claim** | says who has a task now |
 | **commit**, **review** | mark where the work should be committed, and where it should be looked at |
 | **branch** | says which branch a piece of the plan is meant for |
 | **draft** | holds a piece of the plan that is not sharp yet |

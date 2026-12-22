@@ -12,7 +12,7 @@
 //!
 //! - [`place`]: where the store is, found by reading files only, from any worktree.
 //! - [`store`]: reading it, writing it under one lock with `rev`, the trash.
-//! - [`here`]: `here.toml`, who works in this worktree.
+//! - [`who`]: who a command is by, and each session's name.
 //!
 //! The third step (TK3) holds what is computed from them, with no disk:
 //!
@@ -33,7 +33,7 @@
 //!
 //! - [`plan_file`]: the plan file read ([`plan_file::parse`]), every rule asked of it at once ([`plan_file::check`], one function for every change to a
 //!   task) and the change written; [`similar`] holds a `creates` against the code and the ghosts; [`edit`] is `add`, `edit`, `move`, `need`, `export`.
-//! - [`here`] knows who a command is by (`storage/02` §6), and writes `names.toml` with the change, under the store's lock.
+//! - [`who`] knows who a command is by (`storage/02` §6), and writes `names.toml` with the change, under the store's lock.
 //!
 //! The sixth step (TK6) is your verbs on a plan:
 //!
@@ -61,7 +61,6 @@ pub mod edit;
 pub mod frame;
 pub mod ghost_tree;
 pub mod ghosts;
-pub mod here;
 pub mod id;
 pub mod kinds;
 pub mod list;
@@ -80,6 +79,7 @@ pub mod task;
 pub mod told;
 pub mod turn;
 pub mod when;
+pub mod who;
 pub mod why;
 
 #[cfg(test)]

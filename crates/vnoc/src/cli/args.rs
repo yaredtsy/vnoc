@@ -316,8 +316,8 @@ pub enum TaskCommand {
     ///
     /// With no id, one row for each task under the top task (each top, when the plan has several): its id, its words, its state and
     /// how many of its leaves are done. With an id, the tasks one level under it. `--all` lists every task of the plan, the tree flat; `--state`
-    /// keeps the rows in one state (draft, proposed, ready, waiting, doing, needs you, review, done, dropped); `--mine` keeps the tasks this worktree's
-    /// agent holds (the name in `here.toml`, or `you`).
+    /// keeps the rows in one state (draft, proposed, ready, waiting, doing, needs you, review, done, dropped); `--mine` keeps the tasks this session's
+    /// name holds.
     List(TaskListArgs),
     /// Prints the brief of a task: what to write, what to read first, the rules that hold there, what it waits for. `--log` `--plan` `--rules` `--prompt`.
     ///
@@ -622,7 +622,7 @@ pub struct TaskListArgs {
     /// Keep the rows in this state: draft, proposed, ready, waiting, doing, needs-you, review, done, dropped.
     #[arg(long, value_name = "STATE")]
     pub state: Option<String>,
-    /// Keep the tasks this worktree's agent holds (the name in `here.toml`, or `you`).
+    /// Keep the tasks this session's name holds.
     #[arg(long)]
     pub mine: bool,
 }

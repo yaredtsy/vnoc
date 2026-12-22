@@ -23,7 +23,7 @@ export function sectionsOf(s: TaskSections | null): TaskDrawn["sections"] {
   if (s === null) return null;
   return {
     sentBack: s.sent_back && { by: s.sent_back.by, when: s.sent_back.when, text: s.sent_back.text },
-    handoff: s.handoff && { by: s.handoff.by, next: s.handoff.next, tried: s.handoff.tried, watchOut: s.handoff.watch_out, branch: s.handoff.branch },
+    handoff: s.handoff && { by: s.handoff.by, next: s.handoff.next, tried: s.handoff.tried, watchOut: s.handoff.watch_out },
     changedSince: s.changed_since,
     description: s.description,
     descriptionFrom: s.description_from?.title ?? null,

@@ -113,9 +113,9 @@ crates/vnoc/src/tasks/
 ├── address.rs      a touch's address · kinds · what a ghost may be named TK1
 ├── log.rs          the records of log.jsonl · parse_line · print_line    TK1
 ├── plan.rs         files → Plan: the tree, the numbers, the problems     TK1
-├── place.rs        where the store is · where here.toml is               TK2
+├── place.rs        where the store is                                    TK2
 ├── store.rs        read · write under the lock · rev · trash · journal   TK2, TK2a
-├── here.rs         here.toml · the names                                 TK2, TK7
+├── who.rs          who a command is by · the names                       TK2, TK7
 ├── code.rs         trait Code: is this address in the code · over Index  TK3
 ├── ghost_tree.rs   the ghost tree: built in memory, laid over the index   TK3
 ├── compute.rs      ghosts · needs · order · ready · waiting · roll-up    TK3

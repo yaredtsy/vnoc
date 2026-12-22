@@ -254,7 +254,6 @@ pub struct Handoff {
     pub next: Option<String>,
     pub tried: Option<String>,
     pub watch_out: Option<String>,
-    pub branch: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1011,10 +1010,6 @@ fn handoff(ctx: &Ctx, task: &TaskId) -> Option<Handoff> {
     let Record::Handoff(h) = &log.records[at] else {
         return None;
     };
-    let branch = log.records[..at].iter().rev().find_map(|r| match r {
-        Record::Claim(c) => c.branch.clone(),
-        _ => None,
-    });
     Some(Handoff {
         by: h.head.by.clone(),
         at: h.head.at.clone(),
@@ -1025,7 +1020,6 @@ fn handoff(ctx: &Ctx, task: &TaskId) -> Option<Handoff> {
         next: h.next.clone(),
         tried: h.tried.clone(),
         watch_out: h.watch_out.clone(),
-        branch,
     })
 }
 
@@ -1411,9 +1405,6 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
         }
         if let Some(watch) = &handoff.watch_out {
             parts.push(format!("watch out: {watch}"));
-        }
-        if let Some(branch) = &handoff.branch {
-            parts.push(format!("branch {branch}"));
         }
         if parts.is_empty() {
             parts.push(format!("no words from {}", handoff.by));

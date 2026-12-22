@@ -926,7 +926,7 @@ suite("The Tasks page", () => {
     state(like, "review");
     fs.appendFileSync(path.join(store, "tasks", like, "log.jsonl"), `${JSON.stringify({ type: "finish", id: "e2", by: "claude-A", at: "2026-12-01T11:00:00Z", round: 1, changed: "Like holds user_id and post_id", check: { command: "pytest", exit: 0, tail: "13 passed" } })}\n`);
     state(save, "doing");
-    patch(save, (t) => `${t}\n[claim]\nwho = "claude-A"\nworktree = "/work/likes"\nbranch = "likes"\nsince = 2026-12-01T10:00:00Z\n`);
+    patch(save, (t) => `${t}\n[claim]\nwho = "claude-A"\nsince = 2026-12-01T10:00:00Z\n`);
     const rev = path.join(store, "rev");
     fs.writeFileSync(rev, `${Number(fs.readFileSync(rev, "utf8").trim()) + 1}\n`);
     // the rename is a plan an agent wrote and nobody approved (the test of *Your turn* made it): its leaf 3.2.4 changes `rank_posts`, which `1.2.2` changes

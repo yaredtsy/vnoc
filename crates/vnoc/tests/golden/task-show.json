@@ -106,7 +106,6 @@
   },
   "handoff": {
     "at": "2026-12-01T10:40:00Z",
-    "branch": "likes-counts",
     "by": "claude-B",
     "next": "write test_count_likes first",
     "tried": "a SQL count: the store is a dictionary",

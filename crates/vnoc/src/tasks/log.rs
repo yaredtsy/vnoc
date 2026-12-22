@@ -309,19 +309,12 @@ pub struct StateChange {
     pub why: Option<String>,
 }
 
-/// Taken. With no git there is no branch, base or main.
+/// Taken.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClaimRecord {
     #[serde(flatten)]
     pub head: Head,
     pub who: String,
-    pub worktree: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub branch: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub base: Option<Commit>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub main: Option<Commit>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -764,7 +757,6 @@ mod tests {
             panic!()
         };
         assert_eq!(claim.who, "claude-D");
-        assert_eq!(claim.base.as_ref().unwrap().as_str().len(), 40);
         let Record::Touch(touch) = &records[4] else {
             panic!()
         };
@@ -923,17 +915,13 @@ mod tests {
     }
 
     #[test]
-    fn a_claim_with_no_branch_base_or_main_parses_and_a_finish_with_no_check_parses_and_one_with_no_round_does_not()
-     {
-        let claim = parse_line(&line(r#"claim "who":"claude-A","worktree":"/w""#)).unwrap();
+    fn a_claim_is_a_name_and_a_finish_with_no_check_parses_and_one_with_no_round_does_not() {
+        let claim = parse_line(&line(r#"claim "who":"claude-A""#)).unwrap();
         let Record::Claim(c) = &claim else { panic!() };
-        assert_eq!(
-            (c.branch.clone(), c.base.clone(), c.main.clone()),
-            (None, None, None)
-        );
+        assert_eq!(c.who, "claude-A");
         assert_eq!(
             print_line(&claim),
-            format!("{}\n", line(r#"claim "who":"claude-A","worktree":"/w""#))
+            format!("{}\n", line(r#"claim "who":"claude-A""#))
         );
 
         let finish = line(r#"finish "round":1,"changed":"x""#);
@@ -1222,11 +1210,7 @@ mod tests {
                     r#"recheck "because":{"task":"k4c1","round":1},"command":"c","exit":"1","tail":"t""#,
                 ),
             ),
-            ("a claim with no worktree", line(r#"claim "who":"a""#)),
-            (
-                "a claim whose base is a ref",
-                line(r#"claim "who":"a","worktree":"/w","base":"main""#),
-            ),
+            ("a claim with no who", line("claim")),
             ("a note with no text", line("note")),
             ("a note whose text is a number", line(r#"note "text":3"#)),
             (
@@ -1276,6 +1260,21 @@ mod tests {
         }
         assert_eq!(print_line(&Record::Other), "");
         assert!(Record::Other.head().is_none());
+    }
+
+    #[test]
+    fn a_claim_record_with_no_who_is_one_problem_and_the_rest_of_the_log_is_read() {
+        let note = line(r#"note "text":"x""#);
+        let text = format!("{note}\n{}\n{note}\n", line("claim"));
+        let log = read(&text);
+        assert_eq!(log.records.len(), 2);
+        assert_eq!(log.problems.len(), 1, "{:?}", log.problems);
+        assert_eq!(log.problems[0].line, 2);
+        assert!(
+            log.problems[0].why.contains("who"),
+            "{}",
+            log.problems[0].why
+        );
     }
 
     #[test]

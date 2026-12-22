@@ -696,7 +696,7 @@ export type Notes =
       holder: string | null;
       sections: {
         sentBack: { by: string; when: string; text: string } | null;
-        handoff: { by: string; next: string | null; tried: string | null; watchOut: string | null; branch: string | null } | null;
+        handoff: { by: string; next: string | null; tried: string | null; watchOut: string | null } | null;
         changedSince: string[];
         /** the task's description, its own or the one above it, and the title of the task above that says it (null when it is the task's own) */
         description: string | null;

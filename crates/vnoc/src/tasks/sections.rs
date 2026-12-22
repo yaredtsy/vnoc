@@ -88,7 +88,6 @@ pub struct HandoffNote {
     pub next: Option<String>,
     pub tried: Option<String>,
     pub watch_out: Option<String>,
-    pub branch: Option<String>,
 }
 
 /// Where a node is: *here*, *planned* (and by which task, and whether this one waits for it), or *nowhere*.
@@ -390,7 +389,6 @@ pub(super) fn sections(
             next: h.next.clone(),
             tried: h.tried.clone(),
             watch_out: h.watch_out.clone(),
-            branch: h.branch.clone(),
         }),
         changed_since: brief.since_planned.clone(),
         description: brief.description.as_ref().map(|d| d.text.clone()),

@@ -14,13 +14,13 @@ use crate::cli::project::open_without_driver;
 use crate::cli::{Failure, Global, out};
 use crate::tasks::act::{self, Done, Move, Report, Verb, Who};
 use crate::tasks::brief::title_of;
-use crate::tasks::here::{self, Env};
 use crate::tasks::id::TaskId;
 use crate::tasks::kinds::Kinds;
 use crate::tasks::place::Place;
 use crate::tasks::plan::Plan;
 use crate::tasks::plan_file::{Refusal, said};
 use crate::tasks::store::{Store, StoreError, TrashEntry};
+use crate::tasks::who::{self, Env};
 use crate::tours::time;
 
 // ------------------------------------------------------------------------------------------------------------------ the answers
@@ -231,7 +231,7 @@ async fn run(
     let env = Env::from_process(as_name);
     let walked = with_world(global, |world| {
         let names = world.store.read_names();
-        let by = here::by(&env, &names);
+        let by = who::by(&env, &names, &world.plan.holders());
         let who = act::who(&by, &env);
         let verb = verb_of(world)?;
         let done = match act::act(world.plan, world.computed, &who, &verb) {
@@ -352,7 +352,7 @@ pub async fn restore(global: &Global, args: &TaskRestoreArgs) -> Result<(), Fail
             "there is no store of tasks here yet: `vnoc task plan` makes one".to_string(),
         ));
     }
-    let by = here::by(&env, &store.read_names());
+    let by = who::by(&env, &store.read_names(), &store.read().plan.holders());
     let who: Who = act::who(&by, &env);
     if let Err(refusals) = act::restore(&who) {
         return Err(print_refusals(global, command, &refusals));
@@ -456,11 +456,11 @@ pub async fn kinds(
     let project = open_without_driver(global)?;
     if args.defaults {
         let env = Env::from_process(args.as_name.as_deref());
-        let names = Place::find(&project)
-            .ok()
-            .map(|p| Store::open(p).read_names())
-            .unwrap_or_default();
-        let by = here::by(&env, &names);
+        let store = Place::find(&project).ok().map(Store::open);
+        let names = store.as_ref().map(Store::read_names).unwrap_or_default();
+        let plan = store.as_ref().map(|s| s.read().plan);
+        let holders = plan.as_ref().map(|p| p.holders()).unwrap_or_default();
+        let by = who::by(&env, &names, &holders);
         let who: Who = act::who(&by, &env);
         if let Err(refusals) = act::kinds_defaults(&who) {
             return Err(print_refusals(global, command, &refusals));

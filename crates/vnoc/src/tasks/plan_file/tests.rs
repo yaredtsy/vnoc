@@ -5,11 +5,11 @@ use std::collections::HashSet;
 
 use super::*;
 use crate::tasks::code::ListCode;
-use crate::tasks::here::{By, Env, by};
 use crate::tasks::log;
 use crate::tasks::plan::{Plan, fold};
-use crate::tasks::task::{Children, Role, Stored, TaskFile};
+use crate::tasks::task::{Children, Claim, Role, Stored, TaskFile};
 use crate::tasks::testplan::{Rows, T};
+use crate::tasks::who::{By, Env, by};
 
 const AGENTS_02: &str = include_str!("../../../../../docs/29-tasks/agents/02-commands.md");
 
@@ -38,6 +38,7 @@ fn you() -> By {
             ..Env::default()
         },
         "",
+        &[],
     )
 }
 
@@ -49,6 +50,7 @@ fn agent() -> By {
             ..Env::default()
         },
         "",
+        &[],
     )
 }
 
@@ -220,7 +222,7 @@ fn a_plan_by_you_is_todo_by_an_agent_proposed_and_a_draft_is_a_draft() {
         vec![Stored::Proposed, Stored::Proposed, Stored::Draft]
     );
     // not known (no flag, no variable, no terminal) is treated as an agent
-    let nobody = by(&Env::default(), "");
+    let nobody = by(&Env::default(), "", &[]);
     let unknown = run_in(&text, &empty(), &nobody, Intent::New);
     assert_eq!(unknown.new[0].file.state, Some(Stored::Proposed));
     assert_eq!(
@@ -1366,7 +1368,6 @@ fn a_rename_by_you_is_made_at_once_and_the_readers_follow_and_by_an_agent_it_is_
         &giver.id,
         new,
         None,
-        None,
     );
     accepted(&c);
     let giver_now = c.rewritten.iter().find(|r| r.id == giver.id).unwrap();
@@ -1380,35 +1381,60 @@ fn a_rename_by_you_is_made_at_once_and_the_readers_follow_and_by_an_agent_it_is_
             .any(|t| t.node.to_string() == new)
     );
     assert!(reader_now.records.iter().any(|r| matches!(r, Pending::Note(n) if n == "since planned: `blog/likes.py::tally` is now `blog/likes.py::like_count`")));
-    // by an agent that holds a task above it: a proposal, and nothing changes
-    let whole = plan.parent(&giver.id).cloned();
+    // by an agent whose name holds a task above it: a proposal, and nothing changes
+    let whole = plan
+        .parent(&giver.id)
+        .cloned()
+        .expect("a task above the giver");
+    // the plan with a claim on one task, by the name the agent has
+    let held_by_the_agent = |held: &TaskId| {
+        fold(
+            first
+                .new
+                .iter()
+                .map(|n| {
+                    let mut file = n.file.clone();
+                    if n.id == *held {
+                        file.claim = Some(Claim {
+                            who: agent().name,
+                            via: None,
+                            since: None,
+                        });
+                    }
+                    (n.id.clone(), file)
+                })
+                .collect(),
+        )
+    };
+    for held in [&giver.id, &whole] {
+        let held = held_by_the_agent(held);
+        let c = crate::tasks::edit::rename(
+            &ctx(&held, &code(), &agent(), Intent::New),
+            &giver.id,
+            new,
+            Some("it counts, it does not fetch"),
+        );
+        accepted(&c);
+        assert_eq!(c.rewritten.len(), 1, "only the giver, and only to say so");
+        assert_eq!(
+            c.rewritten[0].file.write().unwrap().node.to_string(),
+            "blog/likes.py::tally",
+            "no address changed"
+        );
+        assert!(
+            matches!(&c.rewritten[0].records[0], Pending::Proposal { name, text, .. } if name == "renamed" && text == new)
+        );
+    }
+    // on a leaf that its name does not hold, and under no task it holds: refused
+    let other = held_by_the_agent(&reader.id);
     let c = crate::tasks::edit::rename(
-        &ctx(&plan, &code(), &agent(), Intent::New),
-        &giver.id,
-        new,
-        Some("it counts, it does not fetch"),
-        whole.as_ref(),
-    );
-    accepted(&c);
-    assert_eq!(c.rewritten.len(), 1, "only the giver, and only to say so");
-    assert_eq!(
-        c.rewritten[0].file.write().unwrap().node.to_string(),
-        "blog/likes.py::tally",
-        "no address changed"
-    );
-    assert!(
-        matches!(&c.rewritten[0].records[0], Pending::Proposal { name, text, .. } if name == "renamed" && text == new)
-    );
-    // on a leaf that is not under a task it holds: refused
-    let c = crate::tasks::edit::rename(
-        &ctx(&plan, &code(), &agent(), Intent::New),
+        &ctx(&other, &code(), &agent(), Intent::New),
         &giver.id,
         new,
         None,
-        Some(&reader.id),
     );
     assert!(
-        refused_with(&c, "not under a task this worktree holds"),
+        refused_with(&c, "is not under a task claude-A holds"),
         "{:?}",
         reasons(&c)
     );
@@ -1417,7 +1443,6 @@ fn a_rename_by_you_is_made_at_once_and_the_readers_follow_and_by_an_agent_it_is_
         &ctx(&plan, &code(), &you(), Intent::New),
         &reader.id,
         new,
-        None,
         None,
     );
     assert!(

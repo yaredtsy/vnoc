@@ -121,7 +121,7 @@ function worked(p, workspace, likes) {
   state(id("1.1.1"), "review");
   log(id("1.1.1"), { type: "finish", id: "e2", by: "claude-A", at: minutes(25), round: 1, changed: "Like holds user_id and post_id", check: { command: "pytest tests/test_posts.py", exit: 0, tail: "13 passed" } });
   state(id("1.1.2"), "doing");
-  patch(id("1.1.2"), (text) => `${text}\n[claim]\nwho = "claude-A"\nworktree = "/work/likes"\nbranch = "likes"\nsince = ${minutes(90)}\n`);
+  patch(id("1.1.2"), (text) => `${text}\n[claim]\nwho = "claude-A"\nsince = ${minutes(90)}\n`);
 }
 
 /** Makes the workspace and the window's profile, fresh. Gives the line that opens it. `big`: with the plan of about 200 tasks beside Miniblog's three. `worked`: the likes unit approved and a few states written by hand. */

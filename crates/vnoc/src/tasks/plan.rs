@@ -13,7 +13,7 @@ use std::sync::Arc;
 use super::id::TaskId;
 use super::kinds::Kinds;
 use super::when::Settings;
-use super::task::{Role, Stored, TaskFile, Touch};
+use super::task::{Claim, Role, Stored, TaskFile, Touch};
 use super::told;
 
 /// One thing wrong in the files, that the rest of the plan goes on without. Never stored.
@@ -385,6 +385,37 @@ impl Plan {
     /// What a task hangs under: its parent. `None` for a top and for what could not be placed.
     pub fn parent(&self, id: &TaskId) -> Option<&TaskId> {
         self.nodes.get(id)?.parent.as_ref()
+    }
+
+    /// The tasks `name` holds, the claim being on them, in the order of the tree. What is under them is not listed.
+    pub fn held_by(&self, name: &str) -> Vec<TaskId> {
+        self.depth_first()
+            .into_iter()
+            .filter(|id| {
+                self.nodes[id]
+                    .file
+                    .claim
+                    .as_ref()
+                    .is_some_and(|c| c.who == name)
+            })
+            .collect()
+    }
+
+    /// The claim that holds `task`: the one on it, else on the nearest task above it, with the task it is on. `None`: nobody holds it.
+    pub fn holder_of(&self, task: &TaskId) -> Option<(TaskId, &Claim)> {
+        self.path_to(task)
+            .into_iter()
+            .rev()
+            .find_map(|id| self.nodes[&id].file.claim.as_ref().map(|c| (id, c)))
+    }
+
+    /// The names that hold a claim, one entry for each claim: what a new session's name may not be (`tasks::who`).
+    pub fn holders(&self) -> Vec<&str> {
+        self.nodes
+            .values()
+            .filter_map(|n| n.file.claim.as_ref())
+            .map(|c| c.who.as_str())
+            .collect()
     }
 
     /// The leaves: tasks with no subtasks, in the order of the tree. A draft is one.
@@ -1163,5 +1194,51 @@ mod tests {
         let b = leaf("k0t0", 1.0, "");
         let p = plan(&[("k0t0", &top), ("k1a1", a), ("k2b2", &b)]);
         assert_eq!(p.children(&id("k0t0")).len(), 2);
+    }
+
+    #[test]
+    fn who_holds_a_task_is_the_claim_on_it_or_on_the_nearest_task_above_it() {
+        let claim = |who: &str| format!("state = \"todo\"\n[claim]\nwho = \"{who}\"\n");
+        // a top, a part under it, two leaves; a second top
+        let rows = |top: &str, part: &str, one: &str| {
+            plan(&[
+                ("aaaa", &task(None, 1.0, top)),
+                ("bbbb", &task(Some("aaaa"), 1.0, part)),
+                ("cccc", &leaf("bbbb", 1.0, one)),
+                ("dddd", &leaf("bbbb", 2.0, "")),
+                ("eeee", &task(None, 2.0, "")),
+            ])
+        };
+        let on = |p: &Plan, t: &str| {
+            p.holder_of(&id(t))
+                .map(|(at, c)| (at.to_string(), c.who.clone()))
+        };
+        let held = |at: &str, who: &str| Some((at.to_string(), who.to_string()));
+
+        // on the leaf
+        let p = rows("", "", &claim("claude-A"));
+        assert_eq!(on(&p, "cccc"), held("cccc", "claude-A"));
+        assert_eq!((on(&p, "dddd"), on(&p, "bbbb")), (None, None));
+        assert_eq!(p.held_by("claude-A"), ids(&["cccc"]));
+        assert_eq!(p.holders(), ["claude-A"]);
+
+        // on its parent: the claim is on the parent only, and holds what is under it
+        let p = rows("", &claim("claude-A"), "");
+        assert_eq!(on(&p, "cccc"), held("bbbb", "claude-A"));
+        assert_eq!(on(&p, "bbbb"), held("bbbb", "claude-A"));
+        assert_eq!(on(&p, "aaaa"), None);
+        assert_eq!(p.held_by("claude-A"), ids(&["bbbb"]));
+
+        // on the top
+        let p = rows(&claim("claude-B"), "", "");
+        assert_eq!(on(&p, "cccc"), held("aaaa", "claude-B"));
+        assert_eq!(on(&p, "eeee"), None);
+        assert_eq!(p.held_by("claude-B"), ids(&["aaaa"]));
+        assert!(p.held_by("claude-A").is_empty());
+
+        // none
+        let p = rows("", "", "");
+        assert_eq!(on(&p, "cccc"), None);
+        assert!(p.held_by("claude-A").is_empty() && p.holders().is_empty());
     }
 }

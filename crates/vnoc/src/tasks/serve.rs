@@ -961,14 +961,7 @@ pub fn log_words(record: &Record) -> String {
                 .map(|w| format!(" · {w}"))
                 .unwrap_or_default()
         ),
-        Record::Claim(r) => format!(
-            "claim · {}{}",
-            r.who,
-            r.branch
-                .as_ref()
-                .map(|b| format!(" on {b}"))
-                .unwrap_or_default()
-        ),
+        Record::Claim(r) => format!("claim · {}", r.who),
         Record::Release(r) => format!("release · {}", word(serde_json::to_value(r.how))),
         Record::Ask(r) => format!("ask · {}", r.text),
         Record::Answer(r) => format!(
@@ -1799,7 +1792,7 @@ mod tests {
         r.leaf_with(
             &store,
             "doing",
-            "[claim]\nwho = \"claude-A\"\nworktree = \"/w\"\n",
+            "[claim]\nwho = \"claude-A\"\n",
             &[
                 T::creates("blog/store/likes.py::save_like", "keep a like"),
                 T::reads("blog/models/like.py::Like", "what it holds"),

@@ -25,7 +25,6 @@ use crate::tasks::compute::compute;
 use crate::tasks::day::{self, Day};
 use crate::tasks::edit::{self, AddSpec, EditSpec, MoveTo};
 use crate::tasks::ghosts;
-use crate::tasks::here::{self, Env};
 use crate::tasks::id::TaskId;
 use crate::tasks::list::{self, ListAsk, NodeAsk};
 use crate::tasks::order::{self, Folds, OrderAsk};
@@ -36,6 +35,7 @@ use crate::tasks::serve::{self, DoAnswer, DoRefusal, Stamp, TaskAnswer};
 use crate::tasks::store::{Store, StoreError, TrashEntry};
 use crate::tasks::task::Role;
 use crate::tasks::told::ListNotes;
+use crate::tasks::who::{self, Env};
 use crate::tours::time;
 use crate::watchdog::timed;
 
@@ -936,12 +936,13 @@ fn do_edit(
     };
     let tree = index.tree(&project.name(), project.prefix());
     let notes = notes::load(project, &tree, plan, store);
-    let you = here::by(
+    let you = who::by(
         &Env {
-            as_flag: Some(here::YOU.to_string()),
+            as_flag: Some(who::YOU.to_string()),
             ..Env::default()
         },
         "",
+        &[],
     );
     let mut taken: std::collections::HashSet<TaskId> = plan.depth_first().into_iter().collect();
     for entry in store.trashed() {

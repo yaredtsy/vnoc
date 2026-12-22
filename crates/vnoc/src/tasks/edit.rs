@@ -757,15 +757,10 @@ fn refused(task: Option<&str>, why: impl Into<String>, fix: impl Into<String>) -
 
 /// `edit <leaf> --node <new address>`: another name or place for a node that is planned and not built (`model/02` §1). **By you** it is made at once, and
 /// every task that reads it from this leaf (`from`) gets the new address in the same write, with a `touch` record each and a line that its brief prints,
-/// *since planned*. **By an agent** on a leaf of the task it holds, `renamed` is a proposal (`tasks::when::who`): nothing changes, and the proposal is kept
-/// as an `answer` in the state `proposed` on the leaf, for *Your turn*. On a leaf of another task: refused.
-pub fn rename(
-    ctx: &Ctx,
-    leaf: &TaskId,
-    new: &str,
-    why: Option<&str>,
-    holds: Option<&TaskId>,
-) -> Checked {
+/// *since planned*. **By an agent** on a leaf its name holds, or one under a task its name holds ([`Plan::holder_of`](super::plan::Plan::holder_of)),
+/// `renamed` is a proposal (`tasks::when::who`): nothing changes, and the proposal is kept as an `answer` in the state `proposed` on the leaf, for *Your
+/// turn*. On a leaf of another task: refused.
+pub fn rename(ctx: &Ctx, leaf: &TaskId, new: &str, why: Option<&str>) -> Checked {
     use super::when::{Name, Who, who};
     let plan = ctx.plan;
     let Some(node) = plan.task(leaf) else {
@@ -817,12 +812,15 @@ pub fn rename(
     }
     let proposal = !ctx.by.is_you() && matches!(who(Name::Renamed), Who::Confirm | Who::You);
     if !ctx.by.is_you() {
-        let held = holds.is_some_and(|h| plan.path_to(leaf).contains(h));
+        let held = plan
+            .holder_of(leaf)
+            .is_some_and(|(_, claim)| claim.who == ctx.by.name);
         if !held {
             return refused(
                 Some(&label),
                 format!(
-                    "{label} is not under a task this worktree holds: an agent proposes a new name only for a leaf of the task it holds"
+                    "{label} is not under a task {} holds: an agent proposes a new name only for a leaf of the task it holds",
+                    ctx.by.name
                 ),
                 "a leaf of another task is asked for with `vnoc task ask`",
             );
@@ -1244,9 +1242,9 @@ pub fn export(plan: &Plan, task: Option<&TaskId>, plans: &BTreeMap<TaskId, Strin
 mod tests {
     use super::*;
     use crate::tasks::code::ListCode;
-    use crate::tasks::here::{By, Env, by};
     use crate::tasks::plan_file::parse;
     use crate::tasks::testplan::Rows;
+    use crate::tasks::who::{By, Env, by};
 
     fn you() -> By {
         by(
@@ -1255,6 +1253,7 @@ mod tests {
                 ..Env::default()
             },
             "",
+            &[],
         )
     }
 

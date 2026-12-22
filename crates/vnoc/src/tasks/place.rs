@@ -1,4 +1,4 @@
-//! Where the store is, and where this worktree's `here.toml` is (`docs/29-tasks/storage/01-where-it-lives.md` §2, `build/03` TK2).
+//! Where the store is (`docs/29-tasks/storage/01-where-it-lives.md` §2, `build/03` TK2).
 //!
 //! The store is a plain folder inside git's **common folder**, so that every worktree of a clone reaches the same one. It is found by **reading
 //! files only**: no git process, here or for it (`build/01` §2). The five rules, in order:
@@ -24,8 +24,6 @@ pub enum Place {
     Git {
         /// git's common folder: the store is `<common>/vnoc/tasks/`
         common: PathBuf,
-        /// this worktree's own git folder: `.git` of the main checkout, `.git/worktrees/<name>` of a linked one. The bare folder when opened on itself
-        own: PathBuf,
         /// the working folder of the main checkout, by reading (`None` for a bare repository)
         main: Option<PathBuf>,
         /// the opened folder is a bare repository (rule 0)
@@ -77,7 +75,6 @@ impl Place {
         if is_bare_folder(opened) {
             let common = real(opened);
             return Ok(Place::Git {
-                own: common.clone(),
                 common,
                 main: None,
                 bare: true,
@@ -95,8 +92,8 @@ impl Place {
     /// `None`: no `.git` entry (rule 4).
     fn from_dot_git(root: &Path) -> Result<Option<Place>, PlaceError> {
         let dot_git = root.join(".git");
-        let (own, common) = if dot_git.is_dir() {
-            (real(&dot_git), real(&dot_git))
+        let common = if dot_git.is_dir() {
+            real(&dot_git)
         } else {
             let text = match fs::read_to_string(&dot_git) {
                 Ok(text) => text,
@@ -134,16 +131,15 @@ impl Place {
                             what: "`commondir`",
                         });
                     }
-                    (own, common)
+                    common
                 }
                 // a submodule: no commondir, its own git folder is the common one
-                Err(_) => (own.clone(), own),
+                Err(_) => own,
             }
         };
         let main = main_checkout(&common);
         Ok(Some(Place::Git {
             common,
-            own,
             main,
             bare: false,
         }))
@@ -154,14 +150,6 @@ impl Place {
         match self {
             Place::Git { common, .. } => common.join("vnoc").join("tasks"),
             Place::NoGit { root } => root.join(".vnoc").join("local").join("tasks"),
-        }
-    }
-
-    /// This worktree's `here.toml`: in its own git folder, which git removes with the worktree. With no git: `.vnoc/local/tasks-here.toml`.
-    pub fn here_file(&self) -> PathBuf {
-        match self {
-            Place::Git { own, .. } => own.join("vnoc").join("here.toml"),
-            Place::NoGit { root } => root.join(".vnoc").join("local").join("tasks-here.toml"),
         }
     }
 
@@ -234,7 +222,6 @@ mod tests {
         assert!(place.is_bare());
         assert_eq!(place.main_checkout(), None);
         assert_eq!(place.store_dir(), bare.join("vnoc").join("tasks"));
-        assert_eq!(place.here_file(), bare.join("vnoc").join("here.toml"));
     }
 
     /// A bare folder inside a repository (a `.git` further up): rule 0 comes first, and the store is the bare folder's, not the outer repository's.
@@ -370,13 +357,7 @@ mod tests {
             ("repository with no commit", &k.nocommit),
         ] {
             let place = place_of(dir);
-            let Place::Git {
-                common,
-                own,
-                main,
-                bare,
-            } = &place
-            else {
+            let Place::Git { common, main, bare } = &place else {
                 panic!("{label}: no git found");
             };
             assert!(!bare, "{label}");
@@ -385,15 +366,9 @@ mod tests {
                 git_path(&k.root, dir, "--git-common-dir"),
                 "{label}: common"
             );
-            assert_eq!(*own, git_path(&k.root, dir, "--git-dir"), "{label}: own");
             assert_eq!(
                 place.store_dir(),
                 common.join("vnoc").join("tasks"),
-                "{label}"
-            );
-            assert_eq!(
-                place.here_file(),
-                own.join("vnoc").join("here.toml"),
                 "{label}"
             );
             // the main checkout: git's first worktree (a submodule lists its git folder: the toplevel answers there; a bare repository has none)
@@ -442,10 +417,6 @@ mod tests {
             }
         );
         assert_eq!(place.store_dir(), k.nogit.join(".vnoc/local/tasks"));
-        assert_eq!(
-            place.here_file(),
-            k.nogit.join(".vnoc/local/tasks-here.toml")
-        );
         assert_eq!(place.main_checkout(), None);
         assert!(!place.is_bare());
         // git agrees there is nothing here
@@ -453,30 +424,15 @@ mod tests {
     }
 
     #[test]
-    fn here_toml_is_in_the_worktrees_own_git_folder_and_goes_with_it() {
-        let k = kinds("here");
-        let place = place_of(&k.linked);
-        let Place::Git { own, common, .. } = &place else {
-            panic!()
-        };
-        assert_ne!(own, common, "a linked worktree has a git folder of its own");
-        assert!(own.starts_with(common.join("worktrees")));
-        let here = place.here_file();
-        std::fs::create_dir_all(here.parent().unwrap()).unwrap();
-        std::fs::write(&here, "who = \"claude-A\"\n").unwrap();
-        let store = place.store_dir();
+    fn the_store_outlives_a_worktree_that_is_removed() {
+        let k = kinds("removed");
+        let store = place_of(&k.linked).store_dir();
         std::fs::create_dir_all(&store).unwrap();
         std::fs::write(store.join("x"), "x").unwrap();
-        // the main checkout's is another file
-        assert_ne!(place_of(&k.main).here_file(), here);
         git(
             &k.root,
             &k.main,
             &["worktree", "remove", "--force", k.linked.to_str().unwrap()],
-        );
-        assert!(
-            !here.exists(),
-            "git removed the worktree's git folder, and here.toml with it"
         );
         assert!(store.join("x").is_file(), "the store is untouched");
         // the other worktree is untouched, and its place is as before
@@ -546,10 +502,7 @@ mod tests {
                 linked.to_str().unwrap(),
             ],
         );
-        let place = place_of(&linked);
-        let Place::Git { own, .. } = &place else {
-            panic!()
-        };
+        let own = git_path(&root, &linked, "--git-dir");
         // the common folder is not where the worktree says
         let commondir = own.join("commondir");
         std::fs::write(&commondir, "../../../elsewhere/.git\n").unwrap();
@@ -589,7 +542,7 @@ mod tests {
         );
     }
 
-    /// No process is started by the code that finds the place, keeps the store, or reads `here.toml` (`build/01` §2).
+    /// No process is started by the code that finds the place, keeps the store, or says who a command is by (`build/01` §2).
     #[test]
     fn the_code_starts_no_process() {
         let needle = concat!("std::pro", "cess");
@@ -597,7 +550,7 @@ mod tests {
         for (name, source) in [
             ("place.rs", include_str!("place.rs")),
             ("store.rs", include_str!("store.rs")),
-            ("here.rs", include_str!("here.rs")),
+            ("who.rs", include_str!("who.rs")),
         ] {
             let code = source.split("#[cfg(test)]").next().unwrap();
             assert!(!code.contains(needle), "{name}");

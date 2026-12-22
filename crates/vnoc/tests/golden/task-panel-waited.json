@@ -2,7 +2,7 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1.1.3  + count_likes                               id likes:count · ready\n under  Miniblog › 1 Add likes › 1.1 Store likes\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude (from 1 Add likes)\n review (kind feature of 1 Add likes)\n\n HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · branch likes-counts · out-of-context claude-B · 2026-12-01T10:40:00Z\n WRITE       + blog/store/likes.py::count_likes     how many likes a post has, zero when it has none\n             + `blog/store/likes.py` does not exist yet: create it if it is not there\n CONTEXT     · blog/models/like.py::Like     what a like holds · planned · created by 1.1.1\n             · blog/store/base.py::Store     the store's own shape, to follow · here\n LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"\n DOCUMENTS   plan.md                   Count the likes of one post. A post that has none has zero, not an error.   ← this task\n             rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n             rules.md                  a like is never deleted by a post's author   ← from 1 Add likes · always\n             docs/style.md  how every part of the blog is written   ← from 1 Add likes\n MORE        vnoc task show likes:count --log · --docs · --rules\n             vnoc task show likes:store\n",
+    "agent_brief": " 1.1.3  + count_likes                               id likes:count · ready\n under  Miniblog › 1 Add likes › 1.1 Store likes\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude (from 1 Add likes)\n review (kind feature of 1 Add likes)\n\n HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · out-of-context claude-B · 2026-12-01T10:40:00Z\n WRITE       + blog/store/likes.py::count_likes     how many likes a post has, zero when it has none\n             + `blog/store/likes.py` does not exist yet: create it if it is not there\n CONTEXT     · blog/models/like.py::Like     what a like holds · planned · created by 1.1.1\n             · blog/store/base.py::Store     the store's own shape, to follow · here\n LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"\n DOCUMENTS   plan.md                   Count the likes of one post. A post that has none has zero, not an error.   ← this task\n             rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n             rules.md                  a like is never deleted by a post's author   ← from 1 Add likes · always\n             docs/style.md  how every part of the blog is written   ← from 1 Add likes\n MORE        vnoc task show likes:count --log · --docs · --rules\n             vnoc task show likes:store\n",
     "brief": {
       "assigned": {
         "from": {
@@ -107,7 +107,6 @@
       },
       "handoff": {
         "at": "2026-12-01T10:40:00Z",
-        "branch": "likes-counts",
         "by": "claude-B",
         "next": "write test_count_likes first",
         "tried": "a SQL count: the store is a dictionary",
@@ -222,7 +221,7 @@
         "by": "claude-B",
         "id": "e2",
         "kind": "claim",
-        "text": "claude-B on likes-counts",
+        "text": "claude-B",
         "when": "2026-12-01 10:00"
       },
       {
@@ -384,7 +383,6 @@
         "skills": []
       },
       "handoff": {
-        "branch": "likes-counts",
         "by": "claude-B",
         "next": "write test_count_likes first",
         "tried": "a SQL count: the store is a dictionary",

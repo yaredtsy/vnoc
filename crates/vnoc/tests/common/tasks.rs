@@ -70,6 +70,21 @@ pub fn set_state(root: &Path, id: &str, state: &str) {
     });
 }
 
+/// Writes a `[claim]` on a task, by hand: `who` has it.
+pub fn set_claim(root: &Path, id: &str, who: &str) {
+    patch_task(root, id, |text| {
+        format!("{text}\n[claim]\nwho = \"{who}\"\nsince = 2026-12-01T10:00:00Z\n")
+    });
+}
+
+/// Gives a session its name in the store's `names.toml`, by hand.
+pub fn set_name(root: &Path, session: &str, name: &str) {
+    let file = store_dir(root).join("names.toml");
+    let mut text = std::fs::read_to_string(&file).unwrap_or_default();
+    text.push_str(&format!("{session} = \"{name}\"\n"));
+    std::fs::write(file, text).unwrap();
+}
+
 /// Appends lines (each ending `\n`) to a task's log, by hand.
 pub fn append_log(root: &Path, id: &str, lines: &str) {
     use std::io::Write;
@@ -190,9 +205,7 @@ pub fn the_work_by_hand(root: &Path, like: &str, save: &str, count: &str) {
     );
     set_state(root, save, "doing");
     patch_task(root, save, |t| {
-        format!(
-            "{t}\n[claim]\nwho = \"claude-A\"\nworktree = \"/work/likes\"\nbranch = \"likes\"\nsince = 2026-12-01T10:00:00Z\n"
-        )
+        format!("{t}\n[claim]\nwho = \"claude-A\"\nsince = 2026-12-01T10:00:00Z\n")
     });
     append_log(
         root,
@@ -206,7 +219,7 @@ pub fn the_work_by_hand(root: &Path, like: &str, save: &str, count: &str) {
         root,
         count,
         concat!(
-            r#"{"type":"claim","id":"e2","by":"claude-B","at":"2026-12-01T10:00:00Z","who":"claude-B","worktree":"/work/likes-2","branch":"likes-counts"}"#,
+            r#"{"type":"claim","id":"e2","by":"claude-B","at":"2026-12-01T10:00:00Z","who":"claude-B"}"#,
             "\n",
             r#"{"type":"handoff","id":"e3","by":"claude-B","at":"2026-12-01T10:40:00Z","why":"out-of-context","next":"write test_count_likes first","tried":"a SQL count: the store is a dictionary","watch-out":"a post that does not exist"}"#,
             "\n",

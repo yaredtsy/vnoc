@@ -1172,9 +1172,101 @@ fn list_filters_by_state_by_holder_and_to_every_task() {
         ids.iter().all(|i| *i != "k1c1"),
         "a waiting leaf is not ready: {ids:?}"
     );
-    // `--mine` is what this worktree's agent holds; with no `here.toml` that is `you`, and nobody holds anything as `you`
+    // `--mine` is what this command's name holds; here it has no terminal and no agent's variables, and nobody holds anything by the name it gets
     let mine = root.json(&["task", "list", "--mine"]);
     assert_eq!(mine["tasks"].as_array().unwrap().len(), 0);
+}
+
+// ------------------------------------------------------------------------------------------------------------ a task is held by a name
+
+/// The ids `list --mine` prints for a command run in `dir` with `vars`.
+fn mine(p: &Project, dir: &Path, vars: &[(&str, &str)]) -> Vec<String> {
+    let mut command = vnoc(dir, &["task", "list", "--mine", "--json"]);
+    command.envs(vars.iter().copied());
+    let out = command.output().unwrap();
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+    value["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| p.stable(t["id"].as_str().unwrap()))
+        .collect()
+}
+
+/// The variables of an agent session of Claude Code.
+fn session(id: &str) -> [(&str, &str); 2] {
+    [("CLAUDECODE", "1"), ("CLAUDE_CODE_SESSION_ID", id)]
+}
+
+#[test]
+fn a_name_holds_the_same_task_in_the_main_checkout_and_in_a_linked_worktree() {
+    let p = project("mine-worktrees");
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .current_dir(&p.root)
+            .output()
+            .expect("git runs");
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+    };
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "fixture"]);
+    let linked = scratch("mine-linked").join("linked");
+    git(&[
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "other",
+        linked.to_str().unwrap(),
+    ]);
+    let vars = [("VNOC_AGENT", "claude-A")];
+    assert_eq!(mine(&p, &p.root, &vars), ["k1b2"]);
+    assert_eq!(mine(&p, &linked, &vars), ["k1b2"]);
+}
+
+#[test]
+fn two_sessions_in_one_checkout_each_see_what_their_own_name_holds() {
+    let p = project("mine-two");
+    // `session-b` planned, so it is `claude-A`, which holds `k1b2`
+    tasks::set_name(&p.root, "session-c", "claude-C");
+    tasks::set_claim(&p.root, &p.id("k1c3"), "claude-C");
+    assert_eq!(mine(&p, &p.root, &session("session-b")), ["k1b2"]);
+    assert_eq!(mine(&p, &p.root, &session("session-c")), ["k1c3"]);
+}
+
+#[test]
+fn list_mine_holding_nothing_prints_nothing_and_takes_no_name() {
+    let p = project("mine-none");
+    let before = tasks::snapshot(&p.root);
+    assert!(mine(&p, &p.root, &[("VNOC_AGENT", "you")]).is_empty());
+    assert!(mine(&p, &p.root, &session("session-new")).is_empty());
+    assert_eq!(
+        tasks::snapshot(&p.root),
+        before,
+        "`names.toml` and the rest are as they were"
+    );
+}
+
+#[test]
+fn a_new_session_is_never_given_a_name_that_holds_a_task() {
+    let mut p = with_top("holder-name");
+    // a name given with `--as` holds a task and has no line in `names.toml`
+    tasks::set_claim(&p.root, &p.id("m0a1"), "claude-A");
+    assert!(mine(&p, &p.root, &session("session-1")).is_empty());
+    p.plan("likes.toml", By::Agent("session-1"));
+    assert_eq!(log_by(&p, "k1a0"), "claude-B");
+    let names = std::fs::read_to_string(tasks::store_dir(&p.root).join("names.toml")).unwrap();
+    assert_eq!(names.trim(), "session-1 = \"claude-B\"");
 }
 
 #[test]
@@ -1910,12 +2002,9 @@ fn your_edit_node_on_a_planned_node_makes_its_readers_follow_and_their_brief_say
 #[test]
 fn an_agents_edit_node_changes_no_address_is_kept_as_a_proposed_renamed_and_is_on_turn() {
     let p = project("rename-agent");
-    // the agent holds a task: `here.toml`, in the worktree's own git folder
-    std::fs::write(
-        p.root.join(".git/vnoc/here.toml"),
-        format!("who = \"claude-A\"\ntask = \"{}\"\n", p.id("k1a0")),
-    )
-    .unwrap();
+    // the agent's name holds the task above the leaf
+    tasks::set_name(&p.root, "session-a", "claude-C");
+    tasks::set_claim(&p.root, &p.id("k1a0"), "claude-C");
     let mut command = p.command(&[
         "task",
         "edit",
@@ -1946,9 +2035,9 @@ fn an_agents_edit_node_changes_no_address_is_kept_as_a_proposed_renamed_and_is_o
     let mut command = p.command(&[
         "task",
         "edit",
-        "f2w2",
+        "f2w3",
         "--node",
-        "blog/feed.py::build_feed2",
+        "tests/test_feed.py::test_follows",
         "--why",
         "no",
     ]);
@@ -1957,6 +2046,11 @@ fn an_agents_edit_node_changes_no_address_is_kept_as_a_proposed_renamed_and_is_o
         .env("CLAUDE_CODE_SESSION_ID", "session-a");
     let out = command.output().unwrap();
     assert_eq!(code(&out), 2);
+    assert!(
+        p.said(&out).contains("is not under a task claude-C holds"),
+        "{}",
+        p.said(&out)
+    );
 }
 
 #[test]

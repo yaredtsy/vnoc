@@ -7,7 +7,7 @@ the files
 ├── 3. documents               any files in a task's folder, any names
 ├── 4. log.jsonl               the records
 ├── 5. the store's own files   store.toml · rev · lock · journal.json · answers.jsonl · settings.toml · beats/ · checked/ · trash/
-├── 6. here.toml               who works in this worktree · the claim
+├── 6. who works, and on what  a session, its name, the task it holds
 └── 7. rules for every file
 ```
 
@@ -62,15 +62,10 @@ check       = "pytest tests/test_checkout.py"
 made        = 2026-12-01T09:02:00Z
 by          = "you"                   # or "claude-A via you"
 
-[claim]                               # only while someone has it. branch, base, main: only with git
+[claim]                               # only while someone has it
 who      = "claude-D"
 via      = "yared"
-worktree = "/Users/yared/work/minicart-fix-stock-leak"
-branch   = "fix-stock-leak"
-machine  = "yareds-mbp"
 since    = 2026-12-01T10:40:00Z
-base     = "3fa9c1e5b2d40f6a8c0e1d3b5a7f9e2c4d6b8a0f"   # the worktree's commit when it was taken
-main     = "9b21d04c7e3a5f1b8d2c6e0a4f9b3d7c1e5a8f20"   # the main branch's commit at that moment
 
 [[touch]]
 role = "changes"
@@ -205,7 +200,6 @@ from = "you"                          # or "answer:f12"
 | rewritten whole, atomically, under the lock, for every change | small file; `write_atomic` |
 | **not** in it: the number `2.3`, ready, waiting, quiet, flags, computed needs, a parent's anything, the beat | computed. The beat changes every minute and would rewrite the file for nothing |
 | times are UTC | |
-| `worktree` is an absolute path of this machine, with `machine` beside it | a claim from another machine is shown as that, later |
 
 **`due = "2026-12-20"`**: when the task must be done, a day with no time. It is typed (D53): in the plan file, approved with the plan, or by
 you with `edit --due <date>`; `--due none` removes it; a value that is not a day is refused; each change is the note `edit` writes. The
@@ -233,7 +227,7 @@ Every record has: `type` · `id` (`e1`, `e2`…, per task, never reused; in `ans
 |---|---|
 | `by` | whose act it was: `you`, an agent's name (`claude-D`), or `vnoc` when the core did it by itself (a hash taken again, a recheck) |
 | `at` | UTC, to the second: `2026-12-01T10:44:00Z` |
-| a commit (`claim`'s `base` and `main`, `finish`, `passed`) | the full hash, 40 characters. With no git it is absent |
+| a commit (`finish`, `passed`) | the full hash, 40 characters. With no git it is absent |
 | a hash of a node (`seen`, `passed`) | the tours' hash (`tours/hash.rs`): 16 hexadecimal characters |
 | a task (`with`, `a`, `b`, `while`, `because.task`) | its id |
 | a record (`on`, `upto`) | its id: `e7` |
@@ -247,7 +241,7 @@ A `?` marks a key that may be absent; an absent key is not written. The keys are
 | **`made`** | the core | `how`: `plan` \| `add` | the first line |
 | **`note`** | anyone | `text` · `command`? · `result`? | a line said; or what was just done, the command, and what came of it |
 | **`state`** | the core | `from` · `to` · `why`? | every change of the stored state: approved, taken, finished, passed, dropped |
-| **`claim`** | the core | `who` · `worktree` · `branch`? · `base`? · `main`? | taken. With no git there is no branch, base or main |
+| **`claim`** | the core | `who` | taken |
 | **`release`** | the core | `how`: `finish` \| `hand-back` \| `taken-over` \| `stopped` | let go |
 | **`ask`** | an agent | `text` · `options`?: [text…] · `pick`?: a number from 1 · `why` · `kind`: `question` \| `approval` | a question, open. With no options there is no pick |
 | **`answer`** | you, an agent, or the core alone | `q`: what is answered, one object with one shape in both files: `on` (the id of an `ask` record), or `name` · `node`? · `with`? (a question the core asks: a meeting, a drift, any situation; `with` is the other task) · `a` · `b` (the two tasks of a meeting between two units: in `answers.jsonl` only, never `with` there; `a` is the one whose id sorts first) · `option`?: a word, for a question the core asks · `pick`?: a number, for an `ask`, as its `pick` · `text`? · `why`? · `state`: `proposed` \| `answered` \| `reopened` | the one record for every answer ([`../model/00`](../model/00-one-rule.md) §6). A question the core asks is computed and not stored; its answer is. `proposed`: an agent's pick that waits for you (`confirm`). An answer has `option` or `pick`, never both; neither, when it is words (`text`) or `reopened` |
@@ -266,7 +260,7 @@ One line of each type, as it is written, from the log of the leaf `k7f3` (`answe
 ```json
 {"type":"made","id":"e1","by":"claude-A","at":"2026-12-01T09:02:00Z","how":"plan"}
 {"type":"state","id":"e2","by":"you","at":"2026-12-01T09:30:00Z","from":"proposed","to":"todo","why":"approved with Add discount codes"}
-{"type":"claim","id":"e3","by":"claude-D","at":"2026-12-01T10:40:00Z","who":"claude-D","worktree":"/Users/yared/work/minicart-fix-stock-leak","branch":"fix-stock-leak","base":"3fa9c1e5b2d40f6a8c0e1d3b5a7f9e2c4d6b8a0f","main":"9b21d04c7e3a5f1b8d2c6e0a4f9b3d7c1e5a8f20"}
+{"type":"claim","id":"e3","by":"claude-D","at":"2026-12-01T10:40:00Z","who":"claude-D"}
 {"type":"note","id":"e4","by":"claude-D","at":"2026-12-01T10:41:12Z","text":"a declined card raises CardDeclined, not PaymentError","command":"pytest tests/test_checkout.py -k declined","result":"1 failed: CardDeclined not caught"}
 {"type":"touch","id":"e5","by":"claude-D","at":"2026-12-01T10:41:30Z","how":"added","touch":{"role":"reads","node":"app/payments.py::CardDeclined","why":"which errors a declined card raises"}}
 {"type":"seen","id":"e6","by":"vnoc","at":"2026-12-01T10:41:30Z","node":"app/checkout.py::checkout_order","was":"5d20a1c47be093f2","now":"7f03b2d9e41ca658"}
@@ -324,29 +318,27 @@ the lock was **1.7 – 2.1 s** at 50 ms and **1.3 – 2.0 s** at 5 ms (never the
 5 s. *Moving* `rev` out of the lock shortens the wait to about 20 ms and loses increments, which is why it is not done. **Windows**: not
 run here; TK2's race test, in CI on `windows-latest`, is the answer there.
 
-## 6. `here.toml`: who works in this worktree
+## 6. Who works, and on what
 
-```toml
-# <this worktree's own git folder>/vnoc/here.toml
-who     = "claude-D"                  # the name this worktree's agent works under
-via     = "yared"                     # git's user.name, read once
-agent   = "claude"                    # which program (agents/03)
-session = "0b6e…"                     # the agent's own session id, when a hook or `run` gave it
-task    = "k2b0"                      # the task it holds
-leaf    = "k7f3"                      # the leaf it is on
-```
+**A task is held by a session's name**, and all of it is in the store. No place is part of it: no folder, no worktree, no branch,
+no machine. Three steps:
+
+| From | To | Kept in |
+|---|---|---|
+| the id the agent program gives its session, in the environment of every command it runs | the session | with the agent program |
+| the session | its **name** | `<store>/names.toml` |
+| the name | **the task it holds** | the `[claim]` of that task's `task.toml` (§2): `who` |
 
 | Rule | Why |
 |---|---|
-| written by `vnoc task next` / `take` / `run`; read by every other `vnoc task` command run in that worktree | an agent types `vnoc task note "…"` and nothing else: the worktree says who it is and what it is on |
-| the name: `--as <name>` when given; else `<agent>-<letter>`, the first letter free in the store (`claude-A`, `claude-B`, `codex-A`) | two sessions in two worktrees are two names |
-| **who a command is by**, in this order: **1.** `--as <name>` or `VNOC_AGENT=<name>`: that agent (`--as you`: you) · **2.** a known agent program's variables (Claude Code: `CLAUDECODE`, `AI_AGENT`; each program's are in [`../agents/03`](../agents/03-agent-and-model.md) §3, TK0 check 5): an agent, named from its session (Claude Code's is `CLAUDE_CODE_SESSION_ID`, seen in its environment 2026-12-12; other programs': check 5) · **3.** none of these, and standard input is a terminal: **you**, even in a checkout an agent holds · **4.** none of these, and no terminal: **not known**, treated as an agent: its plan comes out proposed, and what only you may do (approve, pass, answer a question that is `you`'s) is refused with *run it again with `--as you`*; its records say `by: "unknown"` | when it cannot tell, it gives the lesser power. Measured 2026-12-12: Claude Code started through its SDK runs its commands with no terminal on standard input |
-| **one session, one name**, before and after `next`: a session's first write (`plan`, `ask`, `note`, `next`) takes the first free name (`claude-A`) and writes it into `<store>/names.toml` under the lock, keyed by the session's id; every later command of that session is that name, and `here.toml`'s `who` is copied from it. `--as` and `VNOC_AGENT` give the name and need no line | a planner has no `next`, and in phase 1 a planner and a worker share one checkout |
+| the name: `--as <name>` when given; else `<agent>-<letter>`, the first letter free in the store (`claude-A`, `claude-B`, `codex-A`) | two sessions are two names |
+| **who a command is by**, in this order: **1.** `--as <name>` or `VNOC_AGENT=<name>`: that agent (`--as you`: you) · **2.** a known agent program's variables (Claude Code: `CLAUDECODE`, `AI_AGENT`; each program's are in [`../agents/03`](../agents/03-agent-and-model.md) §3, TK0 check 5): an agent, named from its session (Claude Code's is `CLAUDE_CODE_SESSION_ID`, seen in its environment 2026-12-12; other programs': check 5) · **3.** none of these, and standard input is a terminal: **you** · **4.** none of these, and no terminal: **not known**, treated as an agent: its plan comes out proposed, and what only you may do (approve, pass, answer a question that is `you`'s) is refused with *run it again with `--as you`*; its records say `by: "unknown"` | when it cannot tell, it gives the lesser power. Measured 2026-12-12: Claude Code started through its SDK runs its commands with no terminal on standard input |
+| **one session, one name**: a session's first write (`plan`, `ask`, `note`, `next`) takes the first free name (`claude-A`) and writes it into `<store>/names.toml` under the lock, keyed by the session's id; every later command of that session is that name. `--as` and `VNOC_AGENT` give the name and need no line. A read takes no name | a planner has no `next`, and in phase 1 a planner and a worker share one checkout |
+| **a new session is never given a name that holds a task** | a name given with `--as` has no line in `names.toml`, and the session that got it would hold its task |
 | a command of yours (approve, pass, answer) run by a known agent program (row 2) is logged `by: "you, through <agent>"`: its tool asked you first ([`../agents/02`](../agents/02-commands.md) §2, D22) | |
 | **this guards against mistakes, not lying**: an agent can type `--as you`. The log records who claimed what, and the skill forbids it | |
 | **a claim** is the `[claim]` table of the task's `task.toml`, written under the store's lock after reading the file again: if it has a claim, the command fails and says whose | one write wins, with no ref |
-| a claim on a task covers its leaves; the leaf in hand is `leaf` here and a `claim` record in that leaf's log | |
-| the worktree is removed (`git worktree remove`): git deletes its folder, and `here.toml` with it. The claim stays in the store, and says *its worktree is gone* | a claim never disappears by itself; it is a `quiet` for you |
+| a claim on a task covers everything under it | |
 
 ## 7. Rules for every file
 

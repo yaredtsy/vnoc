@@ -20,7 +20,6 @@ use super::address::{Address, Kind};
 use super::day::{Day, NOT_A_DAY};
 use super::id::TaskId;
 use crate::tours::hash::Hash;
-use crate::tours::record::Commit;
 
 // ------------------------------------------------------------------------------------------------------------------ words
 
@@ -405,26 +404,15 @@ impl Touch {
     }
 }
 
-/// `[claim]`: who has the task, and where (`storage/02` §2). `branch`, `base` and `main` only with git.
+/// `[claim]`: who has the task (`storage/02` §2). A name and no place.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Claim {
     pub who: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via: Option<String>,
-    pub worktree: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub branch: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub machine: Option<String>,
     /// UTC, as TOML writes a time
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<String>,
-    /// the worktree's commit when it was taken: 40 characters
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub base: Option<Commit>,
-    /// the main branch's commit at that moment
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub main: Option<Commit>,
 }
 
 /// `[lead]`: which agent, which model (`model/10` §4).
@@ -1273,9 +1261,7 @@ pub(crate) mod tests {
             (claim.who.as_str(), claim.via.as_deref()),
             ("claude-D", Some("yared"))
         );
-        assert_eq!(claim.branch.as_deref(), Some("fix-stock-leak"));
         assert_eq!(claim.since.as_deref(), Some("2026-12-01T10:40:00Z"));
-        assert_eq!(claim.base.as_ref().unwrap().as_str().len(), 40);
         assert_eq!(leaf.touches.len(), 4);
         let write = leaf.write().unwrap();
         assert_eq!(
@@ -1367,7 +1353,6 @@ check  = "pytest -q"
 # before the claim
 [claim]
 who      = "claude-D"
-worktree = "/w"
 shape    = "unknown inside a known table"
 
 [[touch]]
@@ -1399,7 +1384,7 @@ a = 1
             )
         );
         // a field in a known table, and a field in a touch
-        f.claim.as_mut().unwrap().branch = Some("fix".to_string());
+        f.claim.as_mut().unwrap().via = Some("yared".to_string());
         f.description = Some("another line that says it too".to_string());
         let after = f.print();
         for kept in [
@@ -1414,7 +1399,7 @@ a = 1
         ] {
             assert!(after.contains(kept), "{kept} is kept:\n{after}");
         }
-        assert!(after.contains("branch = \"fix\""), "{after}");
+        assert!(after.contains("via = \"yared\""), "{after}");
         assert!(
             after.contains("description = \"another line that says it too\""),
             "{after}"
@@ -1425,7 +1410,7 @@ a = 1
             again.description.as_deref(),
             Some("another line that says it too")
         );
-        assert_eq!(again.claim.unwrap().branch.as_deref(), Some("fix"));
+        assert_eq!(again.claim.unwrap().via.as_deref(), Some("yared"));
     }
 
     #[test]
@@ -1540,12 +1525,7 @@ a = 1
         f.claim = Some(Claim {
             who: "claude-D".into(),
             via: Some("yared".into()),
-            worktree: "/w".into(),
-            branch: Some("b".into()),
-            machine: Some("m".into()),
             since: Some("2026-12-01T10:40:00Z".into()),
-            base: Some(Commit::parse("3fa9c1e5b2d40f6a8c0e1d3b5a7f9e2c4d6b8a0f").unwrap()),
-            main: Some(Commit::parse("9b21d04c7e3a5f1b8d2c6e0a4f9b3d7c1e5a8f20").unwrap()),
         });
         f.lead = Some(Agent {
             agent: Some("claude".into()),

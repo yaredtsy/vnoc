@@ -19,7 +19,6 @@ use crate::cli::{Failure, Global, out};
 use crate::tasks::address::Address;
 use crate::tasks::code::IndexCode;
 use crate::tasks::edit::{self, AddSpec, EditSpec, MoveTo};
-use crate::tasks::here::{self, Env};
 use crate::tasks::id::TaskId;
 use crate::tasks::place::Place;
 use crate::tasks::plan::{Plan, fold_with};
@@ -27,6 +26,7 @@ use crate::tasks::plan_file::answer::Answer;
 use crate::tasks::plan_file::{self, Checked, Ctx, Intent, Refusal};
 use crate::tasks::store::{Store, StoreError};
 use crate::tasks::task::Role;
+use crate::tasks::who::{self, Env};
 use crate::tours::time;
 
 // ------------------------------------------------------------------------------------------------------------------ the common walk
@@ -171,7 +171,7 @@ async fn run(
     let intent = intent_of(plan)?;
     let names = world.store.read_names();
     let env = Env::from_process(as_name);
-    let by = here::by(&env, &names);
+    let by = who::by(&env, &names, &plan.holders());
     let notes_and_code = {
         let index = world
             .opened
@@ -235,8 +235,9 @@ async fn run(
     }
     let now = time::now();
     let written = store.write::<String, StoreError>(|change| {
-        let by = here::by(&env, &change.names_text());
-        if let Some(text) = here::take_name(&by, &change.names_text()) {
+        // the names and the claims as they are under the lock
+        let by = who::by(&env, &change.names_text(), &change.plan().holders());
+        if let Some(text) = who::take_name(&by, &change.names_text()) {
             change.put_names(&text);
         }
         checked.write(change, &by.text(), &now)?;
@@ -673,13 +674,6 @@ pub async fn edit(global: &Global, args: &TaskEditArgs) -> Result<(), Failure> {
             None => (l.trim().to_string(), String::new()),
         })
         .collect();
-    let holds = {
-        let project = crate::cli::project::open_without_driver(global)?;
-        Place::find(&project)
-            .ok()
-            .and_then(|p| here::Here::read(&p).ok())
-            .and_then(|h| h.task)
-    };
     run(
         global,
         Verb::Edit,
@@ -689,13 +683,7 @@ pub async fn edit(global: &Global, args: &TaskEditArgs) -> Result<(), Failure> {
         |ctx, plan| {
             let id = id_of(plan, global, "task edit", &args.id)?;
             if let Some(node) = &args.node {
-                return Ok(edit::rename(
-                    ctx,
-                    &id,
-                    node,
-                    args.why.as_deref(),
-                    holds.as_ref(),
-                ));
+                return Ok(edit::rename(ctx, &id, node, args.why.as_deref()));
             }
             Ok(edit::edit(
                 ctx,

@@ -107,11 +107,12 @@ pub async fn list(global: &Global, args: &TaskListArgs) -> Result<(), Failure> {
             .state
             .as_deref()
             .map(|s| s.replace('-', " ").to_lowercase());
+        let mine = w.plan.held_by(&w.who);
         let tasks: Vec<ListRow> = ids
             .iter()
+            .filter(|t| !args.mine || mine.contains(t))
             .map(|t| row_of(w, t))
             .filter(|r| want.as_ref().is_none_or(|s| r.shown == *s))
-            .filter(|r| !args.mine || r.held_by.as_deref() == Some(w.who.as_str()))
             .collect();
         Ok(Listed {
             store: true,

@@ -52,7 +52,7 @@ $ vnoc task note "moved the body into the try"
 
 | Rule | Why |
 |---|---|
-| the inbox is computed: the records of the tasks this worktree holds (`here.toml`), written by someone else, after the last `read` record | no second file to keep true |
+| the inbox is computed: the records of the tasks this session's name holds, written by someone else, after the last `read` record | no second file to keep true |
 | printing it writes the `read` record | it is shown once |
 | **a message that must not be missed refuses the write**: after a `sent-back`, a `stop`, **a change by someone else to the plan of the leaf in hand** (its touches, its ripple, its `plan.md`: the core keeps a hash of each when the leaf is taken), or a situation set to `agent`, `confirm` or `you` on the leaf in hand, the commands that write (`note`, `touch`, `finish`) fail with the message and exit code `3`, until the agent has run `vnoc task show <id>` or answered | a tour's Stop (tours D10): the agent's next write reads it and is refused. An agent cannot say "I did not see it" |
 | **a quiet mark on the leaf in hand is one line in the inbox, and refuses nothing**: the words above it changed (`parent-changed`), something was learned beside it (`learned`). The line says what changed and the command that shows it: *"the plan of Miniblog changed: + a comment has an author. `vnoc task show k2a1 --changes`. Still right, or change your plan."* `finish` says it once more while it is not answered | the holder meets it at its next command, not at its next leaf. It may not matter to this leaf at all, so it does not stop the work |
@@ -75,10 +75,10 @@ answers in the hook's own form. Four uses:
 
 | Hook | Runs | `vnoc task hook` does | It gives |
 |---|---|---|---|
-| **when a session starts** | once | writes the session's id (and the model, which this event carries) into `here.toml`; prints the brief of the leaf in hand, if any | a session that was restarted knows where it was. The id is what `run --resume` needs later |
+| **when a session starts** | once | writes nothing into a file; prints the brief of the started leaf under what the session's name holds, if any | a session that was restarted knows where it was: the same id is the same name, and the claim is in the store |
 | **after a tool is used** | often | touches `beats/<leaf>`. If the inbox has a message that must not be missed, puts it in front of the model | **alive** without guessing from files (D24); **told at once**, in the middle of a step |
 | **before a file is edited** | on every edit | asks: is this file one a touch of the leaf in hand names (or the rest of such a file)? If not: a line for the model, *"`app/orders.py` is not in your plan. Say so first: `vnoc task touch …`"*. If another unit's `doing` leaf writes a node in that file: says who | **leaving the plan is said first** becomes something the tool reminds, not something the skill hopes. Whether it only warns or refuses the edit is the row `left-the-plan` of the table |
-| **when the agent wants to stop** | at the end of a turn | if this worktree holds a leaf that is `doing` with no `finish`, `hand-back` or `ask` since it was taken: answers "do not stop", with *"You hold 2.3. Finish it, hand it back with a note, or ask."* Once; a second stop is let through, and the core writes the handoff's read half alone | **an agent cannot go silent with a leaf in its hands** |
+| **when the agent wants to stop** | at the end of a turn | if the session's name holds a leaf that is `doing` with no `finish`, `hand-back` or `ask` since it was taken: answers "do not stop", with *"You hold 2.3. Finish it, hand it back with a note, or ask."* Once; a second stop is let through, and the core writes the handoff's read half alone | **an agent cannot go silent with a leaf in its hands** |
 
 | Rule | Why |
 |---|---|
@@ -91,7 +91,7 @@ Its limit: it reaches an agent **that is running**. A session that ended is reac
 
 ## 4. Way 3: wait
 
-`vnoc task wait` blocks until something is in the inbox or a need of what this worktree holds is met, prints it, and exits. The
+`vnoc task wait` blocks until something is in the inbox or a need of what this session's name holds is met, prints it, and exits. The
 skill's loop: *nothing ready and something open → `wait` → act → `wait`*.
 
 | Exit | Means |

@@ -29,7 +29,7 @@ longer text and the pictures; this file has what the first build needs.
 | **drift** | the code under a task changed, and the task did not do it ([`04`](04-drift-and-as-built.md)) |
 | **situation** | anything that may need someone to decide: two tasks that meet, code that moved, a quiet claim. It is a question the core asks, and it has a name and a family ([`05`](05-situations-and-settings.md)) |
 | **close** | what happens to a task when its last child is finished: its check, its review, its commit ([`00`](00-one-rule.md) §3) |
-| **claim** | who has a task now, and where it is worked. On any task; it covers everything under it ([`00`](00-one-rule.md) §4) |
+| **claim** | says who has a task now. On any task; it covers everything under it ([`00`](00-one-rule.md) §4) |
 | **log** | what was said and done about a task, in order |
 | **check** | the command that proves a task |
 | **kind** | your word for a task, with an icon and an instruction ([`00`](00-one-rule.md) §7) |

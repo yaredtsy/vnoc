@@ -5,7 +5,7 @@
  assigned claude (from 1 Add likes)
  review (kind feature of 1 Add likes)
 
- HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · branch likes-counts · out-of-context claude-B · 2026-12-01T10:40:00Z
+ HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · out-of-context claude-B · 2026-12-01T10:40:00Z
  WRITE       + blog/store/likes.py::count_likes     how many likes a post has, zero when it has none
              + `blog/store/likes.py` does not exist yet: create it if it is not there
  CONTEXT     · blog/models/like.py::Like     what a like holds · planned · created by 1.1.1

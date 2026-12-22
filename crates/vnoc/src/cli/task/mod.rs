@@ -29,6 +29,7 @@ use crate::tasks::place::Place;
 use crate::tasks::plan::{Plan, Problem};
 use crate::tasks::store::Store;
 use crate::tasks::told::ListNotes;
+use crate::tasks::who::{self, Env};
 
 pub async fn run(global: &Global, command: &TaskCommand) -> Result<(), Failure> {
     out::mark_errors();
@@ -75,7 +76,7 @@ pub struct World<'w> {
     pub computed: &'w Computed<'w>,
     pub ctx: Ctx<'w>,
     pub store: &'w Store,
-    /// who holds things here: this worktree's name, or `you`
+    /// the name this command is by, as a write would find it: what `list --mine` is held by
     pub who: String,
 }
 
@@ -86,9 +87,6 @@ pub async fn with_world<T>(
 ) -> Result<Option<T>, Failure> {
     let project = open_without_driver(global)?;
     let place = Place::find(&project).map_err(|e| Failure::Environment(e.to_string()))?;
-    let who = crate::tasks::here::Here::read(&place)
-        .map(|h| h.who().to_string())
-        .unwrap_or_else(|_| "you".to_string());
     let store = Store::open(place).in_project(project.git_root());
     if !store.exists() {
         return Ok(None);
@@ -108,6 +106,13 @@ pub async fn with_world<T>(
     let code = IndexCode::new(&opened.project, &index);
     let computed = compute(&loaded.plan, &code);
     let tree = index.tree(&opened.project.name(), opened.project.prefix());
+    // a read takes no name: nothing is written to `names.toml`
+    let who = who::by(
+        &Env::from_process(None),
+        &store.read_names(),
+        &loaded.plan.holders(),
+    )
+    .name;
     let notes: ListNotes = notes::load(&opened.project, &tree, &loaded.plan, &store);
     let logs: BTreeMap<TaskId, Log> = loaded
         .plan

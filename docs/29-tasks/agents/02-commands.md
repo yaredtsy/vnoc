@@ -66,13 +66,13 @@ commands
 
 | Rule | Why |
 |---|---|
-| **a command with no id means the leaf in hand** (`here.toml`): `note`, `touch`, `finish`, `hand-back`, `ask` | an agent in a worktree types the least possible; and cannot write to a leaf it does not hold |
+| **a command with no id means the started leaf** under what this session's name holds: `note`, `touch`, `finish`, `hand-back`, `ask` | an agent types the least possible; and cannot write to a leaf it does not hold |
 | every command prints the inbox first ([`01`](01-reaching-the-agent.md) §2), from TK19, with the hooks | |
 | **a text that breaks a rule is refused when it is written, with every reason at once** (tours D9) | the agent is in a loop with a shell: it reads the refusal and sends it again |
 | `--json` on every command, with `"schema": 1` | as the rest of `vnoc` |
 | long texts come from a file or standard input: `--body-file <f>\|-` wherever a `"<text>"` is | an agent's quoting breaks on the third backtick |
 | a refusal names the command that would work | *errors that teach* (21.02 §4) |
-| an agent writes only where its worktree holds a claim, plus `plan`, `ask` and `note --on <id>` anywhere | it cannot write to a leaf it does not hold |
+| an agent writes only on a task its name holds, plus `plan`, `ask` and `note --on <id>` anywhere | it cannot write to a leaf it does not hold |
 | **yours are not on the agent's allow list** (D22). The list written by `vnoc agent install` has the *read* and *agent's* groups by name. One of yours, run by an agent, makes its tool ask you | your click, by the tool that already asks you things |
 | a command of yours run inside an agent's session (the program's own environment says so: Claude Code sets `CLAUDECODE`) is logged `by: "you, through <agent>"` | when you did say yes to the prompt, the log still shows how it came |
 | **who a command is by** ([`../storage/02`](../storage/02-the-files.md) §6): `--as` or `VNOC_AGENT` · a known agent program · a terminal is you · else **not known**: treated as an agent, and what only you may do is refused with *run it again with `--as you`* | when it cannot tell, it gives the lesser power |
@@ -89,7 +89,7 @@ change how the rest is read:
         A code typed at checkout takes a percentage off the total. …
 
  SENT BACK   by you 10:44 · "Return None for an unknown code, do not raise."            ← only if there is one
- HANDOFF     next: … · tried: … · branch discount-codes @ 3fa9c1e · check ✗ 1 failing   ← only if there is one
+ HANDOFF     next: … · tried: … · check ✗ 1 failing                                     ← only if there is one
  CHANGED SINCE PLANNED                                                                  ← only if there is drift
              ✎ app/checkout.py::checkout_order   changed on main by 9b21d04 · +14 −9
              answer first: vnoc task answer q7 still-right --why "<why>" | replanned
@@ -281,12 +281,12 @@ already proposed: likes (k1a0), the same 5 tasks. Nothing written.
 
 | Verb | Refused when | Writes |
 |---|---|---|
-| `next` | nothing is ready (it says what is waiting, and for what); the unit is held by another | the claim, `here.toml`, a `claim` record, the touches' drift check |
+| `next` | nothing is ready (it says what is waiting, and for what); the unit is held by another | the claim, a `claim` record, the touches' drift check |
 | `note` | no leaf in hand; a message that must be read first | one record, a beat |
 | `touch` | the node is not found (and the role is not `creates`); the `why` is missing or empty of meaning | the touch, a `touch` record; flags are computed at once and printed |
-| `ask` | fewer than two options; no pick | an `ask` record. The leaf *needs you*; `here.toml` lets go of the leaf, not of the unit |
+| `ask` | fewer than two options; no pick | an `ask` record. The leaf *needs you* |
 | `finish` | no leaf in hand; `changed` is missing; a need of the leaf is no longer met | runs the check, a `finish` record with the check's result and the worktree's commit, as built computed and kept; state `review` |
-| `hand-back` | `why` not one of the six (`out-of-context` · `out-of-time` · `stopped` · `taken-over` · `too-big` · `waiting`); `next` missing (but for `waiting`: the brief says what it waits for) | a `handoff` record; state `todo`, or `draft` for `too-big`; the claim is let go, the branch stays written in the log. For `waiting` only the leaf is let go: the agent keeps its unit, and `next` gives the next ready leaf |
+| `hand-back` | `why` not one of the six (`out-of-context` · `out-of-time` · `stopped` · `taken-over` · `too-big` · `waiting`); `next` missing (but for `waiting`: the brief says what it waits for) | a `handoff` record; state `todo`, or `draft` for `too-big`; the claim is let go. For `waiting` only the leaf is let go: the agent keeps its unit, and `next` gives the next ready leaf |
 
 ## 6. Your verbs
 

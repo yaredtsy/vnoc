@@ -1072,7 +1072,6 @@ export interface TaskHandoffNote {
   next: string | null;
   tried: string | null;
   watch_out: string | null;
-  branch: string | null;
 }
 
 /** Where a node is: *here*, *planned* (and by which task), or *nowhere*. */

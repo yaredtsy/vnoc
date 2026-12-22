@@ -36,14 +36,6 @@ export function Notices({ sections }: { sections: TaskSections }) {
               </Line>
             ),
           )}
-          {handoff.branch !== null && (
-            <Line part="handoff-line">
-              <span className="flex-none text-muted-foreground">branch</span>
-              <span className="min-w-0 font-[family-name:var(--editor-font)]" data-mono>
-                {handoff.branch}
-              </span>
-            </Line>
-          )}
           <Line className="text-muted-foreground">
             <span>
               {handoff.why} · {handoff.by}

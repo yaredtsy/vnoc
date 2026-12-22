@@ -1330,7 +1330,6 @@ mod tests {
         fs::create_dir_all(&common).unwrap();
         let place = Place::Git {
             common: common.clone(),
-            own: common,
             main: None,
             bare: false,
         };
@@ -1400,7 +1399,6 @@ mod tests {
         fs::create_dir_all(&common).unwrap();
         let place = Place::Git {
             common: common.clone(),
-            own: common.clone(),
             main: None,
             bare: false,
         };
@@ -1424,7 +1422,6 @@ mod tests {
         fs::create_dir_all(&common).unwrap();
         let store = Store::open(Place::Git {
             common: common.clone(),
-            own: common.clone(),
             main: None,
             bare: false,
         });

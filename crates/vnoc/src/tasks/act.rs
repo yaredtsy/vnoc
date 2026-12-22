@@ -7,7 +7,7 @@
 //! **The arrows are data.** [`ARROWS`] is the table of `model/01` §2, from → to, by whom, with which verb, for the verbs of this step; every state change
 //! [`act`] makes is one row of it, so a change that is not an arrow cannot be written (`model/00` §8, S7). The test of this step walks the same table.
 //!
-//! **Who a command is by** is TK5's (`here.rs`): [`Who`] is what a `By` comes to for a verb that is only yours. You, or you *through* a known agent
+//! **Who a command is by** is TK5's (`who.rs`): [`Who`] is what a `By` comes to for a verb that is only yours. You, or you *through* a known agent
 //! program (its tool asked you first, D22), may. A writer that is not known is refused, naming `--as you`; a named agent is refused.
 
 use std::collections::HashSet;
@@ -16,13 +16,13 @@ use serde::Serialize;
 
 use super::compute::{Computed, NeedKind};
 use super::ghost_tree::Presence;
-use super::here::{By, Env, Kind as ByKind};
 use super::id::TaskId;
 use super::log::{EntryId, Head, Log, Record, SentBack};
 use super::plan::Plan;
 use super::plan_file::{Pending, Refusal, append, said};
 use super::store::{Change, StoreError, TrashEntry};
 use super::task::{Role, Stored};
+use super::who::{By, Env, Kind as ByKind};
 
 // ------------------------------------------------------------------------------------------------------------------ who
 
@@ -1170,7 +1170,7 @@ mod tests {
 
     #[test]
     fn who_is_you_through_a_known_program_only_when_no_name_was_given() {
-        use super::super::here::{Env, by};
+        use super::super::who::{Env, by};
         let program = Env {
             program: Some("claude".to_string()),
             session: Some("s1".to_string()),
@@ -1178,7 +1178,7 @@ mod tests {
         };
         // a known program, no name: yours, through it
         assert_eq!(
-            who(&by(&program, ""), &program),
+            who(&by(&program, "", &[]), &program),
             Who::You {
                 through: Some("claude".to_string())
             }
@@ -1189,7 +1189,7 @@ mod tests {
             ..program.clone()
         };
         assert_eq!(
-            who(&by(&named_you, ""), &named_you).text(),
+            who(&by(&named_you, "", &[]), &named_you).text(),
             "you, through claude"
         );
         // a name given is an agent's, in the program too
@@ -1198,25 +1198,28 @@ mod tests {
             ..program.clone()
         };
         assert_eq!(
-            who(&by(&named, ""), &named),
+            who(&by(&named, "", &[]), &named),
             Who::Agent("claude-D".to_string())
         );
         let var = Env {
             vnoc_agent: Some("claude-D".to_string()),
             ..program
         };
-        assert_eq!(who(&by(&var, ""), &var), Who::Agent("claude-D".to_string()));
+        assert_eq!(
+            who(&by(&var, "", &[]), &var),
+            Who::Agent("claude-D".to_string())
+        );
         // a terminal is you; nothing at all is not known
         let terminal = Env {
             terminal: true,
             ..Env::default()
         };
         assert_eq!(
-            who(&by(&terminal, ""), &terminal),
+            who(&by(&terminal, "", &[]), &terminal),
             Who::You { through: None }
         );
         let none = Env::default();
-        assert_eq!(who(&by(&none, ""), &none), Who::Unknown);
+        assert_eq!(who(&by(&none, "", &[]), &none), Who::Unknown);
     }
 
     /// A task with a step of three leaves and a branch of drafts; all proposed.

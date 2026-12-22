@@ -81,11 +81,10 @@ any worktree exists, and each worktree made later sees that plan.
 `.git` entry above it, the folder is its own root, and rule 0 is read on the opened folder first (a bare folder inside another repository is
 still bare). The answer is written in full in [`../build/03`](../build/03-phase-1-files-and-commands.md) TK2.
 
-Two more small places, beside the store:
+One more small place, beside the store:
 
 | Place | Is | Why not in the store |
 |---|---|---|
-| `<this worktree's own git folder>/vnoc/here.toml` | who works in this worktree, and on what ([`02`](02-the-files.md) §6). For the main checkout: `.git/vnoc/here.toml`. For a linked one: `.git/worktrees/<name>/vnoc/here.toml` | it is about one worktree. Git removes that folder with the worktree, and the file with it |
 | `.vnoc/vnoc.toml`, `[tasks]` | the team's settings ([`../model/05`](../model/05-situations-and-settings.md) §3) | committed, on purpose |
 
 ## 3. The three places compared
@@ -179,7 +178,6 @@ The folder is laid out for that day, which costs nothing now:
 | one folder per task, the parent on the child | two machines that add two tasks never touch one file |
 | `log.jsonl` and `answers.jsonl`: lines only added, each with an id | V-NOC merges two copies by taking every line once, in time order. Git's own line merge is not asked |
 | `task.toml`: small, and what changes most (the state, the claim) is also in the log | when two machines changed one `task.toml`, the newer log decides |
-| a claim names its machine | a claim from another machine is shown, not trusted as alive |
 | `format = 1` in the store | a newer store is opened read-only (the rule of `vnoc.toml`) |
 
 Not designed further here. It is written when two people ask for it.
