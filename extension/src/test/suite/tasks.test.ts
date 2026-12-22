@@ -245,7 +245,8 @@ suite("the task panel", () => {
     this.timeout(60_000);
     const save = await idOf("save_like");
     const likes = await idOf("Add likes");
-    api.tasksClick(`row:${save}`);
+    // the row is the side bar's and the source below is the canvas's: two pages answer in either order. A click on a task already selected changes nothing to wait for, so its answer could come after the source's and take the selection back
+    if (api.taskSelected() !== save) api.tasksClick(`row:${save}`);
     await until("the panel of save_like", () => lastPanel()?.id === save && lastPanel()!.sections !== null, 30_000);
     const docs = sections().documents.docs;
     assert.deepStrictEqual(docs.map((d) => [d.at, d.always, d.from, d.n]), [["rules.md", true, "Miniblog", null], ["rules.md", true, "Add likes", null], ["docs/style.md", true, "Add likes", null]], "the top's first, then the part's: documents of any name, marked always, none of them its own");
