@@ -16,10 +16,11 @@ use super::compute::{self, Computed, DueMark, Shown};
 use super::day::Day;
 use super::ghost_tree::Presence;
 use super::id::TaskId;
-use super::log::{HandoffWhy, Log, Record};
+use super::log::{AnswerState, HandoffWhy, Log, Record};
 use super::plan::Plan;
 use super::task::{CommitMark, Role, Stored, Touch};
 use super::told::{self, Held, Level, Notes, Source, Told};
+use super::turn;
 use super::who::wrote;
 
 /// Lines of rules a brief shows in full; past them each source is one line (`model/09` §6).
@@ -82,6 +83,9 @@ pub struct Brief {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sent_back: Option<SentBackLine>,
     pub handoff: Option<Handoff>,
+    /// what an agent proposed for the task and you have not answered, the new words only: `title "Like a post"`, one line for each proposal
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub proposed: Vec<String>,
     /// what changed in what it was planned against: *`a.py::f` is now `a.py::g`* (`model/02` §1). The lines of its log that begin `since planned: `
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub since_planned: Vec<String>,
@@ -245,6 +249,9 @@ pub struct SentBackLine {
     pub by: String,
     pub at: String,
     pub text: String,
+    /// what was refused, when it is a proposal of new words or a new name
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -800,6 +807,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
             .collect(),
         sent_back: sent_back(ctx, task),
         handoff: handoff(ctx, task),
+        proposed: proposed(ctx, task),
         since_planned: since_planned(ctx, task),
         write,
         context,
@@ -967,6 +975,20 @@ fn meets(ctx: &Ctx, task: &TaskId) -> Vec<MeetLine> {
         .collect()
 }
 
+/// The proposals that wait on the task, so that a second session does not propose them again. A dropped task has none.
+fn proposed(ctx: &Ctx, task: &TaskId) -> Vec<String> {
+    let Some(log) = ctx.logs.get(task) else {
+        return Vec::new();
+    };
+    if ctx.plan.state(task) == Some(Stored::Dropped) {
+        return Vec::new();
+    }
+    turn::open_proposals(log)
+        .into_iter()
+        .map(|(_, answer)| new_words(answer))
+        .collect()
+}
+
 /// The lines of the log that say what changed since the task was planned: a node it reads has another name.
 fn since_planned(ctx: &Ctx, task: &TaskId) -> Vec<String> {
     let Some(log) = ctx.logs.get(task) else {
@@ -982,26 +1004,49 @@ fn since_planned(ctx: &Ctx, task: &TaskId) -> Vec<String> {
 }
 
 /// The last `sent-back` of the log, while nothing has answered it: a later finish, a later change of state (an approval, a drop), or a pass ends it.
+/// A refused proposal is also answered by the next proposal, or your yes to one.
 fn sent_back(ctx: &Ctx, task: &TaskId) -> Option<SentBackLine> {
     let log = ctx.logs.get(task)?;
     let at = log
         .records
         .iter()
         .rposition(|r| matches!(r, Record::SentBack(_)))?;
-    if log.records[at + 1..]
-        .iter()
-        .any(|r| matches!(r, Record::State(_) | Record::Finish(_) | Record::Passed(_)))
-    {
-        return None;
-    }
     let Record::SentBack(s) = &log.records[at] else {
         return None;
     };
+    let refused = log.records.iter().find_map(|r| match r {
+        Record::Answer(a) if a.head.id == s.on && a.state == AnswerState::Proposed => Some(a),
+        _ => None,
+    });
+    if log.records[at + 1..].iter().any(|r| {
+        matches!(r, Record::State(_) | Record::Finish(_) | Record::Passed(_))
+            || refused.is_some() && matches!(r, Record::Answer(_))
+    }) {
+        return None;
+    }
     Some(SentBackLine {
         by: s.head.by.clone(),
         at: s.head.at.clone(),
         text: s.text.clone(),
+        about: refused.map(new_words),
     })
+}
+
+/// What a proposal wants, the new words only: `title "Like a post"`.
+fn new_words(answer: &super::log::Answer) -> String {
+    let mut words = Vec::new();
+    if let Some(address) = &answer.text {
+        words.push(format!("name `{address}`"));
+    }
+    for (what, reword) in [
+        ("title", &answer.title),
+        ("description", &answer.description),
+    ] {
+        if let Some(r) = reword {
+            words.push(format!("{what} \"{}\"", r.now));
+        }
+    }
+    words.join(" · ")
 }
 
 /// The note a holder wrote when it let go. It is for whoever starts the task again, and stays until they write a note on it or it is finished.
@@ -1381,6 +1426,12 @@ pub fn print(brief: &Brief, style: &dyn Style) -> String {
             reviewers.because()
         ));
     }
+    for words in &brief.proposed {
+        out.push_str(&format!(
+            " {} {words}\n",
+            style.paint(Tone::Dim, "proposed:")
+        ));
+    }
     out.push('\n');
     for p in parts(brief) {
         part(style, &mut out, &p.name, &p.lines);
@@ -1421,10 +1472,13 @@ pub fn parts(brief: &Brief) -> Vec<Part> {
             &mut all,
             "SENT BACK",
             &[format!(
-                "by {} {} · \"{}\"",
+                "by {} {} · \"{}\"{}",
                 sent.by,
                 clock(&sent.at),
-                sent.text
+                sent.text,
+                sent.about
+                    .as_ref()
+                    .map_or(String::new(), |a| format!(" · refused: {a}"))
             )],
         );
     }

@@ -337,7 +337,7 @@ export function TasksSection() {
             ) : (
               <div role="list" aria-label="Your turn">
                 {turn.rows.map((r) => (
-                  <TurnRowView key={`${r.id}:${r.kind}:${r.since}`} row={r} selected={r.id === selected} onClick={() => selectTask(r.id)} />
+                  <TurnRowView key={`${r.id}:${r.kind}:${r.since}:${r.buttons[0]?.verb}`} row={r} selected={r.id === selected} onClick={() => selectTask(r.id)} />
                 ))}
               </div>
             )

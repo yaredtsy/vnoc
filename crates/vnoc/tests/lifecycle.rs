@@ -6884,6 +6884,97 @@ fn a_click_is_the_verb_of_the_command_by_you_a_refusal_has_every_reason_and_writ
     core.finish();
 }
 
+#[test]
+fn a_proposal_has_accept_and_refuse_on_its_row_and_each_button_is_the_answer_by_you() {
+    let (root, ids) = tasks_proposed("answer");
+    let (mut core, _) = tasks_core(&root);
+    let likes = id_of(&ids, "likes:likes");
+    let save = id_of(&ids, "likes:save");
+    core.request("vnoc/tasksTurn", Value::Null).unwrap();
+    let done = core
+        .request("vnoc/tasksDo", json!({ "verb": "approve", "id": likes }))
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    // an agent takes the unit and proposes new words for a task in it
+    let agent = |args: &[&str]| {
+        let out = vnoc_task(&root, args, "", Some("session-b"));
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    agent(&["take", likes]);
+    agent(&["edit", save, "--title", "Keep likes"]);
+    core.wait_for_tasks_rev(store_rev(&root));
+    let row = |core: &mut Core| {
+        core.request("vnoc/tasksTurn", Value::Null).unwrap()["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["kind"] == "proposal")
+            .cloned()
+    };
+    let proposed = row(&mut core).expect("a row");
+    assert!(
+        proposed["about"]
+            .as_str()
+            .unwrap()
+            .starts_with("a proposal · claude-"),
+        "{proposed}"
+    );
+    let words = proposed["words"][0].as_str().unwrap();
+    assert!(
+        words.starts_with("title ") && words.ends_with("→ \"Keep likes\""),
+        "{words}"
+    );
+    assert_eq!(
+        verbs_of(&proposed["buttons"]),
+        ["accept-replanned", "refuse-replanned"]
+    );
+    assert_eq!(proposed["buttons"][1]["ask"]["kind"], "line");
+    let before = std::fs::read_to_string(tasks::task_dir(&root, save).join("task.toml")).unwrap();
+
+    // a no with no line is refused; with one, the row is gone and nothing changed
+    let refused = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "refuse-replanned", "id": save, "line": " " }),
+        )
+        .unwrap();
+    assert_eq!(refused["ok"], false, "{refused}");
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "refuse-replanned", "id": save, "line": "the old name says more" }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    assert!(
+        done["text"].as_str().unwrap().contains("nothing changed"),
+        "{done}"
+    );
+    assert_eq!(row(&mut core), None);
+    assert_eq!(
+        before,
+        std::fs::read_to_string(tasks::task_dir(&root, save).join("task.toml")).unwrap()
+    );
+
+    agent(&["edit", save, "--title", "Keep likes"]);
+    core.wait_for_tasks_rev(store_rev(&root));
+    let done = core
+        .request(
+            "vnoc/tasksDo",
+            json!({ "verb": "accept-replanned", "id": save }),
+        )
+        .unwrap();
+    assert_eq!(done["ok"], true, "{done}");
+    assert_eq!(row(&mut core), None);
+    let after = std::fs::read_to_string(tasks::task_dir(&root, save).join("task.toml")).unwrap();
+    assert!(after.contains("title = \"Keep likes\""), "{after}");
+    core.finish();
+}
+
 /// The row of the tree that has this id.
 fn row_of<'a>(tree: &'a Value, id: &str) -> &'a Value {
     tree["rows"]

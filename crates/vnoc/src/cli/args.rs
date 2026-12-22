@@ -346,7 +346,7 @@ pub enum TaskCommand {
     Plan(TaskPlanArgs),
     /// Adds one task by hand: `vnoc task add "<title>" [--under <id>] [--description "…"] [--creates|--changes|--adds|--removes <node>]`. A top task (no `--under`) needs `--description`.
     Add(TaskAddArgs),
-    /// Changes one task: its title, description, plan, check, kind, due date, labels, run, review stages, the why of a read (`--why … --touch <node>`), or `--node <new address>` for a node not built yet.
+    /// Changes one task: its title, description, plan, check, kind, due date, labels, run, review stages, the why of a read (`--why … --touch <node>`), or `--node <new address>` for a node not built yet. An agent's new title, description or name for an approved task it holds is a proposal: you answer it (`vnoc task answer`).
     Edit(Box<TaskEditArgs>),
     /// Moves a task: `--under <id>`, `--before <id>` or `--after <id>`.
     Move(TaskMoveArgs),
@@ -398,6 +398,12 @@ pub enum TaskCommand {
     Delete(TaskDeleteArgs),
     /// Yours: an entry of the trash comes back. `vnoc task restore <entry>`. Nothing is overwritten.
     Restore(TaskRestoreArgs),
+    /// Yours: yes or no to what an agent proposed, a new title or description for a task, or a new name for a planned node. `vnoc task answer <id> yes` · `vnoc task answer <id> no --why "…"`.
+    ///
+    /// `vnoc task turn` lists what waits. A yes makes the change as your own `edit` does, after checking that the words are still the ones the proposal was written against and, for
+    /// a name, that the node is still not built. A no changes nothing, and the log keeps why. With two proposals on one task (a new name, and new words), `--of renamed` or
+    /// `--of replanned` says which.
+    Answer(TaskAnswerArgs),
     /// Lists the kinds in force, each with its icon, its lines and the file it is from. `--defaults` (yours) writes the ones V-NOC starts a project with that the file does not have.
     ///
     /// A kind is a word on a task (`kind = "bug"`) and a table in `.vnoc/vnoc.toml` that says what the word brings: an `icon`, a `description`, an `instruction` (printed in the
@@ -515,6 +521,39 @@ pub struct TaskApproveArgs {
     /// Leave these out: dropped first, with what is under them.
     #[arg(long, value_name = "ID", num_args = 1..)]
     pub without: Vec<String>,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+/// Your answer to a proposal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum AnswerWord {
+    Yes,
+    No,
+}
+
+/// Which proposal, when two wait on one task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum AnswerOf {
+    Renamed,
+    Replanned,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskAnswerArgs {
+    #[arg(
+        value_name = "ID",
+        help = "the task a proposal waits on, or the start of its id"
+    )]
+    pub id: String,
+    #[arg(value_name = "yes|no")]
+    pub word: AnswerWord,
+    /// Why: a no says it.
+    #[arg(long, value_name = "LINE")]
+    pub why: Option<String>,
+    /// Which proposal, when two wait on the task.
+    #[arg(long, value_name = "WHICH")]
+    pub of: Option<AnswerOf>,
     #[arg(long = "as", value_name = "NAME")]
     pub as_name: Option<String>,
 }

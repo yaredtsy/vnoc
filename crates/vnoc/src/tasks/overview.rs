@@ -27,7 +27,7 @@ use super::list::{
     self, Crumb, ListAsk, ListDue, ListRow, PlanHint, crumbs_of, gather, plan_hint, plural,
     time_words,
 };
-use super::log::{Log, Record};
+use super::log::{AnswerState, Log, Record};
 use super::order::is_idea;
 use super::plan::{Plan, Problem};
 use super::sections::{self, NodeRef};
@@ -439,6 +439,7 @@ fn verb_of(record: &Record, root: bool) -> Option<String> {
             (_, to) => format!("moved to {}", to.as_str()),
         },
         Record::Ask(_) => "asked about".to_string(),
+        Record::Answer(a) if a.state == AnswerState::Proposed => "proposed".to_string(),
         Record::Answer(_) => "answered".to_string(),
         Record::SentBack(_) => "sent back".to_string(),
         Record::Handoff(_) => "handed over".to_string(),
@@ -639,11 +640,13 @@ pub fn overview(
     let yours: Vec<TurnRowView> = turn::your_turn(plan, computed, logs)
         .into_iter()
         .filter(|row| {
+            // a proposal may wait on a finished task: it is yours to answer all the same
             in_scope.contains(&row.task)
-                && !matches!(
-                    act::stored_of(plan, &row.task),
-                    Stored::Done | Stored::Dropped
-                )
+                && (row.proposal.is_some()
+                    || !matches!(
+                        act::stored_of(plan, &row.task),
+                        Stored::Done | Stored::Dropped
+                    ))
         })
         .map(|row| turn_row(plan, &row, now))
         .collect();

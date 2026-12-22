@@ -16,7 +16,7 @@ use super::{Core, State, blocking, internal, open_project, ready_project, test_m
 use crate::cli::task::{notes, plan as plan_answer, you};
 use crate::index::Index;
 use crate::protocol;
-use crate::tasks::act::{self, Verb, Who};
+use crate::tasks::act::{self, NotAnswered, Verb, Who, YesNo};
 use crate::tasks::address::Address;
 use crate::tasks::backlog::{self, BacklogAsk};
 use crate::tasks::board::{self, BoardAsk};
@@ -755,6 +755,47 @@ fn focus_of(text: Option<&str>) -> Result<Option<TaskId>, ResponseError> {
         .map_err(|why| ResponseError::new(async_lsp::ErrorCode::INVALID_PARAMS, why))
 }
 
+/// The button of a proposal's row: `accept-<of>` · `refuse-<of>` is your yes and your no of `vnoc task answer`.
+fn answer_of(params: &protocol::TasksDoParams) -> Option<YesNo> {
+    let (word, of) = params.verb.split_once('-')?;
+    let yes = match word {
+        "accept" => true,
+        "refuse" => false,
+        _ => return None,
+    };
+    act::ANSWERED.contains(&of).then(|| YesNo {
+        yes,
+        why: params.line.clone(),
+        of: Some(of.to_string()),
+    })
+}
+
+/// `vnoc task answer`, **by you**, as the command does it.
+fn do_answer(
+    store: &Store,
+    project: &crate::project::Project,
+    index: &Index,
+    id: &TaskId,
+    said_so: &YesNo,
+) -> DoAnswer {
+    let code = IndexCode::new(project, index);
+    let loaded = store.read();
+    let who = Who::You { through: None };
+    match act::answer_now(store, &code, &who, id, said_so, &time::now()) {
+        Ok((answered, _)) => DoAnswer {
+            ok: true,
+            text: you::answered_text(&loaded.plan, &answered),
+            refusals: Vec::new(),
+        },
+        Err(NotAnswered::Refused(refusals)) => refused(&refusals),
+        Err(NotAnswered::Store(e)) => refused(&[Refusal::new(
+            None,
+            format!("the store could not be written: {e}"),
+            "look again: `vnoc task turn`",
+        )]),
+    }
+}
+
 /// A refusal as the screen is told it: every reason, and the text the command would print.
 fn refused(refusals: &[Refusal]) -> DoAnswer {
     DoAnswer {
@@ -806,6 +847,9 @@ fn do_verb(state: &State, params: &protocol::TasksDoParams) -> Result<DoAnswer, 
         Ok(mut found) => found.remove(0),
         Err(refusal) => return Ok(refusal),
     };
+    if let Some(said_so) = answer_of(params) {
+        return Ok(do_answer(&store, project, &index, &id, &said_so));
+    }
     let verb = match params.verb.as_str() {
         "approve" | "approve-without" => {
             let without = match ids(params.without.as_deref().unwrap_or_default()) {
@@ -828,7 +872,7 @@ fn do_verb(state: &State, params: &protocol::TasksDoParams) -> Result<DoAnswer, 
             return Ok(refused(&[Refusal::new(
                 None,
                 format!("`{other}` is not a verb of yours that a button sends"),
-                "approve · send-back · drop · delete · add · edit · move · restore",
+                "approve · send-back · drop · delete · accept-<of> · refuse-<of> · add · edit · move · restore",
             )]));
         }
     };

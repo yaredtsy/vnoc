@@ -68,13 +68,32 @@ pub enum Pending {
     },
     Note(String),
     Touch(log::TouchHow, Box<Touch>),
-    /// an agent's proposal, kept for your yes (`answer`, `state: proposed`): the name of the situation, the node, the new words, and why
-    Proposal {
+    /// an agent's proposal, kept for your yes (`answer`, `state: proposed`)
+    Proposal(Box<Proposal>),
+    /// your yes to one (`answer`, `option: yes`)
+    Accepted {
         name: String,
-        node: Address,
-        text: String,
-        why: String,
+        why: Option<String>,
     },
+    /// your no: the one record of a no (`model/05` §5), on the proposal that was refused
+    SentBack {
+        on: log::EntryId,
+        text: String,
+    },
+}
+
+/// What an agent proposes: the name of the situation, and what would change.
+#[derive(Debug, Clone, Default)]
+pub struct Proposal {
+    pub name: String,
+    /// `renamed`: the node's address now
+    pub node: Option<Address>,
+    /// `renamed`: its new address
+    pub text: Option<String>,
+    /// `replanned`: the new words
+    pub title: Option<log::Reword>,
+    pub description: Option<log::Reword>,
+    pub why: Option<String>,
 }
 
 /// A task that already was there and is written again.
@@ -197,23 +216,41 @@ pub fn append(change: &mut Change, id: &TaskId, by: &str, now: &str, records: &[
                 command: None,
                 result: None,
             }),
-            Pending::Proposal {
-                name,
-                node,
-                text,
-                why,
-            } => Record::Answer(log::Answer {
+            Pending::Proposal(p) => Record::Answer(log::Answer {
                 head,
                 q: log::Q::Situation {
-                    name: name.clone(),
-                    node: Some(node.clone()),
+                    name: p.name.clone(),
+                    node: p.node.clone(),
                     with: None,
                 },
                 option: None,
                 pick: None,
-                text: Some(text.clone()),
-                why: Some(why.clone()),
+                text: p.text.clone(),
+                title: p.title.clone(),
+                description: p.description.clone(),
+                why: p.why.clone(),
                 state: log::AnswerState::Proposed,
+            }),
+            Pending::SentBack { on, text } => Record::SentBack(log::SentBack {
+                head,
+                on: *on,
+                text: text.clone(),
+                instead: None,
+            }),
+            Pending::Accepted { name, why } => Record::Answer(log::Answer {
+                head,
+                q: log::Q::Situation {
+                    name: name.clone(),
+                    node: None,
+                    with: None,
+                },
+                option: Some("yes".to_string()),
+                pick: None,
+                text: None,
+                title: None,
+                description: None,
+                why: why.clone(),
+                state: log::AnswerState::Answered,
             }),
             Pending::Touch(how, touch) => Record::Touch(log::TouchRecord {
                 head,

@@ -27,7 +27,10 @@ pub mod answer;
 mod build;
 mod rules;
 
-pub use build::{Checked, Ctx, Intent, NewTask, Pending, Rewritten, append, check, check_changed, check_saying};
+pub use build::{
+    Checked, Ctx, Intent, NewTask, Pending, Proposal, Rewritten, append, check, check_changed,
+    check_saying,
+};
 pub use rules::short_name;
 
 // ------------------------------------------------------------------------------------------------------------------ what a refusal is

@@ -29,7 +29,7 @@ export function YourTurn({ turn, selected, onClose }: { turn: TasksTurn | null; 
       ) : (
         <div role="list" aria-label="Your turn">
           {turn.rows.map((r) => (
-            <TurnRowView key={`${r.id}:${r.kind}:${r.since}`} row={r} selected={r.id === selected} onClick={() => look(r.id)} onButton={(b) => press(r.id, b)} />
+            <TurnRowView key={`${r.id}:${r.kind}:${r.since}:${r.buttons[0]?.verb}`} row={r} selected={r.id === selected} onClick={() => look(r.id)} onButton={(b) => press(r.id, b)} />
           ))}
         </div>
       )}

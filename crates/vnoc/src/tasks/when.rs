@@ -60,6 +60,8 @@ pub enum Name {
     Similar,
     /// a planned node gets another name or place (`plan-change`)
     Renamed,
+    /// an agent changes the title or the description of an approved task under what it holds (`plan-change`)
+    Replanned,
     /// a plan or a split **you** wrote (`your-plan`)
     YourPlan,
     /// a parent with more children than its limit (`plan-check`, `model/00` §2)
@@ -87,7 +89,7 @@ pub enum Who {
 pub fn who(name: Name) -> Who {
     match name {
         Name::Similar => Who::Agent,
-        Name::Renamed => Who::Confirm,
+        Name::Renamed | Name::Replanned => Who::Confirm,
         Name::YourPlan => Who::Off,
         // `wide` and `single` have a row of their own: `show` in every preset (`model/05` §2). Said, and never a refusal
         Name::Wide | Name::Single => Who::Show,
@@ -264,7 +266,10 @@ mod tests {
     #[test]
     fn balanced_has_the_agent_answer_the_checks_of_a_plan_and_a_plan_by_you_is_approved() {
         assert_eq!(who(Name::Similar), Who::Agent);
-        assert_eq!(who(Name::Renamed), Who::Confirm);
+        assert_eq!(
+            (who(Name::Renamed), who(Name::Replanned)),
+            (Who::Confirm, Who::Confirm)
+        );
         assert_eq!(who(Name::YourPlan), Who::Off);
         assert_eq!((who(Name::Wide), who(Name::Single)), (Who::Show, Who::Show));
     }

@@ -1,4 +1,4 @@
-//! `approve`, `send-back`, `drop`, `delete`, `restore` (`docs/29-tasks/agents/02-commands.md` §6; `build/03` TK6): parse, call `tasks/act.rs`, print.
+//! `approve`, `send-back`, `drop`, `delete`, `restore`, `answer` (`docs/29-tasks/agents/02-commands.md` §6; `build/03` TK6): parse, call `tasks/act.rs`, print.
 //!
 //! Yours, so each is by **you**: at a terminal, with `--as you`, or run by a known agent program (its tool asked you first: D22, logged `you, through
 //! claude`). By a writer that is not known it is refused, naming `--as you`. Every reason is printed at once, exit `2`; nothing is written until there is
@@ -8,11 +8,12 @@ use serde::Serialize;
 
 use super::{pick, print_json, with_world};
 use crate::cli::args::{
-    TaskApproveArgs, TaskDeleteArgs, TaskDropArgs, TaskRestoreArgs, TaskSendBackArgs,
+    AnswerOf, AnswerWord, TaskAnswerArgs, TaskApproveArgs, TaskDeleteArgs, TaskDropArgs,
+    TaskRestoreArgs, TaskSendBackArgs,
 };
 use crate::cli::project::open_without_driver;
 use crate::cli::{Failure, Global, out};
-use crate::tasks::act::{self, Done, Move, Report, Verb, Who};
+use crate::tasks::act::{self, Answered, Done, Move, NotAnswered, Report, Verb, Who, YesNo};
 use crate::tasks::brief::title_of;
 use crate::tasks::id::TaskId;
 use crate::tasks::kinds::Kinds;
@@ -346,6 +347,116 @@ pub async fn send_back(global: &Global, args: &TaskSendBackArgs) -> Result<(), F
         })
     })
     .await
+}
+
+/// Your yes or no, as `--json` has it.
+#[derive(Serialize)]
+struct Told<'a> {
+    written: bool,
+    rev: u64,
+    by: &'a str,
+    task: &'a TaskId,
+    /// `renamed` · `replanned`
+    of: &'a str,
+    yes: bool,
+    words: &'a [String],
+    proposed_by: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    why: Option<&'a str>,
+}
+
+pub async fn answer(global: &Global, args: &TaskAnswerArgs) -> Result<(), Failure> {
+    const COMMAND: &str = "task answer";
+    let env = Env::from_process(args.as_name.as_deref());
+    let said_so = YesNo {
+        yes: args.word == AnswerWord::Yes,
+        why: args.why.clone(),
+        of: args.of.map(|of| {
+            match of {
+                AnswerOf::Renamed => "renamed",
+                AnswerOf::Replanned => "replanned",
+            }
+            .to_string()
+        }),
+    };
+    let walked = with_world(global, |world| {
+        let id = pick(global, COMMAND, world.plan, &args.id)?;
+        let names = world.store.read_names();
+        let by = who::by(&env, &names, &world.plan.holders());
+        let who = act::who(&by, &env);
+        let now = time::now();
+        let (answered, rev) =
+            match act::answer_now(world.store, world.ctx.code, &who, &id, &said_so, &now) {
+                Ok(ok) => ok,
+                Err(NotAnswered::Refused(refusals)) => {
+                    return Err(print_refusals(global, COMMAND, &refusals));
+                }
+                Err(NotAnswered::Store(StoreError::Refused(why))) => {
+                    return Err(print_refusals(
+                        global,
+                        COMMAND,
+                        &[Refusal::new(None, why, "look again: `vnoc task turn`")],
+                    ));
+                }
+                Err(NotAnswered::Store(e)) => return Err(Failure::Environment(e.to_string())),
+            };
+        if global.json {
+            print_json(
+                COMMAND,
+                Told {
+                    written: true,
+                    rev,
+                    by: &who.text(),
+                    task: &answered.task,
+                    of: &answered.name,
+                    yes: answered.yes,
+                    words: &answered.words,
+                    proposed_by: &answered.proposed_by,
+                    why: answered.why.as_deref(),
+                },
+            )
+        } else {
+            out::text(&answered_text(world.plan, &answered))
+        }
+    })
+    .await?;
+    match walked {
+        Some(()) => Ok(()),
+        None => Err(Failure::Usage(
+            "there is no store of tasks here yet: `vnoc task plan` makes one".to_string(),
+        )),
+    }
+}
+
+/// What an answer did, as text: the button on a screen says the same.
+pub(crate) fn answered_text(plan: &Plan, answered: &Answered) -> String {
+    let task = &answered.task;
+    let mut out = format!(
+        "{}: {} · proposed by {}\n",
+        if answered.yes {
+            "accepted"
+        } else {
+            "refused what was proposed, nothing changed"
+        },
+        name(plan, task),
+        answered.proposed_by
+    );
+    for words in &answered.words {
+        out.push_str(&format!("  {words}\n"));
+    }
+    // a new name reaches every task that reads the node
+    let also: Vec<String> = answered
+        .change
+        .rewritten
+        .iter()
+        .filter(|r| r.id != *task)
+        .map(|r| said(plan, &r.id))
+        .collect();
+    if !also.is_empty() {
+        out.push_str(&format!("  read the new name too: {}\n", also.join(" · ")));
+    }
+    out.push_str(&format!("  see it: vnoc task show {task}\n"));
+    out
 }
 
 pub async fn drop_(global: &Global, args: &TaskDropArgs) -> Result<(), Failure> {

@@ -8,7 +8,7 @@ const faceOf = (row: TaskTurnRow): Face => ({ id: row.id, number: row.number, ma
 
 /**
  * One row of *Your turn* (docs/29-tasks/screens/01 §4): **the task row** (mark, number, line), then under it what it is in a few words, how long it has waited, and the core's button. It draws the row as it
- * came; a click on the row selects the task (the panel shows it, with every verb it has), and a click on the button sends the button's verb back (`look` selects).
+ * came; a click on the row selects the task (the panel shows it, with every verb it has), and a click on a button sends the button's verb back (`look` selects). A proposal has its words, before and after, and two buttons.
  */
 export function TurnRowView({ row, selected, onClick, onButton }: { row: TaskTurnRow; selected: boolean; onClick: () => void; onButton?: (button: TaskButton) => void }) {
   return (
@@ -22,10 +22,17 @@ export function TurnRowView({ row, selected, onClick, onButton }: { row: TaskTur
       onClick={onClick}
       right={row.waited ?? undefined}
       second={
-        <span data-part="about" className="truncate text-[11px] text-muted-foreground">
-          {row.about}
-          {row.holds_up > 0 && ` · holds up ${row.holds_up}`}
-        </span>
+        <>
+          <span data-part="about" className="truncate text-[11px] text-muted-foreground">
+            {row.about}
+            {row.holds_up > 0 && ` · holds up ${row.holds_up}`}
+          </span>
+          {row.words?.map((words) => (
+            <span key={words} data-part="words" title={words} className="line-clamp-3 break-words text-[11px] leading-4">
+              {words}
+            </span>
+          ))}
+        </>
       }
       after={row.buttons.map((b) => (
         <Button key={b.verb} type="button" variant={b.primary ? "default" : "outline"} size="xs" data-verb={b.verb} className="flex-none" onClick={() => (onButton ? onButton(b) : doButton(row.id, b))}>

@@ -339,8 +339,15 @@ pub struct Ask {
     pub kind: AskKind,
 }
 
+/// One thing a proposal would reword: what it said when the proposal was written, and what it would say. A description that is none is empty.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reword {
+    pub was: String,
+    pub now: String,
+}
+
 /// The one record for every answer. It has `option` (a word, for a question the core asks) or `pick` (a number, for an `ask`), never both; neither
-/// when it is words (`text`) or `reopened`.
+/// when it is words (`text`, or a proposal's `title` and `description`) or `reopened`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Answer {
     #[serde(flatten)]
@@ -352,6 +359,11 @@ pub struct Answer {
     pub pick: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// a proposal of new words (`replanned`): each with what it was written against
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<Reword>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<Reword>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     pub state: AnswerState,

@@ -1,4 +1,4 @@
-//! Your verbs on a plan: `approve`, `send-back`, `drop`, `delete` (`docs/29-tasks/agents/02-commands.md` §6, `model/01` §2, `build/03` TK6); the two acts of
+//! Your verbs on a plan: `approve`, `send-back`, `drop`, `delete`, `answer` ([`answer`]: your yes or no to an agent's proposal) (`docs/29-tasks/agents/02-commands.md` §6, `model/01` §2, `build/03` TK6); the two acts of
 //! `next` and `take`, **claiming** and **starting** (`loop/5-build/2-l1.md` commit 4), with what one of those commands writes ([`take_up`]); and what
 //! `note`, `finish` ([`close`]) and `hand-back` ([`leave`]) write (commit 5).
 //!
@@ -16,18 +16,21 @@ use std::collections::HashSet;
 
 use serde::Serialize;
 
+use super::code::Code;
 use super::compute::{Computed, NeedKind};
+use super::edit;
 use super::ghost_tree::Presence;
 use super::id::TaskId;
 use super::log::{
-    ClaimRecord, EntryId, Finish, FinishCheck, Handoff, HandoffWhy, Head, Log, Note, Record,
+    ClaimRecord, EntryId, Finish, FinishCheck, Handoff, HandoffWhy, Head, Log, Note, Q, Record,
     Release, ReleaseHow, SentBack, TouchHow, rounds,
 };
 use super::plan::Plan;
-use super::plan_file::{Pending, Refusal, append, said};
-use super::store::{Change, StoreError, TrashEntry};
+use super::plan_file::{Checked, Ctx, Intent, Pending, Refusal, append, said};
+use super::store::{Change, Store, StoreError, TrashEntry};
 use super::task::{Claim, Role, Stored};
-use super::who::{By, Env, Kind as ByKind};
+use super::turn;
+use super::who::{self, By, Env, Kind as ByKind};
 use super::work::{Answer, Leaving, Taking};
 
 // ------------------------------------------------------------------------------------------------------------------ who
@@ -895,6 +898,256 @@ fn delete(plan: &Plan, by: &str, id: &TaskId) -> Result<Done, Vec<Refusal>> {
             tasks: tree,
             let_go: claims_under(plan, id),
         },
+    })
+}
+
+// ------------------------------------------------------------------------------------------------------------------ your answer
+
+/// The proposals `answer` answers: the two names of an agent's proposal (`model/05` §2).
+pub const ANSWERED: [&str; 2] = ["renamed", "replanned"];
+
+/// Your yes or no, as typed.
+#[derive(Debug, Clone, Default)]
+pub struct YesNo {
+    pub yes: bool,
+    /// what a no says: required
+    pub why: Option<String>,
+    /// which proposal, when two wait on the task: `renamed` · `replanned`
+    pub of: Option<String>,
+}
+
+/// What one answer writes.
+#[derive(Debug, Clone)]
+pub struct Answered {
+    pub task: TaskId,
+    /// `renamed` · `replanned`
+    pub name: String,
+    pub yes: bool,
+    /// what was proposed, each word with what it was
+    pub words: Vec<String>,
+    pub proposed_by: String,
+    /// the proposal's own record: a no is on it
+    pub on: EntryId,
+    pub why: Option<String>,
+    /// what a yes makes: the edit or the rename, as your own. Empty on a no
+    pub change: Checked,
+}
+
+impl Answered {
+    /// The change, and on the task's log your answer: a yes is an `answer`, followed by who had proposed it; a no is a `sent-back` on the proposal.
+    pub fn write(&self, change: &mut Change, by: &str, now: &str) -> Result<(), StoreError> {
+        self.change.write(change, by, now)?;
+        let records = if self.yes {
+            vec![
+                Pending::Accepted {
+                    name: self.name.clone(),
+                    why: self.why.clone(),
+                },
+                Pending::Note(format!(
+                    "proposed by {}, and you said yes",
+                    self.proposed_by
+                )),
+            ]
+        } else {
+            vec![Pending::SentBack {
+                on: self.on,
+                text: self.why.clone().unwrap_or_default(),
+            }]
+        };
+        append(change, &self.task, by, now, &records);
+        Ok(())
+    }
+}
+
+/// `answer <id> yes` · `answer <id> no --why "…"`: what it would write, or why not. `ctx` is **by you**: a yes makes the change as your own `edit`
+/// does, after checking that the words are still the ones the proposal was written against, and that a node to rename is still not built.
+pub fn answer(
+    ctx: &Ctx,
+    log: &Log,
+    id: &TaskId,
+    said_so: &YesNo,
+) -> Result<Answered, Vec<Refusal>> {
+    let plan = ctx.plan;
+    let Some(node) = plan.task(id) else {
+        return Err(missing(id));
+    };
+    let verb = if said_so.yes {
+        "yes"
+    } else {
+        "no --why \"…\""
+    };
+    let line = |of: Option<&str>| {
+        let of = of.map_or(String::new(), |n| format!(" --of {n}"));
+        format!("`vnoc task answer {id} {verb}{of}`")
+    };
+    // a task that was dropped took its proposals with it
+    let mut open: Vec<_> = if plan.state(id) == Some(Stored::Dropped) {
+        Vec::new()
+    } else {
+        turn::open_proposals(log)
+            .into_iter()
+            .filter(|(name, _)| ANSWERED.contains(name))
+            .collect()
+    };
+    if open.is_empty() {
+        return Err(refuse(
+            id,
+            plan,
+            "has no proposal that waits for you".to_string(),
+            "what does: `vnoc task turn`".to_string(),
+        ));
+    }
+    if let Some(of) = said_so.of.as_deref() {
+        let there: Vec<String> = open.iter().map(|(n, _)| line(Some(n))).collect();
+        open.retain(|(name, _)| *name == of);
+        if open.is_empty() {
+            return Err(refuse(
+                id,
+                plan,
+                format!("has no `{of}` proposal that waits for you"),
+                there.join("\n"),
+            ));
+        }
+    }
+    let [(name, proposal)] = open.as_slice() else {
+        return Err(refuse(
+            id,
+            plan,
+            "two proposals wait on it: say which one you answer".to_string(),
+            open.iter()
+                .map(|(n, a)| format!("{}: {}", line(Some(n)), turn::proposal_words(a).join(" · ")))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ));
+    };
+    let why = said_so
+        .why
+        .as_deref()
+        .map(str::trim)
+        .filter(|w| !w.is_empty());
+    if !said_so.yes && why.is_none() {
+        return Err(refuse(
+            id,
+            plan,
+            "a no says why".to_string(),
+            line(said_so.of.as_deref()),
+        ));
+    }
+    let change = if !said_so.yes {
+        Checked::default()
+    } else {
+        let again = |what: &str, was: &str, is: &str| {
+            refuse(
+                id,
+                plan,
+                format!(
+                    "the {what} was changed since this was proposed: it was \"{was}\", and it is \"{is}\" now"
+                ),
+                format!(
+                    "`vnoc task answer {id} no --why \"…\"`, or change it yourself: `vnoc task edit {id}`"
+                ),
+            )
+        };
+        let made = if let Some(new) = &proposal.text {
+            let then = match &proposal.q {
+                Q::Situation { node, .. } => node.as_ref(),
+                _ => None,
+            };
+            let is = node.file.write().map(|w| &w.node);
+            if let (Some(then), Some(is)) = (then, is)
+                && then != is
+            {
+                return Err(again("node", &then.to_string(), &is.to_string()));
+            }
+            edit::rename(ctx, id, new, None)
+        } else {
+            let title = node.file.title.as_str();
+            let description = node.file.description.as_deref().unwrap_or("");
+            if let Some(r) = &proposal.title
+                && r.was != title
+            {
+                return Err(again("title", &r.was, title));
+            }
+            if let Some(r) = &proposal.description
+                && r.was != description
+            {
+                return Err(again("description", &r.was, description));
+            }
+            edit::edit(
+                ctx,
+                id,
+                &edit::EditSpec {
+                    title: proposal.title.as_ref().map(|r| r.now.clone()),
+                    description: proposal.description.as_ref().map(|r| r.now.clone()),
+                    ..edit::EditSpec::default()
+                },
+            )
+        };
+        if made.is_refused() {
+            return Err(made.refusals);
+        }
+        made
+    };
+    Ok(Answered {
+        task: id.clone(),
+        name: name.to_string(),
+        yes: said_so.yes,
+        words: turn::proposal_words(proposal),
+        proposed_by: proposal.head.by.clone(),
+        on: proposal.head.id,
+        why: why.map(str::to_string),
+        change,
+    })
+}
+
+/// Why an answer was not written.
+pub enum NotAnswered {
+    Refused(Vec<Refusal>),
+    Store(StoreError),
+}
+
+impl From<StoreError> for NotAnswered {
+    fn from(e: StoreError) -> NotAnswered {
+        NotAnswered::Store(e)
+    }
+}
+
+/// [`answer`] and its write, under the store's lock: everything it is checked against is read there.
+pub fn answer_now(
+    store: &Store,
+    code: &dyn Code,
+    who: &Who,
+    id: &TaskId,
+    said_so: &YesNo,
+    now: &str,
+) -> Result<(Answered, u64), NotAnswered> {
+    only_you(who, "answer").map_err(NotAnswered::Refused)?;
+    let you = who::by(
+        &Env {
+            as_flag: Some(who::YOU.to_string()),
+            ..Env::default()
+        },
+        "",
+        &[],
+    );
+    let bare = store.place().is_bare();
+    let mut writer = store.clone();
+    writer.write::<Answered, NotAnswered>(|change| {
+        let plan = change.plan();
+        let ctx = Ctx {
+            plan: &plan,
+            code,
+            notes: None,
+            by: &you,
+            intent: Intent::New,
+            taken: HashSet::new(),
+            bare,
+            now: now.to_string(),
+            old_plan: None,
+        };
+        let answered = answer(&ctx, &change.log(id), id, said_so).map_err(NotAnswered::Refused)?;
+        answered.write(change, &who.text(), now)?;
+        Ok(answered)
     })
 }
 

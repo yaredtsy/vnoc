@@ -55,6 +55,7 @@ pub async fn run(global: &Global, command: &TaskCommand) -> Result<(), Failure> 
         TaskCommand::HandBack(args) => work::hand_back(global, args).await,
         TaskCommand::Approve(args) => you::approve(global, args).await,
         TaskCommand::SendBack(args) => you::send_back(global, args).await,
+        TaskCommand::Answer(args) => you::answer(global, args).await,
         TaskCommand::Drop(args) => you::drop_(global, args).await,
         TaskCommand::Delete(args) => you::delete(global, args).await,
         TaskCommand::Restore(args) => you::restore(global, args).await,

@@ -1036,7 +1036,7 @@ export interface TaskChoice {
 
 /** One button of a task or of a row of *Your turn*: the verb it sends back, its words, whether the screen leads with it, and what is asked first. */
 export interface TaskButton {
-  /** `approve` · `approve-without` · `send-back` · `delete` · `drop`, and `look` (select the task: no verb of the store) */
+  /** `approve` · `approve-without` · `send-back` · `delete` · `drop` · `accept-<of>` · `refuse-<of>` (your answer to a proposal, `of` = `renamed` | `replanned`), and `look` (select the task: no verb of the store) */
   verb: string;
   label: string;
   primary: boolean;
@@ -1397,7 +1397,9 @@ export interface TaskTurnRow {
   waited: string | null;
   /** the leaves that wait for this one */
   holds_up: number;
-  /** what its button sends: `look` selects the task, and its panel has the verbs */
+  /** a proposal: what would change, each word with what it says now, one line each */
+  words?: string[];
+  /** what its buttons send: `look` selects the task, and its panel has the verbs; a proposal has your yes and your no */
   buttons: TaskButton[];
 }
 
@@ -1425,6 +1427,7 @@ export interface TasksDoParams {
   verb: string;
   /** the task the verb is on; for `restore`, the trash entry */
   id: string;
+  /** `send-back`: the line; `drop`: the why; `refuse-<of>`: why not */
   line?: string;
   without?: string[];
   title?: string;

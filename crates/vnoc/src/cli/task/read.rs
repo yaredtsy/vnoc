@@ -603,7 +603,7 @@ fn aligned_turn(turn: &Turn) -> String {
             if let Some(q) = &r.row.text {
                 // a failed check is V-NOC's word, not somebody's
                 match r.row.kind {
-                    Kind::Review => what.push(q.clone()),
+                    Kind::Review | Kind::Proposal => what.push(q.clone()),
                     _ => what.push(format!("\"{q}\"")),
                 }
             }

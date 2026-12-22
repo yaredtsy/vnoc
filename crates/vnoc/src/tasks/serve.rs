@@ -990,15 +990,23 @@ pub fn log_words(record: &Record) -> String {
         Record::Claim(r) => format!("claim · {}", r.who),
         Record::Release(r) => format!("release · {}", word(serde_json::to_value(r.how))),
         Record::Ask(r) => format!("ask · {}", r.text),
-        Record::Answer(r) => format!(
-            "answer · {}",
-            join(&[
-                r.pick.map(|p| format!("option {p}")),
-                r.option.clone(),
-                r.text.clone(),
-                r.why.clone()
-            ])
-        ),
+        Record::Answer(r) => {
+            // a proposal says what it would change
+            let words = turn::proposal_words(r);
+            format!(
+                "answer · {}",
+                join(&[
+                    r.pick.map(|p| format!("option {p}")),
+                    r.option.clone(),
+                    if words.is_empty() {
+                        r.text.clone()
+                    } else {
+                        Some(words.join(" · "))
+                    },
+                    r.why.clone()
+                ])
+            )
+        }
         Record::Finish(r) => format!(
             "finish · round {}{}",
             r.round,
@@ -1054,7 +1062,8 @@ pub struct Choice {
 /// One button: the verb it sends back, its label, and what is asked first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Button {
-    /// `approve` · `approve-without` · `send-back` · `delete` · `drop`, and `look` (select the task: no verb of the store)
+    /// `approve` · `approve-without` · `send-back` · `delete` · `drop` · `accept-<of>` · `refuse-<of>` (your answer to a proposal, `of` = `renamed` |
+    /// `replanned`), and `look` (select the task: no verb of the store)
     pub verb: &'static str,
     pub label: String,
     /// the one the screen leads with
@@ -1269,7 +1278,10 @@ pub struct TurnRowView {
     pub waited: Option<String>,
     /// the leaves that wait for this one
     pub holds_up: usize,
-    /// what its button sends: `look` selects the task, and its panel has the verbs
+    /// a proposal: what would change, each word with what it says now, one line each
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<String>,
+    /// what its buttons send: `look` selects the task, and its panel has the verbs; a proposal has your yes and your no
     pub buttons: Vec<Button>,
 }
 
@@ -1372,11 +1384,11 @@ pub fn trash(store: &Store, now: i64) -> TrashView {
     }
 }
 
-/// The logs *Your turn* reads: those of the tasks that are not done or dropped (`storage/01` §4).
+/// The logs *Your turn* reads: those of the tasks that are not dropped (`storage/01` §4). A finished task has one too: an agent's proposal may wait on it.
 pub fn turn_logs(plan: &Plan, store: &Store) -> BTreeMap<TaskId, Log> {
     plan.depth_first()
         .into_iter()
-        .filter(|id| !matches!(act::stored_of(plan, id), Stored::Done | Stored::Dropped))
+        .filter(|id| act::stored_of(plan, id) != Stored::Dropped)
         .map(|id| {
             let log = store.read_log(&id);
             (id, log)
@@ -1414,7 +1426,13 @@ pub(super) fn turn_row(plan: &Plan, row: &turn::Row, now: i64) -> TurnRowView {
         Kind::Proposal => (
             "?",
             "needs you",
-            format!("a proposal · {}", row.text.clone().unwrap_or_default()),
+            row.proposal.as_ref().map_or_else(
+                || "a proposal".to_string(),
+                |p| {
+                    let why = p.why.as_ref().map_or(String::new(), |w| format!(" · {w}"));
+                    format!("a proposal · {}{why}", p.by)
+                },
+            ),
         ),
         Kind::Assigned => ("▸", "needs you", "assigned to you".to_string()),
     };
@@ -1433,13 +1451,45 @@ pub(super) fn turn_row(plan: &Plan, row: &turn::Row, now: i64) -> TurnRowView {
             .map(|since| waited_words(since, now)),
         since: row.since.clone(),
         holds_up: row.holds_up,
-        buttons: vec![Button {
-            verb: "look",
-            label: "Look".to_string(),
+        words: row
+            .proposal
+            .as_ref()
+            .map_or_else(Vec::new, |p| p.words.clone()),
+        buttons: match &row.proposal {
+            Some(p) => answer_buttons(plan, id, &p.name),
+            None => vec![Button {
+                verb: "look",
+                label: "Look".to_string(),
+                primary: true,
+                ask: None,
+            }],
+        },
+    }
+}
+
+/// Your yes and your no to a proposal (`vnoc task answer`): the no asks why, as a send-back does.
+fn answer_buttons(plan: &Plan, id: &TaskId, of: &str) -> Vec<Button> {
+    let (accept, refuse) = match of {
+        "renamed" => ("accept-renamed", "refuse-renamed"),
+        _ => ("accept-replanned", "refuse-replanned"),
+    };
+    vec![
+        Button {
+            verb: accept,
+            label: "Accept".to_string(),
             primary: true,
             ask: None,
-        }],
-    }
+        },
+        Button {
+            verb: refuse,
+            label: "Refuse".to_string(),
+            primary: false,
+            ask: Some(Ask::Line {
+                title: format!("Refuse what is proposed for {}", numbered(plan, id)),
+                prompt: "Why not, in a line (the log keeps it)".to_string(),
+            }),
+        },
+    ]
 }
 
 /// The view of *Your turn*, at `now` (seconds since 1970). With a focus, the rows are what waits at or under it; the count stays all of it: it is the number on the TASKS title

@@ -14,13 +14,17 @@ use super::address::Address;
 use super::day::{Day, NOT_A_DAY};
 use super::docs;
 use super::id::TaskId;
-use super::log::TouchHow;
+use super::log::{Reword, TouchHow};
 use super::plan::Plan;
 use super::plan_file::{
-    Checked, Ctx, Intent, Pending, PlanFile, PlanTask, Refusal, Rewritten, check_changed, check_saying,
+    Checked, Ctx, Intent, Pending, PlanFile, PlanTask, Proposal, Refusal, Rewritten, check_changed,
+    check_saying,
 };
 use super::task::{Children, CommitMark, Doc, Need, Reviewer, Role, Stored, TaskFile, Touch, Words};
 use super::told::Notes;
+use super::turn;
+use super::when::{Name, Who, who};
+use super::who::{By, Kind as ByKind};
 
 // ------------------------------------------------------------------------------------------------------------------ what a task allows
 
@@ -61,6 +65,39 @@ pub fn cannot_take_children(plan: &Plan, parent: &TaskId) -> Option<Refusal> {
     } else {
         None
     }
+}
+
+/// Whether the task is under what a name holds: the claim on it, or above it. The one function of an agent's `edit --node`, `--title` and `--description`.
+fn held_by(plan: &Plan, id: &TaskId, name: &str) -> bool {
+    plan.holder_of(id)
+        .is_some_and(|(_, claim)| claim.who == name)
+}
+
+/// Why an agent may not propose on a task it does not hold, and what would work. A writer that is not known holds nothing: it is told how to say
+/// that it is you.
+fn not_held(by: &By, what: &str) -> (String, &'static str) {
+    if by.kind == ByKind::Unknown {
+        (
+            format!(
+                "{what} is yours or its holder's, and this command cannot tell who runs it: no terminal, no agent program's variables, no `--as`"
+            ),
+            "run it again with `--as you`",
+        )
+    } else {
+        (
+            format!(
+                "is not under a task {} holds: an agent proposes {what} only for a task under what it holds",
+                by.name
+            ),
+            "for another task, ask the user",
+        )
+    }
+}
+
+/// Whether what `by` says of an approved task is a proposal that waits for your yes: the one place that asks the setting, for `renamed` and
+/// `replanned` (`model/05` §2; TK12's table changes both). `show` makes it at once.
+fn proposes(by: &By, name: Name) -> bool {
+    !by.is_you() && matches!(who(name), Who::Confirm | Who::You)
 }
 
 /// Whether a touch has a why that `edit --why --touch <node>` may change: a read's. What a leaf does to its node is its `description` (`model/01` §3).
@@ -273,9 +310,28 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
     let mut refusals: Vec<Refusal> = Vec::new();
     let label = ctx.plan.label(id);
     let mut records: Vec<Pending> = Vec::new();
+    // an agent's new words for what you approved: under what it holds only, and then what the setting says. A task that is still proposed or a draft
+    // is edited at once, held or not: nothing approved changes there
+    let at = ctx.plan.state(id);
+    let agents_words = !ctx.by.is_you()
+        && (spec.title.is_some() || spec.description.is_some())
+        && !matches!(at, Some(Stored::Proposed | Stored::Draft));
+    if agents_words {
+        if !held_by(ctx.plan, id, &ctx.by.name) {
+            let (why, fix) = not_held(ctx.by, "new words");
+            refusals.push(Refusal::new(Some(&label), why, fix));
+        } else if at == Some(Stored::Dropped) {
+            refusals.push(Refusal::new(
+                Some(&label),
+                "is dropped: there is nothing to propose on it",
+                format!("see it: `vnoc task show {id}`"),
+            ));
+        }
+    }
+    let proposing = agents_words && proposes(ctx.by, Name::Replanned);
     if let Some(title) = &spec.title {
         // the plan is edited, the history never is: the log says what the title was
-        if *title != file.title {
+        if *title != file.title && !proposing {
             records.push(Pending::Note(format!(
                 "title was \"{}\", now \"{title}\"",
                 file.title
@@ -286,7 +342,7 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
     if let Some(text) = &spec.description {
         let text = text.trim();
         let new = (!text.is_empty()).then(|| text.to_string());
-        if new != file.description {
+        if new != file.description && !proposing {
             records.push(Pending::Note(format!(
                 "description was \"{}\", now \"{}\"",
                 file.description.as_deref().unwrap_or(""),
@@ -564,6 +620,52 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
             ..Checked::default()
         };
     }
+    let mut proposed = Vec::new();
+    if proposing {
+        // the words are checked as if they were made, so that a yes is not refused for them
+        let as_made = check_changed(
+            ctx,
+            vec![Rewritten {
+                id: id.clone(),
+                file: file.clone(),
+                texts: Vec::new(),
+                records: Vec::new(),
+            }],
+        );
+        if as_made.is_refused() {
+            return as_made;
+        }
+        let reword = |was: &str, now: &str| {
+            (was != now).then(|| Reword {
+                was: was.to_string(),
+                now: now.to_string(),
+            })
+        };
+        let proposal = Proposal {
+            name: "replanned".to_string(),
+            title: reword(&node.file.title, &file.title),
+            description: reword(
+                node.file.description.as_deref().unwrap_or(""),
+                file.description.as_deref().unwrap_or(""),
+            ),
+            ..Proposal::default()
+        };
+        // nothing of the words changes in the file
+        file.title = node.file.title.clone();
+        file.description = node.file.description.clone();
+        proposed = turn::words(
+            None,
+            None,
+            proposal.title.as_ref(),
+            proposal.description.as_ref(),
+        );
+        if !proposed.is_empty() {
+            records.push(Pending::Proposal(Box::new(proposal)));
+        }
+    }
+    let nothing_else = texts.is_empty()
+        && records.iter().all(|r| matches!(r, Pending::Proposal(_)))
+        && file == node.file;
     let mut checked = check_changed(
         ctx,
         vec![Rewritten {
@@ -574,7 +676,35 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
         }],
     );
     checked.answer.dry_run = false;
+    checked.answer.proposed = proposed;
+    if agents_words {
+        checked.answer.made = made_at_once(spec);
+        // the same words as it has: nothing to make and nothing to propose
+        if nothing_else && checked.answer.proposed.is_empty() && !checked.is_refused() {
+            checked.rewritten.clear();
+        }
+    }
     checked
+}
+
+/// The flags of an `edit` beside `--title` and `--description`: an agent's are made at once, and the answer says which.
+fn made_at_once(spec: &EditSpec) -> Vec<String> {
+    [
+        ("--doc", spec.doc.is_some()),
+        ("--check", spec.check.is_some()),
+        ("--kind", spec.kind.is_some()),
+        ("--label", !spec.labels.is_empty()),
+        ("--assigned", spec.assigned.is_some()),
+        ("--no-code", spec.no_code.is_some()),
+        ("--review", spec.review.is_some()),
+        ("--branch", spec.branch.is_some()),
+        ("--reviewer", !spec.reviewers.is_empty()),
+        ("--why", spec.why.is_some()),
+    ]
+    .into_iter()
+    .filter(|(_, given)| *given)
+    .map(|(flag, _)| flag.to_string())
+    .collect()
 }
 
 /// `edit --doc <name> [--file <from>] [--always [true|false]] [--at <n>] [--remove]` on one task: writes the file whole, takes it away, sets the mark that makes it reach everything under
@@ -769,7 +899,6 @@ fn refused(task: Option<&str>, why: impl Into<String>, fix: impl Into<String>) -
 /// `renamed` is a proposal (`tasks::when::who`): nothing changes, and the proposal is kept as an `answer` in the state `proposed` on the leaf, for *Your
 /// turn*. On a leaf of another task: refused.
 pub fn rename(ctx: &Ctx, leaf: &TaskId, new: &str, why: Option<&str>) -> Checked {
-    use super::when::{Name, Who, who};
     let plan = ctx.plan;
     let Some(node) = plan.task(leaf) else {
         return refused(
@@ -818,41 +947,34 @@ pub fn rename(ctx: &Ctx, leaf: &TaskId, new: &str, why: Option<&str>) -> Checked
             "give another one",
         );
     }
-    let proposal = !ctx.by.is_you() && matches!(who(Name::Renamed), Who::Confirm | Who::You);
-    if !ctx.by.is_you() {
-        let held = plan
-            .holder_of(leaf)
-            .is_some_and(|(_, claim)| claim.who == ctx.by.name);
-        if !held {
-            return refused(
-                Some(&label),
-                format!(
-                    "is not under a task {} holds: an agent proposes a new name only for a leaf of the task it holds",
-                    ctx.by.name
-                ),
-                "for a leaf of another task, ask the user",
-            );
-        }
+    let proposal = proposes(ctx.by, Name::Renamed);
+    if !ctx.by.is_you() && !held_by(plan, leaf, &ctx.by.name) {
+        let (why, fix) = not_held(ctx.by, "a new name");
+        return refused(Some(&label), why, fix);
     }
     if proposal {
         let why = why
             .map(str::trim)
             .filter(|w| !w.is_empty())
             .unwrap_or("renamed before it is built");
-        return Checked {
+        let text = new.to_string();
+        let mut checked = Checked {
             rewritten: vec![Rewritten {
                 id: leaf.clone(),
                 file: node.file.clone(),
                 texts: Vec::new(),
-                records: vec![Pending::Proposal {
+                records: vec![Pending::Proposal(Box::new(Proposal {
                     name: "renamed".to_string(),
-                    node: w.node.clone(),
-                    text: new.to_string(),
-                    why: why.to_string(),
-                }],
+                    node: Some(w.node.clone()),
+                    text: Some(text.clone()),
+                    why: Some(why.to_string()),
+                    ..Proposal::default()
+                }))],
             }],
             ..Checked::default()
         };
+        checked.answer.proposed = turn::words(Some(&w.node), Some(&text), None, None);
+        return checked;
     }
     // made: the leaf, and every task that reads it from this leaf
     let mut changed: Vec<Rewritten> = Vec::new();

@@ -1318,7 +1318,7 @@ pub enum TasksDo {}
 pub struct TasksDoParams {
     pub verb: String,
     pub id: String,
-    /// `send-back`: the line; `drop`: the why
+    /// `send-back`: the line; `drop`: the why; `refuse-<of>`: why not
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
     /// `approve`: the tasks to leave out

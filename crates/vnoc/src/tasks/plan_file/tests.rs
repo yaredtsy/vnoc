@@ -1422,7 +1422,7 @@ fn a_rename_by_you_is_made_at_once_and_the_readers_follow_and_by_an_agent_it_is_
             "no address changed"
         );
         assert!(
-            matches!(&c.rewritten[0].records[0], Pending::Proposal { name, text, .. } if name == "renamed" && text == new)
+            matches!(&c.rewritten[0].records[0], Pending::Proposal(p) if p.name == "renamed" && p.text.as_deref() == Some(new))
         );
     }
     // on a leaf that its name does not hold, and under no task it holds: refused

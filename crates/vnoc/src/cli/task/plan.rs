@@ -365,6 +365,19 @@ pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Pla
                 .collect();
             if changed.is_empty() {
                 "nothing to write\n".to_string()
+            } else if !answer.proposed.is_empty() {
+                // what was proposed, and what else of the same command was made
+                let mut head = format!(
+                    "proposed on {}: it waits for your yes (`vnoc task turn`)\n",
+                    changed.join(" · ")
+                );
+                for words in &answer.proposed {
+                    head.push_str(&format!("  {words}\n"));
+                }
+                if !answer.made.is_empty() {
+                    head.push_str(&format!("made at once: {}\n", answer.made.join(" · ")));
+                }
+                head
             } else {
                 format!(
                     "{}: {}\n",

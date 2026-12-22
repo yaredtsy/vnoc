@@ -98,7 +98,7 @@ changed-under = "agent"        # one name, over its family
 | `wide` | `plan-check` | a parent with more children than its limit ([`00`](00-one-rule.md) §2). It has a built-in row of its own: `show` in every preset. `ok = { wide = "…" }` answers it in the plan |
 | `single` | `plan-check` | a parent with fewer children than its limit, one at the least. The same built-in row: `show` |
 | `similar` | `plan-check` | a `creates` with the same name as something else ([`02`](02-ghosts-and-new-code.md) §5) |
-| `replanned` | `plan-change` | an agent changes the **title or the description** of a task under what it holds. Not on a task that is still proposed or a draft: nothing approved changes there |
+| `replanned` | `plan-change` | an agent changes the **title or the description** of a task under what it holds. Not on a task that is still proposed or a draft: nothing approved changes there. Under `confirm` it is a proposal: one for the title and the description together, a new one in the place of the open one (§6) |
 | `renamed` | `plan-change` | a planned node gets another name or place: proposed by the agent before it is built, or at `finish` when it was built that way (*the same?*). After a yes every task that reads the node follows ([`02`](02-ghosts-and-new-code.md) §1) |
 | `asked-up` | `plan-change` | an agent asks for something it cannot decide in the task it holds (`ask`). It goes to you |
 | `out-of-scope` | `plan-change` | a subtask writes outside its draft's scope |
@@ -249,6 +249,12 @@ vnoc task answer <q> <option> --why "…"
 | a `plan-check` (`similar`, `wide`, `single`) | `ok`, with the why. In a plan file it is given with the plan: `ok = { similar = "<why>" }` |
 | `left-the-plan` | `vnoc task touch <role> <node> --why "…"` is the answer |
 | anything | `vnoc task ask …`: hand it to you, whatever the table says |
+
+**A proposal of a change to the plan** (`renamed`, `replanned`) is answered by you with `vnoc task answer <id> yes`, or
+`no --why "…"`; `<id>` is the task it waits on, and with one of each on a task, `--of renamed` or `--of replanned` says which. A
+yes makes the change as your own `edit` does, after checking that the words are still the ones the proposal was written against
+and, for a name, that the node is still not built. A no is the one record of §5, `sent-back`, on the proposal, and the task's
+brief says it until the next proposal. The row in *Your turn* has the words before and after, with **Accept** and **Refuse**.
 
 Under `agent` the answer takes effect, and `answer <q> --reopen "<why>"` opens it again (the button **Undo**). Under `confirm` it
 is printed as *proposed, waits for a person*, the agent takes its next ready leaf, and your `answer <q>` with no option takes the

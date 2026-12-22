@@ -136,4 +136,10 @@ pub struct Answer {
     pub notices: Vec<String>,
     /// the nodes the split was expected to give, and how each was answered
     pub expected: Vec<String>,
+    /// what an agent's `edit` proposed and did not make, each word with what it says now: it waits for your yes
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub proposed: Vec<String>,
+    /// the flags of that same `edit` that were made at once
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub made: Vec<String>,
 }

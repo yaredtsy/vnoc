@@ -55,7 +55,7 @@ export function OverviewView({ view, selected, actions }: { view: TasksOverview;
     <div className="flex min-h-0 min-w-0 flex-col gap-3">
       <Part name="your-turn" title="Your turn" about={view.your_turn.about} count={view.your_turn.count} empty={view.your_turn.empty} className="shrink-0">
         {view.your_turn.rows.map((r) => (
-          <Row key={`${r.id}:${r.kind}:${r.since}`} id={r.id}>
+          <Row key={`${r.id}:${r.kind}:${r.since}:${r.buttons[0]?.verb}`} id={r.id}>
             <TurnRowView row={r} selected={r.id === selected} onClick={() => actions.select(r.id)} onButton={(b) => actions.press(r.id, b)} />
           </Row>
         ))}

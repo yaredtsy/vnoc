@@ -11,10 +11,11 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use super::address::Address;
 use super::check_run;
 use super::compute::{Computed, Shown};
 use super::id::TaskId;
-use super::log::{AnswerState, Log, Q, Record};
+use super::log::{Answer, AnswerState, Log, Q, Record, Reword};
 use super::plan::Plan;
 use super::task::Stored;
 
@@ -30,7 +31,7 @@ pub enum Kind {
     Question,
     /// a ready task that is assigned to you (`assigned = "you"`, its own or from above) and has no options: a thing to do, by hand or in code
     Assigned,
-    /// what an agent proposed and waits for your yes: a node renamed before it is built (`model/02` §1)
+    /// what an agent proposed and waits for your yes: a node renamed before it is built (`model/02` §1), or new words for a task (`model/05` §2)
     Proposal,
 }
 
@@ -60,6 +61,21 @@ pub struct Row {
     pub pick: Option<u32>,
     /// the leaves that wait for this one, not started
     pub holds_up: usize,
+    /// a proposal: what it is
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<Proposed>,
+}
+
+/// An agent's proposal that waits for your yes, as a list says it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Proposed {
+    /// `renamed` · `replanned`: what `answer --of` takes
+    pub name: String,
+    /// what would change, each with what it says now: `title "Like" → "Like a post"`
+    pub words: Vec<String>,
+    pub by: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
 
 /// The rows, the longest waiting first; those with no time last, in the order of the plan.
@@ -87,6 +103,7 @@ pub fn your_turn(plan: &Plan, computed: &Computed, logs: &BTreeMap<TaskId, Log>)
                     options: Vec::new(),
                     pick: None,
                     holds_up: 0,
+                    proposal: None,
                 },
             ));
         }
@@ -102,25 +119,40 @@ pub fn your_turn(plan: &Plan, computed: &Computed, logs: &BTreeMap<TaskId, Log>)
                     options: Vec::new(),
                     pick: None,
                     holds_up: computed.waited_for_by(&id).len(),
+                    proposal: None,
                 },
             ));
         }
-        if let Some(log) = log {
-            for (name, node, text, by, at, why) in open_proposals(log) {
+        // a task that was dropped took its proposals with it
+        if let Some(log) = log
+            && shown != Some(Shown::Dropped)
+        {
+            for (name, answer) in open_proposals(log) {
+                let proposed = Proposed {
+                    name: name.to_string(),
+                    words: proposal_words(answer),
+                    by: answer.head.by.clone(),
+                    why: answer.why.clone(),
+                };
                 rows.push((
                     order,
                     Row {
                         task: id.clone(),
                         kind: Kind::Proposal,
-                        since: Some(at),
+                        since: Some(answer.head.at.clone()),
                         text: Some(format!(
-                            "{name}: {}`{text}` ({by}){}",
-                            node.map_or(String::new(), |n| format!("`{n}` → ")),
-                            why.map_or(String::new(), |w| format!(" · {w}"))
+                            "{name}: {} ({}){}",
+                            proposed.words.join(" · "),
+                            proposed.by,
+                            proposed
+                                .why
+                                .as_ref()
+                                .map_or(String::new(), |w| format!(" · {w}"))
                         )),
                         options: Vec::new(),
                         pick: None,
                         holds_up: computed.waited_for_by(&id).len(),
+                        proposal: Some(proposed),
                     },
                 ));
             }
@@ -139,6 +171,7 @@ pub fn your_turn(plan: &Plan, computed: &Computed, logs: &BTreeMap<TaskId, Log>)
                         options: ask.options.clone().unwrap_or_default(),
                         pick: ask.pick,
                         holds_up: computed.waited_for_by(&id).len(),
+                        proposal: None,
                     },
                 ));
             }
@@ -161,6 +194,7 @@ pub fn your_turn(plan: &Plan, computed: &Computed, logs: &BTreeMap<TaskId, Log>)
                     options: node.file.options.clone().unwrap_or_default(),
                     pick: None,
                     holds_up: computed.waited_for_by(&id).len(),
+                    proposal: None,
                 },
             ));
         }
@@ -196,26 +230,19 @@ fn open_asks(log: &Log) -> Vec<&super::log::Ask> {
     open
 }
 
-/// The proposals an agent made that no answer of yours closed: the last `answer` of each question that is still `proposed` (name, node, the words
-/// proposed, by whom, when, why).
-#[allow(clippy::type_complexity)]
-fn open_proposals(
-    log: &Log,
-) -> Vec<(
-    String,
-    Option<String>,
-    String,
-    String,
-    String,
-    Option<String>,
-)> {
-    let mut last: Vec<(&str, Option<String>, &super::log::Answer)> = Vec::new();
+/// The proposals an agent made that no answer of yours closed: of each on the task, the last `answer` while it is still `proposed` and not sent back. A task has one
+/// `renamed` and one `replanned`: a new one takes the place of the open one, whatever node it names.
+pub fn open_proposals(log: &Log) -> Vec<(&str, &Answer)> {
+    let mut last: Vec<(&str, Option<String>, &Answer)> = Vec::new();
     for record in &log.records {
         let Record::Answer(a) = record else { continue };
         let Q::Situation { name, node, .. } = &a.q else {
             continue;
         };
-        let node = node.as_ref().map(ToString::to_string);
+        let node = match name.as_str() {
+            "renamed" | "replanned" => None,
+            _ => node.as_ref().map(ToString::to_string),
+        };
         match last
             .iter_mut()
             .find(|(n, nd, _)| *n == name.as_str() && *nd == node)
@@ -224,19 +251,53 @@ fn open_proposals(
             None => last.push((name.as_str(), node, a)),
         }
     }
+    // a no is a `sent-back` on the proposal
+    let refused = |a: &Answer| {
+        log.records
+            .iter()
+            .any(|r| matches!(r, Record::SentBack(s) if s.on == a.head.id))
+    };
     last.into_iter()
-        .filter(|(_, _, a)| a.state == AnswerState::Proposed)
-        .map(|(name, node, a)| {
-            (
-                name.to_string(),
-                node,
-                a.text.clone().unwrap_or_default(),
-                a.head.by.clone(),
-                a.head.at.clone(),
-                a.why.clone(),
-            )
-        })
+        .filter(|(_, _, a)| a.state == AnswerState::Proposed && !refused(a))
+        .map(|(name, _, a)| (name, a))
         .collect()
+}
+
+/// What a proposal would change, each word with what it was when it was written.
+pub fn proposal_words(answer: &Answer) -> Vec<String> {
+    let node = match &answer.q {
+        Q::Situation { node, .. } => node.as_ref(),
+        _ => None,
+    };
+    words(
+        node,
+        answer.text.as_deref(),
+        answer.title.as_ref(),
+        answer.description.as_ref(),
+    )
+}
+
+/// The words of a proposal: a node's new name, a title, a description.
+pub fn words(
+    node: Option<&Address>,
+    new_address: Option<&str>,
+    title: Option<&Reword>,
+    description: Option<&Reword>,
+) -> Vec<String> {
+    let mut words = Vec::new();
+    if let (Some(node), Some(new)) = (node, new_address) {
+        words.push(format!("name `{node}` → `{new}`"));
+    }
+    let said = |text: &str| match text {
+        "" => "none".to_string(),
+        text => format!("\"{text}\""),
+    };
+    for (what, reword) in [("title", title), ("description", description)] {
+        if let Some(r) = reword {
+            words.push(format!("{what} {} → {}", said(&r.was), said(&r.now)));
+        }
+    }
+    words
 }
 
 /// When the task's first line was written.

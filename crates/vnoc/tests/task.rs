@@ -2059,6 +2059,345 @@ fn an_agents_edit_node_changes_no_address_is_kept_as_a_proposed_renamed_and_is_o
     );
 }
 
+// ------------------------------------------------------------------------------------------------------------------ an agent proposes, and you answer
+
+/// Miniblog, approved as written, with *Store likes* held by the agent of session `one` (`claude-B`).
+fn proposing(name: &str) -> Project {
+    let p = planned(scratch(name));
+    p.says("one", &["task", "take", "k1b0"], 0);
+    p
+}
+
+/// The rows of *Your turn* that are proposals.
+fn proposals(p: &Project) -> Vec<String> {
+    p.ok(&["task", "turn"])
+        .lines()
+        .filter(|l| l.starts_with("proposal "))
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn an_agents_title_and_description_are_a_proposal_that_changes_nothing_and_is_one_row() {
+    let p = proposing("propose");
+    let before = file_of(&p, "k1b1");
+    let said = p.says(
+        "one",
+        &[
+            "task",
+            "edit",
+            "k1b1",
+            "--title",
+            "Like a post",
+            "--description",
+            "one like of one user on one post",
+        ],
+        0,
+    );
+    assert!(
+        said.contains("proposed on 1.1.1: it waits for your yes (`vnoc task turn`)"),
+        "{said}"
+    );
+    assert!(
+        said.contains("  title none → \"Like a post\"\n")
+            && said.contains("→ \"one like of one user on one post\""),
+        "{said}"
+    );
+    assert!(!said.contains("made at once"), "{said}");
+    assert_eq!(before, file_of(&p, "k1b1"), "nothing in task.toml changes");
+    let rows = proposals(&p);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(
+        rows[0].contains("replanned: title none → \"Like a post\" · description")
+            && rows[0].contains("(claude-B)"),
+        "{rows:?}"
+    );
+    let brief = p.ok(&["task", "show", "k1b1"]);
+    assert!(
+        brief.contains(
+            " proposed: title \"Like a post\" · description \"one like of one user on one post\"\n"
+        ),
+        "{brief}"
+    );
+
+    // a second one takes its place: one row, and the other lines of the same command are made at once
+    let said = p.says(
+        "one",
+        &[
+            "task",
+            "edit",
+            "k1b1",
+            "--title",
+            "Like one post",
+            "--check",
+            "pytest -q",
+        ],
+        0,
+    );
+    assert!(said.contains("made at once: --check\n"), "{said}");
+    assert!(file_of(&p, "k1b1").contains("check = \"pytest -q\""));
+    assert!(!file_of(&p, "k1b1").contains("Like one post"));
+    let rows = proposals(&p);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(
+        rows[0].contains("Like one post") && !rows[0].contains("description"),
+        "{rows:?}"
+    );
+
+    // the words it has already: nothing to propose, and the open one stays
+    let description = "a description that is the one it has";
+    p.yours_says(&["task", "edit", "k1c3", "--description", description]);
+    let said = p.says("one", &["task", "edit", "k1b1", "--title", ""], 0);
+    assert!(said.contains("nothing to write"), "{said}");
+    assert_eq!(proposals(&p).len(), 1);
+}
+
+#[test]
+fn a_proposal_is_for_what_an_agent_holds_and_you_and_a_plan_not_approved_are_edited_at_once() {
+    let p = proposing("propose-whose");
+    // a task it does not hold: refused, nothing written
+    let refused = p.refuses("one", &["task", "edit", "k1c3", "--title", "Sort it"]);
+    assert!(
+        refused.contains("is not under a task claude-B holds: an agent proposes new words only"),
+        "{refused}"
+    );
+    let refused = p.refuses("two", &["task", "edit", "k1b1", "--description", "x y z w"]);
+    assert!(
+        refused.contains("is not under a task claude-C holds"),
+        "{refused}"
+    );
+    // you: made at once
+    p.yours_says(&["task", "edit", "k1c3", "--title", "Sort by likes"]);
+    assert!(file_of(&p, "k1c3").contains("title = \"Sort by likes\""));
+    assert!(proposals(&p).is_empty());
+    // a proposed task and a draft: at once, held or not
+    let body = "[[task]]\nkey = \"more\"\ntitle = \"More\"\ndescription = \"more for the likes\"\nunder = \"UNDER\"\n\n[[task]]\nkey = \"one\"\nunder = \"more\"\ncreates = \"blog/store/likes.py::unlike\"\nnode-kind = \"function\"\ndescription = \"take one like back\"\n"
+        .replace("UNDER", &p.id("k1a0"));
+    let out = p.plan_body(&body, By::Agent("claude-P"), &[]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let proposed = id_titled(&p, "More");
+    assert_eq!(state_of(&p, &proposed), "proposed");
+    let said = p.says(
+        "two",
+        &["task", "edit", &proposed, "--title", "More likes"],
+        0,
+    );
+    assert!(said.contains("changed: "), "{said}");
+    assert!(proposals(&p).is_empty());
+    let draft = p.added("k1a0", "An idea", &[]);
+    assert_eq!(state_of(&p, &draft), "draft");
+    p.says(
+        "two",
+        &["task", "edit", &draft, "--title", "A better idea"],
+        0,
+    );
+    assert!(proposals(&p).is_empty());
+}
+
+#[test]
+fn your_yes_makes_it_and_your_no_keeps_why_and_both_take_the_row_away() {
+    let p = proposing("answer");
+    p.says(
+        "one",
+        &["task", "edit", "k1b1", "--title", "Like a post"],
+        0,
+    );
+    p.says("one", &["task", "edit", "k1b3", "--title", "Count them"], 0);
+    // a named agent is refused, and a writer that is not known
+    let refused = p.refuses(
+        "one",
+        &["task", "answer", "k1b1", "yes", "--as", "claude-B"],
+    );
+    assert!(
+        refused.contains("`answer` is yours: claude-B is an agent"),
+        "{refused}"
+    );
+    let out = p.run(&["task", "answer", "k1b1", "yes"]);
+    assert_eq!(code(&out), 2);
+    assert!(
+        p.said(&out).contains("run it again with `--as you`"),
+        "{}",
+        p.said(&out)
+    );
+    // a no says why
+    let refused = p.refuses("one", &["task", "answer", "k1b3", "no", "--as", "you"]);
+    assert!(
+        refused.contains("a no says why") && refused.contains("`vnoc task answer k1b3 no --why"),
+        "{refused}"
+    );
+
+    // through an agent program that speaks for you
+    let said = p.says("one", &["task", "answer", "k1b1", "yes", "--as", "you"], 0);
+    assert!(
+        said.starts_with("accepted: ") && said.contains("proposed by claude-B"),
+        "{said}"
+    );
+    assert!(file_of(&p, "k1b1").contains("title = \"Like a post\""));
+    let log = log_of(&p, "k1b1");
+    assert!(
+        log.contains("\"by\":\"you, through claude\"") && log.contains("\"option\":\"yes\""),
+        "{log}"
+    );
+    assert!(
+        log.contains("proposed by claude-B, and you said yes")
+            && log.contains("title was \\\"\\\", now \\\"Like a post\\\""),
+        "{log}"
+    );
+
+    let before = file_of(&p, "k1b3");
+    let said = p.yours_says(&[
+        "task",
+        "answer",
+        "k1b3",
+        "no",
+        "--why",
+        "it counts likes, say so",
+    ]);
+    assert!(said.contains("nothing changed"), "{said}");
+    assert_eq!(before, file_of(&p, "k1b3"));
+    // the one record of a no, on the proposal, and the brief says it until the next proposal
+    let log = log_of(&p, "k1b3");
+    assert!(
+        log.contains("\"type\":\"sent-back\"") && log.contains("it counts likes, say so"),
+        "{log}"
+    );
+    let brief = p.ok(&["task", "show", "k1b3"]);
+    assert!(
+        brief.contains("SENT BACK")
+            && brief.contains("\"it counts likes, say so\" · refused: title \"Count them\""),
+        "{brief}"
+    );
+    assert!(proposals(&p).is_empty(), "{:?}", proposals(&p));
+    assert!(!p.ok(&["task", "show", "k1b3"]).contains("\n proposed:"));
+    for id in ["k1b1", "k1b3"] {
+        let refused = p.refuses("one", &["task", "answer", id, "yes", "--as", "you"]);
+        assert!(
+            refused.contains("has no proposal that waits for you"),
+            "{refused}"
+        );
+    }
+}
+
+#[test]
+fn a_yes_is_refused_when_the_words_were_changed_since() {
+    let p = proposing("answer-stale");
+    p.says(
+        "one",
+        &["task", "edit", "k1b1", "--title", "Like a post"],
+        0,
+    );
+    p.yours_says(&["task", "edit", "k1b1", "--title", "Liking"]);
+    let refused = p.refuses("one", &["task", "answer", "k1b1", "yes", "--as", "you"]);
+    assert!(
+        refused.contains(
+            "the title was changed since this was proposed: it was \"\", and it is \"Liking\" now"
+        ),
+        "{refused}"
+    );
+    assert_eq!(proposals(&p).len(), 1, "it still waits");
+    p.yours_says(&["task", "answer", "k1b1", "no", "--why", "I named it"]);
+    assert!(proposals(&p).is_empty());
+}
+
+#[test]
+fn a_yes_to_a_new_name_reaches_every_reader_and_a_built_node_is_not_renamed() {
+    let p = proposing("answer-rename");
+    let new = "blog/store/likes.py::like_count";
+    let said = p.says("one", &["task", "edit", "k1b3", "--node", new], 0);
+    assert!(
+        said.contains("proposed on 1.1.3")
+            && said.contains(
+                "name `blog/store/likes.py::count_likes` → `blog/store/likes.py::like_count`"
+            ),
+        "{said}"
+    );
+    let readers: Vec<String> = p.json(&["task", "list", "--all"])["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap().to_string())
+        .filter(|id| file_of(&p, id).contains("count_likes") && *id != p.id("k1b3"))
+        .collect();
+    assert!(!readers.is_empty(), "somebody reads it");
+    // a new name and new words on one task: `answer` says it cannot tell which
+    p.says("one", &["task", "edit", "k1b3", "--title", "Count them"], 0);
+    assert_eq!(proposals(&p).len(), 2);
+    let refused = p.refuses("one", &["task", "answer", "k1b3", "yes", "--as", "you"]);
+    assert!(refused.contains("two proposals wait on it"), "{refused}");
+    assert!(
+        refused.contains("`vnoc task answer k1b3 yes --of renamed`: name")
+            && refused.contains("`vnoc task answer k1b3 yes --of replanned`: title"),
+        "{refused}"
+    );
+
+    let said = p.yours_says(&["task", "answer", "k1b3", "yes", "--of", "renamed"]);
+    assert!(said.contains("read the new name too: "), "{said}");
+    assert!(file_of(&p, "k1b3").contains(new));
+    for reader in &readers {
+        let file = file_of(&p, reader);
+        assert!(
+            file.contains("like_count") && !file.contains("count_likes\""),
+            "{reader}: {file}"
+        );
+    }
+    // the other still waits, alone: no flag is needed
+    assert_eq!(proposals(&p).len(), 1);
+    p.yours_says(&["task", "answer", "k1b3", "yes"]);
+    assert!(file_of(&p, "k1b3").contains("title = \"Count them\""));
+
+    // built since it was proposed: refused, and it says so
+    p.says(
+        "one",
+        &[
+            "task",
+            "edit",
+            "k1b3",
+            "--node",
+            "blog/store/likes.py::tally",
+        ],
+        0,
+    );
+    let path = p.root.join("blog/store/likes.py");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "def like_count(post_id):\n    return 0\n").unwrap();
+    let refused = p.refuses("one", &["task", "answer", "k1b3", "yes", "--as", "you"]);
+    assert!(refused.contains("like_count` is built"), "{refused}");
+}
+
+#[test]
+fn a_dropped_or_deleted_task_takes_its_proposal_with_it() {
+    let p = proposing("answer-dropped");
+    p.says("one", &["task", "edit", "k1b3", "--title", "Count them"], 0);
+    p.says("one", &["task", "edit", "k1b2", "--title", "Save it"], 0);
+    assert_eq!(proposals(&p).len(), 2);
+    p.yours_says(&["task", "drop", "k1b3", "not wanted"]);
+    let rows = proposals(&p);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let refused = p.refuses("one", &["task", "answer", "k1b3", "yes", "--as", "you"]);
+    assert!(
+        refused.contains("has no proposal that waits for you"),
+        "{refused}"
+    );
+    p.yours_says(&["task", "delete", "k1b2"]);
+    assert!(proposals(&p).is_empty());
+}
+
+#[test]
+fn a_proposal_on_a_finished_leaf_waits_for_you_all_the_same() {
+    let p = proposing("answer-done");
+    p.finishes("one", &[]);
+    assert_eq!(state_of(&p, "k1b1"), "done");
+    p.says(
+        "one",
+        &["task", "edit", "k1b1", "--title", "Like a post"],
+        0,
+    );
+    assert_eq!(proposals(&p).len(), 1);
+    p.yours_says(&["task", "answer", "k1b1", "yes"]);
+    assert!(file_of(&p, "k1b1").contains("title = \"Like a post\""));
+    assert_eq!(state_of(&p, "k1b1"), "done");
+}
+
 #[test]
 fn add_edit_move_and_need_go_through_the_same_checks() {
     let p = project("by-hand");
@@ -4205,7 +4544,18 @@ fn an_idea_counts_as_a_child_a_dropped_task_does_not_and_edit_and_add_print_no_w
     let after = p.ok(&["task", "show", &part]);
     assert!(!after.contains(" children "), "a dropped task is not counted: {after}");
     // `edit` and `add` on the same part say nothing of the limit, nor of the once-only notices
-    let out = p.command(&["task", "edit", &part, "--description", "fix the feed, one small thing after the other"]).output().unwrap();
+    let out = p
+        .command(&[
+            "task",
+            "edit",
+            &part,
+            "--description",
+            "fix the feed, one small thing after the other",
+            "--as",
+            "you",
+        ])
+        .output()
+        .unwrap();
     assert_eq!(code(&out), 0, "{}", p.said(&out));
     for word in ["WIDE", "SINGLE", "nothing here commits", "nothing in this plan is reviewed"] {
         assert!(!p.said(&out).contains(word), "edit says {word}: {}", p.said(&out));
@@ -4243,7 +4593,18 @@ fn branch_and_review_are_lines_of_any_task_by_the_walk_and_the_answer_says_once_
     let out = p.plan_body(&none, By::You, &["--dry-run"]);
     assert_eq!(text(&out.stdout).matches("nothing in this plan is reviewed").count(), 1, "{}", text(&out.stdout));
     // the notices are `plan`'s: a task of it changed by `edit`, or one made by `add`, says none of them
-    let out = p.command(&["task", "edit", &id("other"), "--description", "rank the posts with the most likes first"]).output().unwrap();
+    let out = p
+        .command(&[
+            "task",
+            "edit",
+            &id("other"),
+            "--description",
+            "rank the posts with the most likes first",
+            "--as",
+            "you",
+        ])
+        .output()
+        .unwrap();
     assert_eq!(code(&out), 0, "{}", p.said(&out));
     let edited = p.said(&out);
     assert!(!edited.contains("nothing here commits") && !edited.contains("nothing in this plan is reviewed"), "{edited}");
