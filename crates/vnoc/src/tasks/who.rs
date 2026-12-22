@@ -8,6 +8,11 @@ use toml_edit::{DocumentMut, Item, value};
 /// The name of a person at a terminal.
 pub const YOU: &str = "you";
 
+/// Whether a record's `by` is this name. Yours may be written through an agent program: `you, through claude`.
+pub fn wrote(by: &str, name: &str) -> bool {
+    by == name || (name == YOU && by.starts_with("you,"))
+}
+
 /// What a command can tell of who runs it (`storage/02` §6): the flag, the variables, and whether standard input is a terminal.
 #[derive(Debug, Clone, Default)]
 pub struct Env {

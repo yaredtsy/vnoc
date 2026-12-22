@@ -1,11 +1,12 @@
-//! What a session takes: `next` and `take` (`docs/29-tasks/loop/5-build/2-l1.md` commit 4, `model/00` §4).
+//! What a session takes and leaves: `next` and `take` (`docs/29-tasks/loop/5-build/2-l1.md` commit 4, `model/00` §4), `note`, `finish` and `hand-back`
+//! (commit 5).
 //!
 //! **Held and started are not the same.** A claim (`[claim]`) says a name holds a task, and reserves everything under it. A leaf is *started* when its
 //! state is `doing`. Taking a parent writes one claim and starts one leaf; the other leaves stay `todo`.
 //!
-//! **No disk, no words.** From what is read to one [`Taking`]: what is claimed, and what the answer is. Nothing is written here (the two writes are
-//! [`super::act::claim`] and [`super::act::start`]) and nothing is printed. The command asks again **inside the store's lock**, on the plan read there: that
-//! is what keeps two sessions from getting one leaf.
+//! **No disk.** From what is read to one [`Taking`], [`Finishing`] or [`Leaving`]: what would be written, and what the answer is about. Nothing is
+//! written here (the writes are [`super::act`]'s) and nothing is printed but a refusal's sentence. A command asks again **inside the store's lock**, on the
+//! plan read there: that is what keeps two sessions from getting one leaf, and what a check that ran for minutes is held against.
 
 use std::collections::BTreeMap;
 
@@ -15,10 +16,10 @@ use super::id::TaskId;
 use super::log::{HandoffWhy, Log, Record};
 use super::plan::Plan;
 use super::plan_file::{Refusal, said};
-use super::serve::time_of;
+use super::serve::{numbered, time_of};
 use super::task::Stored;
 use super::told;
-use super::who::YOU;
+use super::who::{YOU, wrote};
 
 /// The leaves this name has started: `doing`, under what it holds, in the order of the plan. **A command with no id means these.**
 pub fn started(plan: &Plan, name: &str) -> Vec<TaskId> {
@@ -428,8 +429,7 @@ impl Asked<'_> {
             .filter_map(|t| self.logs.get(t))
             .flat_map(|log| &log.records)
             .filter_map(Record::head)
-            // yours may be written through an agent program: `you, through claude`
-            .filter(|h| h.by == who || (who == YOU && h.by.starts_with("you,")))
+            .filter(|h| wrote(&h.by, who))
             .map(|h| h.at.clone())
             .max();
         since.into_iter().chain(wrote).max()
@@ -481,7 +481,415 @@ impl Asked<'_> {
                 self.name,
                 said(plan, mine)
             ),
-            format!("finish it, or hand it back first: `vnoc task hand-back {mine}`"),
+            format!("finish it, or hand it back first: `{}`", let_go_line(mine)),
+        )
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------------------ leaving
+
+/// **What a command with no id is about**: the leaf this name has started. The one function of `note`, `finish` and `hand-back`. `line` is the command
+/// with that task named, as it can be run: what a refusal offers.
+pub fn in_hand(
+    plan: &Plan,
+    name: &str,
+    line: &dyn Fn(&TaskId) -> String,
+) -> Result<TaskId, Vec<Refusal>> {
+    let started = started(plan, name);
+    let (why, fix) = match started.as_slice() {
+        [one] => return Ok(one.clone()),
+        [] => match plan.held_by(name).first() {
+            Some(held) => (
+                format!("nothing is started under {}", numbered(plan, held)),
+                format!("`vnoc task next`\n`{}`", line(held)),
+            ),
+            None => (
+                format!("nothing is started: {name} holds nothing"),
+                "`vnoc task next` first".to_string(),
+            ),
+        },
+        several => (
+            format!(
+                "{} leaves are started, {}: say which",
+                several.len(),
+                several
+                    .iter()
+                    .map(|l| numbered(plan, l))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            several
+                .iter()
+                .map(|l| format!("`{}`", line(l)))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+    };
+    Err(vec![Refusal::new(None, why, fix)])
+}
+
+/// The task a `finish` or a `hand-back` is about: the leaf in hand ([`in_hand`]), or the one named.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum About {
+    InHand(TaskId),
+    Named(TaskId),
+}
+
+impl About {
+    pub fn task(&self) -> &TaskId {
+        match self {
+            About::InHand(id) | About::Named(id) => id,
+        }
+    }
+}
+
+/// Why a leaf under a finished parent is left open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Left {
+    Draft,
+    Proposed,
+    /// a question is answered, never finished (`model/00` §6)
+    Question,
+    /// a task with no code is done when whoever it is assigned to says so (`model/00` §2)
+    SaidBy(String),
+}
+
+/// What one `finish` closes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finishing {
+    /// the leaves it makes `done`, in the order of the plan
+    pub leaves: Vec<TaskId>,
+    /// of them, the ones that were started
+    pub started: Vec<TaskId>,
+    /// the parents that close with them, the lowest first
+    pub parents: Vec<TaskId>,
+    /// the leaves under the parent named that stay open
+    pub left: Vec<(TaskId, Left)>,
+}
+
+/// `finish`: the leaf in hand, or what was named. A leaf: it, started or not, when this name holds it. A parent: every leaf left under it. With either,
+/// every parent whose last open leaf that is.
+pub fn finish(asked: &Asked, about: &About) -> Result<Finishing, Vec<Refusal>> {
+    let plan = asked.plan;
+    let started = started(plan, asked.name);
+    let id = about.task();
+    match about {
+        About::InHand(leaf) => {
+            if !started.contains(leaf) {
+                return Err(asked.gone(leaf));
+            }
+        }
+        About::Named(id) => asked.may_finish(id)?,
+    }
+    let mut leaves: Vec<TaskId> = Vec::new();
+    let mut left: Vec<(TaskId, Left)> = Vec::new();
+    let named_parent = !plan.children(id).is_empty();
+    if named_parent {
+        for leaf in tree_of(plan, id) {
+            if !plan.children(&leaf).is_empty() || asked.closed(&leaf) {
+                continue;
+            }
+            let why = match plan.state(&leaf) {
+                Some(Stored::Draft) => Some(Left::Draft),
+                Some(Stored::Proposed) => Some(Left::Proposed),
+                _ => asked.not_theirs(&leaf),
+            };
+            match why {
+                Some(why) => left.push((leaf, why)),
+                None => leaves.push(leaf),
+            }
+        }
+        let done = tree_of(plan, id).iter().any(|t| {
+            plan.children(t).is_empty()
+                && matches!(asked.computed.shown(t), Some(Shown::Done | Shown::Review))
+        });
+        if leaves.is_empty() && left.is_empty() && !done {
+            return Err(one(
+                id,
+                plan,
+                format!(
+                    "nothing under {} is done: there is nothing to finish",
+                    said(plan, id)
+                ),
+                format!("`{}`", let_go_line(id)),
+            ));
+        }
+    } else {
+        if let Some(why) = asked.not_theirs(id) {
+            let (why, fix) = match why {
+                Left::Question => (
+                    "is a question: it is answered, not finished".to_string(),
+                    format!("ask the user: `vnoc task show {id}` has it"),
+                ),
+                Left::SaidBy(who) => (
+                    format!("writes no code, and is done when {who} says so"),
+                    match who.as_str() {
+                        YOU => "ask the user".to_string(),
+                        _ => format!("see it: `vnoc task show {id}`"),
+                    },
+                ),
+                Left::Draft | Left::Proposed => unreachable!("said of a state, not of whose it is"),
+            };
+            return Err(one(id, plan, format!("{} {why}", said(plan, id)), fix));
+        }
+        leaves.push(id.clone());
+    }
+    let parents = asked.closing(&leaves, named_parent.then_some(id));
+    Ok(Finishing {
+        started: leaves
+            .iter()
+            .filter(|l| started.contains(l))
+            .cloned()
+            .collect(),
+        leaves,
+        parents,
+        left,
+    })
+}
+
+/// What one `hand-back` lets go of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Leaving {
+    /// the started leaves that are `todo` again, each with the note
+    pub leaves: Vec<TaskId>,
+    /// the task the note is on when no leaf was started
+    pub note_on: Option<TaskId>,
+    /// the claim that goes
+    pub release: Option<TaskId>,
+    /// the parent this name still holds
+    pub still: Option<TaskId>,
+}
+
+/// `hand-back`: the leaf in hand, or what was named. The claim goes when it is on what was named; a claim above stays.
+pub fn hand_back(asked: &Asked, about: &About, why: HandoffWhy) -> Result<Leaving, Vec<Refusal>> {
+    let plan = asked.plan;
+    let started = started(plan, asked.name);
+    let id = about.task();
+    if plan.task(id).is_none() {
+        return Err(missing(id));
+    }
+    if let About::InHand(leaf) = about
+        && !started.contains(leaf)
+    {
+        return Err(asked.gone(leaf));
+    }
+    let Some((on, claim)) = plan.holder_of(id) else {
+        return Err(one(
+            id,
+            plan,
+            format!(
+                "nobody holds {}: there is nothing to hand back",
+                said(plan, id)
+            ),
+            format!("see it: `vnoc task show {id}`"),
+        ));
+    };
+    if claim.who != asked.name {
+        return Err(asked.held_by_another(id, &on, &claim.who));
+    }
+    let leaf = plan.children(id).is_empty();
+    // the leaf in hand goes by itself; a named task with the claim on it goes with all that is started under it
+    let all = on == *id && (matches!(about, About::Named(_)) || leaf);
+    let leaves: Vec<TaskId> = if all {
+        let tree = tree_of(plan, id);
+        started
+            .iter()
+            .filter(|l| tree.contains(l))
+            .cloned()
+            .collect()
+    } else if started.contains(id) {
+        vec![id.clone()]
+    } else {
+        return Err(one(
+            id,
+            plan,
+            format!(
+                "{} is part of what you hold, {}, and is not started",
+                said(plan, id),
+                said(plan, &on)
+            ),
+            format!("let all of it go: `{}`", let_go_line(&on)),
+        ));
+    };
+    if why == HandoffWhy::TooBig && !(leaf && leaves.len() == 1) {
+        let fix = if leaves.is_empty() {
+            format!("see it: `vnoc task show {id}`")
+        } else {
+            leaves
+                .iter()
+                .map(|l| format!("`vnoc task hand-back {l} --why too-big --next \"…\"`"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let what = if leaf {
+            "was not started"
+        } else {
+            "has tasks under it"
+        };
+        return Err(one(
+            id,
+            plan,
+            format!(
+                "{} {what}: only a leaf that was started is handed back as too big",
+                said(plan, id)
+            ),
+            fix,
+        ));
+    }
+    Ok(Leaving {
+        note_on: leaves.is_empty().then(|| id.clone()),
+        release: all.then(|| on.clone()),
+        still: (!all).then(|| on.clone()),
+        leaves,
+    })
+}
+
+/// The line that lets a task go, as it can be run.
+pub fn let_go_line(id: &TaskId) -> String {
+    format!("vnoc task hand-back {id} --why stopped --next \"…\"")
+}
+
+impl Asked<'_> {
+    /// Finished or dropped: not open any more.
+    fn closed(&self, task: &TaskId) -> bool {
+        matches!(
+            self.computed.shown(task),
+            Some(Shown::Done | Shown::Review | Shown::Dropped) | None
+        )
+    }
+
+    /// Why a leaf is not this name's to call done, whoever holds it. A task assigned to you that writes code is finished by whoever holds it: nothing is
+    /// refused (`model/00` §2).
+    fn not_theirs(&self, leaf: &TaskId) -> Option<Left> {
+        let plan = self.plan;
+        if plan.task(leaf).is_some_and(|n| n.file.options.is_some()) {
+            return Some(Left::Question);
+        }
+        if !told::is_no_code(plan, leaf) {
+            return None;
+        }
+        told::assigned(plan, leaf)
+            .map(|a| a.value)
+            .filter(|a| a != self.name && Some(a.as_str()) != self.program)
+            .map(Left::SaidBy)
+    }
+
+    /// Whether `finish` may name it: a task that is there, open, and held by this name.
+    fn may_finish(&self, id: &TaskId) -> Result<(), Vec<Refusal>> {
+        let plan = self.plan;
+        if plan.task(id).is_none() {
+            return Err(missing(id));
+        }
+        let leaf = plan.children(id).is_empty();
+        let mine = plan.holder_of(id).is_some_and(|(_, c)| c.who == self.name);
+        let state = match self.computed.shown(id) {
+            Some(Shown::Dropped) => Stored::Dropped,
+            _ => stored_of(plan, id),
+        };
+        let see = format!("see it: `vnoc task show {id}`");
+        let refused = match state {
+            Stored::Dropped => Some(("is dropped", see.clone())),
+            Stored::Proposed => Some((
+                "is proposed: it is not approved yet",
+                format!("it waits for your yes: `vnoc task approve {id}`"),
+            )),
+            Stored::Done | Stored::Review if leaf => Some(("is finished already", see.clone())),
+            // a held task whose last subtask went
+            Stored::Draft
+                if leaf && mine && plan.task(id).is_some_and(|n| n.file.claim.is_some()) =>
+            {
+                Some((
+                    "has nothing under it, and no write",
+                    format!("`{}`", let_go_line(id)),
+                ))
+            }
+            Stored::Draft if leaf => Some((
+                "is a draft: it has no write yet",
+                format!("split it first: `vnoc task plan --under {id} --file <file>`"),
+            )),
+            _ => None,
+        };
+        if let Some((why, fix)) = refused {
+            return Err(one(id, plan, format!("{} {why}", said(plan, id)), fix));
+        }
+        match plan.holder_of(id) {
+            Some((_, claim)) if claim.who == self.name => Ok(()),
+            Some((on, claim)) => Err(self.held_by_another(id, &on, &claim.who)),
+            None if !leaf && self.open(&tree_of(plan, id)).is_empty() => Err(one(
+                id,
+                plan,
+                format!(
+                    "nobody holds {}, and nothing under it is open",
+                    said(plan, id)
+                ),
+                see,
+            )),
+            None => Err(one(
+                id,
+                plan,
+                format!("you do not hold {}", said(plan, id)),
+                format!("take it first: `vnoc task take {id}`"),
+            )),
+        }
+    }
+
+    /// The parents that close when these leaves are done, the lowest first: each one above them, and the parent that was named with each one above it,
+    /// that has no leaf open after. A parent that is a draft, proposed or dropped itself does not close.
+    fn closing(&self, leaves: &[TaskId], named: Option<&TaskId>) -> Vec<TaskId> {
+        let plan = self.plan;
+        let order = plan.depth_first();
+        let mut above: Vec<TaskId> = leaves
+            .iter()
+            .chain(named)
+            .flat_map(|t| plan.path_to(t))
+            .filter(|t| !plan.children(t).is_empty() && plan.state(t).is_none())
+            .filter(|t| {
+                let mut any = false;
+                tree_of(plan, t)
+                    .iter()
+                    .filter(|l| plan.children(l).is_empty())
+                    .all(|l| {
+                        let finished = leaves.contains(l);
+                        any |= finished
+                            || matches!(self.computed.shown(l), Some(Shown::Done | Shown::Review));
+                        finished || self.closed(l)
+                    })
+                    && any
+            })
+            .collect();
+        above.sort_by_key(|t| {
+            (
+                std::cmp::Reverse(plan.path_to(t).len()),
+                order.iter().position(|o| o == t),
+            )
+        });
+        above.dedup();
+        above
+    }
+
+    /// The leaf that was in hand, and is not: said with why, and nothing is written.
+    pub fn gone(&self, leaf: &TaskId) -> Vec<Refusal> {
+        let plan = self.plan;
+        if plan.task(leaf).is_none() {
+            return missing(leaf);
+        }
+        let why = match (self.computed.shown(leaf), plan.holder_of(leaf)) {
+            (Some(Shown::Dropped), _) => "it was dropped".to_string(),
+            (Some(Shown::Done | Shown::Review), _) => "it was finished".to_string(),
+            (_, Some((_, claim))) if claim.who != self.name => {
+                format!("{} holds it now", claim.who)
+            }
+            _ => "it was handed back".to_string(),
+        };
+        one(
+            leaf,
+            plan,
+            format!(
+                "{} is not started by {} any more: {why}",
+                said(plan, leaf),
+                self.name
+            ),
+            format!("see it: `vnoc task show {leaf}`"),
         )
     }
 }

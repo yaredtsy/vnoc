@@ -83,7 +83,7 @@
       "shown": "doing",
       "title": "create_app"
     },
-    "leave": "everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"",
+    "leave": "everything else. A node you find you must change is a leaf of its own: vnoc task add \"<title>\" --under k1c0 --changes <node>",
     "meets": [],
     "more": [
       "vnoc task show k1c3 --log · --docs · --rules",

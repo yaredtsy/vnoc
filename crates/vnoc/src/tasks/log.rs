@@ -551,6 +551,19 @@ impl Record {
     }
 }
 
+/// The check of the last `finish`, when it failed and nothing has opened the task again since: what a row and a panel say of it.
+pub fn failed_check(records: &[Record]) -> Option<&FinishCheck> {
+    records
+        .iter()
+        .rev()
+        .find_map(|r| match r {
+            Record::Finish(f) => Some(f.check.as_ref().filter(|c| c.exit != 0)),
+            Record::Reopen(_) => Some(None),
+            _ => None,
+        })
+        .flatten()
+}
+
 /// The round a leaf is in: the highest `round` of a `finish` or a `reopen`, and 1 for a leaf that has had neither (it is in its first round).
 pub fn rounds(records: &[Record]) -> u32 {
     records

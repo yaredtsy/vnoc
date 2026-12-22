@@ -4,6 +4,7 @@
 //! has to be opened again when TK12 fills this file (families, presets, the walk down the tasks). Until then the answer is what `balanced` says.
 
 use std::path::Path;
+use std::time::Duration;
 
 use toml_edit::DocumentMut;
 
@@ -121,12 +122,17 @@ impl Layer {
     }
 }
 
+/// The `[tasks] check-timeout` that is built in: how long a check may run at `finish` before it is stopped (`tasks::check_run`).
+pub const CHECK_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+
 /// What the files of settings say of tasks, for the walk to read under the tasks' own lines: `[tasks] children` of `.vnoc/vnoc.toml`, and `children` of `<store>/settings.toml`
 /// (the file is all about tasks, so its keys have no `[tasks]` above them, as the `[when]` of `model/05` §3 has none). A line that does not fit is a problem, and the layer says nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Settings {
     project: Option<Children>,
     this_clone: Option<Children>,
+    project_timeout: Option<Duration>,
+    clone_timeout: Option<Duration>,
     /// what was wrong in either file, one line each
     pub problems: Vec<String>,
 }
@@ -145,11 +151,43 @@ impl Settings {
         let mut out = Settings::default();
         if let Some(text) = project {
             out.project = Self::children_of(text, &["tasks"], kinds::FILE, &mut out.problems);
+            out.project_timeout =
+                Self::timeout_of(text, &["tasks"], kinds::FILE, &mut out.problems);
         }
         if let Some(text) = this_clone {
             out.this_clone = Self::children_of(text, &[], CLONE_FILE, &mut out.problems);
+            out.clone_timeout = Self::timeout_of(text, &[], CLONE_FILE, &mut out.problems);
         }
         out
+    }
+
+    /// The `check-timeout` that `text` says at `path`: `"90s"`, `"10m"`, `"1h"`. A file that is not TOML was said by [`Self::children_of`].
+    fn timeout_of(
+        text: &str,
+        path: &[&str],
+        file: &str,
+        problems: &mut Vec<String>,
+    ) -> Option<Duration> {
+        let doc: DocumentMut = text.parse().ok()?;
+        let mut at = doc.as_item();
+        for table in path {
+            at = at.get(table)?;
+        }
+        let item = at.get("check-timeout")?;
+        let time = item.as_str().and_then(duration_of);
+        if time.is_none() {
+            problems.push(format!(
+                "{file}: `check-timeout` is a time over zero, as `\"90s\"`, `\"10m\"` or `\"1h\"`"
+            ));
+        }
+        time
+    }
+
+    /// How long a check may run: this clone's, else the project's, else built in.
+    pub fn check_timeout(&self) -> Duration {
+        self.clone_timeout
+            .or(self.project_timeout)
+            .unwrap_or(CHECK_TIMEOUT)
     }
 
     /// The `children` that `text` says at `path` (the tables above it), read as a task's line is read.
@@ -205,6 +243,20 @@ impl Settings {
     }
 }
 
+/// A whole number with its unit, `s`, `m` or `h`, over zero.
+fn duration_of(text: &str) -> Option<Duration> {
+    let text = text.trim();
+    let unit = text.chars().last()?;
+    let seconds = match unit {
+        's' => 1,
+        'm' => 60,
+        'h' => 60 * 60,
+        _ => return None,
+    };
+    let number: u64 = text[..text.len() - 1].parse().ok()?;
+    (number > 0).then(|| number.checked_mul(seconds).map(Duration::from_secs))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -244,5 +296,22 @@ mod tests {
         assert!(bad.problems[1].starts_with("settings.toml: `children`") && bad.problems[1].contains("not a limit"), "{:?}", bad.problems);
         let not_toml = Settings::parse(Some("format = ["), None);
         assert_eq!(not_toml.problems.len(), 1);
+    }
+
+    #[test]
+    fn a_check_may_run_ten_minutes_and_the_clone_beats_the_project() {
+        assert_eq!(Settings::none().check_timeout(), CHECK_TIMEOUT);
+        let project = Settings::parse(Some("[tasks]\ncheck-timeout = \"2h\"\n"), None);
+        assert_eq!(project.check_timeout(), Duration::from_secs(7200));
+        let both = Settings::parse(
+            Some("[tasks]\ncheck-timeout = \"2h\"\n"),
+            Some("check-timeout = \"90s\"\n"),
+        );
+        assert_eq!(both.check_timeout(), Duration::from_secs(90));
+        for bad in ["10", "\"10\"", "\"0s\"", "\"m\"", "\"1d\"", "\"-1m\""] {
+            let s = Settings::parse(Some(&format!("[tasks]\ncheck-timeout = {bad}\n")), None);
+            assert_eq!(s.check_timeout(), CHECK_TIMEOUT, "{bad}");
+            assert_eq!(s.problems.len(), 1, "{bad}: {:?}", s.problems);
+        }
     }
 }

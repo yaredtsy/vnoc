@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use super::check_run;
 use super::compute::{Computed, Shown};
 use super::id::TaskId;
 use super::log::{AnswerState, Log, Q, Record};
@@ -52,7 +53,7 @@ pub struct Row {
     pub kind: Kind,
     /// UTC, when it began to wait; `None` when nothing in the files says
     pub since: Option<String>,
-    /// a question: its words; else none
+    /// a question: its words; a leaf in review whose check failed: `check ✗ 1 failed`; else none
     pub text: Option<String>,
     /// a question: the options, and the agent's pick (from 1)
     pub options: Vec<String>,
@@ -96,7 +97,8 @@ pub fn your_turn(plan: &Plan, computed: &Computed, logs: &BTreeMap<TaskId, Log>)
                     task: id.clone(),
                     kind: Kind::Review,
                     since: log.and_then(finished_at),
-                    text: None,
+                    // a failing check does not stop `finish`, and review shows it first (`model/01` §5)
+                    text: log.and_then(|l| check_run::failed_words(&l.records)),
                     options: Vec::new(),
                     pick: None,
                     holds_up: computed.waited_for_by(&id).len(),

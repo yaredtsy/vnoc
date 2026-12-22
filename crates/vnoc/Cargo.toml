@@ -35,9 +35,13 @@ ctrlc = { version = "3", default-features = false }
 blake3 = "1"
 htmd = "0.7"
 
-# the machine's local day (`tasks/day.rs`): `localtime_r`
+# the machine's local day (`tasks/day.rs`): `localtime_r`; and the group of a task's check, stopped as one (`tasks/check_run.rs`)
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# a task's check and everything it starts are one job, so that all of it is stopped at its limit (`tasks/check_run.rs`). Already in the lock file
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [target.'cfg(not(unix))'.dependencies]
 tokio-util = { version = "0.7", features = ["compat"] }

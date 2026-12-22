@@ -822,7 +822,7 @@ pub fn rename(ctx: &Ctx, leaf: &TaskId, new: &str, why: Option<&str>) -> Checked
                     "{label} is not under a task {} holds: an agent proposes a new name only for a leaf of the task it holds",
                     ctx.by.name
                 ),
-                "a leaf of another task is asked for with `vnoc task ask`",
+                "for a leaf of another task, ask the user",
             );
         }
     }

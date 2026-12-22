@@ -39,6 +39,12 @@
 //!
 //! - [`act`]: `approve`, `send-back`, `drop` and `delete` as a state machine with no disk, the arrows as data, and what each would write.
 //!
+//! The work verbs (`docs/29-tasks/loop/5-build/2-l1.md`):
+//!
+//! - [`work`]: what `next` and `take` give, and what `finish` and `hand-back` are about, with no disk.
+//! - [`check_run`]: a task's check, run by the system's shell: the one process this folder starts.
+//! - [`commits`]: the commit points, and what `finish` says of them. No commit is ever made here.
+//!
 //! The first screens (TK21) are asked for views, built from what the reads above build:
 //!
 //! - [`serve`]: the rows of the TASKS tree and the panel of one task, ready to draw; what the core keeps of them between two asks.
@@ -53,7 +59,9 @@ pub mod address;
 pub mod backlog;
 pub mod board;
 pub mod brief;
+pub mod check_run;
 pub mod code;
+pub mod commits;
 pub mod compute;
 pub mod day;
 pub mod docs;

@@ -374,6 +374,11 @@ pub fn is_reviewed(plan: &Plan, task: &TaskId) -> bool {
     review(plan, task).is_some_and(|held| held.value)
 }
 
+/// Whether the task's **own** `review`, or its kind's, says it is looked at here: what `finish` says when the task closes (`model/00` §4, *review here*).
+pub fn reviewed_here(plan: &Plan, task: &TaskId) -> bool {
+    here(plan, task, |f| f.review).is_some_and(|held| held.value)
+}
+
 /// `branch`: the branch this work is meant for, from the task, its kind or the nearest one above it (`model/00` §4). Shown in the brief, and nothing reads it.
 pub fn branch(plan: &Plan, task: &TaskId) -> Option<Held<String>> {
     nearest(plan, task, |f| {

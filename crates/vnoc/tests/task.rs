@@ -4361,6 +4361,14 @@ impl Project {
         self.said(&out)
     }
 
+    /// An agent's command that is refused after its check ran: the check may have written, the command did not.
+    fn refuses_after_its_check(&self, session: &str, args: &[&str]) -> String {
+        let out = self.agent(session, args);
+        assert_eq!(code(&out), 2, "{args:?}: {}", text(&out.stdout));
+        rules_hold(self);
+        self.said(&out)
+    }
+
     /// Yours, at the command line.
     fn yours_says(&self, args: &[&str]) -> String {
         let mut all = args.to_vec();
@@ -4370,7 +4378,24 @@ impl Project {
         said
     }
 
-    /// What `finish` will do (commit 5), by hand: the leaf is done, and a claim that is on the leaf itself goes.
+    /// `finish`, by an agent's session, with a line of what changed.
+    fn finishes(&self, session: &str, id: &[&str]) -> String {
+        let mut args = vec!["task", "finish"];
+        args.extend(id);
+        args.extend(["--changed", "built as planned"]);
+        self.says(session, &args, 0)
+    }
+
+    /// The task's own `check` line, by hand: the fixture's run `pytest`, and a test says what its check does.
+    fn set_check(&self, stable: &str, command: &str) {
+        tasks::patch_task(&self.root, &self.id(stable), |text| {
+            let mut doc: toml_edit::DocumentMut = text.parse().unwrap();
+            doc["check"] = toml_edit::value(command);
+            doc.to_string()
+        });
+    }
+
+    /// What `finish` does, by hand, for a leaf a test only needs finished and nobody holds.
     fn finish_by_hand(&self, stable: &str) {
         tasks::set_state(&self.root, &self.id(stable), "done");
         tasks::patch_task(&self.root, &self.id(stable), |t| {
@@ -4422,7 +4447,7 @@ fn next_gives_a_ready_leaf_claims_it_and_starts_it_and_asks_about_it_after() {
     assert_eq!(state_of(&p, "k1b2"), "todo");
 
     // as the needs allow: with `like` finished, `save` and `count` are ready, the first in the plan first
-    p.finish_by_hand("k1b1");
+    p.finishes("one", &["k1b1"]);
     let next = p.says("one", &["task", "next"], 0);
     assert!(next.contains("k1b2"), "{next}");
     assert_eq!(state_of(&p, "k1b2"), "doing");
@@ -4468,7 +4493,7 @@ fn taking_a_parent_claims_it_and_starts_one_leaf_and_the_rest_is_reserved() {
     assert_eq!(log_of(&p, "k1b0").matches(r#""type":"claim""#).count(), 1);
 
     // reserved: not ready, not in Next up, and each row says who has it
-    p.finish_by_hand("k1b1");
+    p.finishes("one", &[]);
     let listed = p.ok(&["task", "list", "k1b0"]);
     assert_eq!(listed.matches("reserved").count(), 2, "{listed}");
     assert_eq!(listed.matches("claude-B").count(), 2, "{listed}");
@@ -4505,7 +4530,7 @@ fn taking_a_parent_claims_it_and_starts_one_leaf_and_the_rest_is_reserved() {
     let again = p.says("one", &["task", "take", "k1b0"], 1);
     assert!(again.contains("is started. Is it done?"), "{again}");
     assert_eq!(before, tasks::snapshot(&p.root));
-    p.finish_by_hand("k1b2");
+    p.finishes("one", &[]);
     let before = tasks::snapshot(&p.root);
     let again = p.says("one", &["task", "take", "k1b0"], 0);
     assert!(again.contains("nothing is started: `vnoc task next` starts 1.1.3"), "{again}");
@@ -4534,8 +4559,8 @@ fn a_second_leaf_named_under_the_held_parent_is_started_too_and_another_task_is_
     q.says("one", &["task", "take", "k1b0"], 0);
     let refused = q.refuses("one", &["task", "take", "k1c3"]);
     assert!(refused.contains("claude-B holds 1.1 (k1b0) (3 left:"), "{refused}");
-    assert!(refused.contains("`vnoc task hand-back k1b0`"), "{refused}");
-    q.finish_by_hand("k1b1");
+    assert!(refused.contains("`vnoc task hand-back k1b0 --why stopped --next"), "{refused}");
+    q.finishes("one", &["k1b1"]);
     let refused = q.refuses("one", &["task", "next", "k1c0"]);
     assert!(refused.contains("a name holds one task"), "{refused}");
 }
@@ -4548,7 +4573,7 @@ fn a_parent_with_nothing_that_can_start_is_held_all_the_same_and_says_what_it_wa
     assert!(said.contains("you hold 1.2 Show them · 3 leaves, 1 done"), "{said}");
     assert!(said.contains("nothing under it can start:"), "{said}");
     assert!(said.contains("waits for 1.1.2") && said.contains("(nobody has it)"), "{said}");
-    assert!(said.contains("`vnoc task hand-back k1c0`"), "{said}");
+    assert!(said.contains("`vnoc task hand-back k1c0 --why stopped --next"), "{said}");
     assert_eq!(claim_of(&p, "k1c0"), Some("claude-B".to_string()));
     assert_eq!(state_of(&p, "k1c1"), "todo");
     // `next` then says the same, and exits 1; who has what is waited for is named
@@ -4614,7 +4639,7 @@ fn over_moves_the_claim_and_what_was_started_stays_started() {
     // none started: it goes on as a take
     let q = planned(scratch("over-none"));
     q.says("one", &["task", "take", "k1b0"], 0);
-    q.finish_by_hand("k1b1");
+    q.finishes("one", &[]);
     let said = q.says("two", &["task", "take", "k1b0", "--over"], 0);
     assert!(said.contains("you hold 1.1 Store likes, taken over from claude-B"), "{said}");
     assert!(said.contains("WRITE"), "{said}");
@@ -4694,8 +4719,9 @@ fn a_held_parent_whose_last_open_leaf_goes_keeps_its_claim_and_says_what_is_left
     for gone in ["drop", "delete"] {
         let p = planned(scratch(&format!("last-leaf-{gone}")));
         p.says("one", &["task", "take", "k1b0"], 0);
-        p.finish_by_hand("k1b1");
-        p.finish_by_hand("k1b2");
+        p.finishes("one", &[]);
+        p.says("one", &["task", "next"], 0);
+        p.finishes("one", &[]);
         match gone {
             "drop" => p.yours_says(&["task", "drop", "k1b3", "no"]),
             _ => p.yours_says(&["task", "delete", "k1b3"]),
@@ -4714,7 +4740,10 @@ fn a_held_parent_whose_last_open_leaf_goes_keeps_its_claim_and_says_what_is_left
         p.yours_says(&["task", "drop", leaf, "no"]);
     }
     let next = p.says("one", &["task", "next"], 1);
-    assert!(next.contains("`vnoc task hand-back k1b0`"), "{next}");
+    assert!(
+        next.contains("`vnoc task hand-back k1b0 --why stopped --next"),
+        "{next}"
+    );
 }
 
 #[test]
@@ -4791,13 +4820,12 @@ fn what_is_yours_is_never_given_to_an_agent() {
 fn a_leaf_handed_back_as_waiting_goes_last_and_one_for_another_reason_keeps_its_place() {
     for (why, first) in [("waiting", "k1c3"), ("out-of-context", "k1b1")] {
         let p = planned(scratch(&format!("back-{why}")));
-        // what `hand-back` will write (commit 5), by hand
-        tasks::append_log(
-            &p.root,
-            &p.id("k1b1"),
-            &format!(
-                "{{\"type\":\"handoff\",\"id\":\"e2\",\"by\":\"claude-Z\",\"at\":\"2026-12-01T10:40:00Z\",\"why\":\"{why}\",\"next\":\"the id of a post\"}}\n"
-            ),
+        // a session starts the leaf most others wait for, and hands it back
+        p.says("zero", &["task", "next"], 0);
+        p.says(
+            "zero",
+            &["task", "hand-back", "--why", why, "--next", "the id of a post"],
+            0,
         );
         let next = p.says("one", &["task", "next"], 0);
         assert_eq!(state_of(&p, first), "doing", "{why}: {next}");
@@ -4884,4 +4912,787 @@ fn copy_store(from: &Path, to: &Path) {
             std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
         }
     }
+}
+
+// ------------------------------------------------------------------------------------------------------------ note, finish, hand-back
+
+/// How many times a check ran that adds a line to this file each time.
+fn runs(p: &Project, file: &str) -> usize {
+    std::fs::read_to_string(p.root.join(file)).map_or(0, |t| t.lines().count())
+}
+
+/// How many records of one type a task's log has.
+fn count_of(p: &Project, stable: &str, kind: &str) -> usize {
+    log_of(p, stable)
+        .matches(&format!("\"type\":\"{kind}\""))
+        .count()
+}
+
+#[test]
+fn a_note_goes_to_the_started_leaf_and_on_names_any_task() {
+    let p = planned(scratch("note"));
+    p.says("one", &["task", "take", "k1b0"], 0);
+    let parent = count_of(&p, "k1b0", "note");
+    let said = p.says(
+        "one",
+        &[
+            "task",
+            "note",
+            "the post has no id yet",
+            "--ran",
+            "pytest",
+            "--got",
+            "1 failed",
+        ],
+        0,
+    );
+    assert_eq!(said, " noted on 1.1.1 + Like\n");
+    assert!(
+        log_of(&p, "k1b1")
+            .contains(r#""text":"the post has no id yet","command":"pytest","result":"1 failed""#),
+        "{}",
+        log_of(&p, "k1b1")
+    );
+    assert_eq!(count_of(&p, "k1b0", "note"), parent, "not on the parent");
+    // any task, held or not, and by a session that holds nothing
+    let said = p.says(
+        "two",
+        &["task", "note", "read this first", "--on", "k1c2"],
+        0,
+    );
+    assert!(said.contains("noted on 1.2.2"), "{said}");
+    assert!(log_of(&p, "k1c2").contains("read this first"));
+    assert_eq!(state_of(&p, "k1c2"), "todo", "a note changes no state");
+}
+
+#[test]
+fn a_command_with_no_id_is_refused_with_lines_that_run_as_printed() {
+    let p = planned(scratch("which"));
+    let each: [&[&str]; 3] = [
+        &["task", "note", "a line"],
+        &["task", "finish", "--changed", "built it"],
+        &["task", "hand-back", "--why", "stopped", "--next", "go on"],
+    ];
+    let mut all = String::new();
+    // nothing held
+    for args in each {
+        let said = p.refuses("one", args);
+        assert!(said.contains("`vnoc task next` first"), "{said}");
+        all.push_str(&said);
+    }
+    // a parent held, nothing started
+    p.says("one", &["task", "take", "k1b0"], 0);
+    p.finishes("one", &[]);
+    for args in each {
+        let said = p.refuses("one", args);
+        assert!(
+            said.contains("nothing is started under 1.1 Store likes"),
+            "{said}"
+        );
+        assert!(said.contains("→ `vnoc task next`\n"), "{said}");
+        all.push_str(&said);
+    }
+    // two started
+    p.says("one", &["task", "take", "k1b2"], 0);
+    p.says("one", &["task", "take", "k1b3"], 0);
+    for args in each {
+        let said = p.refuses("one", args);
+        assert!(said.contains("2 leaves are started, 1.1.2"), "{said}");
+        all.push_str(&said);
+    }
+    golden("task-which.txt", &all);
+    assert_eq!(state_of(&p, "k1b2"), "doing");
+
+    // the lines, as printed
+    p.says("one", &["task", "note", "a line", "--on", "k1b2"], 0);
+    p.says(
+        "one",
+        &["task", "finish", "k1b2", "--changed", "built it"],
+        0,
+    );
+    p.says(
+        "one",
+        &[
+            "task",
+            "hand-back",
+            "k1b3",
+            "--why",
+            "stopped",
+            "--next",
+            "go on",
+        ],
+        0,
+    );
+    p.says(
+        "one",
+        &[
+            "task",
+            "hand-back",
+            "k1b0",
+            "--why",
+            "stopped",
+            "--next",
+            "…",
+        ],
+        0,
+    );
+    assert_eq!(claim_of(&p, "k1b0"), None);
+
+    // the flags, each said, with the which
+    let refused = p.refuses("one", &["task", "finish"]);
+    assert!(
+        refused.contains("refused: 2 reasons") && refused.contains("say what changed"),
+        "{refused}"
+    );
+    let refused = p.refuses("one", &["task", "hand-back"]);
+    assert!(refused.contains("refused: 3 reasons"), "{refused}");
+}
+
+#[test]
+fn finish_with_no_id_makes_one_leaf_done_and_the_parent_stays_held() {
+    let p = planned(scratch("finish-leaf"));
+    p.says("one", &["task", "take", "k1b0"], 0);
+    let refused = p.refuses("one", &["task", "finish"]);
+    assert!(
+        refused.contains("say what changed, or why nothing did"),
+        "{refused}"
+    );
+    let refused = p.refuses(
+        "one",
+        &["task", "finish", "--nothing", "why", "--changed", "what"],
+    );
+    assert!(refused.contains("says nothing changed"), "{refused}");
+    let (save, count) = (file_of(&p, "k1b2"), file_of(&p, "k1b3"));
+    let said = p.says(
+        "one",
+        &[
+            "task",
+            "finish",
+            "--changed",
+            "Like keeps a post and a user",
+            "--left-out",
+            "no index",
+        ],
+        0,
+    );
+    golden("task-finish.txt", &said);
+    assert_eq!(state_of(&p, "k1b1"), "done");
+    assert_eq!(
+        (file_of(&p, "k1b2"), file_of(&p, "k1b3")),
+        (save, count),
+        "still todo, byte for byte"
+    );
+    assert_eq!(claim_of(&p, "k1b0"), Some("claude-B".to_string()));
+    let log = log_of(&p, "k1b1");
+    assert!(
+        log.contains(
+            r#""round":1,"changed":"Like keeps a post and a user","left-out":"no index"}"#
+        ),
+        "{log}"
+    );
+    assert!(log.contains(r#""from":"doing","to":"done""#), "{log}");
+    assert!(!log.contains(r#""commit""#), "no commit of git: {log}");
+
+    // nothing was done, and why; a leaf with no check says no check
+    p.says("one", &["task", "next"], 0);
+    let said = p.says(
+        "one",
+        &["task", "finish", "--nothing", "it was there already"],
+        0,
+    );
+    assert!(!said.contains("check"), "{said}");
+    assert!(log_of(&p, "k1b2").contains(r#""nothing":"it was there already""#));
+}
+
+#[test]
+fn a_check_that_passes_is_said_and_one_that_fails_or_runs_too_long_does_not_block() {
+    for (label, command, said_of, exit) in [
+        ("pass", "echo 4 passed", "· check ✓ 4 passed", 0),
+        ("fail", "echo 1 failed&& exit 1", "· check ✗ 1 failed", 1),
+        (
+            "long",
+            "ping -n 30 127.0.0.1 || sleep 30",
+            "· check ✗ exit 124",
+            124,
+        ),
+    ] {
+        let p = planned(scratch(&format!("check-{label}")));
+        std::fs::write(
+            tasks::store_dir(&p.root).join("settings.toml"),
+            "check-timeout = \"2s\"\n",
+        )
+        .unwrap();
+        p.set_check("k1b1", command);
+        p.says("one", &["task", "next"], 0);
+        let said = p.finishes("one", &[]);
+        assert!(said.contains(said_of), "{label}: {said}");
+        assert_eq!(state_of(&p, "k1b1"), "done", "{label}");
+        assert_eq!(
+            claim_of(&p, "k1b1"),
+            None,
+            "a leaf's claim goes with its finish"
+        );
+        let log = log_of(&p, "k1b1");
+        assert!(log.contains(&format!("\"exit\":{exit}")), "{label}: {log}");
+        match label {
+            "pass" => assert!(!said.contains("  | "), "{said}"),
+            // its end is printed
+            "fail" => assert!(said.contains("\n   | 1 failed"), "{said}"),
+            _ => assert!(
+                said.contains("stopped: it ran past the limit of 2s"),
+                "{said}"
+            ),
+        }
+    }
+}
+
+#[test]
+fn a_parent_closes_with_its_last_leaf_and_runs_its_check_once() {
+    let p = planned(scratch("close-held"));
+    p.set_check("k1b0", "echo ran>>store.txt&& echo 2 passed");
+    p.says("one", &["task", "take", "k1b0"], 0);
+    let first = p.finishes("one", &[]);
+    assert!(
+        first.contains("not committed: the next commit point is 1.1 Store likes (after 1.1.3)"),
+        "{first}"
+    );
+    assert!(first.contains("1.1 Store likes: 2 leaves left"), "{first}");
+    p.says("one", &["task", "next"], 0);
+    p.finishes("one", &[]);
+    p.says("one", &["task", "next"], 0);
+    assert_eq!(runs(&p, "store.txt"), 0);
+    let last = p.finishes("one", &[]);
+    assert!(
+        last.contains("1.1 Store likes is done · check ✓ 2 passed"),
+        "{last}"
+    );
+    assert!(last.contains("commit now: `likes: store them`"), "{last}");
+    assert_eq!(runs(&p, "store.txt"), 1);
+    assert_eq!(claim_of(&p, "k1b0"), None);
+    let log = log_of(&p, "k1b0");
+    assert_eq!(count_of(&p, "k1b0", "finish"), 1);
+    assert!(
+        log.contains(r#""type":"finish","id":"e3","by":"vnoc""#),
+        "{log}"
+    );
+    assert!(log.contains(r#""how":"finish""#), "{log}");
+
+    // the same when each leaf is claimed alone, by three sessions
+    let q = planned(scratch("close-alone"));
+    q.set_check("k1b0", "echo ran>>store.txt");
+    for (session, leaf) in [("one", "k1b1"), ("two", "k1b2"), ("three", "k1b3")] {
+        q.says(session, &["task", "take", leaf], 0);
+    }
+    q.finishes("one", &[]);
+    q.finishes("two", &[]);
+    assert_eq!(runs(&q, "store.txt"), 0);
+    let last = q.finishes("three", &[]);
+    assert!(last.contains("1.1 Store likes is done · check ✓"), "{last}");
+    assert_eq!(
+        (runs(&q, "store.txt"), count_of(&q, "k1b0", "finish")),
+        (1, 1)
+    );
+
+    // a plan with no `commit` says nothing of commits
+    let r = planned(scratch("close-no-commit"));
+    tasks::patch_task(&r.root, &r.id("k1b0"), |t| {
+        t.replace("commit = \"likes: store them\"\n", "")
+    });
+    r.says("one", &["task", "next"], 0);
+    let said = r.finishes("one", &[]);
+    assert!(!said.contains("commit"), "{said}");
+}
+
+#[test]
+fn finish_of_a_held_parent_finishes_what_is_left_under_it() {
+    let p = planned(scratch("finish-parent"));
+    let extra = p.added(
+        "k1b0",
+        "Forget a like",
+        &[
+            "--creates",
+            "blog/store/likes.py::forget_like",
+            "--node-kind",
+            "function",
+            "--description",
+            "take one like of one user back",
+        ],
+    );
+    p.set_check("k1b0", "echo parent>>runs.txt&& echo 2 passed");
+    p.set_check("k1b2", "echo save>>runs.txt");
+    p.set_check("k1b3", "echo count>>runs.txt");
+    p.says("one", &["task", "take", "k1b0"], 0);
+    p.finishes("one", &[]);
+    p.says("one", &["task", "next"], 0);
+    // by a name that does not hold it
+    let refused = p.refuses("two", &["task", "finish", "k1b0", "--changed", "x"]);
+    assert!(refused.contains("claude-B holds 1.1"), "{refused}");
+    assert_eq!(runs(&p, "runs.txt"), 0, "a refused command runs no check");
+
+    let said = p.says(
+        "one",
+        &[
+            "task",
+            "finish",
+            "k1b0",
+            "--changed",
+            "the rest of the store",
+        ],
+        0,
+    );
+    golden("task-finish-parent.txt", &said.replace(&extra, "xtra"));
+    for leaf in ["k1b2", "k1b3", extra.as_str()] {
+        assert_eq!(state_of(&p, leaf), "done", "{leaf}");
+        assert!(log_of(&p, leaf).contains(r#""changed":"the rest of the store""#));
+    }
+    assert_eq!(
+        std::fs::read_to_string(p.root.join("runs.txt"))
+            .unwrap()
+            .replace('\r', ""),
+        "save\ncount\nparent\n",
+        "each leaf's check, then the parent's, each once"
+    );
+    assert_eq!(claim_of(&p, "k1b0"), None);
+}
+
+#[test]
+fn a_draft_under_a_held_parent_keeps_it_open() {
+    let p = planned(scratch("finish-draft"));
+    let draft = p.added("k1b0", "later", &[]);
+    p.set_check("k1b0", "echo parent>>runs.txt");
+    p.says("one", &["task", "take", "k1b0"], 0);
+    let said = p.says(
+        "one",
+        &["task", "finish", "k1b0", "--changed", "the store"],
+        0,
+    );
+    assert!(
+        said.contains("not finished:") && said.contains("is a draft: it is not split yet"),
+        "{said}"
+    );
+    assert!(said.contains("1.1 Store likes: 1 leaf left"), "{said}");
+    assert!(!said.contains("Store likes is done"), "{said}");
+    assert_eq!(state_of(&p, "k1b3"), "done");
+    assert_eq!(claim_of(&p, "k1b0"), Some("claude-B".to_string()));
+    assert_eq!(runs(&p, "runs.txt"), 0);
+    // and again: nothing to finish, said and not refused, nothing written
+    let before = tasks::snapshot(&p.root);
+    let said = p.says("one", &["task", "finish", "k1b0"], 1);
+    assert!(
+        said.contains("nothing was finished, and nothing was written")
+            && said.contains("is a draft"),
+        "{said}"
+    );
+    assert_eq!(before, tasks::snapshot(&p.root), "{draft}");
+}
+
+#[test]
+fn a_held_parent_with_nothing_left_open_is_closed_by_finish() {
+    for gone in ["drop", "delete"] {
+        let p = planned(scratch(&format!("close-after-{gone}")));
+        p.set_check("k1b0", "echo parent>>runs.txt");
+        p.says("one", &["task", "take", "k1b0"], 0);
+        p.finishes("one", &[]);
+        p.says("one", &["task", "next"], 0);
+        p.finishes("one", &[]);
+        match gone {
+            "drop" => p.yours_says(&["task", "drop", "k1b3", "no"]),
+            _ => p.yours_says(&["task", "delete", "k1b3"]),
+        };
+        // the line `next` prints, as printed
+        let said = p.says("one", &["task", "finish", "k1b0"], 0);
+        assert!(
+            said.contains("1.1 Store likes is done · check ✓"),
+            "{gone}: {said}"
+        );
+        assert!(
+            said.contains("commit now: `likes: store them`"),
+            "{gone}: {said}"
+        );
+        assert_eq!(
+            (runs(&p, "runs.txt"), claim_of(&p, "k1b0")),
+            (1, None),
+            "{gone}"
+        );
+    }
+}
+
+#[test]
+fn finishing_all_of_a_feature_closes_each_level_and_asks_for_your_review() {
+    let p = planned(scratch("finish-all"));
+    p.set_check("k1a0", "echo likes>>runs.txt");
+    p.set_check("k1b0", "echo store>>runs.txt");
+    p.says("one", &["task", "take", "k1a0"], 0);
+    let said = p.says("one", &["task", "finish", "k1a0", "--changed", "likes"], 0);
+    assert_eq!(
+        std::fs::read_to_string(p.root.join("runs.txt"))
+            .unwrap()
+            .replace('\r', ""),
+        "store\nlikes\n",
+        "the lower parent first"
+    );
+    let (store, likes) = (
+        said.find("1.1 Store likes is done"),
+        said.find("1 Add likes is done"),
+    );
+    assert!(store.is_some() && store < likes, "{said}");
+    assert!(said.contains("1.2 Show them is done"), "{said}");
+    assert!(
+        said.contains("1 Add likes asks for your review: look at it, and say so here"),
+        "{said}"
+    );
+    assert_eq!(said.matches("asks for your review").count(), 1, "{said}");
+    assert!(
+        said.contains("it reads") || said.matches(" reads ").count() == 0,
+        "{said}"
+    );
+    assert_eq!(claim_of(&p, "k1a0"), None);
+}
+
+#[test]
+fn hand_back_with_no_id_leaves_the_parent_held_and_says_how_to_let_it_go() {
+    let p = planned(scratch("hand-back"));
+    p.says("one", &["task", "take", "k1b0"], 0);
+    let refused = p.refuses("one", &["task", "hand-back", "--why", "out-of-context"]);
+    assert!(
+        refused.contains("say where the next one goes on"),
+        "{refused}"
+    );
+    let said = p.says(
+        "one",
+        &[
+            "task",
+            "hand-back",
+            "--why",
+            "out-of-context",
+            "--next",
+            "write the \"id\" field",
+            "--tried",
+            "a tuple",
+            "--watch-out",
+            "the post model",
+        ],
+        0,
+    );
+    golden("task-hand-back.txt", &said);
+    assert_eq!(state_of(&p, "k1b1"), "todo");
+    assert_eq!(claim_of(&p, "k1b0"), Some("claude-B".to_string()));
+    let log = log_of(&p, "k1b1");
+    assert!(
+        log.contains(r#""why":"out-of-context","next":"write the \"id\" field","tried":"a tuple""#),
+        "{log}"
+    );
+
+    // `next` gives it again, before the others, with HANDOFF first
+    let again = p.says("one", &["task", "next"], 0);
+    assert!(
+        again.contains("1.1.1") && again.contains("HANDOFF"),
+        "{again}"
+    );
+    let show = p.ok(&["task", "show", "k1b1"]);
+    assert!(
+        show.contains("HANDOFF"),
+        "still there after it was started: {show}"
+    );
+    // another name's note does not take it away; the holder's first one does
+    p.says("two", &["task", "note", "seen", "--on", "k1b1"], 0);
+    assert!(p.ok(&["task", "show", "k1b1"]).contains("HANDOFF"));
+    p.says("one", &["task", "note", "read it"], 0);
+    assert!(!p.ok(&["task", "show", "k1b1"]).contains("HANDOFF"));
+
+    // the claim on the leaf itself goes with it
+    let q = planned(scratch("hand-back-leaf"));
+    q.says("one", &["task", "next"], 0);
+    let said = q.says(
+        "one",
+        &["task", "hand-back", "--why", "stopped", "--next", "on"],
+        0,
+    );
+    assert!(
+        said.contains("you hold 1.1.1 Like no more") && !said.contains("still"),
+        "{said}"
+    );
+    assert_eq!(claim_of(&q, "k1b1"), None);
+    assert!(log_of(&q, "k1b1").contains(r#""how":"hand-back""#));
+    // and whoever starts it next reads the note, which goes with their `finish`
+    let next = q.says("two", &["task", "next"], 0);
+    assert!(next.contains("HANDOFF"), "{next}");
+    q.finishes("two", &[]);
+    assert!(!q.ok(&["task", "show", "k1b1"]).contains("HANDOFF"));
+}
+
+#[test]
+fn a_leaf_handed_back_as_waiting_comes_after_the_others() {
+    let p = planned(scratch("waiting"));
+    p.says("one", &["task", "take", "k1b0"], 0);
+    p.finishes("one", &[]);
+    p.says("one", &["task", "next"], 0);
+    assert_eq!(state_of(&p, "k1b2"), "doing");
+    let said = p.says("one", &["task", "hand-back", "--why", "waiting"], 0);
+    assert!(
+        said.contains("you still hold 1.1 Store likes · `vnoc task next`"),
+        "{said}"
+    );
+    let next = p.says("one", &["task", "next"], 0);
+    assert_eq!(state_of(&p, "k1b3"), "doing", "{next}");
+    p.finishes("one", &[]);
+    let next = p.says("one", &["task", "next"], 0);
+    assert_eq!(state_of(&p, "k1b2"), "doing");
+    assert!(
+        next.find("HANDOFF") < next.find("WRITE") && next.contains("HANDOFF"),
+        "{next}"
+    );
+}
+
+#[test]
+fn hand_back_of_a_parent_lets_go_of_all_of_it() {
+    let p = planned(scratch("hand-back-parent"));
+    p.says("one", &["task", "take", "k1b0"], 0);
+    let said = p.says(
+        "one",
+        &[
+            "task",
+            "hand-back",
+            "k1b0",
+            "--why",
+            "out-of-time",
+            "--next",
+            "go on",
+        ],
+        0,
+    );
+    assert!(
+        said.contains("handed back 1.1.1") && said.contains("you hold 1.1 Store likes no more"),
+        "{said}"
+    );
+    assert_eq!(
+        (claim_of(&p, "k1b0"), state_of(&p, "k1b1")),
+        (None, "todo".to_string())
+    );
+    let next = p.says("two", &["task", "next"], 0);
+    assert!(
+        next.contains("HANDOFF") && state_of(&p, "k1b1") == "doing",
+        "{next}"
+    );
+
+    // none started: the note is on the parent
+    let q = planned(scratch("hand-back-none"));
+    q.says("one", &["task", "take", "k1b0"], 0);
+    q.finishes("one", &[]);
+    let said = q.says(
+        "one",
+        &[
+            "task",
+            "hand-back",
+            "k1b0",
+            "--why",
+            "stopped",
+            "--next",
+            "count",
+        ],
+        0,
+    );
+    assert!(said.contains("the note is on 1.1 Store likes"), "{said}");
+    assert!(log_of(&q, "k1b0").contains(r#""next":"count""#));
+    assert!(q.ok(&["task", "show", "k1b0"]).contains("HANDOFF"));
+    let refused = q.refuses(
+        "one",
+        &[
+            "task",
+            "hand-back",
+            "k1b0",
+            "--why",
+            "stopped",
+            "--next",
+            "x",
+        ],
+    );
+    assert!(refused.contains("nobody holds"), "{refused}");
+}
+
+#[test]
+fn too_big_is_only_for_a_leaf_and_makes_it_a_draft() {
+    let p = planned(scratch("too-big"));
+    p.says("one", &["task", "take", "k1b0"], 0);
+    let refused = p.refuses(
+        "one",
+        &[
+            "task",
+            "hand-back",
+            "k1b0",
+            "--why",
+            "too-big",
+            "--next",
+            "split",
+        ],
+    );
+    assert!(refused.contains("only a leaf"), "{refused}");
+    let said = p.says(
+        "one",
+        &[
+            "task",
+            "hand-back",
+            "--why",
+            "too-big",
+            "--next",
+            "split the model",
+        ],
+        0,
+    );
+    assert!(
+        said.contains("a draft again")
+            && said.contains("`vnoc task plan --under k1b1 --file <file>`"),
+        "{said}"
+    );
+    assert_eq!(state_of(&p, "k1b1"), "draft");
+    let file = file_of(&p, "k1b1");
+    assert!(
+        file.contains("about") && !file.contains("creates") && !file.contains("reads"),
+        "{file}"
+    );
+    let log = log_of(&p, "k1b1");
+    assert!(
+        log.contains(r#""from":"doing","to":"draft""#) && count_of(&p, "k1b1", "touch") == 2,
+        "{log}"
+    );
+    // `next` does not give it, and what reads what it was to create waits for it
+    let next = p.says("one", &["task", "next"], 1);
+    assert!(
+        next.contains("is a draft") && next.contains("waits for 1.1.1"),
+        "{next}"
+    );
+}
+
+#[test]
+fn a_leaf_that_waited_is_ready_after_the_finish_and_one_taken_early_says_so() {
+    let p = planned(scratch("waited"));
+    p.says("one", &["task", "take", "k1a0"], 0);
+    p.says("one", &["task", "take", "k1b3"], 0);
+    let said = p.finishes("one", &["k1b3"]);
+    assert!(
+        said.contains("it reads Like, which 1.1.1 has not finished"),
+        "{said}"
+    );
+    assert_eq!(state_of(&p, "k1b3"), "done");
+    let ready = p.ok(&["task", "list", "--all", "--state", "ready"]);
+    assert!(!ready.contains("k1b2"), "{ready}");
+    p.finishes("one", &["k1b1"]);
+    let shown = p.ok(&["task", "show", "k1b2"]);
+    assert!(shown.contains("reserved"), "ready for its holder: {shown}");
+    let next = p.says("one", &["task", "next"], 0);
+    assert!(next.contains("WRITE"), "{next}");
+}
+
+#[test]
+fn a_leaf_handed_back_while_its_check_runs_is_not_finished() {
+    let p = planned(scratch("gone"));
+    p.says("one", &["task", "take", "k1b0"], 0);
+    // the check itself hands the leaf back: it can, as no lock is held while it runs
+    let hand_back = format!(
+        "\"{}\" --driver \"{}\" task hand-back {} --why stopped --next on --as claude-B",
+        env!("CARGO_BIN_EXE_vnoc"),
+        driver_path().display(),
+        p.id("k1b1"),
+    );
+    p.set_check("k1b1", &hand_back);
+    let refused = p.refuses_after_its_check("one", &["task", "finish", "--changed", "x"]);
+    assert!(
+        refused.contains("is not started by claude-B any more: it was handed back"),
+        "{refused}"
+    );
+    assert_eq!(state_of(&p, "k1b1"), "todo");
+    assert_eq!(count_of(&p, "k1b1", "finish"), 0);
+}
+
+#[test]
+fn a_parent_that_closes_only_because_of_what_happened_meanwhile_has_its_check_run_too() {
+    let p = planned(scratch("meanwhile"));
+    for (session, leaf) in [("one", "k1b1"), ("two", "k1b2"), ("three", "k1b3")] {
+        p.says(session, &["task", "take", leaf], 0);
+    }
+    p.finishes("three", &[]);
+    let other = format!(
+        "\"{}\" --driver \"{}\" task finish {} --changed theirs --as claude-C",
+        env!("CARGO_BIN_EXE_vnoc"),
+        driver_path().display(),
+        p.id("k1b2"),
+    );
+    p.set_check("k1b1", &other);
+    p.set_check("k1b0", "echo parent>>runs.txt");
+    let said = p.finishes("one", &[]);
+    assert!(said.contains("1.1 Store likes is done · check ✓"), "{said}");
+    assert_eq!(
+        (runs(&p, "runs.txt"), count_of(&p, "k1b0", "finish")),
+        (1, 1)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_finish_killed_while_its_check_runs_leaves_the_leaf_started() {
+    let p = planned(scratch("killed"));
+    p.set_check("k1b1", "sleep 60 & echo $! > sleeper; wait");
+    p.says("one", &["task", "next"], 0);
+    let before = tasks::snapshot(&p.root);
+    let mut command = p.command(&["task", "finish", "--changed", "x"]);
+    let mut finish = command
+        .env("CLAUDECODE", "1")
+        .env("CLAUDE_CODE_SESSION_ID", "one")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let written = p.root.join("sleeper");
+    let sleeper = (0..600)
+        .find_map(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            std::fs::read_to_string(&written)
+                .ok()
+                .filter(|t| t.ends_with('\n'))
+        })
+        .expect("the check started")
+        .trim()
+        .to_string();
+    let kill = |signal: &str, pid: &str| {
+        Command::new("kill")
+            .args([signal, pid])
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    };
+    assert!(kill("-TERM", &finish.id().to_string()));
+    let status = finish.wait().unwrap();
+    assert!(!status.success(), "{status}");
+    let gone = (0..200).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        !kill("-0", &sleeper)
+    });
+    assert!(gone, "what the check started is still running: {sleeper}");
+    std::fs::remove_file(written).unwrap();
+    assert_eq!(before, tasks::snapshot(&p.root), "nothing was written");
+    assert_eq!(state_of(&p, "k1b1"), "doing");
+}
+
+#[test]
+fn the_line_that_leave_names_runs() {
+    let p = planned(scratch("leave"));
+    let brief = p.says("one", &["task", "take", "k1b0"], 0);
+    assert!(
+        brief.contains("vnoc task add \"<title>\" --under k1b0 --changes <node>"),
+        "{brief}"
+    );
+    p.says(
+        "one",
+        &[
+            "task",
+            "add",
+            "Rank by likes",
+            "--under",
+            "k1b0",
+            "--changes",
+            "blog/feed.py::build_feed",
+        ],
+        0,
+    );
 }

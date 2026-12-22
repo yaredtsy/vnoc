@@ -367,6 +367,20 @@ pub enum TaskCommand {
     /// On a leaf: it is claimed and started. On a task with tasks under it: all of it is reserved for you, and one leaf is started. A task another name holds is
     /// refused; `--over` takes it over (a session that is gone): what it had started stays started, and is yours.
     Take(TaskTakeArgs),
+    /// Writes one line of what happened on the leaf in hand. `note "<text>" [--ran <command> --got <result>] [--on <id>]`.
+    ///
+    /// The note goes to the leaf you started; `--on` names any task, held or not. It changes no state.
+    Note(TaskNoteArgs),
+    /// Finishes the leaf in hand: runs its check, keeps what changed, and says whether to commit. `finish [<id>] --changed "…"` or `--nothing "<why>"`.
+    ///
+    /// With no id, the leaf you started, and nothing else. `finish <parent>` finishes everything left under a task you hold. A parent closes with its last
+    /// leaf, and its own check runs then. A check that fails is shown and does not block. V-NOC makes no commit: the answer says when, and with what message.
+    Finish(TaskFinishArgs),
+    /// Lets go of work that is not finished, with a note for whoever does it next. `hand-back [<id>] --why <reason> --next "…"`.
+    ///
+    /// With no id, the leaf you started is todo again; a parent you hold stays held. `hand-back <parent>` lets go of all of it. `--next` says where to go on:
+    /// required, except when `--why waiting`. `too-big` makes a leaf a draft again, to be split.
+    HandBack(TaskHandBackArgs),
     /// Yours: a proposed plan becomes work. `vnoc task approve <id> [--without <id>…]`: it, and everything under it, becomes todo.
     ///
     /// Works on any task: what is proposed under it. `--without` leaves out the tasks it names,
@@ -419,6 +433,79 @@ pub struct TaskTakeArgs {
     pub over: bool,
     #[arg(long = "as", value_name = "NAME")]
     pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskNoteArgs {
+    #[arg(value_name = "TEXT", help = "what happened, in a line")]
+    pub text: String,
+    /// A command you ran; with `--got`.
+    #[arg(long, value_name = "COMMAND", requires = "got")]
+    pub ran: Option<String>,
+    /// What came of it; with `--ran`.
+    #[arg(long, value_name = "RESULT", requires = "ran")]
+    pub got: Option<String>,
+    /// Write it on this task, held or not.
+    #[arg(long, value_name = "ID")]
+    pub on: Option<String>,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskFinishArgs {
+    #[arg(
+        value_name = "ID",
+        help = "a task you hold, or a leaf under one; none: the leaf you started"
+    )]
+    pub id: Option<String>,
+    /// What changed, in a line.
+    #[arg(long, value_name = "TEXT")]
+    pub changed: Option<String>,
+    /// What the plan asked for and was not done.
+    #[arg(long = "left-out", value_name = "TEXT")]
+    pub left_out: Option<String>,
+    /// What was not expected.
+    #[arg(long, value_name = "TEXT")]
+    pub unexpected: Option<String>,
+    /// Done with nothing changed, and why.
+    #[arg(long, value_name = "WHY")]
+    pub nothing: Option<String>,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskHandBackArgs {
+    #[arg(
+        value_name = "ID",
+        help = "what to let go of; none: the leaf you started"
+    )]
+    pub id: Option<String>,
+    /// Why it is handed back.
+    #[arg(long, value_name = "REASON")]
+    pub why: Option<HandBackWhy>,
+    /// Where to go on: required, except with `--why waiting`.
+    #[arg(long, value_name = "TEXT")]
+    pub next: Option<String>,
+    /// What was tried.
+    #[arg(long, value_name = "TEXT")]
+    pub tried: Option<String>,
+    /// What to watch out for.
+    #[arg(long = "watch-out", value_name = "TEXT")]
+    pub watch_out: Option<String>,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
+}
+
+/// The reasons of `hand-back` (`taken-over` is written by `take --over`, never asked for).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum HandBackWhy {
+    OutOfContext,
+    OutOfTime,
+    Stopped,
+    Waiting,
+    TooBig,
 }
 
 #[derive(Debug, Args)]

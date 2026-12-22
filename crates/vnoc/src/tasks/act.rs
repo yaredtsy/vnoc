@@ -1,5 +1,6 @@
-//! Your verbs on a plan: `approve`, `send-back`, `drop`, `delete` (`docs/29-tasks/agents/02-commands.md` §6, `model/01` §2, `build/03` TK6); and the two acts of
-//! `next` and `take`, **claiming** and **starting** (`loop/5-build/2-l1.md` commit 4), with what one of those commands writes ([`take_up`]).
+//! Your verbs on a plan: `approve`, `send-back`, `drop`, `delete` (`docs/29-tasks/agents/02-commands.md` §6, `model/01` §2, `build/03` TK6); the two acts of
+//! `next` and `take`, **claiming** and **starting** (`loop/5-build/2-l1.md` commit 4), with what one of those commands writes ([`take_up`]); and what
+//! `note`, `finish` ([`close`]) and `hand-back` ([`leave`]) write (commit 5).
 //!
 //! **The state machine, with no disk.** One function for each verb: `(plan, computed, who, verb) → Result<Done, Vec<Refusal>>`. A [`Done`] is what would be
 //! written: the state changes, each with its why; the `sent-back` line; the task that goes to the trash; and the report the command prints. Nothing is
@@ -18,13 +19,16 @@ use serde::Serialize;
 use super::compute::{Computed, NeedKind};
 use super::ghost_tree::Presence;
 use super::id::TaskId;
-use super::log::{ClaimRecord, EntryId, Handoff, HandoffWhy, Head, Log, Record, Release, ReleaseHow, SentBack};
+use super::log::{
+    ClaimRecord, EntryId, Finish, FinishCheck, Handoff, HandoffWhy, Head, Log, Note, Record,
+    Release, ReleaseHow, SentBack, TouchHow, rounds,
+};
 use super::plan::Plan;
 use super::plan_file::{Pending, Refusal, append, said};
 use super::store::{Change, StoreError, TrashEntry};
 use super::task::{Claim, Role, Stored};
 use super::who::{By, Env, Kind as ByKind};
-use super::work::{Answer, Taking};
+use super::work::{Answer, Leaving, Taking};
 
 // ------------------------------------------------------------------------------------------------------------------ who
 
@@ -105,6 +109,12 @@ pub enum VerbName {
     Delete,
     /// `take`, and `next`: a leaf is started
     Take,
+    /// `finish`: a leaf is done, started or (under `finish <parent>`, or by its id) never started
+    Finish,
+    /// `hand-back`: a started leaf is to be done again
+    HandBack,
+    /// `hand-back --why too-big`: it is a draft again
+    TooBig,
 }
 
 impl VerbName {
@@ -115,6 +125,8 @@ impl VerbName {
             VerbName::Drop => "drop",
             VerbName::Delete => "delete",
             VerbName::Take => "take",
+            VerbName::Finish => "finish",
+            VerbName::HandBack | VerbName::TooBig => "hand-back",
         }
     }
 }
@@ -145,7 +157,7 @@ const fn arrow(from: Stored, to: Stored, verb: VerbName) -> Arrow {
     }
 }
 
-/// The arrows that are built, as data. `todo → doing` is one leaf's, started by who holds it. `proposed → proposed` is *sent back*. `done → dropped` is an arrow too (`model/01` §2: *anything not landed*): nothing
+/// The arrows that are built, as data. The holder's are one leaf's: started, finished, handed back. `proposed → proposed` is *sent back*. `done → dropped` is an arrow too (`model/01` §2: *anything not landed*): nothing
 /// has landed yet, so a done leaf named to `drop` goes, and its nodes are listed as what stays. A parent's drop keeps the leaves under it that are done
 /// (`agents/02` §6's answer: *1 done kept*). `delete` is not a state change: it moves a task to the trash.
 pub const ARROWS: &[Arrow] = &[
@@ -157,13 +169,21 @@ pub const ARROWS: &[Arrow] = &[
     arrow(Stored::Doing, Stored::Dropped, VerbName::Drop),
     arrow(Stored::Review, Stored::Dropped, VerbName::Drop),
     arrow(Stored::Done, Stored::Dropped, VerbName::Drop),
-    Arrow {
-        from: Stored::Todo,
-        to: Stored::Doing,
-        by: Actor::Holder,
-        verb: VerbName::Take,
-    },
+    holders(Stored::Todo, Stored::Doing, VerbName::Take),
+    holders(Stored::Doing, Stored::Done, VerbName::Finish),
+    holders(Stored::Todo, Stored::Done, VerbName::Finish),
+    holders(Stored::Doing, Stored::Todo, VerbName::HandBack),
+    holders(Stored::Doing, Stored::Draft, VerbName::TooBig),
 ];
+
+const fn holders(from: Stored, to: Stored, verb: VerbName) -> Arrow {
+    Arrow {
+        from,
+        to,
+        by: Actor::Holder,
+        verb,
+    }
+}
 
 /// The arrow a verb has from a state, if it has one.
 pub fn arrow_of(from: Stored, verb: VerbName) -> Option<&'static Arrow> {
@@ -1024,11 +1044,20 @@ fn release(
     Ok(())
 }
 
-/// **Starting**: one leaf, `todo → doing`, the one arrow of [`VerbName::Take`].
-fn start(change: &mut Change, leaf: &TaskId, from: Stored, by: &str, now: &str) -> Result<(), StoreError> {
-    let Some(arrow) = arrow_of(from, VerbName::Take) else {
+/// One leaf's state through one of the holder's arrows, with its record.
+fn moved(
+    change: &mut Change,
+    leaf: &TaskId,
+    from: Stored,
+    verb: VerbName,
+    why: &str,
+    by: &str,
+    now: &str,
+) -> Result<(), StoreError> {
+    let Some(arrow) = arrow_of(from, verb) else {
         return Err(StoreError::Refused(format!(
-            "{leaf} is {from}: only a todo leaf is started"
+            "{leaf} is {from}: `{}` does not change it",
+            verb.as_str()
         )));
     };
     let mut file = change
@@ -1044,10 +1073,21 @@ fn start(change: &mut Change, leaf: &TaskId, from: Stored, by: &str, now: &str) 
         &[Pending::State {
             from,
             to: arrow.to,
-            why: "started".to_string(),
+            why: why.to_string(),
         }],
     );
     Ok(())
+}
+
+/// **Starting**: one leaf, `todo → doing`, the one arrow of [`VerbName::Take`].
+fn start(
+    change: &mut Change,
+    leaf: &TaskId,
+    from: Stored,
+    by: &str,
+    now: &str,
+) -> Result<(), StoreError> {
+    moved(change, leaf, from, VerbName::Take, "started", by, now)
 }
 
 /// What one `next` or `take` writes, in one change: when the claim moves (`--over`), its release and a handoff with no words for the old holder; then the
@@ -1085,6 +1125,195 @@ pub fn take_up(
         start(change, leaf, stored_of(plan, leaf), by, now)?;
     }
     Ok(())
+}
+
+// ------------------------------------------------------------------------------------------------------------------ leaving
+
+/// What `finish` was told of a leaf: what changed, or why nothing did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FinishNote {
+    pub changed: Option<String>,
+    pub left_out: Option<String>,
+    pub unexpected: Option<String>,
+    pub nothing: Option<String>,
+}
+
+/// Who writes the `finish` record of a parent: it closes because its last leaf did, and nobody said anything about it.
+pub const VNOC: &str = "vnoc";
+
+/// **Closing**, one function for a leaf and a parent: the `finish` record with the result of its check; a leaf is `done`; and the claim on it is let go.
+/// A parent stores no state: its record, by `vnoc`, is all that says it closed. `plan` is the plan read under the same lock. No commit of git is asked
+/// for or written.
+pub fn close(
+    change: &mut Change,
+    plan: &Plan,
+    task: &TaskId,
+    note: &FinishNote,
+    check: Option<&FinishCheck>,
+    by: &str,
+    now: &str,
+) -> Result<(), StoreError> {
+    let leaf = plan.children(task).is_empty();
+    let records = change.log(task).records;
+    // a round is closed by one `finish`: the next one is the next round, unless a `reopen` has opened it already
+    let round = rounds(&records);
+    let closed = records
+        .iter()
+        .any(|r| matches!(r, Record::Finish(f) if f.round == round));
+    let note = if leaf {
+        note.clone()
+    } else {
+        FinishNote::default()
+    };
+    let head = Head::new(change.next_entry(task), if leaf { by } else { VNOC }, now);
+    change.append(
+        task,
+        Record::Finish(Finish {
+            head,
+            round: round + u32::from(closed),
+            changed: note.changed,
+            left_out: note.left_out,
+            unexpected: note.unexpected,
+            nothing: note.nothing,
+            check: check.cloned(),
+            commit: None,
+        }),
+    );
+    if leaf {
+        moved(
+            change,
+            task,
+            stored_of(plan, task),
+            VerbName::Finish,
+            "finished",
+            by,
+            now,
+        )?;
+    }
+    if change.task(task).is_some_and(|f| f.claim.is_some()) {
+        release(change, task, ReleaseHow::Finish, by, now)?;
+    }
+    Ok(())
+}
+
+/// The words of a `hand-back`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HandBack {
+    pub why: HandoffWhy,
+    pub next: Option<String>,
+    pub tried: Option<String>,
+    pub watch_out: Option<String>,
+}
+
+/// What one `hand-back` writes: the note on each leaf, which is `todo` again (or, too big, a draft); the note on the task itself when no leaf was
+/// started; and the claim let go.
+pub fn leave(
+    change: &mut Change,
+    plan: &Plan,
+    leaving: &Leaving,
+    words: &HandBack,
+    by: &str,
+    now: &str,
+) -> Result<(), StoreError> {
+    let note = |change: &mut Change, task: &TaskId| {
+        let head = Head::new(change.next_entry(task), by, now);
+        change.append(
+            task,
+            Record::Handoff(Handoff {
+                head,
+                why: words.why,
+                next: words.next.clone(),
+                tried: words.tried.clone(),
+                watch_out: words.watch_out.clone(),
+            }),
+        );
+    };
+    for leaf in &leaving.leaves {
+        note(change, leaf);
+        let from = stored_of(plan, leaf);
+        if words.why == HandoffWhy::TooBig {
+            write_to_scope(change, leaf, by, now)?;
+            moved(
+                change,
+                leaf,
+                from,
+                VerbName::TooBig,
+                "handed back as too big",
+                by,
+                now,
+            )?;
+        } else {
+            moved(
+                change,
+                leaf,
+                from,
+                VerbName::HandBack,
+                "handed back",
+                by,
+                now,
+            )?;
+        }
+    }
+    if let Some(task) = &leaving.note_on {
+        note(change, task);
+    }
+    if let Some(task) = &leaving.release {
+        release(change, task, ReleaseHow::HandBack, by, now)?;
+    }
+    Ok(())
+}
+
+/// A leaf that was too big is a draft again (`model/08` §7): its write is its scope (`about`), and its reads go, as a draft has none. What the code
+/// showed (`found`) stays.
+fn write_to_scope(
+    change: &mut Change,
+    leaf: &TaskId,
+    by: &str,
+    now: &str,
+) -> Result<(), StoreError> {
+    let mut file = change
+        .task(leaf)
+        .ok_or_else(|| StoreError::NoSuchTask(leaf.clone()))?;
+    let mut records: Vec<Pending> = Vec::new();
+    let mut kept = Vec::new();
+    for mut touch in std::mem::take(&mut file.touches) {
+        if touch.found || touch.role == Role::About {
+            kept.push(touch);
+        } else if touch.role.is_write() {
+            touch.role = Role::About;
+            touch.from = None;
+            records.push(Pending::Touch(TouchHow::Changed, Box::new(touch.clone())));
+            kept.push(touch);
+        } else {
+            records.push(Pending::Touch(TouchHow::Removed, Box::new(touch)));
+        }
+    }
+    file.touches = kept;
+    change.put_task(leaf, &file);
+    append(change, leaf, by, now, &records);
+    Ok(())
+}
+
+/// `note`: one record on a task.
+pub fn note(
+    change: &mut Change,
+    task: &TaskId,
+    text: &str,
+    command: Option<&str>,
+    result: Option<&str>,
+    by: &str,
+    now: &str,
+) {
+    let head = Head::new(change.next_entry(task), by, now);
+    change.append(
+        task,
+        Record::Note(Note {
+            head,
+            text: text.to_string(),
+            command: command.map(str::to_string),
+            result: result.map(str::to_string),
+        }),
+    );
 }
 
 #[cfg(test)]
@@ -1168,7 +1397,9 @@ mod tests {
             VerbName::Delete => Verb::Delete {
                 id: plan.parent(id).cloned().expect("a parent"),
             },
-            VerbName::Take => unreachable!("not a verb of yours"),
+            VerbName::Take | VerbName::Finish | VerbName::HandBack | VerbName::TooBig => {
+                unreachable!("not a verb of yours")
+            }
         }
     }
 
@@ -1287,7 +1518,27 @@ mod tests {
                 _ => assert!(arrow.is_none(), "{state} is started"),
             }
         }
-        assert_eq!(ARROWS.iter().filter(|a| a.by == Actor::Holder).count(), 1);
+    }
+
+    /// The holder's arrows are these and no more (`model/01` §2): started, finished (also never started), handed back, a draft again.
+    #[test]
+    fn the_holders_arrows_are_to_start_to_finish_and_to_hand_back() {
+        use Stored::*;
+        let got: Vec<(Stored, Stored, VerbName)> = ARROWS
+            .iter()
+            .filter(|a| a.by == Actor::Holder)
+            .map(|a| (a.from, a.to, a.verb))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (Todo, Doing, VerbName::Take),
+                (Doing, Done, VerbName::Finish),
+                (Todo, Done, VerbName::Finish),
+                (Doing, Todo, VerbName::HandBack),
+                (Doing, Draft, VerbName::TooBig),
+            ]
+        );
     }
 
     /// `delete` is no arrow: it takes a task to the trash, with what is under it, and it is refused when anything in it is started or finished.

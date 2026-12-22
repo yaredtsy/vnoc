@@ -1,29 +1,37 @@
-//! `vnoc task next | take` (`docs/29-tasks/loop/5-build/2-l1.md` commit 4): parse, ask `tasks/work.rs`, write with `tasks/act.rs`, print.
+//! `vnoc task next | take` (`docs/29-tasks/loop/5-build/2-l1.md` commit 4) and `note | finish | hand-back` (commit 5): parse, ask `tasks/work.rs`, write
+//! with `tasks/act.rs`, print.
 //!
 //! **The answer is made inside the store's lock**, from the plan read there, and written before the lock is let go: two sessions that ask at once get two
 //! leaves. A session's first one takes its name, as every write does. The brief of the leaf that was started is made from the plan as it is after the write,
 //! and the logs as they were before it: a handoff somebody left is still what a new session reads first.
+//!
+//! **A check runs with no lock held.** `finish` reads the plan, runs the checks, then takes the lock and reads it again: what changed meanwhile is held
+//! against what was read, and a check that is wanted only now (a sibling was finished, so the parent closes) is run before the lock is asked for again.
 
 use std::collections::BTreeMap;
 
 use serde::Serialize;
 
 use super::{Paint, World, pick, print_json, with_world};
-use crate::cli::args::{TaskNextArgs, TaskTakeArgs};
+use crate::cli::args::{
+    HandBackWhy, TaskFinishArgs, TaskHandBackArgs, TaskNextArgs, TaskNoteArgs, TaskTakeArgs,
+};
 use crate::cli::{Failure, Global, out};
-use crate::tasks::act;
+use crate::tasks::act::{self, FinishNote, HandBack};
 use crate::tasks::brief::{self, Brief, Ctx};
+use crate::tasks::check_run::{self, Ran};
+use crate::tasks::commits::{self, Say};
 use crate::tasks::compute::{Computed, Shown, compute};
 use crate::tasks::id::TaskId;
-use crate::tasks::log::{Log, Record};
+use crate::tasks::log::{FinishCheck, HandoffWhy, Log, Record, rounds};
 use crate::tasks::plan::Plan;
 use crate::tasks::plan_file::Refusal;
 use crate::tasks::serve::{numbered, time_of};
-use crate::tasks::store::StoreError;
-use crate::tasks::task::Stored;
+use crate::tasks::store::{Change, StoreError};
+use crate::tasks::task::{Role, Stored};
 use crate::tasks::told;
 use crate::tasks::who::{self, By, Env, YOU};
-use crate::tasks::work::{self, Answer, Asked, Taking};
+use crate::tasks::work::{self, About, Answer, Asked, Finishing, Leaving, Left, Taking};
 use crate::tours::time;
 
 /// How many of the leaves that cannot start are named: the rest are counted.
@@ -51,10 +59,12 @@ pub async fn take(global: &Global, args: &TaskTakeArgs) -> Result<(), Failure> {
     .await
 }
 
-/// Why nothing was written: every reason, or the store's.
+/// Why nothing was written: every reason, or the store's; or a check that has to run first.
 enum Stop {
     Refused(Vec<Refusal>),
     Store(StoreError),
+    /// the tasks whose check has not run, each with the command
+    Unchecked(Vec<(TaskId, String)>),
 }
 
 impl From<StoreError> for Stop {
@@ -121,6 +131,7 @@ async fn run(
                 return Err(super::you::print_refusals(global, command, &refusals));
             }
             Err(Stop::Store(e)) => return Err(Failure::Environment(e.to_string())),
+            Err(Stop::Unchecked(_)) => unreachable!("`next` and `take` run no check"),
         };
         // the plan as it is now
         let after = world.store.read();
@@ -167,14 +178,7 @@ fn write(world: &World, env: &Env, id: Option<&TaskId>, over: Option<bool>) -> R
         let names = change.names_text();
         let by = who::by(env, &names, &plan.holders());
         let computed = compute(&plan, world.ctx.code);
-        let logs: BTreeMap<TaskId, Log> = plan
-            .depth_first()
-            .into_iter()
-            .map(|t| {
-                let log = change.log(&t);
-                (t, log)
-            })
-            .collect();
+        let logs = logs_of(change, &plan);
         let asked = Asked {
             plan: &plan,
             computed: &computed,
@@ -351,7 +355,7 @@ fn said(
             lines.push("nothing under it can start:".to_string());
             lines.extend(named(plan, &open));
             if let Some(held) = &taking.held {
-                lines.push(format!("to let it go: `vnoc task hand-back {held}`"));
+                lines.push(format!("to let it go: `{}`", work::let_go_line(held)));
             }
             "held"
         }
@@ -363,7 +367,7 @@ fn said(
                 } else if *done {
                     format!("`vnoc task finish {held}`")
                 } else {
-                    format!("`vnoc task hand-back {held}`")
+                    format!("`{}`", work::let_go_line(held))
                 };
                 lines.push(format!("nothing is left under {}: {what}", label(scope)));
             }
@@ -509,4 +513,877 @@ fn started_by(was: &Was, leaf: &TaskId, from: &str) -> (String, String) {
             })
         })
         .unwrap_or_else(|| (from.to_string(), String::new()))
+}
+
+// ------------------------------------------------------------------------------------------------------------------ leaving
+
+/// Every task's log, as it is under the lock.
+fn logs_of(change: &Change, plan: &Plan) -> BTreeMap<TaskId, Log> {
+    plan.depth_first()
+        .into_iter()
+        .map(|t| {
+            let log = change.log(&t);
+            (t, log)
+        })
+        .collect()
+}
+
+/// A verb that leaves: there is a store, or there is nothing to leave.
+async fn on_store(
+    global: &Global,
+    f: impl FnOnce(&World) -> Result<(), Failure>,
+) -> Result<(), Failure> {
+    match with_world(global, f).await? {
+        Some(()) => Ok(()),
+        None => Err(Failure::Usage(
+            "there is no store of tasks here yet: `vnoc task plan` makes one".to_string(),
+        )),
+    }
+}
+
+fn by_of(world: &World, env: &Env) -> By {
+    who::by(env, &world.store.read_names(), &world.plan.holders())
+}
+
+fn asked<'a>(
+    plan: &'a Plan,
+    computed: &'a Computed<'a>,
+    by: &'a By,
+    logs: &'a BTreeMap<TaskId, Log>,
+) -> Asked<'a> {
+    Asked {
+        plan,
+        computed,
+        name: &by.name,
+        program: by.program(),
+        logs,
+    }
+}
+
+fn stopped(global: &Global, command: &'static str, stop: Stop) -> Failure {
+    match stop {
+        Stop::Refused(refusals) => super::you::print_refusals(global, command, &refusals),
+        Stop::Store(e) => Failure::Environment(e.to_string()),
+        Stop::Unchecked(_) => Failure::Environment("a check did not run".to_string()),
+    }
+}
+
+/// A flag's words; nothing but spaces says nothing.
+fn words(text: &Option<String>) -> Option<String> {
+    text.as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
+}
+
+/// A text as a shell takes it back, in a line that a refusal offers.
+fn quoted(text: &str) -> String {
+    let text = text.replace(['\r', '\n'], " ");
+    if text.contains(['"', '$', '`', '\\', '!']) {
+        format!("'{}'", text.replace('\'', "'\\''"))
+    } else {
+        format!("\"{text}\"")
+    }
+}
+
+/// ` --flag "text"` for each that was given, and ` --as name` when the command had it: a line a refusal offers runs under the same name.
+fn flags(given: &[(&str, Option<&str>)], as_name: Option<&str>) -> String {
+    let mut out: String = given
+        .iter()
+        .filter_map(|(flag, value)| value.map(|v| format!(" {flag} {}", quoted(v))))
+        .collect();
+    if let Some(name) = as_name {
+        out.push_str(&format!(" --as {name}"));
+    }
+    out
+}
+
+fn printed<T: Serialize>(
+    global: &Global,
+    command: &str,
+    body: &T,
+    lines: &[String],
+) -> Result<(), Failure> {
+    if global.json {
+        print_json(command, body)
+    } else {
+        out::text(&lines.iter().map(|l| format!(" {l}\n")).collect::<String>())
+    }
+}
+
+/// `1.1.1 + Like`: a task with the mark of what its leaf writes.
+fn marked(plan: &Plan, task: &TaskId) -> String {
+    let title = brief::title_of(plan, task);
+    let mark = brief::leaf_role(plan, task).map_or(String::new(), |g| format!("{g} "));
+    match plan.number(task) {
+        Some(n) => format!("{n} {mark}{title}"),
+        None => format!("{mark}{title}"),
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------------------ note
+
+#[derive(Serialize)]
+struct Noted {
+    answer: &'static str,
+    written: bool,
+    by: String,
+    task: TaskId,
+}
+
+pub async fn note(global: &Global, args: &TaskNoteArgs) -> Result<(), Failure> {
+    const COMMAND: &str = "task note";
+    let env = Env::from_process(args.as_name.as_deref());
+    on_store(global, |world| {
+        let on = args
+            .on
+            .as_deref()
+            .map(|id| pick(global, COMMAND, world.plan, id))
+            .transpose()?;
+        let Some(text) = words(&Some(args.text.clone())) else {
+            return Err(stopped(
+                global,
+                COMMAND,
+                Stop::Refused(vec![Refusal::new(
+                    None,
+                    "a note has words",
+                    "say what happened, in a line",
+                )]),
+            ));
+        };
+        let line = |id: &TaskId| {
+            format!(
+                "vnoc task note {} --on {id}{}",
+                quoted(&text),
+                flags(
+                    &[
+                        ("--ran", args.ran.as_deref()),
+                        ("--got", args.got.as_deref())
+                    ],
+                    args.as_name.as_deref()
+                )
+            )
+        };
+        let now = time::now();
+        let mut store = world.store.clone();
+        let (task, by) = store
+            .write::<(TaskId, By), Stop>(|change| {
+                let plan = change.plan();
+                let names = change.names_text();
+                let by = who::by(&env, &names, &plan.holders());
+                let task = match &on {
+                    Some(id) if plan.task(id).is_some() => id.clone(),
+                    Some(id) => {
+                        return Err(Stop::Refused(vec![Refusal::new(
+                            Some(id.as_str()),
+                            format!("there is no task {id}"),
+                            "see `vnoc task list --all`",
+                        )]));
+                    }
+                    None => work::in_hand(&plan, &by.name, &line).map_err(Stop::Refused)?,
+                };
+                if let Some(names) = who::take_name(&by, &names) {
+                    change.put_names(&names);
+                }
+                act::note(
+                    change,
+                    &task,
+                    &text,
+                    words(&args.ran).as_deref(),
+                    words(&args.got).as_deref(),
+                    &by.text(),
+                    &now,
+                );
+                Ok((task, by))
+            })
+            .map(|(done, _)| done)
+            .map_err(|stop| stopped(global, COMMAND, stop))?;
+        let plan = world.store.read().plan;
+        let said = Noted {
+            answer: "noted",
+            written: true,
+            by: by.text(),
+            task: task.clone(),
+        };
+        printed(
+            global,
+            COMMAND,
+            &said,
+            &[format!("noted on {}", marked(&plan, &task))],
+        )
+    })
+    .await
+}
+
+// ------------------------------------------------------------------------------------------------------------------ finish
+
+/// The checks that have run, each with the command it was.
+type Checked = BTreeMap<TaskId, (String, Ran)>;
+
+/// The checks `finishing` wants that have not run as they are written now: each leaf's, then each parent's.
+fn unchecked(plan: &Plan, finishing: &Finishing, checked: &Checked) -> Vec<(TaskId, String)> {
+    finishing
+        .leaves
+        .iter()
+        .chain(&finishing.parents)
+        .filter_map(|task| {
+            let command = told::check(plan, task)?.value;
+            (checked.get(task).map(|(ran, _)| ran) != Some(&command))
+                .then(|| (task.clone(), command))
+        })
+        .collect()
+}
+
+/// The result of a task's check, when it has one.
+fn result_of(plan: &Plan, checked: &Checked, task: &TaskId) -> Option<FinishCheck> {
+    let command = told::check(plan, task)?.value;
+    checked
+        .get(task)
+        .filter(|(ran, _)| *ran == command)
+        .map(|(_, ran)| FinishCheck {
+            command,
+            exit: ran.exit,
+            tail: ran.tail.clone(),
+        })
+}
+
+/// What a `finish` wrote, and what it was made from.
+struct Closed {
+    by: By,
+    finishing: Finishing,
+    /// each finished leaf that had a need not met, or a node nowhere, as it was before the write
+    waited: Vec<(TaskId, Vec<String>)>,
+}
+
+#[derive(Serialize)]
+struct CheckSaid {
+    command: String,
+    exit: i32,
+    said: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    tail: String,
+}
+
+#[derive(Serialize)]
+struct ClosedTask {
+    task: TaskId,
+    number: Option<String>,
+    round: u32,
+    /// a leaf: whether it was started
+    #[serde(skip_serializing_if = "Option::is_none")]
+    started: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    check: Option<CheckSaid>,
+}
+
+#[derive(Serialize)]
+struct Waited {
+    task: TaskId,
+    said: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct NextSaid {
+    /// the leaf `next` would give, when it would give one
+    #[serde(skip_serializing_if = "Option::is_none")]
+    task: Option<TaskId>,
+    said: String,
+}
+
+#[derive(Serialize)]
+struct FinishSaid {
+    /// `finished` · `nothing`
+    answer: &'static str,
+    written: bool,
+    by: String,
+    finished: Vec<ClosedTask>,
+    closed: Vec<ClosedTask>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    left: Vec<Open>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    waited: Vec<Waited>,
+    commit: Vec<Say>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    review: Vec<TaskId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    held: Option<TaskId>,
+    next: NextSaid,
+}
+
+pub async fn finish(global: &Global, args: &TaskFinishArgs) -> Result<(), Failure> {
+    const COMMAND: &str = "task finish";
+    let env = Env::from_process(args.as_name.as_deref());
+    let note = FinishNote {
+        changed: words(&args.changed),
+        left_out: words(&args.left_out),
+        unexpected: words(&args.unexpected),
+        nothing: words(&args.nothing),
+    };
+    on_store(global, |world| {
+        let id = args
+            .id
+            .as_deref()
+            .map(|id| pick(global, COMMAND, world.plan, id))
+            .transpose()?;
+        let by = by_of(world, &env);
+        let line = |id: &TaskId| {
+            // a line with neither would be refused: the one for what changed is left to be written
+            let changed = note
+                .changed
+                .as_deref()
+                .or(note.nothing.is_none().then_some("…"));
+            format!(
+                "vnoc task finish {id}{}",
+                flags(
+                    &[
+                        ("--changed", changed),
+                        ("--left-out", note.left_out.as_deref()),
+                        ("--unexpected", note.unexpected.as_deref()),
+                        ("--nothing", note.nothing.as_deref()),
+                    ],
+                    args.as_name.as_deref()
+                )
+            )
+        };
+        let asked_now = asked(world.plan, world.computed, &by, world.ctx.logs);
+        let about = match &id {
+            Some(id) => Ok(About::Named(id.clone())),
+            None => work::in_hand(world.plan, &by.name, &line).map(About::InHand),
+        };
+        let decided = about.and_then(|about| work::finish(&asked_now, &about).map(|f| (about, f)));
+
+        // every reason at once
+        let mut refusals = decided.as_ref().err().cloned().unwrap_or_default();
+        let task = decided.as_ref().ok().map(|(about, _)| about.task().to_string());
+        if note.nothing.is_some()
+            && (note.changed.is_some() || note.left_out.is_some() || note.unexpected.is_some())
+        {
+            refusals.push(Refusal::new(
+                task.as_deref(),
+                "`--nothing` says nothing changed: it goes with no `--changed`, `--left-out` or `--unexpected`",
+                "leave one of the two out",
+            ));
+        }
+        let closes_only = decided.as_ref().is_ok_and(|(_, f)| f.leaves.is_empty());
+        if note.nothing.is_none() && note.changed.is_none() && !closes_only {
+            refusals.push(Refusal::new(
+                task.as_deref(),
+                "say what changed, or why nothing did",
+                "add `--changed \"…\"`, or `--nothing \"<why>\"`",
+            ));
+        }
+        let (about, first) = match decided {
+            Ok(decided) if refusals.is_empty() => decided,
+            _ => return Err(stopped(global, COMMAND, Stop::Refused(refusals))),
+        };
+
+        let written = !first.leaves.is_empty() || !first.parents.is_empty();
+        let closed = if written {
+            let mut checked = Checked::new();
+            let mut wanted = unchecked(world.plan, &first, &checked);
+            let limit = world.plan.settings.check_timeout();
+            let closed = loop {
+                for (task, command) in wanted.drain(..) {
+                    let ran = check_run::run(&command, &world.root, limit);
+                    checked.insert(task, (command, ran));
+                }
+                match write_finish(world, &env, &about, &first.started, &note, &checked) {
+                    Ok(closed) => break closed,
+                    Err(Stop::Unchecked(more)) => wanted = more,
+                    Err(stop) => return Err(stopped(global, COMMAND, stop)),
+                }
+            };
+            Some((closed, checked))
+        } else {
+            None
+        };
+
+        let after = world.store.read();
+        let computed = compute(&after.plan, world.ctx.code);
+        let (by, finishing, waited, checked) = match closed {
+            Some((closed, checked)) => (closed.by, closed.finishing, closed.waited, checked),
+            None => (by, first, Vec::new(), Checked::new()),
+        };
+        let plan = &after.plan;
+        let logs: BTreeMap<TaskId, Log> = plan
+            .depth_first()
+            .into_iter()
+            .map(|t| {
+                let log = world.store.read_log(&t);
+                (t, log)
+            })
+            .collect();
+        let (said, lines) = finish_said(&by, plan, &computed, &logs, &finishing, waited, &checked, written);
+        printed(global, COMMAND, &said, &lines)?;
+        if !written {
+            return Err(Failure::NotStarted);
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// The plan read again under the lock, the decision made again, and written.
+fn write_finish(
+    world: &World,
+    env: &Env,
+    about: &About,
+    started: &[TaskId],
+    note: &FinishNote,
+    checked: &Checked,
+) -> Result<Closed, Stop> {
+    let mut store = world.store.clone();
+    let now = time::now();
+    let (closed, _rev) = store.write::<Closed, Stop>(|change| {
+        let plan = change.plan();
+        let names = change.names_text();
+        let by = who::by(env, &names, &plan.holders());
+        let computed = compute(&plan, world.ctx.code);
+        let logs = logs_of(change, &plan);
+        let asked = asked(&plan, &computed, &by, &logs);
+        let finishing = work::finish(&asked, about).map_err(Stop::Refused)?;
+        // what was started when the checks began is still started, by this name
+        if let Some(gone) = started.iter().find(|l| !finishing.started.contains(l)) {
+            return Err(Stop::Refused(asked.gone(gone)));
+        }
+        let wanted = unchecked(&plan, &finishing, checked);
+        if !wanted.is_empty() {
+            return Err(Stop::Unchecked(wanted));
+        }
+        let waited = finishing
+            .leaves
+            .iter()
+            .map(|leaf| {
+                (
+                    leaf.clone(),
+                    waited_for(&plan, &computed, leaf, &finishing.leaves),
+                )
+            })
+            .filter(|(_, said)| !said.is_empty())
+            .collect();
+        if let Some(text) = who::take_name(&by, &names) {
+            change.put_names(&text);
+        }
+        for task in finishing.leaves.iter().chain(&finishing.parents) {
+            let check = result_of(&plan, checked, task);
+            act::close(change, &plan, task, note, check.as_ref(), &by.text(), &now)?;
+        }
+        // nothing left to finish under the task named: what was said is kept, as a note on it
+        if finishing.leaves.is_empty() {
+            let said: Vec<String> = [
+                ("", &note.changed),
+                ("nothing changed: ", &note.nothing),
+                ("left out: ", &note.left_out),
+                ("unexpected: ", &note.unexpected),
+            ]
+            .iter()
+            .filter_map(|(what, text)| text.as_ref().map(|t| format!("{what}{t}")))
+            .collect();
+            if !said.is_empty() {
+                act::note(
+                    change,
+                    about.task(),
+                    &said.join(" · "),
+                    None,
+                    None,
+                    &by.text(),
+                    &now,
+                );
+            }
+        }
+        Ok(Closed {
+            by,
+            finishing,
+            waited,
+        })
+    })?;
+    Ok(closed)
+}
+
+/// What a leaf that is finished was still waiting for, each said: a need that is not met does not block.
+fn waited_for(plan: &Plan, computed: &Computed, leaf: &TaskId, finished: &[TaskId]) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for need in computed.unmet(leaf) {
+        if finished.contains(&need.on) {
+            continue;
+        }
+        let on = plan
+            .number(&need.on)
+            .map_or_else(|| brief::title_of(plan, &need.on), str::to_string);
+        let nodes: Vec<String> = need.nodes.iter().map(brief::short_name).collect();
+        let line = if nodes.is_empty() {
+            format!("needs {on}, which is not finished")
+        } else {
+            let reads = plan
+                .touches(leaf)
+                .iter()
+                .any(|t| t.role == Role::Reads && need.nodes.contains(&t.node));
+            format!(
+                "{} {}, which {on} has not finished",
+                if reads { "reads" } else { "needs" },
+                nodes.join(", ")
+            )
+        };
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+    if let Some(item) = computed.item(leaf) {
+        lines.extend(
+            item.unresolved
+                .iter()
+                .map(|a| format!("reads {a}, which is nowhere")),
+        );
+    }
+    lines
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finish_said(
+    by: &By,
+    plan: &Plan,
+    computed: &Computed,
+    logs: &BTreeMap<TaskId, Log>,
+    finishing: &Finishing,
+    waited: Vec<(TaskId, Vec<String>)>,
+    checked: &Checked,
+    written: bool,
+) -> (FinishSaid, Vec<String>) {
+    let name = by.name.as_str();
+    let mut lines: Vec<String> = Vec::new();
+    let closed_task = |task: &TaskId, started: Option<bool>| ClosedTask {
+        task: task.clone(),
+        number: plan.number(task).map(str::to_string),
+        round: logs.get(task).map_or(1, |l| rounds(&l.records)),
+        started,
+        check: result_of(plan, checked, task).map(|c| CheckSaid {
+            said: check_run::said(c.exit, &c.tail),
+            tail: if c.exit == 0 { String::new() } else { c.tail },
+            command: c.command,
+            exit: c.exit,
+        }),
+    };
+    // a check's word on the line of its task, and the end of what it printed under it when it failed
+    let check_words =
+        |lines: &mut Vec<String>, mut head: String, task: &ClosedTask, after: &str| {
+            if let Some(check) = &task.check {
+                head.push_str(&format!(" · {}", check.said));
+            }
+            head.push_str(after);
+            lines.push(head);
+            if let Some(check) = &task.check {
+                lines.extend(check.tail.lines().map(|l| format!("  | {l}")));
+            }
+        };
+
+    let finished: Vec<ClosedTask> = finishing
+        .leaves
+        .iter()
+        .map(|leaf| closed_task(leaf, Some(finishing.started.contains(leaf))))
+        .collect();
+    for leaf in &finished {
+        let head = format!(
+            "finished {} (round {})",
+            marked(plan, &leaf.task),
+            leaf.round
+        );
+        let never = if leaf.started == Some(false) {
+            " · never started"
+        } else {
+            ""
+        };
+        check_words(&mut lines, head, leaf, never);
+    }
+    let closed: Vec<ClosedTask> = finishing
+        .parents
+        .iter()
+        .map(|parent| closed_task(parent, None))
+        .collect();
+    for parent in &closed {
+        check_words(
+            &mut lines,
+            format!("{} is done", numbered(plan, &parent.task)),
+            parent,
+            "",
+        );
+    }
+    if !written {
+        lines.push("nothing was finished, and nothing was written".to_string());
+    }
+    let waited: Vec<Waited> = waited
+        .into_iter()
+        .map(|(task, said)| Waited { task, said })
+        .collect();
+    for w in &waited {
+        let who = if finishing.leaves.len() == 1 {
+            "it".to_string()
+        } else {
+            numbered(plan, &w.task)
+        };
+        lines.extend(w.said.iter().map(|s| format!("{who} {s}")));
+    }
+    let left: Vec<Open> = finishing
+        .left
+        .iter()
+        .map(|(leaf, why)| Open {
+            task: leaf.clone(),
+            number: plan.number(leaf).map(str::to_string),
+            why: match why {
+                Left::Draft => "is a draft: it is not split yet".to_string(),
+                Left::Proposed => "is proposed: it waits for your yes".to_string(),
+                Left::Question => "is a question: it is answered, not finished".to_string(),
+                Left::SaidBy(who) if who == YOU => {
+                    "writes no code, and is done when you say so".to_string()
+                }
+                Left::SaidBy(who) => format!("writes no code, and is done when {who} says so"),
+            },
+        })
+        .collect();
+    if !left.is_empty() {
+        lines.push("not finished:".to_string());
+        lines.extend(named(plan, &left));
+    }
+
+    let commit = if written {
+        commits::say(plan, computed, &finishing.leaves, &finishing.parents)
+    } else {
+        Vec::new()
+    };
+    let mut first = true;
+    for say in &commit {
+        lines.push(say.line(plan, first));
+        first &= !matches!(say, Say::Now { .. });
+    }
+    let review: Vec<TaskId> = finishing
+        .leaves
+        .iter()
+        .chain(&finishing.parents)
+        .filter(|t| told::reviewed_here(plan, t))
+        .cloned()
+        .collect();
+    for task in &review {
+        lines.push(format!(
+            "{} asks for your review: look at it, and say so here",
+            numbered(plan, task)
+        ));
+    }
+
+    let held = plan.held_by(name).into_iter().next();
+    let next = next_said(by, plan, computed, logs);
+    let mut tail = next.said.clone();
+    if let Some(held) = &held {
+        let (done, all) = computed.progress(held);
+        let open = all - done;
+        if open > 0 && !plan.children(held).is_empty() {
+            let count = format!(
+                "{}: {open} {} left",
+                numbered(plan, held),
+                if open == 1 { "leaf" } else { "leaves" }
+            );
+            match &next.task {
+                Some(_) => lines.push(count),
+                None => tail = format!("{count} · {tail}"),
+            }
+        }
+    }
+    lines.push(tail);
+
+    let said = FinishSaid {
+        answer: if written { "finished" } else { "nothing" },
+        written,
+        by: by.text(),
+        finished,
+        closed,
+        left,
+        waited,
+        commit,
+        review,
+        held,
+        next,
+    };
+    (said, lines)
+}
+
+/// What `next` would answer now, in one line. Nothing is written.
+fn next_said(by: &By, plan: &Plan, computed: &Computed, logs: &BTreeMap<TaskId, Log>) -> NextSaid {
+    let asked = asked(plan, computed, by, logs);
+    let said = |said: String| NextSaid { task: None, said };
+    let Ok(taking) = work::next(&asked, None) else {
+        return said("next: `vnoc task next`".to_string());
+    };
+    match taking.answer {
+        Answer::Start { leaf } => NextSaid {
+            said: format!("next: `vnoc task next`   {} is ready", marked(plan, &leaf)),
+            task: Some(leaf),
+        },
+        Answer::Started { leaves } => said(format!(
+            "still started: {}",
+            both(leaves.iter().map(|l| marked(plan, l)))
+        )),
+        Answer::Nothing { open } if open.is_empty() => {
+            said("nothing is ready: no leaf is open".to_string())
+        }
+        Answer::Nothing { .. } => said(format!(
+            "nothing is ready for {}: `vnoc task next` says why",
+            by.name
+        )),
+        Answer::NothingLeft { .. } => match &taking.held {
+            Some(held) => said(format!(
+                "nothing is left under {}: `vnoc task next` says what to do",
+                numbered(plan, held)
+            )),
+            None => said("nothing is ready: no leaf is open".to_string()),
+        },
+        Answer::Held { .. } | Answer::Idle { .. } => {
+            said("`vnoc task next` says what they wait for".to_string())
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------------------------ hand-back
+
+#[derive(Serialize)]
+struct HandedBack {
+    answer: &'static str,
+    written: bool,
+    by: String,
+    why: HandoffWhy,
+    /// the leaves that are `todo` again, or a draft
+    leaves: Vec<TaskId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note_on: Option<TaskId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    released: Option<TaskId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    held: Option<TaskId>,
+}
+
+fn why_of(why: HandBackWhy) -> (HandoffWhy, &'static str) {
+    match why {
+        HandBackWhy::OutOfContext => (HandoffWhy::OutOfContext, "out-of-context"),
+        HandBackWhy::OutOfTime => (HandoffWhy::OutOfTime, "out-of-time"),
+        HandBackWhy::Stopped => (HandoffWhy::Stopped, "stopped"),
+        HandBackWhy::Waiting => (HandoffWhy::Waiting, "waiting"),
+        HandBackWhy::TooBig => (HandoffWhy::TooBig, "too-big"),
+    }
+}
+
+pub async fn hand_back(global: &Global, args: &TaskHandBackArgs) -> Result<(), Failure> {
+    const COMMAND: &str = "task hand-back";
+    let env = Env::from_process(args.as_name.as_deref());
+    on_store(global, |world| {
+        let id = args
+            .id
+            .as_deref()
+            .map(|id| pick(global, COMMAND, world.plan, id))
+            .transpose()?;
+        let next = words(&args.next);
+        let (tried, watch_out) = (words(&args.tried), words(&args.watch_out));
+        let (why, why_word) = why_of(args.why.unwrap_or(HandBackWhy::Stopped));
+        let after_id = |next: Option<&str>| {
+            flags(
+                &[("--next", next), ("--tried", tried.as_deref()), ("--watch-out", watch_out.as_deref())],
+                args.as_name.as_deref(),
+            )
+        };
+        let line = |id: &TaskId| {
+            // a line with no `--next` would be refused, but for `waiting`
+            let next = next.as_deref().or((why != HandoffWhy::Waiting).then_some("…"));
+            format!("vnoc task hand-back {id} --why {why_word}{}", after_id(next))
+        };
+        let now = time::now();
+        let mut store = world.store.clone();
+        let (leaving, by) = store
+            .write::<(Leaving, By), Stop>(|change| {
+                let plan = change.plan();
+                let names = change.names_text();
+                let by = who::by(&env, &names, &plan.holders());
+                let computed = compute(&plan, world.ctx.code);
+                let logs = logs_of(change, &plan);
+                let asked = asked(&plan, &computed, &by, &logs);
+                let about = match &id {
+                    Some(id) => Ok(About::Named(id.clone())),
+                    None => work::in_hand(&plan, &by.name, &line).map(About::InHand),
+                };
+                let decided = about.and_then(|about| work::hand_back(&asked, &about, why));
+                // every reason at once
+                let mut refusals = decided.as_ref().err().cloned().unwrap_or_default();
+                if args.why.is_none() {
+                    refusals.push(Refusal::new(
+                        None,
+                        "say why it is handed back",
+                        "add `--why out-of-context`, `out-of-time`, `stopped`, `waiting` or `too-big`",
+                    ));
+                }
+                if next.is_none() && args.why != Some(HandBackWhy::Waiting) {
+                    refusals.push(Refusal::new(
+                        None,
+                        "say where the next one goes on",
+                        "add `--next \"…\"`",
+                    ));
+                }
+                let leaving = match decided {
+                    Ok(leaving) if refusals.is_empty() => leaving,
+                    _ => return Err(Stop::Refused(refusals)),
+                };
+                if let Some(text) = who::take_name(&by, &names) {
+                    change.put_names(&text);
+                }
+                let note = HandBack {
+                    why,
+                    next: next.clone(),
+                    tried: tried.clone(),
+                    watch_out: watch_out.clone(),
+                };
+                act::leave(change, &plan, &leaving, &note, &by.text(), &now)?;
+                Ok((leaving, by))
+            })
+            .map(|(done, _)| done)
+            .map_err(|stop| stopped(global, COMMAND, stop))?;
+
+        let plan = world.store.read().plan;
+        let mut lines: Vec<String> = Vec::new();
+        for leaf in &leaving.leaves {
+            let now_is = if why == HandoffWhy::TooBig {
+                "a draft again, with its write as its scope"
+            } else {
+                "todo again"
+            };
+            lines.push(format!("handed back {} ({why_word}): {now_is}", marked(&plan, leaf)));
+            if why == HandoffWhy::TooBig {
+                lines.push(format!("split it: `vnoc task plan --under {leaf} --file <file>`"));
+            }
+        }
+        if let Some(task) = &leaving.note_on {
+            lines.push(format!("the note is on {}: no leaf of it was started", numbered(&plan, task)));
+        }
+        if let Some(task) = &leaving.release {
+            lines.push(format!("you hold {} no more", numbered(&plan, task)));
+        }
+        if let Some(held) = &leaving.still {
+            match why {
+                HandoffWhy::Waiting | HandoffWhy::TooBig => {
+                    lines.push(format!("you still hold {} · `vnoc task next`", numbered(&plan, held)));
+                }
+                _ => lines.push(format!(
+                    "{} is still reserved for {}. To let it go: `vnoc task hand-back {held} --why {why_word}{}`",
+                    numbered(&plan, held),
+                    by.name,
+                    after_id(next.as_deref())
+                )),
+            }
+        }
+        let said = HandedBack {
+            answer: "handed-back",
+            written: true,
+            by: by.text(),
+            why,
+            leaves: leaving.leaves,
+            note_on: leaving.note_on,
+            released: leaving.release,
+            held: leaving.still,
+        };
+        printed(global, COMMAND, &said, &lines)
+    })
+    .await
 }

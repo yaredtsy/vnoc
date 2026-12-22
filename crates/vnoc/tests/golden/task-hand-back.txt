@@ -1,0 +1,2 @@
+ handed back 1.1.1 + Like (out-of-context): todo again
+ 1.1 Store likes is still reserved for claude-B. To let it go: `vnoc task hand-back k1b0 --why out-of-context --next 'write the "id" field' --tried "a tuple" --watch-out "the post model"`

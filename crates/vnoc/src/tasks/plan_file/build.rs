@@ -464,7 +464,7 @@ impl<'a> B<'a> {
                     self.refuse(
                         Some(draft.as_str()),
                         format!("{} is approved: planning its part again is a change of the plan that waits for your yes", said(plan, &draft)),
-                        "ask for it: `vnoc task ask`, or have it done by you",
+                        "ask the user, or have it done by you",
                     );
                 }
                 let mut under = Vec::new();

@@ -51,7 +51,7 @@ pub enum Failure {
     /// the reader stopped the tour (02 §5): the refusal was **already** printed in its place, as the answer, and the exit is `1`
     #[error("the reader stopped this tour")]
     Stopped,
-    /// `next` or `take` started nothing: its answer, **already** printed, says why, and the exit is `1`
+    /// `next` or `take` started nothing, or `finish` could close nothing: its answer, **already** printed, says why, and the exit is `1`
     #[error("no leaf was started")]
     NotStarted,
     /// the reader of standard output went away (`vnoc tree | head`): the command ends quietly, successfully
@@ -59,7 +59,7 @@ pub enum Failure {
     Closed,
 }
 
-/// C6 (05 §5): `0` done · `1` `check` found problems, the reader stopped the tour, or `task next` started nothing · `2` the request cannot be met · `3` the environment.
+/// C6 (05 §5): `0` done · `1` `check` found problems, the reader stopped the tour, or `task next` started nothing or `task finish` closed nothing · `2` the request cannot be met · `3` the environment.
 pub fn exit_code(failure: &Failure) -> i32 {
     match failure {
         Failure::Closed => 0,

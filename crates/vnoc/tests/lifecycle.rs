@@ -5913,6 +5913,48 @@ fn tasks_with_no_store_is_no_rows_and_makes_no_folder_and_a_plan_from_another_pr
     core.finish();
 }
 
+/// A leaf an agent finished with a failing check is `done`, and its row and its panel say `check ✗`.
+#[test]
+fn a_finished_leaf_whose_check_failed_says_so_on_its_row_and_in_its_panel() {
+    let root = tasks_project("check-failed");
+    let ids = plan_miniblog(&root);
+    let like = id_of(&ids, "likes:like").to_string();
+    tasks::patch_task(&root, &like, |t| {
+        let mut doc: toml_edit::DocumentMut = t.parse().unwrap();
+        doc["check"] = toml_edit::value("echo 1 failed&& exit 1");
+        doc.to_string()
+    });
+    for args in [
+        &["take", like.as_str()][..],
+        &["finish", "--changed", "built it"][..],
+    ] {
+        let out = vnoc_task(&root, args, "", Some("one"));
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let mut core = list_core(&root, "2026-12-15");
+    let tree = core.request("vnoc/tasks", Value::Null).unwrap();
+    let row = tree["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == like.as_str())
+        .expect("its row");
+    assert_eq!(
+        row["right"],
+        json!({ "kind": "check", "text": "check ✗ 1 failed" })
+    );
+    let panel = core.request("vnoc/task", json!({ "id": like })).unwrap();
+    assert_eq!(
+        panel["task"]["sections"]["check_failed"], "check ✗ 1 failed",
+        "{panel}"
+    );
+    core.finish();
+}
+
 #[test]
 fn an_idea_under_the_top_task_is_a_row_of_the_tree_and_every_view_groups_by_the_children_of_its_focus() {
     let (root, ids) = tasks_planned("by-the-focus");

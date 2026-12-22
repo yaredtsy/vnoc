@@ -18,7 +18,8 @@ export function markColor(state: string): string | undefined {
   }
 }
 
-/** The class of the word on the right of a row: who has it reads as text, the rest is quiet. */
+/** The class of the word on the right of a row: a check that failed reads as an error, who has it as text, the rest is quiet. */
 export function rightClass(kind: string): string {
+  if (kind === "check") return "text-destructive";
   return kind === "held" ? "text-foreground" : "text-muted-foreground";
 }

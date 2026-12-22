@@ -13,8 +13,9 @@ use vnoc_domain::NodeId;
 
 use super::address::{Address, Kind};
 use super::brief::{self, Brief, Ctx};
+use super::check_run;
 use super::code::{Found, infer_kind};
-use super::compute::{Computed, Need, NeedKind};
+use super::compute::{Computed, Need, NeedKind, Shown};
 use super::edit::Allows;
 use super::ghost_tree::Presence;
 use super::id::TaskId;
@@ -358,6 +359,9 @@ pub struct Sections {
     pub meets: Vec<MeetRow>,
     /// the command
     pub check: Option<String>,
+    /// `check ✗ 1 failed`: the task is finished, and the check did not pass
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check_failed: Option<String>,
     pub rules: Vec<RuleRow>,
     pub documents: DocumentsBlock,
     pub fields: Fields,
@@ -404,6 +408,9 @@ pub(super) fn sections(
         waited_for_by: grouped(draw, id, waited_on(draw, id), false),
         meets: meet_rows(ctx, draw, id),
         check: brief.check.clone(),
+        check_failed: matches!(ctx.computed.shown(id), Some(Shown::Done | Shown::Review))
+            .then(|| check_run::failed_words(&log.records))
+            .flatten(),
         rules: rules(ctx, &told),
         documents: documents_block(ctx, &told, id),
         fields: Fields {

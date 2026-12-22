@@ -1404,6 +1404,7 @@ dependencies = [
  "vnoc-domain",
  "vnoc-driver-protocol",
  "vnoc-search",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

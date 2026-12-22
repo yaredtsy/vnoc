@@ -23,6 +23,11 @@ export function Lists({ sections, counts }: { sections: TaskSections; counts: Ta
           <Line>
             <Mono className="rounded-sm bg-[color:var(--code-bg)] px-1">{sections.check}</Mono>
           </Line>
+          {sections.check_failed !== undefined && (
+            <Line>
+              <span data-part="check-failed" className="text-destructive">{sections.check_failed}</span>
+            </Line>
+          )}
         </Section>
       )}
       {sections.rules.length > 0 && (

@@ -24,6 +24,7 @@ use serde::Serialize;
 use super::act::{self, Verb, Who};
 use super::address::Address;
 use super::brief::{self, Brief, Ctx};
+use super::check_run;
 use super::code::Code;
 use super::compute::{Computed, Counts, Shown};
 use super::day::Day;
@@ -411,8 +412,23 @@ impl Draw<'_> {
         chips
     }
 
+    /// `check ✗ 1 failed`: the task is finished (or in review), and the check of its last `finish` did not pass.
+    pub(super) fn failed(&self, id: &TaskId) -> Option<String> {
+        if !matches!(self.computed.shown(id), Some(Shown::Done | Shown::Review)) {
+            return None;
+        }
+        check_run::failed_words(&self.logs.get(id)?.records)
+    }
+
     fn right_of(&self, id: &TaskId, kind: RowKind) -> Option<Right> {
         let plan = self.plan;
+        // a finished task whose check failed says so before anything else
+        if let Some(text) = self.failed(id) {
+            return Some(Right {
+                kind: "check",
+                text,
+            });
+        }
         // a claim on the task itself; or, for a leaf that is reserved, started or in review, the claim above it. A leaf that waits says what it waits for
         let own = plan.task(id).and_then(|n| n.file.claim.as_ref());
         let above = matches!(
@@ -588,11 +604,13 @@ impl Draw<'_> {
     }
 }
 
-/// The logs of the tasks that have a claim: all a row reads of a log (how many times a task changed hands).
+/// The logs a row reads: of the tasks that have a claim (how many times a task changed hands), and of the ones that have a check (whether it failed).
 pub fn claimed_logs(plan: &Plan, store: &Store) -> BTreeMap<TaskId, Log> {
     plan.depth_first()
         .into_iter()
-        .filter(|id| plan.task(id).is_some_and(|n| n.file.claim.is_some()))
+        .filter(|id| {
+            plan.task(id).is_some_and(|n| n.file.claim.is_some()) || told::check(plan, id).is_some()
+        })
         .map(|id| {
             let log = store.read_log(&id);
             (id, log)
@@ -1375,7 +1393,15 @@ pub(super) fn turn_row(plan: &Plan, row: &turn::Row, now: i64) -> TurnRowView {
             "proposed",
             format!("a plan · {}", plan_summary(plan, id).text),
         ),
-        Kind::Review => ("◎", "review", "a leaf in review".to_string()),
+        Kind::Review => (
+            "◎",
+            "review",
+            row.text
+                .as_ref()
+                .map_or("a leaf in review".to_string(), |failed| {
+                    format!("a leaf in review · {failed}")
+                }),
+        ),
         Kind::Question => (
             "?",
             "needs you",
@@ -1877,6 +1903,54 @@ mod tests {
         assert!(tree.rows.iter().all(|r| r.line != "Minicart"));
         assert_eq!(tree.rev, 7);
         assert!(tree.store);
+    }
+
+    /// A finished task whose check failed says so on its row, leaf and parent alike; one that passed says nothing, and one not finished says nothing.
+    #[test]
+    fn a_finished_task_whose_check_failed_says_so_on_its_row() {
+        let mut r = Rows::new();
+        let top = r.top("Minicart");
+        let store = r.group(&top, "Store likes");
+        let write = |name: &str| [T::creates(name, "one like")];
+        let failed = r.leaf(&store, "done", &write("blog/models/like.py::Like"));
+        let passed = r.leaf(&store, "done", &write("blog/store/likes.py::save_like"));
+        let show = r.group(&top, "Show them");
+        let open = r.leaf(&show, "todo", &write("blog/store/likes.py::count_likes"));
+        let finish = |exit: i32| {
+            log::read(&format!(
+                "{{\"type\":\"finish\",\"id\":\"e1\",\"by\":\"claude-A\",\"at\":\"2026-12-01T10:40:00Z\",\"round\":1,\"check\":{{\"command\":\"pytest\",\"exit\":{exit},\"tail\":\"{exit} failed\"}}}}\n"
+            ))
+        };
+        let logs: BTreeMap<TaskId, Log> = [
+            (failed.clone(), finish(1)),
+            (passed.clone(), finish(0)),
+            (store.clone(), finish(2)),
+            (open.clone(), finish(1)),
+        ]
+        .into_iter()
+        .collect();
+        let plan = r.plan();
+        let code = ListCode::parse(CODE);
+        let computed = compute(&plan, &code);
+        let drawn = tree(&plan, &[], &computed, &logs, 7, None);
+        let right = |id: &TaskId| {
+            drawn
+                .rows
+                .iter()
+                .find(|row| row.id == id.as_str())
+                .and_then(|row| row.right.as_ref())
+                .map(|right| (right.kind, right.text.clone()))
+        };
+        assert_eq!(
+            right(&failed),
+            Some(("check", "check ✗ 1 failed".to_string()))
+        );
+        assert_eq!(right(&passed), None);
+        assert_eq!(
+            right(&store),
+            Some(("check", "check ✗ 2 failed".to_string()))
+        );
+        assert_eq!(right(&open), None, "not finished");
     }
 
     #[test]

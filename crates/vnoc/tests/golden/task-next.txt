@@ -8,7 +8,7 @@
              + `blog/models/like.py` does not exist yet: create it if it is not there
  CONTEXT     · blog/models/post.py::Post     a like points at a post by its id · here
  MEETS       3.1  blog/models/post.py::Post · read-while-changed
- LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why "…"
+ LEAVE       everything else. A node you find you must change is a leaf of its own: vnoc task add "<title>" --under k1b0 --changes <node>
  RULES       blog                      Tests live in tests/, one file per part.
                                        One folder per part of the blog.   ← a note on blog: Layout
  DOCUMENTS   rules.md                  stage files by path

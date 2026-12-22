@@ -15,7 +15,7 @@ use crate::tasks::id::TaskId;
 use crate::tasks::log::Log;
 use crate::tasks::serve::{NO_TASKS, log_words, time_of};
 use crate::tasks::told::{self, Source};
-use crate::tasks::turn::{self, Row};
+use crate::tasks::turn::{self, Kind, Row};
 
 fn no_tasks(global: &Global, command: &'static str) -> Result<(), Failure> {
     if global.json {
@@ -601,7 +601,11 @@ fn aligned_turn(turn: &Turn) -> String {
         .map(|r| {
             let mut what = Vec::new();
             if let Some(q) = &r.row.text {
-                what.push(format!("\"{q}\""));
+                // a failed check is V-NOC's word, not somebody's
+                match r.row.kind {
+                    Kind::Review => what.push(q.clone()),
+                    _ => what.push(format!("\"{q}\"")),
+                }
             }
             if !r.row.options.is_empty() {
                 what.push(

@@ -7,8 +7,8 @@ export type TaskRowKind = "parent" | "leaf";
 
 /** The one thing on the right of a row: who has it, what it waits for, or that nobody approved the plan. */
 export interface TaskRight {
-  /** `held` · `needs` · `proposed` · `draft` */
-  kind: "held" | "needs" | "proposed" | "draft";
+  /** `check` · `held` · `needs` · `proposed` · `draft` */
+  kind: "check" | "held" | "needs" | "proposed" | "draft";
   text: string;
 }
 
@@ -1293,6 +1293,8 @@ export interface TaskSections {
   meets: TaskMeetRow[];
   /** the command */
   check: string | null;
+  /** `check ✗ 1 failed`: the task is finished, and the check did not pass */
+  check_failed?: string;
   rules: TaskRuleRow[];
   documents: TaskDocumentsBlock;
   fields: TaskFields;

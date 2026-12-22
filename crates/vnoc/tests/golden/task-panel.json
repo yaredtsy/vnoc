@@ -2,7 +2,7 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1.2.2  ✎ rank_posts                                id likes:rank · waiting\n under  Miniblog › 1 Add likes › 1.2 Show them\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude (from 1 Add likes)\n review (kind feature of 1 Add likes)\n\n WRITE       ✎ blog/feed.py::rank_posts     rank by the count of likes\n             + rest of blog/feed.py, as far as this needs (imports)\n CONTEXT     · blog/store/likes.py::count_likes     how many likes a post has · planned · created by 1.1.3\n WAITS FOR   1.1.3  blog/store/likes.py::count_likes  (ready, nobody has it)\n MEETS       3.2.4  blog/feed.py::rank_posts · both-change\n LEAVE       everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"\n DOCUMENTS   rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n             rules.md                  a like is never deleted by a post's author   ← from 1 Add likes · always\n             docs/style.md  how every part of the blog is written   ← from 1 Add likes\n MORE        vnoc task show likes:rank --log · --docs · --rules\n             vnoc task show likes:show\n",
+    "agent_brief": " 1.2.2  ✎ rank_posts                                id likes:rank · waiting\n under  Miniblog › 1 Add likes › 1.2 Show them\n        A small blog: posts, comments and a feed. Python, with a TypeScript client.\n assigned claude (from 1 Add likes)\n review (kind feature of 1 Add likes)\n\n WRITE       ✎ blog/feed.py::rank_posts     rank by the count of likes\n             + rest of blog/feed.py, as far as this needs (imports)\n CONTEXT     · blog/store/likes.py::count_likes     how many likes a post has · planned · created by 1.1.3\n WAITS FOR   1.1.3  blog/store/likes.py::count_likes  (ready, nobody has it)\n MEETS       3.2.4  blog/feed.py::rank_posts · both-change\n LEAVE       everything else. A node you find you must change is a leaf of its own: vnoc task add \"<title>\" --under likes:show --changes <node>\n DOCUMENTS   rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n             rules.md                  a like is never deleted by a post's author   ← from 1 Add likes · always\n             docs/style.md  how every part of the blog is written   ← from 1 Add likes\n MORE        vnoc task show likes:rank --log · --docs · --rules\n             vnoc task show likes:show\n",
     "brief": {
       "assigned": {
         "from": {
@@ -95,7 +95,7 @@
         "shown": "waiting",
         "title": "rank_posts"
       },
-      "leave": "everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\"",
+      "leave": "everything else. A node you find you must change is a leaf of its own: vnoc task add \"<title>\" --under likes:show --changes <node>",
       "meets": [
         {
           "mine": null,

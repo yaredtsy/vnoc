@@ -16,10 +16,11 @@ use super::compute::{self, Computed, DueMark, Shown};
 use super::day::Day;
 use super::ghost_tree::Presence;
 use super::id::TaskId;
-use super::log::{Log, Record};
+use super::log::{HandoffWhy, Log, Record};
 use super::plan::Plan;
-use super::task::{CommitMark, Role, Touch};
+use super::task::{CommitMark, Role, Stored, Touch};
 use super::told::{self, Held, Level, Notes, Source, Told};
+use super::who::wrote;
 
 /// Lines of rules a brief shows in full; past them each source is one line (`model/09` §6).
 pub const RULE_LINES: usize = 40;
@@ -610,6 +611,17 @@ pub fn title_of(plan: &Plan, id: &TaskId) -> String {
     }
 }
 
+/// The message of a commit point: its own words, or with `commit = true` the unit's title and the task's (`model/04` §6).
+pub fn commit_message(plan: &Plan, task: &TaskId, mark: &CommitMark) -> String {
+    match mark {
+        CommitMark::Message(m) => m.clone(),
+        CommitMark::Auto => match plan.work_of(task) {
+            Some(unit) => format!("{}: {}", title_of(plan, &unit), title_of(plan, task)),
+            None => title_of(plan, task),
+        },
+    }
+}
+
 /// The text of a task's `plan.md`, when it has one: what a brief reads *what the top is* from. Any other file is read as a document and is not special.
 pub fn plan_words(notes: &dyn Notes, task: &TaskId) -> Option<String> {
     notes
@@ -792,8 +804,8 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         write,
         context,
         leave: leaf.then(|| {
-            "everything else. To change another node, say so first: vnoc task touch changes <node> --why \"…\""
-                .to_string()
+            let above = plan.parent(task).map_or(String::new(), |p| format!(" --under {p}"));
+            format!("everything else. A node you find you must change is a leaf of its own: vnoc task add \"<title>\"{above} --changes <node>")
         }),
         check,
         waits: waits(ctx, task),
@@ -992,22 +1004,46 @@ fn sent_back(ctx: &Ctx, task: &TaskId) -> Option<SentBackLine> {
     })
 }
 
-/// The note a holder wrote when it let go, while nobody has taken the task since.
+/// The note a holder wrote when it let go. It is for whoever starts the task again, and stays until they write a note on it or it is finished.
 fn handoff(ctx: &Ctx, task: &TaskId) -> Option<Handoff> {
     let log = ctx.logs.get(task)?;
     let at = log
         .records
         .iter()
         .rposition(|r| matches!(r, Record::Handoff(_)))?;
-    if log.records[at..]
-        .iter()
-        .any(|r| matches!(r, Record::Claim(_)))
-    {
-        return None;
-    }
     let Record::Handoff(h) = &log.records[at] else {
         return None;
     };
+    let after = &log.records[at + 1..];
+    if after.iter().any(|r| matches!(r, Record::Finish(_))) {
+        return None;
+    }
+    // where the next one began: a task taken over is in other hands at the note itself; else at the leaf's next start, or a parent's next claim
+    let leaf = ctx.plan.children(task).is_empty();
+    let began = match h.why {
+        HandoffWhy::TakenOver => Some(0),
+        _ => after.iter().position(|r| match r {
+            Record::State(s) => s.to == Stored::Doing,
+            Record::Claim(_) => !leaf,
+            _ => false,
+        }),
+    };
+    if let Some(since) = began.and_then(|at| after.get(at..)) {
+        let starter = match since.first() {
+            Some(Record::State(s)) => Some(s.head.by.as_str()),
+            Some(Record::Claim(c)) => Some(c.who.as_str()),
+            _ => None,
+        };
+        let holder = ctx.plan.holder_of(task).map(|(_, c)| c.who.as_str());
+        let theirs =
+            |by: &str| starter.is_some_and(|s| by == s) || holder.is_some_and(|who| wrote(by, who));
+        if since
+            .iter()
+            .any(|r| matches!(r, Record::Note(n) if theirs(&n.head.by)))
+        {
+            return None;
+        }
+    }
     Some(Handoff {
         by: h.head.by.clone(),
         at: h.head.at.clone(),
@@ -1733,14 +1769,10 @@ pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
     }
 
     if let Some(held) = told::commit(plan, step) {
-        let message = match &held.value {
-            CommitMark::Message(m) => m.clone(),
-            CommitMark::Auto => match &work {
-                Some(u) => format!("{}: {}", title_of(plan, u), title_of(plan, step)),
-                None => title_of(plan, step),
-            },
-        };
-        out.push_str(&format!("\nCommit with: {message}\n"));
+        out.push_str(&format!(
+            "\nCommit with: {}\n",
+            commit_message(plan, step, &held.value)
+        ));
     }
 
     // the rules, once each: the code's
