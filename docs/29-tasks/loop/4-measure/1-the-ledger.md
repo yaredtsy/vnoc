@@ -78,7 +78,7 @@ Four sources. Each exists today in Claude Code, and the first, third and fourth 
 |---|---|---|---|
 | **a run with no person** (`claude -p --output-format json`) | for the whole run: `total_cost_usd`, `num_turns`, `duration_ms` | nothing: it is the run's own answer | the benchmark. Exact. **A run that resumes a session gives the total of the whole session, not of the run**: take the difference |
 | **one job, one run** (later: [`../3-agent/5-agents-and-roles.md`](../3-agent/5-agents-and-roles.md) §4) | the same answer, and the run did one job of one task | `vnoc task run` | **every phase, exactly, with no other source.** When each job is a fresh agent, the ledger needs nothing else |
-| **the status line** | on every refresh, for the session so far: `cost.total_cost_usd`, the durations, how full the window is (`context_window.used_percentage`) | the status line set to `vnoc task statusline`; a person who has their own calls ours from it | cost by phase: the hook at each border reads the last value and takes the difference. No server. It refreshes about once for each answer of the model, and starts again from 0 after `/clear` |
+| **the status line** | on every refresh, for the session so far: `cost.total_cost_usd`, the durations, the model, how full the window is (`context_window.used_percentage`) | the status line set to `vnoc task statusline`; a person who has their own calls ours from it | cost by phase: the hook at each border reads the last value and takes the difference. No server. It refreshes about once for each answer of the model, and starts again from 0 after `/clear` |
 | **telemetry** (OpenTelemetry events) | for every request to the model: `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens`, `cost_usd`, the model, the session, the prompt it belongs to (`prompt.id`), and whether a helper or a skill made it | telemetry switched on in the **user's** settings (a project's settings may not set where it is sent), and the core listening on this machine | tokens by kind; helpers apart; which skill was opened (`skill_activated`) |
 
 | Rule | Why |
@@ -87,6 +87,7 @@ Four sources. Each exists today in Claude Code, and the first, third and fourth 
 | the status line also **shows** the task: `2.3 add_comment · window 41% · $0.62` | the number is in front of you while the agent works |
 | **from telemetry the core keeps only the numbers, the model, the session, the prompt and the skill's name** | the events also carry your account's email and ids: they are dropped when read, and never written |
 | a skill's own name is in the events only with `OTEL_LOG_TOOL_DETAILS=1`; without it every skill is `custom_skill` | that setting may put more of a tool's input in the events: the core drops the rest |
+| **the session's model is read here, with the spend**, from telemetry or the status line. It is not stored for a session | only the ledger needs it, and it can change in the middle of a session |
 | a hook is not a source: no hook is told what was spent | checked in the documentation of 2026-12-21 |
 | the conversation's own file is not a source | its form is not documented |
 | another agent program has its own sources, or none | the record says which, or the task says *not measured* |

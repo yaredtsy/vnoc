@@ -81,7 +81,7 @@ In phases 1 to 3, `▶` on a task copies a line. With `[run]` set, the line is t
 | `agent = "codex"`, `model = "<a model>"` | `codex exec -m <a model> "Work on task k7f3: …"` |
 
 And the brief's `WITH` line says it, so that an agent started by hand with another model can tell you: the `next` of a leaf whose
-`[run] model` is not the session's model (known from the hook of [`01`](01-reaching-the-agent.md) §3, when there is one) prints one
+`[run] model` is not the session's model (read from telemetry or the status line, [`../loop/4-measure/1-the-ledger.md`](../loop/4-measure/1-the-ledger.md) §3, when one is on; it is stored nowhere) prints one
 line, *"this leaf asks for `opus`; you are `sonnet`"*, and goes on.
 
 ## 3. Run
