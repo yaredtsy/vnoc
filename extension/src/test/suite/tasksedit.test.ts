@@ -46,7 +46,8 @@ const planFile = (name: string) => fs.readFileSync(path.join(vscode.extensions.g
 /** `vnoc task <args>` in the workspace, as a terminal runs it: yours, or an agent's. */
 function vnoc(args: string[], input = "", agent = false): string {
   const driver = api.cli.driverPaths().find((p) => p.includes("python"));
-  const as = agent ? [] : ["--as", "you"];
+  // `show` only reads: it has no `--as`
+  const as = agent || args[0] === "show" ? [] : ["--as", "you"];
   const env: NodeJS.ProcessEnv = { ...process.env, VNOC_DRIVER: "", VNOC_DRIVERS: "" };
   for (const name of ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT", "VNOC_AGENT"]) delete env[name];
   if (agent) Object.assign(env, { CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "the-suite" });
@@ -255,7 +256,8 @@ suite("edit a task", () => {
     await editor.edit((b) => b.insert(editor.document.positionAt(editor.document.getText().length), added));
     assert.ok(editor.document.isDirty);
     assert.ok(await editor.document.save(), "the save went through the core");
-    await until("the plan in the panel", () => lastPanel()?.id === likes && (own()?.lines ?? 0) > 0 && own()?.n !== null, 30_000);
+    // the fixture's own plan.md is listed before the save is drawn: the log's new record says the panel is the one after it
+    await until("the save in the panel", () => lastPanel()?.id === likes && (own()?.lines ?? 0) > 0 && lastPanel()!.log.at(-1)?.text === "edited plan.md", 30_000);
     assert.ok(((await panelText(likes, "plan.md")) ?? "").includes("cannot unlike it for them"));
     const entry = lastPanel()!.log.at(-1)!;
     assert.deepStrictEqual([entry.by, entry.kind, entry.text], ["you", "note", "edited plan.md"]);

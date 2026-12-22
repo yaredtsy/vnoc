@@ -3,7 +3,7 @@
 //
 //   pnpm tasks:try --big && node tools/tasks-try/shots-fr9.mjs
 //
-// It writes `../vnoc-tasks-try/shots/fr9-*.png`: the panel's Documents of *Add likes* (`likes-flow.html` with **Open**) · the page open in its tab after its button was clicked (its script ran: the step it drew is
+// It writes `../vnoc-tasks-try/shots/fr9-*.png`: the panel's Documents of *Add likes* (the viewer on `likes-flow.html`, the page live in it) · the page open in its tab after its button was clicked (its script ran: the step it drew is
 // said under the button, and the script of the page is the only thing that can write it) · its source, opened by ✎. The page runs in the docs' sandboxed frame (`<iframe sandbox="allow-scripts">`); what it says
 // is read through the frame. Needs `pnpm build` (the webview too), the debug core, the release Python driver and `tools/media`'s `npm ci`.
 import { mkdirSync } from "node:fs";
@@ -40,12 +40,18 @@ try {
   const panel = frame.locator('[data-part="task-panel"]');
   await panel.locator('[data-block="documents"]').waitFor({ timeout: 30_000 });
   await page.waitForTimeout(900);
-  const row = panel.locator('[data-part="document"][data-file="likes-flow.html"]');
-  console.log(`the page's row: ${(await row.textContent())?.replace(/\s+/g, " ").trim()}`);
-  console.log(`its words drawn in the panel: ${await row.locator('[data-part="document-text"]').count()} (none: a page is never drawn as words)`);
+  /** Chooses the page in the viewer's dropdown: its actions (⤢, ✎) are of the document that is shown. */
+  const pickPage = async () => {
+    await panel.locator('[data-part="document-picker"]').click();
+    await panel.locator('[data-part="document-option"][data-file="likes-flow.html"]').click();
+    await panel.locator('[data-part="document-viewer"][data-file="likes-flow.html"]').waitFor({ timeout: 30_000 });
+  };
+  await pickPage();
+  console.log(`the viewer's head: ${(await panel.locator('[data-part="document-head"]').textContent())?.replace(/\s+/g, " ").trim()}`);
+  console.log(`its words drawn in the panel: ${await panel.locator('[data-part="document-text"]').count()} (none: a page is never drawn as words)`);
   await snap("1-documents-of-add-likes", panel.locator('[data-block="documents"]'));
-  // 2. Open: the page in a tab of its own, in the sandboxed viewer; its button is clicked, and its script writes the step it drew
-  await row.locator('[data-part="open-page"]').click();
+  // 2. ⤢: the page in a tab of its own, in the sandboxed viewer; its button is clicked, and its script writes the step it drew
+  await panel.locator('[data-part="expand-document"]').click();
   const tab = await webviewWith(page, '#root[data-mode="page"]', { timeout: 60_000 });
   let inside;
   for (let i = 0; i < 60 && !inside; i++) {
@@ -64,7 +70,9 @@ try {
   // 3. ✎: its source, opened as text in the editor
   await page.locator(".tab", { hasText: "Tasks" }).first().click().catch(() => {});
   await frame.locator('[role="row"][data-task]', { hasText: "Add likes" }).first().click();
-  await panel.locator('[data-part="document"][data-file="likes-flow.html"] [data-part="edit-document"]').click();
+  await panel.locator('[data-part="document-viewer"]').waitFor({ timeout: 30_000 });
+  await pickPage();
+  await panel.locator('[data-part="edit-document"]').click();
   await page.locator(".monaco-editor").first().waitFor({ timeout: 30_000 });
   await page.waitForTimeout(1500);
   console.log(`the editor tab: ${(await page.locator(".tab.active").first().textContent())?.trim()}`);

@@ -36,12 +36,13 @@ export function TaskPanel({ side, width }: { side?: "right" | "under"; width?: n
   const rulesOpen = useTaskPanel((s) => s.rulesOpen);
   const waitsMode = useTaskPanel((s) => s.waitsMode);
   const waitsOpen = useTaskPanel((s) => s.waitsOpen);
+  const docChosen = useTaskPanel((s) => s.docChosen);
   // what the suite reads of what was drawn, and which of the text drawn is in the editor's font (docs/29-tasks/screens/02 §4: addresses, commands and ids, and nothing else)
   const box = useRef<HTMLElement>(null);
   // (the panel on the Tasks page tells the suite through the page's own note)
   // a panel its own ✕ closed draws nothing, and says so: the task is still the window's selection
   const shown = selected !== null && dismissed !== selected;
-  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [], box.current ? { blocks: blocksOf(box.current), docsShown: docsShownOf(box.current), viewer: viewerOf(box.current) } : undefined) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown, rulesOpen, waitsMode, waitsOpen]);
+  useEffect(() => (side === undefined ? post(shown ? drawnOf(selected, answer, tab, copied, box.current ? monoTexts(box.current) : [], box.current ? { blocks: blocksOf(box.current), docsShown: docsShownOf(box.current), viewer: viewerOf(box.current) } : undefined) : drawnOf(null, null, tab, false, [])) : undefined), [selected, answer, tab, copied, editing, side, shown, rulesOpen, waitsMode, waitsOpen, docChosen]);
   // the extension's test suite cannot click in a webview: it sends the click
   const handover = useRef<string | null>(null);
   handover.current = answer?.task?.handover ?? null;

@@ -290,6 +290,14 @@ export function TasksPage() {
   const { start, end } = windowOf(items.length, top, height);
   const drawn = useMemo(() => rowsOf(items.slice(start, end)), [items, start, end]);
   const panelHead = panelShown && panelAnswer?.task ? `${panelAnswer.task.row.number ?? ""} ${panelAnswer.task.row.line}`.trim() : null;
+  // for the suite: a new width is laid out a frame after it is set (under reduced motion every property has a 0.01 ms transition, `style.css`), so the report is made again when the panel's box changes
+  useEffect(() => {
+    const panelBox = box.current?.querySelector("[data-part=task-panel]");
+    if (!panelBox) return;
+    const watch = new ResizeObserver(() => setBoxMoved((n) => n + 1));
+    watch.observe(panelBox);
+    return () => watch.disconnect();
+  }, [panelShown, narrow]);
   useEffect(() => {
     // the blocks of the panel as laid out (it is in this page, and has been drawn by now)
     const panelBox = box.current?.querySelector("[data-part=task-panel]");
