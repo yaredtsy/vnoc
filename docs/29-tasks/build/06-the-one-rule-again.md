@@ -547,7 +547,34 @@ widest.
 
 Commits: `tasks DOC1: the order of a task's documents` · `tasks DOC1: the documents viewer; the panel resizes`.
 
-After DOC1: **TK7**, as §5 has it.
+### TF1, written out: one focus for the tree and the page
+
+From the user's look at DOC1. Its row of [`01-order.md`](01-order.md) §6 is decided. Two commits, each green, then a `docs:`
+commit with *TF1, as built* under this section.
+
+**Commit 1, what DOC1 left untried:** `pnpm build` in `webview/` and `extension/`, then the window suites `VNOC_SUITE=tasks` and
+the html suite, with DOC1's new tests (the viewer in `tasksedit`, the width in `taskspage`); what they find is fixed here.
+`shots-fr9.mjs` follows the viewer's selectors. The untracked `webview/src/taskspage/TasksPage.tsx.bak` is DOC1's own leftover:
+removed if it is.
+
+**Commit 2, one focus:**
+
+| Where | What changes |
+|---|---|
+| `tasks/serve.rs` (`tree`), `shared/tasks.ts` | the tree's rows for a focus: the focus's children as the top level, each with what is under it, and the path (the crumbs) with each step's id and title. The tabs (All · On node · Your turn) are computed inside the focus |
+| the window's state (`extension/src`), `shared/messages.ts` | one focus per window, held where the page's focus is held now; the tree and the page both read it and both set it; it is kept across a reload, as the panel's width |
+| `webview/src/sidebar/tasks/*` | a focus bar above the tree when there is a focus, drawn as the Structure tree's (`FocusBar.tsx`: `⌖`, the crumbs, `←` one level up, `✕` clear), each step of the crumbs a link; `⌖` and `Enter` on a parent focus; `⊞` and a double-click open the page |
+| `webview/src/taskspage/*` | the page's focus is the window's: set by its path and `⌖` as today, read from the window when the tree sets it |
+| [`../screens/02`](../screens/02-the-screens-plan.md) §5 | the line *the outline itself stays whole* is brought in line by the planner |
+
+Tests: `⌖` on *Add likes* in the tree shows *Store likes* and *Show them* at the top, with the crumbs *Miniblog › Add likes*; `←`
+goes to the top; `✕` clears; the page, open, follows; `⌖` on the page moves the tree; *Your turn* focused on *Add likes* lists
+only what waits under it; the focus is there after a reload; `⊞` opens the page on the focus.
+
+Commits: `tasks DOC1: its window suites, run` (if anything needs fixing; else none, and the report says so) · `tasks TF1: one
+focus for the tree and the page`.
+
+After TF1: **TK7**, as §5 has it.
 
 ### DOC1, as built
 
