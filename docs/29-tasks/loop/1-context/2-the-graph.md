@@ -43,23 +43,25 @@ weakly, on each of those ([`../../model/00`](../../model/00-one-rule.md) §5).
 **The shortest way from one task to another is: up to the lowest task above both, then down.** In a tree there is only one.
 
 ```
- vnoc task path 2.3 --to blog/store/posts.py::get_post
+ vnoc task path k1c1 --to blog/store/likes.py::count_likes
 
- 2.3  + add_comment        you are here                    save a comment on a post that exists
-  ↑   the api                                              the routes a reader calls
-  ↑   add comment                                          a reader can comment on a post
-  ↑   Miniblog             the lowest task above both      a small blog: posts, comments and a feed
-  ↓   add post             doing · 3 of 6                  a writer can publish a post
-  ↓   1.3  + get_post      todo · nobody has it            one post by id; None when there is none
+    1.2.1  + like_post    you are here · waiting · nobody has it        POST /posts/<id>/like: one like, then the count
+ ↑  1.2    ◇ Show them    waiting · 0 of 3                              a post shows its likes, and the feed ranks by them
+ ↑  1      ◇ Add likes    the lowest task above both · review · 0 of 6  people can like a post, and see how many likes it has
+ ↓  1.1    ◇ Store likes  review · 0 of 3                               where a like lives, and how it is counted
+ ↓  1.1.3  + count_likes  ready · nobody has it                         how many likes a post has, zero when it has none
 
- get_post is planned: no code anywhere yet. You wait for 1.3.
+ blog/store/likes.py::count_likes is planned, not in the code yet. 1.1.3 creates it: ready, nobody has it. You do not wait for it.
 ```
+
+This is what is printed on the likes plan of Miniblog ([`../../build/01-order.md`](../../build/01-order.md) §4), where `k1c1` is *like_post*. In a
+terminal the description is cut to its width.
 
 | Rule | Why |
 |---|---|
 | a path ends at a task (`--to <id>`) or at a node (`--to <address>`): then it goes to the task that writes the node | *what is planned for comments* and *what is true of `get_post`* are the same question |
 | **each step is one line: a title and a description** | the path is all one task needs to know of another. It is why every task has a description at every level |
-| **it says what is true at its end**, one of four: the node is here · it is on another branch, finished · it is planned, by this task, in this state · nobody plans it | the four cases of [`../../agents/06`](../../agents/06-context-and-seams.md) §4 |
+| **it says what is true at its end**, one of four: the node is here · it is on another branch, finished (until L8 knows the branch: finished, and not in this checkout) · it is planned, by this task, in this state · nobody plans it | the four cases of [`../../agents/06`](../../agents/06-context-and-seams.md) §4 |
 | **the brief's CONTEXT has the end of the path for every read**; the whole path is a command | the agent is told where each thing it needs stands, without asking |
 | the lowest task above both is where a question about that node belongs | *who decides* and *what is true* are found the same way |
 | **a message passed level by level goes the same way**: up to the lowest task above both, then down | one way through the plan, for reading and for telling |

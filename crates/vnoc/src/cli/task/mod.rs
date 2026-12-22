@@ -1,4 +1,4 @@
-//! `vnoc task list | show | turn | outline` (`docs/29-tasks/agents/02-commands.md` §1, §3; `build/03` TK4) and `plan | add | edit | move | need | export | import`
+//! `vnoc task list | show | turn | outline` (`docs/29-tasks/agents/02-commands.md` §1, §3; `build/03` TK4), `path` (`loop/5-build/2-l1.md` commit 6) and `plan | add | edit | move | need | export | import`
 //! (TK5, `plan.rs`), `approve | send-back | drop | delete | restore` (TK6, `you.rs`) and `next | take | note | finish | hand-back` (L1, `work.rs`):
 //! parse, call `tasks/`, print.
 //!
@@ -41,6 +41,7 @@ pub async fn run(global: &Global, command: &TaskCommand) -> Result<(), Failure> 
         TaskCommand::Show(args) => read::show(global, args).await,
         TaskCommand::Turn => read::turn(global).await,
         TaskCommand::Outline(args) => read::outline(global, args).await,
+        TaskCommand::Path(args) => read::path(global, args).await,
         TaskCommand::Plan(args) => plan::plan(global, args).await,
         TaskCommand::Add(args) => plan::add(global, args).await,
         TaskCommand::Edit(args) => plan::edit(global, args).await,
@@ -226,23 +227,28 @@ pub fn pick(
             ));
         }
     }
-    let mut near: Vec<(usize, &TaskId)> = ids
-        .iter()
-        .map(|i| (distance(i.as_str(), text), i))
-        .filter(|(d, i)| *d <= 2 || shared_prefix(i.as_str(), text) >= 2)
-        .collect();
-    near.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(b.1)));
-    let items: Vec<String> = near
-        .iter()
-        .take(5)
-        .map(|(_, i)| format!("{}  {}", i, crate::tasks::brief::title_of(plan, i)))
-        .collect();
+    let items = near_ids(plan, text);
     let error = if items.is_empty() {
         NodeError::new("no_task", format!("no task {text}"))
     } else {
         with_hints("no_task", format!("no task {text}"), "did you mean", items)
     };
     Err(refused(global, command, error))
+}
+
+/// The tasks whose id is near `text`, each with its words: five at most.
+fn near_ids(plan: &Plan, text: &str) -> Vec<String> {
+    let ids = plan.depth_first();
+    let mut near: Vec<(usize, &TaskId)> = ids
+        .iter()
+        .map(|i| (distance(i.as_str(), text), i))
+        .filter(|(d, i)| *d <= 2 || shared_prefix(i.as_str(), text) >= 2)
+        .collect();
+    near.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(b.1)));
+    near.iter()
+        .take(5)
+        .map(|(_, i)| format!("{}  {}", i, crate::tasks::brief::title_of(plan, i)))
+        .collect()
 }
 
 fn with_hints(why: &'static str, said: String, lead: &str, items: Vec<String>) -> NodeError {

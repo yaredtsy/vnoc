@@ -6,13 +6,16 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{Paint, World, pick, print_json, with_world};
-use crate::cli::args::{TaskListArgs, TaskOutlineArgs, TaskShowArgs};
+use super::{Paint, World, near_ids, pick, print_json, with_world};
+use crate::cli::args::{TaskListArgs, TaskOutlineArgs, TaskPathArgs, TaskShowArgs};
 use crate::cli::nodes::NodeError;
-use crate::cli::{Failure, Global, out};
+use crate::cli::tour::look::cut;
+use crate::cli::{Failure, Global, out, style};
+use crate::tasks::address::Address;
 use crate::tasks::brief::{self, OutlineRow, Style, Tone};
 use crate::tasks::id::TaskId;
 use crate::tasks::log::Log;
+use crate::tasks::path::{self, Asked, At, Go, Route, Standing, Writer};
 use crate::tasks::serve::{NO_TASKS, log_words, time_of};
 use crate::tasks::told::{self, Source};
 use crate::tasks::turn::{self, Kind, Row};
@@ -643,6 +646,308 @@ fn aligned_turn(turn: &Turn) -> String {
     table(&rows).join("\n") + "\n"
 }
 
+// ------------------------------------------------------------------------------------------------------------------ path
+
+pub async fn path(global: &Global, args: &TaskPathArgs) -> Result<(), Failure> {
+    const COMMAND: &str = "task path";
+    let done = with_world(global, |w| {
+        let from = pick(global, COMMAND, w.plan, &args.id)?;
+        let route = match path::asked(w.plan, w.computed, w.ctx.code, &args.to) {
+            Asked::Id => {
+                let to = pick(global, COMMAND, w.plan, &args.to)?;
+                path::to_task(w.plan, w.computed, &from, &to)
+            }
+            Asked::Node(node) => path::to_node(w.plan, w.computed, &from, &node),
+            Asked::Neither(nodes) => return Err(neither(global, w, &args.to, &nodes)),
+            Asked::Bad(why) => {
+                return Err(super::refused(
+                    global,
+                    COMMAND,
+                    NodeError::new("no_node", format!("`--to {}`: {why}", args.to)),
+                ));
+            }
+        };
+        if global.json {
+            print_json(COMMAND, route)
+        } else {
+            out::text(&path_text(&route, style::terminal_width()))
+        }
+    })
+    .await?;
+    match done {
+        Some(()) => Ok(()),
+        None => Err(super::refused(
+            global,
+            COMMAND,
+            NodeError::new("no_task", format!("no task {}: {NO_TASKS}", args.id)),
+        )),
+    }
+}
+
+/// `--to` is neither a task nor a node: what is near it, the ids first.
+fn neither(global: &Global, w: &World, text: &str, nodes: &[Address]) -> Failure {
+    let mut items = near_ids(w.plan, text);
+    items.extend(nodes.iter().take(5).map(Address::typed));
+    let said = format!("no task {text} and no node {text}");
+    let error = if items.is_empty() {
+        NodeError::new("no_task", said)
+    } else {
+        super::with_hints("no_task", said, "did you mean", items)
+    };
+    super::refused(global, "task path", error)
+}
+
+/// What a task's state is called on a path and at its end: a plan not yet approved says so.
+fn state_words(at: &At) -> &'static str {
+    match at.state {
+        "proposed" => "not approved yet",
+        state => state,
+    }
+}
+
+/// Who holds it, as the line of a step says it: the name, or *nobody has it* for a leaf that somebody could.
+fn holder_words(at: &At) -> Option<String> {
+    let open = matches!(
+        at.state,
+        "ready" | "reserved" | "waiting" | "doing" | "needs you" | "review"
+    );
+    match &at.held_by {
+        Some(name) => Some(name.clone()),
+        None => (open && at.leaves.is_none()).then(|| "nobody has it".to_string()),
+    }
+}
+
+/// The path as lines: the arrow, the number, the mark and the words, the state and who holds it, the description, which is cut to the terminal's width (`width`;
+/// none: a pipe, nothing is cut). Then what is true at the end.
+fn path_text(route: &Route, width: Option<usize>) -> String {
+    let rows: Vec<[String; 4]> = route
+        .steps
+        .iter()
+        .map(|s| {
+            let arrow = match (s.go, s.at.number.as_deref()) {
+                (Go::Here | Go::Apart, _) => " ",
+                (Go::Up, _) => "↑",
+                (Go::Down, _) => "↓",
+            };
+            let mut state = Vec::new();
+            if s.go == Go::Here {
+                state.push("you are here".to_string());
+            }
+            if route.above_both.as_deref() == Some(s.at.id.as_str()) && route.steps.len() > 1 {
+                state.push("the lowest task above both".to_string());
+            }
+            state.push(state_words(&s.at).to_string());
+            if let (Some(done), Some(leaves)) = (s.at.done, s.at.leaves) {
+                state.push(format!("{done} of {leaves}"));
+            }
+            state.extend(holder_words(&s.at));
+            [
+                format!("{arrow}  {}", s.at.number.as_deref().unwrap_or("")),
+                format!("{} {}", s.at.mark, s.at.title),
+                state.join(" · "),
+                s.description.clone().unwrap_or_default(),
+            ]
+        })
+        .collect();
+    let widths: Vec<usize> = (0..3)
+        .map(|c| rows.iter().map(|r| r[c].chars().count()).max().unwrap_or(0))
+        .collect();
+    let mut text = String::new();
+    for (row, step) in rows.iter().zip(&route.steps) {
+        if step.go == Go::Apart {
+            text.push_str("no task is above both\n");
+        }
+        let mut line = String::new();
+        for (c, cell) in row.iter().take(3).enumerate() {
+            line.push_str(cell);
+            line.push_str(&" ".repeat(widths[c] - cell.chars().count() + 2));
+        }
+        // the description is what gets cut, never what is before it
+        let room = width.map_or(usize::MAX, |w| w.saturating_sub(line.chars().count()));
+        let description = match room {
+            0 | 1 => String::new(),
+            room => cut(&row[3], room),
+        };
+        if description.is_empty() {
+            text.push_str(line.trim_end());
+        } else {
+            text.push_str(&line);
+            text.push_str(&paint(Tone::Dim, &description));
+        }
+        text.push('\n');
+    }
+    let said = end_lines(route);
+    if !said.is_empty() {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        for line in said {
+            text.push_str(&line);
+            text.push('\n');
+        }
+    }
+    text
+}
+
+/// `1.1.2 and 1.1.3`, `1.1, 1.2 and 1.3`: the tasks by number, or by id.
+fn names(writers: &[Writer]) -> String {
+    let names: Vec<&str> = writers
+        .iter()
+        .map(|w| w.at.number.as_deref().unwrap_or(&w.at.id))
+        .collect();
+    match names.as_slice() {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        _ => names.concat(),
+    }
+}
+
+/// `waiting, nobody has it`.
+fn state_and_holder(at: &At) -> String {
+    let mut said = state_words(at).to_string();
+    match &at.held_by {
+        Some(name) => said.push_str(&format!(", {name} has it")),
+        None if holder_words(at).is_some() => said.push_str(", nobody has it"),
+        None => {}
+    }
+    said
+}
+
+/// What is true at the end of a path that was asked for a node: nothing for one asked for a task.
+fn end_lines(route: &Route) -> Vec<String> {
+    let end = &route.end;
+    let (Some(node), Some(stands)) = (end.node.as_deref(), end.stands) else {
+        return Vec::new();
+    };
+    let writers = end.writers.as_slice();
+    // the first task is the one that makes or changes it
+    let mine = matches!(writers, [one] if one.at.id == route.from);
+    let waited: Vec<Writer> = writers.iter().filter(|w| w.waited_for).cloned().collect();
+    let waits = if mine {
+        String::new()
+    } else if !waited.is_empty() {
+        format!("You wait for {}.", names(&waited))
+    } else if stands == Standing::Planned && !writers.is_empty() {
+        "You do not wait for it.".to_string()
+    } else {
+        String::new()
+    };
+    let verb = |w: &Writer| match w.role {
+        None => "is to give it",
+        Some(_) if w.implies => "creates what is in it, and so makes it",
+        Some("creates") => "creates it",
+        Some("adds") => "adds to it",
+        Some("removes") => "removes it",
+        Some(_) => "changes it",
+    };
+    let one = |w: &Writer| {
+        if mine {
+            format!("You are the task that {}: {}.", verb(w), state_words(&w.at))
+        } else {
+            format!(
+                "{} {}: {}. {waits}",
+                names(std::slice::from_ref(w)),
+                verb(w),
+                state_and_holder(&w.at)
+            )
+            .trim_end()
+            .to_string()
+        }
+    };
+    let several = |what: &str| {
+        let mut lines = vec![format!(
+            "{} tasks {what} it, so no path is drawn:",
+            writers.len()
+        )];
+        let rows: Vec<Vec<String>> = writers
+            .iter()
+            .map(|w| {
+                vec![
+                    format!("  {}", w.at.number.as_deref().unwrap_or(&w.at.id)),
+                    format!("{} {}", w.at.mark, w.at.title),
+                    state_and_holder(&w.at),
+                ]
+            })
+            .collect();
+        lines.extend(table(&rows));
+        if !waits.is_empty() {
+            lines.push(waits.clone());
+        }
+        lines
+    };
+    let what = if writers.iter().any(|w| w.implies) {
+        "create what is in"
+    } else if writers.iter().all(|w| w.role == Some("creates")) {
+        "create"
+    } else {
+        "change"
+    };
+    match stands {
+        Standing::Here => {
+            let command = end.command.as_deref().unwrap_or("");
+            let mut lines = vec![format!("{node} is here: `{command}`")];
+            match writers {
+                [] => lines.push("No task writes it.".to_string()),
+                [_] => {}
+                _ => lines.extend(several(what)),
+            }
+            lines
+        }
+        Standing::Planned => {
+            let head = format!("{node} is planned, not in the code yet.");
+            match writers {
+                [] => match &end.was_to_give {
+                    None => vec![head],
+                    Some(was) => {
+                        let name = names(std::slice::from_ref(was));
+                        let waits = if was.waited_for {
+                            format!(" You wait for {name}.")
+                        } else {
+                            String::new()
+                        };
+                        vec![format!(
+                            "{head} {name} was to give it, and is dropped: no path is drawn.{waits}"
+                        )]
+                    }
+                },
+                [w] => vec![format!("{head} {}", one(w))],
+                _ => std::iter::once(head).chain(several(what)).collect(),
+            }
+        }
+        Standing::Finished => vec![format!(
+            "{node}: {} finished it, and it is not in this checkout.",
+            names(writers)
+        )],
+        Standing::Nowhere => match (writers, &end.inside) {
+            ([], None) => vec![format!(
+                "{node} is not in the code V-NOC reads, and nobody plans it."
+            )],
+            ([], Some(around)) => vec![format!(
+                "{node} is not in the code V-NOC reads, and nobody plans it. It is inside {}, which {} {}.",
+                around.node,
+                names(&around.writers),
+                match (
+                    around.writers.len(),
+                    around.writers.iter().any(|w| w.implies)
+                ) {
+                    (1, false) => "creates",
+                    (_, false) => "create",
+                    (1, true) => "makes",
+                    (_, true) => "make",
+                }
+            )],
+            ([w], _) => vec![format!(
+                "{node} is not in the code V-NOC reads, and no task creates it. {}",
+                one(w)
+            )],
+            _ => std::iter::once(format!(
+                "{node} is not in the code V-NOC reads, and no task creates it."
+            ))
+            .chain(several(what))
+            .collect(),
+        },
+    }
+}
+
 // ------------------------------------------------------------------------------------------------------------------ outline
 
 #[derive(Serialize)]
@@ -671,4 +976,57 @@ pub async fn outline(global: &Global, args: &TaskOutlineArgs) -> Result<(), Fail
         return print_json("task outline", outlined);
     }
     out::text(&brief::print_outline(&outlined.rows, &Paint))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tasks::path::{End, Step};
+
+    #[test]
+    fn a_line_of_a_path_that_is_too_long_loses_the_end_of_its_description_and_never_its_title() {
+        let step = |id: &str, go: Go| Step {
+            go,
+            at: At {
+                id: id.to_string(),
+                number: Some("1.2".to_string()),
+                mark: "+",
+                title: "a title that is long by itself".to_string(),
+                state: "waiting",
+                done: None,
+                leaves: None,
+                held_by: None,
+            },
+            description: Some("a description that says far more than the line holds".to_string()),
+        };
+        let route = Route {
+            from: "a001".to_string(),
+            steps: vec![step("a001", Go::Here)],
+            above_both: Some("a001".to_string()),
+            end: End {
+                task: Some("a001".to_string()),
+                node: None,
+                stands: None,
+                writers: Vec::new(),
+                was_to_give: None,
+                inside: None,
+                command: None,
+            },
+        };
+        let whole = path_text(&route, None);
+        assert!(whole.ends_with("than the line holds\n"), "{whole}");
+        let before = whole.find("a description").unwrap();
+        let before = whole[..before].chars().count();
+        let cut = path_text(&route, Some(before + 10));
+        assert!(cut.contains("a title that is long by itself"), "{cut}");
+        assert!(cut.trim_end().ends_with('…'), "{cut}");
+        assert_eq!(cut.trim_end().chars().count(), before + 10, "{cut}");
+        // no room at all: the line stays whole but for the description
+        let narrow = path_text(&route, Some(20));
+        assert!(narrow.ends_with("nobody has it\n"), "{narrow}");
+        assert!(
+            narrow.contains("a title that is long by itself"),
+            "{narrow}"
+        );
+    }
 }

@@ -11,10 +11,10 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::address::{Address, Kind};
-use super::code::{Code, Found, chain, infer_kind};
+use super::code::{Code, chain, infer_kind};
 use super::compute::{self, Computed, DueMark, Shown};
 use super::day::Day;
-use super::ghost_tree::Presence;
+use super::ghost_tree::{Presence, Stands};
 use super::id::TaskId;
 use super::log::{AnswerState, HandoffWhy, Log, Record};
 use super::plan::Plan;
@@ -618,6 +618,25 @@ pub fn title_of(plan: &Plan, id: &TaskId) -> String {
     }
 }
 
+/// The mark of a task: `+ ✎ ⊕ −` for a leaf that writes, `▣` for the top, `◇` for another parent, `◌` for a leaf with no write.
+pub fn mark_of(plan: &Plan, task: &TaskId) -> &'static str {
+    let write = plan
+        .touches(task)
+        .iter()
+        .find(|t| t.role.is_write() && !t.found);
+    match write {
+        _ if !plan.children(task).is_empty() => {
+            if plan.parent(task).is_none() {
+                "▣"
+            } else {
+                "◇"
+            }
+        }
+        Some(write) => glyph_of(write.role),
+        None => "◌",
+    }
+}
+
 /// The message of a commit point: its own words, or with `commit = true` the unit's title and the task's (`model/04` §6).
 pub fn commit_message(plan: &Plan, task: &TaskId, mark: &CommitMark) -> String {
     match mark {
@@ -688,16 +707,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         number: plan.number(task).map(str::to_string),
         label: plan.label(task),
         title: title_of(plan, task),
-        glyph: match own_touches.first() {
-            Some(write) if leaf => glyph_of(write.role).to_string(),
-            _ if !leaf => if plan.parent(task).is_none() {
-                "▣"
-            } else {
-                "◇"
-            }
-            .to_string(),
-            _ => "◌".to_string(),
-        },
+        glyph: mark_of(plan, task).to_string(),
         kind: node.file.kind.clone(),
         shown: shown_of(ctx.computed, plan, task).to_string(),
         leaf,
@@ -899,30 +909,15 @@ fn write_part(ctx: &Ctx, task: &TaskId, touch: &Touch, told: &Told) -> Write {
     }
 }
 
-/// *here*, *planned* (with the leaf that makes it), or *nowhere*.
+/// *here*, *planned* (with the leaf that makes it), or *nowhere*: [`GhostTree::stands`](super::ghost_tree::GhostTree::stands), in the brief's words.
 pub fn whereabouts(ctx: &Ctx, task: &TaskId, node: &Address) -> (String, Option<String>) {
-    let touch_id = ctx
-        .plan
-        .touches(task)
-        .iter()
-        .find(|t| &t.node == node && t.role == Role::Reads);
-    let given = touch_id
-        .and_then(|t| t.from.as_ref())
-        .map(|d| ctx.plan.label(d));
-    match ctx
-        .computed
-        .tree()
-        .find(node, touch_id.and_then(|t| t.id.as_ref()))
-    {
-        Presence::Here(Found::Here { .. }) | Presence::Here(_) => ("here".to_string(), None),
-        Presence::Ghost(ghost) => {
-            let by = ghost.creators.first().map(|c| ctx.plan.label(c));
-            ("planned".to_string(), by.or(given))
-        }
-        Presence::Nothing(_) => match given {
-            Some(d) => ("planned".to_string(), Some(d)),
-            None => ("nowhere".to_string(), None),
-        },
+    match ctx.computed.tree().stands(ctx.plan, task, node) {
+        Stands::Here => ("here".to_string(), None),
+        Stands::Planned { creator, given } => (
+            "planned".to_string(),
+            creator.or(given).map(|t| ctx.plan.label(&t)),
+        ),
+        Stands::Nowhere => ("nowhere".to_string(), None),
     }
 }
 

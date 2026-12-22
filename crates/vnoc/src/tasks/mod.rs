@@ -28,6 +28,7 @@
 //!
 //! - [`brief`]: what `vnoc task show` prints, as data and as text.
 //! - [`turn`]: *Your turn*, everything that waits for a person.
+//! - [`path`]: the way from a task to another, or to the task that writes a node, and what is true at its end.
 //!
 //! The fifth step (TK5) writes:
 //!
@@ -76,6 +77,7 @@ pub mod log;
 pub mod onnode;
 pub mod order;
 pub mod overview;
+pub mod path;
 pub mod place;
 pub mod plan;
 pub mod plan_file;

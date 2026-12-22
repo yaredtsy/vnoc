@@ -358,11 +358,11 @@ pub enum Command {
     /// every reason, and nothing is written. A tour is kept in `.vnoc/local/tours/` (private), and writes nothing else of the project.
     #[command(subcommand)]
     Tour(TourCommand),
-    /// Tasks: a plan that says which code each piece of work touches. Read it with `list`, `show`, `turn` and `outline`.
+    /// Tasks: a plan that says which code each piece of work touches. Read it with `list`, `show`, `turn`, `outline` and `path`.
     ///
     /// A task says which nodes it will create, change and read, and why. `vnoc task list` is the plan's units; `show <id>` is the brief of one task: what
     /// to write, what to read first (each with its why), the rules and skills that hold there, and what it waits for; `turn` is what waits for a person;
-    /// `outline` is the tree. An id may be given by its start when only one task starts so. The tasks are kept in the git folder, not in the project.
+    /// `outline` is the tree; `path` is the way from a task to another, or to a node. An id may be given by its start when only one task starts so. The tasks are kept in the git folder, not in the project.
     #[command(subcommand)]
     Task(TaskCommand),
 }
@@ -393,6 +393,13 @@ pub enum TaskCommand {
     /// From the top, or from any task down: each row has its number, its key, its words and its state. `--depth n` stops n levels below the first row;
     /// `--nodes` puts each leaf's node beside it, with a node that is only planned marked `┄`.
     Outline(TaskOutlineArgs),
+    /// The way from a task to another task, or to a node: `vnoc task path <id> --to <id or address>`.
+    ///
+    /// Up to the lowest task above both, then down, one line for each task on the way: its number, its mark, its words, its state and who holds it, its description.
+    /// For a node the path goes to the task that creates it, else to the one that changes it, and the last lines say what is true of it: it is here, it is planned (by
+    /// which task, and whether the first task waits for it), it is finished and not in this checkout, or nobody plans it. When several tasks write it, no path is
+    /// drawn and each is named. It reads, and writes nothing.
+    Path(TaskPathArgs),
     /// Writes a plan: a whole tree of tasks from one file, or every reason why not. `--file <f>|-` `--dry-run` `--replace <task>` `--under <draft>` `--as <name>`.
     ///
     /// The file is flat TOML: `[[task]]` tables with a `key` each, `under` naming the key of the task it hangs on (or the id of a task that is there). A
@@ -859,6 +866,18 @@ pub struct TaskShowArgs {
     /// On a task with tasks under it: the brief as a prompt to paste (the files to read, what to build, the check, the commit message, the rules).
     #[arg(long)]
     pub prompt: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskPathArgs {
+    #[arg(
+        value_name = "ID",
+        help = "the task the path starts at: its id, or the start of it"
+    )]
+    pub id: String,
+    /// Where it goes: a task's id, or the address of a node (`path::name`, a file, a folder).
+    #[arg(long, value_name = "ID|ADDRESS")]
+    pub to: String,
 }
 
 #[derive(Debug, Args)]

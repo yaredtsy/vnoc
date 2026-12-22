@@ -1,0 +1,5 @@
+   1.2.1  + like_post    you are here · waiting · nobody has it        POST /posts/<id>/like: one like, then the count
+↑  1.2    ◇ Show them    waiting · 0 of 3                              a post shows its likes, and the feed ranks by them
+↑  1      ◇ Add likes    the lowest task above both · review · 0 of 6  people can like a post, and see how many likes it has
+↓  1.1    ◇ Store likes  review · 0 of 3                               where a like lives, and how it is counted
+↓  1.1.2  + save_like    doing · claude-A                              keep one like, a second from the same user does nothing

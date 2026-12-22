@@ -1,0 +1,67 @@
+{
+  "above_both": "k1a0",
+  "command": "task path",
+  "end": {
+    "task": "k1b2"
+  },
+  "from": "k1c1",
+  "schema": 1,
+  "steps": [
+    {
+      "description": "POST /posts/<id>/like: one like, then the count",
+      "go": "here",
+      "held_by": null,
+      "id": "k1c1",
+      "mark": "+",
+      "number": "1.2.1",
+      "state": "waiting",
+      "title": "like_post"
+    },
+    {
+      "description": "a post shows its likes, and the feed ranks by them",
+      "done": 0,
+      "go": "up",
+      "held_by": null,
+      "id": "k1c0",
+      "leaves": 3,
+      "mark": "◇",
+      "number": "1.2",
+      "state": "waiting",
+      "title": "Show them"
+    },
+    {
+      "description": "people can like a post, and see how many likes it has",
+      "done": 0,
+      "go": "up",
+      "held_by": null,
+      "id": "k1a0",
+      "leaves": 6,
+      "mark": "◇",
+      "number": "1",
+      "state": "review",
+      "title": "Add likes"
+    },
+    {
+      "description": "where a like lives, and how it is counted",
+      "done": 0,
+      "go": "down",
+      "held_by": null,
+      "id": "k1b0",
+      "leaves": 3,
+      "mark": "◇",
+      "number": "1.1",
+      "state": "review",
+      "title": "Store likes"
+    },
+    {
+      "description": "keep one like, a second from the same user does nothing",
+      "go": "down",
+      "held_by": "claude-A",
+      "id": "k1b2",
+      "mark": "+",
+      "number": "1.1.2",
+      "state": "doing",
+      "title": "save_like"
+    }
+  ]
+}

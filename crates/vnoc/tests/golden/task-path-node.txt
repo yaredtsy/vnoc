@@ -1,0 +1,7 @@
+   1.2.1  + like_post    you are here · waiting · nobody has it        POST /posts/<id>/like: one like, then the count
+↑  1.2    ◇ Show them    waiting · 0 of 3                              a post shows its likes, and the feed ranks by them
+↑  1      ◇ Add likes    the lowest task above both · review · 0 of 6  people can like a post, and see how many likes it has
+↓  1.1    ◇ Store likes  review · 0 of 3                               where a like lives, and how it is counted
+↓  1.1.3  + count_likes  ready · nobody has it                         how many likes a post has, zero when it has none
+
+blog/store/likes.py::count_likes is planned, not in the code yet. 1.1.3 creates it: ready, nobody has it. You do not wait for it.

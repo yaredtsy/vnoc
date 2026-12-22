@@ -104,6 +104,21 @@ pub enum Presence<'g> {
     Nothing(Vec<Address>),
 }
 
+/// Where a node stands for the task that reads it: what a brief's CONTEXT says, and what `task path` says at its end. One function answers both
+/// ([`GhostTree::stands`]), so the two never say two things of one node.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stands {
+    /// in the code
+    Here,
+    /// planned, and not in the code. `creator`: the first leaf that creates it, none for a node that is implied; `given`: the task the read names with `from`
+    Planned {
+        creator: Option<TaskId>,
+        given: Option<TaskId>,
+    },
+    /// not in the code, and nothing plans it
+    Nowhere,
+}
+
 /// The ghost tree, laid over a [`Code`].
 pub struct GhostTree<'c> {
     code: &'c dyn Code,
@@ -307,6 +322,29 @@ impl<'c> GhostTree<'c> {
                     Found::Near(near) => near,
                     _ => Vec::new(),
                 }),
+            },
+        }
+    }
+
+    /// Where `node` stands for `reader`: its read of it gives the ID that follows a rename, and the draft it is expected `from`.
+    pub fn stands(&self, plan: &Plan, reader: &TaskId, node: &Address) -> Stands {
+        let read = plan
+            .touches(reader)
+            .iter()
+            .find(|t| &t.node == node && t.role == Role::Reads);
+        let given = read.and_then(|t| t.from.clone());
+        match self.find(node, read.and_then(|t| t.id.as_ref())) {
+            Presence::Here(_) => Stands::Here,
+            Presence::Ghost(ghost) => Stands::Planned {
+                creator: ghost.creators.first().cloned(),
+                given,
+            },
+            Presence::Nothing(_) => match given {
+                Some(_) => Stands::Planned {
+                    creator: None,
+                    given,
+                },
+                None => Stands::Nowhere,
             },
         }
     }

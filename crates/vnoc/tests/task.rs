@@ -6475,3 +6475,265 @@ fn a_move_under_a_task_that_writes_is_refused_under_that_tasks_name() {
     let said = p.said(&out);
     assert!(said.contains("1. 1.1.1: is a leaf"), "{said}");
 }
+
+// ------------------------------------------------------------------------------------------------------------ path: from a task to a task or a node
+
+/// The steps of a `path --json` answer: which way, and which task.
+fn steps_of(answer: &Value) -> Vec<(String, String)> {
+    answer["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            let word = |key: &str| s[key].as_str().unwrap().to_string();
+            (word("go"), word("id"))
+        })
+        .collect()
+}
+
+fn walk(steps: &[(&str, &str)]) -> Vec<(String, String)> {
+    steps
+        .iter()
+        .map(|(go, id)| (go.to_string(), id.to_string()))
+        .collect()
+}
+
+/// The lines under the path: what is true at its end.
+fn end_of(p: &Project, from: &str, node: &str) -> String {
+    let said = p.ok(&["task", "path", from, "--to", node]);
+    said.rsplit_once("\n\n")
+        .map_or(said.clone(), |(_, end)| end.to_string())
+}
+
+#[test]
+fn a_path_to_a_task_is_up_to_the_lowest_task_above_both_and_down() {
+    let p = shared();
+    golden(
+        "task-path.txt",
+        &p.ok(&["task", "path", "k1c1", "--to", "k1b2"]),
+    );
+    golden_json(
+        "task-path.json",
+        &p.json(&["task", "path", "k1c1", "--to", "k1b2"]),
+    );
+    let path = |from: &str, to: &str| p.json(&["task", "path", from, "--to", to]);
+
+    let sibling = path("k1b1", "k1b2");
+    assert_eq!(
+        steps_of(&sibling),
+        walk(&[("here", "k1b1"), ("up", "k1b0"), ("down", "k1b2")])
+    );
+    assert_eq!(sibling["above_both"], "k1b0");
+
+    let itself = path("k1b1", "k1b1");
+    assert_eq!(steps_of(&itself), walk(&[("here", "k1b1")]));
+    let said = p.ok(&["task", "path", "k1b1", "--to", "k1b1"]);
+    assert!(!said.contains("above both"), "{said}");
+
+    let above = path("k1b1", "k1a0");
+    assert_eq!(
+        steps_of(&above),
+        walk(&[("here", "k1b1"), ("up", "k1b0"), ("up", "k1a0")])
+    );
+    assert_eq!(above["above_both"], "k1a0");
+
+    let under = path("k1a0", "k1b1");
+    assert_eq!(
+        steps_of(&under),
+        walk(&[("here", "k1a0"), ("down", "k1b0"), ("down", "k1b1")])
+    );
+    assert_eq!(under["above_both"], "k1a0");
+}
+
+#[test]
+fn two_tasks_with_no_task_above_both_say_so() {
+    let p = planned(scratch("path-apart"));
+    let value = p.json(&[
+        "task",
+        "add",
+        "Other work",
+        "--description",
+        "nothing to do with the blog",
+        "--as",
+        "you",
+    ]);
+    let other = value["answer"]["tasks"][0]["id"].as_str().unwrap();
+    let said = p.ok(&["task", "path", "k1b1", "--to", other]);
+    assert!(said.contains("\nno task is above both\n"), "{said}");
+    assert!(!said.contains("the lowest task above both"), "{said}");
+    let answer = p.json(&["task", "path", "k1b1", "--to", other]);
+    assert_eq!(answer["above_both"], Value::Null);
+    assert_eq!(
+        steps_of(&answer),
+        walk(&[
+            ("here", "k1b1"),
+            ("up", "k1b0"),
+            ("up", "k1a0"),
+            ("up", "m0a1"),
+            ("apart", other)
+        ])
+    );
+}
+
+#[test]
+fn a_path_to_a_node_ends_with_what_is_true_of_it_and_the_line_it_offers_runs() {
+    let p = shared();
+    golden(
+        "task-path-node.txt",
+        &p.ok(&[
+            "task",
+            "path",
+            "k1c1",
+            "--to",
+            "blog/store/likes.py::count_likes",
+        ]),
+    );
+
+    // in the code, and nobody writes it: here, and no path
+    let here = p.ok(&["task", "path", "k1c1", "--to", "blog/store/base.py::Store"]);
+    assert!(
+        here.starts_with("blog/store/base.py::Store is here: `vnoc show "),
+        "{here}"
+    );
+    assert!(here.ends_with("No task writes it.\n"), "{here}");
+    let folder = p.ok(&["task", "path", "k1c1", "--to", "blog"]);
+    assert!(
+        folder.starts_with("blog is here: `vnoc show blog`"),
+        "{folder}"
+    );
+    for said in [&here, &folder] {
+        for line in lines_offered(said) {
+            p.ok(&refs(&line));
+        }
+        assert_eq!(lines_offered(said).len(), 1, "{said}");
+    }
+
+    // nobody plans it
+    let nobody = end_of(&p, "k1c1", "blog/store/likes.py::unlike");
+    assert!(nobody.contains("nobody plans it"), "{nobody}");
+    let answer = p.json(&["task", "path", "k1c1", "--to", "blog/nothing.py"]);
+    assert_eq!(answer["steps"], serde_json::json!([]));
+    assert_eq!(answer["end"]["stands"], "nowhere");
+
+    // a method of a class that a leaf makes: nobody plans the method
+    let inner = p.ok(&[
+        "task",
+        "path",
+        "k1c1",
+        "--to",
+        "blog/models/like.py::Like.liked_by",
+    ]);
+    assert!(
+        inner.contains("nobody plans it")
+            && inner.contains("blog/models/like.py::Like, which 1.1.1 creates."),
+        "{inner}"
+    );
+
+    // the task asked from is the one that makes it
+    let own = end_of(&p, "k1b2", "blog/store/likes.py::save_like");
+    assert!(own.contains("You are the task that creates it"), "{own}");
+
+    // several tasks change one node: each with its state, and no path
+    let several = p.ok(&["task", "path", "k1b1", "--to", "blog/feed.py::rank_posts"]);
+    assert!(
+        several.contains("1.2.2") && several.contains("not approved yet"),
+        "{several}"
+    );
+    assert!(!several.contains('↑'), "no path: {several}");
+}
+
+#[test]
+fn a_node_two_tasks_write_is_reached_by_the_one_that_creates_it_and_a_finished_one_says_so() {
+    let p = planned(scratch("path-node"));
+    let again = p.added(
+        "k1c0",
+        "Say no twice",
+        &[
+            "--changes",
+            "blog/store/likes.py::save_like",
+            "--description",
+            "say no twice",
+        ],
+    );
+    let answer = p.json(&[
+        "task",
+        "path",
+        "k1c1",
+        "--to",
+        "blog/store/likes.py::save_like",
+    ]);
+    assert_eq!(answer["end"]["task"], "k1b2");
+    assert_ne!(answer["end"]["task"], again.as_str());
+    assert_eq!(answer["end"]["stands"], "planned");
+
+    p.finish_by_hand("k1b2");
+    let said = end_of(&p, "k1c1", "blog/store/likes.py::save_like");
+    assert!(said.contains("not in this checkout"), "{said}");
+    let answer = p.json(&[
+        "task",
+        "path",
+        "k1c1",
+        "--to",
+        "blog/store/likes.py::save_like",
+    ]);
+    assert_eq!(answer["end"]["stands"], "finished");
+}
+
+#[test]
+fn a_dropped_task_is_at_the_end_of_a_path_only_when_it_is_named_by_its_id() {
+    let p = planned(scratch("path-dropped"));
+    p.ok(&["task", "drop", "k1b2", "not wanted", "--as", "you"]);
+    let said = p.ok(&[
+        "task",
+        "path",
+        "k1c1",
+        "--to",
+        "blog/store/likes.py::save_like",
+    ]);
+    assert_eq!(
+        said,
+        "blog/store/likes.py::save_like is planned, not in the code yet. 1.1.2 was to give it, and is dropped: no path is drawn. You wait for 1.1.2.\n"
+    );
+    let by_id = p.ok(&["task", "path", "k1c1", "--to", "k1b2"]);
+    assert!(by_id.contains("+ save_like    dropped"), "{by_id}");
+}
+
+#[test]
+fn a_path_to_nothing_is_refused_with_what_is_near() {
+    let p = shared();
+    let refused = |args: &[&str]| {
+        let before = tasks::snapshot(&p.root);
+        let out = p.run(args);
+        assert_eq!(code(&out), 2, "{args:?}: {}", text(&out.stdout));
+        assert!(out.stdout.is_empty(), "{args:?}: {}", text(&out.stdout));
+        assert_eq!(before, tasks::snapshot(&p.root), "{args:?} wrote");
+        p.said(&out)
+    };
+    let near = refused(&["task", "path", "k1c1", "--to", "rank_posts"]);
+    assert!(near.contains("blog/feed.py::rank_posts"), "{near}");
+    let start = refused(&["task", "path", "k1c1", "--to", "zzzz"]);
+    assert!(start.contains("zzzz"), "{start}");
+    let bad = refused(&["task", "path", "k1c1", "--to", "blog/a.py::"]);
+    assert!(bad.contains("`--to blog/a.py::`"), "{bad}");
+    let from = refused(&["task", "path", "zzzz", "--to", "k1b2"]);
+    assert!(from.contains("zzzz"), "{from}");
+}
+
+#[test]
+fn a_path_writes_nothing_not_even_a_sessions_name() {
+    let p = planned(scratch("path-writes"));
+    let before = tasks::snapshot(&p.root);
+    for to in ["k1b2", "blog/store/likes.py::save_like", "blog/nothing.py"] {
+        p.ok(&["task", "path", "k1c1", "--to", to]);
+        p.says("never-seen", &["task", "path", "k1c1", "--to", to], 0);
+        p.says(
+            "never-seen",
+            &["task", "path", "k1c1", "--to", to, "--json"],
+            0,
+        );
+    }
+    assert!(
+        before == tasks::snapshot(&p.root),
+        "a path wrote in the store"
+    );
+}
