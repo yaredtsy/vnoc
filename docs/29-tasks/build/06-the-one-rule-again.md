@@ -937,7 +937,7 @@ description = "passes the order it already loads; the amount argument goes"
 ```
 
 The check is on `order`, so it runs once, when `order` closes: the code may be broken between its leaves. Whoever takes `order`
-takes all of it.
+reserves all of it.
 
 ## 5. What the later steps become
 
@@ -945,7 +945,7 @@ Each is brought to the planner's loop as its own rows of [`01-order.md`](01-orde
 
 | Step | As written | Becomes |
 |---|---|---|
-| **TK7** | `next` takes a unit and gives a leaf; a step is given whole; a unit inside a unit is refused | **a claim on any task** ([`../model/00`](../model/00-one-rule.md) §4): `next` gives the next ready leaf under what the caller holds, or the next that nobody holds; `take <id>` takes any task, whole; `finish` on a held parent finishes what is under it. S5 is the one refusal: a task under or above a held one. `here.toml` keeps the task taken and the leaf in hand. `show <id> --prompt` is the brief of a parent taken whole |
+| **TK7** | `next` takes a unit and gives a leaf; a step is given whole; a unit inside a unit is refused | **a claim on any task** ([`../model/00`](../model/00-one-rule.md) §4): written out in [`../loop/5-build/2-l1.md`](../loop/5-build/2-l1.md). A claim reserves; `take` and `next` start one leaf; `finish` finishes the started leaf, `finish <parent>` everything left under it. S5: a task under or above a held one is not taken by another |
 | **TK8** | a leaf handed back as too big keeps `was` and `tie`; the ripple's `skip` | handed back as too big: a draft with its write as `about`. A leaf that needed no change is finished with `--nothing` and its line |
 | **TK10** | the skill teaches leaf, ripple, step | the skill teaches: split until a leaf is one write; side effects are leaves under a parent; two to five children; give the top a kind |
 | **TK12** | fifteen families, `[tasks] place`, `[tasks] review` | the families as [`../model/05`](../model/05-situations-and-settings.md) has them; neither setting |

@@ -76,7 +76,6 @@ the minimum: `single`), and a plan may answer it in advance: `ok = { wide = "<wh
 | When a task closes | |
 |---|---|
 | **its check runs**, if it has one | a check runs where it is written. A parent's check is the check of everything under it, together |
-| **what was built under it is added up**: each node once, as it is now | the net: three rounds on one leaf are one difference |
 | **it is reviewed**, if it has `review` (§4), by its reviewers (`[[reviewer]]`, below) | Pass on any task passes everything under it that is not passed yet |
 | **it is committed**, if it has `commit` (§4) | |
 
@@ -91,9 +90,10 @@ The default is one stage, `you`. A stage that fails sends the task back to its w
 not start. The list is set on any task and holds for everything under it (§7), by whoever writes the plan, or by you at any time
 ([`08`](08-done-and-wrong.md) §6). An agent as a stage is in [`10`](10-later.md).
 
-**Done has three levels**, at every size: *finished* (the agent says so) · *passed* (its last reviewer says so, on that task or on
-one above it; a task with no `review` on it or above it is passed when it is finished) · *landed* (read from the code; only this
-one is final).
+**Done has two levels**, at every size: *finished* (whoever worked it says so, with `finish`) · *passed* (its last reviewer says so, on
+that task or on one above it; a task with no `review` on it or above it is passed when it is finished). Nothing is read from the code
+to decide it: the code cannot say whose change a change was. *Landed*, and the other marks read from the code, are in
+[`10`](10-later.md) §8.
 
 ## 4. Taking, and three lines
 
@@ -243,12 +243,13 @@ review      = true
 | **the core has no kind of its own.** `vnoc init` writes the seven; in a project whose `vnoc.toml` has none, `vnoc task kinds --defaults` writes them (your command, and a button on the settings page). `plan`'s answer says once when a project has no kinds | writing into your repository is your act, never a side effect of a plan |
 | `vnoc task kinds` lists the kinds in force, each with its icon, its lines and the file it is from. On screen they are a list on the settings page, edited there | |
 | a kind is set on any task. A word with no table is kept, shown with a plain icon, and named once in `plan`'s answer | |
-| a kind never changes what the core computes: needs, meetings, drift and as built come from the touches alone | a kind is words and settings, so a new one needs no code |
+| a kind never changes what the core computes: needs, meetings and drift come from the touches alone | a kind is words and settings, so a new one needs no code |
 
 ## 8. The rules that always hold
 
 One list. A generated story ([`../stories/01`](../stories/01-stories.md) §5) is checked against it after every event, and every
-write to the store must leave it true. The numbers are names: S3, S4, C3 and C9 are not in use.
+write to the store must leave it true. The numbers are names: S3, S4, C3 and C9 are not in use, and
+S8 and C8 are with their designs in [`10`](10-later.md) §8.
 
 **In one write.** These are about what is stored. A write that would break one is refused.
 
@@ -260,7 +261,6 @@ write to the store must leave it true. The numbers are names: S3, S4, C3 and C9 
 | S13 | a leaf is `doing` only under a claim, on it or on a task above it. A claim alone changes no state |
 | S6 | a log only grows, and every stored change has its record in the same write |
 | S7 | a task's stored state moves only along the arrows of [`01`](01-task-and-touch.md) §2 |
-| S8 | a task that has landed never changes again |
 | S9 | every task has a description, its own or one above it; every read has a why; a `from` names a task that exists |
 | S10 | the needs, typed and computed together, have no loop |
 | S11 | an id is never used twice |
@@ -276,7 +276,6 @@ write to the store must leave it true. The numbers are names: S3, S4, C3 and C9 
 | C5 | a question of the family `yours` is never answered by an agent |
 | C6 | an address that has code where you are is not a ghost there |
 | C7 | a task is closed only while every task under it is finished: a reopened child opens what is above it |
-| C8 | a mark that can be read from the code is read from the code: *done* for a leaf that writes, *landed*, *as built* |
 | C10 | a planned meeting is a question only while both of its tasks are in hand in two places |
 
 **The writes that touch several tasks.** Most writes change one task. These change several, and each is one `Change`: all of it

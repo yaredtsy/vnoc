@@ -64,10 +64,10 @@ longer text and the pictures; this file has what the first build needs.
 |---|---|
 | `draft`: a title and words, no children and no write yet, at any depth ([`07`](07-plans-and-tasks.md) §4.1). | |
 | `proposed` | |
-| `todo` | **ready** (its needs are met, nobody has it) · **waiting** (says for what) |
-| `doing` (a claim, on it or above it) | **quiet** (no beat) · **needs you** (an open question in its log, or a situation set to `you` or `confirm`) |
+| `todo` | **ready** (its needs are met, nobody has it) · **waiting** (says for what) · **reserved** (somebody holds a task above it: ready for them only) |
+| `doing`: started, under a claim on it or on a task above it | **quiet** (no beat) · **needs you** (an open question in its log, or a situation set to `you` or `confirm`) |
 | `review` | |
-| `done` | *landed* is a mark on done, read from the code |
+| `done`: finished, and passed where it is reviewed | |
 | `dropped` | |
 
 A parent stores nothing but `proposed`, `draft` and `dropped`. Everything else about a parent is its children's, added up, and it
@@ -83,15 +83,15 @@ shows the state that most needs a look.
 | `proposed` | `todo` | you | `approve`. An agent, where the family `expand` says so |
 | — | `todo` | you | `plan` or `plan --under` **written by you**, under `your-plan = "off"` (the default): your act is the approval. Under `"you"` it comes out `proposed`. **An agent's plan comes out `proposed`; who approves is `expand`.** Who a command is by: [`../storage/02`](../storage/02-the-files.md) §6 |
 | `proposed` | `proposed`, *sent back* | you | `send-back` |
-| `todo` | `doing` | an agent, you | `next`, `take`: only when it is ready. Taking a parent takes every leaf under it as each becomes ready |
-| `doing` | `review` | its holder | `finish` |
+| `todo` | `doing` | an agent, you | `next`, `take`: one leaf each time. `next` starts only a ready one; `take` with its id starts one that waits too, and says for what. A claim on a parent changes no state ([`00`](00-one-rule.md) §4) |
+| `doing` | `done`, or `review` where a review waits | its holder | `finish`. The state `review` is built with the verbs that end it ([`../loop/5-build/1-slices.md`](../loop/5-build/1-slices.md), L3); until then `finish` makes it `done` |
+| `todo` | the same | the holder of a task above it | `finish <parent>`, on a leaf that was never started |
 | `doing` | `todo` | its holder | `hand-back` (after your `stop`, too) |
 | `doing` | `draft` | its holder | `hand-back --why too-big`: it must be split first ([`08`](08-done-and-wrong.md) §7) |
 | `review` | `done` | its last reviewer ([`00`](00-one-rule.md) §3): a command, or you; the core, when no task above it or itself has `review` | `pass`, on it or on a task above it |
-| `review`, `done` | `doing`, round + 1 | the agent that holds it or a task above it, you | `reopen`, `send-back`: not once it has landed |
+| `review`, `done` | `doing`, round + 1 | the agent that holds it or a task above it, you | `reopen`, `send-back` |
 | a `no-code` leaf: `todo` | `done` | whoever it is assigned to | `answer`, with a line |
-| anything not landed | `dropped` | you | `drop` |
-| `done` | *landed* (a mark, not a state) | nobody | read from the code |
+| anything | `dropped` | you | `drop` |
 
 
 ## 3. A touch
@@ -232,7 +232,7 @@ that says what they are.** There is no second kind of task for it.
 | **each write is a leaf, however small**: a caller that changes two lines is a leaf | a task is a task. One rule for a write means one path in the code, and nothing to learn twice |
 | **the parent says what its leaves are**: its title and its description (*update all callers* · *everyone who calls charge_payment passes the order*). A leaf under it needs no line of its own ([`00`](00-one-rule.md) §7) | twelve leaves cost twelve addresses to write, and no more |
 | **a parent that is a plain list has the kind `list`**: it may have any number of children ([`00`](00-one-rule.md) §2) | a list of callers is not a branch of the plan to be grouped by five |
-| **when the code does not run until all of it is done, the check is on the parent above both**, and none is on the leaves: it runs once, when that parent closes ([`00`](00-one-rule.md) §3). Whoever takes that parent takes all of it | a parent's check cannot pass with half its leaves done (§5) |
+| **when the code does not run until all of it is done, the check is on the parent above both**, and none is on the leaves: it runs once, when that parent closes ([`00`](00-one-rule.md) §3). Whoever takes that parent reserves all of it, so nobody else works between its leaves | a parent's check cannot pass with half its leaves done (§5) |
 | **when each piece can stand alone, each has its own check, or needs the one before it** | the work can stop in the middle with the code still running |
 
 The second way is the better plan whenever it is possible. What the skill says, and what `plan` answers to a parent with many
@@ -245,17 +245,18 @@ leaves and one check:
  2.3.2  update all callers      12 leaves            2.5  ✎ charge_payment   the amount is no longer accepted
 ```
 
-### Done is read from the code
+### Done is said, one leaf at a time
 
 | Mark | Means | Comes from |
 |---|---|---|
-| `✓` | this leaf's node was changed where the leaf is worked, since it was taken | **read from the code** (as built, [`04`](04-drift-and-as-built.md) §4). Nobody ticks it |
-| `○` | not yet | the same |
-| `–` | not needed after all, with a line of why | said by the agent: `vnoc task finish --nothing "passes an order already"`. The one mark that is typed, because the code cannot say "I looked, and it was fine" |
+| `✓` | finished | `vnoc task finish`, by whoever worked it |
+| `○` | not yet | |
+| `–` | not needed after all, with a line of why | `vnoc task finish --nothing "passes an order already"` |
 
 | Rule | Why |
 |---|---|
-| the count is on the parent's row: `7 of 12`, added up like everything a parent shows | progress you can believe |
+| the count is on the parent's row: `7 of 12`, added up like everything a parent shows | where the work is, without opening it |
+| the core does not check that the node changed ([`10`](10-later.md) §8) | the code cannot say whose change a change was |
 | a leaf can be **added while working**, under the parent in hand: the situation `left-the-plan` says whether that needs your yes | the list was a plan |
 
 ### What keeps it complete

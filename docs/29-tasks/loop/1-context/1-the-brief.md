@@ -59,7 +59,8 @@ In this order: the general first.
 | **MORE** | the commands for one level more | fixed |
 
 A parent's brief is the same seven, with its children in place of a write. A draft's says *split it*, and what others expect
-from it. A task that is taken whole is its parent's brief with each leaf's TASK and CONTEXT under it.
+from it. An agent that holds a parent is given the brief of the leaf it started, never the parent's with every leaf in it: the parent is a
+line of PATH, and its other leaves are BESIDE. The whole of a parent in one text is `show <id> --prompt`, when somebody asks for it.
 
 ## 3. Its size
 

@@ -3,7 +3,7 @@
 ```
 needs, flags, experiments
 ├── 1. needs                    where they come from · only what is used · what a parent waits for
-│                               when one is met · taken from their branch · landed
+│                               when one is met · taken from their branch
 ├── 2. where a task is worked   the worker's choice, recorded · one place, two places · what you control
 ├── 3. flags: two tasks meet    five kinds · nodes inside nodes · which two touches make which flag · the answers
 ├── 4. both, at the merge       two tasks that must write one node · nothing lost, nothing doubled
@@ -66,34 +66,31 @@ up.** At every level the same.
 
 ### When a need is met
 
-One rule, and it is the ghost rule used again:
+> A need on a leaf is met when **that leaf is finished**: its state is `done`, or `review` where a review waits.
 
-> A need on a leaf is met, for whoever asks, when **the nodes that leaf writes are in the code where the asker works**, as that leaf left them.
+| The needed leaf is | The need is |
+|---|---|
+| `draft`, `proposed`, `todo`, `doing` | not met |
+| `review`, `done` | **met** |
+| opened again | not met, until it is finished again |
 
-It is read from the code: the node, where the asker works, has the hash the needed leaf left at its finish.
-
-| The needed leaf is | The asker works on the same branch | on another branch |
-|---|---|---|
-| `todo`, `doing` | not met | not met |
-| `review`, `done` | **met**: the code is under its hands | not met, and it **can be taken** (below) |
-| *landed*, and the asker's branch has main's commit | met | **met** |
-| *landed*, and the asker's branch is older than that | met | **not met**: it is brought in when main is (§4) |
-
-"Landed" is not "you have it": a branch that is behind does not have the code yet.
+It is read from the store: whoever worked the leaf said so with `finish`. Whether its code is **on the branch of the one who asks** is
+another question, and only between two branches: below, and [`10`](10-later.md) §8 for *landed*. In the first build nothing asks it.
 
 **A leaf in hand whose need stops being met** (its plan gained a read of something not built; what it read was opened again): its
-holder is told in one line, at once. `finish` is refused until the need is met, and names it. An agent holds one leaf at a time
-([`../agents/02`](../agents/02-commands.md) §8), so it either keeps the leaf and goes on with what does not need the missing node,
-or hands it back (`hand-back --why waiting`: it is `todo` again, waiting, and the agent keeps what it holds above it) and takes the next ready leaf.
+brief says so, and what it waits for. The agent keeps the leaf and goes on with what does not need the missing node, or hands it back
+(`hand-back --why waiting`: it is `todo` again, waiting, and the agent keeps what it holds above it) and starts the next ready leaf.
 
-Building on a leaf of your own branch that is in `review` and not yet passed is allowed by default; it has a name,
-`unreviewed-need`, so the settings can forbid it (open question Q3, [`05`](05-situations-and-settings.md)).
+Building on a leaf that is in `review` and not yet passed is allowed by default; it has a name, `unreviewed-need`, so the settings can
+forbid it (open question Q3, [`05`](05-situations-and-settings.md)).
 
 ### Taken from their branch
 
-A leaf that needs a finished leaf of another feature does not have to wait until the **whole** of that feature has landed. The
-rule above asks only that the nodes are in the code where the asker works, so there is a way to have them early: meet half
-way, and branch from their branch.
+*Two branches: not in the first build. It is written again with meetings ([`../loop/5-build/1-slices.md`](../loop/5-build/1-slices.md),
+L8); *landed* is in [`10`](10-later.md) §8.*
+
+A leaf that needs a finished leaf of another feature does not have to wait until the **whole** of that feature has landed. The nodes
+only have to be in the code where the asker works, so there is a way to have them early: meet half way, and branch from their branch.
 
 | The needed leaf is | The asker, on another branch |
 |---|---|
@@ -114,22 +111,6 @@ way, and branch from their branch.
 
 The other way stays open and is sometimes better: when three features need `Post`, cut it out as a task of its own that lands
 first.
-
-### Landed
-
-**Landed** is read from the code, not from a commit's hash: a done leaf is landed when every node it wrote is on the main branch
-with the hash the leaf left it with, or was changed there *after* (git's log of the file says which). A squash merge lands a leaf;
-a commit that never reaches main by its hash does not matter. **Measured** (TK0 check 4, `tasks_checks built landed`, httpx, 50 nodes in
-18 files: 25 from files changed between the kept commit and main, 25 from files that were not; each file `git show`n at main, outlined,
-each node found by ID then address, its hash compared to the kept one): **83 ms** (min 82, max 87; median of 5; the driver already
-running), and **95 ms** when, for each file whose nodes differ, one `git log kept..main -- <file>` is asked whether a commit touched it
-since. Found: 44 the same, 5 differ, 1 gone. So **landed is computed when asked, for all the leaves under a task at once, and needs no record**:
-it is one outline per file, about 5 ms a file, and the `git show` is most of that. What it cannot say: a node that differs on main may
-have landed and been changed after, or never landed; the hash alone does not tell, and the `git log` says only that the *file* moved on.
-The leaf's `finish` keeps the hash of each node the leaf wrote (§4 of [`04`](04-drift-and-as-built.md)); to tell the two cases apart,
-the kept hash must also be searched for in main's history of that file, which was not measured.
-
-Which branch is "main": `[tasks] main` in `vnoc.toml`, else the branch `origin/HEAD` points at, else `main`, else `master`.
 
 ## 2. Where a task is worked
 

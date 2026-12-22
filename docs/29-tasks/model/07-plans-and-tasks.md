@@ -41,7 +41,7 @@ Read from `docs/26-tours/`, `docs/28-reliable-tests/` and this folder. Fourteen 
 | a question for you | Q2, Q3 | a leaf that is a question (§4.2) |
 | a check before building | TK0: eight checks, `[check]`, `[measure]` | research (§4.2) |
 | research | `research/01-other-tools.md` | research |
-| a build step | TK2: the store. Four files, tests, one commit message | a parent with a check and `commit`, taken whole (§4.3) |
+| a build step | TK2: the store. Four files, tests, one commit message | a parent with a check and `commit`, held by one session (§4.3) |
 | the rules for every step | `build/01-order.md` §2 | a document marked `always` on the task above them (§4.4) |
 | a trial, a pass by hand | TK11, TK28 | a thing done by hand (§4.2) |
 | a stop point | "stop 1: a real agent plans and works a feature" | a parent: it closes when its children are finished |
@@ -55,7 +55,7 @@ Read from `docs/26-tours/`, `docs/28-reliable-tests/` and this folder. Fourteen 
 | **a tree** | any depth, one parent. Parents touch nothing; they are their children added up |
 | **it grows from the top** | the top first, agreed; then one branch opened, agreed; then the next. Most branches stay closed for a long time, on purpose |
 | **a leaf is one of two things** | one write on one node, or something that writes no code |
-| **what is handed over** | any task: a leaf, or a parent taken whole: one prompt, and the branch green after it |
+| **what is handed over** | any task: a leaf, or a parent held by one session, and the branch green after it |
 | **long words** | in the repository, where they are kept and read. The store is not in the repository |
 
 ## 4. Six things that make the tree hold a plan
@@ -136,13 +136,14 @@ leaves it to an agent. To look at the answer before it counts, `review = true`, 
 
 ### 4.3 Taking a parent
 
-**Any task can be taken, and taking a parent takes all of it** ([`00`](00-one-rule.md) §4). Nothing in the plan says how much
-one agent takes at once: the agent, or you, picks the task.
+**Any task can be taken. Taking a parent reserves all of it, and starts one leaf** ([`00`](00-one-rule.md) §4). Nothing in the plan
+says how much one agent reserves at once: the agent, or you, picks the task.
 
 | | Taking the leaves one by one | Taking their parent |
 |---|---|---|
-| the agent takes | one leaf: `next` → 2.1 | the parent: `take 2`, with 2.1, 2.2, 2.3 in one brief |
-| it works | 2.1, `finish` · `next` → 2.2, `finish` · `next` → 2.3, `finish` | 2.1, 2.2, 2.3 in order, a note after each · **one `finish`** |
+| the agent holds | one leaf: `next` → 2.1 | the parent: `take 2` → 2.1 is started; 2.2 and 2.3 are reserved, and still `todo` |
+| it works | 2.1, `finish` · `next` → 2.2, `finish` · `next` → 2.3, `finish` | the same: each leaf's brief when it is started, each leaf's `finish`. Or all that is left at once: `finish 2` |
+| somebody else | may take 2.2 in between | cannot, until 2 closes or is handed back |
 | the check runs | each leaf's own, if it has one; the parent's when it closes | the same: a check runs where it is written ([`01`](01-task-and-touch.md) §5) |
 | commits, reviews | where a task has `commit`, `review` | the same |
 | right when | each leaf stands by itself: three separate changes | the leaves only make sense together: a new module in four files; a change and all its callers |
@@ -151,13 +152,13 @@ one agent takes at once: the agent, or you, picks the task.
 |---|---|
 | **a leaf** | the smallest thing that touches **one node**. What flags, drift and as built are about |
 | **a parent with a check and no check on its leaves** | the code may be broken between its leaves: nobody looks until it closes. Whoever plans says it by where the check is |
-| **a task that is taken** | one piece of work for one session of an agent |
+| **a task that is held** | one piece of work for one session of an agent |
 
-| A parent taken whole | Rule | Why |
+| A parent handed over whole | Rule | Why |
 |---|---|---|
-| **its brief is the prompt** | `vnoc task show <task> --prompt` prints what you paste into a coding session: the files to read (the leaves' `reads`), what to build (each leaf, its node and its description), the tests, the check, the commit message, and what reaches it from above | it is the prompt written by hand for every step of docs 17, 20, 21, 26 and 28 |
+| **its brief is the prompt, when you ask for it** | `vnoc task show <task> --prompt` prints what you paste into a coding session with no plugin: the files to read (the leaves' `reads`), what to build (each leaf, its node and its description), the tests, the check, the commit message, and what reaches it from above | it is the prompt written by hand for every step of docs 17, 20, 21, 26 and 28 |
 | has a stable name, when you give one | `key = "TK17a"`, shown in place of the number; unique under its top task; yours to choose | a number computed from the place moves when a task is put in |
-| `plan` says so when a parent has a check and none of its leaves has | *"3 leaves with no check under 2, which has one: take 2 whole"* | the plan's shape already says how it is best worked |
+| `plan` says so when a parent has a check and none of its leaves has | *"3 leaves with no check under 2, which has one: take 2, not its leaves"* | the plan's shape already says how it is best worked |
 
 For **new code** a leaf is usually a file (`+ tasks/store.rs`, kind `file`): a file of twelve new functions is one piece of work,
 and twelve leaves would be noise. For **a change to code that exists** a leaf is a function. The planner picks the size; the
@@ -327,7 +328,7 @@ Built up to increment 8 in the words of before; what changes in the code is [`..
 |---|---|---|
 | the state `draft` at any depth; `proposed` on any branch; a draft is turned into a task in place, and `next` on a draft gives that job | TK1 (the fold), TK3 (never ready), TK6 (approve a branch) | small |
 | a leaf with no write (a question, research, a thing done by hand); `needs` on them; the decisions under a task | TK1, TK3 (needs), TK8 (answer, pass); no `type`: FR3 | small: a question leaf is TK8's `ask` without a holder |
-| `commit`, `review`, `branch`; `key`; documents | TK1 (the fields), TK4 (`show --prompt`, `outline`), FR6, FR7; TK7 (`take` gives a parent, whole) | medium: `--prompt` is a second way to print a brief |
+| `commit`, `review`, `branch`; `key`; documents | TK1 (the fields), TK4 (`show --prompt`, `outline`), FR6, FR7; TK7 (`take` on a parent) | medium: `--prompt` is a second way to print a brief |
 | `plan --under <id>`: split a draft; `--replace` with the difference node by node; the split against the draft's scope | TK5 | small: `plan` with another parent, and one comparison |
 | documents marked `always` printed in briefs | TK4; any file name: FR7 | small |
 | a leaf handed back as too big becomes a draft | TK8 | small |

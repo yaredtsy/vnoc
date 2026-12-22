@@ -8,7 +8,8 @@ later
 ├── 4. the lead, and the ladder                who speaks for a task · a question goes up one lead at a time
 ├── 5. an agent as a stage of a review
 ├── 6. a branch that work lands on
-└── 7. which program, which model: `[run]`    comes with the agent hooks
+├── 7. which program, which model: `[run]`    comes with the agent hooks
+└── 8. marks read from the code                done, checked · landed · planned and as built
 ```
 
 ## 1. What this file is
@@ -20,7 +21,7 @@ what is built or about to be.
 
 In the build, until one of these is brought in: a change above a task is the quiet mark `parent-changed`, and nothing waits ·
 `ask` goes to you · a review's stages are `command` and `you` · `[lead]` is a table the files keep and nothing reads · `[run]` is not a key of a task · the answer
-`lead` of the settings is read as `you`.
+`lead` of the settings is read as `you` · a leaf is done when `finish` says so.
 
 ## 2. A change passed down by one reader
 
@@ -56,9 +57,6 @@ When a task returns, its result is put back beside the parent's plan, and what i
 **The lead.** A task may name an agent that speaks for it and for everything under it: `[lead]`, with `agent` and `model`, as
 `[run]` names a worker ([`../agents/03`](../agents/03-agent-and-model.md) §1).
 
-**The lead.** A task may name an agent that speaks for it and for everything under it: `[lead]`, with `agent` and `model`, as
-`[run]` names a worker ([`../agents/03`](../agents/03-agent-and-model.md) §1).
-
 | A lead | |
 |---|---|
 | has three jobs | passes a change down · answers what the settings give to `lead` ([`05`](05-situations-and-settings.md) §1) · settles an objection, and a question asked up |
@@ -66,8 +64,6 @@ When a task returns, its result is put back beside the parent's plan, and what i
 | is the nearest one above a task | set on the top, or on any task. Nearest wins ([`00`](00-one-rule.md) §7) |
 | **there is always one above.** A task's lead is the nearest agent named above it; not every level names one. Above every top task is the project, and its lead is `[tasks.lead]` in the settings. Where nobody is named, it is you | a question always has somewhere to go, and the ladder always ends. Several top tasks need no task above them to hold them together: the project's lead is that, and it is who a question between two of them reaches. A small plan names nobody and works as it did |
 | is never trusted more than an agent is: what it decided is on the list of things decided without you, and can be opened again | |
-
-**The ladder.** A question goes up one lead at a time, until one decides. What comes down depends on the decision.
 
 **The ladder.** A question goes up one lead at a time, until one decides. What comes down depends on the decision.
 
@@ -113,3 +109,128 @@ Who does a task is `assigned` ([`00`](00-one-rule.md) §2). Which program starts
 `[run] agent` and `model`, designed in [`../agents/03`](../agents/03-agent-and-model.md): `▶` would copy the whole command
 (`claude --model sonnet "Work on task k7f3: …"`), and `vnoc task run` would start it. It comes with the agent hooks: until then
 nothing starts an agent, and `▶` copies only the line for it, with no program in front.
+
+## 8. Marks read from the code
+
+In the model a task is done because whoever worked it says so ([`00`](00-one-rule.md) §3). Three marks could be read from the code
+instead, or beside it. All three are designed and measured, and none is in the first build: **the code cannot say whose change a change
+was**. Two agents in one checkout, or you and an agent, and the answer is a guess.
+
+| Mark | Says | Built when this was seen, and counted ([`../loop/5-build/1-slices.md`](../loop/5-build/1-slices.md), L9) |
+|---|---|---|
+| **done, checked** | the node of a finished leaf did change since the leaf was started | tasks finished with nothing done |
+| **as built** | what changed, beside what was planned | work outside the plan that nobody said |
+| **landed** | a done task's code is on the main branch | a task taken for finished everywhere while its code was on one branch only |
+
+Two rules of the list in [`00`](00-one-rule.md) §8 come with them, under their numbers:
+
+| # | Always |
+|---|---|
+| S8 | a task that has landed never changes again |
+| C8 | a mark that can be read from the code is read from the code: *done* for a leaf that writes, *landed*, *as built* |
+
+### Done, checked
+
+| Mark | Means | Comes from |
+|---|---|---|
+| `✓` | this leaf's node was changed since the leaf was started | the code (as built, below) |
+| `○` | not yet | the same |
+| `–` | not needed after all, with a line of why | `finish --nothing "<why>"`: the code cannot say *I looked, and it was fine* |
+
+It would stand beside `finish`, never in its place: *finished, and its node did not change* is a line for you to read.
+
+**Not committed**, a mark on a task whose commit point was passed with its files still changed in git, belongs here too
+([`04`](04-drift-and-as-built.md) §6).
+
+### Landed
+
+**Landed** is read from the code, not from a commit's hash: a done leaf is landed when every node it wrote is on the main branch
+with the hash the leaf left it with, or was changed there *after* (git's log of the file says which). A squash merge lands a leaf;
+a commit that never reaches main by its hash does not matter. **Measured** (TK0 check 4, `tasks_checks built landed`, httpx, 50 nodes in
+18 files: 25 from files changed between the kept commit and main, 25 from files that were not; each file `git show`n at main, outlined,
+each node found by ID then address, its hash compared to the kept one): **83 ms** (min 82, max 87; median of 5; the driver already
+running), and **95 ms** when, for each file whose nodes differ, one `git log kept..main -- <file>` is asked whether a commit touched it
+since. Found: 44 the same, 5 differ, 1 gone. So **landed is computed when asked, for all the leaves under a task at once, and needs no record**:
+it is one outline per file, about 5 ms a file, and the `git show` is most of that. What it cannot say: a node that differs on main may
+have landed and been changed after, or never landed; the hash alone does not tell, and the `git log` says only that the *file* moved on.
+The leaf's `finish` keeps the hash of each node the leaf wrote (*as built*, below); to tell the two cases apart,
+the kept hash must also be searched for in main's history of that file, which was not measured.
+
+Which branch is "main": `[tasks] main` in `vnoc.toml`, else the branch `origin/HEAD` points at, else `main`, else `master`.
+
+A landed task is final: it is not reopened, sent back or dropped, and what is wrong with it is a new task ([`08`](08-done-and-wrong.md)).
+
+### Planned and as built
+
+The three results: *as planned* · *not in the plan* · *planned, not touched*. The core has no diff of two versions by node, so this is how it is made:
+
+```
+ the branch of a doing, review or done leaf
+   1. files     git diff --name-only <base>..<the worktree's HEAD>    + what is not committed in that worktree (status)
+   2. before    for each file: git show <base>:<file>  → outline_text(file, text) → for each def: its address, its ID, its hash
+   3. after     the file in the worktree              → outline      → the same
+   4. match     by ID, then by address
+   5. result    per node: created · changed · removed · the same        per file: rest of file changed, or not
+   6. beside the leaf's touches:  as planned · not in the plan (found) · planned, not touched
+```
+
+| Rule | Why |
+|---|---|
+| it is the first phase of `futureplan/01-graph-diff` and no more: no moved or renamed without an ID, no changed calls | a node renamed without an ID shows as one removed and one created. True, if not clever |
+| only changed files are outlined | a branch changes 5 files of 500 |
+| the text is outlined **as its file**: `outline_text(file, text)` | a `.tsx` text read as `.ts` has syntax errors. The core's function takes the file since the TypeScript driver (30 §4.8), which is what this step needed anyway |
+| a unit's leaves share one branch, so a changed node is given to **the leaf whose `finish` first saw it changed**: at every `finish` the core keeps the hash of every node the branch has changed, and a node that is new in that list, or has a new hash, is that leaf's. No commit is needed for it ([`04`](04-drift-and-as-built.md) §6) | a leaf's as built must not show the leaf before it, and must not depend on how often anyone commits |
+| **but a node that an earlier leaf of the same unit wrote goes back to that leaf**, as a new round of it, and not to the leaf in hand. Said first (`reopen`) or noticed here | going back to fix what was finished is the commonest thing an agent does; it is not unplanned work, and it is not the later leaf's ([`08`](08-done-and-wrong.md) §4) |
+| **the net of a unit**: each node once, as it is now against where the branch began | the closing review ([`08`](08-done-and-wrong.md) §6): five rounds are one difference |
+| **a test that changed and that no touch or ripple names** is its own situation, `test-changed` | an agent that makes a check pass by changing the test ([`08`](08-done-and-wrong.md) §7) |
+| a **found** touch is written into `task.toml` with `found = true` and no `why`; review asks for one | it flags like any other: everyone else's flags stay true |
+| the honest path stays: `vnoc task touch` **before** leaving the plan | found is the net under it |
+| rest of file: [`02`](02-ghosts-and-new-code.md) §3 | |
+| **an `adds` is checked**: the node's text at the base must still be in the node now, in order, nothing missing (white space aside). If not: the touch is rewritten as `changes`, marked *said adds, changed*, and the flags are computed again | [`01`](01-task-and-touch.md) §3. One pass over two texts |
+| **a `removes` is checked**: the address is gone and no node with its ID is anywhere. The ID found at another address: it was *moved*, said in review. Everything inside a removed file or folder is counted as removed with it | [`01`](01-task-and-touch.md) §3 |
+| **changed lines are counted per node**, so that a ripple node bigger than its leaf's write is seen (`ripple-outgrew`) | the net under the ripple |
+| **a ripple's check marks are this table**: a node of a ripple is `✓` when it changed on the branch since the ripple was taken | [`01`](01-task-and-touch.md) §4: nobody ticks a box |
+| **the tie of a ripple node, when the leaf creates its node,** is checked now: the lines added to the ripple's node name the new one | it could not be checked before the node existed |
+
+**Measured** (TK0 check 4: `tasks_checks built <repo> <base> <head> --disk`, release build, macOS arm64, 2026-12-09; the after side read
+from disk as the product does, the base side by `git show`, the driver already running; median of 5). httpx is a full clone of
+`encode/httpx` at `e347fb5`; the TypeScript is V-NOC's own `extension/` and `webview/`.
+
+| Range | Files changed · with a driver | Nodes: created / removed / changed / the same | Total | Of which `git show` · outline (base + now) |
+|---|---|---|---|---|
+| httpx `15e9759..ae1b9f6` (Python) | 15 · 5 | 0 / 0 / 8 / 86 | **31 ms** | 20 · 6 ms |
+| httpx `6212e8f..15e9759` (Python) | 36 · 20 | 19 / 21 / 60 / 494 | **117 ms** | 73 · 40 ms |
+| V-NOC `698e62b..14a4a29` (TypeScript, one `.tsx`) | 8 · 6 | 7 / 0 / 5 / 43 | **35 ms** | 22 · 8 ms |
+| V-NOC `85ffedb..0ad74dc` (TypeScript, one `.tsx`) | 26 · 21 | 60 / 1 / 39 / 348 | **178 ms** | 104 · 67 ms |
+
+- **D25 holds: it is computed on every look, not kept.** 20 changed files cost 117 ms in Python and 178 ms in TypeScript, against the
+  second of the plan. The diff is 4 – 6 ms. **Most of the time is the `git show`, one process per file (4 – 5 ms each)**, not the
+  outline (about 1 ms a file). The first start of a freshly built driver took 0.7 – 2.2 s (the system's first launch of a new
+  binary); later starts, 2 – 3 ms. The drivers are 0.5.0, built here, except the third row (and the ID test, run with both): the prebuilt 0.4.0 in `extension/bin`. The fourth row with that one: the same counts, 179 ms.
+- **No TypeScript program is opened.** `vnoc/test/stats` of the TypeScript driver after each range: `opens: 0`, `solves: 0`, `sessions: 0`.
+  The outline of a text never starts one.
+- **A `.tsx` text must be outlined by its own name.** `webview/src/canvas/Canvas.tsx` at the base: as `.tsx` 8 defs, 0 syntax errors; the
+  same text named `.ts` 8 defs, **41 syntax errors**; `webview/src/tour/Stage.tsx`: 7 defs and 0 errors against 9 defs and **265 errors**.
+- **Writing an ID does not change a def's own hash; it can change the hash of a def that contains others.** The driver's `planIds` was
+  asked for every def of a sample and of two real files, the edits applied, and every def outlined and hashed again (ID lines left out as in
+  `tours/hash.rs`): **16 of 18 defs have the same hash**, including every one with a JSDoc above it, because a def's range starts at its own
+  line and the block above is outside it. The two that changed are a class (`Box`) and a function (`CenterOn`) that *contain* defs: the
+  driver turns a nested def's one-line `/** the value */` into a block (`/**`, ` * the value`, ` * ID: …`, ` */`), and those lines are
+  inside the outer def's range. So **`seen` of an outer def moves when an ID is written in a nested def's one-line comment**: D16's "writing
+  an ID is not a change" is not true for it. *Open*, three ways, none chosen: the hash also leaves out comment-only lines inside a def ·
+  the driver writes the ID into a one-line comment without reshaping it · it is accepted, and a def with nested defs is asked *the same?*
+  once. Python was not measured for this.
+- **The seven cases** (`tasks_checks built cases`, a scratch repository, Python driver):
+
+| Case | What it gives |
+|---|---|
+| a file added | every node *created*; no base text is read (`A`) |
+| a file deleted | every node *removed* (`D`) |
+| a file renamed (`git mv`, same content) | with `git diff -M` one entry `R` with the old path: every node *the same*, none created or removed. Without `-M` it would be one file deleted and one added |
+| a function moved between files | *removed* in the first file, *created* in the second, **also when it carries an ID**: the match is per file. Joining them needs one more pass over the two lists, by ID (not in the step as written) |
+| a change only in the imports | the file is listed and **every node is the same**: invisible to node hashes. *Rest of file* needs the lines outside the defs' ranges, which `outline_text` gives (a range for each def) |
+| a file with no driver | listed, not outlined, with the note *no driver* |
+| a file that does not parse at the base | the driver still answers: its defs, and 2 syntax errors at the base; the node whose text changed is *changed*. Nothing fails |
+
+**Review** is this table with three buttons: **Pass**, **Send back** with a line, **Show the
+changes**. Passing records each node's hash, which is what `changed-after-pass` and *landed* compare against.

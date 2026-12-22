@@ -69,7 +69,7 @@ C. WATCH
 ├── the edge cases: 61, and which are open ················ model/06
 ├── experiments ··········································· model/03 §5
 ├── drift: the code moved under a task ···················· model/04 §1 – §3
-├── planned and as built; review ·························· model/04 §4
+├── planned and as built (later) ·························· model/10 §8
 ├── commits: where a task has the mark, not at every task ·· model/04 §6
 ├── done, and then wrong: reopen · rounds · the review at the end ·· model/08
 ├── who decides: one table, fifteen families, three presets ·· model/05

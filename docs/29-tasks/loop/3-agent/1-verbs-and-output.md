@@ -16,10 +16,10 @@ tools is that a person should be able to say at once which one applies.
 
 | Verb | The agent says | Built |
 |---|---|---|
-| **`next`** · **`take <id>`** | give me work · I take this task, whole | L1 |
+| **`next`** · **`take <id>`** | give me work · I take this task: a parent is reserved, and one leaf of it is started | L1 |
 | **`show <id>`** | the brief of a task (`--detail`, `--doc`, `--log`, `--json`) | has |
 | **`outline [<id>]`** · **`path <id> --to …`** | the level under a task · the way to another task or node | has · L1 |
-| **`note "<text>"`** | something worth keeping, on the task in hand. `--up` or `--to <task>` passes it on as a message | L1 · L3 |
+| **`note "<text>"`** | something worth keeping, on the started leaf. `--up` or `--to <task>` passes it on as a message | L1 · L3 |
 | **`pass <note> --to <task>…`** · **`thread <message>`** | this concerns those tasks · where a message came from, whole ([`../2-change/1-messages.md`](../2-change/1-messages.md)) | L3 |
 | **`ask "<question>" --option … --pick n --why "…"`** | I need a decision, and here is my pick | L5 |
 | **`answer <it> <option> --why "…"`** | my answer: to a message (`kept`, `not-mine`), or to a question | L3 |
@@ -29,7 +29,7 @@ tools is that a person should be able to say at once which one applies.
 
 | Rule | Why |
 |---|---|
-| **a verb needs no id for the task in hand**: a command knows which agent runs it, and the store says what that agent holds ([`3-hooks.md`](3-hooks.md) §4). No place is part of it: not a folder, not a branch | `vnoc task note "…"` is the whole command, in a worktree of its own or in the one checkout everybody shares |
+| **a verb needs no id for the leaf that is started**: a command knows which agent runs it, and the store says what that agent holds and which leaf of it is started. With two started, it asks which ([`3-hooks.md`](3-hooks.md) §4). No place is part of it: not a folder, not a branch | `vnoc task note "…"` is the whole command, in a worktree of its own or in the one checkout everybody shares |
 | **`finish` is what makes a leaf done.** Whoever worked it says so, with the three lines. The core does not look at the code to decide it | the code cannot say whose change a change was. Marks read from the code are a later tightening ([`../5-build/1-slices.md`](../5-build/1-slices.md), L9) |
 | **one verb for every answer**: a new question is a name and its options, never a command | [`../../model/00`](../../model/00-one-rule.md) §6 |
 | yours (approve, send back, pass, drop) are other commands, and an agent that tries one is asked by its own program first | [`../../agents/02`](../../agents/02-commands.md) §2 |
