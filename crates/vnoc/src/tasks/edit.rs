@@ -399,15 +399,23 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
             // a write under it (its own, or a leaf's below) is refused: nothing under a `no-code` task writes code
             let writing = writes_under(ctx.plan, id);
             if !writing.is_empty() {
-                refusals.push(Refusal::new(
-                    Some(&label),
+                // a leaf's own write is not *under* it
+                let has = if writing.as_slice() == std::slice::from_ref(id) {
+                    "that writes code".to_string()
+                } else {
                     format!(
-                        "`--no-code true` on a task that has {} under it: nothing under a `no-code` task writes code",
+                        "that has {} under it",
                         writing
                             .iter()
                             .map(|w| format!("a write ({})", ctx.plan.label(w)))
                             .collect::<Vec<_>>()
                             .join(", ")
+                    )
+                };
+                refusals.push(Refusal::new(
+                    Some(&label),
+                    format!(
+                        "`--no-code true` on a task {has}: nothing under a `no-code` task writes code"
                     ),
                     "take the write out first (`vnoc task drop`), or leave `no-code` off",
                 ));
@@ -819,7 +827,7 @@ pub fn rename(ctx: &Ctx, leaf: &TaskId, new: &str, why: Option<&str>) -> Checked
             return refused(
                 Some(&label),
                 format!(
-                    "{label} is not under a task {} holds: an agent proposes a new name only for a leaf of the task it holds",
+                    "is not under a task {} holds: an agent proposes a new name only for a leaf of the task it holds",
                     ctx.by.name
                 ),
                 "for a leaf of another task, ask the user",
@@ -986,7 +994,7 @@ pub fn move_to(ctx: &Ctx, id: &TaskId, to: &MoveTo) -> Checked {
         return refused(Some(&label), refusal.why, refusal.fix);
     }
     if parent != node.file.parent
-        && let Some((why, fix)) = super::work::move_breaks(plan, id, parent.as_ref())
+        && let Some((why, fix)) = super::work::move_breaks(plan, id, parent.as_ref(), true)
     {
         return refused(Some(&label), why, fix);
     }
@@ -1036,7 +1044,7 @@ pub fn need(ctx: &Ctx, id: &TaskId, on: &TaskId, why: Option<&str>, remove: bool
         if file.needs.len() == before {
             return refused(
                 Some(&label),
-                format!("{label} has no need on {on} that was typed by hand"),
+                format!("has no need on {on} that was typed by hand"),
                 "a need that comes from a read is computed and cannot be removed: take the read out",
             );
         }
@@ -1053,7 +1061,7 @@ pub fn need(ctx: &Ctx, id: &TaskId, on: &TaskId, why: Option<&str>, remove: bool
         if file.needs.iter().any(|n| n.task == *on) {
             return refused(
                 Some(&label),
-                format!("{label} already waits for {on}"),
+                format!("already waits for {on}"),
                 "`--remove` takes it out",
             );
         }

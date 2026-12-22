@@ -113,7 +113,8 @@ none of its subtasks writes, and a subtask that writes outside it (`out-of-scope
 ### 4.2 Leaves that write no code
 
 **A task with `no-code = true` writes no code, and is done when whoever it is assigned to says so, with a line** (`vnoc task
-answer <id> <option>` or `--text "…"`, [`00`](00-one-rule.md) §6). Two lines say what it is; neither is a type:
+answer <id> <option>` or `--text "…"`, [`00`](00-one-rule.md) §6). One that is not a question is also finished by whoever
+started it, and by you: the answer says whom it is assigned to. Two lines say what it is; neither is a type:
 
 | Lines | Then it is | Example |
 |---|---|---|
@@ -132,7 +133,7 @@ leaves it to an agent. To look at the answer before it counts, `review = true`, 
 | an answered question is **a decision**, kept with who and when and why. The decisions under a task are its answered questions, listed: nobody keeps that table by hand | |
 | a piece of research has its answer put where it was asked: the task that needs it shows it in its brief | |
 | writing a document **is** work on a node: `+ docs/29-tasks/README.md`, kind `file` | a file is a node |
-| these are the only leaves whose *done* is said and not read | whoever they are assigned to closes them, for that reason |
+| these are the only leaves whose *done* is said and not read | whoever they are assigned to closes them, or who started one, or you: never an agent that only holds it |
 
 ### 4.3 Taking a parent
 

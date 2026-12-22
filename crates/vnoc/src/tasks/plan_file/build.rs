@@ -163,7 +163,7 @@ impl Checked {
             }
             if now.file.parent != re.file.parent
                 && let Some((why, fix)) =
-                    crate::tasks::work::move_breaks(&plan, &re.id, re.file.parent.as_ref())
+                    crate::tasks::work::move_breaks(&plan, &re.id, re.file.parent.as_ref(), false)
             {
                 return Err(StoreError::Refused(format!("{why}. {fix}")));
             }

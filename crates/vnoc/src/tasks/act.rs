@@ -190,62 +190,58 @@ pub fn arrow_of(from: Stored, verb: VerbName) -> Option<&'static Arrow> {
     ARROWS.iter().find(|a| a.from == from && a.verb == verb)
 }
 
-/// Why a verb has no arrow from a state, and what would work. The text of the refusal the test table walks.
-pub fn no_arrow(verb: VerbName, from: Stored, label: &str, id: &TaskId) -> (String, String) {
+/// Why a verb has no arrow from a state, and what would work: said after the task's name. The text of the refusal the test table walks.
+pub fn no_arrow(verb: VerbName, from: Stored, id: &TaskId) -> (String, String) {
     use Stored::*;
     match (verb, from) {
         (VerbName::Approve, Draft) => (
-            format!("{label} is a draft: it has no plan to approve yet"),
+            "is a draft: it has no plan to approve yet".to_string(),
             format!("split it first: `vnoc task plan --under {id} --file <file>`"),
         ),
         (VerbName::Approve, Todo | Doing | Review | Done) => (
-            format!("{label} is {from}, not proposed: only a proposed plan is approved"),
+            format!("is {from}, not proposed: only a proposed plan is approved"),
             format!("see it: `vnoc task show {id}`"),
         ),
         (VerbName::Approve, Dropped) => (
-            format!("{label} is dropped, not proposed"),
+            "is dropped, not proposed".to_string(),
             "plan it again: `vnoc task plan --file <file>`".to_string(),
         ),
         (VerbName::SendBack, Draft) => (
-            format!("{label} is a draft: there is no plan to send back"),
+            "is a draft: there is no plan to send back".to_string(),
             format!("split it: `vnoc task plan --under {id} --file <file>`"),
         ),
         (VerbName::SendBack, Todo) => (
-            format!(
-                "{label} is approved (todo), not proposed: a plan is sent back before it is approved"
-            ),
+            "is approved (todo), not proposed: a plan is sent back before it is approved".to_string(),
             format!(
                 "change it: `vnoc task edit {id}`; or call it off: `vnoc task drop {id} \"<why>\"`"
             ),
         ),
         (VerbName::SendBack, Doing) => (
-            format!("{label} is being worked on (doing): it is not a proposal"),
+            "is being worked on (doing): it is not a proposal".to_string(),
             format!("call it off: `vnoc task drop {id} \"<why>\"`"),
         ),
         (VerbName::SendBack, Review) => (
-            format!(
-                "{label} is in review: sending a finished leaf back comes with the review verbs, which are not built yet"
-            ),
+            "is in review: sending a finished leaf back comes with the review verbs, which are not built yet".to_string(),
             format!("call it off: `vnoc task drop {id} \"<why>\"`"),
         ),
         (VerbName::SendBack, Done) => (
-            format!("{label} is done: it was finished and passed"),
+            "is done: it was finished and passed".to_string(),
             "to take its code out: plan a removal, or use git".to_string(),
         ),
         (VerbName::SendBack, Dropped) => (
-            format!("{label} is dropped: there is nothing to send back"),
+            "is dropped: there is nothing to send back".to_string(),
             "plan it again: `vnoc task plan --file <file>`".to_string(),
         ),
         (VerbName::Drop, Dropped) => (
-            format!("{label} is dropped already"),
+            "is dropped already".to_string(),
             "see it: `vnoc task list --all --state dropped`".to_string(),
         ),
         (VerbName::Delete, Doing | Review | Done) => (
-            format!("{label} is {from}: a task with work started or finished is not deleted"),
+            format!("is {from}: a task with work started or finished is not deleted"),
             format!("drop it instead: `vnoc task drop {id} \"<why>\"`"),
         ),
         _ => (
-            format!("{label} is {from}: `{}` does not change it", verb.as_str()),
+            format!("is {from}: `{}` does not change it", verb.as_str()),
             format!("see it: `vnoc task show {id}`"),
         ),
     }
@@ -444,7 +440,7 @@ fn refuse(id: &TaskId, plan: &Plan, why: String, fix: String) -> Vec<Refusal> {
 
 fn missing(id: &TaskId) -> Vec<Refusal> {
     one(Refusal::new(
-        Some(id.as_str()),
+        None,
         format!("there is no task {id}"),
         "see `vnoc task list --all`",
     ))
@@ -507,7 +503,7 @@ fn approve(
     let label = said(plan, id);
     let state = stored_of(plan, id);
     if arrow_of(state, VerbName::Approve).is_none() {
-        let (why, fix) = no_arrow(VerbName::Approve, state, &label, id);
+        let (why, fix) = no_arrow(VerbName::Approve, state, id);
         return Err(refuse(id, plan, why, fix));
     }
     // what is approved is **what is proposed under the task** (`model/00` §4: any task): the task itself, and everything under it that is still proposed
@@ -517,10 +513,7 @@ fn approve(
         return Err(refuse(
             id,
             plan,
-            format!(
-                "{label} hangs under {}, which is dropped",
-                said(plan, parent)
-            ),
+            format!("hangs under {}, which is dropped", said(plan, parent)),
             "plan it again under a task that is not".to_string(),
         ));
     }
@@ -538,10 +531,7 @@ fn approve(
             refusals.extend(refuse(
                 w,
                 plan,
-                format!(
-                    "{} is not under {label}: `--without` leaves out a part of what is approved",
-                    said(plan, w)
-                ),
+                format!("is not under {label}: `--without` leaves out a part of what is approved"),
                 format!("name a task of `vnoc task list {id}`"),
             ));
             continue;
@@ -551,10 +541,7 @@ fn approve(
             refusals.extend(refuse(
                 w,
                 plan,
-                format!(
-                    "{} is {at}, not proposed: `--without` leaves out what is still a proposal",
-                    said(plan, w)
-                ),
+                format!("is {at}, not proposed: `--without` leaves out what is still a proposal"),
                 format!("call it off: `vnoc task drop {w} \"<why>\"`"),
             ));
             continue;
@@ -588,8 +575,7 @@ fn approve(
                 &need.holder,
                 plan,
                 format!(
-                    "{} needs {} ({}), which `--without` leaves out",
-                    said(plan, &need.holder),
+                    "needs {} ({}), which `--without` leaves out",
                     said(plan, &need.on),
                     what
                 ),
@@ -663,7 +649,6 @@ fn send_back(
     if plan.task(id).is_none() {
         return Err(missing(id));
     }
-    let label = said(plan, id);
     let line = line.trim();
     if line.is_empty() {
         return Err(refuse(
@@ -675,7 +660,7 @@ fn send_back(
     }
     let state = stored_of(plan, id);
     if arrow_of(state, VerbName::SendBack).is_none() {
-        let (why, fix) = no_arrow(VerbName::SendBack, state, &label, id);
+        let (why, fix) = no_arrow(VerbName::SendBack, state, id);
         return Err(refuse(id, plan, why, fix));
     }
     let again = format!("vnoc task plan --replace {id} --file <file>");
@@ -704,7 +689,6 @@ fn drop_task(
     if plan.task(id).is_none() {
         return Err(missing(id));
     }
-    let label = said(plan, id);
     let why = why.trim();
     if why.is_empty() {
         return Err(refuse(
@@ -716,11 +700,11 @@ fn drop_task(
     }
     let state = stored_of(plan, id);
     if is_leaf(plan, id) && arrow_of(state, VerbName::Drop).is_none() {
-        let (why, fix) = no_arrow(VerbName::Drop, state, &label, id);
+        let (why, fix) = no_arrow(VerbName::Drop, state, id);
         return Err(refuse(id, plan, why, fix));
     }
     if state == Stored::Dropped {
-        let (why, fix) = no_arrow(VerbName::Drop, state, &label, id);
+        let (why, fix) = no_arrow(VerbName::Drop, state, id);
         return Err(refuse(id, plan, why, fix));
     }
     let tree = tree_of(plan, id);
@@ -745,7 +729,7 @@ fn drop_task(
         return Err(refuse(
             id,
             plan,
-            format!("nothing under {label} is open: what is done stays"),
+            "nothing under it is open: what is done stays".to_string(),
             "to take its code out: plan a removal, or use git".to_string(),
         ));
     }
@@ -863,7 +847,6 @@ fn delete(plan: &Plan, by: &str, id: &TaskId) -> Result<Done, Vec<Refusal>> {
     if plan.task(id).is_none() {
         return Err(missing(id));
     }
-    let label = said(plan, id);
     let tree = tree_of(plan, id);
     let started: Vec<String> = tree
         .iter()
@@ -877,13 +860,22 @@ fn delete(plan: &Plan, by: &str, id: &TaskId) -> Result<Done, Vec<Refusal>> {
         .collect();
     if !started.is_empty() {
         let dropped = stored_of(plan, id) == Stored::Dropped;
+        // a task whose own work it is: its state is said, and it is not named again in a list
+        let what = if is_leaf(plan, id) {
+            format!(
+                "is {}: a task with work started or finished is not deleted",
+                stored_of(plan, id)
+            )
+        } else {
+            format!(
+                "has work started or finished ({}): a task like that is not deleted",
+                started.join(", ")
+            )
+        };
         return Err(refuse(
             id,
             plan,
-            format!(
-                "{label} has work started or finished ({}): a task like that is not deleted",
-                started.join(", ")
-            ),
+            what,
             if dropped {
                 "it is dropped already: what was done stays in the plan, as the record of it"
                     .to_string()

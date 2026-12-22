@@ -48,8 +48,21 @@ pub fn handed_back_waiting(log: &Log) -> bool {
 
 /// Why a task may not be moved under `parent` (none: to the top), with what would work: the two ways a move can break who holds what. **Two claims on one
 /// path** (`model/00` §8, S5), or **a started leaf out from under its claim** (S13), the task that moves or any leaf under it. Every other move is made: a
-/// claim goes with its task, and what comes into a held task is reserved from then on.
-pub fn move_breaks(plan: &Plan, id: &TaskId, parent: Option<&TaskId>) -> Option<(String, String)> {
+/// claim goes with its task, and what comes into a held task is reserved from then on. `under_its_name`: the words are said after the moved task's own name,
+/// and it is *it* in them.
+pub fn move_breaks(
+    plan: &Plan,
+    id: &TaskId,
+    parent: Option<&TaskId>,
+    under_its_name: bool,
+) -> Option<(String, String)> {
+    let name = |t: &TaskId| {
+        if under_its_name && t == id {
+            "it".to_string()
+        } else {
+            said(plan, t)
+        }
+    };
     let tree = tree_of(plan, id);
     let claim_on = |t: &TaskId| plan.task(t).and_then(|n| n.file.claim.as_ref());
     let above = parent.and_then(|p| plan.holder_of(p));
@@ -60,7 +73,7 @@ pub fn move_breaks(plan: &Plan, id: &TaskId, parent: Option<&TaskId>) -> Option<
             format!(
                 "{} holds {}, and it would go under {}, which {} holds: one claim on a path",
                 claim.who,
-                said(plan, mine),
+                name(mine),
                 said(plan, on),
                 theirs.who
             ),
@@ -78,7 +91,7 @@ pub fn move_breaks(plan: &Plan, id: &TaskId, parent: Option<&TaskId>) -> Option<
                     format!(
                         "{} is working on {}, and the move would take it out from under the claim on {}",
                         claim.who,
-                        said(plan, leaf),
+                        name(leaf),
                         said(plan, &on)
                     ),
                     format!(
@@ -414,7 +427,7 @@ impl Asked<'_> {
                 }
             }
         };
-        Err(one(id, plan, format!("{} {why}", said(plan, id)), fix))
+        Err(one(id, plan, why, fix))
     }
 
     /// When a holder last moved: the later of the claim's `since` and the last record it wrote on that task or under it.
@@ -438,17 +451,18 @@ impl Asked<'_> {
     /// Another name has it: who, when it last moved, and the line that takes it over. `on` is the task the claim is on.
     fn held_by_another(&self, id: &TaskId, on: &TaskId, who: &str) -> Vec<Refusal> {
         let plan = self.plan;
-        let part = if on == id {
-            String::new()
+        // the refusal is on `id`: it is not named again
+        let (held, part) = if on == id {
+            ("it".to_string(), "")
         } else if plan.path_to(id).contains(on) {
-            format!(", and {} is part of that claim", said(plan, id))
+            (said(plan, on), ", and it is part of that claim")
         } else {
-            format!(", which is part of {}", said(plan, id))
+            (said(plan, on), ", which is part of it")
         };
         let moved = self
             .last_moved(on, who)
             .map_or(String::new(), |at| format!(", last moved {}", time_of(&at)));
-        let what = format!("{who} holds {}{part}{moved}", said(plan, on));
+        let what = format!("{who} holds {held}{part}{moved}");
         one(
             id,
             plan,
@@ -592,7 +606,7 @@ pub fn finish(asked: &Asked, about: &About) -> Result<Finishing, Vec<Refusal>> {
             let why = match plan.state(&leaf) {
                 Some(Stored::Draft) => Some(Left::Draft),
                 Some(Stored::Proposed) => Some(Left::Proposed),
-                _ => asked.not_theirs(&leaf),
+                _ => asked.not_theirs(&leaf, &started, false),
             };
             match why {
                 Some(why) => left.push((leaf, why)),
@@ -607,15 +621,12 @@ pub fn finish(asked: &Asked, about: &About) -> Result<Finishing, Vec<Refusal>> {
             return Err(one(
                 id,
                 plan,
-                format!(
-                    "nothing under {} is done: there is nothing to finish",
-                    said(plan, id)
-                ),
+                "nothing under it is done: there is nothing to finish".to_string(),
                 format!("`{}`", let_go_line(id)),
             ));
         }
     } else {
-        if let Some(why) = asked.not_theirs(id) {
+        if let Some(why) = asked.not_theirs(id, &started, true) {
             let (why, fix) = match why {
                 Left::Question => (
                     "is a question: it is answered, not finished".to_string(),
@@ -630,7 +641,7 @@ pub fn finish(asked: &Asked, about: &About) -> Result<Finishing, Vec<Refusal>> {
                 ),
                 Left::Draft | Left::Proposed => unreachable!("said of a state, not of whose it is"),
             };
-            return Err(one(id, plan, format!("{} {why}", said(plan, id)), fix));
+            return Err(one(id, plan, why, fix));
         }
         leaves.push(id.clone());
     }
@@ -677,10 +688,7 @@ pub fn hand_back(asked: &Asked, about: &About, why: HandoffWhy) -> Result<Leavin
         return Err(one(
             id,
             plan,
-            format!(
-                "nobody holds {}: there is nothing to hand back",
-                said(plan, id)
-            ),
+            "nobody holds it: there is nothing to hand back".to_string(),
             format!("see it: `vnoc task show {id}`"),
         ));
     };
@@ -704,8 +712,7 @@ pub fn hand_back(asked: &Asked, about: &About, why: HandoffWhy) -> Result<Leavin
             id,
             plan,
             format!(
-                "{} is part of what you hold, {}, and is not started",
-                said(plan, id),
+                "is part of what you hold, {}, and is not started",
                 said(plan, &on)
             ),
             format!("let all of it go: `{}`", let_go_line(&on)),
@@ -729,10 +736,7 @@ pub fn hand_back(asked: &Asked, about: &About, why: HandoffWhy) -> Result<Leavin
         return Err(one(
             id,
             plan,
-            format!(
-                "{} {what}: only a leaf that was started is handed back as too big",
-                said(plan, id)
-            ),
+            format!("{what}: only a leaf that was started is handed back as too big"),
             fix,
         ));
     }
@@ -759,13 +763,14 @@ impl Asked<'_> {
     }
 
     /// Why a leaf is not this name's to call done, whoever holds it. A task assigned to you that writes code is finished by whoever holds it: nothing is
-    /// refused (`model/00` §2).
-    fn not_theirs(&self, leaf: &TaskId) -> Option<Left> {
+    /// refused (`model/00` §2). A leaf this name **started** (`started`) is its to finish, whoever it is assigned to; and you are never refused one you
+    /// name (`named`), started or not.
+    fn not_theirs(&self, leaf: &TaskId, started: &[TaskId], named: bool) -> Option<Left> {
         let plan = self.plan;
         if plan.task(leaf).is_some_and(|n| n.file.options.is_some()) {
             return Some(Left::Question);
         }
-        if !told::is_no_code(plan, leaf) {
+        if !told::is_no_code(plan, leaf) || started.contains(leaf) || (named && self.name == YOU) {
             return None;
         }
         told::assigned(plan, leaf)
@@ -810,7 +815,7 @@ impl Asked<'_> {
             _ => None,
         };
         if let Some((why, fix)) = refused {
-            return Err(one(id, plan, format!("{} {why}", said(plan, id)), fix));
+            return Err(one(id, plan, why.to_string(), fix));
         }
         match plan.holder_of(id) {
             Some((_, claim)) if claim.who == self.name => Ok(()),
@@ -818,16 +823,13 @@ impl Asked<'_> {
             None if !leaf && self.open(&tree_of(plan, id)).is_empty() => Err(one(
                 id,
                 plan,
-                format!(
-                    "nobody holds {}, and nothing under it is open",
-                    said(plan, id)
-                ),
+                "nobody holds it, and nothing under it is open".to_string(),
                 see,
             )),
             None => Err(one(
                 id,
                 plan,
-                format!("you do not hold {}", said(plan, id)),
+                "you do not hold it".to_string(),
                 format!("take it first: `vnoc task take {id}`"),
             )),
         }
@@ -884,11 +886,7 @@ impl Asked<'_> {
         one(
             leaf,
             plan,
-            format!(
-                "{} is not started by {} any more: {why}",
-                said(plan, leaf),
-                self.name
-            ),
+            format!("is not started by {} any more: {why}", self.name),
             format!("see it: `vnoc task show {leaf}`"),
         )
     }
@@ -900,7 +898,7 @@ fn one(id: &TaskId, plan: &Plan, why: String, fix: String) -> Vec<Refusal> {
 
 fn missing(id: &TaskId) -> Vec<Refusal> {
     vec![Refusal::new(
-        Some(id.as_str()),
+        None,
         format!("there is no task {id}"),
         "see `vnoc task list --all`",
     )]

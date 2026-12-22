@@ -3,7 +3,7 @@
 //
 //   pnpm tasks:try            Miniblog and its three plans
 //   pnpm tasks:try --big      beside them, a made-up plan of about 200 tasks (units of new code under `blog/gen/`, parts and leaves, some with a date), the same every time
-//   pnpm tasks:try --worked   the likes unit approved, and **a few states written by hand** (the work verbs are not built yet) so that the Board has a card in every column: a leaf done, one doing with a claim, one in
+//   pnpm tasks:try --worked   the likes unit approved, and **a few states written by hand** so that the Board has a card in every column: a leaf done, one doing with a claim, one in
 //                             review with its finish, and a question to answer. It writes the files as the tests' `the_work_by_hand` does, only to have something to look at; the product never does
 //
 // It makes `../vnoc-tasks-try/miniblog` fresh: a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository, and its store made by the built `vnoc task plan` on
@@ -93,7 +93,7 @@ function task(p, workspace, args, input = "") {
 }
 
 /**
- * **A few states written by hand** (`--worked`), so that the Board has something in every column before the verbs that make them exist: a question to answer under *Store likes* (a plan file's `no-code` leaf), then the
+ * **A few states written by hand** (`--worked`), so that the Board has something in every column: a question to answer under *Store likes* (a plan file's `no-code` leaf), then the
  * likes unit approved by you, then `1.2.3` done (the leaf that registers the router: it waits for nothing), `1.1.1` in review with its finish, and `1.1.2` doing with a claim, written in the store's files as `crates/vnoc/tests/common/tasks.rs`'s `the_work_by_hand` writes
  * them. The product never writes a state this way: a verb does (TK7, TK8).
  */

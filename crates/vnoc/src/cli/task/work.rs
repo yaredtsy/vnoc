@@ -136,7 +136,7 @@ async fn run(
         // the plan as it is now
         let after = world.store.read();
         let computed = compute(&after.plan, world.ctx.code);
-        let said = said(world, &was, &after.plan, &computed, id.as_ref());
+        let said = said(world, &was, &after.plan, &computed, id.as_ref(), as_name);
         let nothing_started = match (&was.taking.answer, over) {
             (Answer::Start { .. } | Answer::Idle { .. }, _) => false,
             // `take` that claims, or takes over, did what it was asked
@@ -205,13 +205,14 @@ fn write(world: &World, env: &Env, id: Option<&TaskId>, over: Option<bool>) -> R
     Ok(was)
 }
 
-/// The words, and the brief when there is one to print.
+/// The words, and the brief when there is one to print. `as_name`: `--as`, when the command had it: a line it offers runs under the same name.
 fn said(
     world: &World,
     was: &Was,
     plan: &Plan,
     computed: &Computed,
     under: Option<&TaskId>,
+    as_name: Option<&str>,
 ) -> Said {
     let taking = &was.taking;
     let name = was.by.name.as_str();
@@ -319,24 +320,30 @@ fn said(
                     )),
                 }
             } else {
+                // the two lines as they run: `finish` says what changed, `hand-back` why and where the next one goes on
+                let finish = flags(&[("--changed", Some("…"))], as_name);
+                let back = format!(
+                    " --why stopped{}",
+                    flags(&[("--next", Some("…"))], as_name)
+                );
                 match started.as_slice() {
                     [one] => lines.push(format!(
-                        "{} is started. Is it done? yes: `vnoc task finish` · no: `vnoc task hand-back`, or go on with it.",
+                        "{} is started. Is it done? yes: `vnoc task finish{finish}` · no: `vnoc task hand-back{back}`, or go on with it.",
                         label(one)
                     )),
                     several => {
-                        let with = |verb: &str| {
+                        let with = |verb: &str, rest: &str| {
                             several
                                 .iter()
-                                .map(|l| format!("`vnoc task {verb} {l}`"))
+                                .map(|l| format!("`vnoc task {verb} {l}{rest}`"))
                                 .collect::<Vec<_>>()
                                 .join(" or ")
                         };
                         lines.push(format!(
                             "{} are started. Are they done? yes: {} · no: {}, or go on with them.",
                             both(several.iter().map(label)),
-                            with("finish"),
-                            with("hand-back")
+                            with("finish", &finish),
+                            with("hand-back", &back)
                         ));
                     }
                 }
@@ -675,7 +682,7 @@ pub async fn note(global: &Global, args: &TaskNoteArgs) -> Result<(), Failure> {
                     Some(id) if plan.task(id).is_some() => id.clone(),
                     Some(id) => {
                         return Err(Stop::Refused(vec![Refusal::new(
-                            Some(id.as_str()),
+                            None,
                             format!("there is no task {id}"),
                             "see `vnoc task list --all`",
                         )]));
@@ -772,6 +779,9 @@ struct ClosedTask {
     /// a leaf: whether it was started
     #[serde(skip_serializing_if = "Option::is_none")]
     started: Option<bool>,
+    /// a leaf assigned to somebody else than who finished it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    assigned: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     check: Option<CheckSaid>,
 }
@@ -1056,6 +1066,13 @@ fn finish_said(
         number: plan.number(task).map(str::to_string),
         round: logs.get(task).map_or(1, |l| rounds(&l.records)),
         started,
+        assigned: plan
+            .children(task)
+            .is_empty()
+            .then(|| told::assigned(plan, task))
+            .flatten()
+            .map(|a| a.value)
+            .filter(|a| a != name && Some(a.as_str()) != by.program()),
         check: result_of(plan, checked, task).map(|c| CheckSaid {
             said: check_run::said(c.exit, &c.tail),
             tail: if c.exit == 0 { String::new() } else { c.tail },
@@ -1093,6 +1110,16 @@ fn finish_said(
             ""
         };
         check_words(&mut lines, head, leaf, never);
+    }
+    for leaf in &finished {
+        if let Some(to) = &leaf.assigned {
+            let who = if finished.len() == 1 {
+                "it".to_string()
+            } else {
+                numbered(plan, &leaf.task)
+            };
+            lines.push(format!("{who} is assigned to {to}"));
+        }
     }
     let closed: Vec<ClosedTask> = finishing
         .parents

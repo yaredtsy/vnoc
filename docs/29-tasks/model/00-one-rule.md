@@ -48,7 +48,7 @@ Two relations go across the tree (§5), and one way of asking (§6). Nothing els
 | a title, a **description** | the description is one line: what this task does. A leaf's title may be empty: its node's name is shown. A task with no description has the one of the nearest task above it (line 4): twelve small leaves under *update all callers* need no line each |
 | a parent, a place among its siblings | or no parent: the top |
 | a state | [`01`](01-task-and-touch.md) §2 |
-| children, **or** one write | never both. A leaf with no write is a draft, unless it says `no-code = true`: then it writes no code, and is done when whoever it is assigned to says so, with a line ([`07`](07-plans-and-tasks.md) §4.2) |
+| children, **or** one write | never both. A leaf with no write is a draft, unless it says `no-code = true`: then it writes no code, and is done when whoever it is assigned to (or started it, or you) says so, with a line ([`07`](07-plans-and-tasks.md) §4.2) |
 | reads, each with a `why` | the nodes its worker must look at, and why ([`09`](09-context-rules-skills.md) §2) |
 | a check | the command that proves it |
 | documents | any number of files and pages, with any names ([`07`](07-plans-and-tasks.md) §4.4) |

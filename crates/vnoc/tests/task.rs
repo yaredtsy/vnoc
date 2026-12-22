@@ -4332,6 +4332,36 @@ fn rules_hold(p: &Project) {
     }
 }
 
+/// A refusal is `<task>: <why>`: the why does not say the task again.
+fn named_once(refusal: &str) {
+    for line in refusal.lines() {
+        let Some((n, rest)) = line.trim_start().split_once(". ") else {
+            continue;
+        };
+        if let Some((task, why)) = rest.split_once(": ")
+            && n.parse::<u32>().is_ok()
+            && task.len() >= 4
+        {
+            assert!(!why.contains(task), "`{task}` is named twice: {line}");
+        }
+    }
+}
+
+/// The lines a text offers between backticks, as the arguments that run them, each `…` filled in.
+fn offered(text: &str) -> Vec<Vec<String>> {
+    text.split('`')
+        .skip(1)
+        .step_by(2)
+        .filter_map(|line| line.strip_prefix("vnoc "))
+        .map(|line| {
+            line.replace('…', "done")
+                .split_whitespace()
+                .map(|word| word.trim_matches('"').to_string())
+                .collect()
+        })
+        .collect()
+}
+
 impl Project {
     /// A command of an agent's session.
     fn agent(&self, session: &str, args: &[&str]) -> Output {
@@ -4358,7 +4388,9 @@ impl Project {
         let out = self.agent(session, args);
         assert_eq!(code(&out), 2, "{args:?}: {}", text(&out.stdout));
         assert_eq!(before, tasks::snapshot(&self.root), "{args:?} wrote");
-        self.said(&out)
+        let said = self.said(&out);
+        named_once(&said);
+        said
     }
 
     /// An agent's command that is refused after its check ran: the check may have written, the command did not.
@@ -4504,15 +4536,15 @@ fn taking_a_parent_claims_it_and_starts_one_leaf_and_the_rest_is_reserved() {
     let other = p.says("two", &["task", "next"], 0);
     assert!(other.contains("k1c3") && !other.contains("k1b2 "), "{other}");
     let refused = p.refuses("three", &["task", "take", "k1b2"]);
-    assert!(refused.contains("claude-B holds 1.1 (k1b0), and 1.1.2 (k1b2) is part of that claim"), "{refused}");
+    assert!(refused.contains("1.1.2 (k1b2): claude-B holds 1.1 (k1b0), and it is part of that claim"), "{refused}");
     assert!(refused.contains("`vnoc task take k1b0 --over`"), "{refused}");
     let refused = p.refuses("three", &["task", "take", "k1b2", "--over"]);
     assert!(refused.contains("`vnoc task take k1b0 --over`"), "{refused}");
     let refused = p.refuses("three", &["task", "take", "k1a0"]);
-    assert!(refused.contains("claude-B holds 1.1 (k1b0), which is part of 1 (k1a0)"), "{refused}");
+    assert!(refused.contains("1 (k1a0): claude-B holds 1.1 (k1b0), which is part of it"), "{refused}");
     assert!(refused.contains("`vnoc task take k1b0 --over`"), "{refused}");
     let refused = p.refuses("three", &["task", "take", "k1b0"]);
-    assert!(refused.contains("claude-B holds 1.1 (k1b0), last moved 20"), "{refused}");
+    assert!(refused.contains("1.1 (k1b0): claude-B holds it, last moved 20"), "{refused}");
 
     // its own: `--mine` is the task held and the leaf started; after it is finished, `next` starts one more, and only one
     let next = p.says("one", &["task", "next"], 0);
@@ -4552,7 +4584,7 @@ fn a_second_leaf_named_under_the_held_parent_is_started_too_and_another_task_is_
     assert_eq!(claim_of(&p, "k1b3"), None, "no second claim");
     let both = p.says("one", &["task", "next"], 1);
     assert!(both.contains("1.1.1 ") && both.contains("1.1.3 "), "{both}");
-    assert!(both.contains("`vnoc task finish k1b1` or `vnoc task finish k1b3`"), "{both}");
+    assert!(both.contains("`vnoc task finish k1b1 --changed \"…\"` or `vnoc task finish k1b3 --changed \"…\"`"), "{both}");
 
     // one claim for a name
     let q = planned(scratch("take-elsewhere"));
@@ -4761,7 +4793,7 @@ fn a_move_keeps_one_claim_on_a_path_and_leaves_no_started_leaf_without_one() {
     let out = p.run(&["task", "move", "k1b1", "--under", "k1c0", "--as", "you"]);
     assert_eq!(code(&out), 2);
     let said = p.said(&out);
-    assert!(said.contains("claude-B is working on 1.1.1"), "{said}");
+    assert!(said.contains("1.1.1: claude-B is working on it"), "{said}");
     assert!(said.contains("claude-B finishes it or hands it back first, or you drop it"), "{said}");
     assert_eq!(before, tasks::snapshot(&p.root), "nothing written");
 
@@ -4814,6 +4846,94 @@ fn what_is_yours_is_never_given_to_an_agent() {
     let held = p.says("one", &["task", "take", "k1b0"], 0);
     assert!(held.contains("nothing under it can start:") && held.contains("is assigned to you"), "{held}");
     assert_eq!(state_of(&p, "k1b1"), "todo");
+}
+
+/// Miniblog with two leaves that write no code under *Store likes*, one assigned to `codex` and one to `claude`.
+fn with_no_code_leaves(name: &str) -> Project {
+    let p = planned(scratch(name));
+    let body = "[[task]]\nkey = \"try\"\nunder = \"UNDER\"\ntitle = \"Try it by hand\"\nno-code = true\nassigned = \"codex\"\ndescription = \"like a post twice\"\n\n[[task]]\nkey = \"look\"\nunder = \"UNDER\"\ntitle = \"Look at the page\"\nno-code = true\nassigned = \"claude\"\ndescription = \"the count is shown\"\n"
+        .replace("UNDER", &p.id("k1b0"));
+    let out = p.plan_body(&body, By::You, &[]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    p
+}
+
+fn id_titled(p: &Project, title: &str) -> String {
+    let listed = p.json(&["task", "list", "--all"]);
+    let rows = listed["tasks"]
+        .as_array()
+        .or_else(|| listed["answer"]["tasks"].as_array())
+        .unwrap_or_else(|| panic!("{listed}"));
+    rows.iter()
+        .find(|r| r["title"] == title)
+        .unwrap_or_else(|| panic!("no {title}: {listed}"))["id"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn whoever_started_a_leaf_finishes_it_whoever_it_is_assigned_to_and_the_answer_says_to_whom() {
+    let p = with_no_code_leaves("finish-started");
+    let (hand, look) = (id_titled(&p, "Try it by hand"), id_titled(&p, "Look at the page"));
+    p.says("one", &["task", "take", "k1b0"], 0);
+    // held and not started: it is codex's to say
+    let refused = p.refuses("one", &["task", "finish", &hand, "--changed", "tried"]);
+    assert!(refused.contains("): writes no code, and is done when codex says so"), "{refused}");
+    let under = p.says("one", &["task", "finish", "k1b0", "--changed", "x"], 0);
+    assert!(under.contains("not finished:") && under.contains("is done when codex says so"), "{under}");
+
+    let q = with_no_code_leaves("finish-started-named");
+    let hand = id_titled(&q, "Try it by hand");
+    q.says("one", &["task", "take", "k1b0"], 0);
+    let taken = q.says("one", &["task", "take", &hand], 0);
+    assert!(taken.contains("it is assigned to codex"), "{taken}");
+    let said = q.finishes("one", &[&hand]);
+    assert!(said.contains(" it is assigned to codex\n"), "{said}");
+
+    // you: never refused for whom it is assigned to, started or not
+    let y = with_no_code_leaves("finish-yours");
+    let (hand, look_y) = (id_titled(&y, "Try it by hand"), id_titled(&y, "Look at the page"));
+    y.yours_says(&["task", "take", "k1b0"]);
+    let said = y.yours_says(&["task", "finish", &hand, "--changed", "tried"]);
+    assert!(said.contains(" it is assigned to codex\n"), "{said}");
+    y.yours_says(&["task", "take", &look_y]);
+    let said = y.yours_says(&["task", "finish", &look_y, "--changed", "looked"]);
+    assert!(said.contains(" it is assigned to claude\n"), "{said}");
+    let _ = look;
+}
+
+#[test]
+fn a_question_is_answered_and_never_finished_by_you_either() {
+    let p = planned(scratch("finish-question"));
+    let body = "[[task]]\nkey = \"own\"\nunder = \"UNDER\"\ntitle = \"May a user like their own post?\"\nno-code = true\nassigned = \"you\"\noptions = [\"yes\", \"no\"]\n"
+        .replace("UNDER", &p.id("k1b0"));
+    let out = p.plan_body(&body, By::You, &[]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let own = id_titled(&p, "May a user like their own post?");
+    p.yours_says(&["task", "take", "k1b0"]);
+    let refused = p.refuses("one", &["task", "finish", &own, "--changed", "x", "--as", "you"]);
+    assert!(refused.contains("is a question: it is answered, not finished"), "{refused}");
+}
+
+#[test]
+fn the_two_lines_of_a_started_leaf_run_as_they_are_printed() {
+    for (name, extra) in [("lines-plain", &[][..]), ("lines-as", &["--as", "claude-Z"][..])] {
+        for verb in ["finish", "hand-back"] {
+            let p = planned(scratch(&format!("{name}-{verb}")));
+            let mut next = vec!["task", "next"];
+            next.extend(extra);
+            p.says("one", &next, 0);
+            let again = p.says("one", &next, 1);
+            let line = offered(&again)
+                .into_iter()
+                .find(|l| l[..2] == ["task".to_string(), verb.to_string()])
+                .unwrap_or_else(|| panic!("no {verb} line: {again}"));
+            p.says("one", &line.iter().map(String::as_str).collect::<Vec<_>>(), 0);
+            let after = state_of(&p, "k1b1");
+            assert_eq!(after, if verb == "finish" { "done" } else { "todo" }, "{again}");
+        }
+    }
 }
 
 #[test]
@@ -5226,7 +5346,7 @@ fn finish_of_a_held_parent_finishes_what_is_left_under_it() {
     p.says("one", &["task", "next"], 0);
     // by a name that does not hold it
     let refused = p.refuses("two", &["task", "finish", "k1b0", "--changed", "x"]);
-    assert!(refused.contains("claude-B holds 1.1"), "{refused}");
+    assert!(refused.contains("1.1 (k1b0): claude-B holds it"), "{refused}");
     assert_eq!(runs(&p, "runs.txt"), 0, "a refused command runs no check");
 
     let said = p.says(
