@@ -150,8 +150,10 @@ Rules that every prompt carries:
 | **L1, commit 8** | built and reviewed: `4f194c63` (a time is said as how long ago), `83b1fb32` (`vnoc task hook`, five events; the beat; quiet), `026a7dca` (help for `answer`), as built `aa14f1ea`. Found in the review: a deleted task is silently not waited for, and a need on it cannot be removed. That and the small ones go first in 8b's prompt (`2-l1.md`, *Commit 8b*) |
 | **L1, commit 8b** | built and reviewed: `8aec56b6` (a deleted task is still waited for, and said), `f09be410` (a session is told what others changed), as built `732e5e72`. Four mends go first in 8d's prompt (`2-l1.md`, end of *Commit 8b*) |
 | **L1, commit 8d** | built and reviewed: `7fc09423` (what a session is told says who and what; a leaf of the user may be taken by name), `66f8e551` (`Task: <id>`), as built `26c301fb`. Two mends go first in 9's prompt (`2-l1.md`, end of *Commit 8d*) |
+| **L1, commit 9** | built and reviewed: `381449cb` (every command says *the user* to an agent), `0497f5fe` (the plugin, the skill `work`, `vnoc guide task`), `8e0d27e3` (the install), as built `d0505cfa`. No real session has run with it yet. Two mends go first in 10's prompt (`2-l1.md`, end of *Commit 9*) |
+| **before the branch has a PR** | `cargo fmt --all --check` fails on it, in most files of `tasks/` and in `examples/tasks_checks.rs`, and CI runs it: one commit that only formats. `languages` and `driver_conformance` need the drivers built in the worktree, and were not run |
 | **a flaky test of the commands** | `an_approval_is_told_as_one_and_a_tree_or_several_are_one_line` (`tests/task.rs`) failed once in the first run of the review of 8d, and its message was not kept. Then 152 runs of it alone and under load, and three of the whole suite, passed. The cause is not known. Whoever sees it fail again keeps the whole output |
-| **flaky window tests** | for `docs/28`, none with a known cause: *a plan of two hundred tasks is drawn only for what is on screen*, *the Order at likes* (both `taskspage`; the second waits for the lanes, and then finds no arrow yet: `taskspage.test.ts:691`), the html suite's setup. *A click on a rule's source* may be mended by `5fa65dac` (two answers in the wrong order) |
+| **flaky window tests** | for `docs/28`, none with a known cause: the first test of the suite `cli` (*the core did not answer vnoc/ping within 3 s*, once, the machine at a load of 12: the other six fail with it), *a plan of two hundred tasks is drawn only for what is on screen*, *the Order at likes* (both `taskspage`; the second waits for the lanes, and then finds no arrow yet: `taskspage.test.ts:691`), the html suite's setup. *A click on a rule's source* may be mended by `5fa65dac` (two answers in the wrong order) |
 | **guarding against the agent** | no new rule and no new code now (hooks come later): the answer with no code, one row under *later, with hooks*, and go on. These need not go to Fable |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
 | TK4 and on | each has rows in `build/01` §6 |
@@ -194,8 +196,8 @@ Open and not blocking a step: where rules, skills and documents go when a task i
 Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
 1. **L1, written out in `loop/5-build/2-l1.md`**: fifteen commits, one prompt each, the ground first. It is TK7. What L0 found is in
-   `1-slices.md` §3. FR1 to FR9, M1, DOC1, TF1 and LOOK1 are done. Commits 1 to 8b, and 8d,
-   are done, and reviewed. **Next: 9**, the plugin and the skill `work`, with two mends first. Then the reviewer runs one short
+   `1-slices.md` §3. FR1 to FR9, M1, DOC1, TF1 and LOOK1 are done. Commits 1 to 8b, 8d and 9
+   are done, and reviewed. **Next:** the reviewer runs one short
    session with a real agent (paid: on the user's word), and the user
    watches a real agent work the likes plan; then 10; then 8c and 11, written out after what was seen. For each commit after it: read the code it names; bring what
    it leaves open as rows of `build/01` §6, each with your pick; write it out (files, tests, the examples of `storage/02` and
@@ -207,7 +209,7 @@ Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 4. **The documents of `build/06` §6** are brought in line when its table says, never all at once.
 5. **Open from the user's looks:** nothing.
 6. **Questions:** L1's are in `build/01` §6 (*L1, 5*: a pulled check, before a release has tasks). `screens/02`'s were all answered on 2026-12-13 (`3cd8f1fb`) and are in the files.
-7. **The disk** had 2.8 GB free on 2026-12-23, after 8d; the whole workspace's tests, after 9, need more than any step so far. Check `df -h` before each prompt; ask the user to free space below 3 GB; never delete.
+7. **The disk** had 7.9 GB free on 2026-12-23, after 9. Check `df -h` before each prompt; ask the user to free space below 3 GB; never delete.
 
 **One planner at a time.** Two sessions planning in this tree at once edit the same files; the user names which one plans.
 
