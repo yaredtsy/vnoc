@@ -42,6 +42,7 @@ use super::store::Store;
 use super::task::{Role, Stored};
 use super::told::{self, Notes};
 use super::turn::{self, Kind};
+use super::who::Reader;
 
 /// What *Your turn* says when it has no row (the words of `vnoc task turn`).
 pub const NOTHING_WAITS: &str = "nothing waits for you";
@@ -867,6 +868,8 @@ pub fn panel(
         logs: &logs,
         today,
         now,
+        // the brief's text is the panel's *As the agent reads it*; what the panel draws itself is the data
+        reader: Reader::Agent,
     };
     let brief = brief::make(&ctx, id)?;
     Some(panel_of(&ctx, brief, id, &log))

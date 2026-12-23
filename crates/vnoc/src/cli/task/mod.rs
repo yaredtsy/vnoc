@@ -34,7 +34,7 @@ use crate::tasks::place::Place;
 use crate::tasks::plan::{Plan, Problem, Typed};
 use crate::tasks::store::Store;
 use crate::tasks::told::ListNotes;
-use crate::tasks::who::{self, Env};
+use crate::tasks::who::{self, Env, Reader};
 
 pub async fn run(global: &Global, command: &TaskCommand) -> Result<(), Failure> {
     out::mark_errors();
@@ -156,6 +156,7 @@ pub async fn with_world<T>(
             logs: &logs,
             today: crate::tasks::day::today(),
             now,
+            reader: Reader::of(&who),
         },
         store: &store,
         who,

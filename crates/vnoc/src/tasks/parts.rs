@@ -9,6 +9,7 @@
 use serde::Serialize;
 
 use super::day;
+use super::who::Reader;
 use super::brief::{
     Brief, DescriptionFrom, DescriptionLine, InstructionLine, PAGE_WORDS, Plain, Style, Tone, due_text,
 };
@@ -232,8 +233,8 @@ fn grouped(lines: &[Line]) -> Vec<Part> {
 }
 
 /// The parts of a brief. The brief carries them: [`super::brief::make`] ends with this.
-pub fn parts(brief: &Brief, now: i64) -> Vec<Part> {
-    grouped(&lay(brief, now))
+pub fn parts(brief: &Brief, now: i64, to: Reader) -> Vec<Part> {
+    grouped(&lay(brief, now, to))
 }
 
 /// The lines in the order they are printed: the head, PATH, then the rest of the task's part and the parts after it. The blocks are declared in that order.
@@ -357,32 +358,32 @@ fn one_line(text: &str) -> String {
     if lines.next().is_some() { format!("{first} …") } else { first }
 }
 
-fn lay(brief: &Brief, now: i64) -> Vec<Line> {
+fn lay(brief: &Brief, now: i64, to: Reader) -> Vec<Line> {
     let mut out = Out::default();
     let mine = Origin::this_task();
-    head(brief, &mut out);
-    path(brief, &mut out);
-    fields(brief, now, &mut out);
+    head(brief, to, &mut out);
+    path(brief, to, &mut out);
+    fields(brief, now, to, &mut out);
     out.row(Block::Blank, &mine, Vec::new());
-    notices(brief, now, &mut out);
-    task(brief, &mut out);
+    notices(brief, now, to, &mut out);
+    task(brief, to, &mut out);
     documents(brief, &mut out, false);
-    context(brief, &mut out);
+    context(brief, to, &mut out);
     above(brief, &mut out);
-    beside(brief, &mut out);
+    beside(brief, to, &mut out);
     let more: Vec<(Origin, String)> = brief.more.iter().map(|m| (Origin::commands(), m.clone())).collect();
     out.named(Block::More, "MORE", &more);
     out.0
 }
 
-fn head(brief: &Brief, out: &mut Out) {
+fn head(brief: &Brief, to: Reader, out: &mut Out) {
     let h = &brief.head;
     let name = h.number.clone().unwrap_or_else(|| h.label.clone());
     let mut right = vec![format!("id {}", h.id)];
     if let Some(kind) = &h.kind {
         right.push(kind.clone());
     }
-    right.push(h.shown.clone());
+    right.push(to.state(&h.shown).to_string());
     let left = format!(" {name}  {} {}", h.glyph, h.title);
     let pad = 52usize.saturating_sub(left.chars().count()).max(2);
     out.row(
@@ -397,7 +398,7 @@ fn head(brief: &Brief, out: &mut Out) {
 }
 
 /// PATH: every task above, the top first, its title and its description on one line, and who holds it.
-fn path(brief: &Brief, out: &mut Out) {
+fn path(brief: &Brief, to: Reader, out: &mut Out) {
     let rows = brief
         .path
         .iter()
@@ -414,7 +415,7 @@ fn path(brief: &Brief, out: &mut Out) {
             });
             let mut words: Vec<String> = step.description.as_deref().map(one_line).into_iter().collect();
             if let Some(who) = &step.held_by {
-                words.push(format!("held by {who}"));
+                words.push(format!("held by {}", to.name(who)));
                 words.push(format!("{} of {} done", step.done, step.leaves));
             }
             (source, name, words.join(" · "))
@@ -423,7 +424,7 @@ fn path(brief: &Brief, out: &mut Out) {
     out.named(Block::Path, "PATH", &columns(rows));
 }
 
-fn fields(brief: &Brief, now: i64, out: &mut Out) {
+fn fields(brief: &Brief, now: i64, to: Reader, out: &mut Out) {
     let mine = Origin::this_task();
     if let Some(due) = &brief.due {
         let source = due.from.clone().map_or_else(Origin::this_task, Origin::task);
@@ -431,7 +432,7 @@ fn fields(brief: &Brief, now: i64, out: &mut Out) {
     }
     if let Some(who) = &brief.assigned {
         let source = Origin::said(who.kind.as_deref(), who.from.as_ref());
-        out.field(&source, Tone::Dim, "assigned", format!(" {}{}", who.value, who.because()));
+        out.field(&source, Tone::Dim, "assigned", format!(" {}{}", to.name(&who.value), who.because()));
     }
     if let Some(no_code) = &brief.no_code {
         let source = Origin::said(no_code.kind.as_deref(), no_code.from.as_ref());
@@ -458,7 +459,7 @@ fn fields(brief: &Brief, now: i64, out: &mut Out) {
         let who = if reviewers.value.is_empty() {
             "none".to_string()
         } else {
-            reviewers.value.join(", ")
+            reviewers.value.iter().map(|r| to.name(r)).collect::<Vec<_>>().join(", ")
         };
         out.field(&source, Tone::Dim, "reviewers", format!(" {who}{}", reviewers.because()));
     }
@@ -466,16 +467,16 @@ fn fields(brief: &Brief, now: i64, out: &mut Out) {
         out.field(&mine, Tone::Dim, "proposed:", format!(" {words}"));
     }
     if let Some(started) = &brief.started {
-        out.field(&mine, Tone::Warn, &started.words(now), String::new());
+        out.field(&mine, Tone::Warn, &started.words(now, to), String::new());
     }
 }
 
 /// What a person or the last holder left, at the top of what the task says.
-fn notices(brief: &Brief, now: i64, out: &mut Out) {
+fn notices(brief: &Brief, now: i64, to: Reader, out: &mut Out) {
     let mine = Origin::this_task();
     if let Some(sent) = &brief.sent_back {
         let about = sent.about.as_ref().map_or(String::new(), |a| format!(" · refused: {a}"));
-        let line = format!("by {} {} · \"{}\"{about}", sent.by, day::ago(&sent.at, now), sent.text);
+        let line = format!("by {} {} · \"{}\"{about}", to.name(&sent.by), day::ago(&sent.at, now), sent.text);
         out.named(Block::SentBack, "SENT BACK", &[(mine.clone(), line)]);
     }
     if let Some(handoff) = &brief.handoff {
@@ -490,9 +491,9 @@ fn notices(brief: &Brief, now: i64, out: &mut Out) {
             words.push(format!("watch out: {watch}"));
         }
         if words.is_empty() {
-            words.push(format!("no words from {}", handoff.by));
+            words.push(format!("no words from {}", to.name(&handoff.by)));
         }
-        words.push(format!("{} {} · {}", handoff.why, handoff.by, day::ago(&handoff.at, now)));
+        words.push(format!("{} {} · {}", handoff.why, to.name(&handoff.by), day::ago(&handoff.at, now)));
         out.named(Block::Handoff, "HANDOFF", &[(mine.clone(), words.join(" · "))]);
     }
     let renamed: Vec<(Origin, String)> = brief
@@ -504,7 +505,7 @@ fn notices(brief: &Brief, now: i64, out: &mut Out) {
 }
 
 /// What the task is to do: its own words, what it writes or what hangs under it, what it leaves, its check, what it waits for and who it meets.
-fn task(brief: &Brief, out: &mut Out) {
+fn task(brief: &Brief, to: Reader, out: &mut Out) {
     let mine = Origin::this_task();
     let own: Option<&DescriptionLine> = brief.description.as_ref().filter(|d| d.from.is_none());
 
@@ -545,7 +546,7 @@ fn task(brief: &Brief, out: &mut Out) {
             (
                 c.source.clone(),
                 format!("{} {}", c.label, c.title),
-                format!("{} · {} of {}", c.shown, c.done, c.leaves),
+                format!("{} · {} of {}", to.state(&c.shown), c.done, c.leaves),
             )
         })
         .collect();
@@ -564,8 +565,8 @@ fn task(brief: &Brief, out: &mut Out) {
         .iter()
         .map(|w| {
             let who = match &w.held_by {
-                Some(who) => format!("{} has it, {}", who, w.shown),
-                None => format!("{}, nobody has it", w.shown),
+                Some(who) => format!("{} has it, {}", to.name(who), to.state(&w.shown)),
+                None => format!("{}, nobody has it", to.state(&w.shown)),
             };
             let what = if w.nodes.is_empty() {
                 w.why.clone().unwrap_or_default()
@@ -596,12 +597,16 @@ fn quoted(notes: &[String]) -> String {
 }
 
 /// Each node it reads: the why, and where that node is.
-fn context(brief: &Brief, out: &mut Out) {
+fn context(brief: &Brief, to: Reader, out: &mut Out) {
     let mut lines = Vec::new();
     for c in &brief.context {
         let source = Origin::node(&c.node);
         let why = c.why.as_deref().map(|w| format!("{w} · ")).unwrap_or_default();
-        lines.push((source.clone(), format!("· {}     {why}{}", c.node, c.says)));
+        let says = match to {
+            Reader::User => &c.says,
+            Reader::Agent => &c.says_to_agent,
+        };
+        lines.push((source.clone(), format!("· {}     {why}{says}", c.node)));
         if !c.notes.is_empty() {
             lines.push((source, format!("      notes: {}     {}", quoted(&c.notes), c.command)));
         }
@@ -725,14 +730,14 @@ fn documents(brief: &Brief, out: &mut Out, from_above: bool) {
 /// How wide a line of BESIDE is, about, before the next sibling goes to the next line.
 const BESIDE_WIDTH: usize = 96;
 
-fn beside(brief: &Brief, out: &mut Out) {
+fn beside(brief: &Brief, to: Reader, out: &mut Out) {
     let Some(beside) = &brief.beside else {
         return;
     };
     let mut rows: Vec<String> = Vec::new();
     for t in &beside.tasks {
         let number = t.number.clone().unwrap_or_else(|| t.id.clone());
-        let item = format!("{number} {} {}  {}", t.mark, t.title, t.state);
+        let item = format!("{number} {} {}  {}", t.mark, t.title, to.state(t.state));
         match rows.last_mut() {
             Some(row) if row.chars().count() + 4 + item.chars().count() <= BESIDE_WIDTH => {
                 *row += "    ";
@@ -743,7 +748,7 @@ fn beside(brief: &Brief, out: &mut Out) {
     }
     if !beside.counts.is_empty() {
         let all: usize = beside.counts.iter().map(|c| c.tasks).sum();
-        let counts: Vec<String> = beside.counts.iter().map(|c| format!("{} {}", c.tasks, c.state)).collect();
+        let counts: Vec<String> = beside.counts.iter().map(|c| format!("{} {}", c.tasks, to.state(c.state))).collect();
         rows.push(format!(
             "{} tasks: {} · vnoc task outline {}",
             thousands(all),

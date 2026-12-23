@@ -21,7 +21,7 @@ use crate::tasks::log::Log;
 use crate::tasks::parts;
 use crate::tasks::place::Place;
 use crate::tasks::store::Store;
-use crate::tasks::who::Env;
+use crate::tasks::who::{Env, Reader};
 
 /// Runs one event and gives the exit code. Nothing it meets gives `2`, a fault inside included.
 pub async fn run(global: &Global, args: &TaskHookArgs) -> i32 {
@@ -132,6 +132,8 @@ async fn brief_of(global: &Global, input: &Input, store: &Store, leaf: &TaskId, 
         logs: &logs,
         today: day::today(),
         now,
+        // whatever name the hook was run with, an agent's program reads it
+        reader: Reader::Agent,
     };
     brief::make(&ctx, leaf).map(|brief| parts::cut(&brief, room))
 }

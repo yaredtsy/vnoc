@@ -25,7 +25,7 @@ use super::plan::Plan;
 use super::task::{CommitMark, Role, Stored, Touch};
 use super::told::{self, Held, Level, Notes, Source, Told};
 use super::turn;
-use super::who::wrote;
+use super::who::{Reader, wrote};
 
 pub use super::parts::{cut, print, print_sizes, sizes};
 
@@ -51,6 +51,8 @@ pub struct Ctx<'a> {
     pub today: Day,
     /// the time now, in seconds since 1970: **given**, as `today` is ([`super::day::now`] in the product). What the brief says happened, it says as how long ago
     pub now: i64,
+    /// who reads the text ([`Brief::parts`]): the user is *you* to the user, and *the user* to an agent. The data has the stored words, whoever reads it
+    pub reader: Reader,
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the data
@@ -229,10 +231,10 @@ pub struct Started {
 
 impl Started {
     /// The line the brief and the panel say, as of `now`.
-    pub fn words(&self, now: i64) -> String {
+    pub fn words(&self, now: i64, to: Reader) -> String {
         format!(
             "{} started this {} and did not finish it: look at what is written before you write",
-            self.by,
+            to.name(&self.by),
             day::ago(&self.at, now)
         )
     }
@@ -362,6 +364,9 @@ pub struct Context {
     pub by: Option<String>,
     /// where it is, in the words the brief prints: what `path` says at the end of the way to it
     pub says: String,
+    /// the same words to an agent: only the text has them
+    #[serde(skip)]
+    pub says_to_agent: String,
     /// the state of the task that plans it, when one does
     pub state: Option<String>,
     /// this task waits for it
@@ -826,6 +831,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
                 whereabouts: at.stands.word().to_string(),
                 by: at.by,
                 says: at.words,
+                says_to_agent: at.to_agent,
                 state: at.state.map(str::to_string),
                 waits: at.waits,
                 notes: c.notes.clone(),
@@ -936,7 +942,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         parts: Vec::new(),
         size: 0,
     };
-    brief.parts = parts::parts(&brief, ctx.now);
+    brief.parts = parts::parts(&brief, ctx.now, ctx.reader);
     brief.size = parts::size_of(&brief.parts);
     Some(brief)
 }
@@ -1901,6 +1907,7 @@ mod tests {
             logs: &logs,
             today: Day::parse("2026-12-01").unwrap(),
             now: crate::tours::time::parse("2026-12-01T12:00:00Z").unwrap(),
+            reader: Reader::Agent,
         };
         make(&ctx, &leaf).unwrap()
     }
@@ -1949,6 +1956,7 @@ mod tests {
             logs: &logs,
             today: Day::parse("2026-12-01").unwrap(),
             now: crate::tours::time::parse("2026-12-01T12:00:00Z").unwrap(),
+            reader: Reader::Agent,
         };
         let text = |id: &TaskId| print(&make(&ctx, id).unwrap(), &Plain);
         (text(&own), text(&from_above), text(&part))
@@ -2020,6 +2028,7 @@ mod tests {
             logs: &logs,
             today: Day::parse("2026-12-01").unwrap(),
             now: crate::tours::time::parse("2026-12-01T12:00:00Z").unwrap(),
+            reader: Reader::Agent,
         };
         (make(&ctx, &leaf).unwrap(), whole, top)
     }
@@ -2120,6 +2129,7 @@ mod tests {
             logs: &logs,
             today: Day::parse("2026-12-01").unwrap(),
             now: crate::tours::time::parse("2026-12-01T12:00:00Z").unwrap(),
+            reader: Reader::Agent,
         };
         let brief = make(&ctx, &leaf).unwrap();
         let d = brief.description.expect("the top's, from above");
@@ -2167,6 +2177,7 @@ mod tests {
             logs: &logs,
             today: Day::parse("2026-12-01").unwrap(),
             now: crate::tours::time::parse("2026-12-01T12:00:00Z").unwrap(),
+            reader: Reader::Agent,
         };
         make(&ctx, &leaf).unwrap()
     }

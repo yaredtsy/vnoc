@@ -21,7 +21,7 @@ use super::plan_file::{Refusal, said};
 use super::serve::numbered;
 use super::task::Stored;
 use super::told;
-use super::who::YOU;
+use super::who::{Reader, YOU};
 
 /// The leaves this name has started: `doing`, under what it holds, in the order of the plan. **A command with no id means these.**
 pub fn started(plan: &Plan, name: &str) -> Vec<TaskId> {
@@ -264,21 +264,55 @@ pub fn take(asked: &Asked, id: &TaskId, over: bool) -> Result<Taking, Vec<Refusa
     })
 }
 
+/// A question with options: it is answered, never started and never finished (`model/00` §6), whoever it is assigned to.
+fn is_question(plan: &Plan, leaf: &TaskId) -> bool {
+    plan.task(leaf).is_some_and(|n| n.file.options.is_some())
+}
+
+/// The leaves among these that are still open.
+fn open_of(plan: &Plan, computed: &Computed, among: &[TaskId]) -> Vec<TaskId> {
+    among
+        .iter()
+        .filter(|t| plan.children(t).is_empty())
+        .filter(|t| {
+            !matches!(
+                computed.shown(t),
+                Some(Shown::Done | Shown::Dropped) | None
+            )
+        })
+        .cloned()
+        .collect()
+}
+
+/// What is left under a task that is held: the open leaves, or nothing.
+fn left_under(plan: &Plan, computed: &Computed, scope: &TaskId) -> Answer {
+    let mut open = open_of(plan, computed, &tree_of(plan, scope));
+    // a held task whose last leaf went is a task with no subtasks and no write: there is nothing under it, not one draft
+    if computed.shown(scope) == Some(Shown::Draft) {
+        open.retain(|t| t != scope);
+    }
+    if open.is_empty() {
+        Answer::NothingLeft {
+            done: computed.counts(scope).done > 0,
+        }
+    } else {
+        Answer::Held { open }
+    }
+}
+
 impl Asked<'_> {
     /// Whether `next` gives this name the leaf: it is free (or under the claim on `held`), nothing keeps it from starting, and it is assigned to nobody or
-    /// to this name or its program. A leaf assigned to you (a no-code one too) is never an agent's.
+    /// to this name or its program. A leaf assigned to you (a no-code one too) is never given to an agent, and a question to nobody: it is answered.
     fn gives(&self, leaf: &TaskId, held: Option<&TaskId>) -> bool {
         let plan = self.plan;
-        if !plan.children(leaf).is_empty() {
+        if !plan.children(leaf).is_empty() || is_question(plan, leaf) {
             return false;
         }
         let free = plan.holder_of(leaf).is_none_or(|(on, _)| held == Some(&on));
         let takeable = match self.computed.shown(leaf) {
             Some(Shown::Ready | Shown::Reserved) => true,
-            // yours to do by hand; a question is answered, not started
-            Some(Shown::NeedsYou) => {
-                self.name == YOU && plan.task(leaf).is_some_and(|n| n.file.options.is_none())
-            }
+            // yours to do by hand
+            Some(Shown::NeedsYou) => self.name == YOU,
             _ => false,
         };
         let for_me = told::assigned(plan, leaf)
@@ -301,33 +335,17 @@ impl Asked<'_> {
 
     /// The leaves among these that are still open.
     fn open(&self, among: &[TaskId]) -> Vec<TaskId> {
-        among
-            .iter()
-            .filter(|t| self.plan.children(t).is_empty())
-            .filter(|t| {
-                !matches!(
-                    self.computed.shown(t),
-                    Some(Shown::Done | Shown::Dropped) | None
-                )
-            })
-            .cloned()
-            .collect()
+        open_of(self.plan, self.computed, among)
     }
 
     /// Why nothing starts under a task that is held.
     fn left(&self, scope: &TaskId) -> Answer {
-        let mut open = self.open(&tree_of(self.plan, scope));
-        // a held task whose last leaf went is a task with no subtasks and no write: there is nothing under it, not one draft
-        if self.computed.shown(scope) == Some(Shown::Draft) {
-            open.retain(|t| t != scope);
-        }
-        if open.is_empty() {
-            Answer::NothingLeft {
-                done: self.computed.counts(scope).done > 0,
-            }
-        } else {
-            Answer::Held { open }
-        }
+        left_under(self.plan, self.computed, scope)
+    }
+
+    /// Who reads what this name is told.
+    fn reader(&self) -> Reader {
+        Reader::of(self.name)
     }
 
     /// `take` of the task held: what `next` would say, and nothing is written.
@@ -392,8 +410,8 @@ impl Asked<'_> {
         }
     }
 
-    /// Whether `take` may name it: what is proposed, a draft, finished or dropped is not taken, and an agent does not take what is yours. A leaf that
-    /// waits may be taken by name, and so may one assigned to another program: the answer says it.
+    /// Whether `take` may name it: what is proposed, a draft, finished or dropped is not taken, and a question is answered, never started. A leaf that
+    /// waits may be taken by name, and so may one assigned to somebody else, to you too (`model/00` §2: *nothing is refused*): the answer says it.
     fn can_be_taken(&self, id: &TaskId) -> Result<(), Vec<Refusal>> {
         let plan = self.plan;
         let leaf = plan.children(id).is_empty();
@@ -405,7 +423,10 @@ impl Asked<'_> {
         let (why, fix) = match state {
             Stored::Proposed => (
                 "is proposed: it is not approved yet".to_string(),
-                format!("it waits for your yes: `vnoc task approve {id}`"),
+                format!(
+                    "it waits for {} yes: `vnoc task approve {id}`",
+                    self.reader().users()
+                ),
             ),
             Stored::Draft => (
                 "is a draft: it has no write yet".to_string(),
@@ -422,18 +443,21 @@ impl Asked<'_> {
             _ if !leaf && self.open(&tree_of(plan, id)).is_empty() => {
                 ("has nothing open under it".to_string(), see.clone())
             }
-            _ => {
-                if leaf && self.name != YOU && told::is_yours(plan, id) {
-                    (
-                        "is assigned to you: it is never given to an agent".to_string(),
-                        format!("it is done by hand: `vnoc task show {id}`"),
-                    )
-                } else {
-                    return Ok(());
-                }
-            }
+            _ if leaf && is_question(plan, id) => (
+                "is a question: it is answered, never started".to_string(),
+                self.read_question(id),
+            ),
+            _ => return Ok(()),
         };
         Err(one(id, plan, why, fix))
+    }
+
+    /// Where a question is read; an agent asks the user.
+    fn read_question(&self, id: &TaskId) -> String {
+        match self.reader() {
+            Reader::User => format!("see it: `vnoc task show {id}`"),
+            Reader::Agent => format!("ask the user: `vnoc task show {id}` has it"),
+        }
     }
 
     /// Another name has it: who, when it last moved, and the line that takes it over. `on` is the task the claim is on.
@@ -449,7 +473,7 @@ impl Asked<'_> {
         };
         let moved = beat::last_moved(plan, self.logs, self.beats, on, who)
             .map_or(String::new(), |at| format!(", last moved {}", day::ago(&at, self.now)));
-        let what = format!("{who} holds {held}{part}{moved}");
+        let what = format!("{} holds {held}{part}{moved}", self.reader().name(who));
         one(
             id,
             plan,
@@ -490,23 +514,42 @@ impl Asked<'_> {
 // ------------------------------------------------------------------------------------------------------------------ leaving
 
 /// **What a command with no id is about**: the leaf this name has started. The one function of `note`, `finish` and `hand-back`. `line` is the command
-/// with that task named, as it can be run: what a refusal offers.
+/// with that task named, as it can be run: what a refusal offers when several are started.
+///
+/// With none started, the words that were typed are of a leaf that is not there any more, so no line has them: while a leaf is left under what is held it
+/// is `next` that says what to do, and with none left the part is closed, or let go. `as_name`: `--as`, when the command had it.
 pub fn in_hand(
     plan: &Plan,
+    computed: &Computed,
     name: &str,
+    as_name: Option<&str>,
     line: &dyn Fn(&TaskId) -> String,
 ) -> Result<TaskId, Vec<Refusal>> {
+    let with_name = as_name.map_or_else(String::new, |n| format!(" --as {n}"));
     let started = started(plan, name);
     let (why, fix) = match started.as_slice() {
         [one] => return Ok(one.clone()),
         [] => match plan.held_by(name).first() {
-            Some(held) => (
-                format!("nothing is started under {}", numbered(plan, held)),
-                format!("`vnoc task next`\n`{}`", line(held)),
-            ),
+            Some(held) => match left_under(plan, computed, held) {
+                Answer::NothingLeft { done } => (
+                    format!(
+                        "nothing is started, and nothing is left, under {}",
+                        numbered(plan, held)
+                    ),
+                    if done {
+                        format!("`vnoc task finish {held}{with_name}`")
+                    } else {
+                        format!("`{}{with_name}`", let_go_line(held))
+                    },
+                ),
+                _ => (
+                    format!("nothing is started under {}", numbered(plan, held)),
+                    format!("`vnoc task next{with_name}`"),
+                ),
+            },
             None => (
                 format!("nothing is started: {name} holds nothing"),
-                "`vnoc task next` first".to_string(),
+                format!("`vnoc task next{with_name}` first"),
             ),
         },
         several => (
@@ -617,10 +660,13 @@ pub fn finish(asked: &Asked, about: &About) -> Result<Finishing, Vec<Refusal>> {
             let (why, fix) = match why {
                 Left::Question => (
                     "is a question: it is answered, not finished".to_string(),
-                    format!("ask the user: `vnoc task show {id}` has it"),
+                    asked.read_question(id),
                 ),
                 Left::SaidBy(who) => (
-                    format!("writes no code, and is done when {who} says so"),
+                    format!(
+                        "writes no code, and is done when {} says so",
+                        asked.reader().name(&who)
+                    ),
                     match who.as_str() {
                         YOU => "ask the user".to_string(),
                         _ => format!("see it: `vnoc task show {id}`"),
@@ -754,7 +800,7 @@ impl Asked<'_> {
     /// name (`named`), started or not.
     fn not_theirs(&self, leaf: &TaskId, started: &[TaskId], named: bool) -> Option<Left> {
         let plan = self.plan;
-        if plan.task(leaf).is_some_and(|n| n.file.options.is_some()) {
+        if is_question(plan, leaf) {
             return Some(Left::Question);
         }
         if !told::is_no_code(plan, leaf) || started.contains(leaf) || (named && self.name == YOU) {
@@ -783,7 +829,10 @@ impl Asked<'_> {
             Stored::Dropped => Some(("is dropped", see.clone())),
             Stored::Proposed => Some((
                 "is proposed: it is not approved yet",
-                format!("it waits for your yes: `vnoc task approve {id}`"),
+                format!(
+                    "it waits for {} yes: `vnoc task approve {id}`",
+                    self.reader().users()
+                ),
             )),
             Stored::Done | Stored::Review if leaf => Some(("is finished already", see.clone())),
             // a held task whose last subtask went
@@ -866,7 +915,7 @@ impl Asked<'_> {
             (Some(Shown::Dropped), _) => "it was dropped".to_string(),
             (Some(Shown::Done | Shown::Review), _) => "it was finished".to_string(),
             (_, Some((_, claim))) if claim.who != self.name => {
-                format!("{} holds it now", claim.who)
+                format!("{} holds it now", self.reader().name(&claim.who))
             }
             _ => "it was handed back".to_string(),
         };

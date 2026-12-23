@@ -3030,7 +3030,7 @@ fn send_back_needs_a_line_and_leaves_a_proposal_proposed_with_the_line_first_in_
     let shown = p.ok(&["task", "show", "f2w0"]);
     let at = shown.find("SENT BACK").unwrap_or_else(|| panic!("{shown}"));
     assert!(
-        shown[at..].contains("by you ") && shown[at..].contains(" · \"Split the feed change"),
+        shown[at..].contains("by the user ") && shown[at..].contains(" · \"Split the feed change"),
         "{shown}"
     );
     assert!(at < shown.find("DOCUMENTS").unwrap(), "{shown}");
@@ -5303,13 +5303,144 @@ fn what_is_yours_is_never_given_to_an_agent() {
         tasks::patch_task(&p.root, &p.id(leaf), |t| format!("assigned = \"you\"\n{t}"));
     }
     let next = p.says("one", &["task", "next"], 1);
-    assert!(next.contains("is assigned to you"), "{next}");
-    let refused = p.refuses("one", &["task", "take", "k1b1"]);
-    assert!(refused.contains("it is never given to an agent"), "{refused}");
-    // held with its parent, it is still not started
+    assert!(next.contains("1.1.1 Like is assigned to the user\n"), "{next}");
+    // taking the parent does not start it by itself
     let held = p.says("one", &["task", "take", "k1b0"], 0);
-    assert!(held.contains("nothing under it can start:") && held.contains("is assigned to you"), "{held}");
+    assert!(held.contains("nothing under it can start:") && held.contains("1.1.1 Like is assigned to the user\n"), "{held}");
     assert_eq!(state_of(&p, "k1b1"), "todo");
+    let next = p.says("one", &["task", "next"], 1);
+    assert!(next.contains("1.1.1 Like is assigned to the user\n"), "{next}");
+    assert_eq!(state_of(&p, "k1b1"), "todo");
+    // named, it is started and finished, and both answers say whose it is
+    let taken = p.says("one", &["task", "take", "k1b1"], 0);
+    assert!(taken.contains("\n it is assigned to the user\n"), "{taken}");
+    assert!(taken.contains("\n assigned the user\n"), "the brief: {taken}");
+    assert!(!taken.contains("assigned to you") && !taken.contains("assigned you"), "{taken}");
+    assert_eq!(state_of(&p, "k1b1"), "doing");
+    let done = p.finishes("one", &[]);
+    assert!(done.contains("\n it is assigned to the user\n"), "{done}");
+
+    // named with nothing held; and a leaf the user takes is the user's own: nothing to say, and the brief says `you`
+    let q = planned(scratch("yours-named"));
+    tasks::patch_task(&q.root, &q.id("k1b1"), |t| format!("assigned = \"you\"\n{t}"));
+    let taken = q.yours_says(&["task", "take", "k1b1"]);
+    assert!(!taken.contains("it is assigned to") && taken.contains("\n assigned you\n"), "{taken}");
+    q.yours_says(&["task", "hand-back", "--why", "stopped", "--next", "go on"]);
+    let taken = q.says("one", &["task", "take", "k1b1"], 0);
+    assert!(taken.starts_with(" it is assigned to the user\n"), "{taken}");
+    assert_eq!(claim_of(&q, "k1b1"), Some("claude-B".to_string()));
+    // what the user left is the user's, not the agent's own
+    assert!(taken.contains("next: go on · stopped the user · "), "{taken}");
+}
+
+#[test]
+fn a_question_is_never_started_whoever_asks_and_whoever_it_is_assigned_to() {
+    let each = [("assigned = \"you\"\n", "the user"), ("assigned = \"codex\"\n", "codex"), ("assigned = \"claude\"\n", "you")];
+    for (n, (assigned, whose)) in each.into_iter().enumerate() {
+        let p = planned(scratch(&format!("take-question-{n}")));
+        let body = format!(
+            "[[task]]\nkey = \"own\"\nunder = \"{}\"\ntitle = \"May a user like their own post?\"\nno-code = true\n{assigned}options = [\"yes\", \"no\"]\n",
+            p.id("k1b0")
+        );
+        let out = p.plan_body(&body, By::You, &[]);
+        assert_eq!(code(&out), 0, "{}", p.said(&out));
+        let own = id_titled(&p, "May a user like their own post?");
+        for as_you in [&[][..], &["--as", "you"]] {
+            let refused = p.refuses("one", &[&["task", "take", &own], as_you].concat());
+            assert!(refused.contains("is a question: it is answered, never started"), "{refused}");
+            assert_eq!(refused.contains("ask the user"), as_you.is_empty(), "{refused}");
+        }
+        let next = p.says("one", &["task", "next", &own], 1);
+        assert!(next.contains(&format!("May a user like their own post? is a question for {whose}\n")), "{next}");
+        assert_eq!(state_and_claim(&p, &own), (Some("todo".to_string()), None));
+    }
+}
+
+#[test]
+fn with_nothing_left_a_command_with_no_id_offers_what_closes_the_part_and_never_the_words_typed() {
+    let each: [&[&str]; 3] = [
+        &["task", "note", "my words"],
+        &["task", "finish", "--changed", "my words"],
+        &["task", "hand-back", "--why", "stopped", "--next", "my words"],
+    ];
+    for (name, extra) in [("nothing-left", &[][..]), ("nothing-left-as", &["--as", "claude-Z"][..])] {
+        for done in [true, false] {
+            let p = planned(scratch(&format!("{name}-{done}")));
+            let says = |args: &[&str]| p.says("one", &[args, extra].concat(), 0);
+            says(&["task", "take", "k1b0"]);
+            if done {
+                says(&["task", "finish", "--changed", "built"]);
+                says(&["task", "next"]);
+            }
+            // the started leaf is dropped, and leaves are left: `next` alone
+            p.yours_says(&["task", "drop", if done { "k1b2" } else { "k1b1" }, "no"]);
+            for args in each {
+                let refused = p.agent("one", &[args, extra].concat());
+                assert_eq!(code(&refused), 2);
+                let said = p.said(&refused);
+                assert_eq!(offered(&said), [[&["task", "next"], extra].concat()], "{said}");
+            }
+            for leaf in ["k1b2", "k1b3"] {
+                if state_of(&p, leaf) != "dropped" {
+                    p.yours_says(&["task", "drop", leaf, "no"]);
+                }
+            }
+            let mut line = Vec::new();
+            for args in each {
+                let refused = p.agent("one", &[args, extra].concat());
+                assert_eq!(code(&refused), 2);
+                let said = p.said(&refused);
+                assert!(said.contains("nothing is started, and nothing is left, under 1.1 Store likes"), "{said}");
+                assert!(!said.contains("my words"), "{said}");
+                let mut lines = offered(&said);
+                assert_eq!(lines.len(), 1, "{said}");
+                line = lines.remove(0);
+                assert_eq!(line[1], if done { "finish" } else { "hand-back" }, "{said}");
+            }
+            // it runs as it is printed, and the hold ends
+            p.says("one", &refs(&line), 0);
+            assert_eq!(claim_of(&p, "k1b0"), None);
+        }
+    }
+}
+
+#[test]
+fn in_a_brief_the_user_is_the_user_to_an_agent_and_you_to_the_user() {
+    let p = planned(scratch("brief-reader"));
+    let assign = |id: &str| tasks::patch_task(&p.root, &p.id(id), |t| format!("assigned = \"you\"\n{t}"));
+    assign("k1b1");
+    assign("k1c3");
+    let to_you = |id: &str| {
+        let mut command = p.command(&["task", "show", id]);
+        command.env("VNOC_AGENT", "you");
+        let out = command.output().unwrap();
+        assert_eq!(code(&out), 0);
+        p.stable(&text(&out.stdout))
+    };
+    // its own line, its state, and the same task beside another, above it, waited for and read from
+    for (id, agents, yours) in [
+        ("k1b1", " · needs the user\n", " · needs you\n"),
+        ("k1b1", "\n assigned the user\n", "\n assigned you\n"),
+        ("k1b2", " BESIDE      1.1.1 + Like  needs the user  ", " BESIDE      1.1.1 + Like  needs you  "),
+        ("k1b2", "(needs the user, nobody has it)", "(needs you, nobody has it)"),
+        ("k1b3", " · needs the user · you wait for it", " · needs you · you wait for it"),
+        ("k1b0", " needs the user · 0 of 1", " needs you · 0 of 1"),
+    ] {
+        let (agent, user) = (p.says("one", &["task", "show", id], 0), to_you(id));
+        assert!(agent.contains(agents) && !agent.contains(yours), "{id}: {agent}");
+        assert!(user.contains(yours) && !user.contains(agents), "{id}: {user}");
+    }
+    // who holds it, and who reviews it
+    p.yours_says(&["task", "take", "k1c0"]);
+    let agent = p.says("one", &["task", "show", "k1c2"], 0);
+    assert!(agent.contains("held by the user · ") && to_you("k1c2").contains("held by you · "), "{agent}");
+    let refused = p.refuses("one", &["task", "take", "k1c2"]);
+    assert!(refused.contains("the user holds 1.2"), "{refused}");
+    // the data has the stored words, whoever reads it
+    let data = p.json(&["task", "show", "k1b1"]);
+    assert_eq!((&data["assigned"]["value"], &data["head"]["shown"]), (&serde_json::json!("you"), &serde_json::json!("needs you")));
+    adds_up(&p, "k1b1");
+    adds_up(&p, "k1b2");
 }
 
 /// Miniblog with two leaves that write no code under *Store likes*, one assigned to `codex` and one to `claude`.
@@ -5574,6 +5705,8 @@ fn a_command_with_no_id_is_refused_with_lines_that_run_as_printed() {
             "{said}"
         );
         assert!(said.contains("→ `vnoc task next`\n"), "{said}");
+        // two leaves are left: nothing would close the part, or let it go, with the words of one leaf
+        assert_eq!(offered(&said), [["task", "next"]], "{said}");
         all.push_str(&said);
     }
     // two started
@@ -5922,10 +6055,10 @@ fn finishing_all_of_a_feature_closes_each_level_and_asks_for_your_review() {
     assert!(store.is_some() && store < likes, "{said}");
     assert!(said.contains("1.2 Show them is done"), "{said}");
     assert!(
-        said.contains("1 Add likes asks for your review: look at it, and say so here"),
+        said.contains("1 Add likes asks for the user's review: say so to them"),
         "{said}"
     );
-    assert_eq!(said.matches("asks for your review").count(), 1, "{said}");
+    assert_eq!(said.matches("asks for the user's review").count(), 1, "{said}");
     assert!(
         said.contains("it reads") || said.matches(" reads ").count() == 0,
         "{said}"
@@ -7738,6 +7871,87 @@ fn twelve_tasks_added_are_one_line_and_so_is_a_tree_of_four_that_is_dropped() {
     says_and_runs(&p, "one", &told(&p), &[format!("new under 1.1, by the user: 1.1.16 Undo and 3 under it: `vnoc task show {part}`")]);
     yours_ok(&p, &["task", "drop", &part, "no undo"]);
     says_and_runs(&p, "one", &told(&p), &["1.1.16 Undo and 3 under it were dropped by the user: \"no undo\"".to_string()]);
+}
+
+#[test]
+fn an_approval_is_told_as_one_and_a_tree_or_several_are_one_line() {
+    let p = hooked_project("news-approved");
+    let add = |title: &str| {
+        p.says("one", &["task", "add", title, "--under", "k1b0", "--creates", &format!("blog/store/likes.py::{title}"), "--node-kind", "function", "--description", "strip the text"], 0);
+        id_titled(&p, title)
+    };
+    let (a, b, c) = (add("trim_a"), add("trim_b"), add("trim_c"));
+    yours_ok(&p, &["task", "approve", &a]);
+    says_and_runs(&p, "one", &told(&p), &[format!("1.1.4 trim_a was approved by the user: `vnoc task show {a}`")]);
+    assert_eq!(told(&p), "", "once");
+    yours_ok(&p, &["task", "approve", &b]);
+    yours_ok(&p, &["task", "approve", &c]);
+    says_and_runs(&p, "one", &told(&p), &[format!("2 tasks under 1.1 were approved by the user: 1.1.5 trim_b ({b}), 1.1.6 trim_c ({c}): `vnoc task outline k1b0`")]);
+
+    // a tree is one thing, and what else happened to a task of it is a line of its own
+    let body = format!(
+        "[[task]]\nkey = \"part\"\nunder = \"{}\"\ntitle = \"Undo\"\n[[task]]\nunder = \"part\"\ncreates = \"blog/store/likes.py::undo_a\"\nnode-kind = \"function\"\ndescription = \"take a like back again\"\n[[task]]\nunder = \"part\"\ncreates = \"blog/store/likes.py::undo_b\"\nnode-kind = \"function\"\ndescription = \"take two likes back again\"\n",
+        p.id("k1b0")
+    );
+    let out = p.plan_body(&body, By::Agent("one"), &[]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let part = id_titled(&p, "Undo");
+    yours_ok(&p, &["task", "approve", &part]);
+    yours_ok(&p, &["task", "note", "after the count", "--on", &part]);
+    says_and_runs(&p, "one", &told(&p), &[
+        format!("1.1.7 Undo and 2 under it were approved by the user: `vnoc task show {part}`"),
+        format!("1.1.7 Undo, by the user: after the count: `vnoc task show {part}`"),
+    ]);
+    // what it added itself, dropped before it was ever told of it
+    let d = add("trim_d");
+    yours_ok(&p, &["task", "drop", &d, "one is enough"]);
+    assert_eq!(told(&p), "1.1.8 trim_d was dropped by the user: \"one is enough\"");
+    assert_eq!(told(&p), "", "once");
+    // `show --log` keeps its own words
+    assert!(p.ok(&["task", "show", &a, "--log"]).contains("proposed → todo · approved"));
+}
+
+#[test]
+fn the_answer_to_a_proposal_says_what_was_proposed_and_what_became_of_it() {
+    let p = hooked_project("news-answers");
+    let propose = |session: &str, id: &str, words: &[&str]| p.says(session, &[&["task", "edit", id], words].concat(), 0);
+    let answer = |id: &str, words: &[&str]| yours_ok(&p, &[&["task", "answer", id], words].concat());
+
+    propose("one", "k1b3", &["--description", "count the likes of a post"]);
+    answer("k1b3", &["no", "--why", "keep it"]);
+    assert_eq!(told(&p), "1.1.3 count_likes: your new description was refused by the user: \"keep it\"");
+    assert_eq!(told(&p), "", "once");
+    propose("one", "k1b3", &["--description", "count the likes of a post"]);
+    answer("k1b3", &["yes"]);
+    assert_eq!(told(&p), "1.1.3 count_likes: your new description was accepted by the user");
+
+    propose("one", "k1b3", &["--title", "Count them"]);
+    answer("k1b3", &["no", "--why", "say what"]);
+    assert_eq!(told(&p), "1.1.3 count_likes: your new title was refused by the user: \"say what\"");
+    propose("one", "k1b3", &["--title", "Count likes", "--description", "how many likes it has"]);
+    answer("k1b3", &["yes", "--why", "clearer"]);
+    assert_eq!(told(&p), "1.1.3 Count likes: your new title and description were accepted by the user: \"clearer\"");
+
+    propose("one", "k1b3", &["--node", "blog/store/likes.py::likes_of"]);
+    answer("k1b3", &["no", "--why", "too short"]);
+    assert_eq!(told(&p), "1.1.3 Count likes: your new name was refused by the user: \"too short\"");
+    propose("one", "k1b3", &["--node", "blog/store/likes.py::likes_of_post"]);
+    answer("k1b3", &["yes"]);
+    assert_eq!(told(&p), "1.1.3 Count likes: your new name was accepted by the user");
+
+    // a yes is one entry, and what else the user did is another
+    propose("one", "k1b3", &["--title", "Count"]);
+    answer("k1b3", &["yes"]);
+    yours_ok(&p, &["task", "note", "read this", "--on", "k1b3"]);
+    says_and_runs(&p, "one", &told(&p), &["2 changes on 1.1.3 Count, by the user: `vnoc task show k1b3 --log`".to_string()]);
+
+    // the proposal was the last holder's
+    propose("one", "k1b2", &["--title", "Save"]);
+    p.says("two", &["task", "take", "k1b0", "--over"], 0);
+    answer("k1b2", &["no", "--why", "too short"]);
+    let said = p.hooked("prompt", "two", "42", json!({ "prompt": "go on" }));
+    let one = p.name_of("one").unwrap();
+    assert_eq!(said.trim_end(), format!("1.1.2 save_like: {one}'s new title was refused by the user: \"too short\""));
 }
 
 #[test]

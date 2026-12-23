@@ -17,18 +17,18 @@ use std::rc::Rc;
 
 use toml_edit::{Array, DocumentMut, Item, Table, value};
 
-use super::act::{VNOC, tree_of};
+use super::act::{self, VNOC, tree_of};
 use super::beat;
 use super::brief::title_of;
 use super::edit;
 use super::ghost_tree::is_dropped;
 use super::id::TaskId;
-use super::log::{HandoffWhy, Log, Record, ReleaseHow};
+use super::log::{Answer, AnswerState, HandoffWhy, Head, Log, Q, Record, ReleaseHow};
 use super::plan::Plan;
 use super::serve::log_words;
 use super::store::Store;
 use super::task::Stored;
-use super::who::{YOU, wrote};
+use super::who::{Reader, YOU, wrote};
 use super::work;
 use crate::tours::hash;
 use crate::userdata::atomic;
@@ -209,6 +209,7 @@ enum Kind {
     Deleted,
     MovedOut,
     New,
+    Approved,
     Changed,
 }
 
@@ -221,8 +222,23 @@ struct Change {
     with: usize,
     /// dropped: why. moved out: where to. changed: the words of its one entry
     words: String,
+    /// changed, by an answer to a proposal: `words` is what became of it, a sentence with who in it
+    answered: bool,
     /// changed: how many entries
     entries: usize,
+}
+
+/// One entry of a log, as a line says it.
+struct Entry {
+    words: String,
+    answered: bool,
+}
+
+/// What became of a proposal.
+struct Answered {
+    words: String,
+    yes: bool,
+    proposal: Answer,
 }
 
 /// The logs, each read once, when it is asked for.
@@ -312,11 +328,7 @@ fn compare(store: &Store, plan: &Plan, name: &str, file: Option<Told>, as_name: 
 
 /// `the user` for what you did, through an agent too.
 fn who_words(by: &str) -> String {
-    if wrote(by, YOU) {
-        "the user".to_string()
-    } else {
-        by.to_string()
-    }
+    Reader::Agent.name(by).to_string()
 }
 
 /// On one line, cut at [`WORDS`] characters.
@@ -328,7 +340,12 @@ fn one_line(text: &str) -> String {
     format!("{}…", line.chars().take(WORDS - 1).collect::<String>())
 }
 
-/// The words `show --log` has for a record; a note is its text.
+/// Whether a record is your yes to a proposed task.
+fn is_approval(record: &Record) -> bool {
+    matches!(record, Record::State(s) if s.from == Stored::Proposed && s.to != Stored::Dropped)
+}
+
+/// The words `show --log` has for a record; a note is its text. An approval and the answer to a proposal have words of their own here.
 fn entry_words(record: &Record) -> String {
     let words = log_words(record);
     let words = match record {
@@ -399,9 +416,30 @@ impl Difference<'_> {
             .collect()
     }
 
-    /// The records of a task that were written since it was told.
+    /// The record of a task's coming to where it is: its last move, else its making.
+    fn arrival(&self, id: &TaskId) -> Option<Head> {
+        let log = self.logs.of(id);
+        log.records
+            .iter()
+            .rev()
+            .find(|r| matches!(r, Record::Note(n) if edit::is_moved_note(&n.text)))
+            .or_else(|| log.records.iter().find(|r| matches!(r, Record::Made(_))))
+            .and_then(Record::head)
+            .cloned()
+    }
+
+    /// A task this name made or moved in itself since it was told: it knows it, so what others did to it after that is news.
+    fn brought(&self, id: &TaskId) -> bool {
+        !self.told.tasks.contains_key(id) && self.arrival(id).is_some_and(|h| self.mine(&h.by))
+    }
+
+    /// The records of a task that were written since it was told; of one it [brought](Self::brought) itself, since then.
     fn since(&self, id: &TaskId) -> Vec<Record> {
-        let last = self.told.tasks.get(id).map_or(0, |w| w.last);
+        let last = match self.told.tasks.get(id) {
+            Some(was) => was.last,
+            None if self.brought(id) => self.arrival(id).map_or(0, |h| h.id.number()),
+            None => 0,
+        };
         self.logs
             .of(id)
             .records
@@ -455,6 +493,86 @@ impl Difference<'_> {
             Record::Release(r) => Some((r.head.by, r.how)),
             _ => None,
         })
+    }
+
+    /// What an answer to a proposal says of it: *your new description was refused by the user: "keep it"*. A yes is an `answer` that names the
+    /// proposal's situation, a no a `sent-back` on the proposal's own entry; what was proposed is read from that entry. `None`: the record is neither.
+    fn answered(&self, log: &Log, record: &Record) -> Option<Answered> {
+        let proposed = |r: &Record| match r {
+            Record::Answer(a) if a.state == AnswerState::Proposed => match &a.q {
+                Q::Situation { name, .. } if act::ANSWERED.contains(&name.as_str()) => Some((name.clone(), a.clone())),
+                _ => None,
+            },
+            _ => None,
+        };
+        let (proposal, yes, why, by) = match record {
+            Record::SentBack(s) => {
+                let on = log.records.iter().filter_map(proposed).find(|(_, a)| a.head.id == s.on)?.1;
+                (on, false, Some(s.text.clone()), &s.head.by)
+            }
+            Record::Answer(a) if a.state == AnswerState::Answered => {
+                let Q::Situation { name: of, .. } = &a.q else {
+                    return None;
+                };
+                // a task has one of each name open at a time, the last one
+                let on = log
+                    .records
+                    .iter()
+                    .filter_map(proposed)
+                    .rfind(|(name, p)| name == of && p.head.id.number() < a.head.id.number())?
+                    .1;
+                (on, true, a.why.clone(), &a.head.by)
+            }
+            _ => return None,
+        };
+        let what: Vec<&str> = [
+            ("name", proposal.text.is_some()),
+            ("title", proposal.title.is_some()),
+            ("description", proposal.description.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(word, there)| there.then_some(word))
+        .collect();
+        let whose = if wrote(&proposal.head.by, self.name) {
+            "your".to_string()
+        } else {
+            format!("{}'s", who_words(&proposal.head.by))
+        };
+        let why = why.map(|w| one_line(&w)).filter(|w| !w.is_empty());
+        Some(Answered {
+            words: format!(
+                "{whose} new {} {} {} by {}{}",
+                what.join(" and "),
+                if what.len() == 1 { "was" } else { "were" },
+                if yes { "accepted" } else { "refused" },
+                who_words(by),
+                why.map_or_else(String::new, |w| format!(": \"{w}\""))
+            ),
+            yes,
+            proposal,
+        })
+    }
+
+    /// The entries of one who on one task, as they are counted: a yes writes the change it makes and a note of who had proposed it too, and is one.
+    fn entries(&self, task: &TaskId, records: Vec<Record>) -> Vec<Entry> {
+        let log = self.logs.of(task);
+        let answers: Vec<Option<Answered>> = records.iter().map(|r| self.answered(&log, r)).collect();
+        let of_a_yes = |record: &Record| {
+            answers
+                .iter()
+                .flatten()
+                .filter(|a| a.yes)
+                .any(|a| act::written_by_a_yes(&a.proposal, record))
+        };
+        records
+            .iter()
+            .zip(&answers)
+            .filter(|(record, answer)| answer.is_some() || !of_a_yes(record))
+            .map(|(record, answer)| match answer {
+                Some(a) => Entry { words: a.words.clone(), answered: true },
+                None => Entry { words: entry_words(record), answered: false },
+            })
+            .collect()
     }
 
     fn dropped_words(&self, by: &By) -> String {
@@ -620,6 +738,7 @@ impl Difference<'_> {
                     id: top,
                     with,
                     words: String::new(),
+                    answered: false,
                     entries: 0,
                 });
             }
@@ -649,6 +768,7 @@ impl Difference<'_> {
                 id: top,
                 with,
                 words: to,
+                answered: false,
                 entries: 0,
             });
         }
@@ -661,21 +781,14 @@ impl Difference<'_> {
             .cloned()
             .collect();
         let came = |t: &TaskId| {
-            let log = self.logs.of(t);
-            let by = |r: &Record| {
-                r.head().map(|h| By {
-                    who: h.by.clone(),
-                    at: h.at.clone(),
-                    why: String::new(),
-                })
-            };
-            log.records
-                .iter()
-                .rev()
-                .find(|r| matches!(r, Record::Note(n) if edit::is_moved_note(&n.text)))
-                .or_else(|| log.records.iter().find(|r| matches!(r, Record::Made(_))))
-                .and_then(by)
+            self.arrival(t).map(|h| By {
+                who: h.by,
+                at: h.at,
+                why: String::new(),
+            })
         };
+        // what it knows: it was told, or brought it itself
+        let knows = |t: &TaskId| self.told.tasks.contains_key(t) || self.brought(t);
         // it came with its parent when it was under it already, or one did both
         let came_with = |child: Option<&By>, parent: &By| {
             child.is_none_or(|c| c.who == parent.who || c.at <= parent.at)
@@ -690,6 +803,7 @@ impl Difference<'_> {
                 id: top,
                 with,
                 words: String::new(),
+                answered: false,
                 entries: 0,
             });
         }
@@ -700,7 +814,10 @@ impl Difference<'_> {
             .filter(|t| {
                 !said.contains(*t)
                     && is_dropped(self.plan, t)
-                    && self.told.tasks.get(*t).is_some_and(|w| !w.dropped)
+                    && match self.told.tasks.get(*t) {
+                        Some(was) => !was.dropped,
+                        None => self.brought(t),
+                    }
             })
             .cloned()
             .collect();
@@ -715,13 +832,43 @@ impl Difference<'_> {
                 id: top,
                 with,
                 words: one_line(&by.why),
+                answered: false,
+                entries: 0,
+            });
+        }
+
+        // what was approved since it was told
+        let approval = |t: &TaskId| {
+            self.since(t).iter().rev().find(|r| is_approval(r)).and_then(Record::head).map(|h| By {
+                who: h.by.clone(),
+                at: h.at.clone(),
+                why: String::new(),
+            })
+        };
+        let approved: BTreeSet<TaskId> = now
+            .iter()
+            .filter(|t| {
+                knows(t) && !dropped.contains(*t) && !said.contains(*t) && approval(t).is_some()
+            })
+            .cloned()
+            .collect();
+        for (top, by, with) in tops(&in_order, &approved, &parent, &approval, dropped_with) {
+            if self.mine(&by.who) {
+                continue;
+            }
+            found.entry((Kind::Approved, by.who)).or_default().push(Change {
+                label: self.label(&top),
+                id: top,
+                with,
+                words: String::new(),
+                answered: false,
                 entries: 0,
             });
         }
 
         // everything else in a log
         for task in &now {
-            if !self.told.tasks.contains_key(task) || dropped.contains(task) || said.contains(task) {
+            if !knows(task) || dropped.contains(task) || said.contains(task) {
                 continue;
             }
             let mut by: BTreeMap<String, Vec<Record>> = BTreeMap::new();
@@ -729,19 +876,23 @@ impl Difference<'_> {
                 let told = matches!(
                     &record,
                     Record::Seen(_) | Record::Read(_) | Record::Made(_) | Record::Other
-                ) || matches!(&record, Record::Handoff(h) if h.why == HandoffWhy::TakenOver);
+                ) || matches!(&record, Record::Handoff(h) if h.why == HandoffWhy::TakenOver)
+                    || is_approval(&record);
                 let Some(head) = record.head() else { continue };
                 if !told && !self.mine(&head.by) {
                     by.entry(head.by.clone()).or_default().push(record);
                 }
             }
             for (who, records) in by {
+                let entries = self.entries(task, records);
+                let Some(first) = entries.first() else { continue };
                 found.entry((Kind::Changed, who)).or_default().push(Change {
                     id: task.clone(),
                     label: self.label(task),
                     with: 0,
-                    words: records.first().map(entry_words).unwrap_or_default(),
-                    entries: records.len(),
+                    words: first.words.clone(),
+                    answered: first.answered,
+                    entries: entries.len(),
                 });
             }
         }
@@ -784,6 +935,8 @@ impl Difference<'_> {
                 Kind::Dropped if one.words.is_empty() => format!("{what} {was} dropped by {who}"),
                 Kind::Dropped => format!("{what} {was} dropped by {who}: \"{}\"", one.words),
                 Kind::Deleted => format!("{what} {was} deleted by {who}"),
+                Kind::Approved => format!("{what} {was} approved by {who}: {}", show(&one.id)),
+                Kind::Changed if one.entries == 1 && one.answered => format!("{what}: {}", one.words),
                 Kind::Changed if one.entries == 1 => {
                     format!("{what}, by {who}: {}: {}", one.words, show(&one.id))
                 }
@@ -807,6 +960,7 @@ impl Difference<'_> {
             Kind::MovedOut => format!("{count} tasks are not under {under} any more, moved by {who}"),
             Kind::Dropped => format!("{count} tasks under {under} were dropped by {who}"),
             Kind::Deleted => format!("{count} tasks under {under} were deleted by {who}"),
+            Kind::Approved => format!("{count} tasks under {under} were approved by {who}"),
             Kind::Changed => format!("{count} tasks changed under {under}, by {who}"),
         };
         format!("{head}: {}: `vnoc task outline {root}`", named.join(", "))

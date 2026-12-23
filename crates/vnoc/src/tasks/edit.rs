@@ -340,10 +340,7 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
     if let Some(title) = &spec.title {
         // the plan is edited, the history never is: the log says what the title was
         if *title != file.title && !proposing {
-            records.push(Pending::Note(format!(
-                "title was \"{}\", now \"{title}\"",
-                file.title
-            )));
+            records.push(Pending::Note(reworded("title", &file.title, title)));
         }
         file.title = title.clone();
     }
@@ -351,10 +348,10 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
         let text = text.trim();
         let new = (!text.is_empty()).then(|| text.to_string());
         if new != file.description && !proposing {
-            records.push(Pending::Note(format!(
-                "description was \"{}\", now \"{}\"",
+            records.push(Pending::Note(reworded(
+                "description",
                 file.description.as_deref().unwrap_or(""),
-                text
+                text,
             )));
         }
         file.description = new;
@@ -1217,6 +1214,11 @@ fn moved_note(to: &MoveTo) -> String {
         MoveTo::After(s) => format!("after {s}"),
     };
     format!("{MOVED}{place}")
+}
+
+/// The note of new words: what they were, and what they are.
+pub fn reworded(what: &str, was: &str, now: &str) -> String {
+    format!("{what} was \"{was}\", now \"{now}\"")
 }
 
 /// Whether a note is the one a move wrote.

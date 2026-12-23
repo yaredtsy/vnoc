@@ -25,6 +25,7 @@ use super::ghost_tree::{Stands, dropped_words};
 use super::serve::{Draw, RowView};
 use super::task::{Role, Touch};
 use super::told::{self, Level, Source};
+use super::who::Reader;
 
 // ------------------------------------------------------------------------------------------------------------------ what a node is called
 
@@ -388,7 +389,7 @@ pub(super) fn sections(
     let (write, reads, about) = touches(ctx, id, allows);
     Sections {
         proposed: brief.proposed.iter().map(|words| format!("proposed: {words}")).collect(),
-        started: brief.started.as_ref().map(|s| s.words(ctx.now)),
+        started: brief.started.as_ref().map(|s| s.words(ctx.now, Reader::User)),
         sent_back: brief.sent_back.as_ref().map(|s| SentBack {
             by: s.by.clone(),
             when: day::ago(&s.at, ctx.now),

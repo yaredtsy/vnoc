@@ -34,7 +34,7 @@ use crate::tasks::serve::numbered;
 use crate::tasks::store::{Change, StoreError};
 use crate::tasks::task::{Role, Stored};
 use crate::tasks::told;
-use crate::tasks::who::{self, By, Env, YOU};
+use crate::tasks::who::{self, By, Env, Reader};
 use crate::tasks::work::{self, About, Answer, Asked, Finishing, Leaving, Left, Taking};
 use crate::tours::time;
 
@@ -250,6 +250,7 @@ fn said(
 ) -> Said {
     let taking = &was.taking;
     let name = was.by.name.as_str();
+    let to = Reader::of(name);
     let label = |t: &TaskId| numbered(plan, t);
     let brief_of = |leaf: &TaskId| {
         brief::make(
@@ -261,6 +262,7 @@ fn said(
                 logs: &was.logs,
                 today: world.ctx.today,
                 now: world.ctx.now,
+                reader: to,
             },
             leaf,
         )
@@ -280,7 +282,7 @@ fn said(
         let from = taking
             .over
             .as_ref()
-            .map(|from| format!(", taken over from {from}"));
+            .map(|from| format!(", taken over from {}", to.name(from)));
         // asking about a started leaf, and saying that nothing is left, say that and no more: the sentence names the task
         let asking = from.is_none()
             && matches!(
@@ -320,7 +322,7 @@ fn said(
                 && a.value != name
                 && Some(a.value.as_str()) != was.by.program()
             {
-                lines.push(format!("it is assigned to {}", a.value));
+                lines.push(format!("it is assigned to {}", to.name(&a.value)));
             }
             let started = work::started(plan, name);
             if started.len() > 1 {
@@ -339,7 +341,8 @@ fn said(
                 for leaf in started {
                     let (by, at) = started_by(was, leaf, from, world.ctx.now);
                     lines.push(format!(
-                        "{by} started {}{at} and did not finish it: look at what is written before you write",
+                        "{} started {}{at} and did not finish it: look at what is written before you write",
+                        to.name(&by),
                         label(leaf)
                     ));
                 }
@@ -468,10 +471,10 @@ fn named(plan: &Plan, open: &[Open]) -> Vec<String> {
 /// What a leaf waits for, each with who has it. From the plan as it was before the write: a leaf that is started waits for nothing.
 fn was_waiting(world: &World, was: &Was, leaf: &TaskId) -> Vec<String> {
     let computed = compute(&was.plan, world.ctx.code);
-    waits_for(&was.plan, &computed, leaf)
+    waits_for(&was.plan, &computed, leaf, Reader::of(&was.by.name))
 }
 
-fn waits_for(plan: &Plan, computed: &Computed, leaf: &TaskId) -> Vec<String> {
+fn waits_for(plan: &Plan, computed: &Computed, leaf: &TaskId, to: Reader) -> Vec<String> {
     let mut on: Vec<&TaskId> = Vec::new();
     for need in computed.unmet(leaf) {
         if !on.contains(&&need.on) {
@@ -488,7 +491,7 @@ fn waits_for(plan: &Plan, computed: &Computed, leaf: &TaskId) -> Vec<String> {
             let who = plan
                 .holder_of(t)
                 .map_or("nobody has it".to_string(), |(_, c)| {
-                    format!("{} has it", c.who)
+                    format!("{} has it", to.name(&c.who))
                 });
             format!("{} ({who})", numbered(plan, t))
         })
@@ -508,6 +511,7 @@ fn why_not(world: &World, was: &Was, leaves: &[TaskId]) -> Vec<Open> {
     let plan = &was.plan;
     let computed = compute(plan, world.ctx.code);
     let name = was.by.name.as_str();
+    let to = Reader::of(name);
     leaves
         .iter()
         .map(|leaf| {
@@ -517,23 +521,32 @@ fn why_not(world: &World, was: &Was, leaves: &[TaskId]) -> Vec<Open> {
                 .filter(|a| a != name && Some(a.as_str()) != was.by.program());
             let why = match (computed.shown(leaf), holder) {
                 (Some(Shown::Doing), Some((_, claim))) => {
-                    format!("is started: {} has it", claim.who)
+                    format!("is started: {} has it", to.name(&claim.who))
                 }
-                (_, Some((on, claim))) if on == *leaf => format!("is {}'s", claim.who),
+                (_, Some((on, claim))) if on == *leaf => format!("is {}'s", to.name(&claim.who)),
                 (_, Some((on, claim))) => {
-                    format!("is reserved: {} holds {}", claim.who, numbered(plan, &on))
+                    format!("is reserved: {} holds {}", to.name(&claim.who), numbered(plan, &on))
                 }
-                (Some(Shown::Proposed), _) => "is proposed: it waits for your yes".to_string(),
+                (Some(Shown::Proposed), _) => is_proposed(to),
                 (Some(Shown::Draft), _) => "is a draft: it is not split yet".to_string(),
                 (Some(Shown::Doing), _) => "is started".to_string(),
                 (Some(Shown::Review), _) => "is in review".to_string(),
                 (Some(Shown::Waiting), _) => {
-                    format!("waits for {}", waits_for(plan, &computed, leaf).join(", "))
+                    format!("waits for {}", waits_for(plan, &computed, leaf, to).join(", "))
                 }
-                _ => match assigned {
-                    Some(a) if a == YOU => "is assigned to you: it is done by hand".to_string(),
-                    Some(a) => format!("is assigned to {a}"),
-                    None => "is a question for you".to_string(),
+                _ => match &assigned {
+                    // whoever it is assigned to, it is answered, not started
+                    _ if plan.task(leaf).is_some_and(|n| n.file.options.is_some()) => {
+                        let whose = match (&assigned, told::assigned(plan, leaf)) {
+                            (Some(other), _) => to.name(other),
+                            // to this name, or its program
+                            (None, Some(_)) => "you",
+                            (None, None) => to.user(),
+                        };
+                        format!("is a question for {whose}")
+                    }
+                    Some(a) => format!("is assigned to {}", to.name(a)),
+                    None => "is not given".to_string(),
                 },
             };
             Open {
@@ -543,6 +556,11 @@ fn why_not(world: &World, was: &Was, leaves: &[TaskId]) -> Vec<Open> {
             }
         })
         .collect()
+}
+
+/// A proposed task under what was asked for: whose yes it waits for.
+fn is_proposed(to: Reader) -> String {
+    format!("is proposed: it waits for {} yes", to.users())
 }
 
 /// Who started a leaf, and how long ago: its last `todo → doing`. With no such record, the holder it is taken from.
@@ -720,6 +738,7 @@ pub async fn note(global: &Global, args: &TaskNoteArgs) -> Result<(), Failure> {
                 let plan = change.plan();
                 let names = change.names_text();
                 let by = who::by(&env, &names, &plan.holders());
+                let computed = compute(&plan, world.ctx.code);
                 let task = match &on {
                     Some(id) if plan.task(id).is_some() => id.clone(),
                     Some(id) => {
@@ -729,7 +748,8 @@ pub async fn note(global: &Global, args: &TaskNoteArgs) -> Result<(), Failure> {
                             "see `vnoc task list --all`",
                         )]));
                     }
-                    None => work::in_hand(&plan, &by.name, &line).map_err(Stop::Refused)?,
+                    None => work::in_hand(&plan, &computed, &by.name, args.as_name.as_deref(), &line)
+                        .map_err(Stop::Refused)?,
                 };
                 if let Some(names) = who::take_name(&by, &names) {
                     change.put_names(&names);
@@ -905,7 +925,7 @@ pub async fn finish(global: &Global, args: &TaskFinishArgs) -> Result<(), Failur
         let asked_now = asked(world.plan, world.computed, &by, world.ctx.logs, &beats, world.ctx.now);
         let about = match &id {
             Some(id) => Ok(About::Named(id.clone())),
-            None => work::in_hand(world.plan, &by.name, &line).map(About::InHand),
+            None => work::in_hand(world.plan, world.computed, &by.name, args.as_name.as_deref(), &line).map(About::InHand),
         };
         let decided = about.and_then(|about| work::finish(&asked_now, &about).map(|f| (about, f)));
 
@@ -1124,6 +1144,7 @@ fn finish_said(
     now: i64,
 ) -> (FinishSaid, Vec<String>) {
     let name = by.name.as_str();
+    let to = Reader::of(name);
     let mut lines: Vec<String> = Vec::new();
     let closed_task = |task: &TaskId, started: Option<bool>| ClosedTask {
         task: task.clone(),
@@ -1176,13 +1197,13 @@ fn finish_said(
         check_words(&mut lines, head, leaf, never);
     }
     for leaf in &finished {
-        if let Some(to) = &leaf.assigned {
+        if let Some(assigned) = &leaf.assigned {
             let who = if finished.len() == 1 {
                 "it".to_string()
             } else {
                 numbered(plan, &leaf.task)
             };
-            lines.push(format!("{who} is assigned to {to}"));
+            lines.push(format!("{who} is assigned to {}", to.name(assigned)));
         }
     }
     let closed: Vec<ClosedTask> = finishing
@@ -1221,12 +1242,11 @@ fn finish_said(
             number: plan.number(leaf).map(str::to_string),
             why: match why {
                 Left::Draft => "is a draft: it is not split yet".to_string(),
-                Left::Proposed => "is proposed: it waits for your yes".to_string(),
+                Left::Proposed => is_proposed(to),
                 Left::Question => "is a question: it is answered, not finished".to_string(),
-                Left::SaidBy(who) if who == YOU => {
-                    "writes no code, and is done when you say so".to_string()
+                Left::SaidBy(who) => {
+                    format!("writes no code, and is done when {} says so", to.name(who))
                 }
-                Left::SaidBy(who) => format!("writes no code, and is done when {who} says so"),
             },
         })
         .collect();
@@ -1253,9 +1273,14 @@ fn finish_said(
         .cloned()
         .collect();
     for task in &review {
+        let ask = match to {
+            Reader::User => "look at it, and say so here",
+            Reader::Agent => "say so to them",
+        };
         lines.push(format!(
-            "{} asks for your review: look at it, and say so here",
-            numbered(plan, task)
+            "{} asks for {} review: {ask}",
+            numbered(plan, task),
+            to.users()
         ));
     }
 
@@ -1398,7 +1423,7 @@ pub async fn hand_back(global: &Global, args: &TaskHandBackArgs) -> Result<(), F
                 let asked = asked(&plan, &computed, &by, &logs, &beats, world.ctx.now);
                 let about = match &id {
                     Some(id) => Ok(About::Named(id.clone())),
-                    None => work::in_hand(&plan, &by.name, &line).map(About::InHand),
+                    None => work::in_hand(&plan, &computed, &by.name, args.as_name.as_deref(), &line).map(About::InHand),
                 };
                 let decided = about.and_then(|about| work::hand_back(&asked, &about, why));
                 // every reason at once

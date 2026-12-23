@@ -958,6 +958,27 @@ fn delete(plan: &Plan, computed: &Computed, by: &str, id: &TaskId) -> Result<Don
 /// The proposals `answer` answers: the two names of an agent's proposal (`model/05` §2).
 pub const ANSWERED: [&str; 2] = ["renamed", "replanned"];
 
+/// The note beside a yes: who had proposed it.
+fn yes_note(proposed_by: &str) -> String {
+    format!("proposed by {proposed_by}, and you said yes")
+}
+
+/// Whether a record on the task's log is one that a yes to `proposal` writes beside its `answer`: the change it makes, and the note of who had proposed it.
+pub fn written_by_a_yes(proposal: &super::log::Answer, record: &Record) -> bool {
+    match record {
+        Record::Note(n) => {
+            n.text == yes_note(&proposal.head.by)
+                || [("title", &proposal.title), ("description", &proposal.description)]
+                    .into_iter()
+                    .any(|(what, r)| r.as_ref().is_some_and(|r| n.text == edit::reworded(what, &r.was, &r.now)))
+        }
+        Record::Touch(t) => {
+            t.how == TouchHow::Changed && proposal.text.as_deref() == Some(t.touch.node.to_string().as_str())
+        }
+        _ => false,
+    }
+}
+
 /// Your yes or no, as typed.
 #[derive(Debug, Clone, Default)]
 pub struct YesNo {
@@ -995,10 +1016,7 @@ impl Answered {
                     name: self.name.clone(),
                     why: self.why.clone(),
                 },
-                Pending::Note(format!(
-                    "proposed by {}, and you said yes",
-                    self.proposed_by
-                )),
+                Pending::Note(yes_note(&self.proposed_by)),
             ]
         } else {
             vec![Pending::SentBack {

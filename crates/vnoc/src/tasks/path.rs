@@ -16,6 +16,7 @@ use super::ghost_tree::{Mark, Presence, Stands, dropped_words, marks};
 use super::id::TaskId;
 use super::plan::{Plan, Typed};
 use super::task::{Role, Stored};
+use super::who::Reader;
 
 /// What `--to` names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -417,6 +418,8 @@ pub fn state_words(state: &'static str) -> &'static str {
 pub struct Where {
     /// `here`, `planned by 1.1.2 (Add likes › Store likes) · ready · you wait for it`, …
     pub words: String,
+    /// the same words, to an agent ([`Reader`])
+    pub to_agent: String,
     pub stands: Standing,
     /// the task that plans it, by its key or number; several: `1.1.2 and 1.1.3`
     pub by: Option<String>,
@@ -462,7 +465,7 @@ pub fn where_is(plan: &Plan, computed: &Computed, reader: &TaskId, node: &Addres
         [one] => Some(state_words(one.at.state)),
         _ => None,
     };
-    let words = match stands {
+    let words = |to: Reader| match stands {
         Standing::Here => "here".to_string(),
         Standing::Dropped => end.says.clone().unwrap_or_default(),
         Standing::Finished => format!(
@@ -478,7 +481,7 @@ pub fn where_is(plan: &Plan, computed: &Computed, reader: &TaskId, node: &Addres
                     None => format!("{}{} is to give it", name(one), above(one)),
                     Some(_) => format!("planned by {}{}", name(one), above(one)),
                 };
-                said.push_str(&format!(" · {}", state_words(one.at.state)));
+                said.push_str(&format!(" · {}", to.state(state_words(one.at.state))));
                 if one.waited_for {
                     said.push_str(" · you wait for it");
                 }
@@ -487,7 +490,7 @@ pub fn where_is(plan: &Plan, computed: &Computed, reader: &TaskId, node: &Addres
             several => {
                 let each: Vec<String> = several
                     .iter()
-                    .map(|w| format!("{}{} ({})", name(w), above(w), state_words(w.at.state)))
+                    .map(|w| format!("{}{} ({})", name(w), above(w), to.state(state_words(w.at.state))))
                     .collect();
                 let mut said = format!("planned by {}", listed(&each));
                 if waits {
@@ -498,7 +501,8 @@ pub fn where_is(plan: &Plan, computed: &Computed, reader: &TaskId, node: &Addres
         },
     };
     Where {
-        words,
+        words: words(Reader::User),
+        to_agent: words(Reader::Agent),
         stands,
         by,
         state,

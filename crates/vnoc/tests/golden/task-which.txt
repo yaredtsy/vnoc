@@ -10,15 +10,12 @@
 ✗ refused: 1 reason. Nothing was written
   1. nothing is started under 1.1 Store likes
        → `vnoc task next`
-         `vnoc task note "a line" --on k1b0`
 ✗ refused: 1 reason. Nothing was written
   1. nothing is started under 1.1 Store likes
        → `vnoc task next`
-         `vnoc task finish k1b0 --changed "built it"`
 ✗ refused: 1 reason. Nothing was written
   1. nothing is started under 1.1 Store likes
        → `vnoc task next`
-         `vnoc task hand-back k1b0 --why stopped --next "go on"`
 ✗ refused: 1 reason. Nothing was written
   1. 2 leaves are started, 1.1.2 save_like, 1.1.3 count_likes: say which
        → `vnoc task note "a line" --on k1b2`

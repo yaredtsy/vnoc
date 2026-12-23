@@ -13,6 +13,47 @@ pub fn wrote(by: &str, name: &str) -> bool {
     by == name || (name == YOU && by.starts_with("you,"))
 }
 
+/// Who reads an answer. **In an answer to an agent the word *you* is the agent**: the user is *the user* there, and *you* only to the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reader {
+    User,
+    Agent,
+}
+
+impl Reader {
+    /// Who reads what a command by this name prints. A writer that is not known is taken for an agent, as everywhere (`storage/02` §6).
+    pub fn of(name: &str) -> Reader {
+        if name == YOU { Reader::User } else { Reader::Agent }
+    }
+
+    /// The user: `you`, `the user`.
+    pub fn user(self) -> &'static str {
+        match self {
+            Reader::User => YOU,
+            Reader::Agent => "the user",
+        }
+    }
+
+    /// What is the user's: `your`, `the user's`.
+    pub fn users(self) -> &'static str {
+        match self {
+            Reader::User => "your",
+            Reader::Agent => "the user's",
+        }
+    }
+
+    /// A name in a claim, in an `assigned` or in a record's `by`: the user's (`you, through claude` too) as [`Reader::user`] has it to an agent, any other
+    /// as it is.
+    pub fn name(self, who: &str) -> &str {
+        if self == Reader::Agent && wrote(who, YOU) { self.user() } else { who }
+    }
+
+    /// A state's word: *needs you* is *needs the user* to an agent.
+    pub fn state(self, word: &str) -> &str {
+        if self == Reader::Agent && word == "needs you" { "needs the user" } else { word }
+    }
+}
+
 /// What a command can tell of who runs it (`storage/02` §6): the flag, the variables, and whether standard input is a terminal.
 #[derive(Debug, Clone, Default)]
 pub struct Env {
