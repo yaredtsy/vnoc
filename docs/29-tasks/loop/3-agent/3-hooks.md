@@ -29,9 +29,9 @@ answers as that event expects. **All logic is in the core**, where it is tested 
 | Event | When | `vnoc task hook …` does | Answers with | Slice |
 |---|---|---|---|---|
 | **`SessionStart`** | a session starts, resumes, is cleared, or was just compacted | **state in**: the brief of the leaf this session started, not of the parent it may hold. A parent held and nothing started: one line, *nothing is started: `vnoc task next`*. Holding none: one line, *no task in hand: `vnoc task next`*, and the tasks other sessions hold (§4). In a project with no plan: nothing | text: it becomes context | L1 |
-| **`UserPromptSubmit`** | you send a prompt | **what is new**: every change someone else made inside the part this session holds, one line for each kind, told once ([`../5-build/2-l1.md`](../5-build/2-l1.md), commit 8b); an answer, a *sent back*; from L3 a message or a request. Nothing new: nothing printed. An agent that works alone gets no prompt from you, so `next` and `finish` print the same lines first | text | L1 · L3 |
+| **`UserPromptSubmit`** | you send a prompt | **what is new**: every change someone else made inside the part this session holds, one line for each kind, told once ([`../5-build/2-l1.md`](../5-build/2-l1.md), commit 8b); an answer, a *sent back*; from L3 a message or a request. Nothing new: nothing printed. An agent that works alone gets no prompt from you, so `next`, `take`, `finish` and `session-start` print the same lines first | text | L1 · L3 |
 | **`PostToolUse`** on `Edit\|Write` | a file was edited | **a beat**: when this agent last moved. Nothing is said. (A line for an edit outside the task is a later tightening, L9) | nothing | L1 |
-| **`Stop`** | the agent ends an answer | **nothing, by default.** With `[tasks.hooks] stop = "remind"` and a leaf started: a question, once for a leaf in a session (§3) | nothing; or exit `2` with the question | L1 |
+| **`Stop`** | the agent ends an answer | **nothing, by default.** With `[tasks.hooks] stop = "remind"` and a leaf started: a question, once for a leaf in a session (§3) | nothing; or exit `2`, with the question on standard error | L1 |
 | **`PreCompact`** | before the conversation is summarized | says what the summary must keep: the ids of the started leaf and of the task held, and the notes of this session. The brief comes again after it, by `SessionStart` | text: instructions for the summary | L1 |
 | **`SessionEnd`** | the session ends | **the ledger**: writes what the session spent on the task ([`../4-measure/1-the-ledger.md`](../4-measure/1-the-ledger.md) §3). One write: this event has 1.5 seconds | nothing | L4 |
 
@@ -53,7 +53,7 @@ answers as that event expects. **All logic is in the core**, where it is tested 
 | **a hook that has nothing to say prints nothing** | every word a hook says is in the context of every later turn. Most prompts get no line |
 | **what a hook says is the brief's own text** | one function makes it. 10,000 characters is the most a hook may say before Claude Code replaces it by a file's path: a longer brief is given as its first parts and a line for each of the rest ([`../1-context/1-the-brief.md`](../1-context/1-the-brief.md) §3) |
 | **a hook is fast**: it reads who this is and what that name holds first, and stops there when nothing concerns it | `PostToolUse` runs after every edit |
-| **a hook never fails the agent**: on its own error it exits with a code that is not `2`, and writes to the core's log | a broken store must not stop someone's work |
+| **a hook never fails the agent**: on its own error it exits `1`, with one line on standard error | a broken store must not stop someone's work |
 | the plugin is installed by `vnoc agent install` (the skills and the hooks together), or loaded for one session with `--plugin-dir` | [`../../../41-agents-tutorial/1-hooks/5-a-plugin.md`](../../../41-agents-tutorial/1-hooks/5-a-plugin.md) |
 
 ## 3. Said, not blocked
