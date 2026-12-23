@@ -6,7 +6,7 @@ the files
 ├── 2. task.toml
 ├── 3. documents               any files in a task's folder, any names
 ├── 4. log.jsonl               the records
-├── 5. the store's own files   store.toml · rev · lock · journal.json · answers.jsonl · settings.toml · beats/ · checked/ · trash/
+├── 5. the store's own files   store.toml · rev · lock · journal.json · answers.jsonl · settings.toml · beats/ · news/ · checked/ · trash/
 ├── 6. who works, and on what  a session, its name, the task it holds
 └── 7. rules for every file
 ```
@@ -36,6 +36,7 @@ the files
 │       └── …
 ├── sessions/<session id>                 one small file for a session of an agent's program   (§5)
 ├── beats/k7f3                            an empty file; its changed-time is the last beat
+├── news/<hash of a name>                 what that name was last told of others' changes      (§5)
 ├── checked/k7f3.json                     the last drift check of that task, with what it read   (model/04 §5)
 └── trash/20261201T101502_k9d1/           a deleted task and everything under it, restorable
 ```
@@ -295,6 +296,7 @@ One line of each type, as it is written, from the log of the leaf `k7f3` (`answe
 | `settings.toml` | this clone's settings | [`../model/05`](../model/05-situations-and-settings.md) §3. Its keys have no `[tasks]` above them: `children`, `check-timeout`, and `[hooks]` (the project's are `[tasks]` and `[tasks.hooks]` in `.vnoc/vnoc.toml`) |
 | `sessions/<session id>` | a session of an agent's program: `process` (its `CLAUDE_PID`, when it tells one), `started` (seconds, UTC), `reminded` (the leaves the reminder of `stop` was said for) | written by `vnoc task hook` at every `session-start`, before anything is said, and by `stop` when it reminds; no lock and no `rev`. A session id with anything but letters, digits and `-` is no file. A file not written for 30 days goes at a `session-start`. It is how a cleared session finds its name (§6) |
 | `beats/<id>` | an empty file per claimed task | its changed-time is the last beat: an edit by the session that holds the task (`vnoc task hook edited`). One for a claim, whichever leaf is started. Written with no lock and no `rev`: it is not a change of the plan. It is read only beside a claim, so one left from an earlier claim says nothing and is not removed. **When a holder last moved** is the latest of the claim's `since`, the last record it wrote on that task or under it, and the beat |
+| `news/<hash>` | what one name was last told (`vnoc task hook`, `next`, `take`, `finish`; [`../agents/02`](../agents/02-commands.md) §1.2): `name`, `held`, `started`, and a table `[task.<id>]` for each task of the part: `under` (its parent then), `number`, `title`, `last` (the number of the last entry of its log), `dropped`. One file for a name; the file's name is the 16 characters of `tours/hash.rs` of the name, which may be any text, and `name` inside is compared | TOML, written whole, with no lock and no `rev`: it is no change of the plan. A file that cannot be read, or holds another name, is as none: nothing is told, and it is written |
 | `checked/<id>.json` | the last drift check | what was found, and the size and changed-time of each file it read. Deleted freely: it is a cache |
 | `journal.json` | the whole of one change, written before it is applied | written atomically; **its rename is the moment the change counts**; deleted once the change is applied. Whoever opens the store and finds one (a reader too) takes the lock and finishes it first, so a crash leaves all of a change or none ([`../model/00`](../model/00-one-rule.md) §8, S6). Its form is `store.rs`'s own: it never outlives a write. A change that only adds one line to one log has none. When the disk fails after the rename, the command reports the error and the change still counts: the next open finishes it. A journal that cannot be read: a read gives one problem and reads the store as it is; a write is refused (*delete it to give the write up*). In a store of a newer `format` it is left to the version that made it. A temporary file a crash left before the rename (`.journal.json.tmp-…`) was never a change: the next writer deletes it under the lock (TK5) |
 | `trash/` | deleted tasks | **Delete** moves a task's folders here with a `trashed.toml` (`id`: the task · `at`: when, UTC · `tasks`: every task of the entry, the task first); restore moves them back and never overwrites. Nothing is deleted without your click on *Empty trash* (the rule of `.vnoc/local/trash/`) |

@@ -76,6 +76,7 @@ pub mod id;
 pub mod kinds;
 pub mod list;
 pub mod log;
+pub mod news;
 pub mod onnode;
 pub mod order;
 pub mod overview;

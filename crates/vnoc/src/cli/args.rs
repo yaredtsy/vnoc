@@ -479,7 +479,7 @@ pub enum TaskCommand {
     ///
     /// Claude Code's hooks. `session-start` prints the brief of the leaf the session had started, or what it holds, or what others hold; `edited` marks that
     /// the task held has moved; `stop` asks once about a started leaf, when `[tasks.hooks] stop = "remind"`; `pre-compact` prints what a summary must
-    /// keep; `prompt` prints nothing yet. It changes no state and no claim, and prints nothing outside a project with a store. Exit 0; exit 1 is an error
+    /// keep; `prompt` prints what others changed in the part the session holds, once. It changes no state and no claim, and prints nothing outside a project with a store. Exit 0; exit 1 is an error
     /// of its own, on standard error; exit 2 is the reminder's alone, and stops the agent.
     Hook(TaskHookArgs),
 }

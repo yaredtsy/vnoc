@@ -43,6 +43,9 @@ struct Wrote<'a> {
 struct Refused<'a> {
     written: bool,
     refused: &'a [Refusal],
+    /// what others changed, when the command says it
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    news: &'a [String],
 }
 
 /// Every reason as text, the way the command prints them: a count, then each reason with the command that would work. The screens say the same words.
@@ -74,12 +77,23 @@ pub(super) fn print_refusals(
     command: &'static str,
     refusals: &[Refusal],
 ) -> Failure {
+    print_refusals_told(global, command, refusals, &[])
+}
+
+/// [`print_refusals`] of a command that says what others changed: `--json` has it beside the reasons, and the text had it before them.
+pub(super) fn print_refusals_told(
+    global: &Global,
+    command: &'static str,
+    refusals: &[Refusal],
+    news: &[String],
+) -> Failure {
     if global.json {
         let _ = print_json(
             command,
             Refused {
                 written: false,
                 refused: refusals,
+                news,
             },
         );
     } else {

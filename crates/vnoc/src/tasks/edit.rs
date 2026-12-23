@@ -1201,16 +1201,29 @@ pub fn move_to(ctx: &Ctx, id: &TaskId, to: &MoveTo) -> Checked {
             id: id.clone(),
             file,
             texts: Vec::new(),
-            records: vec![Pending::Note(format!(
-                "moved to {}",
-                match to {
-                    MoveTo::Under(p) => format!("under {p}"),
-                    MoveTo::Before(s) => format!("before {s}"),
-                    MoveTo::After(s) => format!("after {s}"),
-                }
-            ))],
+            records: vec![Pending::Note(moved_note(to))],
         }],
     )
+}
+
+/// How the note of a move begins: what a session is told reads it to say who moved a task (`news.rs`).
+const MOVED: &str = "moved to ";
+
+/// The note a move writes in the log of the task that was moved.
+fn moved_note(to: &MoveTo) -> String {
+    let place = match to {
+        MoveTo::Under(p) => format!("under {p}"),
+        MoveTo::Before(s) => format!("before {s}"),
+        MoveTo::After(s) => format!("after {s}"),
+    };
+    format!("{MOVED}{place}")
+}
+
+/// Whether a note is the one a move wrote.
+pub fn is_moved_note(text: &str) -> bool {
+    text.strip_prefix(MOVED).is_some_and(|place| {
+        ["under ", "before ", "after "].iter().any(|w| place.starts_with(w))
+    })
 }
 
 /// `need <id> --on <id> --why "…"`, or `--remove`: a need by hand, for what the code cannot say.

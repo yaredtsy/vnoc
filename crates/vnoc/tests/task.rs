@@ -5218,8 +5218,14 @@ fn a_held_parent_whose_last_open_leaf_goes_keeps_its_claim_and_says_what_is_left
         };
         assert_eq!(claim_of(&p, "k1b0"), Some("claude-B".to_string()));
         let next = p.says("one", &["task", "next"], 1);
+        // what the user did is said first
+        let told = match gone {
+            "drop" => "1.1.3 count_likes was dropped by the user: \"no\"",
+            _ => "1.1.3 count_likes was deleted by the user",
+        };
         assert_eq!(
-            next, " nothing is left under 1.1 Store likes: `vnoc task finish k1b0`\n",
+            next,
+            format!("{told}\n\n nothing is left under 1.1 Store likes: `vnoc task finish k1b0`\n"),
             "{gone}"
         );
     }
@@ -7615,4 +7621,355 @@ fn a_hook_outside_a_project_or_with_no_store_says_nothing_and_makes_nothing() {
     }
     assert!(!bare.join(".vnoc").exists() && !bare.join("not-there").exists());
     assert!(!git.join(".git/vnoc").exists(), "a hook never makes a store");
+}
+
+// ------------------------------------------------------------------------------------------------------------------- what others changed (L1, commit 8b)
+
+/// What `prompt` says to the session `one`, which is the program of process 41.
+fn told(p: &Project) -> String {
+    p.hooked("prompt", "one", "41", json!({ "prompt": "go on" })).trim_end().to_string()
+}
+
+/// The id of the task of a number, as `list` has it now: the stable one for a task of the fixture.
+fn id_at(p: &Project, number: &str) -> String {
+    let id = rows(p)
+        .into_iter()
+        .find(|(_, n, _)| n == number)
+        .unwrap_or_else(|| panic!("no task {number}: {:?}", rows(p)))
+        .0;
+    p.stable(&id)
+}
+
+/// The lines, each command of which runs as it is printed.
+#[track_caller]
+fn says_and_runs(p: &Project, session: &str, said: &str, want: &[String]) {
+    assert_eq!(said, want.join("\n"));
+    if said.contains('`') {
+        p.runs_what_is_printed(session, said);
+    }
+}
+
+const LIKE_PY: &str = "class Like:\n    def __init__(self, user_id, post_id):\n        self.user_id = user_id\n        self.post_id = post_id\n";
+
+#[test]
+fn what_others_change_under_the_held_task_is_told_at_the_next_prompt_once_a_line_each() {
+    let p = hooked_project("news-kinds");
+    assert_eq!(told(&p), "", "the take wrote the file: nothing of it is new");
+
+    yours_ok(&p, &["task", "add", "trim_likes", "--under", "k1b0", "--creates", "blog/store/likes.py::trim_likes", "--node-kind", "function", "--description", "strip the text"]);
+    let added = id_at(&p, "1.1.4");
+    says_and_runs(&p, "one", &told(&p), &[format!("new under 1.1, by the user: 1.1.4 trim_likes: `vnoc task show {added}`")]);
+    assert_eq!(told(&p), "", "told once");
+
+    yours_ok(&p, &["task", "edit", "k1b2", "--description", "keep a like once"]);
+    says_and_runs(&p, "one", &told(&p), &["1.1.2 save_like, by the user: description was \"keep one like, a second from the same user does nothing\", now \"keep a like once\": `vnoc task show k1b2`".to_string()]);
+    assert_eq!(told(&p), "");
+
+    // noted by another session, and twice: the count and the log
+    p.says("two", &["task", "note", "count it\ntwice", "--on", "k1b3"], 0);
+    let two = p.name_of("two").unwrap();
+    says_and_runs(&p, "one", &told(&p), &[format!("1.1.3 count_likes, by {two}: count it twice: `vnoc task show k1b3`")]);
+    p.says("two", &["task", "note", "again", "--on", "k1b3"], 0);
+    p.says("two", &["task", "note", "and again", "--on", "k1b3"], 0);
+    says_and_runs(&p, "one", &told(&p), &[format!("2 changes on 1.1.3 count_likes, by {two}: `vnoc task show k1b3 --log`")]);
+
+    // two who change one task: a line for each. What the user does through this very session is the user's
+    p.says("two", &["task", "note", "mine", "--on", "k1b2"], 0);
+    let out = p.agent("one", &["task", "edit", "k1b2", "--description", "keep a like once only", "--as", "you"]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let said = told(&p);
+    assert_eq!(said.lines().count(), 2, "{said}");
+    assert!(said.contains(&format!("1.1.2 save_like, by {two}: mine: ")), "{said}");
+    assert!(said.contains("1.1.2 save_like, by the user: description was \"keep a like once\""), "{said}");
+
+    // long words are one line, cut at 160 characters
+    p.says("two", &["task", "note", &"a long note ".repeat(40), "--on", "k1b2"], 0);
+    let said = told(&p);
+    let words = said.strip_prefix(&format!("1.1.2 save_like, by {two}: ")).unwrap().strip_suffix(": `vnoc task show k1b2`").unwrap();
+    assert_eq!(words.chars().count(), 160, "{said}");
+    assert!(words.ends_with('…'), "{said}");
+
+    // moved inside the part is one change
+    yours_ok(&p, &["task", "move", "k1b2", "--before", "k1b1"]);
+    says_and_runs(&p, "one", &told(&p), &["1.1.1 save_like, by the user: moved to before k1b1: `vnoc task show k1b2`".to_string()]);
+
+    // out of the part, and into it
+    yours_ok(&p, &["task", "move", "k1b2", "--under", "k1c0"]);
+    says_and_runs(&p, "one", &told(&p), &["1.1.1 save_like is not under 1.1 any more: the user moved it under 1.2".to_string()]);
+    yours_ok(&p, &["task", "move", "k1b2", "--under", "k1b0"]);
+    says_and_runs(&p, "one", &told(&p), &["new under 1.1, by the user: 1.1.4 save_like: `vnoc task show k1b2`".to_string()]);
+
+    yours_ok(&p, &["task", "drop", "k1b3", "not needed"]);
+    says_and_runs(&p, "one", &told(&p), &["1.1.2 count_likes was dropped by the user: \"not needed\"".to_string()]);
+    yours_ok(&p, &["task", "delete", &added]);
+    says_and_runs(&p, "one", &told(&p), &["1.1.3 trim_likes was deleted by the user".to_string()]);
+    assert_eq!(told(&p), "");
+
+    // a change outside the part is no news
+    yours_ok(&p, &["task", "edit", "k1c2", "--description", "rank by likes"]);
+    yours_ok(&p, &["task", "drop", "k1c3", "not now"]);
+    assert_eq!(told(&p), "");
+}
+
+#[test]
+fn twelve_tasks_added_are_one_line_and_so_is_a_tree_of_four_that_is_dropped() {
+    let p = hooked_project("news-many");
+    // several that changed: a line for them all
+    yours_ok(&p, &["task", "edit", "k1b2", "--description", "keep a like once"]);
+    yours_ok(&p, &["task", "edit", "k1b3", "--description", "count the likes of a post"]);
+    says_and_runs(&p, "one", &told(&p), &["2 tasks changed under 1.1, by the user: 1.1.2 save_like (k1b2), 1.1.3 count_likes (k1b3): `vnoc task outline k1b0`".to_string()]);
+    let under = p.real("k1b0");
+    let mut plan = String::new();
+    for n in 0..12 {
+        plan.push_str(&format!("[[task]]\nunder = \"{under}\"\ncreates = \"blog/store/likes.py::step_{n}\"\nnode-kind = \"function\"\ndescription = \"keep the count of likes, step {n}\"\n"));
+    }
+    let out = p.plan_body(&plan, By::You, &[]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let named: Vec<String> = (0..5).map(|n| format!("1.1.{} step_{n} ({})", n + 4, id_at(&p, &format!("1.1.{}", n + 4)))).collect();
+    says_and_runs(&p, "one", &told(&p), &[format!("12 tasks are new under 1.1, by the user: {}, …: `vnoc task outline k1b0`", named.join(", "))]);
+
+    let mut plan = format!("[[task]]\nkey = \"part\"\nunder = \"{under}\"\ntitle = \"Undo\"\n");
+    for n in 0..3 {
+        plan.push_str(&format!("[[task]]\nunder = \"part\"\ncreates = \"blog/store/likes.py::undo_{n}\"\nnode-kind = \"function\"\ndescription = \"take a like back again, way {n}\"\n"));
+    }
+    let out = p.plan_body(&plan, By::You, &[]);
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+    let part = id_at(&p, "1.1.16");
+    says_and_runs(&p, "one", &told(&p), &[format!("new under 1.1, by the user: 1.1.16 Undo and 3 under it: `vnoc task show {part}`")]);
+    yours_ok(&p, &["task", "drop", &part, "no undo"]);
+    says_and_runs(&p, "one", &told(&p), &["1.1.16 Undo and 3 under it were dropped by the user: \"no undo\"".to_string()]);
+}
+
+#[test]
+fn what_the_name_wrote_itself_is_never_told() {
+    let p = hooked_project("news-own");
+    let quiet = |what: &str| assert_eq!(told(&p), "", "after its own {what}");
+    p.says("one", &["task", "add", "trim_likes", "--under", "k1b0", "--creates", "blog/store/likes.py::trim_likes", "--node-kind", "function", "--description", "strip the text"], 0);
+    quiet("add");
+    p.says("one", &["task", "note", "looked"], 0);
+    quiet("note");
+    p.says("one", &["task", "edit", "k1b2", "--doc", "notes.md", "--file", "blog/feed.py"], 0);
+    quiet("edit");
+    p.says("one", &["task", "move", "k1b2", "--before", "k1b1"], 0);
+    quiet("move");
+    p.says("one", &["task", "hand-back", "--why", "stopped", "--next", "go on"], 0);
+    quiet("hand-back of a leaf");
+    p.says("one", &["task", "next"], 0);
+    quiet("next");
+    p.says("one", &["task", "hand-back", "k1b0", "--why", "stopped", "--next", "go on"], 0);
+    quiet("hand-back of what it held");
+    p.says("one", &["task", "take", "k1b0"], 0);
+    quiet("take");
+
+    // and `finish`, of each leaf and so of the part, which `vnoc` closes
+    let p = hooked_project("news-own-finish");
+    let quiet = |what: &str| assert_eq!(told(&p), "", "after its own {what}");
+    std::fs::write(p.root.join("blog/models/like.py"), LIKE_PY).unwrap();
+    std::fs::write(p.root.join("blog/store/likes.py"), "def save_like(user_id, post_id):\n    return None\n\n\ndef count_likes(post_id):\n    return 0\n").unwrap();
+    p.says("one", &["task", "finish", "--changed", "built"], 0);
+    quiet("finish");
+    for _ in 0..2 {
+        p.says("one", &["task", "next"], 0);
+        p.says("one", &["task", "finish", "--changed", "built"], 0);
+        quiet("finish");
+    }
+    assert_eq!(stored(&p, "k1b3"), "done");
+    assert!(records(&p, "k1b0").iter().any(|r| r["type"] == "finish" && r["by"] == "vnoc"), "the part closed");
+}
+
+#[test]
+fn the_leaf_that_was_started_is_said_first_and_a_hold_that_ended_is_one_line_once() {
+    // dropped: the started leaf, and then what was held
+    let p = hooked_project("news-dropped");
+    yours_ok(&p, &["task", "drop", "k1b0", "likes are not kept"]);
+    let name = "which you started, was dropped by the user: \"likes are not kept\". Stop work on it";
+    says_and_runs(&p, "one", &told(&p), &[
+        format!("1.1.1 Like, {name}"),
+        "1.1 Store likes, which you held, was dropped by the user: \"likes are not kept\". You hold nothing: `vnoc task next`".to_string(),
+    ]);
+    assert_eq!(told(&p), "", "once");
+
+    // the started leaf alone: its own line, first, with what else changed after it
+    let p = hooked_project("news-leaf-dropped");
+    yours_ok(&p, &["task", "edit", "k1b2", "--description", "keep a like once"]);
+    yours_ok(&p, &["task", "drop", "k1b1", "wrong"]);
+    let said = told(&p);
+    assert_eq!(said.lines().count(), 2, "{said}");
+    assert!(said.starts_with("1.1.1 Like, which you started, was dropped by the user: \"wrong\". Stop work on it\n1.1.2 save_like, by the user: description was"), "{said}");
+
+    // taken over: the release by the taker says it, not the handoff in the old holder's name
+    let p = hooked_project("news-over");
+    p.says("two", &["task", "take", "k1b0", "--over"], 0);
+    let two = p.name_of("two").unwrap();
+    says_and_runs(&p, "one", &told(&p), &[
+        format!("1.1.1 Like, which you started, was taken over by {two}. Stop work on it"),
+        format!("1.1 Store likes, which you held, was taken over by {two}. You hold nothing: `vnoc task next`"),
+    ]);
+    // what the new holder does is no news to the old one
+    p.says("two", &["task", "note", "going on"], 0);
+    assert_eq!(told(&p), "");
+
+    // dropped with nothing started: the one line
+    let p = hooked_project("news-held-dropped");
+    p.says("one", &["task", "hand-back", "--why", "stopped", "--next", "go on"], 0);
+    yours_ok(&p, &["task", "drop", "k1b0", "no"]);
+    says_and_runs(&p, "one", &told(&p), &["1.1 Store likes, which you held, was dropped by the user: \"no\". You hold nothing: `vnoc task next`".to_string()]);
+    assert_eq!(told(&p), "");
+
+    // deleted: what has nothing started
+    let p = planned(scratch("news-deleted"));
+    yours_ok(&p, &["task", "need", "k1c3", "--on", "k1b2", "--why", "the store first"]);
+    p.says("one", &["task", "take", "k1c0"], 0);
+    yours_ok(&p, &["task", "delete", "k1c0"]);
+    says_and_runs(&p, "one", &told(&p), &["1.2 Show them, which you held, was deleted by the user. You hold nothing: `vnoc task next`".to_string()]);
+    assert_eq!(told(&p), "");
+}
+
+#[test]
+fn next_take_finish_and_a_sessions_start_say_the_same_lines_first_a_refused_command_too() {
+    let p = hooked_project("news-callers");
+    let words = |w: &str| if w.len() == 1 { format!("keep one like, take {w}") } else { w.to_string() };
+    let edit = |w: &str| yours_ok(&p, &["task", "edit", "k1b2", "--description", &words(w)]);
+    let line = |was: &str, now: &str| format!("1.1.2 save_like, by the user: description was \"{}\", now \"{}\": `vnoc task show k1b2`", words(was), words(now));
+
+    edit("a");
+    let out = p.agent("one", &["task", "next"]);
+    let said = p.stable(&text(&out.stdout));
+    assert!(said.starts_with(&format!("{}\n\n 1.1.1 Like is started.", line("keep one like, a second from the same user does nothing", "a"))), "{said}");
+    assert_eq!(told(&p), "", "told by `next`");
+
+    // refused: the news on standard output, the reasons where they always are
+    edit("b");
+    let out = p.agent("one", &["task", "take", "k1c0"]);
+    assert_eq!(code(&out), 2);
+    assert_eq!(p.stable(&text(&out.stdout)), format!("{}\n\n", line("a", "b")));
+    assert!(p.said(&out).contains("refused"), "{}", p.said(&out));
+    assert_eq!(told(&p), "", "told by a refused `take`");
+
+    edit("c");
+    let out = p.agent("one", &["task", "take", "k1c0", "--json"]);
+    let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!((code(&out), &value["news"]), (2, &json!([line("b", "c").replace("k1b2", &p.real("k1b2"))])), "{value}");
+    assert_eq!(told(&p), "");
+
+    edit("d");
+    let start = p.hooked("session-start", "one", "41", json!({ "source": "resume" }));
+    assert!(start.starts_with(&format!("{}\n\n 1.1.1  + Like", line("c", "d"))), "{start}");
+    assert_eq!(told(&p), "", "told at the start");
+
+    edit("e");
+    let out = p.agent("one", &["task", "next", "--json"]);
+    let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(value["news"], json!([line("d", "e").replace("k1b2", &p.real("k1b2"))]), "{value}");
+    let out = p.agent("one", &["task", "next", "--json"]);
+    let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(value.get("news").is_none(), "{value}");
+
+    edit("f");
+    let out = p.agent("one", &["task", "finish"]);
+    assert_eq!(code(&out), 2, "with nothing said of what changed");
+    assert_eq!(p.stable(&text(&out.stdout)), format!("{}\n\n", line("e", "f")));
+    edit("g");
+    std::fs::write(p.root.join("blog/models/like.py"), LIKE_PY).unwrap();
+    let said = p.says("one", &["task", "finish", "--changed", "built"], 0);
+    assert!(said.starts_with(&format!("{}\n\n finished 1.1.1 + Like", line("f", "g"))), "{said}");
+    assert_eq!(told(&p), "", "its own finish is no news");
+
+    // `prompt = "off"` turns off `prompt` alone
+    p.clone_settings("[hooks]\nprompt = \"off\"\n");
+    edit("h");
+    assert_eq!(told(&p), "");
+    let said = p.says("one", &["task", "next"], 0);
+    assert!(said.starts_with(&line("g", "h")), "{said}");
+
+    // a take of a new part: nothing of it is told as new
+    p.clone_settings("");
+    p.says("two", &["task", "take", "k1c3"], 0);
+    assert_eq!(p.hooked("prompt", "two", "42", json!({})), "");
+}
+
+#[test]
+fn what_was_told_is_kept_for_a_name_and_a_file_that_cannot_be_used_is_as_none() {
+    let p = hooked_project("news-file");
+    let folder = tasks::store_dir(&p.root).join("news");
+    let files = || -> Vec<PathBuf> { std::fs::read_dir(&folder).unwrap().map(|e| e.unwrap().path()).collect() };
+    assert_eq!(files().len(), 1);
+    yours_ok(&p, &["task", "edit", "k1b2", "--description", "keep a like once"]);
+    assert!(!told(&p).is_empty());
+    // the same name after a `clear` is not told again
+    p.hooked("session-start", "one", "41", json!({}));
+    let start = p.hooked("session-start", "after", "41", json!({ "source": "clear" }));
+    assert!(start.starts_with(" 1.1.1  + Like"), "{start}");
+
+    // a name with no file is told nothing, and the file is written; so for one that cannot be read, or is another name's
+    let file = files().remove(0);
+    let good = std::fs::read_to_string(&file).unwrap();
+    for (n, bad) in [None, Some("not toml [".to_string()), Some(good.replace("name = \"claude-", "name = \"other-"))].into_iter().enumerate() {
+        match &bad {
+            None => std::fs::remove_file(&file).unwrap(),
+            Some(text) => std::fs::write(&file, text).unwrap(),
+        }
+        yours_ok(&p, &["task", "edit", "k1b2", "--description", &format!("keep one like, the try number {n}")]);
+        assert_eq!(p.hooked("prompt", "after", "41", json!({})), "", "{bad:?}");
+        assert!(std::fs::read_to_string(&file).unwrap().contains("name = \"claude-"), "{bad:?}");
+    }
+
+    // with nothing held and no file: not one byte, and no file
+    assert_eq!(p.hooked("prompt", "two", "42", json!({})), "");
+    assert_eq!(files().len(), 1);
+
+    // where no file can be written, a hook says why and prints nothing, and a command goes on
+    std::fs::remove_dir_all(&folder).unwrap();
+    std::fs::write(&folder, "").unwrap();
+    let got = p.hook_raw(&["prompt"], &p.event("prompt", "after", json!({})), &[]);
+    assert_eq!((got.code, got.out.as_str()), (1, ""), "{got:?}");
+    assert!(got.err.starts_with("vnoc task hook: what was told was not written"), "{got:?}");
+    p.says("after", &["task", "next"], 1);
+    std::fs::write(p.root.join("blog/models/like.py"), LIKE_PY).unwrap();
+    p.says("after", &["task", "finish", "--changed", "built"], 0);
+    p.says("after", &["task", "take", "k1b2"], 0);
+}
+
+#[test]
+fn a_name_is_any_text_and_its_file_is_in_news_all_the_same_and_the_next_offered_has_its_flag() {
+    let p = planned(scratch("news-names"));
+    for (name, task) in [("a/../b", "k1b0"), ("Ben", "k1c3"), ("ben", "k1c1")] {
+        p.ok(&["task", "take", task, "--as", name]);
+    }
+    let folder = tasks::store_dir(&p.root).join("news");
+    let files: Vec<PathBuf> = std::fs::read_dir(&folder).unwrap().map(|e| e.unwrap().path()).collect();
+    assert_eq!(files.len(), 3, "{files:?}");
+    assert!(files.iter().all(|f| f.is_file()), "{files:?}");
+
+    yours_ok(&p, &["task", "drop", "k1b0", "no"]);
+    let prompt = |name: &str| {
+        let got = p.hook_raw(&["prompt", "--as", name], &p.event("prompt", "one", json!({})), &[]);
+        assert_eq!((got.code, got.err.as_str()), (0, ""), "{got:?}");
+        got.out.trim_end().to_string()
+    };
+    let said = prompt("a/../b");
+    assert!(said.ends_with("You hold nothing: `vnoc task next --as a/../b`"), "{said}");
+    // it runs: with nothing ready for the name it says why, and exits 1
+    let out = p.run(&["task", "next", "--as", "a/../b"]);
+    assert!(code(&out) <= 1, "{}", p.said(&out));
+    assert_eq!(prompt("Ben"), "");
+    assert_eq!(prompt("ben"), "");
+}
+
+#[test]
+fn a_long_news_is_cut_and_goes_before_the_brief_under_10000_characters() {
+    let p = hooked_project("news-long");
+    let words = "a long note about the store ".repeat(8);
+    for n in 0..60 {
+        p.ok(&["task", "note", &words, "--on", "k1b2", "--as", &format!("agent-{n:02}")]);
+    }
+    let start = p.hooked("session-start", "one", "41", json!({ "source": "resume" }));
+    assert!(start.chars().count() < 10_000, "{}", start.chars().count());
+    let (news, brief) = start.split_once("\n\n").unwrap();
+    let last = news.lines().last().unwrap();
+    assert!(last.starts_with("and ") && last.ends_with(" more lines of changes: `vnoc task outline k1b0`"), "{last}");
+    p.runs_what_is_printed("one", last);
+    let left: usize = last.split_whitespace().nth(1).unwrap().parse().unwrap();
+    assert_eq!(news.lines().count() - 1 + left, 60);
+    assert!(brief.starts_with(" 1.1.1  + Like"), "{brief}");
 }

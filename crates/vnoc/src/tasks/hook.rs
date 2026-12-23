@@ -15,6 +15,7 @@ use super::beat;
 use super::day;
 use super::id::TaskId;
 use super::log::{Log, Record};
+use super::news::{self, News};
 use super::plan::Plan;
 use super::serve::numbered;
 use super::sessions;
@@ -87,9 +88,14 @@ pub struct Given {
     pub now: i64,
 }
 
+/// How much of [`MOST`] a session's start keeps for its own text, however long the news is.
+const KEPT_FOR_START: usize = 2_000;
+
 /// What to print, and the exit.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Said {
+    /// what others changed, printed first and a blank line after it. Empty: nothing was
+    pub news: String,
     /// for standard output, without its last end of line. Empty: nothing at all is printed
     pub out: String,
     /// for standard error: the reminder, which Claude Code reads there when the exit is `2`
@@ -134,10 +140,24 @@ pub fn answer(event: Event, input: &Input, store: &mut Store, given: &Given) -> 
             if !switches.session_start {
                 return Ok(Said::default());
             }
-            Ok(session_start(&Asked::read(store, &env), given.now))
+            let asked = Asked::read(store, &env);
+            let news = told(&asked, &env)?.text(MOST - KEPT_FOR_START);
+            let room = MOST - taken_by(&news);
+            Ok(Said {
+                news,
+                ..session_start(&asked, given.now, room)
+            })
         }
-        // what others changed is commit 8b's
-        Event::Prompt => Ok(Said::default()),
+        Event::Prompt => {
+            if !switches.prompt {
+                return Ok(Said::default());
+            }
+            let news = told(&Asked::read(store, &env), &env)?;
+            Ok(Said {
+                news: news.text(MOST),
+                ..Said::default()
+            })
+        }
         Event::Edited => {
             if switches.edited {
                 let asked = Asked::read(store, &env);
@@ -160,6 +180,23 @@ pub fn answer(event: Event, input: &Input, store: &mut Store, given: &Given) -> 
             }
             Ok(pre_compact(&Asked::read(store, &env)))
         }
+    }
+}
+
+/// What the name is told now, kept before it is said: what could not be kept would be said at every prompt.
+fn told(asked: &Asked, env: &Env) -> Result<News, String> {
+    let news = news::look(asked.store, &asked.plan, &asked.name, env.as_flag.as_deref());
+    news.keep(asked.store.dir())
+        .map_err(|e| format!("what was told was not written: {e}"))?;
+    Ok(news)
+}
+
+/// The characters a text takes of what a hook prints, with the blank line after it.
+pub fn taken_by(news: &str) -> usize {
+    if news.is_empty() {
+        0
+    } else {
+        news.chars().count() + 2
     }
 }
 
@@ -295,7 +332,8 @@ impl<'s> Asked<'s> {
     }
 }
 
-fn session_start(asked: &Asked, now: i64) -> Said {
+/// The text of a session's start, in at most `room` characters.
+fn session_start(asked: &Asked, now: i64, room: usize) -> Said {
     let next = format!("`vnoc task next{}`", asked.as_flag);
     let started = asked.started();
     let line = |leaf: &TaskId| format!("you have started {}: {}", asked.label(leaf), asked.show(leaf));
@@ -308,7 +346,7 @@ fn session_start(asked: &Asked, now: i64) -> Said {
             };
         }
         [] => {}
-        several => return Said::text(fitted(several.iter().map(line).collect(), Vec::new())),
+        several => return Said::text(fitted(several.iter().map(line).collect(), Vec::new(), room)),
     }
     let held = asked.held();
     if !held.is_empty() {
@@ -316,7 +354,7 @@ fn session_start(asked: &Asked, now: i64) -> Said {
             .iter()
             .map(|t| format!("you hold {} · nothing is started: {next}", asked.counted(t)))
             .collect();
-        return Said::text(fitted(lines, Vec::new()));
+        return Said::text(fitted(lines, Vec::new(), room));
     }
 
     let beats = beat::all(asked.store.dir());
@@ -351,7 +389,7 @@ fn session_start(asked: &Asked, now: i64) -> Said {
         ));
     }
     tail.push("asked for something that has no task: add one first".to_string());
-    Said::text(fitted(lines, tail))
+    Said::text(fitted(lines, tail, room))
 }
 
 fn stop(asked: &Asked, id: &str, given: &Given) -> Result<Said, String> {
@@ -465,10 +503,10 @@ fn pre_compact(asked: &Asked) -> Said {
     Said::text(lines)
 }
 
-/// The lines, then the tail, under [`MOST`]: lines go from the end of the first ones, and the tail is always there.
-fn fitted(mut lines: Vec<String>, tail: Vec<String>) -> Vec<String> {
+/// The lines, then the tail, under `room`: lines go from the end of the first ones, and the tail is always there.
+fn fitted(mut lines: Vec<String>, tail: Vec<String>, room: usize) -> Vec<String> {
     let length = |l: &[String]| l.iter().map(|l| l.chars().count() + 1).sum::<usize>();
-    while lines.len() > 1 && length(&lines) + length(&tail) > MOST {
+    while lines.len() > 1 && length(&lines) + length(&tail) > room {
         lines.pop();
     }
     lines.extend(tail);

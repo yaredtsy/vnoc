@@ -27,6 +27,7 @@ use crate::tasks::day;
 use crate::tasks::ghost_tree::gone;
 use crate::tasks::id::TaskId;
 use crate::tasks::log::{FinishCheck, HandoffWhy, Log, Record, rounds};
+use crate::tasks::news::{self, News};
 use crate::tasks::plan::Plan;
 use crate::tasks::plan_file::Refusal;
 use crate::tasks::serve::numbered;
@@ -113,6 +114,9 @@ struct Said {
     /// the words said before the brief
     #[serde(skip)]
     words: String,
+    /// what others changed: said first
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    news: Vec<String>,
 }
 
 /// `over`: none for `next`; for `take`, whether `--over` was given.
@@ -125,21 +129,21 @@ async fn run(
 ) -> Result<(), Failure> {
     let env = Env::from_process(as_name);
     let ran = with_world(global, |world| {
+        let news = news_of(global, world, &env, as_name)?;
         let id = id
             .map(|id| pick(global, command, world.plan, id))
             .transpose()?;
         let was = match write(world, &env, id.as_ref(), over) {
             Ok(was) => was,
-            Err(Stop::Refused(refusals)) => {
-                return Err(super::you::print_refusals(global, command, &refusals));
-            }
+            Err(Stop::Refused(refusals)) => return Err(refused(global, world, command, &news, &refusals)),
             Err(Stop::Store(e)) => return Err(Failure::Environment(e.to_string())),
             Err(Stop::Unchecked(_)) => unreachable!("`next` and `take` run no check"),
         };
         // the plan as it is now
         let after = world.store.read();
         let computed = compute(&after.plan, world.ctx.code);
-        let said = said(world, &was, &after.plan, &computed, id.as_ref(), as_name);
+        let mut said = said(world, &was, &after.plan, &computed, id.as_ref(), as_name);
+        said.news = news.lines.clone();
         let nothing_started = match (&was.taking.answer, over) {
             (Answer::Start { .. } | Answer::Idle { .. }, _) => false,
             // `take` that claims, or takes over, did what it was asked
@@ -147,6 +151,7 @@ async fn run(
             (_, None) => true,
         };
         if global.json {
+            let _ = news.keep(world.store.dir());
             print_json(command, &said)?;
         } else {
             let mut text = said.words.clone();
@@ -158,6 +163,8 @@ async fn run(
             }
             out::text(&text)?;
         }
+        // what this command wrote, and what it holds now, is not told again; a file that cannot be written stops nothing
+        let _ = news.keep_after(world.store, &after.plan, &was.by.name);
         if nothing_started {
             return Err(Failure::NotStarted);
         }
@@ -209,6 +216,27 @@ fn write(world: &World, env: &Env, id: Option<&TaskId>, over: Option<bool>) -> R
         })
     })?;
     Ok(was)
+}
+
+/// What others changed (`tasks/news.rs`), made from the store before the command's own write. As text it is printed here, before anything else, also
+/// when the command is then refused; with `--json` it is in the answer, and counts as told when that is printed. With nothing to say the file is left
+/// as it is until the command has worked. A file that cannot be written never stops the command.
+fn news_of(global: &Global, world: &World, env: &Env, as_name: Option<&str>) -> Result<News, Failure> {
+    let news = news::look(world.store, world.plan, &by_of(world, env).name, as_name);
+    if !global.json && !news.lines.is_empty() {
+        out::text(&format!("{}\n\n", news.lines.join("\n")))?;
+        let _ = news.keep(world.store.dir());
+    }
+    Ok(news)
+}
+
+/// The reasons of a command that says what others changed.
+fn refused(global: &Global, world: &World, command: &'static str, news: &News, refusals: &[Refusal]) -> Failure {
+    // a command that is refused writes nothing but what it has said
+    if global.json && !news.lines.is_empty() {
+        let _ = news.keep(world.store.dir());
+    }
+    super::you::print_refusals_told(global, command, refusals, &news.lines)
 }
 
 /// The words, and the brief when there is one to print. `as_name`: `--as`, when the command had it: a line it offers runs under the same name.
@@ -411,6 +439,7 @@ fn said(
         open,
         brief,
         words,
+        news: Vec::new(),
     }
 }
 
@@ -831,6 +860,9 @@ struct FinishSaid {
     #[serde(skip_serializing_if = "Option::is_none")]
     held: Option<TaskId>,
     next: NextSaid,
+    /// what others changed: said first
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    news: Vec<String>,
 }
 
 pub async fn finish(global: &Global, args: &TaskFinishArgs) -> Result<(), Failure> {
@@ -843,6 +875,7 @@ pub async fn finish(global: &Global, args: &TaskFinishArgs) -> Result<(), Failur
         nothing: words(&args.nothing),
     };
     on_store(global, |world| {
+        let news = news_of(global, world, &env, args.as_name.as_deref())?;
         let id = args
             .id
             .as_deref()
@@ -898,7 +931,7 @@ pub async fn finish(global: &Global, args: &TaskFinishArgs) -> Result<(), Failur
         }
         let (about, first) = match decided {
             Ok(decided) if refusals.is_empty() => decided,
-            _ => return Err(stopped(global, COMMAND, Stop::Refused(refusals))),
+            _ => return Err(refused(global, world, COMMAND, &news, &refusals)),
         };
 
         let written = !first.leaves.is_empty() || !first.parents.is_empty();
@@ -914,6 +947,9 @@ pub async fn finish(global: &Global, args: &TaskFinishArgs) -> Result<(), Failur
                 match write_finish(world, &env, &about, &first.started, &note, &checked) {
                     Ok(closed) => break closed,
                     Err(Stop::Unchecked(more)) => wanted = more,
+                    Err(Stop::Refused(refusals)) => {
+                        return Err(refused(global, world, COMMAND, &news, &refusals));
+                    }
                     Err(stop) => return Err(stopped(global, COMMAND, stop)),
                 }
             };
@@ -937,8 +973,13 @@ pub async fn finish(global: &Global, args: &TaskFinishArgs) -> Result<(), Failur
                 (t, log)
             })
             .collect();
-        let (said, lines) = finish_said(&by, plan, &computed, &logs, &finishing, waited, &checked, written, world.ctx.now);
+        let (mut said, lines) = finish_said(&by, plan, &computed, &logs, &finishing, waited, &checked, written, world.ctx.now);
+        said.news = news.lines.clone();
+        if global.json {
+            let _ = news.keep(world.store.dir());
+        }
         printed(global, COMMAND, &said, &lines)?;
+        let _ = news.keep_after(world.store, plan, &by.name);
         if !written {
             return Err(Failure::NotStarted);
         }
@@ -1250,6 +1291,7 @@ fn finish_said(
         review,
         held,
         next,
+        news: Vec::new(),
     };
     (said, lines)
 }

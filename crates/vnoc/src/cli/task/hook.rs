@@ -85,16 +85,21 @@ async fn answered(global: &Global, args: &TaskHookArgs) -> Result<(String, Strin
     let said = hook::answer(event, &input, &mut store, &given)?;
     let out = match &said.brief {
         // what is held is in the store: with no index the line that names the leaf is said
-        Some(leaf) => brief_of(global, &input, &store, leaf, given.now)
+        Some(leaf) => brief_of(global, &input, &store, leaf, hook::MOST - hook::taken_by(&said.news), given.now)
             .await
             .unwrap_or(said.out),
         None => said.out,
     };
-    Ok((out.trim_end().to_string(), said.err, said.exit))
+    // what others changed comes first
+    let out: Vec<&str> = [said.news.as_str(), out.trim_end()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect();
+    Ok((out.join("\n\n"), said.err, said.exit))
 }
 
-/// The brief of a leaf, cut to what a hook may print, without colour. `None` when it cannot be made: no driver, or none that starts.
-async fn brief_of(global: &Global, input: &Input, store: &Store, leaf: &TaskId, now: i64) -> Option<String> {
+/// The brief of a leaf, cut to `room` characters, without colour. `None` when it cannot be made: no driver, or none that starts.
+async fn brief_of(global: &Global, input: &Input, store: &Store, leaf: &TaskId, room: usize, now: i64) -> Option<String> {
     let drivers = driver_paths(
         &global.driver,
         std::env::var_os("VNOC_DRIVERS").as_deref(),
@@ -128,5 +133,5 @@ async fn brief_of(global: &Global, input: &Input, store: &Store, leaf: &TaskId, 
         today: day::today(),
         now,
     };
-    brief::make(&ctx, leaf).map(|brief| parts::cut(&brief, hook::MOST))
+    brief::make(&ctx, leaf).map(|brief| parts::cut(&brief, room))
 }
