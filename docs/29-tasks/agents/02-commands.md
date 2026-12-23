@@ -108,7 +108,7 @@ One line for each kind and each who: several tasks give the count, the first fiv
 |---|---|
 | **a command with no id means the started leaf** under what this session's name holds: `note`, `touch`, `finish`, `hand-back`, `ask` | an agent types the least possible; and cannot write to a leaf it does not hold |
 | **with nothing started, it is refused, and writes nothing.** With leaves left under the task held, the one line offered is `vnoc task next`. With nothing left under it, it is the line that closes the part: `vnoc task finish <the task held>`, or `hand-back` when none of it was done. Never with the words that were typed | the words of one leaf would close the whole part |
-| **in an answer, *you* is who reads it.** To an agent the user is *the user*: *assigned the user*, *waits for the user's yes*, *needs the user*. To the user the same lines say *you*. `--json` keeps the stored word, `you` | an agent that reads *assigned you* takes it for itself |
+| **in an answer, *you* is who reads it.** To an agent the user is *the user*, in every command's answer and refusal: *assigned the user*, *waits for the user's yes*, *needs the user*, *nothing waits for the user*. To the user, and on the screens, the same lines say *you*. `--json` and `show --log` keep the stored words | an agent that reads *assigned you* takes it for itself |
 | **`<id>` is a task's id, never its number.** The start of an id is enough when one task has it. A text that is the number of a task, and no task's exact id, is refused by every command, `--to`, `--under`, `--on`, `--before`, `--after` and `--without` too, with the id: *1 is a number, and numbers move: Add likes is `w6j1`*. Nothing is written | numbers move when the plan does, and a number can also be the start of another task's id: a wrong `drop` or `delete` is worse than one more line |
 | **held is not started.** A claim (`[claim]`) is on any task and reserves everything under it: its leaves stay `todo`, *reserved*, ready for the holder only. A started leaf is `doing`. `next` and `take` write the claim and start one leaf, under the store's lock, from the plan read there | two sessions never get one leaf |
 | **one claim for a name**, you too, and one or none on any path from the top to a leaf | one way through the code |
@@ -316,7 +316,7 @@ tasks as a unit still *proposed* writes nothing, and the answer says so, so that
 
 ```
 already proposed: likes (k1a0), the same 5 tasks. Nothing written.
-  it waits for your approval: vnoc task turn
+  it waits for the user's approval: vnoc task turn
   to change it:  vnoc task plan --replace k1a0 --file <file>
   to see it:     vnoc task show k1a0
 ```

@@ -16,7 +16,7 @@ use crate::tasks::plan::{Plan, fold_with};
 use crate::tasks::store::{Change, StoreError};
 use crate::tasks::task::{Need, Role, Stored, TaskFile, Touch, Words};
 use crate::tasks::told::{self, ListNotes};
-use crate::tasks::who::By;
+use crate::tasks::who::{By, Reader};
 
 /// What the file is for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,7 +127,7 @@ impl Checked {
     /// Puts the change on the write: every new task whole, the tasks that were rewritten, what is swapped out. `by` is who it is by **now**, under the lock
     /// (a session's first write has taken its name).
     pub fn write(&self, change: &mut Change, by: &str, now: &str) -> Result<(), StoreError> {
-        self.claims_still_allow(change)?;
+        self.claims_still_allow(change, Reader::of(by))?;
         if let Some((entry, tasks)) = &self.trash {
             change.trash_tasks(entry, tasks)?;
         }
@@ -163,7 +163,7 @@ impl Checked {
 impl Checked {
     /// `next` and `take` write while another command is being checked: read under the lock, a task that is rewritten must have the claim the check saw
     /// and not have been started since, a move must still break no claim, and nothing that goes to the trash may be held.
-    fn claims_still_allow(&self, change: &Change) -> Result<(), StoreError> {
+    fn claims_still_allow(&self, change: &Change, to: Reader) -> Result<(), StoreError> {
         let plan = change.plan();
         let again = |id: &TaskId| {
             StoreError::Refused(format!(
@@ -182,7 +182,7 @@ impl Checked {
             }
             if now.file.parent != re.file.parent
                 && let Some((why, fix)) =
-                    crate::tasks::work::move_breaks(&plan, &re.id, re.file.parent.as_ref(), false)
+                    crate::tasks::work::move_breaks(&plan, &re.id, re.file.parent.as_ref(), false, to)
             {
                 return Err(StoreError::Refused(format!("{why}. {fix}")));
             }
@@ -498,10 +498,11 @@ impl<'a> B<'a> {
                         .chain(plan.children(&draft))
                         .any(|t| plan.state(t) == Some(Stored::Todo))
                 {
+                    let to = Reader::of(&self.ctx.by.name);
                     self.refuse(
                         Some(draft.as_str()),
-                        format!("{} is approved: planning its part again is a change of the plan that waits for your yes", said(plan, &draft)),
-                        "ask the user, or have it done by you",
+                        format!("{} is approved: planning its part again is a change of the plan that waits for {} yes", said(plan, &draft), to.users()),
+                        format!("ask {} to do it", to.user()),
                     );
                 }
                 let mut under = Vec::new();
@@ -537,6 +538,7 @@ impl<'a> B<'a> {
                     .iter()
                     .find_map(|t| Some((t, plan.task(t)?.file.claim.as_ref()?.who.clone())))
                 {
+                    let who = Reader::of(&self.ctx.by.name).name(&who);
                     self.refuse(
                         Some(draft.as_str()),
                         format!(

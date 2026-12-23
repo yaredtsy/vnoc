@@ -22,7 +22,7 @@ use crate::tasks::plan::Plan;
 use crate::tasks::plan_file::{Refusal, said};
 use crate::tasks::serve::numbered;
 use crate::tasks::store::{Store, StoreError, TrashEntry};
-use crate::tasks::who::{self, Env};
+use crate::tasks::who::{self, Env, Reader};
 use crate::tours::time;
 
 // ------------------------------------------------------------------------------------------------------------------ the answers
@@ -113,7 +113,7 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 }
 
 /// The answer as text: what happened, and what to do next.
-pub(crate) fn answer_text(plan: &Plan, done: &Done, trash: Option<&TrashEntry>) -> String {
+pub(crate) fn answer_text(plan: &Plan, done: &Done, trash: Option<&TrashEntry>, to: Reader) -> String {
     let mut out = String::new();
     match &done.report {
         Report::Approve {
@@ -154,8 +154,12 @@ pub(crate) fn answer_text(plan: &Plan, done: &Done, trash: Option<&TrashEntry>) 
         Report::SendBack {
             task, line, again, ..
         } => {
+            let or_delete = match to {
+                Reader::User => "Or you delete it",
+                Reader::Agent => "Or the user deletes it",
+            };
             out.push_str(&format!(
-                "sent back: {} · it stays proposed\n  \"{line}\"\n  It is the first thing in the brief of {task} (`vnoc task show {task}`). The agent sends the plan again:\n    {again}\n  Or you delete it: vnoc task delete {task}\n",
+                "sent back: {} · it stays proposed\n  \"{line}\"\n  It is the first thing in the brief of {task} (`vnoc task show {task}`). The agent sends the plan again:\n    {again}\n  {or_delete}: vnoc task delete {task}\n",
                 name(plan, task)
             ));
         }
@@ -212,7 +216,7 @@ pub(crate) fn answer_text(plan: &Plan, done: &Done, trash: Option<&TrashEntry>) 
                     "  V-NOC changes no code. To take it out: plan a removal, or use git.\n",
                 );
             }
-            out.push_str(&let_go_text(plan, let_go));
+            out.push_str(&let_go_text(plan, let_go, to));
         }
         Report::Delete {
             task,
@@ -228,7 +232,7 @@ pub(crate) fn answer_text(plan: &Plan, done: &Done, trash: Option<&TrashEntry>) 
             ));
             waiting_text(&mut out, waiting);
             out.push_str(&format!("  to put it back: vnoc task restore {entry}\n"));
-            out.push_str(&let_go_text(plan, let_go));
+            out.push_str(&let_go_text(plan, let_go, to));
         }
     }
     out
@@ -257,13 +261,13 @@ fn waiting_text(out: &mut String, waiting: &[act::Waiting]) {
 }
 
 /// *claude-A held 2 add comment: let go*, one line for each claim that went.
-fn let_go_text(plan: &Plan, let_go: &[act::LetGo]) -> String {
+fn let_go_text(plan: &Plan, let_go: &[act::LetGo], to: Reader) -> String {
     let_go
         .iter()
         .map(|claim| {
             format!(
                 "  {} held {}: let go\n",
-                claim.who,
+                to.name(&claim.who),
                 numbered(plan, &claim.task)
             )
         })
@@ -332,7 +336,7 @@ async fn run(
                 },
             )
         } else {
-            out::text(&answer_text(world.plan, &done, trash.as_ref()))
+            out::text(&answer_text(world.plan, &done, trash.as_ref(), Reader::of(&by.name)))
         }
     })
     .await?;
@@ -408,7 +412,7 @@ pub async fn answer(global: &Global, args: &TaskAnswerArgs) -> Result<(), Failur
         let who = act::who(&by, &env);
         let now = time::now();
         let (answered, rev) =
-            match act::answer_now(world.store, world.ctx.code, &who, &id, &said_so, &now) {
+            match act::answer_now(world.store, world.ctx.code, &who, Reader::of(&by.name), &id, &said_so, &now) {
                 Ok(ok) => ok,
                 Err(NotAnswered::Refused(refusals)) => {
                     return Err(print_refusals(global, COMMAND, &refusals));
@@ -651,9 +655,10 @@ pub async fn kinds(
             ))
         } else {
             out::text(&format!(
-                "wrote {} to {}: yours to edit\n",
+                "wrote {} to {}: {} to edit\n",
                 wrote.join(" · "),
-                crate::tasks::kinds::FILE
+                crate::tasks::kinds::FILE,
+                Reader::of(&by.name).users()
             ))
         };
     }

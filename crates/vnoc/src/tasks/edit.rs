@@ -24,7 +24,7 @@ use super::task::{Children, CommitMark, Doc, Need, Reviewer, Role, Stored, TaskF
 use super::told::Notes;
 use super::turn;
 use super::when::{Name, Who, who};
-use super::who::{By, Kind as ByKind};
+use super::who::{By, Kind as ByKind, Reader};
 
 // ------------------------------------------------------------------------------------------------------------------ what a task allows
 
@@ -79,7 +79,8 @@ fn not_held(by: &By, what: &str) -> (String, &'static str) {
     if by.kind == ByKind::Unknown {
         (
             format!(
-                "{what} is yours or its holder's, and this command cannot tell who runs it: no terminal, no agent program's variables, no `--as`"
+                "{what} is {} or its holder's, and this command cannot tell who runs it: no terminal, no agent program's variables, no `--as`",
+                Reader::Agent.users()
             ),
             "run it again with `--as you`",
         )
@@ -376,10 +377,11 @@ pub fn edit(ctx: &Ctx, id: &TaskId, spec: &EditSpec) -> Checked {
     }
     if let Some(due) = &spec.due {
         if !ctx.by.is_you() {
+            let to = Reader::of(&ctx.by.name);
             refusals.push(Refusal::new(
                 Some(&label),
-                "a date is yours: an agent does not change when a task is due",
-                format!("`vnoc task edit {id} --due {due}` by you"),
+                format!("a date is {}: an agent does not change when a task is due", to.users()),
+                format!("`vnoc task edit {id} --due {due}` by {}", to.user()),
             ));
         } else {
             let wanted = match due.trim() {
@@ -1185,7 +1187,7 @@ pub fn move_to(ctx: &Ctx, id: &TaskId, to: &MoveTo) -> Checked {
         return refused(refusal.task.as_deref(), refusal.why, refusal.fix);
     }
     if parent != node.file.parent
-        && let Some((why, fix)) = super::work::move_breaks(plan, id, parent.as_ref(), true)
+        && let Some((why, fix)) = super::work::move_breaks(plan, id, parent.as_ref(), true, Reader::of(&ctx.by.name))
     {
         return refused(Some(&label), why, fix);
     }

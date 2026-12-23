@@ -36,7 +36,7 @@ use crate::tasks::serve::{self, DoAnswer, DoRefusal, Stamp, TaskAnswer};
 use crate::tasks::store::{Store, StoreError, TrashEntry};
 use crate::tasks::task::Role;
 use crate::tasks::told::ListNotes;
-use crate::tasks::who::{self, Env};
+use crate::tasks::who::{self, Env, Reader};
 use crate::tours::time;
 use crate::watchdog::timed;
 
@@ -787,7 +787,7 @@ fn do_answer(
     let code = IndexCode::new(project, index);
     let loaded = store.read();
     let who = Who::You { through: None };
-    match act::answer_now(store, &code, &who, id, said_so, &time::now()) {
+    match act::answer_now(store, &code, &who, Reader::User, id, said_so, &time::now()) {
         Ok((answered, _)) => DoAnswer {
             ok: true,
             text: you::answered_text(&loaded.plan, &answered),
@@ -902,7 +902,7 @@ fn do_verb(state: &State, params: &protocol::TasksDoParams) -> Result<DoAnswer, 
             {
                 Ok((trash, _)) => DoAnswer {
                     ok: true,
-                    text: you::answer_text(&loaded.plan, &done, trash.as_ref()),
+                    text: you::answer_text(&loaded.plan, &done, trash.as_ref(), Reader::User),
                     refusals: Vec::new(),
                 },
                 Err(e @ (StoreError::Refused(_) | StoreError::NoSuchTask(_))) => {
@@ -944,7 +944,7 @@ fn write_checked(store: &Store, checked: &Checked, by: &str) -> DoAnswer {
     match writer.write::<(), StoreError>(|change| checked.write(change, by, &now)) {
         Ok(_) => DoAnswer {
             ok: true,
-            text: plan_answer::answer_text(checked, &checked.answer, true, &store.read().plan),
+            text: plan_answer::answer_text(checked, &checked.answer, true, &store.read().plan, Reader::User),
             refusals: Vec::new(),
         },
         Err(e @ (StoreError::Refused(_) | StoreError::NoSuchTask(_))) => refused(&[Refusal::new(

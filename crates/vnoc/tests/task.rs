@@ -2106,7 +2106,7 @@ fn an_agents_title_and_description_are_a_proposal_that_changes_nothing_and_is_on
         0,
     );
     assert!(
-        said.contains("proposed on 1.1.1: it waits for your yes (`vnoc task turn`)"),
+        said.contains("proposed on 1.1.1: it waits for the user's yes (`vnoc task turn`)"),
         "{said}"
     );
     assert!(
@@ -2225,7 +2225,7 @@ fn your_yes_makes_it_and_your_no_keeps_why_and_both_take_the_row_away() {
         &["task", "answer", "k1b1", "yes", "--as", "claude-B"],
     );
     assert!(
-        refused.contains("`answer` is yours: claude-B is an agent"),
+        refused.contains("`answer` is the user's: claude-B is an agent"),
         "{refused}"
     );
     let out = p.run(&["task", "answer", "k1b1", "yes"]);
@@ -3729,7 +3729,7 @@ fn a_date_that_is_not_a_day_is_refused_and_an_agents_edit_of_a_date_is_refused()
         .output()
         .unwrap();
     assert_eq!(code(&out), 2, "{}", p.said(&out));
-    assert!(p.said(&out).contains("a date is yours"), "{}", p.said(&out));
+    assert!(p.said(&out).contains("a date is the user's"), "{}", p.said(&out));
     assert!(
         !p.ok(&["task", "show", "k1b3"]).contains("due"),
         "nothing was written"
@@ -4340,7 +4340,7 @@ fn kinds_defaults_writes_the_ones_the_file_does_not_have_for_you_and_is_refused_
         .output()
         .unwrap();
     assert_eq!(code(&agent), 2, "{}", p.said(&agent));
-    assert!(p.said(&agent).contains("`kinds --defaults` is yours"), "{}", p.said(&agent));
+    assert!(p.said(&agent).contains("`kinds --defaults` is the user's"), "{}", p.said(&agent));
     assert_eq!(vnoc_toml(&p), edited);
     // you: the one it does not have is written at the end, and the edited one is as it was
     let said = p.ok(&["task", "kinds", "--defaults", "--as", "you"]);
@@ -5296,6 +5296,68 @@ fn a_part_planned_again_does_not_take_a_held_task_to_the_trash() {
     assert_eq!(before, tasks::snapshot(&p.root), "nothing written");
 }
 
+/// Every command says *the user* to an agent, as `next` and the brief do. To the user it is still *you* and *your*, and `--json` keeps the stored words.
+#[test]
+fn every_command_says_the_user_to_an_agent() {
+    let p = planned(scratch("says-the-user"));
+    // a read takes no `--as`: the user at a terminal is the name `you`, which a test says by the variable
+    let users = |args: &[&str]| {
+        let out = p.command(args).env("VNOC_AGENT", "you").output().unwrap();
+        assert_eq!(code(&out), 0, "{args:?}: {}", p.said(&out));
+        p.stable(&text(&out.stdout))
+    };
+    // `plan`: the same plan sent again, by an agent whose first one nobody approved
+    let again = p.plan_text("rename.toml", By::Agent("session-b"), &[]);
+    let again = p.stable(&text(&again.stdout));
+    assert!(again.contains("it waits for the user's approval: vnoc task turn"), "{again}");
+    for unit in ["follows", "rename"] {
+        let id = p.id(if unit == "follows" { "f2w0" } else { "d3r0" });
+        yours_ok(&p, &["task", "approve", &id]);
+    }
+    assert_eq!(p.says("one", &["task", "turn"], 0), "nothing waits for the user\n");
+    assert_eq!(users(&["task", "turn"]), "nothing waits for you\n");
+
+    // `add`
+    let added = p.says("one", &["task", "add", "trim", "--under", "k1b0", "--creates", "blog/store/likes.py::trim", "--node-kind", "function", "--description", "take the old likes away"], 0);
+    assert!(added.contains("proposed: it waits for the user's approval (`vnoc task turn`)"), "{added}");
+
+    // the user's leaf: the state and the holder, in `list`, `outline` and `path`
+    tasks::patch_task(&p.root, &p.id("k1b1"), |t| format!("assigned = \"you\"\n{t}"));
+    let theirs = p.id("k1c3");
+    p.yours_says(&["task", "take", &theirs]);
+    let mine = p.id("k1b2");
+    for args in [
+        &["task", "list", "--all"][..],
+        &["task", "outline"],
+        &["task", "path", "k1b2", "--to", "k1b1"],
+    ] {
+        let agent = p.says("one", args, 0);
+        assert!(agent.contains("needs the user") && !agent.contains("needs you"), "{args:?}: {agent}");
+        let yours = users(args);
+        assert!(yours.contains("needs you") && !yours.contains("needs the user"), "{args:?}: {yours}");
+    }
+    let listed = p.says("one", &["task", "list", "--all"], 0);
+    assert!(listed.lines().any(|l| l.contains("the user") && l.contains("create_app")), "held by the user: {listed}");
+    let json = p.says("one", &["task", "list", "--all", "--json"], 0);
+    assert!(json.contains("\"needs you\"") && json.contains("\"held_by\":\"you\""), "the data keeps the words: {json}");
+
+    // `edit`: a proposal, and what only the user may do
+    p.says("one", &["task", "take", &mine], 0);
+    let edited = p.says("one", &["task", "edit", &mine, "--description", "keep one like for a user and a post"], 0);
+    assert!(edited.contains("it waits for the user's yes (`vnoc task turn`)"), "{edited}");
+    let due = p.refuses("one", &["task", "edit", &mine, "--due", "2027-01-01"]);
+    assert!(due.contains("a date is the user's") && due.contains("by the user"), "{due}");
+    let approve = p.refuses("one", &["task", "approve", &mine, "--as", "claude-A"]);
+    assert!(approve.contains("`approve` is the user's") && approve.contains("what waits for the user"), "{approve}");
+
+    // the verbs that are the user's, run by an agent's program with no name given (`you, through claude`): the agent still reads them
+    let added = id_titled(&p, "trim");
+    let back = p.says("one", &["task", "send-back", &added, "not yet"], 0);
+    assert!(back.contains("Or the user deletes it: vnoc task delete"), "{back}");
+    let dropped = p.says("one", &["task", "drop", &theirs, "no longer wanted"], 0);
+    assert!(dropped.contains("the user held 1.2.3 create_app: let go"), "{dropped}");
+}
+
 #[test]
 fn what_is_yours_is_never_given_to_an_agent() {
     let p = planned(scratch("yours-never"));
@@ -5314,6 +5376,7 @@ fn what_is_yours_is_never_given_to_an_agent() {
     // named, it is started and finished, and both answers say whose it is
     let taken = p.says("one", &["task", "take", "k1b1"], 0);
     assert!(taken.contains("\n it is assigned to the user\n"), "{taken}");
+    assert_eq!(taken.matches("it is assigned to").count(), 1, "said once: {taken}");
     assert!(taken.contains("\n assigned the user\n"), "the brief: {taken}");
     assert!(!taken.contains("assigned to you") && !taken.contains("assigned you"), "{taken}");
     assert_eq!(state_of(&p, "k1b1"), "doing");
@@ -6774,7 +6837,7 @@ fn a_half_of_a_refused_node_that_would_be_refused_too_says_why_and_is_not_offere
         ],
     );
     assert!(
-        said.contains("refused: 2 reasons") && said.contains("a date is yours"),
+        said.contains("refused: 2 reasons") && said.contains("a date is the user's"),
         "{said}"
     );
     let lines = lines_offered(&said);

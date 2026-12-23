@@ -27,7 +27,7 @@ use crate::tasks::plan_file::answer::Answer;
 use crate::tasks::plan_file::{self, Checked, Ctx, Intent, Refusal};
 use crate::tasks::store::{Store, StoreError};
 use crate::tasks::task::Role;
-use crate::tasks::who::{self, Env};
+use crate::tasks::who::{self, Env, Reader};
 use crate::tours::time;
 
 // ------------------------------------------------------------------------------------------------------------------ the common walk
@@ -210,7 +210,7 @@ async fn run(
         return Err(print_refusals(global, verb, &checked.refusals));
     }
     if let Some(already) = &checked.already {
-        return said_already(global, verb, already);
+        return said_already(global, verb, Reader::of(&by.name), already);
     }
     let nothing_to_write =
         checked.new.is_empty() && checked.rewritten.is_empty() && checked.trash.is_none();
@@ -226,6 +226,7 @@ async fn run(
             None,
             &by.text(),
             plan,
+            Reader::of(&by.name),
         );
     }
     let mut store = world.store.clone();
@@ -258,12 +259,14 @@ async fn run(
         Some(rev),
         &by_text,
         &after.plan,
+        Reader::of(&by.name),
     )
 }
 
 fn said_already(
     global: &Global,
     verb: Verb,
+    to: Reader,
     already: &crate::tasks::plan_file::answer::Already,
 ) -> Result<(), Failure> {
     if global.json {
@@ -283,8 +286,8 @@ fn said_already(
         );
     }
     out::text(&format!(
-        "already proposed: {} ({}), the same {} tasks. Nothing written.\n  it waits for your approval: vnoc task turn\n  to change it:  vnoc task plan --replace {} --file <file>\n  to see it:     vnoc task show {}\n",
-        already.title, already.id, already.tasks, already.id, already.id
+        "already proposed: {} ({}), the same {} tasks. Nothing written.\n  it waits for {} approval: vnoc task turn\n  to change it:  vnoc task plan --replace {} --file <file>\n  to see it:     vnoc task show {}\n",
+        already.title, already.id, already.tasks, to.users(), already.id, already.id
     ))
 }
 
@@ -300,6 +303,7 @@ fn print_answer(
     rev: Option<u64>,
     by: &str,
     plan: &Plan,
+    to: Reader,
 ) -> Result<(), Failure> {
     if global.json {
         return print_json(
@@ -315,7 +319,7 @@ fn print_answer(
             },
         );
     }
-    out::text(&answer_text(checked, answer, written, plan))
+    out::text(&answer_text(checked, answer, written, plan, to))
 }
 
 fn plural(n: usize, one: &str, many: &str) -> String {
@@ -323,7 +327,7 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 }
 
 /// The answer as text, for a person and for an agent in a loop with a shell.
-pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Plan) -> String {
+pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Plan, to: Reader) -> String {
     let mut out = String::new();
     let tasks = &answer.tasks;
     let state = tasks.first().map_or("", |t| t.state.as_str());
@@ -347,10 +351,10 @@ pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Pla
                 first.line.as_str()
             };
             let waits = match state {
-                "proposed" => "proposed: it waits for your approval (`vnoc task turn`)",
-                "todo" => "approved as written: your plan is your approval",
-                "draft" => "a draft: it is split when work on it is about to start",
-                other => other,
+                "proposed" => format!("proposed: it waits for {} approval (`vnoc task turn`)", to.users()),
+                "todo" => format!("approved as written: {0} plan is {0} approval", to.users()),
+                "draft" => "a draft: it is split when work on it is about to start".to_string(),
+                other => other.to_string(),
             };
             format!(
                 "{verb}: {what} ({}) · {} · {waits}\n",
@@ -369,8 +373,9 @@ pub fn answer_text(checked: &Checked, answer: &Answer, written: bool, plan: &Pla
             } else if !answer.proposed.is_empty() {
                 // what was proposed, and what else of the same command was made
                 let mut head = format!(
-                    "proposed on {}: it waits for your yes (`vnoc task turn`)\n",
-                    changed.join(" · ")
+                    "proposed on {}: it waits for {} yes (`vnoc task turn`)\n",
+                    changed.join(" · "),
+                    to.users()
                 );
                 for words in &answer.proposed {
                     head.push_str(&format!("  {words}\n"));

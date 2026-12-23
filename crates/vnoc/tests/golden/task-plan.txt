@@ -1,4 +1,4 @@
-planned: Add likes (t001) · 9 tasks · proposed: it waits for your approval (`vnoc task turn`)
+planned: Add likes (t001) · 9 tasks · proposed: it waits for the user's approval (`vnoc task turn`)
   1      t001  Add likes
   1.1    t002  Store likes
   1.1.1  t003  + blog/models/like.py::Like  ┄ ghost

@@ -20,6 +20,7 @@ use crate::tasks::path::{self, Asked, At, Go, Route, Standing, Writer, state_wor
 use crate::tasks::serve::{NO_TASKS, log_words};
 use crate::tasks::told::{self, Source};
 use crate::tasks::turn::{self, Kind, Row};
+use crate::tasks::who::Reader;
 
 fn no_tasks(global: &Global, command: &'static str) -> Result<(), Failure> {
     if global.json {
@@ -99,7 +100,9 @@ struct Listed {
 }
 
 pub async fn list(global: &Global, args: &TaskListArgs) -> Result<(), Failure> {
+    let mut to = Reader::Agent;
     let shown = with_world(global, |w| {
+        to = w.ctx.reader;
         let under = args
             .id
             .as_deref()
@@ -137,7 +140,7 @@ pub async fn list(global: &Global, args: &TaskListArgs) -> Result<(), Failure> {
     if global.json {
         return print_json("task list", listed);
     }
-    out::text(&list_text(&listed, global.quiet))
+    out::text(&list_text(&listed, global.quiet, to))
 }
 
 fn row_of(w: &World, id: &TaskId) -> ListRow {
@@ -175,7 +178,7 @@ fn row_of(w: &World, id: &TaskId) -> ListRow {
     }
 }
 
-fn list_text(listed: &Listed, quiet: bool) -> String {
+fn list_text(listed: &Listed, quiet: bool, to: Reader) -> String {
     let mut out = String::new();
     if listed.tasks.is_empty() {
         let said = match &listed.under {
@@ -195,7 +198,7 @@ fn list_text(listed: &Listed, quiet: bool) -> String {
                         .or_else(|| t.key.clone())
                         .unwrap_or_default(),
                     format!("{} {}", t.glyph, t.title),
-                    t.shown.clone(),
+                    to.state(&t.shown).to_string(),
                 ];
                 if t.leaves > 0 {
                     row.push(format!("{} of {}", t.done, t.leaves));
@@ -203,7 +206,7 @@ fn list_text(listed: &Listed, quiet: bool) -> String {
                     row.push(String::new());
                 }
                 if let Some(who) = &t.held_by {
-                    row.push(who.clone());
+                    row.push(to.name(who).to_string());
                 }
                 if let Some(words) = &t.quiet {
                     row.push(words.clone());
@@ -589,8 +592,10 @@ struct TurnRow {
 
 pub async fn turn(global: &Global) -> Result<(), Failure> {
     let mut now = 0;
+    let mut to = Reader::Agent;
     let made = with_world(global, |w| {
         now = w.ctx.now;
+        to = w.ctx.reader;
         let rows = turn::your_turn(w.plan, w.computed, w.ctx.logs)
             .into_iter()
             .map(|row| TurnRow {
@@ -609,7 +614,7 @@ pub async fn turn(global: &Global) -> Result<(), Failure> {
         return print_json("task turn", turn);
     }
     if turn.rows.is_empty() {
-        return out::text("nothing waits for you\n");
+        return out::text(&format!("nothing waits for {}\n", to.user()));
     }
     out::text(&aligned_turn(&turn, now))
 }
@@ -687,7 +692,7 @@ pub async fn path(global: &Global, args: &TaskPathArgs) -> Result<(), Failure> {
         if global.json {
             print_json(COMMAND, route)
         } else {
-            out::text(&path_text(&route, style::terminal_width()))
+            out::text(&path_text(&route, style::terminal_width(), w.ctx.reader))
         }
     })
     .await?;
@@ -715,20 +720,20 @@ fn neither(global: &Global, w: &World, text: &str, nodes: &[Address]) -> Failure
 }
 
 /// Who holds it, as the line of a step says it: the name, or *nobody has it* for a leaf that somebody could.
-fn holder_words(at: &At) -> Option<String> {
+fn holder_words(at: &At, to: Reader) -> Option<String> {
     let open = matches!(
         at.state,
         "ready" | "reserved" | "waiting" | "doing" | "needs you" | "review"
     );
     match &at.held_by {
-        Some(name) => Some(name.clone()),
+        Some(name) => Some(to.name(name).to_string()),
         None => (open && at.leaves.is_none()).then(|| "nobody has it".to_string()),
     }
 }
 
 /// The path as lines: the arrow, the number, the mark and the words, the state and who holds it, the description, which is cut to the terminal's width (`width`;
 /// none: a pipe, nothing is cut). Then what is true at the end.
-fn path_text(route: &Route, width: Option<usize>) -> String {
+fn path_text(route: &Route, width: Option<usize>, to: Reader) -> String {
     let rows: Vec<[String; 4]> = route
         .steps
         .iter()
@@ -745,11 +750,11 @@ fn path_text(route: &Route, width: Option<usize>) -> String {
             if route.above_both.as_deref() == Some(s.at.id.as_str()) && route.steps.len() > 1 {
                 state.push("the lowest task above both".to_string());
             }
-            state.push(state_words(s.at.state).to_string());
+            state.push(to.state(state_words(s.at.state)).to_string());
             if let (Some(done), Some(leaves)) = (s.at.done, s.at.leaves) {
                 state.push(format!("{done} of {leaves}"));
             }
-            state.extend(holder_words(&s.at));
+            state.extend(holder_words(&s.at, to));
             [
                 format!("{arrow}  {}", s.at.number.as_deref().unwrap_or("")),
                 format!("{} {}", s.at.mark, s.at.title),
@@ -785,7 +790,7 @@ fn path_text(route: &Route, width: Option<usize>) -> String {
         }
         text.push('\n');
     }
-    let said = end_lines(route);
+    let said = end_lines(route, to);
     if !said.is_empty() {
         if !text.is_empty() {
             text.push('\n');
@@ -811,18 +816,18 @@ fn names(writers: &[Writer]) -> String {
 }
 
 /// `waiting, nobody has it`.
-fn state_and_holder(at: &At) -> String {
-    let mut said = state_words(at.state).to_string();
+fn state_and_holder(at: &At, to: Reader) -> String {
+    let mut said = to.state(state_words(at.state)).to_string();
     match &at.held_by {
-        Some(name) => said.push_str(&format!(", {name} has it")),
-        None if holder_words(at).is_some() => said.push_str(", nobody has it"),
+        Some(name) => said.push_str(&format!(", {} has it", to.name(name))),
+        None if holder_words(at, to).is_some() => said.push_str(", nobody has it"),
         None => {}
     }
     said
 }
 
 /// What is true at the end of a path that was asked for a node: nothing for one asked for a task.
-fn end_lines(route: &Route) -> Vec<String> {
+fn end_lines(route: &Route, to: Reader) -> Vec<String> {
     let end = &route.end;
     let (Some(node), Some(stands)) = (end.node.as_deref(), end.stands) else {
         return Vec::new();
@@ -850,13 +855,13 @@ fn end_lines(route: &Route) -> Vec<String> {
     };
     let one = |w: &Writer| {
         if mine {
-            format!("You are the task that {}: {}.", verb(w), state_words(w.at.state))
+            format!("You are the task that {}: {}.", verb(w), to.state(state_words(w.at.state)))
         } else {
             format!(
                 "{} {}: {}. {waits}",
                 names(std::slice::from_ref(w)),
                 verb(w),
-                state_and_holder(&w.at)
+                state_and_holder(&w.at, to)
             )
             .trim_end()
             .to_string()
@@ -873,7 +878,7 @@ fn end_lines(route: &Route) -> Vec<String> {
                 vec![
                     format!("  {}", w.at.number.as_deref().unwrap_or(&w.at.id)),
                     format!("{} {}", w.at.mark, w.at.title),
-                    state_and_holder(&w.at),
+                    state_and_holder(&w.at, to),
                 ]
             })
             .collect();
@@ -967,7 +972,9 @@ struct Outlined {
 }
 
 pub async fn outline(global: &Global, args: &TaskOutlineArgs) -> Result<(), Failure> {
+    let mut to = Reader::Agent;
     let made = with_world(global, |w| {
+        to = w.ctx.reader;
         let from = args
             .id
             .as_deref()
@@ -985,7 +992,7 @@ pub async fn outline(global: &Global, args: &TaskOutlineArgs) -> Result<(), Fail
     if global.json {
         return print_json("task outline", outlined);
     }
-    out::text(&brief::print_outline(&outlined.rows, &Paint))
+    out::text(&brief::print_outline(&outlined.rows, &Paint, to))
 }
 
 #[cfg(test)]
@@ -1024,16 +1031,16 @@ mod tests {
                 command: None,
             },
         };
-        let whole = path_text(&route, None);
+        let whole = path_text(&route, None, Reader::User);
         assert!(whole.ends_with("than the line holds\n"), "{whole}");
         let before = whole.find("a description").unwrap();
         let before = whole[..before].chars().count();
-        let cut = path_text(&route, Some(before + 10));
+        let cut = path_text(&route, Some(before + 10), Reader::User);
         assert!(cut.contains("a title that is long by itself"), "{cut}");
         assert!(cut.trim_end().ends_with('…'), "{cut}");
         assert_eq!(cut.trim_end().chars().count(), before + 10, "{cut}");
         // no room at all: the line stays whole but for the description
-        let narrow = path_text(&route, Some(20));
+        let narrow = path_text(&route, Some(20), Reader::User);
         assert!(narrow.ends_with("nobody has it\n"), "{narrow}");
         assert!(
             narrow.contains("a title that is long by itself"),

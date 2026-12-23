@@ -57,6 +57,7 @@ pub fn move_breaks(
     id: &TaskId,
     parent: Option<&TaskId>,
     under_its_name: bool,
+    to: Reader,
 ) -> Option<(String, String)> {
     let name = |t: &TaskId| {
         if under_its_name && t == id {
@@ -74,12 +75,12 @@ pub fn move_breaks(
         return Some((
             format!(
                 "{} holds {}, and it would go under {}, which {} holds: one claim on a path",
-                claim.who,
+                to.name(&claim.who),
                 name(mine),
                 said(plan, on),
-                theirs.who
+                to.name(&theirs.who)
             ),
-            format!("{} finishes it or hands it back first", claim.who),
+            format!("{} finishes it or hands it back first", to.name(&claim.who)),
         ));
     }
     let under = parent.map_or_else(Vec::new, |p| plan.path_to(p));
@@ -92,13 +93,17 @@ pub fn move_breaks(
                 (
                     format!(
                         "{} is working on {}, and the move would take it out from under the claim on {}",
-                        claim.who,
+                        to.name(&claim.who),
                         name(leaf),
                         said(plan, &on)
                     ),
                     format!(
-                        "{} finishes it or hands it back first, or you drop it",
-                        claim.who
+                        "{} finishes it or hands it back first, or {}",
+                        to.name(&claim.who),
+                        match to {
+                            Reader::User => "you drop it",
+                            Reader::Agent => "the user drops it",
+                        }
                     ),
                 )
             })

@@ -30,7 +30,7 @@ use super::plan_file::{Checked, Ctx, Intent, Pending, Refusal, append, said};
 use super::store::{Change, Store, StoreError, TrashEntry};
 use super::task::{Claim, Role, Stored};
 use super::turn;
-use super::who::{self, By, Env, Kind as ByKind};
+use super::who::{self, By, Env, Kind as ByKind, Reader};
 use super::work::{Answer, Leaving, Taking};
 
 // ------------------------------------------------------------------------------------------------------------------ who
@@ -86,16 +86,18 @@ fn only_you(who: &Who, verb: &str) -> Result<(), Vec<Refusal>> {
         Who::Unknown => Err(vec![Refusal::new(
             None,
             format!(
-                "`{verb}` is yours, and this command cannot tell who runs it: no terminal, no agent program's variables, no `--as`"
+                "`{verb}` is {}, and this command cannot tell who runs it: no terminal, no agent program's variables, no `--as`",
+                Reader::Agent.users()
             ),
             "run it again with `--as you`",
         )]),
         Who::Agent(name) => Err(vec![Refusal::new(
             None,
             format!(
-                "`{verb}` is yours: {name} is an agent, and an agent proposes (`vnoc task plan`) and does not decide"
+                "`{verb}` is {}: {name} is an agent, and an agent proposes (`vnoc task plan`) and does not decide",
+                Reader::Agent.users()
             ),
-            "what waits for you: `vnoc task turn`",
+            format!("what waits for {}: `vnoc task turn`", Reader::Agent.user()),
         )]),
     }
 }
@@ -504,7 +506,8 @@ pub fn kinds_defaults(who: &Who) -> Result<(), Vec<Refusal>> {
         Who::Agent(name) => Err(vec![Refusal::new(
             None,
             format!(
-                "`kinds --defaults` is yours: {name} is an agent, and the kinds are the project's own settings (`.vnoc/vnoc.toml`)"
+                "`kinds --defaults` is {}: {name} is an agent, and the kinds are the project's own settings (`.vnoc/vnoc.toml`)",
+                Reader::Agent.users()
             ),
             "ask the user to run `vnoc task kinds --defaults`, or to write the kind into `.vnoc/vnoc.toml`",
         )]),
@@ -1033,6 +1036,7 @@ impl Answered {
 /// does, after checking that the words are still the ones the proposal was written against, and that a node to rename is still not built.
 pub fn answer(
     ctx: &Ctx,
+    to: Reader,
     log: &Log,
     id: &TaskId,
     said_so: &YesNo,
@@ -1063,7 +1067,7 @@ pub fn answer(
         return Err(refuse(
             id,
             plan,
-            "has no proposal that waits for you".to_string(),
+            format!("has no proposal that waits for {}", to.user()),
             "what does: `vnoc task turn`".to_string(),
         ));
     }
@@ -1074,7 +1078,7 @@ pub fn answer(
             return Err(refuse(
                 id,
                 plan,
-                format!("has no `{of}` proposal that waits for you"),
+                format!("has no `{of}` proposal that waits for {}", to.user()),
                 there.join("\n"),
             ));
         }
@@ -1187,6 +1191,7 @@ pub fn answer_now(
     store: &Store,
     code: &dyn Code,
     who: &Who,
+    to: Reader,
     id: &TaskId,
     said_so: &YesNo,
     now: &str,
@@ -1215,7 +1220,7 @@ pub fn answer_now(
             now: now.to_string(),
             old_plan: None,
         };
-        let answered = answer(&ctx, &change.log(id), id, said_so).map_err(NotAnswered::Refused)?;
+        let answered = answer(&ctx, to, &change.log(id), id, said_so).map_err(NotAnswered::Refused)?;
         answered.write(change, &who.text(), now)?;
         Ok(answered)
     })

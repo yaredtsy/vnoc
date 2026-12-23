@@ -1847,7 +1847,7 @@ fn walk_outline(
 }
 
 /// The outline as text: the tree drawn with `├──`, each row with its number, its words, its key and its state.
-pub fn print_outline(rows: &[OutlineRow], style: &dyn Style) -> String {
+pub fn print_outline(rows: &[OutlineRow], style: &dyn Style, to: Reader) -> String {
     let mut lines: Vec<(String, String, String)> = Vec::new();
     for row in rows {
         let mut tree = String::new();
@@ -1872,9 +1872,9 @@ pub fn print_outline(rows: &[OutlineRow], style: &dyn Style) -> String {
             right.push(format!("[{key}]"));
         }
         right.push(if row.leaves > 1 || row.depth == 0 && row.leaves > 0 {
-            format!("{} · {} of {}", row.shown, row.done, row.leaves)
+            format!("{} · {} of {}", to.state(&row.shown), row.done, row.leaves)
         } else {
-            row.shown.clone()
+            to.state(&row.shown).to_string()
         });
         let node = row.node.as_ref().map_or(String::new(), |n| {
             let glyph = match n.role.as_str() {

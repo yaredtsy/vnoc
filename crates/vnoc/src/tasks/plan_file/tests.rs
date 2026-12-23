@@ -2031,7 +2031,7 @@ fn edit_due_writes_the_date_and_its_note_and_none_takes_it_off_and_an_agent_is_r
     // an agent's is refused, and says whose a date is
     let c = set(&ctx(&plan, &code, &agent, Intent::New), "2026-12-20");
     assert!(
-        refused_with(&c, "a date is yours") && c.rewritten.is_empty(),
+        refused_with(&c, "a date is the user's") && c.rewritten.is_empty(),
         "{:?}",
         reasons(&c)
     );
