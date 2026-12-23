@@ -84,6 +84,9 @@ struct ListRow {
     done: usize,
     leaves: usize,
     held_by: Option<String>,
+    /// `quiet for 40 min`, of the task held and its started leaf
+    #[serde(skip_serializing_if = "Option::is_none")]
+    quiet: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -168,6 +171,7 @@ fn row_of(w: &World, id: &TaskId) -> ListRow {
         done,
         leaves,
         held_by: w.computed.holder(w.plan, id).map(str::to_string),
+        quiet: w.computed.quiet.get(id).cloned(),
     }
 }
 
@@ -200,6 +204,9 @@ fn list_text(listed: &Listed, quiet: bool) -> String {
                 }
                 if let Some(who) = &t.held_by {
                     row.push(who.clone());
+                }
+                if let Some(words) = &t.quiet {
+                    row.push(words.clone());
                 }
                 row
             })

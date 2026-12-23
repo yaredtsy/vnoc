@@ -287,6 +287,7 @@ fn vnoc(cwd: &Path, args: &[&str]) -> Command {
         .env_remove("AI_AGENT")
         .env_remove("VNOC_AGENT")
         .env_remove("CLAUDE_CODE_SESSION_ID")
+        .env_remove("CLAUDE_PID")
         .env_remove("NO_COLOR")
         .env_remove("CLICOLOR")
         .env_remove("CLICOLOR_FORCE")
@@ -7128,4 +7129,409 @@ fn every_command_a_brief_names_runs_as_it_is_printed() {
     assert_eq!(code(&out), 0, "{}", p.said(&out));
     let brief = p.ok(&["task", "show", &p.plan_json_id(&out, "papers")]);
     assert!(brief.contains(" LEAVE       everything else: nothing here writes code\n"), "{brief}");
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------- the hooks (L1, commit 8)
+
+use serde_json::json;
+
+/// What one run of `vnoc task hook` did: its exit, and its two streams with the ids as the goldens have them.
+#[derive(Debug)]
+struct Hooked {
+    code: i32,
+    out: String,
+    err: String,
+}
+
+impl Project {
+    /// `vnoc task hook <args>` as an agent's program runs it, with `text` on standard input.
+    fn hook_raw(&self, args: &[&str], text_in: &str, envs: &[(&str, &str)]) -> Hooked {
+        let mut all = vec!["task", "hook"];
+        all.extend(args);
+        let mut command = vnoc(&self.root, &all);
+        command.env("CLAUDECODE", "1");
+        for (name, value) in envs {
+            command.env(name, value);
+        }
+        let out = tasks::with_stdin(command, text_in);
+        Hooked {
+            code: code(&out),
+            out: self.stable(&text(&out.stdout)),
+            err: self.stable(&text(&out.stderr)),
+        }
+    }
+
+    /// The JSON Claude Code sends for an event of `session` in this project, with `more` laid over it.
+    fn event(&self, event: &str, session: &str, more: Value) -> String {
+        let mut input = json!({
+            "session_id": session,
+            "transcript_path": "/nowhere/transcript.jsonl",
+            "cwd": self.root,
+            "hook_event_name": event,
+            "source": "startup",
+            "stop_hook_active": false,
+        });
+        for (key, value) in more.as_object().unwrap() {
+            input[key] = value.clone();
+        }
+        input.to_string()
+    }
+
+    /// An event that works: nothing on standard error, exit 0, and no state and no claim changed. What it printed.
+    fn hooked(&self, event: &str, session: &str, pid: &str, more: Value) -> String {
+        let before = self.states_and_claims();
+        let envs: &[(&str, &str)] = if pid.is_empty() { &[] } else { &[("CLAUDE_PID", pid)] };
+        let got = self.hook_raw(&[event], &self.event(event, session, more), envs);
+        assert_eq!((got.code, got.err.as_str()), (0, ""), "{event} {session}: {got:?}");
+        assert_eq!(before, self.states_and_claims(), "{event} changed a state or a claim");
+        assert!(got.out.chars().count() <= 10_000, "{event}: {}", got.out.len());
+        got.out
+    }
+
+    /// The `task.toml` of every task, byte for byte.
+    fn states_and_claims(&self) -> Vec<(String, Vec<u8>)> {
+        tasks::snapshot(&self.root)
+            .into_iter()
+            .filter(|(path, _)| path.ends_with("task.toml"))
+            .collect()
+    }
+
+    /// The store's `names.toml`, `session → name`.
+    fn name_of(&self, session: &str) -> Option<String> {
+        let text = std::fs::read_to_string(tasks::store_dir(&self.root).join("names.toml")).unwrap_or_default();
+        let doc: toml_edit::DocumentMut = text.parse().unwrap();
+        doc.get(session).and_then(|v| v.as_str()).map(str::to_string)
+    }
+
+    fn clone_settings(&self, text_of: &str) {
+        std::fs::write(tasks::store_dir(&self.root).join("settings.toml"), text_of).unwrap();
+    }
+
+    /// Runs every `vnoc task …` that a hook's text prints between backticks, as `session`: each must work.
+    fn runs_what_is_printed(&self, session: &str, printed: &str) {
+        let commands: Vec<&str> = printed.split('`').skip(1).step_by(2).collect();
+        assert!(!commands.is_empty(), "{printed}");
+        for command in commands {
+            let args: Vec<&str> = command
+                .strip_prefix("vnoc ")
+                .unwrap_or_else(|| panic!("`{command}` is no command of vnoc"))
+                .split_whitespace()
+                .map(|a| a.trim_matches('"'))
+                .collect();
+            let out = self.agent(session, &args);
+            assert_eq!(code(&out), 0, "`{command}`: {}{}", text(&out.stderr), text(&out.stdout));
+        }
+    }
+}
+
+/// Miniblog planned, the likes task yours and approved, and `one` holding *Store likes* with its first leaf started.
+fn hooked_project(label: &str) -> Project {
+    let p = planned(scratch(label));
+    p.says("one", &["task", "take", "k1b0"], 0);
+    tasks::fix_times(&p.root);
+    p
+}
+
+#[test]
+fn a_sessions_start_prints_the_brief_of_the_started_leaf_and_not_the_parents_and_a_line_each_when_two_are_started() {
+    let p = hooked_project("hook-start");
+    let said = p.hooked("session-start", "one", "41", json!({}));
+    assert!(said.starts_with(" 1.1.1  + Like"), "{said}");
+    let shown = p.says("one", &["task", "show", "k1b1"], 0);
+    assert_eq!(said.trim_end(), shown.trim_end(), "the leaf's brief, as `show` prints it");
+    // every command of its MORE block runs
+    for command in [
+        &["task", "show", "k1b1", "--log"][..],
+        &["task", "show", "k1b1", "--docs"],
+        &["task", "show", "k1b1", "--rules"],
+        &["task", "show", "k1b0"],
+    ] {
+        p.says("one", command, 0);
+    }
+
+    // with no driver there is no brief: one line that names the leaf, and its command
+    let event = p.event("session-start", "one", json!({}));
+    let mut command = vnoc(&p.root, &["task", "hook", "session-start", "--driver", "/nowhere/vnoc-driver-none"]);
+    command.env("CLAUDECODE", "1");
+    let out = tasks::with_stdin(command, &event);
+    assert_eq!((code(&out), text(&out.stderr).as_str()), (0, ""));
+    let line = p.stable(&text(&out.stdout));
+    assert_eq!(line, "you have started 1.1.1 Like: `vnoc task show k1b1`\n");
+    p.runs_what_is_printed("one", &line);
+
+    p.says("one", &["task", "take", "k1b3"], 0);
+    let two = p.hooked("session-start", "one", "41", json!({ "source": "resume" }));
+    assert_eq!(
+        two,
+        "you have started 1.1.1 Like: `vnoc task show k1b1`\nyou have started 1.1.3 count_likes: `vnoc task show k1b3`\n"
+    );
+    p.runs_what_is_printed("one", &two);
+}
+
+#[test]
+fn a_parent_held_with_nothing_started_is_said_and_nothing_is_started_and_nothing_held_lists_what_others_hold() {
+    let p = hooked_project("hook-held");
+    let other = p.hooked("session-start", "two", "42", json!({}));
+    assert_eq!(
+        other,
+        "no task in hand: `vnoc task next`\n\
+         1.1 Store likes · claude-B · 1.1.1 Like is started · last moved 2 h ago · `vnoc task take k1b0 --over` goes on with it\n\
+         asked for something that has no task: add one first\n"
+    );
+    assert_eq!(p.name_of("two"), None, "a read gives no name");
+
+    p.says("one", &["task", "hand-back", "k1b1", "--why", "stopped", "--next", "the class"], 0);
+    let parent = p.hooked("session-start", "one", "41", json!({ "source": "compact" }));
+    assert_eq!(parent, "you hold 1.1 Store likes · 3 leaves, 0 done · nothing is started: `vnoc task next`\n");
+    assert_eq!(state_of(&p, "k1b1"), "todo", "the hook starts nothing");
+    p.runs_what_is_printed("one", &parent);
+
+    // the commands a session with nothing is told: the take-over by one such session, and `next` by another, which holds nothing still
+    let lines: Vec<&str> = other.lines().collect();
+    p.runs_what_is_printed("three", lines[0]);
+    p.runs_what_is_printed("two", lines[1]);
+    assert_eq!(claim_of(&p, "k1b0"), p.name_of("two"), "it took it over");
+}
+
+#[test]
+fn what_you_hold_is_said_as_yours_and_more_than_ten_held_tasks_are_counted() {
+    let p = planned(scratch("hook-others"));
+    let mut ids = Vec::new();
+    for i in 0..12 {
+        let title = format!("Held {i}");
+        let said = p.ok(&["task", "add", &title, "--description", "a task that somebody holds here", "--as", "you", "--json"]);
+        let value: Value = serde_json::from_str(&said).unwrap();
+        let id = value["answer"]["tasks"][0]["id"].as_str().unwrap_or_else(|| panic!("{said}"));
+        ids.push(id.to_string());
+    }
+    for (i, id) in ids.iter().enumerate() {
+        let who = if i == 0 { "you".to_string() } else { format!("agent-{i}") };
+        tasks::patch_task(&p.root, id, |t| {
+            format!("{t}\n[claim]\nwho = \"{who}\"\nsince = 2026-12-01T{:02}:00:00Z\n", i % 12)
+        });
+        // that you added it is a record of yours, and would be your last move: each moved last when it was claimed
+        std::fs::remove_file(tasks::task_dir(&p.root, id).join("log.jsonl")).unwrap();
+    }
+    let said = p.hooked("session-start", "two", "42", json!({}));
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines.len(), 13, "{said}");
+    assert!(lines[1].contains("Held 11 · agent-11 · "), "the one that moved last is first: {said}");
+    assert!(lines[10].contains("Held 2 · agent-2 · "), "{said}");
+    assert_eq!(lines[11], "and 2 more held by others: `vnoc task list --all`");
+    assert!(!said.contains("Held 0"), "yours moved first of all, so it is among the two counted: {said}");
+    p.runs_what_is_printed("two", "`vnoc task list --all`");
+
+    // held by you, and among the ten: who holds it, and no line that takes it over
+    tasks::patch_task(&p.root, &ids[0], |t| t.replace("T00:00:00Z", "T11:30:00Z"));
+    let said = p.hooked("session-start", "two", "42", json!({}));
+    let yours = said.lines().find(|l| l.contains("Held 0")).unwrap_or_else(|| panic!("{said}"));
+    assert!(yours.ends_with("Held 0 · held by the user · nothing is started"), "{yours}");
+}
+
+#[test]
+fn a_session_that_was_cleared_goes_on_with_the_name_of_the_one_that_ran_last_in_its_process() {
+    let p = hooked_project("hook-clear");
+    p.hooked("session-start", "one", "41", json!({}));
+    let name = p.name_of("one").unwrap();
+    let claim = claim_of(&p, "k1b0");
+
+    // another process, and no process known: a new name, with its first write
+    for (session, pid) in [("elsewhere", "99"), ("unknown", "")] {
+        let said = p.hooked("session-start", session, pid, json!({ "source": "clear" }));
+        assert!(said.starts_with("no task in hand"), "{session}: {said}");
+        assert_eq!((p.name_of(session), p.name_of("one")), (None, Some(name.clone())));
+    }
+
+    let said = p.hooked("session-start", "after", "41", json!({ "source": "clear" }));
+    assert!(said.starts_with(" 1.1.1  + Like"), "the same started leaf: {said}");
+    assert_eq!((p.name_of("one"), p.name_of("after")), (None, Some(name.clone())));
+    assert_eq!(claim_of(&p, "k1b0"), claim, "the claim is by the name");
+
+    // two sessions one after the other in one process number, then `clear`: the second's name
+    let q = planned(scratch("hook-clear-two"));
+    q.says("first", &["task", "take", "k1b1"], 0);
+    q.hooked("session-start", "first", "7", json!({}));
+    q.says("second", &["task", "take", "k1b3"], 0);
+    q.hooked("session-start", "second", "7", json!({}));
+    let second = q.name_of("second").unwrap();
+    q.hooked("session-start", "third", "7", json!({ "source": "clear" }));
+    assert_eq!((q.name_of("third"), q.name_of("second")), (Some(second), None));
+    assert!(q.name_of("first").is_some());
+}
+
+#[test]
+fn stop_says_nothing_until_it_is_asked_to_remind_and_then_once_for_a_leaf_in_a_session() {
+    let p = hooked_project("hook-stop");
+    p.set_check("k1b1", "true");
+    p.hooked("session-start", "one", "41", json!({}));
+    assert_eq!(p.hooked("stop", "one", "41", json!({})), "", "off unless it is asked for");
+
+    p.clone_settings("[hooks]\nstop = \"remind\"\n");
+    assert_eq!(p.hooked("stop", "one", "41", json!({ "stop_hook_active": true })), "");
+    assert_eq!(p.hooked("stop", "two", "42", json!({})), "", "nothing started");
+    let ask = p.hook_raw(&["stop"], &p.event("stop", "one", json!({})), &[("CLAUDE_PID", "41")]);
+    assert_eq!((ask.code, ask.out.as_str()), (2, ""), "{ask:?}");
+    assert_eq!(
+        ask.err,
+        "1.1.1 Like is still started. If it is done: `vnoc task finish k1b1 --changed \"…\" --left-out \"…\" --unexpected \"…\"`. \
+         If you are still working, or waiting for the user, just stop.\n"
+    );
+    assert_eq!(p.hooked("stop", "one", "41", json!({})), "", "once");
+    p.runs_what_is_printed("one", &ask.err);
+
+    // a parent held with nothing started is no reason
+    assert_eq!(state_of(&p, "k1b1"), "done");
+    assert_eq!(p.hooked("stop", "one", "41", json!({})), "");
+}
+
+#[test]
+fn an_edit_is_a_beat_of_the_task_held_and_moves_no_rev_and_a_quiet_task_is_said_until_it_moves() {
+    let p = hooked_project("hook-beat");
+    let rev = || std::fs::read_to_string(tasks::store_dir(&p.root).join("rev")).unwrap();
+    let beat = |id: &str| tasks::store_dir(&p.root).join("beats").join(p.id(id));
+    let row = |id: &str| {
+        let listed = p.json(&["task", "list", "--all"]);
+        let real = p.id(id);
+        listed["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == real.as_str() || t["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    // taken and noted at 09:30, and now it is 12:00
+    assert_eq!(row("k1b0")["quiet"], "quiet for 2 h");
+    assert_eq!(row("k1b1")["quiet"], "quiet for 2 h");
+    assert!(row("k1b2").get("quiet").is_none(), "reserved is never quiet");
+    assert!(p.ok(&["task", "list", "--all"]).contains("claude-B  quiet for 2 h"));
+
+    let before = rev();
+    let got = p.hook_raw(&["edited"], &p.event("edited", "one", json!({})), &[("VNOC_NOW", "2026-12-01T11:20:00Z")]);
+    assert_eq!((got.code, got.out.as_str(), got.err.as_str()), (0, "", ""));
+    assert_eq!(rev(), before, "a beat moves no rev");
+    assert!(beat("k1b0").is_file(), "the task held");
+    assert!(!beat("k1b1").exists(), "not the leaf");
+    assert_eq!(row("k1b1")["quiet"], "quiet for 40 min");
+    assert_eq!(p.hooked("edited", "one", "", json!({})), "");
+    assert!(row("k1b0").get("quiet").is_none());
+
+    // holding nothing: nothing
+    assert_eq!(p.hooked("edited", "two", "", json!({})), "");
+    assert_eq!(std::fs::read_dir(tasks::store_dir(&p.root).join("beats")).unwrap().count(), 1);
+}
+
+#[test]
+fn before_a_summary_the_ids_and_the_notes_are_kept_and_nothing_when_nothing_is_held() {
+    let p = hooked_project("hook-compact");
+    assert_eq!(p.hooked("pre-compact", "two", "42", json!({})), "");
+    p.says("one", &["task", "note", "the store is a dictionary"], 0);
+    p.says("one", &["task", "note", "ran the tests", "--ran", "pytest -q", "--got", "2 passed"], 0);
+    let said = p.hooked("pre-compact", "one", "41", json!({ "trigger": "auto" }));
+    assert_eq!(
+        said,
+        "keep in the summary:\n\
+         - started: 1.1.1 Like, id k1b1: `vnoc task show k1b1`\n\
+         - held: 1.1 Store likes, id k1b0: `vnoc task show k1b0`\n\
+         - the notes this session wrote, the newest first:\n\
+         \x20 - 1.1.1 Like: ran the tests · ran pytest -q · got 2 passed\n\
+         \x20 - 1.1.1 Like: the store is a dictionary\n"
+    );
+    p.runs_what_is_printed("one", &said);
+
+    let long = "a long note about the store ".repeat(100);
+    for _ in 0..6 {
+        p.says("one", &["task", "note", &long], 0);
+    }
+    let cut = p.hooked("pre-compact", "one", "41", json!({}));
+    assert!(cut.chars().count() <= 10_000, "{}", cut.chars().count());
+    let last = cut.lines().last().unwrap();
+    assert!(last.ends_with("more notes: `vnoc task show k1b1 --log`"), "{last}");
+    p.runs_what_is_printed("one", last);
+}
+
+#[test]
+fn each_hook_that_is_switched_off_prints_nothing_and_does_nothing() {
+    let p = hooked_project("hook-off");
+    p.clone_settings("[hooks]\nsession-start = \"off\"\nedited = \"off\"\nstop = \"off\"\npre-compact = \"off\"\nprompt = \"off\"\n");
+    for event in ["session-start", "prompt", "edited", "stop", "pre-compact"] {
+        assert_eq!(p.hooked(event, "one", "41", json!({})), "", "{event}");
+    }
+    assert!(!tasks::store_dir(&p.root).join("beats").exists());
+    // off says nothing, and the session is still known after a `clear`
+    p.clone_settings("");
+    let said = p.hooked("session-start", "after", "41", json!({ "source": "clear" }));
+    assert!(said.starts_with(" 1.1.1  + Like"), "{said}");
+    // a word that is none of the switch's is a problem where the settings' problems are said, and never by the hook
+    p.clone_settings("[hooks]\nstop = \"on\"\n");
+    assert_eq!(p.hooked("stop", "after", "41", json!({})), "");
+    assert!(p.ok(&["task", "list"]).contains("settings.toml: `hooks.stop` is"));
+}
+
+#[test]
+fn a_hook_never_fails_the_agent_an_error_is_exit_1_and_one_line_on_standard_error() {
+    let p = hooked_project("hook-errors");
+    let fails = |got: Hooked, about: &str| {
+        assert_eq!((got.code, got.out.as_str()), (1, ""), "{about}: {got:?}");
+        assert_eq!(got.err.lines().count(), 1, "{about}: {got:?}");
+        assert!(got.err.starts_with("vnoc task hook: "), "{about}: {got:?}");
+    };
+    let good = p.event("session-start", "one", json!({}));
+    for event in ["session-start", "prompt", "edited", "stop", "pre-compact"] {
+        for bad in ["", "{", "[]", "{\"cwd\":\"/\"}", "{\"session_id\":\"one\"}"] {
+            fails(p.hook_raw(&[event], bad, &[]), &format!("{event} {bad}"));
+        }
+    }
+    // clap's own errors too: its exit is 2, which would stop the agent
+    fails(p.hook_raw(&["session-end"], &good, &[]), "an unknown event");
+    fails(p.hook_raw(&[], &good, &[]), "no event");
+    fails(p.hook_raw(&["stop", "--nope"], &good, &[]), "an unknown flag");
+    let mut before = vnoc(&p.root, &["--color", "never", "task", "hook", "nope"]);
+    before.env("CLAUDECODE", "1");
+    assert_eq!(code(&tasks::with_stdin(before, &good)), 1);
+
+    let store = tasks::store_dir(&p.root);
+    // a lock that is held: a `clear` cannot move the name
+    p.hooked("session-start", "one", "41", json!({}));
+    let lock = std::fs::File::options().create(true).truncate(false).write(true).open(store.join("lock")).unwrap();
+    lock.lock().unwrap();
+    let clear = p.event("session-start", "after", json!({ "source": "clear" }));
+    fails(p.hook_raw(&["session-start"], &clear, &[("CLAUDE_PID", "41")]), "a lock that is held");
+    drop(lock);
+
+    for (file, about) in [("names.toml", "names that cannot be read"), ("store.toml", "a broken store")] {
+        let held = std::fs::read(store.join(file)).unwrap();
+        std::fs::write(store.join(file), "= nonsense [").unwrap();
+        for event in ["session-start", "edited", "pre-compact"] {
+            fails(p.hook_raw(&[event], &p.event(event, "one", json!({})), &[]), about);
+        }
+        std::fs::write(store.join(file), held).unwrap();
+    }
+
+    // an id that is no file's name does nothing, and makes no file
+    for bad in ["../x", "a b", ""] {
+        assert_eq!(p.hooked("session-start", bad, "41", json!({})), "", "{bad}");
+    }
+    let files: Vec<String> = std::fs::read_dir(store.join("sessions"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(files.iter().all(|f| f == "one" || f == "after"), "{files:?}");
+}
+
+#[test]
+fn a_hook_outside_a_project_or_with_no_store_says_nothing_and_makes_nothing() {
+    let bare = scratch("hook-nowhere");
+    let p = Project { root: bare.clone(), ids: Vec::new() };
+    let git = scratch("hook-no-store");
+    tasks::miniblog_copy(&git, &tests_dir().join("fixtures/miniblog"));
+    for cwd in [bare.clone(), git.clone(), bare.join("not-there")] {
+        for event in ["session-start", "prompt", "edited", "stop", "pre-compact"] {
+            let input = p.event(event, "one", json!({ "cwd": cwd, "source": "clear" }));
+            let got = p.hook_raw(&[event], &input, &[("CLAUDE_PID", "41")]);
+            assert_eq!((got.code, got.out.as_str(), got.err.as_str()), (0, "", ""), "{event} {cwd:?}");
+        }
+    }
+    assert!(!bare.join(".vnoc").exists() && !bare.join("not-there").exists());
+    assert!(!git.join(".git/vnoc").exists(), "a hook never makes a store");
 }

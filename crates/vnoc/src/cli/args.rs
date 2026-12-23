@@ -475,6 +475,36 @@ pub enum TaskCommand {
     /// file, the default ones too: edit them, remove them, add your own. `--defaults` writes the six (`feature`, `bug`, `spike`, `question`, `research`, `by-hand`) that
     /// the file does not have, at its end; it changes none that it has. Yours: an agent is refused. `vnoc init` writes the six into a new project.
     Kinds(TaskKindsArgs),
+    /// For an agent's program, not for you: what it runs at fixed moments. `vnoc task hook <event>`, with the event's JSON on standard input.
+    ///
+    /// Claude Code's hooks. `session-start` prints the brief of the leaf the session had started, or what it holds, or what others hold; `edited` marks that
+    /// the task held has moved; `stop` asks once about a started leaf, when `[tasks.hooks] stop = "remind"`; `pre-compact` prints what a summary must
+    /// keep; `prompt` prints nothing yet. It changes no state and no claim, and prints nothing outside a project with a store. Exit 0; exit 1 is an error
+    /// of its own, on standard error; exit 2 is the reminder's alone, and stops the agent.
+    Hook(TaskHookArgs),
+}
+
+/// The moments an agent's program asks at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum HookEvent {
+    /// a session starts, resumes, or was cleared or compacted
+    SessionStart,
+    /// a prompt is sent
+    Prompt,
+    /// a file was edited
+    Edited,
+    /// the agent wants to stop
+    Stop,
+    /// the conversation is about to be summarized
+    PreCompact,
+}
+
+#[derive(Debug, Args)]
+pub struct TaskHookArgs {
+    #[arg(value_name = "EVENT", help = "which moment it is")]
+    pub event: HookEvent,
+    #[arg(long = "as", value_name = "NAME")]
+    pub as_name: Option<String>,
 }
 
 #[derive(Debug, Args)]

@@ -187,6 +187,9 @@ pub struct RowView {
     pub children: Option<ChildCount>,
     /// who has it
     pub held_by: Option<String>,
+    /// of the task held and of its started leaf, when nothing was heard of it for ten minutes: `quiet for 40 min`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quiet: Option<String>,
     /// which edits the commands allow on it now (`edit::allows`): a control is drawn where its edit is allowed
     pub allows: Allows,
     /// in an answer about a node (`screens/02` §8): how this task touches it. None on the rows above such a task, and in every other answer
@@ -539,6 +542,7 @@ impl Draw<'_> {
             chips: self.chips_of(id),
             children: self.children_of(id),
             held_by: self.computed.holder(plan, id).map(str::to_string),
+            quiet: self.computed.quiet.get(id).cloned(),
             allows: edit::allows(plan, id),
             touch: None,
         }
@@ -1567,7 +1571,8 @@ pub fn stamp(store: &Store, code: u64) -> Option<Stamp> {
     })
 }
 
-type Kept1 = Option<(Option<Stamp>, Arc<serde_json::Value>)>;
+/// The tree of *All tasks*, under the stamp and the minute: a row says *quiet for 40 min*, which moves with the clock.
+type Kept1 = Option<(Option<Stamp>, i64, Arc<serde_json::Value>)>;
 /// Panels are kept under the stamp and the minute: how long ago a thing was said is words that move, and a date's *late* moves at midnight, which is a minute's end.
 type KeptPanels = (Option<Stamp>, i64, HashMap<String, Arc<serde_json::Value>>);
 
@@ -1595,27 +1600,29 @@ pub struct Kept {
     boards: Mutex<KeptOverviews>,
     on_code: Mutex<KeptKeyed>,
     nodes: Mutex<KeptKeyed>,
-    tree_on: Mutex<KeptKeyed>,
+    tree_on: Mutex<KeptOverviews>,
     told: Mutex<Option<Option<Stamp>>>,
     /// the poll of `rev` is running
     pub watching: AtomicBool,
 }
 
 impl Kept {
-    /// The tree under `stamp`: the one kept when it was made under the same stamp, else made by `make` and kept.
+    /// The tree under `stamp` and in the minute `minute`: the one kept when it was made under the same, else made by `make` and kept.
     pub fn tree(
         &self,
         stamp: Option<Stamp>,
+        minute: i64,
         make: impl FnOnce() -> serde_json::Value,
     ) -> Arc<serde_json::Value> {
         let mut kept = self.tree.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((at, view)) = kept.as_ref()
+        if let Some((at, then, view)) = kept.as_ref()
             && *at == stamp
+            && *then == minute
         {
             return view.clone();
         }
         let view = Arc::new(make());
-        *kept = Some((stamp, view.clone()));
+        *kept = Some((stamp, minute, view.clone()));
         self.told_first(stamp);
         view
     }
@@ -1742,14 +1749,15 @@ impl Kept {
         self.keyed(&self.on_code, ask, stamp, make)
     }
 
-    /// The tree about a node (the node as a tree id), under `stamp`.
+    /// The tree about a node (the node as a tree id), or under a focus, under `stamp` and in the minute `minute`.
     pub fn tree_on(
         &self,
         node: &str,
         stamp: Option<Stamp>,
+        minute: i64,
         make: impl FnOnce() -> serde_json::Value,
     ) -> Arc<serde_json::Value> {
-        self.keyed(&self.tree_on, node, stamp, make)
+        self.by_minute(&self.tree_on, node, stamp, minute, make)
     }
 
     /// The nodes a task lights, under `stamp`.
@@ -2673,7 +2681,7 @@ mod tests {
         let a = Some(Stamp { rev: 1, code: 1 });
         let made = std::cell::Cell::new(0);
         let ask = |stamp| {
-            kept.tree(stamp, || {
+            kept.tree(stamp, 0, || {
                 made.set(made.get() + 1);
                 serde_json::json!({ "n": 1 })
             })
@@ -2695,15 +2703,15 @@ mod tests {
             Some(Stamp { rev: 2, code: 1 }),
         );
         let json = || serde_json::json!({});
-        kept.tree(a, json);
+        kept.tree(a, 0, json);
         // the store moved, and another asker looks before the poll does: the views are made again, and the editor was told nothing
-        kept.tree(b, json);
+        kept.tree(b, 0, json);
         kept.panel("k7f3", b, 0, json);
         kept.turn("", b, 0, json);
         assert!(kept.moved(b), "the poll's next look still has the news");
         assert!(!kept.moved(b), "told once");
         // with no change, nothing is told
-        kept.tree(b, json);
+        kept.tree(b, 0, json);
         assert!(!kept.moved(b));
     }
 

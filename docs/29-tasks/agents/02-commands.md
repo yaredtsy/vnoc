@@ -50,7 +50,7 @@ A time the core prints, in the text and on the screens, is said as how long ago 
 | | `reopen <leaf> --why "…"` (`--replan --why-now "…"` · `--undo`) | go back to a finished leaf of the unit in hand: a new round ([`../model/08`](../model/08-done-and-wrong.md) §4) | 1 |
 | | `answer <q> <option> --why "…"` | **the one way to answer anything the core asks** ([`../model/05`](../model/05-situations-and-settings.md) §6): a meeting (`first <id>` · `at-merge` · `no-effect`; the record keeps `a-first` or `b-first`, [`../storage/02`](../storage/02-the-files.md) §5), a drift (`still-right` · `replanned`), where a merge leaf goes (`now` · `at-the-end` · `not-now`), code on another branch (`take` · `wait`), a check of the plan (`ok`). The settings table says whether an agent's answer counts, is a proposal, or is a note | 2 |
 | | `wait [--timeout <s>]` | block until there is something | 4 |
-| | `hook <event>` | for the agent's program, not for the model ([`01`](01-reaching-the-agent.md) §3) | 2 |
+| | `hook <event>` | for the agent's program, not for the model ([`01`](01-reaching-the-agent.md) §3, [`../loop/3-agent/3-hooks.md`](../loop/3-agent/3-hooks.md)): `session-start` · `prompt` · `edited` · `stop` · `pre-compact`, with the event's JSON on standard input. It changes no state and no claim, prints nothing in a project with no store, and never exits `2` for an error of its own (§1.1) | 1 |
 | **yours** | `add "<title>" [--under <id>] [--description "…"] [--creates\|--changes\|… <node>]` | one task by hand. A top task (no `--under`) needs its `--description`. `--node-kind` says what a new node is, so it goes with `--creates` and is refused without it | 1 |
 | | `edit <id>` | title, `--description`, plan, `--doc <name> [--file <from>] [--always [true|false]] [--at <n>] [--remove]` (one of its documents: a file of its folder, with any name, written whole, marked `always`, put at place `n` of its own documents (`1` is first, the others move down; `show --docs` numbers them), or taken away; an agent may use each), check, kind, labels, `--due <date>` (`none` removes it), `--assigned <you|name|none>` (who does it), `--no-code <true|false>`, `--review <true|false|none>` and `--branch <name|none>` (the two lines of [`../model/00`](../model/00-one-rule.md) §4; `false` under a task that is reviewed says this one is not), `--reviewer` (the stages of its review); a read's why (`--why --touch <n>`); `--node <new address>` for a node not built yet: whoever reads it follows. Run by an agent, on a task under what it holds: `--node` is a proposal (`renamed`), and so are a title and a description (`replanned`), except on a task that is still proposed or a draft, which is edited at once; the other lines are made at once, and the answer says which were which. On a task it does not hold, a new name or new words are refused ([`../model/05`](../model/05-situations-and-settings.md) §2). `--node` is made with no other flag but `--why` (and `--as`, `--json`): with another the command is refused, the flags named, with a line for the name and one for the rest. `--touch` needs `--why`. An edit that only proposes does not print what each leaf is told. **An edit is checked for the touches it changes** (a new or a changed one, as `plan` checks it), not for one that was there and stays: a node that has left the code, or whose creator was dropped, stops no due date and no new words | 1 |
 | | `move <id> --under <id>\|--before <id>\|--after <id>` | | 1 |
@@ -66,6 +66,24 @@ A time the core prints, in the text and on the screens, is said as how long ago 
 | | `delete <id>` · `restore <entry>` | to the trash and back: any task, with what is under it | 1 |
 | | `export [<id>]` · `import <file>` | the plan, or one task with what is under it, as one file | 1 |
 | | `start <unit>` · `run <id>` | a worktree for a unit; start an agent ([`03`](03-agent-and-model.md)) | 4 |
+
+### 1.1 `hook <event>`
+
+The program sends its JSON on standard input: `session_id`, `cwd`, and `source` at `session-start`, `stop_hook_active` at `stop`. The session is that id, the folder that `cwd`. **Standard output is what the agent reads**: nothing else is written there, and with nothing to say not one byte.
+
+| Event | Says |
+|---|---|
+| `session-start`, a leaf started | that leaf's brief, cut at 10,000 characters; with no driver to make it, *you have started 2.3 add_comment: `vnoc task show k8c2`*. Two started: that line for each |
+| `session-start`, a task held and nothing started | *you hold 2 add comment · 5 leaves, 2 done · nothing is started: `vnoc task next`* |
+| `session-start`, nothing held | *no task in hand: `vnoc task next`*; a line for each task another holds (at most ten, the ones that moved last first, then the count and `vnoc task list --all`): *2 add comment · claude-A · 2.3 add_comment is started · last moved 12 min ago · `vnoc task take k8c2 --over` goes on with it*, one you hold saying *held by the user* and no command; *asked for something that has no task: add one first* |
+| `prompt` | nothing |
+| `edited` | nothing: it touches the beat of the task held ([`../storage/02`](../storage/02-the-files.md) §5) |
+| `stop` | nothing. With `stop = "remind"` and a leaf started: once for a leaf in a session, the question about it on **standard error**, and exit `2`, which is where the program reads it |
+| `pre-compact` | what the summary must keep: the ids of the started leaf and of the task held, and the notes this session wrote, the newest first, under 10,000 characters. Holding nothing: nothing |
+
+The switches, in `.vnoc/vnoc.toml` `[tasks.hooks]` and nearer in this clone's `settings.toml` `[hooks]`: `session-start`, `prompt`, `edited`, `pre-compact` are `"on"` (built in) or `"off"`; `stop` is `"off"` (built in) or `"remind"`. Another value is a problem, said where the settings' problems are and never by the hook. An error of the hook's own (JSON it cannot read, a store it cannot read, a lock it does not get, an event it does not know) is exit `1` and one line on standard error.
+
+**Quiet.** A task an agent holds, and the leaf it has started under it, say *quiet for 40 min* when nothing was heard of it for 10 minutes: no record of its holder and no beat. On the rows, the cards, the panel and `list`. A leaf that is only reserved is never quiet, and neither is a task you hold.
 
 ## 2. Rules for all of them
 
@@ -363,6 +381,8 @@ The ones `vnoc` has (`cli/mod.rs`), and one more:
 | `1` | nothing: nothing ready, nothing arrived, or `check` found something for a person |
 | `2` | refused: the text or the plan breaks a rule. Every reason is printed |
 | `3` | **read first**: a message that must not be missed is in the inbox. Printed; run the command again after. From TK19, with the hooks |
+
+`hook` has its own (§1.1): `0` done, `1` an error of its own, and `2` only for the reminder of `stop`, which the program takes as *do not stop*.
 
 ## 8. The skill
 

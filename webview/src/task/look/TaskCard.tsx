@@ -4,7 +4,7 @@ import { BarButton } from "@/components/BarButton.tsx";
 import { cn } from "@/lib/utils.ts";
 import { Chip } from "./Chip.tsx";
 import { type Face, TaskRow } from "./TaskRow.tsx";
-import { markColor } from "./marks.ts";
+import { QUIET_COLOR, markColor } from "./marks.ts";
 
 /** What a card says under its row, besides the task: its size, and its date with the colour of its tone. Every word is the core's (`size.text`, `due.text`); the page chooses the colour. */
 export interface CardMeta {
@@ -22,8 +22,9 @@ export interface CardMeta {
 export function TaskCard({ face, kind, meta, selected, onClick, onFocus, dim, lit, hovered, onHover }: { face: Face; kind: string; meta: CardMeta; selected: boolean; onClick: () => void; onFocus?: () => void; dim?: boolean; lit?: boolean; hovered?: boolean; onHover?: (on: boolean) => void }): ReactNode {
   const color = markColor(face.state);
   // the state's word is on the second line: a right word that only says it again (`proposed`, `draft`) is left off, for the name's room
-  const quiet: Face = face.right !== null && (face.right.kind === "proposed" || face.right.kind === "draft") ? { ...face, right: null } : face;
-  const first: Face = { ...quiet, chips: [] };
+  const short: Face = face.right !== null && (face.right.kind === "proposed" || face.right.kind === "draft") ? { ...face, right: null } : face;
+  // *quiet for 40 min* is on the second line too
+  const first: Face = { ...short, chips: [], quiet: null };
   return (
     <div
       data-part="task-card"
@@ -52,6 +53,11 @@ export function TaskCard({ face, kind, meta, selected, onClick, onFocus, dim, li
         <span data-part="card-state" className={cn(color === undefined && "text-muted-foreground")} style={color === undefined ? undefined : { color }}>
           {face.state}
         </span>
+        {face.quiet != null && (
+          <span data-part="quiet" style={{ color: QUIET_COLOR }}>
+            · {face.quiet}
+          </span>
+        )}
         {meta.size !== "" && <span data-part="card-size">· {meta.size}</span>}
         {meta.due !== null && (
           <span data-part="card-due" title={meta.due.title} style={meta.due.color === undefined ? undefined : { color: meta.due.color }}>

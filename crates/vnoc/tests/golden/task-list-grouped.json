@@ -443,6 +443,7 @@
           },
           "number": "1.1.2",
           "parent": null,
+          "quiet": "quiet for 2 h",
           "right": {
             "kind": "held",
             "text": "claude-A"

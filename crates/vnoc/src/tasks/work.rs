@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 
 use super::act::{stored_of, tree_of};
+use super::beat;
 use super::compute::{Computed, Shown};
 use super::day;
 use super::id::TaskId;
@@ -20,7 +21,7 @@ use super::plan_file::{Refusal, said};
 use super::serve::numbered;
 use super::task::Stored;
 use super::told;
-use super::who::{YOU, wrote};
+use super::who::YOU;
 
 /// The leaves this name has started: `doing`, under what it holds, in the order of the plan. **A command with no id means these.**
 pub fn started(plan: &Plan, name: &str) -> Vec<TaskId> {
@@ -114,6 +115,8 @@ pub struct Asked<'a> {
     pub program: Option<&'a str>,
     /// the tasks' logs: which leaf was handed back as waiting, and when a holder last moved. A task whose log is not here has an empty one
     pub logs: &'a BTreeMap<TaskId, Log>,
+    /// when each held task was last touched ([`beat::all`]): part of when a holder last moved
+    pub beats: &'a BTreeMap<TaskId, i64>,
     /// the time now, in seconds since 1970, given: a refusal says how long ago a holder moved
     pub now: i64,
 }
@@ -433,24 +436,6 @@ impl Asked<'_> {
         Err(one(id, plan, why, fix))
     }
 
-    /// When a holder last moved: the later of the claim's `since` and the last record it wrote on that task or under it.
-    fn last_moved(&self, on: &TaskId, who: &str) -> Option<String> {
-        let plan = self.plan;
-        let since = plan
-            .task(on)
-            .and_then(|n| n.file.claim.as_ref())
-            .and_then(|c| c.since.clone());
-        let wrote = tree_of(plan, on)
-            .iter()
-            .filter_map(|t| self.logs.get(t))
-            .flat_map(|log| &log.records)
-            .filter_map(Record::head)
-            .filter(|h| wrote(&h.by, who))
-            .map(|h| h.at.clone())
-            .max();
-        since.into_iter().chain(wrote).max()
-    }
-
     /// Another name has it: who, when it last moved, and the line that takes it over. `on` is the task the claim is on.
     fn held_by_another(&self, id: &TaskId, on: &TaskId, who: &str) -> Vec<Refusal> {
         let plan = self.plan;
@@ -462,8 +447,7 @@ impl Asked<'_> {
         } else {
             (said(plan, on), ", which is part of it")
         };
-        let moved = self
-            .last_moved(on, who)
+        let moved = beat::last_moved(plan, self.logs, self.beats, on, who)
             .map_or(String::new(), |at| format!(", last moved {}", day::ago(&at, self.now)));
         let what = format!("{who} holds {held}{part}{moved}");
         one(

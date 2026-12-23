@@ -218,6 +218,19 @@ pub fn take_name(by: &By, names: &str) -> Option<String> {
     Some(doc.to_string())
 }
 
+/// A session that was cleared goes on under the name of `from`, the one that ran last in its process: the line of `names.toml` goes from the old
+/// session to the new one (the text given back is the whole new file). `None` when `from` has no name, or `to` has one already.
+pub fn move_name(names: &str, from: &str, to: &str) -> Option<String> {
+    let mut doc = names_doc(names);
+    if doc.get(to).is_some() {
+        return None;
+    }
+    let name = doc.get(from)?.as_str()?.to_string();
+    doc.remove(from);
+    doc[to] = value(name);
+    Some(doc.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

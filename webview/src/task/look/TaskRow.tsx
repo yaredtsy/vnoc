@@ -12,7 +12,7 @@ import { ChildCount } from "./ChildCount.tsx";
 import { NodeName } from "./NodeName.tsx";
 import { RoleMark } from "./RoleMark.tsx";
 import { StateMark } from "./StateMark.tsx";
-import { rightClass } from "./marks.ts";
+import { QUIET_COLOR, rightClass } from "./marks.ts";
 import { ACTION_W, countActions } from "./actions.ts";
 import { ROOM, keptChars } from "./room.ts";
 
@@ -39,6 +39,8 @@ export interface Face {
   children?: TaskChildCount | null;
   /** the icon of the task's kind (a codicon's name), from the core; absent where a row has none (*Your turn*) */
   kind_icon?: string | null;
+  /** `quiet for 40 min`, where the core says it */
+  quiet?: string | null;
 }
 
 /** What a row does with a drag (TK24a): where it was picked up, over which place it is, and the drop. Null where nothing is dragged (a panel's rows, *Your turn*). */
@@ -251,6 +253,11 @@ export function TaskRow({
           {face.chips.map((chip) => (
             <Chip key={chip.mark} chip={chip} />
           ))}
+        </span>
+      )}
+      {face.quiet != null && (
+        <span data-part="quiet" title={face.quiet} className={cn("min-w-0 truncate pl-1 text-[11px]", RIGHT_YIELDS)} style={{ color: QUIET_COLOR }}>
+          {face.quiet}
         </span>
       )}
       {right !== undefined ? (

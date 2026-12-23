@@ -19,6 +19,7 @@ use crate::protocol;
 use crate::tasks::act::{self, NotAnswered, Verb, Who, YesNo};
 use crate::tasks::address::Address;
 use crate::tasks::backlog::{self, BacklogAsk};
+use crate::tasks::beat;
 use crate::tasks::board::{self, BoardAsk};
 use crate::tasks::code::IndexCode;
 use crate::tasks::compute::compute;
@@ -104,12 +105,12 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
         }
         .map_err(internal)?;
         return Ok(match ask {
-            Ask::Tree(None) => state.tasks.tree(None, || view),
-            Ask::Tree(focus) => state.tasks.tree_on(&tree_key(None, &focus), None, || view),
+            Ask::Tree(None) => state.tasks.tree(None, 0, || view),
+            Ask::Tree(focus) => state.tasks.tree_on(&tree_key(None, &focus), None, 0, || view),
             Ask::TreeOn(node, focus) => {
                 state
                     .tasks
-                    .tree_on(&tree_key(Some(&node), &focus), None, || view)
+                    .tree_on(&tree_key(Some(&node), &focus), None, 0, || view)
             }
             Ask::Panel(id) => state.tasks.panel(&id, None, 0, || view),
             Ask::Turn(focus) => state.tasks.turn(&focus_key(&focus), None, 0, || view),
@@ -134,14 +135,14 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
         let view = match ask {
             Ask::Tree(None) => state
                 .tasks
-                .tree(stamp, || make_tree(&store, project, &index, stamp, None)),
-            Ask::Tree(focus) => state.tasks.tree_on(&tree_key(None, &focus), stamp, || {
+                .tree(stamp, minute, || make_tree(&store, project, &index, stamp, None)),
+            Ask::Tree(focus) => state.tasks.tree_on(&tree_key(None, &focus), stamp, minute, || {
                 make_tree(&store, project, &index, stamp, focus.as_ref())
             }),
             Ask::TreeOn(node, focus) => {
                 state
                     .tasks
-                    .tree_on(&tree_key(Some(&node), &focus), stamp, || {
+                    .tree_on(&tree_key(Some(&node), &focus), stamp, minute, || {
                         make_tree_on(&store, project, &index, stamp, &node, focus.as_ref())
                     })
             }
@@ -210,7 +211,10 @@ fn with_reading<T>(
 ) -> T {
     let loaded = store.read();
     let code = IndexCode::new(project, index);
-    let computed = compute(&loaded.plan, &code);
+    let mut computed = compute(&loaded.plan, &code);
+    // quiet moves with the clock: a view that says it is kept under its minute, and the pages ask again each minute
+    let beats = beat::all(store.dir());
+    computed.quiet = beat::quiet(&loaded.plan, &|id| store.read_log(id), &beats, day::now());
     let notes = if with_notes {
         let tree = index.tree(&project.name(), project.prefix());
         notes::load(project, &tree, &loaded.plan, store)

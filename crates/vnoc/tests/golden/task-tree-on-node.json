@@ -238,6 +238,7 @@
       },
       "number": "1.1.2",
       "parent": "likes:store",
+      "quiet": "quiet for 1 h",
       "right": {
         "kind": "held",
         "text": "claude-A"

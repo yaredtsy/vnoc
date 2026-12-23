@@ -226,7 +226,7 @@ impl Store {
     }
 
     /// `store.toml`'s `format`: `Ok(None)` when there is no store.
-    fn format(&self) -> Result<Option<i64>, StoreError> {
+    pub fn format(&self) -> Result<Option<i64>, StoreError> {
         read_format(&self.dir)
     }
 

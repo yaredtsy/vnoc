@@ -10,7 +10,7 @@ import { Chip } from "../task/look/Chip.tsx";
 import { NodeName } from "../task/look/NodeName.tsx";
 import { RoleMark } from "../task/look/RoleMark.tsx";
 import { StateMark } from "../task/look/StateMark.tsx";
-import { rightClass } from "../task/look/marks.ts";
+import { QUIET_COLOR, rightClass } from "../task/look/marks.ts";
 import { type Column, shownColumns } from "./columns.ts";
 import { TONE_COLOR, dueLook } from "./due.ts";
 import { ROW_H } from "./window.ts";
@@ -120,8 +120,14 @@ export function ListRowView({ row, top, template, hidden, tree, open, selected, 
         );
       case "who":
         return (
-          <span key={c.key} data-part="right" data-right={row.right?.kind} title={row.right?.text} className={cn("truncate text-[11px]", row.right ? rightClass(row.right.kind) : "")}>
+          <span key={c.key} data-part="right" data-right={row.right?.kind} title={[row.right?.text, row.quiet].filter(Boolean).join(" · ")} className={cn("truncate text-[11px]", row.right ? rightClass(row.right.kind) : "")}>
             {row.right?.text}
+            {row.quiet !== undefined && (
+              <span data-part="quiet" style={{ color: QUIET_COLOR }}>
+                {row.right ? " · " : ""}
+                {row.quiet}
+              </span>
+            )}
           </span>
         );
       case "size":

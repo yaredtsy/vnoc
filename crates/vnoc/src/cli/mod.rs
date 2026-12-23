@@ -78,13 +78,24 @@ pub async fn run(args: Vec<OsString>) -> i32 {
         .iter()
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
+    let hook = is_hook(&args);
     let cli = match Cli::parse_args(std::iter::once(OsString::from("vnoc")).chain(args)) {
         Ok(cli) => cli,
         Err(mut e) => {
+            // a hook never fails the agent: clap's own exit is `2`, which would stop it
+            if hook && e.use_stderr() {
+                let text = e.to_string();
+                let first = text.lines().next().unwrap_or_default();
+                return task::hook::failed(first.strip_prefix("error: ").unwrap_or(first));
+            }
             add_filter_hint(&mut e, &words);
             return out::clap_error(&e);
         }
     };
+    // a hook's exit is its own: `2` is the reminder, and no failure of a command may give it
+    if let Command::Task(args::TaskCommand::Hook(event)) = &cli.command {
+        return task::hook::run(&cli.global, event).await;
+    }
     match execute(&cli).await {
         Ok(()) => 0,
         Err(failure) => {
@@ -102,6 +113,26 @@ pub async fn run(args: Vec<OsString>) -> i32 {
             exit_code(&failure)
         }
     }
+}
+
+/// Whether the line asks for `task hook`, however the rest of it is written: what a hook's line has wrong in it must not exit `2`, and no log goes to
+/// its standard error.
+pub fn is_hook(args: &[OsString]) -> bool {
+    let mut words = args.iter().map(|a| a.to_string_lossy());
+    let mut task = false;
+    while let Some(word) = words.next() {
+        match word.as_ref() {
+            // a global flag and its value
+            "--root" | "--driver" | "--format" | "--color" => {
+                words.next();
+            }
+            flag if flag.starts_with('-') => {}
+            word if task => return word == "hook",
+            "task" => task = true,
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// The filters of a `find` query, which people (and agents) write as flags: `vnoc find retry --kind fn`.

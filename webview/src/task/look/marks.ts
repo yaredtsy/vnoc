@@ -23,3 +23,6 @@ export function rightClass(kind: string): string {
   if (kind === "check") return "text-destructive";
   return kind === "held" ? "text-foreground" : "text-muted-foreground";
 }
+
+/** *quiet for 40 min*, on the task held and its started leaf: the theme's warning colour. The words are the core's. */
+export const QUIET_COLOR = "var(--vscode-editorWarning-foreground, #cca700)";

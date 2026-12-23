@@ -127,6 +127,26 @@ impl Layer {
 /// The `[tasks] check-timeout` that is built in: how long a check may run at `finish` before it is stopped (`tasks::check_run`).
 pub const CHECK_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
+/// What the hooks of an agent's program do (`loop/3-agent/3-hooks.md` §2): which events say or keep something.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Hooks {
+    pub session_start: bool,
+    pub prompt: bool,
+    pub edited: bool,
+    /// `stop = "remind"`: off unless it is asked for
+    pub stop_reminds: bool,
+    pub pre_compact: bool,
+}
+
+/// Each switch of `[tasks.hooks]`: its key, the word that turns it on and the one that turns it off, and whether it is on built in.
+const HOOKS: [(&str, &str, &str, bool); 5] = [
+    ("session-start", "on", "off", true),
+    ("prompt", "on", "off", true),
+    ("edited", "on", "off", true),
+    ("stop", "remind", "off", false),
+    ("pre-compact", "on", "off", true),
+];
+
 /// What the files of settings say of tasks, for the walk to read under the tasks' own lines: `[tasks] children` of `.vnoc/vnoc.toml`, and `children` of `<store>/settings.toml`
 /// (the file is all about tasks, so its keys have no `[tasks]` above them, as the `[when]` of `model/05` §3 has none). A line that does not fit is a problem, and the layer says nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -135,6 +155,8 @@ pub struct Settings {
     this_clone: Option<Children>,
     project_timeout: Option<Duration>,
     clone_timeout: Option<Duration>,
+    project_hooks: [Option<bool>; 5],
+    clone_hooks: [Option<bool>; 5],
     /// what was wrong in either file, one line each
     pub problems: Vec<String>,
 }
@@ -155,10 +177,13 @@ impl Settings {
             out.project = Self::children_of(text, &["tasks"], kinds::FILE, &mut out.problems);
             out.project_timeout =
                 Self::timeout_of(text, &["tasks"], kinds::FILE, &mut out.problems);
+            out.project_hooks =
+                Self::hooks_of(text, &["tasks", "hooks"], kinds::FILE, &mut out.problems);
         }
         if let Some(text) = this_clone {
             out.this_clone = Self::children_of(text, &[], CLONE_FILE, &mut out.problems);
             out.clone_timeout = Self::timeout_of(text, &[], CLONE_FILE, &mut out.problems);
+            out.clone_hooks = Self::hooks_of(text, &["hooks"], CLONE_FILE, &mut out.problems);
         }
         out
     }
@@ -190,6 +215,54 @@ impl Settings {
         self.clone_timeout
             .or(self.project_timeout)
             .unwrap_or(CHECK_TIMEOUT)
+    }
+
+    /// The switches that `text` says in the table at `path`. A value that is none of a switch's two words is a problem, and says nothing.
+    fn hooks_of(
+        text: &str,
+        path: &[&str],
+        file: &str,
+        problems: &mut Vec<String>,
+    ) -> [Option<bool>; 5] {
+        let mut out = [None; 5];
+        let Ok(doc) = text.parse::<DocumentMut>() else {
+            return out;
+        };
+        let mut at = doc.as_item();
+        for table in path {
+            let Some(next) = at.get(table) else {
+                return out;
+            };
+            at = next;
+        }
+        for (slot, (key, on, off, _)) in out.iter_mut().zip(HOOKS) {
+            let Some(item) = at.get(key) else { continue };
+            match item.as_str() {
+                Some(word) if word == on => *slot = Some(true),
+                Some(word) if word == off => *slot = Some(false),
+                _ => problems.push(format!(
+                    "{file}: `{}.{key}` is `\"{on}\"` or `\"{off}\"`",
+                    path.join(".")
+                )),
+            }
+        }
+        out
+    }
+
+    /// What the hooks do: each switch from this clone's file, else the project's, else built in.
+    pub fn hooks(&self) -> Hooks {
+        let on = |i: usize| {
+            self.clone_hooks[i]
+                .or(self.project_hooks[i])
+                .unwrap_or(HOOKS[i].3)
+        };
+        Hooks {
+            session_start: on(0),
+            prompt: on(1),
+            edited: on(2),
+            stop_reminds: on(3),
+            pre_compact: on(4),
+        }
     }
 
     /// The `children` that `text` says at `path` (the tables above it), read as a task's line is read.
@@ -301,6 +374,35 @@ mod tests {
         assert!(bad.problems[1].starts_with("settings.toml: `children`") && bad.problems[1].contains("not a limit"), "{:?}", bad.problems);
         let not_toml = Settings::parse(Some("format = ["), None);
         assert_eq!(not_toml.problems.len(), 1);
+    }
+
+    #[test]
+    fn every_hook_is_on_but_stop_and_the_clone_beats_the_project_and_a_wrong_word_is_a_problem() {
+        let built = Settings::none().hooks();
+        assert_eq!(
+            (built.session_start, built.prompt, built.edited, built.stop_reminds, built.pre_compact),
+            (true, true, true, false, true)
+        );
+        let both = Settings::parse(
+            Some("[tasks.hooks]\nsession-start = \"off\"\nedited = \"off\"\nstop = \"remind\"\n"),
+            Some("[hooks]\nedited = \"on\"\n"),
+        );
+        let hooks = both.hooks();
+        assert_eq!(
+            (hooks.session_start, hooks.edited, hooks.stop_reminds, hooks.prompt),
+            (false, true, true, true)
+        );
+        assert!(both.problems.is_empty(), "{:?}", both.problems);
+        let bad = Settings::parse(Some("[tasks.hooks]\nstop = \"on\"\nprompt = false\n"), Some("[hooks]\npre-compact = \"no\"\n"));
+        assert_eq!(bad.hooks(), built);
+        assert_eq!(
+            bad.problems,
+            [
+                ".vnoc/vnoc.toml: `tasks.hooks.prompt` is `\"on\"` or `\"off\"`",
+                ".vnoc/vnoc.toml: `tasks.hooks.stop` is `\"remind\"` or `\"off\"`",
+                "settings.toml: `hooks.pre-compact` is `\"on\"` or `\"off\"`",
+            ]
+        );
     }
 
     #[test]

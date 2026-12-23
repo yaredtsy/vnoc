@@ -18,6 +18,7 @@ use crate::cli::args::{
 };
 use crate::cli::{Failure, Global, out};
 use crate::tasks::act::{self, FinishNote, HandBack};
+use crate::tasks::beat;
 use crate::tasks::brief::{self, Brief, Ctx};
 use crate::tasks::check_run::{self, Ran};
 use crate::tasks::commits::{self, Say};
@@ -180,12 +181,14 @@ fn write(world: &World, env: &Env, id: Option<&TaskId>, over: Option<bool>) -> R
         let by = who::by(env, &names, &plan.holders());
         let computed = compute(&plan, world.ctx.code);
         let logs = logs_of(change, &plan);
+        let beats = beat::all(world.store.dir());
         let asked = Asked {
             plan: &plan,
             computed: &computed,
             name: &by.name,
             program: by.program(),
             logs: &logs,
+            beats: &beats,
             now: world.ctx.now,
         };
         let taking = match (over, id) {
@@ -558,6 +561,7 @@ fn asked<'a>(
     computed: &'a Computed<'a>,
     by: &'a By,
     logs: &'a BTreeMap<TaskId, Log>,
+    beats: &'a BTreeMap<TaskId, i64>,
     now: i64,
 ) -> Asked<'a> {
     Asked {
@@ -566,6 +570,7 @@ fn asked<'a>(
         name: &by.name,
         program: by.program(),
         logs,
+        beats,
         now,
     }
 }
@@ -858,7 +863,8 @@ pub async fn finish(global: &Global, args: &TaskFinishArgs) -> Result<(), Failur
                 )
             )
         };
-        let asked_now = asked(world.plan, world.computed, &by, world.ctx.logs, world.ctx.now);
+        let beats = beat::all(world.store.dir());
+        let asked_now = asked(world.plan, world.computed, &by, world.ctx.logs, &beats, world.ctx.now);
         let about = match &id {
             Some(id) => Ok(About::Named(id.clone())),
             None => work::in_hand(world.plan, &by.name, &line).map(About::InHand),
@@ -953,7 +959,8 @@ fn write_finish(
         let by = who::by(env, &names, &plan.holders());
         let computed = compute(&plan, world.ctx.code);
         let logs = logs_of(change, &plan);
-        let asked = asked(&plan, &computed, &by, &logs, world.ctx.now);
+        let beats = beat::all(world.store.dir());
+        let asked = asked(&plan, &computed, &by, &logs, &beats, world.ctx.now);
         let finishing = work::finish(&asked, about).map_err(Stop::Refused)?;
         // what was started when the checks began is still started, by this name
         if let Some(gone) = started.iter().find(|l| !finishing.started.contains(l)) {
@@ -1237,7 +1244,9 @@ fn finish_said(
 
 /// What `next` would answer now, in one line. Nothing is written.
 fn next_said(by: &By, plan: &Plan, computed: &Computed, logs: &BTreeMap<TaskId, Log>, now: i64) -> NextSaid {
-    let asked = asked(plan, computed, by, logs, now);
+    // a refusal of this `next` is not printed, so no beat is read for it
+    let beats = BTreeMap::new();
+    let asked = asked(plan, computed, by, logs, &beats, now);
     let said = |said: String| NextSaid { task: None, said };
     let Ok(taking) = work::next(&asked, None) else {
         return said("next: `vnoc task next`".to_string());
@@ -1331,7 +1340,8 @@ pub async fn hand_back(global: &Global, args: &TaskHandBackArgs) -> Result<(), F
                 let by = who::by(&env, &names, &plan.holders());
                 let computed = compute(&plan, world.ctx.code);
                 let logs = logs_of(change, &plan);
-                let asked = asked(&plan, &computed, &by, &logs, world.ctx.now);
+                let beats = beat::all(world.store.dir());
+                let asked = asked(&plan, &computed, &by, &logs, &beats, world.ctx.now);
                 let about = match &id {
                     Some(id) => Ok(About::Named(id.clone())),
                     None => work::in_hand(&plan, &by.name, &line).map(About::InHand),

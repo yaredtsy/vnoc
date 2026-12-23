@@ -389,6 +389,9 @@ pub struct Computed<'c> {
     order: BTreeMap<TaskId, usize>,
     /// the leaves of the work under each task, in the order of the plan
     under: BTreeMap<TaskId, Vec<TaskId>>,
+    /// the tasks that are quiet, each with its words ([`beat::quiet`](super::beat::quiet)). Empty as computed: it takes the time now and the logs, and
+    /// whoever reads for a screen or a list sets it
+    pub quiet: BTreeMap<TaskId, String>,
 }
 
 /// Whether a leaf writes code: a question, a piece of research and a thing done by hand do not (`no-code`, its own or the nearest above it): they are closed by words.
@@ -972,6 +975,7 @@ pub fn compute<'c>(plan: &Plan, code: &'c dyn Code) -> Computed<'c> {
         refusals,
         order,
         under,
+        quiet: BTreeMap::new(),
     }
 }
 

@@ -157,7 +157,10 @@ fn main() {
         unsafe { std::env::set_var("VNOC_LOG", "warn") };
     }
     vnoc::cli::project::LOG_ASKED_FOR.store(log_asked_for, std::sync::atomic::Ordering::Relaxed);
-    init_logging(if server { "warn,vnoc=info" } else { "warn" });
+    // a hook's standard error is its one line, or the reminder the agent reads: no log is written there unless one was asked for
+    if server || log_asked_for || !vnoc::cli::is_hook(&args) {
+        init_logging(if server { "warn,vnoc=info" } else { "warn" });
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

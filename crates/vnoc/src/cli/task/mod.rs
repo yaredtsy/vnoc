@@ -6,6 +6,7 @@
 //! code by the index), computes, and prints; it never writes to the store. Exit codes: a request that cannot be met (an id that no task has, or several
 //! start so, `--prompt` on a leaf) is `2` with every reason; the environment is `3`.
 
+pub(super) mod hook;
 pub mod notes;
 pub(crate) mod plan;
 mod read;
@@ -23,6 +24,7 @@ use super::out;
 use super::project::{open_from, open_without_driver};
 use super::style;
 use super::{Failure, Global};
+use crate::tasks::beat;
 use crate::tasks::brief::{Ctx, Style, Tone};
 use crate::tasks::code::IndexCode;
 use crate::tasks::compute::{Computed, compute};
@@ -61,6 +63,11 @@ pub async fn run(global: &Global, command: &TaskCommand) -> Result<(), Failure> 
         TaskCommand::Delete(args) => you::delete(global, args).await,
         TaskCommand::Restore(args) => you::restore(global, args).await,
         TaskCommand::Kinds(args) => you::kinds(global, args).await,
+        // `cli::run` takes it before this: its exit is its own
+        TaskCommand::Hook(args) => match hook::run(global, args).await {
+            0 => Ok(()),
+            _ => Err(Failure::Reported),
+        },
     }
 }
 
@@ -116,7 +123,9 @@ pub async fn with_world<T>(
         .read()
         .map_err(|_| Failure::Environment("the index is poisoned".to_string()))?;
     let code = IndexCode::new(&opened.project, &index);
-    let computed = compute(&loaded.plan, &code);
+    let mut computed = compute(&loaded.plan, &code);
+    let now = crate::tasks::day::now();
+    computed.quiet = beat::quiet(&loaded.plan, &|id| store.read_log(id), &beat::all(store.dir()), now);
     let tree = index.tree(&opened.project.name(), opened.project.prefix());
     // a read takes no name: nothing is written to `names.toml`
     let who = who::by(
@@ -146,7 +155,7 @@ pub async fn with_world<T>(
             notes: &notes,
             logs: &logs,
             today: crate::tasks::day::today(),
-            now: crate::tasks::day::now(),
+            now,
         },
         store: &store,
         who,

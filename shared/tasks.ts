@@ -87,6 +87,8 @@ export interface TaskRow {
   /** a parent outside its limit of children; absent for a task inside it, a leaf, and a plain list */
   children?: TaskChildCount;
   held_by: string | null;
+  /** of the task held and of its started leaf, when nothing was heard of it for ten minutes: `quiet for 40 min`; absent otherwise, and on a task that is only reserved */
+  quiet?: string;
   /** which edits the commands allow on it now: a control is drawn where its edit is allowed, and nowhere else */
   allows: TaskAllows;
   /** in an answer about a node: how this task touches it; absent on the rows above such a task, and in every other answer */

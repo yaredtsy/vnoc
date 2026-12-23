@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils.ts";
 import { NodeName } from "./look/NodeName.tsx";
 import { StateMark } from "./look/StateMark.tsx";
 import { RoleMark } from "./look/RoleMark.tsx";
+import { QUIET_COLOR } from "./look/marks.ts";
 import { blocksOf, docsShownOf, notShownOf, viewerOf } from "./blocks.ts";
 import { setPlannedShown, usePlannedShown } from "../state/plannedShown.ts";
 import { monoTexts } from "./mono.ts";
@@ -168,10 +169,25 @@ export function TaskPanel({ side, width }: { side?: "right" | "under"; width?: n
       {panel && (
         <>
           <div className="flex h-[22px] flex-none items-center gap-2 px-3 text-[11px] text-muted-foreground">
-            <span data-part="under" className="min-w-0 truncate">
-              {panel.under}
-              {panel.under !== null && panel.holder !== null && " · "}
-              {panel.holder !== null && <span data-part="holder">{panel.holder}</span>}
+            {/* the path gives way: who has it, and since when nothing was heard, are never cut */}
+            <span className="flex min-w-0 gap-1 whitespace-nowrap">
+              <span data-part="under" className="min-w-0 truncate">
+                {panel.under}
+              </span>
+              {panel.holder !== null && (
+                <>
+                  {panel.under !== null && <span className="flex-none">·</span>}
+                  <span data-part="holder" className="flex-none">{panel.holder}</span>
+                </>
+              )}
+              {panel.row.quiet !== undefined && (
+                <>
+                  {(panel.under !== null || panel.holder !== null) && <span className="flex-none">·</span>}
+                  <span data-part="quiet" className="flex-none" style={{ color: QUIET_COLOR }}>
+                    {panel.row.quiet}
+                  </span>
+                </>
+              )}
             </span>
             <span className="min-w-0 flex-1" />
             <BarButton icon={copied ? "check" : "play"} label={copied ? "Copied" : `Copy “${panel.handover}”`} data-part="handover" onClick={() => copyHandover(panel.handover)} />
