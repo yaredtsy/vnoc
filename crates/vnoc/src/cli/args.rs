@@ -1352,6 +1352,9 @@ pub struct InstallArgs {
     /// Only the rules block.
     #[arg(long)]
     pub rules_only: bool,
+    /// For Claude Code, do not install the plugin `vnoc-tasks` (the hooks and the skill `work` of V-NOC's tasks).
+    #[arg(long)]
+    pub no_plugin: bool,
     /// Print what would be written or left and write nothing. With --json: the actions, for a program to show.
     #[arg(long)]
     pub dry_run: bool,

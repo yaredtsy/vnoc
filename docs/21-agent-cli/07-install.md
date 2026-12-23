@@ -57,7 +57,7 @@ those two (and by several of the others as well). Which of the two is written is
 ## 2. `vnoc agent install`
 
 ```
-vnoc agent install [--agent <name>[,<name>…] | --all] [--global] [--skill-only | --rules-only] [--dry-run] [--force]
+vnoc agent install [--agent <name>[,<name>…] | --all] [--global] [--skill-only | --rules-only] [--no-plugin] [--dry-run] [--force]
 vnoc agent list                 the names it knows, which it detects here, what each would get
 vnoc agent status
 vnoc agent remove [--agent …] [--global]
@@ -129,6 +129,33 @@ system allows it.
 
 `vnoc skill` only prints `SKILL.md` to standard output, for anyone who wants to put it somewhere this command does not.
 
+**The plugin for Claude Code** (L1 commit 9, 2026-12-23; the decisions are in [`29-tasks/loop/5-build/2-l1.md`](../29-tasks/loop/5-build/2-l1.md),
+"Commit 9"). With `claude` picked, `install` also installs `vnoc-tasks`: five hooks that run `vnoc task hook …` and the skill `work`. The source
+is `plugins/`, compiled in; the code is `crates/vnoc/src/plugin.rs`.
+
+| What | How |
+|---|---|
+| the folder | `vnoc/` in `CLAUDE_CONFIG_DIR`, else `~/.claude`: one for the machine, a marketplace named `vnoc` holding the plugin. Claude Code reads the plugin from that folder, so it is not copied per project |
+| turned on | per project and per user: `claude plugin marketplace add <folder> --scope local`, then `claude plugin install vnoc-tasks@vnoc --scope local`, both run in the project. They write `.claude/settings.local.json`, which is not committed |
+| `claude` missing or failing | not a failure of the install: the folder is written, it is said, and the two commands are printed. The rest of the install stands |
+| a folder of an older V-NOC, or changed by hand | written again |
+| a folder of a newer V-NOC | left, and said; the two commands still run; exit `0` |
+| a `vnoc/` folder that is not V-NOC's | left, nothing run, exit `2`; `--force` replaces it |
+| no `vnoc` on the `PATH`, or one with no `vnoc task` | said in one line: the hooks run `vnoc` from the `PATH` |
+| `--no-plugin`, `--skill-only`, `--rules-only` | no plugin |
+| `--global` | no plugin, and it says so: a plugin is turned on per project |
+| `--dry-run` | no command is run; it says which would be |
+
+- `remove` (in a project): `claude plugin uninstall vnoc-tasks@vnoc --scope local`, then V-NOC takes its own `extraKnownMarketplaces.vnoc` and
+  `enabledPlugins` entry out of the settings file. It never runs `marketplace remove` for one project: that uninstalls the plugin from every
+  project of the machine. The folder stays.
+- `remove --global`: `claude plugin marketplace remove vnoc`, then the folder (only V-NOC's files in it). Another project that had it keeps a
+  line in its own `settings.local.json` that names the removed folder.
+- After an update of V-NOC, `install` writes the folder again and Claude Code reads the new files; `claude plugin list` may still show the
+  version it recorded at install.
+- `status` says for this project: `current`, `older`, `newer`, `changed by hand`, or not on. `vnoc status`'s one line does not.
+- `--json` of `install` and `remove` gains `plugin: { commands, problem, note, warning }`; of `status`, `plugin: { path, state, … }`.
+
 **As built (A11).** `crates/vnoc/src/agents.rs` (the table, `detect`, `plan`, `apply`, `status`, `plan_remove`; `plan` reads the disk and writes nothing) and
 `cli/agent.rs` (the pick, the printing, the exit codes). What the plan above did not say, or said differently:
 
@@ -138,7 +165,7 @@ system allows it.
   permissions: [{ agent, text }] }` (the extension's A12 reads it). `commit these files so your team's agents get them` follows only when something was written in
   the project (not for `--global`, not with `--quiet`). `~/` paths are the home folder's.
 - **Exit codes.** `install`: `2` when a file was left (a `SKILL.md` that is not V-NOC's; markers that cannot be trusted: a `<!-- vnoc:start` with no
-  `<!-- vnoc:end -->` after it), and `2` for an unknown name, `--global` with `--rules-only`, no agent found with no flag; the files that could be written are written all
+  `<!-- vnoc:end -->` after it; a plugin folder that is not V-NOC's), and `2` for an unknown name, `--global` with `--rules-only`, no agent found with no flag; the files that could be written are written all
   the same. `remove` leaves a `SKILL.md` that is not V-NOC's and says so, exit `0` (it had nothing of V-NOC's to take back). `3` for a write that failed or no home folder.
 - **The rules file for `claude`** also looks at `.claude/CLAUDE.md` (Claude Code reads it as `CLAUDE.md`, and then ignores `AGENTS.md`): `CLAUDE.md`, else
   `.claude/CLAUDE.md`, else `AGENTS.md`; each unless it holds an `@AGENTS.md` import, which sends the block to `AGENTS.md`. Claude Code reads `AGENTS.md` itself
@@ -233,6 +260,8 @@ binary the extension runs, in the workspace's git root; a failure shows the bina
   <file>`. The dry run is always made, also with `{ agents, confirm: true }`, which skips the pick and the modal only. A dry run or an install the binary
   exits `2` on because it left a file still prints its JSON: that is read, and the left files are said with their reason. A failure with no JSON shows the
   binary's `error:` line.
+- **The plugin** (L1 commit 9): when the install's JSON has a `plugin` with a problem or a warning, the extension says it in a warning message and
+  writes the commands to run in the output channel.
 - **The offer** is decided by the binary: "somebody here uses an agent" is `agent list --json` finding any agent (its detection, which includes
   `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.agents/` and the other agents' signs), so TypeScript names no folder. **The first attach settles it:** the flag
   `vnoc.agentsOffered` (`workspaceState`) is set at the first attach whether or not anything was shown, so a workspace gets the offer at most once and
@@ -251,16 +280,24 @@ experiment. Every agent has its own allow-list; V-NOC's part is to make the list
   syntax was read on 2026-11-19**: Claude Code and Codex.
 
 ```
-to let Claude Code run V-NOC's read commands without asking, add to .claude/settings.json:
+to let Claude Code run V-NOC's read commands, the commands that write a tour and the ones an agent works a task with without asking, add to .claude/settings.json:
   "permissions": { "allow": ["Bash(vnoc status *)", "Bash(vnoc show *)", "Bash(vnoc code *)", "Bash(vnoc doc list *)", "Bash(vnoc doc read *)",
                              "Bash(vnoc doc path *)", "Bash(vnoc tree *)", "Bash(vnoc find *)", "Bash(vnoc grep *)", "Bash(vnoc calls *)",
                              "Bash(vnoc missing *)", "Bash(vnoc check *)", "Bash(vnoc tags *)", "Bash(vnoc guide *)",
-                             "Bash(vnoc skill *)"] }
+                             "Bash(vnoc skill *)", …the tour commands that write,
+                             "Bash(vnoc task show *)", "Bash(vnoc task list *)", "Bash(vnoc task outline *)", "Bash(vnoc task path *)",
+                             "Bash(vnoc task turn *)", "Bash(vnoc task plan *)", "Bash(vnoc task add *)", "Bash(vnoc task edit *)",
+                             "Bash(vnoc task need *)", "Bash(vnoc task next *)", "Bash(vnoc task take *)", "Bash(vnoc task note *)",
+                             "Bash(vnoc task finish *)", "Bash(vnoc task hand-back *)", "Skill(vnoc-tasks:work)"] }
 
 to let Codex run them without asking, add to ~/.codex/rules/default.rules:
   prefix_rule(pattern = ["vnoc", ["status", "show", "code", "tree", "find", "grep", "calls", "missing", "check", "tags", "guide", "skill"]], decision = "allow")
   prefix_rule(pattern = ["vnoc", "doc", ["list", "read", "path"]], decision = "allow")
 ```
+
+**The task verbs** (L1 commit 9). The list names the verbs an agent works a task with, never `vnoc task *`: `approve`, `send-back`, `answer`,
+`drop`, `delete`, `restore`, `move`, `import`, `export` and `kinds` are not in it, so Claude Code asks the user before it runs one. The last
+entry is the plugin's skill. Codex's rules are not given the task verbs: there is no plugin for it yet.
 
 **Read on 2026-11-19.** *Claude Code* (`code.claude.com/docs/en/permissions`): the rule is `Bash(<command> *)`; the trailing `:*` is "an equivalent way to
 write a trailing wildcard" and is not deprecated, but "the permission dialog writes the space-separated form", so that is what is printed. The space
@@ -277,11 +314,11 @@ Other agents' allow-lists: not read, so nothing is printed for them.
 
 | Run | What happens |
 |---|---|
-| in a terminal, no flag | after the files, one question: `Let Claude Code run V-NOC's read commands without asking? Writes (doc new, doc tag, relink, repair, init) still ask. [Y/n]`. **Enter = yes** (the default). No → the lines are printed, as before |
+| in a terminal, no flag | after the files, a dim line naming what still asks (for Claude Code: `Other writes (doc new, relink, repair, init, task approve, task drop) still ask.`), then one question, for Claude Code `Let Claude Code run V-NOC's read, tour and task commands unasked? [Y/n]`. **Enter = yes** (the default). No → the lines are printed, as before |
 | `--permissions` | yes, without the question (scripts, the VS Code command) |
 | `--no-permissions` | no, without the question; the lines are printed |
 | not a terminal, neither flag | no question, nothing written: the lines are printed (an agent or a script never widens its own permissions) |
-| *Set Up Coding Agents* (VS Code) | a checkbox in the confirmation, "Let Claude Code run V-NOC's read commands without asking", **ticked**; it passes `--permissions` or `--no-permissions` |
+| *Set Up Coding Agents* (VS Code) | a checkbox in the confirmation, "Let Claude Code run V-NOC's read commands without asking" (with Claude Code: "… and an agent's task commands"), **ticked**; it passes `--permissions` or `--no-permissions` |
 
 - **Where:** Claude Code → `.claude/settings.local.json` (only this user; not committed). `--permissions=project` writes the shared
   `.claude/settings.json` instead. Codex → `~/.codex/rules/vnoc.rules` (a file of its own, so nothing of the user's is edited). Other

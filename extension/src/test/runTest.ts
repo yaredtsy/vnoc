@@ -97,6 +97,31 @@ function writeSettings(userData: string): void {
   fs.writeFileSync(path.join(userData, "User", "settings.json"), JSON.stringify({ "vnoc.drivers": drivers }, null, 2));
 }
 
+/** What `claude plugin …` writes in the project, for `agent install` and `agent remove` to find: the window suite never runs the machine's `claude`. */
+const CLAUDE_STAND_IN = `
+const fs = require("fs");
+const [, , ...args] = process.argv;
+const file = ".claude/settings.local.json";
+const settings = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+const save = () => { fs.mkdirSync(".claude", { recursive: true }); fs.writeFileSync(file, JSON.stringify(settings, null, 2) + "\\n"); };
+if (args[1] === "marketplace" && args[2] === "add") { (settings.extraKnownMarketplaces ??= {}).vnoc = { source: { source: "directory", path: args[3] } }; save(); }
+else if (args[1] === "install") { (settings.enabledPlugins ??= {})[args[2]] = true; save(); }
+else if (args[1] === "uninstall") { delete settings.enabledPlugins?.[args[2]]; save(); }
+`;
+
+/** The environment of a window that keeps it off the user's Claude Code: a configuration folder of its own, and the stand-in first on the `PATH`. */
+function claudeStandIn(tmp: string, name: string): Record<string, string> {
+  const bin = path.join(tmp, `claude-bin-${name}`);
+  fs.mkdirSync(bin, { recursive: true });
+  const script = path.join(bin, "claude-stand-in.js");
+  fs.writeFileSync(script, CLAUDE_STAND_IN);
+  if (process.platform === "win32") fs.writeFileSync(path.join(bin, "claude.cmd"), `@"${process.execPath}" "${script}" %*\r\n`);
+  else fs.writeFileSync(path.join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`, { mode: 0o755 });
+  // Windows calls it `Path`: a second name beside it would be a second variable
+  const key = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  return { [key]: `${bin}${path.delimiter}${process.env[key] ?? ""}`, CLAUDE_CONFIG_DIR: path.join(tmp, `claude-config-${name}`) };
+}
+
 /** One window, one run of its suites. `env` is for the suites and, through the extension, for the core. */
 async function window(tmp: string, name: string, env: Record<string, string>): Promise<void> {
   const root = path.resolve(__dirname, "../..");
@@ -110,7 +135,7 @@ async function window(tmp: string, name: string, env: Record<string, string>): P
     launchArgs: [workspace, ...NO_THROTTLING, "--disable-extensions", `--user-data-dir=${userData}`, `--extensions-dir=${path.join(tmp, `ext-${name}`)}`, "--disable-workspace-trust", "--force-prefers-reduced-motion"],
     // the `cli` suite installs the `vnoc` command: into this folder, never the real ~/.local/bin (and nothing of the user's PATH)
     // VNOC_TEST_RESET lets the core answer `vnoc/debugResetTours` (a debug build only): the tour suite has the core remove its own state files
-    extensionTestsEnv: { VNOC_TEST_WORKSPACE: workspace, VNOC_TEST_RESET: "1", VNOC_CLI_DIR: path.join(tmp, `cli-bin-${name}`), ...env },
+    extensionTestsEnv: { VNOC_TEST_WORKSPACE: workspace, VNOC_TEST_RESET: "1", VNOC_CLI_DIR: path.join(tmp, `cli-bin-${name}`), ...claudeStandIn(tmp, name), ...env },
   });
 }
 

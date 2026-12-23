@@ -196,6 +196,8 @@ suite("cli", () => {
       // what the binary says it would write, asked of it directly
       const dry = JSON.parse(vnoc(["agent", "install", "--agent", "claude", "--permissions", "--dry-run", "--json"])) as { actions: { path: string; change: string }[] };
       const listed = dry.actions.filter((a) => a.change !== "same" && a.change !== "leave").map((a) => a.path);
+      // the plugin's folder is in Claude Code's configuration folder, and the project's settings have a row for it and one for the permissions
+      const inProject = [...new Set(listed.filter((p) => !p.startsWith("~") && !path.isAbsolute(p)))];
       assert.ok(listed.length >= 2, `the dry run lists the skill and the rules: ${listed}`);
       assert.ok(listed.includes(".claude/settings.local.json"), `and the permissions, which the command allows unless told not to: ${listed}`);
       assert.deepStrictEqual(files(root), before, "a dry run writes nothing");
@@ -207,7 +209,7 @@ suite("cli", () => {
       const done = (await vscode.commands.executeCommand("vnoc.setUpAgents", { agents: ["claude"], confirm: true })) as SetUpResult;
       assert.deepStrictEqual([...done.wrote].sort(), [...listed].sort(), "the command wrote what the dry run listed");
       assert.deepStrictEqual(done.left, []);
-      assert.deepStrictEqual(files(root).filter((f) => !before.includes(f)).sort(), [...listed].sort(), "and exactly those files are new");
+      assert.deepStrictEqual(files(root).filter((f) => !before.includes(f)).sort(), inProject.sort(), "and exactly those files are new");
       assert.strictEqual(api.cli.context("vnoc.agentsSetUp"), true);
       // V-NOC's files are there: the offer has nothing to offer
       assert.strictEqual(await api.cli.decideOffer(), "set-up");
@@ -234,19 +236,19 @@ suite("cli", () => {
     const entries = (): string[] => (JSON.parse(fs.readFileSync(settings, "utf8")) as { permissions: { allow: string[] } }).permissions.allow;
     cleanUp();
     try {
-      // false: the files, and no settings file
-      const declined = (await vscode.commands.executeCommand("vnoc.setUpAgents", { agents: ["claude"], confirm: true, permissions: false })) as SetUpResult;
-      assert.ok(!declined.wrote.includes(".claude/settings.local.json"), String(declined.wrote));
-      assert.ok(!fs.existsSync(settings), "no settings file was written");
+      // false: the files, and a settings file that only turns the plugin on
+      await vscode.commands.executeCommand("vnoc.setUpAgents", { agents: ["claude"], confirm: true, permissions: false });
+      const plugin = JSON.parse(fs.readFileSync(settings, "utf8")) as Record<string, unknown>;
+      assert.deepStrictEqual(Object.keys(plugin).sort(), ["enabledPlugins", "extraKnownMarketplaces"], "no permission was written");
       cleanUp();
 
       // true, and the default: V-NOC's read commands, and never a write
       const given = (await vscode.commands.executeCommand("vnoc.setUpAgents", { agents: ["claude"], confirm: true, permissions: true })) as SetUpResult;
       assert.ok(given.wrote.includes(".claude/settings.local.json"), String(given.wrote));
-      // V-NOC's read commands, and the tour commands an agent writes a tour with: how many there are is the core's list (it grew with the tours), not this test's
+      // V-NOC's read commands, the tour commands, an agent's task commands and the plugin's skill: how many there are is the core's list, not this test's
       const count = entries().length;
-      assert.ok(entries().includes("Bash(vnoc show *)") && entries().includes("Bash(vnoc skill *)") && count >= 15 && entries().every((e) => e.startsWith("Bash(vnoc ")), String(entries()));
-      assert.ok(!entries().some((e) => /agent|doc new|doc tag|relink|repair|init/.test(e)), "no write command is allowed");
+      assert.ok(entries().includes("Bash(vnoc show *)") && entries().includes("Bash(vnoc skill *)") && count >= 15 && entries().every((e) => e.startsWith("Bash(vnoc ") || e === "Skill(vnoc-tasks:work)"), String(entries()));
+      assert.ok(!entries().some((e) => /agent|doc new|doc tag|relink|repair|init|task (approve|drop|answer|delete)/.test(e)), "no write command of the user's is allowed");
       cleanUp();
       const byDefault = (await vscode.commands.executeCommand("vnoc.setUpAgents", { agents: ["claude"], confirm: true })) as SetUpResult;
       assert.ok(byDefault.wrote.includes(".claude/settings.local.json"), String(byDefault.wrote));

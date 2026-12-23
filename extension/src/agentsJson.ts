@@ -29,6 +29,15 @@ export interface Changes {
   permissions: { agent: string; text: string }[];
   /** the names (`Claude Code`) of the picked agents whose read commands V-NOC can allow: empty when none can, so there is nothing to ask */
   canAllow: string[];
+  /** Claude Code's plugin, beside its rows in `actions` */
+  plugin: PluginNote;
+}
+
+export interface PluginNote {
+  /** Claude Code's commands still to run: by hand when `problem` says why the binary could not */
+  commands: string[];
+  problem: string | null;
+  warning: string | null;
 }
 
 export interface AgentStatus {
@@ -62,6 +71,7 @@ export function parseList(text: string): AgentRow[] {
 export function parseChanges(text: string): Changes {
   const json = value(text, "agent install");
   if (!Array.isArray(json.actions)) throw new Error("`vnoc agent install --json` has no actions");
+  const plugin = isObject(json.plugin) ? json.plugin : {};
   return {
     root: String(json.root ?? ""),
     dryRun: json.dry_run === true,
@@ -69,6 +79,7 @@ export function parseChanges(text: string): Changes {
     actions: json.actions.filter(isObject).map((a) => ({ part: String(a.part), path: String(a.path), change: String(a.change), agents: strings(a.agents), why: typeof a.why === "string" ? a.why : null })),
     permissions: Array.isArray(json.permissions) ? json.permissions.filter(isObject).map((p) => ({ agent: String(p.agent), text: String(p.text) })) : [],
     canAllow: strings(json.can_allow),
+    plugin: { commands: strings(plugin.commands), problem: typeof plugin.problem === "string" ? plugin.problem : null, warning: typeof plugin.warning === "string" ? plugin.warning : null },
   };
 }
 
@@ -98,8 +109,21 @@ export function setUpArgument(arg: unknown): { agents: string[]; confirm: boolea
   return { agents: agents as string[], confirm: confirm === true, permissions: permissions !== false };
 }
 
-/** The question of the confirmation, ticked: "Let Claude Code and Codex run V-NOC's read commands without asking". */
-export const allowQuestion = (names: string[]): string => `Let ${names.join(" and ")} run V-NOC's read commands without asking`;
+/** The question of the confirmation, ticked: "Let Codex run V-NOC's read commands without asking"; Claude Code is allowed the task commands of an agent too. */
+export const allowQuestion = (names: string[]): string => `Let ${names.join(" and ")} run V-NOC's read commands${names.includes("Claude Code") ? " and an agent's task commands" : ""} without asking`;
+
+/** The line under it: what is allowed, and what still asks. */
+export const allowDetail = (names: string[]): string => {
+  const tasks = names.includes("Claude Code");
+  return `Commands that read or write a tour${tasks ? ", and for Claude Code the ones an agent works a task with" : ""}. Writes (doc new, doc tag, relink, repair, init)${tasks ? ", approving and dropping a task" : ""} still ask. Added to your own settings, not committed. Untick it to be asked each time.`;
+};
+
+/** What to tell of the plugin when something is left to do: why it is not on with the commands to run, and what its hooks would not find. */
+export const pluginWarnings = (changes: Changes): string[] => {
+  const { problem, commands, warning } = changes.plugin;
+  const off = problem === null ? [] : [`The plugin for Claude Code is not on: ${problem}.${commands.length > 0 ? ` Run in this folder: ${commands.join(" ; ")}` : ""}`];
+  return warning === null ? off : [...off, warning];
+};
 
 /** The flag that carries the answer to it. */
 export const allowFlag = (allow: boolean): string => (allow ? "--permissions" : "--no-permissions");

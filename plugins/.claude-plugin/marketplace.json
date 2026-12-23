@@ -1,0 +1,6 @@
+{
+  "name": "vnoc",
+  "description": "V-NOC's plugin for Claude Code, written here by `vnoc agent install`",
+  "owner": { "name": "V-NOC" },
+  "plugins": [{ "name": "vnoc-tasks", "source": "./vnoc-tasks" }]
+}

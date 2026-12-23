@@ -272,6 +272,8 @@ pub enum Part {
     Import,
     /// the entries that let an agent run V-NOC's read commands without asking: in Claude Code's settings file, or Codex's `vnoc.rules`
     Permissions,
+    /// the plugin for Claude Code: its folder, and the project's settings that turn it on (`plugin.rs`, which writes them)
+    Plugin,
 }
 
 /// What happens to one file.
@@ -324,12 +326,35 @@ pub struct Action {
     full: PathBuf,
     #[serde(skip)]
     content: Option<String>,
+    /// left, and nothing asked for is missing by it: a plugin folder that a newer V-NOC wrote
+    #[serde(skip)]
+    pub(crate) kept: bool,
 }
 
 impl Action {
     /// Whether the user has to be told it was refused: a file V-NOC did not write, or markers it cannot trust.
     pub fn refused(&self) -> bool {
-        self.change == Change::Leave
+        self.change == Change::Leave && !self.kept
+    }
+
+    /// A row of the plugin, for Claude Code. `plugin.rs` does what it says: [`apply`] passes it over.
+    pub(crate) fn plugin(
+        path: String,
+        full: PathBuf,
+        change: Change,
+        why: Option<String>,
+    ) -> Action {
+        Action {
+            part: Part::Plugin,
+            path,
+            change,
+            agents: vec![Agent::Claude],
+            readers: vec![Agent::Claude],
+            why,
+            full,
+            content: None,
+            kept: true,
+        }
     }
 }
 
@@ -435,7 +460,7 @@ fn with_block(text: &str, block: &str) -> Result<Option<(Change, String)>, Strin
 }
 
 /// Equal but for line endings: a file saved on Windows holds the same block.
-fn same_text(a: &str, b: &str) -> bool {
+pub(crate) fn same_text(a: &str, b: &str) -> bool {
     a.replace('\r', "").trim_end() == b.replace('\r', "").trim_end()
 }
 
@@ -549,6 +574,7 @@ impl Plan<'_> {
             why: None,
             content: Some(text.to_string()),
             full: full.clone(),
+            kept: false,
         };
         match read_text(&full) {
             Ok(None) => {}
@@ -592,6 +618,7 @@ impl Plan<'_> {
             why: None,
             content: None,
             full: full.clone(),
+            kept: false,
         };
         match read_text(&full) {
             Ok(None) => {
@@ -640,6 +667,7 @@ impl Plan<'_> {
             why: None,
             content,
             full,
+            kept: false,
         });
     }
 }
@@ -647,7 +675,8 @@ impl Plan<'_> {
 /// Writes (or deletes, for `remove`) what the actions say, one file at a time, atomically. `Same` and `Leave` are skipped. Stops at the first
 /// failure and says which file.
 pub fn apply(actions: &[Action], root: &Path, home: Option<&Path>) -> io::Result<()> {
-    for action in actions.iter().filter(|a| a.change.touches()) {
+    let written = |a: &&Action| a.change.touches() && a.part != Part::Plugin;
+    for action in actions.iter().filter(written) {
         // nothing is written outside the root, or the home folder for a `--global` install
         let inside =
             action.full.starts_with(root) || home.is_some_and(|h| action.full.starts_with(h));
@@ -729,7 +758,7 @@ pub struct Status {
     pub permissions: Vec<PermissionStatus>,
 }
 
-fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
+pub(crate) fn compare_versions(a: &str, b: &str) -> std::cmp::Ordering {
     let parts = |v: &str| -> Vec<u64> {
         v.split(['.', '-', '+'])
             .map(|p| p.parse().unwrap_or(0))
@@ -889,6 +918,7 @@ pub fn plan_remove(
                     }),
                     full,
                     content: None,
+                    kept: false,
                 });
             }
         }
@@ -926,6 +956,7 @@ pub fn plan_remove(
                 why: None,
                 full,
                 content,
+                kept: false,
             });
         }
         if agent == Agent::Claude {
@@ -975,6 +1006,7 @@ impl Plan<'_> {
             why,
             content: None,
             full,
+            kept: false,
         });
     }
 }
@@ -1011,14 +1043,17 @@ fn without_block(text: &str, start: usize, end: usize) -> (Change, Option<String
 /// Claude Code and Codex. The name of the agent, and the text. Nothing for any other. `vnoc agent` is never in them: setting up agents is
 /// the user's step, and a write is never allowed by default.
 pub fn permission_lines(picked: &[Agent]) -> Vec<(Agent, &'static str)> {
-    const CLAUDE: &str = "to let Claude Code run V-NOC's read commands and the commands that write a tour without asking, add to .claude/settings.json:
+    const CLAUDE: &str = "to let Claude Code run V-NOC's read commands, the commands that write a tour and the ones an agent works a task with without asking, add to .claude/settings.json:
   \"permissions\": { \"allow\": [\"Bash(vnoc status *)\", \"Bash(vnoc show *)\", \"Bash(vnoc code *)\", \"Bash(vnoc doc list *)\", \"Bash(vnoc doc read *)\",
                              \"Bash(vnoc doc path *)\", \"Bash(vnoc tree *)\", \"Bash(vnoc find *)\", \"Bash(vnoc grep *)\", \"Bash(vnoc calls *)\",
                              \"Bash(vnoc missing *)\", \"Bash(vnoc check *)\", \"Bash(vnoc tags *)\", \"Bash(vnoc guide *)\",
                              \"Bash(vnoc skill *)\", \"Bash(vnoc tour start *)\", \"Bash(vnoc tour add *)\", \"Bash(vnoc tour finish *)\",
                              \"Bash(vnoc tour plan *)\", \"Bash(vnoc tour drop *)\", \"Bash(vnoc tour resume *)\", \"Bash(vnoc tour list *)\",
                              \"Bash(vnoc tour show *)\", \"Bash(vnoc tour check *)\", \"Bash(vnoc tour where *)\", \"Bash(vnoc tour route *)\",
-                             \"Bash(vnoc tour export *)\"] }";
+                             \"Bash(vnoc tour export *)\", \"Bash(vnoc task show *)\", \"Bash(vnoc task list *)\", \"Bash(vnoc task outline *)\",
+                             \"Bash(vnoc task path *)\", \"Bash(vnoc task turn *)\", \"Bash(vnoc task plan *)\", \"Bash(vnoc task add *)\",
+                             \"Bash(vnoc task edit *)\", \"Bash(vnoc task need *)\", \"Bash(vnoc task next *)\", \"Bash(vnoc task take *)\",
+                             \"Bash(vnoc task note *)\", \"Bash(vnoc task finish *)\", \"Bash(vnoc task hand-back *)\", \"Skill(vnoc-tasks:work)\"] }";
     const CODEX: &str = "to let Codex run them without asking, add to ~/.codex/rules/default.rules:
   prefix_rule(pattern = [\"vnoc\", [\"status\", \"show\", \"code\", \"tree\", \"find\", \"grep\", \"calls\", \"missing\", \"check\", \"tags\", \"guide\", \"skill\"]], decision = \"allow\")
   prefix_rule(pattern = [\"vnoc\", \"doc\", [\"list\", \"read\", \"path\"]], decision = \"allow\")
@@ -1035,7 +1070,7 @@ pub fn permission_lines(picked: &[Agent]) -> Vec<(Agent, &'static str)> {
 
 /// What V-NOC adds to Claude Code's `permissions.allow` (07 §4): the read commands. A prefix rule `Bash(vnoc show *)` also matches a bare `vnoc show`
 /// and not `vnoc showx`. `vnoc agent` is not in it, and neither is any write: those ask.
-pub const CLAUDE_ALLOW: [&str; 27] = [
+pub const CLAUDE_ALLOW: [&str; 42] = [
     "Bash(vnoc status *)",
     "Bash(vnoc show *)",
     "Bash(vnoc code *)",
@@ -1065,6 +1100,25 @@ pub const CLAUDE_ALLOW: [&str; 27] = [
     "Bash(vnoc tour where *)",
     "Bash(vnoc tour route *)",
     "Bash(vnoc tour export *)",
+    // the verbs an agent works a task with (`docs/29-tasks/build/01` §2, D22), each by name. Not `approve`, `send-back`, `answer`, `drop`, `delete`
+    // or `restore`, which are the user's: an agent's program with no `--as` answers them as *you, through claude*, so it has to ask first. Not
+    // `move`, `import`, `export` or `kinds` (it has `--defaults`, yours) either
+    "Bash(vnoc task show *)",
+    "Bash(vnoc task list *)",
+    "Bash(vnoc task outline *)",
+    "Bash(vnoc task path *)",
+    "Bash(vnoc task turn *)",
+    "Bash(vnoc task plan *)",
+    "Bash(vnoc task add *)",
+    "Bash(vnoc task edit *)",
+    "Bash(vnoc task need *)",
+    "Bash(vnoc task next *)",
+    "Bash(vnoc task take *)",
+    "Bash(vnoc task note *)",
+    "Bash(vnoc task finish *)",
+    "Bash(vnoc task hand-back *)",
+    // the plugin's skill `work`
+    crate::plugin::SKILL_RULE,
 ];
 
 /// The tour commands the allow rules cover, by name: what Codex's rule lists.
@@ -1354,6 +1408,39 @@ pub fn remove_allow(text: &str, entries: &[&str]) -> Result<Removal, String> {
     )))
 }
 
+/// A project's `.claude/settings.local.json` after `claude plugin uninstall`: V-NOC's marketplace goes (`ours`: it is the folder V-NOC writes), and
+/// so do `enabledPlugins` and `extraKnownMarketplaces` when they are left empty. Every other key stays, in its place.
+pub(crate) fn remove_plugin_keys(text: &str, ours: bool) -> Result<Removal, String> {
+    let mut root = parse_settings(text)?;
+    let Node::Object(members) = &mut root else {
+        return Ok(Removal::Nothing);
+    };
+    let before = members.clone();
+    for (key, value) in members.iter_mut() {
+        if ours
+            && key == "extraKnownMarketplaces"
+            && let Node::Object(markets) = value
+        {
+            markets.retain(|(name, _)| name != crate::plugin::MARKETPLACE);
+        }
+    }
+    members.retain(|(key, value)| {
+        !(matches!(key.as_str(), "enabledPlugins" | "extraKnownMarketplaces")
+            && matches!(value, Node::Object(o) if o.is_empty()))
+    });
+    if *members == before {
+        return Ok(Removal::Nothing);
+    }
+    if members.is_empty() {
+        return Ok(Removal::Delete);
+    }
+    Ok(Removal::Rewrite(write_settings(
+        &root,
+        &indent_of(text),
+        text,
+    )))
+}
+
 /// Which of `entries` a settings file has in `permissions.allow`; `None` when the file is not there or is not usable JSON.
 fn allowed_entries(text: &str, entries: &[&str]) -> Option<usize> {
     let mut root = parse_settings(text).ok()?;
@@ -1390,6 +1477,7 @@ fn permission_action(
         why,
         full,
         content,
+        kept: false,
     }
 }
 
@@ -2273,8 +2361,24 @@ mod tests {
         let claude = both[0].1;
         // the reads are allowed; no write, and not `vnoc agent`
         for read in [
-            "status", "show", "code", "doc list", "doc read", "doc path", "tree", "find", "grep",
-            "calls", "missing", "check", "tags", "guide", "skill",
+            "status",
+            "show",
+            "code",
+            "doc list",
+            "doc read",
+            "doc path",
+            "tree",
+            "find",
+            "grep",
+            "calls",
+            "missing",
+            "check",
+            "tags",
+            "guide",
+            "skill",
+            "task next",
+            "task take",
+            "task finish",
         ] {
             assert!(claude.contains(&format!("Bash(vnoc {read} *)")), "{read}");
         }
@@ -2481,7 +2585,8 @@ mod tests {
         for entry in CLAUDE_ALLOW {
             assert!(claude.contains(&format!("\"{entry}\"")), "{entry}");
         }
-        assert_eq!(claude.matches("Bash(vnoc ").count(), CLAUDE_ALLOW.len());
+        // every entry is a `vnoc` command but the one for the plugin's skill
+        assert_eq!(claude.matches("Bash(vnoc ").count(), CLAUDE_ALLOW.len() - 1);
         // no write command, and not `vnoc agent`, is ever allowed
         for entry in CLAUDE_ALLOW {
             for write in [
@@ -2497,6 +2602,70 @@ mod tests {
         {
             assert!(codex.contains(line), "{line}");
         }
+    }
+
+    /// D22: what only the user does is asked for by the agent's program, each time. No entry may reach it, by name or by a star.
+    #[test]
+    fn the_allow_list_has_the_agents_task_verbs_and_none_of_the_users() {
+        let task: Vec<&str> = CLAUDE_ALLOW
+            .iter()
+            .filter_map(|e| e.strip_prefix("Bash(vnoc task "))
+            .map(|e| e.strip_suffix(" *)").expect("a verb, then anything"))
+            .collect();
+        assert_eq!(
+            task,
+            [
+                "show",
+                "list",
+                "outline",
+                "path",
+                "turn",
+                "plan",
+                "add",
+                "edit",
+                "need",
+                "next",
+                "take",
+                "note",
+                "finish",
+                "hand-back"
+            ]
+        );
+        for wider in ["Bash(vnoc task *)", "Bash(vnoc *)", "Skill"] {
+            assert!(!CLAUDE_ALLOW.contains(&wider), "{wider}");
+        }
+        assert!(CLAUDE_ALLOW.contains(&"Skill(vnoc-tasks:work)"));
+        assert!(!codex_rules_text().contains("\"task\""));
+    }
+
+    #[test]
+    fn the_plugins_keys_go_and_every_other_key_stays() {
+        let after = r#"{
+  "env": { "A": "1" },
+  "enabledPlugins": {},
+  "extraKnownMarketplaces": { "vnoc": { "source": {} } }
+}
+"#;
+        let Ok(Removal::Rewrite(rest)) = remove_plugin_keys(after, true) else {
+            panic!()
+        };
+        assert_eq!(json(&rest), json(r#"{"env":{"A":"1"}}"#));
+        // another's marketplace and another's plugin stay
+        let theirs =
+            r#"{"enabledPlugins":{"a@b":true},"extraKnownMarketplaces":{"b":{},"vnoc":{}}}"#;
+        let Ok(Removal::Rewrite(rest)) = remove_plugin_keys(theirs, true) else {
+            panic!()
+        };
+        assert_eq!(
+            json(&rest),
+            json(r#"{"enabledPlugins":{"a@b":true},"extraKnownMarketplaces":{"b":{}}}"#)
+        );
+        // a `vnoc` that is not V-NOC's folder is left
+        let not_ours = r#"{"extraKnownMarketplaces":{"vnoc":{}}}"#;
+        assert_eq!(remove_plugin_keys(not_ours, false), Ok(Removal::Nothing));
+        // a file that held only these goes
+        let only = r#"{"enabledPlugins":{},"extraKnownMarketplaces":{"vnoc":{}}}"#;
+        assert_eq!(remove_plugin_keys(only, true), Ok(Removal::Delete));
     }
 
     #[test]

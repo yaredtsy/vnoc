@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { allowFlag, allowQuestion, decideOffer, detectedNames, errorLine, left, lineOf, parseChanges, parseList, parseStatus, rulesFile, setUpArgument, touching } from "./agentsJson.ts";
+import { allowDetail, allowFlag, allowQuestion, decideOffer, detectedNames, errorLine, left, lineOf, parseChanges, parseList, parseStatus, pluginWarnings, rulesFile, setUpArgument, touching } from "./agentsJson.ts";
 
 // The fixtures are what the real binary printed (`agent list --json`, `agent install --agent claude,codex [--dry-run] --json`, `agent status --json`) on a project
 // with only an AGENTS.md; the window suite runs the same commands for real.
@@ -100,9 +100,21 @@ test("the permissions: the dry run lists the settings file and Codex's rules fil
   assert.deepEqual(parseChanges(JSON.stringify({ schema: 1, command: "agent install", actions: [] })).canAllow, []);
 });
 
+test("the plugin: what is left to do is said, with the commands to run; nothing when all is well", () => {
+  const answer = (plugin: unknown) => parseChanges(JSON.stringify({ schema: 1, command: "agent install", actions: [], plugin }));
+  assert.deepEqual(pluginWarnings(parseChanges(fixture("agent-install"))), []);
+  assert.deepEqual(pluginWarnings(answer({ commands: ["claude a", "claude b"], problem: null, warning: null })), [], "a dry run's commands are no problem");
+  assert.deepEqual(pluginWarnings(answer({ commands: ["claude a", "claude b"], problem: "`claude` is not on the PATH", warning: "no vnoc" })), [
+    "The plugin for Claude Code is not on: `claude` is not on the PATH. Run in this folder: claude a ; claude b",
+    "no vnoc",
+  ]);
+});
+
 test("the question names the agents it covers, and the answer is one flag", () => {
-  assert.equal(allowQuestion(["Claude Code"]), "Let Claude Code run V-NOC's read commands without asking");
-  assert.equal(allowQuestion(["Claude Code", "Codex"]), "Let Claude Code and Codex run V-NOC's read commands without asking");
+  assert.equal(allowQuestion(["Claude Code"]), "Let Claude Code run V-NOC's read commands and an agent's task commands without asking");
+  assert.equal(allowQuestion(["Codex"]), "Let Codex run V-NOC's read commands without asking");
+  assert.match(allowDetail(["Claude Code"]), /for Claude Code the ones an agent works a task with.*approving and dropping a task still ask/);
+  assert.doesNotMatch(allowDetail(["Codex"]), /task/);
   assert.equal(allowFlag(true), "--permissions");
   assert.equal(allowFlag(false), "--no-permissions");
 });

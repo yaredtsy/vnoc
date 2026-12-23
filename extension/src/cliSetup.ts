@@ -4,7 +4,7 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 
-import { allowFlag, allowQuestion, type AgentRow, type Changes, decideOffer, detectedNames, errorLine, left, lineOf, type OfferDecision, parseChanges, parseList, parseStatus, rulesFile, setUpArgument, touching } from "./agentsJson.ts";
+import { type AgentRow, allowDetail, allowFlag, allowQuestion, type Changes, decideOffer, detectedNames, errorLine, left, lineOf, type OfferDecision, parseChanges, parseList, parseStatus, pluginWarnings, rulesFile, setUpArgument, touching } from "./agentsJson.ts";
 import { addToPath, cliInstalled, type Facts, linkPath, type Place, planInstall, planMove, planUninstall, parseWrapper, removeFromPath, type Step, wrapperText } from "./cliInstall.ts";
 import type { Core } from "./core";
 
@@ -189,7 +189,7 @@ export class CliSetup {
     if (names.length === 0) return true;
     const item: vscode.QuickPickItem = {
       label: allowQuestion(names),
-      detail: "Only the commands that read; writes (doc new, doc tag, relink, repair, init) still ask. Added to your own settings, not committed. Untick it to be asked each time.",
+      detail: allowDetail(names),
       picked: true,
     };
     const picked = await vscode.window.showQuickPick([item], { canPickMany: true, title: "Set Up Coding Agents: permissions", placeHolder: "Enter to continue with it ticked, Space to untick it, Esc to stop", ignoreFocusOut: true });
@@ -232,6 +232,7 @@ export class CliSetup {
     const plan = await this.changes(agents, true, allow);
     if (touching(plan).length === 0) {
       void vscode.window.showInformationMessage(`V-NOC: Nothing to write: ${agents.join(", ")} ${left(plan).length > 0 ? `has files V-NOC leaves (${left(plan).map(lineOf).join("; ")})` : "already has V-NOC's files"}.`);
+      this.sayPlugin(plan);
       await this.refreshAgentsContext();
       return { wrote: [], left: left(plan).map((a) => a.path) };
     }
@@ -251,8 +252,17 @@ export class CliSetup {
       if (choice && rules) void vscode.window.showTextDocument(vscode.Uri.file(path.join(done.root, rules)));
     });
     this.output.appendLine(`set up ${agents.join(", ")}: wrote ${wrote.join(", ")}`);
+    this.sayPlugin(done);
     await this.refreshAgentsContext();
     return { wrote, left: kept };
+  }
+
+  /** What the binary says is left to do for Claude Code's plugin: a warning, and the same words in the output channel. */
+  private sayPlugin(changes: Changes): void {
+    for (const line of pluginWarnings(changes)) {
+      this.output.appendLine(line);
+      void vscode.window.showWarningMessage(`V-NOC: ${line}`);
+    }
   }
 
   // ──────────────────────────────────────────────────────────────────────────────────────────────────────────── the offer

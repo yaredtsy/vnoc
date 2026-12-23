@@ -13,6 +13,7 @@ pub mod grep;
 pub mod identity;
 pub mod index;
 pub mod node_ref;
+pub mod plugin;
 pub mod project;
 pub mod protocol;
 pub mod scan;

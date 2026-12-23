@@ -5,6 +5,9 @@
 //   pnpm tasks:try --big      beside them, a made-up plan of about 200 tasks (units of new code under `blog/gen/`, parts and leaves, some with a date), the same every time
 //   pnpm tasks:try --worked   the likes unit approved, and a few states so that the Board has a card in every column: a leaf done and one doing with its claim (by `take` and
 //                             `finish`), a question to answer, and one in review with its finish, **written by hand**: no verb asks for a review yet
+//   pnpm tasks:try --agent    for a real session of Claude Code: the likes unit approved and nothing started, `vnoc agent install --agent claude --permissions=project
+//                             --no-plugin` run in it and committed (so a second worktree has the same permissions), and, in place of the window's line, the line that
+//                             starts `claude` there with this repository's plugin and debug core, and one that makes a second worktree beside it. Nothing in `~/.claude`
 //
 // It makes `../vnoc-tasks-try/miniblog` fresh: a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository, and its store made by the built `vnoc task plan` on
 // `crates/vnoc/tests/fixtures/miniblog-plan/` (after `vnoc init`, which writes the six kinds into its `.vnoc/vnoc.toml`): the project's task by you, then the three plans (likes, follows, rename) by an agent, as `extension/src/test/suite/turn.test.ts` starts. Three plans
@@ -124,8 +127,29 @@ function worked(p, workspace, likes) {
   log(id("1.1.1"), { type: "finish", id: "e9", by: "claude-A", at: minutes(25), round: 1, changed: "Like holds user_id and post_id", check: { command: "pytest tests/test_posts.py", exit: 0, tail: "13 passed" } });
 }
 
-/** Makes the workspace and the window's profile, fresh. Gives the line that opens it. `big`: with the plan of about 200 tasks beside Miniblog's three. `worked`: the likes unit approved and a few states written by hand. */
-export function make({ big = false, worked: byHand = false } = {}) {
+/** A word of a shell's line, quoted. */
+const quoted = (word) => `'${word.replaceAll("'", "'\\''")}'`;
+
+/**
+ * **For a real agent** (`--agent`): the likes unit approved by you, nothing started, and V-NOC's files for Claude Code committed, without the plugin: the line that
+ * starts the session loads it from this repository, so nothing is written in Claude Code's own folder. Gives the two lines.
+ */
+function forAnAgent(p, workspace, likes) {
+  task(p, workspace, ["approve", likes, "--as", "you"]);
+  const env = { ...process.env, VNOC_DRIVER: "", VNOC_DRIVERS: "" };
+  const install = spawnSync(p.core, ["agent", "install", "--agent", "claude", "--permissions=project", "--no-plugin"], { cwd: workspace, encoding: "utf8", env });
+  if (install.status !== 0) throw new Error(`vnoc agent install: ${install.stderr}${install.stdout}`);
+  git(workspace, "add", "-A");
+  git(workspace, "commit", "-q", "-m", "set up Claude Code");
+  const path = `${join(root, "target/debug")}:`;
+  return {
+    start: `cd ${quoted(workspace)} && env PATH=${quoted(path)}"$PATH" VNOC_DRIVER=${quoted(p.driver)} claude --plugin-dir ${quoted(join(root, "plugins/vnoc-tasks"))}`,
+    worktree: `git -C ${quoted(workspace)} worktree add ${quoted(join(out, "miniblog-2"))}`,
+  };
+}
+
+/** Makes the workspace and the window's profile, fresh. Gives the line that opens it. `big`: with the plan of about 200 tasks beside Miniblog's three. `worked`: the likes unit approved and a few states written by hand. `agent`: in its place, the two lines of `--agent`. */
+export function make({ big = false, worked: byHand = false, agent = false } = {}) {
   const p = programs();
   const workspace = join(out, "miniblog");
   const profile = join(out, "profile");
@@ -156,6 +180,11 @@ export function make({ big = false, worked: byHand = false } = {}) {
     if (run.status !== 0) throw new Error(`vnoc task plan (the big plan): ${run.stderr}${run.stdout}`);
   }
   if (byHand) worked(p, workspace, likes);
+  if (agent) {
+    // a second worktree of an earlier try points at the repository that was just removed
+    rmSync(join(out, "miniblog-2"), { recursive: true, force: true });
+    return forAnAgent(p, workspace, likes);
+  }
   mkdirSync(join(profile, "User"), { recursive: true });
   writeFileSync(join(profile, "User/settings.json"), `${JSON.stringify({ "vnoc.drivers": [p.driver], "workbench.startupEditor": "none", "telemetry.telemetryLevel": "off" }, null, 2)}\n`);
   return `env -u ELECTRON_RUN_AS_NODE "${p.code}" --user-data-dir="${profile}" --extensionDevelopmentPath="${join(root, "extension")}" --disable-extensions --disable-workspace-trust --skip-welcome --skip-release-notes "${workspace}"`;
@@ -165,6 +194,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const big = process.argv.includes("--big");
     const byHand = process.argv.includes("--worked");
+    if (process.argv.includes("--agent")) {
+      if (big || byHand) throw new Error("--agent makes Miniblog as it is, with the likes unit approved: it takes neither --big nor --worked");
+      const lines = make({ agent: true });
+      console.log(`Miniblog is ready in ${join(out, "miniblog")}: the likes unit approved, nothing started.\nTo start Claude Code on it, with this repository's plugin and core:\n\n${lines.start}\n\nA second worktree beside it, for a second session (the same line, with that folder):\n\n${lines.worktree}\n`);
+      process.exit(0);
+    }
     const line = make({ big, worked: byHand });
     const plans = byHand ? "three plans (likes approved, and a few states written by hand: a leaf done, one doing, one in review, a question to answer)" : "three plans nobody approved";
     console.log(`Miniblog is ready in ${join(out, "miniblog")}: ${plans}${big ? ", and a made-up plan of about 200 tasks (four plans under Miniblog)" : ""}.\nTo open it in the development build, with the release drivers:\n\n${line}\n`);

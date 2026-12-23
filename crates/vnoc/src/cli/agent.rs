@@ -19,6 +19,7 @@ use crate::agents::{
     self, AGENTS, Action, Agent, Change, Options, Part, PermissionScope, PermissionState, State,
     Texts, detect, permission_lines,
 };
+use crate::plugin;
 
 pub fn run(global: &Global, command: &AgentCommand) -> Result<(), Failure> {
     if global.format.is_some() {
@@ -325,6 +326,8 @@ struct Changes {
     /// whether the text ends by saying to commit the files: a project file was written (the caller knows, a render may show only some of the actions)
     #[serde(skip)]
     commit_line: bool,
+    /// what there is to say of the plugin beside its rows: the commands of `claude` still to run, and why
+    plugin: plugin::Report,
 }
 
 fn verb(action: &Action, dry_run: bool) -> &'static str {
@@ -332,6 +335,8 @@ fn verb(action: &Action, dry_run: bool) -> &'static str {
     match (action.change, dry_run) {
         (Change::Create | Change::Replace, false) if allow => "allowed",
         (Change::Create | Change::Replace, true) if allow => "will allow",
+        (Change::AddEntries, false) if action.part == Part::Plugin => "added",
+        (Change::AddEntries, true) if action.part == Part::Plugin => "will add",
         (Change::AddEntries, false) => "allowed",
         (Change::AddEntries, true) => "will allow",
         (Change::RemoveEntries, false) => "removed",
@@ -372,9 +377,16 @@ fn about(action: &Action, command: &str, picked: &[Agent]) -> String {
         (Part::Import, _) => "imports AGENTS.md, so every Claude Code reads the rules",
         // a permissions row says it in its own words (`permission_text`)
         (Part::Permissions, _) => "",
+        (Part::Plugin, _) if !action.path.ends_with(plugin::SETTINGS) => {
+            "the plugin vnoc-tasks: its hooks and the skill work, one folder for this machine"
+        }
+        (Part::Plugin, _) if command == "agent install" => {
+            "turns the plugin on for this project, on this machine"
+        }
+        (Part::Plugin, _) => "turns the plugin off for this project",
     };
     let mut line = what.to_string();
-    if action.part == Part::Import {
+    if matches!(action.part, Part::Import | Part::Plugin) {
         // the sentence says who it is for
     } else if command == "agent install" {
         line.push_str(&format!(", for {}", who(&action.agents)));
@@ -396,8 +408,14 @@ fn about(action: &Action, command: &str, picked: &[Agent]) -> String {
     }
 }
 
-/// What a permissions row says is allowed (TR13b: the tour commands too).
-const ALLOWED: &str = "V-NOC's read commands and the tour commands";
+/// What a permissions row says is allowed (TR13b: the tour commands too; for Claude Code, the task commands of an agent).
+fn allowed_for(agent: Option<Agent>) -> &'static str {
+    if agent == Some(Agent::Claude) {
+        "V-NOC's read, tour and task commands"
+    } else {
+        "V-NOC's read commands and the tour commands"
+    }
+}
 
 /// A permissions row: what is allowed and for whom, then where (`in`), then what else there is to say.
 fn permission_text(action: &Action, dry_run: bool) -> String {
@@ -412,7 +430,8 @@ fn permission_text(action: &Action, dry_run: bool) -> String {
         .first()
         .and_then(|a| agents::permission_name(*a))
         .unwrap_or("the agent");
-    let mut text = format!("{word}{ALLOWED} for {name}\n");
+    let allowed = allowed_for(action.agents.first().copied());
+    let mut text = format!("{word}{allowed} for {name}\n");
     text.push_str(&format!("{}{}\n", label("in"), action.path));
     let note = match (&action.why, action.change) {
         (Some(why), _) => Some(why.as_str()),
@@ -429,7 +448,10 @@ fn permission_text(action: &Action, dry_run: bool) -> String {
 
 impl Render for Changes {
     fn text(&self, quiet: bool) -> String {
-        if self.actions.is_empty() && self.permissions.is_empty() {
+        if self.actions.is_empty()
+            && self.permissions.is_empty()
+            && self.plugin == plugin::Report::default()
+        {
             return "nothing to remove\n".to_string();
         }
         let mut text = String::new();
@@ -447,6 +469,7 @@ impl Render for Changes {
             text.push_str(&format!("{word}{}\n", action.path));
             text.push_str(&continued(&about(action, self.command, &self.agents)));
         }
+        text.push_str(&plugin_text(&self.plugin, self.command, self.dry_run));
         if self.commit_line && self.command == "agent install" && !quiet {
             text.push_str("\ncommit these files so your team's agents get them\n");
         }
@@ -459,11 +482,48 @@ impl Render for Changes {
     }
 }
 
+/// What is said of the plugin under the files: what did not run and the commands to run, what a dry run would run, and what is missing.
+fn plugin_text(report: &plugin::Report, command: &str, dry_run: bool) -> String {
+    let warn = |line: String| format!("\n{}\n", style::paint(style::warn(), line));
+    let commands: String = report.commands.iter().map(|c| format!("  {c}\n")).collect();
+    let mut text = String::new();
+    match &report.problem {
+        Some(why) if report.commands.is_empty() => {
+            text.push_str(&warn(format!("the plugin is not installed: {why}")));
+        }
+        Some(why) if command == "agent remove" => {
+            text.push_str(&warn(format!(
+                "the plugin is not taken away: {why}. Run in this folder, then this command again:"
+            )));
+            text.push_str(&commands);
+        }
+        Some(why) => {
+            text.push_str(&warn(format!(
+                "the plugin is not turned on here: {why}. Run in this folder:"
+            )));
+            text.push_str(&commands);
+        }
+        None if dry_run && !report.commands.is_empty() => {
+            text.push_str("\nit would run, in this folder:\n");
+            text.push_str(&commands);
+        }
+        None => {}
+    }
+    if let Some(note) = &report.note {
+        text.push_str(&format!("\n{note}\n"));
+    }
+    if let Some(warning) = &report.warning {
+        text.push_str(&warn(warning.clone()));
+    }
+    text
+}
+
 /// Whether a file of the project that the team would commit was written: not the user-level files, and not the settings file only this user has.
 fn wrote_for_the_team(actions: &[Action], dry_run: bool) -> bool {
     !dry_run
         && actions.iter().any(|a| {
             a.change.touches()
+                && a.part != Part::Plugin
                 && !a.path.starts_with("~/")
                 && !a.path.ends_with("settings.local.json")
         })
@@ -534,10 +594,22 @@ pub fn parse_yes_no(line: &str) -> Option<bool> {
     }
 }
 
-/// The line before the question, dim, which stays on screen: what is still asked (07 §4). It is not part of the question, which must fit one row
+/// The lines before the question, dim, which stay on screen: what is still asked (07 §4). They are not part of the question, which must fit one row
 /// (the prompt is cleared by its count of lines, so a wrapped row leaves its first half behind).
-const PERMISSION_NOTE: &str =
-    "Other writes (doc new, doc tag, relink, repair, init, tour pin) still ask.";
+fn permission_note(covered: &[Agent]) -> Vec<&'static str> {
+    const OTHER: &str =
+        "Other writes (doc new, doc tag, relink, repair, init, tour pin) still ask.";
+    match covered {
+        [Agent::Claude] => {
+            vec!["Other writes (doc new, relink, repair, init, task approve, task drop) still ask."]
+        }
+        _ if covered.contains(&Agent::Claude) => vec![
+            "Claude Code also gets the task commands of an agent; approve and drop ask.",
+            OTHER,
+        ],
+        _ => vec![OTHER],
+    }
+}
 
 /// The question of 07 §4, naming the agent it covers, short enough for one row at 80 columns, also while it is asked (`? … (y/n) › yes`, 12 more
 /// columns) and when answered (`✔ … · yes`). Two names do not fit beside `without asking`, so two agents are `both agents`.
@@ -546,6 +618,9 @@ fn permission_question(covered: &[Agent]) -> String {
         .iter()
         .filter_map(|a| agents::permission_name(*a))
         .collect();
+    if covered == [Agent::Claude] {
+        return "Let Claude Code run V-NOC's read, tour and task commands unasked?".to_string();
+    }
     let who = if names.len() > 1 {
         "both agents".to_string()
     } else {
@@ -558,11 +633,13 @@ fn permission_question(covered: &[Agent]) -> String {
 /// question's row.
 fn ask_permissions(covered: &[Agent], prompt: Prompt) -> Result<bool, Failure> {
     let question = permission_question(covered);
-    let _ = writeln!(
-        std::io::stderr(),
-        "{}",
-        style::paint_direct(style::Stream::Err, style::dim(), PERMISSION_NOTE)
-    );
+    for line in permission_note(covered) {
+        let _ = writeln!(
+            std::io::stderr(),
+            "{}",
+            style::paint_direct(style::Stream::Err, style::dim(), line)
+        );
+    }
     if prompt == Prompt::Menu {
         let theme = theme();
         let asked = at_a_prompt(|| {
@@ -668,6 +745,26 @@ fn install(global: &Global, args: &InstallArgs) -> Result<(), Failure> {
         agents::apply(actions, &root, home.as_deref())
             .map_err(|e| Failure::Environment(format!("could not write {e}")))
     };
+    let with_plugin =
+        !args.no_plugin && !args.skill_only && !args.rules_only && picked.contains(&Agent::Claude);
+    // after the files are written: `claude` reads the project's settings and writes them again, with what is there kept
+    let install_plugin = || -> Result<plugin::Done, Failure> {
+        match (with_plugin, args.global) {
+            (false, _) => Ok(plugin::Done::default()),
+            (true, true) => Ok(plugin::Done {
+                actions: Vec::new(),
+                report: plugin::Report {
+                    note: Some(
+                        "no plugin with --global: it is a project's own, `vnoc agent install` in a project adds it"
+                            .to_string(),
+                    ),
+                    ..plugin::Report::default()
+                },
+            }),
+            (true, false) => plugin::install(&root, home.as_deref(), args.force, args.dry_run)
+                .map_err(|e| Failure::Environment(format!("could not write {e}"))),
+        }
+    };
     let answer =
         |agents: &[Agent], actions: Vec<Action>, lines: Vec<Permission>, commit_line| Changes {
             schema: 1,
@@ -686,13 +783,22 @@ fn install(global: &Global, args: &InstallArgs) -> Result<(), Failure> {
                     .collect()
             },
             commit_line,
+            plugin: plugin::Report::default(),
         };
     if let Allow::Ask(prompt) = allow {
         // the files first, so the question comes with them in front of the user; then the question, then its answer
         write(&actions)?;
+        let plugin = install_plugin()?;
+        actions.extend(plugin.actions);
         let committed = wrote_for_the_team(&actions, args.dry_run);
         let refused_files = actions.iter().any(Action::refused);
-        out::render(&answer(&picked, actions, Vec::new(), false), global)?;
+        out::render(
+            &Changes {
+                plugin: plugin.report,
+                ..answer(&picked, actions, Vec::new(), false)
+            },
+            global,
+        )?;
         let (more, lines) = if ask_permissions(&covered, prompt)? {
             let more =
                 agents::plan_permissions(&root, home.as_deref(), &picked, PermissionScope::Local);
@@ -720,8 +826,19 @@ fn install(global: &Global, args: &InstallArgs) -> Result<(), Failure> {
         _ => lines_for(&picked, &[]),
     };
     write(&actions)?;
+    let plugin = install_plugin()?;
+    // its rows come before the permissions
+    let at = actions
+        .iter()
+        .position(|a| a.part == Part::Permissions)
+        .unwrap_or(actions.len());
+    actions.splice(at..at, plugin.actions);
     let committed = wrote_for_the_team(&actions, args.dry_run);
-    finish(global, answer(&picked, actions, lines, committed))
+    let changes = Changes {
+        plugin: plugin.report,
+        ..answer(&picked, actions, lines, committed)
+    };
+    finish(global, changes)
 }
 
 // --------------------------------------------------------------------------------------------------------------------- remove
@@ -739,9 +856,22 @@ fn remove(global: &Global, args: &RemoveArgs) -> Result<(), Failure> {
     } else {
         Some(parse_names(&args.agent)?)
     };
-    let actions = agents::plan_remove(&root, home.as_deref(), picked.as_deref(), args.global);
+    let claude = picked.as_ref().is_none_or(|p| p.contains(&Agent::Claude));
+    // the plugin first: `claude` writes the project's settings, and the permissions are read from them after
+    let plugin = match (claude, args.global) {
+        (false, _) => Ok(plugin::Done::default()),
+        (true, false) => plugin::remove_from_project(&root, home.as_deref()),
+        (true, true) => plugin::remove_from_machine(&root, home.as_deref()),
+    }
+    .map_err(|e| Failure::Environment(format!("could not remove {e}")))?;
+    let mut actions = agents::plan_remove(&root, home.as_deref(), picked.as_deref(), args.global);
     agents::apply(&actions, &root, home.as_deref())
         .map_err(|e| Failure::Environment(format!("could not remove {e}")))?;
+    let at = actions
+        .iter()
+        .position(|a| a.part == Part::Permissions)
+        .unwrap_or(actions.len());
+    actions.splice(at..at, plugin.actions);
     finish(
         global,
         Changes {
@@ -754,6 +884,7 @@ fn remove(global: &Global, args: &RemoveArgs) -> Result<(), Failure> {
             permissions: Vec::new(),
             can_allow: Vec::new(),
             commit_line: false,
+            plugin: plugin.report,
         },
     )
 }
@@ -828,6 +959,8 @@ struct StatusAnswer {
     set_up: bool,
     /// per agent that has a syntax V-NOC knows: whether its read commands are allowed
     permissions: Vec<agents::PermissionStatus>,
+    /// Claude Code's plugin for this project: null when Claude Code is not set up here and the plugin is not on
+    plugin: Option<plugin::Status>,
     #[serde(flatten)]
     status: agents::Status,
 }
@@ -857,11 +990,61 @@ fn describe(state: &State, part: Part) -> (&'static str, String, bool) {
                 }
                 Part::Rules => "it differs from this vnoc's block (edited, or from another version): vnoc agent install replaces it".to_string(),
                 Part::Import => "it has more than the one import line V-NOC wrote: vnoc agent remove leaves it".to_string(),
-                Part::Permissions => String::new(),
+                Part::Permissions | Part::Plugin => String::new(),
             },
             false,
         ),
     }
+}
+
+/// The plugin's line of `status`: there, older, newer, changed or missing.
+fn plugin_status_text(plugin: &plugin::Status) -> String {
+    let install = "vnoc agent install --agent claude";
+    let (word, detail, good) = match &plugin.state {
+        plugin::State::Current => ("current", "on in this project".to_string(), true),
+        plugin::State::Older { version } => (
+            "older",
+            format!(
+                "it is {version}, this vnoc is {}: {install}",
+                agents::VERSION
+            ),
+            false,
+        ),
+        plugin::State::Newer { version } => (
+            "newer",
+            format!("it is {version}, this vnoc is {}", agents::VERSION),
+            false,
+        ),
+        plugin::State::Changed => (
+            "changed",
+            format!("its files are not this vnoc's: {install}"),
+            false,
+        ),
+        plugin::State::Missing => (
+            "missing",
+            format!("not on in this project: {install}"),
+            false,
+        ),
+    };
+    let (word, what) = if good {
+        (label(word), plugin.path.as_str())
+    } else if plugin.state == plugin::State::Missing {
+        (
+            style::paint(style::warn(), format!("{word:<13}")),
+            "the plugin vnoc-tasks",
+        )
+    } else {
+        (
+            style::paint(style::warn(), format!("{word:<13}")),
+            plugin.path.as_str(),
+        )
+    };
+    let line = if plugin.state == plugin::State::Missing {
+        detail
+    } else {
+        format!("the plugin vnoc-tasks, {detail}")
+    };
+    format!("{word}{what}\n{}", continued(&line))
 }
 
 /// One agent's line of `status`: whether V-NOC's read commands are allowed, and where, or what to run.
@@ -872,20 +1055,21 @@ fn permission_status_text(p: &agents::PermissionStatus) -> String {
         "vnoc agent install --agent {} --permissions",
         p.agent.name()
     );
+    let allowed = allowed_for(Some(p.agent));
     match p.state {
         PermissionState::InPlace => format!(
-            "{}{ALLOWED} for {name}\n{}{path}\n",
+            "{}{allowed} for {name}\n{}{path}\n",
             label("allowed"),
             label("in")
         ),
         PermissionState::Partial => format!(
-            "{}{ALLOWED} for {name}\n{}{path}\n{}",
+            "{}{allowed} for {name}\n{}{path}\n{}",
             style::paint(style::warn(), format!("{:<13}", "partly")),
             label("in"),
             continued(&format!("some are missing: {ask} adds them"))
         ),
         PermissionState::Changed => format!(
-            "{}{ALLOWED} for {name}\n{}{path}\n{}",
+            "{}{allowed} for {name}\n{}{path}\n{}",
             style::paint(style::warn(), format!("{:<13}", "changed")),
             label("in"),
             continued(&format!(
@@ -893,7 +1077,7 @@ fn permission_status_text(p: &agents::PermissionStatus) -> String {
             ))
         ),
         PermissionState::Missing => format!(
-            "{}{ALLOWED} for {name}\n{}",
+            "{}{allowed} for {name}\n{}",
             style::paint(style::warn(), format!("{:<13}", "not allowed")),
             continued(&format!("each one asks: {ask}"))
         ),
@@ -907,7 +1091,11 @@ impl Render for StatusAnswer {
             .permissions
             .iter()
             .all(|p| p.state == PermissionState::Missing);
-        if self.status.files.is_empty() && nothing_allowed {
+        let no_plugin = self
+            .plugin
+            .as_ref()
+            .is_none_or(|p| p.state == plugin::State::Missing);
+        if self.status.files.is_empty() && nothing_allowed && no_plugin {
             return "not set up: vnoc agent install\n".to_string();
         }
         let mut text = String::new();
@@ -925,6 +1113,7 @@ impl Render for StatusAnswer {
                 Part::Rules => "the rules block",
                 Part::Import => "the import of AGENTS.md",
                 Part::Permissions => "the permissions",
+                Part::Plugin => "the plugin vnoc-tasks",
             };
             let line = if detail.is_empty() {
                 format!("{part}, read by {}", who(&file.serves))
@@ -945,7 +1134,7 @@ impl Render for StatusAnswer {
             }
             let (what, fix) = match part {
                 Part::Skill => ("the skill", "--skill-only"),
-                Part::Rules | Part::Import | Part::Permissions | Part::TourSkill => {
+                Part::Rules | Part::Import | Part::Permissions | Part::TourSkill | Part::Plugin => {
                     ("the rules block", "--rules-only")
                 }
             };
@@ -954,6 +1143,9 @@ impl Render for StatusAnswer {
                 style::paint(style::warn(), format!("{:<13}", "missing")),
                 continued(&format!("nothing carries it: vnoc agent install {fix}"))
             ));
+        }
+        if let Some(plugin) = &self.plugin {
+            text.push_str(&plugin_status_text(plugin));
         }
         for p in &self.status.permissions {
             text.push_str(&permission_status_text(p));
@@ -966,12 +1158,25 @@ fn status(global: &Global) -> Result<(), Failure> {
     let root = root_of(global)?;
     let home = home();
     let status = agents::status(&root, home.as_deref(), &Texts::built_in());
+    // said where Claude Code is set up, and wherever the plugin is on
+    let claude_here = status.files.iter().any(|f| {
+        f.part == Part::Skill
+            && f.path
+                .trim_start_matches("~/")
+                .starts_with(".claude/skills/")
+    });
+    let plugin = plugin::status(&root, home.as_deref())
+        .filter(|p| claude_here || p.state != plugin::State::Missing);
+    let on = plugin
+        .as_ref()
+        .is_some_and(|p| p.state != plugin::State::Missing);
     out::render(
         &StatusAnswer {
             schema: 1,
             command: "agent status",
-            set_up: !status.files.is_empty(),
+            set_up: !status.files.is_empty() || on,
             permissions: status.permissions.clone(),
+            plugin,
             status,
         },
         global,
@@ -1014,14 +1219,16 @@ pub fn summary(status: &agents::Status) -> String {
             .filter(|f| f.part != Part::TourSkill)
             .map(|f| match part {
                 Part::Skill => f.path.trim_end_matches("/vnoc/SKILL.md").to_string(),
-                Part::Rules | Part::Import | Part::Permissions | Part::TourSkill => f.path.clone(),
+                Part::Rules | Part::Import | Part::Permissions | Part::TourSkill | Part::Plugin => {
+                    f.path.clone()
+                }
             })
             .collect::<Vec<_>>()
             .join(", ");
         parts.push(match worst.map(|f| &f.state) {
             None => match part {
                 Part::Skill => format!("skill current ({places})"),
-                Part::Rules | Part::Import | Part::Permissions | Part::TourSkill => {
+                Part::Rules | Part::Import | Part::Permissions | Part::TourSkill | Part::Plugin => {
                     format!("rules in {places}")
                 }
             },
@@ -1054,7 +1261,9 @@ pub fn summary(status: &agents::Status) -> String {
         let (name, flag) = match part {
             Part::Skill => ("skill", "--skill-only"),
             Part::TourSkill => unreachable!("said above"),
-            Part::Rules | Part::Import | Part::Permissions => ("rules", "--rules-only"),
+            Part::Rules | Part::Import | Part::Permissions | Part::Plugin => {
+                ("rules", "--rules-only")
+            }
         };
         parts.push(style::paint(
             style::warn(),
@@ -1169,7 +1378,7 @@ mod tests {
     fn the_question_names_only_the_agents_it_covers() {
         assert_eq!(
             permission_question(&[Agent::Claude]),
-            "Let Claude Code run V-NOC's read and tour commands without asking?"
+            "Let Claude Code run V-NOC's read, tour and task commands unasked?"
         );
         assert_eq!(
             permission_question(&[Agent::Claude, Agent::Codex]),
@@ -1237,7 +1446,15 @@ mod tests {
                 }
             }
         }
-        assert!(PERMISSION_NOTE.chars().count() <= 80);
-        assert!(!PERMISSION_NOTE.contains('\n'));
+        for covered in [
+            vec![Agent::Claude],
+            vec![Agent::Codex],
+            vec![Agent::Claude, Agent::Codex],
+        ] {
+            for line in permission_note(&covered) {
+                assert!(line.chars().count() <= 80, "{line}");
+                assert!(!line.contains('\n'));
+            }
+        }
     }
 }
