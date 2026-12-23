@@ -173,7 +173,7 @@ else {
   const start = () => (loadTree(), loadTurn());
   request("taskFocus", {}).then(({ focus }) => (useTasks.setState({ focus }), start()), start);
 }
-// how long a row has waited, and *quiet for 40 min*, move with the clock, and the store does not
+// how long a row has waited, and *quiet 40 min*, move with the clock, and the store does not
 setInterval(() => {
   if (!ON_PAGE) loadTree();
   loadTurn();

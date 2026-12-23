@@ -3383,6 +3383,87 @@ fn drop_says_who_waits_for_what_it_creates_and_their_touches_are_gone() {
 }
 
 #[test]
+fn delete_says_who_waits_and_a_deleted_task_is_waited_for_until_it_is_restored_or_the_need_is_taken_away() {
+    let p = planned(scratch("delete-waits"));
+    yours_ok(&p, &["task", "need", "k1c2", "--on", "k1b2", "--why", "the shade"]);
+    let shown_before: Vec<String> = ["k1c1", "k1c2"].map(|id| p.ok(&["task", "show", id])).to_vec();
+    let rows_before = rows(&p);
+    let file = |p: &Project, id: &str| std::fs::read_to_string(tasks::task_dir(&p.root, &p.real(id)).join("task.toml")).unwrap();
+    let files_before = [file(&p, "k1b2"), file(&p, "k1c2")];
+
+    // `delete` says who waits, as `drop` does, and then how to put it back
+    let said = yours_ok(&p, &["task", "delete", "k1b2"]);
+    let entry = said.rsplit("vnoc task restore ").next().unwrap().trim().to_string();
+    // the entry's name ends with the id, which the text above has by its short name
+    let trashed = entry.replace("k1b2", &p.real("k1b2"));
+    assert_eq!(
+        said,
+        format!("deleted: save_like (k1b2) · 1 task is in the trash: {entry}. Waiting on it:\n    1.2.1  k1c1  reads what this creates: blog/store/likes.py::save_like\n    1.2.2  k1c2  has a need on it, by hand\n  to put it back: vnoc task restore {entry}\n")
+    );
+
+    // the leaves wait as for a dropped task, and each brief says on what; the need that was typed stays in the file
+    let now = rows(&p);
+    for id in ["k1c1", "k1c2"] {
+        assert_eq!(now.iter().find(|r| r.0 == id).unwrap().2, "waiting", "{id}: {now:?}");
+    }
+    let like = p.ok(&["task", "show", "k1c1"]);
+    assert!(like.contains(" WAITS FOR   k1b2  blog/store/likes.py::save_like  (deleted, nobody has it)\n"), "{like}");
+    let rank = p.ok(&["task", "show", "k1c2"]);
+    assert!(rank.contains("             k1b2   the shade  (deleted, nobody has it)\n"), "{rank}");
+    assert_eq!(file(&p, "k1c2"), files_before[1]);
+    let listed = p.ok(&["task", "list", "--all"]);
+    assert!(!listed.contains("no such task") && !listed.contains("problem"), "a delete is no damage: {listed}");
+    let path = p.ok(&["task", "path", "k1c1", "--to", "k1b0"]);
+    assert!(!path.contains("save_like"), "{path}");
+
+    // restored: the leaves wait as before, and nothing was lost
+    yours_ok(&p, &["task", "restore", &trashed]);
+    assert_eq!(rows(&p), rows_before);
+    assert_eq!([file(&p, "k1b2"), file(&p, "k1c2")], files_before);
+    let shown_after: Vec<String> = ["k1c1", "k1c2"].map(|id| p.ok(&["task", "show", id])).to_vec();
+    assert_eq!(shown_after, shown_before);
+
+    // deleted again: `take` says it in the brief's words, under what is held and by name
+    yours_ok(&p, &["task", "delete", "k1b2"]);
+    // with the third leaf of 1.2 waiting too, the take of 1.2 starts nothing and says what each waits for
+    yours_ok(&p, &["task", "need", "k1c3", "--on", "k1c1", "--why", "the router first"]);
+    let out = p.agent("three", &["task", "take", "k1c0"]);
+    let held = p.stable(&text(&out.stdout));
+    assert!(held.contains("k1b2 (deleted, nobody has it)") && !held.contains("nowhere"), "{held}");
+    let taken = p.says("three", &["task", "take", "k1c2"], 0);
+    assert!(taken.contains("k1b2 (deleted, nobody has it)") && !taken.contains("nowhere"), "{taken}");
+
+    // a new need on it is refused; the one there is taken away by the whole id, and the wait ends
+    let out = yours(&p, &["task", "need", "k1c1", "--on", "k1b2", "--why", "x"], By::You);
+    assert_eq!(code(&out), 2, "{}", p.said(&out));
+    assert!(p.said(&out).contains("no task"), "{}", p.said(&out));
+    let start: String = p.real("k1b2").chars().take(2).collect();
+    let out = yours(&p, &["task", "need", "k1c2", "--on", &start, "--remove"], By::You);
+    assert_eq!(code(&out), 2, "a start of an id that is nowhere names nothing: {}", p.said(&out));
+    yours_ok(&p, &["task", "need", "k1c2", "--on", "k1b2", "--remove"]);
+    assert!(!file(&p, "k1c2").contains(&p.real("k1b2")), "{}", file(&p, "k1c2"));
+    let rank = p.ok(&["task", "show", "k1c2"]);
+    assert!(!rank.contains("the shade") && !rank.contains("k1b2"), "{rank}");
+}
+
+#[test]
+fn finish_says_a_need_on_a_deleted_task_as_one() {
+    let p = hooked_project("finish-deleted");
+    yours_ok(&p, &["task", "need", "k1b1", "--on", "k1c3", "--why", "the colour"]);
+    let said = yours_ok(&p, &["task", "delete", "k1c3"]);
+    assert!(said.contains("1.1.1  k1b1  has a need on it, by hand"), "{said}");
+    let shown = p.ok(&["task", "show", "k1b1"]);
+    assert!(shown.contains(" WAITS FOR   k1c3  the colour  (deleted, nobody has it)\n"), "{shown}");
+    std::fs::write(
+        p.root.join("blog/models/like.py"),
+        "class Like:\n    def __init__(self, user_id, post_id):\n        self.user_id = user_id\n        self.post_id = post_id\n",
+    )
+    .unwrap();
+    let done = p.says("one", &["task", "finish", "--changed", "built as planned"], 0);
+    assert!(done.contains(" it needs k1c3, which is deleted\n"), "{done}");
+}
+
+#[test]
 fn drop_on_a_leaf_a_done_leaf_and_a_task_with_no_line_is_refused_with_what_would_work() {
     let p = project("drop-refused");
     let out = yours(&p, &["task", "drop", "k1b3"], By::You);
@@ -7401,10 +7482,10 @@ fn an_edit_is_a_beat_of_the_task_held_and_moves_no_rev_and_a_quiet_task_is_said_
             .clone()
     };
     // taken and noted at 09:30, and now it is 12:00
-    assert_eq!(row("k1b0")["quiet"], "quiet for 2 h");
-    assert_eq!(row("k1b1")["quiet"], "quiet for 2 h");
+    assert_eq!(row("k1b0")["quiet"], "quiet 2 h");
+    assert_eq!(row("k1b1")["quiet"], "quiet 2 h");
     assert!(row("k1b2").get("quiet").is_none(), "reserved is never quiet");
-    assert!(p.ok(&["task", "list", "--all"]).contains("claude-B  quiet for 2 h"));
+    assert!(p.ok(&["task", "list", "--all"]).contains("claude-B  quiet 2 h"));
 
     let before = rev();
     let got = p.hook_raw(&["edited"], &p.event("edited", "one", json!({})), &[("VNOC_NOW", "2026-12-01T11:20:00Z")]);
@@ -7412,7 +7493,7 @@ fn an_edit_is_a_beat_of_the_task_held_and_moves_no_rev_and_a_quiet_task_is_said_
     assert_eq!(rev(), before, "a beat moves no rev");
     assert!(beat("k1b0").is_file(), "the task held");
     assert!(!beat("k1b1").exists(), "not the leaf");
-    assert_eq!(row("k1b1")["quiet"], "quiet for 40 min");
+    assert_eq!(row("k1b1")["quiet"], "quiet 40 min");
     assert_eq!(p.hooked("edited", "one", "", json!({})), "");
     assert!(row("k1b0").get("quiet").is_none());
 

@@ -74,7 +74,7 @@ things make it seen:
 | | When | Says |
 |---|---|---|
 | **1. the next task** (always) | `next`, with a leaf still started | *2.3 add_comment is started. Is it done? yes: `vnoc task finish --changed "…"` · no: `vnoc task hand-back --why stopped --next "…"`, or go on with it.* `next` starts no other until one of them. It costs no extra step |
-| **2. the screen, and the next session** (always) | nobody has moved the task for a while | *2.3 · started · quiet for 40 min*. Read from the last beat; nothing is taken back. Linear shows a silent session as `stale` in the same way. A claim that runs out by itself (Vercel's Board) is not taken: a second agent would start on half-written code |
+| **2. the screen, and the next session** (always) | nobody has moved the task for a while | *2.3 · started · quiet 40 min*. Read from the last beat; nothing is taken back. Linear shows a silent session as `stale` in the same way. A claim that runs out by itself (Vercel's Board) is not taken: a second agent would start on half-written code |
 | **3. a reminder** (`stop = "remind"`; default `"off"`) | the agent ends an answer with a leaf started, **once for a leaf in a session** | *2.3 is still started. If it is done, call finish. If you are still working, or waiting for the user, just stop.* A question, never a demand for a note |
 
 The reminder's weak side: an agent that stops early to ask you something has used it up. The first one still catches it. L1

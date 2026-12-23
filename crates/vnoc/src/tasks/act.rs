@@ -394,6 +394,9 @@ pub enum Report {
         task: TaskId,
         /// the tasks that went to the trash, the task first
         tasks: Vec<TaskId>,
+        /// who waits for what went: said as `drop` says it
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        waiting: Vec<Waiting>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         let_go: Vec<LetGo>,
     },
@@ -485,7 +488,7 @@ pub fn act(plan: &Plan, computed: &Computed, who: &Who, verb: &Verb) -> Result<D
         }
         Verb::Delete { id } => {
             only_you(who, "delete")?;
-            delete(plan, &by, id)
+            delete(plan, computed, &by, id)
         }
     }
 }
@@ -803,37 +806,7 @@ fn drop_task(
     // who waits for what is dropped
     let dropped_set: HashSet<&TaskId> = dropped.iter().collect();
     let tree_set: HashSet<&TaskId> = tree.iter().collect();
-    let mut waiting: Vec<Waiting> = Vec::new();
-    for need in computed.needs() {
-        if !dropped_set.contains(&need.on) || tree_set.contains(&need.holder) {
-            continue;
-        }
-        if matches!(
-            stored_of(plan, &need.holder),
-            Stored::Done | Stored::Dropped
-        ) {
-            continue;
-        }
-        let because = match need.kind {
-            NeedKind::Ghost | NeedKind::Giver => "reads what this creates",
-            NeedKind::Typed => "has a need on it, by hand",
-        }
-        .to_string();
-        let nodes: Vec<String> = need.nodes.iter().map(ToString::to_string).collect();
-        if waiting
-            .iter()
-            .any(|w| w.task == need.holder && w.on == need.on && w.because == because)
-        {
-            continue;
-        }
-        waiting.push(Waiting {
-            task: need.holder.clone(),
-            number: plan.number(&need.holder).map(str::to_string),
-            because,
-            on: need.on.clone(),
-            nodes,
-        });
-    }
+    let waiting = waiting_for(plan, computed, &dropped_set, &tree_set);
 
     // what stays: with no git, a `creates` whose node is in the code, and the write of a leaf that was started (`model/06` E4)
     let mut stays: Vec<Stays> = Vec::new();
@@ -880,7 +853,49 @@ fn drop_task(
     })
 }
 
-fn delete(plan: &Plan, by: &str, id: &TaskId) -> Result<Done, Vec<Refusal>> {
+/// Who waits for the tasks that go (`gone`, dropped or deleted), and are not in the tree that is taken out themselves. One line for each task, each thing
+/// waited for and each way.
+fn waiting_for(
+    plan: &Plan,
+    computed: &Computed,
+    gone: &HashSet<&TaskId>,
+    tree: &HashSet<&TaskId>,
+) -> Vec<Waiting> {
+    let mut waiting: Vec<Waiting> = Vec::new();
+    for need in computed.needs() {
+        if !gone.contains(&need.on) || tree.contains(&need.holder) {
+            continue;
+        }
+        if matches!(
+            stored_of(plan, &need.holder),
+            Stored::Done | Stored::Dropped
+        ) {
+            continue;
+        }
+        let because = match need.kind {
+            NeedKind::Ghost | NeedKind::Giver => "reads what this creates",
+            NeedKind::Typed => "has a need on it, by hand",
+        }
+        .to_string();
+        let nodes: Vec<String> = need.nodes.iter().map(ToString::to_string).collect();
+        if waiting
+            .iter()
+            .any(|w| w.task == need.holder && w.on == need.on && w.because == because)
+        {
+            continue;
+        }
+        waiting.push(Waiting {
+            task: need.holder.clone(),
+            number: plan.number(&need.holder).map(str::to_string),
+            because,
+            on: need.on.clone(),
+            nodes,
+        });
+    }
+    waiting
+}
+
+fn delete(plan: &Plan, computed: &Computed, by: &str, id: &TaskId) -> Result<Done, Vec<Refusal>> {
     if plan.task(id).is_none() {
         return Err(missing(id));
     }
@@ -921,6 +936,8 @@ fn delete(plan: &Plan, by: &str, id: &TaskId) -> Result<Done, Vec<Refusal>> {
             },
         ));
     }
+    let tree_set: HashSet<&TaskId> = tree.iter().collect();
+    let waiting = waiting_for(plan, computed, &tree_set, &tree_set);
     Ok(Done {
         verb: VerbName::Delete,
         by: by.to_string(),
@@ -930,6 +947,7 @@ fn delete(plan: &Plan, by: &str, id: &TaskId) -> Result<Done, Vec<Refusal>> {
         report: Report::Delete {
             task: id.clone(),
             tasks: tree,
+            waiting,
             let_go: claims_under(plan, id),
         },
     })

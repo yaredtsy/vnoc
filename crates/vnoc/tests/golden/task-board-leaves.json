@@ -161,7 +161,7 @@
               },
               "number": "1.1.2",
               "parent": null,
-              "quiet": "quiet for 1 h",
+              "quiet": "quiet 1 h",
               "right": {
                 "kind": "held",
                 "text": "claude-A"

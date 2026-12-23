@@ -80,7 +80,7 @@ test("a hidden column is not in the grid, and the three that name a row cannot b
 test("a page with no room for every column gives up the last ones first, one at a time, and keeps number, task and state", () => {
   assert.deepEqual(fitHidden([], null), [], "no width measured yet: nothing is given up");
   assert.deepEqual(fitHidden([], 2000), []);
-  assert.deepEqual(fitHidden([], 780), ["changed"]);
+  assert.deepEqual(fitHidden([], 820), ["changed"]);
   assert.deepEqual(fitHidden([], 640), ["changed", "kind", "due"]);
   assert.deepEqual(fitHidden([], 100), ["changed", "kind", "due", "size", "who"], "what names a row stays");
   assert.deepEqual(fitHidden(["size"], 780), ["size"], "a column the person hid counts for room: nothing more is given up");
@@ -157,13 +157,13 @@ test("a date is said as the core says it, whole, and coloured by its mark: late,
   const rowsWithDue = rows(all).filter((r) => r.due !== null);
   assert.ok(rowsWithDue.length > 0);
   const task = rowsWithDue.find((r) => r.due!.from === null)!;
-  assert.deepEqual(dueLook(task.due!), { text: "Dec 20 · late", tone: "late", title: "due 2026-12-20" });
+  assert.deepEqual(dueLook(task.due!), { text: "20 Dec · late", tone: "late", title: "due 2026-12-20" });
   const below = rowsWithDue.find((r) => r.due!.from !== null)!;
   assert.equal(dueLook(below.due!).title, "due 2026-12-20, from Add likes");
   // the page joins nothing: the line is the core's `text`, as it came
-  const said = { day: "2026-12-30", short: "Dec 30", mark: null, from: null, after: { task: "Add likes", day: "2026-12-20", short: "Dec 20" }, text: "Dec 30 · after Add likes (Dec 20)", title: "due 2026-12-30" };
-  assert.deepEqual(dueLook(said), { text: "Dec 30 · after Add likes (Dec 20)", tone: "quiet", title: "due 2026-12-30" });
-  assert.equal(dueLook({ ...said, mark: "due soon", text: "Dec 30 · due soon" }).tone, "soon");
+  const said = { day: "2026-12-30", short: "30 Dec", mark: null, from: null, after: { task: "Add likes", day: "2026-12-20", short: "20 Dec" }, text: "30 Dec · after Add likes (20 Dec)", title: "due 2026-12-30" };
+  assert.deepEqual(dueLook(said), { text: "30 Dec · after Add likes (20 Dec)", tone: "quiet", title: "due 2026-12-30" });
+  assert.equal(dueLook({ ...said, mark: "due soon", text: "30 Dec · due soon" }).tone, "soon");
 });
 
 test("what the page tells the suite is the words it drew: crumbs, columns, groups and the rows on screen", () => {

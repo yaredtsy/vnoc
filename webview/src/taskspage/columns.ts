@@ -16,7 +16,8 @@ export const COLUMNS: readonly Column[] = [
   { key: "number", min: 56, label: "#", width: "56px", hideable: false },
   { key: "task", min: 180, label: "Task", width: "minmax(180px, 1fr)", hideable: false },
   { key: "state", min: 104, label: "State", width: "104px", hideable: false },
-  { key: "who", min: 100, label: "Who / waits for", width: "minmax(100px, 150px)", hideable: true },
+  // wide enough for `claude-B · quiet 42 min` whole; no wider, so that *Changed* still has room beside an open panel at 1600 px
+  { key: "who", min: 128, label: "Who / waits for", width: "minmax(128px, 170px)", hideable: true },
   { key: "size", min: 100, label: "Size", width: "minmax(100px, 150px)", hideable: true },
   { key: "due", min: 80, label: "Due", width: "minmax(80px, 130px)", hideable: true },
   { key: "kind", min: 80, label: "Kind", width: "minmax(80px, 140px)", hideable: true },

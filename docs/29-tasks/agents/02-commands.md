@@ -21,7 +21,7 @@ commands
 
 `vnoc task <verb>`.
 
-A time the core prints, in the text and on the screens, is said as how long ago (*just now*, *12 min ago*, *3 h ago*, then *yesterday* and the date, `1 Dec`). A due date is a day somebody wrote, and is printed as that day. `--json` keeps the UTC time as it is stored.
+A time the core prints, in the text and on the screens, is said as how long ago (*just now*, *12 min ago*, *3 h ago*, then *yesterday* and the date, `1 Dec`). A due date is a day somebody wrote, and is printed as that day, the day first: `20 Dec`. `--json` keeps the UTC time as it is stored.
 
 | Group | Command | Does | Phase |
 |---|---|---|---|
@@ -61,9 +61,9 @@ A time the core prints, in the text and on the screens, is said as how long ago 
 | | `answer <id or q> [<option>\|--text "…"]` | the same verb, yours: answer an agent's question · close a leaf that writes no code (a question, a thing done by hand) · answer a situation that is yours · with no option: take the agent's proposed pick · `--reopen "<why>"`: open again what an agent decided | 1 |
 | | `give <id> --to <name>` | hand a task to a named agent | 1 |
 | | `stop <id>` | ask its holder to hand back | 1 |
-| | `need <id> --on <id> --why "…"` · `--remove` | a need by hand. An agent may add one between leaves of the unit it holds | 1 |
+| | `need <id> --on <id> --why "…"` · `--remove` | a need by hand. An agent may add one between leaves of the unit it holds. `--remove` also takes away a need on a task that is nowhere, its id given whole (a start of it names nothing): how the wait on a deleted task is ended. A new need on such an id is refused | 1 |
 | | `drop <id> "<why>"` · `keep <id>` | call a task off; keep an experiment | 1 · 2 |
-| | `delete <id>` · `restore <entry>` | to the trash and back: any task, with what is under it | 1 |
+| | `delete <id>` · `restore <entry>` | to the trash and back: any task, with what is under it. It says who waits for what goes, as `drop` does (*Waiting on it:*, a line each), and then the line that puts it back. **A deleted task stands as a dropped one**: a leaf that needs it, or reads what it was to create, waits, and its brief says *WAITS FOR `145t  the colour  (deleted, nobody has it)`*; `take`, `next` and `finish` use the same words. The `[[need]]` line stays in the file, so `restore` makes it as before; `need … --remove` ends the wait. A delete is no damage: `list` names no problem of the files for it | 1 |
 | | `export [<id>]` · `import <file>` | the plan, or one task with what is under it, as one file | 1 |
 | | `start <unit>` · `run <id>` | a worktree for a unit; start an agent ([`03`](03-agent-and-model.md)) | 4 |
 
@@ -83,7 +83,7 @@ The program sends its JSON on standard input: `session_id`, `cwd`, and `source` 
 
 The switches, in `.vnoc/vnoc.toml` `[tasks.hooks]` and nearer in this clone's `settings.toml` `[hooks]`: `session-start`, `prompt`, `edited`, `pre-compact` are `"on"` (built in) or `"off"`; `stop` is `"off"` (built in) or `"remind"`. Another value is a problem, said where the settings' problems are and never by the hook. An error of the hook's own (JSON it cannot read, a store it cannot read, a lock it does not get, an event it does not know) is exit `1` and one line on standard error.
 
-**Quiet.** A task an agent holds, and the leaf it has started under it, say *quiet for 40 min* when nothing was heard of it for 10 minutes: no record of its holder and no beat. On the rows, the cards, the panel and `list`. A leaf that is only reserved is never quiet, and neither is a task you hold.
+**Quiet.** A task an agent holds, and the leaf it has started under it, say *quiet 40 min* when nothing was heard of it for 10 minutes: no record of its holder and no beat. On the rows, the cards, the panel and `list`. A leaf that is only reserved is never quiet, and neither is a task you hold.
 
 ## 2. Rules for all of them
 

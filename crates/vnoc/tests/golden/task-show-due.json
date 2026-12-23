@@ -137,13 +137,13 @@
   "due": {
     "after": {
       "day": "2026-12-20",
-      "short": "Dec 20",
+      "short": "20 Dec",
       "task": "Add likes"
     },
     "day": "2026-12-28",
     "from": null,
     "mark": null,
-    "short": "Dec 28"
+    "short": "28 Dec"
   },
   "handoff": {
     "at": "2026-12-01T10:40:00Z",

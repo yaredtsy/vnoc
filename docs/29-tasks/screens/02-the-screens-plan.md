@@ -107,7 +107,7 @@ screen that draws a task its own way is a mistake of the step.
 | **a chip** | a small count with its mark: `! 2` flags · `? 1` a question · `◎ 1` a review · `↩ 1` sent back · `▣ 2` tasks on a node | cards, rows, nodes |
 | **a task row** | mark · number · role · name or title · right side (who has it, or what it waits for). **The name comes first**: when the row is narrow, the bar goes first, then the right side is cut; a name is never cut below 12 characters. **A row of the outline that can have buttons (`⌖ + ⋯`, each only where the core allows it) keeps a column for them at its end, empty until the row is hovered: hovering covers nothing.** Below 240 px, where a row has no right side, the buttons float over its end | the outline, the list, *Under it* in the panel, *Your turn* |
 | **a task card** | the row, on two lines, with the bar for a parent. Built with its first user, the Overview (B2) | the board, the overview |
-| **a due date** | `due Dec 20` on the task that carries it; *due soon* and *late* in the theme's warning and error colours. Under it, a row shows a date only when it is late or has its own. A child due after its parent: a dim *due after Add likes (Dec 20)* | a task row and card, the panel's head |
+| **a due date** | `due 20 Dec` on the task that carries it; *due soon* and *late* in the theme's warning and error colours. Under it, a row shows a date only when it is late or has its own. A child due after its parent: a dim *due after Add likes (Dec 20)* | a task row and card, the panel's head |
 
 | Rule | Why |
 |---|---|
@@ -263,7 +263,7 @@ What comes after what. **Order, not time**: nobody estimated anything. A due dat
 | **a lane folds** like a row of the tree (▸ ▾): folded, it is one band over the columns where it has leaves, with how many stand in each, and a line under its name (`55 leaves · waits on 4 Search the blog (5)`). Nothing inside a folded lane is drawn or sent. Opening a unit whose children are parts shows them as lanes under it, folded by the same rule. The first time, a lane of more than 6 leaves is folded, at every level (Miniblog's units and parts are open; `--big`'s units are folded, and opened, *4.0* of 6 leaves is open and its parts of 10 are folded); which lanes are open is kept for the workspace. The picture is [`mockups/order-folding.html`](mockups/order-folding.html) | a plan of hundreds of leaves is read one unit at a time, with the whole project still on screen, and only what is open costs anything |
 | **between a folded lane and anything else, one arrow for each pair**, with how many needs it stands for (`5 needs`); it starts or ends at a leaf when that leaf's lane is open, at the band when it is folded | a unit that waits for another is one line, not fifty |
 | **an arrow is drawn only when no other way gives the same order**: `4.1.3` waits for `4.1.2` and `4.1.1`, but `4.1.2` already waits for `4.1.1`, so only `4.1.2 → 4.1.3` is drawn. Every need is still in the panel, in a leaf's column and in a chain | the same order with a fraction of the lines |
-| a lane whose task has a due date ends with it: `due Dec 20`, in the warning or error colour when due soon or late | a date says when, not how long: the lane stays an order |
+| a lane whose task has a due date ends with it: `due 20 Dec`, in the warning or error colour when due soon or late | a date says when, not how long: the lane stays an order |
 
 ### 5.5 Backlog
 
@@ -379,7 +379,7 @@ One task, in full. Under the canvas it lies down; on the page it stands on the r
 | not drawn | what only the agent needs: LEAVE, rest of file, MORE, a context's command. They are in *As the agent reads it* |
 | **As the agent reads it** | a link at the panel's foot: the text `vnoc task show <id>` prints, whole, in a read-only editor tab (`vnoc-task:/<id>/brief.txt`), so it can be searched and kept beside the code |
 | **a parent** | its plan; then *Under it*: its children as task rows with their bars; the count of what was dropped |
-| **the head** | number, role, node or title, state; under it where it is in the plan and who has it, and its due date with the task it comes from (`due Dec 20, from Add likes`); `▶` hands it to an agent; your verbs for its state, the first one filled |
+| **the head** | number, role, node or title, state; under it where it is in the plan and who has it, and its due date with the task it comes from (`due 20 Dec, from Add likes`); `▶` hands it to an agent; your verbs for its state, the first one filled |
 
 The Log is every line of the task's log, newest first, with a line to say something. The Review is planned and as built, with Pass
 and Send back (TK8, TK26).

@@ -813,7 +813,16 @@ pub async fn need(global: &Global, args: &TaskNeedArgs) -> Result<(), Failure> {
         |_| Ok(Intent::New),
         |ctx, plan| {
             let id = id_of(plan, global, "task need", &args.id)?;
-            let on = id_of(plan, global, "task need", &args.on)?;
+            // `--remove` takes a need on a task that is nowhere, named whole: it is in no plan to be found by the start of an id
+            let nowhere = TaskId::parse(args.on.trim()).ok().filter(|on| {
+                args.remove
+                    && plan.task(on).is_none()
+                    && plan.task(&id).is_some_and(|n| n.file.needs.iter().any(|need| need.task == *on))
+            });
+            let on = match nowhere {
+                Some(on) => on,
+                None => id_of(plan, global, "task need", &args.on)?,
+            };
             Ok(edit::need(ctx, &id, &on, args.why.as_deref(), args.remove))
         },
     )

@@ -1262,8 +1262,8 @@
         "day": "2026-12-20",
         "from": null,
         "mark": "due soon",
-        "short": "Dec 20",
-        "text": "Dec 20 · due soon",
+        "short": "20 Dec",
+        "text": "20 Dec · due soon",
         "title": "due 2026-12-20"
       },
       "has_children": true,
@@ -2337,8 +2337,8 @@
         "day": "2027-01-15",
         "from": null,
         "mark": null,
-        "short": "Jan 15",
-        "text": "Jan 15",
+        "short": "15 Jan",
+        "text": "15 Jan",
         "title": "due 2027-01-15"
       },
       "has_children": true,

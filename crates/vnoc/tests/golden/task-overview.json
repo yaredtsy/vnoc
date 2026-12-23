@@ -135,8 +135,8 @@
           "day": "2026-12-20",
           "from": null,
           "mark": "due soon",
-          "short": "Dec 20",
-          "text": "Dec 20 · due soon",
+          "short": "20 Dec",
+          "text": "20 Dec · due soon",
           "title": "due 2026-12-20"
         },
         "has_children": true,
@@ -428,7 +428,7 @@
   "rev": 0,
   "store": true,
   "stuck": {
-    "about": "The leaves that will not move unless someone acts: they wait for a plan nobody approved, for a draft that needs a plan, or for a task that was dropped. The one that has waited longest is first. A click goes to the task that would move it.",
+    "about": "The leaves that will not move unless someone acts: they wait for a plan nobody approved, for a draft that needs a plan, or for a task that was dropped or deleted. The one that has waited longest is first. A click goes to the task that would move it.",
     "count": 0,
     "empty": "nothing is stuck",
     "rows": []
@@ -496,8 +496,8 @@
           "day": "2026-12-20",
           "from": null,
           "mark": "due soon",
-          "short": "Dec 20",
-          "text": "Dec 20 · due soon",
+          "short": "20 Dec",
+          "text": "20 Dec · due soon",
           "title": "due 2026-12-20"
         },
         "has_children": true,

@@ -16,7 +16,7 @@ use super::address::{Address, Kind};
 use super::code::{Code, chain, infer_kind};
 use super::compute::{self, Computed, DueMark, Shown};
 use super::day::{self, Day};
-use super::ghost_tree::{Presence, Stands};
+use super::ghost_tree::{Gone, Presence, Stands, gone};
 use super::id::TaskId;
 use super::log::{AnswerState, HandoffWhy, Log, Record};
 use super::parts::{self, Origin, Part};
@@ -273,13 +273,13 @@ pub struct StateCount {
 pub struct DueLine {
     /// `2026-12-20`
     pub day: String,
-    /// `Dec 20`
+    /// `20 Dec`
     pub short: String,
     /// the date is written on a task above, whose title this is; none when it is the task's own
     pub from: Option<String>,
     /// `late` or `due soon`: only for a task that is not finished
     pub mark: Option<&'static str>,
-    /// the task's own date is after the one above it: *due after Add likes (Dec 20)*
+    /// the task's own date is after the one above it: *due after Add likes (20 Dec)*
     pub after: Option<DueAfter>,
 }
 
@@ -653,11 +653,11 @@ pub fn shown_word(shown: Shown) -> &'static str {
     }
 }
 
-/// The word a task is shown by; a task the computation does not know is read from its stored state.
+/// The word a task is shown by; a task the computation does not know is one that is gone ([`gone`]), or is read from its stored state.
 pub fn shown_of(ctx_computed: &Computed, plan: &Plan, id: &TaskId) -> &'static str {
     match ctx_computed.shown(id) {
         Some(shown) => shown_word(shown),
-        None => plan.state(id).map_or("proposed", |s| s.as_str()),
+        None => gone(plan, id).map_or_else(|| plan.state(id).map_or("proposed", |s| s.as_str()), Gone::word),
     }
 }
 

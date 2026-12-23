@@ -91,8 +91,8 @@
             "day": "2026-12-20",
             "from": null,
             "mark": "late",
-            "short": "Dec 20",
-            "text": "Dec 20 · late",
+            "short": "20 Dec",
+            "text": "20 Dec · late",
             "title": "due 2026-12-20"
           },
           "has_children": true,
@@ -169,8 +169,8 @@
             "day": "2026-12-20",
             "from": "Add likes",
             "mark": "late",
-            "short": "Dec 20",
-            "text": "Dec 20 · late",
+            "short": "20 Dec",
+            "text": "20 Dec · late",
             "title": "due 2026-12-20, from Add likes"
           },
           "has_children": true,
@@ -234,8 +234,8 @@
             "day": "2026-12-20",
             "from": "Add likes",
             "mark": "late",
-            "short": "Dec 20",
-            "text": "Dec 20 · late",
+            "short": "20 Dec",
+            "text": "20 Dec · late",
             "title": "due 2026-12-20, from Add likes"
           },
           "has_children": false,
@@ -294,8 +294,8 @@
             "day": "2026-12-20",
             "from": "Add likes",
             "mark": "late",
-            "short": "Dec 20",
-            "text": "Dec 20 · late",
+            "short": "20 Dec",
+            "text": "20 Dec · late",
             "title": "due 2026-12-20, from Add likes"
           },
           "has_children": false,
@@ -314,7 +314,7 @@
           },
           "number": "1.1.2",
           "parent": "likes:store",
-          "quiet": "quiet for 2 h",
+          "quiet": "quiet 2 h",
           "right": {
             "kind": "held",
             "text": "claude-A"
@@ -358,8 +358,8 @@
             "day": "2026-12-20",
             "from": "Add likes",
             "mark": "late",
-            "short": "Dec 20",
-            "text": "Dec 20 · late",
+            "short": "20 Dec",
+            "text": "20 Dec · late",
             "title": "due 2026-12-20, from Add likes"
           },
           "has_children": false,
@@ -435,8 +435,8 @@
             "day": "2026-12-20",
             "from": "Add likes",
             "mark": "late",
-            "short": "Dec 20",
-            "text": "Dec 20 · late",
+            "short": "20 Dec",
+            "text": "20 Dec · late",
             "title": "due 2026-12-20, from Add likes"
           },
           "has_children": true,
@@ -491,8 +491,8 @@
             "day": "2026-12-20",
             "from": "Add likes",
             "mark": "late",
-            "short": "Dec 20",
-            "text": "Dec 20 · late",
+            "short": "20 Dec",
+            "text": "20 Dec · late",
             "title": "due 2026-12-20, from Add likes"
           },
           "has_children": false,
@@ -560,8 +560,8 @@
             "day": "2026-12-20",
             "from": "Add likes",
             "mark": "late",
-            "short": "Dec 20",
-            "text": "Dec 20 · late",
+            "short": "20 Dec",
+            "text": "20 Dec · late",
             "title": "due 2026-12-20, from Add likes"
           },
           "has_children": false,
@@ -623,8 +623,8 @@
             "day": "2026-12-20",
             "from": "Add likes",
             "mark": "late",
-            "short": "Dec 20",
-            "text": "Dec 20 · late",
+            "short": "20 Dec",
+            "text": "20 Dec · late",
             "title": "due 2026-12-20, from Add likes"
           },
           "has_children": false,

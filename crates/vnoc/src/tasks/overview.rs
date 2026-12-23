@@ -21,6 +21,7 @@ use super::backlog::owners_of;
 use super::brief;
 use super::compute::{Computed, DueMark, Shown, due};
 use super::day::{self, Day};
+use super::ghost_tree::{Gone, gone};
 use super::ghosts::{is_open, leaf_touches};
 use super::id::TaskId;
 use super::list::{
@@ -105,7 +106,7 @@ pub const ABOUT: [(&str, &str); 8] = [
     ),
     (
         "stuck",
-        "The leaves that will not move unless someone acts: they wait for a plan nobody approved, for a draft that needs a plan, or for a task that was dropped. The one that has waited longest is first. A click goes to the task that would move it.",
+        "The leaves that will not move unless someone acts: they wait for a plan nobody approved, for a draft that needs a plan, or for a task that was dropped or deleted. The one that has waited longest is first. A click goes to the task that would move it.",
     ),
     (
         "busy",
@@ -468,9 +469,10 @@ fn file_of(node: &NodeRef) -> Option<String> {
     })
 }
 
-/// Whether a task that is waited for will not move unless someone acts: it is proposed (it needs a yes), a draft (it needs a plan) or dropped.
-fn will_not_move(shown: Option<Shown>) -> bool {
-    matches!(shown, Some(Shown::Proposed | Shown::Draft | Shown::Dropped))
+/// Whether a task that is waited for will not move unless someone acts: it is proposed (it needs a yes), a draft (it needs a plan), or gone (dropped or
+/// deleted).
+fn will_not_move(plan: &Plan, computed: &Computed, on: &TaskId) -> bool {
+    gone(plan, on).is_some() || matches!(computed.shown(on), Some(Shown::Proposed | Shown::Draft | Shown::Dropped))
 }
 
 /// What would move a leaf that waits for `on`, in words, and the task the words name. A proposed task is approved with what is proposed under it: the words name the topmost proposed task
@@ -498,11 +500,12 @@ fn what_would_move(plan: &Plan, computed: &Computed, on: &TaskId) -> (String, Ta
             let task = task_ref(plan, on);
             (
                 format!(
-                    "needs {}{}, which was dropped",
+                    "needs {}{}, which was {}",
                     task.number
                         .as_deref()
                         .map_or(String::new(), |n| format!("{n} ")),
-                    task.line
+                    task.line,
+                    gone(plan, on).unwrap_or(Gone::Dropped).word()
                 ),
                 on.clone(),
             )
@@ -771,7 +774,7 @@ pub fn overview(
             let on = computed
                 .unmet(id)
                 .map(|need| &need.on)
-                .find(|on| will_not_move(computed.shown(on)))?
+                .find(|on| will_not_move(plan, computed, on))?
                 .clone();
             // the nearest task above it that was approved: the leaf was not worked on before that
             let approved = plan
@@ -1449,8 +1452,8 @@ mod tests {
         assert_eq!(
             got,
             [
-                ("Follow users", "late", "Dec 13 · late"),
-                ("Add likes", "due soon", "Dec 20 · due soon"),
+                ("Follow users", "late", "13 Dec · late"),
+                ("Add likes", "due soon", "20 Dec · due soon"),
             ]
         );
         assert_eq!((v.due.count, v.due.late, v.due.soon), (2, 1, 1));
@@ -1670,7 +1673,7 @@ mod tests {
         ),
         (
             "stuck",
-            "The leaves that will not move unless someone acts: they wait for a plan nobody approved, for a draft that needs a plan, or for a task that was dropped. The one that has waited longest is first. A click goes to the task that would move it.",
+            "The leaves that will not move unless someone acts: they wait for a plan nobody approved, for a draft that needs a plan, or for a task that was dropped or deleted. The one that has waited longest is first. A click goes to the task that would move it.",
         ),
         (
             "busy",

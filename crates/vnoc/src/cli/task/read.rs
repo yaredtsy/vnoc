@@ -84,7 +84,7 @@ struct ListRow {
     done: usize,
     leaves: usize,
     held_by: Option<String>,
-    /// `quiet for 40 min`, of the task held and its started leaf
+    /// `quiet 40 min`, of the task held and its started leaf
     #[serde(skip_serializing_if = "Option::is_none")]
     quiet: Option<String>,
 }

@@ -115,16 +115,43 @@ pub enum Stands {
         creator: Option<TaskId>,
         given: Option<TaskId>,
     },
-    /// not in the code, and the task the reader's read is `from` is dropped or deleted: `creator` was to create it, and nothing else plans it
+    /// not in the code, and the task the reader's read is `from` is [`gone`]: `creator` was to create it, and nothing else plans it
     Dropped { creator: TaskId },
     /// not in the code, and nothing plans it
     Nowhere,
 }
 
+/// How a task that is gone stands: dropped (it, or a task it hangs under), or deleted (no task of the plan has its id: a delete is no damage, and `restore`
+/// brings it back).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gone {
+    Dropped,
+    Deleted,
+}
+
+impl Gone {
+    pub fn word(self) -> &'static str {
+        match self {
+            Gone::Dropped => "dropped",
+            Gone::Deleted => "deleted",
+        }
+    }
+}
+
+/// **The one function that says how a task that is gone stands**, for the brief, `path`, `take`, `next` and the lists. `None`: it is in the plan and not
+/// dropped.
+pub fn gone(plan: &Plan, id: &TaskId) -> Option<Gone> {
+    if plan.task(id).is_none() {
+        Some(Gone::Deleted)
+    } else {
+        is_dropped(plan, id).then_some(Gone::Dropped)
+    }
+}
+
 /// What the brief, `task path` and the panel say of a node whose creator was dropped or deleted (`loop/5-build/2-l1.md` commits 7 and 8). A deleted task is called by its id.
 pub fn dropped_words(plan: &Plan, creator: &TaskId) -> String {
-    let gone = if plan.task(creator).is_none() { "deleted" } else { "dropped" };
-    format!("nobody plans it any more: {} was to create it, and is {gone}", plan.label(creator))
+    let word = gone(plan, creator).unwrap_or(Gone::Dropped).word();
+    format!("nobody plans it any more: {} was to create it, and is {word}", plan.label(creator))
 }
 
 /// The ghost tree, laid over a [`Code`].
@@ -348,7 +375,7 @@ impl<'c> GhostTree<'c> {
                 given,
             },
             Presence::Nothing(_) => match given {
-                Some(given) if plan.task(&given).is_none() || is_dropped(plan, &given) => {
+                Some(given) if gone(plan, &given).is_some() => {
                     Stands::Dropped { creator: given }
                 }
                 Some(given) => Stands::Planned {

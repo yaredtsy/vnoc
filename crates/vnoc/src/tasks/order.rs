@@ -25,6 +25,7 @@ use serde::Serialize;
 use super::address::Address;
 use super::brief;
 use super::compute::{Computed, Need, NeedKind, Shown};
+use super::ghost_tree::gone;
 use super::day::Day;
 use super::frame::{Frame, focus_of, frame, no_store_frame};
 use super::id::TaskId;
@@ -821,7 +822,7 @@ pub fn order(
                     .or_insert_with(|| Pair { needs: Vec::new() })
                     .needs
                     .push(need.clone());
-            } else if !need.met && computed.shown(&giver) != Some(Shown::Dropped) {
+            } else if !need.met && computed.shown(&giver) != Some(Shown::Dropped) && gone(plan, &giver).is_none() {
                 let list = outside.entry(need.holder.clone()).or_default();
                 match list.iter_mut().find(|(g, _)| *g == giver) {
                     Some((_, pair)) => pair.needs.push(need.clone()),

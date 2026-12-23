@@ -1224,7 +1224,9 @@ pub fn need(ctx: &Ctx, id: &TaskId, on: &TaskId, why: Option<&str>, remove: bool
         );
     };
     let label = plan.label(id);
-    if plan.task(on).is_none() {
+    // a need typed on a task that is nowhere is taken away: it is how the wait on a deleted task ends
+    let typed_here = node.file.needs.iter().any(|n| n.task == *on);
+    if plan.task(on).is_none() && !(remove && typed_here) {
         return refused(
             Some(&label),
             format!("there is no task {on}"),

@@ -89,7 +89,7 @@ pub fn claimed(plan: &Plan) -> Vec<(TaskId, String)> {
         .collect()
 }
 
-/// The tasks that are quiet, each with its words (`quiet for 40 min`): a task an agent holds, and the leaves it has started under it, when nothing was
+/// The tasks that are quiet, each with its words (`quiet 40 min`): a task an agent holds, and the leaves it has started under it, when nothing was
 /// heard of it for [`QUIET`]. A leaf that is only reserved is never quiet, and neither is what you hold.
 pub fn quiet(
     plan: &Plan,
@@ -112,7 +112,7 @@ pub fn quiet(
         if now - moved < QUIET {
             continue;
         }
-        let words = format!("quiet for {}", waited_words(moved, now));
+        let words = format!("quiet {}", waited_words(moved, now));
         for task in under {
             let started = plan.children(&task).is_empty()
                 && plan.state(&task) == Some(Stored::Doing)
@@ -152,8 +152,8 @@ mod tests {
         let beats = BTreeMap::new();
         assert!(quiet(&plan, &none, &beats, at("2026-12-01T09:09:59Z")).is_empty());
         let said = quiet(&plan, &none, &beats, at("2026-12-01T09:40:00Z"));
-        assert_eq!(said.get(&likes).map(String::as_str), Some("quiet for 40 min"));
-        assert_eq!(said.get(&started).map(String::as_str), Some("quiet for 40 min"));
+        assert_eq!(said.get(&likes).map(String::as_str), Some("quiet 40 min"));
+        assert_eq!(said.get(&started).map(String::as_str), Some("quiet 40 min"));
         assert_eq!(said.len(), 2, "{said:?}");
         assert!(!said.contains_key(&reserved));
         // a beat is heard: of the task held, not of the leaf

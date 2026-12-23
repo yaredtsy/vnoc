@@ -87,7 +87,7 @@ export interface TaskRow {
   /** a parent outside its limit of children; absent for a task inside it, a leaf, and a plain list */
   children?: TaskChildCount;
   held_by: string | null;
-  /** of the task held and of its started leaf, when nothing was heard of it for ten minutes: `quiet for 40 min`; absent otherwise, and on a task that is only reserved */
+  /** of the task held and of its started leaf, when nothing was heard of it for ten minutes: `quiet 40 min`; absent otherwise, and on a task that is only reserved */
   quiet?: string;
   /** which edits the commands allow on it now: a control is drawn where its edit is allowed, and nowhere else */
   allows: TaskAllows;
@@ -212,15 +212,15 @@ export interface TasksTurnParams {
 export interface TaskDue {
   /** `2026-12-20` */
   day: string;
-  /** `Dec 20` */
+  /** `20 Dec` */
   short: string;
   /** `late` · `due soon`; null for a date that is neither */
   mark: string | null;
   /** the title of the task above that carries the date; null when the task carries it itself */
   from: string | null;
-  /** the parent whose date is earlier, when this task's own is after it (*due after Add likes (Dec 20)*) */
+  /** the parent whose date is earlier, when this task's own is after it (*due after Add likes (20 Dec)*) */
   after: { task: string; day: string; short: string } | null;
-  /** the line, said whole by the core: `Dec 20`, `Dec 20 · late`, `Dec 30 · after Add likes (Dec 20)` */
+  /** the line, said whole by the core: `20 Dec`, `20 Dec · late`, `30 Dec · after Add likes (20 Dec)` */
   text: string;
   /** the hover: where the date holds from: `due 2026-12-20, from Add likes` */
   title: string;

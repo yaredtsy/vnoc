@@ -23,7 +23,7 @@ export function TaskCard({ face, kind, meta, selected, onClick, onFocus, dim, li
   const color = markColor(face.state);
   // the state's word is on the second line: a right word that only says it again (`proposed`, `draft`) is left off, for the name's room
   const short: Face = face.right !== null && (face.right.kind === "proposed" || face.right.kind === "draft") ? { ...face, right: null } : face;
-  // *quiet for 40 min* is on the second line too
+  // *quiet 40 min* is on the second line too
   const first: Face = { ...short, chips: [], quiet: null };
   return (
     <div

@@ -55,10 +55,10 @@ impl Day {
         Day(seconds.div_euclid(86_400))
     }
 
-    /// `Dec 20`: the month's short name and the day, as a row says a date (`screens/02` §4).
+    /// `20 Dec`: the day, then the month's short name, as a row says a date (`screens/02` §4), and as *Changed* does.
     pub fn short(self) -> String {
         let (_, month, day) = civil_from_days(self.0);
-        format!("{} {day}", MONTHS[month as usize - 1])
+        format!("{day} {}", MONTHS[month as usize - 1])
     }
 }
 
@@ -199,8 +199,8 @@ mod tests {
         assert_eq!(day.plus(7).to_string(), "2026-12-27");
         assert_eq!(day.plus(12).to_string(), "2027-01-01");
         assert_eq!(day.plus(5).since(day), 5);
-        assert_eq!(day.short(), "Dec 20");
-        assert_eq!(Day::parse("2026-01-05").unwrap().short(), "Jan 5");
+        assert_eq!(day.short(), "20 Dec");
+        assert_eq!(Day::parse("2026-01-05").unwrap().short(), "5 Jan");
         assert_eq!(Day::of_time(1_795_459_202).to_string(), "2026-11-23");
     }
 

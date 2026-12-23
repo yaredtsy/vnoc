@@ -39,7 +39,7 @@ export interface Face {
   children?: TaskChildCount | null;
   /** the icon of the task's kind (a codicon's name), from the core; absent where a row has none (*Your turn*) */
   kind_icon?: string | null;
-  /** `quiet for 40 min`, where the core says it */
+  /** `quiet 40 min`, where the core says it */
   quiet?: string | null;
 }
 

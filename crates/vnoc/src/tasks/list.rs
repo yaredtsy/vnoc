@@ -261,7 +261,7 @@ pub struct Label {
 pub struct ListDue {
     #[serde(flatten)]
     pub line: DueLine,
-    /// the line: `Dec 20`, `Dec 20 · late`, `Dec 30 · after Add likes (Dec 20)`
+    /// the line: `20 Dec`, `20 Dec · late`, `30 Dec · after Add likes (20 Dec)`
     pub text: String,
     /// the hover: where the date comes from: `due 2026-12-20, from Add likes`
     pub title: String,

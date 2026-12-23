@@ -781,10 +781,13 @@ fn grouped(draw: &Draw, me: &TaskId, related: Vec<(TaskId, Relation)>, waiting: 
         .collect();
     let members: Vec<Member> = related
         .into_iter()
-        .map(|(id, relation)| Member {
-            path: draw.plan.path_to(&id),
-            id,
-            relation,
+        .map(|(id, relation)| {
+            // a deleted task is on no path: it is a row of its own
+            let mut path = draw.plan.path_to(&id);
+            if path.is_empty() {
+                path.push(id.clone());
+            }
+            Member { path, id, relation }
         })
         .collect();
     let tree = if mine.is_empty() {

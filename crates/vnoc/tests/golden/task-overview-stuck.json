@@ -172,7 +172,7 @@
   "rev": 0,
   "store": true,
   "stuck": {
-    "about": "The leaves that will not move unless someone acts: they wait for a plan nobody approved, for a draft that needs a plan, or for a task that was dropped. The one that has waited longest is first. A click goes to the task that would move it.",
+    "about": "The leaves that will not move unless someone acts: they wait for a plan nobody approved, for a draft that needs a plan, or for a task that was dropped or deleted. The one that has waited longest is first. A click goes to the task that would move it.",
     "count": 1,
     "empty": null,
     "rows": [

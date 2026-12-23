@@ -7883,7 +7883,7 @@ fn a_units_size_counts_its_distinct_nodes_once_and_a_date_is_shown_where_it_is_w
     let view = core.request("vnoc/tasksList", json!({})).unwrap();
     let unit = list_row(&view, "1");
     assert_eq!(unit["due"]["day"], "2026-12-20");
-    assert_eq!(unit["due"]["short"], "Dec 20");
+    assert_eq!(unit["due"]["short"], "20 Dec");
     assert_eq!(unit["due"]["mark"], "due soon");
     assert!(unit["due"]["from"].is_null(), "the unit carries it itself");
     let leaf = list_row(&view, "1.1.2");
@@ -7987,16 +7987,16 @@ fn a_date_is_said_whole_by_the_core_late_from_above_and_after_its_parents() {
     let mut core = list_core(&root, "2026-12-21");
     let view = core.request("vnoc/tasksList", json!({})).unwrap();
     let unit = &list_row(&view, "1")["due"];
-    assert_eq!(unit["text"], "Dec 20 · late");
+    assert_eq!(unit["text"], "20 Dec · late");
     assert_eq!(unit["title"], "due 2026-12-20");
     let own = &list_row(&view, "1.1.2")["due"];
     assert_eq!(
-        own["text"], "Dec 30 · after Add likes (Dec 20)",
+        own["text"], "30 Dec · after Add likes (20 Dec)",
         "a child due after its parent: the core says so, whole"
     );
     assert_eq!(own["title"], "due 2026-12-30");
     let above = &list_row(&view, "1.1.3")["due"];
-    assert_eq!(above["text"], "Dec 20 · late");
+    assert_eq!(above["text"], "20 Dec · late");
     assert_eq!(above["title"], "due 2026-12-20, from Add likes");
     core.finish();
 }
@@ -8154,6 +8154,37 @@ fn a_plan_of_a_thousand_tasks_is_one_answer_in_the_time_a_list_may_take_and_aski
         cold < budget,
         "[measure] one answer for {count} tasks took {cold:?}; the budget is {budget:?}"
     );
+    core.finish();
+}
+
+#[test]
+fn a_deleted_giver_is_said_in_every_view_and_none_of_them_fails() {
+    let (root, ids) = tasks_planned("deleted-views");
+    let count = id_of(&ids, "likes:count").to_string();
+    let rank = id_of(&ids, "likes:rank").to_string();
+    let out = vnoc_task(&root, &["delete", &count], "", None);
+    let said = String::from_utf8_lossy(&out.stdout).to_string();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(said.contains("Waiting on it:"), "{said}");
+    tasks::fix_times(&root);
+    let mut core = list_core(&root, "2026-12-15");
+    for (method, params) in [
+        ("vnoc/tasks", json!({})),
+        ("vnoc/tasksList", json!({})),
+        ("vnoc/tasksList", json!({ "group": "state" })),
+        ("vnoc/tasksList", json!({ "group": "file" })),
+        ("vnoc/tasksList", json!({ "group": "who" })),
+        ("vnoc/tasksList", json!({ "group": "kind" })),
+        ("vnoc/tasksBoard", json!({})),
+        ("vnoc/tasksOrder", json!({})),
+    ] {
+        core.request(method, params.clone())
+            .unwrap_or_else(|e| panic!("{method} {params}: {e:?}"));
+    }
+    let overview = core.request("vnoc/tasksOverview", json!({})).unwrap().to_string();
+    assert!(overview.contains(&format!("needs {count}, which was deleted")), "{overview}");
+    let panel = core.request("vnoc/task", json!({ "id": rank })).unwrap();
+    assert_eq!(panel["task"]["brief"]["waits"][0]["shown"], "deleted", "{panel}");
     core.finish();
 }
 
@@ -8376,7 +8407,7 @@ fn focused_on_likes_the_overview_has_only_likes_parts_and_a_date_is_late_the_day
     assert_eq!(view["due"]["soon"], 1, "{}", view["due"]);
     assert_eq!(view["due"]["rows"][0]["line"], "Add likes");
     assert_eq!(view["due"]["rows"][0]["when"], "due soon");
-    assert_eq!(view["due"]["rows"][0]["due"]["text"], "Dec 21 · due soon");
+    assert_eq!(view["due"]["rows"][0]["due"]["text"], "21 Dec · due soon");
     core.finish();
     let mut core = list_core(&root, "2026-12-22");
     let view = core.request("vnoc/tasksOverview", json!({})).unwrap();

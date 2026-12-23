@@ -6,7 +6,7 @@
 //! | kind | from |
 //! |---|---|
 //! | [`NeedKind::Ghost`] | a leaf that reads, changes or writes into a node another leaf creates (`model/02` §2, `model/03` §1) |
-//! | [`NeedKind::Giver`] | a read or a change of a node nothing creates yet, `from` a task that will (a draft: never met) |
+//! | [`NeedKind::Giver`] | a read or a change of a node nothing creates yet, `from` a task that will (a draft: never met), or would have (one that is gone) |
 //! | [`NeedKind::Typed`] | `[[need]]` in a `task.toml`: by hand, or from an answer |
 //!
 //! Two open tasks whose touches name one node **meet** ([`Meeting`], `model/00` §5, `model/03` §3): information, never a need. They are kept for each leaf, and a parent has those of
@@ -334,7 +334,7 @@ pub struct Due {
     pub from: TaskId,
     /// `late` or `due soon` against the day it was asked for; none for a task that is done or dropped
     pub mark: Option<DueMark>,
-    /// the task has a date of its own and it is after the one above it: the task that carries that one, and its day (*due after Add likes (Dec 20)*)
+    /// the task has a date of its own and it is after the one above it: the task that carries that one, and its day (*due after Add likes (20 Dec)*)
     pub after: Option<(TaskId, Day)>,
 }
 
@@ -502,7 +502,7 @@ impl Builder<'_, '_> {
     // ---- from the code and the ghosts
 
     fn needs_from_ghosts(&mut self, marks: &[Mark]) {
-        let (plan, tree) = (self.plan, self.tree);
+        let tree = self.tree;
         for m in marks {
             let me = &m.owner;
             let kind = m.kind();
@@ -546,7 +546,8 @@ impl Builder<'_, '_> {
                     Presence::Nothing(_)
                 )
             {
-                match m.touch.from.as_ref().filter(|f| plan.task(f).is_some()) {
+                // a giver that is gone, deleted too, is still waited for: `restore` can bring it back
+                match m.touch.from.as_ref() {
                     Some(giver) => self.need(me, giver, NeedKind::Giver, Some(&m.touch.node), None),
                     None => self
                         .unresolved
@@ -567,10 +568,8 @@ impl Builder<'_, '_> {
                 continue;
             }
             let Some(node) = plan.task(&id) else { continue };
+            // a need on a deleted task stays a need, not met: its line is in the file until `need --remove` takes it
             for need in &node.file.needs {
-                if plan.task(&need.task).is_none() {
-                    continue;
-                }
                 let on = need.task.clone();
                 let holders = if plan.children(&id).is_empty() {
                     vec![id.clone()]
@@ -1184,14 +1183,19 @@ impl<'c> Computed<'c> {
     pub fn waits_on(&self, plan: &Plan, task: &TaskId) -> WaitsOn {
         let mine = plan.path_to(task);
         let at_or_under = |t: &TaskId| plan.path_to(t).starts_with(&mine);
-        let mut groups: BTreeMap<usize, WaitGroup> = BTreeMap::new();
+        // by the plan's order, then by id: two deleted tasks have no place in the order, and are not one
+        let mut groups: BTreeMap<(usize, TaskId), WaitGroup> = BTreeMap::new();
         let mut waiting: Vec<TaskId> = Vec::new();
         for need in self
             .needs
             .iter()
             .filter(|n| !n.met && at_or_under(&n.holder) && self.not_started(&n.holder))
         {
-            let theirs = plan.path_to(&need.on);
+            // a deleted task is outside everything, on its own
+            let mut theirs = plan.path_to(&need.on);
+            if theirs.is_empty() {
+                theirs = vec![need.on.clone()];
+            }
             let common = mine.iter().zip(&theirs).take_while(|(a, b)| a == b).count();
             // what it waits on is the task, or above it: not outside it
             if common >= theirs.len() || common >= mine.len() {
@@ -1199,7 +1203,7 @@ impl<'c> Computed<'c> {
             }
             let outside = theirs[common].clone();
             let group = groups
-                .entry(self.order.get(&outside).copied().unwrap_or(usize::MAX))
+                .entry((self.order.get(&outside).copied().unwrap_or(usize::MAX), outside.clone()))
                 .or_insert_with(|| WaitGroup {
                     outside,
                     needed: Vec::new(),

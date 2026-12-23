@@ -187,7 +187,7 @@ pub struct RowView {
     pub children: Option<ChildCount>,
     /// who has it
     pub held_by: Option<String>,
-    /// of the task held and of its started leaf, when nothing was heard of it for ten minutes: `quiet for 40 min`
+    /// of the task held and of its started leaf, when nothing was heard of it for ten minutes: `quiet 40 min`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quiet: Option<String>,
     /// which edits the commands allow on it now (`edit::allows`): a control is drawn where its edit is allowed
@@ -507,7 +507,8 @@ impl Draw<'_> {
             parent: parent.map(ToString::to_string),
             depth,
             kind,
-            mark: shown.map_or("◇", mark_of),
+            // a task that is not in the plan was deleted: the mark of one that is taken out
+            mark: shown.map_or_else(|| if node.is_none() { mark_of(Shown::Dropped) } else { "◇" }, mark_of),
             state: brief::shown_of(self.computed, plan, id).to_string(),
             role: (kind == RowKind::Leaf)
                 .then(|| brief::leaf_role(plan, id))
@@ -1571,7 +1572,7 @@ pub fn stamp(store: &Store, code: u64) -> Option<Stamp> {
     })
 }
 
-/// The tree of *All tasks*, under the stamp and the minute: a row says *quiet for 40 min*, which moves with the clock.
+/// The tree of *All tasks*, under the stamp and the minute: a row says *quiet 40 min*, which moves with the clock.
 type Kept1 = Option<(Option<Stamp>, i64, Arc<serde_json::Value>)>;
 /// Panels are kept under the stamp and the minute: how long ago a thing was said is words that move, and a date's *late* moves at midnight, which is a minute's end.
 type KeptPanels = (Option<Stamp>, i64, HashMap<String, Arc<serde_json::Value>>);

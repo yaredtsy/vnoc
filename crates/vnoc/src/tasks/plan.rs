@@ -309,22 +309,6 @@ impl Plan {
                     },
                 );
             }
-            for touch in &file.touches {
-                if let Some(from) = touch
-                    .from
-                    .as_ref()
-                    .filter(|from| !self.nodes.contains_key(from))
-                {
-                    problem(
-                        &id,
-                        format!(
-                            "`{} {}` has `from = \"{from}\"`: no such task",
-                            touch.role.as_str(),
-                            touch.node
-                        ),
-                    );
-                }
-            }
             if let Some(key) = &file.key {
                 keys.entry((self.work_of(&id), key.clone()))
                     .or_default()
@@ -1209,7 +1193,7 @@ mod tests {
     }
 
     #[test]
-    fn a_from_that_names_no_task_is_one_problem() {
+    fn a_from_that_names_no_task_is_no_problem_for_the_task_may_have_been_deleted() {
         let top = task(None, 1.0, "");
         let reads = task(
             Some("k0t0"),
@@ -1217,13 +1201,8 @@ mod tests {
             "state = \"todo\"\n[[touch]]\nrole = \"changes\"\nnode = \"a.py::f\"\n\n[[touch]]\nrole = \"reads\"\nnode = \"b.py::g\"\nwhy = \"to look the code up\"\nfrom = \"k3d8\"\n",
         );
         let p = plan(&[("k0t0", &top), ("k1e1", &reads)]);
-        assert_eq!(p.problems.len(), 1, "{:?}", p.problems);
-        assert!(p.problems[0].why.contains("k3d8"));
-        let giver = leaf("k0t0", 2.0, "");
-        assert_eq!(
-            plan(&[("k0t0", &top), ("k1e1", &reads), ("k3d8", &giver)]).problems,
-            vec![]
-        );
+        // the brief says who was to give it, and that it was deleted: the files are not damaged
+        assert_eq!(p.problems, vec![]);
     }
 
     #[test]

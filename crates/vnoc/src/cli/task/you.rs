@@ -168,23 +168,8 @@ pub(crate) fn answer_text(plan: &Plan, done: &Done, trash: Option<&TrashEntry>) 
                 "dropped: {} · {went}, {done_kept} done kept.",
                 name(plan, task),
             ));
-            if waiting.is_empty() {
-                out.push_str(" Nobody was waiting on it.\n");
-            } else {
-                out.push_str(" Waiting on it:\n");
-                for w in waiting {
-                    let number = w.number.as_deref().unwrap_or("·");
-                    out.push_str(&format!(
-                        "    {number}  {}  {}{}\n",
-                        w.task,
-                        w.because,
-                        if w.nodes.is_empty() {
-                            String::new()
-                        } else {
-                            format!(": {}", w.nodes.join(", "))
-                        }
-                    ));
-                }
+            waiting_text(&mut out, waiting);
+            if !waiting.is_empty() {
                 out.push_str(
                     "    their touches of what it creates are gone: `vnoc task list --all`\n",
                 );
@@ -218,18 +203,43 @@ pub(crate) fn answer_text(plan: &Plan, done: &Done, trash: Option<&TrashEntry>) 
         Report::Delete {
             task,
             tasks,
+            waiting,
             let_go,
         } => {
             let entry = trash.map_or(String::new(), |t| t.entry.clone());
             out.push_str(&format!(
-                "deleted: {} · {} in the trash: {entry}\n  to put it back: vnoc task restore {entry}\n",
+                "deleted: {} · {} in the trash: {entry}.",
                 name(plan, task),
                 plural(tasks.len(), "task is", "tasks are"),
             ));
+            waiting_text(&mut out, waiting);
+            out.push_str(&format!("  to put it back: vnoc task restore {entry}\n"));
             out.push_str(&let_go_text(plan, let_go));
         }
     }
     out
+}
+
+/// The end of the first line of `drop` and `delete`: who waits for what went, a line for each, or that nobody did.
+fn waiting_text(out: &mut String, waiting: &[act::Waiting]) {
+    if waiting.is_empty() {
+        out.push_str(" Nobody was waiting on it.\n");
+        return;
+    }
+    out.push_str(" Waiting on it:\n");
+    for w in waiting {
+        let number = w.number.as_deref().unwrap_or("·");
+        out.push_str(&format!(
+            "    {number}  {}  {}{}\n",
+            w.task,
+            w.because,
+            if w.nodes.is_empty() {
+                String::new()
+            } else {
+                format!(": {}", w.nodes.join(", "))
+            }
+        ));
+    }
 }
 
 /// *claude-A held 2 add comment: let go*, one line for each claim that went.

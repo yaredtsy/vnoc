@@ -24,6 +24,7 @@ use crate::tasks::check_run::{self, Ran};
 use crate::tasks::commits::{self, Say};
 use crate::tasks::compute::{Computed, Shown, compute};
 use crate::tasks::day;
+use crate::tasks::ghost_tree::gone;
 use crate::tasks::id::TaskId;
 use crate::tasks::log::{FinishCheck, HandoffWhy, Log, Record, rounds};
 use crate::tasks::plan::Plan;
@@ -451,6 +452,10 @@ fn waits_for(plan: &Plan, computed: &Computed, leaf: &TaskId) -> Vec<String> {
     let mut waits: Vec<String> = on
         .into_iter()
         .map(|t| {
+            // what is gone says how it stands, as the brief's WAITS FOR does, and nobody has it
+            if let Some(gone) = gone(plan, t) {
+                return format!("{} ({}, nobody has it)", numbered(plan, t), gone.word());
+            }
             let who = plan
                 .holder_of(t)
                 .map_or("nobody has it".to_string(), |(_, c)| {
@@ -1031,7 +1036,14 @@ fn waited_for(plan: &Plan, computed: &Computed, leaf: &TaskId, finished: &[TaskI
             .number(&need.on)
             .map_or_else(|| brief::title_of(plan, &need.on), str::to_string);
         let nodes: Vec<String> = need.nodes.iter().map(brief::short_name).collect();
-        let line = if nodes.is_empty() {
+        let gone = gone(plan, &need.on).map(|g| g.word());
+        let line = if let Some(word) = gone {
+            if nodes.is_empty() {
+                format!("needs {on}, which is {word}")
+            } else {
+                format!("reads {}, which {on} was to create, and is {word}", nodes.join(", "))
+            }
+        } else if nodes.is_empty() {
             format!("needs {on}, which is not finished")
         } else {
             let reads = plan
