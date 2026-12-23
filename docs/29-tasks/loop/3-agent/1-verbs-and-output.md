@@ -55,6 +55,23 @@ After `finish` on a leaf:
  next: vnoc task next            2.4 + clean_text is ready
 ```
 
+On the leaf that closes a commit point, in place of *not committed*:
+
+```
+ commit now, with this whole message:
+
+comments: add and clean them
+
+A comment is cleaned once, when it is added.
+
+Task: k8c2
+
+ next: `vnoc task next`   3.1 + list_comments is ready
+```
+
+The message starts at the edge of the line, with nothing round it, and is copied whole: `Task: k8c2` is how the commit is found again
+([`../../model/04`](../../model/04-drift-and-as-built.md) §6). A second commit that is due follows it: *then commit, with this whole message:*.
+
 The check is the command someone wrote on the task; `finish` runs it, prints its end, and keeps the result with the note. **A
 check that fails is shown, and does not block**: the leaf is finished, and you see `check ✗ 1 failed`. A task with no check has
 no such line. A slow check (the whole suite) belongs on a parent, where it runs once, when the parent closes.

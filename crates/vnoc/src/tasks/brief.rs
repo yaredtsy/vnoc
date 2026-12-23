@@ -733,15 +733,38 @@ pub fn mark_of(plan: &Plan, task: &TaskId) -> &'static str {
     }
 }
 
-/// The message of a commit point: its own words, or with `commit = true` the unit's title and the task's (`model/04` §6).
+/// The line that joins a commit to its task (`model/04` §6). The id and never the number: a number changes when a task moves.
+fn task_line(task: &TaskId) -> String {
+    format!("Task: {task}")
+}
+
+/// What lists the commits of a task. The start and the end of the line are in it: an id can be the start of a longer one. V-NOC does not run it.
+fn commits_of(task: &TaskId) -> String {
+    format!("git log --grep '^{}$'", task_line(task))
+}
+
+/// The whole message of a commit point: its own words, or with `commit = true` the unit's title and the task's (`model/04` §6); then a blank line and
+/// `Task: <id>`, once, however the words end. The one function that makes it: `finish` and `show --prompt` say the same.
 pub fn commit_message(plan: &Plan, task: &TaskId, mark: &CommitMark) -> String {
-    match mark {
+    let words = match mark {
         CommitMark::Message(m) => m.clone(),
         CommitMark::Auto => match plan.work_of(task) {
             Some(unit) => format!("{}: {}", title_of(plan, &unit), title_of(plan, task)),
             None => title_of(plan, task),
         },
+    };
+    let line = task_line(task);
+    let words = words.trim_end();
+    // whoever wrote the message may have written the line too
+    let words = match words.rsplit_once('\n') {
+        Some((before, last)) if last == line => before.trim_end(),
+        _ if words == line => "",
+        _ => words,
+    };
+    if words.is_empty() {
+        return line;
     }
+    format!("{words}\n\n{line}")
 }
 
 /// The text of a task's `plan.md`, when it has one: what a brief reads *what the top is* from. Any other file is read as a document and is not special.
@@ -1488,6 +1511,20 @@ fn more(plan: &Plan, task: &TaskId, leaf: bool) -> Vec<String> {
     if !leaf {
         more.push(format!("vnoc task outline {id}"));
     }
+    // the commits that hold it: its own, else those of the nearest task above that is a commit point. With none, its id is in no message
+    let point = plan
+        .path_to(task)
+        .into_iter()
+        .rev()
+        .find(|t| told::commit(plan, t).is_some());
+    if let Some(point) = point {
+        let search = commits_of(&point);
+        more.push(if point == *task {
+            search
+        } else {
+            format!("in the commit of {}: {search}", super::serve::numbered(plan, &point))
+        });
+    }
     more
 }
 
@@ -1633,7 +1670,7 @@ pub fn prompt(ctx: &Ctx, step: &TaskId) -> Option<String> {
 
     if let Some(held) = told::commit(plan, step) {
         out.push_str(&format!(
-            "\nCommit with: {}\n",
+            "\nCommit with this whole message:\n\n{}\n",
             commit_message(plan, step, &held.value)
         ));
     }

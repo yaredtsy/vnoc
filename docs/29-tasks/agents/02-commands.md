@@ -25,7 +25,7 @@ A time the core prints, in the text and on the screens, is said as how long ago 
 
 | Group | Command | Does | Phase |
 |---|---|---|---|
-| **read** (anyone) | `show <id>` | the brief (§3). `--size`: what it costs to read, by part and by source, and the documents it names and does not print. `--log`, `--docs` (every document that reaches it, in full, each with where it is from; its own are numbered in their order, `1.` first, the ones from above after them and not numbered; a page for people is named and never printed), `--json`. `--changes`: what changed in its words since the tasks under it were written. `--rules`: every rule it is told, in full, with where each is from. On a task with tasks under it: `--prompt`, the brief as a prompt to paste | 1 |
+| **read** (anyone) | `show <id>` | the brief (§3). `--size`: what it costs to read, by part and by source, and the documents it names and does not print. `--log`, `--docs` (every document that reaches it, in full, each with where it is from; its own are numbered in their order, `1.` first, the ones from above after them and not numbered; a page for people is named and never printed), `--json`. `--changes`: what changed in its words since the tasks under it were written. `--rules`: every rule it is told, in full, with where each is from. On a task with tasks under it: `--prompt`, the brief as a prompt to paste, with the whole commit message `finish` will say. Its MORE has the line that lists the commits that hold the task (§3) | 1 |
 | | `list` | the tree: units; `<id>` for one level under it; `--all`; `--state ready`; `--mine` | 1 |
 | | `turn` | *Your turn*: everything that waits for a person | 1 |
 | | `kinds [--defaults]` | the kinds in force: each with its icon, its lines and the file it is from (`.vnoc/vnoc.toml`: every kind is there, the default ones too). `--defaults` is yours: it writes the six V-NOC starts a project with that the file does not have. `vnoc init` writes them into a new project | 1 |
@@ -44,7 +44,7 @@ A time the core prints, in the text and on the screens, is said as how long ago 
 | | `lead <id>` | for the agent named as the lead of a task: its open jobs (a question or an objection on its way up; a change to pass down, from you or from an answer above), each with its thread and its command | after stop 2 |
 | | `answer <q> up --why "…"` | a lead passes a question to the lead above. A lead that decides for a change makes it (`edit`, `add`, `pass-down <id> --for <q>`), and it comes down step by step to whoever it concerns. A no goes back down the path the question came up | after stop 2 |
 | | `pass-down <id> --file <f>\|-` | the lead's answer to a change of `<id>`: for each open task under it, `still-right` with a why, or the change to its plan. One proposal, all or nothing | after stop 2 |
-| | `finish [<id>] --changed "…" --left-out "…" --unexpected "…"` | run the check, write the finish note; the leaf is `done` (a state `review` is L3). With no id, the leaf in hand and nothing else; `finish <parent>`, everything left under a task held. Its answer says whether to commit now, and with what message ([`../model/04`](../model/04-drift-and-as-built.md) §6). `--nothing "<why>"`: its node needed no change. `--left-out "…" --as-task` (not built): a leaf is proposed for what is left. It says first what others changed (§1.2) | 1 |
+| | `finish [<id>] --changed "…" --left-out "…" --unexpected "…"` | run the check, write the finish note; the leaf is `done` (a state `review` is L3). With no id, the leaf in hand and nothing else; `finish <parent>`, everything left under a task held. Its answer says whether to commit now, and prints the message whole, on lines of its own, to be copied as it is: it ends with a blank line and `Task: <id>` ([`../model/04`](../model/04-drift-and-as-built.md) §6). `--json`: the same text, in `message`. `--nothing "<why>"`: its node needed no change. `--left-out "…" --as-task` (not built): a leaf is proposed for what is left. It says first what others changed (§1.2) | 1 |
 | | `hand-back [<id>] --why <reason> --next "…" --tried "…" --watch-out "…"` | the leaf is ready again, with its branch. With no id, the leaf in hand: a claim on a parent stays. `hand-back <parent>` lets go of all of it. `--why too-big`: it becomes a draft again, to be split first ([`../model/08`](../model/08-done-and-wrong.md) §7). `--why waiting`: a need of the leaf is not met; the agent keeps what it holds | 1 |
 | | `review <id>` | for the agent named in a review stage: the closing review as a brief. It ends with `pass <id> --why "…"` or `send-back <id> "<line>"`. Refused for the agent that built it ([`../model/08`](../model/08-done-and-wrong.md) §6) | after stop 2 |
 | | `reopen <leaf> --why "…"` (`--replan --why-now "…"` · `--undo`) | go back to a finished leaf of the unit in hand: a new round ([`../model/08`](../model/08-done-and-wrong.md) §4) | 1 |
@@ -156,7 +156,8 @@ One line for each kind and each who: several tasks give the count, the first fiv
  MORE        vnoc task show k1b3 --log · --docs · --rules
              vnoc task path k1b3 --to <task or node>
              vnoc task show k1b0
- size        584 tokens (est.) · path 59 · task 195 · context 78 · from above 200 · beside 16 · more 36
+             in the commit of 1.1 Store likes: git log --grep '^Task: k1b0$'
+ size        604 tokens (est.) · path 59 · task 195 · context 78 · from above 200 · beside 16 · more 56
 ```
 
 A leaf whose parent another name has taken over, on two of its lines:
@@ -175,7 +176,7 @@ The order is the seven parts', from the general to the specific ([`../loop/1-con
 | **context** | **CONTEXT** |
 | **from above** | INSTRUCTIONS · RULES · SKILLS · the DOCUMENTS of the tasks above |
 | **beside** | **BESIDE**: the other tasks under the same parent, but the dropped ones. Up to 12, each with its number, mark, title and state; more, the counts by state and `vnoc task outline <parent>` |
-| **more** | **MORE**: the commands for one level more |
+| **more** | **MORE**: the commands for one level more. The last is git's, and V-NOC does not run it: `git log --grep '^Task: <id>$'` lists the commits of the task, on the current branch. A task with no `commit` of its own (or its kind's) is in the commit of the nearest task above that has one: the line is that task's, and names it (*in the commit of 1.1 Store likes: …*). None above either: no line |
 
 | Block | Is |
 |---|---|

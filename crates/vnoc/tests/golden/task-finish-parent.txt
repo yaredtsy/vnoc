@@ -2,5 +2,10 @@
  finished 1.1.3 + count_likes (round 1) · check ✓ · never started
  finished 1.1.4 + Forget a like (round 1) · never started
  1.1 Store likes is done · check ✓ 2 passed
- commit now: `likes: store them`
+ commit now, with this whole message:
+
+likes: store them
+
+Task: k1b0
+
  next: `vnoc task next`   1.2.1 + like_post is ready

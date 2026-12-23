@@ -13,7 +13,11 @@ Build, in this order:
 Check:
 - pytest tests/test_posts.py
 
-Commit with: likes: store them
+Commit with this whole message:
+
+likes: store them
+
+Task: k1b0
 
 Rules:
 - blog

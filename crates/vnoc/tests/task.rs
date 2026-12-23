@@ -5883,7 +5883,10 @@ fn a_parent_closes_with_its_last_leaf_and_runs_its_check_once() {
         last.contains("1.1 Store likes is done · check ✓ 2 passed"),
         "{last}"
     );
-    assert!(last.contains("commit now: `likes: store them`"), "{last}");
+    assert!(
+        last.contains("\n commit now, with this whole message:\n\nlikes: store them\n\nTask: k1b0\n\n "),
+        "{last}"
+    );
     assert_eq!(runs(&p, "store.txt"), 1);
     assert_eq!(claim_of(&p, "k1b0"), None);
     let log = log_of(&p, "k1b0");
@@ -5918,6 +5921,157 @@ fn a_parent_closes_with_its_last_leaf_and_runs_its_check_once() {
     r.says("one", &["task", "next"], 0);
     let said = r.finishes("one", &[]);
     assert!(!said.contains("commit"), "{said}");
+}
+
+/// The task's own `commit` line, by hand; `true` is the word, anything else a message.
+fn set_commit(p: &Project, stable: &str, message: &str) {
+    tasks::patch_task(&p.root, &p.id(stable), |text| {
+        let mut doc: toml_edit::DocumentMut = text.parse().unwrap();
+        doc["commit"] = if message == "true" { toml_edit::value(true) } else { toml_edit::value(message) };
+        doc.to_string()
+    });
+}
+
+/// The messages an answer of `finish` prints, each as an agent copies it: from after the blank line to the line of its task.
+fn messages(said: &str) -> Vec<String> {
+    said.split("with this whole message:\n\n")
+        .skip(1)
+        .map(|rest| {
+            let mut out = String::new();
+            for line in rest.lines() {
+                out.push_str(line);
+                if line.starts_with("Task: ") {
+                    break;
+                }
+                out.push('\n');
+            }
+            out
+        })
+        .collect()
+}
+
+/// The line of the brief's MORE that lists the commits of a task, as `show` prints it.
+fn search_of(p: &Project, id: &str) -> Option<String> {
+    let brief = text(&p.run(&["task", "show", id]).stdout);
+    let more = brief.split("\n MORE ").nth(1).unwrap().to_string();
+    more.lines().find(|l| l.contains("git log ")).map(|l| l.trim().to_string())
+}
+
+#[test]
+fn a_commit_message_ends_with_the_line_of_its_task_and_is_the_same_wherever_it_is_said() {
+    let p = planned(scratch("commit-message"));
+    p.set_check("k1b0", "echo 1 passed");
+    // a message of several paragraphs, with its own indent, and line ends after it
+    set_commit(&p, "k1b1", "likes: a like\n\nIt is one row:\n  - who\n  - which post\n\n\n");
+    set_commit(&p, "k1b3", "true");
+    p.says("one", &["task", "take", "k1b0"], 0);
+    let said = p.finishes("one", &[]);
+    let own = "likes: a like\n\nIt is one row:\n  - who\n  - which post\n\nTask: k1b1";
+    assert_eq!(messages(&said), [own], "{said}");
+    // nothing round it, and nothing after it on its last line
+    assert!(said.contains(&format!("\n commit now, with this whole message:\n\n{own}\n\n 1.1 Store likes: 2 leaves left\n")), "{said}");
+
+    // a leaf that is no commit point: no message, and no line of a task
+    p.says("one", &["task", "next"], 0);
+    let args = ["task", "finish", "--changed", "built as planned", "--json"];
+    let not_yet = p.says("one", &args, 0);
+    let value: Value = serde_json::from_str(&not_yet).unwrap();
+    assert_eq!(value["commit"][0]["say"], "not-yet", "{not_yet}");
+    assert!(!not_yet.contains("Task: "), "{not_yet}");
+
+    // the last leaf and its parent are both due: each has its own line, and the prompt says the parent's in the same bytes
+    let prompt = p.ok(&["task", "show", "k1b0", "--prompt"]);
+    p.says("one", &["task", "next"], 0);
+    let last = p.says("one", &args, 0);
+    let value: Value = serde_json::from_str(&last).unwrap();
+    let whole: Vec<&str> = value["commit"].as_array().unwrap().iter().map(|c| c["message"].as_str().unwrap()).collect();
+    assert_eq!(whole, ["Add likes: count_likes\n\nTask: k1b3", "likes: store them\n\nTask: k1b0"]);
+    assert_eq!(messages(&prompt), [whole[1]], "{prompt}");
+
+    // the same two, as text
+    let q = planned(scratch("commit-two"));
+    q.set_check("k1b0", "echo 1 passed");
+    set_commit(&q, "k1b3", "true");
+    q.says("one", &["task", "take", "k1b0"], 0);
+    let both = q.finishes("one", &["k1b0"]);
+    assert_eq!(messages(&both), whole, "{both}");
+    assert!(
+        both.contains(
+            "\n commit now, with this whole message:\n\nAdd likes: count_likes\n\nTask: k1b3\n\n then commit, with this whole message:\n\nlikes: store them\n\nTask: k1b0\n\n "
+        ),
+        "{both}"
+    );
+
+    // a task that moved has another number, and the same line
+    let before = search_of(&q, "k1b0").unwrap();
+    q.yours_says(&["task", "move", "k1b0", "--after", "k1c0"]);
+    assert_eq!(search_of(&q, "k1b0").unwrap(), before);
+    assert!(messages(&q.ok(&["task", "show", "k1b0", "--prompt"]))[0].ends_with("\nTask: k1b0"));
+}
+
+#[test]
+fn the_line_that_show_prints_finds_the_commit_of_a_task_and_no_other() {
+    let p = planned(scratch("commit-found"));
+    p.set_check("k1b0", "echo 1 passed");
+    let git = |args: &[&str], input: &str| {
+        let mut command = Command::new("git");
+        command
+            .args(["-c", "user.email=t@example.invalid", "-c", "user.name=t", "-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(&p.root);
+        let out = tasks::with_stdin(command, input);
+        assert!(out.status.success(), "git {args:?}: {}", text(&out.stderr));
+        text(&out.stdout).trim().to_string()
+    };
+    let commit = |message: &str| {
+        git(&["commit", "-q", "--allow-empty", "-F", "-"], message);
+        git(&["rev-parse", "HEAD"], "")
+    };
+    // the line as it is printed, from `git` on; the commits it lists
+    let found = |line: &str| -> Vec<String> {
+        let line = &line[line.find("git log ").unwrap()..];
+        let out = if cfg!(windows) {
+            let pattern = line.split('\'').nth(1).unwrap();
+            git(&["log", "--grep", pattern], "")
+        } else {
+            let out = Command::new("sh").args(["-c", line]).current_dir(&p.root).output().unwrap();
+            assert!(out.status.success(), "{line}: {}", text(&out.stderr));
+            text(&out.stdout)
+        };
+        out.lines().filter_map(|l| l.strip_prefix("commit ")).map(str::to_string).collect()
+    };
+    git(&["add", "-A"], "");
+    commit("miniblog");
+
+    set_commit(&p, "k1b1", "likes: a like\n\nIt is one row.");
+    let (leaf, parent) = (p.id("k1b1"), p.id("k1b0"));
+    let own = search_of(&p, "k1b1").unwrap();
+    assert_eq!(own, format!("git log --grep '^Task: {leaf}$'"));
+    assert_eq!(found(&own), Vec::<String>::new(), "nothing is committed yet");
+
+    p.says("one", &["task", "take", "k1b0"], 0);
+    let out = p.agent("one", &["task", "finish", "--changed", "built as planned"]);
+    let message = messages(&text(&out.stdout)).remove(0);
+    assert!(message.ends_with(&format!("\n\nTask: {leaf}")), "{message}");
+    // what the agent's program adds after it, on the next line and in a paragraph of its own
+    let first = commit(&format!("{message}\nCo-Authored-By: An Agent <agent@example.invalid>\n"));
+    let second = commit(&format!("{message}\n\nCo-Authored-By: An Agent <agent@example.invalid>\n"));
+    // a longer id that starts the same, and one that only names it
+    commit(&format!("another\n\nTask: {leaf}q"));
+    commit(&format!("a word of it\n\nSee Task: {leaf} for why."));
+    assert_eq!(found(&own), [second, first]);
+
+    // a leaf with no `commit` is in the commit of the task above it that has one, and the line names that task
+    let above = search_of(&p, "k1b2").unwrap();
+    assert_eq!(above, format!("in the commit of 1.1 Store likes: git log --grep '^Task: {parent}$'"));
+    assert_eq!(search_of(&p, "k1b0").unwrap(), format!("git log --grep '^Task: {parent}$'"));
+    let out = p.agent("one", &["task", "finish", "k1b0", "--changed", "built as planned"]);
+    let third = commit(&messages(&text(&out.stdout))[0]);
+    assert_eq!(found(&above), [third]);
+
+    // no commit point on it or above it: no line
+    assert_eq!(search_of(&p, "k1c1"), None);
+    assert_eq!(search_of(&p, "k1a0"), None);
 }
 
 #[test]
@@ -6023,7 +6177,7 @@ fn a_held_parent_with_nothing_left_open_is_closed_by_finish() {
             "{gone}: {said}"
         );
         assert!(
-            said.contains("commit now: `likes: store them`"),
+            said.contains("commit now, with this whole message:\n\nlikes: store them\n\nTask: k1b0\n"),
             "{gone}: {said}"
         );
         assert_eq!(
@@ -7312,6 +7466,10 @@ fn every_command_a_brief_names_runs_as_it_is_printed() {
         let data = p.json(&["task", "show", id]);
         let more: Vec<String> = data["more"].as_array().unwrap().iter().map(|m| m.as_str().unwrap().to_string()).collect();
         for line in &more {
+            // the search of its commits is git's, and is run where there are commits
+            if line.contains("git log ") {
+                continue;
+            }
             let mut words = line.split(" · ");
             let first: Vec<&str> = words.next().unwrap().split_whitespace().skip(1).collect();
             let show: Vec<&str> = first.iter().copied().take_while(|w| !w.starts_with("--")).collect();

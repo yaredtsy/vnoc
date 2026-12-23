@@ -157,7 +157,8 @@
   "more": [
     "vnoc task show k1b3 --log · --docs · --rules",
     "vnoc task path k1b3 --to <task or node>",
-    "vnoc task show k1b0"
+    "vnoc task show k1b0",
+    "in the commit of 1.1 Store likes: git log --grep '^Task: k1b0$'"
   ],
   "no_code": null,
   "parts": [
@@ -448,10 +449,19 @@
             "name": "commands"
           },
           "text": "             vnoc task show k1b0"
+        },
+        {
+          "chars": 77,
+          "size": 20,
+          "source": {
+            "kind": "commands",
+            "name": "commands"
+          },
+          "text": "             in the commit of 1.1 Store likes: git log --grep '^Task: k1b0$'"
         }
       ],
       "part": "more",
-      "size": 36
+      "size": 56
     }
   ],
   "path": [
@@ -519,7 +529,7 @@
     "lines": 4
   },
   "schema": 1,
-  "size": 581,
+  "size": 601,
   "skills": [
     {
       "because": "from the rules of blog/store",

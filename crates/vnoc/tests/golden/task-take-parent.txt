@@ -22,4 +22,5 @@
  MORE        vnoc task show k1b1 --log · --docs · --rules
              vnoc task path k1b1 --to <task or node>
              vnoc task show k1b0
- size        397 tokens (est.) · path 67 · task 119 · context 22 · from above 135 · beside 18 · more 36
+             in the commit of 1.1 Store likes: git log --grep '^Task: k1b0$'
+ size        417 tokens (est.) · path 67 · task 119 · context 22 · from above 135 · beside 18 · more 56

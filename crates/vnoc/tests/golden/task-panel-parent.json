@@ -2,8 +2,8 @@
   "message": null,
   "store": true,
   "task": {
-    "agent_brief": " 1.1  ◇ Store likes                                 id likes:store · review\n PATH        Miniblog       a small blog: posts, comments and a feed\n             › 1 Add likes  people can like a post, and see how many likes it has\n assigned claude (from 1 Add likes)\n review (kind feature of 1 Add likes)\n\n DESCRIPTION where a like lives, and how it is counted\n UNDER IT    1.1.1 Like         review · 0 of 1\n             1.1.2 save_like    doing · 0 of 1\n             1.1.3 count_likes  ready · 0 of 1\n CHECK       pytest tests/test_posts.py\n MEETS       1.1.1 ~ 3.1  blog/models/post.py::Post · read-while-changed\n DOCUMENTS   plan.md                   Where a like lives, and how it is counted.   ← this task\n             notes.md                  Tried a counter on the post: it drifts when a like is undone. Count the pairs instead.   ← this task\n             spec.md                   A like is the pair (user, post). One user likes a post once; the second like does nothing.\n                                       Counting a post's likes never loads the posts.   ← this task\n DOCUMENTS   rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n             rules.md                  a like is never deleted by a post's author   ← from 1 Add likes · always\n             docs/style.md  how every part of the blog is written   ← from 1 Add likes\n BESIDE      1.2 ◇ Show them  waiting\n MORE        vnoc task show likes:store --log · --docs · --rules · --prompt\n             vnoc task path likes:store --to <task or node>\n             vnoc task show likes:likes\n             vnoc task outline likes:store\n size        416 tokens (est.) · path 38 · task 230 · from above 90 · beside 10 · more 48\n",
-    "agent_size": "416 tokens (est.)",
+    "agent_brief": " 1.1  ◇ Store likes                                 id likes:store · review\n PATH        Miniblog       a small blog: posts, comments and a feed\n             › 1 Add likes  people can like a post, and see how many likes it has\n assigned claude (from 1 Add likes)\n review (kind feature of 1 Add likes)\n\n DESCRIPTION where a like lives, and how it is counted\n UNDER IT    1.1.1 Like         review · 0 of 1\n             1.1.2 save_like    doing · 0 of 1\n             1.1.3 count_likes  ready · 0 of 1\n CHECK       pytest tests/test_posts.py\n MEETS       1.1.1 ~ 3.1  blog/models/post.py::Post · read-while-changed\n DOCUMENTS   plan.md                   Where a like lives, and how it is counted.   ← this task\n             notes.md                  Tried a counter on the post: it drifts when a like is undone. Count the pairs instead.   ← this task\n             spec.md                   A like is the pair (user, post). One user likes a post once; the second like does nothing.\n                                       Counting a post's likes never loads the posts.   ← this task\n DOCUMENTS   rules.md                  stage files by path\n                                       never touch tests/snapshots by hand   ← from Miniblog · always\n             rules.md                  a like is never deleted by a post's author   ← from 1 Add likes · always\n             docs/style.md  how every part of the blog is written   ← from 1 Add likes\n BESIDE      1.2 ◇ Show them  waiting\n MORE        vnoc task show likes:store --log · --docs · --rules · --prompt\n             vnoc task path likes:store --to <task or node>\n             vnoc task show likes:likes\n             vnoc task outline likes:store\n             git log --grep '^Task: likes:store$'\n size        427 tokens (est.) · path 38 · task 230 · from above 90 · beside 10 · more 59\n",
+    "agent_size": "427 tokens (est.)",
     "brief": {
       "assigned": {
         "from": {
@@ -185,7 +185,8 @@
         "vnoc task show likes:store --log · --docs · --rules · --prompt",
         "vnoc task path likes:store --to <task or node>",
         "vnoc task show likes:likes",
-        "vnoc task outline likes:store"
+        "vnoc task outline likes:store",
+        "git log --grep '^Task: likes:store$'"
       ],
       "no_code": null,
       "parts": [
@@ -443,10 +444,19 @@
                 "name": "commands"
               },
               "text": "             vnoc task outline likes:store"
+            },
+            {
+              "chars": 43,
+              "size": 11,
+              "source": {
+                "kind": "commands",
+                "name": "commands"
+              },
+              "text": "             git log --grep '^Task: likes:store$'"
             }
           ],
           "part": "more",
-          "size": 48
+          "size": 59
         }
       ],
       "path": [
@@ -483,7 +493,7 @@
         "cut": false,
         "lines": 0
       },
-      "size": 416,
+      "size": 427,
       "skills": [],
       "waits": [],
       "write": []

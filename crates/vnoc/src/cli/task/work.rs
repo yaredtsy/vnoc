@@ -674,8 +674,13 @@ fn printed<T: Serialize>(
     if global.json {
         print_json(command, body)
     } else {
-        out::text(&lines.iter().map(|l| format!(" {l}\n")).collect::<String>())
+        out::text(&indented(lines))
     }
+}
+
+/// The lines of an answer, each one space in.
+fn indented(lines: &[String]) -> String {
+    lines.iter().map(|l| format!(" {l}\n")).collect()
 }
 
 /// `1.1.1 + Like`: a task with the mark of what its leaf writes.
@@ -993,12 +998,14 @@ pub async fn finish(global: &Global, args: &TaskFinishArgs) -> Result<(), Failur
                 (t, log)
             })
             .collect();
-        let (mut said, lines) = finish_said(&by, plan, &computed, &logs, &finishing, waited, &checked, written, world.ctx.now);
+        let (mut said, text) = finish_said(&by, plan, &computed, &logs, &finishing, waited, &checked, written, world.ctx.now);
         said.news = news.lines.clone();
         if global.json {
             let _ = news.keep(world.store.dir());
+            print_json(COMMAND, &said)?;
+        } else {
+            out::text(&text)?;
         }
-        printed(global, COMMAND, &said, &lines)?;
         let _ = news.keep_after(world.store, plan, &by.name);
         if !written {
             return Err(Failure::NotStarted);
@@ -1142,7 +1149,7 @@ fn finish_said(
     checked: &Checked,
     written: bool,
     now: i64,
-) -> (FinishSaid, Vec<String>) {
+) -> (FinishSaid, String) {
     let name = by.name.as_str();
     let to = Reader::of(name);
     let mut lines: Vec<String> = Vec::new();
@@ -1261,9 +1268,16 @@ fn finish_said(
         Vec::new()
     };
     let mut first = true;
+    let mut text = String::new();
     for say in &commit {
         lines.push(say.line(plan, first));
-        first &= !matches!(say, Say::Now { .. });
+        if let Say::Now { message, .. } = say {
+            first = false;
+            // copied whole into the commit: not one space of the answer's is in it
+            text.push_str(&indented(&lines));
+            text.push_str(&format!("\n{message}\n\n"));
+            lines.clear();
+        }
     }
     let review: Vec<TaskId> = finishing
         .leaves
@@ -1303,6 +1317,7 @@ fn finish_said(
         }
     }
     lines.push(tail);
+    text.push_str(&indented(&lines));
 
     let said = FinishSaid {
         answer: if written { "finished" } else { "nothing" },
@@ -1318,7 +1333,7 @@ fn finish_said(
         next,
         news: Vec::new(),
     };
-    (said, lines)
+    (said, text)
 }
 
 /// What `next` would answer now, in one line. Nothing is written.
