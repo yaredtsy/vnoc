@@ -217,10 +217,10 @@ test("Move to… picks the row, then the place; under it is offered only where t
 });
 
 test("a deleted plan is restored from a pick of the trash, as the core listed it; an empty trash is said", async () => {
-  const trash = { store: true, message: null, rows: [{ entry: "20261213T174718_2ff3", id: "2ff3", line: "Follow users", tasks: 4, at: "", when: "2026-12-13 17:47", ago: "3 min" }] };
+  const trash = { store: true, message: null, rows: [{ entry: "20261213T174718_2ff3", id: "2ff3", line: "Follow users", tasks: 4, at: "", when: "3 min ago" }] };
   const h = host({ trash, choose: ["20261213T174718_2ff3"] });
   await h.actions.restore();
-  assert.deepEqual(h.chosen[0], [{ id: "20261213T174718_2ff3", label: "Follow users", description: "4 tasks", detail: "deleted 2026-12-13 17:47 · 3 min ago" }]);
+  assert.deepEqual(h.chosen[0], [{ id: "20261213T174718_2ff3", label: "Follow users", description: "4 tasks", detail: "deleted 3 min ago" }]);
   assert.deepEqual(h.sent.at(-1), { method: "vnoc/tasksDo", params: { verb: "restore", id: "20261213T174718_2ff3" } });
   const none = host({ trash: { store: true, message: "the trash is empty", rows: [] } });
   await none.actions.restore();

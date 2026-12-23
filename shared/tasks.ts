@@ -242,7 +242,7 @@ export interface TaskSize {
 export interface TaskChanged {
   /** `2026-12-01T09:30:00Z` */
   at: string;
-  /** `10:44` for today, `yesterday`, else `Dec 1` */
+  /** how long ago: `18 min ago`, `yesterday`, `1 Dec` */
   words: string;
 }
 
@@ -489,7 +489,7 @@ export interface TaskOverviewBusy {
 export interface TaskOverviewLatelyRow {
   /** UTC, as written */
   at: string;
-  /** `10:44`, `yesterday`, `Dec 1` */
+  /** how long ago: `18 min ago`, `yesterday`, `1 Dec` */
   words: string;
   by: string;
   /** `approved`, `finished`, … */
@@ -1005,7 +1005,7 @@ export interface TaskLogEntry {
   id: string;
   /** UTC, as written: `2026-12-01T10:44:00Z` */
   at: string;
-  /** as the lists print it: `2026-12-01 10:44` */
+  /** how long ago, as the screen says it: `12 min ago` */
   when: string;
   by: string;
   /** the record's type: `note`, `state`, `claim`, `handoff`, … */
@@ -1058,7 +1058,7 @@ export interface TaskPlanSummary {
 /** What it was sent back with, while nothing has answered it. */
 export interface TaskSentBack {
   by: string;
-  /** `2026-12-01 10:44` */
+  /** how long ago: `12 min ago` */
   when: string;
   text: string;
 }
@@ -1475,10 +1475,8 @@ export interface TrashRow {
   tasks: number;
   /** UTC, when it was deleted */
   at: string;
-  /** as the lists print it: `2026-12-01 10:15` */
+  /** how long ago: `18 min ago`, `yesterday`, `1 Dec` */
   when: string;
-  /** how long ago: `18 min`, `2 h`, `3 days` */
-  ago: string;
 }
 
 /** `vnoc/tasksTrash`: what the trash holds, the newest first. */

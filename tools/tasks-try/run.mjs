@@ -3,8 +3,8 @@
 //
 //   pnpm tasks:try            Miniblog and its three plans
 //   pnpm tasks:try --big      beside them, a made-up plan of about 200 tasks (units of new code under `blog/gen/`, parts and leaves, some with a date), the same every time
-//   pnpm tasks:try --worked   the likes unit approved, and **a few states written by hand** so that the Board has a card in every column: a leaf done, one doing with a claim, one in
-//                             review with its finish, and a question to answer. It writes the files as the tests' `the_work_by_hand` does, only to have something to look at; the product never does
+//   pnpm tasks:try --worked   the likes unit approved, and a few states so that the Board has a card in every column: a leaf done and one doing with its claim (by `take` and
+//                             `finish`), a question to answer, and one in review with its finish, **written by hand**: no verb asks for a review yet
 //
 // It makes `../vnoc-tasks-try/miniblog` fresh: a copy of `crates/vnoc/tests/fixtures/miniblog` made a git repository, and its store made by the built `vnoc task plan` on
 // `crates/vnoc/tests/fixtures/miniblog-plan/` (after `vnoc init`, which writes the six kinds into its `.vnoc/vnoc.toml`): the project's task by you, then the three plans (likes, follows, rename) by an agent, as `extension/src/test/suite/turn.test.ts` starts. Three plans
@@ -93,9 +93,9 @@ function task(p, workspace, args, input = "") {
 }
 
 /**
- * **A few states written by hand** (`--worked`), so that the Board has something in every column: a question to answer under *Store likes* (a plan file's `no-code` leaf), then the
- * likes unit approved by you, then `1.2.3` done (the leaf that registers the router: it waits for nothing), `1.1.1` in review with its finish, and `1.1.2` doing with a claim, written in the store's files as `crates/vnoc/tests/common/tasks.rs`'s `the_work_by_hand` writes
- * them. The product never writes a state this way: a verb does (TK7, TK8).
+ * **A few states** (`--worked`), so that the Board has something in every column: a question to answer under *Store likes* (a plan file's `no-code` leaf), then the likes unit approved
+ * by you, then `1.2.3` (the leaf that registers the router: it waits for nothing) taken and finished, and `1.1.2` taken, both by the verbs. Only `1.1.1` in review is written in the store's
+ * files, with its finish, as `crates/vnoc/tests/common/tasks.rs`'s `the_work_by_hand` writes it: no verb asks for a review yet.
  */
 function worked(p, workspace, likes) {
   const store = join(workspace, ".git/vnoc/tasks/tasks");
@@ -117,11 +117,11 @@ function worked(p, workspace, likes) {
   const state = (taskId, to) =>
     patch(taskId, (text) => (/^state = /m.test(text) ? text.replace(/^state = .*$/m, `state = "${to}"`) : `state = "${to}"\n${text}`));
   const log = (taskId, line) => appendFileSync(join(store, taskId, "log.jsonl"), `${JSON.stringify(line)}\n`);
-  state(id("1.2.3"), "done");
+  task(p, workspace, ["take", id("1.2.3"), "--as", "claude-A"]);
+  task(p, workspace, ["finish", id("1.2.3"), "--changed", "main.py includes the likes router", "--left-out", "nothing", "--unexpected", "nothing", "--as", "claude-A"]);
+  task(p, workspace, ["take", id("1.1.2"), "--as", "claude-A"]);
   state(id("1.1.1"), "review");
-  log(id("1.1.1"), { type: "finish", id: "e2", by: "claude-A", at: minutes(25), round: 1, changed: "Like holds user_id and post_id", check: { command: "pytest tests/test_posts.py", exit: 0, tail: "13 passed" } });
-  state(id("1.1.2"), "doing");
-  patch(id("1.1.2"), (text) => `${text}\n[claim]\nwho = "claude-A"\nsince = ${minutes(90)}\n`);
+  log(id("1.1.1"), { type: "finish", id: "e9", by: "claude-A", at: minutes(25), round: 1, changed: "Like holds user_id and post_id", check: { command: "pytest tests/test_posts.py", exit: 0, tail: "13 passed" } });
 }
 
 /** Makes the workspace and the window's profile, fresh. Gives the line that opens it. `big`: with the plan of about 200 tasks beside Miniblog's three. `worked`: the likes unit approved and a few states written by hand. */

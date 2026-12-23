@@ -111,13 +111,13 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
                     .tasks
                     .tree_on(&tree_key(Some(&node), &focus), None, || view)
             }
-            Ask::Panel(id) => state.tasks.panel(&id, None, Day(0), || view),
+            Ask::Panel(id) => state.tasks.panel(&id, None, 0, || view),
             Ask::Turn(focus) => state.tasks.turn(&focus_key(&focus), None, 0, || view),
-            Ask::List(ask) => state.tasks.list(&ask.key(), None, day::today(), || view),
+            Ask::List(ask) => state.tasks.list(&ask.key(), None, 0, || view),
             Ask::Overview(ask) => state.tasks.overview(&ask.key(), None, 0, || view),
-            Ask::Order(ask) => state.tasks.order(&ask.key(), None, day::today(), || view),
-            Ask::Backlog(ask) => state.tasks.backlog(&ask.key(), None, day::today(), || view),
-            Ask::Board(ask) => state.tasks.board(&ask.key(), None, day::today(), || view),
+            Ask::Order(ask) => state.tasks.order(&ask.key(), None, 0, || view),
+            Ask::Backlog(ask) => state.tasks.backlog(&ask.key(), None, 0, || view),
+            Ask::Board(ask) => state.tasks.board(&ask.key(), None, 0, || view),
             Ask::OnCode(under) => state.tasks.on_code(&on_code_key(&under), None, || view),
             Ask::Nodes(id) => state.tasks.task_nodes(&id.to_string(), None, || view),
         });
@@ -128,6 +128,9 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
         let store = open_store(&state)?;
         let index = state.index.read().unwrap_or_else(|e| e.into_inner());
         let stamp = serve::stamp(&store, index.revision());
+        // the time the answer is made at: a view that says how long ago is kept under its minute
+        let now = day::now();
+        let minute = now / 60;
         let view = match ask {
             Ask::Tree(None) => state
                 .tasks
@@ -144,44 +147,40 @@ async fn answer(core: &Core, ask: Ask) -> Result<Arc<serde_json::Value>, Respons
             }
             Ask::Panel(id) => {
                 let today = day::today();
-                let made = || make_panel(&store, project, &index, today, &id);
-                state.tasks.panel(&id, stamp, today, made)
+                let made = || make_panel(&store, project, &index, today, now, &id);
+                state.tasks.panel(&id, stamp, minute, made)
             }
-            Ask::Turn(focus) => {
-                let now = now_seconds();
-                state.tasks.turn(&focus_key(&focus), stamp, now / 60, || {
-                    make_turn(&store, project, &index, stamp, now, focus.as_ref())
-                })
-            }
+            Ask::Turn(focus) => state.tasks.turn(&focus_key(&focus), stamp, minute, || {
+                make_turn(&store, project, &index, stamp, now, focus.as_ref())
+            }),
             Ask::List(ask) => {
                 let today = day::today();
-                state.tasks.list(&ask.key(), stamp, today, || {
-                    make_list(&store, project, &index, stamp, &ask, today)
+                state.tasks.list(&ask.key(), stamp, minute, || {
+                    make_list(&store, project, &index, stamp, &ask, today, now)
                 })
             }
             Ask::Overview(ask) => {
                 let today = day::today();
-                let now = now_seconds();
-                state.tasks.overview(&ask.key(), stamp, now / 60, || {
+                state.tasks.overview(&ask.key(), stamp, minute, || {
                     make_overview(&store, project, &index, stamp, &ask, today, now)
                 })
             }
             Ask::Order(ask) => {
                 let today = day::today();
-                state.tasks.order(&ask.key(), stamp, today, || {
+                state.tasks.order(&ask.key(), stamp, minute, || {
                     make_order(&store, project, &index, stamp, &ask, today)
                 })
             }
             Ask::Backlog(ask) => {
                 let today = day::today();
-                state.tasks.backlog(&ask.key(), stamp, today, || {
-                    make_backlog(&store, project, &index, stamp, &ask, today)
+                state.tasks.backlog(&ask.key(), stamp, minute, || {
+                    make_backlog(&store, project, &index, stamp, &ask, today, now)
                 })
             }
             Ask::Board(ask) => {
                 let today = day::today();
-                state.tasks.board(&ask.key(), stamp, today, || {
-                    make_board(&store, project, &index, stamp, &ask, today)
+                state.tasks.board(&ask.key(), stamp, minute, || {
+                    make_board(&store, project, &index, stamp, &ask, today, now)
                 })
             }
             Ask::OnCode(under) => state.tasks.on_code(&on_code_key(&under), stamp, || {
@@ -295,6 +294,7 @@ fn make_panel(
     project: &crate::project::Project,
     index: &Index,
     today: Day,
+    now: i64,
     id: &str,
 ) -> serde_json::Value {
     with_reading(
@@ -303,7 +303,7 @@ fn make_panel(
         index,
         |loaded, computed, code, notes| {
             let found = TaskId::parse(id).ok().and_then(|task| {
-                serve::panel(&loaded.plan, computed, code, notes, store, &task, today)
+                serve::panel(&loaded.plan, computed, code, notes, store, &task, today, now)
             });
             let answer = match found {
                 Some(task) => TaskAnswer::of(task),
@@ -313,10 +313,6 @@ fn make_panel(
         },
         true,
     )
-}
-
-fn now_seconds() -> i64 {
-    time::parse(&time::now()).unwrap_or(0)
 }
 
 fn make_turn(
@@ -348,6 +344,7 @@ fn make_list(
     stamp: Option<Stamp>,
     ask: &ListAsk,
     today: Day,
+    now: i64,
 ) -> serde_json::Value {
     let rev = stamp.map_or(0, |s| s.rev);
     with_reading(
@@ -364,6 +361,7 @@ fn make_list(
                 rev,
                 ask,
                 today,
+                now,
             );
             if view.project.is_empty() {
                 view.project = project.name();
@@ -448,6 +446,7 @@ fn make_backlog(
     stamp: Option<Stamp>,
     ask: &BacklogAsk,
     today: Day,
+    now: i64,
 ) -> serde_json::Value {
     let rev = stamp.map_or(0, |s| s.rev);
     with_reading(
@@ -463,6 +462,7 @@ fn make_backlog(
                 rev,
                 ask,
                 today,
+                now,
             );
             if view.frame.project.is_empty() {
                 view.frame.project = project.name();
@@ -483,6 +483,7 @@ fn make_board(
     stamp: Option<Stamp>,
     ask: &BoardAsk,
     today: Day,
+    now: i64,
 ) -> serde_json::Value {
     let rev = stamp.map_or(0, |s| s.rev);
     with_reading(
@@ -500,6 +501,7 @@ fn make_board(
                 rev,
                 ask,
                 today,
+                now,
             );
             if view.frame.project.is_empty() {
                 view.frame.project = project.name();
@@ -1135,7 +1137,7 @@ pub(super) fn tasks_trash(
         open_project(&state)?;
         let view = blocking(move || {
             let store = open_store(&state)?;
-            Ok::<_, ResponseError>(serve::trash(&store, now_seconds()))
+            Ok::<_, ResponseError>(serve::trash(&store, day::now()))
         })
         .await??;
         serde_json::to_value(view).map_err(internal)

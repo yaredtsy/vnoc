@@ -257,6 +257,7 @@ pub fn board(
     rev: u64,
     ask: &BoardAsk,
     today: Day,
+    now: i64,
 ) -> BoardView {
     let draw = Draw {
         plan,
@@ -288,6 +289,7 @@ pub fn board(
         },
         &list_ask,
         today,
+        now,
         &tops,
     );
 

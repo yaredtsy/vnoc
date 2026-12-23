@@ -61,7 +61,7 @@
           "bar": [],
           "changed": {
             "at": "2026-12-01T09:30:00Z",
-            "words": "Dec 1"
+            "words": "2 h ago"
           },
           "chips": [],
           "depth": 0,
@@ -128,7 +128,7 @@
           "bar": [],
           "changed": {
             "at": "2026-12-01T09:30:00Z",
-            "words": "Dec 1"
+            "words": "2 h ago"
           },
           "chips": [],
           "depth": 0,
@@ -198,7 +198,7 @@
           "bar": [],
           "changed": {
             "at": "2026-12-01T09:30:00Z",
-            "words": "Dec 1"
+            "words": "2 h ago"
           },
           "chips": [
             {
@@ -274,7 +274,7 @@
           "bar": [],
           "changed": {
             "at": "2026-12-01T09:30:00Z",
-            "words": "Dec 1"
+            "words": "2 h ago"
           },
           "chips": [
             {
@@ -350,7 +350,7 @@
           "bar": [],
           "changed": {
             "at": "2026-12-01T09:30:00Z",
-            "words": "Dec 1"
+            "words": "2 h ago"
           },
           "chips": [],
           "depth": 0,
@@ -410,7 +410,7 @@
           "bar": [],
           "changed": {
             "at": "2026-12-01T09:30:00Z",
-            "words": "Dec 1"
+            "words": "2 h ago"
           },
           "chips": [],
           "depth": 0,

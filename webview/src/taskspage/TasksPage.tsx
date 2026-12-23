@@ -98,12 +98,11 @@ export function TasksPage() {
     return () => (el.removeEventListener("scroll", read), watch.disconnect());
   }, [list?.store, items.length === 0]);
   useEffect(() => void (searchAsk > 0 && searchBox.current?.focus()), [searchAsk]);
-  // how long a row has waited moves: the Overview is asked again once a minute while it is the view
+  // every time on the page is said as how long ago, which moves with the clock while the store does not: the view is asked again once a minute
   useEffect(() => {
-    if (view !== "overview") return;
     const again = setInterval(loadList, 60_000);
     return () => clearInterval(again);
-  }, [view]);
+  }, []);
 
   const select = (id: string) => {
     setCursor(id);

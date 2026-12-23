@@ -13,10 +13,11 @@ use crate::cli::tour::look::cut;
 use crate::cli::{Failure, Global, out, style};
 use crate::tasks::address::Address;
 use crate::tasks::brief::{self, OutlineRow, Style, Tone};
+use crate::tasks::day;
 use crate::tasks::id::TaskId;
 use crate::tasks::log::Log;
 use crate::tasks::path::{self, Asked, At, Go, Route, Standing, Writer, state_words};
-use crate::tasks::serve::{NO_TASKS, log_words, time_of};
+use crate::tasks::serve::{NO_TASKS, log_words};
 use crate::tasks::told::{self, Source};
 use crate::tasks::turn::{self, Kind, Row};
 
@@ -547,7 +548,7 @@ fn show_log(global: &Global, w: &World, id: &TaskId) -> Result<(), Failure> {
             let head = r.head()?;
             Some(vec![
                 head.id.to_string(),
-                time_of(&head.at),
+                day::ago(&head.at, w.ctx.now),
                 head.by.clone(),
                 log_words(r),
             ])
@@ -580,7 +581,9 @@ struct TurnRow {
 }
 
 pub async fn turn(global: &Global) -> Result<(), Failure> {
+    let mut now = 0;
     let made = with_world(global, |w| {
+        now = w.ctx.now;
         let rows = turn::your_turn(w.plan, w.computed, w.ctx.logs)
             .into_iter()
             .map(|row| TurnRow {
@@ -601,10 +604,10 @@ pub async fn turn(global: &Global) -> Result<(), Failure> {
     if turn.rows.is_empty() {
         return out::text("nothing waits for you\n");
     }
-    out::text(&aligned_turn(&turn))
+    out::text(&aligned_turn(&turn, now))
 }
 
-fn aligned_turn(turn: &Turn) -> String {
+fn aligned_turn(turn: &Turn, now: i64) -> String {
     let rows: Vec<Vec<String>> = turn
         .rows
         .iter()
@@ -639,7 +642,7 @@ fn aligned_turn(turn: &Turn) -> String {
                 what.push(format!("holds up {}", r.row.holds_up));
             }
             if let Some(since) = &r.row.since {
-                what.push(format!("since {}", time_of(since)));
+                what.push(day::ago(since, now));
             }
             vec![
                 r.row.kind.as_str().to_string(),

@@ -103,6 +103,8 @@ request("taskSelected").then(
 );
 on("taskSelected", ({ id, from }) => selectedNow(id, from));
 on("tasksChanged", loadPanel);
+// its times are said as how long ago, which moves with the clock while the store does not
+setInterval(loadPanel, 60_000);
 
 // what was kept for the workspace: read defensively, and only a flat choice changes the first (grouped) one
 request("taskPanelState", {}).then(

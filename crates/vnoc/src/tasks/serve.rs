@@ -28,7 +28,7 @@ use super::parts;
 use super::check_run;
 use super::code::Code;
 use super::compute::{Computed, Counts, Shown};
-use super::day::Day;
+use super::day::{self, Day};
 use super::edit::{self, Allows};
 use super::frame;
 use super::id::TaskId;
@@ -739,7 +739,7 @@ pub struct LogEntry {
     pub id: String,
     /// UTC, as written: `2026-12-01T10:44:00Z`
     pub at: String,
-    /// as the lists print it: `2026-12-01 10:44`
+    /// how long ago, as the screen says it: `12 min ago`
     pub when: String,
     pub by: String,
     /// the record's type: `note`, `state`, `claim`, `handoff`, …
@@ -839,6 +839,7 @@ impl TaskAnswer {
 }
 
 /// The panel of one task; `None` for an id the plan does not have. What it reads from the store is this task's log and the plans `brief::make` asks for.
+#[allow(clippy::too_many_arguments)]
 pub fn panel(
     plan: &Plan,
     computed: &Computed,
@@ -847,6 +848,7 @@ pub fn panel(
     store: &Store,
     id: &TaskId,
     today: Day,
+    now: i64,
 ) -> Option<PanelView> {
     plan.task(id)?;
     let log = store.read_log(id);
@@ -859,6 +861,7 @@ pub fn panel(
         notes,
         logs: &logs,
         today,
+        now,
     };
     let brief = brief::make(&ctx, id)?;
     Some(panel_of(&ctx, brief, id, &log))
@@ -917,7 +920,7 @@ fn panel_of(ctx: &Ctx, brief: Brief, id: &TaskId, log: &Log) -> PanelView {
         title: plan
             .task(id)
             .map_or(String::new(), |n| n.file.title.clone()),
-        log: entries(log),
+        log: entries(log, ctx.now),
         log_problems: log
             .problems
             .iter()
@@ -938,12 +941,7 @@ fn holder_words(draw: &Draw, id: &TaskId) -> Option<String> {
     (draw.kind_of(id) == RowKind::Leaf && open).then(|| "nobody has it".to_string())
 }
 
-/// `2026-12-01T09:00:00Z` → `2026-12-01 09:00`.
-pub fn time_of(at: &str) -> String {
-    at.get(..16).map_or(at.to_string(), |t| t.replace('T', " "))
-}
-
-fn entries(log: &Log) -> Vec<LogEntry> {
+fn entries(log: &Log, now: i64) -> Vec<LogEntry> {
     log.records
         .iter()
         .filter_map(|r| {
@@ -955,7 +953,7 @@ fn entries(log: &Log) -> Vec<LogEntry> {
             Some(LogEntry {
                 id: head.id.to_string(),
                 at: head.at.clone(),
-                when: time_of(&head.at),
+                when: day::ago(&head.at, now),
                 by: head.by.clone(),
                 kind: kind.to_string(),
                 text: text.trim().to_string(),
@@ -1342,10 +1340,8 @@ pub struct TrashRowView {
     pub tasks: usize,
     /// UTC, when it was deleted
     pub at: String,
-    /// as the lists print it: `2026-12-01 10:15`
+    /// how long ago: `18 min ago`, `yesterday`
     pub when: String,
-    /// how long ago: `18 min`, `2 h`, `3 days`
-    pub ago: String,
 }
 
 /// The trash: every entry, the newest first.
@@ -1372,8 +1368,7 @@ pub fn trash(store: &Store, now: i64) -> TrashView {
         .map(|e| TrashRowView {
             line: store.trashed_title(&e).unwrap_or_else(|| e.id.to_string()),
             tasks: e.tasks.len(),
-            when: time_of(&e.at),
-            ago: crate::tours::time::parse(&e.at).map_or(String::new(), |t| waited_words(t, now)),
+            when: day::ago(&e.at, now),
             id: e.id.to_string(),
             at: e.at,
             entry: e.entry,
@@ -1573,16 +1568,11 @@ pub fn stamp(store: &Store, code: u64) -> Option<Stamp> {
 }
 
 type Kept1 = Option<(Option<Stamp>, Arc<serde_json::Value>)>;
-/// Panels are kept under the stamp and the day: a date's *late* moves at midnight.
-type KeptPanels = (Option<Stamp>, Day, HashMap<String, Arc<serde_json::Value>>);
-/// The Lists, each under the ask it answers: they are kept under the stamp and the day (a date's *late* moves at midnight). A few are kept, the page asks the same one again.
-type KeptLists = (Option<Stamp>, Day, Vec<(String, Arc<serde_json::Value>)>);
+/// Panels are kept under the stamp and the minute: how long ago a thing was said is words that move, and a date's *late* moves at midnight, which is a minute's end.
+type KeptPanels = (Option<Stamp>, i64, HashMap<String, Arc<serde_json::Value>>);
 
-/// The Overviews, and *Your turn*, each under the ask it answers: kept under the stamp and the minute (how long a row has waited is words that move, and a day's end is a minute's end).
+/// The Overviews, the Lists, the Boards and *Your turn*, each under the ask it answers: kept under the stamp and the minute (how long ago, and how long a row has waited, are words that move, and a day's end is a minute's end). A few are kept, the page asks the same one again.
 type KeptOverviews = (Option<Stamp>, i64, Vec<(String, Arc<serde_json::Value>)>);
-
-/// The views that carry a day, each under the ask it answers: the Order, the Backlog and the Board (a date's *late* moves at midnight). A few are kept.
-type KeptDaily = (Option<Stamp>, Day, Vec<(String, Arc<serde_json::Value>)>);
 
 /// What is on the code, each ask under the stamp: the index's revision is in it (a ghost the code has now is no ghost), and a few are kept.
 type KeptKeyed = (Option<Stamp>, Vec<(String, Arc<serde_json::Value>)>);
@@ -1598,11 +1588,11 @@ pub struct Kept {
     tree: Mutex<Kept1>,
     panels: Mutex<KeptPanels>,
     turn: Mutex<KeptOverviews>,
-    lists: Mutex<KeptLists>,
+    lists: Mutex<KeptOverviews>,
     overviews: Mutex<KeptOverviews>,
-    orders: Mutex<KeptDaily>,
-    backlogs: Mutex<KeptDaily>,
-    boards: Mutex<KeptDaily>,
+    orders: Mutex<KeptOverviews>,
+    backlogs: Mutex<KeptOverviews>,
+    boards: Mutex<KeptOverviews>,
     on_code: Mutex<KeptKeyed>,
     nodes: Mutex<KeptKeyed>,
     tree_on: Mutex<KeptKeyed>,
@@ -1641,27 +1631,15 @@ impl Kept {
         self.by_minute(&self.turn, ask, stamp, minute, make)
     }
 
-    /// The List asked as `ask`, under `stamp` and the day: the one kept when it was made under the same, else made by `make` and kept.
+    /// The List asked as `ask`, under `stamp` and in the minute `minute`, kept as the Overview is.
     pub fn list(
         &self,
         ask: &str,
         stamp: Option<Stamp>,
-        today: Day,
+        minute: i64,
         make: impl FnOnce() -> serde_json::Value,
     ) -> Arc<serde_json::Value> {
-        let mut kept = self.lists.lock().unwrap_or_else(|e| e.into_inner());
-        if kept.0 != stamp || kept.1 != today {
-            *kept = (stamp, today, Vec::new());
-        } else if let Some((_, view)) = kept.2.iter().find(|(a, _)| a == ask) {
-            return view.clone();
-        }
-        let view = Arc::new(make());
-        if kept.2.len() >= KEPT_LISTS {
-            kept.2.remove(0);
-        }
-        kept.2.push((ask.to_string(), view.clone()));
-        self.told_first(stamp);
-        view
+        self.by_minute(&self.lists, ask, stamp, minute, make)
     }
 
     /// The Overview asked as `ask`, under `stamp` and in the minute `minute`: the one kept when it was made under the same, else made by `make` and kept.
@@ -1699,60 +1677,37 @@ impl Kept {
         view
     }
 
-    fn daily(
-        &self,
-        slot: &Mutex<KeptDaily>,
-        ask: &str,
-        stamp: Option<Stamp>,
-        today: Day,
-        make: impl FnOnce() -> serde_json::Value,
-    ) -> Arc<serde_json::Value> {
-        let mut kept = slot.lock().unwrap_or_else(|e| e.into_inner());
-        if kept.0 != stamp || kept.1 != today {
-            *kept = (stamp, today, Vec::new());
-        } else if let Some((_, view)) = kept.2.iter().find(|(a, _)| a == ask) {
-            return view.clone();
-        }
-        let view = Arc::new(make());
-        if kept.2.len() >= KEPT_LISTS {
-            kept.2.remove(0);
-        }
-        kept.2.push((ask.to_string(), view.clone()));
-        self.told_first(stamp);
-        view
-    }
-
-    /// The Order asked as `ask`, under `stamp` and the day: the one kept when it was made under the same, else made by `make` and kept.
+    /// The Order asked as `ask`, under `stamp` and in the minute `minute`, kept as the Overview is.
     pub fn order(
         &self,
         ask: &str,
         stamp: Option<Stamp>,
-        today: Day,
+        minute: i64,
         make: impl FnOnce() -> serde_json::Value,
     ) -> Arc<serde_json::Value> {
-        self.daily(&self.orders, ask, stamp, today, make)
+        self.by_minute(&self.orders, ask, stamp, minute, make)
     }
 
-    /// The Backlog asked as `ask`, under `stamp` and the day, kept as the Order is.
+    /// The Backlog asked as `ask`, under `stamp` and in the minute `minute`, kept as the Order is.
     pub fn backlog(
         &self,
         ask: &str,
         stamp: Option<Stamp>,
-        today: Day,
+        minute: i64,
         make: impl FnOnce() -> serde_json::Value,
     ) -> Arc<serde_json::Value> {
-        self.daily(&self.backlogs, ask, stamp, today, make)
+        self.by_minute(&self.backlogs, ask, stamp, minute, make)
     }
 
-    /// The Board asked as `ask`, under `stamp` and the day, kept as the Order is.
+    /// The Board asked as `ask`, under `stamp` and in the minute `minute`, kept as the Overview is.
     pub fn board(
         &self,
         ask: &str,
         stamp: Option<Stamp>,
-        today: Day,
+        minute: i64,
         make: impl FnOnce() -> serde_json::Value,
     ) -> Arc<serde_json::Value> {
-        self.daily(&self.boards, ask, stamp, today, make)
+        self.by_minute(&self.boards, ask, stamp, minute, make)
     }
 
     fn keyed(
@@ -1807,17 +1762,17 @@ impl Kept {
         self.keyed(&self.nodes, id, stamp, make)
     }
 
-    /// The panel of `id` under `stamp`, kept as the tree is. Panels of an older stamp are let go.
+    /// The panel of `id` under `stamp` and in the minute `minute`. Panels of an older stamp or minute are let go.
     pub fn panel(
         &self,
         id: &str,
         stamp: Option<Stamp>,
-        today: Day,
+        minute: i64,
         make: impl FnOnce() -> serde_json::Value,
     ) -> Arc<serde_json::Value> {
         let mut kept = self.panels.lock().unwrap_or_else(|e| e.into_inner());
-        if kept.0 != stamp || kept.1 != today {
-            *kept = (stamp, today, HashMap::new());
+        if kept.0 != stamp || kept.1 != minute {
+            *kept = (stamp, minute, HashMap::new());
         } else if let Some(view) = kept.2.get(id) {
             return view.clone();
         }
@@ -1865,6 +1820,8 @@ mod tests {
 
     /// The day the tests ask at: a fixed one, never the machine's.
     const TODAY: Day = Day(20_800);
+    /// A time of 1 Dec 2026, after every record the tests write.
+    const NOW: i64 = 1_796_130_000;
 
     /// A project task above a task of two parts: *Store* (two leaves, the second waiting for the first) and *Show* (a leaf, a draft and a leaf), and a
     /// second task that nobody approved.
@@ -2198,9 +2155,9 @@ mod tests {
         let store = Store::open(super::super::place::Place::NoGit { root: dir.clone() });
         let notes = ListNotes::new();
         let unknown = TaskId::parse("zzzz").unwrap();
-        assert!(panel(&plan, &computed, &code, &notes, &store, &unknown, TODAY).is_none());
+        assert!(panel(&plan, &computed, &code, &notes, &store, &unknown, TODAY, NOW).is_none());
         let likes = n(&plan, "1");
-        let view = panel(&plan, &computed, &code, &notes, &store, &likes, TODAY).unwrap();
+        let view = panel(&plan, &computed, &code, &notes, &store, &likes, TODAY, NOW).unwrap();
         assert_eq!(view.row.line, "Add likes");
         let kids: Vec<&str> = view.children.iter().map(|r| r.line.as_str()).collect();
         assert_eq!(kids, ["Store likes", "Show them"]);
@@ -2219,10 +2176,10 @@ mod tests {
             "{\"type\":\"made\",\"id\":\"e1\",\"by\":\"you\",\"at\":\"2026-12-01T09:00:00Z\",\"how\":\"plan\"}\n",
             "{\"type\":\"note\",\"id\":\"e2\",\"by\":\"claude-A\",\"at\":\"2026-12-01T10:44:30Z\",\"text\":\"the store is a dictionary\"}\n",
         ));
-        let entries = entries(&log);
+        let entries = entries(&log, NOW);
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].kind, "made");
-        assert_eq!(entries[1].when, "2026-12-01 10:44");
+        assert_eq!(entries[1].when, "2 h ago");
         assert_eq!(entries[1].by, "claude-A");
         assert_eq!(entries[1].kind, "note");
         assert_eq!(entries[1].text, "the store is a dictionary");
@@ -2413,7 +2370,7 @@ mod tests {
             Some(text) => notes.file(&id, "plan.md", text),
             None => notes,
         };
-        let view = panel(&plan, &computed, &code, &notes, &store, &id, TODAY).unwrap();
+        let view = panel(&plan, &computed, &code, &notes, &store, &id, TODAY, NOW).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         (view, plan)
     }
@@ -2741,7 +2698,7 @@ mod tests {
         kept.tree(a, json);
         // the store moved, and another asker looks before the poll does: the views are made again, and the editor was told nothing
         kept.tree(b, json);
-        kept.panel("k7f3", b, TODAY, json);
+        kept.panel("k7f3", b, 0, json);
         kept.turn("", b, 0, json);
         assert!(kept.moved(b), "the poll's next look still has the news");
         assert!(!kept.moved(b), "told once");
@@ -2754,7 +2711,7 @@ mod tests {
     fn the_first_answer_says_where_the_store_was_and_only_while_nothing_was_told() {
         let kept = Kept::default();
         let json = || serde_json::json!({});
-        kept.panel("k7f3", None, TODAY, json);
+        kept.panel("k7f3", None, 0, json);
         assert!(!kept.moved(None), "told: no store");
         assert!(
             kept.moved(Some(Stamp { rev: 1, code: 0 })),

@@ -233,13 +233,13 @@
           "text": ""
         },
         {
-          "chars": 185,
-          "size": 47,
+          "chars": 172,
+          "size": 43,
           "source": {
             "kind": "task",
             "name": "this task"
           },
-          "text": " HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · out-of-context claude-B · 2026-12-01T10:40:00Z"
+          "text": " HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · out-of-context claude-B · 1 h ago"
         },
         {
           "chars": 101,
@@ -279,7 +279,7 @@
         }
       ],
       "part": "task",
-      "size": 195
+      "size": 192
     },
     {
       "lines": [
@@ -519,7 +519,7 @@
     "lines": 4
   },
   "schema": 1,
-  "size": 584,
+  "size": 581,
   "skills": [
     {
       "because": "from the rules of blog/store",

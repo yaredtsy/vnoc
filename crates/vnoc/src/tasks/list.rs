@@ -15,7 +15,7 @@ use serde::Serialize;
 use super::address::Address;
 use super::brief::{self, DueLine};
 use super::compute::{Computed, Counts, DueMark, Shown};
-use super::day::Day;
+use super::day::{self, Day};
 use super::ghosts::How;
 use super::id::TaskId;
 use super::log::Log;
@@ -245,7 +245,7 @@ pub struct Size {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Changed {
     pub at: String,
-    /// `10:44` for today, `yesterday`, else `Dec 1`
+    /// how long ago: `18 min ago`, `yesterday`, `1 Dec`
     pub words: String,
 }
 
@@ -490,6 +490,7 @@ pub(super) struct Maker<'a> {
     pub(super) draw: Draw<'a>,
     ask: &'a ListAsk,
     today: Day,
+    now: i64,
     pub(super) items: HashMap<TaskId, Item>,
     /// the tasks to draw, when there is a search: what it found and the tasks above that
     keep: Option<BTreeSet<TaskId>>,
@@ -629,7 +630,7 @@ impl Maker<'_> {
     fn changed(&self, at: &str) -> Changed {
         Changed {
             at: at.to_string(),
-            words: time_words(at, self.today),
+            words: day::ago(at, self.now),
         }
     }
 
@@ -849,27 +850,19 @@ impl Maker<'_> {
     }
 }
 
-/// A time as a row says it: `10:44` for today, `yesterday`, else `Dec 1`.
-pub(super) fn time_words(at: &str, today: Day) -> String {
-    match crate::tours::time::parse(at).map(Day::of_time) {
-        Some(day) if day == today => at.get(11..16).unwrap_or(at).to_string(),
-        Some(day) if day.plus(1) == today => "yesterday".to_string(),
-        Some(day) => day.short(),
-        None => at.to_string(),
-    }
-}
-
 /// What the List and the Overview know of the tasks under `tops`: one pass, bottom up. Gives the maker, and what is under all of `tops` added up.
 pub(super) fn gather<'a>(
     draw: Draw<'a>,
     ask: &'a ListAsk,
     today: Day,
+    now: i64,
     tops: &[TaskId],
 ) -> (Maker<'a>, Agg) {
     let mut maker = Maker {
         draw,
         ask,
         today,
+        now,
         items: HashMap::new(),
         keep: None,
         on: None,
@@ -922,7 +915,8 @@ pub fn all_logs(plan: &Plan, store: &Store) -> BTreeMap<TaskId, Log> {
         .collect()
 }
 
-/// The List at `today`. `logs` are the logs of every task: what *changed* reads.
+/// The List at `today`, as of `now` (seconds since 1970). `logs` are the logs of every task: what *changed* reads.
+#[allow(clippy::too_many_arguments)]
 pub fn list(
     plan: &Plan,
     problems: &[Problem],
@@ -931,6 +925,7 @@ pub fn list(
     rev: u64,
     ask: &ListAsk,
     today: Day,
+    now: i64,
 ) -> ListView {
     let draw = Draw {
         plan,
@@ -952,7 +947,7 @@ pub fn list(
         Some(f) => draw.shown_under(f),
         None => draw.tops().0,
     };
-    let (mut maker, _) = gather(draw, ask, today, &tops);
+    let (mut maker, _) = gather(draw, ask, today, now, &tops);
     if let Some(node) = &ask.node {
         let touching = onnode::touching(plan, computed, &node.address, &node.prefix);
         let ranked = onnode::ranked(plan, &touching);

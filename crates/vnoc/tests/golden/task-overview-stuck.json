@@ -66,7 +66,7 @@
         },
         "text": "claude-A planned Shop",
         "what": "planned",
-        "words": "Dec 1"
+        "words": "2 h ago"
       },
       {
         "at": "2026-12-01T09:30:00Z",
@@ -78,7 +78,7 @@
         },
         "text": "you proposed Shop",
         "what": "proposed",
-        "words": "Dec 1"
+        "words": "2 h ago"
       }
     ]
   },
@@ -256,7 +256,7 @@
         ],
         "changed": {
           "at": "2026-12-01T09:30:00Z",
-          "words": "Dec 1"
+          "words": "2 h ago"
         },
         "children": {
           "count": 1,
@@ -318,7 +318,7 @@
         ],
         "changed": {
           "at": "2026-12-01T09:30:00Z",
-          "words": "Dec 1"
+          "words": "2 h ago"
         },
         "children": {
           "count": 1,

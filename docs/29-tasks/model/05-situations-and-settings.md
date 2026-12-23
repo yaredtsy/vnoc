@@ -226,7 +226,7 @@ The record, in the task's log:
 | it may carry **what to do instead**: for a flag, your own answer; for a question, another option. Then it is not only a no: the situation is settled your way | most of your rejections of a flag are "no: the other one first" |
 | **the agent meets it three ways**, whichever comes first: on top of the next `vnoc task` command it runs in that worktree · pushed by a hook at its next turn (phase 2) · printed by `wait` | [`../agents/01`](../agents/01-reaching-the-agent.md) |
 | **its next write on that task is refused until it has read it**: `vnoc task show <id>` is reading it | a tour's Stop (tours D10). An agent in the middle of a step cannot go on as if nothing was said |
-| the brief of a task that was sent back starts with it: `SENT BACK by you 10:44 · "Wait longer on the second attempt only."` | the next agent may be another one |
+| the brief of a task that was sent back starts with it: `SENT BACK by you 12 min ago · "Wait longer on the second attempt only."` | the next agent may be another one |
 | the count is on the card: `↩ 1` | how often a task came back is the first sign of a bad plan |
 
 A plan sent back three times, or a leaf, is a situation of its own for you only: the card says `sent back 3 times`. Nothing more

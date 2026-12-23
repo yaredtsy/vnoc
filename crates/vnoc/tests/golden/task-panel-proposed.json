@@ -637,7 +637,7 @@
         "id": "e1",
         "kind": "made",
         "text": "plan",
-        "when": "2026-12-01 09:30"
+        "when": "2 h ago"
       }
     ],
     "log_problems": [],
@@ -831,7 +831,7 @@
         "made": {
           "by": "claude-A",
           "how": "plan",
-          "when": "2026-12-01 09:30"
+          "when": "2 h ago"
         },
         "no_code": false,
         "no_code_from": null,

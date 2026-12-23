@@ -20,7 +20,9 @@ use super::edit::Allows;
 use super::ghost_tree::Presence;
 use super::id::TaskId;
 use super::log::{Log, Record};
-use super::serve::{Draw, RowView, time_of};
+use super::day;
+use super::ghost_tree::{Stands, dropped_words};
+use super::serve::{Draw, RowView};
 use super::task::{Role, Touch};
 use super::told::{self, Level, Source};
 
@@ -74,7 +76,7 @@ pub const PLAN_SHOWN: usize = 8;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SentBack {
     pub by: String,
-    /// `2026-12-01 10:44`
+    /// how long ago: `12 min ago`
     pub when: String,
     pub text: String,
 }
@@ -386,15 +388,15 @@ pub(super) fn sections(
     let (write, reads, about) = touches(ctx, id, allows);
     Sections {
         proposed: brief.proposed.iter().map(|words| format!("proposed: {words}")).collect(),
-        started: brief.started.as_ref().map(brief::Started::words),
+        started: brief.started.as_ref().map(|s| s.words(ctx.now)),
         sent_back: brief.sent_back.as_ref().map(|s| SentBack {
             by: s.by.clone(),
-            when: time_of(&s.at),
+            when: day::ago(&s.at, ctx.now),
             text: s.text.clone(),
         }),
         handoff: brief.handoff.as_ref().map(|h| HandoffNote {
             by: h.by.clone(),
-            when: time_of(&h.at),
+            when: day::ago(&h.at, ctx.now),
             why: h.why.clone(),
             next: h.next.clone(),
             tried: h.tried.clone(),
@@ -449,7 +451,7 @@ pub(super) fn sections(
             made: log.records.iter().find_map(|r| match r {
                 Record::Made(m) => Some(Made {
                     by: m.head.by.clone(),
-                    when: time_of(&m.head.at),
+                    when: day::ago(&m.head.at, ctx.now),
                     how: serde_json::to_value(m.how)
                         .ok()
                         .and_then(|v| v.as_str().map(str::to_string))
@@ -545,10 +547,13 @@ pub(super) fn sections(
 /// Where a node is, in words: the plan says *planned 1.1.1* of a node another leaf makes, and only *planned* of one this task makes itself. A read of a node the task
 /// waits for says so.
 fn place_of(ctx: &Ctx, task: &TaskId, touch: &Touch) -> Place {
+    if let Stands::Dropped { creator } = ctx.computed.tree().stands(ctx.plan, task, &touch.node) {
+        let text = dropped_words(ctx.plan, &creator);
+        return Place { kind: "dropped".to_string(), text };
+    }
     let (kind, by) = brief::whereabouts(ctx, task, &touch.node);
     let own = ctx.plan.label(task);
     let text = match (kind.as_str(), by) {
-        ("dropped", Some(by)) => super::ghost_tree::dropped_words(&by),
         ("planned", Some(by)) if by != own => {
             let waits = touch.role == Role::Reads
                 && ctx

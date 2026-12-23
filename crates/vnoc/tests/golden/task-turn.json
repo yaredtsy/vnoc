@@ -21,7 +21,7 @@
       "number": "1",
       "since": "2026-12-01T09:30:00Z",
       "state": "proposed",
-      "waited": "N days"
+      "waited": "2 h"
     },
     {
       "about": "a plan · 3 leaves · changes 1 node · creates 1 · adds to 1 · reads 2",
@@ -41,7 +41,7 @@
       "number": "2",
       "since": "2026-12-01T09:30:00Z",
       "state": "proposed",
-      "waited": "N days"
+      "waited": "2 h"
     },
     {
       "about": "a plan · 5 leaves · changes 5 nodes",
@@ -61,7 +61,7 @@
       "number": "3",
       "since": "2026-12-01T09:30:00Z",
       "state": "proposed",
-      "waited": "N days"
+      "waited": "2 h"
     }
   ],
   "store": true

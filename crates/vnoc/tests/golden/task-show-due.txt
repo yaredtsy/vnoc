@@ -6,7 +6,7 @@
  assigned claude (from 1 Add likes)
  review (kind feature of 1 Add likes)
 
- HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · out-of-context claude-B · 2026-12-01T10:40:00Z
+ HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · out-of-context claude-B · 1 h ago
  WRITE       + blog/store/likes.py::count_likes     how many likes a post has, zero when it has none
              + `blog/store/likes.py` does not exist yet: create it if it is not there
  LEAVE       everything else. A node you find you must change is a leaf of its own: vnoc task add "<title>" --under k1b0 --changes <node>
@@ -27,4 +27,4 @@
  MORE        vnoc task show k1b3 --log · --docs · --rules
              vnoc task path k1b3 --to <task or node>
              vnoc task show k1b0
- size        588 tokens (est.) · path 59 · task 199 · context 78 · from above 200 · beside 16 · more 36
+ size        585 tokens (est.) · path 59 · task 196 · context 78 · from above 200 · beside 16 · more 36

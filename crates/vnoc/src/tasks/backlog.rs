@@ -188,6 +188,7 @@ fn why_dropped(log: &Log) -> Option<String> {
 }
 
 /// The Backlog, under the focus the ask names, at `today`. `log_of` reads the log of a task: only the dropped ones are asked for, to say why.
+#[allow(clippy::too_many_arguments)]
 pub fn backlog(
     plan: &Plan,
     problems: &[Problem],
@@ -196,6 +197,7 @@ pub fn backlog(
     rev: u64,
     ask: &BacklogAsk,
     today: Day,
+    now: i64,
 ) -> BacklogView {
     let logs: BTreeMap<TaskId, Log> = BTreeMap::new();
     let draw = Draw {
@@ -235,6 +237,7 @@ pub fn backlog(
         },
         &list_ask,
         today,
+        now,
         &tasks,
     );
 
@@ -423,6 +426,7 @@ mod tests {
             1,
             &ask,
             today(),
+            crate::tours::time::parse("2026-12-14T11:00:00Z").unwrap(),
         )
     }
 

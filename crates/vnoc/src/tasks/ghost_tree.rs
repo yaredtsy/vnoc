@@ -115,15 +115,16 @@ pub enum Stands {
         creator: Option<TaskId>,
         given: Option<TaskId>,
     },
-    /// not in the code, and the task the reader's read is `from` is dropped: `creator` was to create it, and nothing else plans it
+    /// not in the code, and the task the reader's read is `from` is dropped or deleted: `creator` was to create it, and nothing else plans it
     Dropped { creator: TaskId },
     /// not in the code, and nothing plans it
     Nowhere,
 }
 
-/// What the brief, `task path` and the panel say of a node whose creator was dropped (`loop/5-build/2-l1.md` commit 7). `creator` is what the task is called by.
-pub fn dropped_words(creator: &str) -> String {
-    format!("nobody plans it any more: {creator} was to create it, and is dropped")
+/// What the brief, `task path` and the panel say of a node whose creator was dropped or deleted (`loop/5-build/2-l1.md` commits 7 and 8). A deleted task is called by its id.
+pub fn dropped_words(plan: &Plan, creator: &TaskId) -> String {
+    let gone = if plan.task(creator).is_none() { "deleted" } else { "dropped" };
+    format!("nobody plans it any more: {} was to create it, and is {gone}", plan.label(creator))
 }
 
 /// The ghost tree, laid over a [`Code`].
@@ -347,7 +348,9 @@ impl<'c> GhostTree<'c> {
                 given,
             },
             Presence::Nothing(_) => match given {
-                Some(given) if is_dropped(plan, &given) => Stands::Dropped { creator: given },
+                Some(given) if plan.task(&given).is_none() || is_dropped(plan, &given) => {
+                    Stands::Dropped { creator: given }
+                }
                 Some(given) => Stands::Planned {
                     creator: None,
                     given: Some(given),

@@ -20,12 +20,11 @@ use super::act;
 use super::backlog::owners_of;
 use super::brief;
 use super::compute::{Computed, DueMark, Shown, due};
-use super::day::Day;
+use super::day::{self, Day};
 use super::ghosts::{is_open, leaf_touches};
 use super::id::TaskId;
 use super::list::{
     self, Crumb, ListAsk, ListDue, ListRow, PlanHint, crumbs_of, gather, plan_hint, plural,
-    time_words,
 };
 use super::log::{AnswerState, Log, Record};
 use super::order::is_idea;
@@ -240,7 +239,7 @@ pub struct BusyRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LatelyRow {
     pub at: String,
-    /// `10:44`, `yesterday`, `Dec 1`
+    /// how long ago: `18 min ago`, `yesterday`, `1 Dec`
     pub words: String,
     pub by: String,
     /// `approved`, `finished`, …
@@ -585,6 +584,7 @@ pub fn overview(
         },
         &list_ask,
         today,
+        now,
         &children,
     );
     let counts = match &focus {
@@ -907,7 +907,7 @@ pub fn overview(
                 let task = task_ref(plan, id);
                 LatelyRow {
                     at: (*at).to_string(),
-                    words: time_words(at, today),
+                    words: day::ago(at, now),
                     by: (*by).to_string(),
                     text: format!(
                         "{by} {what} {}{}",
@@ -1132,6 +1132,7 @@ mod tests {
             3,
             &ListAsk::from_words(None, None, None, None, None, None).unwrap(),
             today(),
+            now(),
         );
         assert_eq!(v.head.bar, list.bar);
         // focused on a task: the task's title, and its leaves, nodes and files
@@ -1513,8 +1514,8 @@ mod tests {
         assert_eq!(
             got,
             [
-                ("10:42", "you approved 1 Add likes"),
-                ("10:40", "claude-a proposed 1 Add likes"),
+                ("18 min ago", "you approved 1 Add likes"),
+                ("20 min ago", "claude-a proposed 1 Add likes"),
                 ("yesterday", "claude-b proposed 2 Follow users"),
             ]
         );

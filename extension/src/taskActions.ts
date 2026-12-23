@@ -305,7 +305,7 @@ export class TaskActions {
     const trash = (await this.deps.request("vnoc/tasksTrash")) as TasksTrash;
     if (trash.rows.length === 0) return void (await this.deps.say("info", trash.message ?? "the trash is empty", []));
     const entry = await this.deps.choose(
-      trash.rows.map((r) => ({ id: r.entry, label: r.line, description: `${r.tasks} ${r.tasks === 1 ? "task" : "tasks"}`, detail: `deleted ${r.when} · ${r.ago} ago` })),
+      trash.rows.map((r) => ({ id: r.entry, label: r.line, description: `${r.tasks} ${r.tasks === 1 ? "task" : "tasks"}`, detail: `deleted ${r.when}` })),
       { title: "Restore a deleted plan", prompt: "Which one comes back?" },
     );
     if (entry === undefined) return;

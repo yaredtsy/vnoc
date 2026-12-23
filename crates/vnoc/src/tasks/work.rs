@@ -12,11 +12,12 @@ use std::collections::BTreeMap;
 
 use super::act::{stored_of, tree_of};
 use super::compute::{Computed, Shown};
+use super::day;
 use super::id::TaskId;
 use super::log::{HandoffWhy, Log, Record};
 use super::plan::Plan;
 use super::plan_file::{Refusal, said};
-use super::serve::{numbered, time_of};
+use super::serve::numbered;
 use super::task::Stored;
 use super::told;
 use super::who::{YOU, wrote};
@@ -113,6 +114,8 @@ pub struct Asked<'a> {
     pub program: Option<&'a str>,
     /// the tasks' logs: which leaf was handed back as waiting, and when a holder last moved. A task whose log is not here has an empty one
     pub logs: &'a BTreeMap<TaskId, Log>,
+    /// the time now, in seconds since 1970, given: a refusal says how long ago a holder moved
+    pub now: i64,
 }
 
 /// The answer of one `next` or `take`.
@@ -461,7 +464,7 @@ impl Asked<'_> {
         };
         let moved = self
             .last_moved(on, who)
-            .map_or(String::new(), |at| format!(", last moved {}", time_of(&at)));
+            .map_or(String::new(), |at| format!(", last moved {}", day::ago(&at, self.now)));
         let what = format!("{who} holds {held}{part}{moved}");
         one(
             id,

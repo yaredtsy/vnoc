@@ -5725,6 +5725,7 @@ fn vnoc_task(root: &Path, args: &[&str], input: &str, agent: Option<&str>) -> st
     let mut command = Command::new(env!("CARGO_BIN_EXE_vnoc"));
     command
         .current_dir(root)
+        .env("VNOC_NOW", TASKS_NOW)
         .env_remove("VNOC_DRIVERS")
         .env_remove("CLAUDECODE")
         .env_remove("AI_AGENT")
@@ -5805,9 +5806,15 @@ fn id_of<'a>(ids: &'a [(String, String)], name: &str) -> &'a str {
 }
 
 /// A core on the project with its first build done, looking at the store every 100 ms.
+/// The time now for the tasks' tests: a view says how long ago, and `fix_times` sets the plans' times to 09:30 of this day.
+const TASKS_NOW: &str = "2026-12-01T12:00:00Z";
+
 fn tasks_core(root: &Path) -> (Core, u64) {
-    let mut core =
-        Core::start_with_env(Some(driver_path()), root, &[("VNOC_TASKS_POLL_MS", "100")]);
+    let mut core = Core::start_with_env(
+        Some(driver_path()),
+        root,
+        &[("VNOC_TASKS_POLL_MS", "100"), ("VNOC_NOW", TASKS_NOW)],
+    );
     let structure = core.request("vnoc/structure", Value::Null).unwrap();
     let revision = structure["revision"].as_u64().unwrap();
     core.wait_for("vnoc/indexChanged");
@@ -6637,13 +6644,9 @@ fn your_turn_lists_the_three_plans_with_their_buttons_and_the_panel_of_a_propose
     for row in turn["rows"].as_array().unwrap() {
         assert_eq!(row["kind"], "proposed");
         assert_eq!(verbs_of(&row["buttons"]), ["look"]);
-        assert!(row["waited"].as_str().unwrap().ends_with(" days"), "{row}");
+        assert_eq!(row["waited"], "2 h", "{row}");
     }
-    // the time a row has waited is the clock's: a golden file holds a fixed one
     turn["rev"] = json!(0);
-    for row in turn["rows"].as_array_mut().unwrap() {
-        row["waited"] = json!("N days");
-    }
     golden("task-turn.json", &turn, &ids);
     // under a focus: what waits at or under it; the count stays everything that waits
     let under = core
@@ -7417,11 +7420,7 @@ fn a_deleted_unit_is_listed_in_the_trash_newest_first_and_restored_with_its_rows
         (rows[1]["tasks"].clone(), rows[1]["id"].clone()),
         (json!(4), json!(follows))
     );
-    assert!(
-        rows[1]["when"].as_str().unwrap().starts_with("20"),
-        "{trash}"
-    );
-    assert!(rows[1]["ago"].as_str().is_some(), "{trash}");
+    assert_eq!(rows[1]["when"], "just now", "{trash}");
     // restored from the menu: its rows are back
     let entry = rows[1]["entry"].as_str().unwrap().to_string();
     let done = core
@@ -7521,7 +7520,7 @@ fn list_core(root: &Path, today: &str) -> Core {
     let mut core = Core::start_with_env(
         Some(driver_path()),
         root,
-        &[("VNOC_TASKS_POLL_MS", "100"), ("VNOC_TODAY", today)],
+        &[("VNOC_TASKS_POLL_MS", "100"), ("VNOC_TODAY", today), ("VNOC_NOW", TASKS_NOW)],
     );
     core.request("vnoc/structure", Value::Null).unwrap();
     core.wait_for("vnoc/indexChanged");

@@ -47,6 +47,8 @@ const STABLE: &[(&str, &str)] = &[
 
 /// The day every command of these tests runs on.
 const TODAY: &str = "2026-12-15";
+/// The time now, as what was done is said by how long ago: after every record a test sets (09:30 of 1 Dec), and before every one it writes.
+const NOW: &str = "2026-12-01T12:00:00Z";
 
 /// A copy of Miniblog with its store, and the ids of the store.
 #[derive(Clone)]
@@ -290,6 +292,7 @@ fn vnoc(cwd: &Path, args: &[&str]) -> Command {
         .env_remove("CLICOLOR_FORCE")
         // today is a fixed day, never the machine's (`build/05` TK33a)
         .env("VNOC_TODAY", TODAY)
+        .env("VNOC_NOW", NOW)
         .stdin(Stdio::null());
     cmd.arg("--driver").arg(driver_path()).args(args);
     cmd
@@ -4917,7 +4920,7 @@ fn taking_a_parent_claims_it_and_starts_one_leaf_and_the_rest_is_reserved() {
     assert!(refused.contains("1 (k1a0): claude-B holds 1.1 (k1b0), which is part of it"), "{refused}");
     assert!(refused.contains("`vnoc task take k1b0 --over`"), "{refused}");
     let refused = p.refuses("three", &["task", "take", "k1b0"]);
-    assert!(refused.contains("1.1 (k1b0): claude-B holds it, last moved 20"), "{refused}");
+    assert!(refused.contains("1.1 (k1b0): claude-B holds it, last moved just now"), "{refused}");
 
     // its own: `--mine` is the task held and the leaf started; after it is finished, `next` starts one more, and only one
     let next = p.says("one", &["task", "next"], 0);
@@ -7025,14 +7028,14 @@ fn a_leaf_somebody_else_started_says_so_until_the_new_holder_writes_a_note_on_it
     let p = planned(scratch("brief-started"));
     p.says("one", &["task", "take", "k1b0"], 0);
     tasks::fix_times(&p.root);
-    const LINE: &str = "claude-B started this at 09:30 and did not finish it: look at what is written before you write";
-    let has = |id: &str| p.ok(&["task", "show", id]).contains("started this at");
+    const LINE: &str = "claude-B started this 2 h ago and did not finish it: look at what is written before you write";
+    let has = |id: &str| p.ok(&["task", "show", id]).contains("started this");
     assert!(!has("k1b1"), "the holder started it itself");
     p.says("two", &["task", "take", "k1b0", "--over"], 0);
     let brief = p.ok(&["task", "show", "k1b1"]);
     assert!(brief.contains(&format!("\n {LINE}\n")), "{brief}");
     let data = p.json(&["task", "show", "k1b1"]);
-    assert_eq!((&data["started"]["by"], &data["started"]["at"]), (&serde_json::json!("claude-B"), &serde_json::json!("09:30")), "{data}");
+    assert_eq!((&data["started"]["by"], &data["started"]["at"]), (&serde_json::json!("claude-B"), &serde_json::json!("2026-12-01T09:30:00Z")), "{data}");
     // a leaf the new holder starts has none
     p.says("two", &["task", "take", "k1b3"], 0);
     assert!(!has("k1b3"));
@@ -7050,14 +7053,14 @@ fn a_leaf_somebody_else_started_says_so_until_the_new_holder_writes_a_note_on_it
         q.says("one", &["task", "hand-back", "k1b0", "--why", "stopped", "--next", "the class"], 0);
         q.says(again, &["task", "take", "k1b0"], 0);
         assert_eq!(state_of(&q, "k1b1"), "doing");
-        assert!(!q.ok(&["task", "show", "k1b1"]).contains("started this at"), "{again}");
+        assert!(!q.ok(&["task", "show", "k1b1"]).contains("started this"), "{again}");
     }
 
     // a leaf taken alone, with no parent held
     let q = planned(scratch("brief-started-leaf"));
     q.says("one", &["task", "take", "k1b1"], 0);
     q.says("two", &["task", "take", "k1b1", "--over"], 0);
-    assert!(q.ok(&["task", "show", "k1b1"]).contains("claude-B started this at"));
+    assert!(q.ok(&["task", "show", "k1b1"]).contains("claude-B started this "));
 }
 
 #[test]

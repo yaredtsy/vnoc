@@ -221,7 +221,7 @@
         },
         "text": "you noted on 1 Add likes",
         "what": "noted on",
-        "words": "Dec 1"
+        "words": "2 h ago"
       },
       {
         "at": "2026-12-01T09:30:00Z",
@@ -233,7 +233,7 @@
         },
         "text": "claude-A asked about 1.1.2 save_like",
         "what": "asked about",
-        "words": "Dec 1"
+        "words": "2 h ago"
       },
       {
         "at": "2026-12-01T09:30:00Z",
@@ -245,7 +245,7 @@
         },
         "text": "claude-B handed over 1.1.3 count_likes",
         "what": "handed over",
-        "words": "Dec 1"
+        "words": "2 h ago"
       }
     ]
   },
@@ -462,7 +462,7 @@
         ],
         "changed": {
           "at": "2026-12-01T09:30:00Z",
-          "words": "Dec 1"
+          "words": "2 h ago"
         },
         "chips": [
           {
@@ -527,7 +527,7 @@
         ],
         "changed": {
           "at": "2026-12-01T09:30:00Z",
-          "words": "Dec 1"
+          "words": "2 h ago"
         },
         "chips": [
           {

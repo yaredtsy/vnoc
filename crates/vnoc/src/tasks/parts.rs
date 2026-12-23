@@ -8,6 +8,7 @@
 
 use serde::Serialize;
 
+use super::day;
 use super::brief::{
     Brief, DescriptionFrom, DescriptionLine, InstructionLine, PAGE_WORDS, Plain, Style, Tone, due_text,
 };
@@ -231,8 +232,8 @@ fn grouped(lines: &[Line]) -> Vec<Part> {
 }
 
 /// The parts of a brief. The brief carries them: [`super::brief::make`] ends with this.
-pub fn parts(brief: &Brief) -> Vec<Part> {
-    grouped(&lay(brief))
+pub fn parts(brief: &Brief, now: i64) -> Vec<Part> {
+    grouped(&lay(brief, now))
 }
 
 /// The lines in the order they are printed: the head, PATH, then the rest of the task's part and the parts after it. The blocks are declared in that order.
@@ -356,14 +357,14 @@ fn one_line(text: &str) -> String {
     if lines.next().is_some() { format!("{first} …") } else { first }
 }
 
-fn lay(brief: &Brief) -> Vec<Line> {
+fn lay(brief: &Brief, now: i64) -> Vec<Line> {
     let mut out = Out::default();
     let mine = Origin::this_task();
     head(brief, &mut out);
     path(brief, &mut out);
-    fields(brief, &mut out);
+    fields(brief, now, &mut out);
     out.row(Block::Blank, &mine, Vec::new());
-    notices(brief, &mut out);
+    notices(brief, now, &mut out);
     task(brief, &mut out);
     documents(brief, &mut out, false);
     context(brief, &mut out);
@@ -422,7 +423,7 @@ fn path(brief: &Brief, out: &mut Out) {
     out.named(Block::Path, "PATH", &columns(rows));
 }
 
-fn fields(brief: &Brief, out: &mut Out) {
+fn fields(brief: &Brief, now: i64, out: &mut Out) {
     let mine = Origin::this_task();
     if let Some(due) = &brief.due {
         let source = due.from.clone().map_or_else(Origin::this_task, Origin::task);
@@ -465,17 +466,16 @@ fn fields(brief: &Brief, out: &mut Out) {
         out.field(&mine, Tone::Dim, "proposed:", format!(" {words}"));
     }
     if let Some(started) = &brief.started {
-        out.field(&mine, Tone::Warn, &started.words(), String::new());
+        out.field(&mine, Tone::Warn, &started.words(now), String::new());
     }
 }
 
 /// What a person or the last holder left, at the top of what the task says.
-fn notices(brief: &Brief, out: &mut Out) {
+fn notices(brief: &Brief, now: i64, out: &mut Out) {
     let mine = Origin::this_task();
     if let Some(sent) = &brief.sent_back {
         let about = sent.about.as_ref().map_or(String::new(), |a| format!(" · refused: {a}"));
-        let at = sent.at.split('T').nth(1).and_then(|t| t.get(..5)).unwrap_or(&sent.at);
-        let line = format!("by {} {at} · \"{}\"{about}", sent.by, sent.text);
+        let line = format!("by {} {} · \"{}\"{about}", sent.by, day::ago(&sent.at, now), sent.text);
         out.named(Block::SentBack, "SENT BACK", &[(mine.clone(), line)]);
     }
     if let Some(handoff) = &brief.handoff {
@@ -492,7 +492,7 @@ fn notices(brief: &Brief, out: &mut Out) {
         if words.is_empty() {
             words.push(format!("no words from {}", handoff.by));
         }
-        words.push(format!("{} {} · {}", handoff.why, handoff.by, handoff.at));
+        words.push(format!("{} {} · {}", handoff.why, handoff.by, day::ago(&handoff.at, now)));
         out.named(Block::Handoff, "HANDOFF", &[(mine.clone(), words.join(" · "))]);
     }
     let renamed: Vec<(Origin, String)> = brief

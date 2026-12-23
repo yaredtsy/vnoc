@@ -329,7 +329,7 @@ pub fn to_node(plan: &Plan, computed: &Computed, from: &TaskId, node: &Address) 
     let mut dropped = None;
     let mut says = None;
     if let Stands::Dropped { creator } = &stands {
-        says = Some(dropped_words(&plan.label(creator)));
+        says = Some(dropped_words(plan, creator));
         dropped = Some(creator.clone());
     } else if found.is_empty()
         && let Stands::Planned {
@@ -373,8 +373,9 @@ pub fn to_node(plan: &Plan, computed: &Computed, from: &TaskId, node: &Address) 
                 })
         })
         .flatten();
+    // a deleted task has nothing to show: what is said of the node names its id
     let was_to_give = dropped
-        .filter(|_| found.is_empty())
+        .filter(|task| found.is_empty() && plan.task(task).is_some())
         .and_then(|task| writers(plan, computed, from, vec![(task, None)], false).pop());
     let (steps, above_both) = match found.as_slice() {
         [(one, _)] => steps(plan, computed, from, one),
@@ -798,6 +799,27 @@ mod tests {
         let by_id = to_task(&plan, &computed, &reader, &m.save);
         assert_eq!(by_id.end.task, Some(m.save.to_string()));
         assert!(!by_id.steps.is_empty());
+    }
+
+    #[test]
+    fn a_giver_that_is_deleted_is_said_as_a_dropped_one() {
+        let mut m = made();
+        let gone = TaskId::parse("zzzz").unwrap();
+        let reader = m.rows.leaf(
+            &m.show,
+            "todo",
+            &[
+                T::changes("blog/feed.py::build_feed", "show the likes"),
+                T::reads("blog/store/gone.py::keep", "to keep one").from(&gone),
+            ],
+        );
+        let plan = m.rows.plan();
+        let code = code();
+        let computed = compute(&plan, &code);
+        let route = to_node(&plan, &computed, &reader, &a("blog/store/gone.py::keep"));
+        assert_eq!(route.end.stands, Some(Standing::Dropped));
+        assert_eq!(route.end.says.as_deref(), Some("nobody plans it any more: zzzz was to create it, and is deleted"));
+        assert!(route.end.writers.is_empty() && route.end.was_to_give.is_none() && route.steps.is_empty());
     }
 
     #[test]

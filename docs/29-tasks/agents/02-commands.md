@@ -21,6 +21,8 @@ commands
 
 `vnoc task <verb>`.
 
+A time the core prints, in the text and on the screens, is said as how long ago (*just now*, *12 min ago*, *3 h ago*, then *yesterday* and the date, `1 Dec`). A due date is a day somebody wrote, and is printed as that day. `--json` keeps the UTC time as it is stored.
+
 | Group | Command | Does | Phase |
 |---|---|---|---|
 | **read** (anyone) | `show <id>` | the brief (§3). `--size`: what it costs to read, by part and by source, and the documents it names and does not print. `--log`, `--docs` (every document that reaches it, in full, each with where it is from; its own are numbered in their order, `1.` first, the ones from above after them and not numbered; a page for people is named and never printed), `--json`. `--changes`: what changed in its words since the tasks under it were written. `--rules`: every rule it is told, in full, with where each is from. On a task with tasks under it: `--prompt`, the brief as a prompt to paste | 1 |
@@ -28,7 +30,7 @@ commands
 | | `turn` | *Your turn*: everything that waits for a person | 1 |
 | | `kinds [--defaults]` | the kinds in force: each with its icon, its lines and the file it is from (`.vnoc/vnoc.toml`: every kind is there, the default ones too). `--defaults` is yours: it writes the six V-NOC starts a project with that the file does not have. `vnoc init` writes them into a new project | 1 |
 | | `outline [<id>] [--depth n] [--nodes]` | the tree, as a plan draws it, from the top or from any task down: levels, keys, states, one line each (the title). `--nodes`: each leaf's write beside it, with a ghost marked | 1 |
-| | `path <id> --to <id or address>` | the way from a task to a task or to a node: up to the lowest task above both, then down, one line a task (number, mark, title, state with progress and who holds it, description). `--to` is the task that has exactly that id (a task's number is refused, with its id, §2); else an address, when it has `::`, `/` or `.`, or is a node; else the start of an id. For a node the path ends at the leaf that creates it, else at the one leaf that changes it (several: no path, each with its state), and it says what is true: here, planned, finished and not in this checkout, or nobody plans it (of a node whose creator was dropped: *nobody plans it any more: 1.1.3 was to create it, and is dropped*) ([`../loop/1-context/2-the-graph.md`](../loop/1-context/2-the-graph.md) §2). `--json`. It writes nothing | 1 |
+| | `path <id> --to <id or address>` | the way from a task to a task or to a node: up to the lowest task above both, then down, one line a task (number, mark, title, state with progress and who holds it, description). `--to` is the task that has exactly that id (a task's number is refused, with its id, §2); else an address, when it has `::`, `/` or `.`, or is a node; else the start of an id. For a node the path ends at the leaf that creates it, else at the one leaf that changes it (several: no path, each with its state), and it says what is true: here, planned, finished and not in this checkout, or nobody plans it (of a node whose creator was dropped: *nobody plans it any more: 1.1.3 was to create it, and is dropped*; a creator that was deleted is named by its id, *and is deleted*) ([`../loop/1-context/2-the-graph.md`](../loop/1-context/2-the-graph.md) §2). `--json`. It writes nothing | 1 |
 | | `check` | every open situation, computed now ([`../model/04`](../model/04-drift-and-as-built.md) §5). Exit `1` if any is `you` or `confirm` | 2 |
 | | `config` | the settings table in force ([`../model/05`](../model/05-situations-and-settings.md) §3) | 2 |
 | | `built <id>` | planned and as built | 2 |
@@ -96,7 +98,7 @@ commands
  assigned claude (from 1 Add likes)
  review (kind feature of 1 Add likes)
 
- HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · out-of-context claude-B · 2026-12-01T10:40:00Z
+ HANDOFF     next: write test_count_likes first · tried: a SQL count: the store is a dictionary · watch out: a post that does not exist · out-of-context claude-B · 1 h ago
  WRITE       + blog/store/likes.py::count_likes     how many likes a post has, zero when it has none
              + `blog/store/likes.py` does not exist yet: create it if it is not there
  LEAVE       everything else. A node you find you must change is a leaf of its own: vnoc task add "<title>" --under k1b0 --changes <node>
@@ -124,7 +126,7 @@ A leaf whose parent another name has taken over, on two of its lines:
 
 ```
              › 1.1 Store likes  where a like lives, and how it is counted · held by claude-C · 0 of 3 done
- claude-B started this at 09:30 and did not finish it: look at what is written before you write
+ claude-B started this 2 h ago and did not finish it: look at what is written before you write
 ```
 
 The order is the seven parts', from the general to the specific ([`../loop/1-context/1-the-brief.md`](../loop/1-context/1-the-brief.md) §2), under the labels of their blocks. The last line says the size: tokens estimated, the characters of the part as printed divided by four; the total is the sum of the parts. `--size` counts each part by source. `--json` gives the parts, their lines, and each line's source and size.
@@ -142,12 +144,12 @@ The order is the seven parts', from the general to the specific ([`../loop/1-con
 |---|---|
 | SENT BACK | only when you sent it back: your line ([`../model/05`](../model/05-situations-and-settings.md) §5) |
 | RENAMED | *since planned:* a node it was planned against has another name now ([`../model/04`](../model/04-drift-and-as-built.md) §3) |
-| the line of a leaf somebody else started | the leaf is `doing`, and the name that started it is not the one that holds it now: *claude-A started this at 10:12 and did not finish it: look at what is written before you write*. It goes with the new holder's first note on the leaf |
+| the line of a leaf somebody else started | the leaf is `doing`, and the name that started it is not the one that holds it now: *claude-A started this 12 min ago and did not finish it: look at what is written before you write*. It goes with the new holder's first note on the leaf |
 | the head's `assigned` and `no-code` lines | `assigned claude (from 1 Add likes)` and `no-code (from 1.2 Research)`: one line each under PATH, only when the task or one above it says it (`no-code` only when it is `true`); *(from …)* names the task above that says it. In the panel they are two of its Fields ([`../model/00`](../model/00-one-rule.md) §7) |
 | the head's `due` line | `due 2026-12-20, from Add likes`, and `· late` or `· due soon`: one line under PATH, only when the task or one above it has a date ([`../storage/02`](../storage/02-the-files.md) §2) |
 | DESCRIPTION | only the task's own, and only when it writes nothing: a task that writes says it on its WRITE line. A description from above is in PATH, once |
 | WRITE's second lines | the node's notes by title, with the command that reads it; rest of file ([`../model/02`](../model/02-ghosts-and-new-code.md) §3); *"`blog/store/likes.py` does not exist yet: create it if it is not there"* for each implied file or folder the write sits in, the outermost first |
-| CONTEXT | each node it must read, **with why**, then where the node is, then that node's notes by title ([`../model/09`](../model/09-context-rules-skills.md) §2). Where it is, in the words `path` uses: *here* · *planned by 1.1.2 (Add likes › Store likes) · ready · you wait for it* · *1.1.2 finished it, and it is not in this checkout* · *nobody plans it* · *nobody plans it any more: 1.1.3 was to create it, and is dropped* (the wait stays under WAITS FOR) |
+| CONTEXT | each node it must read, **with why**, then where the node is, then that node's notes by title ([`../model/09`](../model/09-context-rules-skills.md) §2). Where it is, in the words `path` uses: *here* · *planned by 1.1.2 (Add likes › Store likes) · ready · you wait for it* · *1.1.2 finished it, and it is not in this checkout* · *nobody plans it* · *nobody plans it any more: 1.1.3 was to create it, and is dropped* (the wait stays under WAITS FOR; of a deleted creator: its id, *and is deleted*, and no line under WAITS FOR) |
 | RULES · SKILLS | the rules of the nodes it writes and of every folder above them (notes tagged `rule`); the skills they name. Each line with where it is from; past 40 lines, one line per source ([`../model/09`](../model/09-context-rules-skills.md) §6) |
 | DOCUMENTS | the task's own files, in their order (the `[[doc]]` lines as they are written, then every `.md` file and `.html` page of its folder that has no line: pages first, then `plan.md`, then by name; an `.html` file is a page for people: named, with *a page for people: open it on screen*, never printed, and not one of the 40 lines), then, further down, the files marked `always` on the tasks above it, the top first, each with where it is from: **40 lines in all**, and past that each file is one line with its length and `vnoc task show <id> --docs`. A `path`, a `url` and a file of a task above that a pointer names are named, with their why, and never printed. The rules of one piece of work are such a file ([`../model/07`](../model/07-plans-and-tasks.md) §4.4, [`../model/09`](../model/09-context-rules-skills.md) §4) |
 

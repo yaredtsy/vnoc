@@ -22,11 +22,12 @@ use crate::tasks::brief::{self, Brief, Ctx};
 use crate::tasks::check_run::{self, Ran};
 use crate::tasks::commits::{self, Say};
 use crate::tasks::compute::{Computed, Shown, compute};
+use crate::tasks::day;
 use crate::tasks::id::TaskId;
 use crate::tasks::log::{FinishCheck, HandoffWhy, Log, Record, rounds};
 use crate::tasks::plan::Plan;
 use crate::tasks::plan_file::Refusal;
-use crate::tasks::serve::{numbered, time_of};
+use crate::tasks::serve::numbered;
 use crate::tasks::store::{Change, StoreError};
 use crate::tasks::task::{Role, Stored};
 use crate::tasks::told;
@@ -185,6 +186,7 @@ fn write(world: &World, env: &Env, id: Option<&TaskId>, over: Option<bool>) -> R
             name: &by.name,
             program: by.program(),
             logs: &logs,
+            now: world.ctx.now,
         };
         let taking = match (over, id) {
             (Some(over), Some(id)) => work::take(&asked, id, over),
@@ -226,6 +228,7 @@ fn said(
                 notes: world.ctx.notes,
                 logs: &was.logs,
                 today: world.ctx.today,
+                now: world.ctx.now,
             },
             leaf,
         )
@@ -302,7 +305,7 @@ fn said(
             leaves = started.clone();
             if let Some(from) = &taking.over {
                 for leaf in started {
-                    let (by, at) = started_by(was, leaf, from);
+                    let (by, at) = started_by(was, leaf, from, world.ctx.now);
                     lines.push(format!(
                         "{by} started {}{at} and did not finish it: look at what is written before you write",
                         label(leaf)
@@ -505,16 +508,14 @@ fn why_not(world: &World, was: &Was, leaves: &[TaskId]) -> Vec<Open> {
         .collect()
 }
 
-/// Who started a leaf, and at what time: its last `todo → doing`. With no such record, the holder it is taken from.
-fn started_by(was: &Was, leaf: &TaskId, from: &str) -> (String, String) {
+/// Who started a leaf, and how long ago: its last `todo → doing`. With no such record, the holder it is taken from.
+fn started_by(was: &Was, leaf: &TaskId, from: &str, now: i64) -> (String, String) {
     was.logs
         .get(leaf)
         .and_then(|log| {
             log.records.iter().rev().find_map(|r| match r {
                 Record::State(s) if s.to == Stored::Doing => {
-                    let at = time_of(&s.head.at);
-                    let at = at.split_once(' ').map_or(at.as_str(), |(_, t)| t);
-                    Some((s.head.by.clone(), format!(" at {at}")))
+                    Some((s.head.by.clone(), format!(" {}", day::ago(&s.head.at, now))))
                 }
                 _ => None,
             })
@@ -557,6 +558,7 @@ fn asked<'a>(
     computed: &'a Computed<'a>,
     by: &'a By,
     logs: &'a BTreeMap<TaskId, Log>,
+    now: i64,
 ) -> Asked<'a> {
     Asked {
         plan,
@@ -564,6 +566,7 @@ fn asked<'a>(
         name: &by.name,
         program: by.program(),
         logs,
+        now,
     }
 }
 
@@ -855,7 +858,7 @@ pub async fn finish(global: &Global, args: &TaskFinishArgs) -> Result<(), Failur
                 )
             )
         };
-        let asked_now = asked(world.plan, world.computed, &by, world.ctx.logs);
+        let asked_now = asked(world.plan, world.computed, &by, world.ctx.logs, world.ctx.now);
         let about = match &id {
             Some(id) => Ok(About::Named(id.clone())),
             None => work::in_hand(world.plan, &by.name, &line).map(About::InHand),
@@ -923,7 +926,7 @@ pub async fn finish(global: &Global, args: &TaskFinishArgs) -> Result<(), Failur
                 (t, log)
             })
             .collect();
-        let (said, lines) = finish_said(&by, plan, &computed, &logs, &finishing, waited, &checked, written);
+        let (said, lines) = finish_said(&by, plan, &computed, &logs, &finishing, waited, &checked, written, world.ctx.now);
         printed(global, COMMAND, &said, &lines)?;
         if !written {
             return Err(Failure::NotStarted);
@@ -950,7 +953,7 @@ fn write_finish(
         let by = who::by(env, &names, &plan.holders());
         let computed = compute(&plan, world.ctx.code);
         let logs = logs_of(change, &plan);
-        let asked = asked(&plan, &computed, &by, &logs);
+        let asked = asked(&plan, &computed, &by, &logs, world.ctx.now);
         let finishing = work::finish(&asked, about).map_err(Stop::Refused)?;
         // what was started when the checks began is still started, by this name
         if let Some(gone) = started.iter().find(|l| !finishing.started.contains(l)) {
@@ -1058,6 +1061,7 @@ fn finish_said(
     waited: Vec<(TaskId, Vec<String>)>,
     checked: &Checked,
     written: bool,
+    now: i64,
 ) -> (FinishSaid, Vec<String>) {
     let name = by.name.as_str();
     let mut lines: Vec<String> = Vec::new();
@@ -1196,7 +1200,7 @@ fn finish_said(
     }
 
     let held = plan.held_by(name).into_iter().next();
-    let next = next_said(by, plan, computed, logs);
+    let next = next_said(by, plan, computed, logs, now);
     let mut tail = next.said.clone();
     if let Some(held) = &held {
         let (done, all) = computed.progress(held);
@@ -1232,8 +1236,8 @@ fn finish_said(
 }
 
 /// What `next` would answer now, in one line. Nothing is written.
-fn next_said(by: &By, plan: &Plan, computed: &Computed, logs: &BTreeMap<TaskId, Log>) -> NextSaid {
-    let asked = asked(plan, computed, by, logs);
+fn next_said(by: &By, plan: &Plan, computed: &Computed, logs: &BTreeMap<TaskId, Log>, now: i64) -> NextSaid {
+    let asked = asked(plan, computed, by, logs, now);
     let said = |said: String| NextSaid { task: None, said };
     let Ok(taking) = work::next(&asked, None) else {
         return said("next: `vnoc task next`".to_string());
@@ -1327,7 +1331,7 @@ pub async fn hand_back(global: &Global, args: &TaskHandBackArgs) -> Result<(), F
                 let by = who::by(&env, &names, &plan.holders());
                 let computed = compute(&plan, world.ctx.code);
                 let logs = logs_of(change, &plan);
-                let asked = asked(&plan, &computed, &by, &logs);
+                let asked = asked(&plan, &computed, &by, &logs, world.ctx.now);
                 let about = match &id {
                     Some(id) => Ok(About::Named(id.clone())),
                     None => work::in_hand(&plan, &by.name, &line).map(About::InHand),

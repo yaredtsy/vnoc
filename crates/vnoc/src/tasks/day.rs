@@ -3,10 +3,12 @@
 //! **Today is never read inside the computing** (`build/05` TK33a): every function that needs it is given a [`Day`]. The product passes [`today`], the
 //! machine's local day, from the edge (the command and the server); a test passes a fixed one. `VNOC_TODAY=YYYY-MM-DD` sets what [`today`] says, for a test
 //! that runs the real program.
+//!
+//! **The time now** is given the same way ([`now`], `VNOC_NOW`): what says how long ago ([`ago`]) is handed it and reads no clock.
 
 use std::fmt;
 
-use crate::tours::time::{civil_from_days, days_from_civil};
+use crate::tours::time::{self, civil_from_days, days_from_civil};
 
 /// A day, counted from 1970-01-01 (day 0).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -80,6 +82,23 @@ pub fn today() -> Day {
         return day;
     }
     local_today()
+}
+
+/// The time now, in seconds since 1970: the machine's clock, or the time `VNOC_NOW` says (`2026-12-01T12:00:00Z`), for a test that runs the real program. The edge
+/// calls this and passes it on; nothing that computes calls it. What is **written** in the store takes the machine's clock, never this.
+pub fn now() -> i64 {
+    std::env::var("VNOC_NOW")
+        .ok()
+        .and_then(|t| time::parse(t.trim()))
+        .or_else(|| time::parse(&time::now()))
+        .unwrap_or(0)
+}
+
+/// How long ago `at` (a time as the store writes it) was, as of `now`: `12 min ago`, `3 h ago`, `yesterday`, `1 Dec`, by the one function the tours have. A time
+/// that cannot be read is said as it is written.
+pub fn ago(at: &str, now: i64) -> String {
+    let words = time::when_word(at, &time::format(now));
+    if words.is_empty() { at.to_string() } else { words }
 }
 
 #[cfg(unix)]

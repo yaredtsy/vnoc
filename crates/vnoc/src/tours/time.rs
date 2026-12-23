@@ -84,6 +84,39 @@ pub fn ago(seconds: i64) -> String {
     }
 }
 
+/// When something happened (`at`), in words, as of `now` (both `2026-11-23T18:40:02Z`): **the one function the tours and the tasks say how long ago with.** `just now`
+/// under a minute, `5 min ago` under an hour, `3 h ago` under a day; then by the UTC calendar day: `yesterday`, else the date, `12 Nov`, with the year when it is
+/// not this year. Nothing for a time that cannot be read. The relative words do not depend on a time zone (the file keeps UTC and the core has no zone); only
+/// `yesterday` and the date do.
+pub fn when_word(at: &str, now: &str) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let (Some(then), Some(now)) = (parse(at), parse(now)) else {
+        return String::new();
+    };
+    let age = now - then;
+    match age {
+        i64::MIN..=59 => "just now".to_string(),
+        60..=3599 => format!("{} min ago", age / 60),
+        3600..=86_399 => format!("{} h ago", age / 3600),
+        _ => {
+            let (day, today) = (then.div_euclid(86_400), now.div_euclid(86_400));
+            if today - day == 1 {
+                return "yesterday".to_string();
+            }
+            let (year, month, date) = civil_from_days(day);
+            let (this_year, ..) = civil_from_days(today);
+            let name = MONTHS[(month as usize).saturating_sub(1).min(11)];
+            if year == this_year {
+                format!("{date} {name}")
+            } else {
+                format!("{date} {name} {year}")
+            }
+        }
+    }
+}
+
 /// The date of a day counted from 1970-01-01 (day 0), in the proleptic Gregorian calendar: (year, month 1–12, day 1–31).
 /// Howard Hinnant's `civil_from_days`: years are counted from 1 March, so the leap day is the last day of a year.
 pub fn civil_from_days(days: i64) -> (i64, u32, u32) {

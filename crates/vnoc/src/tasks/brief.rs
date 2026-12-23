@@ -15,7 +15,7 @@ use serde::Serialize;
 use super::address::{Address, Kind};
 use super::code::{Code, chain, infer_kind};
 use super::compute::{self, Computed, DueMark, Shown};
-use super::day::Day;
+use super::day::{self, Day};
 use super::ghost_tree::{Presence, Stands};
 use super::id::TaskId;
 use super::log::{AnswerState, HandoffWhy, Log, Record};
@@ -49,6 +49,8 @@ pub struct Ctx<'a> {
     pub logs: &'a BTreeMap<TaskId, Log>,
     /// today: **given** (`build/05` TK33a): the machine's local day in the product, a fixed day in a test. A brief reads no clock
     pub today: Day,
+    /// the time now, in seconds since 1970: **given**, as `today` is ([`super::day::now`] in the product). What the brief says happened, it says as how long ago
+    pub now: i64,
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the data
@@ -221,16 +223,17 @@ pub struct PathStep {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Started {
     pub by: String,
-    /// `10:12`
+    /// UTC, as written
     pub at: String,
 }
 
 impl Started {
-    /// The line the brief and the panel say.
-    pub fn words(&self) -> String {
+    /// The line the brief and the panel say, as of `now`.
+    pub fn words(&self, now: i64) -> String {
         format!(
-            "{} started this at {} and did not finish it: look at what is written before you write",
-            self.by, self.at
+            "{} started this {} and did not finish it: look at what is written before you write",
+            self.by,
+            day::ago(&self.at, now)
         )
     }
 }
@@ -693,12 +696,6 @@ pub fn leaf_role(plan: &Plan, id: &TaskId) -> Option<&'static str> {
 }
 
 /// A task's title, or the name of its main node when it has none.
-/// `10:44` of `2026-12-01T10:44:00Z`.
-fn clock(at: &str) -> &str {
-    at.split_once('T')
-        .map_or(at, |(_, time)| time.get(..5).unwrap_or(time))
-}
-
 pub fn title_of(plan: &Plan, id: &TaskId) -> String {
     let Some(node) = plan.task(id) else {
         return id.to_string();
@@ -939,7 +936,7 @@ pub fn make(ctx: &Ctx, task: &TaskId) -> Option<Brief> {
         parts: Vec::new(),
         size: 0,
     };
-    brief.parts = parts::parts(&brief);
+    brief.parts = parts::parts(&brief, ctx.now);
     brief.size = parts::size_of(&brief.parts);
     Some(brief)
 }
@@ -1074,7 +1071,7 @@ fn started_by_another(ctx: &Ctx, task: &TaskId) -> Option<Started> {
     }
     Some(Started {
         by: start.head.by.clone(),
-        at: clock(&start.head.at).to_string(),
+        at: start.head.at.clone(),
     })
 }
 
@@ -1903,6 +1900,7 @@ mod tests {
             notes,
             logs: &logs,
             today: Day::parse("2026-12-01").unwrap(),
+            now: crate::tours::time::parse("2026-12-01T12:00:00Z").unwrap(),
         };
         make(&ctx, &leaf).unwrap()
     }
@@ -1950,6 +1948,7 @@ mod tests {
             notes: &notes,
             logs: &logs,
             today: Day::parse("2026-12-01").unwrap(),
+            now: crate::tours::time::parse("2026-12-01T12:00:00Z").unwrap(),
         };
         let text = |id: &TaskId| print(&make(&ctx, id).unwrap(), &Plain);
         (text(&own), text(&from_above), text(&part))
@@ -2020,6 +2019,7 @@ mod tests {
             notes: &notes,
             logs: &logs,
             today: Day::parse("2026-12-01").unwrap(),
+            now: crate::tours::time::parse("2026-12-01T12:00:00Z").unwrap(),
         };
         (make(&ctx, &leaf).unwrap(), whole, top)
     }
@@ -2119,6 +2119,7 @@ mod tests {
             notes: &notes,
             logs: &logs,
             today: Day::parse("2026-12-01").unwrap(),
+            now: crate::tours::time::parse("2026-12-01T12:00:00Z").unwrap(),
         };
         let brief = make(&ctx, &leaf).unwrap();
         let d = brief.description.expect("the top's, from above");
@@ -2165,6 +2166,7 @@ mod tests {
             notes: &notes,
             logs: &logs,
             today: Day::parse("2026-12-01").unwrap(),
+            now: crate::tours::time::parse("2026-12-01T12:00:00Z").unwrap(),
         };
         make(&ctx, &leaf).unwrap()
     }

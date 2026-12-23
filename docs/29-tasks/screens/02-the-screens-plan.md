@@ -361,7 +361,7 @@ One task, in full. Under the canvas it lies down; on the page it stands on the r
 │ FROM CONNECTED TASKS                                     │
 │ the store has no delete        likes 1.1 · not landed    │
 │ FIELDS                                                   │
-│ id k7f3 · kind feature · made by claude-a 10:40          │
+│ id k7f3 · kind feature · made by claude-a 2 h ago        │
 └──────────────────────────────────────────────────────────┘
 ```
 
