@@ -23,7 +23,7 @@ pub struct Topic {
     pub text: &'static str,
 }
 
-pub const TOPICS: [Topic; 7] = [
+pub const TOPICS: [Topic; 8] = [
     Topic {
         name: "read",
         about: "what a node is and what notes it has: show, code, doc read; naming a node; --json",
@@ -58,6 +58,11 @@ pub const TOPICS: [Topic; 7] = [
         name: "tour",
         about: "explain code as a tour the user plays: the loop, the text of a stop, the route, where the reader is",
         text: include_str!("../../guide/tour.md"),
+    },
+    Topic {
+        name: "task",
+        about: "a plan as tasks: the plan file and its keys, the verbs of an agent, what only the user does",
+        text: include_str!("../../guide/task.md"),
     },
 ];
 
@@ -175,6 +180,21 @@ mod tests {
         for topic in &TOPICS {
             assert!(topic.text.starts_with(&format!("# {}:", topic.name)));
             assert!(!topic.about.contains('\n'));
+        }
+    }
+
+    #[test]
+    fn the_guide_of_tasks_names_every_key_of_a_plan_file() {
+        use crate::tasks::plan_file::{DOC_KEYS, READ_KEYS, TASK_KEYS};
+        let page = TOPICS.iter().find(|t| t.name == "task").unwrap().text;
+        for key in TASK_KEYS.iter().chain(READ_KEYS).chain(DOC_KEYS) {
+            // as a key in the list, or in the example
+            let written = [format!("`{key}`"), format!("\n{key} ")];
+            let inline = [format!("`{key} ="), format!("`[[task.{key}]]`")];
+            assert!(
+                written.iter().chain(&inline).any(|w| page.contains(w)),
+                "the key `{key}` is not in guide/task.md"
+            );
         }
     }
 

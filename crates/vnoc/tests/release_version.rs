@@ -53,3 +53,16 @@ fn the_extension_carries_the_release_version() {
         "extension/package.json is not at the release version"
     );
 }
+
+#[test]
+fn the_plugin_carries_the_release_version() {
+    let text =
+        std::fs::read_to_string(repo_root().join("plugins/vnoc-tasks/.claude-plugin/plugin.json"))
+            .unwrap();
+    let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        json["version"],
+        env!("CARGO_PKG_VERSION"),
+        "plugins/vnoc-tasks/.claude-plugin/plugin.json is not at the release version"
+    );
+}

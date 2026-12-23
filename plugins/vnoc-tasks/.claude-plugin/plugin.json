@@ -1,0 +1,6 @@
+{
+  "name": "vnoc-tasks",
+  "description": "V-NOC tasks in Claude Code: the brief of the task in hand comes by itself, and the skill work says how to work it",
+  "version": "0.5.2",
+  "author": { "name": "V-NOC" }
+}

@@ -41,7 +41,7 @@ name: split
 description: Turn a V-NOC draft task into its next level of tasks. Use when a brief says "split it", or when asked to plan or break down a task.
 when_to_use: plan this task, break this down, split the draft, what are the parts of
 argument-hint: [task id]
-allowed-tools: Bash(vnoc task *)
+allowed-tools: Bash(vnoc task show *), Bash(vnoc task plan *)
 ---
 
 ## The draft
@@ -57,7 +57,7 @@ allowed-tools: Bash(vnoc task *)
 | **the description says when to use it, key case first, in words a person would type** | it is the one thing that decides whether the skill is opened. It is cut at 1,536 characters, and all descriptions together share about 1% of the window |
 | **under 100 lines** (Claude Code's limit of advice is 500) | once opened, a skill's body stays in the conversation |
 | **the state is injected, not asked for**: `` !`vnoc task show $0 --for-split` `` runs before the model reads the skill, and its output takes its place | the skill starts with the draft in front of the model: no turn is spent fetching it |
-| **`allowed-tools: Bash(vnoc task *)`** | the commands of the loop need no yes from you. **The skill itself may need one**: in L0 a skill with an injected command was refused in a run with no person until `Skill` was allowed. `vnoc agent install` adds the rule for its own three skills, and says so |
+| **`allowed-tools` names the verbs the skill uses**, never `vnoc task *` | the commands of the loop need no yes from you, and the star would take in `approve`, `drop` and `answer`, which are yours (D22). `work` names the agent's: `show`, `list`, `outline`, `path`, `turn`, `plan`, `add`, `edit`, `need`, `next`, `take`, `note`, `finish`, `hand-back`. **The skill itself may need a yes**: in L0 a skill with an injected command was refused in a run with no person until `Skill` was allowed. `vnoc agent install` adds the rule for the plugin's skill, and says so |
 | a long example is a file beside `SKILL.md`, named from it | read only when wanted |
 | a skill teaches at most ten rules, each one a thing an agent got wrong twice in a trial | [`../../agents/04`](../../agents/04-the-skill.md): written last, from failures. A rule the tool can check is a refusal, not a sentence |
 

@@ -333,7 +333,7 @@ pub enum Command {
     /// Prints a short how-to with examples: `vnoc guide` lists the subjects, `vnoc guide <topic>` prints one.
     ///
     /// Prints a short how-to for one subject, with examples that were run on a sample project: `vnoc guide` lists the subjects (read, tree, find,
-    /// write, page, check, tour), `vnoc guide <topic>` prints one. Read `write` before you write your first note and `find` before you search. A flag you
+    /// write, page, check, tour, task), `vnoc guide <topic>` prints one. Read `write` before you write your first note and `find` before you search. A flag you
     /// do not find there is in `vnoc <command> --help`. It needs no project and no driver.
     Guide(GuideArgs),
     /// Prints the skill file that tells an agent when and how to use V-NOC, as this binary carries it: `vnoc skill`, or `vnoc skill tour` for the tours'.

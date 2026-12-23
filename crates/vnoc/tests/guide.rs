@@ -88,7 +88,9 @@ fn texts() -> Vec<(String, String)> {
     texts
 }
 
-const TOPICS: [&str; 7] = ["read", "tree", "find", "write", "page", "check", "tour"];
+const TOPICS: [&str; 8] = [
+    "read", "tree", "find", "write", "page", "check", "tour", "task",
+];
 
 // ------------------------------------------------------------------------------------------------------------ the lines
 
@@ -877,6 +879,61 @@ fn guide_lists_the_topics_and_an_unknown_one_is_a_refusal_with_the_list() {
     // and they need no project and no driver (this ran in a folder with neither)
 }
 
+/// `vnoc guide task`: its plan file, sent through `plan --dry-run` as it is written, is a plan.
+#[test]
+fn the_plan_file_of_the_task_guide_is_a_plan() {
+    let text = read(&guide_dir().join("task.md"));
+    let (_, after) = text
+        .split_once("vnoc task plan --file - --dry-run <<'EOF'\n")
+        .expect("the guide has the whole example");
+    let (body, _) = after.split_once("\nEOF\n").expect("the example ends");
+    let root = fresh_sample("task-example");
+    let (exit, printed) = run_line(
+        &root,
+        &format!("vnoc task plan --file - --dry-run <<'EOF'\n{body}\nEOF"),
+    );
+    assert_eq!(exit, 0, "{printed}");
+    assert!(
+        printed.starts_with("would plan: Load the rates from a file (")
+            && printed.contains("· 3 tasks ·"),
+        "{printed}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Every answer and every file that names a topic of `vnoc guide` names one there is.
+#[test]
+fn every_guide_topic_the_program_names_is_there() {
+    let named = Regex::new(r"vnoc guide ([a-z]+)").unwrap();
+    let mut folders = vec![crate_dir().join("src")];
+    let mut tasks = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            for found in named.captures_iter(&read(&path)) {
+                let topic = &found[1];
+                assert!(
+                    TOPICS.contains(&topic),
+                    "{} names `vnoc guide {topic}`",
+                    path.display()
+                );
+                tasks += usize::from(topic == "task");
+            }
+        }
+    }
+    assert!(
+        tasks >= 6,
+        "the lines that send to `vnoc guide task`: {tasks}"
+    );
+    let (exit, page, _) = vnoc(&["guide", "task"]);
+    assert_eq!(exit, 0);
+    assert!(page.starts_with("# task:"), "{page}");
+}
+
 /// `vnoc guide page` (docs/36-html-docs.md §5): how a page is made, and the check after it.
 #[test]
 fn guide_page_says_how_a_page_is_made_and_checked() {
@@ -966,11 +1023,15 @@ fn the_topics_are_the_files_of_the_guide_folder_and_each_is_short() {
     for topic in TOPICS {
         let text = read(&guide_dir().join(format!("{topic}.md")));
         let lines = text.lines().count();
-        // the tours' topic is the one with a session to show in every section (04 §4): the rest are about 40
-        let most = if topic == "tour" { 305 } else { 60 };
+        // the tours' topic is the one with a session to show in every section (04 §4), and the tasks' one holds a whole plan file: the rest are about 40
+        let most = match topic {
+            "tour" => 305,
+            "task" => 90,
+            _ => 60,
+        };
         assert!(
             lines <= most,
-            "{topic}.md is {lines} lines: a topic is about 40 (tour: at most {most})"
+            "{topic}.md is {lines} lines: a topic is about 40 (at most {most})"
         );
         assert!(text.ends_with('\n') && !text.contains("\n\n\n"));
     }

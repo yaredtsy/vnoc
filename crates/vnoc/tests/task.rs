@@ -8408,3 +8408,275 @@ fn a_long_news_is_cut_and_goes_before_the_brief_under_10000_characters() {
     assert_eq!(news.lines().count() - 1 + left, 60);
     assert!(brief.starts_with(" 1.1.1  + Like"), "{brief}");
 }
+
+// ------------------------------------------------------------------------------------------------------------ the plugin and the skill `work`
+
+fn plugin_file(name: &str) -> String {
+    std::fs::read_to_string(repo_root().join("plugins/vnoc-tasks").join(name))
+        .unwrap_or_else(|e| panic!("plugins/vnoc-tasks/{name}: {e}"))
+}
+
+/// The words of a command line as a shell has them: spaces between, double quotes around one word.
+fn words(line: &str) -> Vec<String> {
+    let (mut out, mut word, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
+    for c in line.chars() {
+        match c {
+            '"' => (quoted, any) = (!quoted, true),
+            ' ' if !quoted => {
+                if any {
+                    out.push(std::mem::take(&mut word));
+                }
+                any = false;
+            }
+            _ => {
+                word.push(c);
+                any = true;
+            }
+        }
+    }
+    if any {
+        out.push(word);
+    }
+    out
+}
+
+#[test]
+fn the_plugin_has_the_five_hooks_and_each_of_their_commands_runs() {
+    let hooks: Value = serde_json::from_str(&plugin_file("hooks/hooks.json")).unwrap();
+    let hooks = hooks["hooks"].as_object().unwrap();
+    let mut events: Vec<&str> = hooks.keys().map(String::as_str).collect();
+    events.sort_unstable();
+    assert_eq!(
+        events,
+        [
+            "PostToolUse",
+            "PreCompact",
+            "SessionStart",
+            "Stop",
+            "UserPromptSubmit"
+        ]
+    );
+    let p = planned(scratch("plugin-hooks"));
+    for (event, groups) in hooks {
+        assert_eq!(
+            groups[0]["matcher"].as_str(),
+            (event == "PostToolUse").then_some("Edit|Write"),
+            "{event}"
+        );
+        let hook = &groups[0]["hooks"][0];
+        assert_eq!(hook["type"], "command", "{event}");
+        let command = words(hook["command"].as_str().unwrap());
+        assert_eq!(command[..3], ["vnoc", "task", "hook"], "{event}");
+        let args: Vec<&str> = command[1..].iter().map(String::as_str).collect();
+        let mut run = vnoc(&p.root, &args);
+        run.env("CLAUDECODE", "1")
+            .env("CLAUDE_CODE_SESSION_ID", "s1");
+        let input = serde_json::json!({ "session_id": "s1", "cwd": p.root, "source": "startup", "stop_hook_active": false });
+        let out = tasks::with_stdin(run, &input.to_string());
+        assert_eq!(code(&out), 0, "{event}: {}", text(&out.stderr));
+        assert!(out.stderr.is_empty(), "{event}: {}", text(&out.stderr));
+    }
+}
+
+/// The verbs an agent runs without being asked (`build/01` §2 D22): the skill names each, and none of the user's.
+const AGENT_VERBS: [&str; 14] = [
+    "show",
+    "list",
+    "outline",
+    "path",
+    "turn",
+    "plan",
+    "add",
+    "edit",
+    "need",
+    "next",
+    "take",
+    "note",
+    "finish",
+    "hand-back",
+];
+
+#[test]
+fn the_skill_work_is_short_says_when_and_allows_only_the_agents_verbs() {
+    let skill = plugin_file("skills/work/SKILL.md");
+    assert!(skill.lines().count() < 100, "{}", skill.lines().count());
+    let (header, _) = skill
+        .strip_prefix("---\n")
+        .unwrap()
+        .split_once("\n---\n")
+        .unwrap();
+    let keys: Vec<&str> = header
+        .lines()
+        .filter(|l| !l.starts_with(' '))
+        .map(|l| l.split(':').next().unwrap())
+        .collect();
+    assert_eq!(keys, ["name", "description", "allowed-tools"]);
+    assert!(header.starts_with("name: work\n"));
+    let description = header
+        .lines()
+        .find_map(|l| l.strip_prefix("description: "))
+        .unwrap();
+    assert!(!description.contains(": ") && description.chars().count() <= 1024);
+    for words in [
+        "\"go\"",
+        "\"next task\"",
+        "\"work on the plan\"",
+        "no task yet",
+    ] {
+        assert!(description.contains(words), "{words} in {description}");
+    }
+    let allowed: Vec<&str> = header
+        .lines()
+        .filter_map(|l| l.strip_prefix("  - "))
+        .collect();
+    let expected: Vec<String> = AGENT_VERBS
+        .iter()
+        .map(|v| format!("Bash(vnoc task {v} *)"))
+        .collect();
+    assert_eq!(allowed, expected);
+}
+
+#[test]
+fn every_command_of_the_skill_work_runs_as_written() {
+    let skill = plugin_file("skills/work/SKILL.md");
+    let body = skill.split_once("\n---\n").unwrap().1;
+    // every span in backticks that starts with `vnoc `
+    let written: std::collections::BTreeSet<&str> = body
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|s| s.starts_with("vnoc "))
+        .collect();
+    let p = planned(scratch("skill-work"));
+    let mut ran = std::collections::BTreeSet::new();
+    // one command of the skill as it is written, its `<…>` filled in, by the session; `more` is what the skill says may be added
+    let mut run = |session: &str, line: &str, fill: &[(&str, &str)], more: &str| -> String {
+        ran.insert(line.to_string());
+        let args: Vec<String> = words(&format!("{line} {more}"))
+            .into_iter()
+            .skip(1)
+            .map(|w| {
+                fill.iter()
+                    .find(|(hole, _)| *hole == w)
+                    .map_or(w.clone(), |(_, with)| p.real(with))
+            })
+            .collect();
+        let mut command = vnoc(
+            &p.root,
+            &args.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
+        command
+            .env("CLAUDECODE", "1")
+            .env("CLAUDE_CODE_SESSION_ID", session);
+        let out = command.output().unwrap();
+        assert_eq!(code(&out), 0, "`{line}` {args:?}: {}", p.said(&out));
+        p.stable(&text(&out.stdout))
+    };
+
+    // the likes unit is yours and approved: an agent's session takes it up
+    let brief = run("s1", "vnoc task next", &[], "");
+    let leaf = brief
+        .split(" id ")
+        .nth(1)
+        .unwrap()
+        .split(' ')
+        .next()
+        .unwrap()
+        .to_string();
+    let id = [("<id>", leaf.as_str())];
+    run("s1", "vnoc task list", &[], "");
+    run("s1", "vnoc task list --all", &[], "");
+    run("s1", "vnoc task show <id>", &id, "");
+    run("s1", "vnoc task turn", &[], "");
+    run("s1", "vnoc task show <id> --docs", &id, "");
+    run(
+        "s1",
+        "vnoc task path <id> --to <node>",
+        &[id[0], ("<node>", "blog/api/app.py::create_app")],
+        "",
+    );
+    for more in ["", "--ran \"pytest\" --got \"4 passed\""] {
+        run("s1", "vnoc task note \"<what you learned>\"", &[], more);
+    }
+    assert!(body.contains("`--ran \"<command>\" --got \"<result>\"`"));
+    run(
+        "s1",
+        "vnoc task finish --changed \"<what changed>\" --left-out \"<what>\" --unexpected \"<what>\"",
+        &[],
+        "",
+    );
+    run("s1", "vnoc task next", &[], "");
+    run("s1", "vnoc task finish --nothing \"<why>\"", &[], "");
+    run("s1", "vnoc task next", &[], "");
+    run(
+        "s1",
+        "vnoc task hand-back --why stopped --next \"<what is next>\"",
+        &[],
+        "",
+    );
+    // taken by name, then another session goes on with it, and lets go of all of it
+    run("s2", "vnoc task take <id> --over", &[("<id>", "k1a0")], "");
+    run(
+        "s2",
+        "vnoc task hand-back <id> --why stopped --next \"<what is next>\"",
+        &[("<id>", "k1a0")],
+        "",
+    );
+
+    // a change with no task: add it, ask, take it
+    let added = run(
+        "s3",
+        "vnoc task add \"<title>\" --description \"<what it does>\" --changes <node>",
+        &[("<node>", "blog/api/app.py::create_app")],
+        "",
+    );
+    assert!(added.contains("proposed"), "{added}");
+    let new = added.split(['(', ')']).nth(1).unwrap().to_string();
+    let id = [("<id>", new.as_str())];
+    run("s3", "vnoc task approve <id>", &id, "");
+    let taken = run("s3", "vnoc task take <id>", &id, "");
+    assert!(taken.contains("· doing"), "{taken}");
+    // what may be added to `add`: under a task that is there, and new code
+    for flag in ["`--under <id>`", "`--creates <node> --node-kind function`"] {
+        assert!(body.contains(flag), "{flag}");
+    }
+    let mut command = vnoc(
+        &p.root,
+        &[
+            "task",
+            "add",
+            "a helper",
+            "--description",
+            "one more function for the likes",
+            "--under",
+            &p.id("k1a0"),
+            "--creates",
+            "blog/store/likes.py::helper",
+            "--node-kind",
+            "function",
+        ],
+    );
+    command
+        .env("CLAUDECODE", "1")
+        .env("CLAUDE_CODE_SESSION_ID", "s3");
+    let out = command.output().unwrap();
+    assert_eq!(code(&out), 0, "{}", p.said(&out));
+
+    // several nodes: a plan file
+    run("s3", "vnoc guide task", &[], "");
+    let file = p.root.join("more.toml");
+    std::fs::write(
+        &file,
+        "[[task]]\ntitle = \"Name the app\"\ndescription = \"the app says which blog it is\"\nchanges = \"blog/api/app.py\"\n",
+    )
+    .unwrap();
+    let file = [("<file>", "more.toml")];
+    run("s3", "vnoc task plan --file <file> --dry-run", &file, "");
+    run("s3", "vnoc task plan --file <file>", &file, "");
+
+    assert_eq!(
+        written,
+        ran.iter().map(String::as_str).collect(),
+        "the skill's commands, and the ones run here"
+    );
+}

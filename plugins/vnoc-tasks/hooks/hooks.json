@@ -1,0 +1,9 @@
+{
+  "hooks": {
+    "SessionStart":     [{ "hooks": [{ "type": "command", "command": "vnoc task hook session-start" }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "vnoc task hook prompt" }] }],
+    "PostToolUse":      [{ "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "vnoc task hook edited" }] }],
+    "Stop":             [{ "hooks": [{ "type": "command", "command": "vnoc task hook stop" }] }],
+    "PreCompact":       [{ "hooks": [{ "type": "command", "command": "vnoc task hook pre-compact" }] }]
+  }
+}

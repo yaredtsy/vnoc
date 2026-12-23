@@ -145,7 +145,7 @@ pub struct PlanFile {
 
 // ------------------------------------------------------------------------------------------------------------------ reading
 
-const TASK_KEYS: &[&str] = &[
+pub(crate) const TASK_KEYS: &[&str] = &[
     "key",
     "under",
     "title",
@@ -178,11 +178,11 @@ const TASK_KEYS: &[&str] = &[
     "docs",
     "doc",
 ];
-const READ_KEYS: &[&str] = &["node", "why", "from"];
+pub(crate) const READ_KEYS: &[&str] = &["node", "why", "from"];
 const GIVE_KEYS: &[&str] = &["expected", "node", "why"];
 const NOT_GIVEN_KEYS: &[&str] = &["expected", "why"];
 const ABOUT_KEYS: &[&str] = &["node", "why"];
-const DOC_KEYS: &[&str] = &["name", "text", "path", "url", "why", "always"];
+pub(crate) const DOC_KEYS: &[&str] = &["name", "text", "path", "url", "why", "always"];
 /// The names a plan can answer in advance (`ok = { <name> = "<why>" }`).
 pub const OK_NAMES: &[&str] = &["similar", "wide", "single"];
 
