@@ -100,7 +100,7 @@ ref later) and it has one hole.
 | a write costs (4) | a file | about five git processes: blobs, trees, a commit, the ref. More on Windows **[measure]** if ever needed | **a file** |
 | a person can open it (5) | yes | no: `git cat-file`, or a screen made for it | **yes** |
 | the extension can watch it | yes | a ref is a file, or a line in `packed-refs`, or a reftable | **yes** (TK0 check 2: outside the opened folder) |
-| a history for free | git, if committed | yes | no: the log gives it (D6) |
+| a history for free | git, if committed | yes | no. The log says who and why (D6); a private git history beside the store keeps the text (§6) |
 | another machine (6) | by commit, if committed | by push and fetch of the ref (a refspec to set up) | no. §5 |
 | dirties the working tree | yes | no | **no** |
 | the core has the code | yes | no: a new module of git plumbing | **yes**: `atomic.rs`, `lock.rs`, the tours' log |
@@ -189,7 +189,7 @@ Not designed further here. It is written when two people ask for it.
 |---|---|
 | **a clone does not carry the plan** | none for one machine. It is the push and pull of §5 |
 | **deleting the repository's folder deletes the plan** | the same is true of an unpushed ref, a stash, a local branch. `vnoc task export` (phase 1, TK5) writes the whole plan as one file for a backup |
-| **git's history as the timeline** | the log does it (D6), and says more: git would say "a file changed", the log says "agent B handed back, out of context" |
+| **git's history of the plan, in the project's own repository** | the two jobs are divided. **The log says who and why**: git would say "a file changed", the log says "agent B handed back, out of context". **Git keeps the text**, in a private history of the store: `.git/vnoc/history`, a second git directory whose work tree is the store. The project does not see it, the store's files stay the truth, and it is never used to turn the store back. Not built yet: a step of its own ([`../loop/5-build/1-slices.md`](../loop/5-build/1-slices.md) §2). Until then a document's old text is lost when it is edited |
 | **the plan is not reviewed in a pull request** | it never was with the ref either. A plan worth keeping in the repository is a tour or a doc; `vnoc task export --md` (later) could make one |
 
 Next: [`02-the-files.md`](02-the-files.md)

@@ -3,7 +3,7 @@
 ```
 the build order
 ├── 1. three phases          the agent you already use · an agent for each job · better together
-├── 2. the slices            L0 to L9: each ends with a real agent, and a number
+├── 2. the slices            L0 to L9, and the store's history: each ends with a real agent, and a number
 ├── 3. L0, done              nine checks, and what each found
 ├── 4. L1                    work one task from the store: its parts. Written out in 2-l1.md
 └── 5. what this replaces    in the older files, and in the code
@@ -53,6 +53,30 @@ The rules of [`../../build/01`](../../build/01-order.md) §2 hold for every step
 | **L2 split one level** | turn a draft into its next level; make twelve small leaves from one search | `split` · addresses piped into `add` · `next` on a draft gives the split as the job · the skills `split` and `explain` · `list --find` | take a feature of a project of yours from one title to leaves, level by level, approving each on screen. Ask for a page of one level | two to five children; a description on each; levels to a leaf |
 | **L3 messages** | say what changed, or what it found; read the outline and pass it to the tasks it concerns; be shown a message when it takes a task, and answer once; ask another session for a change that touches its work | `note --up` and `--to` · `pass`, with the outline and its hints · a copy on each task named · `answer … kept` and `not-mine` · `thread` · FOR YOU and KEPT in the brief · the line at the next prompt of a session that holds the task · a message on finished work goes to *Your turn* · `edit --quiet`, and the hint after an edit · **a request**, a message that carries a change ([`../2-change/1-messages.md`](../2-change/1-messages.md) §9): `move … --ask`, and the holder's `yes` (with `--next`, the handoff's words, for a started leaf), `no --why` or `ask-user`; the change checked again at the `yes`; asked once more after a `no`; the second `no`, and a quiet holder's request, in *Your turn* with *Do it*, *Leave it* and *Ask*; your own change made at once, and the holder told | in your own work on V-NOC, and on Miniblog: the change of case 2; kill the session after the note; go on. A change of yours at the top. A second session that holds a task the change concerns. One session asks for a leaf the other has started: a `yes`, two times `no`, and the holder killed. Count who was asked | readings for a change, against the seven cases; tasks that needed it and were not passed it; wrong *not mine*; requests: how many were answered `yes`, `no`, or came to you |
 | **L4 the ledger** | — (nothing asked of the agent) | `spend` records from the sources L0 found good · `report` · the Cost part of the panel · the status line · `tools/tasks-bench` as a tool of the repository | read the report of L3 itself, which was built in the tool. Does it say where the tokens went: planning, updating, working? | the ledger's cost against the runs' own totals |
+
+**The store's history: a step of its own, after L1 and before L3** (decided by the user, 2026-12-23). It is not a slice: an agent can do nothing new
+with it. It is what lets the words of a plan be changed without fear. My pick is right after L1, before L2: from L2 on, V-NOC's own plans
+are written and rewritten in the store.
+
+When a document is edited, the log says *edited spec.md*, and the old text is lost.
+
+| | |
+|---|---|
+| **where** | a second git directory, `.git/vnoc/history`, whose work tree is `.git/vnoc/tasks`. The store does not move, and **its files stay the truth** |
+| **the project does not see it** (tried by hand on macOS) | its status, log and branches do not show it; `git gc` and `git clean -fdx` leave it alone; a linked worktree reads the same history |
+| **it is V-NOC's own** | it ignores the user's git settings and hooks. It leaves out the lock, the journal and the beats |
+| **one commit after each write**, outside the store's lock | it names the task, what was done, and who did it. If it fails, the write still counts, and the next commit catches up. Measured: about 44 ms with 200 tasks |
+| **a document's versions** | listed with who, when and why; two of them can be compared |
+| **bringing one back is an ordinary edit** | with the old text and a `--why`. It makes a new version and keeps the one it replaces. The why is in the history and in the task's log |
+| **the store is never reverted or reset** | that would also undo the notes, the claims and the finished tasks made since |
+
+| Before it is written out | |
+|---|---|
+| `[check]` Windows | does it work, and how long does it take |
+| `[check]` two sessions that write at once | two commits at the same moment, outside the lock |
+| **open** | with no git (the store in `.vnoc/local/tasks/`), or no `git` program: is there a history? My pick: none, and nothing else changes |
+| **open** | *Empty trash* deletes for good, and the text stays in the history. My pick: the answer of *Empty trash* says so, and a command of yours removes the whole history |
+| **open** | a commit that catches up holds a write of somebody else: it must not say that its own writer did it. `sessions/` and `news/` are no words of a plan either: leave them out with the beats? My pick: yes |
 
 After L4 the remaining screens are looked at once, with a real plan and its numbers behind them: what was opened is kept, what
 never was is cut.
@@ -143,5 +167,8 @@ These are brought in line each by the slice that builds it. Until then they stan
 | [`../../storage/02`](../../storage/02-the-files.md), the log | its records | four more in L3: a message's copy and its answer, a request and its answer; one for spend, in L4 | with the code |
 | [`../../model/10`](../../model/10-later.md) §7 | `[run]`: which program, which model | agents in the configuration, and roles ([`../3-agent/5-agents-and-roles.md`](../3-agent/5-agents-and-roles.md)) | L6 |
 | [`../../model/00`](../../model/00-one-rule.md) §5 (C10) · [`../../build/04`](../../build/04-phase-2-two-worktrees.md) | a meeting is a question when both sides are in hand in two places | in hand by two sessions, wherever they work | L8 |
+| [`../../README.md`](../../README.md), D6 | *the log is the history* | the log says who and why, git keeps the text | the store's history |
+| [`../../model/07`](../../model/07-plans-and-tasks.md) §4.1 | what a task said before *is in its log* | true of a title and a description. A document's old text is in the store's history | the store's history |
+| [`../../storage/02`](../../storage/02-the-files.md) | the store's own files | one more place: `.git/vnoc/history` | the store's history |
 
 Next: [`2-l1.md`](2-l1.md) · Back: [`../README.md`](../README.md)

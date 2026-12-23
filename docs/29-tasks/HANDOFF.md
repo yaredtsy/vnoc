@@ -191,18 +191,21 @@ Open and not blocking a step: where rules, skills and documents go when a task i
 
 Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
-1. **L1, written out in `loop/5-build/2-l1.md`**: twelve commits, one prompt each, the ground first. It is TK7. What L0 found is in
+1. **L1, written out in `loop/5-build/2-l1.md`**: thirteen commits, one prompt each, the ground first. It is TK7. What L0 found is in
    `1-slices.md` §3. FR1 to FR9, M1, DOC1, TF1 and LOOK1 are done. Commits 1 to 8b
-   are done, and reviewed. **Next: 8c**, a task that lost what it waits for is planned again, once the user has answered (`build/01` §6); then 9. For each commit after it: read the code it names; bring what
+   are done, and reviewed. **Next: 8d**, a commit names its task, with the small mends of 8b's review first; its prompt is written once the user has heard the change
+   read back. **8c**, a task that lost what it waits for is planned again, waits for the user's answer (`build/01` §6). Then 9. For each commit after it: read the code it names; bring what
    it leaves open as rows of `build/01` §6, each with your pick; write it out (files, tests, the examples of `storage/02` and
    `agents/02` that change in the same commit, the commit message); write its prompt; review its report against the diff and
    against `model/00`. Each step ends with the fixture, `tools/tasks-try` and the golden files true.
-2. **Then L2 to L9**, in the order of `loop/5-build/1-slices.md` §2. `loop/README.md`, *Still open*, says what must be decided, and by which slice.
+2. **After L1 and before L3: the store's history**, a step of its own (`loop/5-build/1-slices.md` §2): decided by the user on 2026-12-23. Two checks come
+   before it is written out: Windows, and two sessions that write at once. Nothing of it is built in L1.
+   **Then L2 to L9**, in the order of `loop/5-build/1-slices.md` §2. `loop/README.md`, *Still open*, says what must be decided, and by which slice.
 3. **Before TK12: phase 2 (`build/04`) is read against the model and written again** (`build/06` §5): no unit, no merge leaf; a
    meeting is a question only in two places; a landing is one message. Bring it to Fable if a rule of `model/03` does not hold.
 4. **The documents of `build/06` §6** are brought in line when its table says, never all at once.
 5. **Open from the user's looks:** nothing.
-6. **Questions:** none open. `screens/02`'s were all answered on 2026-12-13 (`3cd8f1fb`) and are in the files.
+6. **Questions:** L1's are in `build/01` §6 (*L1, 5*: a leaf assigned to the user, a pulled check; *L1, 8c*; *L1, 8d*). `screens/02`'s were all answered on 2026-12-13 (`3cd8f1fb`) and are in the files.
 7. **The disk** had 6.1 GB free on 2026-12-23. Check `df -h` before each prompt; ask the user to free space below 3 GB; never delete.
 
 **One planner at a time.** Two sessions planning in this tree at once edit the same files; the user names which one plans.

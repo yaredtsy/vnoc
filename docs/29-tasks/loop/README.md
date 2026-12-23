@@ -46,8 +46,8 @@ loop
 │   ├── 1-the-ledger.md         context given · spend by phase · where each number comes from
 │   └── 2-report-and-benchmark.md   the report of a task · the benchmark of the tool
 └── 5-build/                THE ORDER
-    ├── 1-slices.md             three phases, L0 to L9, each slice ending with a real agent and a number
-    └── 2-l1.md                 L1, written out: twelve commits, the ground first
+    ├── 1-slices.md             three phases, L0 to L9, each slice ending with a real agent and a number; the store's history
+    └── 2-l1.md                 L1, written out: thirteen commits, the ground first
 ```
 
 ## What you said, and where it is
@@ -72,6 +72,7 @@ loop
 | later: agents in the configuration (id, name, icon, prompt, description) and roles (planner, reviewer, writer), set on a task, the nearest used; each does one job with a clear context | [`3-agent/5`](3-agent/5-agents-and-roles.md): a role is a line on a task; a job is one task and one role; a fresh agent for each job |
 | hooks and a plugin, tested with a real agent, built in steps | six hooks, each `vnoc task hook <event>`; every slice ends with you watching an agent ([`3-agent/3`](3-agent/3-hooks.md)) |
 | a task can have an HTML page, animated, so a person learns as the plan unfolds | a page at any level, drawn by an agent on request ([`1-context/3`](1-context/3-zoom-and-pages.md)) |
+| git keeps the history, V-NOC keeps the messages | git answers *what changed*; the claims, the log and the messages answer *who holds it, who must know, and did they answer*. A commit names its task (L1, [`5-build/2`](5-build/2-l1.md), commit 8d). The store gets a private git history, so that a document's old text can be read and brought back: a step of its own, after L1 and before L3 ([`5-build/1`](5-build/1-slices.md) §2) |
 | an easy way for an agent to add many tasks | `split` for one level; a search piped into `add` ([`3-agent/2`](3-agent/2-writing-a-plan.md) §3) |
 | skills | three, short. What must happen is a hook; how to do it well is a skill ([`3-agent/4`](3-agent/4-skills.md)) |
 
