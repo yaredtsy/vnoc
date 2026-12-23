@@ -640,7 +640,7 @@ pub struct TaskAnswerArgs {
         help = "the task a proposal waits on, or the start of its id"
     )]
     pub id: String,
-    #[arg(value_name = "yes|no")]
+    #[arg(value_name = "yes|no", help = "yes or no")]
     pub word: AnswerWord,
     /// Why: a no says it.
     #[arg(long, value_name = "LINE")]
