@@ -142,13 +142,13 @@ Rules that every prompt carries:
 | **LOOK1** | built and reviewed, from the user's look at TF1: `eb994dc9` (WRITE and READS), `c6bafc66` (planned nodes off by default, a switch that shows it), `913fbce8` (one selection, shown in the tree), as built `003b5020`, two window tests `5fa65dac`. Seen by the reviewer: in a narrow side bar a planned file's row in the Structure tree shows *created by the first of …* and no name |
 | **L1, commit 1** | built and reviewed: `305f8d6d` (a task is held by a session's name, no place in any state), as built `1ea210b7`. `drop`, `delete` and `move` do not look at a claim yet: rows of `build/01` §6, for commit 4 |
 | **L1, commit 2** | built and reviewed: `8ce10ab0` (six default kinds), as built `c3a154ff`. Commit 3 is `1168fb28`, documents only |
-| **L1, commit 4** | built and reviewed: `7f886978` (`next` and `take`; a claim in `drop`, `delete` and `move`), as built `401d6ff6`. Open: a leaf assigned to you, taken by an agent by name (`build/01` §6, *L1, 5*) |
+| **L1, commit 4** | built and reviewed: `7f886978` (`next` and `take`; a claim in `drop`, `delete` and `move`), as built `401d6ff6`. |
 | **L1, commit 5** | built and reviewed: `9964b83f` (`note`, `finish`, `hand-back`; the check; the commit points), as built `9c1d9496`. Four small things go first in 5b's prompt, in a commit of their own (`2-l1.md`, *Commit 5b*). The Windows side of the check (a job object) is compiled and has never run: CI runs its tests when the branch has a PR. Open: a check from a pulled file (`build/01` §6, *L1, 5*) |
 | **L1, commit 5b** | built and reviewed: `0feb8a28` (the four mends), `260a9829` (an agent proposes; `answer <id> yes\|no`; Accept and Refuse), as built `148e9d63`. Four small things go first in commit 6's prompt, in a commit of their own (`2-l1.md`, *Commit 6*) |
 | **L1, commit 6** | built and reviewed: `ab20cad1` (the four mends), `4c36960f` (`path`), as built `6c73d974`. Two older bugs found in the review go first in commit 7's prompt: a number taken for an id (`drop 1` drops the wrong task), and a task that cannot be edited after a drop |
 | **L1, commit 7** | built and reviewed: `9107bc15` (a number is not an id; an edit is checked for what it changes), `a8a6410b` (the brief), as built `778f974f`. The two checks by hand for commit 8 are done, and commit 8 is two: the hooks (8), and what others changed (8b) |
 | **L1, commit 8** | built and reviewed: `4f194c63` (a time is said as how long ago), `83b1fb32` (`vnoc task hook`, five events; the beat; quiet), `026a7dca` (help for `answer`), as built `aa14f1ea`. Found in the review: a deleted task is silently not waited for, and a need on it cannot be removed. That and the small ones go first in 8b's prompt (`2-l1.md`, *Commit 8b*) |
-| **L1, commit 8b** | built and reviewed: `8aec56b6` (a deleted task is still waited for, and said), `f09be410` (a session is told what others changed), as built `732e5e72`. Three small things go first in the next step (`2-l1.md`, end of *Commit 8b*). Open: how a task that lost what it waits for is planned again (`build/01` §6, *L1, 8c*) |
+| **L1, commit 8b** | built and reviewed: `8aec56b6` (a deleted task is still waited for, and said), `f09be410` (a session is told what others changed), as built `732e5e72`. Four mends go first in 8d's prompt (`2-l1.md`, end of *Commit 8b*) |
 | **flaky window tests** | for `docs/28`, none with a known cause: *a plan of two hundred tasks is drawn only for what is on screen*, *the Order at likes* (both `taskspage`; the second waits for the lanes, and then finds no arrow yet: `taskspage.test.ts:691`), the html suite's setup. *A click on a rule's source* may be mended by `5fa65dac` (two answers in the wrong order) |
 | **guarding against the agent** | no new rule and no new code now (hooks come later): the answer with no code, one row under *later, with hooks*, and go on. These need not go to Fable |
 | **TK4b** | the project root's rules first in every brief. It floats: done whenever A17 of `docs/21` (docs on the project root, built by the user in another session on its own branch from `main`) is merged into `tasks-plan`. No step waits for it |
@@ -191,22 +191,20 @@ Open and not blocking a step: where rules, skills and documents go when a task i
 
 Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 
-1. **L1, written out in `loop/5-build/2-l1.md`**: thirteen commits, one prompt each, the ground first. It is TK7. What L0 found is in
+1. **L1, written out in `loop/5-build/2-l1.md`**: fifteen commits, one prompt each, the ground first. It is TK7. What L0 found is in
    `1-slices.md` §3. FR1 to FR9, M1, DOC1, TF1 and LOOK1 are done. Commits 1 to 8b
-   are done, and reviewed. **Next: 8d**, a commit names its task, with the small mends of 8b's review first; its prompt is written once the user has heard the change
-   read back. **8c**, a task that lost what it waits for is planned again, waits for the user's answer (`build/01` §6). Then 9. For each commit after it: read the code it names; bring what
+   are done, and reviewed. **Next: 8d**, a commit names its task, with four mends first. Then 9, the plugin; then the user
+   watches a real agent work the likes plan; then 10; then 8c and 11, written out after what was seen. For each commit after it: read the code it names; bring what
    it leaves open as rows of `build/01` §6, each with your pick; write it out (files, tests, the examples of `storage/02` and
    `agents/02` that change in the same commit, the commit message); write its prompt; review its report against the diff and
    against `model/00`. Each step ends with the fixture, `tools/tasks-try` and the golden files true.
-2. **After L1 and before L3: the store's history**, a step of its own (`loop/5-build/1-slices.md` §2): decided by the user on 2026-12-23. Two checks come
-   before it is written out: Windows, and two sessions that write at once. Nothing of it is built in L1.
-   **Then L2 to L9**, in the order of `loop/5-build/1-slices.md` §2. `loop/README.md`, *Still open*, says what must be decided, and by which slice.
+2. **Then L2 to L9**, in the order of `loop/5-build/1-slices.md` §2. `loop/README.md`, *Still open*, says what must be decided, and by which slice.
 3. **Before TK12: phase 2 (`build/04`) is read against the model and written again** (`build/06` §5): no unit, no merge leaf; a
    meeting is a question only in two places; a landing is one message. Bring it to Fable if a rule of `model/03` does not hold.
 4. **The documents of `build/06` §6** are brought in line when its table says, never all at once.
 5. **Open from the user's looks:** nothing.
-6. **Questions:** L1's are in `build/01` §6 (*L1, 5*: a leaf assigned to the user, a pulled check; *L1, 8c*; *L1, 8d*). `screens/02`'s were all answered on 2026-12-13 (`3cd8f1fb`) and are in the files.
-7. **The disk** had 6.1 GB free on 2026-12-23. Check `df -h` before each prompt; ask the user to free space below 3 GB; never delete.
+6. **Questions:** L1's are in `build/01` §6 (*L1, 5*: a pulled check, before a release has tasks). `screens/02`'s were all answered on 2026-12-13 (`3cd8f1fb`) and are in the files.
+7. **The disk** had 4.3 GB free on 2026-12-23, late. Check `df -h` before each prompt; ask the user to free space below 3 GB; never delete.
 
 **One planner at a time.** Two sessions planning in this tree at once edit the same files; the user names which one plans.
 
