@@ -143,6 +143,20 @@ impl Tour {
         self.stops.iter().find(|s| s.id == id)
     }
 
+    /// The ids of the route in reading order as they would be after `records` were appended: the one way the order is worked out (the replay's own),
+    /// so what a call would do to the order is read from here and not computed a second time.
+    pub fn order_after(&self, records: &[Record]) -> Vec<StopId> {
+        let mut replay = Replay {
+            tour: self.clone(),
+            flow: State::Writing,
+            finished: false,
+        };
+        for record in records {
+            replay.apply(0, record.clone());
+        }
+        replay.tour.stops.iter().map(|s| s.id).collect()
+    }
+
     /// The number on screen: the stop's place on the route, from 1.
     pub fn number(&self, id: StopId) -> Option<usize> {
         self.stops.iter().position(|s| s.id == id).map(|i| i + 1)

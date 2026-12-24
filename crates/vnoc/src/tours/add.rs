@@ -180,7 +180,7 @@ fn reached_by(
 ) -> (Option<StopId>, Option<u32>) {
     match (options.replace, options.from, replaced, filling) {
         (Some(_), None, Some(old), _) => (old.from, old.line),
-        // a planned stop: the call's `--from` wins (the fold moves the stop when it is another than the plan's), and so does its `--line`; what the
+        // a planned stop: the call's `--from` and `--line` win, but `plan_stop` refuses a `--from` that would change the order the stops are read in (the replay would move the stop); what the
         // call does not say is the plan's. The plan's line was a line of the plan's `--from`: it does not carry over to another stop
         (None, Some(call), _, Some(plan)) => (
             Some(call),
@@ -467,6 +467,17 @@ pub fn plan_stop(
         text: body.intro.clone(),
     })];
 
+    // the plan's order holds (07 §3): a planned stop's `--from` that would change the order the stops are read in is refused
+    if let (Some(from_id), Some(filled)) = (options.from, filling) {
+        let before: Vec<StopId> = tour.stops.iter().map(|s| s.id).collect();
+        let after = tour.order_after(&records);
+        if before != after {
+            return Err(vec![order_refusal(
+                tour, from_id, filled.id, &before, &after,
+            )]);
+        }
+    }
+
     records.extend(steps_of(
         &body,
         stop_id,
@@ -475,6 +486,38 @@ pub fn plan_stop(
         &hash_of,
     )?);
     Ok(records)
+}
+
+/// `--from s1 would move s5 from stop 5 to stop 4, before s4 (RunState.approve): leave --from out to keep the plan's order`. `before` and `after` are
+/// the route's ids in reading order without and with the call; the stop it jumps over is the one that is now next to it on the side it went to.
+fn order_refusal(
+    tour: &Tour,
+    from: StopId,
+    moved: StopId,
+    before: &[StopId],
+    after: &[StopId],
+) -> Refusal {
+    let at = |list: &[StopId]| list.iter().position(|id| *id == moved).unwrap_or(0);
+    let (was, now) = (at(before), at(after));
+    let named = |id: StopId| {
+        tour.stop(id)
+            .map_or(id.to_string(), |s| format!("{id} ({})", stop_name(s)))
+    };
+    // the stop that was in its new place is the one it jumps over (the stops nested in the moved one go with it)
+    let over = named(before[now]);
+    let side = if now < was {
+        format!("before {over}")
+    } else {
+        format!("after {over}")
+    };
+    refusal(
+        "--from",
+        format!(
+            "--from {from} would move {moved} from stop {} to stop {}, {side}: leave --from out to keep the plan's order",
+            was + 1,
+            now + 1
+        ),
+    )
 }
 
 /// The first planned stop on the route, in route order, whose name found now by [`find`] is `node`: what an `add` on that node fills (02 §4). `None`
@@ -1895,10 +1938,12 @@ mod tests {
             stop_of(&f.plan(&tour, "a.py::helper", "x.\n", from(1)).unwrap()).line,
             Some(5)
         );
-        // another `--from` and no line: `helper` is in the file s2
+        // another `--from` and no line: `helper` is in the file s2; that moves it from stop 2 to 4, past `Box`: the plan's order holds
+        let refused = f.plan(&tour, "a.py::helper", "x.\n", from(2)).unwrap_err();
+        assert_eq!(texts(&refused).len(), 1);
         assert_eq!(
-            stop_of(&f.plan(&tour, "a.py::helper", "x.\n", from(2)).unwrap()).line,
-            None
+            texts(&refused)[0],
+            "--from s2 would move s3 from stop 2 to stop 4, after s4 (Box): leave --from out to keep the plan's order"
         );
         // and a `--from` that does not contain it is refused
         let refused = f.plan(&tour, "a.py::Box", "x.\n", from(1)).unwrap_err();

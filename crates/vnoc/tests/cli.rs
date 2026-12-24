@@ -12524,8 +12524,61 @@ fn tour_plan_a_node_planned_twice_is_filled_in_route_order_and_an_unplanned_add_
     );
 }
 
+/// 07 §3, the plan's order holds: a stop that was not planned is free to take any `--from`, and a `--route` plan is filled as it was planned.
 #[test]
-fn tour_plan_add_with_a_line_and_a_from_wins_over_the_plan_and_moves_the_stop() {
+fn tour_plan_a_stop_that_was_not_planned_and_a_route_plan_are_not_refused_by_the_plans_order() {
+    // a plan of two; a third stop that is not in it goes under the first, ahead of the planned second
+    let root = sample_copy("tour-plan-free");
+    let tour = start_plan(&root, "retry", &[RETRY, REFUND]);
+    add_ok(&root, &tour, RETRY, &[], RETRY_BODY);
+    add_ok(
+        &root,
+        &tour,
+        ONE_TRY,
+        &["--from", "s1", "--line", "19"],
+        "one_try makes the one call.\n",
+    );
+    assert_eq!(
+        route_of(&root, &tour),
+        ["s1:0:written", "s3:1:written", "s2:0:planned"]
+    );
+    // a `--route` plan: the stops are filled with the `--from` and `--line` the route gave them
+    let root = sample_copy("tour-plan-route");
+    let json: Value = serde_json::from_str(&tour_ok(
+        &root,
+        &[
+            "start", "--title", "retry", "--route", RETRY, "--depth", "1", "--json",
+        ],
+    ))
+    .unwrap();
+    let tour = json["tour"].as_str().unwrap().to_string();
+    let planned = route_of(&root, &tour);
+    assert!(planned.len() >= 2, "{planned:?}");
+    add_ok(&root, &tour, RETRY, &[], RETRY_BODY);
+    let shown = tour_json(&root, &["show", &tour]);
+    let second = &shown["stops"][1];
+    let node = format!(
+        "{}::{}",
+        second["path"].as_str().unwrap(),
+        second["qualname"].as_str().unwrap()
+    );
+    let line = second["line"].as_u64().unwrap().to_string();
+    add_ok(
+        &root,
+        &tour,
+        &node,
+        &["--from", "s1", "--line", &line],
+        "It is what the first stop calls.\n",
+    );
+    assert_eq!(
+        route_of(&root, &tour)[..2],
+        ["s1:0:written", "s2:1:written"]
+    );
+}
+
+#[test]
+fn tour_plan_add_with_a_from_that_changes_nothing_is_taken_and_one_that_moves_a_planned_stop_is_refused()
+ {
     // flat plan `a b c`, then `add b --from a --line 19`: b is nested under a, and the route reads a, b, c
     let root = sample_copy("tour-plan-move");
     let tour = start_plan(&root, "retry", &[RETRY, ONE_TRY, CHARGE_ERROR]);
@@ -12546,7 +12599,7 @@ fn tour_plan_add_with_a_line_and_a_from_wins_over_the_plan_and_moves_the_stop() 
     assert_eq!(json["stops"][1]["from"], "s1");
     assert_eq!(json["stops"][1]["line"], 19);
 
-    // a plan of `a c b`: b moves up under a, with the stop planned under it
+    // a plan of `a c b`: `c` under `a` would move up past `b`
     let root = sample_copy("tour-plan-move-2");
     let tour = start_plan(&root, "retry", &[RETRY, REFUND, SERVICE_CLASS]);
     let out = run(vnoc(
@@ -12564,20 +12617,50 @@ fn tour_plan_add_with_a_line_and_a_from_wins_over_the_plan_and_moves_the_stop() 
             "s4:1:planned"
         ]
     );
-    add_ok(
+    // `c` given `--from s1` would be read before `b`: refused, and nothing is written (the plan's order holds)
+    let lines_before = tour_lines(&root, &tour).len();
+    let out = tour_add(
         &root,
         &tour,
         SERVICE_CLASS,
         &["--from", "s1", "--line", "19"],
         "OrderService is what retry_charge's caller is.\n",
     );
+    assert_eq!(code(&out), 2);
+    let err = text(&out.stderr);
+    assert!(
+        err.contains("--from s1 would move s3 from stop 3 to stop 2, before s2 (refund): leave --from out to keep the plan's order"),
+        "{err}"
+    );
+    assert_eq!(
+        tour_lines(&root, &tour).len(),
+        lines_before,
+        "nothing written"
+    );
     assert_eq!(
         route_of(&root, &tour),
         [
             "s1:0:written",
-            "s3:1:written",
-            "s4:2:planned",
-            "s2:0:planned"
+            "s2:0:planned",
+            "s3:0:planned",
+            "s4:1:planned"
+        ]
+    );
+    // the same `add` without `--from` is taken, in the plan's place
+    add_ok(
+        &root,
+        &tour,
+        SERVICE_CLASS,
+        &[],
+        "OrderService is what retry_charge's caller is.\n",
+    );
+    assert_eq!(
+        route_of(&root, &tour),
+        [
+            "s1:0:written",
+            "s2:0:planned",
+            "s3:0:written",
+            "s4:1:planned"
         ]
     );
     // the plan's line is not carried to another `--from`: without the call's own `--line` there is none

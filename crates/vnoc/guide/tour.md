@@ -124,7 +124,7 @@ good:  --same-as s2, one sentence: "Called again here, before the stock is taken
 bad:   a list or a code fence that retells the stop's own lines (they are on screen)
 good:  a list for things to tell apart; a fence for what is not on screen: an example call, a payload
 ```
-A diagram goes on the block (or detail) whose own lines branch, loop, retry or fan out (a choice between outcomes, a retry, a loop, tasks run in parallel), never on a block that only calls them: a ` ```mermaid ` flowchart of that flow, one per step at most, small (about 8 boxes, the code's own names). Asked for diagrams or a detailed tour: one on every block with such a flow; otherwise where it helps most.
+A diagram goes on the block (or detail) whose own lines branch, loop, retry or fan out (a choice between outcomes, a retry, a loop, tasks run in parallel), never on a block that only calls them: a ` ```mermaid ` flowchart of that flow, one per step at most, small (about 8 boxes, the code's own names). The first stop of a tour across files may draw its parts once, in reading order. Asked for diagrams or a detailed tour: one on every block with such a flow; otherwise where it helps most.
 One that retells a function's body is the same bad fence; draw the files and the calls between them:
 ```
 vnoc tour start --title "How an order is parsed" --question "how does an order get saved" --author claude-code
@@ -151,26 +151,19 @@ the plan does not do it for you.
   For more than one stop, start with `--plan <the stops of the first go, in reading order>` (a part, then what is under it, then the next part) and fill it with `add`, in that order:
   `vnoc tour start --title "…" --question "…" --author <your name> --plan <node> <node> …`. Stops are not reordered afterwards with `--replace`.
   The tree (`vnoc guide tour` and the skill: a goal, 2 to 5 parts, then the next level) and the plan are names only: write each stop's text right after reading its code.
-- `--from` moves a stop: it is read right after the stop it comes from, before the next one beside that. Give it to a child under its own part, and to all the parts of a level or to none.
-  Here `Line` was planned third, was given `--from s1`, and is read second:
+- A planned stop keeps its place: `add` refuses a `--from` that would change the order the stops are read in (exit 2, nothing written), and takes one that leaves it as it is, and any `--from` on a stop that was not planned.
+  Give `--from` to a child under its own part, and to all the parts of a level or to none. Here `Line` was planned third; `--from s1` would read it second:
 ```
 vnoc tour start --title "How an order is placed" --question "how is an order placed" --author claude-code --plan orders/service.py::OrderService.place orders/models.py::Order orders/models.py::Line
 vnoc tour add how-an-order-is-placed-7k2q orders/service.py::OrderService.place --body-file - <<'EOF'
 place is the front door of an order.
 EOF
-vnoc tour add how-an-order-is-placed-7k2q orders/models.py::Order --body-file - <<'EOF'
-An Order is its number and its lines.
-EOF
-vnoc tour add how-an-order-is-placed-7k2q orders/models.py::Line --from s1 --line 16 --body-file - <<'EOF'
+vnoc tour add how-an-order-is-placed-7k2q orders/models.py::Line --from s1 --line 16 --body-file - <<'EOF'  # exit 2
 A Line is one item and its price.
 EOF
-vnoc tour show how-an-order-is-placed-7k2q
-How an order is placed     writing · 3 stops · 3 steps · by claude-code · not pinned (being written)
-how-an-order-is-placed-7k2q · private · “how is an order placed”
-
- 1  s1  ƒ OrderService.place  orders/service.py:15-18  1 step
- 2  s3  └ ◆ Line              orders/models.py:4-11    1 step  ← s1 line 16
- 3  s2  ◆ Order               orders/models.py:14-21   1 step
+error: not written: 1 problem
+  fix them, then send the whole stop again
+    --from s1 would move s3 from stop 3 to stop 2, before s2 (Order): leave --from out to keep the plan's order
 ```
 `route` proposes a plan from the call tree:
 ```

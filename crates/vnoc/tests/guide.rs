@@ -996,13 +996,17 @@ fn the_tour_skill_plans_as_a_tree_and_the_first_go_is_eight_stops() {
         "at most 8 again, breadth first",
         "A stop with --from is read right after the stop it comes from: give it to a child under its part, and to all the parts of a level or to none.",
         "With the tree made, `vnoc tour start",
+        "Does each lead to the next, in the order things happen?",
+        "may draw its parts once, in reading order",
     ] {
         assert!(skill.contains(must), "`{must}` is not in the tour skill");
     }
     for must in [
         "at most 8 stops",
         "Go deeper into <a> (<n> stops) or <b> (<n> stops)?",
-        "moves a stop: it is read right after the stop it comes from",
+        "refuses a `--from` that would change the order the stops are read in",
+        "plan's order",
+        "may draw its parts once, in reading order",
         "to all the parts of a level or to none",
         "an order is placed in three steps",
     ] {

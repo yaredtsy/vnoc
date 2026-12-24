@@ -545,7 +545,7 @@ pub struct TourAddArgs {
         help = "the stop's text: a file, or - for standard input"
     )]
     pub body_file: String,
-    /// The stop this one was reached from, as printed by `add` and `show` (`s1`). Without `--line` it is containment: a method of the class, a file of the folder.
+    /// The stop this one was reached from, as printed by `add` and `show` (`s1`). Without `--line` it is containment: a method of the class, a file of the folder. On a planned stop, a `--from` that would change the order the stops are read in is refused (exit 2, nothing written): leave it out to keep the plan's order.
     #[arg(long, value_name = "STOP", conflicts_with = "to")]
     pub from: Option<crate::tours::StopId>,
     /// The line of the `--from` stop's node where the call is (the file's own line number).
