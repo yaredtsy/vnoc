@@ -218,6 +218,8 @@ def refusals(calls):
             else:
                 first = next((l for l in res.splitlines() if l.startswith("error")), res[:60])
                 reasons[reason_of(first)] += 1
+        elif c["error"] and c["tool"] == "Bash" and re.search(r"(^|\s)vnoc\s+tour\s", c["command"]):
+            reasons["host/other: " + reason_of((res.splitlines() or [""])[0])[:60]] += 1
         elif c["error"] and re.search(r"requires approval|require approval|haven't granted|requested permissions|was blocked|not allowed to use|permission", res, re.I):
             reasons["host: " + reason_of(c["command"])[:50]] += 1
     return reasons
@@ -344,12 +346,25 @@ def compare():
     say(f"wrote {OUT / 'compare.md'} and outlines.md ({len(rows)} runs)")
 
 
+def reharvest_counts():
+    """Recount the refusals of every kept run from its transcript (when the way of counting changed); the rest of summary.json stays."""
+    for d in sorted(OUT.glob("q[123]-*-n*")):
+        f = d / "summary.json"
+        calls, _, _ = calls_of(d)
+        row = json.loads(f.read_text())
+        row["refusals"] = dict(refusals(calls))
+        row["refusal_count"] = sum(row["refusals"].values())
+        f.write_text(json.dumps(row, indent=2, ensure_ascii=False) + "\n")
+
+
 def main():
     args = sys.argv[1:]
     if args[:1] == ["run"] and len(args) == 4 and args[1] in QUESTIONS and args[2] in ("old", "new"):
         run(args[1], args[2], int(args[3]))
     elif args[:1] == ["adopt"] and len(args) == 2:
         adopt(args[1])
+    elif args[:1] == ["recount"]:
+        reharvest_counts()
     elif args[:1] == ["compare"]:
         compare()
     else:
