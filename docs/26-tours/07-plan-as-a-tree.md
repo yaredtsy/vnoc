@@ -37,7 +37,7 @@ its result, the outline on the canvas, and has Stop.
 | 2 to 5 children | more than five side by side is a list, and nobody chose what matters: two of them belong under one name. One child is not a split: it stays with its parent |
 | never fill up to 5 | the number comes from the idea. Two parts are a good split |
 | breadth first | a stop budget spent down one branch leaves the other parts unexplained. The user can ask for one branch to its end |
-| read as the tree grows | wide first (`vnoc show`, `git show --stat`, `vnoc grep`), then the code of the parts that stay. Code of a part that was cut is not read |
+| read as the tree grows | wide first (`vnoc show`, `git show --stat`, `vnoc grep`), then the code of the parts that stay, only as far as it takes to name the stops. Each stop's code is read in full just before its `add`: the user waits in front of an empty canvas until `start`. Code of a part that was cut is not read |
 | a piece under no part is cut | "which part does this explain?" is the test, not "is it in the diff?" |
 
 **One function** ("walk me through `retry_charge`") is the same tree inside one stop: its `##` blocks are the parts, 2 to 5, its `###` blocks their children.
@@ -60,12 +60,20 @@ change the order in which the tour's stops are read, exit 2, nothing written:
 `--from s1 would move s5 from stop 5 to stop 4, before s4 (RunState.approve): leave --from out to keep the plan's order`. A `--from` that leaves the order as it is, is taken. So is any `--from` on a stop that was not planned,
 and what `--route` and `tour plan --from` put there. Tours already written read as before.
 
+**A stop added later** (*go deeper*) goes on from a stop that is there: `--from <that stop> --line <the line there that leads to it>` puts it right after that stop. The line need not be a direct call: the line that wakes a worker leads to the worker. Without
+`--from` it is read last, after the end of the story, which is where the first trial's three added stops went (they belonged between stops 5 and 6).
+
 A stop opens with how it follows from the one before, when that is not plain from the code.
 
 ## 4. The first go
 
 At most **8 stops**: the first stop, every part, then the next level, what the question needs most first. If the tree has more, the agent finishes the tour and asks one question, naming the
-branches, not the number of levels: "Go deeper into *what is never deleted* (2 stops) or *how a read rebuilds the copies* (3 stops)?" On a yes it adds to the same tour, again at most 8, again breadth first.
+branches, not the number of levels: "Go deeper into *what is never deleted* (2 stops) or *how a read rebuilds the copies* (3 stops)?" On a yes it adds to the same tour, again at most 8, again breadth first,
+each stop in its place (§3).
+
+`finish` reminds the agent, because the skill alone was not enough (one of two tours on a question that was too big ended without the question). When the tour has 8 written stops or more, its first `ask the user` line, before the one on IDs, is:
+`ask the user  which part to open next, if you left any out: "Go deeper into <a> or <b>?" (not when they set the size)`
+It decides nothing: the tool cannot know what was left out. The exit code and the JSON's other fields stay as they are.
 
 | Case | What happens |
 |---|---|
@@ -73,7 +81,7 @@ branches, not the number of levels: "Go deeper into *what is never deleted* (2 s
 | the user named a depth, a size, one branch, or asked for all of it | that, with no question. 40 stops is the most a tour holds |
 | a folder or a whole project | the same: 8 stops that show the whole of it, then the question. It is not asked first |
 
-8 and not 12: the first stop and up to five parts are six; two are left for what matters most below them. It is a first number, and the trial may move it.
+8 and not 12: the first stop and up to five parts are six; two are left for what matters most below them. The trial kept it: the T3 Code storage change fits in exactly 8 with nothing the answer needs left out.
 
 ## 5. Pages
 
@@ -92,7 +100,7 @@ In your head, before the first command: never print it, save it or ask the user 
 1. **The goal:** what the user wants to understand, and the answer in one sentence.
 2. **Split it into 2-5 parts** that together give that answer. For each: what it explains, what it needs from the part before, what it leaves to the others. More than five: two of them belong under one name. Only one: not a split, keep it with its parent. Never fill up to five.
 3. **Look at that level:** is something missing that the answer needs (what is *not* done, what can go wrong)? Do two parts explain the same thing? Does each lead to the next, in the order things happen?
-4. **Then the next level, across all parts, before any level below it** (breadth first): read the code of each part the question needs opened, split it again into 2-5, and look again.
+4. **Then the next level, across all parts, before any level below it** (breadth first): read of each part the question needs opened only what it takes to name its children, split it again into 2-5, and look again. The full read is just before each stop: until `start` the user sees nothing.
 5. **Stop splitting** when a piece is one idea that fits one stop, or the question does not need it. A piece that explains no part is left out.
 
 The goal is the first stop: its intro is the answer and the names of the parts, in order, and leaves the explaining to them. A part is a stop; its children are the stops after it, or blocks of it when they are in the same function.
@@ -116,7 +124,7 @@ In *The text of a stop*, the `--from` line gains at its end: `A stop with --from
 ```markdown
 ## How big
 The first go is at most 8 stops: the first stop, every part, then the next level, what the question needs most first. Never one branch to its end while another part is unopened.
-More in the tree: finish, then ask one question that names the branches: `Go deeper into <a> (<n> stops) or <b> (<n> stops)?` On a yes, `add` to the same tour, at most 8 again, breadth first, and `finish`.
+More in the tree: finish, then ask one question that names the branches: `Go deeper into <a> (<n> stops) or <b> (<n> stops)?` On a yes, `add` to the same tour, at most 8 again, breadth first, and `finish`. Give each new stop `--from <the stop it goes on from> --line <the line there that leads to it>`, or it is read last.
 The user named a depth, a size, one branch or all of it: do that, and do not ask. `vnoc tour route <node> --depth 2` gives the sizes of a call tree.
 ```
 
@@ -172,3 +180,16 @@ So the second round is on Opus, and on a question that is too big:
 
 **It passes when,** on q1, q2 and o1 to o3: no more than 8 stops; the first stop gives the answer and names the parts; no level has more than five; no stop that explains no part; siblings are read beside each other; a question with named
 branches when there is more; and no less of the answer than the old tours give. On o3: it stops at 8 or fewer with every part opened, and asks; on o4 it adds to the same tour. On q3: a small function is still a small tour.
+
+Opus on o1 to o4, Sonnet on o3 (`runs/tree2/`): all new tours have 8 stops, the first stop gives the answer and names the parts, no planned stop is read out of its place. New o1 gives more of the answer than old o1 (what is never touched, that deleting does
+not shrink the file by itself, one stop for each pass). Three things did not pass, each once: Opus read the code of all eight stops before `start` on o3 (332 seconds of empty canvas); Sonnet named what it skipped on o3 and did not ask; the stops added on o4 are read last.
+
+The third round is on those three:
+
+| # | Question | Runs |
+|---|---|---|
+| r1 | o3's | 2 on Opus, 2 on Sonnet |
+| r2 | the same sessions: "yes, go deeper into the first one" | each r1 that asked |
+| r3 | o1's | 1 on Opus |
+
+**It passes when** every r1 asks the question with named parts; every r2 adds to the same tour with the new stops read beside the stop they go on from; on r1 the first stop is on the canvas within 150 seconds; and r3 is still 8 stops or fewer with every part.
