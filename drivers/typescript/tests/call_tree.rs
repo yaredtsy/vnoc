@@ -194,6 +194,64 @@ fn a_tsx_entry_is_walked_through_its_jsx() {
     assert_eq!(callees(label), ["helper"], "{app}");
 }
 
+/// The analyzer's `typescript-v0.6.0`: a call of a name that holds a wrapped function is a call of that function, when the wrapper's types (`wrap`, `named`)
+/// or a shipped stub (React's `memo`) say the name is the function. Before, each of these was a call of nothing in the project.
+#[test]
+fn a_call_of_a_wrapped_function_reaches_it() {
+    let p = small(&[
+        (
+            "src/wrappers.ts",
+            "export declare function wrap<T>(f: T): T;\n\
+             export declare function named(name: string): <A extends unknown[], R>(f: (...args: A) => R) => (...args: A) => R;\n",
+        ),
+        (
+            "node_modules/react/index.d.ts",
+            "export declare function memo<P>(component: (props: P) => unknown): { (props: P): unknown; displayName?: string };\n",
+        ),
+        (
+            "node_modules/react/package.json",
+            r#"{ "name": "react", "version": "19.0.0", "types": "index.d.ts" }"#,
+        ),
+        (
+            "src/main.ts",
+            "import { memo } from \"react\";\n\
+             import { named, wrap } from \"./wrappers\";\n\
+             function log() {}\n\
+             const record = named(\"record\")((event: string) => { log(); });\n\
+             const save = wrap(() => { log(); });\n\
+             const Row = memo((props: { id: number }) => { log(); return null; });\n\
+             export function main() {\n  record(\"x\");\n  save();\n  Row({ id: 1 });\n}\n",
+        ),
+    ]);
+    let mut d = Driver::start();
+    let main = d.tree(&p.root, "src/main.ts", "main").unwrap();
+    assert_eq!(callees(&main), ["record", "save", "Row"], "{main}");
+    for call in children(&main) {
+        assert_eq!(call["target"]["file"], "src/main.ts", "{call}");
+        assert_eq!(callees(call), ["log"], "and it is walked into: {call}");
+    }
+    d.finish();
+}
+
+/// The analyzer's `typescript-v0.6.0`: what a call returns is followed. Before, `make().load()` stopped at `make`.
+#[test]
+fn a_call_on_what_a_factory_returns_reaches_the_function_it_gave_back() {
+    let p = small(&[(
+        "src/main.ts",
+        "function log() {}\n\
+         function make() {\n  return { load: () => { log(); } };\n}\n\
+         function hook() {\n  const save = () => { log(); };\n  return { save };\n}\n\
+         export function main() {\n  make().load();\n  const { save } = hook();\n  save();\n}\n",
+    )]);
+    let mut d = Driver::start();
+    let main = d.tree(&p.root, "src/main.ts", "main").unwrap();
+    let names = callees(&main);
+    for reached in ["make.<locals>.load", "hook.<locals>.save"] {
+        assert!(names.iter().any(|n| *n == reached), "{reached}: {names:?}");
+    }
+    d.finish();
+}
+
 #[test]
 fn a_class_method_reaches_its_sibling_through_this() {
     let bump = tree("src/main.ts", "Counter.bump");

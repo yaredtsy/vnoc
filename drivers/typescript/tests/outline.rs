@@ -128,6 +128,37 @@ fn bad_params_get_32602_and_a_file_that_is_not_the_languages_is_named() {
     d.finish();
 }
 
+/// From the analyzer's `typescript-v0.5.0`: `const record = Effect.fn("record")(function* () { … })` is a def named by its holder. Before, none of these
+/// was a node, and in a codebase written that way (Effect, React hooks) most functions were missing.
+#[test]
+fn a_function_written_inside_the_call_that_a_name_holds_is_a_def() {
+    let mut d = Driver::start();
+    let out = outline_of(&mut d, "wrapped.ts");
+    assert_eq!(
+        parents(&out),
+        [
+            ("run", "", None),
+            ("record", "", None),
+            ("record.<locals>.inner", "record", Some("function")),
+            ("save", "", None),
+            ("Row", "", None),
+            ("Panel", "", None),
+            ("Panel.onSave", "Panel", Some("class")),
+            ("make", "", None),
+            ("make.<locals>.load", "make", Some("function")),
+            ("make.<locals>.clear", "make", Some("function")),
+        ],
+        "and `pick`, whose function calls nothing, and `total`, whose function is only an argument, are not"
+    );
+    assert!(
+        defs(&out)
+            .iter()
+            .all(|d| d["kind"] == "function" || d["qualname"] == "Panel"),
+        "{out}"
+    );
+    d.finish();
+}
+
 #[test]
 fn functions_are_defs_and_an_overloaded_one_is_one() {
     let mut d = Driver::start();
