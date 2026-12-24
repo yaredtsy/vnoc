@@ -208,3 +208,12 @@ The third round is with §4 as it is now:
 
 **It passes when** r1 has 10 to 20 stops with no hole in the story, asks once, and says what each part left would explain; its first stop is on the canvas within 150 seconds; r2 adds only that part, to the same tour, read beside the stop it goes on from; r3 is not longer than its question
 needs (no stop that explains no part); r4 changes stop 3 and nothing else; r5 asks nothing about size and leaves no part out; r6 is 1 to 3 stops with no question about size.
+
+**It passed** (`runs/tree3/`): r1 13, 15, 11 and 10 stops, and all four asked, naming what is left; r2 opened one part each time, in the same tour; r3 6 stops, with what is never touched and the #63550 fix as blocks of their own; r4 changed stop 3 only (compared text by text); r5 26 stops in five parts, no question
+about size; r6 1 stop.
+
+| Left for later | What was seen |
+|---|---|
+| the first stop on the canvas on a big question | Opus 626 and 454 seconds, Sonnet 136 and 153; the words "read only what it takes" did not change it. An idea: put the parts on the canvas first (`start --plan`), and plan the deeper stops (`tour plan --from`) while reading |
+| a part added from a stop that has children | it is read after all of that stop's children: once (r2, Opus) the provider's adapter came after the end of the story |
+| the canvas with a very long tour | Next takes about 0.1 s at stop 2, 30 and 150 of 200. The whole map is one column too thin to read (60 stops, 200 stops), and at 200 stops the bar of steps runs under Prev and Next |
