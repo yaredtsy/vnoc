@@ -59,3 +59,8 @@ Codex has no permission layer (`codex exec` never asks), so its rows say check 9
     tools/agent-trial/tree1.py compare          # runs/tree1/compare.md and outlines.md
 
 Kept in `runs/tree1/<q>-<old|new>-n<n>/` (git-ignored): transcript, the tour as JSON and `show --text`, the last message, `commands.txt`, `summary.json`. Counted, never judged.
+
+## TREE2: the second comparison, mostly on Opus
+
+`tree2.py` (docs/26-tours/prompts/TREE2.md §4, design 07 §7): `run o1|o2|o3 old|new opus|sonnet <n>` (20-minute cap, 5 minutes with no growth), `follow <o3 run>` (o4: "yes, the first one", `--resume` in that run's session and project), `compare`. The helpers are tree1.py's. Kept in `runs/tree2/` (git-ignored).
+
