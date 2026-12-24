@@ -5,7 +5,7 @@ plan as a tree
 ├── 1. what it is for          a reader who asked one thing
 ├── 2. the tree                goal · split · look · next level
 ├── 3. from tree to route      choosing is breadth first, reading is not
-├── 4. the first go            8 stops, then ask
+├── 4. how big                 the question sets it; a big one pauses at 10 to 20 stops and asks
 ├── 5. pages                   after the plan, one part each
 ├── 6. the texts               skill · guide tour · guide page · help
 └── 7. the trial               the same questions, before and after
@@ -65,23 +65,30 @@ and what `--route` and `tour plan --from` put there. Tours already written read 
 
 A stop opens with how it follows from the one before, when that is not plain from the code.
 
-## 4. The first go
+## 4. How big
 
-At most **8 stops**: the first stop, every part, then the next level, what the question needs most first. If the tree has more, the agent finishes the tour and asks one question, naming the
-branches, not the number of levels: "Go deeper into *what is never deleted* (2 stops) or *how a read rebuilds the copies* (3 stops)?" On a yes it adds to the same tour, again at most 8, again breadth first,
-each stop in its place (§3).
+**The question sets the size.** A small function is 1 to 3 stops, the T3 Code storage change about 8. A tour ends when its tree does; no stop is added to reach a number.
 
-`finish` reminds the agent, because the skill alone was not enough (one of two tours on a question that was too big ended without the question). When the tour has 8 written stops or more, its first `ask the user` line, before the one on IDs, is:
-`ask the user  which part to open next, if you left any out: "Go deeper into <a> or <b>?" (not when they set the size)`
-It decides nothing: the tool cannot know what was left out. The exit code and the JSON's other fields stay as they are.
+**A big one pauses between 10 and 20 stops.** Once past 10, the agent finishes at the first point where every part is explained to the same depth. 20 is the most before it asks. There is no hole in the middle of the story: a step that the next stop depends on is a stop, or a sentence in
+one. (With a limit of 8, all four tours had exactly 8 stops, and the one on the question that was too big said it had "skipped three hops" between its stops.)
 
-| Case | What happens |
+**Then it asks one question,** in the user's words and not in function names: what each part that is left would explain, about how many stops it is, and what the user can say.
+
+> Not covered yet: how the worker retries a failed start (about 3 stops), how attachments are saved (about 2). Should I go on with all of it, one part, or change something in the tour?
+
+| The user | What happens |
 |---|---|
-| the tree ends within 8 | no question. One line names what was left out on purpose, if anything was |
-| the user named a depth, a size, one branch, or asked for all of it | that, with no question. 40 stops is the most a tour holds |
-| a folder or a whole project | the same: 8 stops that show the whole of it, then the question. It is not asked first |
+| go on | `add` to the same tour, each stop in its place (§3), breadth first, with the same pause |
+| one part only | that part, the same way; the others stay closed |
+| change something | the stop is written again where it stands (`--replace`); nothing else moves |
+| says nothing about it, or asks something else | that is the answer. It is not asked again |
+| **set the size** at any time: a number, a depth, "only this", "all of it", "no limit" | exactly that. No pause, no question, no smaller tour with an explanation why |
 
-8 and not 12: the first stop and up to five parts are six; two are left for what matters most below them. The trial kept it: the T3 Code storage change fits in exactly 8 with nothing the answer needs left out.
+The user is never argued with, and the tool does not do it either: the most stops one tour holds goes from 40 to **200** (`MAX_STOPS`). That number is a guard against an agent that runs away, not advice; its refusal stays as it is worded. About 20 stops is 25 minutes of reading, which is why the pause is there when nobody set a size.
+
+`finish` reminds the agent, because the skill alone was not enough (one of two tours on the question that was too big ended without asking). When the tour has 10 written stops or more, its first `ask the user` line, before the one on IDs, is:
+`ask the user  what to open next, if anything is left: say what each part would explain; all of it, one part, or a change? (not when they set the size)`
+It decides nothing: the tool cannot know what was left out.
 
 ## 5. Pages
 
@@ -123,9 +130,13 @@ In *The text of a stop*, the `--from` line gains at its end: `A stop with --from
 
 ```markdown
 ## How big
-The first go is at most 8 stops: the first stop, every part, then the next level, what the question needs most first. Never one branch to its end while another part is unopened.
-More in the tree: finish, then ask one question that names the branches: `Go deeper into <a> (<n> stops) or <b> (<n> stops)?` On a yes, `add` to the same tour, at most 8 again, breadth first, and `finish`. Give each new stop `--from <the stop it goes on from> --line <the line there that leads to it>`, or it is read last.
-The user named a depth, a size, one branch or all of it: do that, and do not ask. `vnoc tour route <node> --depth 2` gives the sizes of a call tree.
+The question sets the size: a small function is 1-3 stops, and a tour ends when its tree does. Never add a stop to reach a number.
+**The user set it** (a number, a depth, one part, "all of it", "no limit"): do exactly that, with no pause and no question. `vnoc tour route <node> --depth 2` gives the sizes of a call tree.
+Nobody set it and the tree is big: pause between 10 and 20 stops. Past 10, finish at the first point where every part is explained to the same depth; never past 20, never one branch to its end while another part is unopened. No hole in the middle: a step the next stop depends on is a stop, or a sentence in one.
+Then ask one question that says what each part left would explain: `Not covered yet: how a failed start is retried (about 3 stops), how attachments are saved (about 2). Should I go on with all of it, one part, or change something in the tour?`
+- Go on, or one part: `add` to the same tour, by the same rule, and `finish`. Give each new stop `--from <the stop it goes on from> --line <the line there that leads to it>`, or it is read last.
+- A change: `add … --replace <stop>`, that stop only.
+- No answer to it: leave it, and do not ask again.
 ```
 
 *The loop*, step 3, its last line becomes: `After it, at most one line for what the user must know that the tour cannot say: what you left out on purpose, or the question of *How big*.`
@@ -135,7 +146,7 @@ The user named a depth, a size, one branch or all of it: do that, and do not ask
 - *Writing well* gains two pairs: a first stop that explains every part (bad) and one that gives the answer and names the parts (good); six stops side by side (bad) and three parts with a child each (good).
 - *The route*, *Planning*: the paragraph on a tour across files says what 6.1 says, with the rule on `--from`, and one run example of the refusal of §3.
 - *How big* says §4 above in the guide's words, with a run example of adding to a finished tour.
-- It says nothing about 12 stops, or about asking before the tour.
+- It says nothing about 8 or 12 stops, or about asking before the tour. The sizes list says 200 stops in a tour.
 
 ### 6.3 `crates/vnoc/guide/page.md`
 
@@ -178,18 +189,22 @@ So the second round is on Opus, and on a question that is too big:
 | o3 | T3 Code | "Give me a tour of how T3 Code's server runs a conversation, from the user's message to the stored answer." | 1 new on Opus, 1 new on Sonnet |
 | o4 | the same session as o3's | "yes, the first one" | goes on in the same tour |
 
-**It passes when,** on q1, q2 and o1 to o3: no more than 8 stops; the first stop gives the answer and names the parts; no level has more than five; no stop that explains no part; siblings are read beside each other; a question with named
+**It passes when,** on q1, q2 and o1 to o3: no more than 8 stops (the limit then); the first stop gives the answer and names the parts; no level has more than five; no stop that explains no part; siblings are read beside each other; a question with named
 branches when there is more; and no less of the answer than the old tours give. On o3: it stops at 8 or fewer with every part opened, and asks; on o4 it adds to the same tour. On q3: a small function is still a small tour.
 
 Opus on o1 to o4, Sonnet on o3 (`runs/tree2/`): all new tours have 8 stops, the first stop gives the answer and names the parts, no planned stop is read out of its place. New o1 gives more of the answer than old o1 (what is never touched, that deleting does
 not shrink the file by itself, one stop for each pass). Three things did not pass, each once: Opus read the code of all eight stops before `start` on o3 (332 seconds of empty canvas); Sonnet named what it skipped on o3 and did not ask; the stops added on o4 are read last.
 
-The third round is on those three:
+The third round is with §4 as it is now:
 
 | # | Question | Runs |
 |---|---|---|
 | r1 | o3's | 2 on Opus, 2 on Sonnet |
-| r2 | the same sessions: "yes, go deeper into the first one" | each r1 that asked |
+| r2 | the same sessions: "only the first one" | each r1 that asked |
 | r3 | o1's | 1 on Opus |
+| r4 | r3's session: "stop 3 is not clear to me, make it simpler" | 1 |
+| r5 | q2's, and "Explain all of it, no limit on the stops." | 1 on Opus |
+| r6 | q3's `t1` (a small function) | 1 on Sonnet |
 
-**It passes when** every r1 asks the question with named parts; every r2 adds to the same tour with the new stops read beside the stop they go on from; on r1 the first stop is on the canvas within 150 seconds; and r3 is still 8 stops or fewer with every part.
+**It passes when** r1 has 10 to 20 stops with no hole in the story, asks once, and says what each part left would explain; its first stop is on the canvas within 150 seconds; r2 adds only that part, to the same tour, read beside the stop it goes on from; r3 is not longer than its question
+needs (no stop that explains no part); r4 changes stop 3 and nothing else; r5 asks nothing about size and leaves no part out; r6 is 1 to 3 stops with no question about size.
