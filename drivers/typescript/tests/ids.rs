@@ -57,6 +57,30 @@ fn a_block_without_tags_gets_the_line_before_its_closing_line() {
 }
 
 #[test]
+fn a_wrapped_function_gets_its_id_above_the_const_that_holds_it() {
+    let mut d = Driver::start();
+    let after = planned(
+        &mut d,
+        "import { fn } from \"./fn\";\n\n/** Notes one event. */\nconst record = fn(\"record\")(function* () {\n  run();\n});\n",
+        "record",
+    );
+    assert!(
+        after.ends_with("*/\nconst record = fn(\"record\")(function* () {\n  run();\n});\n"),
+        "the marker is in the block above, the code is as it was: {after}"
+    );
+    let after = planned(
+        &mut d,
+        "import { wrap } from \"./wrap\";\n\nconst save = wrap(() => {\n  run();\n});\n",
+        "save",
+    );
+    assert_eq!(
+        after,
+        "import { wrap } from \"./wrap\";\n\n/** ID: ID1 */\nconst save = wrap(() => {\n  run();\n});\n"
+    );
+    d.finish();
+}
+
+#[test]
 fn a_block_with_tags_gets_the_line_before_the_first_tag() {
     let mut d = Driver::start();
     let after = planned(

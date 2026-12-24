@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.0
+
+TypeScript: wrapped functions, and deeper call trees.
+
+### TypeScript and JavaScript
+
+- **A function written inside a wrapper is a function on the canvas.** `const save = useCallback(() => { … }, [])`, `const Row = memo((props) => …)`,
+  `const record = Effect.fn("record")(function* () { … })`: each is a node with its own code, docs, ID and call tree. Before, these were missing, and in a project
+  written with Effect or React hooks that was a large part of the code (T3 Code's server and packages: 38,256 functions, 27,229 before).
+- **Functions in an object that a function returns** are nodes too: `return { load: () => { … } }`.
+- **Call trees go through wrappers:** a call of `save()`, `record("x")` or `<Row />` reaches the function inside. V-NOC reads this from the wrapper's types, and knows React's
+  `memo` and `forwardRef`.
+- **Call trees follow what a call returns:** `makeStore().load()`, `const { save } = useSaver(); save()`.
+- **A function declared inside a wrapped function has a longer name**, with the wrapper's name in it (`Panel.<locals>.save.<locals>.format`). A doc with an `ID:` line follows by itself.
+  A doc attached without one (`--no-marker`) shows as Missing: point it at the function again with Relink or `vnoc relink`.
+
+### Known limits
+
+- A call tree that starts at an inner function does not follow a value its outer function made (`const store = makeStore()` outside, `store.load()` inside).
+  Start at the outer function to see those calls.
+
 ## 0.5.2
 
 HTML docs, the follow-up.

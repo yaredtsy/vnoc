@@ -197,6 +197,21 @@ all three systems before the next (`gh workflow run ci.yml --ref typescript-driv
 - `Sessions::ensure` (`6b6d696`) refreshes the kept configured sessions of the root before opening another; a file created after its
   program opened is served without a new open.
 
+### Re-pinned for 0.6.0 (2026-12-24): the analyzer's `typescript-v0.6.0` (`3fde6c7`)
+
+The pin moves two tags, from `typescript-v0.4.0`. No driver code changes: the wire format is still 2, the stack still 32 MiB, `Session::open` uses the shipped
+stubs (React's `memo` and `forwardRef`) by itself.
+
+- **New defs** (`typescript-v0.5.0`): a function written inside the call that a name holds (`const record = Effect.fn("record")(function* …)`), and an arrow in a literal a
+  function gives back. A wrapper counts only when its callee is bound at the top of the file (an import, a top-level declaration).
+- **Renames**: a def inside a wrapped function, or inside an arrow of an object literal, gained a `.<locals>.` scope. A doc with a marker follows; one attached by name is Missing
+  and is relinked. No migration (the user, 2026-12-04).
+- **Calls** (`typescript-v0.6.0`): a call of a wrapped name reaches its function; what a call returns is followed.
+- **Limit**: a tree whose entry is an inner def does not know what its outer function's variables hold, so `steps.run()` with `const steps = make()` outside stops there.
+  Wrapped or plain alike. T3 Code's `ProjectionMaintenance.pruneSteps` is an example: it prints no calls and makes three.
+- **Measured** on T3 Code at `82b9c81219`, server and packages, 3,614 files, with Effect's types: 27,229 → 38,256 functions; a call tree of `makeStepRetention` as a whole CLI run
+  3.6 → 3.8 s, 505 MB before and after; `vnoc status` 3.2 → 3.5 s.
+
 ## 6. To check on the way
 
 - **T1: the first build.** tsrs compiles a checker; the cold build and CI cache matter. If a CI job gets too slow, say so with the numbers;
