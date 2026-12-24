@@ -198,8 +198,10 @@ Earlier prompts are in git (`git log -p -- docs/29-tasks/HANDOFF.md`).
 1. **L1, written out in `loop/5-build/2-l1.md`**: fifteen commits, one prompt each, the ground first. It is TK7. What L0 found is in
    `1-slices.md` §3. FR1 to FR9, M1, DOC1, TF1 and LOOK1 are done. Commits 1 to 8b, 8d and 9
    are done, and reviewed. A real agent
-   ran it on 2026-12-23 ([`loop/4-measure/3`](loop/4-measure/3-the-first-runs.md)). **Next: 9b**, what those runs showed to be missing (its §4) and
-   `tools/tasks-watch` (its §5): not written out, three of its picks wait for the user. The user
+   ran it on 2026-12-23 ([`loop/4-measure/3`](loop/4-measure/3-the-first-runs.md)). Three models ran a harder plan on
+   2026-12-24, with the tool and without ([`loop/4-measure/4`](loop/4-measure/4-the-trial.md)). **Next: 9b**, the four things that come before any release
+   (its §5, 1 to 4), and the two mends of 9; **then 9c**, the rest of its §5, the picks of `4-measure/3` §4 and `tools/tasks-watch`. Neither is written out:
+   some picks wait for the user. Then the same trial again (`../vnoc-tasks-try/trial/`). The user
    watches a real agent work the likes plan; then 10; then 8c and 11, written out after what was seen. For each commit after it: read the code it names; bring what
    it leaves open as rows of `build/01` §6, each with your pick; write it out (files, tests, the examples of `storage/02` and
    `agents/02` that change in the same commit, the commit message); write its prompt; review its report against the diff and

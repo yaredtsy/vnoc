@@ -83,4 +83,4 @@ scene 4 is its case.
 | **what the tool did wrong** | `--unexpected` gets it already. The skill adds: *a `vnoc` command, a brief or a message that misled you belongs there too* |
 | **what it is worth** | each run of the benchmark keeps its record, and the friction list is one of its numbers: it falls from one version of the skill to the next, or the change did nothing |
 
-Back: [`2-report-and-benchmark.md`](2-report-and-benchmark.md)
+Next: [`4-the-trial.md`](4-the-trial.md) · Back: [`2-report-and-benchmark.md`](2-report-and-benchmark.md)

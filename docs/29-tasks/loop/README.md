@@ -45,7 +45,8 @@ loop
 ├── 4-measure/              WHAT IT COST, AND DID IT HELP
 │   ├── 1-the-ledger.md         context given · spend by phase · where each number comes from
 │   ├── 2-report-and-benchmark.md   the report of a task · the benchmark of the tool
-│   └── 3-the-first-runs.md     a real agent on Miniblog: what held, what was missing, how it is watched
+│   ├── 3-the-first-runs.md     a real agent on Miniblog: what held, what was missing, how it is watched
+│   └── 4-the-trial.md          Haiku, Sonnet and Opus, with the tool and without: what it gave, what it did not, what comes before a release
 └── 5-build/                THE ORDER
     ├── 1-slices.md             three phases, L0 to L9, each slice ending with a real agent and a number
     └── 2-l1.md                 L1, written out: fifteen commits, the ground first
