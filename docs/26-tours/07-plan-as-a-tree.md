@@ -1,0 +1,154 @@
+# 26.07 A tour is planned as a tree, from the question down
+
+```
+plan as a tree
+├── 1. what it is for          a reader who asked one thing
+├── 2. the tree                goal · split · look · next level
+├── 3. from tree to route      choosing is breadth first, reading is not
+├── 4. the first go            8 stops, then ask
+├── 5. pages                   after the plan, one part each
+├── 6. the texts               skill · guide tour · guide page · help
+└── 7. the trial               the same questions, before and after
+```
+
+Read with [`04-skill.md`](04-skill.md) (what the skill must get right). Where the two differ on planning and size, this file wins.
+
+## 1. What it is for
+
+A tour answers what its reader wants to understand. Without a plan of ideas, an agent lists the functions it met, explains each one as fully as the
+next, and stops at the number the skill names. Two tours made with 0.5.2 and 0.6.0 (openai-agents, 11 stops; T3 Code, 12 stops) show it: in the second, four HTML pages were
+written before the tour was planned, the canvas stayed empty for 15 of 19 minutes, three stops did not answer the question, and *what is never deleted*
+was read at stop 7, four stops after *what is deleted*.
+
+## 2. The tree
+
+The tree is the agent's own: it is made while it reads, before `vnoc tour start`. It is not printed, not saved, and not put before the user for approval. The user sees
+its result, the outline on the canvas, and has Stop.
+
+1. **The goal.** What the user wants to understand, and the answer in one sentence.
+2. **Split it into 2 to 5 parts** that together give that answer. Each part has: what it explains · what it needs from the part before · what it leaves to the others.
+3. **Look at the level** before going down. Is something missing that the answer needs, above all what is *not* done and what can go wrong? Do two parts explain the same
+   thing? Does each lead to the next?
+4. **The next level, across all parts, before any level below it.** Each part that the question needs opened is split again, 2 to 5. Then step 3 for that level. Then the next.
+5. **Stop splitting** when a piece is one idea that fits one stop, or when the user's question does not need it.
+
+| Rule | Why |
+|---|---|
+| 2 to 5 children | more than five side by side is a list, and nobody chose what matters: two of them belong under one name. One child is not a split: it stays with its parent |
+| never fill up to 5 | the number comes from the idea. Two parts are a good split |
+| breadth first | a stop budget spent down one branch leaves the other parts unexplained. The user can ask for one branch to its end |
+| read as the tree grows | wide first (`vnoc show`, `git show --stat`, `vnoc grep`), then the code of the parts that stay. Code of a part that was cut is not read |
+| a piece under no part is cut | "which part does this explain?" is the test, not "is it in the diff?" |
+
+**One function** ("walk me through `retry_charge`") is the same tree inside one stop: its `##` blocks are the parts, 2 to 5, its `###` blocks their children.
+
+## 3. From tree to route
+
+| In the tree | On the route |
+|---|---|
+| the goal | the first stop: the node where it starts. Its intro is the answer and the parts by name, in order; nothing of what the parts explain |
+| a part | a stop on the node that shows it best |
+| a child | a stop after its part; or a block of the part's stop, when it is in the same function |
+
+**Choosing** goes level by level. **Reading** goes part by part: a part, what is under it, then the next part. `--plan` takes the reading order.
+
+`--from` moves a stop: it is read right after the stop it comes from, before the next one beside that. So it is given to a child under its own part, and to all the parts of a level or to
+none of them. (In the T3 Code tour the parts called from `pruneSteps` had it and the part on `makeStepRetention` did not: planned third, it was read seventh.)
+
+A stop opens with how it follows from the one before, when that is not plain from the code.
+
+## 4. The first go
+
+At most **8 stops**: the first stop, every part, then the next level, what the question needs most first. If the tree has more, the agent finishes the tour and asks one question, naming the
+branches, not the number of levels: "Go deeper into *what is never deleted* (2 stops) or *how a read rebuilds the copies* (3 stops)?" On a yes it adds to the same tour, again at most 8, again breadth first.
+
+| Case | What happens |
+|---|---|
+| the tree ends within 8 | no question. One line names what was left out on purpose, if anything was |
+| the user named a depth, a size, one branch, or asked for all of it | that, with no question. 40 stops is the most a tour holds |
+| a folder or a whole project | the same: 8 stops that show the whole of it, then the question. It is not asked first |
+
+8 and not 12: the first stop and up to five parts are six; two are left for what matters most below them. It is a first number, and the trial may move it.
+
+## 5. Pages
+
+A page draws one part and is linked from that part's stop; no two pages draw the same thing. The overview page, if there is one, belongs to the first stop. Order of work: the tree,
+`start --plan` (the outline is on the canvas), then for each stop its page, if it has one, and its text. `vnoc doc new` writes an ID line into the code: the lines are read again before `add`.
+
+## 6. The texts
+
+### 6.1 `skills/vnoc-tour/SKILL.md`
+
+A new section between the opening paragraph and *The loop*:
+
+```markdown
+## Plan it as a tree first
+In your head, before the first command: never print it, save it or ask the user to approve it.
+1. **The goal:** what the user wants to understand, and the answer in one sentence.
+2. **Split it into 2-5 parts** that together give that answer. For each: what it explains, what it needs from the part before, what it leaves to the others. More than five: two of them belong under one name. Only one: not a split, keep it with its parent. Never fill up to five.
+3. **Look at that level:** is something missing that the answer needs (what is *not* done, what can go wrong)? Do two parts explain the same thing? Does each lead to the next?
+4. **Then the next level, across all parts, before any level below it** (breadth first): read the code of each part the question needs opened, split it again into 2-5, and look again.
+5. **Stop splitting** when a piece is one idea that fits one stop, or the question does not need it. A piece that explains no part is left out.
+
+The goal is the first stop: its intro is the answer and the names of the parts, in order, and leaves the explaining to them. A part is a stop; its children are the stops after it, or blocks of it when they are in the same function.
+For one function, the parts are its `##` blocks and their children its `###` blocks.
+```
+
+*The loop*, step 1 begins `With the tree made, …`. The paragraph that begins *For a tour across files* becomes:
+
+```markdown
+For more than one stop, start with `--plan <the stops of the first go, in reading order>` (a part, then what is under it, then the next part) and fill it with `add`, in that order:
+`vnoc tour start --title "…" --question "…" --author <your name> --plan <node> <node> …`. Stops are not reordered afterwards with `--replace`. The tree and the plan are names only: write each stop's text right after reading its code.
+Asked for pages too: `start --plan` first, then each page just before its stop. A page draws one part. `vnoc doc new` adds an ID line to the code, so read the lines again before `add`.
+```
+
+In *The text of a stop*, the `--from` line gains at its end: `A stop with --from is read right after the stop it comes from: give it to a child under its part, and to all the parts of a level or to none.`
+
+*How big* becomes:
+
+```markdown
+## How big
+The first go is at most 8 stops: the first stop, every part, then the next level, what the question needs most first. Never one branch to its end while another part is unopened.
+More in the tree: finish, then ask one question that names the branches: `Go deeper into <a> (<n> stops) or <b> (<n> stops)?` On a yes, `add` to the same tour, at most 8 again, breadth first, and `finish`.
+The user named a depth, a size, one branch or all of it: do that, and do not ask. `vnoc tour route <node> --depth 2` gives the sizes of a call tree.
+```
+
+*The loop*, step 3, its last line becomes: `After it, at most one line for what the user must know that the tour cannot say: what you left out on purpose, or the question of *How big*.`
+
+### 6.2 `crates/vnoc/guide/tour.md`
+
+- *Writing well* gains two pairs: a first stop that explains every part (bad) and one that gives the answer and names the parts (good); six stops side by side (bad) and three parts with a child each (good).
+- *The route*, *Planning*: the paragraph on a tour across files says what 6.1 says, with the rule on `--from`, and one run example where a planned stop is read in another place because it was given `--from`.
+- *How big* says §4 above in the guide's words, with a run example of adding to a finished tour.
+- It says nothing about 12 stops, or about asking before the tour.
+
+### 6.3 `crates/vnoc/guide/page.md`
+
+Today it knows one shape: a column 340 units wide. Added, under *Make it*:
+
+```markdown
+- **A wide scene** (the user asked for the wide docs tab, an isometric or a moving picture): the `viewBox` is about 1000 × 560 and the scene, its buttons and its one-line caption fit one screen of 1190 × 600 with no scrolling; `main` gets no narrow `max-width`. In a narrow panel the scene goes in a `.scroll` box.
+  Text sits in clear space, never over a shape or another text: look at the start, the busiest moment and the end of Play, because shapes move under a label that does not.
+  What can be clicked is the whole shape: give the lines and texts drawn over it `pointer-events: none`. The clicked one is marked, and a colour means one thing, named in a legend.
+```
+
+### 6.4 The help of two commands
+
+`vnoc tour add --help` gives old budgets (160 / 280 / 480 and 160 / 280 / 600) and says no list, table, code fence or link; the command takes 240 / 420 / 720 and 240 / 420 / 900, and Markdown.
+`vnoc tour start --help` says the title is usually the node's name; the skill and the guide say never. Both say what the guide says.
+
+## 7. The trial
+
+The same questions with the skill of `main` and with this one, the same model, no pages asked for (they cost most and are judged in the film's run).
+
+| # | Project | Question | Runs |
+|---|---|---|---|
+| q1 | T3 Code, three commits | "Walk me through what the last two commits did to make T3 Code's database smaller." | 2 old, 2 new |
+| q2 | openai-agents v0.26.0 | "Walk me through how a run pauses for a tool approval and picks up again." | 2 old, 2 new |
+| q3 | the sample | `t1` (a small function), `t3` (a folder), `t4` (across files), `t5` (a long function), `t11` | 1 new each |
+
+Counted: stops, stops at the top, children of each stop, depth, the place on the route of each planned stop, refusals, seconds until the first stop is on the canvas, the question at the end. Judged by the
+reviewer: does the first stop give the answer; which part does each stop explain; what is missing; what repeats; what is false.
+
+**It passes when,** on q1 and q2: no more than 8 stops; the first stop gives the answer and names the parts; no level has more than five; no stop that explains no part; siblings are read beside each other; a question with named
+branches when there is more; and no less of the answer than the old tours give. On q3: a small function is still a small tour.
