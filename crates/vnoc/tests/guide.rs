@@ -994,8 +994,13 @@ fn the_tour_skill_plans_as_a_tree_and_the_first_go_is_eight_stops() {
         "Never one branch to its end while another part is unopened",
         "`Go deeper into <a> (<n> stops) or <b> (<n> stops)?`",
         "at most 8 again, breadth first",
+        "Give each new stop `--from <the stop it goes on from> --line <the line there that leads to it>`, or it is read last.",
+        "read of each part the question needs opened only what it takes to name its children",
+        "The full read is just before each stop: until `start` the user sees nothing.",
         "A stop with --from is read right after the stop it comes from: give it to a child under its part, and to all the parts of a level or to none.",
         "With the tree made, `vnoc tour start",
+        "The full read is just before each stop: until `start` the user sees nothing.",
+        "Give each new stop `--from <the stop it goes on from> --line <the line there that leads to it>`, or it is read last.",
         "Does each lead to the next, in the order things happen?",
         "may draw its parts once, in reading order",
     ] {
@@ -1009,6 +1014,9 @@ fn the_tour_skill_plans_as_a_tree_and_the_first_go_is_eight_stops() {
         "may draw its parts once, in reading order",
         "to all the parts of a level or to none",
         "an order is placed in three steps",
+        "Until `start` the user sees nothing",
+        "is read right after that stop; without `--from` it is read last",
+        "`finish` also reminds you of the question",
     ] {
         assert!(
             guide.to_lowercase().contains(&must.to_lowercase()),

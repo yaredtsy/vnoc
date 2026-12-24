@@ -238,6 +238,8 @@ ask the user  not pinned: 2 files have changes that are not committed       vnoc
 
 A line that starts with `ask the user` is for the agent to pass on as a question, not to act on ([`04`](04-skill.md) §3).
 
+A tour of **8 written stops or more** (planned ones do not count) gets one more such line, first, on a `finish` that prints the others: `ask the user  which part to open next, if you left any out: "Go deeper into <a> or <b>?" (not when they set the size)`. It decides nothing; the number is `ASK_WHICH_PART_AT` ([`07`](07-plan-as-a-tree.md) §4). With `--json` it is `which_part`: `{state: "ask", written, line}`.
+
 **Stop, from the agent's side.** The reader pressed `■`; the core wrote `halt`. The agent's next `add`, `plan`, `drop` or `finish` on
 that tour is refused, exit `1`:
 

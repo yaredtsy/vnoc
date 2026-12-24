@@ -9719,6 +9719,83 @@ fn finish_ok(root: &Path, tour: &str, flags: &[&str]) -> String {
     tour_ok(root, &args)
 }
 
+const FILES_FOR_STOPS: [&str; 10] = [
+    "api/health.py",
+    "api/app.py",
+    "api/routes.py",
+    "orders/service.py",
+    "orders/models.py",
+    "orders/parse.py",
+    "orders/report.py",
+    "orders/status.py",
+    "billing/tax.py",
+    "billing/charge.py",
+];
+
+/// A tour of `n` stops, one file each, written (each says what the file is for in one sentence).
+fn tour_of_files(root: &Path, n: usize) -> String {
+    let tour = tour_start(root, "some files");
+    for file in &FILES_FOR_STOPS[..n] {
+        let out = tour_add(
+            root,
+            &tour,
+            file,
+            &[],
+            "This file is one part of the story.\n",
+        );
+        assert_eq!(code(&out), 0, "{file}: {}", text(&out.stderr));
+    }
+    tour
+}
+
+/// 07 §4: from 8 written stops on, `finish` reminds the agent to ask which part to open next, as the first of its `ask the user` lines.
+#[test]
+fn finish_reminds_to_ask_which_part_next_from_eight_written_stops() {
+    let reminder = "ask the user  which part to open next, if you left any out: \"Go deeper into <a> or <b>?\" (not when they set the size)";
+    // 7 stops: no reminder, the IDs line is the first
+    let root = sample_copy("tour-finish-seven");
+    let tour = tour_of_files(&root, 7);
+    let said = finish_ok(&root, &tour, &[]);
+    assert!(!said.contains("which part to open next"), "{said}");
+    assert!(said.contains("ask the user  7 stops have no ID"), "{said}");
+    // 8 stops: the reminder, before the one on IDs
+    let root = sample_copy("tour-finish-eight");
+    let tour = tour_of_files(&root, 8);
+    let said = finish_ok(&root, &tour, &[]);
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines[1], reminder, "{said}");
+    assert!(
+        lines[2].starts_with("ask the user  8 stops have no ID"),
+        "{said}"
+    );
+    // a second finish prints what it printed for the others: nothing
+    assert!(!finish_ok(&root, &tour, &[]).contains("ask the user"));
+    // as data
+    let root = sample_copy("tour-finish-eight-json");
+    let tour = tour_of_files(&root, 8);
+    let json = tour_json(&root, &["finish", &tour]);
+    assert_eq!(json["which_part"]["state"], "ask");
+    assert_eq!(json["which_part"]["written"], 8);
+    assert_eq!(json["which_part"]["line"], reminder);
+    // planned stops that were not written do not count: 7 written and 3 planned
+    let root = sample_copy("tour-finish-planned");
+    let tour = tour_of_files(&root, 7);
+    let out = run(vnoc(
+        &root,
+        &[
+            "tour",
+            "plan",
+            &tour,
+            FILES_FOR_STOPS[7],
+            FILES_FOR_STOPS[8],
+            FILES_FOR_STOPS[9],
+        ],
+    ));
+    assert_eq!(code(&out), 0, "{}", text(&out.stderr));
+    let said = finish_ok(&root, &tour, &[]);
+    assert!(!said.contains("which part to open next"), "{said}");
+}
+
 #[test]
 fn finish_with_ids_absent_or_ask_writes_nothing_and_says_the_line() {
     let root = sample_copy("tour-finish-ask");

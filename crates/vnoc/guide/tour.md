@@ -150,7 +150,7 @@ the plan does not do it for you.
   says so), and `finish` removes what is left.
   For more than one stop, start with `--plan <the stops of the first go, in reading order>` (a part, then what is under it, then the next part) and fill it with `add`, in that order:
   `vnoc tour start --title "…" --question "…" --author <your name> --plan <node> <node> …`. Stops are not reordered afterwards with `--replace`.
-  The tree (`vnoc guide tour` and the skill: a goal, 2 to 5 parts, then the next level) and the plan are names only: write each stop's text right after reading its code.
+  The tree (`vnoc guide tour` and the skill: a goal, 2 to 5 parts, then the next level) and the plan are names only. Until `start` the user sees nothing: read only what it takes to name the stops, and each stop's code in full just before its `add`.
 - A planned stop keeps its place: `add` refuses a `--from` that would change the order the stops are read in (exit 2, nothing written), and takes one that leaves it as it is, and any `--from` on a stop that was not planned.
   Give `--from` to a child under its own part, and to all the parts of a level or to none. Here `Line` was planned third; `--from s1` would read it second:
 ```
@@ -193,18 +193,27 @@ next: vnoc tour add how-an-order-is-parsed-7k2q <node> --body-file -   (vnoc gui
 
 ## How big
 The first go is at most 8 stops: the first stop, every part, then the next level, what the question needs most first. Never one branch to its end while another part is unopened.
-More in the tree: `finish`, then ask one question that names the branches: `Go deeper into <a> (<n> stops) or <b> (<n> stops)?` On a yes, `add` to the same tour, at most 8 again, breadth first, and `finish` again (it says `already finished` and the new count).
+More in the tree: `finish`, then ask one question that names the branches: `Go deeper into <a> (<n> stops) or <b> (<n> stops)?` On a yes, `add` to the same tour, at most 8 again, breadth first, and `finish` again (it says `already finished` and the new count). Each new stop is given `--from <the stop it goes on from> --line <the line there that leads to it>` (not always a direct call: the line that wakes a worker leads to the worker) and is read right after that stop; without `--from` it is read last, after the end of the story. `finish` also reminds you of the question when the tour has 8 stops or more.
 The user named a depth, a size, one branch or all of it: do that, and do not ask; 40 stops is the most one tour holds. A folder or a whole project is the same: 8 stops that show the whole of it, then the question, never asked first. Adding to a finished tour:
 ```
-vnoc tour start --title "How an order is parsed" --question "how does an order get parsed" --author claude-code
-vnoc tour add how-an-order-is-parsed-7k2q orders/service.py::OrderService.parse_order --body-file - <<'EOF'
-parse_order is where raw input becomes an Order.
+vnoc tour start --title "How an order is placed" --question "how is an order placed" --author claude-code
+vnoc tour add how-an-order-is-placed-7k2q orders/service.py::OrderService.place --body-file - <<'EOF'
+place is the front door of an order.
 EOF
-vnoc tour finish how-an-order-is-parsed-7k2q
-vnoc tour add how-an-order-is-parsed-7k2q orders/models.py::Order --from s1 --line 13 --body-file - <<'EOF'
+vnoc tour add how-an-order-is-placed-7k2q orders/models.py::Order --body-file - <<'EOF'
 An Order is its number and its lines.
 EOF
-vnoc tour finish how-an-order-is-parsed-7k2q
+vnoc tour finish how-an-order-is-placed-7k2q
+vnoc tour add how-an-order-is-placed-7k2q orders/models.py::Line --from s1 --line 17 --body-file - <<'EOF'
+A Line is one item and its price.
+EOF
+vnoc tour show how-an-order-is-placed-7k2q
+How an order is placed                    finished · 3 stops · 3 steps · by claude-code · not pinned
+how-an-order-is-placed-7k2q · private · “how is an order placed”
+
+ 1  s1  ƒ OrderService.place  orders/service.py:15-18  1 step
+ 2  s3  └ ◆ Line              orders/models.py:4-11    1 step  ← s1 line 17
+ 3  s2  ◆ Order               orders/models.py:14-21   1 step
 ```
 
 ## Where the reader is
@@ -236,9 +245,6 @@ stop 2 of 2 · step 3 of 3     s2.b2
   > 21          return sum(line.amount() for line in self.lines)
 before: s2.b1 "Two fields and nothing else" · after: end
 vnoc tour go how-an-order-is-parsed-7k2q back | tail -n +2
-cover · 2 stops · 4 steps
-  "how does an order get parsed"
-after: s1 (intro)
 ```
 The first line (cut off above, it has the time) says the tour, whether it is open on a canvas, and how long ago the reader moved: `moved 12 s ago`
 is "they are looking at it"; `moved 2 days ago` is "they were here once". Then the stop's number and the step's, the node and the

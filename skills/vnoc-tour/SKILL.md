@@ -14,7 +14,7 @@ In your head, before the first command: never print it, save it or ask the user 
 1. **The goal:** what the user wants to understand, and the answer in one sentence.
 2. **Split it into 2-5 parts** that together give that answer. For each: what it explains, what it needs from the part before, what it leaves to the others. More than five: two of them belong under one name. Only one: not a split, keep it with its parent. Never fill up to five.
 3. **Look at that level:** is something missing that the answer needs (what is *not* done, what can go wrong)? Do two parts explain the same thing? Does each lead to the next, in the order things happen?
-4. **Then the next level, across all parts, before any level below it** (breadth first): read the code of each part the question needs opened, split it again into 2-5, and look again.
+4. **Then the next level, across all parts, before any level below it** (breadth first): read of each part the question needs opened only what it takes to name its children, split it again into 2-5, and look again. The full read is just before each stop: until `start` the user sees nothing.
 5. **Stop splitting** when a piece is one idea that fits one stop, or the question does not need it. A piece that explains no part is left out.
 
 The goal is the first stop: its intro is the answer and the names of the parts, in order, and leaves the explaining to them. A part is a stop; its children are the stops after it, or blocks of it when they are in the same function.
@@ -70,7 +70,7 @@ lines and its text. Answer about that. If where says no tour has been opened, as
 
 ## How big
 The first go is at most 8 stops: the first stop, every part, then the next level, what the question needs most first. Never one branch to its end while another part is unopened.
-More in the tree: finish, then ask one question that names the branches: `Go deeper into <a> (<n> stops) or <b> (<n> stops)?` On a yes, `add` to the same tour, at most 8 again, breadth first, and `finish`.
+More in the tree: finish, then ask one question that names the branches: `Go deeper into <a> (<n> stops) or <b> (<n> stops)?` On a yes, `add` to the same tour, at most 8 again, breadth first, and `finish`. Give each new stop `--from <the stop it goes on from> --line <the line there that leads to it>`, or it is read last.
 The user named a depth, a size, one branch or all of it: do that, and do not ask. `vnoc tour route <node> --depth 2` gives the sizes of a call tree.
 
 ## Existing tours

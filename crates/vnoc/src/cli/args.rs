@@ -351,7 +351,8 @@ pub enum TourCommand {
     /// a line that starts with `ask the user`: pass it on to the user as a question, do not run the command yourself; `never` says nothing. Then it
     /// pins the tour when every stop is as written and every file of it is committed; files that are not committed are committed by `[tours] commit` and
     /// `--commit [-m]` / `--no-commit` (`ask`, the start: an `ask the user` line with the files; `never`: `not pinned` and the files). Any other reason is
-    /// said as `not pinned: <reason>`.
+    /// said as `not pinned: <reason>`. A tour of 8 written stops or more first prints an `ask the user` line that reminds you to ask which part to open
+    /// next, if you left any out: pass it on as a question, naming the parts (not when the user set the size).
     Finish(TourFinishArgs),
     /// Takes a stop (with its blocks, and the stops nested in it) or a block (with its details) off the tour: `vnoc tour drop <tour> s3`, `s3.b2`.
     ///
