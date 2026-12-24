@@ -188,7 +188,7 @@ A stop with `--same-as` sends the intro only: one sentence on why the tour is he
 | a text has no list, table, code fence, image, link or HTML, and no heading but the block headings | `block 2 text: a list. A step is one paragraph` |
 | `--from` is a stop of this tour; `--line` is inside that stop's node | `--line 99 is outside checkout_order (11-30)` |
 | `--same-as` is a written stop on the same node | `s2 is check_stock, not reserve_stock` |
-| at most 12 blocks in a stop (details counted), 40 stops on the route | `this tour has 40 stops, the most one tour holds. Finish it and start a second tour` |
+| at most 12 blocks in a stop (details counted), 200 stops on the route | `this tour has 200 stops, the most one tour holds. Finish it and start a second tour` |
 | at most 12 blocks in a stop, details counted (said at the first block over) | `this stop has 13 blocks, the most one stop holds is 12 (details count). Make the rest a second stop` |
 | the node is in the index | the usual "no such node" with "did you mean" (21.02 §4) |
 
@@ -238,7 +238,7 @@ ask the user  not pinned: 2 files have changes that are not committed       vnoc
 
 A line that starts with `ask the user` is for the agent to pass on as a question, not to act on ([`04`](04-skill.md) §3).
 
-A tour of **8 written stops or more** (planned ones do not count) gets one more such line, first, on a `finish` that prints the others: `ask the user  which part to open next, if you left any out: "Go deeper into <a> or <b>?" (not when they set the size)`. It decides nothing; the number is `ASK_WHICH_PART_AT` ([`07`](07-plan-as-a-tree.md) §4). With `--json` it is `which_part`: `{state: "ask", written, line}`.
+A tour of **10 written stops or more** (planned ones do not count) gets one more such line, first, on a `finish` that prints the others: `ask the user  what to open next, if anything is left: say what each part would explain; all of it, one part, or a change? (not when they set the size)`. It decides nothing; the number is `ASK_WHICH_PART_AT` ([`07`](07-plan-as-a-tree.md) §4). With `--json` it is `which_part`: `{state: "ask", written, line}`.
 
 **Stop, from the agent's side.** The reader pressed `■`; the core wrote `halt`. The agent's next `add`, `plan`, `drop` or `finish` on
 that tour is refused, exit `1`:
@@ -455,7 +455,7 @@ once, "stop 3 of 10", a stop you can open and read the code of before its text e
 
 **As built (TR11).** `plan` prints `planned 3 stops   · 2 of 6 stops written` and a row per stop (`s4  ◌ name   path  ← s1 line 16`);
 `start --plan` prints the same under `started …`. Every node is found first: one unknown node and nothing is written (`start --plan`
-makes no tour), exit `2`, `--json` `{schema, command, errors: […]}`. Past 40: `planning 3 more stops would give this tour 41 stops, the
+makes no tour), exit `2`, `--json` `{schema, command, errors: […]}`. Past 200: `planning 3 more stops would give this tour 201 stops, the
 most one tour holds is 40. …`. `add` filling a planned stop: `s3 written (it was planned)`, `--json` `was_planned`. The plan's `line`
 is kept only when the call's `--from` is the plan's stop (or the call has none); a `--from` naming the planned stop being filled, or a
 stop inside it, is refused. **A plan's `same_as` is not taken by `add`**: only the call's `--same-as` counts (TR12's routes plan
@@ -481,7 +481,7 @@ and what those call                     10 stops   about 7 min      --depth 2
   minutes. Minutes are steps × 20 seconds, with a guessed 2 steps per stop, rounded up: a guess that is the same guess every time.
 - `start --route <node> --depth 2` plans exactly this: each stop with its `from` and `line`, and `same_as` on a node the route has
   already passed.
-- It is `calls` underneath (`calls::merge`), in reading order, cut at 40 stops. A call the index does not know (a library) is not a stop.
+- It is `calls` underneath (`calls::merge`), in reading order, cut at 200 stops. A call the index does not know (a library) is not a stop.
 - For a folder or a file, depth is containment: the folder, its files, their functions.
 
 **Decided for TR12 (at TR11's review).**
@@ -494,7 +494,7 @@ and what those call                     10 stops   about 7 min      --depth 2
 | a node already on the route (a second call, a recursive call) | a stop with `same_as` the first stop on that node, and its calls are not walked again |
 | a call the index does not know | not a stop, not walked |
 | a class at depth 1 | containment: its methods, as for a file |
-| cut | at 40 stops, in reading order; the outline ends `… cut at 40 stops` and `--json` has `"cut": true` |
+| cut | at 200 stops, in reading order; the outline ends `… cut at 200 stops` and `--json` has `"cut": true` |
 | no calls (a driver that gives none) | the node alone, and one line saying the driver gives no calls for it |
 | `start --route` | plans exactly the outline (one `plan` record: `from`, `line`, `same_as`); with `--plan` too: exit `2` |
 | `--json` | `{schema, command: "tour route", node, depth, sizes: [{depth, stops, minutes}], stops: [{n, node, name, kind, path, first, from, line, same_as}], cut}`; `from` and `same_as` are numbers of the outline |

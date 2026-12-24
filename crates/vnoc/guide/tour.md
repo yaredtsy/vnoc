@@ -68,7 +68,7 @@ The line numbers are the file's, as `vnoc code` printed them (`## 24` is one lin
 | a `--same-as` sentence | 180 | 180 | 240 |
 | a title | 60 | 60 | 60 |
 
-At most 12 blocks in a stop (details count), 40 stops in a tour, 64 KB of text in a call. A text may hold paragraphs, `code`, *emphasis*,
+At most 12 blocks in a stop (details count), 200 stops in a tour, 64 KB of text in a call. A text may hold paragraphs, `code`, *emphasis*,
 **strong**, lists, tables (12 rows), quotes, links, code fences (30 lines) and one ` ```mermaid ` fence. Refused: HTML, images, headings,
 a second diagram. A link may go to a doc of a node, by its path from `vnoc doc path <node>` (`.vnoc/nodes/…/flow.html`): use it when a step needs what that doc says (a page's diagram, a note's reason), and never repeat the doc in the step; a link to a doc that does not exist is refused. Nothing is written when anything is wrong. Every problem is listed; fix them all, send the whole stop:
 ```
@@ -192,9 +192,10 @@ next: vnoc tour add how-an-order-is-parsed-7k2q <node> --body-file -   (vnoc gui
 ```
 
 ## How big
-The first go is at most 8 stops: the first stop, every part, then the next level, what the question needs most first. Never one branch to its end while another part is unopened.
-More in the tree: `finish`, then ask one question that names the branches: `Go deeper into <a> (<n> stops) or <b> (<n> stops)?` On a yes, `add` to the same tour, at most 8 again, breadth first, and `finish` again (it says `already finished` and the new count). Each new stop is given `--from <the stop it goes on from> --line <the line there that leads to it>` (not always a direct call: the line that wakes a worker leads to the worker) and is read right after that stop; without `--from` it is read last, after the end of the story. `finish` also reminds you of the question when the tour has 8 stops or more.
-The user named a depth, a size, one branch or all of it: do that, and do not ask; 40 stops is the most one tour holds. A folder or a whole project is the same: 8 stops that show the whole of it, then the question, never asked first. Adding to a finished tour:
+The question sets the size: a small function is 1-3 stops, and a tour ends when its tree does; a stop is never added to reach a number. When the user set it (a number, a depth, one part, "all of it", "no limit"), do exactly that, with no pause and no question; the sizes list says 200 stops in a tour.
+When nobody did and the tree is big, the tour pauses between 10 and 20 stops: past 10 at the first point where every part is explained to the same depth, never past 20, never one branch to its end while another part is unopened, and no hole in the middle (a step the next stop depends on is a stop, or a sentence in one).
+Then `finish`, and one question that says what each part left would explain: all of it, one part, or a change? `finish` prints the reminder from 10 written stops. On a yes, `add` to the same tour by the same rule and `finish` again (it says `already finished` and the new count). A change is `add … --replace <stop>`, that stop only. No answer: leave it, and do not ask again.
+Each new stop is given `--from <the stop it goes on from> --line <the line there that leads to it>` (not always a direct call: the line that wakes a worker leads to the worker) and is read right after that stop; without `--from` it is read last, after the end of the story. A folder or a whole project is sized the same way. Adding to a finished tour:
 ```
 vnoc tour start --title "How an order is placed" --question "how is an order placed" --author claude-code
 vnoc tour add how-an-order-is-placed-7k2q orders/service.py::OrderService.place --body-file - <<'EOF'

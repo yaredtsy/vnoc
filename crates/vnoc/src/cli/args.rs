@@ -320,7 +320,7 @@ pub enum TourCommand {
     /// them and one paragraph: `## 11-24 Hold the stock, then charge`. A `###` heading is a detail inside the `##` before it, and its lines are
     /// inside that block's. A function under 8 lines, a folder, and a `--same-as` stop have the intro only. Budgets (characters): a title 60, an
     /// intro 240 / 420 / 720 and a block 240 / 420 / 900 by the tour's detail (quick, normal, detailed), counted on the prose. The text is Markdown: `code`,
-    /// *emphasis*, **strong**, lists, tables, quotes, links, code fences and one `mermaid` fence; no HTML, image or heading. At most 12 blocks (details count) in a stop and 40 stops in a tour.
+    /// *emphasis*, **strong**, lists, tables, quotes, links, code fences and one `mermaid` fence; no HTML, image or heading. At most 12 blocks (details count) in a stop and 200 stops in a tour.
     /// `--from <stop>` says which stop this one was reached from, and `--line <n>` the line of that stop's node where the call is; `--from` alone
     /// is containment (a method of the class, a file of the folder). `--same-as <stop>` is for a node the tour already explained: one sentence.
     /// Every problem of the call is listed, nothing is written, and exit is 2: fix the text and send the whole stop again. A node that
@@ -330,7 +330,7 @@ pub enum TourCommand {
     ///
     /// Writes one `plan` record: the nodes in the order given, with the next stop ids, placed as `add` places new stops (`--from` nests them under a stop,
     /// which may itself be planned: a plan can be a tree). Every node is found first; one that is not there refuses the call and nothing is written
-    /// (exit 2, with "did you mean" for each). A node may be planned again (a second visit). Planned stops count towards the 40 a tour holds. The reader
+    /// (exit 2, with "did you mean" for each). A node may be planned again (a second visit). Planned stops count towards the 200 a tour holds. The reader
     /// sees the whole outline at once and can open a planned stop's code before its text exists. `vnoc tour add` on a planned node fills it; `finish` removes
     /// what is left, and says how many. `--line` goes with `--from` and one node. A tour the reader stopped answers as `add` does (exit 1); a finished one
     /// is refused (exit 2).
@@ -338,7 +338,7 @@ pub enum TourCommand {
     /// Proposes a route for a tour from the call tree, with how big each depth of it is: `vnoc tour route app/checkout.py::checkout_order --depth 2`.
     ///
     /// Reads only: it needs no tour. For a function it is `vnoc calls` underneath, in reading order (depth first, a function's calls in the order of its
-    /// first call), cut at 40 stops; for a class, a file or a folder, depth is containment: its methods, its functions, its files. The first lines say
+    /// first call), cut at 200 stops; for a class, a file or a folder, depth is containment: its methods, its functions, its files. The first lines say
     /// what each depth adds, in stops and minutes (two steps a stop, twenty seconds a step, rounded up): offer them to the person, then plan the one they pick
     /// with `vnoc tour start --route <node> --depth N`. A node already on the route is a stop with `= k` (the first stop on it) and is not walked again, so
     /// a recursive call ends the walk there. A call the index does not know (a library) is not a stop. `--depth 0` to `6`, default `1`.
@@ -351,8 +351,8 @@ pub enum TourCommand {
     /// a line that starts with `ask the user`: pass it on to the user as a question, do not run the command yourself; `never` says nothing. Then it
     /// pins the tour when every stop is as written and every file of it is committed; files that are not committed are committed by `[tours] commit` and
     /// `--commit [-m]` / `--no-commit` (`ask`, the start: an `ask the user` line with the files; `never`: `not pinned` and the files). Any other reason is
-    /// said as `not pinned: <reason>`. A tour of 8 written stops or more first prints an `ask the user` line that reminds you to ask which part to open
-    /// next, if you left any out: pass it on as a question, naming the parts (not when the user set the size).
+    /// said as `not pinned: <reason>`. A tour of 10 written stops or more first prints an `ask the user` line that reminds you to ask what to open
+    /// next, if anything is left: pass it on as a question, saying what each part would explain (not when the user set the size).
     Finish(TourFinishArgs),
     /// Takes a stop (with its blocks, and the stops nested in it) or a block (with its details) off the tour: `vnoc tour drop <tour> s3`, `s3.b2`.
     ///

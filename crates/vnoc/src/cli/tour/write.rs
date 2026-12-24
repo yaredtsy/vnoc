@@ -544,7 +544,7 @@ struct Finished {
     /// step 2: what became of the pin
     #[serde(skip_serializing_if = "Option::is_none")]
     pin: Option<PinOut>,
-    /// the reminder to ask which part to open next, for a tour of 8 written stops or more: the first `ask the user` line
+    /// the reminder to ask which part to open next, for a tour of 10 written stops or more: the first `ask the user` line
     #[serde(skip_serializing_if = "Option::is_none")]
     which_part: Option<WhichPart>,
     /// the text of the IDs step: the line to ask the user, or what was written

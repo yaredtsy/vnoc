@@ -50,13 +50,13 @@ pub fn step(choice: Choice, project_writes_ids: bool, missing: usize) -> Step {
 }
 
 /// From this many written stops on, `finish` reminds the agent to ask which part to open next (07 §4): a tour this big may have left parts out.
-pub const ASK_WHICH_PART_AT: usize = 8;
+pub const ASK_WHICH_PART_AT: usize = 10;
 
 /// The reminder, the first `ask the user` line of a `finish` of a tour with [`ASK_WHICH_PART_AT`] written stops or more. It decides nothing: the tool
 /// cannot know what was left out.
 pub fn which_part_line(written: usize) -> Option<String> {
     (written >= ASK_WHICH_PART_AT).then(|| {
-        "ask the user  which part to open next, if you left any out: \"Go deeper into <a> or <b>?\" (not when they set the size)"
+        "ask the user  what to open next, if anything is left: say what each part would explain; all of it, one part, or a change? (not when they set the size)"
             .to_string()
     })
 }
@@ -200,12 +200,12 @@ mod tests {
     }
 
     #[test]
-    fn the_reminder_to_ask_which_part_comes_from_eight_written_stops() {
+    fn the_reminder_to_ask_which_part_comes_from_ten_written_stops() {
         assert_eq!(which_part_line(ASK_WHICH_PART_AT - 1), None);
         assert!(
             which_part_line(ASK_WHICH_PART_AT)
                 .unwrap()
-                .starts_with("ask the user  which part to open next")
+                .starts_with("ask the user  what to open next")
         );
         assert!(which_part_line(40).is_some());
     }

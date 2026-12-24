@@ -409,7 +409,7 @@ Everything in `.vnoc/tours/` arrives by `git pull` and is untrusted input (`04-s
 | `commit` must be 40 hexadecimal characters, and `path` a valid `RepoPath`, before git sees either. `git show` gets `<commit>:<path>` as its one argument, **with no `--` before it** (after `--` git reads it as a path and prints nothing, with exit 0: TR0). A 40-hex commit cannot start with `-`, so it cannot be read as an option. The paths of `status`, `ls-tree`, `add`, `commit` go after `--` | a pulled tour cannot hand git an option |
 | a line ends at `\n`; a `\r` before it is dropped | git may check a committed tour out with `\r\n`. V-NOC writes `\n` |
 | a `text` or `title` is shown as text. Only `` `code` `` and `*emphasis*` are drawn, by a small renderer of their own, never through the doc panel's Markdown and never as HTML | the text comes from a model, or from a pull |
-| at most **40** stops on the route, **12** blocks in a stop, **1 MB** a file. A write refuses past them; a reader stops reading at 1 MB and says so | 40 is the design's limit (the segments, the route). A tour that wants more is two tours |
+| at most **200** stops on the route, **12** blocks in a stop, **1 MB** a file. A write refuses past them; a reader stops reading at 1 MB and says so | 200 is the design's limit (the segments, the route). A tour that wants more is two tours |
 | a block whose `parent` is missing, or is in another stop, is shown at the top of its stop | a hand-edited or half-merged file still plays |
 | a state file that does not parse is ignored and replaced at the next write | it is this machine's, and it can be made again |
 

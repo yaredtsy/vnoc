@@ -3,7 +3,7 @@
 //! command appends what it returns under the tours lock.
 //!
 //! The order of the refusals is the order the agent can fix them in: the shape of the text (`body::read`), then the text against the node
-//! (`rules::check`), then what only the tour and the index know: `--from`, `--line`, `--same-as`, the 40 stops, the ids.
+//! (`rules::check`), then what only the tour and the index know: `--from`, `--line`, `--same-as`, the most stops a tour holds, the ids.
 
 use vnoc_domain::{LocationKey, NodeId, NodeKind};
 
@@ -22,7 +22,7 @@ use crate::project::Project;
 use crate::source;
 
 /// The most stops one tour holds (01 §10): the design's limit.
-pub const MAX_STOPS: usize = 40;
+pub const MAX_STOPS: usize = 200;
 
 /// What the call said besides the text.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -161,7 +161,7 @@ fn same_node(stop: &TourStop, node: &Node) -> bool {
 /// Whether `stop` is nested in `outer`: its `from`, or its `from`'s, and so on, is `outer`.
 pub fn nested_in(tour: &Tour, stop: StopId, outer: StopId) -> bool {
     let mut at = tour.stop(stop).and_then(|s| s.from);
-    // a route has at most 40 stops: a chain longer than that is a cycle of a hand-edited file
+    // a route has at most `MAX_STOPS` stops: a chain longer than that is a cycle of a hand-edited file
     for _ in 0..=tour.stops.len() {
         match at {
             Some(id) if id == outer => return true,
@@ -537,7 +537,7 @@ pub fn planned_for<'t>(
 
 /// One `plan` record: `nodes` planned in the order given, with the next ids, each `from` the stop `from` (and at `line` of its node: one node then), placed
 /// as `add` places new stops (02 §11). Every refusal of the call together, and nothing written. `from` may be a planned stop: a plan can be a tree. A
-/// node already written or planned in this tour may be planned again (a second visit). The 40-stop limit counts planned stops, and a call that would
+/// node already written or planned in this tour may be planned again (a second visit). The stop limit (`MAX_STOPS`) counts planned stops, and a call that would
 /// pass it is refused whole.
 pub fn plan_route(
     tour: &Tour,
@@ -2183,35 +2183,38 @@ mod tests {
     }
 
     #[test]
-    fn the_forty_first_stop_is_refused_and_a_full_tour_counts_planned_stops() {
-        let f = Fixture::new("forty");
-        let lines: Vec<String> = (1..=40).map(|n| stop_line(n, "alpha", "")).collect();
+    fn the_first_stop_past_the_limit_is_refused_and_a_full_tour_counts_planned_stops() {
+        let f = Fixture::new("full");
+        let last = MAX_STOPS as u32;
+        let lines: Vec<String> = (1..=last).map(|n| stop_line(n, "alpha", "")).collect();
         let tour = tour_of(&lines);
         let refused = f
             .plan(&tour, "a.py::helper", "Intro.\n", AddOptions::default())
             .unwrap_err();
         assert_eq!(
             texts(&refused),
-            ["this tour has 40 stops, the most one tour holds. Finish it and start a second tour"]
+            [format!(
+                "this tour has {MAX_STOPS} stops, the most one tour holds. Finish it and start a second tour"
+            )
+            .as_str()]
         );
-        // 39 written and one planned is full too
-        let mut lines: Vec<String> = (1..=39).map(|n| stop_line(n, "alpha", "")).collect();
-        lines.push(
-            r#"{"type":"plan","stops":[{"id":"s40","path":"a.py","qualname":"helper"}]}"#
-                .to_string(),
-        );
+        // one short of the limit written and one planned is full too
+        let mut lines: Vec<String> = (1..last).map(|n| stop_line(n, "alpha", "")).collect();
+        lines.push(format!(
+            r#"{{"type":"plan","stops":[{{"id":"s{last}","path":"a.py","qualname":"helper"}}]}}"#
+        ));
         let full = tour_of(&lines);
         let refused = f
             .plan(&full, "a.py::Box", "Intro.\n", AddOptions::default())
             .unwrap_err();
         assert_eq!(refused.len(), 1);
-        // a call on the planned node fills the planned stop: it takes the id s40 and adds no stop
+        // a call on the planned node fills the planned stop: it takes the last id and adds no stop
         let records = f
             .plan(&full, "a.py::helper", "Intro.\n", AddOptions::default())
             .unwrap();
-        assert!(matches!(&records[0], Record::Stop(s) if s.id == StopId::new(40).unwrap()));
-        // 39 in all still has room
-        let lines: Vec<String> = (1..=39).map(|n| stop_line(n, "alpha", "")).collect();
+        assert!(matches!(&records[0], Record::Stop(s) if s.id == StopId::new(last).unwrap()));
+        // one short of the limit in all still has room
+        let lines: Vec<String> = (1..last).map(|n| stop_line(n, "alpha", "")).collect();
         assert!(
             f.plan(
                 &tour_of(&lines),
@@ -2392,7 +2395,9 @@ mod tests {
             [not_inside_sentence("s1 (alpha)", "helper").as_str()]
         );
         // a replacement is no new stop: a full tour can be mended
-        let lines: Vec<String> = (1..=40).map(|n| stop_line(n, "alpha", "")).collect();
+        let lines: Vec<String> = (1..=MAX_STOPS as u32)
+            .map(|n| stop_line(n, "alpha", ""))
+            .collect();
         let full = tour_of(&lines);
         assert!(
             f.plan(

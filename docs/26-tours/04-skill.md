@@ -155,7 +155,7 @@ project, so each command below is real: the examples are a tour of `orders/` in 
 | the text of a stop | the format; the budgets as a table; what is refused, with the refusal's sentence beside each rule |
 | writing well | four pairs, a bad step and the good one: a step that retells the code → one that gives the reason; a title that is a sentence → a phrase; ten flat blocks → three with details; a stop that should have been `--same-as` |
 | the route | `--from` and `--line`; containment; `--same-as`; when to plan (`--plan`, `plan`) and what the user sees for it; `route` and `start --route` |
-| sizes | the one question, with the sizes named by what they add; 40 stops is the most |
+| sizes | the one question, with the sizes named by what they add; 200 stops is the most |
 | where the reader is | `where`, its output read line by line; `go`, and when not to |
 | after | `show` to continue in a new session; `check` and `--replace` to bring one up to date; `drop`; `resume` after a stop |
 | after finish | the two settings and their three values; the `ask the user` lines and what to do with them; what pinned means in three lines; `pin`, `pin --commit`, `ids` |

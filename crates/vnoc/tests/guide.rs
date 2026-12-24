@@ -982,7 +982,7 @@ fn the_topics_are_the_files_of_the_guide_folder_and_each_is_short() {
 
 /// docs/26-tours/07-plan-as-a-tree.md: the tour skill plans from the question down, and the guide and the help of the commands say the same numbers.
 #[test]
-fn the_tour_skill_plans_as_a_tree_and_the_first_go_is_eight_stops() {
+fn the_tour_skill_plans_as_a_tree_and_the_question_sets_the_size() {
     let skill = read(&tour_skill_dir().join("SKILL.md"));
     let guide = read(&guide_dir().join("tour.md"));
     for must in [
@@ -990,10 +990,14 @@ fn the_tour_skill_plans_as_a_tree_and_the_first_go_is_eight_stops() {
         "**Split it into 2-5 parts**",
         "Never fill up to five",
         "**Then the next level, across all parts, before any level below it** (breadth first)",
-        "at most 8 stops",
-        "Never one branch to its end while another part is unopened",
-        "`Go deeper into <a> (<n> stops) or <b> (<n> stops)?`",
-        "at most 8 again, breadth first",
+        "The question sets the size: a small function is 1-3 stops, and a tour ends when its tree does. Never add a stop to reach a number.",
+        "**The user set it** (a number, a depth, one part, \"all of it\", \"no limit\"): do exactly that, with no pause and no question.",
+        "Nobody set it and the tree is big: pause between 10 and 20 stops.",
+        "never past 20, never one branch to its end while another part is unopened",
+        "No hole in the middle: a step the next stop depends on is a stop, or a sentence in one.",
+        "`Not covered yet: how a failed start is retried (about 3 stops), how attachments are saved (about 2). Should I go on with all of it, one part, or change something in the tour?`",
+        "- A change: `add … --replace <stop>`, that stop only.",
+        "- No answer to it: leave it, and do not ask again.",
         "Give each new stop `--from <the stop it goes on from> --line <the line there that leads to it>`, or it is read last.",
         "read of each part the question needs opened only what it takes to name its children",
         "The full read is just before each stop: until `start` the user sees nothing.",
@@ -1007,8 +1011,15 @@ fn the_tour_skill_plans_as_a_tree_and_the_first_go_is_eight_stops() {
         assert!(skill.contains(must), "`{must}` is not in the tour skill");
     }
     for must in [
-        "at most 8 stops",
-        "Go deeper into <a> (<n> stops) or <b> (<n> stops)?",
+        "The question sets the size",
+        "no pause and no question",
+        "between 10 and 20 stops",
+        "never past 20",
+        "no hole in the middle",
+        "what each part left would explain",
+        "A change is `add … --replace <stop>`, that stop only",
+        "No answer: leave it, and do not ask again",
+        "200 stops in a tour",
         "refuses a `--from` that would change the order the stops are read in",
         "plan's order",
         "may draw its parts once, in reading order",
@@ -1016,7 +1027,7 @@ fn the_tour_skill_plans_as_a_tree_and_the_first_go_is_eight_stops() {
         "an order is placed in three steps",
         "Until `start` the user sees nothing",
         "is read right after that stop; without `--from` it is read last",
-        "`finish` also reminds you of the question",
+        "`finish` prints the reminder from 10 written stops",
     ] {
         assert!(
             guide.to_lowercase().contains(&must.to_lowercase()),
@@ -1027,6 +1038,11 @@ fn the_tour_skill_plans_as_a_tree_and_the_first_go_is_eight_stops() {
         for gone in [
             "12 stops",
             "about 12",
+            "8 stops",
+            "first go is at most",
+            "40 stops",
+            "Go deeper into",
+            "at most 8",
             "find the route first",
             "do not prepare the whole tour first",
             "opens with the whole route",
@@ -1048,6 +1064,31 @@ fn the_tour_skill_plans_as_a_tree_and_the_first_go_is_eight_stops() {
             !help.contains(gone),
             "`{gone}` is still in the help of `tour add`"
         );
+    }
+    for (cmd, must) in [
+        ("add", "200 stops in a tour"),
+        ("plan", "the 200 a tour holds"),
+        ("route", "cut at 200 stops"),
+        ("finish", "10 written stops or more"),
+    ] {
+        let (_, text, _) = vnoc(&["tour", cmd, "--help"]);
+        assert!(
+            text.contains(must),
+            "`{must}` is not in the help of `tour {cmd}`"
+        );
+        for gone in [
+            "8 stops",
+            "8 written",
+            "40 stops",
+            "the 40",
+            "at 40",
+            "Go deeper into",
+        ] {
+            assert!(
+                !text.contains(gone),
+                "`{gone}` is still in the help of `tour {cmd}`"
+            );
+        }
     }
     let (_, start, _) = vnoc(&["tour", "start", "--help"]);
     assert!(

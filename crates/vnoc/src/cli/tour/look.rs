@@ -702,14 +702,14 @@ mod tests {
 
     #[test]
     fn the_reminder_to_ask_which_part_next_is_marked_like_the_other_ask_lines() {
-        let line = crate::tours::finish::which_part_line(8).unwrap();
+        let line = crate::tours::finish::which_part_line(10).unwrap();
         let text = format!(
-            "finished: 8 stops, 8 steps\n{line}\nask the user  8 stops have no ID        vnoc tour ids a-1234\n"
+            "finished: 10 stops, 10 steps\n{line}\nask the user  10 stops have no ID        vnoc tour ids a-1234\n"
         );
         assert_eq!(
             plain(&text, Kind::Plain),
             format!(
-                "! finished: 8 stops, 8 steps\n  {line}\n  ask the user  8 stops have no ID        vnoc tour ids a-1234\n"
+                "! finished: 10 stops, 10 steps\n  {line}\n  ask the user  10 stops have no ID        vnoc tour ids a-1234\n"
             )
         );
     }

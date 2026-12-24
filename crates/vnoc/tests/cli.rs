@@ -16,6 +16,8 @@ use serde_json::{Value, json};
 
 // ------------------------------------------------------------------------------------------------------------ harness
 
+use vnoc::tours::add::MAX_STOPS;
+
 fn repo_root() -> PathBuf {
     dunce::canonicalize(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap()
 }
@@ -6858,17 +6860,22 @@ fn the_limits_of_a_tour_refuse_the_stop_and_write_nothing() {
         ))
         .unwrap()
     };
-    // forty stops: the forty-first is refused
+    // the most stops: one more is refused
     let full = tour_start(&root, "full");
     let id: vnoc::tours::TourId = full.parse().unwrap();
-    append(&vnoc_root, &id, &(1..=40).map(stop).collect::<Vec<_>>()).unwrap();
+    append(
+        &vnoc_root,
+        &id,
+        &(1..=MAX_STOPS as u32).map(stop).collect::<Vec<_>>(),
+    )
+    .unwrap();
     let before = listing(&root);
     let out = tour_add(&root, &full, RETRY, &[], "Intro.\n");
     assert_eq!(code(&out), 2);
     assert!(
-        text(&out.stderr).contains(
-            "this tour has 40 stops, the most one tour holds. Finish it and start a second tour"
-        ),
+        text(&out.stderr).contains(&format!(
+            "this tour has {MAX_STOPS} stops, the most one tour holds. Finish it and start a second tour"
+        )),
         "{}",
         text(&out.stderr)
     );
@@ -9748,52 +9755,42 @@ fn tour_of_files(root: &Path, n: usize) -> String {
     tour
 }
 
-/// 07 §4: from 8 written stops on, `finish` reminds the agent to ask which part to open next, as the first of its `ask the user` lines.
+/// 07 §4: from 10 written stops on, `finish` reminds the agent to ask which part to open next, as the first of its `ask the user` lines.
 #[test]
-fn finish_reminds_to_ask_which_part_next_from_eight_written_stops() {
-    let reminder = "ask the user  which part to open next, if you left any out: \"Go deeper into <a> or <b>?\" (not when they set the size)";
-    // 7 stops: no reminder, the IDs line is the first
-    let root = sample_copy("tour-finish-seven");
-    let tour = tour_of_files(&root, 7);
+fn finish_reminds_to_ask_which_part_next_from_ten_written_stops() {
+    let reminder = "ask the user  what to open next, if anything is left: say what each part would explain; all of it, one part, or a change? (not when they set the size)";
+    // 9 stops: no reminder, the IDs line is the first
+    let root = sample_copy("tour-finish-nine");
+    let tour = tour_of_files(&root, 9);
     let said = finish_ok(&root, &tour, &[]);
-    assert!(!said.contains("which part to open next"), "{said}");
-    assert!(said.contains("ask the user  7 stops have no ID"), "{said}");
-    // 8 stops: the reminder, before the one on IDs
-    let root = sample_copy("tour-finish-eight");
-    let tour = tour_of_files(&root, 8);
+    assert!(!said.contains("what to open next"), "{said}");
+    assert!(said.contains("ask the user  9 stops have no ID"), "{said}");
+    // 10 stops: the reminder, before the one on IDs
+    let root = sample_copy("tour-finish-ten");
+    let tour = tour_of_files(&root, 10);
     let said = finish_ok(&root, &tour, &[]);
     let lines: Vec<&str> = said.lines().collect();
     assert_eq!(lines[1], reminder, "{said}");
     assert!(
-        lines[2].starts_with("ask the user  8 stops have no ID"),
+        lines[2].starts_with("ask the user  9 stops have no ID"),
         "{said}"
     );
     // a second finish prints what it printed for the others: nothing
     assert!(!finish_ok(&root, &tour, &[]).contains("ask the user"));
     // as data
-    let root = sample_copy("tour-finish-eight-json");
-    let tour = tour_of_files(&root, 8);
+    let root = sample_copy("tour-finish-ten-json");
+    let tour = tour_of_files(&root, 10);
     let json = tour_json(&root, &["finish", &tour]);
     assert_eq!(json["which_part"]["state"], "ask");
-    assert_eq!(json["which_part"]["written"], 8);
+    assert_eq!(json["which_part"]["written"], 10);
     assert_eq!(json["which_part"]["line"], reminder);
-    // planned stops that were not written do not count: 7 written and 3 planned
+    // planned stops that were not written do not count: 9 written and 1 planned
     let root = sample_copy("tour-finish-planned");
-    let tour = tour_of_files(&root, 7);
-    let out = run(vnoc(
-        &root,
-        &[
-            "tour",
-            "plan",
-            &tour,
-            FILES_FOR_STOPS[7],
-            FILES_FOR_STOPS[8],
-            FILES_FOR_STOPS[9],
-        ],
-    ));
+    let tour = tour_of_files(&root, 9);
+    let out = run(vnoc(&root, &["tour", "plan", &tour, FILES_FOR_STOPS[9]]));
     assert_eq!(code(&out), 0, "{}", text(&out.stderr));
     let said = finish_ok(&root, &tour, &[]);
-    assert!(!said.contains("which part to open next"), "{said}");
+    assert!(!said.contains("what to open next"), "{said}");
 }
 
 #[test]
@@ -10785,15 +10782,17 @@ fn export_names_a_function_as_it_is_now_and_import_does_the_step_finish_does_aft
 }
 
 #[test]
-fn a_document_over_the_limits_is_refused_forty_one_stops_and_thirteen_blocks() {
+fn a_document_over_the_limits_is_refused_one_stop_too_many_and_thirteen_blocks() {
     let root = sample_copy("tour-import-limits");
     let stop = json!({"node": "billing/charge.py::refund", "text": "refund gives the money back in full."});
-    let doc = json!({"title": "many", "stops": vec![stop; 41]});
+    let doc = json!({"title": "many", "stops": vec![stop; MAX_STOPS + 1]});
     let out = import_doc(&root, &doc, &[]);
     assert_eq!(code(&out), 2);
     assert!(
-        text(&out.stderr)
-            .contains("stops: this document has 41 stops, the most one tour holds is 40"),
+        text(&out.stderr).contains(&format!(
+            "stops: this document has {} stops, the most one tour holds is {MAX_STOPS}",
+            MAX_STOPS + 1
+        )),
         "{}",
         text(&out.stderr)
     );
@@ -12860,18 +12859,18 @@ fn tour_plan_finish_removes_what_is_left_and_says_how_many_on_its_first_line() {
 }
 
 #[test]
-fn tour_plan_the_limit_of_forty_counts_planned_stops_and_filling_one_is_not_a_new_stop() {
-    let root = sample_copy("tour-plan-forty");
-    let forty = vec![ONE_TRY; 40];
-    let tour = start_plan(&root, "forty", &forty);
-    assert_eq!(route_of(&root, &tour).len(), 40);
+fn tour_plan_the_limit_counts_planned_stops_and_filling_one_is_not_a_new_stop() {
+    let root = sample_copy("tour-plan-full");
+    let full = vec![ONE_TRY; MAX_STOPS];
+    let tour = start_plan(&root, "full", &full);
+    assert_eq!(route_of(&root, &tour).len(), MAX_STOPS);
     // `plan` and an unplanned `add` are refused with add's sentence
     let (status, _, err) = tour_fails(&root, &["plan", &tour, REFUND], "");
     assert_eq!(status, 2, "{err}");
     assert!(
-        err.contains(
-            "this tour has 40 stops, the most one tour holds. Finish it and start a second tour"
-        ),
+        err.contains(&format!(
+            "this tour has {MAX_STOPS} stops, the most one tour holds. Finish it and start a second tour"
+        )),
         "{err}"
     );
     let (status, _, err) = tour_fails(
@@ -12880,19 +12879,28 @@ fn tour_plan_the_limit_of_forty_counts_planned_stops_and_filling_one_is_not_a_ne
         "refund.\n",
     );
     assert_eq!(status, 2, "{err}");
-    assert!(err.contains("this tour has 40 stops"), "{err}");
+    assert!(
+        err.contains(&format!("this tour has {MAX_STOPS} stops")),
+        "{err}"
+    );
     // filling a planned stop adds none
     let said = add_ok(&root, &tour, ONE_TRY, &[], "one_try makes the one call.\n");
     assert!(said.starts_with("s1 written (it was planned)"), "{said}");
-    assert!(said.contains("· 1 of 40 stops written"), "{said}");
-    // a call that would pass 40 is refused whole
-    let root2 = sample_copy("tour-plan-thirty-eight");
-    let tour2 = start_plan(&root2, "thirty-eight", &vec![ONE_TRY; 38]);
+    assert!(
+        said.contains(&format!("· 1 of {MAX_STOPS} stops written")),
+        "{said}"
+    );
+    // a call that would pass the limit is refused whole
+    let root2 = sample_copy("tour-plan-two-short");
+    let tour2 = start_plan(&root2, "two short", &vec![ONE_TRY; MAX_STOPS - 2]);
     let before = std::fs::read(tour_file(&root2, &tour2)).unwrap();
     let (status, _, err) = tour_fails(&root2, &["plan", &tour2, REFUND, REFUND, REFUND], "");
     assert_eq!(status, 2, "{err}");
     assert!(
-        err.contains("planning 3 more stops would give this tour 41 stops"),
+        err.contains(&format!(
+            "planning 3 more stops would give this tour {} stops",
+            MAX_STOPS + 1
+        )),
         "{err}"
     );
     assert_eq!(std::fs::read(tour_file(&root2, &tour2)).unwrap(), before);
@@ -12903,13 +12911,16 @@ fn tour_plan_the_limit_of_forty_counts_planned_stops_and_filling_one_is_not_a_ne
         ))),
         0
     );
-    // `start --plan` with 41 nodes: no tour
-    let root3 = sample_copy("tour-plan-forty-one");
+    // `start --plan` with one node too many: no tour
+    let root3 = sample_copy("tour-plan-one-too-many");
     let mut args = vec!["tour", "start", "--title", "x", "--plan"];
-    args.extend(vec![ONE_TRY; 41]);
+    args.extend(vec![ONE_TRY; MAX_STOPS + 1]);
     let out = run(vnoc(&root3, &args));
     assert_eq!(code(&out), 2);
-    assert!(text(&out.stderr).contains("41 stops planned, the most one tour holds is 40"));
+    assert!(text(&out.stderr).contains(&format!(
+        "{} stops planned, the most one tour holds is {MAX_STOPS}",
+        MAX_STOPS + 1
+    )));
     assert!(!root3.join(".vnoc/local/tours").exists());
 }
 
@@ -13192,9 +13203,11 @@ fn tour_route_a_folder_a_file_and_a_class_are_routes_by_containment() {
 }
 
 #[test]
-fn tour_route_a_route_that_passes_forty_is_cut_and_says_so_and_the_minutes_round_up() {
+fn tour_route_a_route_that_passes_the_limit_is_cut_and_says_so_and_the_minutes_round_up() {
+    let max = vnoc::tours::add::MAX_STOPS;
+    let minutes = (max * 2 * 20).div_ceil(60);
     let mut source = String::new();
-    for i in 0..45 {
+    for i in 0..max + 5 {
         source.push_str(&format!("def f{i}():\n    return {i}\n\n"));
     }
     let calls = |name: &str, n: usize| {
@@ -13203,8 +13216,8 @@ fn tour_route_a_route_that_passes_forty_is_cut_and_says_so_and_the_minutes_round
     };
     source.push_str(&calls("six", 5));
     source.push_str(&calls("ten", 9));
-    source.push_str(&calls("big", 45));
-    let root = route_project("tour-route-forty", &source);
+    source.push_str(&calls("big", max + 5));
+    let root = route_project("tour-route-limit", &source);
     // 6 stops are 4 minutes, 10 are 7, 1 is 1
     let json = tour_json(&root, &["route", "a.py::six"]);
     assert_eq!(
@@ -13221,28 +13234,28 @@ fn tour_route_a_route_that_passes_forty_is_cut_and_says_so_and_the_minutes_round
         json!({"depth": 1, "stops": 10, "minutes": 7})
     );
     assert!(tour_ok(&root, &["route", "a.py::ten"]).contains("10 stops   about 7 min"));
-    // 46 would be reached: cut at 40, in reading order
+    // the limit plus six would be reached: cut at the limit, in reading order
     let json = tour_json(&root, &["route", "a.py::big"]);
     assert_eq!(json["cut"], true);
-    assert_eq!(json["stops"].as_array().unwrap().len(), 40);
-    assert_eq!(json["stops"][39]["name"], "f38");
+    assert_eq!(json["stops"].as_array().unwrap().len(), max);
+    assert_eq!(json["stops"][max - 1]["name"], format!("f{}", max - 2));
     assert_eq!(
         json["sizes"][1],
-        json!({"depth": 1, "stops": 40, "minutes": 27, "cut": true})
+        json!({"depth": 1, "stops": max, "minutes": minutes, "cut": true})
     );
     assert_eq!(json["sizes"][0].get("cut"), None);
     let said = tour_ok(&root, &["route", "a.py::big"]);
-    assert!(said.contains("40 stops (cut)"), "{said}");
-    assert!(said.ends_with("… cut at 40 stops\n"), "{said}");
+    assert!(said.contains(&format!("{max} stops (cut)")), "{said}");
+    assert!(said.ends_with(&format!("… cut at {max} stops\n")), "{said}");
     // depth 0 is one stop and is not cut
     let json = tour_json(&root, &["route", "a.py::big", "--depth", "0"]);
     assert_eq!(
         (json["cut"].clone(), json["stops"].as_array().unwrap().len()),
         (json!(false), 1)
     );
-    // `start --route` plans the forty
+    // `start --route` plans them
     let json = tour_json(&root, &["start", "--title", "big", "--route", "a.py::big"]);
-    assert_eq!(json["planned"].as_array().unwrap().len(), 40);
+    assert_eq!(json["planned"].as_array().unwrap().len(), max);
 }
 
 #[test]

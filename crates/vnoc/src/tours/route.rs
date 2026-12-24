@@ -173,7 +173,7 @@ pub struct Size {
     pub depth: u32,
     pub stops: usize,
     pub minutes: usize,
-    /// the route at this depth passes [`MAX_STOPS`]: `stops` is the 40 it is cut at
+    /// the route at this depth passes [`MAX_STOPS`]: `stops` is the number it is cut at
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cut: bool,
 }
@@ -635,38 +635,44 @@ mod tests {
     }
 
     #[test]
-    fn a_route_that_passes_forty_is_cut_in_reading_order_and_its_size_says_so() {
-        let leaves: Vec<Item> = (0..45)
-            .map(|n| item(&format!("a.py::f{n}"), Some(n + 1), vec![]))
+    fn a_route_that_passes_the_limit_is_cut_in_reading_order_and_its_size_says_so() {
+        let leaves: Vec<Item> = (0..MAX_STOPS + 5)
+            .map(|n| item(&format!("a.py::f{n}"), Some(n as u32 + 1), vec![]))
             .collect();
         let t = item("a.py::root", None, leaves);
         let r = propose(&t, How::Calls, 1);
-        assert_eq!(r.stops.len(), 40);
+        assert_eq!(r.stops.len(), MAX_STOPS);
         assert!(r.cut);
-        assert_eq!(r.stops[39].known.id, "a.py::f38");
+        assert_eq!(
+            r.stops[MAX_STOPS - 1].known.id,
+            format!("a.py::f{}", MAX_STOPS - 2)
+        );
         assert_eq!(
             r.sizes[1],
             Size {
                 depth: 1,
-                stops: 40,
-                minutes: 27,
+                stops: MAX_STOPS,
+                minutes: minutes(MAX_STOPS),
                 cut: true
             }
         );
         assert!(!r.sizes[0].cut);
         let text = r.text();
-        assert!(text.contains("40 stops (cut)"), "{text}");
-        assert!(text.ends_with("… cut at 40 stops\n"), "{text}");
-        // exactly forty is not cut
+        assert!(text.contains(&format!("{MAX_STOPS} stops (cut)")), "{text}");
+        assert!(
+            text.ends_with(&format!("… cut at {MAX_STOPS} stops\n")),
+            "{text}"
+        );
+        // exactly the limit is not cut
         let t = item(
             "a.py::root",
             None,
-            (0..39)
+            (0..MAX_STOPS - 1)
                 .map(|n| item(&format!("a.py::f{n}"), None, vec![]))
                 .collect(),
         );
         let r = propose(&t, How::Calls, 1);
-        assert_eq!((r.stops.len(), r.cut), (40, false));
+        assert_eq!((r.stops.len(), r.cut), (MAX_STOPS, false));
     }
 
     #[test]

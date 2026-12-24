@@ -69,9 +69,13 @@ If it says the user **stopped** the tour: add nothing more, say the one line it 
 lines and its text. Answer about that. If where says no tour has been opened, ask which tour.
 
 ## How big
-The first go is at most 8 stops: the first stop, every part, then the next level, what the question needs most first. Never one branch to its end while another part is unopened.
-More in the tree: finish, then ask one question that names the branches: `Go deeper into <a> (<n> stops) or <b> (<n> stops)?` On a yes, `add` to the same tour, at most 8 again, breadth first, and `finish`. Give each new stop `--from <the stop it goes on from> --line <the line there that leads to it>`, or it is read last.
-The user named a depth, a size, one branch or all of it: do that, and do not ask. `vnoc tour route <node> --depth 2` gives the sizes of a call tree.
+The question sets the size: a small function is 1-3 stops, and a tour ends when its tree does. Never add a stop to reach a number.
+**The user set it** (a number, a depth, one part, "all of it", "no limit"): do exactly that, with no pause and no question. `vnoc tour route <node> --depth 2` gives the sizes of a call tree.
+Nobody set it and the tree is big: pause between 10 and 20 stops. Past 10, finish at the first point where every part is explained to the same depth; never past 20, never one branch to its end while another part is unopened. No hole in the middle: a step the next stop depends on is a stop, or a sentence in one.
+Then ask one question that says what each part left would explain: `Not covered yet: how a failed start is retried (about 3 stops), how attachments are saved (about 2). Should I go on with all of it, one part, or change something in the tour?`
+- Go on, or one part: `add` to the same tour, by the same rule, and `finish`. Give each new stop `--from <the stop it goes on from> --line <the line there that leads to it>`, or it is read last.
+- A change: `add … --replace <stop>`, that stop only.
+- No answer to it: leave it, and do not ask again.
 
 ## Existing tours
 `vnoc tour list` · `vnoc tour show <id>` (the outline and the ids, to continue one) · `vnoc tour check` (what went out of date;
