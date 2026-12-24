@@ -28,7 +28,7 @@ its result, the outline on the canvas, and has Stop.
 1. **The goal.** What the user wants to understand, and the answer in one sentence.
 2. **Split it into 2 to 5 parts** that together give that answer. Each part has: what it explains · what it needs from the part before · what it leaves to the others.
 3. **Look at the level** before going down. Is something missing that the answer needs, above all what is *not* done and what can go wrong? Do two parts explain the same
-   thing? Does each lead to the next?
+   thing? Does each lead to the next, in the order things happen?
 4. **The next level, across all parts, before any level below it.** Each part that the question needs opened is split again, 2 to 5. Then step 3 for that level. Then the next.
 5. **Stop splitting** when a piece is one idea that fits one stop, or when the user's question does not need it.
 
@@ -54,6 +54,11 @@ its result, the outline on the canvas, and has Stop.
 
 `--from` moves a stop: it is read right after the stop it comes from, before the next one beside that. So it is given to a child under its own part, and to all the parts of a level or to
 none of them. (In the T3 Code tour the parts called from `pruneSteps` had it and the part on `makeStepRetention` did not: planned third, it was read seventh.)
+
+**The plan's order holds.** Said in the skill alone, this was still missed: *how the run resumes* was read before *the user approves*. So `add` refuses it: when the stop is planned and `--from` would
+change the order in which the tour's stops are read, exit 2, nothing written:
+`--from s1 would move s5 from stop 5 to stop 4, before s4 (RunState.approve): leave --from out to keep the plan's order`. A `--from` that leaves the order as it is, is taken. So is any `--from` on a stop that was not planned,
+and what `--route` and `tour plan --from` put there. Tours already written read as before.
 
 A stop opens with how it follows from the one before, when that is not plain from the code.
 
@@ -86,13 +91,15 @@ A new section between the opening paragraph and *The loop*:
 In your head, before the first command: never print it, save it or ask the user to approve it.
 1. **The goal:** what the user wants to understand, and the answer in one sentence.
 2. **Split it into 2-5 parts** that together give that answer. For each: what it explains, what it needs from the part before, what it leaves to the others. More than five: two of them belong under one name. Only one: not a split, keep it with its parent. Never fill up to five.
-3. **Look at that level:** is something missing that the answer needs (what is *not* done, what can go wrong)? Do two parts explain the same thing? Does each lead to the next?
+3. **Look at that level:** is something missing that the answer needs (what is *not* done, what can go wrong)? Do two parts explain the same thing? Does each lead to the next, in the order things happen?
 4. **Then the next level, across all parts, before any level below it** (breadth first): read the code of each part the question needs opened, split it again into 2-5, and look again.
 5. **Stop splitting** when a piece is one idea that fits one stop, or the question does not need it. A piece that explains no part is left out.
 
 The goal is the first stop: its intro is the answer and the names of the parts, in order, and leaves the explaining to them. A part is a stop; its children are the stops after it, or blocks of it when they are in the same function.
 For one function, the parts are its `##` blocks and their children its `###` blocks.
 ```
+
+The sentence on diagrams keeps one for the first stop: `The first stop of a tour across files may draw its parts once, in reading order.`
 
 *The loop*, step 1 begins `With the tree made, …`. The paragraph that begins *For a tour across files* becomes:
 
@@ -118,7 +125,7 @@ The user named a depth, a size, one branch or all of it: do that, and do not ask
 ### 6.2 `crates/vnoc/guide/tour.md`
 
 - *Writing well* gains two pairs: a first stop that explains every part (bad) and one that gives the answer and names the parts (good); six stops side by side (bad) and three parts with a child each (good).
-- *The route*, *Planning*: the paragraph on a tour across files says what 6.1 says, with the rule on `--from`, and one run example where a planned stop is read in another place because it was given `--from`.
+- *The route*, *Planning*: the paragraph on a tour across files says what 6.1 says, with the rule on `--from`, and one run example of the refusal of §3.
 - *How big* says §4 above in the guide's words, with a run example of adding to a finished tour.
 - It says nothing about 12 stops, or about asking before the tour.
 
@@ -150,5 +157,18 @@ The same questions with the skill of `main` and with this one, the same model, n
 Counted: stops, stops at the top, children of each stop, depth, the place on the route of each planned stop, refusals, seconds until the first stop is on the canvas, the question at the end. Judged by the
 reviewer: does the first stop give the answer; which part does each stop explain; what is missing; what repeats; what is false.
 
-**It passes when,** on q1 and q2: no more than 8 stops; the first stop gives the answer and names the parts; no level has more than five; no stop that explains no part; siblings are read beside each other; a question with named
-branches when there is more; and no less of the answer than the old tours give. On q3: a small function is still a small tour.
+Sonnet on q1 and q2 (13 runs, `tools/agent-trial/runs/tree1/`): 3 to 6 stops with the new skill; the first stop gives the answer and names the parts in all four; *what is never deleted* is read beside *what is
+deleted*; two of four end with what was left out. Old q1 made no tour (the skill was not loaded, 2 of 2), and old q2 had 6 stops, so Sonnet's runs do not show that the new skill makes a tour shorter: the long tours were Opus's. No question was
+large enough to reach 8.
+
+So the second round is on Opus, and on a question that is too big:
+
+| # | Project | Question | Runs |
+|---|---|---|---|
+| o1 | T3 Code, three commits | q1's | 1 old, 1 new |
+| o2 | openai-agents | q2's | 1 new |
+| o3 | T3 Code | "Give me a tour of how T3 Code's server runs a conversation, from the user's message to the stored answer." | 1 new on Opus, 1 new on Sonnet |
+| o4 | the same session as o3's | "yes, the first one" | goes on in the same tour |
+
+**It passes when,** on q1, q2 and o1 to o3: no more than 8 stops; the first stop gives the answer and names the parts; no level has more than five; no stop that explains no part; siblings are read beside each other; a question with named
+branches when there is more; and no less of the answer than the old tours give. On o3: it stops at 8 or fewer with every part opened, and asks; on o4 it adds to the same tour. On q3: a small function is still a small tour.
