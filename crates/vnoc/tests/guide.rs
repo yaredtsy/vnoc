@@ -950,6 +950,53 @@ fn a_doc_about_code_is_a_note_in_the_skill_and_in_the_rules() {
     assert!(rules.contains("unless the user names a path"));
 }
 
+/// 07 §6.5: a walkthrough that should have pages is still a tour: both skills' descriptions say so, and the body, the rules and the page guide too.
+#[test]
+fn a_walkthrough_with_pages_is_a_tour_in_both_skills_the_rules_and_the_page_guide() {
+    let tour = read(&tour_skill_dir().join("SKILL.md"));
+    let vnoc = read(&skill_dir().join("SKILL.md"));
+    let description = |skill: &str| {
+        skill
+            .lines()
+            .find(|l| l.starts_with("description:"))
+            .unwrap()
+            .to_string()
+    };
+    let (dt, dv) = (description(&tour), description(&vnoc));
+    for must in [
+        "walked through code or a change, or for a tour",
+        "\"walk me through the last two commits\"",
+        "also when it should have HTML pages, drawings or interactive pictures (each page then belongs to a stop of the tour)",
+    ] {
+        assert!(
+            dt.contains(must),
+            "`{must}` is not in the description of vnoc-tour"
+        );
+    }
+    assert!(dv.contains(
+        "For a walkthrough or a tour of code or of a change, also one with HTML pages, use the vnoc-tour skill instead."
+    ));
+    for (name, d) in [("vnoc-tour", &dt), ("vnoc", &dv)] {
+        let body = d.trim_start_matches("description:").trim();
+        assert!(
+            body.chars().count() <= 1024,
+            "{name}: {} characters",
+            body.chars().count()
+        );
+        assert!(
+            !body.contains(": ") && !body.contains(" #"),
+            "{name}: not a plain YAML scalar"
+        );
+    }
+    assert!(vnoc.contains("Asked to walk someone through code or a change, or for a tour, also one with pages: use the vnoc-tour skill (vnoc guide tour). The tour comes first; its pages are made at its stops."));
+    let rules = read(&skill_dir().join("rules.md"));
+    assert!(rules.contains(
+        "- A walkthrough or a tour, also one with pages: the `vnoc-tour` skill (`vnoc guide tour`)."
+    ));
+    let page = read(&guide_dir().join("page.md"));
+    assert!(page.contains("Pages asked for in a walkthrough belong to a tour: start the tour first (`vnoc guide tour`), then make each page just before its stop and link it there.\n\n## Make it"));
+}
+
 #[test]
 fn the_topics_are_the_files_of_the_guide_folder_and_each_is_short() {
     let on_disk: BTreeSet<String> = std::fs::read_dir(guide_dir())

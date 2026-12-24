@@ -1431,13 +1431,10 @@ fn install_writes_the_tours_skill_beside_the_first_for_each_agent_that_gets_the_
             TOUR_SKILL
         );
     }
-    // the rules block is the one block it was: it names no second skill
+    // the rules block is still one block; since 07 §6.5 it names the tours' skill in one line
     let rules = get(&root, "AGENTS.md");
     assert_eq!(rules.matches("<!-- vnoc:start").count(), 1);
-    assert!(
-        !rules.contains("vnoc-tour"),
-        "the rules block does not change"
-    );
+    assert_eq!(rules.matches("vnoc-tour").count(), 1, "{rules}");
     // an agent that is not picked gets neither
     let (root, home) = world("tour-skill-one");
     vnoc(&root, &home, &["agent", "install", "--agent", "codex"]);

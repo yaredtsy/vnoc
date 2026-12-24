@@ -163,6 +163,16 @@ Today it knows one shape: a column 340 units wide. Added, under *Make it*:
 `vnoc tour add --help` gives old budgets (160 / 280 / 480 and 160 / 280 / 600) and says no list, table, code fence or link; the command takes 240 / 420 / 720 and 240 / 420 / 900, and Markdown.
 `vnoc tour start --help` says the title is usually the node's name; the skill and the guide say never. Both say what the guide says.
 
+### 6.5 A walkthrough that should have pages is still a tour
+
+Asked live twice (the film's question, with pages), the agent loaded `vnoc` and not `vnoc-tour`, made six pages and no tour. Only the description of `vnoc` said "HTML page". The texts:
+
+- `skills/vnoc-tour/SKILL.md`, description: `Use when the user asks to be walked through code or a change, or for a tour ("walk me through checkout_order", "give me a tour of app/", "explain step by step how a request reaches the database", "show me what you changed", "walk me through the last two commits"), also when it should have HTML pages, drawings or interactive pictures (each page then belongs to a stop of the tour); when …` (the rest stays).
+- `skills/vnoc/SKILL.md`, description, its last sentence: `For a walkthrough or a tour of code or of a change, also one with HTML pages, use the vnoc-tour skill instead.`
+- `skills/vnoc/SKILL.md`, first line of the body: `Asked to walk someone through code or a change, or for a tour, also one with pages: use the vnoc-tour skill (vnoc guide tour). The tour comes first; its pages are made at its stops.`
+- `skills/vnoc/rules.md`, after the line on the `vnoc` skill: ``- A walkthrough or a tour, also one with pages: the `vnoc-tour` skill (`vnoc guide tour`).``
+- `crates/vnoc/guide/page.md`, the last paragraph before *Make it*: ``Pages asked for in a walkthrough belong to a tour: start the tour first (`vnoc guide tour`), then make each page just before its stop and link it there.``
+
 ## 7. The trial
 
 The same questions with the skill of `main` and with this one, the same model, no pages asked for (they cost most and are judged in the film's run).

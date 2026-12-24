@@ -14,6 +14,8 @@ A bad one, it retells the code (the reader has `vnoc code` for that):
 - every function of the file in a box, with what each does;
 - colours and fonts of its own, a script that only animates, a diagram that is too wide for the panel.
 
+Pages asked for in a walkthrough belong to a tour: start the tour first (`vnoc guide tour`), then make each page just before its stop and link it there.
+
 ## Make it
 `vnoc doc new <node> --title "…" --html --author <name>` makes the file and prints its path. The file starts as the starter page, a whole
 small page with the parts listed below already styled. Read it, then write your whole page into that file at once with your file tool
