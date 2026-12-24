@@ -967,13 +967,82 @@ fn the_topics_are_the_files_of_the_guide_folder_and_each_is_short() {
         let text = read(&guide_dir().join(format!("{topic}.md")));
         let lines = text.lines().count();
         // the tours' topic is the one with a session to show in every section (04 §4): the rest are about 40
-        let most = if topic == "tour" { 305 } else { 60 };
+        let most = match topic {
+            "tour" => 320,
+            "page" => 66,
+            _ => 60,
+        };
         assert!(
             lines <= most,
             "{topic}.md is {lines} lines: a topic is about 40 (tour: at most {most})"
         );
         assert!(text.ends_with('\n') && !text.contains("\n\n\n"));
     }
+}
+
+/// docs/26-tours/07-plan-as-a-tree.md: the tour skill plans from the question down, and the guide and the help of the commands say the same numbers.
+#[test]
+fn the_tour_skill_plans_as_a_tree_and_the_first_go_is_eight_stops() {
+    let skill = read(&tour_skill_dir().join("SKILL.md"));
+    let guide = read(&guide_dir().join("tour.md"));
+    for must in [
+        "## Plan it as a tree first",
+        "**Split it into 2-5 parts**",
+        "Never fill up to five",
+        "**Then the next level, across all parts, before any level below it** (breadth first)",
+        "at most 8 stops",
+        "Never one branch to its end while another part is unopened",
+        "`Go deeper into <a> (<n> stops) or <b> (<n> stops)?`",
+        "at most 8 again, breadth first",
+        "A stop with --from is read right after the stop it comes from: give it to a child under its part, and to all the parts of a level or to none.",
+        "With the tree made, `vnoc tour start",
+    ] {
+        assert!(skill.contains(must), "`{must}` is not in the tour skill");
+    }
+    for must in [
+        "at most 8 stops",
+        "Go deeper into <a> (<n> stops) or <b> (<n> stops)?",
+        "moves a stop: it is read right after the stop it comes from",
+        "to all the parts of a level or to none",
+        "an order is placed in three steps",
+    ] {
+        assert!(
+            guide.to_lowercase().contains(&must.to_lowercase()),
+            "`{must}` is not in the tour guide"
+        );
+    }
+    for (name, text) in [("skill", &skill), ("guide", &guide)] {
+        for gone in [
+            "12 stops",
+            "about 12",
+            "find the route first",
+            "do not prepare the whole tour first",
+            "opens with the whole route",
+        ] {
+            assert!(!text.contains(gone), "`{gone}` is still in the tour {name}");
+        }
+    }
+    // the tool's own help gives the budgets the command takes (rules.rs pins them; they are literals there, not constants)
+    let (exit, help, _) = vnoc(&["tour", "add", "--help"]);
+    assert_eq!(exit, 0);
+    for must in ["240 / 420 / 720", "240 / 420 / 900", "Markdown"] {
+        assert!(
+            help.contains(must),
+            "`{must}` is not in the help of `tour add`"
+        );
+    }
+    for gone in ["160 / 280", "no list, table"] {
+        assert!(
+            !help.contains(gone),
+            "`{gone}` is still in the help of `tour add`"
+        );
+    }
+    let (_, start, _) = vnoc(&["tour", "start", "--help"]);
+    assert!(
+        start.contains("never a path or a function's name"),
+        "{start}"
+    );
+    assert!(!start.contains("usually the node"), "{start}");
 }
 
 #[test]

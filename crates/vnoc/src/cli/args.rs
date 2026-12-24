@@ -305,10 +305,10 @@ pub enum Command {
 
 #[derive(Debug, Subcommand)]
 pub enum TourCommand {
-    /// Starts a tour and prints its id: `vnoc tour start --title "checkout_order" --question "walk me through checkout_order" --author claude-code`.
+    /// Starts a tour and prints its id: `vnoc tour start --title "How checkout works" --question "walk me through checkout_order" --author claude-code`.
     ///
     /// Starts a new, empty tour in `.vnoc/local/tours/` and prints its id (`checkout-order-7k2q`), which every later command takes (the start of it
-    /// is enough when only one tour starts so). `--title` says what the tour is of, in a few words: usually the node it starts at. `--question` is what
+    /// is enough when only one tour starts so). `--title` is a phrase a person would name the tour by ("How checkout survives a payment timeout"), never a path or a function's name. `--question` is what
     /// the person asked, in their words. Pass your own name as `--author`. In a project with no `.vnoc/` it makes one (`vnoc.toml` and a
     /// `.gitignore`), and says so. It needs no driver.
     Start(TourStartArgs),
@@ -319,8 +319,8 @@ pub enum TourCommand {
     /// is an intro (one paragraph: what this node is for), then blocks, each a heading with the file's own line numbers as `vnoc code` printed
     /// them and one paragraph: `## 11-24 Hold the stock, then charge`. A `###` heading is a detail inside the `##` before it, and its lines are
     /// inside that block's. A function under 8 lines, a folder, and a `--same-as` stop have the intro only. Budgets (characters): a title 60, an
-    /// intro 160 / 280 / 480 and a block 160 / 280 / 600 by the tour's detail (quick, normal, detailed). One paragraph each; only `code` and
-    /// *emphasis* in the text: no list, table, code fence, image, link or HTML. At most 12 blocks (details count) in a stop and 40 stops in a tour.
+    /// intro 240 / 420 / 720 and a block 240 / 420 / 900 by the tour's detail (quick, normal, detailed), counted on the prose. The text is Markdown: `code`,
+    /// *emphasis*, **strong**, lists, tables, quotes, links, code fences and one `mermaid` fence; no HTML, image or heading. At most 12 blocks (details count) in a stop and 40 stops in a tour.
     /// `--from <stop>` says which stop this one was reached from, and `--line <n>` the line of that stop's node where the call is; `--from` alone
     /// is containment (a method of the class, a file of the folder). `--same-as <stop>` is for a node the tour already explained: one sentence.
     /// Every problem of the call is listed, nothing is written, and exit is 2: fix the text and send the whole stop again. A node that
