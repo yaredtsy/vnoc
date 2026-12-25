@@ -12,6 +12,11 @@ test("each kind has its codicon; a function inside a class is a method", () => {
   assert.equal(kindIcon("class", true), "symbol-class", "a nested class is still a class");
 });
 
+test("a folder is written with one slash, also when its name brings it (a stop of a tour)", () => {
+  assert.equal(KINDS.folder.title("src"), "src/");
+  assert.equal(KINDS.folder.title("src/"), "src/");
+});
+
 test("no kind is drawn with the call icon: that is the arrow in front of the sites only", () => {
   for (const kind of Object.keys(KINDS) as (keyof typeof KINDS)[]) for (const inClass of [false, true]) assert.notEqual(kindIcon(kind, inClass), "call-outgoing");
 });

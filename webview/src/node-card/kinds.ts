@@ -13,7 +13,8 @@ export interface KindStyle {
 }
 
 export const KINDS: Record<Kind, KindStyle> = {
-  folder: { icon: "folder", title: (n) => `${n}/`, color: "var(--kind-folder)" },
+  // a tour names a folder with its slash already (`src/`), the tree without
+  folder: { icon: "folder", title: (n) => (n.endsWith("/") ? n : `${n}/`), color: "var(--kind-folder)" },
   file: { icon: "file-code", title: (n) => n, color: "var(--kind-file)" },
   class: { icon: "symbol-class", title: (n) => n, color: "var(--kind-class)" },
   function: { icon: "symbol-function", title: (n) => n, color: "var(--kind-function)" },
