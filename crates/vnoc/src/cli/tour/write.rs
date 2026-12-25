@@ -544,6 +544,9 @@ struct Finished {
     /// step 2: what became of the pin
     #[serde(skip_serializing_if = "Option::is_none")]
     pin: Option<PinOut>,
+    /// the reminder to ask which part to open next, for a tour of 10 written stops or more: the first `ask the user` line
+    #[serde(skip_serializing_if = "Option::is_none")]
+    which_part: Option<WhichPart>,
     /// the text of the IDs step: the line to ask the user, or what was written
     #[serde(skip)]
     ids_text: String,
@@ -553,6 +556,14 @@ struct Finished {
     /// `8a1c2e4`, when the tour is pinned now
     #[serde(skip)]
     pinned_at: Option<String>,
+}
+
+/// The reminder of `finish` for `--json`: the same line, and the number of written stops it was made for.
+#[derive(Serialize)]
+struct WhichPart {
+    state: &'static str,
+    written: usize,
+    line: String,
 }
 
 impl Render for Finished {
@@ -583,6 +594,10 @@ impl Render for Finished {
             text.push_str(&format!(" · pinned at {at}"));
         }
         text.push('\n');
+        if let Some(reminder) = &self.which_part {
+            text.push_str(&reminder.line);
+            text.push('\n');
+        }
         text.push_str(&self.ids_text);
         text.push_str(&self.pin_text);
         for note in &self.notes {
@@ -665,6 +680,14 @@ pub(super) async fn finish(global: &Global, args: &TourFinishArgs) -> Result<(),
             steps: shown.steps,
             left_the_route: if already { 0 } else { shown.planned },
             ids: step.ids,
+            which_part: (!already || by_flag)
+                .then(|| finishing::which_part_line(shown.written))
+                .flatten()
+                .map(|line| WhichPart {
+                    state: "ask",
+                    written: shown.written,
+                    line,
+                }),
             notes: step.notes,
             pin: pin_out,
             ids_text: step.text,

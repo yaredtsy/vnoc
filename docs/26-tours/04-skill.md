@@ -17,9 +17,9 @@ Read with 21.06 (what a skill is, the two layers, why the detail lives in the bi
 | # | Thing | Why it goes wrong by itself | Said in |
 |---|---|---|---|
 | 1 | **The tour is the answer.** One line in the chat at the start, one at the end, nothing in between | a model's habit is to explain in the chat. Then the person has the wall of text **and** a tour (design W12, rule 5) | the skill, first lines |
-| 2 | **One stop per command, as it goes.** Read, add, read, add | a model's habit is to prepare everything and send it at the end. The person then waits in front of an empty canvas | the skill's loop |
+| 2 | **One stop per command, as it goes.** Read, add, read, add | a model's habit is to prepare everything and send it at the end. The person then waits in front of an empty canvas | the skill's loop · planning and size: [`07`](07-plan-as-a-tree.md) |
 | 3 | **A step says why, not what.** The code is beside it | a model retells the code line by line (design rule 3) | the skill's writing rules; the guide's examples |
-| 4 | **General first, then detail.** A `##` block for a part, `###` blocks inside it only when the part needs taking apart | a model makes every three lines a block, flat, or nests everything | the skill; the guide's examples |
+| 4 | **General first, then detail.** A `##` block for a part, `###` blocks inside it only when the part needs taking apart | a model makes every three lines a block, flat, or nests everything | the skill; the guide's examples · the tour as a whole: [`07`](07-plan-as-a-tree.md) |
 | 5 | **Line numbers are the file's**, as `vnoc code` printed them, and the command answers with what it lit | a model counts from 1 inside the function | the guide; the output of `add` (02 §12) |
 | 6 | **A refusal is a to-do list**, and Stop means stop | a model retries the same text, or goes on after "stopped" | the refusals' own sentences (02 §4, §5); one line in the skill |
 | 7 | **"This" means where the reader is.** When the user says "explain this", "why is that there", "go on" while a tour is open: `vnoc tour where` first | a model guesses from the chat's history, or asks "which part?" | the skill, its own section |
@@ -155,7 +155,7 @@ project, so each command below is real: the examples are a tour of `orders/` in 
 | the text of a stop | the format; the budgets as a table; what is refused, with the refusal's sentence beside each rule |
 | writing well | four pairs, a bad step and the good one: a step that retells the code → one that gives the reason; a title that is a sentence → a phrase; ten flat blocks → three with details; a stop that should have been `--same-as` |
 | the route | `--from` and `--line`; containment; `--same-as`; when to plan (`--plan`, `plan`) and what the user sees for it; `route` and `start --route` |
-| sizes | the one question, with the sizes named by what they add; 40 stops is the most |
+| sizes | the one question, with the sizes named by what they add; 200 stops is the most |
 | where the reader is | `where`, its output read line by line; `go`, and when not to |
 | after | `show` to continue in a new session; `check` and `--replace` to bring one up to date; `drop`; `resume` after a stop |
 | after finish | the two settings and their three values; the `ask the user` lines and what to do with them; what pinned means in three lines; `pin`, `pin --commit`, `ids` |

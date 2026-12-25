@@ -14,6 +14,8 @@ A bad one, it retells the code (the reader has `vnoc code` for that):
 - every function of the file in a box, with what each does;
 - colours and fonts of its own, a script that only animates, a diagram that is too wide for the panel.
 
+Pages asked for in a walkthrough belong to a tour: start the tour first (`vnoc guide tour`), then make each page just before its stop and link it there.
+
 ## Make it
 `vnoc doc new <node> --title "…" --html --author <name>` makes the file and prints its path. The file starts as the starter page, a whole
 small page with the parts listed below already styled. Read it, then write your whole page into that file at once with your file tool
@@ -36,6 +38,9 @@ created      .vnoc/nodes/D7/4KF02248CHCTYAG49B0KKZ5SD7/where-the-rate-comes-from
   An exit is its own arrow out of the box it leaves from.
   No rotated text. Say what an arrow means only when it is true for every pass: check it against the code.
   Mark the one box that matters with the accent.
+- **A wide scene** (the user asked for the wide docs tab, an isometric or a moving picture): the `viewBox` is about 1000 × 560 and the scene, its buttons and its one-line caption fit one screen of 1190 × 600 with no scrolling; `main` gets no narrow `max-width`. In a narrow panel the scene goes in a `.scroll` box.
+  Text sits in clear space, never over a shape or another text: look at the start, the busiest moment and the end of Play, because shapes move under a label that does not.
+  What can be clicked is the whole shape: give the lines and texts drawn over it `pointer-events: none`. The clicked one is marked, and a colour means one thing, named in a legend.
 - **Real code** comes from `vnoc code <node>`, not retold.
 - **The starter's parts before CSS of your own:** callout, table, code, compare, steps, fold, diagram, stepper.
 - **Colours and fonts only from the variables:** `--vnoc-bg`, `--vnoc-fg`, `--vnoc-muted`, `--vnoc-border`, `--vnoc-accent`, `--vnoc-warn`

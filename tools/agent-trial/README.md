@@ -49,3 +49,18 @@ Scored from the run, automatically: the tour file(s) (stops, blocks, details, `f
 
 Positions (TR14c): every call has `pos` (the transcript event where it was sent: Claude's assistant event, Codex's `item.started`, else `item.completed`) and `msg` (Claude's assistant message id; Codex none), every result a `pos` (the event that delivered it). For every tour scenario the most `add`s in one assistant message is recorded (Codex: an `add` started before the previous one's result came back), not needed. The outline is read from the core (`<run>/bin/vnoc tour show <id> --json` in `work/`), as a plan and a move change the order; if that fails the python replay is used and the row says so.
 Codex has no permission layer (`codex exec` never asks), so its rows say check 9 `n/a (codex never asks)`, not "0 refused"; a user-only command run unasked (`pin`, `go`, `ids`, `settings`, `git commit`) is still scored (a need in t10*, recorded elsewhere).
+
+## TREE1: the plan-as-a-tree comparison
+
+`tree1.py` (docs/26-tours/prompts/TREE1.md §3, design `docs/26-tours/07-plan-as-a-tree.md` §7): the same question with the 0.6.0 program and skills (`old`) and this tree's build (`new`), `--model sonnet`, one run at a time, a 15-minute cap and a 4-minute stall cap, a line printed as each run starts and ends and every 30 s between. The projects are exports made by the film's own tools (`q1` the T3 Code export, `q2` openai-agents v0.26.0, both `bare`), copied fresh for each run, then `vnoc init` and `vnoc agent install --agent claude --permissions` by the run's own program.
+
+    tools/agent-trial/tree1.py run q1 new 1     # q1|q2, old|new, the run's number
+    tools/agent-trial/tree1.py adopt t1         # q3: a `trial.py run claude t1 --model sonnet` run, copied in
+    tools/agent-trial/tree1.py compare          # runs/tree1/compare.md and outlines.md
+
+Kept in `runs/tree1/<q>-<old|new>-n<n>/` (git-ignored): transcript, the tour as JSON and `show --text`, the last message, `commands.txt`, `summary.json`. Counted, never judged.
+
+## TREE2: the second comparison, mostly on Opus
+
+`tree2.py` (docs/26-tours/prompts/TREE2.md §4, design 07 §7): `run o1|o2|o3 old|new opus|sonnet <n>` (20-minute cap, 5 minutes with no growth), `follow <o3 run>` (o4: "yes, the first one", `--resume` in that run's session and project), `compare`. The helpers are tree1.py's. Kept in `runs/tree2/` (git-ignored).
+

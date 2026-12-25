@@ -3,7 +3,7 @@
 //! (D9: every reason at once, nothing is written).
 //!
 //! **Not here, because they need the tour or the index (TR4):** `--from` is a stop of this tour; `--line` is inside that stop's node; `--same-as`
-//! names a written stop on the same node; at most 40 stops on the route; the node is in the index.
+//! names a written stop on the same node; at most `MAX_STOPS` stops on the route; the node is in the index.
 //!
 //! **Characters.** A budget counts `chars().count()` of the **prose** of a text (what is outside its fences and its tables) after its lines are joined by
 //! a space. That is Unicode scalar values: an emoji written with a variation selector or as a family of joined emoji is more than one.

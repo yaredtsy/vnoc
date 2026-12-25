@@ -701,6 +701,20 @@ mod tests {
     }
 
     #[test]
+    fn the_reminder_to_ask_which_part_next_is_marked_like_the_other_ask_lines() {
+        let line = crate::tours::finish::which_part_line(10).unwrap();
+        let text = format!(
+            "finished: 10 stops, 10 steps\n{line}\nask the user  10 stops have no ID        vnoc tour ids a-1234\n"
+        );
+        assert_eq!(
+            plain(&text, Kind::Plain),
+            format!(
+                "! finished: 10 stops, 10 steps\n  {line}\n  ask the user  10 stops have no ID        vnoc tour ids a-1234\n"
+            )
+        );
+    }
+
+    #[test]
     fn a_blank_line_stays_blank_and_the_route_table_lines_up() {
         let text = "a    1 stop   about 1 min\nb    2 stops  about 2 min\n\n 1  f  x.py:1\n";
         assert_eq!(

@@ -950,6 +950,53 @@ fn a_doc_about_code_is_a_note_in_the_skill_and_in_the_rules() {
     assert!(rules.contains("unless the user names a path"));
 }
 
+/// 07 §6.5: a walkthrough that should have pages is still a tour: both skills' descriptions say so, and the body, the rules and the page guide too.
+#[test]
+fn a_walkthrough_with_pages_is_a_tour_in_both_skills_the_rules_and_the_page_guide() {
+    let tour = read(&tour_skill_dir().join("SKILL.md"));
+    let vnoc = read(&skill_dir().join("SKILL.md"));
+    let description = |skill: &str| {
+        skill
+            .lines()
+            .find(|l| l.starts_with("description:"))
+            .unwrap()
+            .to_string()
+    };
+    let (dt, dv) = (description(&tour), description(&vnoc));
+    for must in [
+        "walked through code or a change, or for a tour",
+        "\"walk me through the last two commits\"",
+        "also when it should have HTML pages, drawings or interactive pictures (each page then belongs to a stop of the tour)",
+    ] {
+        assert!(
+            dt.contains(must),
+            "`{must}` is not in the description of vnoc-tour"
+        );
+    }
+    assert!(dv.contains(
+        "For a walkthrough or a tour of code or of a change, also one with HTML pages, use the vnoc-tour skill instead."
+    ));
+    for (name, d) in [("vnoc-tour", &dt), ("vnoc", &dv)] {
+        let body = d.trim_start_matches("description:").trim();
+        assert!(
+            body.chars().count() <= 1024,
+            "{name}: {} characters",
+            body.chars().count()
+        );
+        assert!(
+            !body.contains(": ") && !body.contains(" #"),
+            "{name}: not a plain YAML scalar"
+        );
+    }
+    assert!(vnoc.contains("Asked to walk someone through code or a change, or for a tour, also one with pages: use the vnoc-tour skill (vnoc guide tour). The tour comes first; its pages are made at its stops."));
+    let rules = read(&skill_dir().join("rules.md"));
+    assert!(rules.contains(
+        "- A walkthrough or a tour, also one with pages: the `vnoc-tour` skill (`vnoc guide tour`)."
+    ));
+    let page = read(&guide_dir().join("page.md"));
+    assert!(page.contains("Pages asked for in a walkthrough belong to a tour: start the tour first (`vnoc guide tour`), then make each page just before its stop and link it there.\n\n## Make it"));
+}
+
 #[test]
 fn the_topics_are_the_files_of_the_guide_folder_and_each_is_short() {
     let on_disk: BTreeSet<String> = std::fs::read_dir(guide_dir())
@@ -967,13 +1014,135 @@ fn the_topics_are_the_files_of_the_guide_folder_and_each_is_short() {
         let text = read(&guide_dir().join(format!("{topic}.md")));
         let lines = text.lines().count();
         // the tours' topic is the one with a session to show in every section (04 §4): the rest are about 40
-        let most = if topic == "tour" { 305 } else { 60 };
+        let most = match topic {
+            "tour" => 320,
+            "page" => 66,
+            _ => 60,
+        };
         assert!(
             lines <= most,
             "{topic}.md is {lines} lines: a topic is about 40 (tour: at most {most})"
         );
         assert!(text.ends_with('\n') && !text.contains("\n\n\n"));
     }
+}
+
+/// docs/26-tours/07-plan-as-a-tree.md: the tour skill plans from the question down, and the guide and the help of the commands say the same numbers.
+#[test]
+fn the_tour_skill_plans_as_a_tree_and_the_question_sets_the_size() {
+    let skill = read(&tour_skill_dir().join("SKILL.md"));
+    let guide = read(&guide_dir().join("tour.md"));
+    for must in [
+        "## Plan it as a tree first",
+        "**Split it into 2-5 parts**",
+        "Never fill up to five",
+        "**Then the next level, across all parts, before any level below it** (breadth first)",
+        "The question sets the size: a small function is 1-3 stops, and a tour ends when its tree does. Never add a stop to reach a number.",
+        "**The user set it** (a number, a depth, one part, \"all of it\", \"no limit\"): do exactly that, with no pause and no question.",
+        "Nobody set it and the tree is big: pause between 10 and 20 stops.",
+        "never past 20, never one branch to its end while another part is unopened",
+        "No hole in the middle: a step the next stop depends on is a stop, or a sentence in one.",
+        "`Not covered yet: how a failed start is retried (about 3 stops), how attachments are saved (about 2). Should I go on with all of it, one part, or change something in the tour?`",
+        "- A change: `add … --replace <stop>`, that stop only.",
+        "- No answer to it: leave it, and do not ask again.",
+        "Give each new stop `--from <the stop it goes on from> --line <the line there that leads to it>`, or it is read last.",
+        "read of each part the question needs opened only what it takes to name its children",
+        "The full read is just before each stop: until `start` the user sees nothing.",
+        "A stop with --from is read right after the stop it comes from: give it to a child under its part, and to all the parts of a level or to none.",
+        "With the tree made, `vnoc tour start",
+        "The full read is just before each stop: until `start` the user sees nothing.",
+        "Give each new stop `--from <the stop it goes on from> --line <the line there that leads to it>`, or it is read last.",
+        "Does each lead to the next, in the order things happen?",
+        "may draw its parts once, in reading order",
+    ] {
+        assert!(skill.contains(must), "`{must}` is not in the tour skill");
+    }
+    for must in [
+        "The question sets the size",
+        "no pause and no question",
+        "between 10 and 20 stops",
+        "never past 20",
+        "no hole in the middle",
+        "what each part left would explain",
+        "A change is `add … --replace <stop>`, that stop only",
+        "No answer: leave it, and do not ask again",
+        "200 stops in a tour",
+        "refuses a `--from` that would change the order the stops are read in",
+        "plan's order",
+        "may draw its parts once, in reading order",
+        "to all the parts of a level or to none",
+        "an order is placed in three steps",
+        "Until `start` the user sees nothing",
+        "is read right after that stop; without `--from` it is read last",
+        "`finish` prints the reminder from 10 written stops",
+    ] {
+        assert!(
+            guide.to_lowercase().contains(&must.to_lowercase()),
+            "`{must}` is not in the tour guide"
+        );
+    }
+    for (name, text) in [("skill", &skill), ("guide", &guide)] {
+        for gone in [
+            "12 stops",
+            "about 12",
+            "8 stops",
+            "first go is at most",
+            "40 stops",
+            "Go deeper into",
+            "at most 8",
+            "find the route first",
+            "do not prepare the whole tour first",
+            "opens with the whole route",
+        ] {
+            assert!(!text.contains(gone), "`{gone}` is still in the tour {name}");
+        }
+    }
+    // the tool's own help gives the budgets the command takes (rules.rs pins them; they are literals there, not constants)
+    let (exit, help, _) = vnoc(&["tour", "add", "--help"]);
+    assert_eq!(exit, 0);
+    for must in ["240 / 420 / 720", "240 / 420 / 900", "Markdown"] {
+        assert!(
+            help.contains(must),
+            "`{must}` is not in the help of `tour add`"
+        );
+    }
+    for gone in ["160 / 280", "no list, table"] {
+        assert!(
+            !help.contains(gone),
+            "`{gone}` is still in the help of `tour add`"
+        );
+    }
+    for (cmd, must) in [
+        ("add", "200 stops in a tour"),
+        ("plan", "the 200 a tour holds"),
+        ("route", "cut at 200 stops"),
+        ("finish", "10 written stops or more"),
+    ] {
+        let (_, text, _) = vnoc(&["tour", cmd, "--help"]);
+        assert!(
+            text.contains(must),
+            "`{must}` is not in the help of `tour {cmd}`"
+        );
+        for gone in [
+            "8 stops",
+            "8 written",
+            "40 stops",
+            "the 40",
+            "at 40",
+            "Go deeper into",
+        ] {
+            assert!(
+                !text.contains(gone),
+                "`{gone}` is still in the help of `tour {cmd}`"
+            );
+        }
+    }
+    let (_, start, _) = vnoc(&["tour", "start", "--help"]);
+    assert!(
+        start.contains("never a path or a function's name"),
+        "{start}"
+    );
+    assert!(!start.contains("usually the node"), "{start}");
 }
 
 #[test]

@@ -68,7 +68,7 @@ The line numbers are the file's, as `vnoc code` printed them (`## 24` is one lin
 | a `--same-as` sentence | 180 | 180 | 240 |
 | a title | 60 | 60 | 60 |
 
-At most 12 blocks in a stop (details count), 40 stops in a tour, 64 KB of text in a call. A text may hold paragraphs, `code`, *emphasis*,
+At most 12 blocks in a stop (details count), 200 stops in a tour, 64 KB of text in a call. A text may hold paragraphs, `code`, *emphasis*,
 **strong**, lists, tables (12 rows), quotes, links, code fences (30 lines) and one ` ```mermaid ` fence. Refused: HTML, images, headings,
 a second diagram. A link may go to a doc of a node, by its path from `vnoc doc path <node>` (`.vnoc/nodes/…/flow.html`): use it when a step needs what that doc says (a page's diagram, a note's reason), and never repeat the doc in the step; a link to a doc that does not exist is refused. Nothing is written when anything is wrong. Every problem is listed; fix them all, send the whole stop:
 ```
@@ -112,13 +112,19 @@ good:  Title: "Retry only a dropped connection" (what the part does)
 bad:   ten blocks of three lines each, side by side
 good:  three blocks for the three parts, and a ### inside the one part that needs taking apart
 
+bad:   a first stop that explains every part: "place parses the order, saves it, then returns it; parsing builds a Line for each item…"
+good:  a first stop that gives the answer and names the parts, in order: "An order is placed in three steps: parsed, saved, returned. Each has a stop."
+
+bad:   six stops side by side, each a function the tour met
+good:  three parts, a child under the part that needs one: parse → Line, save, return
+
 bad:   a second full stop on check_stock, retelling it
 good:  --same-as s2, one sentence: "Called again here, before the stock is taken."
 
 bad:   a list or a code fence that retells the stop's own lines (they are on screen)
 good:  a list for things to tell apart; a fence for what is not on screen: an example call, a payload
 ```
-A diagram goes on the block (or detail) whose own lines branch, loop, retry or fan out (a choice between outcomes, a retry, a loop, tasks run in parallel), never on a block that only calls them: a ` ```mermaid ` flowchart of that flow, one per step at most, small (about 8 boxes, the code's own names). A tour across files also opens with the whole route once, in the first stop's intro. Asked for diagrams or a detailed tour: one on every block with such a flow; otherwise where it helps most.
+A diagram goes on the block (or detail) whose own lines branch, loop, retry or fan out (a choice between outcomes, a retry, a loop, tasks run in parallel), never on a block that only calls them: a ` ```mermaid ` flowchart of that flow, one per step at most, small (about 8 boxes, the code's own names). The first stop of a tour across files may draw its parts once, in reading order. Asked for diagrams or a detailed tour: one on every block with such a flow; otherwise where it helps most.
 One that retells a function's body is the same bad fence; draw the files and the calls between them:
 ```
 vnoc tour start --title "How an order is parsed" --question "how does an order get saved" --author claude-code
@@ -139,12 +145,27 @@ the plan does not do it for you.
   "called on line 13"). Without, it is containment: a method of a class, a file of a folder; never use it to chain stops that do not contain each other.
 - `--same-as <stop>` is for a node already explained: one sentence, no blocks.
 - A tour need not be a tree. Stops with no `--from` are at the top, in the order you add them.
-- **Planning** puts stops on the route before they are written: the user sees the outline at once, and "stop 3 of 10". It is optional.
+- **Planning** puts stops on the route before they are written: the user sees the outline at once, and "stop 3 of 7". It is optional for one stop.
   `vnoc tour start --title "<title>" --plan <node> <node>` and `vnoc tour plan <id> <node> --from <stop>` plan; `add` on a planned node fills it (it
   says so), and `finish` removes what is left.
-  For a tour across files (a question, not one function's call tree), find the route first, then start with `--plan <the nodes in reading order>` and fill it
-  with `add`, in that order: `vnoc tour start --title "…" --question "…" --author <your name> --plan <node> <node> …`. Stops are not reordered afterwards
-  with `--replace`. The plan fixes only the order: write each stop's text right after reading it. Otherwise do not prepare the whole tour first. `route` proposes a plan from the call tree:
+  For more than one stop, start with `--plan <the stops of the first go, in reading order>` (a part, then what is under it, then the next part) and fill it with `add`, in that order:
+  `vnoc tour start --title "…" --question "…" --author <your name> --plan <node> <node> …`. Stops are not reordered afterwards with `--replace`.
+  The tree (`vnoc guide tour` and the skill: a goal, 2 to 5 parts, then the next level) and the plan are names only. Until `start` the user sees nothing: read only what it takes to name the stops, and each stop's code in full just before its `add`.
+- A planned stop keeps its place: `add` refuses a `--from` that would change the order the stops are read in (exit 2, nothing written), and takes one that leaves it as it is, and any `--from` on a stop that was not planned.
+  Give `--from` to a child under its own part, and to all the parts of a level or to none. Here `Line` was planned third; `--from s1` would read it second:
+```
+vnoc tour start --title "How an order is placed" --question "how is an order placed" --author claude-code --plan orders/service.py::OrderService.place orders/models.py::Order orders/models.py::Line
+vnoc tour add how-an-order-is-placed-7k2q orders/service.py::OrderService.place --body-file - <<'EOF'
+place is the front door of an order.
+EOF
+vnoc tour add how-an-order-is-placed-7k2q orders/models.py::Line --from s1 --line 16 --body-file - <<'EOF'  # exit 2
+A Line is one item and its price.
+EOF
+error: not written: 1 problem
+  fix them, then send the whole stop again
+    --from s1 would move s3 from stop 3 to stop 2, before s2 (Order): leave --from out to keep the plan's order
+```
+`route` proposes a plan from the call tree:
 ```
 vnoc tour route orders/service.py::OrderService.place --depth 2
 OrderService.place    1 stop    about 1 min
@@ -168,28 +189,32 @@ planned 4 stops
   s3  ◌ Line   orders/models.py                       ← s2 line 12
   s4  ◌ Order   orders/models.py                      ← s2 line 13
 next: vnoc tour add how-an-order-is-parsed-7k2q <node> --body-file -   (vnoc guide tour)
-vnoc tour add how-an-order-is-parsed-7k2q orders/service.py::OrderService.place --body-file - <<'EOF'
-place is the front door: it turns the raw request into an order, then keeps it.
-EOF
-s1 written (it was planned)   stop 1   ƒ OrderService.place   orders/service.py:15-18   1 step   · 1 of 4 stops written
-vnoc tour finish how-an-order-is-parsed-7k2q
-finished: 1 stop, 1 step · 3 planned stops left the route
-ask the user  1 stop has no ID: the tour will not follow a rename.        vnoc tour ids how-an-order-is-parsed-7k2q
-not pinned: this is not a git repository
 ```
 
 ## How big
-Up to about 12 stops: just write it. More: ask the user one question first, with two or three sizes named by what each adds, and the minutes:
-"only place (1 min) · and what it calls (2 min) · and what those call (3 min)". The lines of `route` are those sizes. 40 stops is the most one
-tour holds; a route past it is cut there and says so. A tour of a folder is a good place to ask:
+The question sets the size: a small function is 1-3 stops, and a tour ends when its tree does; a stop is never added to reach a number. When the user set it (a number, a depth, one part, "all of it", "no limit"), do exactly that, with no pause and no question; the sizes list says 200 stops in a tour.
+When nobody did and the tree is big, the tour pauses between 10 and 20 stops: past 10 at the first point where every part is explained to the same depth, never past 20, never one branch to its end while another part is unopened, and no hole in the middle (a step the next stop depends on is a stop, or a sentence in one).
+Then `finish`, and one question that says what each part left would explain: all of it, one part, or a change? `finish` prints the reminder from 10 written stops. On a yes, `add` to the same tour by the same rule and `finish` again (it says `already finished` and the new count). A change is `add … --replace <stop>`, that stop only. No answer: leave it, and do not ask again.
+Each new stop is given `--from <the stop it goes on from> --line <the line there that leads to it>` (not always a direct call: the line that wakes a worker leads to the worker) and is read right after that stop; without `--from` it is read last, after the end of the story. A folder or a whole project is sized the same way. Adding to a finished tour:
 ```
-vnoc tour route orders/service.py --depth 1
-service.py             1 stop    about 1 min
-and what is in it      2 stops   about 2 min      --depth 1
-and what is in those   6 stops   about 4 min      --depth 2
+vnoc tour start --title "How an order is placed" --question "how is an order placed" --author claude-code
+vnoc tour add how-an-order-is-placed-7k2q orders/service.py::OrderService.place --body-file - <<'EOF'
+place is the front door of an order.
+EOF
+vnoc tour add how-an-order-is-placed-7k2q orders/models.py::Order --body-file - <<'EOF'
+An Order is its number and its lines.
+EOF
+vnoc tour finish how-an-order-is-placed-7k2q
+vnoc tour add how-an-order-is-placed-7k2q orders/models.py::Line --from s1 --line 17 --body-file - <<'EOF'
+A Line is one item and its price.
+EOF
+vnoc tour show how-an-order-is-placed-7k2q
+How an order is placed                    finished · 3 stops · 3 steps · by claude-code · not pinned
+how-an-order-is-placed-7k2q · private · “how is an order placed”
 
- 1  ▪ service.py      orders/service.py
- 2    ◆ OrderService  orders/service.py:6
+ 1  s1  ƒ OrderService.place  orders/service.py:15-18  1 step
+ 2  s3  └ ◆ Line              orders/models.py:4-11    1 step  ← s1 line 17
+ 3  s2  ◆ Order               orders/models.py:14-21   1 step
 ```
 
 ## Where the reader is
@@ -221,11 +246,6 @@ stop 2 of 2 · step 3 of 3     s2.b2
   > 21          return sum(line.amount() for line in self.lines)
 before: s2.b1 "Two fields and nothing else" · after: end
 vnoc tour go how-an-order-is-parsed-7k2q back | tail -n +2
-cover · 2 stops · 4 steps
-  "how does an order get parsed"
-after: s1 (intro)
-vnoc tour go how-an-order-is-parsed-7k2q back | head -1
-nothing to go back to
 ```
 The first line (cut off above, it has the time) says the tour, whether it is open on a canvas, and how long ago the reader moved: `moved 12 s ago`
 is "they are looking at it"; `moved 2 days ago` is "they were here once". Then the stop's number and the step's, the node and the
@@ -266,9 +286,6 @@ how-an-order-is-parsed-7k2q · private · “how does an order get parsed”
     s2.b2  19-21  The total is a sum, not a stored number
       It adds up the amount of each line every time.
 vnoc tour check
-✓ 1 tour · all fresh
-
-   up to date How an order is parsed                                     how-an-order-is-parsed-7k2q
 vnoc tour drop how-an-order-is-parsed-7k2q s2.b2
 dropped s2.b2
 ```

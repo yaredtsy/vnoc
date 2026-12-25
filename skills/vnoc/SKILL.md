@@ -1,12 +1,12 @@
 ---
 name: vnoc
-description: Reads and writes V-NOC notes (the "why" attached to functions, classes, files and folders, such as constraints, decisions, history and plans) and shows Python, TypeScript and Bend code by structure, with one function's exact code and its notes, a tree of a folder with signatures, search by name or by a word in a note, and call trees. Use when the project has a .vnoc/ folder; when code has "ID:" docstring lines, "# FileID:" comments or .vnoc-id files; before changing a function that may have notes; when asked to write a doc, documentation, a plan or an HTML page about specific code, to explain the reason for it, or to plan a change to it; and when asked how the code is organised. For a step-by-step walk-through or a tour of code, use the vnoc-tour skill.
+description: Reads and writes V-NOC notes (the "why" attached to functions, classes, files and folders, such as constraints, decisions, history and plans) and shows Python, TypeScript and Bend code by structure, with one function's exact code and its notes, a tree of a folder with signatures, search by name or by a word in a note, and call trees. Use when the project has a .vnoc/ folder; when code has "ID:" docstring lines, "# FileID:" comments or .vnoc-id files; before changing a function that may have notes; when asked to write a doc, documentation, a plan or an HTML page about specific code, to explain the reason for it, or to plan a change to it; and when asked how the code is organised. For a walkthrough or a tour of code or of a change, also one with HTML pages, use the vnoc-tour skill instead.
 metadata:
   vnoc-version: "0.6.0"
 ---
 # V-NOC
 
-Asked to walk someone through code, or for a tour: use the vnoc-tour skill (vnoc guide tour).
+Asked to walk someone through code or a change, or for a tour, also one with pages: use the vnoc-tour skill (vnoc guide tour). The tour comes first; its pages are made at its stops.
 "Explain this", "here", "that" with nothing named: run vnoc tour where first.
 
 This project attaches notes to code (the commands and their output call them docs). A note says WHY: a constraint, a decision, some

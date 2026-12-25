@@ -20,6 +20,7 @@ tours
 ├── 04-skill.md             a second skill, vnoc-tour · the text · vnoc guide tour · install · the trial
 ├── 05-on-screen.md         how to read design/ now: what stays, what is renamed, what is new
 ├── 06-build-order.md       steps TR0 – TR24 in five phases, each with files, tests and its commit message
+├── 07-plan-as-a-tree.md    a tour is planned as a tree, from the question down: 2–5 parts a level, breadth first, a big one pauses at 10 to 20 stops and asks
 └── design/                 the mock design, as it was made: layout, flow, stage, route and map, states, the list, mockup.html
 ```
 
