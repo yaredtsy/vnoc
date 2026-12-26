@@ -383,7 +383,9 @@ V-NOC is early. What is out, and what is next:
 | 0.3.1 | Bend, and canvas fixes | ✅ Released |
 | 0.4 | Tours: an agent walks you through the code on the canvas | ✅ Released |
 | 0.5 | TypeScript and JavaScript | ✅ Released |
-| **0.5.1** | **HTML docs: a doc can be a page with diagrams** | ✅ **Released** |
+| 0.5.1 | HTML docs: a doc can be a page with diagrams | ✅ Released |
+| 0.5.2 | HTML docs in tours, and as Markdown for agents | ✅ Released |
+| **0.6** | **TypeScript: wrapped functions and deeper call trees. Tours planned from your question** | ✅ **Released** |
 | Next | Docs that survive without markers; more editor features from the core, doc freshness | 💭 Planned |
 | 1.0 | Hardening: big repositories, remote machines, the driver protocol frozen | 💭 Planned |
 
