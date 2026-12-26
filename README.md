@@ -3,7 +3,8 @@
 </h1>
 
 <p align="center">
-  <b>Browse your code as a graph in VS Code.</b><br />
+  <b>A graph-based coding environment.</b><br />
+  Your code and its documentation in one connected graph.<br />
   See what a function calls. Attach docs that survive renames.<br />
   <sub>Python, TypeScript, JavaScript and Bend today · Rust coming soon</sub>
 </p>
