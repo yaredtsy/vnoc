@@ -2,7 +2,7 @@
 
 ## 0.6.0
 
-TypeScript: wrapped functions, and deeper call trees.
+TypeScript: wrapped functions and deeper call trees. Tours: planned from your question.
 
 ### TypeScript and JavaScript
 
@@ -15,6 +15,16 @@ TypeScript: wrapped functions, and deeper call trees.
 - **Call trees follow what a call returns:** `makeStore().load()`, `const { save } = useSaver(); save()`.
 - **A function declared inside a wrapped function has a longer name**, with the wrapper's name in it (`Panel.<locals>.save.<locals>.format`). A doc with an `ID:` line follows by itself.
   A doc attached without one (`--no-marker`) shows as Missing: point it at the function again with Relink or `vnoc relink`.
+
+### Tours
+
+- **A tour starts from your question.** The agent first works out the answer and splits it into a few parts, then writes the stops: the whole idea, every part, and only then the details.
+- **The question sets the size.** A small function gets one to three stops. A big subject pauses between 10 and 20, and the agent says what is left and asks if you want all of it,
+  one part, or a change. A size you give ("three stops", "all of it", "no limit") is followed, without a question.
+- **A walkthrough with pages or drawings is still a tour:** "walk me through this, with interactive pages" gives a tour whose stops link to the pages.
+- **A tour can hold 200 stops** (40 before), and a stop the agent planned keeps its place in the order.
+- A folder that is a stop is written with one slash (`src/`, not `src//`).
+- The agent's skills changed: run `vnoc agent install` again in a project that has them.
 
 ### Known limits
 
