@@ -761,6 +761,31 @@ fn a_cancel_while_it_waits_loads_nothing_and_one_while_it_loads_keeps_the_sessio
     d.finish();
 }
 
+/// The core went away while a project loads: the load is not finished for nobody.
+#[test]
+fn the_driver_ends_at_once_while_a_project_loads() {
+    let _turn = turn();
+    let p = small("ending");
+    for by_shutdown in [true, false] {
+        let mut d = Driver::start();
+        d.hook("load_delay", 15_000);
+        d.send_request("vnoc/callTree", tree_params(&p.root, "src/lib.rs", "top"));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let asked = std::time::Instant::now();
+        if by_shutdown {
+            // it reads the answer to `shutdown`, sends `exit` and waits, with stdin still open
+            d.finish();
+        } else {
+            assert!(d.exited_cleanly(), "stdin closed");
+        }
+        let took = asked.elapsed();
+        assert!(
+            took < std::time::Duration::from_secs(2),
+            "by_shutdown {by_shutdown}: {took:?}"
+        );
+    }
+}
+
 #[test]
 fn the_deadline_starts_when_the_session_is_ready() {
     let _turn = turn();

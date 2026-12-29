@@ -78,6 +78,9 @@ fn main() -> anyhow::Result<()> {
     let loaded: sessions::Loaded = Arc::default();
     let worker = worker::spawn(loaded.clone())?;
     let in_flight: Arc<Mutex<HashMap<RequestId, Arc<InFlight>>>> = Arc::default();
+    // The way out for an answer, taken away when the driver stops listening. A request that still runs then (a load cannot be cancelled) holds nothing
+    // the writer thread waits for, so the process ends at once and takes it along.
+    let out = Arc::new(Mutex::new(Some(conn.sender.clone())));
     for msg in &conn.receiver {
         match msg {
             Message::Request(req) => {
@@ -94,10 +97,14 @@ fn main() -> anyhow::Result<()> {
                     .insert(req.id.clone(), request.clone());
                 // how an answer gets out, and forgets the request
                 let reply: worker::Reply = {
-                    let (sender, in_flight) = (conn.sender.clone(), in_flight.clone());
+                    let (out, in_flight) = (out.clone(), in_flight.clone());
                     Arc::new(move |resp: Response| {
                         in_flight.lock().unwrap().remove(&resp.id);
-                        let _ = sender.send(Message::Response(resp));
+                        // not sent under the lock: a send waits for the writer
+                        let sender = out.lock().unwrap().clone();
+                        if let Some(sender) = sender {
+                            let _ = sender.send(Message::Response(resp));
+                        }
                     })
                 };
                 if req.method == method::CALL_TREE {
@@ -160,7 +167,9 @@ fn main() -> anyhow::Result<()> {
         request.flag.store(true, Ordering::Relaxed);
         request.cancel.cancel();
     }
+    out.lock().unwrap().take();
     drop(conn);
+    // what was sent before is written, the answer to `shutdown` too
     io.join()?;
     Ok(())
 }
