@@ -53,11 +53,21 @@ test("the chip says the last part of an address", () => {
   assert.equal(shortName("orders/"), "orders");
   assert.equal(shortName("app"), "app");
   assert.equal(shortName("billing/charge.py::retry_charge.<locals>.one_try"), "one_try", "never <locals>");
+  assert.equal(shortName("src/a.rs::S::m"), "S::m");
+  assert.equal(shortName("src/a.rs::<S as a::T>::m"), "<S as a::T>::m");
+  assert.equal(shortName("src/a.rs::outer::{fn}::inner"), "inner", "never {fn}");
+  assert.equal(shortName("src/a.rs::impl T for S"), "impl T for S");
 });
 
 test("the chip's words for a node are its qualified name, and a nested function's own name, never <locals>", () => {
   assert.equal(aboutName({ name: "run", qualname: "Runner.run" }, "src/run.py::Runner.run"), "Runner.run");
   assert.equal(aboutName({ name: "one_try", qualname: "retry_charge.<locals>.one_try" }, "billing/charge.py::retry_charge.<locals>.one_try"), "one_try");
   assert.equal(aboutName({ name: "service.py", qualname: null }, "orders/service.py"), "service.py");
+  for (const [name, qualname, want] of [
+    ["m", "S::m", "S::m"],
+    ["m", "<S as T>::m", "<S as T>::m"],
+    ["inner", "outer::{fn}::inner", "inner"],
+    ["impl T for S", "impl T for S", "impl T for S"],
+  ]) assert.equal(aboutName({ name, qualname }, `src/a.rs::${qualname}`), want);
   assert.equal(aboutName(null, "billing/charge.py::retry_charge.<locals>.one_try"), "one_try", "a node that is gone: the address's own last part");
 });

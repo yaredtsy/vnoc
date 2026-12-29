@@ -158,9 +158,21 @@ pub enum CallsError {
     /// the driver does not have `callTree`
     #[error("{0}")]
     MissingCapability(String),
+    /// the folder is not trusted and the driver's call trees run programs it can choose
+    #[error("{0}")]
+    Untrusted(String),
     /// anything else
     #[error("{0}")]
     Internal(String),
+}
+
+/// Who a call tree is asked for, which a driver that has to load the project first needs to know (docs/43 §4.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AskedBy {
+    /// somebody asked to see it: a click, a command. The driver loads what it needs.
+    Person,
+    /// the editor, to decorate what is on screen (how many calls a card has): `background: true`, answered only from a project that is loaded already
+    Canvas,
 }
 
 /// Asks the driver for the tree of the def `key` names, `depth` levels deep. The index is built; the errors are `vnoc/callTree`'s.
@@ -173,6 +185,7 @@ pub async fn ask(
     host: &DriverHost,
     key: &str,
     depth: Option<u32>,
+    by: AskedBy,
 ) -> Result<vnoc_driver_protocol::CallTreeResult, CallsError> {
     let invalid = |message: String| CallsError::Invalid(message);
     if !key.contains("::") {
@@ -209,11 +222,13 @@ pub async fn ask(
             occurrence: location.occurrence(),
         },
         depth,
+        background: by == AskedBy::Canvas,
     };
     host.call_tree(&asked).await.map_err(|e| match e {
         HostError::MissingCapability(_) => CallsError::MissingCapability(format!(
             "{e}: call trees need a driver that has `callTree`"
         )),
+        HostError::Untrusted => CallsError::Untrusted(e.to_string()),
         HostError::Remote {
             code: -32602,
             message,
@@ -231,16 +246,22 @@ pub async fn tree_for(
     key: &str,
     depth: Option<u32>,
 ) -> Result<CallTreeResult, CallsError> {
-    let answer = ask(project, index, host, key, depth).await?;
+    let answer = ask(project, index, host, key, depth, AskedBy::Person).await?;
     let mut merged = merge(&answer.root);
+    let mut warnings = answer.warnings;
     // the analysis has a budget (about 10,000 nodes): when it runs out the walk stops where it is, and every node from the root down to there is `cut`
     // with the calls it had got to. The root is made whole from a one-level tree of its own; below it a cut node holds nothing, and opening it asks.
     let partial_root = is_partial(&merged);
     forget_partial_lists(&mut merged);
     if partial_root && depth != Some(1) {
         // best effort: when the one-level tree cannot be had, the root keeps the calls it has (as it did before)
-        if let Ok(probe) = ask(project, index, host, key, Some(1)).await {
+        if let Ok(probe) = ask(project, index, host, key, Some(1), AskedBy::Person).await {
             complete_root(&mut merged, merge(&probe.root));
+            for warning in probe.warnings {
+                if !warnings.contains(&warning) {
+                    warnings.push(warning);
+                }
+            }
         }
     }
     // one read of the index for the whole mapping: the revision says which index the keys are from
@@ -260,6 +281,7 @@ pub async fn tree_for(
     Ok(CallTreeResult {
         revision: index.revision(),
         root,
+        warnings,
     })
 }
 
@@ -303,11 +325,11 @@ fn complete_root(root: &mut Merged, probe: Merged) {
     root.marks.retain(|m| *m != CallMark::Cut);
 }
 
-/// The short name of a target the index does not have: the part of its qualname after the last dot, which is right for Python (`C.f` is `f`) and
-/// wrong for a language whose names hold dots (Bend's `Nat.double`). The index's own `Def::name`, the driver's word, is used whenever the target
-/// is there (nearly always: a node in the tree is a def of the project); only a def the scan did not read gets this.
+/// The short name of a target the index does not have: the last piece of its qualname (`C.f` and `S::f` are `f`), which is wrong for a language
+/// whose names hold dots (Bend's `Nat.double`). The index's own `Def::name`, the driver's word, is used whenever the target is there (nearly
+/// always: a node in the tree is a def of the project); only a def the scan did not read gets this.
 fn short_name_guess(qualname: &str) -> &str {
-    qualname.rsplit('.').next().unwrap_or(qualname)
+    vnoc_domain::qualname::short_name(qualname)
 }
 
 /// A merged node as the editor gets it. `known`: the key and the name (the outline's) of a target the index has.
@@ -351,6 +373,19 @@ mod tests {
 
     const ID_A: &str = "3RGJ87CMS6TK775XRJV8BW977Y";
     const ID_B: &str = "7AZ0000000000000000000000G";
+
+    #[test]
+    fn a_target_the_index_lacks_is_named_by_its_short_name() {
+        for (qualname, want) in [
+            ("C.f", "f"),
+            ("S::m", "m"),
+            ("<S as a::T>::m", "m"),
+            ("outer::{fn}::inner", "inner"),
+            ("impl T for S", "impl T for S"),
+        ] {
+            assert_eq!(short_name_guess(qualname), want, "{qualname}");
+        }
+    }
 
     fn at(line: u32, character: u32) -> Range {
         Range {
@@ -728,7 +763,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let project = Project::open(&dir).unwrap();
         let (index, host) = (RwLock::new(Index::default()), DriverHost::default());
-        ask(&project, &index, &host, key, None).await.unwrap_err()
+        ask(&project, &index, &host, key, None, AskedBy::Person)
+            .await
+            .unwrap_err()
     }
 
     #[tokio::test]

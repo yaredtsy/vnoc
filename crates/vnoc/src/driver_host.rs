@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -70,6 +70,11 @@ pub enum HostError {
     WrongProtocol { got: u32 },
     #[error("the driver does not implement `{0}`")]
     MissingCapability(&'static str),
+    /// A call tree of a driver that says `runsTools`, in a folder that is not trusted (docs/43 §4.2): nothing was sent to the driver.
+    #[error(
+        "this folder is not trusted, and reading what code calls here runs programs the folder can choose: trust it in Manage Workspace Trust"
+    )]
+    Untrusted,
     #[error("talking to the driver failed: {0}")]
     Io(#[from] std::io::Error),
     #[error("the driver sent something that is not the protocol: {0}")]
@@ -82,6 +87,9 @@ pub enum HostError {
     Closed(String),
     #[error("the driver did not answer `{0}` in time")]
     Timeout(&'static str),
+    /// A call tree of a language that loads the project first (`callTreeSeconds`) took longer than it said it might. The driver goes on loading.
+    #[error("the project is still being loaded (no answer in {0} s): try again")]
+    StillLoading(u64),
     #[error("the driver answered with an error ({code}): {message}")]
     Remote { code: i64, message: String },
 }
@@ -246,13 +254,18 @@ impl DriverClient {
         self.call(method::OUTLINE, &params).await
     }
 
-    /// The defs of this text, which need not be on disk (the editor's buffer), of `file` (relative to the root, with `/`): a language may need the name to
-    /// read the text right (`.tsx`).
-    pub async fn outline_text(&self, file: &str, text: &str) -> Result<OutlineResult, HostError> {
+    /// The defs of this text, which need not be on disk (the editor's buffer), of `file` (relative to `root`, with `/`): a language may need the name
+    /// and the project to read the text right (`.tsx`; the edition of a `Cargo.toml`). `root` is the one `outline_file` sends.
+    pub async fn outline_text(
+        &self,
+        root: &Path,
+        file: &str,
+        text: &str,
+    ) -> Result<OutlineResult, HostError> {
         let params = OutlineParams {
             text: Some(text.to_string()),
+            root: Some(root.to_string_lossy().into_owned()),
             file: Some(file.to_string()),
-            ..Default::default()
         };
         self.call(method::OUTLINE, &params).await
     }
@@ -286,7 +299,8 @@ impl DriverClient {
         self.call(method::PLAN_FILE_ID, params).await
     }
 
-    pub async fn call_tree(&self, params: &CallTreeParams) -> Result<CallTreeResult, HostError> {
+    /// Only [`DriverHost::call_tree`] asks: whether the folder is trusted is checked there.
+    async fn call_tree(&self, params: &CallTreeParams) -> Result<CallTreeResult, HostError> {
         if !self
             .info
             .capabilities
@@ -296,7 +310,17 @@ impl DriverClient {
         {
             return Err(HostError::MissingCapability("callTree"));
         }
-        self.call(method::CALL_TREE, params).await
+        // a language that loads the project first says how long that may take (docs/43 §4.3): the longer of that and the core's own wait
+        let loads = self.info.call_tree_seconds;
+        let limit = loads.map_or(CALL_TREE_TIMEOUT, |seconds| {
+            CALL_TREE_TIMEOUT.max(Duration::from_secs(seconds.into()))
+        });
+        match self.call_within(method::CALL_TREE, params, limit).await {
+            Err(HostError::Timeout(_)) if loads.is_some() => {
+                Err(HostError::StillLoading(limit.as_secs()))
+            }
+            other => other,
+        }
     }
 
     /// One request, answered within the time its method is given (`timeout_of`).
@@ -305,10 +329,17 @@ impl DriverClient {
         method: &'static str,
         params: &impl Serialize,
     ) -> Result<R, HostError> {
-        let reply = self
-            .wire
-            .request(method, params, timeout_of(method))
-            .await?;
+        self.call_within(method, params, timeout_of(method)).await
+    }
+
+    /// As [`call`](DriverClient::call), answered within `limit`.
+    async fn call_within<R: DeserializeOwned>(
+        &self,
+        method: &'static str,
+        params: &impl Serialize,
+        limit: Duration,
+    ) -> Result<R, HostError> {
+        let reply = self.wire.request(method, params, limit).await?;
         // an answer of the wrong shape is one bad answer, not a broken driver
         serde_json::from_value(reply).map_err(|e| HostError::BadAnswer(e.to_string()))
     }
@@ -517,6 +548,8 @@ pub struct Language {
     /// the folder names it asks the scan to skip
     pub skip_dirs: Vec<String>,
     pub capabilities: BTreeMap<String, bool>,
+    /// how long a call tree may take when the driver loads the project first (`callTreeSeconds`); `None` for one that answers quickly
+    pub call_tree_seconds: Option<u32>,
     pub state: LanguageState,
     /// why part of what it said is not used (an extension another driver won)
     pub warnings: Vec<String>,
@@ -664,6 +697,8 @@ pub struct DriverHost {
     slots: Mutex<Vec<Arc<Slot>>>,
     /// `None` until `start_all` has run for the current slots
     routes: Mutex<Option<Arc<Routes>>>,
+    /// whether the opened folder may choose programs that are run (docs/43 §4.2); not, until somebody says so
+    trusted: AtomicBool,
 }
 
 impl DriverHost {
@@ -675,6 +710,11 @@ impl DriverHost {
             .map(|p| Arc::new(Slot::new(p, mode)))
             .collect();
         *self.routes.lock().unwrap() = None;
+    }
+
+    /// Whether the person trusts the opened folder: the editor says what VS Code says, a command is run by a person in that folder.
+    pub fn set_trusted(&self, trusted: bool) {
+        self.trusted.store(trusted, Ordering::Relaxed);
     }
 
     /// How the drivers given by the next `set_paths` are run.
@@ -815,6 +855,18 @@ impl DriverHost {
             .unwrap_or_default()
     }
 
+    /// Whether the driver of `file` loads the project before it answers a call tree (it says `callTreeSeconds`).
+    pub async fn loads_first(&self, file: &str) -> bool {
+        let Ok(slot) = self.slot_for(file).await else {
+            return false;
+        };
+        let state = slot.state.lock().await;
+        state
+            .info
+            .as_ref()
+            .is_some_and(|i| i.call_tree_seconds.is_some())
+    }
+
     /// What the running drivers can do: a method is there when any of them has it. For a reader that has one list (the structure answer's).
     pub async fn capabilities(&self) -> BTreeMap<String, bool> {
         let mut all = BTreeMap::new();
@@ -852,6 +904,7 @@ impl DriverHost {
                     extensions: info.files.as_ref().map_or(vec![], |f| f.extensions.clone()),
                     skip_dirs: info.files.as_ref().map_or(vec![], |f| f.skip_dirs.clone()),
                     capabilities: info.capabilities.clone(),
+                    call_tree_seconds: info.call_tree_seconds,
                     state: language_state,
                     warnings: state.warnings.clone(),
                 },
@@ -868,6 +921,7 @@ impl DriverHost {
                     extensions: vec![],
                     skip_dirs: vec![],
                     capabilities: BTreeMap::new(),
+                    call_tree_seconds: None,
                     state: language_state,
                     warnings: state.warnings.clone(),
                 },
@@ -886,10 +940,15 @@ impl DriverHost {
     }
 
     /// The outline of this text, a buffer of `file`. Nothing is cached: the text is the editor's buffer, and it changes with every keystroke.
-    pub async fn outline_text(&self, file: &str, text: &str) -> Result<OutlineResult, HostError> {
+    pub async fn outline_text(
+        &self,
+        root: &Path,
+        file: &str,
+        text: &str,
+    ) -> Result<OutlineResult, HostError> {
         let text = text.to_string();
         self.with_client(file, |client| async move {
-            client.outline_text(file, &text).await
+            client.outline_text(root, file, &text).await
         })
         .await
     }
@@ -918,8 +977,15 @@ impl DriverHost {
     }
 
     /// The calls made by one def of `params.file`: unmerged, as its driver gives them.
+    ///
+    /// Every call tree request the core makes passes here, so this is where a folder that is not trusted is refused (docs/43 §4.2): a driver that says
+    /// `runsTools` is sent nothing.
     pub async fn call_tree(&self, params: &CallTreeParams) -> Result<CallTreeResult, HostError> {
+        let trusted = self.trusted.load(Ordering::Relaxed);
         self.with_client(&params.file, |client| async move {
+            if client.info.runs_tools && !trusted {
+                return Err(HostError::Untrusted);
+            }
             client.call_tree(params).await
         })
         .await
@@ -981,18 +1047,18 @@ async fn read_frame(stdout: &mut (impl AsyncBufRead + Unpin)) -> Result<Value, H
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use tokio::io::{DuplexStream, ReadHalf, WriteHalf, split};
 
     /// The driver's side of the pipes: a stand-in that reads the core's frames and answers as the test says.
-    struct Fake {
+    pub(crate) struct Fake {
         from_core: BufReader<ReadHalf<DuplexStream>>,
         to_core: WriteHalf<DuplexStream>,
     }
 
     impl Fake {
-        async fn read(&mut self) -> Value {
+        pub(crate) async fn read(&mut self) -> Value {
             read_frame(&mut self.from_core)
                 .await
                 .expect("the core sent a frame")
@@ -1018,23 +1084,32 @@ mod tests {
             self.to_core.flush().await.unwrap();
         }
 
-        async fn answer(&mut self, id: &Value, result: Value) {
+        pub(crate) async fn answer(&mut self, id: &Value, result: Value) {
             self.write(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
                 .await;
         }
 
-        /// `initialize`, then `initialized`.
-        async fn handshake(&mut self) {
+        /// `initialize`, then `initialized`; `extra` are keys added to what the driver says of itself.
+        async fn handshake(&mut self, extra: Value) {
             let init = self.read().await;
             assert_eq!(init["method"], "initialize");
             let capabilities =
                 json!({ "outline": true, "ids.plan": true, "ids.file": true, "callTree": true });
-            self.answer(&init["id"], json!({ "protocol": PROTOCOL_VERSION, "name": "fake", "version": "0", "capabilities": capabilities, "files": { "extensions": ["fake"] } })).await;
+            let mut said = json!({ "protocol": PROTOCOL_VERSION, "name": "fake", "version": "0", "capabilities": capabilities, "files": { "extensions": ["fake"] } });
+            for (key, value) in extra.as_object().into_iter().flatten() {
+                said[key] = value.clone();
+            }
+            self.answer(&init["id"], said).await;
             assert_eq!(self.read().await["method"], "initialized");
         }
     }
 
-    async fn connected() -> (Arc<DriverClient>, Fake) {
+    pub(crate) async fn connected() -> (Arc<DriverClient>, Fake) {
+        connected_saying(json!({})).await
+    }
+
+    /// As [`connected`], with a driver that says these keys of itself too.
+    pub(crate) async fn connected_saying(extra: Value) -> (Arc<DriverClient>, Fake) {
         let (core_out, fake_in) = tokio::io::duplex(64 * 1024);
         let (fake_out, core_in) = tokio::io::duplex(64 * 1024);
         let (from_core, _) = split(fake_in);
@@ -1049,13 +1124,13 @@ mod tests {
                     .await
                     .expect("the handshake works")
             },
-            fake.handshake()
+            fake.handshake(extra)
         );
         (Arc::new(client), fake)
     }
 
     /// A host with one slot per client, each already running and owning what its handshake said.
-    async fn preset(host: &DriverHost, clients: Vec<Arc<DriverClient>>) {
+    pub(crate) async fn preset(host: &DriverHost, clients: Vec<Arc<DriverClient>>) {
         let mut slots = Vec::new();
         let mut routes = Routes::default();
         for (at, client) in clients.into_iter().enumerate() {
@@ -1084,19 +1159,24 @@ mod tests {
         json!({ "n": n })
     }
 
-    /// docs/30 §4.8: an editor buffer goes to the driver with the name of its file, so a language that reads `.tsx` and `.ts` differently can tell them apart.
+    /// docs/30 §4.8, docs/43 §4.5: an editor buffer goes to the driver with the name of its file, so a language that reads `.tsx` and `.ts`
+    /// differently can tell them apart, and with the root, so a language whose settings live in the project (Rust's edition) can find them.
     #[tokio::test]
-    async fn an_outline_of_text_names_its_file() {
+    async fn an_outline_of_text_names_its_file_and_its_root() {
         let (client, mut fake) = connected().await;
         let asked = {
             let client = client.clone();
-            tokio::spawn(async move { client.outline_text("src/ui/a.tsx", "let a;").await })
+            tokio::spawn(async move {
+                client
+                    .outline_text(Path::new("/p"), "src/ui/a.tsx", "let a;")
+                    .await
+            })
         };
         let frame = fake.read().await;
         assert_eq!(frame["method"], method::OUTLINE);
         assert_eq!(
             frame["params"],
-            json!({ "text": "let a;", "file": "src/ui/a.tsx" })
+            json!({ "text": "let a;", "root": "/p", "file": "src/ui/a.tsx" })
         );
         fake.answer(
             &frame["id"],
@@ -1104,6 +1184,71 @@ mod tests {
         )
         .await;
         asked.await.unwrap().expect("answered");
+    }
+
+    fn a_tree_asked_of(
+        client: &Arc<DriverClient>,
+    ) -> JoinHandle<Result<CallTreeResult, HostError>> {
+        let client = client.clone();
+        tokio::spawn(async move {
+            client
+                .call_tree(&CallTreeParams {
+                    root: "/p".into(),
+                    file: "a.fake".into(),
+                    entry: vnoc_driver_protocol::CallEntry {
+                        qualname: "f".into(),
+                        occurrence: 1,
+                    },
+                    depth: None,
+                    background: false,
+                })
+                .await
+        })
+    }
+
+    fn a_tree() -> Value {
+        json!({ "root": { "target": { "file": "a.fake", "qualname": "f", "occurrence": 1, "kind": "function", "id": null }, "call_site": null } })
+    }
+
+    /// docs/43 §4.3: a language that loads its project first says how long a tree may take, and the core waits that long.
+    #[tokio::test(start_paused = true)]
+    async fn a_tree_that_takes_longer_than_the_cores_wait_arrives_from_a_driver_that_said_so() {
+        let (client, mut fake) = connected_saying(json!({ "callTreeSeconds": 120 })).await;
+        let asked = a_tree_asked_of(&client);
+        let frame = fake.read().await;
+        tokio::time::sleep(Duration::from_secs(100)).await;
+        fake.answer(&frame["id"], a_tree()).await;
+        assert_eq!(asked.await.unwrap().unwrap().root.target.qualname, "f");
+
+        // past what it said: the project is still being loaded, and the driver is told to stop answering this one
+        let asked = a_tree_asked_of(&client);
+        fake.read().await;
+        let refused = asked.await.unwrap().unwrap_err();
+        assert!(matches!(refused, HostError::StillLoading(120)), "{refused}");
+        assert_eq!(
+            refused.to_string(),
+            "the project is still being loaded (no answer in 120 s): try again"
+        );
+        assert_eq!(fake.read().await["method"], "$/cancelRequest");
+    }
+
+    /// A driver that says nothing keeps the core's 30 s and its words; one that says less than that is waited for the 30 s all the same.
+    #[tokio::test(start_paused = true)]
+    async fn a_tree_of_any_other_driver_is_waited_for_thirty_seconds() {
+        let (client, mut fake) = connected().await;
+        let started = tokio::time::Instant::now();
+        let asked = a_tree_asked_of(&client);
+        fake.read().await;
+        let refused = asked.await.unwrap().unwrap_err();
+        assert!(matches!(refused, HostError::Timeout(_)), "{refused}");
+        assert_eq!(started.elapsed().as_secs(), 30);
+
+        let (client, mut fake) = connected_saying(json!({ "callTreeSeconds": 5 })).await;
+        let asked = a_tree_asked_of(&client);
+        let frame = fake.read().await;
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        fake.answer(&frame["id"], a_tree()).await;
+        assert!(asked.await.unwrap().is_ok());
     }
 
     #[tokio::test]

@@ -7,10 +7,10 @@ import { heldBackTip } from "./chevronAction.ts";
 import { toursChipText, toursChipTip } from "../sidebar/tours/onView.ts";
 
 /** What the footer reads of a card: the counts, and for a call card who calls it and at which lines. */
-export type FooterNode = Pick<Placed, "collapsed" | "plus" | "docs" | "link" | "callsFooter"> & { heldBack?: boolean; call: Pick<CallInfo, "callerName" | "lines"> | null };
+export type FooterNode = Pick<Placed, "collapsed" | "plus" | "docs" | "link" | "callsFooter"> & { heldBack?: boolean; warnings?: readonly string[]; call: Pick<CallInfo, "callerName" | "lines"> | null };
 
 export interface Chip {
-  kind: "times" | "hidden" | "docs" | "link" | "tours" | "selected" | "cursor" | "calls";
+  kind: "times" | "hidden" | "docs" | "link" | "tours" | "selected" | "cursor" | "warnings" | "calls";
   /** the text beside the icon (the chip's own mark for `selected` and `cursor`); empty when the icon says it all */
   text: string;
   tip: string;
@@ -20,11 +20,14 @@ export interface Chip {
   calls?: "nothing" | "loading" | "failed";
 }
 
+/** How long a card's calls are being read before the spinner's tip says that the project is being loaded (docs/43 §4.3 point 5). */
+export const LOADING_SAID_MS = 3000;
+
 /** "1 doc", "2 docs". */
 export const docsCount = (n: number): string => `${n} ${n === 1 ? "doc" : "docs"}`;
 
-/** The chips in the footer's order: `×N` (a call node with several call sites), what a closed card hides, docs, the link, the marks, then the calls' state (drawn on the right). `hides`: whether this card, closed, holds the selection or the text cursor inside it. `tours`: how many tours go through the node (the core's count): `▶ N`, after the docs. */
-export function footerChips(node: FooterNode, hides: { selected: boolean; cursor: boolean }, tours = 0): Chip[] {
+/** The chips in the footer's order: `×N` (a call node with several call sites), what a closed card hides, docs, the link, the marks, then the tree's warnings and the calls' state (both drawn on the right). `hides`: whether this card, closed, holds the selection or the text cursor inside it. `tours`: how many tours go through the node (the core's count): `▶ N`, after the docs. */
+export function footerChips(node: FooterNode, hides: { selected: boolean; cursor: boolean }, tours = 0, loadingProject: string | null = null): Chip[] {
   const chips: Chip[] = [];
   const merged = node.call;
   // `×N` is the places the parent calls it: the call sites on the card. Never the core's `call_count`, which counts the calls that reach the node, once per
@@ -44,18 +47,19 @@ export function footerChips(node: FooterNode, hides: { selected: boolean; cursor
   if (tours > 0) chips.push({ kind: "tours", text: toursChipText(tours), tip: toursChipTip(tours), faded: false });
   if (hides.selected) chips.push({ kind: "selected", text: "●", tip: "the selection is inside", faded: false });
   if (hides.cursor) chips.push({ kind: "cursor", text: "○", tip: "the cursor is inside", faded: false });
-  chips.push(...callsChip(node.callsFooter));
+  if (node.warnings && node.warnings.length > 0) chips.push({ kind: "warnings", text: "may miss calls", tip: node.warnings.join("\n"), faded: false });
+  chips.push(...callsChip(node.callsFooter, loadingProject));
   return chips;
 }
 
-/** The footer's right side: what the card's calls are (04 §1). */
-function callsChip(calls: CallsFooter): Chip[] {
+/** The footer's right side: what the card's calls are (04 §1). `loadingProject`: the language whose project has been loading for a while, under the spinner. */
+function callsChip(calls: CallsFooter, loadingProject: string | null): Chip[] {
   if (!calls) return [];
   switch (calls.state) {
     case "nothing":
       return [{ kind: "calls", calls: "nothing", text: "calls nothing", tip: "opening it shows nothing: it calls no function in this project", faded: false }];
     case "loading":
-      return [{ kind: "calls", calls: "loading", text: "", tip: "reading what it calls…", faded: false }];
+      return [{ kind: "calls", calls: "loading", text: "", tip: loadingProject === null ? "reading what it calls…" : `the ${loadingProject} project is being loaded…`, faded: false }];
     case "failed":
       return [{ kind: "calls", calls: "failed", text: "couldn't read calls", tip: calls.message ? `couldn't read calls: ${calls.message}` : "couldn't read calls", faded: false }];
   }

@@ -3,6 +3,7 @@
 //! Nothing here looks at the code: no check, no find. A stop whose node is gone prints as it was written, and says nothing yet (that is the next
 //! step). The values are structs that serialize (`--json`), and the text is made from the same values, so the two cannot differ.
 
+use crate::quote;
 use serde::{Deserialize, Serialize};
 use vnoc_domain::{LocationKey, NodeKind};
 
@@ -103,15 +104,10 @@ fn stop_label(stop: &TourStop) -> String {
     }
 }
 
-/// A function nested in another def (`f.<locals>.g`, `Outer.method.<locals>.inner`): its own name and the nearest enclosing function or class. `None` for
+/// A function nested in another def (`f.<locals>.g`, `outer::{fn}::inner`): its own name and the nearest enclosing function or class. `None` for
 /// anything else: a method keeps `Class.method`.
 fn nested_name(qualname: &str) -> Option<(&str, &str)> {
-    if !qualname.contains("<locals>") {
-        return None;
-    }
-    let mut names = qualname.rsplit('.').filter(|part| *part != "<locals>");
-    let own = names.next()?;
-    Some((own, names.next()?))
+    vnoc_domain::qualname::nested(qualname)
 }
 
 /// Where a stop's lines are: `app/checkout.py:11-30`, the path alone for a folder. The stop's own record, as it was written.
@@ -918,7 +914,7 @@ pub fn outline_text(tour: &Tour, view: &TourView, with_text: bool) -> String {
                 if s.qualname.is_empty() {
                     s.path.clone()
                 } else {
-                    format!("{}::{}", s.path, s.qualname)
+                    quote::shell(&format!("{}::{}", s.path, s.qualname)).into_owned()
                 }
             } else if let Some(now) = &s.now {
                 match now.lines {
@@ -1630,6 +1626,10 @@ mod tests {
         assert_eq!(nested_name("f.<locals>.Cls.meth"), Some(("meth", "Cls")));
         assert_eq!(nested_name("Runner.run"), None);
         assert_eq!(nested_name("checkout_order"), None);
+        assert_eq!(nested_name("S::m"), None);
+        assert_eq!(nested_name("<S as T>::m"), None);
+        assert_eq!(nested_name("outer::{fn}::inner"), Some(("inner", "outer")));
+        assert_eq!(nested_name("impl T for S"), None);
     }
 
     use super::*;

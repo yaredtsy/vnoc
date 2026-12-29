@@ -15,7 +15,12 @@ enum Class {
 }
 
 fn class(c: char) -> Class {
-    if matches!(c, '_' | '.' | '-') || c.is_whitespace() {
+    // `_ . -`, and what a qualified name holds beside its words: `<S as a::T<U>>::m`, `outer::{fn}::inner`, `&[T]`
+    if matches!(
+        c,
+        '_' | '.' | '-' | ':' | '<' | '>' | '{' | '}' | '(' | ')' | '[' | ']' | '&' | ','
+    ) || c.is_whitespace()
+    {
         Class::Separator
     } else if c.is_uppercase() {
         Class::Upper
@@ -28,8 +33,8 @@ fn class(c: char) -> Class {
     }
 }
 
-/// The words of `name` as `(start, end)` byte ranges, in order. Cut at `_` `.` `-` and white space (dropped), between a lower-case letter and an
-/// upper-case one, before the last capital of a run of capitals that a lower-case letter follows (`HTTPClient` is `HTTP` `Client`), and between
+/// The words of `name` as `(start, end)` byte ranges, in order. Cut at `_` `.` `-`, at `: < > { } ( ) [ ] & ,` and at white space (all
+/// dropped), between a lower-case letter and an upper-case one, before the last capital of a run of capitals that a lower-case letter follows (`HTTPClient` is `HTTP` `Client`), and between
 /// a digit and a letter. Empty words are dropped.
 #[cfg(test)]
 pub(crate) fn name_words(name: &str) -> Vec<(usize, usize)> {
@@ -98,6 +103,14 @@ mod tests {
             ("__init__", &["init"]),
             ("_private", &["private"]),
             ("a.b-c d", &["a", "b", "c", "d"]),
+            ("S::m", &["S", "m"]),
+            ("<S as T>::m", &["S", "as", "T", "m"]),
+            ("outer::{fn}::inner", &["outer", "fn", "inner"]),
+            ("impl T for S", &["impl", "T", "for", "S"]),
+            (
+                "impl From<&[(a,b)]> for S",
+                &["impl", "From", "a", "b", "for", "S"],
+            ),
             ("", &[]),
         ];
         for (name, want) in rows {

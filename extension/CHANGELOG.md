@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.7.0
+
+Rust, as a fourth language.
+
+### Rust
+
+- **V-NOC reads Rust projects** (`.rs`): the tree, the canvas, search, docs, IDs and call trees. Structs, enums, unions, traits, type aliases, modules and `impl` blocks show as boxes;
+  functions, methods, `const` and `static` show as functions.
+- **A doc's ID lives in the doc comment**: a line `/// ID: …` (rustdoc publishes it). A file's ID is a `// FileID: …` comment at its top. A doc follows its code through renames and moves.
+- **Call trees** need Rust installed, with its source (`rustup component add rust-src`), and run `cargo` in your project. The first one loads the project: seconds, and minutes when
+  `cargo` must download dependencies first. A card shows a chevron until then; click it. At most two projects stay loaded, each takes about 0.5 to 2 GB, and one is given back after
+  10 minutes without a call tree. `vnoc calls` loads the project every time.
+- **A tree says when it is not complete**: a missing Rust source, dependencies that could not be fetched, a file that is not part of what was compiled. The warning is on the card, under
+  `vnoc calls` and in its `--json`.
+- **Trust:** because loading a project runs `cargo` and `rustc`, which can run programs the folder names, there are no Rust call trees in Restricted Mode. The rest works there.
+  The `vnoc` command counts the folder as trusted.
+
+### All languages
+
+- **A pasted `Session::open` finds the method**, without its file, in search, `vnoc show` and a tour stop. When several match, all are listed.
+- **Search takes a location that has spaces in it**, such as `src/a.rs::<S as Display>::fmt`.
+- **A location a shell would misread is printed in quotes** (`<`, `>` or spaces in it), in the command line's text and in the `fix` of `vnoc check --json`. Python's nested
+  functions (`f.<locals>.g`) are among them.
+- **A nearly right name is suggested first**: a name a few letters away comes before a longer name that only contains what you typed.
+- **A cache folder is skipped**: one that holds a `CACHEDIR.TAG` file, such as Cargo's `target/`.
+- **A build no longer makes V-NOC read the whole project again.** What a build writes in a folder V-NOC does not read is not counted any more.
+- **A file V-NOC does not read** is refused with the kinds of files it does read, not with "Python files".
+- The agent's skill changed: run `vnoc agent install` again in a project that has it.
+
+### Known limits
+
+- A Rust call tree stops at the trait for a call through a trait object or a generic (`Box<dyn Writer>`, `W: Writer`): which `impl` runs is not known, and a default
+  body of the trait's method is what the tree follows.
+- A `macro_rules!` macro has no card; a call its body makes to your code is shown under the function that uses it. A function that a macro writes has no card either.
+- Proc macros (derives, attribute macros) and build scripts are not run, so what they generate is not seen.
+- Operators, `?`, `for` and `Drop` that run your code are not shown, and code a `#[cfg]` turns off on your machine has a card and no calls.
+- A path of modules, such as `index::build::refresh`, is not looked up as a name: `vnoc show` suggests by the last part.
+
 ## 0.6.0
 
 TypeScript: wrapped functions and deeper call trees. Tours: planned from your question.

@@ -1,0 +1,21 @@
+[
+  { "name": "S::m", "pieces": ["S", "m"], "short": "m", "nested": null },
+  { "name": "<S as a::T>::m", "pieces": ["<S as a::T>", "m"], "short": "m", "nested": null },
+  { "name": "S<a::B>::m", "pieces": ["S<a::B>", "m"], "short": "m", "nested": null },
+  { "name": "<fn(u8) -> u8 as T>::m", "pieces": ["<fn(u8) -> u8 as T>", "m"], "short": "m", "nested": null },
+  { "name": "S<{N > 1}>::m", "pieces": ["S<{N > 1}>", "m"], "short": "m", "nested": null },
+  { "name": "outer::{fn}::inner", "pieces": ["outer", "{fn}", "inner"], "short": "inner", "nested": ["inner", "outer"] },
+  { "name": "outer::{fn}::S::m", "pieces": ["outer", "{fn}", "S", "m"], "short": "m", "nested": ["m", "S"] },
+  { "name": "<S as T>::m::{fn}::inner", "pieces": ["<S as T>", "m", "{fn}", "inner"], "short": "inner", "nested": ["inner", "m"] },
+  { "name": "impl T for S", "pieces": ["impl T for S"], "short": "impl T for S", "nested": null },
+  { "name": "m::impl T for &a::S", "pieces": ["m", "impl T for &a::S"], "short": "impl T for &a::S", "nested": null },
+  { "name": "outer::{fn}::impl S", "pieces": ["outer", "{fn}", "impl S"], "short": "impl S", "nested": ["impl S", "outer"] },
+  { "name": "S::m#2", "pieces": ["S", "m"], "short": "m", "nested": null },
+  { "name": "Order.place", "pieces": ["Order", "place"], "short": "place", "nested": null },
+  { "name": "retry.<locals>.one_try", "pieces": ["retry", "<locals>", "one_try"], "short": "one_try", "nested": ["one_try", "retry"] },
+  { "name": "C.[Symbol.iterator]", "pieces": ["C", "[Symbol.iterator]"], "short": "[Symbol.iterator]", "nested": null },
+  { "name": "C.#secret", "pieces": ["C", "#secret"], "short": "#secret", "nested": null },
+  { "name": "S<a::m", "pieces": ["S<a", "m"], "short": "m", "nested": null },
+  { "name": "T>::a.b", "pieces": ["T>::a", "b"], "short": "b", "nested": null },
+  { "name": "main", "pieces": ["main"], "short": "main", "nested": null }
+]

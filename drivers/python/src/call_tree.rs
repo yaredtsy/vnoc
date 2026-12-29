@@ -133,6 +133,7 @@ pub fn call_tree(
     };
     Ok(CallTreeResult {
         root: convert.node(&wire),
+        warnings: Vec::new(),
     })
 }
 

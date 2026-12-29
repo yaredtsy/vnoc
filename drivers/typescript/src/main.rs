@@ -197,6 +197,8 @@ fn handshake(conn: &Connection) -> anyhow::Result<()> {
         protocol: PROTOCOL_VERSION,
         name: "typescript".into(),
         version: env!("CARGO_PKG_VERSION").into(),
+        runs_tools: false,
+        call_tree_seconds: None,
         // present even when small: stock LSP clients refuse a reply without it. Optional methods are announced here.
         capabilities: [
             ("outline", true),

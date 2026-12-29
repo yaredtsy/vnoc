@@ -174,6 +174,7 @@ pub(super) fn languages(
                     extensions: l.extensions,
                     skip_dirs: l.skip_dirs,
                     capabilities: l.capabilities,
+                    call_tree_seconds: l.call_tree_seconds,
                     state,
                     error,
                     warnings: l.warnings,
@@ -223,7 +224,12 @@ pub(super) fn search(
             nodes: params.nodes.unwrap_or(defaults.nodes),
             docs: params.docs.unwrap_or(defaults.docs),
         };
-        let results = run(&found.corpus, &found.query, found.exact, limits);
+        let results = run(
+            &found.corpus,
+            &found.query,
+            found.exact.iter().copied(),
+            limits,
+        );
         Ok(answer(found.revision, &found.corpus, &found.query, results))
     })
 }
@@ -237,7 +243,12 @@ pub(super) fn search_cards(
     timed("searchCards", async move {
         let found = prepared(&state, &params.query).await?;
         let asked: Vec<&str> = params.ids.iter().map(String::as_str).collect();
-        let hit = matches(&found.corpus, &found.query, found.exact, &asked);
+        let hit = matches(
+            &found.corpus,
+            &found.query,
+            found.exact.iter().copied(),
+            &asked,
+        );
         Ok(SearchCardsResult {
             revision: found.revision,
             hits: params

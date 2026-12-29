@@ -4,10 +4,21 @@
 
 import { create } from "zustand";
 
+import type { LoadingLanguages } from "@vnoc/shared/messages.ts";
+
 import { on, request } from "../host.ts";
 import { type CallEvent, type CallState, applyCallEvent, noCalls } from "./callEvents.ts";
 
 export const useCalls = create<CallState>(() => noCalls);
+
+/** The languages that load their project before a call tree: their cards are drawn differently (docs/43 §4.3). Empty until the host says. */
+export const useLoadingLanguages = create<LoadingLanguages>(() => ({}));
+
+request("loadingLanguages").then(
+  (loading) => useLoadingLanguages.setState(loading, true),
+  () => {},
+);
+on("loadingLanguages", (loading) => useLoadingLanguages.setState(loading, true));
 
 const apply = (event: CallEvent) => useCalls.setState((s) => applyCallEvent(s, event), true);
 

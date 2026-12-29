@@ -217,6 +217,36 @@ mod tests {
         }
     }
 
+    /// A stop's path is a path: with its file gone the reference is read as a name too (docs/43 §4.1), and the stop must still be gone, not
+    /// attached to a def of the same name elsewhere.
+    #[test]
+    fn a_stop_whose_file_is_gone_does_not_move_to_a_def_of_the_same_name() {
+        let project = Project::open(&fresh("gone-file")).unwrap();
+        let index = index_of(
+            &[
+                ("b.rs", vec![def("S::m", "", DefKind::Function, 0, 3)]),
+                // a Python def whose qualname is the whole text of a stop on `a.py`
+                ("c.py", vec![def("a.py.f", "", DefKind::Function, 0, 3)]),
+            ],
+            &[],
+        );
+        let tree = index.tree(&project.name(), project.prefix());
+        let found = |path: &str, qualname: &str| {
+            find(
+                &index,
+                &project,
+                &tree,
+                &stop_on(path, qualname, 1, "function"),
+            )
+            .map(|n| n.id.clone())
+        };
+        assert_eq!(found("b.rs", "S::m").as_deref(), Some("b.rs::S::m"));
+        assert_eq!(found("a.rs", "S::m"), None);
+        assert_eq!(found("S", "m"), None);
+        assert_eq!(found("a.py", "f"), None);
+        assert_eq!(found("gone/b.rs", "S::m"), None);
+    }
+
     #[test]
     fn a_folder_is_found_by_its_path() {
         let project = Project::open(&fresh("folder")).unwrap();

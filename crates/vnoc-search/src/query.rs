@@ -37,7 +37,9 @@ pub struct Query {
     /// The author a doc must have (`author:claude-code`), each: lower case, compared ignoring case. Two different ones keep nothing.
     pub authors: Vec<String>,
     pub not_authors: Vec<String>,
-    /// The token (less a call's `()` or `(`), when the whole query is one token shaped like a reference. It is a word too; the core resolves it.
+    /// The token (less a call's `()` or `(`), when the whole query is one token shaped like a reference; or the whole text, when it has a `::` and
+    /// white space and no filter or phrase (a key such as `a.rs::<S as T>::m`). It is words too; the core resolves it, and when it names nothing
+    /// the words are what finds.
     pub reference: Option<String>,
     /// What was wrong with a filter, each line once.
     pub notes: Vec<String>,
@@ -317,6 +319,17 @@ pub fn parse(text: &str) -> Query {
         && is_reference(without_call(token))
     {
         query.reference = Some(without_call(token).to_string());
+    }
+    // a key with spaces in it is one reference (docs/43 §4.1); with a filter or a phrase beside them these are words
+    let whole = text.trim();
+    if query.reference.is_none()
+        && query.phrases.is_empty()
+        && !query.has_filters()
+        && !query.keeps_nothing
+        && whole.contains("::")
+        && whole.contains(char::is_whitespace)
+    {
+        query.reference = Some(whole.to_string());
     }
     query
 }

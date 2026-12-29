@@ -15,6 +15,7 @@ pub mod index;
 pub mod node_ref;
 pub mod project;
 pub mod protocol;
+pub mod quote;
 pub mod scan;
 pub mod search;
 pub mod server;

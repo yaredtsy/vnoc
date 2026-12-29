@@ -130,6 +130,22 @@ impl Node {
     }
 }
 
+/// Which of two files comes first in the tree (`sort`'s order), by their repo paths: at the first part where they differ, a folder before a file,
+/// then the names.
+pub(super) fn reading_order(a: &str, b: &str) -> Ordering {
+    let (mut a, mut b) = (a.split('/').peekable(), b.split('/').peekable());
+    loop {
+        let (Some(x), Some(y)) = (a.next(), b.next()) else {
+            return Ordering::Equal;
+        };
+        let (x_folder, y_folder) = (a.peek().is_some(), b.peek().is_some());
+        let order = y_folder.cmp(&x_folder).then_with(|| natural_cmp(x, y));
+        if order != Ordering::Equal {
+            return order;
+        }
+    }
+}
+
 /// Names the way VS Code's explorer sorts them: ignoring case (`B.py` after `a.py`), and a run of digits is one number (`f2` before `f10`).
 /// Names that are equal under those rules fall back to the exact text, so the order is total and stable between runs.
 fn natural_cmp(a: &str, b: &str) -> Ordering {

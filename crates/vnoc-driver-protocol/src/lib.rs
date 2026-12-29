@@ -50,6 +50,22 @@ pub struct InitializeResult {
     /// The files this driver owns. Absent from a driver that does not say; additive, so an older driver's answer still parses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<Files>,
+    /// A call tree starts programs the opened folder can choose (docs/43 §4.2: `cargo` and `rustc`, which read its `.cargo/config.toml`). The core asks
+    /// such a driver for no call tree in a folder that is not trusted. Absent = false; additive.
+    #[serde(
+        default,
+        rename = "runsTools",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub runs_tools: bool,
+    /// How long a call tree of this language may take, in seconds, when that is long: it loads the project first (docs/43 §4.3). The core waits the
+    /// longer of this and its own 30 s; the editor asks for no tree of this language by itself. Absent from a driver that answers quickly; additive.
+    #[serde(
+        default,
+        rename = "callTreeSeconds",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub call_tree_seconds: Option<u32>,
 }
 
 /// Which files a driver is for.
@@ -63,9 +79,10 @@ pub struct Files {
     pub skip_dirs: Vec<String>,
 }
 
-/// Give `text` (an unsaved buffer) **or** `root` and `file` (a path the driver reads). `text` **with** `file` (and no `root`) is "this text, of this
-/// file": the buffer the editor holds, and the name it has, which a language may need to read it right (TypeScript: `.tsx` and `.ts` parse differently).
-/// `file` is relative to the root, with `/`. A driver that has no use for it ignores it.
+/// Give `text` (an unsaved buffer) **or** `root` and `file` (a path the driver reads). `text` **with** `file` and `root` is "this text, of this
+/// file, in this project": the buffer the editor holds, the name it has and where it lives, which a language may need to read it right
+/// (TypeScript: `.tsx` and `.ts` parse differently; Rust: the edition is in the `Cargo.toml` above the file). `text` is what is read; the file on
+/// disk is not. `file` is relative to `root`, with `/`. A driver that has no use for them ignores them. An older core sends no `root` with `text`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct OutlineParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -141,6 +158,10 @@ pub struct PlanIdsParams {
     /// the file the text is the buffer of, relative to the root with `/` (what a language needs to read it right: docs/30 §4.8). Absent from an older core.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
+    /// the project `file` is relative to (as `OutlineParams::root`): what a language needs to find the file's settings (docs/43 §4.5). Absent from
+    /// an older core.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
     /// echoed back; the editor drops a plan made for an older version of the document
     pub version: i64,
     pub ids: Vec<PlanId>,
@@ -191,6 +212,9 @@ pub struct PlanFileIdParams {
     /// the file the text is the buffer of, relative to the root with `/` (as `PlanIdsParams::file`). Absent from an older core.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
+    /// as `PlanIdsParams::root`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
     /// echoed back; the editor drops a plan made for an older version of the document
     pub version: i64,
     /// the ID text to write
@@ -228,6 +252,11 @@ pub struct CallTreeParams {
     /// shortens the tree only: nodes deeper than this are marked `cut`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depth: Option<u32>,
+    /// Nobody asked to see this tree: the core asks it to decorate what is on screen (how many calls a card has). A driver that has to load the project
+    /// first answers from a project that is loaded already, else with an error that says it is not (docs/43 §4.3). Absent = false; additive, and a
+    /// driver that does not know it ignores it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub background: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -273,6 +302,10 @@ pub struct CallNode {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CallTreeResult {
     pub root: CallNode,
+    /// Why the tree may be missing calls although it looks whole (docs/43 §4.4: a component that is not installed), a sentence each, for a person.
+    /// Absent when there is nothing to say; additive.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 /// `vnoc/environmentInputs` (capability `environmentInputs`): the files of `root` whose change means "call trees may differ now".
@@ -305,6 +338,45 @@ mod tests {
                 .get("files")
                 .is_none(),
             "None adds no key"
+        );
+    }
+
+    #[test]
+    fn what_a_slow_language_says_is_optional_both_ways() {
+        // a driver from before: none of the new keys, and none is added
+        let old: InitializeResult =
+            serde_json::from_str(r#"{ "protocol": 1, "name": "python", "version": "0" }"#).unwrap();
+        assert!(!old.runs_tools);
+        assert_eq!(old.call_tree_seconds, None);
+        let wire = serde_json::to_value(&old).unwrap();
+        assert!(wire.get("runsTools").is_none() && wire.get("callTreeSeconds").is_none());
+        let new: InitializeResult = serde_json::from_str(
+            r#"{ "protocol": 1, "name": "rust", "version": "0", "runsTools": true, "callTreeSeconds": 120 }"#,
+        )
+        .unwrap();
+        assert!(new.runs_tools);
+        assert_eq!(new.call_tree_seconds, Some(120));
+        let asked: CallTreeParams = serde_json::from_str(
+            r#"{ "root": "/p", "file": "a.rs", "entry": { "qualname": "f", "occurrence": 1 } }"#,
+        )
+        .unwrap();
+        assert!(!asked.background);
+        assert!(
+            serde_json::to_value(&asked)
+                .unwrap()
+                .get("background")
+                .is_none()
+        );
+        let answer: CallTreeResult = serde_json::from_str(
+            r#"{ "root": { "target": { "file": null, "qualname": "f", "occurrence": 1, "kind": "function", "id": null }, "call_site": null } }"#,
+        )
+        .unwrap();
+        assert!(answer.warnings.is_empty());
+        assert!(
+            serde_json::to_value(&answer)
+                .unwrap()
+                .get("warnings")
+                .is_none()
         );
     }
 
@@ -352,10 +424,16 @@ mod tests {
     fn a_text_request_from_an_older_core_has_no_file_and_one_with_a_file_keeps_it() {
         let old_ids: PlanIdsParams =
             serde_json::from_str(r#"{ "text": "x", "version": 3, "ids": [] }"#).unwrap();
-        assert_eq!(old_ids.file, None);
+        assert_eq!(
+            (old_ids.file.as_deref(), old_ids.root.as_deref()),
+            (None, None)
+        );
         let old_file: PlanFileIdParams =
             serde_json::from_str(r#"{ "text": "x", "version": 3, "id": "a" }"#).unwrap();
-        assert_eq!(old_file.file, None);
+        assert_eq!(
+            (old_file.file.as_deref(), old_file.root.as_deref()),
+            (None, None)
+        );
         // `None` adds no key, so a driver built before the field sees what it always saw
         assert!(
             serde_json::to_value(&old_ids)
@@ -369,12 +447,23 @@ mod tests {
                 .get("file")
                 .is_none()
         );
+        for wire in [
+            serde_json::to_value(&old_ids).unwrap(),
+            serde_json::to_value(&old_file).unwrap(),
+        ] {
+            assert!(wire.get("root").is_none(), "{wire}");
+        }
         let named: PlanIdsParams = serde_json::from_str(
             r#"{ "text": "x", "file": "src/a.tsx", "version": 3, "ids": [] }"#,
         )
         .unwrap();
         assert_eq!(named.file.as_deref(), Some("src/a.tsx"));
         assert_eq!(serde_json::to_value(&named).unwrap()["file"], "src/a.tsx");
+        let rooted: PlanFileIdParams = serde_json::from_str(
+            r#"{ "text": "x", "file": "src/a.rs", "root": "/p", "version": 3, "id": "a" }"#,
+        )
+        .unwrap();
+        assert_eq!(serde_json::to_value(&rooted).unwrap()["root"], "/p");
         let outline: OutlineParams =
             serde_json::from_str(r#"{ "text": "x", "file": "src/a.tsx" }"#).unwrap();
         assert_eq!((outline.text.as_deref(), outline.root), (Some("x"), None));

@@ -9,6 +9,7 @@ use super::project::open_from;
 use super::show::numbered;
 use super::{Failure, Global, style};
 use crate::index::Kind;
+use crate::quote;
 use crate::source;
 use vnoc_driver_protocol::{Position, Range};
 
@@ -22,13 +23,13 @@ pub async fn run(global: &Global, args: &CodeArgs) -> Result<(), Failure> {
     > {
         let node = match target {
             Target::Missing(missing) => {
-                return Err(NodeError::new(
-                    "missing",
+                return Err(NodeError::naming("missing", |say| {
                     format!(
                         "{} is Missing: there is no code (vnoc show {} reads its docs)",
-                        missing.was, missing.id
-                    ),
-                ));
+                        say(&missing.was),
+                        missing.id
+                    )
+                }));
             }
             Target::Node(node) => node,
         };
@@ -39,10 +40,12 @@ pub async fn run(global: &Global, args: &CodeArgs) -> Result<(), Failure> {
             } else {
                 "a folder"
             };
-            return Err(NodeError::new(
-                "no_code",
-                format!("{location} is {what}: use vnoc show for a file or a folder"),
-            ));
+            return Err(NodeError::naming("no_code", |say| {
+                format!(
+                    "{} is {what}: use vnoc show for a file or a folder",
+                    say(&location)
+                )
+            }));
         };
         let (range, context) = match &args.lines {
             None => (range, args.context),
@@ -56,12 +59,12 @@ pub async fn run(global: &Global, args: &CodeArgs) -> Result<(), Failure> {
                     ));
                 };
                 if from < a || to > b {
-                    return Err(NodeError::new(
-                        "lines_outside",
+                    return Err(NodeError::naming("lines_outside", |say| {
                         format!(
-                            "--lines {from}-{to} is outside {location} ({a}-{b}): ask for lines inside it"
-                        ),
-                    ));
+                            "--lines {from}-{to} is outside {} ({a}-{b}): ask for lines inside it",
+                            say(&location)
+                        )
+                    }));
                 }
                 let at = |line: u32| Position {
                     line: line - 1,
@@ -77,10 +80,9 @@ pub async fn run(global: &Global, args: &CodeArgs) -> Result<(), Failure> {
             }
         };
         let excerpt = source::excerpt(&file_of(lookup, node), &range, context).map_err(|e| {
-            NodeError::new(
-                "unreadable",
-                format!("{} could not be read: {e}", node.path),
-            )
+            NodeError::naming("unreadable", |say| {
+                format!("{} could not be read: {e}", say(&node.path))
+            })
         })?;
         Ok(CodeAnswer {
             kind: if node.kind == Kind::Class {
@@ -144,7 +146,7 @@ impl Render for CodeAnswer {
             text.push_str(&format!(
                 "{} {}  {}\n",
                 style::paint(style::dim(), "──"),
-                style::paint(style::subject(), &self.location),
+                style::paint(style::subject(), quote::shell(&self.location)),
                 style::paint(style::dim(), format!("lines {a}-{b}"))
             ));
         }

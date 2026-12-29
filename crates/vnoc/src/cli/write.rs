@@ -345,13 +345,13 @@ pub async fn doc_new(global: &Global, args: &DocNewArgs) -> Result<(), Failure> 
         Ok(Target::Missing(missing)) => {
             return refused(
                 global,
-                NodeError::new(
-                    "missing",
+                NodeError::naming("missing", |say| {
                     format!(
                         "a note is attached to code that is there: {} is Missing (its code is gone). Point its notes at where the code is now with `vnoc relink {} <node>`",
-                        missing.was, missing.id
-                    ),
-                ),
+                        say(&missing.was),
+                        missing.id
+                    )
+                }),
             );
         }
         Err(error) => return refused(global, error),

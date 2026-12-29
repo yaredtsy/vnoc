@@ -22,7 +22,7 @@ use vnoc_driver_protocol::CallTarget;
 
 use super::add::{MAX_STOPS, node_kind};
 use super::find::place_of;
-use crate::calls::{self, CallsError, Merged};
+use crate::calls::{self, AskedBy, CallsError, Merged};
 use crate::driver_host::DriverHost;
 use crate::index::{Index, Kind, Node};
 use crate::project::Project;
@@ -296,7 +296,12 @@ pub enum BuildError {
 
 /// The tree of `node` for a route, `levels` deep: a function's from the driver's call tree (merged), a class's, a file's and a folder's from the index. The
 /// one place `vnoc tour route` and `vnoc/tourAsk` both get it from. `bool`: the driver has no call trees, so the tree is the node alone. `root` is the node as
-/// a stop ([`known_of`]); `tree` is the index's tree of the opened folder.
+/// a stop ([`known_of`]); `tree` is the index's tree of the opened folder. `by`: the command is a person's, the dialog's sizes are the editor's own
+/// ([`AskedBy::Canvas`]), which load no project (docs/43 §4.3).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the project, the index, the drivers, the folder's tree, the node, the node as a stop, how deep, and who asks: each is a caller's own"
+)]
 pub async fn build(
     project: &Project,
     index: &RwLock<Index>,
@@ -305,6 +310,7 @@ pub async fn build(
     node: &Node,
     root: Known,
     levels: u32,
+    by: AskedBy,
 ) -> Result<(Item, How, bool), BuildError> {
     if node.kind != Kind::Function {
         let item = from_tree(node, levels).ok_or_else(|| {
@@ -313,7 +319,8 @@ pub async fn build(
         return Ok((item, How::Contents, false));
     }
     let mut no_calls = false;
-    let merged = match calls::ask(project, index, host, &node.id, Some(levels)).await {
+    let asked = calls::ask(project, index, host, &node.id, Some(levels), by).await;
+    let merged = match asked {
         Ok(answer) => Some(calls::merge(&answer.root)),
         // a driver with no call trees: the node alone, and a line that says so
         Err(CallsError::MissingCapability(_)) => {
@@ -321,7 +328,9 @@ pub async fn build(
             None
         }
         Err(CallsError::Invalid(message)) => return Err(BuildError::Invalid(message)),
-        Err(CallsError::Internal(message)) => return Err(BuildError::Internal(message)),
+        Err(CallsError::Untrusted(message) | CallsError::Internal(message)) => {
+            return Err(BuildError::Internal(message));
+        }
     };
     let known = |target: &CallTarget| {
         let location = vnoc_domain::LocationKey::new(

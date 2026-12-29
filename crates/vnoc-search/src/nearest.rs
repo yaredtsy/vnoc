@@ -6,6 +6,8 @@
 //! Case is ignored. Only the last part of a qualified name is compared, on both sides (`parse_ordr` against `parse_order`, never against
 //! `OrderService.parse_order`).
 
+use vnoc_domain::qualname::short_name;
+
 use crate::{Corpus, Kind, NodeEntry};
 
 /// The classes and functions whose name is within the allowed edits of `name`, as indexes into [`Corpus::nodes`]: the nodes of `in_file` (a
@@ -83,7 +85,7 @@ fn find(
     in_file: Option<&str>,
     limit: usize,
 ) -> Vec<usize> {
-    let given = letters(last_part(name));
+    let given = letters(short_name(name));
     let allowed = match (given.len(), floor) {
         (0, _) | (1..=3, true) => return Vec::new(),
         (1..=4, _) => 1,
@@ -95,24 +97,12 @@ fn find(
         .enumerate()
         .filter(|(_, node)| matches!(node.kind, Kind::Class | Kind::Function) && keep(node))
         .filter_map(|(at, node)| {
-            let edits = edits_within(&given, &letters(last_part(&node.name)), allowed)?;
+            let edits = edits_within(&given, &letters(short_name(&node.name)), allowed)?;
             Some((in_file != Some(node.path.as_str()), edits, at))
         })
         .collect();
     found.sort();
     found.into_iter().take(limit).map(|(_, _, at)| at).collect()
-}
-
-/// `parse_order` of `OrderService.parse_order`, and of `parse_order#2`.
-fn last_part(name: &str) -> &str {
-    let name = name.rsplit_once('#').map_or(name, |(whole, n)| {
-        if n.bytes().all(|b| b.is_ascii_digit()) {
-            whole
-        } else {
-            name
-        }
-    });
-    name.rsplit('.').next().unwrap_or(name)
 }
 
 fn letters(text: &str) -> Vec<char> {
@@ -271,6 +261,32 @@ mod tests {
             names(&c, "parse_ordr#2", None),
             ["OrderService.parse_order"]
         );
+    }
+
+    /// docs/43 §4.1: the short name of what was typed against the node's own name, which is the driver's.
+    #[test]
+    fn a_rust_name_is_compared_by_its_short_name() {
+        let def = |name: &str, qualname: &str| NodeEntry {
+            name: name.to_string(),
+            ..entry(Kind::Function, qualname, "a.rs")
+        };
+        let c = Corpus::new(
+            vec![
+                def("parse", "S::parse"),
+                def("render", "<S as T>::render"),
+                def("inner", "outer::{fn}::inner"),
+                def("impl Display for S", "impl Display for S"),
+            ],
+            Vec::new(),
+        );
+        for (typed, want) in [
+            ("S::parze", "S::parse"),
+            ("<S as a::T>::rendr#2", "<S as T>::render"),
+            ("outer::{fn}::innr", "outer::{fn}::inner"),
+            ("impl Displya for S", "impl Display for S"),
+        ] {
+            assert_eq!(names(&c, typed, None), [want], "{typed}");
+        }
     }
 
     #[test]

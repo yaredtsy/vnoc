@@ -46,6 +46,14 @@ pub struct LanguageInfo {
     pub skip_dirs: Vec<String>,
     /// which optional methods it has (`"callTree"`, …)
     pub capabilities: std::collections::BTreeMap<String, bool>,
+    /// set for a language whose driver loads the project before it answers a call tree, and may take this long (docs/43 §4.3): the editor asks for no
+    /// tree of it by itself, and says that the project is being loaded
+    #[serde(
+        default,
+        rename = "callTreeSeconds",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub call_tree_seconds: Option<u32>,
     /// `running`, or `failed` (it did not start, or it stopped: `error` says why; it is started again by the next request for one of its files)
     pub state: LanguageState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -632,6 +640,9 @@ pub struct CallTreeResult {
     /// the index's revision the keys were mapped against; an answer older than the structure the editor shows is dropped
     pub revision: u64,
     pub root: CallTreeNode,
+    /// why the tree may be missing calls although it looks whole: the driver's sentences, as they are (docs/43 §4.4). Absent when there are none
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 impl Request for CallTree {

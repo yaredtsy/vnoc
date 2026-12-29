@@ -7,6 +7,9 @@
 //! A path in a reference is relative to the opened folder, which is what a person sees, or absolute; failing that it is read as a repo path, or with
 //! the opened folder's name in front, or (a file name with no `/`) as the one file of that name. A pasted line is 1-based, as an editor and a
 //! stack trace show it, and a def's range is 0-based.
+//!
+//! `Session::open`, where `Session` is no file, is a name and is looked up in the whole project (`docs/43-rust-driver.md` §4.1). It can be the
+//! name of several nodes, and then none is picked. A path that is a file never falls back to this.
 
 use std::path::Path;
 
@@ -61,6 +64,8 @@ impl NodeRef {
 pub enum Found {
     /// The node's id in the tree: a def's location key as text, the repo path for a file or a folder.
     Node(String),
+    /// A name that several defs have: their ids, in the tree's reading order, always two or more.
+    Several(Vec<String>),
     /// The ID is a node nothing in the code matches any more.
     Missing(NodeId),
     Nothing,
@@ -167,7 +172,19 @@ impl Index {
                         node(location.path().to_string())
                     }
                     Some(location) => node(location.to_string()),
-                    None => Found::Nothing,
+                    None if self.names_a_file(project, path) => Found::Nothing,
+                    None => {
+                        let mut named: Vec<String> = self
+                            .named(&format!("{path}::{rest}"))
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect();
+                        match named.len() {
+                            0 => Found::Nothing,
+                            1 => node(named.remove(0)),
+                            _ => Found::Several(named),
+                        }
+                    }
                 }
             }
             NodeRef::FileLine { path, line } => {
@@ -202,6 +219,13 @@ impl Index {
                 }
             }
         }
+    }
+
+    /// Whether the text before a `::` is a file of the project, or the name several files have. A folder is none: it holds no defs.
+    fn names_a_file(&self, project: &Project, text: &str) -> bool {
+        self.first_path(project, text, |p| self.is_file(p).then_some(()))
+            .is_some()
+            || (!text.contains(['/', '\\']) && !self.files_named(text).is_empty())
     }
 
     /// What `has` makes of the first repo path the pasted `text` can be, and the index has: relative to the opened folder, as a repo path (the
@@ -250,6 +274,8 @@ pub enum Why {
     NoDef { path: String, name: String },
     /// nothing on disk has this path (also what a qualified name with no file, `OrderService.parse_order`, is: it parses as a path)
     NoFile(String),
+    /// `Session::open` where `Session` is neither a file nor a path, and no def has that name; the whole text
+    NoName(String),
     /// on disk, and not in the index: not Python, or ignored by git, or past the scan's cap
     NotRead(String),
     /// the file is in scope and the driver could not outline it
@@ -335,10 +361,15 @@ impl Index {
         } else {
             project.open_dir().join(&text).exists() || project.git_root().join(&text).exists()
         };
-        Some(if on_disk {
-            Why::NotRead(given.to_string())
-        } else {
-            Why::NoFile(given.to_string())
+        Some(match r {
+            _ if on_disk => Why::NotRead(given.to_string()),
+            // a text before `::` with nothing of a path in it was a name, and `resolve_ref` has looked it up
+            NodeRef::Location { rest, .. }
+                if !rest.is_empty() && !given.contains(['/', '\\', '.']) =>
+            {
+                Why::NoName(format!("{given}::{rest}"))
+            }
+            _ => Why::NoFile(given.to_string()),
         })
     }
 }
@@ -649,6 +680,108 @@ mod tests {
                 path: "a.py".into(),
                 lines: 2
             })
+        );
+    }
+
+    // ---- a name, looked up in the project (docs/43 §4.1)
+
+    /// `store.rs` with `Session::open` once, `a.rs` and `b.rs` with `S::m` each, two files named `twin.rs`, and a folder `core`.
+    fn rust_project(label: &str) -> (Project, Index) {
+        let root = std::env::temp_dir().join(format!("vnoc-named-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        crate::testdir::remove_at_end(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let path = |p: &str| RepoPath::new(p).unwrap();
+        let index = Index::for_tests(
+            vec![
+                (
+                    path("store.rs"),
+                    vec![
+                        def("Session::open"),
+                        def("<S as T>::m"),
+                        def("outer::{fn}::inner"),
+                        def("impl T for S"),
+                        def("m::impl T for S"),
+                    ],
+                ),
+                (path("a.rs"), vec![def("S::m")]),
+                (path("b.rs"), vec![def("S::m")]),
+                (path("x/twin.rs"), vec![]),
+                (path("y/twin.rs"), vec![]),
+            ],
+            vec![],
+            vec![path("core"), path("x"), path("y")],
+        );
+        (Project::open(&root).unwrap(), index)
+    }
+
+    #[test]
+    fn a_text_whose_path_is_no_file_is_a_name() {
+        let (project, index) = rust_project("name");
+        let found = |text: &str| index.resolve_ref(&project, &parse(text).unwrap());
+        let node = |id: &str| Found::Node(id.to_string());
+        for (text, id) in [
+            ("Session::open", "store.rs::Session::open"),
+            ("<S as T>::m", "store.rs::<S as T>::m"),
+            ("outer::{fn}::inner", "store.rs::outer::{fn}::inner"),
+            ("m::impl T for S", "store.rs::m::impl T for S"),
+            // a folder holds no defs: it is no file
+            ("core::Session::open", ""),
+        ] {
+            let want = if id.is_empty() {
+                Found::Nothing
+            } else {
+                node(id)
+            };
+            assert_eq!(found(text), want, "{text}");
+        }
+        // the two whose qualname is the text answer: `<S as T>::m` would only be found with its type reduced
+        assert_eq!(
+            found("S::m"),
+            Found::Several(["a.rs::S::m", "b.rs::S::m"].map(String::from).to_vec())
+        );
+        // a path that is a file never falls back, and nor does a file name that two files have
+        for text in ["a.rs::Session::open", "twin.rs::Session::open"] {
+            assert_eq!(found(text), Found::Nothing, "{text}");
+        }
+        assert_eq!(
+            why(&index, &project, "a.rs::Session::open"),
+            Some(Why::NoDef {
+                path: "a.rs".into(),
+                name: "Session::open".into()
+            })
+        );
+        // a name nothing has is said to be one; a path stays a path
+        assert_eq!(
+            why(&index, &project, "Session::close"),
+            Some(Why::NoName("Session::close".into()))
+        );
+        assert_eq!(
+            why(&index, &project, "src/gone.rs::open"),
+            Some(Why::NoFile("src/gone.rs".into()))
+        );
+    }
+
+    /// A stop's or a document's reference to a name several nodes have is refused with all of them.
+    #[test]
+    fn a_tour_document_refuses_a_name_that_several_nodes_have_and_lists_them() {
+        let (project, index) = rust_project("document");
+        let tree = index.tree(&project.name(), project.prefix());
+        let refused = |text: &str| {
+            crate::tours::document::resolve_node(&index, &project, &tree, text)
+                .map(|n| n.id.clone())
+        };
+        assert_eq!(
+            refused("Session::open"),
+            Ok("store.rs::Session::open".to_string())
+        );
+        assert_eq!(
+            refused("S::m"),
+            Err("S::m names 2 nodes: name one of a.rs::S::m · b.rs::S::m".into())
+        );
+        assert_eq!(
+            refused("Session::close"),
+            Err("no node named Session::close".into())
         );
     }
 

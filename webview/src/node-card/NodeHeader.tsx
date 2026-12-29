@@ -33,6 +33,7 @@ export function NodeHeader({ node, contextId, focusRoot, selected }: { node: Pla
           size="icon-xs"
           className="nodrag nopan" style={{ width: CHEVRON, height: CHEVRON }}
           aria-expanded={!node.collapsed}
+          title={action === "toggle" ? (node.chevronTip ?? undefined) : undefined}
           aria-label={action === "focus" ? `Focus on ${node.name}` : action === "explore" ? `Explore ${node.name}` : node.collapsed ? `Expand ${node.name}` : `Collapse ${node.name}`}
           onClick={actions[action]}
         >

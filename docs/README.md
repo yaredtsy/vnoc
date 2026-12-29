@@ -149,6 +149,9 @@ V-NOC
 ├── TOURS, INTERACTIVE (after 26; a first plan) ───── 27-tours-interactive.md
 │   └── a side trip · reaching the agent (the chat, then it listens, then the extension starts it) · the reader's own file · answer, wait · TI0 – TI10
 │
+├── THE RUST DRIVER (0.7.0) ───────────────────────── 43-rust-driver.md
+│   └── the pin · how Rust maps onto the protocol · names, trust, loading, edition, stacks, target/ · steps R1 – R4
+│
 ├── WHAT I FOUND ────────────────────────────────── 01-review.md
 │
 └── LATER (ideas, not scheduled) ────────────────── futureplan/

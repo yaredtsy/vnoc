@@ -524,3 +524,42 @@ test("a call card's code view is as tall as its callee's lines too", () => {
   assert.equal(call.role, "call");
   assert.equal(cardHeight(call), CARD_H + codeViewHeight(6));
 });
+
+// docs/43 §4.3: a language that loads its project before it answers a call tree
+const slow = n("/", "folder", [n("a.rs", "function"), n("b.py", "function"), n("S.rs", "class")]);
+const rust = (path: string) => (path.endsWith(".rs") ? "Rust" : null);
+const laidSlow = (expanded: string[], callsFor: (id: string) => Calls, loads: (path: string) => string | null = rust) =>
+  layout(slow, new Set(expanded), new Set(), callsFor, new Set(), slow, undefined, undefined, loads);
+
+test("a function nobody has read the calls of has a chevron that says what reading takes, in a language that loads first", () => {
+  const [rs, py, cls] = laidSlow([], () => ({ state: "unknown" })).nodes.slice(1);
+  assert.deepEqual([rs.callsChevron, rs.collapsed, rs.plus, rs.callsFooter, rs.chevronTip], [true, true, 0, null, "read what it calls (loads the Rust project)"]);
+  assert.equal(canOpen(rs), true, "→ and Space open it too");
+  assert.deepEqual([py.callsChevron, py.collapsed, py.chevronTip, py.loads], [false, false, null, null], "as ever");
+  assert.equal(cls.callsChevron, false, "a function card, not a class");
+});
+
+test("once something is known of its calls there is no tip, and nothing to open is no chevron", () => {
+  const of = (calls: Calls) => laidSlow([], () => calls).nodes[1];
+  assert.deepEqual([of({ state: "probed", count: 2 }).chevronTip, of({ state: "probed", count: 2 }).plus], [null, 2]);
+  assert.equal(of({ state: "probed", count: 0 }).callsChevron, false);
+  assert.equal(of({ state: "loading" }).loads, "Rust");
+});
+
+test("a call card the walk stopped at says it too, by its callee's file", () => {
+  const cut = (path: string): CallTreeNode => ({ key: path, name: path, qualname: path, path, kind: "function", call_count: 1, call_sites: [], marks: ["cut"], children: [] });
+  const owner: Calls = { state: "known", children: [cut("c.rs"), cut("d.py")] };
+  const l = laidSlow(["a.rs"], (id) => (id === "a.rs" ? owner : { state: "unknown" }));
+  const tips = l.nodes.filter((p) => p.role === "call").map((p) => [p.path, p.callsChevron, p.chevronTip]);
+  assert.deepEqual(tips, [["c.rs", true, "read what it calls (loads the Rust project)"], ["d.py", true, null]]);
+});
+
+test("the card that owns a tree has its warnings, open or closed; the cards of its calls do not", () => {
+  const leaf: CallTreeNode = { key: null, name: "leaf", qualname: "leaf", path: null, kind: "function", call_count: 1, call_sites: [], marks: [], children: [] };
+  const owner: Calls = { state: "known", children: [leaf], warnings: ["no rust-src"] };
+  const callsFor = (id: string): Calls => (id === "a.rs" ? owner : { state: "unknown" });
+  for (const expanded of [[], ["a.rs"]]) {
+    const l = laidSlow(expanded, callsFor);
+    assert.deepEqual(l.nodes.filter((p) => p.warnings.length > 0).map((p) => p.id), ["a.rs"]);
+  }
+});

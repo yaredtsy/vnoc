@@ -21,6 +21,7 @@ use crate::identity::{
 };
 use crate::index::Kind;
 use crate::protocol::{RelinkParams, WriteIdParams, Written};
+use crate::quote;
 use crate::userdata::UserData;
 
 /// An argument that cannot be the target: the sentence, or with `--json` a value on standard output. Exit `2`.
@@ -77,7 +78,7 @@ impl Render for Relinked {
             label("relinked"),
             self.id,
             label("was"),
-            style::paint(style::location(), &self.was)
+            style::paint(style::location(), quote::shell(&self.was))
         );
         text.push_str(&format!(
             "{}{}\n",
@@ -129,13 +130,12 @@ pub async fn relink(global: &Global, args: &RelinkArgs) -> Result<(), Failure> {
             return refused(
                 global,
                 "relink",
-                NodeError::new(
-                    "missing",
+                NodeError::naming("missing", |say| {
                     format!(
                         "relink to code that is there: {} is Missing too (its code is gone)",
-                        missing.was
-                    ),
-                ),
+                        say(&missing.was)
+                    )
+                }),
             );
         }
         Err(error) => return refused(global, "relink", error),
@@ -323,13 +323,13 @@ pub async fn repair(global: &Global, args: &RepairArgs) -> Result<(), Failure> {
                 }),
                 Ok(Target::Missing(missing)) => {
                     failed = true;
-                    let error = NodeError::new(
-                        "missing",
+                    let error = NodeError::naming("missing", |say| {
                         format!(
                             "{} is Missing: its code is gone, so there is no ID to write. Relink it: vnoc relink {} <node>",
-                            missing.was, missing.id
-                        ),
-                    );
+                            say(&missing.was),
+                            missing.id
+                        )
+                    });
                     if global.json {
                         errors.push(json!({ "arg": arg, "error": error.json() }));
                     } else {
@@ -417,7 +417,7 @@ pub async fn repair(global: &Global, args: &RepairArgs) -> Result<(), Failure> {
                 answer.rows.push(format!(
                     "{}{}\n{}",
                     label("repaired"),
-                    style::paint(style::location(), &row.todo.location),
+                    style::paint(style::location(), quote::shell(&row.todo.location)),
                     continued(what).trim_end_matches('\n')
                 ));
                 answer.repaired.push(Repaired {
@@ -431,7 +431,7 @@ pub async fn repair(global: &Global, args: &RepairArgs) -> Result<(), Failure> {
                 answer.rows.push(format!(
                     "{}{}\n{}",
                     label("left"),
-                    style::paint(style::location(), &row.todo.location),
+                    style::paint(style::location(), quote::shell(&row.todo.location)),
                     continued(reason).trim_end_matches('\n')
                 ));
                 answer.left.push(Left {

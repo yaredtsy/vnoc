@@ -172,7 +172,7 @@ export const isStaleIn = (tree: CallTreeResult, structure: { revision: number; e
 
 /** What the host holds about call trees: the trees, and what it is doing about each entry. */
 export interface TreeStore {
-  trees: Readonly<Record<string, Pick<CallTreeResult, "root">>>;
+  trees: Readonly<Record<string, Pick<CallTreeResult, "root" | "warnings">>>;
   /** how many call cards opening each function would show, from the host's probes (05 §3.1) */
   probes?: Readonly<Record<string, { count: number }>>;
   states?: Readonly<Record<string, { state: "loading" | "failed" | "idle"; message?: string }>>;
@@ -183,7 +183,7 @@ export type Calls =
   | { state: "probed"; count: number } // a probe says opening would show `count` cards: a chevron when above 0, `+count` in the footer
   | { state: "loading" }
   | { state: "failed"; message: string }
-  | { state: "known"; children: CallTreeNode[] };
+  | { state: "known"; children: CallTreeNode[]; warnings?: string[] }; // `warnings`: of the tree these are the root's calls of
 
 /** The def keys on the path from the owner of a call id down to the node it names, owner first (a callee the project does not know has no key and is left out). */
 function pathOf(trees: TreeStore["trees"], id: CallId): string[] {
@@ -218,7 +218,7 @@ function notEntering(children: CallTreeNode[], path: ReadonlySet<string>): CallT
 export function callsOf(store: TreeStore, id: string, drawn?: readonly string[]): Calls {
   const own = (key: string): Calls => {
     const tree = store.trees[key];
-    if (tree) return { state: "known", children: tree.root.children };
+    if (tree) return { state: "known", children: tree.root.children, ...(tree.warnings?.length ? { warnings: tree.warnings } : {}) };
     const state = store.states?.[key];
     if (state?.state === "loading") return { state: "loading" };
     if (state?.state === "failed") return { state: "failed", message: state.message ?? "" };
@@ -237,7 +237,7 @@ export function callsOf(store: TreeStore, id: string, drawn?: readonly string[])
     return { state: "known", children: drawn ? notEntering(node.children, new Set(drawn)) : node.children };
   }
   const grafted = own(node.key);
-  return grafted.state === "known" ? { state: "known", children: notEntering(grafted.children, new Set(drawn ?? pathOf(store.trees, id))) } : grafted;
+  return grafted.state === "known" ? { ...grafted, children: notEntering(grafted.children, new Set(drawn ?? pathOf(store.trees, id))) } : grafted;
 }
 
 /** What a card shows about its calls (docs/16-ui-redesign/04-node-cards.md §1, 05 §3.1). */
@@ -249,13 +249,16 @@ export interface CallsLook {
 }
 
 /**
+ * `readable`: the card's calls are never asked for by the canvas itself (its language loads the project first, docs/43 §4.3), so an unknown one has a
+ * chevron, or nothing could ever be opened.
+ *
  * Unknown: an empty slot (no chevron, nothing said). Probed or known: a chevron when there is something to open and `+N` while closed. Loading: the chevron is there (the user opened it); failed: it stays, so there is a way to try again. `open`: the card is open.
  */
-export function callsLook(calls: Calls, open: boolean): CallsLook {
+export function callsLook(calls: Calls, open: boolean, readable = false): CallsLook {
   const some = (n: number): CallsLook => (n > 0 ? { chevron: true, plus: open ? null : n } : { chevron: false, plus: null });
   switch (calls.state) {
     case "unknown":
-      return { chevron: false, plus: null };
+      return { chevron: readable, plus: null };
     case "loading":
     case "failed":
       return { chevron: true, plus: null };
@@ -282,11 +285,12 @@ export const ownsCalls = (n: TreeNode | undefined): n is TreeNode => n !== undef
 const isEntry = ownsCalls;
 
 /**
- * The call trees to have, in the order to fetch them: first what is drawn open (in every context, in the order of `session.order`), then the
+ * `noPrefetch`: the keys whose tree only a click may ask for (a language that loads its project first; also every key while it is not known which
+ * languages do). The call trees to have, in the order to fetch them: first what is drawn open (in every context, in the order of `session.order`), then the
  * callees of open call nodes that were cut, then the selected function of the active context. Each key once; a closed card is no longer in it.
  * Only a function, or a class without an `__init__` of its own, owns a tree (`isEntry`).
  */
-export function wantedCalls(session: Session, tree: TreeNode, trees: TreeStore["trees"]): Wanted[] {
+export function wantedCalls(session: Session, tree: TreeNode, trees: TreeStore["trees"], noPrefetch: (key: string) => boolean = () => false): Wanted[] {
   const out: Wanted[] = [];
   const seen = new Set<string>();
   const add = (key: string | undefined, reason: Wanted["reason"]) => {
@@ -310,7 +314,7 @@ export function wantedCalls(session: Session, tree: TreeNode, trees: TreeStore["
   }
   cut.forEach((key) => add(key, "cut"));
   const selected = session.contexts[session.active]?.selected;
-  if (selected !== null && selected !== undefined && !isCallId(selected)) add(selected, "prefetch");
+  if (selected !== null && selected !== undefined && !isCallId(selected) && !noPrefetch(selected)) add(selected, "prefetch");
   return out;
 }
 

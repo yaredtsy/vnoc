@@ -3,8 +3,9 @@
 //! Search has no typo tolerance (doc 20), so this is a few passes over the corpus, and **the file the name was given with is looked at first**. When
 //! the reference names a file the index has:
 //!
-//! 1. **in that file**: the word pass (a name given without its class: `orders/service.py::parse_order` is `OrderService.parse_order`), then
-//!    `nearest_in` the file with no length floor (`man` is one letter from `main`);
+//! 1. **in that file**: `nearest_in` the file with no length floor (`man` is one letter from `main`), and after those what the word pass finds (a
+//!    part of a name: `parse` for `parse_order`). A near name comes first: the word pass also takes letters from the starts of words, so `pth`
+//!    finds `with_path_changes_only_the_path`, which must not hide `path`;
 //! 2. **in other files, strong matches only**: a def whose last name is the name given (the right name in the wrong file), or within `nearest`'s edits
 //!    with its floor. Never a word hit: a name that only *contains* the letters (`man` in `DriverManager`) is no suggestion;
 //! 3. else, if the file has at most [`FEW`] defs, **all of them** (what the file has, which is more use than nothing);
@@ -15,6 +16,7 @@
 //!
 //! The query is **built as a value**, never formatted into a string and parsed: a path with a space in it would not survive that.
 
+use vnoc_domain::qualname::short_name;
 use vnoc_search::{Corpus, Kind, KindFilter, Limits, Query, Scope, nearest, nearest_in, run};
 
 use crate::node_ref::NodeRef;
@@ -79,13 +81,15 @@ pub fn suggest(corpus: &Corpus, r: &NodeRef, limit: usize) -> Suggestion {
     };
 
     // 1. in the file
+    let mut found = nearest_in(corpus, &name, Scope::File(file), false, limit);
     if long_enough {
-        let found = words(corpus, &name, Some(file), limit);
-        if !found.is_empty() {
-            return Suggestion::Near(found);
+        for at in words(corpus, &name, Some(file), limit) {
+            if !found.contains(&at) {
+                found.push(at);
+            }
         }
     }
-    let found = nearest_in(corpus, &name, Scope::File(file), false, limit);
+    found.truncate(limit);
     if !found.is_empty() {
         return Suggestion::Near(found);
     }
@@ -95,7 +99,7 @@ pub fn suggest(corpus: &Corpus, r: &NodeRef, limit: usize) -> Suggestion {
         .iter()
         .enumerate()
         .filter(|(_, n)| {
-            is_def(n.kind) && n.path != file && last_name(&n.name).eq_ignore_ascii_case(&name)
+            is_def(n.kind) && n.path != file && short_name(&n.name).eq_ignore_ascii_case(&name)
         })
         .map(|(at, _)| at)
         .collect();
@@ -126,30 +130,18 @@ fn is_def(kind: Kind) -> bool {
     matches!(kind, Kind::Class | Kind::Function)
 }
 
-/// `parse_order` of `OrderService.parse_order`. This is not a name to show (a node's shown name is its outline's `Def::name`): it is what a
-/// name is **looked up** by, on both sides, the typed one and each node's own. A Bend `Nat.double` is looked up as `double`, as a Python
-/// `C.double` is, and both find it.
-fn last_name(name: &str) -> &str {
-    name.rsplit('.').next().unwrap_or(name)
-}
-
-/// The name to look for (the last part of the qualified name) and the file it was asked in.
+/// The name to look for (the short name of the qualified name) and the file it was asked in. A short name is not a name to show (a node's shown
+/// name is its outline's `Def::name`): it is what a name is **looked up** by, on both sides, the typed one and each node's own. A Bend
+/// `Nat.double` is looked up as `double`, as a Python `C.double` is, and both find it.
 fn asked(r: &NodeRef) -> Option<(String, Option<&str>)> {
     match r {
-        NodeRef::Location { path, rest } => {
-            let name = rest
-                .rsplit_once('#')
-                .map_or(rest.as_str(), |(whole, _)| whole);
-            let name = name.rsplit('.').next().unwrap_or(name);
-            Some((
-                name.to_string(),
-                (!path.is_empty()).then_some(path.as_str()),
-            ))
-        }
+        NodeRef::Location { path, rest } => Some((
+            short_name(rest).to_string(),
+            (!path.is_empty()).then_some(path.as_str()),
+        )),
         // `OrderService.parse_order`: a qualified name with no file parses as a path
         NodeRef::Path(text) if !text.contains('/') && !text.contains('\\') => {
-            let name = text.rsplit('.').next().unwrap_or(text);
-            Some((name.to_string(), None))
+            Some((short_name(text).to_string(), None))
         }
         _ => None,
     }
@@ -240,6 +232,49 @@ mod tests {
                 format!("{}::{}", n.path, n.qualname.as_deref().unwrap())
             })
             .collect()
+    }
+
+    /// docs/43 §4.1: a reference is looked up by its short name, whatever its qualified name holds.
+    #[test]
+    fn a_rust_name_is_asked_for_by_its_short_name() {
+        for (text, short) in [
+            ("a.rs::S::m", "m"),
+            ("a.rs::S::m#2", "m"),
+            ("a.rs::<S as a::T>::m", "m"),
+            ("a.rs::outer::{fn}::inner", "inner"),
+            ("a.rs::impl T for S", "impl T for S"),
+        ] {
+            let r = node_ref::parse(text).unwrap();
+            assert_eq!(asked(&r), Some((short.to_string(), Some("a.rs"))), "{text}");
+        }
+    }
+
+    /// docs/43 §4.1: the typo is in the last piece of a Rust name, so that piece is what is compared.
+    #[test]
+    fn a_misspelt_rust_method_is_found_in_its_file() {
+        let def = |name: &str, qualname: &str| NodeEntry {
+            name: name.to_string(),
+            ..node(Kind::Function, qualname, "src/a.rs")
+        };
+        let corpus = Corpus::new(
+            vec![
+                def("path", "NodeRef::path"),
+                def("line", "tests::line"),
+                // the word pass finds this one: `p` of `path`, `th` of `the`
+                def(
+                    "with_path_changes_only_the_path",
+                    "tests::with_path_changes_only_the_path",
+                ),
+            ],
+            Vec::new(),
+        );
+        assert_eq!(
+            suggested(&corpus, "src/a.rs::NodeRef::pth"),
+            [
+                "src/a.rs::NodeRef::path",
+                "src/a.rs::tests::with_path_changes_only_the_path"
+            ]
+        );
     }
 
     #[test]

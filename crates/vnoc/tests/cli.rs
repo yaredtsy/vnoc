@@ -1305,6 +1305,52 @@ fn one_wrong_node_among_three_prints_its_error_in_place_and_exits_2() {
     assert_eq!(exit, 2);
 }
 
+/// docs/43 §4.1: `Class::method` without its file, from the root and from a folder below it.
+#[test]
+fn a_name_without_its_file_is_looked_up_in_the_project() {
+    let root = sample_copy("by-name");
+    let billing = root.join("billing");
+    for cwd in [&root, &billing] {
+        assert_eq!(
+            stdout_of(
+                cwd,
+                &["show", "--format", "id", "OrderService::parse_order"]
+            ),
+            format!("{METHOD}\n"),
+            "{}",
+            cwd.display()
+        );
+    }
+    let refused = |cwd: &Path, reference: &str| {
+        let out = run(vnoc(cwd, &["show", reference]));
+        assert_eq!(out.status.code(), Some(2), "{reference}");
+        String::from_utf8(out.stderr).unwrap()
+    };
+    // a path that is a file never falls back to the name
+    assert!(
+        refused(&root, "billing/tax.py::OrderService::parse_order")
+            .starts_with("error: no node at billing/tax.py::OrderService::parse_order\n")
+    );
+    assert_eq!(
+        refused(&root, "Nothing::parse_order"),
+        format!("error: no node named Nothing::parse_order\n  did you mean\n    {METHOD}\n")
+    );
+    // two classes of the name: both are listed, neither is picked
+    std::fs::write(
+        root.join("billing/other.py"),
+        "class OrderService:\n    def parse_order(self):\n        pass\n",
+    )
+    .unwrap();
+    for cwd in [&root, &billing] {
+        assert_eq!(
+            refused(cwd, "OrderService::parse_order"),
+            format!(
+                "error: OrderService::parse_order names 2 nodes\n  name one of\n    billing/other.py::OrderService.parse_order\n    {METHOD}\n"
+            )
+        );
+    }
+}
+
 #[test]
 fn every_row_of_the_table_of_what_goes_wrong_has_its_sentence() {
     let root = sample_copy("errors");
@@ -1333,7 +1379,7 @@ fn every_row_of_the_table_of_what_goes_wrong_has_its_sentence() {
         ("src/ordrs.py", "no file src/ordrs.py".into()),
         (
             "app.ts",
-            "app.ts is not read by V-NOC (it reads Python files that git does not ignore)".into(),
+            "app.ts is not read by V-NOC (it reads .py files that git does not ignore)".into(),
         ),
         #[cfg(unix)]
         (
@@ -2044,7 +2090,7 @@ fn tree_where_keeps_the_nodes_a_query_finds_by_name_or_by_a_note() {
     // the nested def too: its qualified name holds the word
     assert_eq!(
         by_name,
-        "function  billing/charge.py::retry_charge\nfunction  billing/charge.py::retry_charge.<locals>.one_try\n"
+        "function  billing/charge.py::retry_charge\nfunction  \"billing/charge.py::retry_charge.<locals>.one_try\"\n"
     );
     // by a note: `finance` is in the note of `rate_for`, not in any name
     let by_note = stdout_of(&root, &["tree", "--where", "finance", "--flat"]);
@@ -2254,7 +2300,7 @@ fn find_prints_nodes_with_both_lines_and_the_id_and_docs_with_a_highlighted_snip
     let shown = stdout_of(&root, &["find", "retry"]);
     assert!(
         shown.starts_with(
-            "nodes (2)\n  function  billing/charge.py::retry_charge   lines 11-22\n  function  billing/charge.py::retry_charge.<locals>.one_try   lines 14-15\n"
+            "nodes (2)\n  function  billing/charge.py::retry_charge   lines 11-22\n  function  \"billing/charge.py::retry_charge.<locals>.one_try\"   lines 14-15\n"
         ),
         "{shown}"
     );
@@ -2419,7 +2465,7 @@ fn grep_gives_a_hit_to_the_innermost_def_and_one_outside_every_def_to_the_file()
     let shown = stdout_of(&root, &["grep", "gateway.charge"]);
     assert_eq!(
         shown,
-        "function  billing/charge.py::retry_charge.<locals>.one_try   lines 14-15   1 hit\n  15  \x20       return gateway.charge(order.total)\n\n1 node · 1 hit\n"
+        "function  \"billing/charge.py::retry_charge.<locals>.one_try\"   lines 14-15   1 hit\n  15  \x20       return gateway.charge(order.total)\n\n1 node · 1 hit\n"
     );
     // a hit outside every def goes to the file, and the file comes before its defs
     let shown = stdout_of(&root, &["grep", "MAX_ATTEMPTS", "billing"]);
@@ -5635,6 +5681,41 @@ fn a_finding_is_a_row_with_the_kind_in_words_a_sentence_and_a_fix_and_json_keeps
         )
     );
     assert_eq!(finding["fix"], "vnoc repair billing/tax.py::rate_for");
+}
+
+/// `fix` is a command, there to be run: a location a shell would read is quoted in it, in `--json` too (docs/43 §4.1). The location alone is not.
+#[test]
+fn the_fix_of_a_lost_marker_quotes_what_a_shell_would_read_in_json_too() {
+    let root = sample_copy("quoted-fix");
+    let file = root.join("billing/nested.py");
+    std::fs::write(
+        &file,
+        "def outer():\n    def inner():\n        return 1\n\n    return inner\n",
+    )
+    .unwrap();
+    let key = "billing/nested.py::outer.<locals>.inner";
+    stdout_of(&root, &["doc", "new", key, "--title", "One"]);
+    let without: String = std::fs::read_to_string(&file)
+        .unwrap()
+        .lines()
+        .filter(|line| !line.contains("ID:"))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    // the docstring that held only the ID would be left empty
+    let without = without.replace("        \"\"\"\n        \"\"\"\n", "");
+    std::fs::write(&file, without).unwrap();
+    let json: Value =
+        serde_json::from_slice(&run(vnoc(&root, &["check", "--json"])).stdout).unwrap();
+    let finding = json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["path"] == "billing/nested.py")
+        .unwrap_or_else(|| panic!("{json}"));
+    assert_eq!(finding["kind"], "lost_marker");
+    assert_eq!(finding["fix"], format!("vnoc repair \"{key}\""));
+    let message = finding["message"].as_str().unwrap();
+    assert!(message.contains(&format!("of {key} is gone")), "{message}");
 }
 
 // ------------------------------------------------------------------------------------------------- bare `vnoc`, and `tag describe` (A11c)
@@ -14045,7 +14126,10 @@ fn typescript_names_with_hash_quotes_and_brackets_are_named_by_the_cli_and_found
         let shown = ts_ok(&root, &["show", key]);
         let header = shown.lines().next().unwrap();
         assert!(
-            header.ends_with(&format!("{key}   lines {first}-{last}")),
+            header.ends_with(&format!(
+                "{}   lines {first}-{last}",
+                vnoc::quote::shell(key)
+            )),
             "show {key}: {header}"
         );
     }

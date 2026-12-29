@@ -1,4 +1,4 @@
-import type { CallTreeResult, CodeResult, Draft, EditDiffParams, EditSaveParams, EditSaveResult, EditStartParams, EditStartResult, Page, Events, EventMessage, Range, RequestMessage, Requests, ResponseMessage, StructureResult } from "@vnoc/shared/messages";
+import type { CallTreeResult, CodeResult, Draft, EditDiffParams, EditSaveParams, EditSaveResult, EditStartParams, EditStartResult, Page, Events, EventMessage, LoadingLanguages, Range, RequestMessage, Requests, ResponseMessage, StructureResult } from "@vnoc/shared/messages";
 import type { ContextId, Session } from "@vnoc/shared/session.ts";
 import type { AsWritten, Place, StopId, TourAskParams, TourCallsAnswer, TourHaltAnswer, TourId, TourMove, TourPinAnswer, TourPinParams, TourRow, TourUnreadable, TourView } from "@vnoc/shared/tours.ts";
 
@@ -34,6 +34,8 @@ export interface Deps {
   drafts(page: Page): Draft[];
   /** the call trees held, by entry key */
   callTrees(): Record<string, CallTreeResult>;
+  /** the languages that load their project before a call tree */
+  loadingLanguages(): LoadingLanguages;
   /** opens a file below the opened folder at a range */
   openAt(path: string, range: Range): Promise<void>;
   session(): Session;
@@ -116,6 +118,7 @@ export function createHandlers(d: Deps): Handlers {
     dirtyFiles: async () => ({ paths: d.dirtyFiles() }),
     drafts: async ({ page }) => ({ drafts: d.drafts(page) }),
     callTrees: async () => d.callTrees(),
+    loadingLanguages: async () => d.loadingLanguages(),
     openAt: ({ path, range }) => d.openAt(path, range),
     session: async () => d.session(),
     stageTicket: async () => d.stageTicket(),

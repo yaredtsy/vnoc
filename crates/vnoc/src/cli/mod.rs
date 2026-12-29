@@ -172,7 +172,10 @@ fn filter_hint(args: &[String], refused: &str) -> Option<String> {
         ),
         _ => format!(
             "filters go in --where: vnoc tree {}--where '{}'",
-            words.iter().map(|w| format!("{w} ")).collect::<String>(),
+            words
+                .iter()
+                .map(|w| format!("{} ", crate::quote::shell(w)))
+                .collect::<String>(),
             filters.join(" ")
         ),
     })

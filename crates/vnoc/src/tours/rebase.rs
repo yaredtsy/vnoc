@@ -411,8 +411,9 @@ pub async fn rebase(
         return Ok(0);
     }
     let file = edited.path.as_str();
-    let before_outline = host.outline_text(file, edited.before).await?;
-    let after_outline = host.outline_text(file, edited.after).await?;
+    let root = project.git_root();
+    let before_outline = host.outline_text(root, file, edited.before).await?;
+    let after_outline = host.outline_text(root, file, edited.after).await?;
 
     let lock = ToursLock::take(vnoc_root).map_err(StoreError::from)?;
     let mut wrote = 0;

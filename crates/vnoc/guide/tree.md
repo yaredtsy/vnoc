@@ -24,7 +24,7 @@ What has no note yet, one row each with its whole location (`--flat`: for grep, 
 ```
 vnoc tree billing --where 'no:doc kind:fn' --flat
 function  billing/charge.py::retry_charge
-function  billing/charge.py::retry_charge.<locals>.one_try
+function  "billing/charge.py::retry_charge.<locals>.one_try"
 function  billing/charge.py::refund
 function  billing/invoice.py::Invoice.__init__
 function  billing/invoice.py::Invoice.add_line

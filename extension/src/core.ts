@@ -173,8 +173,9 @@ export class Core {
       "vnoc",
       "V-NOC core",
       { command: core, transport: TransportKind.stdio },
-      // not a language server: no document selector. The drivers' paths and the opened folder travel to the core in `initializationOptions`.
-      { documentSelector: [], outputChannel: this.output, errorHandler, initializationOptions: { drivers, root: folder?.uri.fsPath } },
+      // not a language server: no document selector. The drivers' paths, the opened folder and whether it is trusted travel to the core in `initializationOptions`:
+      // a function, which the client calls at every `initialize`, so a core started again after trust was granted hears of it (an object is copied once, here)
+      { documentSelector: [], outputChannel: this.output, errorHandler, initializationOptions: () => ({ drivers, root: folder?.uri.fsPath, trusted: vscode.workspace.isTrusted }) },
     );
     defaults = this.client.createDefaultErrorHandler();
     this.client.onDidChangeState(({ newState }) => {
@@ -225,6 +226,12 @@ export class Core {
   /** Stops the core and starts it again (the window suite's way back after it broke the core on purpose). */
   async restart(): Promise<void> {
     await this.client?.restart();
+  }
+
+  /** The folder has just been trusted: the core hears it at `initialize`, so it starts again. A core that could not start stays stopped. */
+  async trustGranted(): Promise<void> {
+    await this.ready;
+    await this.restart();
   }
 
   async stop(): Promise<void> {

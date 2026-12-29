@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 
-import { languageExtensions } from "@vnoc/shared/languages.ts";
+import { languageExtensions, loadingLanguages } from "@vnoc/shared/languages.ts";
 import type { Draft, EditSaveParams, EditStartParams, Events, LanguageInfo, Notes, Page, Range } from "@vnoc/shared/messages";
 import type { ContextState, Intent } from "@vnoc/shared/session.ts";
 import { AttentionView } from "./attentionView";
@@ -141,8 +141,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     tours.indexChanged(); // `▶ N` is by the structure's keys
   };
   /** What the session has open or selected, or a tree that arrived, changes which call trees are wanted. */
-  const wantCalls = () => {
-    if (c.tree) callTrees.update(store.get(), c.tree);
+  const wantCalls = (byPerson = false) => {
+    if (c.tree) callTrees.update(store.get(), c.tree, byPerson);
   };
   const c = new Core(ctx, output, indexChanged, (reason, canRestart) => void coreStopped(reason, canRestart ? () => c.restart() : undefined));
   const help = { ctx, log: output, coreVersion: () => c.version() };
@@ -159,6 +159,10 @@ export function activate(ctx: vscode.ExtensionContext) {
     state: (key, state, message) => panels.emit("callTreeState", { key, state, message }),
     dropped: (key) => panels.emit("callTreeDropped", { key }),
     reset: () => panels.emit("callTreesReset", {}),
+    untrusted: (message) => {
+      const manage = "Manage Workspace Trust";
+      void vscode.window.showWarningMessage(message, manage).then((pick) => (pick === manage ? vscode.commands.executeCommand("workbench.trust.manage") : undefined));
+    },
   });
   const draftDocs = new DraftDocs();
   // the host's copy of the canvas's drafts: fed by the page, acted on only when the canvas is closed or at start (docs/17 E6, §7)
@@ -344,6 +348,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     dirtyFiles: () => dirty.paths,
     drafts: (page) => draftCopy.drafts(page),
     callTrees: () => callTrees.all(),
+    loadingLanguages: () => loadingLanguages(c.languages),
     openAt: (path, range) => commands.openAt(path, range),
     session: () => store.get(),
     stageTicket: () => sentSeq,
@@ -479,9 +484,9 @@ export function activate(ctx: vscode.ExtensionContext) {
     dirty.watch(),
     vscode.workspace.registerTextDocumentContentProvider(DRAFT_SCHEME, draftDocs),
     // every change of the session goes to the open webviews, whole: the canvas, the docs tab and the STRUCTURE view each draw what they need of it
-    store.onChange(({ next }) => {
+    store.onChange(({ next, intent }) => {
       panels.emit("session", next);
-      wantCalls();
+      wantCalls(OPENS.has(intent.type));
       tours.sync(); // a tour became this window's tour context, or its context closed
       cancelWaitingActions(tours.openId(), "the tour's context closed before its stage listened");
     }),
@@ -499,6 +504,8 @@ export function activate(ctx: vscode.ExtensionContext) {
       commands.syncCursor();
       tours.recheck(); // the git root is known now: is `.vnoc/` above the opened folder?
     }),
+    // the core was told at `initialize` that the folder is not trusted: it starts again to hear that it is
+    vscode.workspace.onDidGrantWorkspaceTrust(() => void c.trustGranted().catch((e) => output.appendLine(`the core was not started again: ${String(e)}`))),
     // every call tree came from the old core, and its revisions mean nothing against the new one: drop them all, fetch what is open again
     c.onRestarted(() => {
       callTrees.restarted();
@@ -525,6 +532,13 @@ export function activate(ctx: vscode.ExtensionContext) {
   };
   setExtensions([]);
   ctx.subscriptions.push(c.onLanguages(setExtensions));
+  // the pages draw the cards of a language that loads first differently, and what is prefetched depends on it
+  ctx.subscriptions.push(
+    c.onLanguages((languages) => {
+      panels.emit("loadingLanguages", loadingLanguages(languages));
+      wantCalls();
+    }),
+  );
 
   // A stage action of the test api: numbered, sent, and its promise kept (with the number) when the page says `handled`. The limit is the suite's (`util.ts`: 10 s times its slowdown).
   // With a tour open it is sent when that tour's stage listens (`stageListens`): an event sent to a page before it listens is lost. Until then it waits, in order, inside the limit;
@@ -774,6 +788,9 @@ export function activate(ctx: vscode.ExtensionContext) {
       }),
   };
 }
+
+/** The intents by which a person opens something: the call trees they make wanted were asked for by that person (`TrustNotice`). The host sends none of these by itself. */
+const OPENS: ReadonlySet<Intent["type"]> = new Set<Intent["type"]>(["toggle", "expand", "focus", "reveal", "explore"]);
 
 /** What a webview says that needs no answer. */
 function onNote(note: Notes, store: SessionStore, output: vscode.OutputChannel, cardsDrawn: (keys: string[], onScreen: string[]) => void, drafts: (page: Page, drafts: Draft[]) => void, showCanvas: () => void) {

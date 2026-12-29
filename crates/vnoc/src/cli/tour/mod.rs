@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::calls::AskedBy;
 use crate::cli::args::{DetailArg, TourCommand};
 use crate::cli::nodes::{Hints, Lookup, NodeError, Target};
 use crate::cli::out::{self};
@@ -276,12 +277,12 @@ fn plan_rows(tour: &Tour, ids: &[StopId]) -> String {
 
 /// A Missing node is no node to write about: the code is gone.
 fn missing_error(was: &str, id: &impl std::fmt::Display) -> NodeError {
-    NodeError::new(
-        "missing",
+    NodeError::naming("missing", |say| {
         format!(
-            "a stop is about code that is there: {was} is Missing (its code is gone). Point its notes at where the code is now with `vnoc relink {id} <node>`"
-        ),
-    )
+            "a stop is about code that is there: {} is Missing (its code is gone). Point its notes at where the code is now with `vnoc relink {id} <node>`",
+            say(was)
+        )
+    })
 }
 
 /// One refusal of a call, as `--json` has it: where in the text, and what is wrong.
@@ -432,6 +433,7 @@ async fn build_route(
             node,
             root,
             levels,
+            AskedBy::Person,
         )
         .await
         .map_err(|e| match e {

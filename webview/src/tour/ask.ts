@@ -1,6 +1,7 @@
 // The form of the **Ask for a Tour** dialog (docs/26-tours/05-on-screen.md §5, TR23b), pure: its parts and the request they make. The sentence, the
 // words after it and the size of a depth are the core's (`vnoc/tourAsk`): nothing here builds one.
 
+import { isNested, shortName as lastName } from "@vnoc/shared/qualname.ts";
 import type { AskDetail, TourAskParams, TourAskSize, TourId } from "@vnoc/shared/tours.ts";
 
 export const DETAIL_CHOICES: { value: AskDetail; label: string }[] = [
@@ -58,12 +59,17 @@ export function paramsOf(form: AskForm): TourAskParams {
   return { ...base, question: form.question, ...(form.about !== null && !form.agentDepth ? { depth: form.depth } : {}), detail: form.detail };
 }
 
-/** The chip's words: the last part of an address (`parse_order` of `orders/service.py::OrderService.parse_order`); a function nested in another is its own name (`one_try` of `retry_charge.<locals>.one_try`). */
-export const shortName = (address: string): string => address.split("::").pop()?.split("/").filter(Boolean).pop()?.split("<locals>.").pop() ?? address;
+/** The chip's words for an address: the qualified name of a def (`OrderService.parse_order`, `<S as T>::m`), the last part of a file's or a folder's path; a function nested in another is its own name (`one_try` of `retry_charge.<locals>.one_try`, `inner` of `outer::{fn}::inner`). */
+export function shortName(address: string): string {
+  const at = address.indexOf("::");
+  if (at < 0) return address.split("/").filter(Boolean).pop() ?? address;
+  const qualname = address.slice(at + 2);
+  return isNested(qualname) ? lastName(qualname) : qualname;
+}
 
-/** The chip's words for a node of the tree, as the cards say it: its qualified name, and a function nested in another its own name (never `<locals>`: the choice is between two words the core sent). */
+/** The chip's words for a node of the tree, as the cards say it: its qualified name, and a function nested in another its own name (never `<locals>` or `{fn}`: the choice is between two words the core sent). */
 export const aboutName = (node: { name: string; qualname: string | null } | null | undefined, address: string): string =>
-  node ? (node.qualname === null || node.qualname.includes("<locals>") ? node.name : node.qualname) : shortName(address);
+  node ? (node.qualname === null || isNested(node.qualname) ? node.name : node.qualname) : shortName(address);
 
 /** The core's size of one depth (`9 stops · about 6 min`), from the sizes it gave; null when it gave none. */
 export const sizeAt = (sizes: readonly TourAskSize[] | null, depth: number): string | null => sizes?.find((s) => s.depth === depth)?.words ?? null;

@@ -83,8 +83,15 @@ enum Work {
 /// What a corpus is made for: the index revision and the doc-text generation.
 type CorpusKey = (u64, u64);
 
-/// The sizes of a node's route, with the index revision they were made for (`None`: the route could not be made).
-type RouteSizes = (u64, Option<Arc<Vec<crate::tours::route::Size>>>);
+/// The sizes of a node's route, with the index revision they were made for (`None`: no route can start there). `Err`: the route could not be made (a
+/// project that is not loaded, a folder that is not trusted): said to whoever waits for it, and not kept.
+type RouteSizes = (
+    u64,
+    Result<Option<Arc<Vec<crate::tours::route::Size>>>, NotMade>,
+);
+
+#[derive(Debug, Clone, Copy)]
+struct NotMade;
 
 /// Shared between the handlers and the background tasks they start.
 struct State {
@@ -97,7 +104,7 @@ struct State {
     attaching: tokio::sync::Mutex<()>,
     /// The tours whose calls (`vnoc/tourCalls`) are being counted now, each by a task of its own.
     calls_running: Mutex<std::collections::BTreeSet<TourId>>,
-    /// The sizes `vnoc/tourAsk` gives for a node, by its tree key, kept with the index revision they were made for (`None`: the route could not be made).
+    /// The sizes `vnoc/tourAsk` gives for a node, by its tree key, kept with the index revision they were made for.
     route_sizes: Mutex<std::collections::HashMap<String, RouteSizes>>,
     /// The nodes whose sizes are being made now, each by a task of its own.
     route_sizes_running: Mutex<std::collections::BTreeSet<String>>,
@@ -264,7 +271,8 @@ pub fn router(client: ClientSocket) -> Router<Core> {
 ///
 /// `initialize` reads `initializationOptions`: the drivers, as `drivers` (a list of paths) or else `driverPath` (one; the extension resolves it,
 /// and ignores workspace settings in Restricted Mode), else the `VNOC_DRIVERS` environment variable (a list), else `VNOC_DRIVER`, else every
-/// driver beside the binary (`cli::project::discover`); and `root`, the opened folder.
+/// driver beside the binary (`cli::project::discover`); `root`, the opened folder; and `trusted`, whether the editor's workspace is (docs/43 §4.2: no key
+/// means it is not).
 fn initialize(
     core: &mut Core,
     params: InitializeParams,
@@ -291,6 +299,14 @@ fn initialize(
             .collect(),
         None => option("driverPath").into_iter().collect(),
     };
+    core.host.set_trusted(
+        params
+            .initialization_options
+            .as_ref()
+            .and_then(|o| o.get("trusted"))
+            .and_then(|v| v.as_bool())
+            == Some(true),
+    );
     core.host.set_paths(discover(
         &explicit,
         std::env::var_os("VNOC_DRIVERS").as_deref(),

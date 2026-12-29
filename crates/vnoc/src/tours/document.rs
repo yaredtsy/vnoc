@@ -183,6 +183,9 @@ pub fn import_words(title: &str, written: &Written, stops: usize) -> String {
     }
 }
 
+/// How many of the nodes a name has are listed in a refusal.
+const LISTED: usize = 10;
+
 /// How the node a request or a document names is read when there is no current folder: the references `node_ref` takes (`path::qualname`, `path:line`, an
 /// ID, a path), in `tree`. The sentence is the refusal's: a short one, from the reason the index gives (the command line's gives more, with "did you
 /// mean").
@@ -199,6 +202,21 @@ pub fn resolve_node<'t>(
         Found::Node(id) => tree
             .find(&id)
             .ok_or_else(|| format!("{text} is not a node of this project's tree")),
+        Found::Several(ids) => {
+            let mut names: Vec<String> = ids
+                .iter()
+                .take(LISTED)
+                .filter_map(|id| tree.find(id).map(Node::location))
+                .collect();
+            if ids.len() > LISTED {
+                names.push(format!("and {} more", ids.len() - LISTED));
+            }
+            Err(format!(
+                "{text} names {} nodes: name one of {}",
+                ids.len(),
+                names.join(" · ")
+            ))
+        }
         Found::Missing(_) => Err(format!(
             "{text} is Missing: its code is gone. A stop is about code that is there"
         )),
@@ -206,6 +224,7 @@ pub fn resolve_node<'t>(
             Some(Why::NoDef { path, name }) if name.is_empty() => format!("no node at {path}"),
             Some(Why::NoDef { path, name }) => format!("no node at {path}::{name}"),
             Some(Why::NoFile(path)) => format!("no file {path}"),
+            Some(Why::NoName(name)) => format!("no node named {name}"),
             Some(Why::NotRead(path)) => {
                 format!("{path} is not read: not a source file V-NOC reads, or ignored by git")
             }

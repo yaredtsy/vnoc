@@ -22,6 +22,11 @@ export interface SchedulerOptions {
    * no tree is being fetched or waits for a place, because the driver solves on one worker and a probe in front of a click delays the click.
    */
   probe(key: string, signal: AbortSignal): Promise<{ revision: number; count: number }>;
+  /**
+   * The language of this key when it loads its project before it answers (docs/43 §4.3), else null. A probe of such a language fails until a tree of it
+   * has been read, so when one arrives the failed probes of that language are asked again.
+   */
+  loadsFirst?(key: string): string | null;
   /** a probe answered */
   onProbe(key: string, result: { revision: number; count: number }): void;
   /** a held probe was dropped: its function is not drawn and the code moved on */
@@ -227,6 +232,7 @@ export class CallScheduler {
         this.refetch.delete(key);
         this.held.delete(key); // a new one is the newest again
         this.held.set(key, result);
+        this.retryProbes(key);
         this.evict();
         this.o.onTree(key, result);
         this.o.onState(key, "idle");
@@ -243,6 +249,16 @@ export class CallScheduler {
         this.pump();
       },
     );
+  }
+
+  /**
+   * A tree of `key` arrived, so its project is loaded: the probes of its language that failed may answer now. Once for each tree: one that fails again
+   * waits for the next tree, or for the next change of the code.
+   */
+  private retryProbes(key: string): void {
+    const language = this.o.loadsFirst?.(key);
+    if (!language) return;
+    for (const failed of [...this.probeFailed]) if (this.o.loadsFirst!(failed) === language) this.probeFailed.delete(failed);
   }
 
   private cancel(key: string): void {

@@ -15,6 +15,7 @@ use super::show::{MissingView, missing_view};
 use super::{Failure, Format, Global, style};
 use crate::node_ref::Found;
 use crate::protocol::SearchNode;
+use crate::quote;
 use crate::search::{self, CorpusSlot};
 
 /// The command's own limits: a model reads every row, where the box's 200 and 50 suit a list a person scrolls (03 §5).
@@ -40,7 +41,12 @@ pub async fn run(global: &Global, args: &FindArgs) -> Result<(), Failure> {
             docs: DOCS,
         },
     };
-    let results = vnoc_search::run(&found.corpus, &found.query, found.exact, limits);
+    let results = vnoc_search::run(
+        &found.corpus,
+        &found.query,
+        found.exact.iter().copied(),
+        limits,
+    );
     let answer = search::answer(found.revision, &found.corpus, &found.query, results);
     for note in &answer.notes {
         out::note(note);
@@ -275,7 +281,7 @@ impl Render for Find {
                 text.push_str(&format!(
                     "  {}  {}",
                     style::paint(style::dim(), kind_word(row.hit.kind)),
-                    style::paint(style::location(), &row.location)
+                    style::paint(style::location(), quote::shell(&row.location))
                 ));
                 if let Some([a, b]) = row.lines {
                     text.push_str(&format!(
@@ -320,7 +326,7 @@ impl Render for Find {
                     "  {}{tags}  {} {missing}{}\n",
                     style::paint(style::title(), &row.title),
                     style::paint(style::dim(), "on"),
-                    style::paint(style::location(), &row.location)
+                    style::paint(style::location(), quote::shell(&row.location))
                 ));
                 if !row.snippet.is_empty() {
                     text.push_str(&format!(

@@ -13,6 +13,7 @@ use super::project::{open_from, open_without_driver};
 use super::{Failure, Format, Global, style};
 use crate::check::{Finding, FindingKind, check};
 use crate::project::Project;
+use crate::quote;
 
 pub async fn missing(global: &Global) -> Result<(), Failure> {
     let opened = open_from(global).await?;
@@ -109,6 +110,7 @@ impl Render for MissingAnswer {
 /// One finding as text, one fact per line (03 §11): the row (the kind in words, the location), the sentence under it, and the fix (`→`, then a line
 /// that carries on, indented under the first word). A fix is a hint: `--quiet` leaves it out.
 fn finding_block(kind: &str, location: &str, said: &str, fix: &[String], quiet: bool) -> String {
+    let location = quote::shell(location);
     let mut text = format!("{kind}  {}\n", style::paint(style::location(), location));
     text.push_str(&format!("  {said}\n"));
     if !quiet {

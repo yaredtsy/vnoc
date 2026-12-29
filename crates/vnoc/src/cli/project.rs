@@ -217,6 +217,8 @@ pub async fn open(root: &Path, drivers: &[PathBuf]) -> Result<Opened, Failure> {
         keep_stderr: !LOG_ASKED_FOR.load(std::sync::atomic::Ordering::Relaxed),
     });
     host.set_paths(drivers.to_vec());
+    // a person started this command in that folder (docs/43 §4.2)
+    host.set_trusted(true);
     host.start_all().await;
     let languages = host.languages().await;
     if !languages.is_empty()

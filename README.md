@@ -6,7 +6,7 @@
   <b>A graph-based coding environment.</b><br />
   Your code and its documentation in one connected graph.<br />
   See what a function calls. Attach docs that survive renames.<br />
-  <sub>Python, TypeScript, JavaScript and Bend today · Rust coming soon</sub>
+  <sub>Python, TypeScript, JavaScript, Rust and Bend</sub>
 </p>
 
 <p align="center">
@@ -103,9 +103,34 @@ V-NOC is a **pre-release**. In VS Code's Extensions view, search **V-NOC** and c
 | Python | ✅ Supported |
 | TypeScript / JavaScript | ✅ Supported |
 | Bend | ✅ Supported |
-| Rust | Coming soon |
+| Rust | ✅ Supported ([what to know](#rust)) |
 
 **Platforms:** macOS (Apple silicon and Intel), Linux x64 and Windows x64.
+
+### Rust
+
+The tree, the canvas, search, docs, IDs and call trees work on `.rs` files. Structs, enums, unions, traits, type aliases, modules and `impl` blocks show
+as boxes; functions, methods, `const` and `static` show as functions. A `macro_rules!` macro is not listed.
+
+**Where the ID goes.** For a function, a type or another item it is a line `/// ID: <id>` in its doc comment; rustdoc publishes the doc comment, so the
+line shows on the item's page. For a file it is a `// FileID: <id>` comment at the top.
+
+**Call trees** need Rust installed, with its source (`rustup component add rust-src`). They run `cargo` and `rustc` in your project, so they need a
+trusted folder. The rest only reads text and needs neither.
+
+The first call tree of a project loads it: seconds, and minutes when `cargo` must download dependencies first. In VS Code the project then stays loaded,
+so later trees come quickly; `vnoc calls` loads it every time, so ask once for the depth you need. A loaded project takes memory, about 0.5 GB for a
+small one and up to 2 GB for a large one. At most two stay loaded, and one is given back after 10 minutes without a call tree.
+
+**What a call tree does not show**
+
+- A call through a trait object or a generic (`Box<dyn Writer>`, `W: Writer`) stops at the trait: which `impl` runs is not known. The card is the trait's method,
+  and if that has a default body, the default is what the tree follows. A concrete type is followed.
+- A `macro_rules!` macro has no card. A call its body makes to your code is shown under the function that uses the macro.
+  A function that a macro writes (as `bitflags!` does) has no card either.
+- What a proc macro generates: derives and attribute macros are not run, and neither are build scripts.
+- Operators, `?`, `for` and `Drop` that run your code.
+- Code a `#[cfg]` turns off on your machine has a card and no calls.
 
 ### The `vnoc` command
 
@@ -369,6 +394,10 @@ with any tool. The layout is described in [docs/04-storage](docs/04-storage/READ
 | An **ID lost** warning, or `lost marker` in `vnoc check` | The `ID:` line of a function was deleted. **Write ID** in Needs Attention, or `vnoc repair`, puts it back. |
 | Bare `vnoc` prints help | That is what it does in a terminal. Pick a command from the list: `vnoc status` is the first one to run. |
 | The extension shows nothing | Open a folder with files in a supported language. **V-NOC: Show Log** says what the core is doing, and **V-NOC: Report Issue…** fills in your versions. |
+| Rust: `install the Rust source` under a call tree, or calls you expect are missing | `rustup component add rust-src`, with the toolchain the message names (`--toolchain <name>`). Then run **Developer: Reload Window**, so the project is loaded again. |
+| Rust: `this folder is not trusted` | Call trees run `cargo`, so VS Code's Restricted Mode refuses them. Trust the folder in **Manage Workspace Trust**, if you trust its code. |
+| Rust: `the project is still being loaded` | Ask again. The first load can download every dependency; in VS Code it goes on meanwhile. `cargo fetch` in the project downloads them ahead. |
+| Rust: `this file is not part of what was compiled here` | No `mod` reaches the file, or a `#[cfg]` turns it off on this machine. Its tree shows no calls. |
 | The first `vnoc` after an install takes about a second | On macOS the system checks a program it has not run before: about 0.6 s, once for each new copy of `vnoc` and the driver. It is not V-NOC's index. |
 | `vnoc` came from both the install script and VS Code | The last one to run wins `~/.local/bin/vnoc`. **Uninstall `vnoc` Command from PATH** in VS Code refuses a copy the script made: remove `~/.local/bin/vnoc` and `~/.local/bin/vnoc-driver-*` by hand. |
 
@@ -386,7 +415,8 @@ V-NOC is early. What is out, and what is next:
 | 0.5 | TypeScript and JavaScript | ✅ Released |
 | 0.5.1 | HTML docs: a doc can be a page with diagrams | ✅ Released |
 | 0.5.2 | HTML docs in tours, and as Markdown for agents | ✅ Released |
-| **0.6** | **TypeScript: wrapped functions and deeper call trees. Tours planned from your question** | ✅ **Released** |
+| 0.6 | TypeScript: wrapped functions and deeper call trees. Tours planned from your question | ✅ Released |
+| **0.7** | **Rust** | ✅ **Released** |
 | Next | Planning and task management: plans tied to your code, for you and your agents | 🚧 In progress |
 | Later | Docs that survive without markers; more editor features from the core, doc freshness | 💭 Planned |
 | 1.0 | Hardening: big repositories, remote machines, the driver protocol frozen | 💭 Planned |
@@ -395,7 +425,7 @@ V-NOC is early. What is out, and what is next:
   <tr>
     <td width="50%" valign="top">
       <h3>🌐 More languages</h3>
-      Python, TypeScript, JavaScript and Bend work today. Rust is coming soon. Each language is one driver program, so adding one does not
+      Python, TypeScript, JavaScript, Rust and Bend work today. Each language is one driver program, so adding one does not
       touch the rest of V-NOC.
     </td>
     <td width="50%" valign="top">
@@ -425,7 +455,7 @@ The plans are in [docs/02-mvp-and-releases.md](docs/02-mvp-and-releases.md) and 
 flowchart LR
     ext["<b>VS Code extension</b><br/>TypeScript<br/>side bar + canvas (React webviews)"]
     core["<b>core</b><br/>Rust<br/>the index, IDs, .vnoc/ files, search,<br/>and the vnoc command line"]
-    drv["<b>language driver</b><br/>Rust · Python, TypeScript, JavaScript and Bend today<br/>outline, IDs to write, call trees"]
+    drv["<b>language driver</b>, one per language<br/>written in Rust: Python, TypeScript, JavaScript, Rust and Bend<br/>outline, IDs to write, call trees"]
     ext -- "JSON-RPC over stdio" --> core
     core -- "JSON-RPC over stdio" --> drv
 ```
@@ -436,7 +466,7 @@ agents otherwise. Search is one Rust crate that the side bar, `vnoc find` and an
 | Folder | What is in it |
 |---|---|
 | [`crates/`](crates) | The Rust workspace: the core and the command line, the domain types, the driver protocol, search |
-| [`drivers/`](drivers) | One folder per language driver (Python, TypeScript and JavaScript, Bend), each its own Cargo workspace |
+| [`drivers/`](drivers) | One folder per language driver (Python, TypeScript and JavaScript, Rust, Bend), each its own Cargo workspace |
 | [`extension/`](extension) | The VS Code extension |
 | [`webview/`](webview) | The side bar and canvas (React + Vite) |
 | [`shared/`](shared) | TypeScript types and logic shared by the extension and the webview |
