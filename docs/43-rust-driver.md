@@ -1,7 +1,7 @@
 # 43. The Rust driver
 
 Rust is the fourth language. Written 2026-12-29 from `language_driver_rs` at its tag `rust-v0.2.0`, which that side made for this driver to
-be written against. **R1 is built** (§8); R2 – R4 are not.
+be written against. **R1 and R2 are built** (§8); R3 and R4 are not.
 
 ```
 rust
@@ -20,7 +20,8 @@ rust
 ├── 6. what a Rust tree will not show
 ├── 7. to check on the way
 └── 8. as built
-    └── R1
+    ├── R1
+    └── R2
 ```
 
 ## 1. What has to change
@@ -37,7 +38,7 @@ The analyzer's side, all at the pin: `docs/04-rust/04-default-resolver/06-rs5-dr
   all three the same rev. Its Rust jobs passed on Linux and Windows; the macOS jobs never got a machine from GitHub, so **our** CI is the
   first macOS run of this code outside the owner's Mac.
 - **`Cargo.lock` starts as a copy of `languages/rust/Cargo.lock` at the pin.** A fresh resolve does not compile: it picks
-  `unicode-properties` 0.1.5, and the engine needs 0.1.4. R1 depends on `rust-syntax` alone, so cargo drops the engine's entries from it; **R3
+  `unicode-properties` 0.1.5, and the engine needs 0.1.4. R1 depends on `rust-syntax` alone, so cargo drops the engine's entries from it; **R3b
   copies the lock again** when it adds `rust-analysis`.
 - Toolchain 1.99.1. `WIRE_FORMAT_VERSION` is 2, as the other drivers read; `wire.rs` is identical to TypeScript's pin.
 - The engine is rust-analyzer's published crates (`ra_ap_* =0.0.358`).
@@ -109,7 +110,9 @@ on 2026-12-29 `vnoc find 'crates/…/location.rs::<LocationKey as Display>::fmt'
 
 **Quoting.** The CLI's text output prints keys that hold spaces and `<>`, and a person or an agent pastes them into a shell, where `<` and `>`
 redirect and can create or empty a file. So a key with a character that a shell reads is printed in **double quotes**, which `cmd`,
-PowerShell and the Unix shells all take; in single quotes if it holds `$`, `` ` ``, `"`, `\` or `!`. Never in `--json`, `--format` or a file V-NOC writes.
+PowerShell and the Unix shells all take; in single quotes if it holds `$`, `` ` ``, `"`, `\` or `!`. A location
+is never quoted in `--json`, `--format` or a file V-NOC writes. **A command is always quoted, in `--json` too**: the `fix` of `vnoc check --json` is
+there to be run.
 
 ### 4.2 Loading a project runs the folder's programs
 
@@ -120,8 +123,9 @@ break what that promises.
 
 - The handshake gains an optional `runsTools: true` (additive): "a call tree starts programs this folder can choose".
 - The extension sends `trusted` in `initializationOptions`; when the user grants trust, the core is restarted.
-- In a folder that is not trusted, the core refuses `vnoc/callTree` for a driver that says `runsTools`, with one sentence and a way to
+- In a folder that is not trusted, the core refuses every call tree request (`vnoc/callTree`, `vnoc/hasCalls`, a tour's counts and route) for a driver that says `runsTools`, with one sentence and a way to
   *Manage Workspace Trust*. The tree, the docs, search and IDs work: they only read text.
+- The core reads a missing `trusted` as not trusted.
 - The CLI counts as trusted: a person started it in that folder. `vnoc guide` says that call trees on Rust run `cargo`.
 
 ### 4.3 Loading is slow and big
@@ -143,10 +147,20 @@ TypeScript's rules (three sessions, a 20 s deadline from arrival, 30 s in the co
    editor is open all day, and 1.5 GB for one look at a tree in the morning is not acceptable.
 3. **The 20 s deadline starts when the session is ready**, not when the request arrives. Opening cannot be cancelled.
 4. The handshake gains an optional `callTreeSeconds` (additive); Rust says 120. The core waits the longer of that and its own 30 s.
-5. While it waits the canvas shows the call as loading; after 3 s it says that the project is being loaded **[check]** what it shows today.
+5. While it waits the card shows its spinner (it does today); after 3 s its tip says that the Rust project is being loaded.
+6. **Only a person's click opens a session.** The canvas asks for calls by itself: a probe of each function card on screen (`vnoc/hasCalls`), a
+   prefetch of the selected one, and the counts on a tour's cards (`vnoc/tourCalls`). For Rust each of these would run `cargo` and take 1 GB the
+   moment a canvas is drawn. So:
+   - `CallTreeParams` gains an optional `background: true` (additive), which the core sets for a probe and for a tour's counts. The Rust driver
+     answers one only from a session that is open, else at once with an error that says the project is not loaded. The other drivers ignore the
+     field. A background request does not count as use: it neither keeps a session from its 10 minutes nor changes which one is dropped first.
+   - A language that gives `callTreeSeconds` gets no prefetch.
+   - A card whose calls are not known has no chevron today, so nothing could ever be opened. For such a language it has one, with the tip
+     "read what it calls (loads the Rust project)". After the first tree arrives the probes that failed are asked again, and the cards fill in.
+   - A tree that is open stays asked for, as today: after an edit, and when VS Code starts with it open. The person opened it, and can close it.
 
 The CLI starts a driver per command, so `vnoc calls` on Rust pays the open every time: about 3 – 13 s. That is accepted for this release,
-measured in R3, and written in `vnoc guide` so an agent asks for one deep tree and not ten shallow ones.
+measured in R3b, and written in `vnoc guide` so an agent asks for one deep tree and not ten shallow ones.
 
 ### 4.4 A load can succeed with holes
 
@@ -199,8 +213,9 @@ One prompt at a time, each reviewed before the next. Branch `rust-driver` from `
 | Step | What | Done when |
 |---|---|---|
 | **R1** (built, §8) | `drivers/rust`: handshake, outline, ID plans (§3); `root` on text requests and the edition (§4.5); the stack (§4.6); `CACHEDIR.TAG` (§4.7); `conformance/`; the `activationEvents` line. No `rust-analysis` yet, so the build is seconds and not minutes | a Rust project shows in the tree, docs attach, and follow a rename |
-| **R2** | the watcher's count (§4.7), then names (§4.1): the one short-name rule, `Session::open` as a reference, search, quoting | 600 touched paths outside the scan outline nothing; every row of §4.1 has a test with `S::m`, `<S as T>::m`, `outer::{fn}::inner`, `impl T for S` |
-| **R3** | call trees: the worker and the sessions (§4.3), `callTreeSeconds`, `warnings` (§4.4), trust (§4.2) | trees in every workspace of V-NOC's own repository; a restricted folder runs nothing (a test with the `rustc-wrapper` folder) |
+| **R2** (built, §8) | the watcher's count (§4.7), then names (§4.1): the one short-name rule, `Session::open` as a reference, search, quoting | 600 touched paths outside the scan outline nothing; every row of §4.1 has a test with `S::m`, `<S as T>::m`, `outer::{fn}::inner`, `impl T for S` |
+| **R3a** | the core, the CLI and the canvas get ready for a slow language that runs tools: `runsTools` and trust (§4.2), `callTreeSeconds` and `background` (§4.3), `warnings` (§4.4), with a stand-in driver. No engine, so no disk is needed | with the stand-in: an untrusted folder sends the driver no call tree request; a canvas that is only looked at sends background ones only; warnings are on the card, in the CLI's text and in `--json` |
+| **R3b** | the driver's call trees: `rust-analysis`, the worker, the sessions (§4.3), the stack (§4.6) | trees in every workspace of V-NOC's own repository; a restricted folder runs nothing (a test with the `rustc-wrapper` folder) |
 | **R4** | release: notices, README, `vnoc guide`, the extension's description and keywords, CHANGELOG, version bump; a by-hand look on V-NOC and one large project | the user's go, then the tag |
 
 R1 is useful alone (docs on Rust code), and R2 needs only R1. If R3 takes longer than expected, R1 + R2 can be released without call trees.
@@ -209,7 +224,8 @@ R1 is useful alone (docs on Rust code), and R2 needs only R1. If R3 takes longer
 branches touch almost no common file (`search.rs`, `extension/src/core.ts`), so either can merge first.
 
 **Disk.** The analyzer's own debug build of this engine is 6.6 GB with full debug info, 0.9 GB without. `drivers/rust/Cargo.toml` turns debug
-info off for dependencies. The Mac had 4.8 GB free after R1 (2026-12-29): enough for R2, which does not build the engine; **space is needed before R3**.
+info off for dependencies. The Mac had 3.1 GB free after R2 (2026-12-29): enough for R3a, which does not build the engine; **R3b wants about 10 GB free**
+(this crate's debug and release builds, the root's, and room for the system).
 
 ## 6. What a Rust tree will not show
 
@@ -224,14 +240,16 @@ For the README and `vnoc guide`, in these words or shorter:
 
 ## 7. To check on the way
 
-- **R3: sizes.** The analyzer measured a 22 MB binary and a 2 min cold release build. The VSIX was 25 MB with three drivers. A `lto = "fat"`
+- **R3b: sizes.** The analyzer measured a 22 MB binary and a 2 min cold release build. The VSIX was 25 MB with three drivers. A `lto = "fat"`
   build of this engine may be slow or need much memory on CI: measure it, and use `"thin"` if so.
-- **R3: does the Python driver start a program too** (to find an environment)? If so it says `runsTools` as well.
-- **R3: a file in two workspaces' loads.** `crates/vnoc-driver-protocol` is a member of the root and a path dependency of every driver. §4.3's
+- **R3b: does the Python driver start a program too** (to find an environment)? If so it says `runsTools` as well.
+- **R3b: a file in two workspaces' loads.** `crates/vnoc-driver-protocol` is a member of the root and a path dependency of every driver. §4.3's
   rule picks the root; a test says so.
-- **R3: a rename of `Cargo.toml`, a new crate, a broken manifest** while a session is open: the analyzer reloads by itself (`refresh`), and the
+- **R3b: a rename of `Cargo.toml`, a new crate, a broken manifest** while a session is open: the analyzer reloads by itself (`refresh`), and the
   tree must follow.
-- **R3: Windows.** Paths from cargo, `dunce`, `/` on the wire ([`19-ci-cd.md`](19-ci-cd.md)).
+- **R3b: Windows.** Paths from cargo, `dunce`, `/` on the wire ([`19-ci-cd.md`](19-ci-cd.md)).
+- **R3a: a stale sentence.** `vnoc show app.ts` with no driver for it says "it reads Python files" (`cli/nodes.rs`): it should name the extensions
+  the drivers gave.
 - **R4: licences.** The opening text of `scripts/notices.mjs` must name the Rust driver and rust-analyzer. rust-analyzer is MIT OR Apache-2.0 and `cargo about` covers it; the analyzer's root `NOTICE` is copied by the rule of docs/30
   §4.6.
 
@@ -245,4 +263,19 @@ have not run it yet.
 - **It does what §5 asks.** In a throwaway project, docs were attached to a method, an `impl` block, a trait method, a const and a file. After
   the type, the method and the const were renamed and the file moved, all five docs were on their nodes and the code still compiled.
 - **Speed.** 14,997 files outlined in 58 s, of which reading the manifest is about 0.1 ms a file. No cache is needed.
-- **Size.** The binary is 10.5 MB in debug and 1.9 MB in release; the first build takes 29 s. The engine comes in R3.
+- **Size.** The binary is 10.5 MB in debug and 1.9 MB in release; the first build takes 29 s. The engine comes in R3b.
+
+### R2
+
+`6b4a1daa` (the watcher's count), `9893b22e` (the short name), `0a2c1873` (`Session::open`), `fe773ad2` (search), `1d580bb1` (quoting), `315d0ea1`
+(the order of suggestions). Reviewed 2026-12-29 on a Mac; Linux and Windows have not run it yet.
+
+- **Lookup.** 0.7 – 2.6 ms for one name on ruff (1,982 `.rs` files, 41,526 defs, release build), so it can run on every keystroke.
+- **Python's nested functions are quoted too**: `f.<locals>.g` holds `<` and `>`. One line of `guide/tree.md` changed for it.
+- **"Did you mean" changed for every language:** a name a few letters away comes before a name that only contains the letters. Without it
+  `NodeRef::pth` offered a long test name and never `NodeRef::path`.
+- **An exact name answers alone:** `S::m` does not also list `<S as T>::m`, as Rust itself picks the inherent method first.
+- **Words, not a reference:** a key with spaces beside a filter (`path::<S as T>::m kind:fn`), and a pasted call with spaces (`<S as T>::m()`).
+- **Not quoted:** the refusals of a tour document (their names go into JSON) and the `path:lines` columns of a tour.
+- **Wrong in this plan:** it said "never in `--json`", so `vnoc check --json` gives `vnoc repair src/lib.rs::<S as Display>::fmt`, which a shell
+  would read as redirects. R3a's first commit quotes it.
