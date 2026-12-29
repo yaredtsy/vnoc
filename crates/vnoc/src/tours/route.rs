@@ -298,6 +298,10 @@ pub enum BuildError {
 /// one place `vnoc tour route` and `vnoc/tourAsk` both get it from. `bool`: the driver has no call trees, so the tree is the node alone. `root` is the node as
 /// a stop ([`known_of`]); `tree` is the index's tree of the opened folder. `by`: the command is a person's, the dialog's sizes are the editor's own
 /// ([`AskedBy::Canvas`]), which load no project (docs/43 §4.3).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the project, the index, the drivers, the folder's tree, the node, the node as a stop, how deep, and who asks: each is a caller's own"
+)]
 pub async fn build(
     project: &Project,
     index: &RwLock<Index>,
