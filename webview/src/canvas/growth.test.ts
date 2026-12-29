@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CARD_AFTER_MS, CARD_MS, EDGE_MS, GLIDE_MS, MAX_CARDS_MOVING, SLIDE_PX, SPREAD_MS, STEP_MS, type Row, cardAt, lineAt, planGrowth, stillBound, watchOpen } from "./growth.ts";
+import { INTRO_PAUSE_MS, CARD_AFTER_MS, CARD_MS, EDGE_MS, GLIDE_MS, MAX_CARDS_MOVING, SLIDE_PX, SPREAD_MS, STEP_MS, type Row, cardAt, lineAt, initialWatch, introWanted, planGrowth, stillBound, watchOpen } from "./growth.ts";
 
 /** a column: `a` at the top, then `b`, `c` below it, each 96 px apart */
 const rows = (...ids: string[]): Row[] => ids.map((id, i) => ({ id, x: id === "a" ? 0 : 340, y: i * 96, parentId: id === "a" ? null : "a" }));
 const seen = (rs: Row[]) => rs.map(({ id, x, y }) => ({ id, x, y }));
-const none = new Set<string>();
+const none: ReadonlySet<string> = new Set<string>();
 
 test("opening a card: the cards below glide first, the new card's line starts when they have arrived", () => {
   const before = [{ id: "a", x: 0, y: 0 }, { id: "z", x: 0, y: 96 }];
@@ -166,4 +166,84 @@ test("a card that is whole is not carried", () => {
   const after: Row[] = [{ id: "a", x: 0, y: 0, parentId: null }, { id: "b", x: 340, y: 0, parentId: "a" }, { id: "n", x: 340, y: 96, parentId: "a" }];
   const plan = planGrowth({ seen: [{ id: "a", x: 0, y: 0 }, { id: "b", x: 340, y: 0 }], rows: after, opened: new Set(["a"]), closed: false, reduced: false })!;
   assert.equal(plan.carry.size, 0);
+});
+
+// CM2: Focus (or Explore) on a function connects its calls
+const root: Row = { id: "f", x: 0, y: 0, parentId: null };
+const calls = (n: number, under = "f"): Row[] => Array.from({ length: n }, (_, i) => ({ id: `${under}/c${i}`, x: 340, y: (i + 1) * 96, parentId: under }));
+const focus = (all: Row[], extra = {}) => planGrowth({ seen: [{ id: "f", x: 0, y: 0 }], rows: all, opened: new Set(["f"]), closed: false, reduced: false, pause: INTRO_PAUSE_MS, ...extra });
+
+test("which drawings are an opening: a function or a class in Focus, the first time, not the page's first drawing", () => {
+  const base = { kind: "function", role: "node", seenBefore: false, pageHasDrawn: true };
+  assert.equal(introWanted(base), true);
+  assert.equal(introWanted({ ...base, kind: "class" }), true);
+  assert.equal(introWanted({ ...base, seenBefore: true }), false); // back to a context drawn before; a refresh or reload that makes the canvas anew
+  assert.equal(introWanted({ ...base, pageHasDrawn: false }), false); // a restored window, a reload
+  for (const kind of ["folder", "file"]) assert.equal(introWanted({ ...base, kind }), false);
+  assert.equal(introWanted({ ...base, role: "call" }), false);
+});
+
+test("Focus, calls known already: the card is there, nothing glides, and the calls connect after a pause of at most 120 ms", () => {
+  const plan = focus([root, ...calls(3)])!;
+  assert.equal(plan.glide.size, 0);
+  assert.equal(plan.enter.has("f"), false);
+  assert.equal(cardAt(plan, "f", 0), null);
+  const starts = [...plan.enter.values()].map((e) => e.at);
+  assert.equal(starts[0], INTRO_PAUSE_MS);
+  assert.ok(INTRO_PAUSE_MS <= 120);
+  assert.deepEqual(starts, [100, 135, 170]);
+  // in the first frame no call is there and no line is drawn
+  for (const id of plan.enter.keys()) {
+    assert.equal(cardAt(plan, id, 0)!.opacity, 0);
+    assert.equal(lineAt(plan, id, 0), 0);
+  }
+});
+
+test("Focus, calls that come later: the card alone (with its spinner), and they connect when they arrive, with no pause", () => {
+  const first = initialWatch(none, "f", true, [root]);
+  assert.deepEqual([...first.waiting], ["f"]);
+  assert.equal(focus([root], { pause: INTRO_PAUSE_MS }), null);
+  const arrived = watchOpen(first, first.open, [root, ...calls(3)]);
+  assert.deepEqual([...arrived.opened], ["f"]);
+  const plan = planGrowth({ seen: [{ id: "f", x: 0, y: 0 }], rows: [root, ...calls(3)], opened: arrived.opened, closed: false, reduced: false })!;
+  assert.equal(plan.glide.size, 0);
+  assert.equal([...plan.enter.values()][0].at, 0);
+  assert.equal(arrived.watch.waiting.size, 0);
+});
+
+test("Focus on a function whose calls turn out to be none stops waiting, so a later refresh that adds one is nobody's opening", () => {
+  const first = initialWatch(none, "f", true, [root]);
+  const answered = watchOpen(first, first.open, [root], new Set(["f"]));
+  assert.equal(answered.watch.waiting.size, 0);
+  const later = watchOpen(answered.watch, answered.watch.open, [root, ...calls(1)]);
+  assert.equal(later.opened.size, 0);
+});
+
+test("a drawing that is not an opening waits for nothing", () => {
+  assert.equal(initialWatch(none, "f", false, [root]).waiting.size, 0);
+  assert.equal(initialWatch(none, "f", true, [root, ...calls(2)]).waiting.size, 0);
+});
+
+test("more than one level at once: only the first level connects; the levels below fade in with their parent's card; the last starts at most 350 ms after the first", () => {
+  const first = calls(40);
+  const all = [root, ...first.flatMap((c) => [c, ...calls(2, c.id).map((d) => ({ ...d, id: `${c.id}${d.id}`, parentId: c.id }))])];
+  const plan = focus(all, { pause: 0 })!;
+  const entries = [...plan.enter.entries()];
+  const line1 = entries.filter(([id]) => first.some((c) => c.id === id));
+  const deeper = entries.filter(([id]) => !first.some((c) => c.id === id));
+  assert.equal(deeper.length, 80);
+  for (const [, e] of deeper) {
+    assert.equal(e.at, e.card); // its line and itself start together...
+    assert.equal(e.lineMs, e.cardMs); // ...and take as long as its parent's card does
+  }
+  const parentOf = new Map(all.map((r) => [r.id, r.parentId]));
+  for (const [id, e] of deeper) assert.equal(e.card, plan.enter.get(parentOf.get(id)!)!.card);
+  const starts = entries.flatMap(([, e]) => [e.at, e.card]);
+  assert.ok(Math.max(...starts) - Math.min(...line1.map(([, e]) => e.at)) <= SPREAD_MS + 1e-9, "the last one starts within 350 ms of the first");
+});
+
+test("Focus with reduced motion, or with more than 150 cards: nothing moves", () => {
+  assert.equal(focus([root, ...calls(3)], { reduced: true }), null);
+  assert.equal(focus([root, ...calls(MAX_CARDS_MOVING)]), null);
+  assert.ok(focus([root, ...calls(MAX_CARDS_MOVING - 1)]));
 });

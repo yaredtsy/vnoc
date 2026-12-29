@@ -19,12 +19,17 @@ import { DOCS_SETTLE_MS, docsJustOpened, followsReveal, needsFraming, pickedCard
 import { holderOf, pathEdges } from "./marks.ts";
 import { useSearchDim } from "./useSearchDim.ts";
 import { CARD_W, type Layout, type Placed, cardHeight } from "./layout.ts";
-import { type Watch, cardAt, lineAt, planGrowth, stillBound, watchOpen } from "./growth.ts";
+import { INTRO_PAUSE_MS, type Watch, cardAt, initialWatch, introWanted, lineAt, planGrowth, stillBound, watchOpen } from "./growth.ts";
 import { GrowthContext, MotionEdge, MovingCard, type Running, useClock } from "./Growing.tsx";
 
 const nodeTypes = { card: MovingCard };
 const edgeTypes = { motion: MotionEdge };
 const none: ReadonlySet<string> = new Set();
+
+// Which drawings this page has made: a drawing is a context and the root it shows. A drawing that comes again (back to a context, a refresh or a reload that makes the canvas anew) is not an opening, and neither is the
+// first one of the page (a restored window, a reload): `growth.ts` `introWanted`.
+const drawnBefore = new Set<string>();
+let pageHasDrawn = false;
 
 // the size is known from the layout, so a card off screen can be left out of the page before it was ever measured (`onlyRenderVisibleElements`)
 const toFlow = (laid: Layout): Node<Placed>[] => laid.nodes.map((p) => ({ id: p.id, type: "card", position: { x: p.x, y: p.y }, data: p, width: p.width, height: cardHeight(p) }));
@@ -229,12 +234,26 @@ export function Canvas({ laid, context, at }: { laid: Layout; context: string; a
   // How the tree grows (growth.ts): a layout that comes because a card was opened or closed makes a plan, drawn over the final places. The first drawing, a refresh, a context or Focus (a new canvas) make none.
   const openList = useSession((s) => (s.contexts[context] ? openOf(s.contexts[context]) : null));
   const open = useMemo<ReadonlySet<string>>(() => (openList ? new Set(openList) : none), [openList]);
-  const [watch, setWatch] = useState<Watch>({ open, waiting: none });
-  const [running, setRunning] = useState<Running | null>(null);
+  const rowsOf = (l: Layout) => l.nodes.map((p) => ({ id: p.id, x: p.x, y: p.y, parentId: p.parentId }));
+  const first = laid.nodes[0];
+  const drawing = `${context}|${first?.id ?? ""}`;
+  // Focus (or Explore) on a function or a class, drawn for the first time: its calls connect from it, now or when they arrive. The camera is not part of it: it fits the final places, as always.
+  const [intro] = useState(() => first !== undefined && introWanted({ kind: first.kind, role: first.role, seenBefore: drawnBefore.has(drawing), pageHasDrawn }));
+  useEffect(() => {
+    drawnBefore.add(drawing);
+    pageHasDrawn = true;
+  }, [drawing]);
+  const [watch, setWatch] = useState<Watch>(() => initialWatch(open, first?.id ?? "", intro, rowsOf(laid)));
+  const [running, setRunning] = useState<Running | null>(() => {
+    if (!intro || !first) return null;
+    const plan = planGrowth({ seen: [{ id: first.id, x: first.x, y: first.y }], rows: rowsOf(laid), opened: new Set([first.id]), closed: false, reduced: prefersReducedMotion(), pause: INTRO_PAUSE_MS });
+    return plan ? { plan, t0: performance.now() } : null;
+  });
   if (drawn !== laid) {
     setDrawn(laid);
-    const rows = laid.nodes.map((p) => ({ id: p.id, x: p.x, y: p.y, parentId: p.parentId }));
-    const seen = watchOpen(watch, open, rows);
+    const rows = rowsOf(laid);
+    const answered = new Set(laid.nodes.filter((p) => p.callsFooter?.state === "nothing" || p.callsFooter?.state === "failed").map((p) => p.id));
+    const seen = watchOpen(watch, new Set([...open, first.id]), rows, answered);
     setWatch(seen.watch);
     const now = performance.now();
     const held = new Set(nodes.filter((n) => n.dragging).map((n) => n.id));

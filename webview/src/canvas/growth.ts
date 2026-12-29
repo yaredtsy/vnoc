@@ -30,31 +30,75 @@ export type Watch = { open: ReadonlySet<string>; waiting: ReadonlySet<string> };
  * Who was opened or closed by this layout. `open`: the open set now (the session's). A card opened whose children are not there yet stays in `waiting`, so that the children, when
  * their calls arrive, are still "because it was opened". Nothing else is a reason: a refresh, an edit, a context or Focus (a new canvas starts with nothing waiting).
  */
-export function watchOpen(before: Watch, open: ReadonlySet<string>, rows: readonly Row[]): { watch: Watch; opened: ReadonlySet<string>; closed: boolean } {
+export function watchOpen(before: Watch, open: ReadonlySet<string>, rows: readonly Row[], answered: ReadonlySet<string> = none): { watch: Watch; opened: ReadonlySet<string>; closed: boolean } {
   const opened = new Set<string>();
   for (const id of open) if (!before.open.has(id) || before.waiting.has(id)) opened.add(id);
   const closed = [...before.open].some((id) => !open.has(id));
   const parents = new Set(rows.map((r) => r.parentId));
-  const waiting = new Set([...opened].filter((id) => !parents.has(id)));
+  const waiting = new Set([...opened].filter((id) => !parents.has(id) && !answered.has(id)));
   return { watch: { open, waiting }, opened, closed };
 }
+
+export type Entry = { at: number; lineMs: number; card: number; cardMs: number; to: Spot };
 
 export type Growth = {
   /** a card that stays and moves: where it is seen now, and where its row is */
   glide: ReadonlyMap<string, { from: Spot; to: Spot }>;
-  /** a new card: when its line starts (ms after the plan's start), and its row */
-  enter: ReadonlyMap<string, { at: number; to: Spot }>;
+  /** a new card: when its line starts (`at`, ms after the plan's start) and how long it takes, when the card starts and how long it takes, and its row */
+  enter: ReadonlyMap<string, Entry>;
   /** a card still coming in from an earlier plan: it goes on from the opacity and the drawn part of its line it has, over `ms` */
   carry: ReadonlyMap<string, { opacity: number; line: number; ms: number; to: Spot }>;
   /** the whole thing is over after this long */
   total: number;
 };
 
+/** How long the eye has the lone card before its calls connect, when they are known already (Focus). */
+export const INTRO_PAUSE_MS = 100;
+
+/**
+ * When each new card and its line start. The first level (a card whose parent is not new) connects one after another, top to bottom; a card under a new card (a remembered open set
+ * that opens at once) has its line and itself fade in with its parent's card. Reading order puts a parent before its children. The last start is at most SPREAD_MS after the first.
+ */
+function schedule(fresh: readonly Row[], start: number): Map<string, Entry> {
+  const ids = new Set(fresh.map((r) => r.id));
+  const first = fresh.filter((r) => r.parentId === null || !ids.has(r.parentId));
+  const deeper = fresh.length > first.length;
+  const step = first.length > 1 ? Math.min(STEP_MS, (SPREAD_MS - (deeper ? CARD_AFTER_MS : 0)) / (first.length - 1)) : 0;
+  const out = new Map<string, Entry>();
+  let i = 0;
+  for (const r of fresh) {
+    const to = { id: r.id, x: r.x, y: r.y };
+    const parent = r.parentId === null ? undefined : out.get(r.parentId);
+    if (parent) out.set(r.id, { at: parent.card, lineMs: CARD_MS, card: parent.card, cardMs: CARD_MS, to });
+    else {
+      const at = start + i++ * step;
+      out.set(r.id, { at, lineMs: EDGE_MS, card: at + CARD_AFTER_MS, cardMs: CARD_MS, to });
+    }
+  }
+  return out;
+}
+
+/**
+ * Whether a drawing that has just been made is an opening: Focus (or Explore) on a function or a class, the first time this drawing is made in this page, and not the first drawing of the page
+ * (a restored window, a reload). The project, a folder or a file in Focus never; a drawing that was drawn before (back to a context, a refresh that makes the canvas again) never.
+ */
+export function introWanted(input: { kind: string; role: string; seenBefore: boolean; pageHasDrawn: boolean }): boolean {
+  return input.pageHasDrawn && !input.seenBefore && input.role === "node" && (input.kind === "function" || input.kind === "class");
+}
+
+/** What `watchOpen` starts with. A drawing that is an opening has its root "opened": its calls are its children, now or when they arrive. */
+export function initialWatch(open: ReadonlySet<string>, root: string, intro: boolean, rows: readonly Row[]): Watch {
+  const all = new Set([...open, root]);
+  return { open: all, waiting: intro && !rows.some((r) => r.parentId === root) ? new Set([root]) : none };
+}
+
+const none: ReadonlySet<string> = new Set();
+
 /**
  * What moves. `seen`: the cards as the person sees them now (a glide that is still on its way counts where it is); `rows`: the new layout, in reading order; `opened` and `closed`: from
  * `watchOpen`; `held`: the cards being dragged, which never move. Null: nothing moves (the usual case).
  */
-export function planGrowth(input: { seen: readonly Spot[]; rows: readonly Row[]; opened: ReadonlySet<string>; closed: boolean; held?: ReadonlySet<string>; reduced: boolean }): Growth | null {
+export function planGrowth(input: { seen: readonly Spot[]; rows: readonly Row[]; opened: ReadonlySet<string>; closed: boolean; held?: ReadonlySet<string>; reduced: boolean; pause?: number }): Growth | null {
   const { seen, rows, opened, closed, reduced } = input;
   if (reduced || rows.length > MAX_CARDS_MOVING || (opened.size === 0 && !closed)) return null;
   const before = new Map(seen.map((s) => [s.id, s]));
@@ -79,12 +123,11 @@ export function planGrowth(input: { seen: readonly Spot[]; rows: readonly Row[];
     const line = was?.line ?? 1;
     if (was && (opacity < 0.999 || line < 0.999)) carry.set(r.id, { opacity, line, ms: Math.max(CARD_MS * (1 - opacity), EDGE_MS * (1 - line), 1), to: { id: r.id, x: r.x, y: r.y } });
   }
-  const start = glide.size > 0 ? GLIDE_MS : 0;
-  const step = fresh.length > 1 ? Math.min(STEP_MS, SPREAD_MS / (fresh.length - 1)) : 0;
-  const enter = new Map(fresh.map((r, i) => [r.id, { at: start + i * step, to: { id: r.id, x: r.x, y: r.y } }]));
+  const start = glide.size > 0 ? GLIDE_MS : (input.pause ?? 0);
+  const enter = schedule(fresh, start);
   if (glide.size === 0 && enter.size === 0 && carry.size === 0) return null;
-  const last = fresh.length > 0 ? start + (fresh.length - 1) * step + Math.max(EDGE_MS, CARD_AFTER_MS + CARD_MS) : GLIDE_MS;
-  return { glide, enter, carry, total: Math.max(GLIDE_MS, last, ...[...carry.values()].map((c) => c.ms)) };
+  const ends = [...enter.values()].map((e) => Math.max(e.at + e.lineMs, e.card + e.cardMs));
+  return { glide, enter, carry, total: Math.max(GLIDE_MS, ...ends, ...[...carry.values()].map((c) => c.ms)) };
 }
 
 const clamp = (t: number): number => Math.min(1, Math.max(0, t));
@@ -102,7 +145,7 @@ export function cardAt(plan: Growth, id: string, ms: number): { x: number; y: nu
   }
   const e = plan.enter.get(id);
   if (e) {
-    const k = easeOut((ms - e.at - CARD_AFTER_MS) / CARD_MS);
+    const k = easeOut((ms - e.card) / e.cardMs);
     return { x: e.to.x - SLIDE_PX * (1 - k), y: e.to.y, opacity: k };
   }
   return c ? { x: c.to.x, y: c.to.y, opacity: carried } : null;
@@ -111,7 +154,7 @@ export function cardAt(plan: Growth, id: string, ms: number): { x: number; y: nu
 /** How much of a new card's line is drawn, from its caller towards it (0 to 1); 1 for a line the plan does not draw. */
 export function lineAt(plan: Growth, target: string, ms: number): number {
   const e = plan.enter.get(target);
-  if (e) return easeOut((ms - e.at) / EDGE_MS);
+  if (e) return easeOut((ms - e.at) / e.lineMs);
   const c = plan.carry.get(target);
   return c ? c.line + (1 - c.line) * easeOut(ms / c.ms) : 1;
 }
