@@ -1,7 +1,7 @@
 # 43. The Rust driver
 
 Rust is the fourth language. Written 2026-12-29 from `language_driver_rs` at its tag `rust-v0.2.0`, which that side made for this driver to
-be written against. Nothing here is built.
+be written against. **R1 is built** (§8); R2 – R4 are not.
 
 ```
 rust
@@ -18,7 +18,9 @@ rust
 │   └── 4.7  `target/`
 ├── 5. steps R1 – R4
 ├── 6. what a Rust tree will not show
-└── 7. to check on the way
+├── 7. to check on the way
+└── 8. as built
+    └── R1
 ```
 
 ## 1. What has to change
@@ -53,7 +55,7 @@ The analyzer's side, all at the pin: `docs/04-rust/04-default-resolver/06-rs5-dr
 | `parent` | from `Def::parent`: a method's parent is its `impl` block, never the struct (which can be in another file) | many `impl S` in one file share a name; `index/tree.rs` takes the nearest open one, which is right |
 | a def's marker | a line `/// ID: <id>` in its doc comment: `MarkerStyle::docstring("ID")` | rustdoc publishes that line; accepted on the analyzer's side |
 | the file's marker | `// FileID: <id>` in the opening comment (never `//!`) | |
-| a `Skip` | as TypeScript: the shared reasons in the same words, the others as `skip.to_string()`; `UnknownDef` is `unmatched` | |
+| a `Skip` | as TypeScript: the shared reasons in the same words, the others as `skip.to_string()`, but where that sentence says "docstring" the driver says "this ID cannot be written into a doc comment"; `UnknownDef` is `unmatched` | |
 | no graph (`None`) | a tree of the def alone, answered from the text: an `impl`, a trait, a module, code a `#[cfg]` turns off | as docs/30 §4.5 |
 | `depth`, a `cut` node | `Budget::new(depth, None)`; a cut node is asked again as a new entry | as TypeScript |
 | `environmentInputs` | false | the session watches `Cargo.toml`, `Cargo.lock` and the toolchain files itself |
@@ -77,15 +79,37 @@ The location key survives (`path::qualname#n` is cut at the *first* `::`). Two o
 | `extension/src/saveDraft.ts`, `webview/src/tour/ask.ts`, `webview/src/sidebar/panels.ts` | names in messages, chips, panels |
 | `crates/vnoc-search/src/words.rs` | `:`, `<`, `>` and braces are not separators between words |
 
-One rule, written once per side (`crates/vnoc-domain`, `shared/`): the short name is what follows the last `.` or `::` that is not inside
-`<…>`, `(…)`, `[…]` or `{…}`; a name that starts with `impl ` is kept whole. Where the node is in the index its own `name` is still used.
+**One rule for the short name**, written once per side (`crates/vnoc-domain`, `shared/`), with the same table of cases tested on both:
+
+- A trailing `#<digits>` is dropped first.
+- The name is cut at each `.` and `::` that is not inside `<…>`, `(…)`, `[…]` or `{…}`. The last piece is the short name.
+- `->` and `=>` close nothing, and a `>` closes only when the innermost open bracket is `<` (`<fn(u8) -> u8 as T>::m`, `S<{N > 1}>::m`).
+- A piece that starts with `impl ` is the last one and runs to the end (`m::impl T for &a::S` is `impl T for &a::S`).
+- A text whose brackets do not balance is cut at its last `.` or `::`, wherever that is.
+- The steps `<locals>` and `{fn}` are nobody's name: a nested function's owner is the piece before them.
+
+Where the node is in the index its own `name` is still used.
 
 **`Session::open` is how a Rust person types a method**, in `vnoc show`, in search, in a tour stop. Today it is read as the file `Session`
-and the def `open`, and finds nothing. When the part before the first `::` is no file and no folder, the whole text is looked up as a
-qualified name: an exact qualname, else one that ends in `::<text>`. One match is the node; several are listed, never picked. This also
-lets `Order::fmt` find `<Order as Display>::fmt` **by the list**, since two traits can both have `fmt`.
+and the def `open`, and finds nothing. When the part before the first `::` is no **file** (a folder holds no defs, so it does not count), the whole
+text is looked up as a name in the project. The first of these that finds anything is the answer:
 
-The CLI prints keys with spaces and `<>` in them, so it prints them quoted where a person or an agent would paste them into a shell.
+1. the qualname is the text;
+2. the qualname ends with the text, whole pieces only (`Session::open` for `store::Session::open`);
+3. the same, with each piece reduced to its type: `S<T>` is `S`, and `<Order as Display>` is `Order`. So `Order::fmt` finds
+   `<Order as Display>::fmt`, and `Wrapper::new` finds `Wrapper<T>::new`. Only the
+   qualname's pieces are reduced, never the text's: `S<u8>::m` does not find `S<u16>::m`.
+
+One node found is the node. Several are listed and never picked, twins of one name in one file included; `#2` in the text chooses among twins.
+A path of modules (`index::build::refresh`, as the compiler prints it) is not looked up: a file is not part of a qualname. It gets the
+suggestion by its short name.
+
+**Search.** `vnoc find` and the search box use the same lookup, and show all of several first. A key that has spaces in it is one reference:
+on 2026-12-29 `vnoc find 'crates/…/location.rs::<LocationKey as Display>::fmt'` said "no matches" for a key that `vnoc show` opens.
+
+**Quoting.** The CLI's text output prints keys that hold spaces and `<>`, and a person or an agent pastes them into a shell, where `<` and `>`
+redirect and can create or empty a file. So a key with a character that a shell reads is printed in **double quotes**, which `cmd`,
+PowerShell and the Unix shells all take; in single quotes if it holds `$`, `` ` ``, `"`, `\` or `!`. Never in `--json`, `--format` or a file V-NOC writes.
 
 ### 4.2 Loading a project runs the folder's programs
 
@@ -137,7 +161,8 @@ replaced, dependencies that could not be fetched, a `Cargo.lock` that cargo wrot
 ### 4.5 The edition
 
 What parses depends on the edition (`async`, `dyn`, `gen` are names in some and keywords in others). It is in the file's `Cargo.toml`, maybe
-through `edition.workspace = true`; none means 2015, cargo's own rule; no manifest means the latest.
+through `edition.workspace = true`; none means 2015, cargo's own rule; no manifest means the latest. So do a manifest with no `[package]`, an
+edition the driver does not know, and `edition.workspace = true` where the workspace gives none.
 
 A text request carries `file` but no root, so the driver cannot find the manifest. `OutlineParams` with `text`, `PlanIdsParams` and
 `PlanFileIdParams` gain an optional `root`, which the core fills wherever it fills `file`. The other drivers ignore it (they take `text`
@@ -145,7 +170,8 @@ first already).
 
 ### 4.6 Two stack settings
 
-A stack overflow aborts the driver for every file. The analyzer measured 14 MiB at 10,000 nested levels and asks for:
+A stack overflow aborts the driver for every file. The analyzer measured 14 MiB at 10,000 nested levels (a release build; in a debug build those
+chains abort without the second setting too) and asks for:
 
 - **64 MiB** on every thread that calls it (`stack.rs`, twice TypeScript's);
 - `RUST_MIN_STACK=67108864` for a thread the engine makes by itself, outlines included. The driver sets it on itself, as the first statement
@@ -161,14 +187,19 @@ depth and for every language, and `src/target/` is an ordinary module name. Carg
 file that says "a cache, not content". The scan skips a folder that holds one with the standard's signature line. No language is named, and
 other tools' caches are skipped too.
 
+**The events are a second matter.** The extension reports every created or deleted path that has no extension, so a `cargo build` reports what it
+writes under `target/`: 85 such paths for one crate with `serde`, 1,175 for `drivers/rust`. The core counts a batch **before** it looks at what the
+paths are, and more than 500 mean "read every file again" (`index/build.rs`, `TOO_MANY_TOUCHED`). One build can therefore outline the whole
+project again. The count must be of the touched paths that are files of the scan. This helps every language with an ignored build folder.
+
 ## 5. Steps
 
 One prompt at a time, each reviewed before the next. Branch `rust-driver` from `main`, in its own worktree. CI on all three systems after each.
 
 | Step | What | Done when |
 |---|---|---|
-| **R1** | `drivers/rust`: handshake, outline, ID plans (§3); `root` on text requests and the edition (§4.5); the stack (§4.6); `CACHEDIR.TAG` (§4.7); `conformance/`; the `activationEvents` line. No `rust-analysis` yet, so the build is seconds and not minutes | a Rust project shows in the tree, docs attach, and follow a rename |
-| **R2** | names (§4.1): the one short-name rule, `Session::open` as a reference, quoting | every row of §4.1 has a test with `S::m`, `<S as T>::m`, `outer::{fn}::inner`, `impl T for S` |
+| **R1** (built, §8) | `drivers/rust`: handshake, outline, ID plans (§3); `root` on text requests and the edition (§4.5); the stack (§4.6); `CACHEDIR.TAG` (§4.7); `conformance/`; the `activationEvents` line. No `rust-analysis` yet, so the build is seconds and not minutes | a Rust project shows in the tree, docs attach, and follow a rename |
+| **R2** | the watcher's count (§4.7), then names (§4.1): the one short-name rule, `Session::open` as a reference, search, quoting | 600 touched paths outside the scan outline nothing; every row of §4.1 has a test with `S::m`, `<S as T>::m`, `outer::{fn}::inner`, `impl T for S` |
 | **R3** | call trees: the worker and the sessions (§4.3), `callTreeSeconds`, `warnings` (§4.4), trust (§4.2) | trees in every workspace of V-NOC's own repository; a restricted folder runs nothing (a test with the `rustc-wrapper` folder) |
 | **R4** | release: notices, README, `vnoc guide`, the extension's description and keywords, CHANGELOG, version bump; a by-hand look on V-NOC and one large project | the user's go, then the tag |
 
@@ -178,7 +209,7 @@ R1 is useful alone (docs on Rust code), and R2 needs only R1. If R3 takes longer
 branches touch almost no common file (`search.rs`, `extension/src/core.ts`), so either can merge first.
 
 **Disk.** The analyzer's own debug build of this engine is 6.6 GB with full debug info, 0.9 GB without. `drivers/rust/Cargo.toml` turns debug
-info off for dependencies. The Mac had 7 GB free on 2026-12-29: enough for R1, which does not build the engine; space is needed before R3.
+info off for dependencies. The Mac had 4.8 GB free after R1 (2026-12-29): enough for R2, which does not build the engine; **space is needed before R3**.
 
 ## 6. What a Rust tree will not show
 
@@ -195,14 +226,23 @@ For the README and `vnoc guide`, in these words or shorter:
 
 - **R3: sizes.** The analyzer measured a 22 MB binary and a 2 min cold release build. The VSIX was 25 MB with three drivers. A `lto = "fat"`
   build of this engine may be slow or need much memory on CI: measure it, and use `"thin"` if so.
-- **R1: outline speed** on a large repository (rust-analyzer or ruff, over 1,000 files), with the manifest read per request. Cache it only if
-  the number asks.
-- **R1: the watcher.** A `cargo build` writes thousands of files under `target/`: see what the extension does with those events.
 - **R3: does the Python driver start a program too** (to find an environment)? If so it says `runsTools` as well.
 - **R3: a file in two workspaces' loads.** `crates/vnoc-driver-protocol` is a member of the root and a path dependency of every driver. §4.3's
   rule picks the root; a test says so.
 - **R3: a rename of `Cargo.toml`, a new crate, a broken manifest** while a session is open: the analyzer reloads by itself (`refresh`), and the
   tree must follow.
 - **R3: Windows.** Paths from cargo, `dunce`, `/` on the wire ([`19-ci-cd.md`](19-ci-cd.md)).
-- **R4: licences.** rust-analyzer is MIT OR Apache-2.0 and `cargo about` covers it; the analyzer's root `NOTICE` is copied by the rule of docs/30
+- **R4: licences.** The opening text of `scripts/notices.mjs` must name the Rust driver and rust-analyzer. rust-analyzer is MIT OR Apache-2.0 and `cargo about` covers it; the analyzer's root `NOTICE` is copied by the rule of docs/30
   §4.6.
+
+## 8. As built
+
+### R1
+
+`896e9cb5` (`root` on text requests), `5664a3b5` (`CACHEDIR.TAG`), `a9d83c17` (`drivers/rust`). Reviewed 2026-12-29 on a Mac; Linux and Windows
+have not run it yet.
+
+- **It does what §5 asks.** In a throwaway project, docs were attached to a method, an `impl` block, a trait method, a const and a file. After
+  the type, the method and the const were renamed and the file moved, all five docs were on their nodes and the code still compiled.
+- **Speed.** 14,997 files outlined in 58 s, of which reading the manifest is about 0.1 ms a file. No cache is needed.
+- **Size.** The binary is 10.5 MB in debug and 1.9 MB in release; the first build takes 29 s. The engine comes in R3.
