@@ -1305,6 +1305,52 @@ fn one_wrong_node_among_three_prints_its_error_in_place_and_exits_2() {
     assert_eq!(exit, 2);
 }
 
+/// docs/43 §4.1: `Class::method` without its file, from the root and from a folder below it.
+#[test]
+fn a_name_without_its_file_is_looked_up_in_the_project() {
+    let root = sample_copy("by-name");
+    let billing = root.join("billing");
+    for cwd in [&root, &billing] {
+        assert_eq!(
+            stdout_of(
+                cwd,
+                &["show", "--format", "id", "OrderService::parse_order"]
+            ),
+            format!("{METHOD}\n"),
+            "{}",
+            cwd.display()
+        );
+    }
+    let refused = |cwd: &Path, reference: &str| {
+        let out = run(vnoc(cwd, &["show", reference]));
+        assert_eq!(out.status.code(), Some(2), "{reference}");
+        String::from_utf8(out.stderr).unwrap()
+    };
+    // a path that is a file never falls back to the name
+    assert!(
+        refused(&root, "billing/tax.py::OrderService::parse_order")
+            .starts_with("error: no node at billing/tax.py::OrderService::parse_order\n")
+    );
+    assert_eq!(
+        refused(&root, "Nothing::parse_order"),
+        format!("error: no node named Nothing::parse_order\n  did you mean\n    {METHOD}\n")
+    );
+    // two classes of the name: both are listed, neither is picked
+    std::fs::write(
+        root.join("billing/other.py"),
+        "class OrderService:\n    def parse_order(self):\n        pass\n",
+    )
+    .unwrap();
+    for cwd in [&root, &billing] {
+        assert_eq!(
+            refused(cwd, "OrderService::parse_order"),
+            format!(
+                "error: OrderService::parse_order names 2 nodes\n  name one of\n    billing/other.py::OrderService.parse_order\n    {METHOD}\n"
+            )
+        );
+    }
+}
+
 #[test]
 fn every_row_of_the_table_of_what_goes_wrong_has_its_sentence() {
     let root = sample_copy("errors");

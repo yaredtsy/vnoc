@@ -90,6 +90,9 @@ impl NodeError {
     }
 }
 
+/// How many of the nodes a name has are listed.
+const LISTED: usize = 10;
+
 /// A doc of a node: its title and its file, as [`doc_path`] prints it.
 #[derive(Serialize)]
 pub struct Doc {
@@ -225,6 +228,7 @@ impl<'a> Lookup<'a> {
                         drop(index);
                         return Err(self.explain(&why, r));
                     }
+                    Found::Several(ids) => return Err(self.several(arg.trim(), &ids)),
                     Found::Missing(id) => return Ok(Target::Missing(self.missing(&index, id))),
                     Found::Nothing => {}
                 }
@@ -232,6 +236,25 @@ impl<'a> Lookup<'a> {
         }
         let (why, used) = self.why(joined, written);
         Err(self.explain(&why, &used))
+    }
+
+    /// A name that several nodes have: the sentence, and each as a location that names it alone.
+    fn several(&self, asked: &str, ids: &[String]) -> NodeError {
+        let items: Vec<String> = ids
+            .iter()
+            .take(LISTED)
+            .filter_map(|id| self.tree.find(id).map(Node::location))
+            .collect();
+        NodeError::with_hints(
+            "ambiguous",
+            format!("{asked} names {} nodes", ids.len()),
+            ": ",
+            Hints {
+                lead: "name one of".into(),
+                more: ids.len() - items.len(),
+                items,
+            },
+        )
     }
 
     /// A `find` query that is one reference, made relative to the root through the current folder when that names something there: `charge.py:12`
@@ -384,6 +407,22 @@ impl<'a> Lookup<'a> {
                             more,
                         },
                     ),
+                    (Suggestion::Nothing, _, _) => plain("no_def", said),
+                    (_, items, more) => NodeError::with_hints(
+                        "no_def",
+                        said,
+                        " · did you mean: ",
+                        Hints {
+                            lead: "did you mean".into(),
+                            items,
+                            more,
+                        },
+                    ),
+                }
+            }
+            Why::NoName(name) => {
+                let said = format!("no node named {name}");
+                match self.suggestion(r, 5) {
                     (Suggestion::Nothing, _, _) => plain("no_def", said),
                     (_, items, more) => NodeError::with_hints(
                         "no_def",

@@ -246,6 +246,23 @@ mod tests {
         }
     }
 
+    /// docs/43 §4.1: the typo is in the last piece of a Rust name, so that piece is what is compared.
+    #[test]
+    fn a_misspelt_rust_method_is_found_in_its_file() {
+        let def = |name: &str, qualname: &str| NodeEntry {
+            name: name.to_string(),
+            ..node(Kind::Function, qualname, "src/a.rs")
+        };
+        let corpus = Corpus::new(
+            vec![def("path", "NodeRef::path"), def("line", "tests::line")],
+            Vec::new(),
+        );
+        assert_eq!(
+            suggested(&corpus, "src/a.rs::NodeRef::pth"),
+            ["src/a.rs::NodeRef::path"]
+        );
+    }
+
     #[test]
     fn a_method_given_without_its_class_is_found() {
         assert_eq!(

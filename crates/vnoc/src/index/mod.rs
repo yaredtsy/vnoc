@@ -7,6 +7,7 @@
 //! Files and folders are nodes too: a location with an empty qualname, found again by their `# FileID:` comment or `.vnoc-id` file.
 
 mod build;
+mod names;
 mod structure;
 pub(crate) mod tree;
 mod view;
