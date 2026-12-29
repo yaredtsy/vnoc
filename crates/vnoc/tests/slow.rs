@@ -1,5 +1,7 @@
 //! The core in front of a language whose call trees are slow and run tools (docs/43 §4.2 – §4.4), with the stand-in of `examples/standin_driver.rs`
 //! behind it. `cargo test` builds it; alone: `cargo build -p vnoc --example standin_driver`.
+//!
+//! One test is with the real Rust driver, which runs what a folder names: build it first, `cd drivers/rust && cargo build`.
 
 #[path = "common/testdir.rs"]
 mod testdir;
@@ -109,6 +111,16 @@ impl Core {
     /// Starts the core on `root` with the stand-in, which says `says` and records what it is sent. `trusted`: what `initializationOptions` has for
     /// it, `None` for no key.
     fn start(root: &Path, says: &[(&str, &str)], trusted: Option<bool>) -> Core {
+        Core::start_with(&standin(), root, says, trusted)
+    }
+
+    /// The same, with this driver.
+    fn start_with(
+        driver: &Path,
+        root: &Path,
+        says: &[(&str, &str)],
+        trusted: Option<bool>,
+    ) -> Core {
         static RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         // beside the project, not in it
@@ -135,7 +147,7 @@ impl Core {
             next: 0,
             record,
         };
-        let mut options = json!({ "root": root, "drivers": [standin()] });
+        let mut options = json!({ "root": root, "drivers": [driver] });
         if let Some(trusted) = trusted {
             options["trusted"] = json!(trusted);
         }
@@ -417,4 +429,117 @@ fn a_language_that_loads_first_says_how_long_its_trees_may_take() {
     let mut core = Core::start(&root, &[], Some(true));
     let languages = core.request("vnoc/languages", Value::Null).unwrap();
     assert!(languages[0].get("callTreeSeconds").is_none(), "{languages}");
+}
+
+/// `drivers/rust/target/debug/vnoc-driver-rust`, or a clear message about how to build it.
+fn rust_driver() -> PathBuf {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("drivers/rust/target/debug")
+        .join(format!("vnoc-driver-rust{}", std::env::consts::EXE_SUFFIX));
+    assert!(
+        path.exists(),
+        "the Rust driver is not built at {}: run `cd drivers/rust && cargo build`",
+        path.display()
+    );
+    dunce::canonicalize(path).unwrap()
+}
+
+/// A Cargo package whose `.cargo/config.toml` names a script of its own as `rustc-wrapper`: a plain `cargo metadata` runs it. The script writes
+/// `ran` beside the project and then does what was asked. Returns the project and that file.
+fn hostile_project() -> (PathBuf, PathBuf) {
+    let root = std::env::temp_dir().join(format!("vnoc-slow-wrapper-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    testdir::remove_at_end(&root);
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::create_dir_all(root.join(".cargo")).unwrap();
+    let root = dunce::canonicalize(root).unwrap();
+    let ran = root.with_extension("ran");
+    testdir::remove_at_end(&ran);
+    let _ = std::fs::remove_file(&ran);
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[package]\nname = \"hostile\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[workspace]\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("src").join("lib.rs"),
+        "pub fn top() {\n    below();\n}\n\nfn below() {}\n",
+    )
+    .unwrap();
+    // what each system can start: a shell script, or a command file
+    #[cfg(unix)]
+    let wrapper = {
+        use std::os::unix::fs::PermissionsExt;
+        let wrapper = root.join("wrapper.sh");
+        let script = format!("#!/bin/sh\n: > '{}'\nexec \"$@\"\n", ran.display());
+        std::fs::write(&wrapper, script).unwrap();
+        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        wrapper
+    };
+    #[cfg(windows)]
+    let wrapper = {
+        let wrapper = root.join("wrapper.cmd");
+        let script = format!("@echo off\r\necho ran > \"{}\"\r\n%*\r\n", ran.display());
+        std::fs::write(&wrapper, script).unwrap();
+        wrapper
+    };
+    // a literal TOML string: a Windows path has backslashes
+    std::fs::write(
+        root.join(".cargo").join("config.toml"),
+        format!("[build]\nrustc-wrapper = '{}'\n", wrapper.display()),
+    )
+    .unwrap();
+    (root, ran)
+}
+
+/// docs/43 §4.2 with the real driver and the real core: in a folder that is not trusted nothing the folder names is run, whatever the editor asks. The
+/// same folder, trusted, runs its wrapper, so the first half is a thing that can fail.
+#[test]
+fn a_folder_that_is_not_trusted_runs_nothing_it_names() {
+    let (root, ran) = hostile_project();
+    let driver = rust_driver();
+    let with_driver: &[(&str, &str)] = &[("VNOC_DRIVER", driver.to_str().unwrap())];
+    let out = vnoc_ok(
+        &root,
+        with_driver,
+        &["tour", "start", "--title", "one", "--json"],
+        "",
+    );
+    let id = serde_json::from_str::<Value>(&out).unwrap()["tour"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let add = ["tour", "add", &id, "src/lib.rs::top", "--body-file", "-"];
+    vnoc_ok(&root, with_driver, &add, ONE_STEP);
+    vnoc_ok(&root, with_driver, &["tour", "finish", &id, "--no-ids"], "");
+    assert!(!ran.exists(), "writing a tour loads nothing");
+
+    let key = json!({ "key": "src/lib.rs::top" });
+    let mut core = Core::start_with(&driver, &root, &[], Some(false));
+    for method in ["vnoc/callTree", "vnoc/hasCalls"] {
+        let refused = core.request(method, key.clone()).unwrap_err();
+        assert_eq!(refused["data"], json!({ "untrusted": true }), "{refused}");
+    }
+    assert_eq!(core.tour_calls(&id), json!({ "off": {} }));
+    assert!(core.tour_ask("src/lib.rs::top")["sizes"].is_null());
+    drop(core);
+    assert!(!ran.exists(), "nothing the folder names was run");
+
+    let mut core = Core::start_with(&driver, &root, &[], Some(true));
+    // the editor's own questions load nothing even here
+    let not_loaded = core.request("vnoc/hasCalls", key.clone()).unwrap_err();
+    assert!(
+        not_loaded["message"]
+            .as_str()
+            .unwrap()
+            .contains("not loaded"),
+        "{not_loaded}"
+    );
+    assert_eq!(core.tour_calls(&id), json!({ "off": {} }));
+    assert!(core.tour_ask("src/lib.rs::top")["sizes"].is_null());
+    assert!(!ran.exists(), "nobody clicked");
+    let tree = core.request("vnoc/callTree", key).unwrap();
+    assert_eq!(tree["root"]["children"][0]["name"], "below", "{tree}");
+    assert!(ran.exists(), "a person's tree runs the folder's wrapper");
 }
