@@ -76,6 +76,7 @@ mod tests {
         let result = plan(PlanFileIdParams {
             text: text.into(),
             file: None,
+            root: None,
             version: 1,
             id: ID.into(),
         });
@@ -131,6 +132,7 @@ mod tests {
         let result = plan(PlanFileIdParams {
             text,
             file: None,
+            root: None,
             version: 3,
             id: "other".into(),
         });

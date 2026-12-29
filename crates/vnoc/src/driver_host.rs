@@ -246,13 +246,18 @@ impl DriverClient {
         self.call(method::OUTLINE, &params).await
     }
 
-    /// The defs of this text, which need not be on disk (the editor's buffer), of `file` (relative to the root, with `/`): a language may need the name to
-    /// read the text right (`.tsx`).
-    pub async fn outline_text(&self, file: &str, text: &str) -> Result<OutlineResult, HostError> {
+    /// The defs of this text, which need not be on disk (the editor's buffer), of `file` (relative to `root`, with `/`): a language may need the name
+    /// and the project to read the text right (`.tsx`; the edition of a `Cargo.toml`). `root` is the one `outline_file` sends.
+    pub async fn outline_text(
+        &self,
+        root: &Path,
+        file: &str,
+        text: &str,
+    ) -> Result<OutlineResult, HostError> {
         let params = OutlineParams {
             text: Some(text.to_string()),
+            root: Some(root.to_string_lossy().into_owned()),
             file: Some(file.to_string()),
-            ..Default::default()
         };
         self.call(method::OUTLINE, &params).await
     }
@@ -886,10 +891,15 @@ impl DriverHost {
     }
 
     /// The outline of this text, a buffer of `file`. Nothing is cached: the text is the editor's buffer, and it changes with every keystroke.
-    pub async fn outline_text(&self, file: &str, text: &str) -> Result<OutlineResult, HostError> {
+    pub async fn outline_text(
+        &self,
+        root: &Path,
+        file: &str,
+        text: &str,
+    ) -> Result<OutlineResult, HostError> {
         let text = text.to_string();
         self.with_client(file, |client| async move {
-            client.outline_text(file, &text).await
+            client.outline_text(root, file, &text).await
         })
         .await
     }
@@ -981,18 +991,18 @@ async fn read_frame(stdout: &mut (impl AsyncBufRead + Unpin)) -> Result<Value, H
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use tokio::io::{DuplexStream, ReadHalf, WriteHalf, split};
 
     /// The driver's side of the pipes: a stand-in that reads the core's frames and answers as the test says.
-    struct Fake {
+    pub(crate) struct Fake {
         from_core: BufReader<ReadHalf<DuplexStream>>,
         to_core: WriteHalf<DuplexStream>,
     }
 
     impl Fake {
-        async fn read(&mut self) -> Value {
+        pub(crate) async fn read(&mut self) -> Value {
             read_frame(&mut self.from_core)
                 .await
                 .expect("the core sent a frame")
@@ -1018,7 +1028,7 @@ mod tests {
             self.to_core.flush().await.unwrap();
         }
 
-        async fn answer(&mut self, id: &Value, result: Value) {
+        pub(crate) async fn answer(&mut self, id: &Value, result: Value) {
             self.write(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
                 .await;
         }
@@ -1034,7 +1044,7 @@ mod tests {
         }
     }
 
-    async fn connected() -> (Arc<DriverClient>, Fake) {
+    pub(crate) async fn connected() -> (Arc<DriverClient>, Fake) {
         let (core_out, fake_in) = tokio::io::duplex(64 * 1024);
         let (fake_out, core_in) = tokio::io::duplex(64 * 1024);
         let (from_core, _) = split(fake_in);
@@ -1055,7 +1065,7 @@ mod tests {
     }
 
     /// A host with one slot per client, each already running and owning what its handshake said.
-    async fn preset(host: &DriverHost, clients: Vec<Arc<DriverClient>>) {
+    pub(crate) async fn preset(host: &DriverHost, clients: Vec<Arc<DriverClient>>) {
         let mut slots = Vec::new();
         let mut routes = Routes::default();
         for (at, client) in clients.into_iter().enumerate() {
@@ -1084,19 +1094,24 @@ mod tests {
         json!({ "n": n })
     }
 
-    /// docs/30 §4.8: an editor buffer goes to the driver with the name of its file, so a language that reads `.tsx` and `.ts` differently can tell them apart.
+    /// docs/30 §4.8, docs/43 §4.5: an editor buffer goes to the driver with the name of its file, so a language that reads `.tsx` and `.ts`
+    /// differently can tell them apart, and with the root, so a language whose settings live in the project (Rust's edition) can find them.
     #[tokio::test]
-    async fn an_outline_of_text_names_its_file() {
+    async fn an_outline_of_text_names_its_file_and_its_root() {
         let (client, mut fake) = connected().await;
         let asked = {
             let client = client.clone();
-            tokio::spawn(async move { client.outline_text("src/ui/a.tsx", "let a;").await })
+            tokio::spawn(async move {
+                client
+                    .outline_text(Path::new("/p"), "src/ui/a.tsx", "let a;")
+                    .await
+            })
         };
         let frame = fake.read().await;
         assert_eq!(frame["method"], method::OUTLINE);
         assert_eq!(
             frame["params"],
-            json!({ "text": "let a;", "file": "src/ui/a.tsx" })
+            json!({ "text": "let a;", "root": "/p", "file": "src/ui/a.tsx" })
         );
         fake.answer(
             &frame["id"],

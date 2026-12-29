@@ -533,6 +533,7 @@ async fn write_def_marker(
     let ask = PlanIdsParams {
         text: document.text.clone(),
         file: Some(location.path().as_str().to_string()),
+        root: Some(env.project.git_root().to_string_lossy().into_owned()),
         version: i64::from(document.version),
         ids: vec![PlanId {
             qualname: location.qualname().to_string(),
@@ -581,6 +582,7 @@ async fn write_file_marker(
     let ask = PlanFileIdParams {
         text: document.text.clone(),
         file: Some(location.path().as_str().to_string()),
+        root: Some(env.project.git_root().to_string_lossy().into_owned()),
         version: i64::from(document.version),
         id: id.to_string(),
     };
@@ -855,5 +857,90 @@ mod tests {
                 "{bad:?}"
             );
         }
+    }
+
+    /// docs/43 §4.5: every text request says its root, the one `outline_file` sends, so a driver can read the project's settings.
+    #[tokio::test]
+    async fn the_text_requests_of_an_attach_and_a_locate_say_their_root() {
+        use crate::driver_host::tests::{connected, preset};
+        use serde_json::json;
+
+        let dir = std::env::temp_dir().join(format!("vnoc-attach-root-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::testdir::remove_at_end(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let project = Project::open(&dir).unwrap();
+        let root = project.git_root().to_string_lossy().into_owned();
+        let index = RwLock::new(Index::default());
+        let host = DriverHost::default();
+        let (client, mut fake) = connected().await;
+        preset(&host, vec![client]).await;
+
+        let document = Document {
+            uri: async_lsp::lsp_types::Url::from_file_path(project.git_root().join("a.fake"))
+                .unwrap(),
+            version: 3,
+            text: "fn f\n".into(),
+        };
+        let id = NodeId::parse("0000000000000000000000000A").unwrap();
+        let def: LocationKey = "a.fake::f".parse().unwrap();
+        let mut env = Env {
+            project: &project,
+            index: &index,
+            host: &host,
+            edits: EditSink::Disk,
+        };
+
+        // each answer refuses, so that nothing is written
+        let refusal = |skipped: serde_json::Value| json!({ "version": 3, "edits": [], "written": null, "skipped": skipped, "unmatched": [], "text_hash": "" });
+        let (written, frame) =
+            tokio::join!(write_def_marker(&mut env, &def, &id, &document), async {
+                let frame = fake.read().await;
+                let skipped = json!([{ "qualname": "f", "occurrence": 1, "reason": "no" }]);
+                let mut answer = refusal(skipped);
+                answer["written"] = json!([]);
+                fake.answer(&frame["id"], answer).await;
+                frame
+            });
+        assert_eq!(written.err().as_deref(), Some("no"));
+        assert_eq!(frame["method"], "vnoc/planIds");
+        assert_eq!(frame["params"]["file"], "a.fake");
+        assert_eq!(frame["params"]["root"], root.as_str());
+
+        // the file marker reads only the key's path
+        let (written, frame) =
+            tokio::join!(write_file_marker(&mut env, &def, &id, &document), async {
+                let frame = fake.read().await;
+                fake.answer(&frame["id"], refusal(json!("no"))).await;
+                frame
+            });
+        assert_eq!(written.err().as_deref(), Some("no"));
+        assert_eq!(frame["method"], "vnoc/planFileId");
+        assert_eq!(frame["params"]["file"], "a.fake");
+        assert_eq!(frame["params"]["root"], root.as_str());
+
+        let asked = crate::identity::locate::locate(
+            &project,
+            &index,
+            &host,
+            crate::protocol::LocateParams {
+                key: "a.fake::f".into(),
+                document,
+            },
+        );
+        let (found, frame) = tokio::join!(asked, async {
+            let frame = fake.read().await;
+            fake.answer(
+                &frame["id"],
+                json!({ "defs": [], "file_id": null, "syntax_errors": [] }),
+            )
+            .await;
+            frame
+        });
+        assert!(found.expect("answered").is_none());
+        assert_eq!(frame["method"], "vnoc/outline");
+        assert_eq!(frame["params"]["file"], "a.fake");
+        assert_eq!(frame["params"]["root"], root.as_str());
+        assert_eq!(frame["params"]["text"], "fn f\n");
     }
 }
