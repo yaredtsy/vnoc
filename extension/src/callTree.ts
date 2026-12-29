@@ -7,6 +7,7 @@ import type { CallTreeResult, TreeNode } from "@vnoc/shared/messages";
 import type { Session } from "@vnoc/shared/session.ts";
 import { askUntilAnswered, saysUntrusted, wordsOf } from "./askAgain.ts";
 import type { Core } from "./core";
+import { TrustNotice } from "./trustNotice.ts";
 
 /** What happened to the call trees, for the window suite (`callTreeLog`): a state change, a tree, a reset. */
 export type CallLogEntry =
@@ -30,7 +31,7 @@ export interface CallTreeEvents {
   dropped(key: string): void;
   /** every tree is gone (the core restarted): the canvases drop theirs */
   reset(): void;
-  /** a tree somebody opened was refused because the folder is not trusted: `message` is the core's sentence */
+  /** a tree somebody opened was refused because the folder is not trusted, and it is to be said (`TrustNotice`): `message` is the core's sentence */
   untrusted(message: string): void;
 }
 
@@ -45,6 +46,7 @@ export class CallTrees {
   private readonly loading = new Set<string>();
   /** the keys whose last tree was refused for trust: that refusal has its own message */
   private readonly refused = new Set<string>();
+  private readonly trust = new TrustNotice();
   private endProgress: (() => void) | undefined;
   private holdMs = 0;
   /** the cards to probe: on screen, with nothing known of their calls */
@@ -62,6 +64,7 @@ export class CallTrees {
       clock: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout) },
       fetch: async (key, signal) => {
         this.refused.delete(key);
+        const click = this.trust.starts(key);
         if (this.holdMs > 0) await sleep(this.holdMs, signal); // the window suite makes the answer slow enough to cancel
         const source = new vscode.CancellationTokenSource();
         const cancel = () => source.cancel(); // `$/cancelRequest`: the core stops the work under it
@@ -73,7 +76,7 @@ export class CallTrees {
           // only here: a probe and a tour's counts are asked by the canvas itself, and their refusals show nothing
           if (saysUntrusted(e) && !signal.aborted) {
             this.refused.add(key);
-            this.events.untrusted(wordsOf(e));
+            if (this.trust.refused(click)) this.events.untrusted(wordsOf(e));
           }
           throw e;
         } finally {
@@ -139,11 +142,16 @@ export class CallTrees {
     return loadsFirst(loadingLanguages(this.core.languages), key);
   }
 
-  /** What the session has open or selected changed, or a tree arrived: ask for what is wanted now (the prefetch only for a card on screen), and probe the cards that are on screen. */
-  update(session: Session, tree: TreeNode): void {
+  /**
+   * What the session has open or selected changed, or a tree arrived: ask for what is wanted now (the prefetch only for a card on screen), and probe the
+   * cards that are on screen. `byPerson`: a person's click opened something.
+   */
+  update(session: Session, tree: TreeNode, byPerson = false): void {
     // no prefetch for a language that loads first, nor before the core has said which do: only a click may make it load
     const unasked = (key: string) => this.core.languages.length === 0 || this.loadsFirst(key) !== null;
-    this.scheduler.setWanted(wantedOnScreen(wantedCalls(session, tree, this.scheduler.all(), unasked), this.onScreen), this.drawn);
+    const wanted = wantedOnScreen(wantedCalls(session, tree, this.scheduler.all(), unasked), this.onScreen);
+    this.trust.want(wanted.map((w) => w.key), byPerson); // before the scheduler, which starts the requests
+    this.scheduler.setWanted(wanted, this.drawn);
   }
 
   /**
@@ -172,10 +180,12 @@ export class CallTrees {
 
   /** The core was restarted: drop every tree, fetch the wanted ones again. */
   restarted(): void {
+    this.trust.restarted();
     this.scheduler.restarted();
   }
 
   retry(key: string): void {
+    this.trust.retry(key);
     this.scheduler.retry(key);
   }
 

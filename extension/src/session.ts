@@ -14,6 +14,7 @@ const OLD_FOCUS_KEY = "vnoc.focus";
 export interface Change {
   prev: Session;
   next: Session;
+  intent: Intent;
 }
 
 export class SessionStore {
@@ -52,7 +53,7 @@ export class SessionStore {
     // the cursor, the highlight and a reveal are not saved: a cursor move must not write to disk
     if (next.contexts !== prev.contexts || next.order !== prev.order || next.active !== prev.active) void this.memento.update(SAVED_KEY, toSaved(next));
     setContextKeys(prev, next);
-    this.emitter.fire({ prev, next });
+    this.emitter.fire({ prev, next, intent });
   }
 }
 
