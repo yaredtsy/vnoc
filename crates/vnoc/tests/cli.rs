@@ -1379,7 +1379,7 @@ fn every_row_of_the_table_of_what_goes_wrong_has_its_sentence() {
         ("src/ordrs.py", "no file src/ordrs.py".into()),
         (
             "app.ts",
-            "app.ts is not read by V-NOC (it reads Python files that git does not ignore)".into(),
+            "app.ts is not read by V-NOC (it reads .py files that git does not ignore)".into(),
         ),
         #[cfg(unix)]
         (
@@ -5681,6 +5681,41 @@ fn a_finding_is_a_row_with_the_kind_in_words_a_sentence_and_a_fix_and_json_keeps
         )
     );
     assert_eq!(finding["fix"], "vnoc repair billing/tax.py::rate_for");
+}
+
+/// `fix` is a command, there to be run: a location a shell would read is quoted in it, in `--json` too (docs/43 §4.1). The location alone is not.
+#[test]
+fn the_fix_of_a_lost_marker_quotes_what_a_shell_would_read_in_json_too() {
+    let root = sample_copy("quoted-fix");
+    let file = root.join("billing/nested.py");
+    std::fs::write(
+        &file,
+        "def outer():\n    def inner():\n        return 1\n\n    return inner\n",
+    )
+    .unwrap();
+    let key = "billing/nested.py::outer.<locals>.inner";
+    stdout_of(&root, &["doc", "new", key, "--title", "One"]);
+    let without: String = std::fs::read_to_string(&file)
+        .unwrap()
+        .lines()
+        .filter(|line| !line.contains("ID:"))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    // the docstring that held only the ID would be left empty
+    let without = without.replace("        \"\"\"\n        \"\"\"\n", "");
+    std::fs::write(&file, without).unwrap();
+    let json: Value =
+        serde_json::from_slice(&run(vnoc(&root, &["check", "--json"])).stdout).unwrap();
+    let finding = json["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["path"] == "billing/nested.py")
+        .unwrap_or_else(|| panic!("{json}"));
+    assert_eq!(finding["kind"], "lost_marker");
+    assert_eq!(finding["fix"], format!("vnoc repair \"{key}\""));
+    let message = finding["message"].as_str().unwrap();
+    assert!(message.contains(&format!("of {key} is gone")), "{message}");
 }
 
 // ------------------------------------------------------------------------------------------------- bare `vnoc`, and `tag describe` (A11c)

@@ -1,7 +1,8 @@
 //! A location as a shell takes it (docs/43 §4.1). The CLI's text output prints keys, and a person or an agent pastes them into a shell, where the `<`
 //! and `>` of `<S as Display>::fmt` redirect and can create or empty a file.
 //!
-//! For text a person or an agent reads, and only there: `--json`, `--format` and every file V-NOC writes have the location as it is.
+//! For text a person or an agent reads, and for a command wherever it is, `--json` included: it is there to be run. A location by itself in `--json`,
+//! `--format` or a file V-NOC writes is as it is.
 
 use std::borrow::Cow;
 

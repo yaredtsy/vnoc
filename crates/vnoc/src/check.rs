@@ -77,7 +77,8 @@ pub struct Finding {
     /// the repo path of the file it is about, which `only` is matched against
     #[serde(skip)]
     pub repo_path: Option<RepoPath>,
-    // What the text prints (03 §11, one fact per line); `--json` keeps `path`, `message` and `fix` as they always were.
+    // What the text prints (03 §11, one fact per line); `--json` keeps `path`, `message` and `fix`. A location in them is as it is, except in a
+    // command (`fix` of a lost marker), where it is quoted (`quote::shell`).
     /// what the row names: the node's location, else its file
     #[serde(skip)]
     pub location: String,
@@ -303,7 +304,8 @@ pub fn check(index: &Index, project: &Project, only: Option<&[RepoPath]>) -> Vec
                 marker_of(lost.kind),
                 lost.id
             ),
-            fix: format!("vnoc repair {location}"),
+            // a command is there to be run, so it is quoted here too: unquoted, a shell reads the `<` of `<S as Display>::fmt` as a redirect
+            fix: format!("vnoc repair {}", crate::quote::shell(&location)),
             repo_path: RepoPath::new(lost.path.clone()).ok(),
             id: Some(lost.id),
         });

@@ -5,6 +5,7 @@
 
 use std::borrow::Cow;
 use std::cell::OnceCell;
+use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -110,6 +111,16 @@ impl NodeError {
                 .collect();
             out::hints(&hints.lead, &items, hints.more);
         }
+    }
+}
+
+/// The files the drivers gave, as a sentence names them: `.py files`, `.bend, .py and .ts files`.
+fn files_of(extensions: &BTreeSet<String>) -> String {
+    let dotted: Vec<String> = extensions.iter().map(|e| format!(".{e}")).collect();
+    match dotted.split_last() {
+        None => "no files".to_string(),
+        Some((last, [])) => format!("{last} files"),
+        Some((last, rest)) => format!("{} and {last} files", rest.join(", ")),
     }
 }
 
@@ -468,12 +479,15 @@ impl<'a> Lookup<'a> {
                     _ => NodeError::naming("no_file", |say| format!("no file {}", say(text))),
                 }
             }
-            Why::NotRead(path) => NodeError::naming("not_read", |say| {
-                format!(
-                    "{} is not read by V-NOC (it reads Python files that git does not ignore)",
-                    say(path)
-                )
-            }),
+            Why::NotRead(path) => {
+                let reads = files_of(&self.opened.host.extensions());
+                NodeError::naming("not_read", |say| {
+                    format!(
+                        "{} is not read by V-NOC (it reads {reads} that git does not ignore)",
+                        say(path)
+                    )
+                })
+            }
             Why::Failed { path, message } => NodeError::naming("failed", |say| {
                 format!("{} could not be read: {message}", say(path))
             }),
