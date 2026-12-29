@@ -1,6 +1,6 @@
 [package]
 name = "vnoc-driver-rust"
-version = "0.6.0"
+version = "0.7.0"
 license = "Apache-2.0"
 edition = "2024"
 description = "The Rust driver: a thin adapter between the V-NOC driver protocol (plan_vs/07-drivers/01) and the analyzer of language_driver_rs (rust-syntax, rust-analysis)."

@@ -1965,7 +1965,7 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vnoc-domain"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "blake3",
  "serde",
@@ -1975,14 +1975,14 @@ dependencies = [
 
 [[package]]
 name = "vnoc-driver-protocol"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "vnoc-driver-rust"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "analyzer-core",
  "anyhow",
