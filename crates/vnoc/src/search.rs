@@ -195,8 +195,8 @@ pub struct Prepared {
     pub revision: u64,
     pub corpus: Arc<Corpus>,
     pub query: Query,
-    /// the place in the corpus's nodes of the node the reference named, when it named one the tree has
-    pub exact: Option<usize>,
+    /// the places in the corpus's nodes of what the reference named, when the tree has it: one node, or all that have its name, in reading order
+    pub exact: Vec<usize>,
     /// what the reference in the query resolved to, kept as it came (`None` when the query holds none): the command line tells an ID that is
     /// Missing from one that is nowhere. The box and the server ignore it.
     pub reference: Option<Found>,
@@ -230,8 +230,9 @@ pub fn prepare(
     // a node the tree has first; a Missing ID or a reference that names nothing leaves the words to find what they find
     let reference = reference.map(|r| index.resolve_ref(project, &r));
     let exact = match &reference {
-        Some(Found::Node(id)) => corpus.position(id),
-        _ => None,
+        Some(Found::Node(id)) => corpus.position(id).into_iter().collect(),
+        Some(Found::Several(ids)) => ids.iter().filter_map(|id| corpus.position(id)).collect(),
+        _ => Vec::new(),
     };
     Prepared {
         revision,
@@ -330,6 +331,82 @@ mod tests {
         list.into_iter()
             .map(|(p, d)| (RepoPath::new(p).unwrap(), d))
             .collect()
+    }
+
+    /// What `query` finds, as `find` and the box do: the ids of the node rows, and how many of them the reference named (those are first).
+    fn found(index: &RwLock<Index>, project: &Project, query: &str) -> (Vec<String>, usize) {
+        let prepared = prepare(
+            project,
+            index,
+            &CorpusSlot::default(),
+            &Mutex::default(),
+            query,
+        );
+        let results = vnoc_search::run(
+            &prepared.corpus,
+            &prepared.query,
+            prepared.exact.iter().copied(),
+            vnoc_search::Limits::default(),
+        );
+        let exact = results.nodes.iter().take_while(|hit| hit.exact).count();
+        let ids = results
+            .nodes
+            .iter()
+            .map(|hit| prepared.corpus.nodes()[hit.index].id.clone())
+            .collect();
+        (ids, exact)
+    }
+
+    /// docs/43 §4.1: search looks a name up as `show` does, and a key with spaces in it is one reference.
+    #[test]
+    fn a_rust_name_or_key_in_a_query_is_found_as_show_finds_it() {
+        let dir = std::env::temp_dir().join(format!("vnoc-search-named-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::testdir::remove_at_end(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let project = Project::open(&dir).unwrap();
+        let defs = |names: &[&str]| -> Vec<Def> {
+            names
+                .iter()
+                .map(|n| def(n, "", DefKind::Function, 0))
+                .collect()
+        };
+        let index = RwLock::new(Index::for_tests(
+            vec![
+                (
+                    RepoPath::new("location.rs").unwrap(),
+                    defs(&["<LocationKey as Display>::fmt", "LocationKey::new"]),
+                ),
+                (
+                    RepoPath::new("other.rs").unwrap(),
+                    defs(&["LocationKey::new", "retry_io"]),
+                ),
+            ],
+            vec![],
+            vec![],
+        ));
+        let key = "location.rs::<LocationKey as Display>::fmt";
+        for query in [key, "LocationKey::fmt", "<LocationKey as Display>::fmt"] {
+            assert_eq!(
+                found(&index, &project, query),
+                (vec![key.to_string()], 1),
+                "{query}"
+            );
+        }
+        let (ids, exact) = found(&index, &project, "LocationKey::new");
+        assert_eq!(exact, 2);
+        assert_eq!(
+            ids[..2],
+            [
+                "location.rs::LocationKey::new",
+                "other.rs::LocationKey::new"
+            ]
+        );
+        // ordinary words with a `::` in one of them name no node, so the words find what they find
+        assert_eq!(
+            found(&index, &project, "location.rs Key::new"),
+            (vec!["location.rs::LocationKey::new".to_string()], 0)
+        );
     }
 
     #[test]

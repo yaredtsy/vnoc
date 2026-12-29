@@ -40,7 +40,12 @@ pub async fn run(global: &Global, args: &FindArgs) -> Result<(), Failure> {
             docs: DOCS,
         },
     };
-    let results = vnoc_search::run(&found.corpus, &found.query, found.exact, limits);
+    let results = vnoc_search::run(
+        &found.corpus,
+        &found.query,
+        found.exact.iter().copied(),
+        limits,
+    );
     let answer = search::answer(found.revision, &found.corpus, &found.query, results);
     for note in &answer.notes {
         out::note(note);

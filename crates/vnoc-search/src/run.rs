@@ -2,7 +2,7 @@
 //!
 //! A node must pass the query's filters, then each is matched against every word (`names.rs`); the nodes that match are put in order (02 §5), and
 //! the best are cut to the limit, with the count before the cut kept so a header can say "200 of 1,340". A query of filters only keeps every node
-//! that passes, in reading order. A pasted reference arrives as `exact`: the node it named goes first.
+//! that passes, in reading order. A pasted reference arrives as `exact`: the nodes it named go first.
 //!
 //! `tag:` and `author:` are filters about a doc: a doc passes when it carries every tag and the author (and none that are excluded), and a node passes
 //! when ONE of its docs does. That set of nodes is made once per run, from the docs. A query of filters alone finds no doc, **unless** one of the
@@ -144,17 +144,24 @@ impl<'a> Filters<'a> {
 /// What `query` finds in `corpus`: the nodes, then the docs, each best first and cut to its limit with the count before the cut.
 ///
 /// A query that keeps nothing finds nothing. **Nodes** need words, or filters alone: a phrase is for text (01 §3), so a query of phrases finds no
-/// node. With no words, every node that passes the filters is found, in reading order. `exact`, an index into the corpus's nodes, is put first and
-/// marked, and not repeated lower down; it counts once in `nodes_total`. **Docs** need words or phrases, and filters narrow them by the doc's node
+/// node. With no words, every node that passes the filters is found, in reading order. `exact`, indexes into the corpus's nodes (none, the one a
+/// reference named, or the several that have its name), are put first in the order given and marked, and not repeated lower down; each counts once in
+/// `nodes_total`. **Docs** need words or phrases, and filters narrow them by the doc's node
 /// (and `tag:` and `author:` by the doc itself); filters alone find no doc, except `tag:` and `author:`, which list the docs that pass.
-pub fn run(corpus: &Corpus, query: &Query, exact: Option<usize>, limits: Limits) -> Results {
+pub fn run(
+    corpus: &Corpus,
+    query: &Query,
+    exact: impl IntoIterator<Item = usize>,
+    limits: Limits,
+) -> Results {
     if query.keeps_nothing {
         return Results::default();
     }
     let filters = Filters::new(corpus, query);
     let words = folded_words(query);
     let (nodes, nodes_total) = if nodes_wanted(query, &words) {
-        run_nodes(corpus, &filters, &words, exact, limits)
+        let exact: Vec<usize> = exact.into_iter().collect();
+        run_nodes(corpus, &filters, &words, &exact, limits)
     } else {
         (Vec::new(), 0)
     };
@@ -213,14 +220,19 @@ fn run_nodes(
     corpus: &Corpus,
     filters: &Filters,
     words: &[Vec<char>],
-    exact: Option<usize>,
+    exact: &[usize],
     limits: Limits,
 ) -> (Vec<NodeHit>, usize) {
-    let exact = exact.filter(|&at| at < corpus.nodes.len());
+    let exact: Vec<usize> = exact
+        .iter()
+        .copied()
+        .filter(|&at| at < corpus.nodes.len())
+        .collect();
+    let named: HashSet<usize> = exact.iter().copied().collect();
 
     let mut found: Vec<Found> = Vec::new();
     for (index, prepared) in corpus.prepared.iter().enumerate() {
-        if Some(index) == exact {
+        if named.contains(&index) {
             continue;
         }
         if let Some(matched) = match_at(corpus, filters, words, index) {
@@ -237,9 +249,9 @@ fn run_nodes(
         }
     }
 
-    let nodes_total = found.len() + usize::from(exact.is_some());
-    let first = exact.filter(|_| limits.nodes > 0);
-    let room = limits.nodes - usize::from(first.is_some());
+    let nodes_total = found.len() + exact.len();
+    let first = &exact[..exact.len().min(limits.nodes)];
+    let room = limits.nodes - first.len();
     if found.len() > room {
         // only the best `room` are put in order: the rest are not worth sorting
         found.select_nth_unstable_by(room, order);
@@ -247,16 +259,14 @@ fn run_nodes(
     }
     found.sort_unstable_by(order);
 
-    let mut nodes = Vec::with_capacity(found.len() + 1);
-    if let Some(index) = first {
-        nodes.push(NodeHit {
-            index,
-            tier: 0,
-            skipped: 0,
-            exact: true,
-            ranges: Vec::new(),
-        });
-    }
+    let mut nodes = Vec::with_capacity(found.len() + first.len());
+    nodes.extend(first.iter().map(|&index| NodeHit {
+        index,
+        tier: 0,
+        skipped: 0,
+        exact: true,
+        ranges: Vec::new(),
+    }));
     for f in found {
         let name = &corpus.nodes[f.index].name;
         let ranges = f
@@ -296,9 +306,14 @@ fn matching_docs(
 }
 
 /// Of these node ids, which `query` finds: a node is a hit when [`run`], with no limits, would give it as a node row or as the node of a doc row;
-/// `exact` is a hit when `run` would give it (a query that wants no node rows gives none). One answer for each id, in the order given; an id the corpus does not have is not a hit. No order, no snippets: the matching of
+/// a node of `exact` is a hit when `run` would give it (a query that wants no node rows gives none). One answer for each id, in the order given; an id the corpus does not have is not a hit. No order, no snippets: the matching of
 /// [`run`], asked once for each id.
-pub fn matches(corpus: &Corpus, query: &Query, exact: Option<usize>, ids: &[&str]) -> Vec<bool> {
+pub fn matches(
+    corpus: &Corpus,
+    query: &Query,
+    exact: impl IntoIterator<Item = usize>,
+    ids: &[&str],
+) -> Vec<bool> {
     let mut hits = vec![false; ids.len()];
     if query.keeps_nothing || ids.is_empty() {
         return hits;
@@ -311,7 +326,10 @@ pub fn matches(corpus: &Corpus, query: &Query, exact: Option<usize>, ids: &[&str
         .enumerate()
         .map(|(i, n)| (n.id.as_str(), i))
         .collect();
-    let exact = exact.filter(|&i| i < corpus.nodes.len());
+    let exact: HashSet<usize> = exact
+        .into_iter()
+        .filter(|&i| i < corpus.nodes.len())
+        .collect();
     let by_name = nodes_wanted(query, &words);
     let terms = Terms::of(query);
     let of_docs: HashSet<usize> = if docs_by_filters_alone(query, &words) {
@@ -332,7 +350,7 @@ pub fn matches(corpus: &Corpus, query: &Query, exact: Option<usize>, ids: &[&str
         let Some(&index) = at.get(id) else { continue };
         *hit = of_docs.contains(&index)
             || (by_name
-                && (Some(index) == exact || match_at(corpus, &filters, &words, index).is_some()));
+                && (exact.contains(&index) || match_at(corpus, &filters, &words, index).is_some()));
     }
     hits
 }

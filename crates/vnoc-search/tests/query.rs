@@ -280,6 +280,31 @@ fn references_have_a_shape() {
     }
 }
 
+/// docs/43 §4.1: a key with spaces in it is one reference; its words stay, for when it names nothing.
+#[test]
+fn a_key_with_spaces_in_it_is_one_reference() {
+    for text in [
+        "src/location.rs::<LocationKey as Display>::fmt",
+        "a.rs::impl T for S",
+        "  <S as T>::m ",
+        // ordinary words with a `::` in one: the core finds no node of this name, and the words are searched
+        "retry std::io",
+    ] {
+        let q = parse(text);
+        assert_eq!(q.reference.as_deref(), Some(text.trim()), "{text}");
+        assert!(q.words.len() > 1, "{text}: words too");
+    }
+    for text in [
+        "kind:function std::io retry",
+        "in:src std::io retry",
+        "has:doc <S as T>::m",
+        "std::io \"a phrase\"",
+        "two words",
+    ] {
+        assert_eq!(parse(text).reference, None, "{text}");
+    }
+}
+
 #[test]
 fn a_call_loses_its_parens() {
     for (text, expect) in [
