@@ -1,6 +1,7 @@
-// Draws what `growth.ts` decides. The cards and edges of the layout are in React Flow's store at their final places; a card that glides or comes in is drawn displaced from there
-// (a transform on a wrapper), and an edge is drawn between the cards as they are drawn now, clipped to the part that has been drawn so far. Inside `<ReactFlow>`'s tree, so a card
-// that `onlyRenderVisibleElements` mounts anew in the middle of a motion joins it by the clock, and one that comes back later finds no plan and plays nothing.
+// Draws what `growth.ts` decides. The cards and edges of the layout are in React Flow's store at their final places. A card that glides or comes in is displaced from there by the
+// individual `translate` property (and `opacity`) set on React Flow's own element for the node, in a layout effect, so the first paint already has it. An edge is drawn between the cards
+// as they are drawn now, clipped to the part drawn so far. Everything is read from one clock, so a card that `onlyRenderVisibleElements` mounts anew in the middle of a motion joins it,
+// and one that comes back later finds no plan and plays nothing.
 
 import { BaseEdge, type EdgeProps, type Node, type NodeProps, getBezierPath, useStore } from "@xyflow/react";
 import { createContext, memo, useContext, useId, useLayoutEffect, useRef } from "react";
@@ -19,7 +20,7 @@ export const GrowthContext = createContext<Running | null>(null);
 export const useClock = create<{ now: number }>(() => ({ now: 0 }));
 
 /** Whether the plan moves this card or the line into it. */
-const moves = (run: Running | null, id: string): run is Running => run !== null && (run.plan.glide.has(id) || run.plan.enter.has(id));
+const moves = (run: Running | null, id: string): run is Running => run !== null && (run.plan.glide.has(id) || run.plan.enter.has(id) || run.plan.carry.has(id));
 
 /** Where a card is drawn now, as a displacement from where the store has it, and its opacity: null when the plan does not move it. */
 function displaced(run: Running | null, id: string, now: number, at: { x: number; y: number }): { dx: number; dy: number; opacity: number } | null {

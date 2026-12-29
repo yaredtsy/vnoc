@@ -19,7 +19,7 @@ import { DOCS_SETTLE_MS, docsJustOpened, followsReveal, needsFraming, pickedCard
 import { holderOf, pathEdges } from "./marks.ts";
 import { useSearchDim } from "./useSearchDim.ts";
 import { CARD_W, type Layout, type Placed, cardHeight } from "./layout.ts";
-import { type Watch, cardAt, planGrowth, stillBound, watchOpen } from "./growth.ts";
+import { type Watch, cardAt, lineAt, planGrowth, stillBound, watchOpen } from "./growth.ts";
 import { GrowthContext, MotionEdge, MovingCard, type Running, useClock } from "./Growing.tsx";
 
 const nodeTypes = { card: MovingCard };
@@ -241,7 +241,7 @@ export function Canvas({ laid, context, at }: { laid: Layout; context: string; a
     // where the cards are drawn now: their places, or on the way to them
     const where = nodes.map((n) => {
       const spot = running ? cardAt(running.plan, n.id, now - running.t0) : null;
-      return { id: n.id, x: spot?.x ?? n.position.x, y: spot?.y ?? n.position.y };
+      return { id: n.id, x: spot?.x ?? n.position.x, y: spot?.y ?? n.position.y, opacity: spot?.opacity ?? 1, line: running && spot ? lineAt(running.plan, n.id, now - running.t0) : 1 };
     });
     const plan = planGrowth({ seen: where, rows, opened: seen.opened, closed: seen.closed, held, reduced: prefersReducedMotion() });
     // a later layout that is nobody's opening (the calls' footers settling, a probe) leaves a plan that is running alone, as long as the cards it moves are still going to the same places

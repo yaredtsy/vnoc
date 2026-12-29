@@ -134,3 +134,36 @@ test("a layout that comes meanwhile for another reason leaves a running plan alo
   assert.equal(stillBound(plan, rows("a", "x", "b")), false);
   assert.equal(stillBound(plan, rows("a")), false);
 });
+
+test("a second opening: a card and a line still coming in from the first go on from the opacity and the drawn part they have", () => {
+  // the first plan, half way: `b` is half opaque with a third of its line drawn; `z` is below and glides
+  const first = planGrowth({ seen: [{ id: "a", x: 0, y: 0 }], rows: rows("a", "b"), opened: new Set(["a"]), closed: false, reduced: false })!;
+  const ms = first.enter.get("b")!.at + CARD_AFTER_MS + CARD_MS / 2;
+  const here = cardAt(first, "b", ms)!;
+  assert.ok(here.opacity > 0.2 && here.opacity < 0.95);
+  const drawn = lineAt(first, "b", ms);
+  const seenNow = [{ id: "a", x: 0, y: 0 }, { id: "b", x: here.x, y: here.y, opacity: here.opacity, line: drawn }];
+  const after: Row[] = [{ id: "a", x: 0, y: 0, parentId: null }, { id: "b", x: 340, y: 0, parentId: "a" }, { id: "n", x: 340, y: 96, parentId: "a" }];
+  const second = planGrowth({ seen: seenNow, rows: after, opened: new Set(["a"]), closed: false, reduced: false })!;
+  assert.deepEqual([...second.carry.keys()], ["b"]);
+  assert.deepEqual([...second.enter.keys()], ["n"]);
+  // at its start the second plan draws b exactly as the first left it, and then goes on to 1
+  assert.ok(Math.abs(cardAt(second, "b", 0)!.opacity - here.opacity) < 1e-9);
+  assert.ok(Math.abs(lineAt(second, "b", 0) - drawn) < 1e-9);
+  assert.equal(cardAt(second, "b", second.carry.get("b")!.ms)!.opacity, 1);
+  assert.equal(lineAt(second, "b", second.carry.get("b")!.ms), 1);
+  let last = 0;
+  for (let t = 0; t <= second.total; t += 5) {
+    const o = cardAt(second, "b", t)!.opacity;
+    assert.ok(o >= last - 1e-9, "never goes back");
+    last = o;
+  }
+  assert.ok(second.total >= second.carry.get("b")!.ms);
+  assert.equal(stillBound(second, after), true);
+});
+
+test("a card that is whole is not carried", () => {
+  const after: Row[] = [{ id: "a", x: 0, y: 0, parentId: null }, { id: "b", x: 340, y: 0, parentId: "a" }, { id: "n", x: 340, y: 96, parentId: "a" }];
+  const plan = planGrowth({ seen: [{ id: "a", x: 0, y: 0 }, { id: "b", x: 340, y: 0 }], rows: after, opened: new Set(["a"]), closed: false, reduced: false })!;
+  assert.equal(plan.carry.size, 0);
+});

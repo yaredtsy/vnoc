@@ -18,7 +18,8 @@ export const MAX_CARDS_MOVING = 150;
 /** A new card moves this many pixels into place, from the side its line comes from. */
 export const SLIDE_PX = 8;
 
-export type Spot = { id: string; x: number; y: number };
+/** A card where it is seen: `opacity` and `line` (how much of the line into it is drawn) are 1 unless a motion is still bringing it in. */
+export type Spot = { id: string; x: number; y: number; opacity?: number; line?: number };
 /** A card of the new layout, in reading order (top to bottom). */
 export type Row = Spot & { parentId: string | null };
 
@@ -43,6 +44,8 @@ export type Growth = {
   glide: ReadonlyMap<string, { from: Spot; to: Spot }>;
   /** a new card: when its line starts (ms after the plan's start), and its row */
   enter: ReadonlyMap<string, { at: number; to: Spot }>;
+  /** a card still coming in from an earlier plan: it goes on from the opacity and the drawn part of its line it has, over `ms` */
+  carry: ReadonlyMap<string, { opacity: number; line: number; ms: number; to: Spot }>;
   /** the whole thing is over after this long */
   total: number;
 };
@@ -68,12 +71,20 @@ export function planGrowth(input: { seen: readonly Spot[]; rows: readonly Row[];
     const was = before.get(r.id);
     if (was && !input.held?.has(r.id) && (Math.abs(was.x - r.x) > 0.5 || Math.abs(was.y - r.y) > 0.5)) glide.set(r.id, { from: was, to: { id: r.id, x: r.x, y: r.y } });
   }
+  // a card or line that was still entering when this opening came goes on from where it is (it is not "new": it was drawn already)
+  const carry = new Map<string, { opacity: number; line: number; ms: number; to: Spot }>();
+  for (const r of rows) {
+    const was = before.get(r.id);
+    const opacity = was?.opacity ?? 1;
+    const line = was?.line ?? 1;
+    if (was && (opacity < 0.999 || line < 0.999)) carry.set(r.id, { opacity, line, ms: Math.max(CARD_MS * (1 - opacity), EDGE_MS * (1 - line), 1), to: { id: r.id, x: r.x, y: r.y } });
+  }
   const start = glide.size > 0 ? GLIDE_MS : 0;
   const step = fresh.length > 1 ? Math.min(STEP_MS, SPREAD_MS / (fresh.length - 1)) : 0;
   const enter = new Map(fresh.map((r, i) => [r.id, { at: start + i * step, to: { id: r.id, x: r.x, y: r.y } }]));
-  if (glide.size === 0 && enter.size === 0) return null;
+  if (glide.size === 0 && enter.size === 0 && carry.size === 0) return null;
   const last = fresh.length > 0 ? start + (fresh.length - 1) * step + Math.max(EDGE_MS, CARD_AFTER_MS + CARD_MS) : GLIDE_MS;
-  return { glide, enter, total: Math.max(GLIDE_MS, last) };
+  return { glide, enter, carry, total: Math.max(GLIDE_MS, last, ...[...carry.values()].map((c) => c.ms)) };
 }
 
 const clamp = (t: number): number => Math.min(1, Math.max(0, t));
@@ -83,28 +94,32 @@ export const easeOut = (t: number): number => 1 - (1 - clamp(t)) ** 2;
 /** Where a card is drawn `ms` after the plan started, and how opaque; null when the plan does not move it. */
 export function cardAt(plan: Growth, id: string, ms: number): { x: number; y: number; opacity: number } | null {
   const g = plan.glide.get(id);
+  const c = plan.carry.get(id);
+  const carried = c ? c.opacity + (1 - c.opacity) * easeOut(ms / c.ms) : 1;
   if (g) {
     const k = easeOut(ms / GLIDE_MS);
-    return { x: g.from.x + (g.to.x - g.from.x) * k, y: g.from.y + (g.to.y - g.from.y) * k, opacity: 1 };
+    return { x: g.from.x + (g.to.x - g.from.x) * k, y: g.from.y + (g.to.y - g.from.y) * k, opacity: carried };
   }
   const e = plan.enter.get(id);
   if (e) {
     const k = easeOut((ms - e.at - CARD_AFTER_MS) / CARD_MS);
     return { x: e.to.x - SLIDE_PX * (1 - k), y: e.to.y, opacity: k };
   }
-  return null;
+  return c ? { x: c.to.x, y: c.to.y, opacity: carried } : null;
 }
 
 /** How much of a new card's line is drawn, from its caller towards it (0 to 1); 1 for a line the plan does not draw. */
 export function lineAt(plan: Growth, target: string, ms: number): number {
   const e = plan.enter.get(target);
-  return e ? easeOut((ms - e.at) / EDGE_MS) : 1;
+  if (e) return easeOut((ms - e.at) / EDGE_MS);
+  const c = plan.carry.get(target);
+  return c ? c.line + (1 - c.line) * easeOut(ms / c.ms) : 1;
 }
 
 /** Whether a running plan still ends where the layout now puts its cards (a layout that came meanwhile for another reason did not move them). */
 export function stillBound(plan: Growth, rows: readonly Spot[]): boolean {
   const at = new Map(rows.map((r) => [r.id, r]));
-  const ends = [...plan.glide.values()].map((g) => g.to).concat([...plan.enter.values()].map((e) => e.to));
+  const ends = [...plan.glide.values()].map((g) => g.to).concat([...plan.enter.values()].map((e) => e.to), [...plan.carry.values()].map((c) => c.to));
   return ends.every((to) => {
     const r = at.get(to.id);
     return r !== undefined && Math.abs(r.x - to.x) < 0.5 && Math.abs(r.y - to.y) < 0.5;
