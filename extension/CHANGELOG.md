@@ -24,7 +24,7 @@ Rust, as a fourth language.
 - **A location a shell would misread is printed in quotes** (`<`, `>` or spaces in it), in the command line's text and in the `fix` of `vnoc check --json`. Python's nested
   functions (`f.<locals>.g`) are among them.
 - **A nearly right name is suggested first**: a name a few letters away comes before a longer name that only contains what you typed.
-- **The tree grows when you open a card**: the cards below glide to their rows, then each call's line draws from its caller to its card. Reduced motion, a refresh, Focus and big drawings show none of it.
+- **The tree grows when you open a card**: the cards below glide to their rows, then each call's line draws from its caller to its card. Focus on a function connects its calls the same way. Reduced motion, a refresh, going back to a drawing you saw, Focus on a file and big drawings show none of it.
 - **A cache folder is skipped**: one that holds a `CACHEDIR.TAG` file, such as Cargo's `target/`.
 - **A build no longer makes V-NOC read the whole project again.** What a build writes in a folder V-NOC does not read is not counted any more.
 - **A file V-NOC does not read** is refused with the kinds of files it does read, not with "Python files".
