@@ -296,7 +296,8 @@ pub enum BuildError {
 
 /// The tree of `node` for a route, `levels` deep: a function's from the driver's call tree (merged), a class's, a file's and a folder's from the index. The
 /// one place `vnoc tour route` and `vnoc/tourAsk` both get it from. `bool`: the driver has no call trees, so the tree is the node alone. `root` is the node as
-/// a stop ([`known_of`]); `tree` is the index's tree of the opened folder.
+/// a stop ([`known_of`]); `tree` is the index's tree of the opened folder. `by`: the command is a person's, the dialog's sizes are the editor's own
+/// ([`AskedBy::Canvas`]), which load no project (docs/43 §4.3).
 pub async fn build(
     project: &Project,
     index: &RwLock<Index>,
@@ -305,6 +306,7 @@ pub async fn build(
     node: &Node,
     root: Known,
     levels: u32,
+    by: AskedBy,
 ) -> Result<(Item, How, bool), BuildError> {
     if node.kind != Kind::Function {
         let item = from_tree(node, levels).ok_or_else(|| {
@@ -313,15 +315,7 @@ pub async fn build(
         return Ok((item, How::Contents, false));
     }
     let mut no_calls = false;
-    let asked = calls::ask(
-        project,
-        index,
-        host,
-        &node.id,
-        Some(levels),
-        AskedBy::Person,
-    )
-    .await;
+    let asked = calls::ask(project, index, host, &node.id, Some(levels), by).await;
     let merged = match asked {
         Ok(answer) => Some(calls::merge(&answer.root)),
         // a driver with no call trees: the node alone, and a line that says so

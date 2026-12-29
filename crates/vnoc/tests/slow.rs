@@ -191,6 +191,21 @@ impl Core {
         }
     }
 
+    /// `vnoc/tourAsk` for `key`, asked again while the sizes are being made.
+    fn tour_ask(&mut self, key: &str) -> Value {
+        let params = json!({ "key": key, "depth": 2 });
+        for _ in 0..100 {
+            match self.request("vnoc/tourAsk", params.clone()) {
+                Ok(answer) => return answer,
+                Err(e) if e["data"]["askAgain"] == json!(true) => {
+                    std::thread::sleep(std::time::Duration::from_millis(100))
+                }
+                Err(e) => panic!("tourAsk: {e}"),
+            }
+        }
+        panic!("the sizes of {key} were never made")
+    }
+
     /// `vnoc/tourCalls`, asked again while the count goes on.
     fn tour_calls(&mut self, id: &str) -> Value {
         for _ in 0..100 {
@@ -286,31 +301,44 @@ fn a_folder_that_is_not_trusted_sends_the_driver_no_call_tree_request() {
         }
         assert_eq!(core.tour_calls(&id), json!({ "off": {} }));
         // a route: the sizes of the ask dialog are made from one. The sentence is still made, without them
-        let params = json!({ "key": "app.slow::top", "depth": 2 });
-        let ask = loop {
-            match core.request("vnoc/tourAsk", params.clone()) {
-                Err(e) if e["data"]["askAgain"] == json!(true) => {
-                    std::thread::sleep(std::time::Duration::from_millis(100))
-                }
-                other => break other.unwrap(),
-            }
-        };
+        let ask = core.tour_ask("app.slow::top");
         assert!(ask["sizes"].is_null(), "{ask}");
         assert_eq!(core.asked(), [], "trusted: {trusted:?}");
     }
-    // trusted: the route is made, so the test above asked for one
+    // trusted: the route is asked for, so the test above would have seen it
     let mut core = Core::start(&root, SLOW, Some(true));
-    let params = json!({ "key": "app.slow::top", "depth": 2 });
-    let ask = loop {
-        match core.request("vnoc/tourAsk", params.clone()) {
-            Err(e) if e["data"]["askAgain"] == json!(true) => {
-                std::thread::sleep(std::time::Duration::from_millis(100))
-            }
-            other => break other.unwrap(),
-        }
-    };
-    assert!(ask["sizes"].is_array(), "{ask}");
-    assert_eq!(core.asked(), [asked("top", 6, false)]);
+    core.tour_ask("app.slow::top");
+    assert_eq!(core.asked(), [asked("top", 6, true)]);
+}
+
+/// docs/43 §4.3 point 6: the Ask for a Tour dialog asks by itself, so opening it loads no project. It has no sizes and says nothing, and has them when it
+/// is asked again after a tree was read, although the code did not change.
+#[test]
+fn the_dialogs_sizes_wait_for_a_loaded_project() {
+    let root = project("sizes");
+    let mut core = Core::start(&root, SLOW, Some(true));
+    for _ in 0..2 {
+        let ask = core.tour_ask("app.slow::top");
+        assert!(ask["sizes"].is_null(), "{ask}");
+    }
+    assert_eq!(core.asked(), [asked("top", 6, true), asked("top", 6, true)]);
+
+    core.request("vnoc/callTree", json!({ "key": "app.slow::top" }))
+        .unwrap();
+    let ask = core.tour_ask("app.slow::top");
+    assert_eq!(ask["sizes"].as_array().map(Vec::len), Some(7), "{ask}");
+    // and these are kept: the same code is not asked about again
+    let asked_so_far = core.asked().len();
+    core.tour_ask("app.slow::top");
+    assert_eq!(core.asked().len(), asked_so_far);
+}
+
+/// `vnoc tour route` is a person's: it loads what it needs.
+#[test]
+fn the_tour_route_command_loads_the_project() {
+    let root = project("route");
+    let shown = vnoc_ok(&root, SLOW, &["tour", "route", "app.slow::top"], "");
+    assert!(shown.contains("middle"), "{shown}");
 }
 
 /// A driver without the new keys is as it was: an untrusted folder refuses it nothing.

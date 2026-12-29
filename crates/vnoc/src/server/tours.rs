@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use async_lsp::{ErrorCode, ResponseError};
 
-use super::{Core, State, bad_params, blocking, internal, open_project, ready_project, write_lock};
+use super::{
+    Core, NotMade, RouteSizes, State, bad_params, blocking, internal, open_project, ready_project,
+    write_lock,
+};
 use crate::calls::{self, AskedBy, CallsError};
 use crate::identity::{EditSink, Env};
 use crate::protocol;
@@ -1354,9 +1357,19 @@ async fn route_sizes(
             .revision()
     };
     let kept = || {
-        let kept = state.route_sizes.lock().unwrap();
-        let (at, sizes) = kept.get(id)?;
-        (*at == revision()).then(|| sizes.clone())
+        let mut kept = state.route_sizes.lock().unwrap();
+        let (at, made) = kept.get(id)?;
+        if *at != revision() {
+            return None;
+        }
+        match made {
+            Ok(sizes) => Some(sizes.clone()),
+            // a failure is one answer, not the answer for this revision: the next ask tries again (a tree read meanwhile loads the project)
+            Err(NotMade) => {
+                kept.remove(id);
+                Some(None)
+            }
+        }
     };
     if let Some(sizes) = kept() {
         return Ok(sizes);
@@ -1397,11 +1410,12 @@ async fn route_sizes(
     }
 }
 
-/// The sizes of one node's route, with the revision of the index they were made from.
-async fn make_sizes(core: &Core, id: &str) -> (u64, Option<Arc<Vec<route::Size>>>) {
+/// The sizes of one node's route, with the revision of the index they were made from. The dialog asks by itself, so no project is loaded for it: the
+/// driver answers only from one that is loaded already (docs/43 §4.3).
+async fn make_sizes(core: &Core, id: &str) -> RouteSizes {
     let state = &core.state;
     let Some(project) = state.project.get() else {
-        return (0, None);
+        return (0, Ok(None));
     };
     let (revision, tree) = {
         let index = state.index.read().unwrap_or_else(|e| e.into_inner());
@@ -1411,10 +1425,10 @@ async fn make_sizes(core: &Core, id: &str) -> (u64, Option<Arc<Vec<route::Size>>
         )
     };
     let Some(node) = tree.find(id) else {
-        return (revision, None);
+        return (revision, Ok(None));
     };
     let Some(root) = route::known_of(node) else {
-        return (revision, None);
+        return (revision, Ok(None));
     };
     let built = route::build(
         project,
@@ -1424,14 +1438,15 @@ async fn make_sizes(core: &Core, id: &str) -> (u64, Option<Arc<Vec<route::Size>>
         node,
         root,
         route::MAX_DEPTH,
+        AskedBy::Canvas,
     )
     .await;
     match built {
         Ok((item, _, _)) => (
             revision,
-            Some(Arc::new(route::sizes(&item, route::MAX_DEPTH))),
+            Ok(Some(Arc::new(route::sizes(&item, route::MAX_DEPTH)))),
         ),
-        Err(_) => (revision, None),
+        Err(_) => (revision, Err(NotMade)),
     }
 }
 

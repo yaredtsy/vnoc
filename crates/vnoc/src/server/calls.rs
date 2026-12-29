@@ -24,6 +24,8 @@ pub(super) fn call_tree(
         )
         .await
         .map_err(calls_error)?;
+        // sizes that could not be made before this tree was read, and that nobody took, are not an answer any more
+        (core.state.route_sizes.lock().unwrap()).retain(|_, (_, made)| made.is_ok());
         // a tour's counts asked before the project was loaded left those stops out (docs/43 §4.3): they are counted again at the next ask
         let file = params.key.split("::").next().unwrap_or_default();
         if core.host.loads_first(file).await {

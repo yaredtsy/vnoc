@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::calls::AskedBy;
 use crate::cli::args::{DetailArg, TourCommand};
 use crate::cli::nodes::{Hints, Lookup, NodeError, Target};
 use crate::cli::out::{self};
@@ -432,6 +433,7 @@ async fn build_route(
             node,
             root,
             levels,
+            AskedBy::Person,
         )
         .await
         .map_err(|e| match e {
