@@ -127,6 +127,7 @@ small one and up to 2 GB for a large one. At most two stay loaded, and one is gi
 - A call through a trait object or a generic (`Box<dyn Writer>`, `W: Writer`) stops at the trait: which `impl` runs is not known. The card is the trait's method,
   and if that has a default body, the default is what the tree follows. A concrete type is followed.
 - A `macro_rules!` macro has no card. A call its body makes to your code is shown under the function that uses the macro.
+  A function that a macro writes (as `bitflags!` does) has no card either.
 - What a proc macro generates: derives and attribute macros are not run, and neither are build scripts.
 - Operators, `?`, `for` and `Drop` that run your code.
 - Code a `#[cfg]` turns off on your machine has a card and no calls.

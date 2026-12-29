@@ -33,7 +33,7 @@ Rust, as a fourth language.
 
 - A Rust call tree stops at the trait for a call through a trait object or a generic (`Box<dyn Writer>`, `W: Writer`): which `impl` runs is not known, and a default
   body of the trait's method is what the tree follows.
-- A `macro_rules!` macro has no card; a call its body makes to your code is shown under the function that uses it.
+- A `macro_rules!` macro has no card; a call its body makes to your code is shown under the function that uses it. A function that a macro writes has no card either.
 - Proc macros (derives, attribute macros) and build scripts are not run, so what they generate is not seen.
 - Operators, `?`, `for` and `Drop` that run your code are not shown, and code a `#[cfg]` turns off on your machine has a card and no calls.
 - A path of modules, such as `index::build::refresh`, is not looked up as a name: `vnoc show` suggests by the last part.
