@@ -10,13 +10,12 @@
 //! Never an error: a wrong edition shows as a syntax error on a card, a failed request shows nothing. The manifests are read on every request,
 //! so a changed edition is seen at once.
 
-use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 
 use rust_syntax::Edition;
 use toml::{Table, Value};
 
-use crate::source::read_text;
+use crate::manifest::{inside, manifest};
 
 /// The edition of `file` (relative to `root`, with `/`), from a request.
 pub fn of(root: Option<&str>, file: Option<&str>) -> Edition {
@@ -66,21 +65,6 @@ fn find(root: &Path, file: &Path) -> Option<Edition> {
     None
 }
 
-/// The manifest of `folder`. `None`: there is none. `Some(None)`: there is one, and it cannot be read.
-fn manifest(folder: &Path) -> Option<Option<Table>> {
-    let path = folder.join("Cargo.toml");
-    match path.metadata() {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-        // a plain file only: reading a pipe of that name would wait for a writer
-        Ok(m) if m.is_file() => Some(
-            read_text(&path)
-                .ok()
-                .and_then(|text| toml::from_str(&text).ok()),
-        ),
-        _ => Some(None),
-    }
-}
-
 /// The nearest manifest with a `[workspace]`, from the package's own folder up to the root.
 fn workspace_above(root: &Path, package: &Path) -> Option<Table> {
     for folder in package.ancestors() {
@@ -92,15 +76,6 @@ fn workspace_above(root: &Path, package: &Path) -> Option<Table> {
         }
     }
     None
-}
-
-/// The folder `path` leads to, if it is the root or under it. `package.workspace` is a path the project wrote (`../..`): it is followed on disk.
-fn inside(root: &Path, path: &Path) -> Option<PathBuf> {
-    let (root, path) = (
-        dunce::canonicalize(root).ok()?,
-        dunce::canonicalize(path).ok()?,
-    );
-    path.starts_with(&root).then_some(path)
 }
 
 fn named(edition: &str) -> Option<Edition> {
@@ -115,6 +90,8 @@ fn named(edition: &str) -> Option<Edition> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     /// A folder of the temp directory holding these files (names written with `/`, built piece by piece), gone with the value.

@@ -9,6 +9,7 @@
 
 mod edition;
 mod file_id;
+mod manifest;
 mod outline;
 mod plan_ids;
 mod positions;
