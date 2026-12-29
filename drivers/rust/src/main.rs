@@ -38,6 +38,14 @@ fn main() -> anyhow::Result<()> {
     // The engine frees parse trees on a thread of its own, whose stack only this variable sets (docs/43 §4.6). Sound: the first statement of
     // `main`, so no other thread exists that could read or write the environment meanwhile.
     unsafe { std::env::set_var("RUST_MIN_STACK", "67108864") };
+    // A core started by `cargo run` hands down the toolchain cargo chose for V-NOC itself, which would beat the opened project's own
+    // `rust-toolchain.toml`. Sound for the same reason.
+    if passed_down_by_cargo(
+        std::env::var("RUSTUP_TOOLCHAIN_SOURCE").ok().as_deref(),
+        std::env::var_os("CARGO_MANIFEST_DIR").is_some(),
+    ) {
+        unsafe { std::env::remove_var("RUSTUP_TOOLCHAIN") };
+    }
     let filter = tracing_subscriber::EnvFilter::try_from_env("VNOC_LOG")
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn,vnoc_driver_rust=info"));
     tracing_subscriber::fmt()
@@ -171,6 +179,15 @@ fn not_loaded(loaded: &sessions::Loaded, params: &Value) -> Option<Failure> {
     let root = params.get("root")?.as_str()?;
     let file = params.get("file")?.as_str()?;
     (!sessions::may_answer(loaded, root, file)).then(|| sessions::not_loaded(file))
+}
+
+/// Whether `RUSTUP_TOOLCHAIN` was put there by a proxy or by cargo on the way down, and not by the user. rustup 1.28.2 and later says where its choice
+/// came from (`env`: the variable was set already); before, being under `cargo run` or `cargo test` is what tells.
+fn passed_down_by_cargo(source: Option<&str>, under_cargo: bool) -> bool {
+    match source {
+        Some(source) => source != "env",
+        None => under_cargo,
+    }
 }
 
 /// The hooks the driver tests use are off unless the environment says `VNOC_TEST_HOOKS`: a driver in a user's window answers none of them.
@@ -311,4 +328,22 @@ fn plan_file_id_request(params: Value) -> Result<Value, Failure> {
         code: ErrorCode::InternalError,
         message: e.to_string(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_toolchain_cargo_chose_is_not_the_users() {
+        // `cargo run`: the proxy chose it
+        assert!(passed_down_by_cargo(Some("default"), true));
+        assert!(passed_down_by_cargo(Some("toolchain-file"), true));
+        // the user exported it, also before `cargo run`
+        assert!(!passed_down_by_cargo(Some("env"), true));
+        assert!(!passed_down_by_cargo(Some("env"), false));
+        // a rustup that does not say
+        assert!(passed_down_by_cargo(None, true));
+        assert!(!passed_down_by_cargo(None, false));
+    }
 }
