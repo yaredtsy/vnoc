@@ -249,13 +249,16 @@ export interface CallsLook {
 }
 
 /**
+ * `readable`: the card's calls are never asked for by the canvas itself (its language loads the project first, docs/43 §4.3), so an unknown one has a
+ * chevron, or nothing could ever be opened.
+ *
  * Unknown: an empty slot (no chevron, nothing said). Probed or known: a chevron when there is something to open and `+N` while closed. Loading: the chevron is there (the user opened it); failed: it stays, so there is a way to try again. `open`: the card is open.
  */
-export function callsLook(calls: Calls, open: boolean): CallsLook {
+export function callsLook(calls: Calls, open: boolean, readable = false): CallsLook {
   const some = (n: number): CallsLook => (n > 0 ? { chevron: true, plus: open ? null : n } : { chevron: false, plus: null });
   switch (calls.state) {
     case "unknown":
-      return { chevron: false, plus: null };
+      return { chevron: readable, plus: null };
     case "loading":
     case "failed":
       return { chevron: true, plus: null };
@@ -282,11 +285,12 @@ export const ownsCalls = (n: TreeNode | undefined): n is TreeNode => n !== undef
 const isEntry = ownsCalls;
 
 /**
- * The call trees to have, in the order to fetch them: first what is drawn open (in every context, in the order of `session.order`), then the
+ * `noPrefetch`: the keys whose tree only a click may ask for (a language that loads its project first; also every key while it is not known which
+ * languages do). The call trees to have, in the order to fetch them: first what is drawn open (in every context, in the order of `session.order`), then the
  * callees of open call nodes that were cut, then the selected function of the active context. Each key once; a closed card is no longer in it.
  * Only a function, or a class without an `__init__` of its own, owns a tree (`isEntry`).
  */
-export function wantedCalls(session: Session, tree: TreeNode, trees: TreeStore["trees"]): Wanted[] {
+export function wantedCalls(session: Session, tree: TreeNode, trees: TreeStore["trees"], noPrefetch: (key: string) => boolean = () => false): Wanted[] {
   const out: Wanted[] = [];
   const seen = new Set<string>();
   const add = (key: string | undefined, reason: Wanted["reason"]) => {
@@ -310,7 +314,7 @@ export function wantedCalls(session: Session, tree: TreeNode, trees: TreeStore["
   }
   cut.forEach((key) => add(key, "cut"));
   const selected = session.contexts[session.active]?.selected;
-  if (selected !== null && selected !== undefined && !isCallId(selected)) add(selected, "prefetch");
+  if (selected !== null && selected !== undefined && !isCallId(selected) && !noPrefetch(selected)) add(selected, "prefetch");
   return out;
 }
 

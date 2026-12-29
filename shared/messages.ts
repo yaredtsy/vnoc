@@ -72,6 +72,9 @@ export interface Problem {
   line: number | null;
 }
 
+/** The languages that load their project before they answer a call tree: a file extension with the dot (`.rs`) to the language's name as a sentence writes it (`Rust`). */
+export type LoadingLanguages = Record<string, string>;
+
 /** One entry of `vnoc/languages`: a driver the core was given and what it said. The extension has no list of languages of its own: this is it. */
 export interface LanguageInfo {
   /** the driver's own name; for one that never answered, the name of its file without `vnoc-driver-` */
@@ -84,6 +87,8 @@ export interface LanguageInfo {
   skipDirs?: string[];
   /** which optional methods it has (`callTree`, …) */
   capabilities: Record<string, boolean>;
+  /** set for a language that loads its project before it answers a call tree, and may take this long: no tree of it is asked for by itself, and the wait is said */
+  callTreeSeconds?: number;
   state: "running" | "failed";
   error?: string;
   warnings?: string[];
@@ -377,6 +382,8 @@ export interface Requests {
   drafts: { params: { page: Page }; result: { drafts: Draft[] } };
   /** the call trees the host holds, by the key of their entry: a canvas that opens later asks once, then listens for the `callTree` event */
   callTrees: { params: void; result: Record<string, CallTreeResult> };
+  /** the languages that load their project before they answer a call tree (`shared/languages.ts`): a canvas asks once when it starts, then listens for the `loadingLanguages` event */
+  loadingLanguages: { params: void; result: LoadingLanguages };
   /** open a file below the opened folder at a range (a call site) */
   openAt: { params: { path: string; range: Range }; result: void };
   /** the session as it is now; a webview asks once when it starts, and after that it listens for the `session` event */
@@ -461,6 +468,8 @@ export interface Events {
   session: Session;
   /** a menu entry that changes only what the canvas draws (not the session): show a card's code, fit the view, start an edit of a card (it shows its code first). `checkKeys`, `setDraft` and `save` are for the extension's test suite: it cannot press keys in a webview. `saveFile` is the Save button of "Save `<file>` to edit here" on a card; `showDocPanel` opens the canvas's doc panel; `docEdit`, `docSetDraft` and `docSave` (`key`: the doc's path) are Edit, typing and Save in a doc panel, on whichever page shows that doc */
   viewCommand: { name: "showCode" | "hideCode" | "fitView" | "edit" | "checkKeys" | "setDraft" | "save" | "showDocPanel" | "docEdit" | "docSetDraft" | "docSave" | "saveFile" | "setSearch" | "focusSearch" | "searchKey" | "stageKey" | "stageClick" | "canvasWidth" | "pinDialog" | "askDialog" | "toursClick" | "setView" | "mapClick" | "showTours"; key?: string; text?: string; seq?: number };
+  /** the core said which languages it reads (at start, and after a restart): the ones of them that load their project before a call tree */
+  loadingLanguages: LoadingLanguages;
   /** a call tree arrived: the entry's card shows it in its "Calls" section */
   callTree: { key: string; result: CallTreeResult };
   /** what the host is doing about the call tree of this entry: the canvas draws a spinner for `loading` and a retry for `failed`; `idle` is "nothing in flight" */

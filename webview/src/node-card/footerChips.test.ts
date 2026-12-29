@@ -98,3 +98,9 @@ test("▶ N after the docs when the node is on tours, with its tooltip; none for
   assert.equal(footerChips(base, none, 1)[0].tip, "on 1 tour: click to see it");
   assert.deepEqual(footerChips(base, none, 0), []);
 });
+
+test("the spinner's tip says that the project is being loaded once it has been a while", () => {
+  const loading = { ...base, callsFooter: { state: "loading" as const } };
+  assert.equal(footerChips(loading, none)[0].tip, "reading what it calls…");
+  assert.equal(footerChips(loading, none, 0, "Rust")[0].tip, "the Rust project is being loaded…");
+});

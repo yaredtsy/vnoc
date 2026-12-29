@@ -392,3 +392,16 @@ test("wantedOnScreen: the prefetch of a selected card that is off screen is drop
   assert.deepEqual(wantedOnScreen(wanted, ["c"]).map((w) => w.key), ["a", "b", "c"], "scrolled on: asked for");
   assert.deepEqual(wantedOnScreen([], ["c"]), []);
 });
+
+test("callsLook: a card whose calls only a click reads has a chevron while they are unknown, and only then", () => {
+  assert.deepEqual(callsLook({ state: "unknown" }, false, true), { chevron: true, plus: null });
+  assert.deepEqual(callsLook({ state: "probed", count: 0 }, false, true), { chevron: false, plus: null });
+  assert.deepEqual(callsLook({ state: "known", children: [] }, true, true), { chevron: false, plus: null });
+});
+
+test("wantedCalls: a selected function whose tree only a click may ask for is not prefetched; open ones are wanted as ever", () => {
+  const session = sessionWith({ expanded: ["f"], selected: "h" });
+  assert.deepEqual(keys(wantedCalls(session, project, trees, (key) => key === "h")), ["f:open"]);
+  assert.deepEqual(keys(wantedCalls(session, project, trees, () => true)), ["f:open"]);
+  assert.deepEqual(keys(wantedCalls(sessionWith({ expanded: ["f"], selected: "f" }), project, trees, () => true)), ["f:open"]);
+});

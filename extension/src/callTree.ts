@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 
 import { wantedCalls, wantedOnScreen } from "@vnoc/shared/calls.ts";
 import { CallScheduler } from "@vnoc/shared/callScheduler.ts";
+import { loadingLanguages, loadsFirst } from "@vnoc/shared/languages.ts";
 import type { CallTreeResult, TreeNode } from "@vnoc/shared/messages";
 import type { Session } from "@vnoc/shared/session.ts";
 import { askUntilAnswered, saysUntrusted, wordsOf } from "./askAgain.ts";
@@ -91,6 +92,7 @@ export class CallTrees {
           source.dispose();
         }
       },
+      loadsFirst: (key) => this.loadsFirst(key),
       onProbe: (key, result) => {
         this.note({ kind: "probe", key, count: result.count, revision: result.revision });
         this.events.probe(key, result.count, result.revision, core.epoch);
@@ -132,9 +134,16 @@ export class CallTrees {
     return this.scheduler.all();
   }
 
+  /** The language of this key when it loads its project first (`callTreeSeconds`), else null. */
+  private loadsFirst(key: string): string | null {
+    return loadsFirst(loadingLanguages(this.core.languages), key);
+  }
+
   /** What the session has open or selected changed, or a tree arrived: ask for what is wanted now (the prefetch only for a card on screen), and probe the cards that are on screen. */
   update(session: Session, tree: TreeNode): void {
-    this.scheduler.setWanted(wantedOnScreen(wantedCalls(session, tree, this.scheduler.all()), this.onScreen), this.drawn);
+    // no prefetch for a language that loads first, nor before the core has said which do: only a click may make it load
+    const unasked = (key: string) => this.core.languages.length === 0 || this.loadsFirst(key) !== null;
+    this.scheduler.setWanted(wantedOnScreen(wantedCalls(session, tree, this.scheduler.all(), unasked), this.onScreen), this.drawn);
   }
 
   /**

@@ -108,6 +108,10 @@ export type Placed = {
   childCount: number;
   /** its calls (a probe, or its tree) say there is something to open: it has a chevron whether or not it has structure children (05 §3.1) */
   callsChevron: boolean;
+  /** the name of the language when the card's calls come from one that loads its project first (docs/43 §4.3); null for every other card */
+  loads: string | null;
+  /** what the chevron says of itself when its calls have not been read and reading them loads the project; null: nothing beyond its label */
+  chevronTip: string | null;
   /** how many cards a closed card hides: its structure children plus the calls a probe or its tree counted */
   plus: number;
   /** what the footer says about its calls, on the right: nothing, a count, a spinner, a failure with Retry; null: nothing to say (04 §1) */
@@ -166,6 +170,10 @@ function size(n: TreeNode): number {
 }
 
 const unknownCalls = (): Calls => ({ state: "unknown" });
+const loadsNothing = (): string | null => null;
+
+/** The tip of a chevron that reads calls nothing has read, in a language that loads its project for it (docs/43 §4.3 point 6). */
+export const readTip = (language: string): string => `read what it calls (loads the ${language} project)`;
 
 /**
  * What is drawn. The root of the view is always open and everything under it starts closed: `expanded` holds only what the user opened (structure
@@ -183,10 +191,12 @@ export function layout(
   whole: TreeNode = root,
   codeWidth: (id: string) => number = () => CARD_W,
   codeHeight: (id: string) => number = () => CODE_H,
+  /** the name of the language of this file when it loads its project before it answers a call tree, else null */
+  loads: (path: string) => string | null = loadsNothing,
 ): Layout {
-  const drawn = build(MAX_CARDS, root, expanded, codeOpen, callsOf, sitesOpen, whole, codeWidth, codeHeight);
+  const drawn = build(MAX_CARDS, root, expanded, codeOpen, callsOf, sitesOpen, whole, codeWidth, codeHeight, loads);
   // when the budget held something back, a second walk with none says how many cards there would have been
-  return { ...drawn, total: drawn.capped ? build(Infinity, root, expanded, codeOpen, callsOf, sitesOpen, whole, codeWidth, codeHeight).nodes.length : drawn.nodes.length };
+  return { ...drawn, total: drawn.capped ? build(Infinity, root, expanded, codeOpen, callsOf, sitesOpen, whole, codeWidth, codeHeight, loads).nodes.length : drawn.nodes.length };
 }
 
 /**
@@ -194,7 +204,7 @@ export function layout(
  * calls, together: a family) do not all fit, that card is drawn closed with its `+N`, and so is every open card after it. The root and its whole family
  * are always drawn, past the budget if they must be: they count against it, so everything below them stays closed (03 §6.1).
  */
-function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, codeOpen: ReadonlySet<string>, callsOf: (id: string, drawn?: readonly string[]) => Calls, sitesOpen: ReadonlySet<string>, whole: TreeNode, codeWidth: (id: string) => number, codeHeight: (id: string) => number): Omit<Layout, "total"> & { capped: boolean } {
+function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, codeOpen: ReadonlySet<string>, callsOf: (id: string, drawn?: readonly string[]) => Calls, sitesOpen: ReadonlySet<string>, whole: TreeNode, codeWidth: (id: string) => number, codeHeight: (id: string) => number, loads: (path: string) => string | null): Omit<Layout, "total"> & { capped: boolean } {
   const nodes: Placed[] = [];
   let capped = false;
   /** The cards drawn or promised: the root, and every family accepted so far (its cards are drawn when the walk gets to them). */
@@ -243,7 +253,10 @@ function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, co
     const family = n.children.length + (calls?.state === "known" ? calls.children.length : 0);
     const asked = n === root || expanded.has(n.id);
     const open = asked && fits(family, n === root);
-    const look = calls ? callsLook(calls, open) : null;
+    // a function nobody has read the calls of, in a language the canvas does not ask by itself: a chevron, or nothing could ever be opened
+    const language = calls ? loads(n.path) : null;
+    const unread = language !== null && n.kind === "function" && calls?.state === "unknown";
+    const look = calls ? callsLook(calls, open, unread) : null;
     // a class that has methods is not "calls nothing": its methods are what is under it
     const footer = calls ? callsFooter(calls) : null;
     const isCollapsed = (structural || look?.chevron === true) && !open;
@@ -252,7 +265,7 @@ function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, co
     place({
       id: n.id, role: "node", key: n.id, kind: n.kind, name: n.name, path: n.path, line: n.range ? n.range.start.line + 1 : null, range,
       codeOpen: shown, width, codeH: heightOf(n.id), depth, x, y, parentId, inClass: n.kind === "function" && parentKind === "class",
-      childCount: n.children.length, callsChevron: look?.chevron ?? false, plus: n.children.length + (look?.plus ?? 0), callsFooter: structural && footer?.state === "nothing" ? null : footer, contents: contentsOf(n),
+      childCount: n.children.length, callsChevron: look?.chevron ?? false, loads: language, chevronTip: unread ? readTip(language!) : null, plus: n.children.length + (look?.plus ?? 0), callsFooter: structural && footer?.state === "nothing" ? null : footer, contents: contentsOf(n),
       collapsed: isCollapsed, syntaxError: n.syntax_error, docs: n.docs, link: n.link, call: null, siteRows: 0, heldBack: asked && isCollapsed,
     });
     if (isCollapsed) return;
@@ -282,10 +295,13 @@ function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, co
       const shown = range !== null && codeOpen.has(id);
       const width = widthOf(id, shown);
       const siteRows = sitesOpen.has(id) && c.call_sites.length > SITES_SHOWN ? c.call_sites.length : 0;
+      const language = loads(c.path ?? "");
+      // a call card has a chevron for calls nothing has read already (the walk stopped there): it only says what reading them takes
+      const unread = language !== null && look.chevron && calls.state === "unknown";
       place({
         id, role: "call", key: c.key, kind: c.kind, name: c.name, path: c.path ?? "", line: range ? range.start.line + 1 : null, range,
         codeOpen: shown, width, codeH: heightOf(id), depth, x, y, parentId, inClass: c.kind === "function" && callee?.parentKind === "class",
-        childCount: 0, callsChevron: look.chevron, plus: look.plus ?? 0, callsFooter: look.unknown || c.marks.includes("recursive") ? null : callsFooter(calls), contents: noContents, collapsed, syntaxError: callee?.node.syntax_error ?? false,
+        childCount: 0, callsChevron: look.chevron, loads: language, chevronTip: unread ? readTip(language!) : null, plus: look.plus ?? 0, callsFooter: look.unknown || c.marks.includes("recursive") ? null : callsFooter(calls), contents: noContents, collapsed, syntaxError: callee?.node.syntax_error ?? false,
         docs: callee?.node.docs ?? 0, link: callee?.node.link ?? null,
         call: { count: c.call_count, sites: c.call_sites, lines: c.call_sites.map((s) => s.start.line + 1), callerName: caller.name, callerPath: caller.path, look },
         siteRows, heldBack: expanded.has(id) && collapsed,

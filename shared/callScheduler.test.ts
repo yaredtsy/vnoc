@@ -447,3 +447,71 @@ test("probes start over after a core restart: the old ones are dropped, the one 
   await settle();
   assert.deepEqual(scheduler.allProbes().a, { revision: 2, count: 7 });
 });
+
+/** A scheduler in which the keys of `.rs` files are of a language that loads its project first (docs/43 §4.3). */
+function setupSlow() {
+  const requests: Request[] = [];
+  const probeRequests: ProbeRequest[] = [];
+  const clock = new FakeClock();
+  const scheduler = new CallScheduler({
+    clock,
+    fetch: (key, signal) => new Promise((resolve, reject) => requests.push({ key, signal, resolve, reject })),
+    probe: (key, signal) => new Promise((resolve, reject) => probeRequests.push({ key, signal, resolve, reject })),
+    loadsFirst: (key) => (key.startsWith("rs:") ? "Rust" : null),
+    onProbe: () => {},
+    onProbeDropped: () => {},
+    onTree: () => {},
+    onState: () => {},
+    onDropped: () => {},
+    onReset: () => {},
+  });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const probed = () => probeRequests.map((r) => r.key);
+  /** every probe that is waiting is refused, one after another */
+  const refuseProbes = async (from: number) => {
+    for (let at = from; at < probeRequests.length; at++) {
+      probeRequests[at].reject(new Error("the project is not loaded"));
+      await settle();
+    }
+    return probeRequests.length;
+  };
+  return { clock, requests, probeRequests, scheduler, probed, settle, refuseProbes };
+}
+
+test("when a tree of a language that loads first arrives, its failed probes are asked again, and only its own", async () => {
+  const { requests, probeRequests, scheduler, probed, settle, refuseProbes } = setupSlow();
+  const drawn = ["rs:a", "rs:b", "py:c"];
+  scheduler.setWanted([], drawn);
+  let at = await refuseProbes(0);
+  assert.deepEqual(probed(), ["rs:a", "rs:b", "py:c"]);
+  scheduler.setWanted([], drawn);
+  assert.equal(probeRequests.length, at, "failed: not asked again by itself");
+
+  // a click: the tree arrives, so the project is loaded
+  scheduler.setWanted(open("rs:a"), drawn);
+  requests[0].resolve(tree(1));
+  await settle();
+  assert.deepEqual(probed().slice(at), ["rs:b"], "the Python probe stays failed, and the tree says what a probe of rs:a would");
+
+  // and one that fails again waits: no loop
+  at = await refuseProbes(at);
+  scheduler.setWanted(open("rs:a"), drawn);
+  await settle();
+  assert.equal(probeRequests.length, at);
+
+  // until the next tree
+  scheduler.setWanted(open("rs:a", "rs:d"), drawn);
+  requests[1].resolve(tree(1));
+  await settle();
+  assert.deepEqual(probed().slice(at), ["rs:b"]);
+});
+
+test("a tree of any other language asks no failed probe again", async () => {
+  const { requests, probeRequests, scheduler, settle, refuseProbes } = setupSlow();
+  scheduler.setWanted([], ["py:b", "rs:c"]);
+  const at = await refuseProbes(0);
+  scheduler.setWanted(open("py:a"), ["py:b", "rs:c"]);
+  requests[0].resolve(tree(1));
+  await settle();
+  assert.equal(probeRequests.length, at);
+});

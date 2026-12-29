@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 
-import { languageExtensions } from "@vnoc/shared/languages.ts";
+import { languageExtensions, loadingLanguages } from "@vnoc/shared/languages.ts";
 import type { Draft, EditSaveParams, EditStartParams, Events, LanguageInfo, Notes, Page, Range } from "@vnoc/shared/messages";
 import type { ContextState, Intent } from "@vnoc/shared/session.ts";
 import { AttentionView } from "./attentionView";
@@ -348,6 +348,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     dirtyFiles: () => dirty.paths,
     drafts: (page) => draftCopy.drafts(page),
     callTrees: () => callTrees.all(),
+    loadingLanguages: () => loadingLanguages(c.languages),
     openAt: (path, range) => commands.openAt(path, range),
     session: () => store.get(),
     stageTicket: () => sentSeq,
@@ -531,6 +532,13 @@ export function activate(ctx: vscode.ExtensionContext) {
   };
   setExtensions([]);
   ctx.subscriptions.push(c.onLanguages(setExtensions));
+  // the pages draw the cards of a language that loads first differently, and what is prefetched depends on it
+  ctx.subscriptions.push(
+    c.onLanguages((languages) => {
+      panels.emit("loadingLanguages", loadingLanguages(languages));
+      wantCalls();
+    }),
+  );
 
   // A stage action of the test api: numbered, sent, and its promise kept (with the number) when the page says `handled`. The limit is the suite's (`util.ts`: 10 s times its slowdown).
   // With a tour open it is sent when that tour's stage listens (`stageListens`): an event sent to a page before it listens is lost. Until then it waits, in order, inside the limit;

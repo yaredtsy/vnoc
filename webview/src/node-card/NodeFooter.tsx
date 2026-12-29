@@ -10,8 +10,9 @@ import { request } from "../host.ts";
 import { useTourCounts, toursOf } from "../state/tourCounts.ts";
 import { useView } from "../state/view.ts";
 import { chevronAction } from "./chevronAction.ts";
-import { type Chip, footerChips } from "./footerChips.ts";
+import { type Chip, LOADING_SAID_MS, footerChips } from "./footerChips.ts";
 import { CHIP_PAD, NAME_X } from "./rows.ts";
+import { useAfter } from "./useAfter.ts";
 import { useNodeActions } from "./useNodeActions.ts";
 
 /** One count with its tooltip. A button when `onClick` is given; otherwise it only says a fact. */
@@ -100,7 +101,8 @@ export function NodeFooter({ node, contextId }: { node: Placed; contextId: strin
     }
   };
   const tours = useTourCounts((s) => toursOf(s.counts, node.key));
-  const chips = footerChips(node, { selected: hidesSelected, cursor: hidesCursor }, tours);
+  const longLoad = useAfter(LOADING_SAID_MS, node.loads !== null && node.callsFooter?.state === "loading");
+  const chips = footerChips(node, { selected: hidesSelected, cursor: hidesCursor }, tours, longLoad ? node.loads : null);
   return (
     <>
       {/* the 1 px line above the footer runs the card's full inner width */}
