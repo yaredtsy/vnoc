@@ -243,6 +243,8 @@ export interface CallTreeResult {
   /** which run of the core made it (the host adds it): see `StructureResult.epoch` */
   epoch?: number;
   root: CallTreeNode;
+  /** why the tree may be missing calls although it looks whole: the driver's sentences; absent when there are none */
+  warnings?: string[];
 }
 
 /** The two pages that hold drafts: the canvas, and the docs tab beside an editor (docs/17-edit-in-canvas.md §8, 9.6). Both are the one bundle; `data-mode` says which. */

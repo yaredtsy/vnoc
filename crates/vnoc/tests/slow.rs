@@ -326,6 +326,40 @@ fn a_driver_that_runs_no_tools_answers_in_any_folder() {
     assert_eq!(count["count"], 1, "{count}");
 }
 
+/// docs/43 §4.4: what the driver says may be missing survives the core's merge of the tree, and is said after the tree, in `--json` and to the editor.
+#[test]
+fn a_trees_warnings_reach_the_command_and_the_editor() {
+    let root = project("warnings");
+    let says = [
+        ("STANDIN_WARNINGS", "no rust-src: most method calls are missing|dependencies were not fetched"),
+    ];
+    let shown = vnoc_ok(&root, &says, &["calls", "app.slow::top", "--depth", "2"], "");
+    let lines: Vec<&str> = shown.lines().collect();
+    assert_eq!(
+        lines[lines.len() - 3..],
+        [
+            "    leaf  app.slow::leaf",
+            "warning: no rust-src: most method calls are missing",
+            "warning: dependencies were not fetched",
+        ],
+        "{shown}"
+    );
+    let expected = json!(["no rust-src: most method calls are missing", "dependencies were not fetched"]);
+    let answer = vnoc_ok(&root, &says, &["calls", "app.slow::top", "--json"], "");
+    let answer: Value = serde_json::from_str(&answer).unwrap();
+    assert_eq!(answer["warnings"], expected, "{answer}");
+    let mut core = Core::start(&root, &says, None);
+    let tree = core
+        .request("vnoc/callTree", json!({ "key": "app.slow::top" }))
+        .unwrap();
+    assert_eq!(tree["warnings"], expected, "{tree}");
+    // none: no key, and no line
+    let answer = vnoc_ok(&root, &[], &["calls", "app.slow::top", "--json"], "");
+    let answer: Value = serde_json::from_str(&answer).unwrap();
+    assert!(answer.get("warnings").is_none(), "{answer}");
+    assert!(!vnoc_ok(&root, &[], &["calls", "app.slow::top"], "").contains("warning"));
+}
+
 /// The command line counts as trusted: a person started it in that folder.
 #[test]
 fn a_command_is_trusted() {

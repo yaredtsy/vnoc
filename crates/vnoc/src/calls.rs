@@ -248,6 +248,7 @@ pub async fn tree_for(
 ) -> Result<CallTreeResult, CallsError> {
     let answer = ask(project, index, host, key, depth, AskedBy::Person).await?;
     let mut merged = merge(&answer.root);
+    let mut warnings = answer.warnings;
     // the analysis has a budget (about 10,000 nodes): when it runs out the walk stops where it is, and every node from the root down to there is `cut`
     // with the calls it had got to. The root is made whole from a one-level tree of its own; below it a cut node holds nothing, and opening it asks.
     let partial_root = is_partial(&merged);
@@ -256,6 +257,11 @@ pub async fn tree_for(
         // best effort: when the one-level tree cannot be had, the root keeps the calls it has (as it did before)
         if let Ok(probe) = ask(project, index, host, key, Some(1), AskedBy::Person).await {
             complete_root(&mut merged, merge(&probe.root));
+            for warning in probe.warnings {
+                if !warnings.contains(&warning) {
+                    warnings.push(warning);
+                }
+            }
         }
     }
     // one read of the index for the whole mapping: the revision says which index the keys are from
@@ -275,6 +281,7 @@ pub async fn tree_for(
     Ok(CallTreeResult {
         revision: index.revision(),
         root,
+        warnings,
     })
 }
 

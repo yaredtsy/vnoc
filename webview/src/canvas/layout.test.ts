@@ -553,3 +553,13 @@ test("a call card the walk stopped at says it too, by its callee's file", () => 
   const tips = l.nodes.filter((p) => p.role === "call").map((p) => [p.path, p.callsChevron, p.chevronTip]);
   assert.deepEqual(tips, [["c.rs", true, "read what it calls (loads the Rust project)"], ["d.py", true, null]]);
 });
+
+test("the card that owns a tree has its warnings, open or closed; the cards of its calls do not", () => {
+  const leaf: CallTreeNode = { key: null, name: "leaf", qualname: "leaf", path: null, kind: "function", call_count: 1, call_sites: [], marks: [], children: [] };
+  const owner: Calls = { state: "known", children: [leaf], warnings: ["no rust-src"] };
+  const callsFor = (id: string): Calls => (id === "a.rs" ? owner : { state: "unknown" });
+  for (const expanded of [[], ["a.rs"]]) {
+    const l = laidSlow(expanded, callsFor);
+    assert.deepEqual(l.nodes.filter((p) => p.warnings.length > 0).map((p) => p.id), ["a.rs"]);
+  }
+});

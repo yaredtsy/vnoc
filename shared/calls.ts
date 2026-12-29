@@ -172,7 +172,7 @@ export const isStaleIn = (tree: CallTreeResult, structure: { revision: number; e
 
 /** What the host holds about call trees: the trees, and what it is doing about each entry. */
 export interface TreeStore {
-  trees: Readonly<Record<string, Pick<CallTreeResult, "root">>>;
+  trees: Readonly<Record<string, Pick<CallTreeResult, "root" | "warnings">>>;
   /** how many call cards opening each function would show, from the host's probes (05 §3.1) */
   probes?: Readonly<Record<string, { count: number }>>;
   states?: Readonly<Record<string, { state: "loading" | "failed" | "idle"; message?: string }>>;
@@ -183,7 +183,7 @@ export type Calls =
   | { state: "probed"; count: number } // a probe says opening would show `count` cards: a chevron when above 0, `+count` in the footer
   | { state: "loading" }
   | { state: "failed"; message: string }
-  | { state: "known"; children: CallTreeNode[] };
+  | { state: "known"; children: CallTreeNode[]; warnings?: string[] }; // `warnings`: of the tree these are the root's calls of
 
 /** The def keys on the path from the owner of a call id down to the node it names, owner first (a callee the project does not know has no key and is left out). */
 function pathOf(trees: TreeStore["trees"], id: CallId): string[] {
@@ -218,7 +218,7 @@ function notEntering(children: CallTreeNode[], path: ReadonlySet<string>): CallT
 export function callsOf(store: TreeStore, id: string, drawn?: readonly string[]): Calls {
   const own = (key: string): Calls => {
     const tree = store.trees[key];
-    if (tree) return { state: "known", children: tree.root.children };
+    if (tree) return { state: "known", children: tree.root.children, ...(tree.warnings?.length ? { warnings: tree.warnings } : {}) };
     const state = store.states?.[key];
     if (state?.state === "loading") return { state: "loading" };
     if (state?.state === "failed") return { state: "failed", message: state.message ?? "" };
@@ -237,7 +237,7 @@ export function callsOf(store: TreeStore, id: string, drawn?: readonly string[])
     return { state: "known", children: drawn ? notEntering(node.children, new Set(drawn)) : node.children };
   }
   const grafted = own(node.key);
-  return grafted.state === "known" ? { state: "known", children: notEntering(grafted.children, new Set(drawn ?? pathOf(store.trees, id))) } : grafted;
+  return grafted.state === "known" ? { ...grafted, children: notEntering(grafted.children, new Set(drawn ?? pathOf(store.trees, id))) } : grafted;
 }
 
 /** What a card shows about its calls (docs/16-ui-redesign/04-node-cards.md §1, 05 §3.1). */

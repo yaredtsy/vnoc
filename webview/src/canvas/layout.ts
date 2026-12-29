@@ -116,6 +116,8 @@ export type Placed = {
   plus: number;
   /** what the footer says about its calls, on the right: nothing, a count, a spinner, a failure with Retry; null: nothing to say (04 §1) */
   callsFooter: CallsFooter;
+  /** why the tree this card's calls come from may be missing some (docs/43 §4.4): the card that owns the tree has them */
+  warnings: readonly string[];
   /** what a folder or a file holds directly, for its meta line */
   contents: Contents;
   collapsed: boolean;
@@ -168,6 +170,8 @@ function contentsOf(n: TreeNode): Contents {
 function size(n: TreeNode): number {
   return 1 + n.children.reduce((sum, c) => sum + size(c), 0);
 }
+
+const warningsOf = (calls: Calls | null): readonly string[] => (calls?.state === "known" ? (calls.warnings ?? []) : []);
 
 const unknownCalls = (): Calls => ({ state: "unknown" });
 const loadsNothing = (): string | null => null;
@@ -265,7 +269,7 @@ function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, co
     place({
       id: n.id, role: "node", key: n.id, kind: n.kind, name: n.name, path: n.path, line: n.range ? n.range.start.line + 1 : null, range,
       codeOpen: shown, width, codeH: heightOf(n.id), depth, x, y, parentId, inClass: n.kind === "function" && parentKind === "class",
-      childCount: n.children.length, callsChevron: look?.chevron ?? false, loads: language, chevronTip: unread ? readTip(language!) : null, plus: n.children.length + (look?.plus ?? 0), callsFooter: structural && footer?.state === "nothing" ? null : footer, contents: contentsOf(n),
+      childCount: n.children.length, callsChevron: look?.chevron ?? false, loads: language, chevronTip: unread ? readTip(language!) : null, plus: n.children.length + (look?.plus ?? 0), callsFooter: structural && footer?.state === "nothing" ? null : footer, warnings: warningsOf(calls), contents: contentsOf(n),
       collapsed: isCollapsed, syntaxError: n.syntax_error, docs: n.docs, link: n.link, call: null, siteRows: 0, heldBack: asked && isCollapsed,
     });
     if (isCollapsed) return;
@@ -301,7 +305,7 @@ function build(budget: number, root: TreeNode, expanded: ReadonlySet<string>, co
       place({
         id, role: "call", key: c.key, kind: c.kind, name: c.name, path: c.path ?? "", line: range ? range.start.line + 1 : null, range,
         codeOpen: shown, width, codeH: heightOf(id), depth, x, y, parentId, inClass: c.kind === "function" && callee?.parentKind === "class",
-        childCount: 0, callsChevron: look.chevron, loads: language, chevronTip: unread ? readTip(language!) : null, plus: look.plus ?? 0, callsFooter: look.unknown || c.marks.includes("recursive") ? null : callsFooter(calls), contents: noContents, collapsed, syntaxError: callee?.node.syntax_error ?? false,
+        childCount: 0, callsChevron: look.chevron, loads: language, chevronTip: unread ? readTip(language!) : null, plus: look.plus ?? 0, callsFooter: look.unknown || c.marks.includes("recursive") ? null : callsFooter(calls), warnings: warningsOf(calls), contents: noContents, collapsed, syntaxError: callee?.node.syntax_error ?? false,
         docs: callee?.node.docs ?? 0, link: callee?.node.link ?? null,
         call: { count: c.call_count, sites: c.call_sites, lines: c.call_sites.map((s) => s.start.line + 1), callerName: caller.name, callerPath: caller.path, look },
         siteRows, heldBack: expanded.has(id) && collapsed,

@@ -104,3 +104,10 @@ test("the spinner's tip says that the project is being loaded once it has been a
   assert.equal(footerChips(loading, none)[0].tip, "reading what it calls…");
   assert.equal(footerChips(loading, none, 0, "Rust")[0].tip, "the Rust project is being loaded…");
 });
+
+test("a tree's warnings are one chip before the calls' state, every sentence in its tip", () => {
+  const chips = footerChips({ ...base, callsFooter: { state: "nothing" }, warnings: ["no rust-src", "not fetched"] }, none);
+  assert.deepEqual(chips.map((c) => [c.kind, c.text]), [["warnings", "may miss calls"], ["calls", "calls nothing"]]);
+  assert.equal(chips[0].tip, "no rust-src\nnot fetched");
+  assert.deepEqual(footerChips({ ...base, warnings: [] }, none), []);
+});

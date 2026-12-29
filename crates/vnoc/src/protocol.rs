@@ -640,6 +640,9 @@ pub struct CallTreeResult {
     /// the index's revision the keys were mapped against; an answer older than the structure the editor shows is dropped
     pub revision: u64,
     pub root: CallTreeNode,
+    /// why the tree may be missing calls although it looks whole: the driver's sentences, as they are (docs/43 §4.4). Absent when there are none
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 impl Request for CallTree {

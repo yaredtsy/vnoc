@@ -213,6 +213,13 @@ impl Render for Calls {
             text.push_str(&format!("  {}\n", style::paint(style::dim(), "(no calls)")));
         }
         write_rows(&mut text, &self.rows, 1, self.depth_asked);
+        // why the tree may be missing calls (docs/43 §4.4): said with --quiet too, a tree that looks whole and is not is the worse answer
+        for warning in &self.result.warnings {
+            text.push_str(&format!(
+                "{} {warning}\n",
+                style::paint(style::warn(), "warning:")
+            ));
+        }
         text
     }
 }

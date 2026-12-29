@@ -405,3 +405,15 @@ test("wantedCalls: a selected function whose tree only a click may ask for is no
   assert.deepEqual(keys(wantedCalls(session, project, trees, () => true)), ["f:open"]);
   assert.deepEqual(keys(wantedCalls(sessionWith({ expanded: ["f"], selected: "f" }), project, trees, () => true)), ["f:open"]);
 });
+
+test("callsOf: a tree's warnings belong to what draws its root's calls: its function, and a cut node it is grafted under; not its other calls", () => {
+  const trees = {
+    [OWNER]: { root: tree, warnings: ["no rust-src"] },
+    "order.py::order": { root: orderTree, warnings: ["not fetched"] },
+  };
+  const warningsOf = (c: ReturnType<typeof callsOf>) => (c.state === "known" ? (c.warnings ?? []) : c.state);
+  assert.deepEqual(warningsOf(callsOf({ trees }, OWNER)), ["no rust-src"]);
+  assert.deepEqual(warningsOf(callsOf({ trees }, callId(OWNER, ["order.py::order"]))), [], "a call of the tree, not its owner");
+  const cut = { [OWNER]: { root: cutTree }, "order.py::order": { root: orderTree, warnings: ["not fetched"] } };
+  assert.deepEqual(warningsOf(callsOf({ trees: cut }, callId(OWNER, [cutTree.children[0].key!]))), ["not fetched"]);
+});

@@ -30,7 +30,7 @@ function ChipView({ tip, onClick, className, children }: { tip: string; onClick?
       >
         {children}
       </TooltipTrigger>
-      <TooltipContent>{tip}</TooltipContent>
+      <TooltipContent className="whitespace-pre-line">{tip}</TooltipContent>
     </Tooltip>
   );
 }
@@ -57,6 +57,9 @@ function CallsState({ chip, onRetry }: { chip: Chip; onRetry: () => void }) {
   }
   return <ChipView tip={chip.tip}>{chip.text}</ChipView>;
 }
+
+/** What is about the calls stands on the right. */
+const onTheRight = (c: Chip): boolean => c.kind === "calls" || c.kind === "warnings";
 
 /** The counts of `footerChips`, always in the same place. Draws only: which chips, their text and tips are decided there. */
 export function NodeFooter({ node, contextId }: { node: Placed; contextId: string }) {
@@ -92,6 +95,12 @@ export function NodeFooter({ node, contextId }: { node: Placed; contextId: strin
         return <ChipView key={c.kind} tip={c.tip} className="text-[color:var(--card-selected)]">{c.text}</ChipView>;
       case "cursor":
         return <ChipView key={c.kind} tip={c.tip} className="text-[color:var(--card-cursor)]">{c.text}</ChipView>;
+      case "warnings": // the tree may be missing calls (docs/43 §4.4): a fact, its sentences in the tip
+        return (
+          <ChipView key={c.kind} tip={c.tip} className="text-[color:var(--vscode-editorWarning-foreground)]">
+            <Codicon name="warning" className="text-[12px]" /> {c.text}
+          </ChipView>
+        );
       case "calls":
         return <CallsState key={c.kind} chip={c} onRetry={() => node.key !== null && void request("retryCalls", { key: node.key }).catch(() => {})} />;
       default: {
@@ -109,9 +118,9 @@ export function NodeFooter({ node, contextId }: { node: Placed; contextId: strin
       <div className="flex-none" style={{ height: LINE_H, background: "color-mix(in srgb, var(--card-border) 60%, transparent)" }} />
       {/* 23 px; the card's own 1 px border is inside its 80, so with nothing taller above, the footer gives up the last 2 */}
       <div className="flex min-h-[21px] flex-[0_1_auto] items-center gap-0.5 pr-1.5 text-muted-foreground" style={{ height: FOOTER_H, paddingLeft: NAME_X - CHIP_PAD }}>
-        {chips.filter((c) => c.kind !== "calls").map(draw)}
+        {chips.filter((c) => !onTheRight(c)).map(draw)}
         <span className="min-w-0 flex-1" />
-        {chips.filter((c) => c.kind === "calls").map(draw)}
+        {chips.filter(onTheRight).map(draw)}
       </div>
     </>
   );
