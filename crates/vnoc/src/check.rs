@@ -296,7 +296,7 @@ pub fn check(index: &Index, project: &Project, only: Option<&[RepoPath]>) -> Vec
                 marker_words(lost.kind),
                 lost.id
             ),
-            fix_lines: vec![format!("vnoc repair {location}")],
+            fix_lines: vec![format!("vnoc repair {}", crate::quote::shell(&location))],
             path: below(prefix, &lost.path),
             message: format!(
                 "the {} of {location} is gone (ID {}): the node was found by its name only",

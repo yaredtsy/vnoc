@@ -11,6 +11,7 @@ use crate::cli::out::{self, Render};
 use crate::cli::project::{open_from, open_without_driver};
 use crate::cli::style;
 use crate::cli::{Failure, Global};
+use crate::quote;
 use crate::tours::check::{self, Answer, Code, Mode, Recorded, Source};
 use crate::tours::on::{self, Map, Query};
 use crate::tours::place::{self, At, By, Move, Place};
@@ -413,7 +414,7 @@ impl Render for Listed {
     fn text(&self, quiet: bool) -> String {
         if self.tours.is_empty() {
             if let Some(on) = &self.on {
-                return format!("no tours on {on}\n");
+                return format!("no tours on {}\n", quote::shell(on));
             }
             let mut text = "no tours\n".to_string();
             if !quiet {

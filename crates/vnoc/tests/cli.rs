@@ -2090,7 +2090,7 @@ fn tree_where_keeps_the_nodes_a_query_finds_by_name_or_by_a_note() {
     // the nested def too: its qualified name holds the word
     assert_eq!(
         by_name,
-        "function  billing/charge.py::retry_charge\nfunction  billing/charge.py::retry_charge.<locals>.one_try\n"
+        "function  billing/charge.py::retry_charge\nfunction  \"billing/charge.py::retry_charge.<locals>.one_try\"\n"
     );
     // by a note: `finance` is in the note of `rate_for`, not in any name
     let by_note = stdout_of(&root, &["tree", "--where", "finance", "--flat"]);
@@ -2300,7 +2300,7 @@ fn find_prints_nodes_with_both_lines_and_the_id_and_docs_with_a_highlighted_snip
     let shown = stdout_of(&root, &["find", "retry"]);
     assert!(
         shown.starts_with(
-            "nodes (2)\n  function  billing/charge.py::retry_charge   lines 11-22\n  function  billing/charge.py::retry_charge.<locals>.one_try   lines 14-15\n"
+            "nodes (2)\n  function  billing/charge.py::retry_charge   lines 11-22\n  function  \"billing/charge.py::retry_charge.<locals>.one_try\"   lines 14-15\n"
         ),
         "{shown}"
     );
@@ -2465,7 +2465,7 @@ fn grep_gives_a_hit_to_the_innermost_def_and_one_outside_every_def_to_the_file()
     let shown = stdout_of(&root, &["grep", "gateway.charge"]);
     assert_eq!(
         shown,
-        "function  billing/charge.py::retry_charge.<locals>.one_try   lines 14-15   1 hit\n  15  \x20       return gateway.charge(order.total)\n\n1 node · 1 hit\n"
+        "function  \"billing/charge.py::retry_charge.<locals>.one_try\"   lines 14-15   1 hit\n  15  \x20       return gateway.charge(order.total)\n\n1 node · 1 hit\n"
     );
     // a hit outside every def goes to the file, and the file comes before its defs
     let shown = stdout_of(&root, &["grep", "MAX_ATTEMPTS", "billing"]);
@@ -14091,7 +14091,10 @@ fn typescript_names_with_hash_quotes_and_brackets_are_named_by_the_cli_and_found
         let shown = ts_ok(&root, &["show", key]);
         let header = shown.lines().next().unwrap();
         assert!(
-            header.ends_with(&format!("{key}   lines {first}-{last}")),
+            header.ends_with(&format!(
+                "{}   lines {first}-{last}",
+                vnoc::quote::shell(key)
+            )),
             "show {key}: {header}"
         );
     }

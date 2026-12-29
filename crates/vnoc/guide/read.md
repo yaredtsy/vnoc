@@ -30,7 +30,8 @@ The upstream payload is parsed once to find the number and again, with the lines
 
 ## Naming a node
 Four ways to one node: `orders/service.py::OrderService.parse_order`, `orders/service.py:12` (the innermost def holding line 12), its ID
-`31ZBQ9NKY1E881TZWC2CJCN35H`, or a path (a file or a folder). A wrong name is an error with a suggestion, exit 2:
+`31ZBQ9NKY1E881TZWC2CJCN35H`, or a path (a file or a folder). `Type::method` works without its file, and several matches are listed; put a name with
+`<` or a space in quotes. A wrong name is an error with a suggestion, exit 2:
 
 ```
 vnoc show billing/tax.py::rate_fro  # exit 2

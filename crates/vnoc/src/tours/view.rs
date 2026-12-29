@@ -3,6 +3,7 @@
 //! Nothing here looks at the code: no check, no find. A stop whose node is gone prints as it was written, and says nothing yet (that is the next
 //! step). The values are structs that serialize (`--json`), and the text is made from the same values, so the two cannot differ.
 
+use crate::quote;
 use serde::{Deserialize, Serialize};
 use vnoc_domain::{LocationKey, NodeKind};
 
@@ -913,7 +914,7 @@ pub fn outline_text(tour: &Tour, view: &TourView, with_text: bool) -> String {
                 if s.qualname.is_empty() {
                     s.path.clone()
                 } else {
-                    format!("{}::{}", s.path, s.qualname)
+                    quote::shell(&format!("{}::{}", s.path, s.qualname)).into_owned()
                 }
             } else if let Some(now) = &s.now {
                 match now.lines {

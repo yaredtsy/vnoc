@@ -14,6 +14,7 @@ use super::out::{self, Render};
 use super::project::open_from;
 use super::{Failure, Format, Global, style};
 use crate::grep::{DocHits, HitLine, NodeHits, grep, grep_docs};
+use crate::quote;
 
 pub async fn run(global: &Global, args: &GrepArgs) -> Result<(), Failure> {
     let re = RegexBuilder::new(&args.pattern)
@@ -36,10 +37,12 @@ pub async fn run(global: &Global, args: &GrepArgs) -> Result<(), Failure> {
             }
             Ok(Target::Missing(missing)) => errors.push((
                 arg,
-                NodeError::new(
-                    "missing",
-                    format!("{} is Missing: there is no code to search", missing.was),
-                ),
+                NodeError::naming("missing", |say| {
+                    format!(
+                        "{} is Missing: there is no code to search",
+                        say(&missing.was)
+                    )
+                }),
             )),
             Err(error) => errors.push((arg, error)),
         }
@@ -246,7 +249,7 @@ impl Render for Grep {
             text.push_str(&format!(
                 "{}  {}",
                 style::paint(style::dim(), kind_word(node.kind)),
-                style::paint(style::location(), &node.location)
+                style::paint(style::location(), quote::shell(&node.location))
             ));
             if let Some([a, b]) = node.lines {
                 text.push_str(&format!(
@@ -272,7 +275,7 @@ impl Render for Grep {
         }
         for doc in self.docs.iter().flatten() {
             let on = match &doc.location {
-                Some(location) => style::paint(style::location(), location),
+                Some(location) => style::paint(style::location(), quote::shell(location)),
                 None => format!("{} {}", style::paint(style::dim(), "ID"), doc.node_id),
             };
             // the doc's path is a long fact of its own (03 §11): on the line under the row

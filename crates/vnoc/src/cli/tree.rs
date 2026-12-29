@@ -14,6 +14,7 @@ use super::out::{self, Render};
 use super::project::open_from;
 use super::{Failure, Format, Global, style};
 use crate::index::{Counts, Kind, KindSel, Lookups, Node, Row, TreeOptions, tree_view};
+use crate::quote;
 
 pub async fn run(global: &Global, args: &TreeArgs) -> Result<(), Failure> {
     let opened = open_from(global).await?;
@@ -123,13 +124,13 @@ pub async fn run(global: &Global, args: &TreeArgs) -> Result<(), Failure> {
             }
             Ok(Target::Missing(missing)) => {
                 failed = true;
-                let error = NodeError::new(
-                    "missing",
+                let error = NodeError::naming("missing", |say| {
                     format!(
                         "{} is Missing: there is no tree (vnoc show {} reads its docs)",
-                        missing.was, missing.id
-                    ),
-                );
+                        say(&missing.was),
+                        missing.id
+                    )
+                });
                 all.report(arg, error, global);
             }
             Err(error) => {
@@ -300,7 +301,7 @@ impl Tree {
             return format!(
                 "{}  {}{sig}{tail}{titles}\n",
                 style::paint(style::dim(), kind_word(row.kind)),
-                style::paint(style::location(), &row.location)
+                style::paint(style::location(), quote::shell(&row.location))
             );
         }
         let indent = "  ".repeat(row.depth);

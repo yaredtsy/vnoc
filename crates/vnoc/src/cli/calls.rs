@@ -14,6 +14,7 @@ use super::{Failure, Global, style};
 use crate::calls::{self, CallsError};
 use crate::index::Kind;
 use crate::protocol::{CallTreeNode, CallTreeResult};
+use crate::quote;
 
 pub async fn run(global: &Global, args: &CallsArgs) -> Result<(), Failure> {
     let opened = open_from(global).await?;
@@ -23,13 +24,12 @@ pub async fn run(global: &Global, args: &CallsArgs) -> Result<(), Failure> {
         Ok(Target::Missing(missing)) => {
             return refused(
                 global,
-                NodeError::new(
-                    "missing",
+                NodeError::naming("missing", |say| {
                     format!(
                         "calls start at a function or a class: {} is Missing (its code is gone)",
-                        missing.was
-                    ),
-                ),
+                        say(&missing.was)
+                    )
+                }),
             );
         }
         Err(error) => return refused(global, error),
@@ -37,14 +37,13 @@ pub async fn run(global: &Global, args: &CallsArgs) -> Result<(), Failure> {
     if matches!(node.kind, Kind::File | Kind::Folder) {
         return refused(
             global,
-            NodeError::new(
-                "not_a_def",
+            NodeError::naming("not_a_def", |say| {
                 format!(
                     "calls start at a function or a class: {} is a {}",
-                    node.location(),
+                    say(&node.location()),
                     kind_word(node.kind)
-                ),
-            ),
+                )
+            }),
         );
     }
     let result = calls::tree_for(
@@ -122,11 +121,14 @@ struct Row {
 /// the index does not know is **outside the project** when the driver gave it no file, and **not in the index** when it did (an ignored file).
 fn name_and_place(node: &CallTreeNode, known: Option<String>) -> (String, String) {
     match (known, &node.path) {
-        (Some(location), _) => (node.name.clone(), location),
+        (Some(location), _) => (node.name.clone(), quote::shell(&location).into_owned()),
         (None, None) => (node.qualname.clone(), "(outside the project)".to_string()),
         (None, Some(path)) => (
             node.name.clone(),
-            format!("{path}::{} (not in the index)", node.qualname),
+            format!(
+                "{} (not in the index)",
+                quote::shell(&format!("{path}::{}", node.qualname))
+            ),
         ),
     }
 }
@@ -192,7 +194,10 @@ fn write_rows(text: &mut String, rows: &[Row], level: usize, depth: u32) {
                 "{indent}  {}\n",
                 style::paint(
                     style::dim(),
-                    format!("… (deeper: vnoc calls {location} --depth {depth})")
+                    format!(
+                        "… (deeper: vnoc calls {} --depth {depth})",
+                        quote::shell(location)
+                    )
                 )
             ));
         }

@@ -3,6 +3,7 @@
 //! The parse and the lookup are `node_ref`'s, the same two functions the search box uses; this file adds what only a command line has: the current
 //! folder, `-` for standard input, several nodes in one call with each error printed in its place, and the sentences of §4.
 
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -19,6 +20,7 @@ use super::{Failure, Format, Global, out, style};
 use crate::index::{Index, Node};
 use crate::node_ref::{self, Found, NodeRef, Why, is_absolute};
 use crate::project::Project;
+use crate::quote;
 use crate::search::{self, CorpusSlot};
 use crate::suggest::{Suggestion, suggest};
 use crate::userdata::{DocFormat, UserData};
@@ -30,9 +32,16 @@ pub struct NodeError {
     /// one line, as `--json` has always had it: the sentence, then the hints after ` · ` (the text output does not print this: it puts them under
     /// the sentence)
     pub message: String,
-    /// the sentence alone
+    /// the sentence alone, as the text prints it: a location in it quoted for a shell
     said: String,
     pub hints: Option<Hints>,
+}
+
+/// How a sentence writes a location: see [`NodeError::naming`].
+pub type Say = fn(&str) -> Cow<'_, str>;
+
+fn as_it_is(location: &str) -> Cow<'_, str> {
+    Cow::Borrowed(location)
 }
 
 /// A list a sentence is followed by: what the name may have meant, what was found, what the file has, the files a name is. One per line in the text.
@@ -58,18 +67,26 @@ impl NodeError {
         }
     }
 
-    /// A sentence and a list under it. `joined` is how the one-line `message` introduces the list (` · did you mean: `).
-    fn with_hints(why: &'static str, said: String, joined: &str, hints: Hints) -> NodeError {
-        let mut line = format!("{said}{joined}{}", hints.items.join(" · "));
-        if hints.more > 0 {
-            line.push_str(&format!(" · and {} more", hints.more));
-        }
+    /// A sentence that names locations. `say` writes it, and is given how to write each one: as it is for `--json`, and quoted as a shell takes it
+    /// for the text (`quote::shell`).
+    pub fn naming(why: &'static str, say: impl Fn(Say) -> String) -> NodeError {
         NodeError {
             why,
-            said,
-            message: line,
-            hints: Some(hints),
+            message: say(as_it_is),
+            said: say(quote::shell),
+            hints: None,
         }
+    }
+
+    /// The sentence with a list under it. `joined` is how the one-line `message` introduces the list (` · did you mean: `).
+    fn hinted(mut self, joined: &str, hints: Hints) -> NodeError {
+        self.message = format!("{}{joined}{}", self.message, hints.items.join(" · "));
+        if hints.more > 0 {
+            self.message
+                .push_str(&format!(" · and {} more", hints.more));
+        }
+        self.hints = Some(hints);
+        self
     }
 
     /// The error as `--json` has it: `message` is one line, and `hints` (an addition) is the list.
@@ -85,7 +102,13 @@ impl NodeError {
     pub fn print(&self) {
         out::error(&self.said);
         if let Some(hints) = &self.hints {
-            out::hints(&hints.lead, &hints.items, hints.more);
+            // what is listed is pasted back as an argument: locations and files (an ID needs no quotes, and gets none)
+            let items: Vec<String> = hints
+                .items
+                .iter()
+                .map(|item| quote::shell(item).into_owned())
+                .collect();
+            out::hints(&hints.lead, &items, hints.more);
         }
     }
 }
@@ -245,9 +268,10 @@ impl<'a> Lookup<'a> {
             .take(LISTED)
             .filter_map(|id| self.tree.find(id).map(Node::location))
             .collect();
-        NodeError::with_hints(
-            "ambiguous",
-            format!("{asked} names {} nodes", ids.len()),
+        NodeError::naming("ambiguous", |say| {
+            format!("{} names {} nodes", say(asked), ids.len())
+        })
+        .hinted(
             ": ",
             Hints {
                 lead: "name one of".into(),
@@ -387,19 +411,22 @@ impl<'a> Lookup<'a> {
     /// The sentence of 02 §4 for `why`. Every hint in it can be pasted back as the argument.
     fn explain(&self, why: &Why, r: &NodeRef) -> NodeError {
         let root = self.opened.project.open_dir().display();
-        let plain = |slug: &'static str, message: String| NodeError::new(slug, message);
+        let did_you_mean = |items, more| Hints {
+            lead: "did you mean".into(),
+            items,
+            more,
+        };
         match why {
             Why::NoDef { path, name } if name.is_empty() => {
-                plain("no_def", format!("no node at {path}"))
+                NodeError::naming("no_def", |say| format!("no node at {}", say(path)))
             }
             Why::NoDef { path, name } => {
-                let said = format!("no node at {path}::{name}");
+                let place = format!("{path}::{name}");
+                let said = NodeError::naming("no_def", |say| format!("no node at {}", say(&place)));
                 let asked = r.clone().with_path(path.clone());
                 match self.suggestion(&asked, 3) {
                     // what the named file has: the sentence says whose
-                    (Suggestion::Has(_), items, more) => NodeError::with_hints(
-                        "no_def",
-                        said,
+                    (Suggestion::Has(_), items, more) => said.hinted(
                         &format!(" · {} has: ", base_name(path)),
                         Hints {
                             lead: format!("{} has:", base_name(path)),
@@ -407,33 +434,16 @@ impl<'a> Lookup<'a> {
                             more,
                         },
                     ),
-                    (Suggestion::Nothing, _, _) => plain("no_def", said),
-                    (_, items, more) => NodeError::with_hints(
-                        "no_def",
-                        said,
-                        " · did you mean: ",
-                        Hints {
-                            lead: "did you mean".into(),
-                            items,
-                            more,
-                        },
-                    ),
+                    (Suggestion::Nothing, _, _) => said,
+                    (_, items, more) => said.hinted(" · did you mean: ", did_you_mean(items, more)),
                 }
             }
             Why::NoName(name) => {
-                let said = format!("no node named {name}");
+                let said =
+                    NodeError::naming("no_def", |say| format!("no node named {}", say(name)));
                 match self.suggestion(r, 5) {
-                    (Suggestion::Nothing, _, _) => plain("no_def", said),
-                    (_, items, more) => NodeError::with_hints(
-                        "no_def",
-                        said,
-                        " · did you mean: ",
-                        Hints {
-                            lead: "did you mean".into(),
-                            items,
-                            more,
-                        },
-                    ),
+                    (Suggestion::Nothing, _, _) => said,
+                    (_, items, more) => said.hinted(" · did you mean: ", did_you_mean(items, more)),
                 }
             }
             Why::NoFile(text) => {
@@ -446,9 +456,7 @@ impl<'a> Lookup<'a> {
                 };
                 match found {
                     Some((Suggestion::Found(_) | Suggestion::Near(_), items, more)) => {
-                        NodeError::with_hints(
-                            "no_file",
-                            format!("\"{text}\" names no file"),
+                        NodeError::new("no_file", format!("\"{text}\" names no file")).hinted(
                             " · found: ",
                             Hints {
                                 lead: "found".into(),
@@ -457,23 +465,24 @@ impl<'a> Lookup<'a> {
                             },
                         )
                     }
-                    _ => plain("no_file", format!("no file {text}")),
+                    _ => NodeError::naming("no_file", |say| format!("no file {}", say(text))),
                 }
             }
-            Why::NotRead(path) => plain(
-                "not_read",
+            Why::NotRead(path) => NodeError::naming("not_read", |say| {
                 format!(
-                    "{path} is not read by V-NOC (it reads Python files that git does not ignore)"
-                ),
-            ),
-            Why::Failed { path, message } => {
-                plain("failed", format!("{path} could not be read: {message}"))
-            }
+                    "{} is not read by V-NOC (it reads Python files that git does not ignore)",
+                    say(path)
+                )
+            }),
+            Why::Failed { path, message } => NodeError::naming("failed", |say| {
+                format!("{} could not be read: {message}", say(path))
+            }),
             Why::Ambiguous { name, files } => {
                 let shown: Vec<String> = files.iter().take(5).cloned().collect();
-                NodeError::with_hints(
-                    "ambiguous",
-                    format!("{name} names {} files", files.len()),
+                NodeError::naming("ambiguous", |say| {
+                    format!("{} names {} files", say(name), files.len())
+                })
+                .hinted(
                     ": ",
                     Hints {
                         lead: "name one of".into(),
@@ -482,18 +491,17 @@ impl<'a> Lookup<'a> {
                     },
                 )
             }
-            Why::PastEnd { path, lines } => plain(
-                "past_end",
+            Why::PastEnd { path, lines } => NodeError::naming("past_end", |say| {
                 format!(
-                    "{path} has {lines} line{}",
+                    "{} has {lines} line{}",
+                    say(path),
                     if *lines == 1 { "" } else { "s" }
-                ),
-            ),
-            Why::NoId(id) => plain("no_id", format!("no node has the ID {id}")),
-            Why::Outside(path) => plain(
-                "outside",
-                format!("{path} is outside this project (root: {root})"),
-            ),
+                )
+            }),
+            Why::NoId(id) => NodeError::new("no_id", format!("no node has the ID {id}")),
+            Why::Outside(path) => NodeError::naming("outside", |say| {
+                format!("{} is outside this project (root: {root})", say(path))
+            }),
         }
     }
 

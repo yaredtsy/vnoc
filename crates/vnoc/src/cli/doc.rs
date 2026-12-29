@@ -19,6 +19,7 @@ use super::show::{head_line, missing_line};
 use super::{Failure, Global, style};
 use crate::index::Node;
 use crate::node_ref::{self, NodeRef};
+use crate::quote;
 use crate::userdata::{DocFormat, UserData, after_frontmatter, page_markdown};
 
 pub async fn run(global: &Global, command: &DocCommand) -> Result<(), Failure> {
@@ -195,7 +196,7 @@ impl Render for DocsAnswer {
                 };
                 if bodies.is_empty() {
                     let match_ = if self.narrowed { " match" } else { "" };
-                    return format!("no docs on {}{match_}\n", self.name());
+                    return format!("no docs on {}{match_}\n", quote::shell(&self.name()));
                 }
                 // the node's header first, as `show` prints it (a Missing node: its MISSING line), then the notes
                 let notes = bodies
@@ -536,18 +537,17 @@ fn named(name: &str, docs: &[Doc], file: &str) -> Result<String, NodeError> {
                     .collect::<Vec<_>>()
                     .join(" · ")
             };
-            Err(NodeError::new(
-                "no_doc",
-                format!("no doc named {file} on {name}: it has {have}"),
-            ))
+            Err(NodeError::naming("no_doc", |say| {
+                format!("no doc named {file} on {}: it has {have}", say(name))
+            }))
         }
-        _ => Err(NodeError::new(
-            "no_doc",
+        _ => Err(NodeError::naming("no_doc", |say| {
             format!(
-                "two docs on {name} are called {file}: {}; name it with its ending",
+                "two docs on {} are called {file}: {}; name it with its ending",
+                say(name),
                 fits.join(" · ")
-            ),
-        )),
+            )
+        })),
     }
 }
 
@@ -573,14 +573,16 @@ pub(super) fn choose_doc(name: &str, docs: Vec<Doc>, file: Option<&str>) -> Resu
                 .expect("found above"))
         }
         (None, 1) => Ok(docs.into_iter().next().expect("one")),
-        (None, 0) => Err(NodeError::new("no_doc", format!("no docs on {name}"))),
-        (None, n) => Err(NodeError::new(
-            "no_doc",
+        (None, 0) => Err(NodeError::naming("no_doc", |say| {
+            format!("no docs on {}", say(name))
+        })),
+        (None, n) => Err(NodeError::naming("no_doc", |say| {
             format!(
-                "{name} has {n} docs: name one of {} (the file name goes after the node)",
+                "{} has {n} docs: name one of {} (the file name goes after the node)",
+                say(name),
                 have(&docs)
-            ),
-        )),
+            )
+        })),
     }
 }
 

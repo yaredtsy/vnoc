@@ -14,6 +14,7 @@ use super::out::Render;
 use super::project::open_from;
 use super::{Failure, Global, style};
 use crate::index::Node;
+use crate::quote;
 use crate::source;
 
 /// Code longer than this is cut unless `--full`.
@@ -104,10 +105,9 @@ fn node_view(lookup: &Lookup, node: &Node, args: &ShowArgs) -> Result<NodeView, 
     let code = match node.range {
         Some(range) if !args.no_code => {
             let excerpt = source::excerpt(&file_of(lookup, node), &range, 0).map_err(|e| {
-                NodeError::new(
-                    "unreadable",
-                    format!("{} could not be read: {e}", node.path),
-                )
+                NodeError::naming("unreadable", |say| {
+                    format!("{} could not be read: {e}", say(&node.path))
+                })
             })?;
             let cut = if args.full {
                 0
@@ -162,7 +162,10 @@ pub fn docs_block(docs: &[Doc], read: &str, quiet: bool) -> String {
     if !docs.is_empty() && !quiet {
         text.push_str(&format!(
             "  {}\n",
-            style::paint(style::dim(), format!("→ vnoc doc read {read}"))
+            style::paint(
+                style::dim(),
+                format!("→ vnoc doc read {}", quote::shell(read))
+            )
         ));
     }
     text
@@ -201,7 +204,7 @@ pub fn head_line(
     let mut head = format!(
         "{}  {}",
         style::paint(style::dim(), kind),
-        style::paint(style::subject(), location)
+        style::paint(style::subject(), quote::shell(location))
     );
     if let Some([a, b]) = lines {
         head.push_str(&format!(
@@ -235,7 +238,7 @@ impl Render for NodeView {
                 } else {
                     format!(
                         "… {more} more {lines} (vnoc code {}, or --full)",
-                        self.location
+                        quote::shell(&self.location)
                     )
                 };
                 text.push_str(&format!("  {}\n", style::paint(style::dim(), said)));
@@ -275,7 +278,7 @@ pub fn missing_line(was: &str, node_id: &str, docs: usize) -> String {
         "{}  {} {}  {} {node_id}  {} {}",
         style::paint(style::alert(), "MISSING"),
         style::paint(style::dim(), "was"),
-        style::paint(style::location(), was),
+        style::paint(style::location(), quote::shell(was)),
         style::paint(style::dim(), "ID"),
         style::paint(style::dim(), "docs"),
         style::num(docs)
