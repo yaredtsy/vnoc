@@ -196,6 +196,10 @@ Whatever path leads there (a restored session, a 300-function file, Expand All B
 | drawing | React Flow's `onlyRenderVisibleElements`: cards and edges off screen are not in the page |
 | asking | probes and the prefetch go to the cards **on screen** (the viewport plus one screen's margin), reported by the page after a pan settles (300 ms). Full trees are fetched for every open function of the current root's set, also one the budget drew closed: its family's size is only known from its tree, and the set grows only by clicks, Reveal and Expand All Below (500 at most) |
 
+### 6.2 The tree grows
+
+When a card is opened and the layout adds cards under a card that was already drawn, the cards below glide to their new rows (about 220 ms, ease-out), then each new call's line draws itself from its caller to its card (about 260 ms; a call edge stays dashed and in its own colour) and the card comes in at the line's end. New cards start one after another, top to bottom, 35 ms apart, the last at most 350 ms after the first. Closing makes the cards below glide back; the closed ones just go. The layout is in the state at once (the camera, Fit View, the reveal and the remembered viewport use the final places); only the drawing travels, and a card the person is dragging is never moved. There is no motion at the first drawing, at a change of context or Focus, when a refresh or an edit brings the layout, in a tour, with reduced motion, or with more than 150 cards. What moves is decided in `canvas/growth.ts` (pure, with tests); `canvas/Growing.tsx` draws it.
+
 ## 7. Keys
 
 From 10/06 §7, kept: `↑` `↓` previous / next card, `←` the parent, `→` open or the first child, `Space` open / close, `Esc` clear the selection,

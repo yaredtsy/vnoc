@@ -78,7 +78,7 @@ export function planGrowth(input: { seen: readonly Spot[]; rows: readonly Row[];
 
 const clamp = (t: number): number => Math.min(1, Math.max(0, t));
 /** Ease-out: quick at first, settling. */
-export const easeOut = (t: number): number => 1 - (1 - clamp(t)) ** 3;
+export const easeOut = (t: number): number => 1 - (1 - clamp(t)) ** 2;
 
 /** Where a card is drawn `ms` after the plan started, and how opaque; null when the plan does not move it. */
 export function cardAt(plan: Growth, id: string, ms: number): { x: number; y: number; opacity: number } | null {
