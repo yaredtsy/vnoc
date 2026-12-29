@@ -1,7 +1,7 @@
 # 43. The Rust driver
 
 Rust is the fourth language. Written 2026-12-29 from `language_driver_rs` at its tag `rust-v0.2.0`, which that side made for this driver to
-be written against. **R1, R2, R3a, R3b and R3c are built** (§8); R4 is not.
+be written against. **R1 to R4 are built** (§8); the merge and the tag `v0.7.0` are left.
 
 ```
 rust
@@ -24,7 +24,8 @@ rust
     ├── R2
     ├── R3a
     ├── R3b
-    └── R3c
+    ├── R3c
+    └── R4
 ```
 
 ## 1. What has to change
@@ -174,7 +175,7 @@ TypeScript's rules (three sessions, a 20 s deadline from arrival, 30 s in the co
    - `vnoc tour route` and `vnoc calls` are a person's.
    - A tree that is open stays asked for, as today: after an edit, and when VS Code starts with it open. The person opened it, and can close it.
 
-The CLI starts a driver per command, so `vnoc calls` on Rust pays the open every time: about 3 – 13 s. That is accepted for this release,
+The CLI starts a driver per command, so `vnoc calls` on Rust pays the open every time: about 3 – 13 s, and 19 – 22 s on ruff. That is accepted for this release,
 measured in R3b, and written in `vnoc guide` so an agent asks for one deep tree and not ten shallow ones.
 
 ### 4.4 A load can succeed with holes
@@ -232,7 +233,7 @@ One prompt at a time, each reviewed before the next. Branch `rust-driver` from `
 | **R3a** (built, §8) | the core, the CLI and the canvas get ready for a slow language that runs tools: `runsTools` and trust (§4.2), `callTreeSeconds` and `background` (§4.3), `warnings` (§4.4), with a stand-in driver. No engine, so no disk is needed | with the stand-in: an untrusted folder sends the driver no call tree request; a canvas that is only looked at sends background ones only; warnings are on the card, in the CLI's text and in `--json` |
 | **R3b** (built, §8) | two corrections to R3a (the trust message once, §4.2; the dialog's sizes in the background, §4.3), then the driver's call trees: `rust-analysis`, the worker, the sessions (§4.3), the stack (§4.6), the sentence in `vnoc guide` | trees in every workspace of V-NOC's own repository; a restricted folder runs nothing (a test with the `rustc-wrapper` folder) |
 | **R3c** (built, §8) | corrections to R3b: a session is known by what it holds, a file that is not compiled says so (§4.3 point 1); 300 s; the driver ends at once | a `#[cfg]`-off file loads nothing and carries the warning; a stray package asked first does not make each crate load the workspace again; stdin closed during a load ends the driver within 2 s |
-| **R4** | release: notices, README, `vnoc guide`, the extension's description and keywords, CHANGELOG, version bump; a by-hand look on V-NOC and one large project | the user's go, then the tag |
+| **R4** (built, §8) | release: notices, README, `vnoc guide`, the extension's description and keywords, CHANGELOG, version bump; a by-hand look on V-NOC and one large project | the user's go, then the tag |
 
 R1 is useful alone (docs on Rust code), and R2 needs only R1. If R3 takes longer than expected, R1 + R2 can be released without call trees.
 
@@ -247,10 +248,11 @@ info off for dependencies. The Mac had 3.1 GB free after R2 (2026-12-29): enough
 
 For the README and `vnoc guide`, in these words or shorter:
 
-- **A call through a trait object or a generic** (`Box<dyn Writer>`, `W: Writer`) stops at the trait: which `impl` runs is not known. A concrete
-  type is followed. This is the analyzer's next layer, and later pins improve it with no change here.
-- **A `macro_rules!` macro** has no card. A call its body makes to the project's code is shown under the function that uses the macro.
-- **What a proc macro generates**: derives and attribute macros are not run. On terminusdb about 2% of calls.
+- **A call through a trait object or a generic** (`Box<dyn Writer>`, `W: Writer`) stops at the trait: which `impl` runs is not known. If
+  the trait's method has a default body, the tree follows the default, also where the type in use overrides it. A concrete type is followed. This is the analyzer's next layer, and later pins improve it with no change here.
+- **A `macro_rules!` macro** has no card. A call its body makes to the project's code is shown under the function that uses the macro. A
+  function that a macro writes (as `bitflags!` does) has no card.
+- **What a proc macro or a build script generates**: neither is run. On terminusdb about 2% of calls.
 - **Operators, `?`, `for` and `Drop`** that run the project's code.
 - **Code a `#[cfg]` turns off** on this machine has a card and no calls.
 
@@ -258,13 +260,11 @@ For the README and `vnoc guide`, in these words or shorter:
 
 - **After the release: `--depth`.** A function that is also called higher up is drawn one level deeper than asked, in every language: the budget
   limits what is analysed and not what is drawn. The core can cut the tree it prints.
-- **On CI: Windows.** The trust test's wrapper is a `.cmd` file there and has never run.
-- **R4: licences.** The opening text of `scripts/notices.mjs` must name the Rust driver and rust-analyzer. rust-analyzer is MIT OR Apache-2.0 and `cargo about` covers it; the analyzer's root `NOTICE` is copied by the rule of docs/30
-  §4.6.
 
 ## 8. As built
 
-CI passed on macOS, Linux and Windows with R1, R2 and R3a together (PR #49, `e1fce9d3`, 2026-12-29).
+CI passed on macOS, Linux and Windows with R1, R2 and R3a together (PR #49, `e1fce9d3`, 2026-12-29), and with R3b and R3c
+(`79e72fc1`, the same day): the trust test with the real driver ran on all three.
 
 ### R1
 
@@ -307,7 +307,7 @@ driver), `08c1918d` (trust), `b33f2e71` (the canvas), `cb986156` (warnings), `53
 ### R3b
 
 `aaabdb2a`, `33f61b71` (the two corrections), `e03ce263`, `95cd891b` (the engine), `8a8d07bc` (the toolchain), `435bb2aa` (trust with the real
-driver), `e2dfd35f` (thin LTO), `2fed077f` (the guide), `6cba515c`. Reviewed 2026-12-29; CI has not run it yet.
+driver), `e2dfd35f` (thin LTO), `2fed077f` (the guide), `6cba515c`. Reviewed 2026-12-29.
 
 - **Trees in all five workspaces**, 4.4 – 11.9 s for `vnoc calls`, the same with the short `PATH` of an editor started from the Dock.
 - **Before the first click** the driver is 3.7 MB and runs no `cargo`. After it, the tree came in about 9 s and the counts filled in.
@@ -322,7 +322,7 @@ driver), `e2dfd35f` (thin LTO), `2fed077f` (the guide), `6cba515c`. Reviewed 202
 ### R3c
 
 `ba153238` (a session is known by what it holds), `6926ea61` (300 s), `a62a6bea` (the driver ends at once). Reviewed 2026-12-29 with the trial that
-found the faults; CI has not run it yet.
+found the faults.
 
 - **A `#[cfg]`-off file** answers at once from the open session (334 MB, then 338 MB) and carries the warning.
 - **A stray package asked first**, then three crates of the workspace: two loads, not four.
@@ -331,3 +331,14 @@ found the faults; CI has not run it yet.
 - **Closing during a load** ends the driver at once. A `cargo metadata` it started ends by itself within seconds.
 - **A load that cargo did not make** (it refused the manifest) is dropped and opened anew when the workspace's manifest changes: a refresh there can load
   twice, when cargo below 1.97 first writes `Cargo.lock`.
+
+### R4
+
+`89d0f615` (notices), `70808b20` (the texts), `f7ae25d2` (the changelog), `761be431` (0.7.0), `880512c9`, `5ffc7e1a` (two limits found on ruff). Reviewed
+2026-12-29.
+
+- **Sizes, one Mac:** the VSIX is 32.6 MB (0.6.0: 26.0), the CLI archive 28.1 MB (21.7).
+- **ruff** (1,982 `.rs` files): `vnoc status` 6 s; three trees 19 – 22 s with `vnoc calls`, the driver at 0.5 – 1.2 GB, on a busy machine.
+- **The warning of §4.4, seen for real:** ruff pins a toolchain that had no `rust-src`. The first tree said so and had 95 lines; with the source it had 152.
+- **The packaged extension in a clean profile:** refused in Restricted Mode, a tree about 4 s after the folder was trusted, and a doc that stayed on its
+  method through a rename.

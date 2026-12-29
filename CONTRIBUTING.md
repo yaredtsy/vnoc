@@ -5,7 +5,7 @@ Thank you for looking. This page is short; the design notes in [`docs/`](docs/RE
 ## The layout
 
 - `crates/`: the Rust workspace (the core, the domain types, the driver protocol)
-- `drivers/<language>/`: one folder per language driver (`python`, `bend`), each a separate Cargo workspace with its own toolchain
+- `drivers/<language>/`: one folder per language driver (`python`, `typescript`, `rust`, `bend`), each a separate Cargo workspace with its own toolchain
 - `extension/`: the VS Code extension (esbuild)
 - `webview/`: React + Vite, builds into `extension/media/webview`
 - `shared/`: TypeScript types and logic used by the extension and the webview
