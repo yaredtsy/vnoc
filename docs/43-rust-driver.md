@@ -1,7 +1,7 @@
 # 43. The Rust driver
 
 Rust is the fourth language. Written 2026-12-29 from `language_driver_rs` at its tag `rust-v0.2.0`, which that side made for this driver to
-be written against. **R1, R2, R3a and R3b are built** (§8); R3c and R4 are not.
+be written against. **R1, R2, R3a, R3b and R3c are built** (§8); R4 is not.
 
 ```
 rust
@@ -23,7 +23,8 @@ rust
     ├── R1
     ├── R2
     ├── R3a
-    └── R3b
+    ├── R3b
+    └── R3c
 ```
 
 ## 1. What has to change
@@ -146,7 +147,8 @@ TypeScript's rules (three sessions, a 20 s deadline from arrival, 30 s in the co
 1. **One session per Cargo workspace.** The driver finds the workspace of a file from the manifests: the nearest `Cargo.toml`, then the first
    one above it (never above the root) with a `[workspace]` that does not exclude it, honouring `package.workspace`. V-NOC's own repository has
    five workspaces, so it is the test case. The manifests are a guess, and cargo decides, so a session is known by **what it holds**:
-   - a workspace is loaded once. A session answers for every package it has a file of, whichever file it was opened from;
+   - a workspace is loaded once. A session answers for every package of its own workspace, or of none, that it has a file of, whichever file it was
+     opened from. A crate of the root's workspace that a driver depends on stays the root's;
    - a package that no session holds (cargo refuses a package that lies in the workspace's folder and is no member) is loaded by itself, and that
      load never stands for the workspace;
    - **a file its package's load does not hold** (no `mod` reaches it, or a `#[cfg]` turns its module off, as `#[cfg(windows)] mod win;` does on a
@@ -229,7 +231,7 @@ One prompt at a time, each reviewed before the next. Branch `rust-driver` from `
 | **R2** (built, §8) | the watcher's count (§4.7), then names (§4.1): the one short-name rule, `Session::open` as a reference, search, quoting | 600 touched paths outside the scan outline nothing; every row of §4.1 has a test with `S::m`, `<S as T>::m`, `outer::{fn}::inner`, `impl T for S` |
 | **R3a** (built, §8) | the core, the CLI and the canvas get ready for a slow language that runs tools: `runsTools` and trust (§4.2), `callTreeSeconds` and `background` (§4.3), `warnings` (§4.4), with a stand-in driver. No engine, so no disk is needed | with the stand-in: an untrusted folder sends the driver no call tree request; a canvas that is only looked at sends background ones only; warnings are on the card, in the CLI's text and in `--json` |
 | **R3b** (built, §8) | two corrections to R3a (the trust message once, §4.2; the dialog's sizes in the background, §4.3), then the driver's call trees: `rust-analysis`, the worker, the sessions (§4.3), the stack (§4.6), the sentence in `vnoc guide` | trees in every workspace of V-NOC's own repository; a restricted folder runs nothing (a test with the `rustc-wrapper` folder) |
-| **R3c** | corrections to R3b: a session is known by what it holds, a file that is not compiled says so (§4.3 point 1); 300 s; the driver ends at once | a `#[cfg]`-off file loads nothing and carries the warning; a stray package asked first does not make each crate load the workspace again; stdin closed during a load ends the driver within 2 s |
+| **R3c** (built, §8) | corrections to R3b: a session is known by what it holds, a file that is not compiled says so (§4.3 point 1); 300 s; the driver ends at once | a `#[cfg]`-off file loads nothing and carries the warning; a stray package asked first does not make each crate load the workspace again; stdin closed during a load ends the driver within 2 s |
 | **R4** | release: notices, README, `vnoc guide`, the extension's description and keywords, CHANGELOG, version bump; a by-hand look on V-NOC and one large project | the user's go, then the tag |
 
 R1 is useful alone (docs on Rust code), and R2 needs only R1. If R3 takes longer than expected, R1 + R2 can be released without call trees.
@@ -256,7 +258,7 @@ For the README and `vnoc guide`, in these words or shorter:
 
 - **After the release: `--depth`.** A function that is also called higher up is drawn one level deeper than asked, in every language: the budget
   limits what is analysed and not what is drawn. The core can cut the tree it prints.
-- **R3c, on CI: Windows.** The trust test's wrapper is a `.cmd` file there and has never run.
+- **On CI: Windows.** The trust test's wrapper is a `.cmd` file there and has never run.
 - **R4: licences.** The opening text of `scripts/notices.mjs` must name the Rust driver and rust-analyzer. rust-analyzer is MIT OR Apache-2.0 and `cargo about` covers it; the analyzer's root `NOTICE` is copied by the rule of docs/30
   §4.6.
 
@@ -316,3 +318,16 @@ driver), `e2dfd35f` (thin LTO), `2fed077f` (the guide), `6cba515c`. Reviewed 202
 - **Found in review, corrected in R3c:** a file that a `#[cfg]` turns off loaded the whole workspace a second time (363 MB, then 684 MB) and its card
   said "calls nothing"; after a stray package was asked first, each crate of the workspace loaded all of it again; the driver stayed until a
   running load ended (17 s in a test with a 15 s load).
+
+### R3c
+
+`ba153238` (a session is known by what it holds), `6926ea61` (300 s), `a62a6bea` (the driver ends at once). Reviewed 2026-12-29 with the trial that
+found the faults; CI has not run it yet.
+
+- **A `#[cfg]`-off file** answers at once from the open session (334 MB, then 338 MB) and carries the warning.
+- **A stray package asked first**, then three crates of the workspace: two loads, not four.
+- **In this repository**: `drivers/rust`, then `crates/vnoc-driver-protocol`, `vnoc` and `vnoc-search` are two loads, and the last two answer in 1.6 s and
+  at once.
+- **Closing during a load** ends the driver at once. A `cargo metadata` it started ends by itself within seconds.
+- **A load that cargo did not make** (it refused the manifest) is dropped and opened anew when the workspace's manifest changes: a refresh there can load
+  twice, when cargo below 1.97 first writes `Cargo.lock`.
