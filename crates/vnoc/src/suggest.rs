@@ -3,8 +3,9 @@
 //! Search has no typo tolerance (doc 20), so this is a few passes over the corpus, and **the file the name was given with is looked at first**. When
 //! the reference names a file the index has:
 //!
-//! 1. **in that file**: the word pass (a name given without its class: `orders/service.py::parse_order` is `OrderService.parse_order`), then
-//!    `nearest_in` the file with no length floor (`man` is one letter from `main`);
+//! 1. **in that file**: `nearest_in` the file with no length floor (`man` is one letter from `main`), and after those what the word pass finds (a
+//!    part of a name: `parse` for `parse_order`). A near name comes first: the word pass also takes letters from the starts of words, so `pth`
+//!    finds `with_path_changes_only_the_path`, which must not hide `path`;
 //! 2. **in other files, strong matches only**: a def whose last name is the name given (the right name in the wrong file), or within `nearest`'s edits
 //!    with its floor. Never a word hit: a name that only *contains* the letters (`man` in `DriverManager`) is no suggestion;
 //! 3. else, if the file has at most [`FEW`] defs, **all of them** (what the file has, which is more use than nothing);
@@ -80,13 +81,15 @@ pub fn suggest(corpus: &Corpus, r: &NodeRef, limit: usize) -> Suggestion {
     };
 
     // 1. in the file
+    let mut found = nearest_in(corpus, &name, Scope::File(file), false, limit);
     if long_enough {
-        let found = words(corpus, &name, Some(file), limit);
-        if !found.is_empty() {
-            return Suggestion::Near(found);
+        for at in words(corpus, &name, Some(file), limit) {
+            if !found.contains(&at) {
+                found.push(at);
+            }
         }
     }
-    let found = nearest_in(corpus, &name, Scope::File(file), false, limit);
+    found.truncate(limit);
     if !found.is_empty() {
         return Suggestion::Near(found);
     }
@@ -254,12 +257,23 @@ mod tests {
             ..node(Kind::Function, qualname, "src/a.rs")
         };
         let corpus = Corpus::new(
-            vec![def("path", "NodeRef::path"), def("line", "tests::line")],
+            vec![
+                def("path", "NodeRef::path"),
+                def("line", "tests::line"),
+                // the word pass finds this one: `p` of `path`, `th` of `the`
+                def(
+                    "with_path_changes_only_the_path",
+                    "tests::with_path_changes_only_the_path",
+                ),
+            ],
             Vec::new(),
         );
         assert_eq!(
             suggested(&corpus, "src/a.rs::NodeRef::pth"),
-            ["src/a.rs::NodeRef::path"]
+            [
+                "src/a.rs::NodeRef::path",
+                "src/a.rs::tests::with_path_changes_only_the_path"
+            ]
         );
     }
 
