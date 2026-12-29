@@ -1,21 +1,22 @@
-//! Which Cargo workspace a file belongs to, by its manifests (docs/43 §4.3 point 1): what a session is kept for. A guess: cargo decides what a load
-//! holds, and a wrong guess costs an extra load, never a wrong tree.
+//! Which Cargo workspace a file belongs to, by its manifests (docs/43 §4.3 point 1). A guess: cargo decides what a load holds, so a session is known by
+//! the packages it holds files of ([`answers_for`]), and the guess only says which of them are its own.
 //!
-//! The nearest `Cargo.toml` from the file's folder up to the root, then the first one above it (never above the root) with a `[workspace]` that does
-//! not exclude it; `package.workspace` names it outright.
+//! A file's package is the folder of the nearest `Cargo.toml` from the file's folder up to the root. Its workspace is the first one above it (never
+//! above the root) with a `[workspace]` that does not exclude it; `package.workspace` names it outright.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
 use toml::{Table, Value};
 
 use crate::manifest::{inside, manifest};
 
-/// What a session is kept for, relative to the root with `/`.
+/// A package or a workspace, relative to the root with `/`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Key {
-    /// the folder of a workspace's (or a lone package's) manifest; `""` is the root
+    /// the folder of a workspace's (or a package's) manifest; `""` is the root
     Folder(String),
-    /// a file with no manifest up to the root: it is loaded alone
+    /// a file with no manifest up to the root: it is its own package
     File(String),
 }
 
@@ -29,33 +30,152 @@ impl std::fmt::Display for Key {
     }
 }
 
-/// The keys of the sessions that may answer for a file: the workspace the manifests say, and, when it is not the package's own folder, the package's.
-/// The second is for a guess that was wrong: a package the workspace turns out not to hold is loaded by itself.
+/// Where a file is, by the manifests.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Keys {
+pub struct Place {
+    pub package: Key,
+    /// the package's own folder when no workspace under the root has it
     pub workspace: Key,
-    pub package: Option<Key>,
 }
 
-/// The keys of `file` (relative to `root`, with `/`). The caller has checked that `file` stays under the root ([`stays_inside`]).
-pub fn keys(root: &Path, file: &str) -> Keys {
-    let relative = Path::new(file);
-    let package = relative
+/// The place of `file` (relative to `root`, with `/`). The caller has checked that `file` stays under the root ([`stays_inside`]).
+pub fn place(root: &Path, file: &str) -> Place {
+    let package = Path::new(file)
         .parent()
         .into_iter()
         .flat_map(Path::ancestors)
         .find(|folder| manifest(&root.join(folder)).is_some());
-    let Some(package) = package else {
-        return Keys {
+    match package {
+        Some(package) => Place {
+            workspace: folder(&workspace_of(root, package)),
+            package: folder(package),
+        },
+        None => Place {
             workspace: Key::File(file.to_string()),
-            package: None,
-        };
-    };
-    let workspace = workspace_of(root, package);
-    Keys {
-        package: (workspace != package).then(|| folder(package)),
-        workspace: folder(&workspace),
+            package: Key::File(file.to_string()),
+        },
     }
+}
+
+/// How the files of a load were found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Read {
+    /// cargo said what there is (also of a file with no manifest, which the analyzer reads alone)
+    ByCargo,
+    /// cargo refused or is not there, and the analyzer read the manifests itself
+    ByHand,
+    /// no manifest could be read: one file and its `mod`s
+    Alone,
+}
+
+/// The packages a load answers for: the one it was made from, and every one it holds a file of that is of the same workspace, or of none. A crate of
+/// the root's workspace that a driver depends on stays the root's. `entry` is the file the load was made from, `held` the files it holds.
+pub fn answers_for(root: &Path, entry: &str, held: &[String], read: Read) -> HashSet<Key> {
+    let from = place(root, entry);
+    let mut answers = HashSet::from([from.package.clone()]);
+    // Cargo refuses a package that lies in a workspace's folder and is no member. What is then read by hand says nothing about the workspace.
+    let stands = match read {
+        Read::ByCargo => true,
+        Read::ByHand => listed(root, &from),
+        Read::Alone => false,
+    };
+    if !stands {
+        return answers;
+    }
+    // a file of the workspace's own folder, which may have no target of its own
+    answers.insert(from.workspace.clone());
+    // one look per folder: a package has many files in one
+    let mut seen: HashMap<&Path, Place> = HashMap::new();
+    for file in held {
+        let folder = Path::new(file).parent().unwrap_or(Path::new(""));
+        let mut at = seen
+            .entry(folder)
+            .or_insert_with(|| place(root, file))
+            .clone();
+        if let Key::File(name) = &mut at.package {
+            name.clone_from(file);
+            at.workspace = at.package.clone();
+        }
+        if at.workspace == from.workspace
+            || (at.workspace == at.package && !has_workspace(root, &at.package))
+        {
+            answers.insert(at.package);
+        }
+    }
+    answers
+}
+
+/// The `Cargo.toml` of a workspace's folder, as it is now.
+pub fn manifest_text(root: &Path, workspace: &Key) -> Option<Vec<u8>> {
+    match workspace {
+        Key::Folder(folder) => std::fs::read(root.join(folder).join("Cargo.toml")).ok(),
+        Key::File(_) => None,
+    }
+}
+
+fn has_workspace(root: &Path, package: &Key) -> bool {
+    matches!(package, Key::Folder(folder)
+        if manifest(&root.join(folder)).flatten().is_some_and(|m| m.contains_key("workspace")))
+}
+
+/// Whether the workspace's manifest names the package: it is the workspace's own folder, or `members` has it (`*` and `?` within one folder name).
+fn listed(root: &Path, place: &Place) -> bool {
+    if place.package == place.workspace {
+        return true;
+    }
+    let (Key::Folder(package), Key::Folder(workspace)) = (&place.package, &place.workspace) else {
+        return false;
+    };
+    let Some(found) = manifest(&root.join(workspace)).flatten() else {
+        return false;
+    };
+    let names = |path: &str| -> Vec<String> {
+        path.split('/')
+            .filter(|s| !s.is_empty() && *s != ".")
+            .map(str::to_string)
+            .collect()
+    };
+    let package = names(package);
+    entries(&found, "members").any(|member| {
+        let mut pattern = names(workspace);
+        for segment in names(member) {
+            if segment == ".." {
+                pattern.pop();
+            } else {
+                pattern.push(segment);
+            }
+        }
+        pattern.len() == package.len() && pattern.iter().zip(&package).all(|(p, n)| matches(p, n))
+    })
+}
+
+/// Whether the folder name fits the pattern: `*` is any run of characters, `?` any one.
+fn matches(pattern: &str, name: &str) -> bool {
+    let (pattern, name): (Vec<char>, Vec<char>) =
+        (pattern.chars().collect(), name.chars().collect());
+    // where the last `*` was, and how much of the name it has taken
+    let (mut p, mut n, mut star) = (0, 0, None);
+    while n < name.len() {
+        match pattern.get(p) {
+            Some('*') => {
+                star = Some((p, n));
+                p += 1;
+            }
+            Some(&c) if c == '?' || c == name[n] => {
+                p += 1;
+                n += 1;
+            }
+            _ => {
+                let Some((at, taken)) = star else {
+                    return false;
+                };
+                star = Some((at, taken + 1));
+                p = at + 1;
+                n = taken + 1;
+            }
+        }
+    }
+    pattern[p..].iter().all(|&c| c == '*')
 }
 
 /// Whether `file` names something under the root: no `..`, no absolute path.
@@ -111,19 +231,21 @@ fn workspace_of(root: &Path, package: &Path) -> PathBuf {
     package.to_path_buf()
 }
 
+fn entries<'t>(found: &'t Table, key: &str) -> impl Iterator<Item = &'t str> {
+    found
+        .get("workspace")
+        .and_then(|w| w.get(key))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+}
+
 /// Cargo's rule: `exclude` names folders that are no members, unless `members` names one of them.
 fn excludes(found: &Table, workspace: &Path, package: &Path) -> bool {
-    let listed = |key: &str| {
-        found
-            .get("workspace")
-            .and_then(|w| w.get(key))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .any(|entry| package.starts_with(workspace.join(entry)))
-    };
-    listed("exclude") && !listed("members")
+    let names =
+        |key: &str| entries(found, key).any(|entry| package.starts_with(workspace.join(entry)));
+    names("exclude") && !names("members")
 }
 
 #[cfg(test)]
@@ -150,12 +272,22 @@ mod tests {
 
         /// `(workspace, package when it differs)`
         fn of(&self, file: &str) -> (String, Option<String>) {
-            let keys = keys(&self.0, file);
-            let show = |key: Key| match key {
-                Key::Folder(folder) => folder,
-                Key::File(file) => format!("file:{file}"),
-            };
-            (show(keys.workspace), keys.package.map(show))
+            let place = place(&self.0, file);
+            let package = (place.package != place.workspace).then(|| place.package.to_string());
+            match place.workspace {
+                Key::Folder(folder) => (folder, package),
+                Key::File(file) => (format!("file:{file}"), package),
+            }
+        }
+
+        fn answers(&self, entry: &str, held: &[&str], read: Read) -> Vec<String> {
+            let held: Vec<String> = held.iter().map(|f| f.to_string()).collect();
+            let mut keys: Vec<String> = answers_for(&self.0, entry, &held, read)
+                .iter()
+                .map(ToString::to_string)
+                .collect();
+            keys.sort();
+            keys
         }
     }
 
@@ -244,18 +376,73 @@ mod tests {
     #[test]
     fn this_repository_has_the_roots_workspace_and_one_for_each_driver() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let of = |file: &str| keys(&root, file);
-        let shared = of("crates/vnoc-driver-protocol/src/lib.rs");
-        assert_eq!(shared.workspace, Key::Folder(String::new()));
+        let of = |file: &str| place(&root, file);
+        let shared = "crates/vnoc-driver-protocol/src/lib.rs";
+        assert_eq!(of(shared).workspace, Key::Folder(String::new()));
         assert_eq!(
-            shared.package,
-            Some(Key::Folder("crates/vnoc-driver-protocol".into()))
+            of(shared).package,
+            Key::Folder("crates/vnoc-driver-protocol".into())
         );
         for driver in ["bend", "python", "rust", "typescript"] {
-            let own = of(&format!("drivers/{driver}/src/main.rs"));
-            assert_eq!(own.workspace, Key::Folder(format!("drivers/{driver}")));
-            assert_eq!(own.package, None);
+            let main = format!("drivers/{driver}/src/main.rs");
+            let own = Key::Folder(format!("drivers/{driver}"));
+            assert_eq!(of(&main).workspace, own);
+            assert_eq!(of(&main).package, own);
+            // a driver's load holds the shared crate and does not answer for it
+            let held = [main.clone(), shared.to_string()];
+            assert_eq!(
+                answers_for(&root, &main, &held, Read::ByCargo),
+                HashSet::from([own])
+            );
         }
+    }
+
+    #[test]
+    fn a_load_answers_for_what_it_holds_of_its_own_workspace() {
+        let p = Project::new(
+            "answers",
+            &[
+                (
+                    "Cargo.toml",
+                    "[workspace]\nmembers = [\"crates/x-*\", \"./one/\"]\nexclude = [\"other\"]\n",
+                ),
+                ("crates/x-a/Cargo.toml", PACKAGE),
+                ("crates/x-b/Cargo.toml", PACKAGE),
+                ("one/Cargo.toml", PACKAGE),
+                ("stray/Cargo.toml", PACKAGE),
+                ("other/bare/Cargo.toml", PACKAGE),
+                ("other/own/Cargo.toml", "[workspace]\n"),
+            ],
+        );
+        let held = [
+            "crates/x-a/src/lib.rs",
+            "crates/x-a/src/more.rs",
+            "crates/x-b/src/lib.rs",
+            "other/bare/src/lib.rs",
+            "other/own/src/lib.rs",
+        ];
+        // the root's folder, its members, and a package of no workspace; `other/own` is its own workspace's
+        assert_eq!(
+            p.answers("crates/x-a/src/lib.rs", &held, Read::ByCargo),
+            ["crates/x-a", "crates/x-b", "other/bare", "the root"]
+        );
+        // read by hand, a member the manifest names still stands for the workspace
+        for member in ["crates/x-a/src/lib.rs", "one/src/lib.rs"] {
+            assert!(
+                p.answers(member, &held, Read::ByHand)
+                    .contains(&"crates/x-b".to_string()),
+                "{member}"
+            );
+        }
+        // one that cargo refuses does not, whatever it holds
+        assert_eq!(
+            p.answers("stray/src/lib.rs", &held, Read::ByHand),
+            ["stray"]
+        );
+        assert_eq!(
+            p.answers("crates/x-a/src/lib.rs", &held, Read::Alone),
+            ["crates/x-a"]
+        );
     }
 
     #[test]
@@ -270,14 +457,14 @@ mod tests {
         );
         let opened = p.0.join("opened");
         assert_eq!(
-            keys(&opened, "x.rs").workspace,
+            place(&opened, "x.rs").workspace,
             Key::File("x.rs".to_string())
         );
         assert_eq!(
-            keys(&opened, "p/src/lib.rs"),
-            Keys {
+            place(&opened, "p/src/lib.rs"),
+            Place {
                 workspace: Key::Folder("p".into()),
-                package: None
+                package: Key::Folder("p".into())
             }
         );
         assert!(!stays_inside("../x.rs"));

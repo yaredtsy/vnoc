@@ -3,7 +3,7 @@
 //! `root` with `/`, 0-based lines, UTF-16 columns).
 //!
 //! A def that exists and has nothing to run (an `impl` block, a trait, a module, a type alias, code a `#[cfg]` turns off) is a tree of the def alone,
-//! read from the text (docs/43 §3), not an error.
+//! read from the text (docs/43 §3), not an error. So is a def of a file that was not compiled, with a warning that says so (§4.3 point 1).
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
@@ -16,13 +16,16 @@ use vnoc_driver_protocol::{
 };
 
 use crate::outline::{analyzer_occurrence, kind, scan};
-use crate::sessions::Sessions;
+use crate::sessions::{Sessions, holds};
 use crate::{Failure, edition, internal, invalid, source, workspace};
 
 /// The wire format versions of the analyzer (`analyzer_core::wire::WIRE_FORMAT_VERSION`, "bumped when a field is added that changes what a node
 /// means") that this driver has been checked against. 2 is what the pinned rev reports. Any other number fails
 /// `the_wire_format_is_one_this_driver_was_checked_against`: a bump is a reason to read what changed, not to pass.
 pub const WIRE_FORMATS_READ: [u32; 1] = [2];
+
+/// The warning of a def in a file that the load does not hold: without it the card says "calls nothing", which is not known.
+const NOT_COMPILED: &str = "this file is not part of what was compiled here (no `mod` reaches it, or a `#[cfg]` turns it off), so its calls are not shown";
 
 /// `cancel` is the request's: its flag is the core's `$/cancelRequest`. The deadline is counted from when the session is ready, not from when the
 /// request arrived: a load can take a minute and cannot be cancelled (docs/43 §4.3). A fired one cuts what is not walked yet, and the tree says so
@@ -81,9 +84,12 @@ fn solve(
     let project = session
         .project()
         .ok_or_else(|| internal("the project is gone"))?;
-    let warnings: Vec<String> = project.warnings().iter().map(ToString::to_string).collect();
-    // `None` is "no such def" and also "a def with nothing to run": the text tells them apart
+    let mut warnings: Vec<String> = project.warnings().iter().map(ToString::to_string).collect();
+    // `None` is "no such def", "a def with nothing to run" and "a file that was not compiled": the text and the project's files tell them apart
     let Some(graph) = session.graph(&params.file, entry, budget, cancel) else {
+        if !holds(session, &params.file) {
+            warnings.push(NOT_COMPILED.to_string());
+        }
         return def_alone(params, warnings, no_def);
     };
     let wire = wire(

@@ -269,10 +269,12 @@ fn what_cannot_run_is_a_tree_of_the_def_alone() {
         ("util/src/lib.rs", "T", "class"),
         ("app/src/lib.rs", "never", "function"),
     ] {
-        let tree = d.tree(&p.root, file, qualname).unwrap();
+        let answered = answer(&mut d, &p, file, qualname);
+        assert!(!says(&answered, NOT_COMPILED), "{answered}");
+        let tree = &answered["root"];
         assert_eq!(tree["target"]["qualname"], qualname, "{tree}");
         assert_eq!(tree["target"]["kind"], kind, "{tree}");
-        assert!(children(&tree).is_empty(), "{tree}");
+        assert!(children(tree).is_empty(), "{tree}");
     }
     d.finish();
 }
@@ -374,21 +376,9 @@ fn a_renamed_manifest_and_a_broken_one_are_followed() {
     let _turn = turn();
     let p = workspace();
     let mut d = Driver::start();
-    let answer = |d: &mut Driver| {
-        d.request(
-            "vnoc/callTree",
-            tree_params(&p.root, "app/src/lib.rs", "free"),
-        )
-        .unwrap()
-    };
+    let answer = |d: &mut Driver| answer(d, &p, "app/src/lib.rs", "free");
     let whole = ["S::new", "S::m", "helper"];
     assert_eq!(callees(&answer(&mut d)["root"]), whole);
-    let says = |answer: &Value, what: &str| {
-        answer["warnings"]
-            .as_array()
-            .is_some_and(|w| w.iter().any(|w| w.as_str().unwrap().contains(what)))
-    };
-
     // without the workspace's manifest `util` is still a path dependency of `app`
     p.rename("Cargo.toml", "Cargo.toml.old");
     assert_eq!(callees(&answer(&mut d)["root"]), whole);
@@ -444,6 +434,217 @@ fn a_session_whose_file_is_gone_says_why_and_works_again_when_it_is_back() {
         ["far"]
     );
     d.finish();
+}
+
+// ---- what a session holds (docs/43 §4.3 point 1) ------------------------------------------------------------------------------------------
+
+/// What the tree of a def in a file that the load does not hold says, beside the def alone.
+const NOT_COMPILED: &str = "this file is not part of what was compiled here";
+
+fn says(answer: &Value, what: &str) -> bool {
+    answer["warnings"]
+        .as_array()
+        .is_some_and(|w| w.iter().any(|w| w.as_str().unwrap().contains(what)))
+}
+
+fn answer(d: &mut Driver, p: &Project, file: &str, qualname: &str) -> Value {
+    d.request("vnoc/callTree", tree_params(&p.root, file, qualname))
+        .unwrap_or_else(|e| panic!("{file}: {e}"))
+}
+
+/// A person asks for `name`, the function of `crates/<name>`, which calls `below`: the tree is a whole one.
+fn crate_tree(d: &mut Driver, p: &Project, name: &str) {
+    let tree = answer(d, p, &format!("crates/{name}/src/lib.rs"), name);
+    assert_eq!(callees(&tree["root"]), ["below"], "{tree}");
+    assert!(!says(&tree, NOT_COMPILED), "{tree}");
+}
+
+fn opens(d: &mut Driver) -> u64 {
+    counted(&d.stats()).0
+}
+
+fn lib_calling_below(name: &str) -> String {
+    format!("pub fn {name}() {{\n    below();\n}}\n\nfn below() {{}}\n")
+}
+
+/// Three members, `crates/a`, `b` and `c`; `b` has a module that a `#[cfg]` turns off and a file no `mod` reaches. Beside them `stray` and
+/// `crates/a/tests/fixtures/fx`: packages that are no members and are not excluded, so cargo refuses them.
+fn three_crates() -> Project {
+    let [a, c] = [lib_calling_below("a"), lib_calling_below("c")];
+    let b = format!("#[cfg(any())]\nmod win;\n\n{}", lib_calling_below("b"));
+    let off = lib_calling_below("off");
+    Project::new(&[
+        (
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/*\"]\nresolver = \"3\"\n",
+        ),
+        ("crates/a/Cargo.toml", &member("a", "")),
+        ("crates/a/src/lib.rs", &a),
+        ("crates/b/Cargo.toml", &member("b", "")),
+        ("crates/b/src/lib.rs", &b),
+        ("crates/b/src/win.rs", &off),
+        ("crates/b/src/orphan.rs", &off),
+        ("crates/c/Cargo.toml", &member("c", "")),
+        ("crates/c/src/lib.rs", &c),
+        // a file of the workspace's own folder, which has no target
+        ("tool.rs", &off),
+        ("stray/Cargo.toml", &member("stray", "")),
+        ("stray/src/lib.rs", &off),
+        ("crates/a/tests/fixtures/fx/Cargo.toml", &member("fx", "")),
+        ("crates/a/tests/fixtures/fx/src/lib.rs", &off),
+    ])
+}
+
+#[test]
+fn a_file_the_load_does_not_hold_loads_nothing_more_and_says_so() {
+    let _turn = turn();
+    let p = three_crates();
+    // also when such a file is the first one asked
+    for first in ["crates/b/src/lib.rs", "crates/b/src/win.rs"] {
+        let mut d = Driver::start();
+        d.request(
+            "vnoc/callTree",
+            tree_params(
+                &p.root,
+                first,
+                if first.ends_with("win.rs") {
+                    "off"
+                } else {
+                    "b"
+                },
+            ),
+        )
+        .unwrap();
+        for file in ["crates/b/src/win.rs", "crates/b/src/orphan.rs", "tool.rs"] {
+            let tree = answer(&mut d, &p, file, "off");
+            assert_eq!(tree["root"]["target"]["qualname"], "off", "{tree}");
+            assert!(children(&tree["root"]).is_empty(), "{tree}");
+            assert!(says(&tree, NOT_COMPILED), "{file}: {tree}");
+            assert!(says(&tree, "its calls are not shown"), "{tree}");
+            // the editor's own question is answered too, and the same way
+            let peek = d
+                .request("vnoc/callTree", background(&p, file, "off"))
+                .unwrap();
+            assert!(says(&peek, NOT_COMPILED), "{file}: {peek}");
+        }
+        for name in ["b", "a", "c"] {
+            crate_tree(&mut d, &p, name);
+        }
+        let e = d.tree(&p.root, "crates/b/src/win.rs", "gone").unwrap_err();
+        assert!(
+            e["message"].as_str().unwrap().contains("no def gone"),
+            "{e}"
+        );
+        assert_eq!(opens(&mut d), 1, "{}", d.stats());
+        d.finish();
+    }
+}
+
+#[test]
+fn a_stray_package_asked_first_does_not_stand_for_the_workspace() {
+    let _turn = turn();
+    let p = three_crates();
+    for stray in ["stray", "crates/a/tests/fixtures/fx"] {
+        let file = format!("{stray}/src/lib.rs");
+        let mut d = Driver::start();
+        answer(&mut d, &p, &file, "off");
+        assert!(
+            not_loaded(d.request("vnoc/callTree", background(&p, "crates/a/src/lib.rs", "a"))),
+            "{stray}: its load answers for itself alone"
+        );
+        for name in ["a", "b", "c"] {
+            crate_tree(&mut d, &p, name);
+        }
+        d.request("vnoc/callTree", background(&p, &file, "off"))
+            .unwrap();
+        assert_eq!(opens(&mut d), 2, "{stray}: {}", d.stats());
+        d.finish();
+    }
+}
+
+#[test]
+fn a_stray_package_asked_after_the_workspace_is_loaded_by_itself() {
+    let _turn = turn();
+    let p = three_crates();
+    for stray in ["stray", "crates/a/tests/fixtures/fx"] {
+        let file = format!("{stray}/src/lib.rs");
+        let mut d = Driver::start();
+        crate_tree(&mut d, &p, "a");
+        assert!(not_loaded(
+            d.request("vnoc/callTree", background(&p, &file, "off"))
+        ));
+        assert_eq!(opens(&mut d), 1);
+        let tree = answer(&mut d, &p, &file, "off");
+        assert_eq!(callees(&tree["root"]), ["below"], "{tree}");
+        for name in ["a", "b", "c"] {
+            crate_tree(&mut d, &p, name);
+        }
+        assert_eq!(opens(&mut d), 2, "{stray}: {}", d.stats());
+        d.finish();
+    }
+}
+
+/// The shape of this repository: the root's workspace excludes `drivers`, and a driver's own workspace depends on one of the root's crates.
+#[test]
+fn a_crate_of_the_roots_workspace_that_a_driver_depends_on_is_the_roots() {
+    let _turn = turn();
+    let shared = lib_calling_below("shared");
+    let a = lib_calling_below("a");
+    let driver = format!(
+        "[workspace]\n\n{}",
+        member("d", "shared = { path = \"../../crates/shared\" }\n")
+    );
+    let p = Project::new(&[
+        (
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/*\"]\nexclude = [\"drivers\"]\nresolver = \"3\"\n",
+        ),
+        ("crates/shared/Cargo.toml", &member("shared", "")),
+        ("crates/shared/src/lib.rs", &shared),
+        ("crates/a/Cargo.toml", &member("a", "")),
+        ("crates/a/src/lib.rs", &a),
+        ("drivers/d/Cargo.toml", &driver),
+        (
+            "drivers/d/src/lib.rs",
+            "pub fn d() {\n    shared::shared();\n}\n",
+        ),
+    ]);
+    let mut d = Driver::start();
+    let tree = answer(&mut d, &p, "drivers/d/src/lib.rs", "d");
+    assert_eq!(callees(&tree["root"]), ["shared"], "{tree}");
+    assert!(not_loaded(d.request(
+        "vnoc/callTree",
+        background(&p, "crates/shared/src/lib.rs", "shared")
+    )));
+    crate_tree(&mut d, &p, "shared");
+    assert_eq!(opens(&mut d), 2, "the root's workspace: {}", d.stats());
+    crate_tree(&mut d, &p, "a");
+    assert_eq!(opens(&mut d), 2, "{}", d.stats());
+    d.finish();
+}
+
+#[test]
+fn a_workspace_manifest_broken_at_the_first_tree_costs_one_load_more_at_most() {
+    let _turn = turn();
+    let p = three_crates();
+    let manifest = "[workspace]\nmembers = [\"crates/*\"]\nresolver = \"3\"\n";
+    // what is asked first after the mending: the same crate, or another one
+    for next in ["a", "b"] {
+        p.write("Cargo.toml", "[workspace\n");
+        let mut d = Driver::start();
+        let broken = answer(&mut d, &p, "crates/a/src/lib.rs", "a");
+        assert!(
+            says(&broken, "cargo could not read the project"),
+            "{broken}"
+        );
+        p.write("Cargo.toml", manifest);
+        for name in [next, "a", "b", "c"] {
+            crate_tree(&mut d, &p, name);
+        }
+        let (opens, _, reloads, _, sessions) = counted(&d.stats());
+        assert!(opens + reloads <= 2 && sessions == 1, "{}", d.stats());
+        d.finish();
+    }
 }
 
 // ---- the sessions ------------------------------------------------------------------------------------------------------------------------
