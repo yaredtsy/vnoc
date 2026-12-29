@@ -110,9 +110,7 @@ fn node(
             above.push(at);
             children = calls
                 .into_iter()
-                .map(|(callee, site)| {
-                    node(lines, defs, file, callee, Some(site), above, depth - 1)
-                })
+                .map(|(callee, site)| node(lines, defs, file, callee, Some(site), above, depth - 1))
                 .collect();
             above.pop();
         }

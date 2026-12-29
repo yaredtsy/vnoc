@@ -81,7 +81,12 @@ fn vnoc_ok(root: &Path, says: &[(&str, &str)], args: &[&str], stdin: &str) -> St
 
 /// A finished tour of one stop, on `top`, which calls a function that is no stop; its id.
 fn tour(root: &Path) -> String {
-    let out = vnoc_ok(root, &[], &["tour", "start", "--title", "one", "--json"], "");
+    let out = vnoc_ok(
+        root,
+        &[],
+        &["tour", "start", "--title", "one", "--json"],
+        "",
+    );
     let id = serde_json::from_str::<Value>(&out).unwrap()["tour"]
         .as_str()
         .unwrap()
@@ -246,10 +251,7 @@ fn a_probe_and_a_tours_counts_are_background_requests_and_a_tree_is_not() {
         "{refused}"
     );
     assert_eq!(core.tour_calls(&id), json!({ "off": {} }));
-    assert_eq!(
-        core.asked(),
-        [asked("top", 1, true), asked("top", 1, true)]
-    );
+    assert_eq!(core.asked(), [asked("top", 1, true), asked("top", 1, true)]);
 
     let tree = core
         .request("vnoc/callTree", json!({ "key": "app.slow::top" }))
@@ -330,10 +332,16 @@ fn a_driver_that_runs_no_tools_answers_in_any_folder() {
 #[test]
 fn a_trees_warnings_reach_the_command_and_the_editor() {
     let root = project("warnings");
-    let says = [
-        ("STANDIN_WARNINGS", "no rust-src: most method calls are missing|dependencies were not fetched"),
-    ];
-    let shown = vnoc_ok(&root, &says, &["calls", "app.slow::top", "--depth", "2"], "");
+    let says = [(
+        "STANDIN_WARNINGS",
+        "no rust-src: most method calls are missing|dependencies were not fetched",
+    )];
+    let shown = vnoc_ok(
+        &root,
+        &says,
+        &["calls", "app.slow::top", "--depth", "2"],
+        "",
+    );
     let lines: Vec<&str> = shown.lines().collect();
     assert_eq!(
         lines[lines.len() - 3..],
@@ -344,7 +352,10 @@ fn a_trees_warnings_reach_the_command_and_the_editor() {
         ],
         "{shown}"
     );
-    let expected = json!(["no rust-src: most method calls are missing", "dependencies were not fetched"]);
+    let expected = json!([
+        "no rust-src: most method calls are missing",
+        "dependencies were not fetched"
+    ]);
     let answer = vnoc_ok(&root, &says, &["calls", "app.slow::top", "--json"], "");
     let answer: Value = serde_json::from_str(&answer).unwrap();
     assert_eq!(answer["warnings"], expected, "{answer}");

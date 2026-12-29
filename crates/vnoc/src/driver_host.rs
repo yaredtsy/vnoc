@@ -1186,7 +1186,9 @@ pub(crate) mod tests {
         asked.await.unwrap().expect("answered");
     }
 
-    fn a_tree_asked_of(client: &Arc<DriverClient>) -> JoinHandle<Result<CallTreeResult, HostError>> {
+    fn a_tree_asked_of(
+        client: &Arc<DriverClient>,
+    ) -> JoinHandle<Result<CallTreeResult, HostError>> {
         let client = client.clone();
         tokio::spawn(async move {
             client

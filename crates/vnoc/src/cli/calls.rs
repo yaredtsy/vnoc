@@ -58,9 +58,7 @@ pub async fn run(global: &Global, args: &CallsArgs) -> Result<(), Failure> {
         CallsError::Invalid(message) => Failure::NoSuchNode(message),
         CallsError::MissingCapability(message)
         | CallsError::Untrusted(message)
-        | CallsError::Internal(message) => {
-            Failure::Environment(message)
-        }
+        | CallsError::Internal(message) => Failure::Environment(message),
     })?;
     let answer = Calls {
         schema: 1,
