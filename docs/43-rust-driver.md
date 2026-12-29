@@ -1,7 +1,7 @@
 # 43. The Rust driver
 
 Rust is the fourth language. Written 2026-12-29 from `language_driver_rs` at its tag `rust-v0.2.0`, which that side made for this driver to
-be written against. **R1, R2 and R3a are built** (§8); R3b and R4 are not.
+be written against. **R1, R2, R3a and R3b are built** (§8); R3c and R4 are not.
 
 ```
 rust
@@ -22,7 +22,8 @@ rust
 └── 8. as built
     ├── R1
     ├── R2
-    └── R3a
+    ├── R3a
+    └── R3b
 ```
 
 ## 1. What has to change
@@ -138,25 +139,33 @@ break what that promises.
 | open, when cargo must first download git dependencies | **60 s** |
 | the first request after an open / later ones | 0.8 – 1.9 s / tens of milliseconds |
 | a saved file | milliseconds |
-| memory | 0.5 GB small, 1.0 – 1.75 GB real projects |
+| memory | 0.5 GB small, 1.0 – 1.75 GB real projects; two of V-NOC's own workspaces 2.1 GB, and 0.26 GB after both were dropped |
 
 TypeScript's rules (three sessions, a 20 s deadline from arrival, 30 s in the core) do not fit. For Rust:
 
 1. **One session per Cargo workspace.** The driver finds the workspace of a file from the manifests: the nearest `Cargo.toml`, then the first
-   one above it (never above the root) with a `[workspace]` that does not exclude it, honouring `package.workspace`. A wrong guess costs an
-   extra load, never a wrong tree. V-NOC's own repository has four workspaces (five with this driver), so it is the test case.
+   one above it (never above the root) with a `[workspace]` that does not exclude it, honouring `package.workspace`. V-NOC's own repository has
+   five workspaces, so it is the test case. The manifests are a guess, and cargo decides, so a session is known by **what it holds**:
+   - a workspace is loaded once. A session answers for every package it has a file of, whichever file it was opened from;
+   - a package that no session holds (cargo refuses a package that lies in the workspace's folder and is no member) is loaded by itself, and that
+     load never stands for the workspace;
+   - **a file its package's load does not hold** (no `mod` reaches it, or a `#[cfg]` turns its module off, as `#[cfg(windows)] mod win;` does on a
+     Mac) loads nothing more. Its tree is the def alone with the warning that this file is not part of what was compiled here, so its calls are not
+     shown. Without it the card says "calls nothing", which is wrong.
 2. **At most two sessions**, the least recently used dropped before the next opens, and a session nobody asked for 10 minutes is dropped: an
    editor is open all day, and 1.5 GB for one look at a tree in the morning is not acceptable.
 3. **The 20 s deadline starts when the session is ready**, not when the request arrives. Opening cannot be cancelled, so a session whose
-   request was cancelled or timed out while it opened is kept: the next click finds it ready.
-4. The handshake gains an optional `callTreeSeconds` (additive); Rust says 120. The core waits the longer of that and its own 30 s.
+   request was cancelled or timed out while it opened is kept: the next click finds it ready. When the core goes away the driver ends at once and
+   does not finish an open.
+4. The handshake gains an optional `callTreeSeconds` (additive); Rust says **300**: with an empty cargo cache a first load took 183 s and 210 s,
+   because cargo also fetches what the standard library depends on. The core waits the longer of that and its own 30 s.
 5. While it waits the card shows its spinner (it does today); after 3 s its tip says that the Rust project is being loaded.
 6. **Only a person's click opens a session.** The canvas asks for calls by itself: a probe of each function card on screen (`vnoc/hasCalls`), a
    prefetch of the selected one, the counts on a tour's cards (`vnoc/tourCalls`), and the sizes in the Ask for a Tour dialog. For Rust each of these would run `cargo` and take 1 GB the
    moment a canvas is drawn. So:
    - `CallTreeParams` gains an optional `background: true` (additive), which the core sets for a probe, a tour's counts and the dialog's sizes. The Rust driver
      answers one only from a session that is open, else at once with an error that says the project is not loaded. The other drivers ignore the
-     field. **"At once" holds while another project is being opened**: the answer does not wait behind the open. A background request does not count as use: it neither keeps a session from its 10 minutes nor changes which one is dropped first.
+     field. **"At once" holds while another project is being opened**: the answer does not wait behind the open. (One for a project that is loaded does wait its turn.) A background request does not count as use: it neither keeps a session from its 10 minutes nor changes which one is dropped first.
    - A language that gives `callTreeSeconds` gets no prefetch.
    - A card whose calls are not known has no chevron today, so nothing could ever be opened. For such a language it has one, with the tip
      "read what it calls (loads the Rust project)". After the first tree arrives the probes that failed are asked again, and the cards fill in.
@@ -219,7 +228,8 @@ One prompt at a time, each reviewed before the next. Branch `rust-driver` from `
 | **R1** (built, §8) | `drivers/rust`: handshake, outline, ID plans (§3); `root` on text requests and the edition (§4.5); the stack (§4.6); `CACHEDIR.TAG` (§4.7); `conformance/`; the `activationEvents` line. No `rust-analysis` yet, so the build is seconds and not minutes | a Rust project shows in the tree, docs attach, and follow a rename |
 | **R2** (built, §8) | the watcher's count (§4.7), then names (§4.1): the one short-name rule, `Session::open` as a reference, search, quoting | 600 touched paths outside the scan outline nothing; every row of §4.1 has a test with `S::m`, `<S as T>::m`, `outer::{fn}::inner`, `impl T for S` |
 | **R3a** (built, §8) | the core, the CLI and the canvas get ready for a slow language that runs tools: `runsTools` and trust (§4.2), `callTreeSeconds` and `background` (§4.3), `warnings` (§4.4), with a stand-in driver. No engine, so no disk is needed | with the stand-in: an untrusted folder sends the driver no call tree request; a canvas that is only looked at sends background ones only; warnings are on the card, in the CLI's text and in `--json` |
-| **R3b** | two corrections to R3a (the trust message once, §4.2; the dialog's sizes in the background, §4.3), then the driver's call trees: `rust-analysis`, the worker, the sessions (§4.3), the stack (§4.6), the sentence in `vnoc guide` | trees in every workspace of V-NOC's own repository; a restricted folder runs nothing (a test with the `rustc-wrapper` folder) |
+| **R3b** (built, §8) | two corrections to R3a (the trust message once, §4.2; the dialog's sizes in the background, §4.3), then the driver's call trees: `rust-analysis`, the worker, the sessions (§4.3), the stack (§4.6), the sentence in `vnoc guide` | trees in every workspace of V-NOC's own repository; a restricted folder runs nothing (a test with the `rustc-wrapper` folder) |
+| **R3c** | corrections to R3b: a session is known by what it holds, a file that is not compiled says so (§4.3 point 1); 300 s; the driver ends at once | a `#[cfg]`-off file loads nothing and carries the warning; a stray package asked first does not make each crate load the workspace again; stdin closed during a load ends the driver within 2 s |
 | **R4** | release: notices, README, `vnoc guide`, the extension's description and keywords, CHANGELOG, version bump; a by-hand look on V-NOC and one large project | the user's go, then the tag |
 
 R1 is useful alone (docs on Rust code), and R2 needs only R1. If R3 takes longer than expected, R1 + R2 can be released without call trees.
@@ -244,15 +254,9 @@ For the README and `vnoc guide`, in these words or shorter:
 
 ## 7. To check on the way
 
-- **R3b: sizes.** The analyzer measured a 22 MB binary and a 2 min cold release build. The VSIX was 25 MB with three drivers. A `lto = "fat"`
-  build of this engine may be slow or need much memory on CI: measure it, and use `"thin"` if so.
-- **R3b: a file in two workspaces' loads.** `crates/vnoc-driver-protocol` is a member of the root and a path dependency of every driver. §4.3's
-  rule picks the root; a test says so.
-- **R3b: a rename of `Cargo.toml`, a new crate, a broken manifest** while a session is open: the analyzer reloads by itself (`refresh`), and the
-  tree must follow.
-- **R3b: the toolchain the driver finds.** An editor started from the Dock has a short `PATH` and no `~/.cargo/bin`; and a core started by
-  `cargo run` passes `RUSTUP_TOOLCHAIN` on, which overrides the project's own toolchain.
-- **R3b: Windows.** Paths from cargo, `dunce`, `/` on the wire ([`19-ci-cd.md`](19-ci-cd.md)).
+- **After the release: `--depth`.** A function that is also called higher up is drawn one level deeper than asked, in every language: the budget
+  limits what is analysed and not what is drawn. The core can cut the tree it prints.
+- **R3c, on CI: Windows.** The trust test's wrapper is a `.cmd` file there and has never run.
 - **R4: licences.** The opening text of `scripts/notices.mjs` must name the Rust driver and rust-analyzer. rust-analyzer is MIT OR Apache-2.0 and `cargo about` covers it; the analyzer's root `NOTICE` is copied by the rule of docs/30
   §4.6.
 
@@ -297,3 +301,18 @@ driver), `08c1918d` (trust), `b33f2e71` (the canvas), `cb986156` (warnings), `53
   can run `uv`, and only when the user's own environment has `TY_UV` set; a folder cannot set it.
 - **Found in review, corrected in R3b:** two open cards in a folder that is not trusted brought the message back after every edit (2 requests,
   then 4, 6, 8), and opening the Ask for a Tour dialog asked as a person, which would load the project.
+
+### R3b
+
+`aaabdb2a`, `33f61b71` (the two corrections), `e03ce263`, `95cd891b` (the engine), `8a8d07bc` (the toolchain), `435bb2aa` (trust with the real
+driver), `e2dfd35f` (thin LTO), `2fed077f` (the guide), `6cba515c`. Reviewed 2026-12-29; CI has not run it yet.
+
+- **Trees in all five workspaces**, 4.4 – 11.9 s for `vnoc calls`, the same with the short `PATH` of an editor started from the Dock.
+- **Before the first click** the driver is 3.7 MB and runs no `cargo`. After it, the tree came in about 9 s and the counts filled in.
+- **Trust, proven with the real driver:** the folder's `rustc-wrapper` does not run in an untrusted folder, and does run in the same folder trusted.
+- **`RUSTUP_TOOLCHAIN`** does reach a user (`cargo run`). The driver removes it when cargo or rustup chose it and keeps it when the user did.
+- **Release build:** thin LTO, 2 min 49 s, 15.5 MB (fat: 5 min 53 s, 14.3 MB). The VSIX for one Mac is 32.5 MB.
+- **Debug builds** optimise the dependencies: one small tree takes 23 s without it and 4.8 s with it.
+- **Found in review, corrected in R3c:** a file that a `#[cfg]` turns off loaded the whole workspace a second time (363 MB, then 684 MB) and its card
+  said "calls nothing"; after a stray package was asked first, each crate of the workspace loaded all of it again; the driver stayed until a
+  running load ended (17 s in a test with a 15 s load).
