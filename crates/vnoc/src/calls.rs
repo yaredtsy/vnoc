@@ -163,6 +163,15 @@ pub enum CallsError {
     Internal(String),
 }
 
+/// Who a call tree is asked for, which a driver that has to load the project first needs to know (docs/43 §4.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AskedBy {
+    /// somebody asked to see it: a click, a command. The driver loads what it needs.
+    Person,
+    /// the editor, to decorate what is on screen (how many calls a card has): `background: true`, answered only from a project that is loaded already
+    Canvas,
+}
+
 /// Asks the driver for the tree of the def `key` names, `depth` levels deep. The index is built; the errors are `vnoc/callTree`'s.
 ///
 /// The index is read only to see that the def is there, and the read ends before the driver is asked (a `std` guard must not live across an
@@ -173,6 +182,7 @@ pub async fn ask(
     host: &DriverHost,
     key: &str,
     depth: Option<u32>,
+    by: AskedBy,
 ) -> Result<vnoc_driver_protocol::CallTreeResult, CallsError> {
     let invalid = |message: String| CallsError::Invalid(message);
     if !key.contains("::") {
@@ -209,6 +219,7 @@ pub async fn ask(
             occurrence: location.occurrence(),
         },
         depth,
+        background: by == AskedBy::Canvas,
     };
     host.call_tree(&asked).await.map_err(|e| match e {
         HostError::MissingCapability(_) => CallsError::MissingCapability(format!(
@@ -231,7 +242,7 @@ pub async fn tree_for(
     key: &str,
     depth: Option<u32>,
 ) -> Result<CallTreeResult, CallsError> {
-    let answer = ask(project, index, host, key, depth).await?;
+    let answer = ask(project, index, host, key, depth, AskedBy::Person).await?;
     let mut merged = merge(&answer.root);
     // the analysis has a budget (about 10,000 nodes): when it runs out the walk stops where it is, and every node from the root down to there is `cut`
     // with the calls it had got to. The root is made whole from a one-level tree of its own; below it a cut node holds nothing, and opening it asks.
@@ -239,7 +250,7 @@ pub async fn tree_for(
     forget_partial_lists(&mut merged);
     if partial_root && depth != Some(1) {
         // best effort: when the one-level tree cannot be had, the root keeps the calls it has (as it did before)
-        if let Ok(probe) = ask(project, index, host, key, Some(1)).await {
+        if let Ok(probe) = ask(project, index, host, key, Some(1), AskedBy::Person).await {
             complete_root(&mut merged, merge(&probe.root));
         }
     }
@@ -741,7 +752,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let project = Project::open(&dir).unwrap();
         let (index, host) = (RwLock::new(Index::default()), DriverHost::default());
-        ask(&project, &index, &host, key, None).await.unwrap_err()
+        ask(&project, &index, &host, key, None, AskedBy::Person)
+            .await
+            .unwrap_err()
     }
 
     #[tokio::test]

@@ -38,3 +38,7 @@ htmd = "0.7"
 [target.'cfg(not(unix))'.dependencies]
 tokio-util = { version = "0.7", features = ["compat"] }
 
+
+[dev-dependencies]
+# a paused clock: a call tree that takes longer than 30 s is tested without the wait
+tokio = { version = "1", features = ["test-util"] }

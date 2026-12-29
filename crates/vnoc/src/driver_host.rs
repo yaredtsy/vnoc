@@ -82,6 +82,9 @@ pub enum HostError {
     Closed(String),
     #[error("the driver did not answer `{0}` in time")]
     Timeout(&'static str),
+    /// A call tree of a language that loads the project first (`callTreeSeconds`) took longer than it said it might. The driver goes on loading.
+    #[error("the project is still being loaded (no answer in {0} s): try again")]
+    StillLoading(u64),
     #[error("the driver answered with an error ({code}): {message}")]
     Remote { code: i64, message: String },
 }
@@ -301,7 +304,17 @@ impl DriverClient {
         {
             return Err(HostError::MissingCapability("callTree"));
         }
-        self.call(method::CALL_TREE, params).await
+        // a language that loads the project first says how long that may take (docs/43 §4.3): the longer of that and the core's own wait
+        let loads = self.info.call_tree_seconds;
+        let limit = loads.map_or(CALL_TREE_TIMEOUT, |seconds| {
+            CALL_TREE_TIMEOUT.max(Duration::from_secs(seconds.into()))
+        });
+        match self.call_within(method::CALL_TREE, params, limit).await {
+            Err(HostError::Timeout(_)) if loads.is_some() => {
+                Err(HostError::StillLoading(limit.as_secs()))
+            }
+            other => other,
+        }
     }
 
     /// One request, answered within the time its method is given (`timeout_of`).
@@ -310,10 +323,17 @@ impl DriverClient {
         method: &'static str,
         params: &impl Serialize,
     ) -> Result<R, HostError> {
-        let reply = self
-            .wire
-            .request(method, params, timeout_of(method))
-            .await?;
+        self.call_within(method, params, timeout_of(method)).await
+    }
+
+    /// As [`call`](DriverClient::call), answered within `limit`.
+    async fn call_within<R: DeserializeOwned>(
+        &self,
+        method: &'static str,
+        params: &impl Serialize,
+        limit: Duration,
+    ) -> Result<R, HostError> {
+        let reply = self.wire.request(method, params, limit).await?;
         // an answer of the wrong shape is one bad answer, not a broken driver
         serde_json::from_value(reply).map_err(|e| HostError::BadAnswer(e.to_string()))
     }
@@ -522,6 +542,8 @@ pub struct Language {
     /// the folder names it asks the scan to skip
     pub skip_dirs: Vec<String>,
     pub capabilities: BTreeMap<String, bool>,
+    /// how long a call tree may take when the driver loads the project first (`callTreeSeconds`); `None` for one that answers quickly
+    pub call_tree_seconds: Option<u32>,
     pub state: LanguageState,
     /// why part of what it said is not used (an extension another driver won)
     pub warnings: Vec<String>,
@@ -820,6 +842,18 @@ impl DriverHost {
             .unwrap_or_default()
     }
 
+    /// Whether the driver of `file` loads the project before it answers a call tree (it says `callTreeSeconds`).
+    pub async fn loads_first(&self, file: &str) -> bool {
+        let Ok(slot) = self.slot_for(file).await else {
+            return false;
+        };
+        let state = slot.state.lock().await;
+        state
+            .info
+            .as_ref()
+            .is_some_and(|i| i.call_tree_seconds.is_some())
+    }
+
     /// What the running drivers can do: a method is there when any of them has it. For a reader that has one list (the structure answer's).
     pub async fn capabilities(&self) -> BTreeMap<String, bool> {
         let mut all = BTreeMap::new();
@@ -857,6 +891,7 @@ impl DriverHost {
                     extensions: info.files.as_ref().map_or(vec![], |f| f.extensions.clone()),
                     skip_dirs: info.files.as_ref().map_or(vec![], |f| f.skip_dirs.clone()),
                     capabilities: info.capabilities.clone(),
+                    call_tree_seconds: info.call_tree_seconds,
                     state: language_state,
                     warnings: state.warnings.clone(),
                 },
@@ -873,6 +908,7 @@ impl DriverHost {
                     extensions: vec![],
                     skip_dirs: vec![],
                     capabilities: BTreeMap::new(),
+                    call_tree_seconds: None,
                     state: language_state,
                     warnings: state.warnings.clone(),
                 },
@@ -1033,18 +1069,27 @@ pub(crate) mod tests {
                 .await;
         }
 
-        /// `initialize`, then `initialized`.
-        async fn handshake(&mut self) {
+        /// `initialize`, then `initialized`; `extra` are keys added to what the driver says of itself.
+        async fn handshake(&mut self, extra: Value) {
             let init = self.read().await;
             assert_eq!(init["method"], "initialize");
             let capabilities =
                 json!({ "outline": true, "ids.plan": true, "ids.file": true, "callTree": true });
-            self.answer(&init["id"], json!({ "protocol": PROTOCOL_VERSION, "name": "fake", "version": "0", "capabilities": capabilities, "files": { "extensions": ["fake"] } })).await;
+            let mut said = json!({ "protocol": PROTOCOL_VERSION, "name": "fake", "version": "0", "capabilities": capabilities, "files": { "extensions": ["fake"] } });
+            for (key, value) in extra.as_object().into_iter().flatten() {
+                said[key] = value.clone();
+            }
+            self.answer(&init["id"], said).await;
             assert_eq!(self.read().await["method"], "initialized");
         }
     }
 
     pub(crate) async fn connected() -> (Arc<DriverClient>, Fake) {
+        connected_saying(json!({})).await
+    }
+
+    /// As [`connected`], with a driver that says these keys of itself too.
+    pub(crate) async fn connected_saying(extra: Value) -> (Arc<DriverClient>, Fake) {
         let (core_out, fake_in) = tokio::io::duplex(64 * 1024);
         let (fake_out, core_in) = tokio::io::duplex(64 * 1024);
         let (from_core, _) = split(fake_in);
@@ -1059,7 +1104,7 @@ pub(crate) mod tests {
                     .await
                     .expect("the handshake works")
             },
-            fake.handshake()
+            fake.handshake(extra)
         );
         (Arc::new(client), fake)
     }
@@ -1119,6 +1164,69 @@ pub(crate) mod tests {
         )
         .await;
         asked.await.unwrap().expect("answered");
+    }
+
+    fn a_tree_asked_of(client: &Arc<DriverClient>) -> JoinHandle<Result<CallTreeResult, HostError>> {
+        let client = client.clone();
+        tokio::spawn(async move {
+            client
+                .call_tree(&CallTreeParams {
+                    root: "/p".into(),
+                    file: "a.fake".into(),
+                    entry: vnoc_driver_protocol::CallEntry {
+                        qualname: "f".into(),
+                        occurrence: 1,
+                    },
+                    depth: None,
+                    background: false,
+                })
+                .await
+        })
+    }
+
+    fn a_tree() -> Value {
+        json!({ "root": { "target": { "file": "a.fake", "qualname": "f", "occurrence": 1, "kind": "function", "id": null }, "call_site": null } })
+    }
+
+    /// docs/43 §4.3: a language that loads its project first says how long a tree may take, and the core waits that long.
+    #[tokio::test(start_paused = true)]
+    async fn a_tree_that_takes_longer_than_the_cores_wait_arrives_from_a_driver_that_said_so() {
+        let (client, mut fake) = connected_saying(json!({ "callTreeSeconds": 120 })).await;
+        let asked = a_tree_asked_of(&client);
+        let frame = fake.read().await;
+        tokio::time::sleep(Duration::from_secs(100)).await;
+        fake.answer(&frame["id"], a_tree()).await;
+        assert_eq!(asked.await.unwrap().unwrap().root.target.qualname, "f");
+
+        // past what it said: the project is still being loaded, and the driver is told to stop answering this one
+        let asked = a_tree_asked_of(&client);
+        fake.read().await;
+        let refused = asked.await.unwrap().unwrap_err();
+        assert!(matches!(refused, HostError::StillLoading(120)), "{refused}");
+        assert_eq!(
+            refused.to_string(),
+            "the project is still being loaded (no answer in 120 s): try again"
+        );
+        assert_eq!(fake.read().await["method"], "$/cancelRequest");
+    }
+
+    /// A driver that says nothing keeps the core's 30 s and its words; one that says less than that is waited for the 30 s all the same.
+    #[tokio::test(start_paused = true)]
+    async fn a_tree_of_any_other_driver_is_waited_for_thirty_seconds() {
+        let (client, mut fake) = connected().await;
+        let started = tokio::time::Instant::now();
+        let asked = a_tree_asked_of(&client);
+        fake.read().await;
+        let refused = asked.await.unwrap().unwrap_err();
+        assert!(matches!(refused, HostError::Timeout(_)), "{refused}");
+        assert_eq!(started.elapsed().as_secs(), 30);
+
+        let (client, mut fake) = connected_saying(json!({ "callTreeSeconds": 5 })).await;
+        let asked = a_tree_asked_of(&client);
+        let frame = fake.read().await;
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        fake.answer(&frame["id"], a_tree()).await;
+        assert!(asked.await.unwrap().is_ok());
     }
 
     #[tokio::test]

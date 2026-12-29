@@ -270,6 +270,7 @@ pub fn call_tree(
     let texts = Texts::read(project, &wire);
     Ok(CallTreeResult {
         root: texts.node(&wire),
+        warnings: Vec::new(),
     })
 }
 
@@ -314,6 +315,7 @@ fn def_alone(
             marks: vec![],
             children: vec![],
         },
+        warnings: Vec::new(),
     })
 }
 

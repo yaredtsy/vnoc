@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_lsp::{ErrorCode, ResponseError};
 
 use super::{Core, State, bad_params, blocking, internal, open_project, ready_project, write_lock};
-use crate::calls::{self, CallsError};
+use crate::calls::{self, AskedBy, CallsError};
 use crate::identity::{EditSink, Env};
 use crate::protocol;
 use crate::tours::act::{self, ActError};
@@ -602,7 +602,14 @@ async fn count_calls(core: &Core, row: &Arc<store::Row>) -> Result<(), ResponseE
         };
         let asked = tokio::time::timeout(
             CALLS_ASK,
-            calls::ask(project, &state.index, &core.host, key, Some(1)),
+            calls::ask(
+                project,
+                &state.index,
+                &core.host,
+                key,
+                Some(1),
+                AskedBy::Canvas,
+            ),
         )
         .await;
         let answered = match of_the_ask(asked) {

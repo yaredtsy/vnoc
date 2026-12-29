@@ -22,7 +22,7 @@ use vnoc_driver_protocol::CallTarget;
 
 use super::add::{MAX_STOPS, node_kind};
 use super::find::place_of;
-use crate::calls::{self, CallsError, Merged};
+use crate::calls::{self, AskedBy, CallsError, Merged};
 use crate::driver_host::DriverHost;
 use crate::index::{Index, Kind, Node};
 use crate::project::Project;
@@ -313,7 +313,16 @@ pub async fn build(
         return Ok((item, How::Contents, false));
     }
     let mut no_calls = false;
-    let merged = match calls::ask(project, index, host, &node.id, Some(levels)).await {
+    let asked = calls::ask(
+        project,
+        index,
+        host,
+        &node.id,
+        Some(levels),
+        AskedBy::Person,
+    )
+    .await;
+    let merged = match asked {
         Ok(answer) => Some(calls::merge(&answer.root)),
         // a driver with no call trees: the node alone, and a line that says so
         Err(CallsError::MissingCapability(_)) => {

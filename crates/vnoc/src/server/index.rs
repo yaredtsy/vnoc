@@ -174,6 +174,7 @@ pub(super) fn languages(
                     extensions: l.extensions,
                     skip_dirs: l.skip_dirs,
                     capabilities: l.capabilities,
+                    call_tree_seconds: l.call_tree_seconds,
                     state,
                     error,
                     warnings: l.warnings,

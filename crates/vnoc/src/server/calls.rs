@@ -1,7 +1,7 @@
 use async_lsp::{ErrorCode, ResponseError};
 
 use super::{Core, internal, ready_project};
-use crate::calls::{self, CallsError};
+use crate::calls::{self, AskedBy, CallsError};
 use crate::protocol::{CallTreeParams, CallTreeResult, HasCallsParams, HasCallsResult};
 use crate::watchdog::timed;
 
@@ -15,7 +15,7 @@ pub(super) fn call_tree(
     let core = core.clone();
     timed("callTree", async move {
         let project = ready_project(&core.state).await?;
-        calls::tree_for(
+        let answer = calls::tree_for(
             project,
             &core.state.index,
             &core.host,
@@ -23,7 +23,13 @@ pub(super) fn call_tree(
             Some(calls::DEPTH_CAP),
         )
         .await
-        .map_err(calls_error)
+        .map_err(calls_error)?;
+        // a tour's counts asked before the project was loaded left those stops out (docs/43 §4.3): they are counted again at the next ask
+        let file = params.key.split("::").next().unwrap_or_default();
+        if core.host.loads_first(file).await {
+            core.state.tours.forget_calls();
+        }
+        Ok(answer)
     })
 }
 
@@ -36,9 +42,16 @@ pub(super) fn has_calls(
     let core = core.clone();
     timed("hasCalls", async move {
         let project = ready_project(&core.state).await?;
-        let answer = calls::ask(project, &core.state.index, &core.host, &params.key, Some(1))
-            .await
-            .map_err(calls_error)?;
+        let answer = calls::ask(
+            project,
+            &core.state.index,
+            &core.host,
+            &params.key,
+            Some(1),
+            AskedBy::Canvas,
+        )
+        .await
+        .map_err(calls_error)?;
         let revision = core.state.index.read().unwrap().revision();
         Ok(HasCallsResult {
             revision,

@@ -50,6 +50,22 @@ pub struct InitializeResult {
     /// The files this driver owns. Absent from a driver that does not say; additive, so an older driver's answer still parses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<Files>,
+    /// A call tree starts programs the opened folder can choose (docs/43 §4.2: `cargo` and `rustc`, which read its `.cargo/config.toml`). The core asks
+    /// such a driver for no call tree in a folder that is not trusted. Absent = false; additive.
+    #[serde(
+        default,
+        rename = "runsTools",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub runs_tools: bool,
+    /// How long a call tree of this language may take, in seconds, when that is long: it loads the project first (docs/43 §4.3). The core waits the
+    /// longer of this and its own 30 s; the editor asks for no tree of this language by itself. Absent from a driver that answers quickly; additive.
+    #[serde(
+        default,
+        rename = "callTreeSeconds",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub call_tree_seconds: Option<u32>,
 }
 
 /// Which files a driver is for.
@@ -236,6 +252,11 @@ pub struct CallTreeParams {
     /// shortens the tree only: nodes deeper than this are marked `cut`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depth: Option<u32>,
+    /// Nobody asked to see this tree: the core asks it to decorate what is on screen (how many calls a card has). A driver that has to load the project
+    /// first answers from a project that is loaded already, else with an error that says it is not (docs/43 §4.3). Absent = false; additive, and a
+    /// driver that does not know it ignores it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub background: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -281,6 +302,10 @@ pub struct CallNode {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CallTreeResult {
     pub root: CallNode,
+    /// Why the tree may be missing calls although it looks whole (docs/43 §4.4: a component that is not installed), a sentence each, for a person.
+    /// Absent when there is nothing to say; additive.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 /// `vnoc/environmentInputs` (capability `environmentInputs`): the files of `root` whose change means "call trees may differ now".
@@ -313,6 +338,45 @@ mod tests {
                 .get("files")
                 .is_none(),
             "None adds no key"
+        );
+    }
+
+    #[test]
+    fn what_a_slow_language_says_is_optional_both_ways() {
+        // a driver from before: none of the new keys, and none is added
+        let old: InitializeResult =
+            serde_json::from_str(r#"{ "protocol": 1, "name": "python", "version": "0" }"#).unwrap();
+        assert!(!old.runs_tools);
+        assert_eq!(old.call_tree_seconds, None);
+        let wire = serde_json::to_value(&old).unwrap();
+        assert!(wire.get("runsTools").is_none() && wire.get("callTreeSeconds").is_none());
+        let new: InitializeResult = serde_json::from_str(
+            r#"{ "protocol": 1, "name": "rust", "version": "0", "runsTools": true, "callTreeSeconds": 120 }"#,
+        )
+        .unwrap();
+        assert!(new.runs_tools);
+        assert_eq!(new.call_tree_seconds, Some(120));
+        let asked: CallTreeParams = serde_json::from_str(
+            r#"{ "root": "/p", "file": "a.rs", "entry": { "qualname": "f", "occurrence": 1 } }"#,
+        )
+        .unwrap();
+        assert!(!asked.background);
+        assert!(
+            serde_json::to_value(&asked)
+                .unwrap()
+                .get("background")
+                .is_none()
+        );
+        let answer: CallTreeResult = serde_json::from_str(
+            r#"{ "root": { "target": { "file": null, "qualname": "f", "occurrence": 1, "kind": "function", "id": null }, "call_site": null } }"#,
+        )
+        .unwrap();
+        assert!(answer.warnings.is_empty());
+        assert!(
+            serde_json::to_value(&answer)
+                .unwrap()
+                .get("warnings")
+                .is_none()
         );
     }
 

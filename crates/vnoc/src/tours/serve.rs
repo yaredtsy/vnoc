@@ -1158,6 +1158,11 @@ impl Tours {
         self.held().calls.get(id).map(|k| k.off.clone())
     }
 
+    /// Forgets every answer of `vnoc/tourCalls`: a project has just been loaded, and what could not be counted before can be now.
+    pub fn forget_calls(&self) {
+        self.held().calls.clear();
+    }
+
     /// Keeps an answer of `vnoc/tourCalls`, with the files it is true of; not when the tour was replayed while it was being made.
     pub fn keep_calls(
         &self,
