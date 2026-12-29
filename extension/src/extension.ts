@@ -159,6 +159,10 @@ export function activate(ctx: vscode.ExtensionContext) {
     state: (key, state, message) => panels.emit("callTreeState", { key, state, message }),
     dropped: (key) => panels.emit("callTreeDropped", { key }),
     reset: () => panels.emit("callTreesReset", {}),
+    untrusted: (message) => {
+      const manage = "Manage Workspace Trust";
+      void vscode.window.showWarningMessage(message, manage).then((pick) => (pick === manage ? vscode.commands.executeCommand("workbench.trust.manage") : undefined));
+    },
   });
   const draftDocs = new DraftDocs();
   // the host's copy of the canvas's drafts: fed by the page, acted on only when the canvas is closed or at start (docs/17 E6, §7)
@@ -500,6 +504,8 @@ export function activate(ctx: vscode.ExtensionContext) {
       tours.recheck(); // the git root is known now: is `.vnoc/` above the opened folder?
     }),
     // every call tree came from the old core, and its revisions mean nothing against the new one: drop them all, fetch what is open again
+    // the core was told at `initialize` that the folder is not trusted: it starts again to hear that it is
+    vscode.workspace.onDidGrantWorkspaceTrust(() => void c.trustGranted().catch((e) => output.appendLine(`the core was not started again: ${String(e)}`))),
     c.onRestarted(() => {
       callTrees.restarted();
       tours.restarted(); // the new core does not know a window shows a tour

@@ -343,7 +343,8 @@ export class Commands {
     this.openCanvasAt(node.id, { beside: fromEditor });
     this.store.dispatch({ type: "expand", ids: [node.id] });
     void this.callTrees.settled(node.id).then((answer) => {
-      if (answer.state === "failed") return void vscode.window.showErrorMessage(`V-NOC could not read what ${node.name} calls: ${answer.message}`);
+      // a folder that is not trusted was said once already, with the button that trusts it (`extension.ts`)
+      if (answer.state === "failed") return answer.untrusted ? undefined : void vscode.window.showErrorMessage(`V-NOC could not read what ${node.name} calls: ${answer.message}`);
       if (answer.result.root.children.length > 0) return;
       void vscode.window.showInformationMessage(node.kind === "class" ? `${node.name} calls nothing when it is created; open a method to see its calls.` : `${node.name} calls nothing.`);
     });

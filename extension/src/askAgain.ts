@@ -7,6 +7,9 @@ export const ASK_AGAIN_MS = 2000;
 /** Whether a failed request is the core's "ask again": its `data.askAgain`, not its words. */
 export const asksAgain = (error: unknown): boolean => (error as { data?: { askAgain?: unknown } } | null | undefined)?.data?.askAgain === true;
 
+/** Whether the core refused because the folder is not trusted and the request runs programs it can choose: its `data.untrusted`. Such a refusal comes with a way to Manage Workspace Trust. */
+export const saysUntrusted = (error: unknown): boolean => (error as { data?: { untrusted?: unknown } } | null | undefined)?.data?.untrusted === true;
+
 /** The core's words for a failure, as they were sent. */
 export const wordsOf = (error: unknown): string => String((error as { message?: unknown } | null | undefined)?.message ?? error);
 

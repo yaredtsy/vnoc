@@ -330,7 +330,9 @@ pub async fn build(
             None
         }
         Err(CallsError::Invalid(message)) => return Err(BuildError::Invalid(message)),
-        Err(CallsError::Internal(message)) => return Err(BuildError::Internal(message)),
+        Err(CallsError::Untrusted(message) | CallsError::Internal(message)) => {
+            return Err(BuildError::Internal(message));
+        }
     };
     let known = |target: &CallTarget| {
         let location = vnoc_domain::LocationKey::new(

@@ -265,6 +265,75 @@ fn a_probe_and_a_tours_counts_are_background_requests_and_a_tree_is_not() {
     assert_eq!(core.tour_calls(&id), json!({ "off": { "s1": 1 } }));
 }
 
+/// docs/43 §4.2: in a folder that is not trusted a driver that says `runsTools` is sent no call tree request, whoever asks. No `trusted` is not trusted.
+#[test]
+fn a_folder_that_is_not_trusted_sends_the_driver_no_call_tree_request() {
+    let root = project("untrusted");
+    let id = tour(&root);
+    for trusted in [Some(false), None] {
+        let mut core = Core::start(&root, SLOW, trusted);
+        for method in ["vnoc/callTree", "vnoc/hasCalls"] {
+            let refused = core
+                .request(method, json!({ "key": "app.slow::top" }))
+                .unwrap_err();
+            assert_eq!(refused["data"], json!({ "untrusted": true }), "{refused}");
+            assert_eq!(
+                refused["message"],
+                "this folder is not trusted, and reading what code calls here runs programs the folder can choose: trust it in Manage Workspace Trust"
+            );
+        }
+        assert_eq!(core.tour_calls(&id), json!({ "off": {} }));
+        // a route: the sizes of the ask dialog are made from one. The sentence is still made, without them
+        let params = json!({ "key": "app.slow::top", "depth": 2 });
+        let ask = loop {
+            match core.request("vnoc/tourAsk", params.clone()) {
+                Err(e) if e["data"]["askAgain"] == json!(true) => {
+                    std::thread::sleep(std::time::Duration::from_millis(100))
+                }
+                other => break other.unwrap(),
+            }
+        };
+        assert!(ask["sizes"].is_null(), "{ask}");
+        assert_eq!(core.asked(), [], "trusted: {trusted:?}");
+    }
+    // trusted: the route is made, so the test above asked for one
+    let mut core = Core::start(&root, SLOW, Some(true));
+    let params = json!({ "key": "app.slow::top", "depth": 2 });
+    let ask = loop {
+        match core.request("vnoc/tourAsk", params.clone()) {
+            Err(e) if e["data"]["askAgain"] == json!(true) => {
+                std::thread::sleep(std::time::Duration::from_millis(100))
+            }
+            other => break other.unwrap(),
+        }
+    };
+    assert!(ask["sizes"].is_array(), "{ask}");
+    assert_eq!(core.asked(), [asked("top", 6, false)]);
+}
+
+/// A driver without the new keys is as it was: an untrusted folder refuses it nothing.
+#[test]
+fn a_driver_that_runs_no_tools_answers_in_any_folder() {
+    let root = project("plain");
+    let mut core = Core::start(&root, &[], None);
+    let tree = core
+        .request("vnoc/callTree", json!({ "key": "app.slow::top" }))
+        .unwrap();
+    assert_eq!(tree["root"]["children"][0]["name"], "middle", "{tree}");
+    let count = core
+        .request("vnoc/hasCalls", json!({ "key": "app.slow::top" }))
+        .unwrap();
+    assert_eq!(count["count"], 1, "{count}");
+}
+
+/// The command line counts as trusted: a person started it in that folder.
+#[test]
+fn a_command_is_trusted() {
+    let root = project("command");
+    let shown = vnoc_ok(&root, SLOW, &["calls", "app.slow::top"], "");
+    assert!(shown.contains("middle"), "{shown}");
+}
+
 #[test]
 fn a_language_that_loads_first_says_how_long_its_trees_may_take() {
     let root = project("languages");

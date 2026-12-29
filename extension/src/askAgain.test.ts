@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ASK_AGAIN_MS, askUntilAnswered, asksAgain } from "./askAgain.ts";
+import { ASK_AGAIN_MS, askUntilAnswered, asksAgain, saysUntrusted } from "./askAgain.ts";
 
 const refusal = (words = "the index is being read and is not ready yet: ask again") => Object.assign(new Error(words), { code: -32803, data: { askAgain: true } });
 
@@ -66,4 +66,11 @@ test("when what asked is not wanted any more, the refusal is thrown and nothing 
   const none = setup(100);
   await assert.rejects(askUntilAnswered(none.ask, () => false, none.options), (e) => asksAgain(e));
   assert.equal(none.log.asked, 1, "not wanted at the first refusal: not asked again");
+});
+
+test("a refusal for an untrusted folder is read from the core's data, not from its words", () => {
+  assert.equal(saysUntrusted(Object.assign(new Error("this folder is not trusted"), { code: -32803, data: { untrusted: true } })), true);
+  assert.equal(saysUntrusted(refusal()), false);
+  assert.equal(saysUntrusted(new Error("this folder is not trusted")), false);
+  assert.equal(saysUntrusted(undefined), false);
 });

@@ -67,6 +67,14 @@ pub(super) fn calls_error(e: CallsError) -> ResponseError {
         CallsError::MissingCapability(message) => {
             ResponseError::new(ErrorCode::REQUEST_FAILED, message)
         }
+        CallsError::Untrusted(message) => {
+            // the editor offers Manage Workspace Trust; the words are not read
+            ResponseError::new_with_data(
+                ErrorCode::REQUEST_FAILED,
+                message,
+                serde_json::json!({ "untrusted": true }),
+            )
+        }
         CallsError::Internal(message) => internal(message),
     }
 }

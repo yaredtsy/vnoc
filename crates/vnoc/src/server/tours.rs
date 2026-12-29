@@ -528,7 +528,9 @@ fn of_the_ask<T>(asked: Result<Result<T, CallsError>, tokio::time::error::Elapse
     match asked {
         Ok(Ok(answered)) => Asked::Calls(answered),
         Ok(Err(CallsError::MissingCapability(_))) => Asked::NoDriver,
-        Ok(Err(CallsError::Invalid(_) | CallsError::Internal(_))) | Err(_) => Asked::Left,
+        // not trusted is one language's: the stops of another are still counted
+        Ok(Err(CallsError::Invalid(_) | CallsError::Untrusted(_) | CallsError::Internal(_)))
+        | Err(_) => Asked::Left,
     }
 }
 

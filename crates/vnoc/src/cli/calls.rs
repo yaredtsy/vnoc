@@ -56,7 +56,9 @@ pub async fn run(global: &Global, args: &CallsArgs) -> Result<(), Failure> {
     .await
     .map_err(|e| match e {
         CallsError::Invalid(message) => Failure::NoSuchNode(message),
-        CallsError::MissingCapability(message) | CallsError::Internal(message) => {
+        CallsError::MissingCapability(message)
+        | CallsError::Untrusted(message)
+        | CallsError::Internal(message) => {
             Failure::Environment(message)
         }
     })?;

@@ -264,7 +264,8 @@ pub fn router(client: ClientSocket) -> Router<Core> {
 ///
 /// `initialize` reads `initializationOptions`: the drivers, as `drivers` (a list of paths) or else `driverPath` (one; the extension resolves it,
 /// and ignores workspace settings in Restricted Mode), else the `VNOC_DRIVERS` environment variable (a list), else `VNOC_DRIVER`, else every
-/// driver beside the binary (`cli::project::discover`); and `root`, the opened folder.
+/// driver beside the binary (`cli::project::discover`); `root`, the opened folder; and `trusted`, whether the editor's workspace is (docs/43 §4.2: no key
+/// means it is not).
 fn initialize(
     core: &mut Core,
     params: InitializeParams,
@@ -291,6 +292,14 @@ fn initialize(
             .collect(),
         None => option("driverPath").into_iter().collect(),
     };
+    core.host.set_trusted(
+        params
+            .initialization_options
+            .as_ref()
+            .and_then(|o| o.get("trusted"))
+            .and_then(|v| v.as_bool())
+            == Some(true),
+    );
     core.host.set_paths(discover(
         &explicit,
         std::env::var_os("VNOC_DRIVERS").as_deref(),

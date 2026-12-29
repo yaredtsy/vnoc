@@ -158,6 +158,9 @@ pub enum CallsError {
     /// the driver does not have `callTree`
     #[error("{0}")]
     MissingCapability(String),
+    /// the folder is not trusted and the driver's call trees run programs it can choose
+    #[error("{0}")]
+    Untrusted(String),
     /// anything else
     #[error("{0}")]
     Internal(String),
@@ -225,6 +228,7 @@ pub async fn ask(
         HostError::MissingCapability(_) => CallsError::MissingCapability(format!(
             "{e}: call trees need a driver that has `callTree`"
         )),
+        HostError::Untrusted => CallsError::Untrusted(e.to_string()),
         HostError::Remote {
             code: -32602,
             message,

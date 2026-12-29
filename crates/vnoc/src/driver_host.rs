@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -70,6 +70,11 @@ pub enum HostError {
     WrongProtocol { got: u32 },
     #[error("the driver does not implement `{0}`")]
     MissingCapability(&'static str),
+    /// A call tree of a driver that says `runsTools`, in a folder that is not trusted (docs/43 §4.2): nothing was sent to the driver.
+    #[error(
+        "this folder is not trusted, and reading what code calls here runs programs the folder can choose: trust it in Manage Workspace Trust"
+    )]
+    Untrusted,
     #[error("talking to the driver failed: {0}")]
     Io(#[from] std::io::Error),
     #[error("the driver sent something that is not the protocol: {0}")]
@@ -294,7 +299,8 @@ impl DriverClient {
         self.call(method::PLAN_FILE_ID, params).await
     }
 
-    pub async fn call_tree(&self, params: &CallTreeParams) -> Result<CallTreeResult, HostError> {
+    /// Only [`DriverHost::call_tree`] asks: whether the folder is trusted is checked there.
+    async fn call_tree(&self, params: &CallTreeParams) -> Result<CallTreeResult, HostError> {
         if !self
             .info
             .capabilities
@@ -691,6 +697,8 @@ pub struct DriverHost {
     slots: Mutex<Vec<Arc<Slot>>>,
     /// `None` until `start_all` has run for the current slots
     routes: Mutex<Option<Arc<Routes>>>,
+    /// whether the opened folder may choose programs that are run (docs/43 §4.2); not, until somebody says so
+    trusted: AtomicBool,
 }
 
 impl DriverHost {
@@ -702,6 +710,11 @@ impl DriverHost {
             .map(|p| Arc::new(Slot::new(p, mode)))
             .collect();
         *self.routes.lock().unwrap() = None;
+    }
+
+    /// Whether the person trusts the opened folder: the editor says what VS Code says, a command is run by a person in that folder.
+    pub fn set_trusted(&self, trusted: bool) {
+        self.trusted.store(trusted, Ordering::Relaxed);
     }
 
     /// How the drivers given by the next `set_paths` are run.
@@ -964,8 +977,15 @@ impl DriverHost {
     }
 
     /// The calls made by one def of `params.file`: unmerged, as its driver gives them.
+    ///
+    /// Every call tree request the core makes passes here, so this is where a folder that is not trusted is refused (docs/43 §4.2): a driver that says
+    /// `runsTools` is sent nothing.
     pub async fn call_tree(&self, params: &CallTreeParams) -> Result<CallTreeResult, HostError> {
+        let trusted = self.trusted.load(Ordering::Relaxed);
         self.with_client(&params.file, |client| async move {
+            if client.info.runs_tools && !trusted {
+                return Err(HostError::Untrusted);
+            }
             client.call_tree(params).await
         })
         .await
