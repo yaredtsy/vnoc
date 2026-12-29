@@ -35,3 +35,4 @@ function  orders/service.py::OrderService.place   lines 15-18   1 hit
 - `--nodes` or `--docs` for one group, `--limit N`. A misspelt name finds nothing: `show` is the one that suggests.
 
 What a function calls (not who calls it) is `vnoc calls <node> --depth 2`: ask once with the depth you need, it is the slow command.
+On Rust it runs `cargo` and loads the project each time: 4 to 12 seconds on a few small crates, more on a big project.
