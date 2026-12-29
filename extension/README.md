@@ -15,7 +15,9 @@ Browse your code as a tree and a canvas, follow what a function calls, edit it o
 | Python | ✅ Supported |
 | TypeScript / JavaScript | ✅ Supported |
 | Bend | ✅ Supported |
-| Rust | Coming soon |
+| Rust | ✅ Supported |
+
+On Rust, a call tree needs Rust installed and runs `cargo` in your project, so it needs a trusted folder, and the first one loads the project. Where the ID goes and what a tree does not show: [Rust](https://github.com/yaredtsy/vnoc#rust).
 
 ![Open a function, see what it calls, follow a call to its own file](https://raw.githubusercontent.com/yaredtsy/vnoc/v0.2.0/extension/media/screenshots/calls.gif)
 
@@ -35,7 +37,7 @@ Browse your code as a tree and a canvas, follow what a function calls, edit it o
 - **Explore** a call (double-click its card): it opens in its own panel in the side bar, with the function where it lives, and the canvas follows.
 - **Edit on the canvas**: type in a function's code on its card and press `Ctrl/Cmd+S`; the function in the file has the new text. A function you changed in the editor meanwhile is never overwritten. Docs are edited the same way, in the docs panel.
 - **Search** (`V-NOC: Search…`, `Ctrl/Cmd+Alt+N`): a few letters of a name, a word in a doc, a pasted `file:line` or traceback line, and filters such as `kind:fn no:doc in:billing/`. While the box has text the canvas dims every card that is not a hit.
-- **Docs** are attached to a function, class, file or folder. They are found again after a rename or a move: V-NOC writes a short ID into the code (a docstring line) and follows it.
+- **Docs** are attached to a function, class, file or folder. They are found again after a rename or a move: V-NOC writes a short ID into the code (a line in its docstring or doc comment) and follows it.
 - Docs that lost their code show under **Needs Attention**, where you can relink or remove them, and a function whose `ID:` line was lost can have it written back (**Write ID**).
 
 ![Add a doc, rename the function: the doc stays](https://raw.githubusercontent.com/yaredtsy/vnoc/v0.2.0/extension/media/screenshots/docs.gif)

@@ -36,3 +36,4 @@ function  orders/service.py::OrderService.place   lines 15-18   1 hit
 
 What a function calls (not who calls it) is `vnoc calls <node> --depth 2`: ask once with the depth you need, it is the slow command.
 On Rust it runs `cargo` and loads the project each time: 4 to 12 seconds on a few small crates, more on a big project.
+A tree there misses some calls: one through a trait object or a generic stops at the trait.
