@@ -1427,6 +1427,9 @@ dependencies = [
 [[package]]
 name = "vnoc-search"
 version = "0.6.0"
+dependencies = [
+ "vnoc-domain",
+]
 
 [[package]]
 name = "waitpid-any"

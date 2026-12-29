@@ -303,11 +303,11 @@ fn complete_root(root: &mut Merged, probe: Merged) {
     root.marks.retain(|m| *m != CallMark::Cut);
 }
 
-/// The short name of a target the index does not have: the part of its qualname after the last dot, which is right for Python (`C.f` is `f`) and
-/// wrong for a language whose names hold dots (Bend's `Nat.double`). The index's own `Def::name`, the driver's word, is used whenever the target
-/// is there (nearly always: a node in the tree is a def of the project); only a def the scan did not read gets this.
+/// The short name of a target the index does not have: the last piece of its qualname (`C.f` and `S::f` are `f`), which is wrong for a language
+/// whose names hold dots (Bend's `Nat.double`). The index's own `Def::name`, the driver's word, is used whenever the target is there (nearly
+/// always: a node in the tree is a def of the project); only a def the scan did not read gets this.
 fn short_name_guess(qualname: &str) -> &str {
-    qualname.rsplit('.').next().unwrap_or(qualname)
+    vnoc_domain::qualname::short_name(qualname)
 }
 
 /// A merged node as the editor gets it. `known`: the key and the name (the outline's) of a target the index has.
@@ -351,6 +351,19 @@ mod tests {
 
     const ID_A: &str = "3RGJ87CMS6TK775XRJV8BW977Y";
     const ID_B: &str = "7AZ0000000000000000000000G";
+
+    #[test]
+    fn a_target_the_index_lacks_is_named_by_its_short_name() {
+        for (qualname, want) in [
+            ("C.f", "f"),
+            ("S::m", "m"),
+            ("<S as a::T>::m", "m"),
+            ("outer::{fn}::inner", "inner"),
+            ("impl T for S", "impl T for S"),
+        ] {
+            assert_eq!(short_name_guess(qualname), want, "{qualname}");
+        }
+    }
 
     fn at(line: u32, character: u32) -> Range {
         Range {

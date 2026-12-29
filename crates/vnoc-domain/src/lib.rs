@@ -3,6 +3,7 @@
 //! * [`NodeId`]: a node's permanent identity, and the one rule for making it. **The on-disk format starts here and is
 //!   final from the MVP on.**
 //! * [`LocationKey`] / [`RepoPath`]: where a node is *right now* (it changes on every rename; it is never stored as an identity).
+//! * [`qualname`]: the one rule for the short name of a qualified name.
 //! * [`first_free_id`]: the only way to turn a location into a `NodeId`.
 //!
 //! Anything that saves a reference to a node (a doc link, an MCP answer, a saved canvas tab) must hold a `NodeId`, so it
@@ -12,6 +13,7 @@ mod id;
 mod location;
 mod node_toml;
 mod persist;
+pub mod qualname;
 
 pub use id::{NodeId, NodeIdError, ProvisionalId};
 pub use location::{LocationKey, LocationKeyError, RepoPath, RepoPathError, occurrences};

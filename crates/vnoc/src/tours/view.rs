@@ -103,15 +103,10 @@ fn stop_label(stop: &TourStop) -> String {
     }
 }
 
-/// A function nested in another def (`f.<locals>.g`, `Outer.method.<locals>.inner`): its own name and the nearest enclosing function or class. `None` for
+/// A function nested in another def (`f.<locals>.g`, `outer::{fn}::inner`): its own name and the nearest enclosing function or class. `None` for
 /// anything else: a method keeps `Class.method`.
 fn nested_name(qualname: &str) -> Option<(&str, &str)> {
-    if !qualname.contains("<locals>") {
-        return None;
-    }
-    let mut names = qualname.rsplit('.').filter(|part| *part != "<locals>");
-    let own = names.next()?;
-    Some((own, names.next()?))
+    vnoc_domain::qualname::nested(qualname)
 }
 
 /// Where a stop's lines are: `app/checkout.py:11-30`, the path alone for a folder. The stop's own record, as it was written.
@@ -1630,6 +1625,10 @@ mod tests {
         assert_eq!(nested_name("f.<locals>.Cls.meth"), Some(("meth", "Cls")));
         assert_eq!(nested_name("Runner.run"), None);
         assert_eq!(nested_name("checkout_order"), None);
+        assert_eq!(nested_name("S::m"), None);
+        assert_eq!(nested_name("<S as T>::m"), None);
+        assert_eq!(nested_name("outer::{fn}::inner"), Some(("inner", "outer")));
+        assert_eq!(nested_name("impl T for S"), None);
     }
 
     use super::*;

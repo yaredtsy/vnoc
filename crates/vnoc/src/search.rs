@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 
+use vnoc_domain::qualname::short_name;
 use vnoc_domain::{NodeId, NodeKind, NodeToml};
 use vnoc_search::{Corpus, DocEntry, DocIndex, NodeEntry, Query, Results, parse};
 
@@ -115,14 +116,13 @@ fn kind_of_stored(kind: &NodeKind) -> Option<vnoc_search::Kind> {
     }
 }
 
-/// The last part of the qualified name (`Outer.method` is `method`); for a file or a folder, which have none, the last part of the path.
+/// The short name of the qualified name (`Outer.method` is `method`); for a file or a folder, which have none, the last part of the path.
 fn name_of(anchor: &Anchor) -> String {
-    let (whole, separator) = if anchor.qualname.is_empty() {
-        (anchor.path.as_str(), '/')
-    } else {
-        (anchor.qualname.as_str(), '.')
-    };
-    whole.rsplit(separator).next().unwrap_or(whole).to_string()
+    if anchor.qualname.is_empty() {
+        let path = anchor.path.as_str();
+        return path.rsplit('/').next().unwrap_or(path).to_string();
+    }
+    short_name(&anchor.qualname).to_string()
 }
 
 /// A repo path as the tree shows it: relative to the opened folder; the repo path itself when it is outside it.
@@ -585,6 +585,10 @@ mod tests {
         };
         assert_eq!(name("a/b.py", "Outer.method"), "method");
         assert_eq!(name("a/b.py", "run.<locals>.step"), "step");
+        assert_eq!(name("a/b.rs", "S::m"), "m");
+        assert_eq!(name("a/b.rs", "<S as a::T>::m"), "m");
+        assert_eq!(name("a/b.rs", "outer::{fn}::inner"), "inner");
+        assert_eq!(name("a/b.rs", "impl T for S"), "impl T for S");
         assert_eq!(name("a/b.py", ""), "b.py");
         assert_eq!(name("a/dir", ""), "dir");
     }

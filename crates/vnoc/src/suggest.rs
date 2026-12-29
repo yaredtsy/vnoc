@@ -15,6 +15,7 @@
 //!
 //! The query is **built as a value**, never formatted into a string and parsed: a path with a space in it would not survive that.
 
+use vnoc_domain::qualname::short_name;
 use vnoc_search::{Corpus, Kind, KindFilter, Limits, Query, Scope, nearest, nearest_in, run};
 
 use crate::node_ref::NodeRef;
@@ -95,7 +96,7 @@ pub fn suggest(corpus: &Corpus, r: &NodeRef, limit: usize) -> Suggestion {
         .iter()
         .enumerate()
         .filter(|(_, n)| {
-            is_def(n.kind) && n.path != file && last_name(&n.name).eq_ignore_ascii_case(&name)
+            is_def(n.kind) && n.path != file && short_name(&n.name).eq_ignore_ascii_case(&name)
         })
         .map(|(at, _)| at)
         .collect();
@@ -126,30 +127,18 @@ fn is_def(kind: Kind) -> bool {
     matches!(kind, Kind::Class | Kind::Function)
 }
 
-/// `parse_order` of `OrderService.parse_order`. This is not a name to show (a node's shown name is its outline's `Def::name`): it is what a
-/// name is **looked up** by, on both sides, the typed one and each node's own. A Bend `Nat.double` is looked up as `double`, as a Python
-/// `C.double` is, and both find it.
-fn last_name(name: &str) -> &str {
-    name.rsplit('.').next().unwrap_or(name)
-}
-
-/// The name to look for (the last part of the qualified name) and the file it was asked in.
+/// The name to look for (the short name of the qualified name) and the file it was asked in. A short name is not a name to show (a node's shown
+/// name is its outline's `Def::name`): it is what a name is **looked up** by, on both sides, the typed one and each node's own. A Bend
+/// `Nat.double` is looked up as `double`, as a Python `C.double` is, and both find it.
 fn asked(r: &NodeRef) -> Option<(String, Option<&str>)> {
     match r {
-        NodeRef::Location { path, rest } => {
-            let name = rest
-                .rsplit_once('#')
-                .map_or(rest.as_str(), |(whole, _)| whole);
-            let name = name.rsplit('.').next().unwrap_or(name);
-            Some((
-                name.to_string(),
-                (!path.is_empty()).then_some(path.as_str()),
-            ))
-        }
+        NodeRef::Location { path, rest } => Some((
+            short_name(rest).to_string(),
+            (!path.is_empty()).then_some(path.as_str()),
+        )),
         // `OrderService.parse_order`: a qualified name with no file parses as a path
         NodeRef::Path(text) if !text.contains('/') && !text.contains('\\') => {
-            let name = text.rsplit('.').next().unwrap_or(text);
-            Some((name.to_string(), None))
+            Some((short_name(text).to_string(), None))
         }
         _ => None,
     }
@@ -240,6 +229,21 @@ mod tests {
                 format!("{}::{}", n.path, n.qualname.as_deref().unwrap())
             })
             .collect()
+    }
+
+    /// docs/43 §4.1: a reference is looked up by its short name, whatever its qualified name holds.
+    #[test]
+    fn a_rust_name_is_asked_for_by_its_short_name() {
+        for (text, short) in [
+            ("a.rs::S::m", "m"),
+            ("a.rs::S::m#2", "m"),
+            ("a.rs::<S as a::T>::m", "m"),
+            ("a.rs::outer::{fn}::inner", "inner"),
+            ("a.rs::impl T for S", "impl T for S"),
+        ] {
+            let r = node_ref::parse(text).unwrap();
+            assert_eq!(asked(&r), Some((short.to_string(), Some("a.rs"))), "{text}");
+        }
     }
 
     #[test]

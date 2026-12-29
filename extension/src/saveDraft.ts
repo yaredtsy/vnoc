@@ -1,3 +1,5 @@
+import { shortName } from "@vnoc/shared/qualname.ts";
+
 // What Save does with a draft (docs/17-edit-in-canvas.md §6). Pure, so the tables are tested; `commands.ts` (`editSaveOf`) only reads the document, asks the core
 // where the function is, and calls VS Code. Three questions are asked, in this order, and each is a function here.
 
@@ -75,14 +77,14 @@ export function withDraft(file: string, from: number, to: number, written: strin
 
 /**
  * The name the question uses (§7): the node's own name, as the core's outline gives it (`Nat.double` stays `Nat.double`, a Python method `C.f` is `f`), when the caller
- * has the node. A key alone falls back to its last dot: `path::Outer.inner` → `inner`; a file or a folder: the last part of its path, `path::f#2` → `f` (the card's name). A class that holds methods
+ * has the node. A key alone falls back to the short name of its qualname: `path::Outer.inner` → `inner`, `path::<S as a::T>::m` → `m`; a file or a folder: the last part of its path, `path::f#2` → `f` (the card's name). A class that holds methods
  * is asked about by its own name even when it is a method's ID that goes: the text does not say whose it was.
  */
 export function nodeName(key: string, name?: string): string {
   if (name) return name;
   if (!key.includes("::")) return key.split("/").pop() || key; // a file or a folder: its own name
   const qualname = key.slice(key.indexOf("::") + 2);
-  return qualname.replace(/#\d+$/, "").split(".").pop() || qualname;
+  return shortName(qualname) || qualname;
 }
 
 /** The modal's text, and the button that goes on (Cancel is VS Code's own). */

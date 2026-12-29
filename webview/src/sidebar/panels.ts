@@ -3,6 +3,7 @@
 
 import { type CallId, linesText, parseCallId } from "@vnoc/shared/calls.ts";
 import type { TreeNode } from "@vnoc/shared/messages.ts";
+import { shortName } from "@vnoc/shared/qualname.ts";
 import type { ContextId, Session } from "@vnoc/shared/session.ts";
 import { findNode } from "@vnoc/shared/tree.ts";
 
@@ -22,12 +23,15 @@ export interface Panel {
   closable: boolean;
 }
 
+/** The short name at the end of a key `path::qualname`; a key with no `::` is itself. */
+const keyName = (key: string): string => (key.includes("::") ? shortName(key.slice(key.indexOf("::") + 2)) : key);
+
 /** The name of the function that makes a call: the step before the last, or the owner of the tree for the first step. A callee the index does not know falls back to the end of its key. */
 export function callerName(call: CallId, root: TreeNode | null): string {
   const parsed = parseCallId(call);
   if (!parsed) return "?";
   const key = (parsed.steps.length >= 2 ? parsed.steps[parsed.steps.length - 2] : parsed.owner).replace(/#\d+$/, "");
-  return (root && findNode(root, key)?.name) || key.replace(/^\?/, "").split("::").pop() || key;
+  return (root && findNode(root, key)?.name) || keyName(key.replace(/^\?/, "")) || key;
 }
 
 /**

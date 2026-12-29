@@ -62,6 +62,16 @@ const names: { key: string; name: string }[] = [
 ];
 for (const r of names) test(`the question names ${r.key} as ${r.name}`, () => assert.equal(nodeName(r.key), r.name));
 
+test("a Rust key alone is cut by the short-name rule, not at a dot", () => {
+  for (const [qualname, want] of [
+    ["S::m", "m"],
+    ["<S as T>::m", "m"],
+    ["outer::{fn}::inner", "inner"],
+    ["impl T for S", "impl T for S"],
+    ["S::m#2", "m"],
+  ]) assert.equal(nodeName(`src/a.rs::${qualname}`), want, qualname);
+});
+
 test("a node that is known gives its own name: a Bend `Nat.double` keeps its dot, a Python method is its short name; a key alone cuts at the last dot", () => {
   assert.equal(nodeName("nat.bend::Nat.double", "Nat.double"), "Nat.double");
   assert.equal(nodeName("a.py::C.f", "f"), "f");

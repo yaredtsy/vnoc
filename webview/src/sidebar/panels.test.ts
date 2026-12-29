@@ -66,6 +66,12 @@ test("who calls: the owner for a first step, the step before for a later one, th
   assert.equal(callerName(callId("app/api.py::checkout", ["app/order.py::reserve#2"]), tree), "checkout");
   assert.equal(callerName(callId("x.py::gone", ["x.py::other"]), tree), "gone", "not in the tree: the end of its key");
   assert.equal(callerName("not a call", tree), "?");
+  for (const [qualname, want] of [
+    ["S::m", "m"],
+    ["<S as T>::m", "m"],
+    ["outer::{fn}::inner", "inner"],
+    ["impl T for S", "impl T for S"],
+  ]) assert.equal(callerName(callId(`x.rs::${qualname}`, ["x.rs::other"]), tree), want, qualname);
 });
 
 // the table of 06 §7: Tab from a panel's tree to the next panel's tree
