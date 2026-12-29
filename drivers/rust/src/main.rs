@@ -215,9 +215,9 @@ fn handshake(conn: &Connection) -> anyhow::Result<()> {
         protocol: PROTOCOL_VERSION,
         name: "rust".into(),
         version: env!("CARGO_PKG_VERSION").into(),
-        // loading a project runs `cargo` and `rustc` in the folder, which can name what they start (docs/43 §4.2), and may take a minute
+        // loading a project runs `cargo` and `rustc` in the folder, which can name what they start (docs/43 §4.2), and may take minutes with an empty cargo cache
         runs_tools: true,
-        call_tree_seconds: Some(120),
+        call_tree_seconds: Some(300),
         // present even when small: stock LSP clients refuse a reply without it. Optional methods are announced here.
         capabilities: [
             ("outline", true),

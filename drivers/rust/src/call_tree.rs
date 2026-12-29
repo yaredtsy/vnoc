@@ -28,7 +28,7 @@ pub const WIRE_FORMATS_READ: [u32; 1] = [2];
 const NOT_COMPILED: &str = "this file is not part of what was compiled here (no `mod` reaches it, or a `#[cfg]` turns it off), so its calls are not shown";
 
 /// `cancel` is the request's: its flag is the core's `$/cancelRequest`. The deadline is counted from when the session is ready, not from when the
-/// request arrived: a load can take a minute and cannot be cancelled (docs/43 §4.3). A fired one cuts what is not walked yet, and the tree says so
+/// request arrived: a load can take minutes and cannot be cancelled (docs/43 §4.3). A fired one cuts what is not walked yet, and the tree says so
 /// with `incomplete`.
 pub fn call_tree(
     sessions: &mut Sessions,

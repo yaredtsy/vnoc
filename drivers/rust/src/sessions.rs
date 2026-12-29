@@ -7,7 +7,7 @@
 //! - **A session nobody asked for [`IDLE`] is dropped**, also when no request comes (`worker.rs` wakes for it).
 //! - **Only a person's request loads one.** A `background` request is answered from a session that is loaded, and it is no use: it moves neither the
 //!   10 minutes nor which session goes first. The main loop answers it at once when there is none, from [`Loaded`], without asking the worker (which
-//!   may be busy loading something else for a minute).
+//!   may be busy loading something else for minutes).
 //! - **A request brings its session up to date with the disk** (`Session::refresh`): a saved file takes milliseconds, a changed manifest loads again.
 //!
 //! All of this lives on the worker thread; only [`Loaded`] is shared.

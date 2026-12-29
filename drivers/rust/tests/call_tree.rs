@@ -162,7 +162,7 @@ fn the_handshake_announces_a_call_tree_that_runs_tools_and_may_take_long() {
     assert_eq!(d.init["capabilities"]["callTree"], true);
     assert_eq!(d.init["capabilities"]["environmentInputs"], false);
     assert_eq!(d.init["runsTools"], true);
-    assert_eq!(d.init["callTreeSeconds"], 120);
+    assert_eq!(d.init["callTreeSeconds"], 300);
     d.finish();
 }
 
