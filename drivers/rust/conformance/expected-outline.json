@@ -1,0 +1,219 @@
+{
+  "defs": [
+    {
+      "id": "3RGJ87CMS6TK775XRJV8BW977Y",
+      "kind": "function",
+      "name": "add",
+      "params": [
+        "a",
+        "b"
+      ],
+      "parent": "",
+      "parent_kind": null,
+      "qualname": "add",
+      "range": {
+        "end": {
+          "character": 1,
+          "line": 8
+        },
+        "start": {
+          "character": 0,
+          "line": 4
+        }
+      },
+      "syntax_error": false
+    },
+    {
+      "id": null,
+      "kind": "function",
+      "name": "SMILE",
+      "params": [],
+      "parent": "",
+      "parent_kind": null,
+      "qualname": "SMILE",
+      "range": {
+        "end": {
+          "character": 27,
+          "line": 10
+        },
+        "start": {
+          "character": 0,
+          "line": 10
+        }
+      },
+      "syntax_error": false
+    },
+    {
+      "id": null,
+      "kind": "class",
+      "name": "S",
+      "params": [],
+      "parent": "",
+      "parent_kind": null,
+      "qualname": "S",
+      "range": {
+        "end": {
+          "character": 1,
+          "line": 20
+        },
+        "start": {
+          "character": 0,
+          "line": 18
+        }
+      },
+      "syntax_error": false
+    },
+    {
+      "id": null,
+      "kind": "class",
+      "name": "impl S",
+      "params": [],
+      "parent": "",
+      "parent_kind": null,
+      "qualname": "impl S",
+      "range": {
+        "end": {
+          "character": 1,
+          "line": 27
+        },
+        "start": {
+          "character": 0,
+          "line": 22
+        }
+      },
+      "syntax_error": false
+    },
+    {
+      "id": null,
+      "kind": "function",
+      "name": "bump",
+      "params": [
+        "&mut self"
+      ],
+      "parent": "impl S",
+      "parent_kind": "class",
+      "qualname": "S::bump",
+      "range": {
+        "end": {
+          "character": 5,
+          "line": 26
+        },
+        "start": {
+          "character": 4,
+          "line": 23
+        }
+      },
+      "syntax_error": false
+    },
+    {
+      "id": null,
+      "kind": "class",
+      "name": "impl S",
+      "params": [],
+      "parent": "",
+      "parent_kind": null,
+      "qualname": "impl S",
+      "range": {
+        "end": {
+          "character": 1,
+          "line": 37
+        },
+        "start": {
+          "character": 0,
+          "line": 29
+        }
+      },
+      "syntax_error": false
+    },
+    {
+      "id": null,
+      "kind": "function",
+      "name": "bump",
+      "params": [
+        "&mut self",
+        "by"
+      ],
+      "parent": "impl S",
+      "parent_kind": "class",
+      "qualname": "S::bump",
+      "range": {
+        "end": {
+          "character": 5,
+          "line": 36
+        },
+        "start": {
+          "character": 4,
+          "line": 30
+        }
+      },
+      "syntax_error": false
+    },
+    {
+      "id": null,
+      "kind": "function",
+      "name": "clamp",
+      "params": [
+        "v"
+      ],
+      "parent": "S::bump",
+      "parent_kind": "function",
+      "qualname": "S::bump::{fn}::clamp",
+      "range": {
+        "end": {
+          "character": 9,
+          "line": 34
+        },
+        "start": {
+          "character": 8,
+          "line": 32
+        }
+      },
+      "syntax_error": false
+    },
+    {
+      "id": null,
+      "kind": "class",
+      "name": "impl Display for S",
+      "params": [],
+      "parent": "",
+      "parent_kind": null,
+      "qualname": "impl Display for S",
+      "range": {
+        "end": {
+          "character": 1,
+          "line": 43
+        },
+        "start": {
+          "character": 0,
+          "line": 39
+        }
+      },
+      "syntax_error": false
+    },
+    {
+      "id": null,
+      "kind": "function",
+      "name": "fmt",
+      "params": [
+        "&self",
+        "f"
+      ],
+      "parent": "impl Display for S",
+      "parent_kind": "class",
+      "qualname": "<S as Display>::fmt",
+      "range": {
+        "end": {
+          "character": 5,
+          "line": 42
+        },
+        "start": {
+          "character": 4,
+          "line": 40
+        }
+      },
+      "syntax_error": false
+    }
+  ],
+  "file_id": null,
+  "syntax_errors": []
+}

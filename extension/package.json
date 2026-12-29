@@ -54,6 +54,7 @@
     "workspaceContains:**/*.mjs",
     "workspaceContains:**/*.mts",
     "workspaceContains:**/*.py",
+    "workspaceContains:**/*.rs",
     "workspaceContains:**/*.ts",
     "workspaceContains:**/*.tsx"
   ],

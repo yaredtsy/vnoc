@@ -1,0 +1,43 @@
+[package]
+name = "vnoc-driver-rust"
+version = "0.6.0"
+license = "Apache-2.0"
+edition = "2024"
+description = "The Rust driver: a thin adapter between the V-NOC driver protocol (plan_vs/07-drivers/01) and the analyzer of language_driver_rs (rust-syntax)."
+
+# Its own workspace: its own rust-toolchain.toml (1.99.1, the analyzer repo's) and its own Cargo.lock, as the other drivers.
+# The lock started as the analyzer's own `languages/rust/Cargo.lock` at the pin: a fresh resolve does not compile once the engine is added (docs/43 §2).
+[workspace]
+
+[dependencies]
+anyhow = "1"
+lsp-server = "0.10"
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# The analyzer comes from one pinned commit of language_driver_rs (this rev is the tag `rust-v0.2.0`), all at the same rev: two revs would build
+# analyzer-core twice and the types would not match. Never a `path` into a checkout: another session edits that tree.
+rust-syntax = { git = "https://github.com/yaredtsy/language_driver_rs", rev = "81489ed2e134609bb10678e079bcc1a542fc5fa4" }
+analyzer-core = { git = "https://github.com/yaredtsy/language_driver_rs", rev = "81489ed2e134609bb10678e079bcc1a542fc5fa4" }
+
+# The wire types are shared with the core (D1): a renamed field breaks the build on both sides, not at run time.
+vnoc-driver-protocol = { path = "../../crates/vnoc-driver-protocol" }
+serde = { version = "1", features = ["derive"] }
+blake3 = "1"
+# the edition is in the file's Cargo.toml (docs/43 §4.5)
+toml = "1"
+dunce = "1"
+
+[dev-dependencies]
+# Tests check that the driver's qualnames round-trip as the core's location keys. The driver itself never depends on the domain.
+vnoc-domain = { path = "../../crates/vnoc-domain" }
+
+# the engine's debug info alone is gigabytes (docs/43 §5); our own crates keep theirs
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+strip = true
+lto = "fat"
+codegen-units = 1
