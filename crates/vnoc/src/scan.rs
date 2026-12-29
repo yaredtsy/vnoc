@@ -1,15 +1,35 @@
 //! Which files are in scope. Skeleton rule: every file under the opened folder with an extension some driver owns (`files.extensions` of its
-//! handshake: the caller gives the set), honouring `.gitignore`, skipping hidden folders (so `.git` and `.vnoc` are out). The real scope rule (`vnoc.toml` `include` / `exclude`) arrives with M1.
+//! handshake: the caller gives the set), honouring `.gitignore`, skipping hidden folders (so `.git` and `.vnoc` are out) and folders tagged as a cache
+//! (`CACHEDIR.TAG`, which Cargo writes into `target/`; docs/43 §4.7). The real scope rule (`vnoc.toml` `include` / `exclude`) arrives with M1.
 //!
 //! The same walk finds the folders and their `.vnoc-id` markers (`05-identity/04-folders.md` §4). Hidden files are skipped by the
 //! walker, so a marker is looked for explicitly in each folder it yields.
 
 use std::collections::BTreeSet;
+use std::io::Read;
+use std::path::Path;
 
 use vnoc_domain::{NodeId, RepoPath};
 
 use crate::identity::folder_marker;
 use crate::project::Project;
+
+/// How a `CACHEDIR.TAG` begins (the Cache Directory Tagging standard): the folder that holds it is a cache, not content.
+const CACHE_SIGNATURE: &[u8] = b"Signature: 8a477f597d28d172789f06886806bc55";
+
+/// Is `dir` tagged as a cache? A tag without the signature is just a file of that name.
+fn is_cache(dir: &Path) -> bool {
+    let tag = dir.join("CACHEDIR.TAG");
+    // a plain file only, asked first: opening a pipe of that name would wait for a writer
+    if !tag.metadata().is_ok_and(|m| m.is_file()) {
+        return false;
+    }
+    let mut head = [0; CACHE_SIGNATURE.len()];
+    std::fs::File::open(tag)
+        .and_then(|mut file| file.read_exact(&mut head))
+        .is_ok()
+        && head == CACHE_SIGNATURE
+}
 
 /// A folder in scope, and what its `.vnoc-id` says.
 pub struct Folder {
@@ -29,7 +49,8 @@ pub struct Scan {
 
 /// Blocking: walks the disk. Call it through `spawn_blocking`. `extensions` are without the dot, compared exactly as written. `skip_dirs` are folder
 /// names some driver asked to skip (`files.skipDirs`): a **folder** (never a file) whose own name is one of them, at any depth, is not entered and not
-/// listed, whatever the language of the files in it. The name is one path component compared exactly (case-sensitive), never a path.
+/// listed, whatever the language of the files in it. The name is one path component compared exactly (case-sensitive), never a path. A folder tagged as
+/// a cache is not entered and not listed either. The opened folder is never skipped, for either reason.
 pub fn files(
     project: &Project,
     extensions: &BTreeSet<String>,
@@ -49,13 +70,14 @@ pub fn files(
         .filter_entry({
             let skip_dirs = skip_dirs.clone();
             move |entry| {
-                // the opened folder itself is never skipped, whatever it is called
+                // the opened folder itself is never skipped, whatever it is called or holds
                 entry.depth() == 0
                     || !entry.file_type().is_some_and(|t| t.is_dir())
-                    || !entry
+                    || !(entry
                         .file_name()
                         .to_str()
                         .is_some_and(|name| skip_dirs.contains(name))
+                        || is_cache(entry.path()))
             }
         })
         .build()
@@ -104,8 +126,6 @@ pub fn files(
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use super::*;
 
     fn fresh(label: &str) -> std::path::PathBuf {
@@ -305,5 +325,83 @@ mod tests {
         let s = scan(&d, 2);
         assert_eq!(names(&s), ["a.py", "b.py"]);
         assert!(s.truncated, "c.py was dropped, and build/ was ignored");
+    }
+
+    fn tag(root: &Path, dir: &str, text: &str) {
+        std::fs::create_dir_all(root.join(dir)).unwrap();
+        std::fs::write(root.join(dir).join("CACHEDIR.TAG"), text).unwrap();
+    }
+    fn folder_names(s: &Scan) -> Vec<&str> {
+        s.folders.iter().map(|f| f.path.as_str()).collect()
+    }
+
+    /// What Cargo writes, the lines after the first included.
+    const CARGO_TAG: &str = "Signature: 8a477f597d28d172789f06886806bc55\n# This file is a cache directory tag created by cargo.\n";
+
+    #[test]
+    fn a_folder_tagged_as_a_cache_is_neither_entered_nor_listed() {
+        let d = fresh("cache");
+        for f in [
+            "a.py",
+            "target/debug/build/gen.py",
+            "sub/build/out.py",
+            "sub/keep.py",
+        ] {
+            put(&d, f);
+        }
+        tag(&d, "target", CARGO_TAG);
+        // any name, and the signature alone is enough
+        tag(
+            &d,
+            "sub/build",
+            "Signature: 8a477f597d28d172789f06886806bc55",
+        );
+        let s = scan(&d, 100);
+        assert_eq!(names(&s), ["a.py", "sub/keep.py"]);
+        assert_eq!(folder_names(&s), ["sub"]);
+    }
+
+    #[test]
+    fn a_tag_without_the_signature_is_only_a_file_of_that_name() {
+        let d = fresh("cache-other");
+        for (at, text) in [
+            ("empty", ""),
+            ("short", "Signature: 8a477f597d28d172"),
+            ("other", "Signature: 00000000000000000000000000000000\n"),
+            ("later", "\nSignature: 8a477f597d28d172789f06886806bc55\n"),
+        ] {
+            put(&d, &format!("{at}/x.py"));
+            tag(&d, at, text);
+        }
+        // a folder of that name is no tag
+        put(&d, "folder/CACHEDIR.TAG/x.py");
+        assert_eq!(
+            names(&scan(&d, 100)),
+            [
+                "empty/x.py",
+                "folder/CACHEDIR.TAG/x.py",
+                "later/x.py",
+                "other/x.py",
+                "short/x.py"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_plain_folder_named_target_is_not_skipped() {
+        let d = fresh("cache-target");
+        put(&d, "src/target/mod.py");
+        put(&d, "target/a.py");
+        let s = scan(&d, 100);
+        assert_eq!(names(&s), ["src/target/mod.py", "target/a.py"]);
+        assert_eq!(folder_names(&s), ["src", "src/target", "target"]);
+    }
+
+    #[test]
+    fn the_opened_folder_is_never_skipped_even_if_it_is_tagged() {
+        let d = fresh("cache-root");
+        put(&d, "a.py");
+        tag(&d, "", CARGO_TAG);
+        assert_eq!(names(&scan(&d, 100)), ["a.py"]);
     }
 }
