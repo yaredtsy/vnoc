@@ -460,6 +460,7 @@ fn call_params(
             occurrence: location.occurrence(),
         },
         depth: Some(depth),
+        background: false,
     })
 }
 
