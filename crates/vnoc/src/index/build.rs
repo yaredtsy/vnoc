@@ -21,7 +21,8 @@ use crate::userdata::UserData;
 /// More files than this and the rest are not read (the index says so). A guard, not a design.
 const MAX_FILES: usize = 20_000;
 
-/// A batch this big (a branch switch) is not worth sorting through file by file: it is treated as `Touched::All`.
+/// More touched files of the scan than this (a branch switch) are not worth sorting through one by one: they are treated as `Touched::All`.
+/// Only files the scan collects are counted: a build that writes a thousand paths into an ignored folder is not a reason to read anything again.
 const TOO_MANY_TOUCHED: usize = 500;
 
 /// Which files the caller knows have changed content (files that are new, or gone, are found by the walk).
@@ -92,20 +93,18 @@ pub async fn refresh(
 
     let to_read: Vec<RepoPath> = {
         let known = index.read().unwrap();
-        let everything = match &touched {
-            Touched::All => true,
-            Touched::Files(paths) => paths.len() > TOO_MANY_TOUCHED,
-        };
-        let touched_paths: BTreeSet<RepoPath> = match &touched {
-            Touched::Files(paths) if !everything => paths
+        let touched_files: BTreeSet<RepoPath> = match &touched {
+            Touched::Files(paths) => paths
                 .iter()
                 .filter_map(|p| project.repo_path_of(p))
+                .filter(|p| in_scope.contains(p))
                 .collect(),
-            _ => BTreeSet::new(),
+            Touched::All => BTreeSet::new(),
         };
+        let everything = matches!(touched, Touched::All) || touched_files.len() > TOO_MANY_TOUCHED;
         scan.files
             .iter()
-            .filter(|p| everything || touched_paths.contains(*p) || !known.knows(p))
+            .filter(|p| everything || touched_files.contains(*p) || !known.knows(p))
             .cloned()
             .collect()
     };
@@ -200,4 +199,165 @@ pub async fn refresh(
         if changed { "" } else { " (nothing changed)" }
     );
     Ok(changed)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use serde_json::{Value, json};
+    use tokio::sync::mpsc;
+
+    use super::*;
+    use crate::driver_host::tests::{connected, preset};
+
+    /// A folder of `.fake` sources with an ignored folder and a tagged cache, a host with a stand-in driver, and the index of it all.
+    struct Fixture {
+        dir: PathBuf,
+        project: Project,
+        host: DriverHost,
+        index: RwLock<Index>,
+        /// the files the stand-in was asked to outline, in order
+        asked: mpsc::UnboundedReceiver<String>,
+    }
+
+    fn write(dir: &Path, file: &str, text: &str) {
+        let path = dir.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    /// Built once, with `sources` read.
+    async fn fixture(label: &str, sources: &[String]) -> Fixture {
+        let dir = std::env::temp_dir().join(format!("vnoc-build-{label}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::testdir::remove_at_end(&dir);
+        for source in sources {
+            write(&dir, source, "x");
+        }
+        write(&dir, ".gitignore", "ignored/\n");
+        write(&dir, "ignored/kept.fake", "x");
+        write(
+            &dir,
+            "target/CACHEDIR.TAG",
+            "Signature: 8a477f597d28d172789f06886806bc55\n",
+        );
+        write(&dir, "target/debug/gen.fake", "x");
+
+        let (client, mut fake) = connected().await;
+        let (tell, asked) = mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            loop {
+                let frame: Value = fake.read().await;
+                let file = frame["params"]["file"].as_str().unwrap().to_string();
+                tell.send(file).unwrap();
+                fake.answer(
+                    &frame["id"],
+                    json!({ "defs": [], "file_id": null, "syntax_errors": [] }),
+                )
+                .await;
+            }
+        });
+        let host = DriverHost::default();
+        preset(&host, vec![client]).await;
+
+        let mut fixture = Fixture {
+            project: Project::open(&dir).unwrap(),
+            dir,
+            host,
+            index: RwLock::new(Index::default()),
+            asked,
+        };
+        let (_, read) = fixture.refresh(Touched::All).await;
+        assert_eq!(
+            read.len(),
+            sources.len(),
+            "the first build reads each source"
+        );
+        fixture
+    }
+
+    impl Fixture {
+        /// Whether anything changed, and what was outlined.
+        async fn refresh(&mut self, touched: Touched<'_>) -> (bool, Vec<String>) {
+            let changed = refresh(&self.project, &self.host, &self.index, touched)
+                .await
+                .unwrap();
+            let mut read = Vec::new();
+            while let Ok(file) = self.asked.try_recv() {
+                read.push(file);
+            }
+            (changed, read)
+        }
+
+        /// 600 paths as a build writes them: half under the ignored folder, half under the tagged one.
+        fn build_output(&self) -> Vec<PathBuf> {
+            (0..300)
+                .flat_map(|n| {
+                    [
+                        self.dir.join(format!("ignored/out{n}.fake")),
+                        self.dir.join(format!("target/debug/out{n}")),
+                    ]
+                })
+                .collect()
+        }
+    }
+
+    fn two_sources() -> Vec<String> {
+        vec!["a.fake".to_string(), "src/b.fake".to_string()]
+    }
+
+    /// docs/43 §4.7: what a build writes outside the scan is not counted, so it never means "read everything".
+    #[tokio::test]
+    async fn a_build_into_folders_outside_the_scan_reads_nothing() {
+        let mut f = fixture("build-output", &two_sources()).await;
+        let batch = f.build_output();
+        assert!(batch.len() > TOO_MANY_TOUCHED);
+        let (changed, read) = f.refresh(Touched::Files(&batch)).await;
+        assert_eq!((changed, read), (false, Vec::new()));
+    }
+
+    #[tokio::test]
+    async fn an_edited_source_among_build_output_is_the_one_file_read() {
+        let mut f = fixture("build-edit", &two_sources()).await;
+        let mut batch = f.build_output();
+        write(&f.dir, "src/b.fake", "edited");
+        batch.push(f.dir.join("src/b.fake"));
+        let (_, read) = f.refresh(Touched::Files(&batch)).await;
+        assert_eq!(read, ["src/b.fake"]);
+    }
+
+    #[tokio::test]
+    async fn a_new_and_a_deleted_source_among_build_output_are_noticed() {
+        let mut f = fixture("build-new-gone", &two_sources()).await;
+        let mut batch = f.build_output();
+        write(&f.dir, "src/new.fake", "x");
+        std::fs::remove_file(f.dir.join("a.fake")).unwrap();
+        batch.push(f.dir.join("src/new.fake"));
+        batch.push(f.dir.join("a.fake"));
+        let (changed, read) = f.refresh(Touched::Files(&batch)).await;
+        assert!(changed);
+        assert_eq!(read, ["src/new.fake"]);
+        let index = f.index.read().unwrap();
+        assert!(!index.knows(&RepoPath::new("a.fake").unwrap()));
+        assert!(index.knows(&RepoPath::new("src/new.fake").unwrap()));
+    }
+
+    /// A branch switch: more touched sources than the limit read everything, the files not told of included.
+    #[tokio::test]
+    async fn more_touched_sources_than_the_limit_read_everything() {
+        let sources: Vec<String> = (0..TOO_MANY_TOUCHED + 2)
+            .map(|n| format!("s/{n}.fake"))
+            .collect();
+        let mut f = fixture("branch-switch", &sources).await;
+        let touched: Vec<PathBuf> = sources.iter().map(|s| f.dir.join(s)).collect();
+        let (_, read) = f
+            .refresh(Touched::Files(&touched[..TOO_MANY_TOUCHED]))
+            .await;
+        assert_eq!(read.len(), TOO_MANY_TOUCHED);
+        let (_, read) = f
+            .refresh(Touched::Files(&touched[..TOO_MANY_TOUCHED + 1]))
+            .await;
+        assert_eq!(read.len(), sources.len());
+    }
 }
