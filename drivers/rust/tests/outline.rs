@@ -78,10 +78,7 @@ fn the_handshake_announces_what_the_driver_can_do() {
     assert_eq!(capabilities["outline"], true);
     assert_eq!(capabilities["ids.plan"], true);
     assert_eq!(capabilities["ids.file"], true);
-    assert_eq!(
-        capabilities["callTree"], false,
-        "not built yet (docs/43 R3)"
-    );
+    assert_eq!(capabilities["callTree"], true);
     assert_eq!(capabilities["environmentInputs"], false);
     d.finish();
 }
@@ -115,11 +112,9 @@ fn a_request_before_initialized_ends_the_driver() {
 fn unknown_messages_and_bad_params_get_their_codes() {
     let mut d = Driver::start();
     d.notify("$/somethingNew", json!({ "x": 1 }));
-    for method in [
-        "vnoc/doesNotExist",
-        "vnoc/callTree",
-        "vnoc/environmentInputs",
-    ] {
+    let e = d.request("vnoc/callTree", json!({})).unwrap_err();
+    assert_eq!(e["code"], -32602, "{e}");
+    for method in ["vnoc/doesNotExist", "vnoc/environmentInputs"] {
         let e = d.request(method, json!({})).unwrap_err();
         assert_eq!(e["code"], -32601, "{method}");
     }

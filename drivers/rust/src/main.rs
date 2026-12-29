@@ -3,18 +3,23 @@
 //! stdout IS the protocol. Nothing else may write there, not even a panic message: the two lints below, a stderr-only
 //! logger, and the test harness that fails a run on any byte outside a frame keep it that way.
 //!
-//! Outlines and IDs only, no call trees yet (docs/43 §5): everything is answered from the text of one file and its `Cargo.toml`. Every thread
-//! that calls the analyzer has 64 MiB of stack (`stack.rs`).
+//! Outlines and IDs are answered from the text of one file and its `Cargo.toml`. `vnoc/callTree` loads a Cargo workspace, which runs `cargo` and
+//! `rustc` there (docs/43 §4.2): the core sends none for a folder that is not trusted, because the handshake says `runsTools`. Every thread that calls
+//! the analyzer has 64 MiB of stack (`stack.rs`).
 #![deny(clippy::print_stdout, clippy::print_stderr)]
 
+mod call_tree;
 mod edition;
 mod file_id;
 mod manifest;
 mod outline;
 mod plan_ids;
 mod positions;
+mod sessions;
 mod source;
 mod stack;
+mod worker;
+mod workspace;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,6 +27,7 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::anyhow;
 use lsp_server::{Connection, ErrorCode, Message, Request, RequestId, Response};
+use rust_analysis::Cancel;
 use serde_json::Value;
 use vnoc_driver_protocol::{
     Files, InitializeParams, InitializeResult, OutlineParams, PROTOCOL_VERSION, PlanFileIdParams,
@@ -49,37 +55,80 @@ fn main() -> anyhow::Result<()> {
         return Err(refused);
     }
 
-    // The main loop only dispatches (VS-D68). Each request runs on a thread of its own, with the analyzer's stack, and has a cancel flag, so a
-    // cancel, a shutdown or stdin EOF is handled while an analysis runs.
-    let in_flight: Arc<Mutex<HashMap<RequestId, Arc<AtomicBool>>>> = Arc::default();
+    // The main loop only dispatches (VS-D68). Outline and the ids run each on a thread of their own, with the analyzer's stack; `vnoc/callTree` goes to
+    // the worker, which owns the sessions and answers one at a time (worker.rs). Every request has a cancel flag (and for a call tree the analyzer's
+    // `Cancel`), so a cancel, a shutdown or stdin EOF is handled while an analysis runs or waits.
+    let wire_format = analyzer_core::wire::WIRE_FORMAT_VERSION;
+    if call_tree::WIRE_FORMATS_READ.contains(&wire_format) {
+        tracing::info!("analyzer wire format {wire_format}");
+    } else {
+        tracing::warn!(
+            "analyzer wire format {wire_format} is not one this driver was checked against {:?}",
+            call_tree::WIRE_FORMATS_READ
+        );
+    }
+    let loaded: sessions::Loaded = Arc::default();
+    let worker = worker::spawn(loaded.clone())?;
+    let in_flight: Arc<Mutex<HashMap<RequestId, Arc<InFlight>>>> = Arc::default();
     for msg in &conn.receiver {
         match msg {
             Message::Request(req) => {
                 if conn.handle_shutdown(&req)? {
                     break;
                 }
-                let cancel = Arc::new(AtomicBool::new(false));
+                let request = Arc::new(InFlight {
+                    flag: Arc::new(AtomicBool::new(false)),
+                    cancel: Cancel::new(),
+                });
                 in_flight
                     .lock()
                     .unwrap()
-                    .insert(req.id.clone(), cancel.clone());
+                    .insert(req.id.clone(), request.clone());
                 // how an answer gets out, and forgets the request
-                let reply = {
+                let reply: worker::Reply = {
                     let (sender, in_flight) = (conn.sender.clone(), in_flight.clone());
                     Arc::new(move |resp: Response| {
                         in_flight.lock().unwrap().remove(&resp.id);
                         let _ = sender.send(Message::Response(resp));
                     })
                 };
-                let (id, answer) = (req.id.clone(), reply.clone());
-                let started = stack::spawn("vnoc-request", move || answer(respond(req, &cancel)));
-                if let Err(e) = started {
-                    // no thread to run it on: an error for this request, and the driver goes on
-                    reply(Response::new_err(
-                        id,
-                        ErrorCode::InternalError as i32,
-                        format!("cannot start a thread for this request: {e}"),
-                    ));
+                if req.method == method::CALL_TREE {
+                    // the editor's own question about a project that is not loaded is answered here, at once: the worker may be loading another
+                    if let Some(refused) = not_loaded(&loaded, &req.params) {
+                        reply(Response::new_err(
+                            req.id,
+                            refused.code as i32,
+                            refused.message,
+                        ));
+                        continue;
+                    }
+                    let job = worker::Job {
+                        id: req.id,
+                        params: req.params,
+                        flag: request.flag.clone(),
+                        cancel: request.cancel.clone(),
+                        reply,
+                    };
+                    let _ = worker.send(worker::Task::CallTree(job));
+                } else if test_hooks() && req.method.starts_with("vnoc/test/") {
+                    let _ = worker.send(worker::Task::Test {
+                        id: req.id,
+                        method: req.method,
+                        params: req.params,
+                        reply,
+                    });
+                } else {
+                    let (id, answer) = (req.id.clone(), reply.clone());
+                    let started =
+                        stack::spawn("vnoc-request", move || answer(respond(req, &request.flag)));
+                    if let Err(e) = started {
+                        // no thread to run it on: an error for this request, and the driver goes on
+                        reply(Response::new_err(
+                            id,
+                            ErrorCode::InternalError as i32,
+                            format!("cannot start a thread for this request: {e}"),
+                        ));
+                    }
                 }
             }
             Message::Notification(n) if n.method == "$/cancelRequest" => {
@@ -87,9 +136,10 @@ fn main() -> anyhow::Result<()> {
                     .params
                     .get("id")
                     .and_then(|v| serde_json::from_value::<RequestId>(v.clone()).ok());
-                if let Some(cancel) = id.and_then(|id| in_flight.lock().unwrap().get(&id).cloned())
+                if let Some(request) = id.and_then(|id| in_flight.lock().unwrap().get(&id).cloned())
                 {
-                    cancel.store(true, Ordering::Relaxed);
+                    request.flag.store(true, Ordering::Relaxed);
+                    request.cancel.cancel();
                 }
             }
             // An unknown notification is ignored: a driver never exits over a message it does not understand.
@@ -98,12 +148,34 @@ fn main() -> anyhow::Result<()> {
         }
     }
     // shutdown, `exit`, or stdin EOF: tell running work to stop and leave
-    for cancel in in_flight.lock().unwrap().values() {
-        cancel.store(true, Ordering::Relaxed);
+    for request in in_flight.lock().unwrap().values() {
+        request.flag.store(true, Ordering::Relaxed);
+        request.cancel.cancel();
     }
     drop(conn);
     io.join()?;
     Ok(())
+}
+
+/// What a request in flight can be told: the flag every request has, and the analyzer's `Cancel` that a call tree's solver reads.
+struct InFlight {
+    flag: Arc<AtomicBool>,
+    cancel: Cancel,
+}
+
+/// The refusal of a `background` request whose project is not loaded (docs/43 §4.3), else `None`.
+fn not_loaded(loaded: &sessions::Loaded, params: &Value) -> Option<Failure> {
+    if params.get("background").and_then(Value::as_bool) != Some(true) {
+        return None;
+    }
+    let root = params.get("root")?.as_str()?;
+    let file = params.get("file")?.as_str()?;
+    (!sessions::may_answer(loaded, root, file)).then(|| sessions::not_loaded(file))
+}
+
+/// The hooks the driver tests use are off unless the environment says `VNOC_TEST_HOOKS`: a driver in a user's window answers none of them.
+fn test_hooks() -> bool {
+    std::env::var_os("VNOC_TEST_HOOKS").is_some()
 }
 
 /// `initialize { protocol: 1 }`: refuse a protocol we do not speak, with the reason.
@@ -126,14 +198,15 @@ fn handshake(conn: &Connection) -> anyhow::Result<()> {
         protocol: PROTOCOL_VERSION,
         name: "rust".into(),
         version: env!("CARGO_PKG_VERSION").into(),
-        runs_tools: false,
-        call_tree_seconds: None,
+        // loading a project runs `cargo` and `rustc` in the folder, which can name what they start (docs/43 §4.2), and may take a minute
+        runs_tools: true,
+        call_tree_seconds: Some(120),
         // present even when small: stock LSP clients refuse a reply without it. Optional methods are announced here.
         capabilities: [
             ("outline", true),
             ("ids.plan", true),
             ("ids.file", true),
-            ("callTree", false),
+            ("callTree", true),
             ("environmentInputs", false),
         ]
         .into_iter()
@@ -185,6 +258,13 @@ struct Failure {
 fn invalid(message: impl Into<String>) -> Failure {
     Failure {
         code: ErrorCode::InvalidParams,
+        message: message.into(),
+    }
+}
+
+fn internal(message: impl Into<String>) -> Failure {
+    Failure {
+        code: ErrorCode::InternalError,
         message: message.into(),
     }
 }

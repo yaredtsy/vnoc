@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -33,6 +33,7 @@ impl Driver {
     /// Starts the driver and says nothing to it.
     pub fn spawn() -> Driver {
         let mut child = Command::new(env!("CARGO_BIN_EXE_vnoc-driver-rust"))
+            .env("VNOC_TEST_HOOKS", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -121,6 +122,23 @@ impl Driver {
         serde_json::from_slice(&buf).unwrap()
     }
 
+    /// The tree of an entry of `root`: the root node of the answer.
+    pub fn tree(&mut self, root: &Path, file: &str, qualname: &str) -> Result<Value, Value> {
+        self.request("vnoc/callTree", tree_params(root, file, qualname))
+            .map(|r| r["root"].clone())
+    }
+
+    /// `{ solves, opens, reuses, reloads, drops, sessions }` as the worker counts them (the test hooks are on).
+    pub fn stats(&mut self) -> Value {
+        self.request("vnoc/test/stats", json!({})).unwrap()
+    }
+
+    /// A test hook that takes milliseconds: `idle`, `deadline`, `load_delay`, `hold`.
+    pub fn hook(&mut self, name: &str, ms: u64) {
+        self.request(&format!("vnoc/test/{name}"), json!({ "ms": ms }))
+            .unwrap();
+    }
+
     pub fn finish(mut self) {
         self.request("shutdown", Value::Null).unwrap();
         self.notify("exit", Value::Null);
@@ -161,6 +179,19 @@ impl Project {
     pub fn path(&self, name: &str) -> PathBuf {
         name.split('/')
             .fold(self.root.clone(), |path, piece| path.join(piece))
+    }
+
+    /// Writes a file (new, or over an old one: a save).
+    pub fn write(&self, name: &str, text: &str) {
+        self.put(name, text);
+    }
+
+    pub fn rename(&self, from: &str, to: &str) {
+        std::fs::rename(self.path(from), self.path(to)).unwrap();
+    }
+
+    pub fn remove(&self, name: &str) {
+        std::fs::remove_file(self.path(name)).unwrap();
     }
 
     fn put(&self, name: &str, text: &str) {
@@ -260,4 +291,19 @@ pub fn ask(qualname: &str, occurrence: u32, id: &str) -> Value {
 /// The errors of an outline, as how many there are.
 pub fn errors(outline: &Value) -> usize {
     outline["syntax_errors"].as_array().unwrap().len()
+}
+
+/// The params of `vnoc/callTree` for the first def of this name.
+pub fn tree_params(root: &Path, file: &str, qualname: &str) -> Value {
+    json!({ "root": root.to_str().unwrap(), "file": file, "entry": { "qualname": qualname, "occurrence": 1 } })
+}
+
+/// The names of what a node calls, in order.
+pub fn callees(node: &Value) -> Vec<&str> {
+    node["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["target"]["qualname"].as_str().unwrap())
+        .collect()
 }
