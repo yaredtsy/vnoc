@@ -140,7 +140,14 @@ function open(t: TestContext, saved = new Map<string, string>()) {
       get: (key) => (saved.has(key) ? JSON.parse(saved.get(key)!) : undefined),
       set: (key, value) => void (value === undefined ? saved.delete(key) : saved.set(key, JSON.stringify(value))),
     },
-    files: { text: async () => "", dirty: () => [] },
+    files: {
+      text: async () => "",
+      dirty: () => [],
+      open: async () => {
+        throw new Error("this test does not do that");
+      },
+      exists: async () => false,
+    },
     dialogs: {
       say: async (_level, text, buttons = []) => {
         said.push({ text, buttons });
@@ -148,15 +155,19 @@ function open(t: TestContext, saved = new Map<string, string>()) {
       },
       progress: (_title, run) => run(),
     },
-    show: { file: async () => {}, url: async () => {} },
+    show: { file: async () => {}, url: async () => {}, code: async () => {}, folder: async () => {} },
     pages: {
       emit: (name, data) => void events.push({ name, data }),
       open: (page) => void opened.push(page),
+      openDocs: () => {},
+      openSidebar: async () => {},
       isOpen: (page) => pagesOpen.has(page),
+      isRunning: (page) => pagesOpen.has(page),
       isVisible: () => false,
     },
     setKey: (key, value) => void keys.set(key, value),
     log: () => {},
+    treeClick: () => "auto",
     copy: async () => {},
     tourStatus: () => {},
     untrusted: (message) => void untrusted.push(message),

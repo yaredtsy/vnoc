@@ -23,6 +23,7 @@ import { type VnocWindow, type WindowActions, createWindow } from "@vnoc/host/wi
 import * as path from "path";
 import { readingStarts, structureLine } from "./progress";
 import { registerSidebar } from "./sidebarView";
+import { docOf, vsRange } from "./files";
 import { moveAllToTrash, moveToTrash, restoreEntry } from "./trash";
 
 /** How long after the extension starts it checks for drafts a closed canvas left: the tabs of the window are read by then, and a canvas tab VS Code restores is not mistaken for a missing one. */
@@ -262,6 +263,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     files: {
       text: async (file) => (await vscode.workspace.openTextDocument(vscode.Uri.file(file))).getText(),
       dirty: () => dirty.paths,
+      open: async (file) => docOf(await vscode.workspace.openTextDocument(vscode.Uri.file(file))),
+      exists: async (file) => vscode.workspace.fs.stat(vscode.Uri.file(file)).then(() => true, () => false),
     },
     dialogs: {
       say: async (level, text, buttons = []) => (level === "info" ? vscode.window.showInformationMessage : level === "warn" ? vscode.window.showWarningMessage : vscode.window.showErrorMessage)(text, ...buttons),
@@ -276,15 +279,36 @@ export function activate(ctx: vscode.ExtensionContext) {
         else await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(file));
       },
       url: async (url) => void (await vscode.env.openExternal(vscode.Uri.parse(url))),
+      code: async (file, range, how) => {
+        const canvas = panels.canvas;
+        // `follow`: a code editor already visible in another column than the canvas's; none is opened in the canvas's column
+        const code = how?.follow ? vscode.window.visibleTextEditors.find((e) => e.viewColumn !== undefined && e.viewColumn !== canvas?.viewColumn) : undefined;
+        if (how?.follow && !code) return;
+        // Go to Code and a call site: with the canvas in front, the column beside it, so that it is not covered
+        const viewColumn = code ? code.viewColumn : !how?.glance && canvas?.active ? vscode.ViewColumn.Beside : undefined;
+        await vscode.window.showTextDocument(vscode.Uri.file(file), {
+          ...(range ? { selection: vsRange(range) } : {}),
+          ...(viewColumn === undefined ? {} : { viewColumn }),
+          ...(how?.glance ? { preview: true, preserveFocus: true } : how?.keepFocus ? { preserveFocus: true } : {}),
+        });
+      },
+      folder: async (folder) => void (await vscode.commands.executeCommand("revealInExplorer", vscode.Uri.file(folder))),
     },
     pages: {
       emit: (name, data) => panels.emit(name, data),
-      open: (page) => void (page === "canvas" ? panels.showCanvas() : panels.showDocs()),
+      open: (page, how) => void (page === "canvas" ? panels.showCanvas({ preserveFocus: how?.keepFocus }) : panels.showDocs()),
+      openDocs: (node, doc) => void panels.showDocs(node, doc),
+      openSidebar: async () => {
+        await vscode.commands.executeCommand("vnoc.structure.focus");
+        await panels.whenSidebarDrew(5000); // an event sent to a page that has not started is lost
+      },
       isOpen: (page) => (page === "canvas" ? panels.canvas !== undefined || tabOf(CANVAS) : panels.docs !== undefined || tabOf(DOCS)),
+      isRunning: (page) => (page === "canvas" ? panels.canvas : panels.docs) !== undefined,
       isVisible: (page) => (page === "canvas" ? panels.canvas : panels.docs)?.visible === true,
     },
     setKey: (key, value) => void vscode.commands.executeCommand("setContext", key, value),
     log: (line) => output.appendLine(line),
+    treeClick: () => vscode.workspace.getConfiguration("vnoc").get<"auto" | "code" | "canvas">("sidebar.click", "auto"),
     copy: async (text) => void (await vscode.env.clipboard.writeText(text)),
     tourStatus: (text) => {
       statusText = text;

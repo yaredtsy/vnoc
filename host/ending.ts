@@ -27,14 +27,18 @@ export function editorUntil(editor: Editor, ended: () => boolean): Editor {
       emit: (name, data) => {
         if (!ended()) editor.pages.emit(name, data);
       },
-      open: (page) => editor.pages.open(page),
+      open: (page, how) => editor.pages.open(page, how),
+      openDocs: (node, doc) => editor.pages.openDocs(node, doc),
+      openSidebar: () => editor.pages.openSidebar(),
       isOpen: (page) => editor.pages.isOpen(page),
+      isRunning: (page) => editor.pages.isRunning(page),
       isVisible: (page) => editor.pages.isVisible(page),
     },
     setKey: (key, value) => editor.setKey(key, value),
     log: (line) => {
       if (!ended()) editor.log(line);
     },
+    treeClick: () => editor.treeClick(),
     copy: (text) => editor.copy(text),
     tourStatus: (text) => editor.tourStatus(text),
     untrusted: (message) => {
