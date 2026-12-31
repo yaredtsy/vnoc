@@ -7,7 +7,9 @@ import { AttentionView } from "./attentionView";
 import { CallTrees } from "./callTree";
 import { type AskToDropId, Commands, type Locate } from "./commands";
 import { CliSetup } from "./cliSetup";
-import { Core, watchFiles } from "./core";
+import { Core } from "@vnoc/host/core.ts";
+import { LanguageClientLink } from "./coreLink";
+import { watchFiles } from "./watch";
 import { DraftCopy, type Notify } from "@vnoc/host/draftCopy.ts";
 import { DirtyFiles } from "./dirtyWatch";
 import { DRAFT_SCHEME, DraftDocs } from "./draftDocs";
@@ -145,7 +147,15 @@ export function activate(ctx: vscode.ExtensionContext) {
   const wantCalls = (byPerson = false) => {
     if (c.tree) callTrees.update(store.get(), c.tree, byPerson);
   };
-  const c = new Core(ctx, output, indexChanged, (reason, canRestart) => void coreStopped(reason, canRestart ? () => c.restart() : undefined));
+  const link = new LanguageClientLink(ctx, output);
+  const side: Pick<Editor, "folder" | "log" | "coreStopped"> = {
+    get folder() {
+      return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    },
+    log: (line) => output.appendLine(line),
+    coreStopped: (reason, restart) => void coreStopped(reason, restart),
+  };
+  const c = new Core(link, side, indexChanged);
   const help = { ctx, log: output, coreVersion: () => c.version() };
   core = c;
   // the call trees first: the session's lookup of what a call id points at reads them
@@ -415,8 +425,8 @@ export function activate(ctx: vscode.ExtensionContext) {
       store.dispatch({ type: "highlight", id: null });
     },
   );
-  const cli = new CliSetup(ctx, c, output);
-  commands = new Commands(c, store, panels, async () => void (await vscode.commands.executeCommand("vnoc.structure.focus")), callTrees, draftDocs, docs, cli);
+  const cli = new CliSetup(ctx, c, link, output);
+  commands = new Commands(c, store, panels, async () => void (await vscode.commands.executeCommand("vnoc.structure.focus")), callTrees, draftDocs, docs, cli, () => output.show());
 
   // drafts a canvas left in a window that was reloaded or closed (§7): asked once, a moment after the start
   const startCheck = setTimeout(() => void draftCopy.atStart(), START_CHECK_MS);
@@ -525,7 +535,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       tours.recheck(); // the git root is known now: is `.vnoc/` above the opened folder?
     }),
     // the core was told at `initialize` that the folder is not trusted: it starts again to hear that it is
-    vscode.workspace.onDidGrantWorkspaceTrust(() => void c.trustGranted().catch((e) => output.appendLine(`the core was not started again: ${String(e)}`))),
+    vscode.workspace.onDidGrantWorkspaceTrust(() => void link.trustGranted().catch((e) => output.appendLine(`the core was not started again: ${String(e)}`))),
     // every call tree came from the old core, and its revisions mean nothing against the new one: drop them all, fetch what is open again
     c.onRestarted(() => {
       callTrees.restarted();
@@ -637,8 +647,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     logTail: () => output.tail(),
     /** the command line's setup: the core binary the extension runs, the context keys it set, and the one-time offer (the suite asks without showing it) */
     cli: {
-      binaryPath: () => c.binaryPath,
-      driverPaths: () => c.driverPaths,
+      binaryPath: () => link.binaryPath,
+      driverPaths: () => link.driverPaths,
       context: (key: string) => cli.context(key),
       decideOffer: () => cli.decideOffer(),
       resetOffer: () => cli.resetOffer(),

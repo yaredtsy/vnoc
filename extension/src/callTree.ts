@@ -6,7 +6,7 @@ import { loadingLanguages, loadsFirst } from "@vnoc/shared/languages.ts";
 import type { CallTreeResult, TreeNode } from "@vnoc/shared/messages";
 import type { Session } from "@vnoc/shared/session.ts";
 import { askUntilAnswered, saysUntrusted, wordsOf } from "@vnoc/host/askAgain.ts";
-import type { Core } from "./core";
+import type { Core } from "@vnoc/host/core.ts";
 import { TrustNotice } from "@vnoc/host/trustNotice.ts";
 
 /** What happened to the call trees, for the window suite (`callTreeLog`): a state change, a tree, a reset. */
@@ -66,11 +66,8 @@ export class CallTrees {
         this.refused.delete(key);
         const click = this.trust.starts(key);
         if (this.holdMs > 0) await sleep(this.holdMs, signal); // the window suite makes the answer slow enough to cancel
-        const source = new vscode.CancellationTokenSource();
-        const cancel = () => source.cancel(); // `$/cancelRequest`: the core stops the work under it
-        signal.addEventListener("abort", cancel);
         try {
-          const result = await this.untilAnswered(() => core.request<CallTreeResult>("vnoc/callTree", { key }, source.token), signal);
+          const result = await this.untilAnswered(() => core.request<CallTreeResult>("vnoc/callTree", { key }, signal), signal);
           return { ...result, epoch: core.epoch };
         } catch (e) {
           // only here: a probe and a tour's counts are asked by the canvas itself, and their refusals show nothing
@@ -79,22 +76,9 @@ export class CallTrees {
             if (this.trust.refused(click)) this.events.untrusted(wordsOf(e));
           }
           throw e;
-        } finally {
-          signal.removeEventListener("abort", cancel);
-          source.dispose();
         }
       },
-      probe: async (key, signal) => {
-        const source = new vscode.CancellationTokenSource();
-        const cancel = () => source.cancel();
-        signal.addEventListener("abort", cancel);
-        try {
-          return await this.untilAnswered(() => core.request<{ revision: number; count: number }>("vnoc/hasCalls", { key }, source.token), signal);
-        } finally {
-          signal.removeEventListener("abort", cancel);
-          source.dispose();
-        }
-      },
+      probe: (key, signal) => this.untilAnswered(() => core.request<{ revision: number; count: number }>("vnoc/hasCalls", { key }, signal), signal),
       loadsFirst: (key) => this.loadsFirst(key),
       onProbe: (key, result) => {
         this.note({ kind: "probe", key, count: result.count, revision: result.revision });

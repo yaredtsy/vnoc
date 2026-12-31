@@ -179,6 +179,8 @@ export interface CoreLink {                                                     
   onStopped(run: (reason: string) => void): void;
   /** the core's version while it runs */
   version(): string | undefined;
+  /** whether there is anything to restart: not when the programs were not found. `restart` of `coreStopped` is there only then */
+  canRestart(): boolean;
   restart(): Promise<void>;
   stop(): Promise<void>;
 }

@@ -14,7 +14,7 @@ import { SAVE_ANYWAY, afterLocate, answerForAlready, docLocate, firstStep, idQue
 import type { Docs } from "@vnoc/host/docs.ts";
 import type { CallTrees } from "./callTree";
 import { type AttentionRow, goToProblem } from "./attentionView";
-import type { Core } from "./core";
+import type { Core } from "@vnoc/host/core.ts";
 import type { Surfaces } from "./surfaces";
 import { type ContextId, type ContextState, MAIN } from "@vnoc/shared/session.ts";
 import type { SessionStore } from "@vnoc/host/session.ts";
@@ -73,6 +73,8 @@ export class Commands {
     private readonly docs: Docs,
     /** the command in PATH, the coding agents, and the offer made after a first attach (07 §3) */
     private readonly cli: CliSetup,
+    /** shows the V-NOC output channel */
+    private readonly showLog: () => void,
   ) {}
 
   private readonly request = <T>(method: string, params?: object) => this.core.request<T>(method, params);
@@ -94,7 +96,7 @@ export class Commands {
       // (an ID lost row of NEEDS ATTENTION is a node of the tree: its click is the sidebar's)
       on("vnoc.open", (arg) => (isTreeNode(arg) ? this.rowClick(MAIN, arg.id) : isAttentionRow(arg, "lostId") ? this.rowClick(MAIN, arg.item.key) : undefined)),
       on("vnoc.focusJump", (depth) => this.store.dispatch({ type: "focusJump", depth: Number(depth) })),
-      on("vnoc.showLog", () => this.core.showLog()),
+      on("vnoc.showLog", () => this.showLog()),
       on("vnoc.revealInSidebar", async (arg, selected) => {
         const node = await this.nodeFor(arg, selected);
         this.store.dispatch({ type: "reveal", id: node.id, canvas: false }); // steps the focus back if it hides the node, selects it
