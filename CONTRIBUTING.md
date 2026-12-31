@@ -7,8 +7,9 @@ Thank you for looking. This page is short; the design notes in [`docs/`](docs/RE
 - `crates/`: the Rust workspace (the core, the domain types, the driver protocol)
 - `drivers/<language>/`: one folder per language driver (`python`, `typescript`, `rust`, `bend`), each a separate Cargo workspace with its own toolchain
 - `extension/`: the VS Code extension (esbuild)
+- `host/`: one window of V-NOC, with no editor in it: what the extension runs, and what a browser will (`docs/38-standalone/02-the-parts.md`)
 - `webview/`: React + Vite, builds into `extension/media/webview`
-- `shared/`: TypeScript types and logic used by the extension and the webview
+- `shared/`: TypeScript types and logic used by the extension, the host and the webview
 - `tools/media/`: records the README's pictures from a real VS Code window
 
 ## What you need
@@ -35,12 +36,13 @@ Then press **F5** with *"V-NOC: run the extension, open the Python fixtures"* (`
 
 1. `pnpm typecheck` (after `cargo fmt --check` and `cargo clippy -D warnings` in every workspace)
 2. `pnpm --filter @vnoc/shared test`: session, tree, focus stack
-3. `pnpm --filter vnoc-webview test`: layout, keys, markers, markdown
-4. `pnpm --filter vnoc unit`: the extension's unit tests
-5. `cargo test -p vnoc-domain -p vnoc-driver-protocol`: the core
-6. `cargo build && cargo test` in each folder of `drivers/`: the drivers
-7. `cargo test -p vnoc`: core integration tests (they need the drivers built above)
-8. `pnpm -r build`, then `pnpm --filter vnoc test`: the suite in a real VS Code window
+3. `pnpm --filter @vnoc/host test`: a window with no editor in it, and the boundary between the packages
+4. `pnpm --filter vnoc-webview test`: layout, keys, markers, markdown
+5. `pnpm --filter vnoc unit`: the extension's unit tests
+6. `cargo test -p vnoc-domain -p vnoc-driver-protocol`: the core
+7. `cargo build && cargo test` in each folder of `drivers/`: the drivers
+8. `cargo test -p vnoc`: core integration tests (they need the drivers built above)
+9. `pnpm -r build`, then `pnpm --filter vnoc test`: the suite in a real VS Code window
 
 ## Traps
 
