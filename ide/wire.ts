@@ -26,7 +26,13 @@ export type ToShell =
   /** an `http(s)` address, for a new tab */
   | { show: "url"; url: string }
   /** a text for the clipboard */
-  | { show: "copy"; text: string };
+  | { show: "copy"; text: string }
+  /** the project's folder is not there; the line is closed after it */
+  | { gone: string };
 
-/** The code the server closes a line with when another tab has taken the project. */
+/** The codes the server closes a line with. Another tab has taken the project. */
 export const TAKEN = 4000;
+/** The project's folder is not there any more. */
+export const GONE = 4002;
+/** The server knows no project of this id. */
+export const UNKNOWN = 4003;

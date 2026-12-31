@@ -7,11 +7,10 @@ import * as path from "node:path";
 // served, each by its exact name: a path is never joined from what a request says.
 
 export interface Site {
-  /** the project's id and its folder's name */
-  id: string;
-  name: string;
   /** `ide/dist` */
   dist: string;
+  /** the folder's name of a project; `undefined`: there is no such project */
+  name(id: string): string | undefined;
 }
 
 const TYPES: Record<string, string> = {
@@ -48,12 +47,12 @@ function pageHtml(page: string, query: URLSearchParams, nonce: string): string |
 <script nonce="${nonce}" type="module" src="/assets/${bundle}.js"></script></body></html>`;
 }
 
-function shellHtml(site: Site, nonce: string): string {
+function shellHtml(name: string, nonce: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>${escape(site.name)} · V-NOC</title>
+<title>${escape(name)} · V-NOC</title>
 <link rel="icon" href="/shell/icon.png">
 <link rel="stylesheet" href="/shell/shell.css">
-</head><body class="vscode-dark"><div id="root" data-name="${escape(site.name)}"></div>
+</head><body class="vscode-dark"><div id="root" data-name="${escape(name)}"></div>
 <script nonce="${nonce}" type="module" src="/shell/shell.js"></script></body></html>`;
 }
 
@@ -65,7 +64,6 @@ function filesIn(folder: string, at: string): [string, string][] {
 
 export function createHttp(site: Site): (request: IncomingMessage, response: ServerResponse) => void {
   const files = new Map([...filesIn(path.join(site.dist, "pages", "assets"), "/assets/"), ...filesIn(path.join(site.dist, "shell"), "/shell/")]);
-  const home = `/p/${site.id}/`;
 
   return (request, response) => {
     const send = (status: number, type: string, body: string | Buffer, headers: Record<string, string> = {}) => {
@@ -78,15 +76,17 @@ export function createHttp(site: Site): (request: IncomingMessage, response: Ser
     const [address, query = ""] = (request.url ?? "").split(/\?(.*)/s);
     const file = files.get(address);
     if (file !== undefined) return send(200, TYPES[path.extname(file)] ?? "application/octet-stream", fs.readFileSync(file));
-    if (address === home.slice(0, -1)) return send(308, "text/plain", "", { Location: home });
+    const [, id, below] = /^\/p\/([0-9a-f]{12})(\/.*)?$/.exec(address) ?? [];
+    const name = id === undefined ? undefined : site.name(id);
+    if (name !== undefined && below === undefined) return send(308, "text/plain", "", { Location: `/p/${id}/` });
 
     const nonce = randomBytes(16).toString("base64");
-    if (address === home) {
+    if (name !== undefined && below === "/") {
       const policy = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'`;
-      return send(200, "text/html; charset=utf-8", shellHtml(site, nonce), { "Content-Security-Policy": policy });
+      return send(200, "text/html; charset=utf-8", shellHtml(name, nonce), { "Content-Security-Policy": policy });
     }
-    if (address.startsWith(`${home}frame/`)) {
-      const html = pageHtml(address.slice(`${home}frame/`.length), new URLSearchParams(query), nonce);
+    if (name !== undefined && below?.startsWith("/frame/")) {
+      const html = pageHtml(below.slice("/frame/".length), new URLSearchParams(query), nonce);
       // the page's own policy is in its HTML, as in VS Code; who may frame it cannot be said there
       if (html !== null) return send(200, "text/html; charset=utf-8", html, { "Content-Security-Policy": "frame-ancestors 'self'" });
     }

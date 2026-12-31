@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import { type TestContext, test } from "node:test";
 
 import { A, PretendLink, ROOT, until } from "@vnoc/host/pretend.ts";
 import type { Notes, Requests } from "@vnoc/shared/messages";
 
 import { BrowserPages } from "../server/editor/pages.ts";
+import { createStore } from "../server/editor/store.ts";
+import { openHome } from "../server/home.ts";
 import { NOT_YET } from "../server/notYet.ts";
 import { createProject } from "../server/project.ts";
 import type { Frame, ToShell } from "../wire.ts";
@@ -13,8 +18,13 @@ import type { Frame, ToShell } from "../wire.ts";
 function open(t: TestContext) {
   const link = new PretendLink();
   const lines: string[] = [];
-  const project = createProject({ folder: ROOT, link: () => link, log: (line) => lines.push(line) });
-  t.after(() => project.stop());
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-project-"));
+  const store = createStore(openHome(home, () => {}), "windows/000000000000.json", () => {});
+  const project = createProject({ folder: ROOT, store, link: () => link, log: (line) => lines.push(line) });
+  t.after(async () => {
+    await project.stop();
+    fs.rmSync(home, { recursive: true, force: true });
+  });
   const tab = () => {
     const got: ToShell[] = [];
     const line = project.connect((m) => got.push(m));

@@ -8,8 +8,10 @@ import { type TestContext, test } from "node:test";
 import { WebSocket } from "ws";
 
 import { refusal } from "../server/guard.ts";
-import { listen, projectId } from "../server/main.ts";
-import { TAKEN, type ToServer, type ToShell } from "../wire.ts";
+import { listen } from "../server/main.ts";
+import { projectId } from "../server/projects.ts";
+import type { Lines } from "../server/socket.ts";
+import { GONE, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
 
 test("the guard: the Host is ours, and on a WebSocket or a POST the Origin too", () => {
   const ask = (headers: Record<string, string>, method = "GET", upgrade = false) => refusal({ method, headers }, 4870, upgrade);
@@ -32,7 +34,7 @@ test("the guard: the Host is ours, and on a WebSocket or a POST the Origin too",
   assert.match(ask({ host, origin: "http://evil.example" }, "POST")!, /Origin/);
 });
 
-/** A server on a free port, over a `dist` of its own, and a front that records what its tabs say. */
+/** A server on a free port, over a `dist` of its own, with one project whose front records what its tabs say, and one whose folder is gone. */
 async function open(t: TestContext) {
   const dist = fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-dist-"));
   fs.mkdirSync(path.join(dist, "pages", "assets"), { recursive: true });
@@ -44,23 +46,29 @@ async function open(t: TestContext) {
   const sends: ((message: ToShell) => void)[] = [];
   let gone = 0;
   const folder = path.join(dist, "My Project");
-  const server = await listen({
-    folder,
-    dist,
-    port: 0,
-    log: () => {},
-    front: {
-      connect: (send) => {
-        sends.push(send);
-        return { receive: (m) => said.push(m), gone: () => gone++ };
-      },
+  const id = projectId(folder);
+  const projects: Lines & { name(id: string): string | undefined } = {
+    name: (asked) => (asked === id ? "My Project" : asked === projectId("gone") ? "gone" : undefined),
+    open: (asked) => {
+      if (asked === projectId("gone")) return { gone: "/somewhere/gone" };
+      if (asked !== id) return undefined;
+      return {
+        name: "My Project",
+        front: {
+          connect: (send) => {
+            sends.push(send);
+            return { receive: (m) => said.push(m), gone: () => gone++ };
+          },
+        },
+      };
     },
-  });
+  };
+  const server = await listen({ dist, port: 0, log: () => {}, projects });
   t.after(async () => {
     await server.stop();
     fs.rmSync(dist, { recursive: true, force: true });
   });
-  const url = new URL(server.url);
+  const url = new URL(`http://127.0.0.1:${server.port}/p/${id}/`);
   /** the path goes out as it is written: `fetch` would tidy it */
   const get = (at: string, headers: Record<string, string> = {}, method = "GET") =>
     new Promise<{ status: number; body: string; headers: http.IncomingHttpHeaders }>((resolve, reject) => {
@@ -73,7 +81,7 @@ async function open(t: TestContext) {
         .on("error", reject)
         .end();
     });
-  return { server, url, get, folder, said, sends, gone: () => gone };
+  return { server, url, get, folder, projects, said, sends, gone: () => gone };
 }
 
 test("the shell, a page in its frame, and a file", async (t) => {
@@ -125,9 +133,9 @@ test("a request with a wrong Host or a wrong Origin is refused over HTTP and on 
   assert.match(await refused(address, {}), /403/);
   assert.match(await refused(address, { origin: "http://evil.example" }), /403/);
   assert.match(await refused(address, { origin: url.origin, headers: { host: `evil.example:${url.port}` } }), /403/);
-  assert.match(await refused(`ws://${url.host}/p/000000000000/socket`, { origin: url.origin }), /403/);
+  assert.match(await refused(`ws://${url.host}/p/nothing/socket`, { origin: url.origin }), /403/);
   assert.deepEqual([said.length, sends.length], [0, 0]);
-  assert.ok(server.url);
+  assert.ok(server.port);
 });
 
 test("one tab: messages both ways, and a second tab takes over", async (t) => {
@@ -162,9 +170,22 @@ test("one tab: messages both ways, and a second tab takes over", async (t) => {
   await until(() => gone() === 2);
 });
 
+test("a project whose folder is gone, and one the server does not know, close the line with their own codes", async (t) => {
+  const { url } = await open(t);
+  const tab = (id: string) =>
+    new Promise<{ code: number; got: unknown[] }>((resolve) => {
+      const line = new WebSocket(`ws://${url.host}/p/${id}/socket`, { origin: url.origin });
+      const got: unknown[] = [];
+      line.on("message", (data) => got.push(JSON.parse(String(data))));
+      line.once("close", (code) => resolve({ code, got }));
+    });
+  assert.deepEqual(await tab(projectId("gone")), { code: GONE, got: [{ gone: "/somewhere/gone" }] });
+  assert.deepEqual(await tab("000000000000"), { code: UNKNOWN, got: [] });
+});
+
 test("a port that is taken gives a free one", async (t) => {
-  const { url, folder } = await open(t);
-  const other = await listen({ folder, dist: os.tmpdir(), port: Number(url.port), log: () => {}, front: { connect: () => ({ receive: () => {}, gone: () => {} }) } });
+  const { url, projects } = await open(t);
+  const other = await listen({ dist: os.tmpdir(), port: Number(url.port), log: () => {}, projects });
   t.after(() => other.stop());
-  assert.notEqual(new URL(other.url).port, url.port);
+  assert.notEqual(String(other.port), url.port);
 });

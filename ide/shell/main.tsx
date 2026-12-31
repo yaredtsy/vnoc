@@ -20,11 +20,13 @@ function Shell({ name }: { name: string }) {
   /** the query of the docs frame's address; `null`: the docs page is not open */
   const [docs, setDocs] = useState<string | null>(() => (sessionStorage.getItem(DOCS_KEY) === null ? null : ""));
   const line = useRef<Line | null>(null);
+  const [folder, setFolder] = useState("");
 
   useEffect(() => {
     line.current ??= connect(`ws://${location.host}${HOME}socket`, {
-      state: (next) => {
+      state: (next, gone) => {
         setState(next);
+        if (gone !== undefined) setFolder(gone);
         if (next !== "open") return;
         setGeneration((n) => n + 1);
         // a docs page made again keeps its pin itself: what it was first opened with would take it back
@@ -54,6 +56,8 @@ function Shell({ name }: { name: string }) {
   }, [docs]);
 
   if (state === "taken") return <Notice text="This project is open in another tab." />;
+  if (state === "refused") return <Notice text="Run `vnoc ui` in your project to open this page." />;
+  if (state === "gone") return <Notice text={`\`${folder}\` is not there any more.`} />;
   return (
     <>
       {generation > 0 && (

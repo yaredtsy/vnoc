@@ -1,15 +1,19 @@
-import { type Frame, TAKEN, type ToServer, type ToShell } from "../wire.ts";
+import { type Frame, GONE, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
 
 // The line to the server, and what goes between it and the frames. It decides nothing about V-NOC.
 
-/** `open`: the line is up. `lost`: it broke and is being tried again. `taken`: another tab has the project, and this one stays out. */
-export type LineState = "connecting" | "open" | "lost" | "taken";
+/**
+ * `open`: the line is up. `lost`: it broke and is being tried again. `taken`: another tab has the project, and this one stays out. `refused`: the server
+ * does not give the project to this page. `gone`: its folder is not there.
+ */
+export type LineState = "connecting" | "open" | "lost" | "taken" | "refused" | "gone";
 
 /** How long before each new try; the last one from then on. */
 const RETRY_MS = [500, 1000, 2000, 5000];
 
 export interface LineEvents {
-  state(state: LineState): void;
+  /** `folder`: with `gone`, the one that is not there */
+  state(state: LineState, folder?: string): void;
   show(message: Extract<ToShell, { show: string }>): void;
 }
 
@@ -41,6 +45,7 @@ export function connect(address: string, events: LineEvents): Line {
   });
 
   const receive = (message: ToShell) => {
+    if ("gone" in message) return events.state("gone", message.gone);
     if ("show" in message) return events.show(message);
     frames.get(message.to)?.contentWindow?.postMessage(message.message, location.origin);
   };
@@ -56,9 +61,11 @@ export function connect(address: string, events: LineEvents): Line {
     };
     socket.onmessage = (e) => receive(JSON.parse(e.data as string) as ToShell);
     socket.onclose = (e) => {
-      if (e.code === TAKEN) {
+      if (e.code === TAKEN || e.code === GONE || e.code === UNKNOWN) {
         frames.clear();
-        return events.state("taken");
+        // `gone` was said by the message before it, with the folder
+        if (e.code !== GONE) events.state(e.code === TAKEN ? "taken" : "refused");
+        return;
       }
       events.state("lost");
       setTimeout(open, RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)]);

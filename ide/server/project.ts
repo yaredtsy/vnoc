@@ -11,7 +11,7 @@ import { createDialogs } from "./editor/dialogs.ts";
 import { createFiles } from "./editor/files.ts";
 import { BrowserPages } from "./editor/pages.ts";
 import { createShow } from "./editor/show.ts";
-import { createStore } from "./editor/store.ts";
+import type { KeptStore } from "./editor/store.ts";
 import { notYet } from "./notYet.ts";
 import type { Front } from "./socket.ts";
 
@@ -21,6 +21,8 @@ import type { Front } from "./socket.ts";
 export interface ProjectOptions {
   /** the folder's real path */
   folder: string;
+  /** what the window remembers */
+  store: KeptStore;
   /** the line to a core, made when the first tab connects */
   link(): CoreLink;
   log(line: string): void;
@@ -32,14 +34,14 @@ export interface Project extends Front {
   stop(): Promise<void>;
 }
 
-export function createProject({ folder, link, log, tell }: ProjectOptions): Project {
+export function createProject({ folder, store, link, log, tell }: ProjectOptions): Project {
   const pages = new BrowserPages();
   let window: VnocWindow | undefined;
 
   const open = (): VnocWindow => {
     const editor: Editor = {
       folder,
-      store: createStore(),
+      store,
       // the project's files, and V-NOC's own folder, which is at the git root: above the folder when a folder inside a repository was opened
       files: createFiles(async () => {
         const gitRoot = window?.core.gitRoot;
@@ -103,6 +105,7 @@ export function createProject({ folder, link, log, tell }: ProjectOptions): Proj
     async stop() {
       window?.dispose();
       await window?.stop();
+      store.flush();
     },
   };
 }

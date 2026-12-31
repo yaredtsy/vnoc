@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { type TestContext, test } from "node:test";
+
+import { A, B, PretendLink, until } from "@vnoc/host/pretend.ts";
+
+import { createStore } from "../server/editor/store.ts";
+import { openHome } from "../server/home.ts";
+import { createProjects, projectId } from "../server/projects.ts";
+import type { ToShell } from "../wire.ts";
+
+/** A home folder and two project folders, and the projects over pretend cores, each made core recorded. */
+function setUp(t: TestContext) {
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-projects-")));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const one = path.join(tmp, "one");
+  const two = path.join(tmp, "two");
+  for (const folder of [one, two]) fs.mkdirSync(folder);
+  const home = openHome(path.join(tmp, "home"), () => {});
+  const cores: { folder: string; link: PretendLink; stopped: boolean }[] = [];
+  /** a server's run */
+  const start = () => {
+    const projects = createProjects({
+      home,
+      log: () => {},
+      tell: () => {},
+      link: (folder) => {
+        const link = new PretendLink();
+        const core = { folder, link, stopped: false };
+        link.stop = async () => void (core.stopped = true);
+        cores.push(core);
+        return link;
+      },
+    });
+    t.after(() => projects.stop());
+    return projects;
+  };
+  return { tmp, one, two, home, cores, start };
+}
+
+function tab(projects: ReturnType<typeof createProjects>, id: string) {
+  const project = projects.open(id);
+  assert.ok(project && !("gone" in project));
+  const got: ToShell[] = [];
+  const line = project.front.connect((m) => got.push(m));
+  let ids = 0;
+  const ask = async (method: string, params?: object) => {
+    const mine = ++ids;
+    line.receive({ page: "canvas", message: { type: "req", id: mine, method, params } as never });
+    const answer = () => got.find((m) => "to" in m && m.message.type === "res" && m.message.id === mine) as { message: { result?: unknown } } | undefined;
+    await until(`the answer to ${method}`, () => answer() !== undefined);
+    return answer()!.message.result;
+  };
+  const events = () => got.flatMap((m) => ("to" in m && m.message.type === "event" ? [[m.message.name, m.message.data]] : []));
+  return { line, got, ask, events };
+}
+
+test("a folder has a row, and a core only when its tab connects", (t) => {
+  const { one, two, home, cores, start } = setUp(t);
+  const projects = start();
+  const row = projects.add(one);
+  projects.add(two);
+  assert.deepEqual([row.id, row.path, row.trusted], [projectId(one), one, false]);
+  assert.match(row.id, /^[0-9a-f]{12}$/);
+  assert.equal(projects.name(row.id), "one");
+  assert.equal(projects.name("000000000000"), undefined);
+  assert.equal(projects.open("000000000000"), undefined);
+  assert.equal(cores.length, 0);
+
+  tab(projects, row.id);
+  assert.deepEqual(cores.map((c) => c.folder), [one], "never the other project's");
+  tab(projects, row.id);
+  assert.equal(cores.length, 1, "a reload keeps it");
+
+  // opened again: one row still, with the new time
+  projects.add(one);
+  const kept = JSON.parse(fs.readFileSync(path.join(home.folder, "projects.json"), "utf8"));
+  assert.equal(kept.version, 1);
+  assert.deepEqual(kept.projects.map((r: { path: string }) => r.path), [one, two]);
+  assert.ok(kept.projects[0].lastOpened >= row.lastOpened);
+});
+
+test("two projects: each its own core, and an event of one never reaches the other", async (t) => {
+  const { one, two, cores, start } = setUp(t);
+  const projects = start();
+  const first = tab(projects, projects.add(one).id);
+  const second = tab(projects, projects.add(two).id);
+  await first.ask("structure");
+  await second.ask("structure");
+  assert.deepEqual(cores.map((c) => c.folder), [one, two]);
+  const before = second.got.length;
+  cores[0].link.send("vnoc/indexChanged", { revision: 7 });
+  assert.ok(first.events().some(([name, data]) => name === "indexChanged" && (data as { revision: number }).revision === 7));
+  assert.equal(second.got.length, before);
+  await projects.stop();
+  assert.deepEqual(cores.map((c) => c.stopped), [true, true]);
+});
+
+test("what a window remembers is there in the next run of the server", async (t) => {
+  const { one, two, home, start } = setUp(t);
+  const projects = start();
+  const id = projects.add(one).id;
+  const other = projects.add(two).id;
+  const first = tab(projects, id);
+  await first.ask("structure");
+  first.line.receive({ page: "canvas", message: { type: "intent", context: "main", intent: { type: "select", id: A } } as never });
+  await projects.stop(); // long before the 500 ms
+  assert.ok(fs.existsSync(path.join(home.folder, "windows", `${id}.json`)));
+
+  const again = start();
+  const session = (await tab(again, id).ask("session")) as { contexts: { main: { selected: string } } };
+  assert.equal(session.contexts.main.selected, A);
+  const elsewhere = (await tab(again, other).ask("session")) as { contexts: { main: { selected: string | null } } };
+  assert.notEqual(elsewhere.contexts.main.selected, A);
+  assert.notEqual(elsewhere.contexts.main.selected, B);
+});
+
+test("a folder that is gone is said, its core is stopped, and its row stays", async (t) => {
+  const { one, home, cores, start } = setUp(t);
+  const projects = start();
+  const id = projects.add(one).id;
+  tab(projects, id);
+  fs.rmSync(one, { recursive: true });
+  assert.deepEqual(projects.open(id), { gone: one });
+  await projects.stop();
+  assert.equal(cores[0].stopped, true);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(home.folder, "projects.json"), "utf8")).projects.length, 1);
+});
+
+test("a broken projects.json is moved aside, and the server goes on with an empty one", (t) => {
+  const { one, home, start } = setUp(t);
+  const file = path.join(home.folder, "projects.json");
+  for (const text of ["{", '{"version":2,"projects":[]}', '{"version":1,"projects":[{"id":"../x","path":"/","lastOpened":"","trusted":true}]}']) {
+    fs.writeFileSync(file, text);
+    const projects = start();
+    assert.equal(projects.name(projectId(one)), undefined);
+    assert.equal(fs.readFileSync(`${file}.broken`, "utf8"), text);
+    projects.add(one);
+    assert.equal(projects.name(projectId(one)), "one");
+  }
+});
+
+test("a store writes its changes together, at most half a second later", async (t) => {
+  const { home } = setUp(t);
+  let writes = 0;
+  const counting = { ...home, write: (name: string, value: unknown) => (writes++, home.write(name, value)) };
+  const store = createStore(counting, "windows/a.json", () => {}, 30);
+  const value = { a: [1] };
+  store.set("x", value);
+  value.a.push(2);
+  store.set("y", 2);
+  assert.deepEqual(store.get("x"), { a: [1] }, "a copy, as VS Code keeps it");
+  assert.equal(writes, 0);
+  await until("the write", () => writes === 1);
+  assert.deepEqual(home.read("windows/a.json", (v): v is object => true), { x: { a: [1] }, y: 2 });
+  store.set("x", undefined);
+  store.flush();
+  store.flush();
+  assert.equal(writes, 2);
+  assert.equal(createStore(home, "windows/a.json", () => {}).get("x"), undefined);
+  assert.equal(createStore(home, "windows/a.json", () => {}).get("y"), 2);
+
+  const told: string[] = [];
+  const failing = createStore({ ...home, write: () => { throw new Error("no room"); } }, "windows/b.json", (line) => told.push(line));
+  failing.set("x", 1);
+  failing.flush();
+  assert.match(told[0], /could not save.*no room/);
+});
