@@ -3,6 +3,8 @@ import * as fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import * as path from "node:path";
 
+import { KEY_ITEM } from "../wire.ts";
+
 // The shell, the pages in their frames, and their files (docs/38-standalone/04-the-shell.md §1). Only files that were there when the server started are
 // served, each by its exact name: a path is never joined from what a request says.
 
@@ -11,6 +13,10 @@ export interface Site {
   dist: string;
   /** the folder's name of a project; `undefined`: there is no such project */
   name(id: string): string | undefined;
+  /** what a page of `/enter/` leaves in the browser */
+  key: string;
+  /** the project of a ticket, once */
+  use(ticket: string): string | undefined;
 }
 
 const TYPES: Record<string, string> = {
@@ -56,6 +62,14 @@ function shellHtml(name: string, nonce: string): string {
 <script nonce="${nonce}" type="module" src="/shell/shell.js"></script></body></html>`;
 }
 
+const USED = "This address was used or is too old. Run `vnoc ui` again.";
+
+/** Puts the key where the shell reads it, and goes to the project in place of itself: the ticket is not in the history. */
+function enterHtml(key: string, id: string, nonce: string): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>V-NOC</title></head><body>
+<script nonce="${nonce}">localStorage.setItem(${JSON.stringify(KEY_ITEM)}, ${JSON.stringify(key)}); location.replace(${JSON.stringify(`/p/${id}/`)});</script></body></html>`;
+}
+
 /** The files of a folder, by the path they are asked for with. */
 function filesIn(folder: string, at: string): [string, string][] {
   if (!fs.existsSync(folder)) return [];
@@ -76,11 +90,21 @@ export function createHttp(site: Site): (request: IncomingMessage, response: Ser
     const [address, query = ""] = (request.url ?? "").split(/\?(.*)/s);
     const file = files.get(address);
     if (file !== undefined) return send(200, TYPES[path.extname(file)] ?? "application/octet-stream", fs.readFileSync(file));
+    if (address === "/") return say(200, "Run `vnoc ui` in your project to open it.");
     const [, id, below] = /^\/p\/([0-9a-f]{12})(\/.*)?$/.exec(address) ?? [];
     const name = id === undefined ? undefined : site.name(id);
     if (name !== undefined && below === undefined) return send(308, "text/plain", "", { Location: `/p/${id}/` });
 
     const nonce = randomBytes(16).toString("base64");
+    const ticket = /^\/enter\/([^/]+)$/.exec(address)?.[1];
+    if (ticket !== undefined) {
+      // only a GET uses a ticket up
+      if (request.method !== "GET") return say(405, "Not allowed.");
+      const project = site.use(ticket);
+      if (project === undefined) return say(410, USED);
+      const policy = `default-src 'none'; script-src 'nonce-${nonce}'; frame-ancestors 'none'`;
+      return send(200, "text/html; charset=utf-8", enterHtml(site.key, project, nonce), { "Content-Security-Policy": policy });
+    }
     if (name !== undefined && below === "/") {
       const policy = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'`;
       return send(200, "text/html; charset=utf-8", shellHtml(name, nonce), { "Content-Security-Policy": policy });

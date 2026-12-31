@@ -7,31 +7,84 @@ import { type TestContext, test } from "node:test";
 
 import { WebSocket } from "ws";
 
-import { refusal } from "../server/guard.ts";
+import { createTickets, guard, same, secret, shown } from "../server/guard.ts";
 import { listen } from "../server/main.ts";
 import { projectId } from "../server/projects.ts";
 import type { Lines } from "../server/socket.ts";
+import type { Projects } from "../server/projects.ts";
 import { GONE, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
 
-test("the guard: the Host is ours, and on a WebSocket or a POST the Origin too", () => {
-  const ask = (headers: Record<string, string>, method = "GET", upgrade = false) => refusal({ method, headers }, 4870, upgrade);
-  const host = "127.0.0.1:4870";
-  assert.equal(ask({ host }), null);
-  assert.equal(ask({ host: "localhost:4870" }), null);
-  assert.match(ask({})!, /Host is missing/);
-  assert.match(ask({ host: "evil.example:4870" })!, /Host/); // DNS rebinding
-  assert.match(ask({ host: "127.0.0.1:4871" })!, /Host/);
-  assert.match(ask({ host: "127.0.0.1" })!, /Host/);
+const TOKEN = "a".repeat(43);
+const KEY = "k".repeat(43);
 
-  assert.equal(ask({ host, origin: `http://${host}` }, "GET", true), null);
-  assert.equal(ask({ host: "localhost:4870", origin: "http://localhost:4870" }, "GET", true), null);
-  assert.match(ask({ host }, "GET", true)!, /Origin is missing/);
-  assert.match(ask({ host, origin: "http://evil.example" }, "GET", true)!, /Origin/);
-  assert.match(ask({ host, origin: "http://127.0.0.1:3000" }, "GET", true)!, /Origin/); // another local server
-  assert.match(ask({ host, origin: "null" }, "GET", true)!, /Origin/); // a sandboxed frame
-  assert.match(ask({ host, origin: "https://127.0.0.1:4870" }, "GET", true)!, /Origin/);
-  assert.match(ask({ host }, "POST")!, /Origin is missing/);
-  assert.match(ask({ host, origin: "http://evil.example" }, "POST")!, /Origin/);
+test("a secret is 32 random bytes, and one of another length is refused, not an error", () => {
+  assert.match(secret(), /^[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(secret(), secret());
+  assert.equal(same(TOKEN, TOKEN), true);
+  for (const given of ["", "a", TOKEN.slice(1), `${TOKEN}a`, "b".repeat(43), "é".repeat(43)]) assert.equal(same(given, TOKEN), false);
+});
+
+test("a ticket works once, for 60 seconds", () => {
+  let now = 1000;
+  const tickets = createTickets(() => now);
+  const ticket = tickets.issue("p");
+  assert.match(ticket, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(tickets.use("invented"), undefined);
+  assert.equal(tickets.use("z".repeat(43)), undefined);
+  assert.equal(tickets.use(ticket), "p");
+  assert.equal(tickets.use(ticket), undefined, "used");
+  const [late, onTime] = [tickets.issue("p"), tickets.issue("p")];
+  now += 59_999;
+  assert.equal(tickets.use(onTime), "p");
+  now += 1;
+  assert.equal(tickets.use(late), undefined, "too old");
+});
+
+test("the guard: the Host is our 127.0.0.1, a POST and a WebSocket have our Origin, `/api/` has the token", () => {
+  const ask = (headers: Record<string, string>, { method = "GET", url = "/p/x/", upgrade = false } = {}) => guard({ method, url, headers }, { port: 4870, token: TOKEN, upgrade });
+  const why = (...args: Parameters<typeof ask>) => {
+    const verdict = ask(...args);
+    return verdict !== null && "why" in verdict ? `${verdict.status} ${verdict.why}` : "";
+  };
+  const host = "127.0.0.1:4870";
+  const origin = `http://${host}`;
+  const authorization = `Bearer ${TOKEN}`;
+  assert.equal(ask({ host }), null);
+  assert.match(why({}), /403 the Host is missing/);
+  for (const other of ["evil.example:4870", "127.0.0.1:4871", "127.0.0.1", "[::1]:4870", "localhost.evil.example:4870"]) assert.match(why({ host: other }), /403 the Host/, other);
+
+  // localhost: a page is sent on; nothing else
+  assert.deepEqual(ask({ host: "localhost:4870" }, { url: "/p/x/?a=1" }), { sendOn: "http://127.0.0.1:4870/p/x/?a=1" });
+  assert.deepEqual(ask({ host: "localhost:4870" }, { url: "//evil.example" }), { sendOn: "http://127.0.0.1:4870//evil.example" });
+  assert.match(why({ host: "localhost:4870", authorization }, { url: "/api/health" }), /the Host/);
+  assert.match(why({ host: "localhost:4870", origin: "http://localhost:4870" }, { upgrade: true }), /the Host/);
+  assert.match(why({ host: "localhost:4870", authorization }, { method: "POST", url: "/api/open" }), /the Host/);
+  assert.match(why({ host }, { url: "http://evil.example/" }), /not a path/);
+
+  assert.equal(ask({ host, origin }, { upgrade: true }), null);
+  assert.match(why({ host }, { upgrade: true }), /Origin is missing/);
+  assert.match(why({ host, authorization }, { upgrade: true }), /Origin is missing/, "a WebSocket needs ours, token or not");
+  for (const other of ["http://evil.example", "http://127.0.0.1:3000", "http://localhost:4870", "https://127.0.0.1:4870", "null"]) {
+    assert.match(why({ host, origin: other }, { upgrade: true }), /403 the Origin/, other);
+    assert.match(why({ host, origin: other, authorization }, { method: "POST", url: "/api/open" }), /403 the Origin/, other);
+    assert.match(why({ host, origin: other }, { method: "OPTIONS", url: "/api/open" }), /403 the Origin/, other);
+  }
+  assert.equal(ask({ host, origin, authorization }, { method: "POST", url: "/api/open" }), null);
+  assert.equal(ask({ host, authorization }, { method: "POST", url: "/api/open" }), null, "no Origin is right with the token");
+  assert.match(why({ host }, { method: "POST", url: "/api/open" }), /403 the Origin is missing/);
+  assert.match(why({ host }, { method: "POST" }), /403 the Origin is missing/);
+  assert.match(why({ host, origin }, { method: "POST", url: "/api/open" }), /401 there is no token/);
+
+  assert.equal(ask({ host, authorization }, { url: "/api/health" }), null);
+  for (const wrong of ["", `Bearer ${KEY}`, "Bearer a", `bearer ${TOKEN}`, TOKEN, `Bearer ${TOKEN} more`]) {
+    for (const url of ["/api/health", "/api", "/api?x=1", "/api/other"]) assert.match(why({ host, authorization: wrong }, { url }), /401/, `${url} ${wrong}`);
+  }
+});
+
+test("an address in the log has no query and no ticket", () => {
+  assert.equal(shown("/enter/SECRET"), "/enter/…");
+  assert.equal(shown("//enter/SECRET?x"), "/enter/…");
+  assert.equal(shown("/p/x/?key=SECRET"), "/p/x/");
 });
 
 /** A server on a free port, over a `dist` of its own, with one project whose front records what its tabs say, and one whose folder is gone. */
@@ -47,7 +100,10 @@ async function open(t: TestContext) {
   let gone = 0;
   const folder = path.join(dist, "My Project");
   const id = projectId(folder);
-  const projects: Lines & { name(id: string): string | undefined } = {
+  const added: string[] = [];
+  const logged: string[] = [];
+  const projects: Lines & Pick<Projects, "name" | "add"> = {
+    add: (asked) => (added.push(asked), { id, path: asked, lastOpened: "", trusted: false }),
     name: (asked) => (asked === id ? "My Project" : asked === projectId("gone") ? "gone" : undefined),
     open: (asked) => {
       if (asked === projectId("gone")) return { gone: "/somewhere/gone" };
@@ -63,14 +119,14 @@ async function open(t: TestContext) {
       };
     },
   };
-  const server = await listen({ dist, port: 0, log: () => {}, projects });
+  const server = await listen({ dist, port: 0, log: (line) => logged.push(line), projects, token: TOKEN, key: KEY });
   t.after(async () => {
     await server.stop();
     fs.rmSync(dist, { recursive: true, force: true });
   });
   const url = new URL(`http://127.0.0.1:${server.port}/p/${id}/`);
   /** the path goes out as it is written: `fetch` would tidy it */
-  const get = (at: string, headers: Record<string, string> = {}, method = "GET") =>
+  const get = (at: string, headers: Record<string, string> = {}, method = "GET", sent?: string) =>
     new Promise<{ status: number; body: string; headers: http.IncomingHttpHeaders }>((resolve, reject) => {
       http
         .request({ host: "127.0.0.1", port: url.port, path: at, method, headers }, (response) => {
@@ -79,9 +135,9 @@ async function open(t: TestContext) {
           response.on("end", () => resolve({ status: response.statusCode!, body, headers: response.headers }));
         })
         .on("error", reject)
-        .end();
+        .end(sent);
     });
-  return { server, url, get, folder, projects, said, sends, gone: () => gone };
+  return { server, url, get, folder, id, projects, added, logged, said, sends, gone: () => gone };
 }
 
 test("the shell, a page in its frame, and a file", async (t) => {
@@ -107,6 +163,7 @@ test("the shell, a page in its frame, and a file", async (t) => {
   assert.equal((await get("/assets/index.js")).body, "the page");
   assert.equal((await get("/assets/index.js")).headers["content-type"], "text/javascript; charset=utf-8");
   assert.equal((await get("/p/000000000000/")).status, 404);
+  assert.match((await get("/")).body, /^Run `vnoc ui` in your project to open it\./);
 });
 
 test("nothing outside the folders of the pages is served", async (t) => {
@@ -121,6 +178,8 @@ test("a request with a wrong Host or a wrong Origin is refused over HTTP and on 
   assert.equal((await get(url.pathname, { host: `evil.example:${url.port}` })).status, 403);
   assert.equal((await get("/assets/index.js", { host: `evil.example:${url.port}` })).status, 403);
   assert.equal((await get(url.pathname, {}, "POST")).status, 403);
+  const moved = await get(`${url.pathname}?a=1`, { host: `localhost:${url.port}` });
+  assert.deepEqual([moved.status, moved.headers.location], [307, `${url.origin}${url.pathname}?a=1`]);
   assert.equal((await get(url.pathname, { origin: url.origin }, "POST")).status, 405);
 
   const address = `ws://${url.host}${url.pathname}socket`;
@@ -136,6 +195,87 @@ test("a request with a wrong Host or a wrong Origin is refused over HTTP and on 
   assert.match(await refused(`ws://${url.host}/p/nothing/socket`, { origin: url.origin }), /403/);
   assert.deepEqual([said.length, sends.length], [0, 0]);
   assert.ok(server.port);
+});
+
+test("`/enter/`: a GET gives the key once; a used, an old and an invented ticket give the same page", async (t) => {
+  const { server, url, get, id } = await open(t);
+  const address = new URL(server.enter(id));
+  assert.equal(address.origin, url.origin);
+  assert.match(address.pathname, /^\/enter\/[A-Za-z0-9_-]{43}$/);
+
+  assert.equal((await get(address.pathname, {}, "HEAD")).status, 405);
+  assert.equal((await get(address.pathname, { origin: url.origin }, "POST")).status, 405);
+  assert.equal((await get(address.pathname, { host: `evil.example:${url.port}` })).status, 403);
+  assert.equal((await get(address.pathname, { host: `localhost:${url.port}` })).status, 307);
+
+  const entered = await get(address.pathname);
+  assert.equal(entered.status, 200, "nothing before used it up");
+  assert.ok(entered.body.includes(`localStorage.setItem("vnoc:key", "${KEY}"); location.replace("/p/${id}/");`));
+  const policy = String(entered.headers["content-security-policy"]);
+  assert.match(policy, /^default-src 'none'; script-src 'nonce-[^']+'; frame-ancestors 'none'$/);
+  assert.ok(entered.body.includes(`<script nonce="${/'nonce-([^']+)'/.exec(policy)![1]}">`));
+  assert.equal(entered.headers["cache-control"], "no-store");
+  assert.equal(entered.headers["set-cookie"], undefined);
+
+  const used = await get(address.pathname);
+  assert.equal(used.status, 410);
+  assert.equal(used.body, "This address was used or is too old. Run `vnoc ui` again.\n");
+  const invented = await get(`/enter/${"x".repeat(43)}`);
+  assert.deepEqual([invented.status, invented.body], [410, used.body]);
+  assert.equal((await get("/enter/short")).body, used.body);
+});
+
+test("`/api/`: health and open, with the token only", async (t) => {
+  const { url, get, id, added, logged } = await open(t);
+  const authorization = `Bearer ${TOKEN}`;
+  const health = await get("/api/health", { authorization });
+  assert.equal(health.status, 200);
+  assert.deepEqual(JSON.parse(health.body).name, "vnoc");
+  assert.match(JSON.parse(health.body).version, /^\d+\.\d+\.\d+/);
+  assert.equal((await get("/api/health")).status, 401);
+  assert.equal((await get("/api/health", { authorization: `Bearer ${KEY}` })).status, 401);
+
+  const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-open-")));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(folder, "file"), "");
+  fs.mkdirSync(path.join(folder, "real"));
+  fs.symlinkSync(path.join(folder, "real"), path.join(folder, "link"), "junction");
+  const post = (body: string, headers: Record<string, string> = { authorization }) => get("/api/open", headers, "POST", body);
+
+  const opened = await post(JSON.stringify({ folder: path.join(folder, "link") }));
+  assert.equal(opened.status, 200);
+  assert.ok(JSON.parse(opened.body).url.startsWith(`${url.origin}/enter/`));
+  assert.deepEqual(added, [path.join(folder, "real")], "the real path is what counts");
+  assert.ok((await get(new URL(JSON.parse(opened.body).url).pathname)).body.includes(`/p/${id}/`));
+
+  for (const body of ["", "null", "{", "[]", '{"folder":1}', '{"folder":"."}', JSON.stringify({ folder: path.join(folder, "file") }), JSON.stringify({ folder: path.join(folder, "no") })]) {
+    assert.equal((await post(body)).status, 400, body);
+  }
+  assert.equal((await post(JSON.stringify({ folder, more: "x".repeat(65 * 1024) }))).status, 413);
+  assert.equal((await post(JSON.stringify({ folder }), { authorization, "transfer-encoding": "chunked" })).status, 200);
+  assert.equal((await post("x".repeat(65 * 1024), { authorization, "transfer-encoding": "chunked" })).status, 413);
+  assert.equal((await post(JSON.stringify({ folder }), {})).status, 403);
+  assert.equal((await post(JSON.stringify({ folder }), { authorization, origin: "http://evil.example" })).status, 403);
+  assert.equal((await post(JSON.stringify({ folder }), { origin: url.origin })).status, 401);
+  assert.equal(added.length, 2);
+  assert.equal((await get("/api/open", { authorization })).status, 405);
+  assert.equal((await get("/api/else", { authorization })).status, 404);
+  assert.ok(logged.length > 0 && !logged.join("\n").includes(TOKEN) && !logged.join("\n").includes(KEY));
+});
+
+test("no answer has a CORS header", async (t) => {
+  const { server, url, get, id } = await open(t);
+  const origin = "http://evil.example";
+  const authorization = `Bearer ${TOKEN}`;
+  const answers = [
+    await get(url.pathname, { origin }),
+    await get("/assets/index.js", { origin }),
+    await get(new URL(server.enter(id)).pathname, { origin }),
+    await get("/api/health", { origin, authorization }),
+    await get("/api/open", { origin }, "OPTIONS"),
+    await get("/api/open", { authorization }, "OPTIONS"),
+  ];
+  for (const answer of answers) assert.deepEqual(Object.keys(answer.headers).filter((h) => h.startsWith("access-control")), []);
 });
 
 test("one tab: messages both ways, and a second tab takes over", async (t) => {
@@ -185,7 +325,7 @@ test("a project whose folder is gone, and one the server does not know, close th
 
 test("a port that is taken gives a free one", async (t) => {
   const { url, projects } = await open(t);
-  const other = await listen({ dist: os.tmpdir(), port: Number(url.port), log: () => {}, projects });
+  const other = await listen({ dist: os.tmpdir(), port: Number(url.port), log: () => {}, projects, token: TOKEN, key: KEY });
   t.after(() => other.stop());
   assert.notEqual(String(other.port), url.port);
 });

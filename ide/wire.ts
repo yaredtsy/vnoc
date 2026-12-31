@@ -30,6 +30,9 @@ export type ToShell =
   /** the project's folder is not there; the line is closed after it */
   | { gone: string };
 
+/** The name of the key in the browser's `localStorage`: the page of `/enter/` puts it there, the shell reads it. */
+export const KEY_ITEM = "vnoc:key";
+
 /** The codes the server closes a line with. Another tab has taken the project. */
 export const TAKEN = 4000;
 /** The project's folder is not there any more. */

@@ -53,3 +53,31 @@ test("the port of settings.json; one that is taken gives a free one, which is ke
   assert.deepEqual(told, [], "a taken port is nothing to act on");
   assert.ok(fs.existsSync(path.join(home, "server.log")));
 });
+
+test("the address of a start is one-time, and no secret is in the log or in the terminal", async (t) => {
+  const { home, told, start } = await setUp(t);
+  const server = await start();
+  const url = new URL(server.url);
+  assert.match(url.pathname, /^\/enter\/[A-Za-z0-9_-]{43}$/);
+  const ticket = url.pathname.slice("/enter/".length);
+  const get = (at: string, headers: Record<string, string> = {}) =>
+    new Promise<string>((resolve, reject) => {
+      http.get({ host: "127.0.0.1", port: url.port, path: at, headers, agent: false }, (response) => {
+        let body = "";
+        response.on("data", (chunk) => (body += chunk));
+        response.on("end", () => resolve(body));
+      }).on("error", reject);
+    });
+
+  // each way of being refused, with the ticket in the address
+  await get(url.pathname, { host: "evil.example" });
+  await get(url.pathname, { host: `evil.example:${url.port}` });
+  const key = /setItem\("vnoc:key", "([^"]+)"\)/.exec(await get(url.pathname))![1];
+  await get(url.pathname);
+  await get("/api/health", { authorization: `Bearer ${key}` });
+  await server.stop();
+
+  const log = fs.readFileSync(path.join(home, "server.log"), "utf8");
+  assert.match(log, /refused GET \/enter\/…/);
+  for (const secret of [ticket, key]) assert.ok(!`${log}${told.join("\n")}`.includes(secret));
+});
