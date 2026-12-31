@@ -80,6 +80,8 @@ jobs:
           vscode-test: "true"
       - name: shared logic (session, tree, focus stack)
         run: pnpm --filter @vnoc/shared test
+      - name: host (a window with no editor in it, and the boundary between the packages)
+        run: pnpm --filter @vnoc/host test
       - name: webview (layout, keys, markers, markdown)
         run: pnpm --filter vnoc-webview test
       - name: extension unit tests (the shared ones again from the extension, and menus.test.ts)
