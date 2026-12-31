@@ -1,5 +1,5 @@
 // Which call trees the host fetches, and when (docs/16-ui-redesign/05-calls-as-nodes.md §2 and §5). A plain class: the request and the clock are
-// given to it, so it is tested with a fake of each and no VS Code. `extension/src/callTree.ts` wires it to the core.
+// given to it, so it is tested with a fake of each and no VS Code. `host/callTree.ts` wires it to the core.
 
 import type { Wanted } from "./calls.ts";
 import type { CallTreeResult } from "./messages";

@@ -4,7 +4,7 @@ import { languageExtensions, loadingLanguages } from "@vnoc/shared/languages.ts"
 import type { Draft, EditSaveParams, EditStartParams, Events, LanguageInfo, Notes, Page, Range } from "@vnoc/shared/messages";
 import type { ContextState, Intent } from "@vnoc/shared/session.ts";
 import { AttentionView } from "./attentionView";
-import { CallTrees } from "./callTree";
+import { CallTrees } from "@vnoc/host/callTree.ts";
 import { type AskToDropId, Commands, type Locate } from "./commands";
 import { CliSetup } from "./cliSetup";
 import { Core } from "@vnoc/host/core.ts";
@@ -158,8 +158,12 @@ export function activate(ctx: vscode.ExtensionContext) {
   const c = new Core(link, side, indexChanged);
   const help = { ctx, log: output, coreVersion: () => c.version() };
   core = c;
+  const dialogs: Dialogs = {
+    say: async (level, text, buttons = []) => (level === "info" ? vscode.window.showInformationMessage : level === "warn" ? vscode.window.showWarningMessage : vscode.window.showErrorMessage)(text, ...buttons),
+    progress: (title, run) => Promise.resolve(vscode.window.withProgress(title === null ? { location: { viewId: "vnoc.structure" } } : { location: vscode.ProgressLocation.Notification, title }, run)),
+  };
   // the call trees first: the session's lookup of what a call id points at reads them
-  const callTrees = new CallTrees(c, {
+  const callTrees = new CallTrees(c, dialogs, {
     tree: (key, result) => {
       panels.emit("callTree", { key, result });
       store.dispatch({ type: "callsChanged", owner: key }); // what no longer resolves in the new tree is dropped from the session
@@ -181,10 +185,6 @@ export function activate(ctx: vscode.ExtensionContext) {
   const files: Files = {
     text: async (file) => (await vscode.workspace.openTextDocument(vscode.Uri.file(file))).getText(),
     dirty: () => dirty.paths,
-  };
-  const dialogs: Dialogs = {
-    say: async (level, text, buttons = []) => (level === "info" ? vscode.window.showInformationMessage : level === "warn" ? vscode.window.showWarningMessage : vscode.window.showErrorMessage)(text, ...buttons),
-    progress: (title, run) => Promise.resolve(vscode.window.withProgress(title === null ? { location: { viewId: "vnoc.structure" } } : { location: vscode.ProgressLocation.Notification, title }, run)),
   };
   const show: Show = {
     file: async (file, how) => {

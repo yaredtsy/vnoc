@@ -1,13 +1,13 @@
-import * as vscode from "vscode";
-
 import { wantedCalls, wantedOnScreen } from "@vnoc/shared/calls.ts";
 import { CallScheduler } from "@vnoc/shared/callScheduler.ts";
 import { loadingLanguages, loadsFirst } from "@vnoc/shared/languages.ts";
 import type { CallTreeResult, TreeNode } from "@vnoc/shared/messages";
 import type { Session } from "@vnoc/shared/session.ts";
-import { askUntilAnswered, saysUntrusted, wordsOf } from "@vnoc/host/askAgain.ts";
-import type { Core } from "@vnoc/host/core.ts";
-import { TrustNotice } from "@vnoc/host/trustNotice.ts";
+
+import { askUntilAnswered, saysUntrusted, wordsOf } from "./askAgain.ts";
+import type { Core } from "./core.ts";
+import type { Dialogs } from "./editor.ts";
+import { TrustNotice } from "./trustNotice.ts";
 
 /** What happened to the call trees, for the window suite (`callTreeLog`): a state change, a tree, a reset. */
 export type CallLogEntry =
@@ -54,12 +54,16 @@ export class CallTrees {
   /** every function and class card on screen: the prefetch of the selected one is for these */
   private onScreen: string[] = [];
   private readonly core: Core;
+  private readonly dialogs: Pick<Dialogs, "progress">;
+  private readonly events: CallTreeEvents;
   private readonly waiting = new Map<string, ((r: Settled) => void)[]>();
   /** what happened, newest last (the window suite reads it) */
   readonly log: CallLogEntry[] = [];
 
-  constructor(core: Core, private readonly events: CallTreeEvents) {
+  constructor(core: Core, dialogs: Pick<Dialogs, "progress">, events: CallTreeEvents) {
     this.core = core;
+    this.dialogs = dialogs;
+    this.events = events;
     this.scheduler = new CallScheduler({
       clock: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout) },
       fetch: async (key, signal) => {
@@ -201,7 +205,7 @@ export class CallTrees {
     if (on) this.loading.add(key);
     else this.loading.delete(key);
     if (before === 0 && this.loading.size > 0) {
-      void vscode.window.withProgress({ location: { viewId: "vnoc.structure" } }, () => new Promise<void>((resolve) => (this.endProgress = resolve)));
+      void this.dialogs.progress(null, () => new Promise<void>((resolve) => (this.endProgress = resolve)));
     } else if (before > 0 && this.loading.size === 0) {
       this.endProgress?.();
     }
