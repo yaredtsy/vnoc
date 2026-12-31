@@ -1,0 +1,138 @@
+# 38.04 The shell
+
+The shell is the page that holds our pages. It draws what VS Code drew for us, and decides nothing. It is a small React app that uses the names of
+`webview/src/tokens.css`, so it looks like the pages.
+
+## 1. A page in a frame
+
+```
+shell  /p/<id>/
+├── frame  sidebar   assets/sidebar.js     as VS Code loads it
+├── frame  canvas    assets/index.js       data-mode="canvas"
+├── frame  docs      assets/index.js       data-mode="docs"     made when it is first opened
+└── frame  code      assets/code.js        our code editor      new, S6
+```
+
+Frames, and not one large app, because each page is written as the only one in its window: it takes the whole height, listens to the window's keys, and
+calls `acquireVsCodeApi()` once.
+
+**`bridge.ts`** is the only new thing inside a frame. It runs before the page's own script:
+
+| What | How |
+|---|---|
+| `acquireVsCodeApi()` | `postMessage` goes to the shell; the state goes to `sessionStorage`, by project and page |
+| right-click | collects `data-vscode-context` from the element and up, the nearest wins, as VS Code does. Sends it to the shell with the place |
+| colours | puts `vscode-dark` or `vscode-light` on `<body>`, which the pages read already |
+| keys of the window | passes `⌘⌥N` (Search) to the shell. Stops the browser's own Save |
+
+## 2. What VS Code did, and what does it now
+
+| VS Code | Here | Step |
+|---|---|---|
+| webview panels and the side bar | frames | S3 |
+| the right-click menu, by `when` | `menu.tsx`, from the same entries | S5 |
+| messages with buttons | a small box at the bottom right. An error stays until it is closed | S5 |
+| a modal question | a dialog | S5 |
+| QuickPick, InputBox | one dialog at the top: a box, and a list under it | S5 |
+| the Needs Attention tree | rows under the sidebar, from `host/attention.ts` | S5 |
+| the progress line | the same thin line, above the sidebar | S5 |
+| the status bar item of a tour | the foot | S5 |
+| the clipboard | the browser's. If it refuses, the box shows the text with a *Copy* button | S5 |
+| Go to Code, the editor | our code editor (§5), with *Open in …* | S6, S7 |
+| the theme | `theme.css` | S6 |
+| the output channel, Show Log | the last 200 lines, in a dialog with *Copy* | S6 |
+| a file with unsaved changes in a tab | there is none: the files on disk are the only copy | |
+| a menu of the editor, the cursor's node, the Explorer | nothing. These are VS Code's | |
+| Show Diff, a file against the last commit | a dialog with Monaco's diff | S7, S10 |
+| save and open dialogs (a tour as JSON) | a download, a file chooser | S10 |
+| JSON tab of a tour with its marks | the file chooser, and the refusals as a list | S10 |
+
+## 3. The menu
+
+`extension/package.json` has 59 entries under `webview/context`, each with a `when`. The build of `ide/` writes them, with their titles, into
+`menus.json`. The part that reads a `when` exists already, in `extension/src/menus.test.ts` (`evalWhen`). It moves to `shared/when.ts`, and the test and
+the shell both use it.
+
+An entry is shown when its `when` is true **and the host has a command with that name**. So an entry for something VS Code alone can do
+(*Reveal in Explorer*) is not in the browser's menu, and no list of exceptions is kept.
+
+## 4. Colours
+
+`tokens.css` names each `--vscode-*` value the pages use, and its fallbacks are the dark theme. The light theme needs a value for each one.
+VS Code's theme files do not have them all: the rest are in its code. So:
+
+- **`tools/theme/read.mjs`** opens VS Code once with each of *Dark Modern* and *Light Modern*, reads every `--vscode-*` value our pages use from a
+  webview, and writes `ide/shell/theme.css`. Run by hand when VS Code's look changes;
+- a test compares the names in `webview/src/**` with the names in `theme.css`, in both themes. A new token with no colour fails it.
+
+The theme follows the computer. The button at the foot changes it, and `settings.json` keeps it.
+
+## 5. The code editor
+
+It looks and feels like VS Code's, with one difference: **it shows the node, not the file.** Click a function in VS Code and the file scrolls to it.
+Here the editor holds that function and nothing else.
+
+```
+│ orders.py › OrderService › reserve_stock              Open in Cursor  ✕ │
+│ 138   def reserve_stock(self, order):                                   │
+│ 139       """Holds the items for 15 minutes."""                         │
+│ 140       for item in order.items:                                      │
+│ 141           self.stock.hold(item)                                     │
+```
+
+| Selected | The editor shows |
+|---|---|
+| a function or a method | its code |
+| a class | its code, with its methods |
+| a file | the whole file. It is a node too |
+| a folder | what it showed before |
+
+- **It follows the selection** while it is open, from the tree, a card or a search. *Go to Code* opens it. A click never opens it by itself.
+- **The path at the top is the way out.** A click on `OrderService` or `orders.py` selects that node, so the class or the whole file is one click away. That is
+  how an import is added, or a new function.
+- **The line numbers are the file's**, and the indent of the first line is taken off the others, as in a card.
+- **The lines come from the index.** When the file changes, the core says where the node is now, and the editor reads it again. When the node is gone it says so.
+
+**Monaco, not CodeMirror.** Monaco is VS Code's own editor, so the keys, the cursors, the selection and the find box are the ones people know. We ship it already: a
+card's code is Monaco with our colours, line numbers and drafts (`webview/src/node-card/CodeEditor.tsx`). CodeMirror is smaller, but we would have two editors.
+
+**The keys are VS Code's.** I tried them in Monaco 0.57, in Chrome on a Mac (2026-12-31), all but *the same word marked* and *save*:
+
+| What | Keys on a Mac | What it needs | Step |
+|---|---|---|---|
+| find | `⌘F` | a part | S6 |
+| go to line | `⌃G` | our own box, see below | S6 |
+| fold | the arrow beside the line | a part | S6 |
+| the matching bracket, the same word marked | none | a part, and the language's settings | S6 |
+| undo, redo | `⌘Z` `⇧⌘Z` | nothing: it is in Monaco | S7 |
+| replace | `⌥⌘F` | a part | S7 |
+| comment a line | `⌘/` | a part, and the language's settings | S7 |
+| move, copy, delete a line | `⌥↑↓` `⇧⌥↑↓` `⇧⌘K` | a part | S7 |
+| several cursors | `⌘D` `⌥⌘↑↓` | a part | S7 |
+| indent | `Tab` `⌘]` `⌘[` | a part | S7 |
+| the closing bracket or quote is typed for you | none | the language's settings | S7 |
+| save | `⌘S` | ours | S7 |
+
+On Windows and Linux they are VS Code's keys there. Monaco has them; they were not tried.
+
+- **A part** is a file under `monaco-editor/esm/vs/editor/contrib/`. A card uses Monaco without them, so none is in our bundle today. The editor is a page with a bundle of
+  its own, `assets/code.js`: the parts add about 0.3 MB to it, the canvas does not grow, and the VSIX leaves the file out.
+- **The language's settings** say what a comment and a bracket are. Monaco has them for Python, TypeScript, JavaScript and Rust (`conf` in `esm/vs/languages/definitions/`).
+  Only `conf` is used: the colours stay ours. Bend has none, so we write its own.
+- **Undo belongs to a node.** Each open node has its own Monaco model, so going to another node and back keeps its undo. `setValue` forgets every step (tried), so
+  new text from the disk goes in as an edit.
+- **Go to line is ours.** Monaco's box counts from the top of the node ("1 to 4"). A person types the line of the file, as an error message gives it. A line outside the node
+  opens the file there.
+- **The browser keeps some keys.** A page cannot take `⌘W`, `⌘T` or `⌘N`, so `⌘W` closes the browser's tab, not a node's. The drafts are kept (S7).
+
+- **Saving is what a card does** (docs/17 §6): the draft is checked against the file, and only the node's own lines are written.
+- **One draft for each node.** The card and the editor never both hold one. The rule exists between the canvas and the docs page (`busyWith` in `shared/drafts.ts`), for docs;
+  it grows to a third page, and to code.
+- **Tabs come with typing (S7):** a click reuses one tab, with its name in italics. Typing, or a double click, keeps it. A node with a draft keeps its tab.
+- **Not here:** completions, errors under the code, rename. They need a language server for each language.
+
+*Open in …* is for those. It starts a program on the computer, so what it can start is a list in the code (VS Code, Cursor, Windsurf, Zed, Sublime Text, IntelliJ), of which
+the ones on the PATH are offered. The path goes as one argument, never through a command line.
+
+The page asks for its text with `code`, the request a card uses. For a file its `range` is `null`: the whole file. That is the one change in `shared/messages.ts`. In VS Code
+nothing changes: *Go to Code* opens VS Code's own editor.

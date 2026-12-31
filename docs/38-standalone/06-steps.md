@@ -1,0 +1,101 @@
+# 38.06 The steps
+
+```
+S1   move what has no VS Code in it              ─┐ the extension works as before
+S2   a window that does not know where it runs   ─┘
+S3   the first page in a browser                 ─┐ you can see it
+S4   many projects, one port, safe               ─┘
+S5   menus and dialogs                           ─┐
+S6   it follows the files; code, colours          │ you can use it
+S7   edit and save                               ─┘
+S8   packages, tested on five systems            ─┐ anyone can install it: the first release
+S9   published                                   ─┘
+S10  the rest                                    ── all that the extension does
+```
+
+One prompt at a time, the next after the review. A pull request after S2, S4, S6, S7, S8 and S10: each leaves `main` in a state that can be released.
+The prompts are in [`prompts/`](prompts/), written when the step before has been reviewed.
+
+**Tests, in every step:** between commits, only what the commit touches. Once, at the end: the unit tests of every package, the typecheck, and the window suite
+when `extension/` or `host/` changed. Windows and Linux run in CI before a review, not after a merge.
+
+## S1. Move what has no VS Code in it
+
+`host/` exists, with the eight files of 02's table, moved by `git mv` with their tests. `boundary.test.ts` holds rules 1 and 2.
+
+**Done when** the extension's bundle does the same (window suite), and `git log --follow` finds the history of each file.
+
+## S2. A window that does not know where it runs
+
+`host/editor.ts`, `host/core.ts`, `host/window.ts`. `session`, `callTree`, `draftCopy` and `docs` move. The rules of the watcher become a function in `host/`. In this
+step `commands.ts` stays in the extension, and the window gets its functions as `Deps`, as `createHandlers` does today.
+
+**Done when** the window suite passes, unchanged. And a new test in `host/` makes a window with a pretend editor and a pretend core, sends it a click, and reads the
+events it sent. That test is the proof that the cut is right.
+
+## S3. The first page in a browser
+
+`ide/`: the launcher with `ui`, a server for one project, the bridge, the shell with two frames, the files, the WebSocket. It listens on 127.0.0.1 and checks
+`Host` and `Origin` from its first commit; the rest of the guard is S4. The programs come from `VNOC_PROGRAMS`.
+
+**Done when** `node ide/dist/vnoc.js ui` in a copy of a real project shows the tree and the canvas, a search shows its node, a call tree opens, a card shows its code, a
+note and an HTML doc are read, and a tour plays from its cover to its end. Playwright does the same on Ubuntu, with a picture of each.
+
+## S4. Many projects, one port, safe
+
+03 §1 to §4 whole: the home folder, the background server, attaching, tickets, the list at `/`, taking over, stopping. In Rust: `vnoc root`, and the sentence for `vnoc ui`.
+
+**Done when** a test does each row: two projects at once; two `vnoc ui` at the same moment, one server; a port that is taken; a `server.json` left by a crash; a
+server of an older version; a wrong `Host`, a wrong `Origin`, no cookie, a ticket used twice; a folder that is gone; a core that was killed; `stop` leaves no
+process. And the guard has been read by a second session that did not write it (`/security-review`).
+
+## S5. Menus and dialogs
+
+`host/commands/`, `host/attention.ts`, `shared/when.ts`. The shell gets the menu, the messages, the pick, the input, Needs Attention, the foot. *Add Doc*, *Ask for a
+Tour*, *Pin*, *Relink*, *Write ID*, *Remove* and *Restore* work.
+
+**Done when** the window suite passes, unchanged, and in the browser every entry of the node, call, tour and empty-space menus does what its name says. A test lists the
+entries that the browser leaves out, by name, so that none is left out by accident.
+
+## S6. It follows the files; code, colours
+
+The watcher, the docs page beside the canvas, the code editor to read in (04 §5), *Open in …*, both themes, Show Log.
+
+**Done when**, with the page open: a function renamed in another editor moves in the tree within a second; a doc changed by an agent changes on the page; a tour that
+`vnoc tour start` makes appears while it is written; `git checkout` of another branch ends in the right tree. A click on a function shows its code and no other line, with
+the file's line numbers; a click on the file's name shows the file; `⌘F` finds, and *Go to Line* takes the file's number. In both themes a picture of each page has no colour of the other.
+
+## S7. Edit and save
+
+`files.ts` writes. Cards and the code editor take typing. The editor gets tabs and the rest of the keys of 04 §5. Drafts, conflict, *gone*, the question about a lost ID,
+Show Diff. The browser cannot ask to save when a tab closes, so the drafts are kept and the next visit offers them, as VS Code does after a reload.
+
+**Done when:**
+
+- the table of `saveDraft.test.ts` passes against real files on disk, on the three systems, with `\r\n` too;
+- a function edited in the editor changes only its own lines in the file, and a card that shows it says it is being edited;
+- a file that another program changes between the read and the write is never written over;
+- a browser tab closed with a draft offers it at the next visit;
+- each key in the table of 04 §5 has a test that presses it, on a Mac and on Linux. Undo is also pressed after a visit to another node, and after a save.
+
+*Here the user tries it on a project of their own, with its work committed, before it is packed.*
+
+## S8. Packages, tested on five systems
+
+05 §1 to §3. **Done when** the test of 05 §3 is green on the five, and the user has installed the file from CI on their Mac.
+
+## S9. Published
+
+05 §4 and §5; the README, the site, the changelog. Everything that leaves the computer waits for the user's yes. **Done when** `npx @v-noc/ide` works on a
+computer that has never seen V-NOC.
+
+## S10. The rest
+
+A tour as JSON, out and in. *Commit and Pin…* with a file against the last commit. *Set Up Coding Agents* and *Report Issue* in the browser. The Tasks page, when it is on `main`.
+
+**Done when** 04 §2 has no row without an answer.
+
+## Not in this plan
+
+Reaching V-NOC from another computer (a phone, a server, a container with a published port): it needs real sign-in and https. An SSH tunnel works. A desktop app. A Docker
+image. Alpine (musl) and Windows on ARM: no builds of the drivers yet.

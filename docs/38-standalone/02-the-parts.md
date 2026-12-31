@@ -1,0 +1,182 @@
+# 38.02 How the code is cut
+
+## The picture
+
+```
+                    webview/     the pages: sidebar, canvas, docs
+                       │         they post messages; they do not know who answers
+                       │  shared/messages.ts
+                       ▼
+                     host/       one window of V-NOC: session, call trees, tours, drafts, commands
+                       │         it does not know what it runs in
+          ┌────────────┴─────────────┐
+          │ host/editor.ts           │ host/core.ts (CoreLink)
+          ▼                          ▼
+   extension/   VS Code        vnoc   the Rust core, one process for each project
+   ide/         a browser
+```
+
+## Four rules
+
+1. **`host/` imports no `vscode`, no `ws`, no DOM.** What it needs from outside is in `host/editor.ts`. A test reads every import and fails on a wrong one.
+2. **`extension/` and `ide/` do not import each other.** What both need goes into `host/` or `shared/`. The same test checks it.
+3. **A decision is in `host/` or in the core. A side only does what it is told:** it shows a message, writes a file, opens a page. A side with an
+   `if` about V-NOC's rules has a bug.
+4. **The pages do not ask where they run.** No `if (standalone)` in `webview/`. When a page must differ, the host tells it what is there.
+
+So, how is a thing added or changed?
+
+| Change | Where | Sides to touch |
+|---|---|---|
+| a new button that asks the core something | `shared/messages.ts`, `host/relay.ts`, the page | none |
+| a new menu entry | `extension/package.json`, `host/commands.ts` | none |
+| a new page (Tasks) | the page in `webview/`, its name in `host/editor.ts` | one entry in each |
+| a new kind of dialog | `host/editor.ts` | one function in each. TypeScript names both places until it is done |
+
+## The folders
+
+```
+host/                          package @vnoc/host, private
+  editor.ts                    the interfaces (below). Types only
+  window.ts                    createWindow(editor, link): wires the pieces. Today: activate() in extension.ts
+  core.ts                      the running core and its last structure, over a CoreLink
+  session.ts  callTree.ts  draftCopy.ts  docs.ts  dirtyFiles.ts
+  relay.ts  tours.ts  tourActions.ts  saveDraft.ts  askAgain.ts  trustNotice.ts  addDocBox.ts
+  commands/                    one file for each group, as the menus are grouped
+    index.ts                   the table: name → function
+    nodes.ts  code.ts  edit.ts  docs.ts  tours.ts  missing.ts
+  attention.ts                 the rows of Needs Attention, as data
+  boundary.test.ts             rules 1 and 2
+
+ide/                           package @vnoc/ide, private. What is published is made by scripts/npm.mjs
+  wire.ts                      every message between the server and the shell, declared once
+  launcher/                    the `vnoc` that npm installs
+    vnoc.ts                    `ui` → ours; anything else → the Rust program
+    programs.ts                finds the package with the programs for this system
+    ui.ts                      start, attach, status, stop
+    browser.ts                 opens the browser
+  server/
+    main.ts                    the process: starts, stops, says where it is
+    home.ts                    ~/.config/vnoc: projects.json, server.json, settings.json, windows/
+    guard.ts                   who may connect. Every request passes here first
+    http.ts                    the pages and their files
+    socket.ts                  one tab: messages in, messages out, taking over
+    projects.ts                the list, and which are open
+    project.ts                 one open project: a core, a watcher, a window
+    coreLink.ts                starts `vnoc --stdio`, restarts it
+    watch.ts                   files that changed → the core
+    editor/                    host/editor.ts, for a browser: files.ts dialogs.ts show.ts store.ts pages.ts
+  shell/                       the page around the pages (React)
+    main.tsx  frames.ts  menu.tsx  dialogs.tsx  attention.tsx  projects.tsx  theme.css
+    bridge.ts                  the script inside each frame: acquireVsCodeApi, right-click, theme
+  test/                        server tests (node --test) and e2e/ (Playwright)
+
+extension/src/
+  extension.ts                 activate(): makes the VS Code side, calls createWindow, registers. And the suite's test API, as now
+  editor/                      host/editor.ts, for VS Code: files.ts dialogs.ts show.ts store.ts pages.ts (today: surfaces.ts)
+  coreLink.ts                  LanguageClient
+  watch.ts  arguments.ts       the file watcher; a Uri or a cursor → a node
+  attentionView.ts  cliSetup.ts  help.ts  report.ts     only VS Code has them
+```
+
+`shared/` stays what it is: types and rules that both the pages and the host use. `host/` is what only the host side uses.
+
+## The interfaces
+
+These are the shape, not the last word. S2 and S5 settle each one, and write what they settled here.
+
+```ts
+/** What a window of V-NOC needs from the program it runs in. */
+export interface Editor {
+  /** the opened folder, absolute */
+  folder: string;
+  store: Store;
+  files: Files;
+  dialogs: Dialogs;
+  show: Show;
+  pages: Pages;
+  copy(text: string): Promise<void>;
+  /** a key that the menus' `when` reads (`vnoc.hasMissing`) */
+  setKey(key: string, value: unknown): void;
+  log(line: string): void;
+}
+
+/** What is remembered for this project: the session, the drafts. */
+export interface Store { get<T>(key: string): T | undefined; set(key: string, value: unknown): void }
+
+export interface Files {
+  open(path: string): Promise<Doc>;
+  exists(path: string): Promise<boolean>;
+  move(from: string, to: string): Promise<void>;
+  /** the files with unsaved changes. Always [] where there is no editor */
+  dirty(): string[];
+}
+
+export interface Doc {
+  readonly version: number;
+  readonly dirty: boolean;
+  readonly eol: "\n" | "\r\n";
+  text(range?: Range): string;
+  /** false: the text is not what was read, and nothing was written */
+  replace(range: Range, text: string): Promise<boolean>;
+  save(): Promise<boolean>;
+}
+
+export interface Dialogs {
+  say(level: "info" | "warn" | "error", text: string, buttons?: string[]): Promise<string | undefined>;
+  /** stops everything until it is answered */
+  confirm(text: string, yes: string, detail?: string): Promise<boolean>;
+  pick<T extends PickItem>(items: T[], options: PickOptions<T>): Promise<T | undefined>;
+  input(options: InputOptions): Promise<string | undefined>;
+  progress<T>(title: string | null, run: () => Promise<T>): Promise<T>;
+}
+
+export interface Show {
+  code(path: string, range: Range | null, how?: { beside?: boolean; keepFocus?: boolean }): Promise<void>;
+  /** two texts beside each other */
+  diff(left: { title: string; text: string }, path: string): Promise<void>;
+  /** the file against the last commit */
+  changes(path: string): Promise<void>;
+  url(url: string): Promise<void>;
+}
+
+export interface Pages {
+  emit<E extends keyof Events>(name: E, data: Events[E]): void;
+  open(page: "canvas" | "docs" | "sidebar", how?: OpenHow): Promise<void>;
+  isOpen(page: "canvas" | "docs" | "sidebar"): boolean;
+  isVisible(page: "canvas" | "docs" | "sidebar"): boolean;
+}
+
+/** The line to the core. VS Code's is a LanguageClient, the server's a vscode-jsonrpc connection. */
+export interface CoreLink {
+  request<T>(method: string, params?: object, signal?: AbortSignal): Promise<T>;
+  notify(method: string, params?: object): void;
+  on(method: string, run: (params: never) => void): void;
+  /** the core runs again after it stopped */
+  onRestarted(run: () => void): void;
+  onStopped(run: (reason: string) => void): void;
+  restart(): Promise<void>;
+  stop(): Promise<void>;
+}
+```
+
+**A rule of `Doc` that must not be lost.** Save reads the version and the text, then writes, with no `await` between (`commands.ts`, `editSaveOf`).
+The function moves to `host/commands/edit.ts` as it is. In VS Code `replace` is `applyEdit`. On disk, `replace` reads the file again, compares,
+and writes, all with the synchronous calls, and answers `false` when the text is not what was read.
+
+## What each file of `extension/src/` becomes
+
+| Today | Becomes | Step |
+|---|---|---|
+| `relay` `tours` `tourActions` `saveDraft` `askAgain` `trustNotice` `dirtyFiles` `addDocBox` (no `vscode` in them now) | `host/`, moved as they are, with their tests | S1 |
+| `session` `callTree` `draftCopy` `docs` | `host/`, over `Store`, `Files`, `Show`, an `AbortSignal` and a small emitter | S2 |
+| `core` | `host/core.ts` (what is held), `extension/src/coreLink.ts` (the client), `extension/src/watch.ts` (the watcher) | S2 |
+| `extension` | the wiring goes to `host/window.ts`. `activate()` and the test API stay | S2 |
+| `commands` | the functions go to `host/commands/`. Reading a `Uri` and the cursor stays, in `extension/src/arguments.ts` | S5 |
+| `addDoc` `relink` `trash` `writeId` | `host/commands/`, over `Dialogs` and `Files` | S5 |
+| `attentionView` | the rows go to `host/attention.ts`; the tree view stays | S5 |
+| `surfaces` `sidebarSlot` `sidebarView` `dirtyWatch` `draftDocs` `files` `progress` | `extension/src/editor/`, as VS Code's side | S2, S5 |
+| `cliInstall` `cliSetup` `agentsJson` `help` `report` `links` | stay | |
+
+**The window suite is the safety net.** The extension must behave the same after S1, S2 and S5, and the suite's test API keeps its names. A step
+that has to change a window test (other than an import) stops and says why.
