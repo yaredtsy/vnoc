@@ -5,9 +5,11 @@ import * as path from "node:path";
 import { type TestContext, test } from "node:test";
 
 import { A, B, PretendLink, until } from "@vnoc/host/pretend.ts";
+import { WebSocket } from "ws";
 
 import { createStore } from "../server/editor/store.ts";
 import { openHome } from "../server/home.ts";
+import { listen } from "../server/main.ts";
 import { createProjects, projectId } from "../server/projects.ts";
 import type { ToShell } from "../wire.ts";
 
@@ -30,16 +32,27 @@ function setUp(t: TestContext) {
   for (const folder of [one, two]) fs.mkdirSync(folder);
   const home = openHome(path.join(tmp, "home"), () => {});
   const cores: { folder: string; link: PretendLink; stopped: boolean }[] = [];
+  /** what a core's end waits for */
+  let ending = Promise.resolve();
+  const hold = () => {
+    let release = () => {};
+    ending = new Promise<void>((resolve) => (release = resolve));
+    return release;
+  };
   /** a server's run */
-  const start = () => {
+  const start = (idleMs?: number) => {
     const projects = createProjects({
       home,
       log: () => {},
       tell: () => {},
+      idleMs,
       link: (folder) => {
         const link = new PretendLink();
         const core = { folder, link, stopped: false };
-        link.stop = async () => void (core.stopped = true);
+        link.stop = async () => {
+          await ending;
+          core.stopped = true;
+        };
         cores.push(core);
         return link;
       },
@@ -47,7 +60,7 @@ function setUp(t: TestContext) {
     cleanUp(() => projects.stop());
     return projects;
   };
-  return { tmp, one, two, home, cores, start };
+  return { tmp, one, two, home, cores, start, hold, cleanUp };
 }
 
 function tab(projects: ReturnType<typeof createProjects>, id: string) {
@@ -178,4 +191,55 @@ test("a store writes its changes together, at most half a second later", async (
   failing.set("x", 1);
   failing.flush();
   assert.match(told[0], /could not save.*no room/);
+});
+
+test("a project that no tab looks at is closed, and the next tab opens it from what its window remembered", async (t) => {
+  const { one, home, cores, start } = setUp(t);
+  const projects = start(30);
+  const id = projects.add(one).id;
+  const first = tab(projects, id);
+  await first.ask("structure");
+  first.line.receive({ page: "canvas", message: { type: "intent", context: "main", intent: { type: "select", id: A } } as never });
+  // a reload is not an end: the next tab is there before the time is over
+  first.line.gone();
+  const reload = tab(projects, id);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.deepEqual([cores.length, cores[0].stopped, projects.ending(id)], [1, false, undefined]);
+
+  reload.line.gone();
+  await until("the core's end", () => cores[0].stopped);
+  await until("the end", () => projects.ending(id) === undefined);
+  assert.ok(fs.existsSync(path.join(home.folder, "windows", `${id}.json`)), "written before the 500 ms of a store");
+  const session = (await tab(projects, id).ask("session")) as { contexts: { main: { selected: string } } };
+  assert.equal(session.contexts.main.selected, A);
+  assert.equal(cores.length, 2);
+});
+
+test("a tab that comes while its project is closing waits for that end, and then it is opened new", async (t) => {
+  const { tmp, one, cores, start, hold, cleanUp } = setUp(t);
+  const projects = start(20);
+  const id = projects.add(one).id;
+  const server = await listen({ dist: tmp, projects, token: "a".repeat(43), key: "k".repeat(43), log: () => {}, port: 0 });
+  cleanUp(() => server.stop());
+  const line = () => {
+    const socket = new WebSocket(`ws://127.0.0.1:${server.port}/p/${id}/socket`, { origin: `http://127.0.0.1:${server.port}` });
+    const got: ToShell[] = [];
+    socket.on("message", (data) => got.push(JSON.parse(String(data)) as ToShell));
+    socket.once("open", () => socket.send(JSON.stringify({ key: "k".repeat(43), frames: [] })));
+    return { socket, got };
+  };
+  const release = hold();
+  cleanUp(release);
+  const first = line();
+  await until("the project", () => first.got.length > 0);
+  first.socket.close();
+  await until("the close", () => projects.ending(id) !== undefined);
+
+  const second = line();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual([second.got.length, cores.length, cores[0].stopped], [0, 1, false]);
+  release();
+  await until("the project again", () => second.got.length > 0);
+  assert.deepEqual(second.got[0], { project: "one" });
+  assert.deepEqual([cores.length, cores[0].stopped, cores[1].stopped], [2, true, false]);
 });

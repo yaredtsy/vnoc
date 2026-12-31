@@ -7,10 +7,13 @@ import type { CoreLink } from "@vnoc/host/core.ts";
 import { createStore } from "./editor/store.ts";
 import { type Home, isObject } from "./home.ts";
 import { type Project, createProject } from "./project.ts";
-import type { Lines } from "./socket.ts";
+import type { Front, Lines } from "./socket.ts";
 
 // The projects the server knows (`projects.json`, docs/38-standalone/03-the-server.md §1) and those that are open, by id. A project opens, and its core
-// starts, when a tab connects to it: never before, and never because of another one.
+// starts, when a tab connects to it: never before, and never because of another one. One that no tab looks at is closed.
+
+/** How long a project stays open with no tab. */
+export const IDLE_PROJECT_MS = 10 * 60_000;
 
 export interface Row {
   id: string;
@@ -45,6 +48,7 @@ export interface ProjectsOptions {
   link(folder: string): CoreLink;
   log(line: string): void;
   tell(line: string): void;
+  idleMs?: number;
 }
 
 export interface Projects extends Lines {
@@ -54,14 +58,52 @@ export interface Projects extends Lines {
   stop(): Promise<void>;
 }
 
-export function createProjects({ home, link, log, tell }: ProjectsOptions): Projects {
-  const open = new Map<string, Project>();
-  /** those that were stopped because their folder went */
-  const ending: Promise<void>[] = [];
+export function createProjects({ home, link, log, tell, idleMs = IDLE_PROJECT_MS }: ProjectsOptions): Projects {
+  /** `timer`: runs while no tab has the project */
+  interface Held {
+    project: Project;
+    timer?: NodeJS.Timeout;
+  }
+  const open = new Map<string, Held>();
+  /** those that are being closed */
+  const closing = new Map<string, Promise<void>>();
 
   // read each time: the file is small, and what is in it is never older than it
   const rows = () => home.read(FILE, isList)?.projects ?? [];
   const row = (id: string) => rows().find((r) => r.id === id);
+
+  /** Writes what the window remembers and ends its core, watcher and window. */
+  function close(id: string): void {
+    const held = open.get(id);
+    if (!held) return;
+    open.delete(id);
+    clearTimeout(held.timer);
+    const done: Promise<void> = held.project
+      .stop()
+      .catch((e) => log(`a project could not be closed: ${String(e)}`))
+      .finally(() => void (closing.get(id) === done && closing.delete(id)));
+    closing.set(id, done);
+  }
+
+  const unseen = (id: string, held: Held) => {
+    clearTimeout(held.timer);
+    held.timer = setTimeout(() => close(id), idleMs);
+  };
+
+  const front = (id: string, held: Held): Front => ({
+    connect(send, frames) {
+      clearTimeout(held.timer);
+      const tab = held.project.connect(send, frames);
+      return {
+        receive: (message) => tab.receive(message),
+        gone: () => {
+          tab.gone();
+          // one that was closed already has no clock: it would close the one that came after it
+          if (open.get(id) === held) unseen(id, held);
+        },
+      };
+    },
+  });
 
   return {
     add(folder) {
@@ -73,28 +115,25 @@ export function createProjects({ home, link, log, tell }: ProjectsOptions): Proj
       return added;
     },
     open(id) {
-      const held = row(id);
-      if (!held) return undefined;
-      let project = open.get(id);
-      if (!isFolder(held.path)) {
-        // its row stays: the folder may come back
-        if (project) {
-          open.delete(id);
-          ending.push(project.stop());
-        }
-        return { gone: held.path };
+      const known = row(id);
+      if (!known) return undefined;
+      if (!isFolder(known.path)) {
+        close(id); // its row stays: the folder may come back
+        return { gone: known.path };
       }
-      if (!project) {
+      let held = open.get(id);
+      if (!held) {
         const store = createStore(home, `windows/${id}.json`, tell);
-        project = createProject({ folder: held.path, store, link: () => link(held.path), log: (line) => log(`[${path.basename(held.path)}] ${line}`), tell });
-        open.set(id, project);
+        held = { project: createProject({ folder: known.path, store, link: () => link(known.path), log: (line) => log(`[${path.basename(known.path)}] ${line}`), tell }) };
+        open.set(id, held);
+        unseen(id, held);
       }
-      return { name: path.basename(held.path), front: project };
+      return { name: path.basename(known.path), front: front(id, held) };
     },
+    ending: (id) => closing.get(id),
     async stop() {
-      const all = [...open.values()].map((project) => project.stop());
-      open.clear();
-      await Promise.all([...all, ...ending]);
+      for (const id of [...open.keys()]) close(id);
+      await Promise.all(closing.values());
     },
   };
 }

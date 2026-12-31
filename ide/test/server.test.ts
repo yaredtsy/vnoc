@@ -108,6 +108,7 @@ async function open(t: TestContext, { firstMs }: { firstMs?: number } = {}) {
   /** the folder of the first project goes */
   let vanished = false;
   const projects: Lines & Pick<Projects, "add"> = {
+    ending: () => undefined,
     add: (asked) => (added.push(asked), { id, path: asked, lastOpened: "", trusted: false }),
     open: (asked) => {
       looked++;

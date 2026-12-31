@@ -33,6 +33,8 @@ export interface Tab {
 export interface Lines {
   /** `undefined`: there is no such project; `gone`: its folder is not there */
   open(id: string): { name: string; front: Front } | { gone: string } | undefined;
+  /** while the project is being closed: resolves when that is done. `open` is asked after it */
+  ending(id: string): Promise<void> | undefined;
 }
 
 export interface SocketOptions {
@@ -88,16 +90,17 @@ export function createSocket({ projects, key, log, firstMs = FIRST_MS }: SocketO
       const frames = hello(data);
       if (!frames) return refuse("its first message is not the key");
       socket.off("data", count);
-      try {
-        admit(line, id, frames);
-      } catch (e) {
+      void admit(line, id, frames).catch((e) => {
         log(`a tab could not be served: ${String(e)}`);
         line.close(1011, "error");
-      }
+      });
     });
   }
 
-  function admit(line: WebSocket, id: string, frames: Frame[]): void {
+  async function admit(line: WebSocket, id: string, frames: Frame[]): Promise<void> {
+    // one that is being closed ends first: no core of it is left, and its last write does not come over the new window's
+    for (let ending = projects.ending(id); ending; ending = projects.ending(id)) await ending;
+    if (line.readyState !== line.OPEN) return;
     const send = (message: ToShell) => {
       if (line.readyState === line.OPEN) line.send(JSON.stringify(message));
     };

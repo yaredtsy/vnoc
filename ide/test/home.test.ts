@@ -106,7 +106,7 @@ test("a broken file is moved aside and said in the log, without its text, and is
   assert.deepEqual(home.read("settings.json", isObject), { port: 2 });
 });
 
-test("the log is of the last run, and stops at its size", (t) => {
+test("the log is of the last run; at its size it becomes `.old` and a new one starts", (t) => {
   const folder = temporary(t);
   openHome(folder, () => {});
   const file = path.join(folder, "server.log");
@@ -114,11 +114,20 @@ test("the log is of the last run, and stops at its size", (t) => {
   const log = openLog(file, 200);
   log.line("one");
   assert.match(fs.readFileSync(file, "utf8"), /^\d{4}-\d\d-\d\dT[\d:.]+Z one\n$/);
+  assert.ok(!fs.existsSync(`${file}.old`));
   for (let i = 0; i < 20; i++) log.line(`line ${i}`);
   log.close();
   log.line("after the end");
-  const text = fs.readFileSync(file, "utf8");
-  assert.match(text, /the log is full/);
-  assert.ok(text.length < 300 && !text.includes("after the end") && !text.includes("line 19"), text);
-  if (!windows) assert.equal(mode(file), 0o600);
+  const [old, text] = [fs.readFileSync(`${file}.old`, "utf8"), fs.readFileSync(file, "utf8")];
+  assert.ok(old.length <= 200 && text.length <= 200, `${old.length} ${text.length}`);
+  assert.ok(text.endsWith("line 19\n") && !text.includes("after the end"), text);
+  // the two files hold the newest lines, and none is missing between them
+  const numbers = `${old}${text}`.match(/line \d+/g)!.map((l) => Number(l.slice(5)));
+  assert.deepEqual(numbers, Array.from({ length: numbers.length }, (_, i) => 20 - numbers.length + i));
+  // a line that is longer than the file may be is written all the same
+  const long = openLog(file, 10);
+  long.line("x".repeat(50));
+  long.close();
+  assert.match(fs.readFileSync(file, "utf8"), /x{50}\n$/);
+  if (!windows) assert.deepEqual([mode(file), mode(`${file}.old`)], [0o600, 0o600]);
 });

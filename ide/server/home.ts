@@ -5,7 +5,7 @@ import * as path from "node:path";
 // V-NOC's own folder, beside no project (docs/38-standalone/03-the-server.md §1): which projects there are, what each window remembers, where the server
 // listens, and the log of the last run. It holds drafts of a person's code and the token: only that person may read it.
 
-/** The log stops here. */
+/** A log that would pass this becomes `<name>.old`, and a new one starts. */
 const LOG_BYTES = 5 * 1024 * 1024;
 
 /** `VNOC_HOME`, else the system's place for a program's settings. */
@@ -123,29 +123,40 @@ export interface Log {
   close(): void;
 }
 
-/** `server.log`: the last run only, and no more than `bytes`. A log that cannot be written stops nothing. */
+/** `server.log`: the last run only, in at most two files of `bytes`. A log that cannot be written stops nothing. */
 export function openLog(file: string, bytes = LOG_BYTES): Log {
-  let handle: number | undefined = fs.openSync(file, "w", 0o600);
-  if (process.platform !== "win32") fs.fchmodSync(handle, 0o600); // the mode above is only for a new file
-  let written = 0;
-  const put = (text: string) => {
-    if (handle === undefined) return;
-    try {
-      written += fs.writeSync(handle, text);
-    } catch {
-      // the disk is full
-    }
+  const fresh = () => {
+    const opened = fs.openSync(file, "w", 0o600);
+    if (process.platform !== "win32") fs.fchmodSync(opened, 0o600); // the mode above is only for a new file
+    return opened;
   };
+  let handle: number | undefined = fresh();
+  let written = 0;
   const close = () => {
     if (handle !== undefined) fs.closeSync(handle);
     handle = undefined;
   };
+  /** what is written goes beside, and the file starts again */
+  const turn = () => {
+    close(); // Windows renames no file that is open
+    try {
+      fs.renameSync(file, `${file}.old`);
+    } catch {
+      // another program holds the old one: it stays, and what this one had goes
+    }
+    handle = fresh();
+    written = 0;
+  };
   return {
     line(text) {
+      if (handle === undefined) return;
       const line = `${new Date().toISOString()} ${text}\n`;
-      if (written + Buffer.byteLength(line) <= bytes) return put(line);
-      put("the log is full: nothing more is written in this run\n");
-      close();
+      try {
+        if (written > 0 && written + Buffer.byteLength(line) > bytes) turn();
+        written += fs.writeSync(handle!, line);
+      } catch {
+        // the disk is full
+      }
     },
     close,
   };

@@ -23,6 +23,8 @@ export interface ServeOptions {
   /** to the terminal: an error a person can act on. All else is the log's, in the home folder */
   tell(line: string): void;
   env?: NodeJS.ProcessEnv;
+  /** how long a project stays open with no tab */
+  idleProjectMs?: number;
 }
 
 export interface Server {
@@ -117,7 +119,7 @@ export async function listen({ dist, projects, token, key, log, port = PORT, fir
   };
 }
 
-export async function serve({ folder, programs, tell, env = process.env }: ServeOptions): Promise<Server> {
+export async function serve({ folder, programs, tell, env = process.env, idleProjectMs }: ServeOptions): Promise<Server> {
   // the pages and the shell are beside the bundle this file is built into
   const dist = path.dirname(fileURLToPath(import.meta.url));
   const at = homeFolder(env);
@@ -128,6 +130,7 @@ export async function serve({ folder, programs, tell, env = process.env }: Serve
     home,
     log,
     tell,
+    idleMs: idleProjectMs,
     link: (root) =>
       new ProcessLink({
         command: programs.core,
