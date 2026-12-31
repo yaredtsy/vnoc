@@ -18,11 +18,12 @@ import type { Core } from "@vnoc/host/core.ts";
 import type { Surfaces } from "./surfaces";
 import { type ContextId, type ContextState, MAIN } from "@vnoc/shared/session.ts";
 import type { SessionStore } from "@vnoc/host/session.ts";
+import type { VnocWindow } from "@vnoc/host/window.ts";
 import { attachMissingHere, relinkMissing } from "./relink";
 import type { CliSetup } from "./cliSetup";
 import { writeId } from "./writeId";
 import { emptyTrash, removeAllMissing, removeMissing, restoreRemoved } from "./trash";
-import { absolute, selectionOf } from "./files";
+import { absolute } from "./files";
 import { pickItem } from "@vnoc/host/tours.ts";
 import type { ToursAnswer } from "@vnoc/shared/tours.ts";
 
@@ -75,6 +76,8 @@ export class Commands {
     private readonly cli: CliSetup,
     /** shows the V-NOC output channel */
     private readonly showLog: () => void,
+    /** what a page asks for too: the window's (`host/commands/`) */
+    private readonly shared: VnocWindow["commands"],
   ) {}
 
   private readonly request = <T>(method: string, params?: object) => this.core.request<T>(method, params);
@@ -94,7 +97,7 @@ export class Commands {
       on("vnoc.openInCanvas", async (arg, selected) => this.openCanvasAt((await this.nodeFor(arg, selected)).id, { beside: isEditorArg(arg, selected) })),
       // a click on a node, from the palette or a test: the sidebar row's click, in MAIN
       // (an ID lost row of NEEDS ATTENTION is a node of the tree: its click is the sidebar's)
-      on("vnoc.open", (arg) => (isTreeNode(arg) ? this.rowClick(MAIN, arg.id) : isAttentionRow(arg, "lostId") ? this.rowClick(MAIN, arg.item.key) : undefined)),
+      on("vnoc.open", (arg) => (isTreeNode(arg) ? this.shared.rowClick(MAIN, arg.id) : isAttentionRow(arg, "lostId") ? this.shared.rowClick(MAIN, arg.item.key) : undefined)),
       on("vnoc.focusJump", (depth) => this.store.dispatch({ type: "focusJump", depth: Number(depth) })),
       on("vnoc.showLog", () => this.showLog()),
       on("vnoc.revealInSidebar", async (arg, selected) => {
@@ -116,7 +119,7 @@ export class Commands {
       // **Show Tours** in a node's menu (card and row), when the node is on tours: the same as a click on its `▶ N`
       on("vnoc.showTours", async (arg, selected) => this.showToursOf((await this.nodeFor(arg, selected)).id, this.contextOf(arg))),
       // the menu of a tour's card and of a stop's row (design 04 §7): the real file, and MAIN on that node (the tour stays where it was)
-      on("vnoc.tourGoToCode", (arg) => this.goToCodeOf(this.tourNodeKey(arg))),
+      on("vnoc.tourGoToCode", (arg) => this.shared.goToCodeOf(this.tourNodeKey(arg))),
       on("vnoc.tourRevealInMain", (arg) => {
         this.store.dispatch({ type: "reveal", id: this.tourNodeKey(arg), canvas: true }, MAIN);
         this.store.dispatch({ type: "activate", id: MAIN }, MAIN);
@@ -145,12 +148,12 @@ export class Commands {
       on("vnoc.focus", async (arg, selected) => this.focusInSidebar((await this.nodeFor(arg, selected)).id)),
       on("vnoc.focusBack", () => this.store.dispatch({ type: "focusBack" })),
       on("vnoc.focusClear", () => this.store.dispatch({ type: "focusJump", depth: 0 })),
-      on("vnoc.goToCode", async (arg, selected) => this.goToCode(await this.nodeFor(arg, selected))),
+      on("vnoc.goToCode", async (arg, selected) => this.shared.goToCode(await this.nodeFor(arg, selected))),
       on("vnoc.showDocs", (arg, selected) => this.showDocsBeside(arg, selected)),
       on("vnoc.showCalls", async (arg, selected) => this.showCalls(await this.nodeFor(arg, selected), isEditorArg(arg, selected))),
       // the NEEDS ATTENTION rows (a row is `{ row: "missing" | "problem", … }`; nothing here changes the session)
       on("vnoc.openMissingDocs", (arg) => (isAttentionRow(arg, "missing") ? this.panels.showDocs(MISSING_PIN + arg.node.id) : undefined)),
-      on("vnoc.openNotRead", (arg) => (isAttentionRow(arg, "notRead") && arg.item.kind === "file" ? this.openAt(arg.item.path, { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }) : undefined)),
+      on("vnoc.openNotRead", (arg) => (isAttentionRow(arg, "notRead") && arg.item.kind === "file" ? this.shared.openAt(arg.item.path, { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }) : undefined)),
       on("vnoc.openProblem", (arg) => (isAttentionRow(arg, "problem") ? goToProblem(arg.problem) : undefined)),
       on("vnoc.relink", async (arg) => {
         if (!isAttentionRow(arg, "missing")) return;
@@ -283,57 +286,6 @@ export class Commands {
   }
 
   /**
-   * A click on a sidebar row (docs/16-ui-redesign/07-sidebar-rows.md §4): the canvas is where you are working while it is open, so a click shows the node
-   * there, in the row's context; the code comes along beside it, never on top of it. With the canvas closed it opens the code as a preview tab, like a click
-   * in the Explorer. The page has sent the `select` intent already; it is sent again here for a caller that has not (the palette, a test): it changes nothing twice.
-   *
-   * `pick`: the click is a pick from the search, and the page has sent nothing. With the canvas to show it, only the request is made: the canvas knows what it draws, and
-   * selects and frames the call card it has for the node, keeping the view's focus, or else reveals the node by structure. Without it the node is revealed for the sidebar, as a pick always was.
-   */
-  async rowClick(context: ContextId, id: string, pick = false): Promise<void> {
-    const node = findNode(this.core.tree ?? (await this.core.loadStructure()).root, id);
-    if (!node) throw new Error("That node is not in the structure any more.");
-    const mode = vscode.workspace.getConfiguration("vnoc").get<"auto" | "code" | "canvas">("sidebar.click", "auto");
-    const onCanvas = mode === "canvas" || (mode === "auto" && Boolean(this.panels.canvas));
-    if (pick && onCanvas) this.store.dispatch({ type: "reveal", id: node.id, canvas: true, pick: true }, context);
-    else {
-      if (pick) this.store.dispatch({ type: "reveal", id: node.id, canvas: false }, context);
-      this.store.dispatch({ type: "select", id: node.id }, context);
-      if (onCanvas) this.store.dispatch({ type: "reveal", id: node.id, canvas: true }, context);
-    }
-    if (onCanvas) {
-      const canvas = this.panels.showCanvas({ preserveFocus: true });
-      // a code editor already visible in another column follows the click too (canvas and code side by side); none is opened in the canvas's column
-      const code = vscode.window.visibleTextEditors.find((e) => e.viewColumn !== undefined && e.viewColumn !== canvas.viewColumn);
-      if (code && node.kind !== "folder") await this.showCode(node, { viewColumn: code.viewColumn, preview: true, preserveFocus: true });
-      return;
-    }
-    if (node.kind !== "folder") await this.showCode(node, { preview: true, preserveFocus: true });
-  }
-
-  /** The definition in an editor tab (the file, for a file). */
-  private async showCode(node: TreeNode, options: vscode.TextDocumentShowOptions) {
-    await vscode.window.showTextDocument(absolute(node.path), { ...selectionOf(node), ...options });
-  }
-
-  /**
-   * Go to code: the definition in the editor, always (a folder is shown in the Explorer). With the canvas in front it opens in the column beside it,
-   * so the canvas is not covered, and the keyboard goes to the code.
-   */
-  async goToCode(node: TreeNode) {
-    if (node.kind === "folder") return vscode.commands.executeCommand("revealInExplorer", absolute(node.path));
-    await this.showCode(node, this.panels.canvas?.active ? { viewColumn: vscode.ViewColumn.Beside } : {});
-  }
-
-  /** `goToCode` for a node key (a card's button). */
-  async goToCodeOf(key: string) {
-    const tree = this.core.tree ?? (await this.core.loadStructure()).root;
-    const node = findNode(tree, key);
-    if (!node) throw new Error("That node is not in the structure any more.");
-    await this.goToCode(node);
-  }
-
-  /**
    * Show Calls (docs/16-ui-redesign/05-calls-as-nodes.md §7): Open in Canvas on the function (beside the editor when run from one), then open it. The host
    * sees it is open and fetches its calls. The answer decides what to say: a failure, or a class that calls nothing when it is created.
    */
@@ -372,11 +324,11 @@ export class Commands {
     pick.ignoreFocusOut = true;
     pick.matchOnDetail = true;
     pick.items = items;
-    pick.onDidChangeActive(([item]) => item && void this.openAt(item.site.path, item.site.range, { preserveFocus: true }).catch(() => {}));
+    pick.onDidChangeActive(([item]) => item && void this.shared.openAt(item.site.path, item.site.range, { keepFocus: true }).catch(() => {}));
     pick.onDidAccept(() => {
       const [item] = pick.selectedItems;
       pick.hide();
-      if (item) void this.openAt(item.site.path, item.site.range).catch(() => {});
+      if (item) void this.shared.openAt(item.site.path, item.site.range).catch(() => {});
     });
     pick.onDidHide(() => pick.dispose());
     pick.show();
@@ -386,7 +338,7 @@ export class Commands {
   private async goToCallSite(node: CallTreeNode | undefined): Promise<void> {
     const sites = node ? listedSites(node).map((site) => ({ path: site.path, range: { start: site.start, end: site.end } })) : [];
     if (sites.length === 0) throw new Error("This call has no site to go to: its calls are not loaded yet, or none is in a file of the project.");
-    if (sites.length === 1) return this.openAt(sites[0].path, sites[0].range);
+    if (sites.length === 1) return this.shared.openAt(sites[0].path, sites[0].range);
     return this.pickCallSite(sites);
   }
 
@@ -495,16 +447,6 @@ export class Commands {
       if (keepers.has(id) || !this.store.get().contexts[id]) continue; // an earlier close may have taken it with it
       this.closeContext(id);
     }
-  }
-
-  /** A file below the opened folder, at a range (a call site). Beside the canvas when it is in front, as Go to Code does. */
-  async openAt(relative: string, r: Range, opts: { preserveFocus?: boolean } = {}) {
-    const folder = vscode.workspace.workspaceFolders?.[0];
-    if (!folder) throw new Error("Open a folder first.");
-    const file = path.resolve(folder.uri.fsPath, relative);
-    if (!file.startsWith(folder.uri.fsPath + path.sep)) throw new Error(`${relative} is outside the opened folder`);
-    const selection = new vscode.Range(r.start.line, r.start.character, r.end.line, r.end.character);
-    await vscode.window.showTextDocument(vscode.Uri.file(file), { selection, preserveFocus: opts.preserveFocus, ...(this.panels.canvas?.active ? { viewColumn: vscode.ViewColumn.Beside } : {}) });
   }
 
   /**

@@ -5,6 +5,7 @@ import type { Intent } from "@vnoc/shared/session.ts";
 import type { TourId } from "@vnoc/shared/tours.ts";
 
 import { CallTrees } from "./callTree.ts";
+import { createCommands } from "./commands/index.ts";
 import { Core, type CoreLink } from "./core.ts";
 import { Docs } from "./docs.ts";
 import { DraftCopy } from "./draftCopy.ts";
@@ -28,10 +29,7 @@ export type WindowActions = Pick<
   | "code"
   | "editSave"
   | "editDiff"
-  | "goToCode"
-  | "openAt"
   | "pickCallSite"
-  | "rowClick"
   | "showTours"
   | "showDoc"
   | "showDocLink"
@@ -151,10 +149,15 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
     editor.pages.open("canvas");
   };
 
+  const commands = createCommands({ editor, core, session, docs });
+
   // what a page may ask of the host (`shared/messages.ts` lists it, `relay.ts` serves it)
   const handlers = createHandlers({
     ...actions,
     openAsk,
+    rowClick: commands.rowClick,
+    goToCode: commands.goToCodeOf,
+    openAt: commands.openAt,
     // the first read has the progress line; a read after rows are drawn (the index changed) is quiet
     structure: () => {
       const read = async () => ({ ...(await core.loadStructure()), epoch: core.epoch });
@@ -208,6 +211,7 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
     docs,
     tours,
     handlers,
+    commands,
     onTourAnnounced: announced.on,
     openAsk,
 

@@ -1,226 +1,15 @@
 import assert from "node:assert/strict";
 import * as path from "node:path";
-import { type TestContext, test } from "node:test";
+import { test } from "node:test";
 
-import type { Draft, Events, LanguageInfo, Page, StructureResult, TreeNode } from "@vnoc/shared/messages";
+import type { Draft } from "@vnoc/shared/messages";
 import type { Session } from "@vnoc/shared/session.ts";
 
-import type { CoreLink, CoreNotifications } from "./core.ts";
-import type { Editor } from "./editor.ts";
-import { type WindowActions, createWindow } from "./window.ts";
+import { A, B, ROOT, calls, open, range, until } from "./pretend.ts";
 
-// A window of V-NOC in no editor: a pretend one that records what it is told and answers dialogs from a list, and a pretend line to the core that answers from
-// small data. A page's requests go to `handlers`, what it only says goes to `note`, and what it would be sent is read from the editor's record.
-
-/** the opened folder and the git root, as this system writes a path */
-const ROOT = path.resolve("/project");
-const range = (line: number) => ({ start: { line, character: 0 }, end: { line: line + 1, character: 0 } });
-const node = (id: string, kind: TreeNode["kind"], name: string, path: string, children: TreeNode[] = []): TreeNode => ({ id, kind, name, path, qualname: null, range: kind === "function" ? range(0) : null, syntax_error: false, node_id: null, docs: 0, link: null, children });
-const A = "app.py::a";
-const B = "app.py::b";
-const STRUCTURE: StructureResult = {
-  revision: 1,
-  git_root: ROOT,
-  capabilities: { callTree: true },
-  root: node("/", "folder", "project", "", [node("app.py", "file", "app.py", "app.py", [node(A, "function", "a", "app.py"), node(B, "function", "b", "app.py")])]),
-  stats: { folders: 1, files: 1, classes: 0, functions: 2 },
-  truncated: false,
-  failed: [],
-  missing: [],
-  problems: [],
-};
-const PYTHON: LanguageInfo = { name: "python", version: "1", path: "/driver", extensions: ["py"], capabilities: { callTree: true }, state: "running" };
-const treeOf = (key: string) => ({ revision: 1, root: { key, name: key, qualname: key, path: "app.py", kind: "function", call_count: 1, call_sites: [], marks: [], children: [] } });
-
-interface Asked {
-  method: string;
-  params: { key?: string } | undefined;
-  signal: AbortSignal | undefined;
-}
-
-class PretendLink implements CoreLink {
-  readonly asked: Asked[] = [];
-  /** call trees are not answered: they wait until they are aborted */
-  hold = false;
-  /** what `later` named waits here, and is answered by `answerLater` whether or not it was cancelled */
-  later: string[] = [];
-  private readonly waiting: (() => void)[] = [];
-  /** call trees are refused because the folder is not trusted */
-  refuse = false;
-  private readonly heard = new Map<string, (params: never) => void>();
-  private running = () => {};
-  private stopped = (_reason: string) => {};
-
-  start(): Promise<void> {
-    this.running();
-    return Promise.resolve();
-  }
-
-  request<T>(method: string, params?: object, signal?: AbortSignal): Promise<T> {
-    this.asked.push({ method, params: params as Asked["params"], signal });
-    return this.answer(method, params as Asked["params"], signal) as Promise<T>;
-  }
-
-  answerLater(): void {
-    this.later = [];
-    this.waiting.splice(0).forEach((answer) => answer());
-  }
-
-  private async answer(method: string, params: Asked["params"], signal: AbortSignal | undefined): Promise<unknown> {
-    if (this.later.includes(method)) await new Promise<void>((resolve) => this.waiting.push(resolve));
-    if (method === "vnoc/structure") return STRUCTURE;
-    if (method === "vnoc/languages") return [PYTHON];
-    if (method === "vnoc/tours") return { tours: [] };
-    if (method === "vnoc/tourCounts") return { counts: {} };
-    if (method !== "vnoc/callTree") return {};
-    if (this.refuse) throw Object.assign(new Error("Trust the folder to see its calls."), { data: { untrusted: true } });
-    if (this.hold) return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(new Error("cancelled"))));
-    return treeOf(params!.key!);
-  }
-
-  notify(): Promise<void> {
-    return Promise.resolve();
-  }
-
-  on<M extends keyof CoreNotifications>(method: M, run: (params: CoreNotifications[M]) => void): void {
-    this.heard.set(method, run);
-  }
-
-  /** the core says something by itself */
-  send<M extends keyof CoreNotifications>(method: M, params: CoreNotifications[M]): void {
-    this.heard.get(method)!(params as never);
-  }
-
-  onRunning(run: () => void): void {
-    this.running = run;
-  }
-
-  onStopped(run: (reason: string) => void): void {
-    this.stopped = run;
-  }
-
-  /** the core stops, and will not come back by itself */
-  crash(reason: string): void {
-    this.stopped(reason);
-  }
-
-  version(): string {
-    return "1.0.0";
-  }
-
-  canRestart(): boolean {
-    return true;
-  }
-
-  restart(): Promise<void> {
-    this.running();
-    return Promise.resolve();
-  }
-
-  stop(): Promise<void> {
-    return Promise.resolve();
-  }
-}
-
-/** A window and its pretend editor. `saved` is the project's store: hand the same one to a second window. */
-function open(t: TestContext, saved = new Map<string, string>()) {
-  const events: { name: keyof Events; data: unknown }[] = [];
-  const said: { text: string; buttons: string[] }[] = [];
-  const answers: (string | Promise<string> | undefined)[] = [];
-  const untrusted: string[] = [];
-  const stopped: { reason: string; restart: boolean }[] = [];
-  const opened: Page[] = [];
-  const pagesOpen = new Set<Page>();
-  const keys = new Map<string, unknown>();
-  const edits: string[] = [];
-  const editor: Editor = {
-    folder: ROOT,
-    // through JSON, as an editor keeps it
-    store: {
-      get: (key) => (saved.has(key) ? JSON.parse(saved.get(key)!) : undefined),
-      set: (key, value) => void (value === undefined ? saved.delete(key) : saved.set(key, JSON.stringify(value))),
-    },
-    files: {
-      text: async () => "",
-      dirty: () => [],
-      open: async () => {
-        throw new Error("this test does not do that");
-      },
-      exists: async () => false,
-    },
-    dialogs: {
-      say: async (_level, text, buttons = []) => {
-        said.push({ text, buttons });
-        return answers.shift();
-      },
-      progress: (_title, run) => run(),
-    },
-    show: { file: async () => {}, url: async () => {}, code: async () => {}, folder: async () => {} },
-    pages: {
-      emit: (name, data) => void events.push({ name, data }),
-      open: (page) => void opened.push(page),
-      openDocs: () => {},
-      openSidebar: async () => {},
-      isOpen: (page) => pagesOpen.has(page),
-      isRunning: (page) => pagesOpen.has(page),
-      isVisible: () => false,
-    },
-    setKey: (key, value) => void keys.set(key, value),
-    log: () => {},
-    treeClick: () => "auto",
-    copy: async () => {},
-    tourStatus: () => {},
-    untrusted: (message) => void untrusted.push(message),
-    coreStopped: (reason, restart) => void stopped.push({ reason, restart: restart !== undefined }),
-  };
-  const unused = async (): Promise<never> => {
-    throw new Error("this test does not do that");
-  };
-  const actions: WindowActions = {
-    addDoc: unused,
-    code: unused,
-    editStartDoc: async (path) => {
-      edits.push(path);
-      return { text: "old", version: 1, prefix: "", eol: "\n", range: range(0) };
-    },
-    editSave: unused,
-    editDiff: unused,
-    goToCode: unused,
-    openAt: unused,
-    pickCallSite: unused,
-    rowClick: unused,
-    showTours: unused,
-    showDoc: unused,
-    showDocLink: unused,
-    focusAttention: unused,
-    showLog: unused,
-    reportIssue: unused,
-    openTour: unused,
-    openChange: unused,
-    command: unused,
-    tourActions: { writeIds: unused, settings: unused, delete: unused, undo: unused, deleteFinished: unused, share: unused, importFile: unused, checkAll: unused, ask: unused },
-    stageTicket: () => 0,
-    openTourById: unused,
-  };
-  const link = new PretendLink();
-  const vnoc = createWindow({ editor, link, actions });
-  t.after(() => {
-    vnoc.dispose();
-    return vnoc.stop();
-  });
-  /** the data of every event of that name the pages were sent, in order */
-  const sent = <E extends keyof Events>(name: E) => events.filter((e) => e.name === name).map((e) => e.data as Events[E]);
-  const intent = (intent: Parameters<typeof vnoc.session.dispatch>[0]) => vnoc.note({ type: "intent", context: "main", intent });
-  return { vnoc, link, saved, events, sent, intent, said, answers, untrusted, stopped, opened, pagesOpen, keys, edits };
-}
-
-async function until(what: string, check: () => boolean): Promise<void> {
-  for (const end = Date.now() + 5000; !check(); await new Promise((resolve) => setTimeout(resolve, 5))) {
-    assert.ok(Date.now() < end, `timed out waiting for ${what}`);
-  }
-}
-
-const calls = (link: PretendLink) => link.asked.filter((a) => a.method === "vnoc/callTree");
+const APP = path.join(ROOT, "app.py");
+/** the first character of a definition that starts on this line */
+const at = (line: number) => ({ start: range(line).start, end: range(line).start });
 
 test("createWindow alone has sent nothing to a page", (t) => {
   const w = open(t);
@@ -356,4 +145,55 @@ test("a question answered after its window ended is not acted on", async (t) => 
   answer("Discard");
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.ok(w.saved.has("vnoc.drafts"), "the drafts are kept");
+});
+
+for (const mode of ["auto", "canvas", "code"] as const) {
+  for (const running of [false, true]) {
+    test(`a click on a row: treeClick ${mode}, the canvas ${running ? "running" : "not running"}`, async (t) => {
+      const w = open(t);
+      w.setting.treeClick = mode;
+      w.pagesOpen.add("canvas"); // a tab of it that waits is not a canvas that runs
+      if (running) w.pagesRunning.add("canvas");
+      await w.vnoc.handlers.rowClick({ context: "main", id: B });
+      assert.equal(w.vnoc.session.get().contexts.main.selected, B);
+      const onCanvas = mode === "canvas" || (mode === "auto" && running);
+      assert.equal(w.vnoc.session.get().reveal !== null, onCanvas);
+      assert.deepEqual(w.opened, onCanvas ? [{ page: "canvas", keepFocus: true }] : []);
+      assert.deepEqual(w.shown, [["code", APP, at(0), onCanvas ? { glance: true, follow: true } : { glance: true }]]);
+    });
+  }
+}
+
+test("a click on a folder's row shows no code; on a node that went it says so", async (t) => {
+  const w = open(t);
+  await w.vnoc.handlers.rowClick({ context: "main", id: "lib" });
+  assert.deepEqual(w.shown, []);
+  await assert.rejects(w.vnoc.handlers.rowClick({ context: "main", id: "gone" }), { message: "That node is not in the structure any more." });
+});
+
+test("a pick from the search: the canvas that runs is asked to show it; with none it is revealed for the sidebar and its code opens", async (t) => {
+  const w = open(t);
+  w.pagesRunning.add("canvas");
+  await w.vnoc.handlers.rowClick({ context: "main", id: B, pick: true });
+  assert.deepEqual([w.vnoc.session.get().reveal?.id, w.vnoc.session.get().reveal?.pick], [B, true]);
+  assert.equal(w.vnoc.session.get().contexts.main.selected, null); // the canvas says which card is selected
+
+  const asked = w.vnoc.session.get().reveal;
+  w.pagesRunning.delete("canvas");
+  await w.vnoc.handlers.rowClick({ context: "main", id: A, pick: true });
+  assert.deepEqual(w.vnoc.session.get().reveal, asked); // nothing more is asked of a canvas
+  assert.equal(w.vnoc.session.get().contexts.main.selected, A);
+  assert.deepEqual(w.shown.at(-1), ["code", APP, at(0), { glance: true }]);
+});
+
+test("Go to Code: a definition at its first character, a folder where folders are shown", async (t) => {
+  const w = open(t);
+  await w.vnoc.handlers.goToCode({ key: B });
+  await w.vnoc.handlers.goToCode({ key: "app.py" });
+  await w.vnoc.handlers.goToCode({ key: "lib" });
+  assert.deepEqual(w.shown, [
+    ["code", APP, at(0), undefined],
+    ["code", APP, null, undefined],
+    ["folder", path.join(ROOT, "lib")],
+  ]);
 });

@@ -331,14 +331,11 @@ export function activate(ctx: vscode.ExtensionContext) {
     editStartDoc: (file, saveFirst) => commands.editStartDocOf(file, saveFirst),
     editSave: (params) => commands.editSaveOf(params),
     editDiff: (params) => commands.editDiffOf(params),
-    goToCode: (key) => commands.goToCodeOf(key),
-    openAt: (path, range) => commands.openAt(path, range),
     stageTicket: () => sentSeq,
     pickCallSite: (sites) => commands.pickCallSite(sites),
     focusAttention: async () => void (await vscode.commands.executeCommand("vnoc.attention.focus")),
     showLog: async () => output.show(),
     reportIssue: async () => void (await vscode.commands.executeCommand("vnoc.reportIssue")),
-    rowClick: (context, id, pick) => commands.rowClick(context, id, pick),
     showTours: (key, context) => commands.showToursOf(key, context),
     tourActions,
     openTour: async () => void (await vscode.commands.executeCommand("vnoc.openTour")),
@@ -377,7 +374,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     () => vnoc.sidebarClosed(),
   );
   const cli = new CliSetup(ctx, core, link, output);
-  commands = new Commands(core, store, panels, async () => void (await vscode.commands.executeCommand("vnoc.structure.focus")), callTrees, draftDocs, docs, cli, () => output.show());
+  commands = new Commands(core, store, panels, async () => void (await vscode.commands.executeCommand("vnoc.structure.focus")), callTrees, draftDocs, docs, cli, () => output.show(), vnoc.commands);
 
   // drafts a canvas left in a window that was reloaded or closed (§7): asked once, a moment after the start
   const startCheck = setTimeout(() => void draftCopy.atStart(), START_CHECK_MS);
@@ -651,7 +648,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     ping: () => core.request<{ pong: boolean; pid: number; version: string }>("vnoc/ping"),
     structure: () => core.request<any>("vnoc/structure"),
     /** a click on a sidebar row, as the page sends it (the click rule of 07 §4) */
-    rowClick: (context: string, id: string, pick?: boolean) => commands.rowClick(context, id, pick),
+    rowClick: (context: string, id: string, pick?: boolean) => vnoc.commands.rowClick(context, id, pick),
     /** every drawing the STRUCTURE view reported, in order; empty until the view was shown */
     sidebarPosts: () => sidebarPosts,
     /** how many times the view's progress line was started: once, for the first read of the code */

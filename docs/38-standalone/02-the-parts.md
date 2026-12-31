@@ -50,6 +50,7 @@ host/                          package @vnoc/host, private
     nodes.ts  code.ts  edit.ts  docs.ts  tours.ts  missing.ts
   attention.ts                 the rows of Needs Attention, as data
   boundary.test.ts             rules 1 and 2
+  pretend.ts                   for the tests: a window in a pretend editor, over a pretend core
 
 ide/                           package @vnoc/ide, private. What is published is made by scripts/npm.mjs
   wire.ts                      every message between the server and the shell, declared once

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test --experimental-strip-types \"*.test.ts\"",
+    "test": "node --test --experimental-strip-types \"*.test.ts\" \"commands/*.test.ts\"",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {

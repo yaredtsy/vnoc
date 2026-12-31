@@ -1,0 +1,231 @@
+import assert from "node:assert/strict";
+import * as path from "node:path";
+import type { TestContext } from "node:test";
+
+import type { Events, LanguageInfo, Page, Range, StructureResult, TreeNode } from "@vnoc/shared/messages";
+
+import type { CoreLink, CoreNotifications } from "./core.ts";
+import type { Editor } from "./editor.ts";
+import { type WindowActions, createWindow } from "./window.ts";
+
+// A window of V-NOC in no editor: a pretend one that records what it is told and answers dialogs from a list, and a pretend line to the core that answers from
+// small data. A page's requests go to `handlers`, what it only says goes to `note`, and what it would be sent is read from the editor's record.
+
+/** the opened folder and the git root, as this system writes a path */
+export const ROOT = path.resolve("/project");
+export const range = (line: number) => ({ start: { line, character: 0 }, end: { line: line + 1, character: 0 } });
+export const node = (id: string, kind: TreeNode["kind"], name: string, path: string, children: TreeNode[] = []): TreeNode => ({ id, kind, name, path, qualname: null, range: kind === "function" ? range(0) : null, syntax_error: false, node_id: null, docs: 0, link: null, children });
+export const A = "app.py::a";
+export const B = "app.py::b";
+export const STRUCTURE: StructureResult = {
+  revision: 1,
+  git_root: ROOT,
+  capabilities: { callTree: true },
+  root: node("/", "folder", "project", "", [node("app.py", "file", "app.py", "app.py", [node(A, "function", "a", "app.py"), node(B, "function", "b", "app.py")]), node("lib", "folder", "lib", "lib")]),
+  stats: { folders: 2, files: 1, classes: 0, functions: 2 },
+  truncated: false,
+  failed: [],
+  missing: [],
+  problems: [],
+};
+export const PYTHON: LanguageInfo = { name: "python", version: "1", path: "/driver", extensions: ["py"], capabilities: { callTree: true }, state: "running" };
+export const treeOf = (key: string) => ({ revision: 1, root: { key, name: key, qualname: key, path: "app.py", kind: "function", call_count: 1, call_sites: [], marks: [], children: [] } });
+
+interface Asked {
+  method: string;
+  params: { key?: string } | undefined;
+  signal: AbortSignal | undefined;
+}
+
+export class PretendLink implements CoreLink {
+  readonly asked: Asked[] = [];
+  /** call trees are not answered: they wait until they are aborted */
+  hold = false;
+  /** what `later` named waits here, and is answered by `answerLater` whether or not it was cancelled */
+  later: string[] = [];
+  private readonly waiting: (() => void)[] = [];
+  /** call trees are refused because the folder is not trusted */
+  refuse = false;
+  private readonly heard = new Map<string, (params: never) => void>();
+  private running = () => {};
+  private stopped = (_reason: string) => {};
+
+  start(): Promise<void> {
+    this.running();
+    return Promise.resolve();
+  }
+
+  request<T>(method: string, params?: object, signal?: AbortSignal): Promise<T> {
+    this.asked.push({ method, params: params as Asked["params"], signal });
+    return this.answer(method, params as Asked["params"], signal) as Promise<T>;
+  }
+
+  answerLater(): void {
+    this.later = [];
+    this.waiting.splice(0).forEach((answer) => answer());
+  }
+
+  private async answer(method: string, params: Asked["params"], signal: AbortSignal | undefined): Promise<unknown> {
+    if (this.later.includes(method)) await new Promise<void>((resolve) => this.waiting.push(resolve));
+    if (method === "vnoc/structure") return STRUCTURE;
+    if (method === "vnoc/languages") return [PYTHON];
+    if (method === "vnoc/tours") return { tours: [] };
+    if (method === "vnoc/tourCounts") return { counts: {} };
+    if (method !== "vnoc/callTree") return {};
+    if (this.refuse) throw Object.assign(new Error("Trust the folder to see its calls."), { data: { untrusted: true } });
+    if (this.hold) return new Promise((_, reject) => signal!.addEventListener("abort", () => reject(new Error("cancelled"))));
+    return treeOf(params!.key!);
+  }
+
+  notify(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  on<M extends keyof CoreNotifications>(method: M, run: (params: CoreNotifications[M]) => void): void {
+    this.heard.set(method, run);
+  }
+
+  /** the core says something by itself */
+  send<M extends keyof CoreNotifications>(method: M, params: CoreNotifications[M]): void {
+    this.heard.get(method)!(params as never);
+  }
+
+  onRunning(run: () => void): void {
+    this.running = run;
+  }
+
+  onStopped(run: (reason: string) => void): void {
+    this.stopped = run;
+  }
+
+  /** the core stops, and will not come back by itself */
+  crash(reason: string): void {
+    this.stopped(reason);
+  }
+
+  version(): string {
+    return "1.0.0";
+  }
+
+  canRestart(): boolean {
+    return true;
+  }
+
+  restart(): Promise<void> {
+    this.running();
+    return Promise.resolve();
+  }
+
+  stop(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+/** A window and its pretend editor. `saved` is the project's store: hand the same one to a second window. */
+export function open(t: TestContext, saved = new Map<string, string>()) {
+  const events: { name: keyof Events; data: unknown }[] = [];
+  const said: { text: string; buttons: string[] }[] = [];
+  const answers: (string | Promise<string> | undefined)[] = [];
+  const untrusted: string[] = [];
+  const stopped: { reason: string; restart: boolean }[] = [];
+  const opened: { page: Page; keepFocus?: boolean }[] = [];
+  /** open, or a tab of it waits; and whose page runs */
+  const pagesOpen = new Set<Page>();
+  const pagesRunning = new Set<Page>();
+  /** what was shown, one line each, in order */
+  const shown: unknown[][] = [];
+  /** how many events had been sent when the sidebar had drawn, once for each time it was brought up */
+  const sidebarDrew: number[] = [];
+  const setting: { treeClick: ReturnType<Editor["treeClick"]> } = { treeClick: "auto" };
+  const keys = new Map<string, unknown>();
+  const edits: string[] = [];
+  const editor: Editor = {
+    folder: ROOT,
+    // through JSON, as an editor keeps it
+    store: {
+      get: (key) => (saved.has(key) ? JSON.parse(saved.get(key)!) : undefined),
+      set: (key, value) => void (value === undefined ? saved.delete(key) : saved.set(key, JSON.stringify(value))),
+    },
+    files: {
+      text: async () => "",
+      dirty: () => [],
+      open: async () => {
+        throw new Error("this test does not do that");
+      },
+      exists: async () => false,
+    },
+    dialogs: {
+      say: async (_level, text, buttons = []) => {
+        said.push({ text, buttons });
+        return answers.shift();
+      },
+      progress: (_title, run) => run(),
+    },
+    show: {
+      file: async (file, how) => void shown.push(["file", file, how]),
+      url: async (url) => void shown.push(["url", url]),
+      code: async (file, at, how) => void shown.push(["code", file, at, how]),
+      folder: async (folder) => void shown.push(["folder", folder]),
+    },
+    pages: {
+      emit: (name, data) => void events.push({ name, data }),
+      open: (page, how) => void opened.push({ page, ...how }),
+      openDocs: (node, doc) => void shown.push(["docs", node, doc]),
+      openSidebar: async () => void sidebarDrew.push(events.length),
+      isOpen: (page) => pagesOpen.has(page),
+      isRunning: (page) => pagesRunning.has(page),
+      isVisible: () => false,
+    },
+    setKey: (key, value) => void keys.set(key, value),
+    log: () => {},
+    treeClick: () => setting.treeClick,
+    copy: async () => {},
+    tourStatus: () => {},
+    untrusted: (message) => void untrusted.push(message),
+    coreStopped: (reason, restart) => void stopped.push({ reason, restart: restart !== undefined }),
+  };
+  const unused = async (): Promise<never> => {
+    throw new Error("this test does not do that");
+  };
+  const actions: WindowActions = {
+    addDoc: unused,
+    code: unused,
+    editStartDoc: async (path) => {
+      edits.push(path);
+      return { text: "old", version: 1, prefix: "", eol: "\n", range: range(0) };
+    },
+    editSave: unused,
+    editDiff: unused,
+    pickCallSite: unused,
+    showTours: unused,
+    showDoc: unused,
+    showDocLink: unused,
+    focusAttention: unused,
+    showLog: unused,
+    reportIssue: unused,
+    openTour: unused,
+    openChange: unused,
+    command: unused,
+    tourActions: { writeIds: unused, settings: unused, delete: unused, undo: unused, deleteFinished: unused, share: unused, importFile: unused, checkAll: unused, ask: unused },
+    stageTicket: () => 0,
+    openTourById: unused,
+  };
+  const link = new PretendLink();
+  const vnoc = createWindow({ editor, link, actions });
+  t.after(() => {
+    vnoc.dispose();
+    return vnoc.stop();
+  });
+  /** the data of every event of that name the pages were sent, in order */
+  const sent = <E extends keyof Events>(name: E) => events.filter((e) => e.name === name).map((e) => e.data as Events[E]);
+  const intent = (intent: Parameters<typeof vnoc.session.dispatch>[0]) => vnoc.note({ type: "intent", context: "main", intent });
+  return { vnoc, link, saved, events, sent, intent, said, answers, untrusted, stopped, opened, pagesOpen, pagesRunning, shown, sidebarDrew, setting, keys, edits };
+}
+
+export async function until(what: string, check: () => boolean): Promise<void> {
+  for (const end = Date.now() + 5000; !check(); await new Promise((resolve) => setTimeout(resolve, 5))) {
+    assert.ok(Date.now() < end, `timed out waiting for ${what}`);
+  }
+}
+
+export const calls = (link: PretendLink) => link.asked.filter((a) => a.method === "vnoc/callTree");
