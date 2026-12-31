@@ -1,6 +1,6 @@
 // `ide/dist/`: the three bundles and the pages (docs/38-standalone/02-the-parts.md).
 //   vnoc.js            the launcher and the server, for Node
-//   shell/shell.js     the page around the pages (and shell.css)
+//   shell/shell.js     the page around the pages (and shell.css, and the icon of its tab)
 //   shell/bridge.js    the script in front of each page
 //   pages/             what `vnoc-webview` built, copied: build it first
 import { cpSync, existsSync, rmSync } from "node:fs";
@@ -36,3 +36,4 @@ await Promise.all([
   esbuild.build({ ...browser, entryPoints: ["shell/bridge.ts"], outfile: "dist/shell/bridge.js", format: "iife" }),
 ]);
 cpSync(pages, join(dist, "pages"), { recursive: true });
+cpSync(join(ide, "..", "extension", "media", "icon.png"), join(dist, "shell", "icon.png"));

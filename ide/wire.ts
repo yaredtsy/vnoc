@@ -1,2 +1,32 @@
-// Every message between the server and the shell, declared once (docs/38-standalone/03-the-server.md §6). Types only.
-export {};
+// Every message between the server and the shell, declared once (docs/38-standalone/03-the-server.md §6): one JSON object for each WebSocket message.
+// What a page and the host say to each other is `shared/messages.ts`'s, and goes through unchanged.
+
+import type { EventMessage, Notes, Page, RequestMessage, ResponseMessage } from "@vnoc/shared/messages";
+
+/** A page the shell has a frame for. */
+export type Frame = "sidebar" | Page;
+
+/** shell → server */
+export type ToServer =
+  /** what a page posted, as it was */
+  | { page: Frame; message: RequestMessage | Notes }
+  /** whether the browser's tab is in front */
+  | { front: boolean }
+  /** the shell took this page's frame away */
+  | { closed: Frame };
+
+/** server → shell */
+export type ToShell =
+  /** an answer to one page, or an event */
+  | { to: Frame; message: ResponseMessage | EventMessage }
+  /** a page comes up; `node` and `doc` are what a new docs page is pinned to */
+  | { show: "page"; page: Page; keepFocus?: boolean; node?: string; doc?: string }
+  /** a page asked to be closed */
+  | { show: "close"; page: Page }
+  /** an `http(s)` address, for a new tab */
+  | { show: "url"; url: string }
+  /** a text for the clipboard */
+  | { show: "copy"; text: string };
+
+/** The code the server closes a line with when another tab has taken the project. */
+export const TAKEN = 4000;
