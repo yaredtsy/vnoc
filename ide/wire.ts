@@ -21,6 +21,24 @@ export type ToServer =
   /** the shell took this page's frame away */
   | { closed: Frame };
 
+/** A row of the list of projects, at `/`. */
+export interface ListRow {
+  id: string;
+  name: string;
+  /** as it is shown: `~/…` for a folder of the person's own */
+  path: string;
+  /** ISO 8601 */
+  lastOpened: string;
+  /** whether the folder is there */
+  found: boolean;
+}
+
+/** shell → server on the line of the list, after the first `{ projects }` */
+export interface Remove {
+  /** the id of a row that is not found */
+  remove: string;
+}
+
 /** server → shell */
 export type ToShell =
   /** the key was right: the project's name. The shell makes its frames now */
@@ -36,7 +54,9 @@ export type ToShell =
   /** a text for the clipboard */
   | { show: "copy"; text: string }
   /** the project's folder is not there; the line is closed after it */
-  | { gone: string };
+  | { gone: string }
+  /** the line of the list: its rows, at the start and after each change */
+  | { projects: ListRow[] };
 
 /** The name of the key in the browser's `localStorage`: the page of `/enter/` puts it there, the shell reads it. */
 export const KEY_ITEM = "vnoc:key";

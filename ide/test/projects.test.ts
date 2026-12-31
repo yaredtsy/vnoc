@@ -243,3 +243,33 @@ test("a tab that comes while its project is closing waits for that end, and then
   assert.deepEqual(second.got[0], { project: "one" });
   assert.deepEqual([cores.length, cores[0].stopped, cores[1].stopped], [2, true, false]);
 });
+
+test("the list: the newest first, *not found* for a folder that is gone, and *Remove* only for such a row", async (t) => {
+  const { one, two, home, cores, start } = setUp(t);
+  const projects = start();
+  let changes = 0;
+  const off = projects.onChange(() => changes++);
+  const first = projects.add(one).id;
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const second = projects.add(two).id;
+  assert.deepEqual(projects.list().map((r) => [r.name, r.found]), [["two", true], ["one", true]]);
+  assert.equal(projects.list()[1].path, one.startsWith(os.homedir() + path.sep) ? `~${one.slice(os.homedir().length)}` : one);
+  assert.equal(changes, 2);
+
+  const file = path.join(home.folder, "windows", `${first}.json`);
+  tab(projects, first).line.receive({ page: "canvas", message: { type: "intent", context: "main", intent: { type: "select", id: A } } as never });
+  await projects.remove(first);
+  assert.deepEqual([projects.list().length, cores[0].stopped, changes], [2, false, 2], "its folder is there");
+
+  fs.rmSync(one, { recursive: true });
+  assert.deepEqual(projects.list().map((r) => [r.name, r.found]), [["two", true], ["one", false]]);
+  await projects.remove(first);
+  await projects.remove("000000000000");
+  assert.deepEqual(projects.list().map((r) => r.id), [second]);
+  assert.deepEqual([cores[0].stopped, changes], [true, 3]);
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.ok(!fs.existsSync(file), "no write of its window brings it back");
+  off();
+  projects.add(two);
+  assert.equal(changes, 3);
+});

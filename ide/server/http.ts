@@ -28,6 +28,9 @@ const TYPES: Record<string, string> = {
 /** What VS Code gives a webview and a browser does not. The colours are the fallbacks of `webview/src/tokens.css` (dark) until S6. */
 const LOOK = `html{color-scheme:dark;--vscode-font-family:-apple-system,BlinkMacSystemFont,"Segoe WPC","Segoe UI",system-ui,Ubuntu,"Droid Sans",sans-serif;--vscode-editor-font-family:Menlo,Monaco,Consolas,"Droid Sans Mono","Courier New",monospace}`;
 
+/** A window that opened one of our own pages cannot post to it, nor to its frames. */
+const APART = { "Cross-Origin-Opener-Policy": "same-origin" };
+
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 /** The HTML of a page in its frame: that of `extension/src/surfaces.ts`, with the bridge in front of the page's own script. `null`: there is no such page. */
@@ -51,7 +54,7 @@ function pageHtml(page: string, query: URLSearchParams, nonce: string): string |
 <script nonce="${nonce}" type="module" src="/assets/${bundle}.js"></script></body></html>`;
 }
 
-/** The same for every project, and for an id that is none: the name comes over the line, after the key. */
+/** The same for every project, for an id that is none, and for the list at `/`: the names come over the line, after the key. */
 function shellHtml(nonce: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>V-NOC</title>
@@ -89,7 +92,6 @@ export function createHttp(site: Site): (request: IncomingMessage, response: Ser
     const [address, query = ""] = (request.url ?? "").split(/\?(.*)/s);
     const file = files.get(address);
     if (file !== undefined) return send(200, TYPES[path.extname(file)] ?? "application/octet-stream", fs.readFileSync(file));
-    if (address === "/") return say(200, "Run `vnoc ui` in your project to open it.");
     const [, id, below] = /^\/p\/([0-9a-f]{12})(\/.*)?$/.exec(address) ?? [];
     if (id !== undefined && below === undefined) return send(308, "text/plain", "", { Location: `/p/${id}/` });
 
@@ -101,11 +103,11 @@ export function createHttp(site: Site): (request: IncomingMessage, response: Ser
       const project = site.use(ticket);
       if (project === undefined) return say(410, USED);
       const policy = `default-src 'none'; script-src 'nonce-${nonce}'; frame-ancestors 'none'`;
-      return send(200, "text/html; charset=utf-8", enterHtml(site.key, project, nonce), { "Content-Security-Policy": policy });
+      return send(200, "text/html; charset=utf-8", enterHtml(site.key, project, nonce), { "Content-Security-Policy": policy, ...APART });
     }
-    if (below === "/") {
+    if (address === "/" || below === "/") {
       const policy = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'`;
-      return send(200, "text/html; charset=utf-8", shellHtml(nonce), { "Content-Security-Policy": policy });
+      return send(200, "text/html; charset=utf-8", shellHtml(nonce), { "Content-Security-Policy": policy, ...APART });
     }
     if (below?.startsWith("/frame/")) {
       const html = pageHtml(below.slice("/frame/".length), new URLSearchParams(query), nonce);

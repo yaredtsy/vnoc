@@ -3,11 +3,12 @@ import type { Duplex } from "node:stream";
 
 import { type RawData, type WebSocket, WebSocketServer } from "ws";
 
-import { type Frame, GONE, type Hello, NO_KEY, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
+import { type Frame, GONE, type Hello, type ListRow, NO_KEY, type Remove, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
 import { same } from "./guard.ts";
 
 // The lines of the tabs: the key first, then messages in and messages out, and taking over. A project has one tab: a second one that has the key gets it,
-// and the first one's line is closed. Until a line has sent the key, nothing else of it is read, nothing starts for it, and it takes nothing over.
+// and the first one's line is closed. Until a line has sent the key, nothing else of it is read, nothing starts for it, and it takes nothing over. The
+// list of projects has a line of its own, and as many tabs as there are.
 
 /** The first message is no longer than this. */
 const FIRST_BYTES = 4 * 1024;
@@ -35,6 +36,12 @@ export interface Lines {
   open(id: string): { name: string; front: Front } | { gone: string } | undefined;
   /** while the project is being closed: resolves when that is done. `open` is asked after it */
   ending(id: string): Promise<void> | undefined;
+  /** the rows of the list */
+  list(): ListRow[];
+  /** takes a row whose folder is gone off the list */
+  remove(id: string): Promise<void>;
+  /** `run` after each change of the list, until what is returned is called */
+  onChange(run: () => void): () => void;
 }
 
 export interface SocketOptions {
@@ -73,8 +80,8 @@ export function createSocket({ projects, key, log, firstMs = FIRST_MS, changed =
     }
   }
 
-  /** A new line: its first message, in time, is the key. */
-  function greet(line: WebSocket, socket: Duplex, id: string): void {
+  /** A new line: its first message, in time, is the key. `id`: the project's, or `null` for the list. */
+  function greet(line: WebSocket, socket: Duplex, id: string | null): void {
     line.on("error", (e) => log(`the line to a tab: ${e.message}`));
     let read = 0;
     const count = (part: Buffer) => {
@@ -100,11 +107,35 @@ export function createSocket({ projects, key, log, firstMs = FIRST_MS, changed =
         changed();
       });
       changed();
-      void admit(line, id, frames).catch((e) => {
+      void (id === null ? admitList(line) : admit(line, id, frames)).catch((e) => {
         log(`a tab could not be served: ${String(e)}`);
         line.close(1011, "error");
       });
     });
+  }
+
+  async function admitList(line: WebSocket): Promise<void> {
+    const send = () => {
+      if (line.readyState === line.OPEN) line.send(JSON.stringify({ projects: projects.list() } satisfies ToShell));
+    };
+    const off = projects.onChange(() => {
+      try {
+        send();
+      } catch (e) {
+        log(`the list could not be sent: ${String(e)}`);
+      }
+    });
+    line.once("close", off);
+    line.on("message", (data) => {
+      let id: unknown;
+      try {
+        id = (JSON.parse(String(data)) as Partial<Remove>).remove;
+      } catch {
+        return log("a message of the list is not JSON");
+      }
+      if (typeof id === "string") void projects.remove(id).catch((e) => log(`a project could not be removed: ${String(e)}`));
+    });
+    send();
   }
 
   async function admit(line: WebSocket, id: string, frames: Frame[]): Promise<void> {
@@ -151,7 +182,7 @@ export function createSocket({ projects, key, log, firstMs = FIRST_MS, changed =
   return {
     /** how many tabs are there */
     count: () => known.size,
-    upgrade(request: IncomingMessage, socket: Duplex, head: Buffer, id: string): void {
+    upgrade(request: IncomingMessage, socket: Duplex, head: Buffer, id: string | null): void {
       sockets.handleUpgrade(request, socket, head, (line) => greet(line, socket, id));
     },
     close(): void {

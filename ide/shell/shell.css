@@ -27,9 +27,34 @@ iframe {
   border: 0;
 }
 
-iframe.sidebar {
+/* the project's name, a way to the list, above the sidebar */
+.side {
   flex: 0 0 300px;
+  display: flex;
+  flex-direction: column;
   border-right: 1px solid #2b2b2b;
+}
+
+a.project {
+  flex: none;
+  padding: 6px 12px;
+  overflow: hidden;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px solid #2b2b2b;
+}
+
+a.project:hover {
+  background: #2a2d2e;
+}
+
+iframe.sidebar {
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
 }
 
 iframe.canvas {
@@ -53,10 +78,88 @@ iframe.docs {
   text-align: center;
 }
 
-.notice p {
+.box {
   max-width: 420px;
   padding: 12px 20px;
   border: 1px solid #454545;
   border-radius: 6px;
   background: #252526;
+}
+
+.box p {
+  margin: 0;
+}
+
+.box button {
+  margin-top: 10px;
+}
+
+code {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #3a3a3a;
+  font: 12px Menlo, Monaco, Consolas, "Droid Sans Mono", "Courier New", monospace;
+}
+
+button {
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 2px;
+  background: #0e639c;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #1177bb;
+}
+
+.list {
+  height: 100%;
+  overflow: auto;
+  padding: 32px 40px;
+  box-sizing: border-box;
+}
+
+.list h1 {
+  font-size: 20px;
+}
+
+.list ul {
+  max-width: 900px;
+  padding: 0;
+  list-style: none;
+}
+
+.list li > a,
+.list li > div {
+  display: grid;
+  grid-template-columns: 12em 1fr 9em 6em;
+  gap: 16px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.list li > a:hover {
+  background: #2a2d2e;
+}
+
+.list .name {
+  font-weight: 600;
+}
+
+.list .path {
+  overflow: hidden;
+  color: #9d9d9d;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list div .name,
+.list div .when {
+  color: #9d9d9d;
 }

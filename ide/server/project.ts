@@ -100,7 +100,7 @@ export function createProject({ folder, store, link, log }: ProjectOptions): Pro
     async stop() {
       window?.dispose();
       await window?.stop();
-      store.flush();
+      store.close();
     },
   };
 }

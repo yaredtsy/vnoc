@@ -1,4 +1,4 @@
-import { type Frame, GONE, type Hello, KEY_ITEM, NO_KEY, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
+import { type Frame, GONE, type Hello, KEY_ITEM, type ListRow, NO_KEY, type Remove, TAKEN, type ToServer, type ToShell, UNKNOWN } from "../wire.ts";
 
 // The line to the server, and what goes between it and the frames. It decides nothing about V-NOC.
 
@@ -14,11 +14,13 @@ const RETRY_MS = [500, 1000, 2000, 5000];
 export interface LineEvents {
   /** `folder`: with `gone`, the one that is not there */
   state(state: Exclude<LineState, "open">, folder?: string): void;
-  /** the key was right: the frames are made now */
-  project(name: string): void;
-  show(message: Extract<ToShell, { show: string }>): void;
+  /** the line of a project, the key was right: the frames are made now */
+  project?(name: string): void;
+  show?(message: Extract<ToShell, { show: string }>): void;
   /** the pages the shell has open */
-  frames(): Frame[];
+  frames?(): Frame[];
+  /** the line of the list, the key was right */
+  projects?(rows: ListRow[]): void;
 }
 
 export interface Line {
@@ -28,6 +30,8 @@ export interface Line {
   focus(page: Frame): void;
   /** the shell takes a page's frame away */
   close(page: Frame): void;
+  /** on the list: takes a row away */
+  remove(id: string): void;
 }
 
 export function connect(address: string, events: LineEvents): Line {
@@ -40,7 +44,7 @@ export function connect(address: string, events: LineEvents): Line {
   /** no line is up or being made, and one may be */
   let idle = false;
 
-  const send = (message: ToServer) => {
+  const send = (message: ToServer | Remove) => {
     if (admitted && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
   };
   const front = () => send({ front: document.visibilityState === "visible" });
@@ -54,16 +58,21 @@ export function connect(address: string, events: LineEvents): Line {
   });
 
   const receive = (message: ToShell) => {
+    if ("projects" in message) {
+      tries = 0;
+      admitted = true;
+      return events.projects?.(message.projects);
+    }
     if ("project" in message) {
       tries = 0;
       // the frames of before a break say nothing on the new line: they are loaded again
       frames.clear();
       admitted = true;
       front();
-      return events.project(message.project);
+      return events.project?.(message.project);
     }
     if ("gone" in message) return events.state("gone", message.gone);
-    if ("show" in message) return events.show(message);
+    if ("show" in message) return events.show?.(message);
     frames.get(message.to)?.contentWindow?.postMessage(message.message, location.origin);
   };
 
@@ -73,7 +82,7 @@ export function connect(address: string, events: LineEvents): Line {
     admitted = false;
     const key = localStorage.getItem(KEY_ITEM) ?? "";
     socket = new WebSocket(address);
-    socket.onopen = () => socket.send(JSON.stringify({ key, frames: events.frames() } satisfies Hello));
+    socket.onopen = () => socket.send(JSON.stringify({ key, frames: events.frames?.() ?? [] } satisfies Hello));
     socket.onmessage = (e) => receive(JSON.parse(e.data as string) as ToShell);
     socket.onclose = (e) => {
       admitted = false;
@@ -107,5 +116,6 @@ export function connect(address: string, events: LineEvents): Line {
     close: (page) => {
       if (frames.delete(page)) send({ closed: page });
     },
+    remove: (id) => send({ remove: id }),
   };
 }

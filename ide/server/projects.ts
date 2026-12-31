@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 
 import type { CoreLink } from "@vnoc/host/core.ts";
 
+import type { ListRow } from "../wire.ts";
 import { createStore } from "./editor/store.ts";
 import { type Home, isObject } from "./home.ts";
 import { type Project, createProject } from "./project.ts";
@@ -33,6 +35,9 @@ const FILE = "projects.json";
 const isRow = (row: unknown): row is Row =>
   isObject(row) && typeof row.id === "string" && /^[0-9a-f]{12}$/.test(row.id) && typeof row.path === "string" && typeof row.lastOpened === "string" && typeof row.trusted === "boolean";
 const isList = (value: unknown): value is { version: 1; projects: Row[] } => isObject(value) && value.version === 1 && Array.isArray(value.projects) && value.projects.every(isRow);
+
+/** A folder of the person's own is shown from `~`. */
+const shownPath = (folder: string) => (folder.startsWith(os.homedir() + path.sep) ? `~${folder.slice(os.homedir().length)}` : folder);
 
 const isFolder = (folder: string) => {
   try {
@@ -101,6 +106,13 @@ export function createProjects({ home, link, log, tell, idleMs = IDLE_PROJECT_MS
     held.timer = setTimeout(() => close(id), idleMs);
   };
 
+  /** those that are told when the list is another one */
+  const watchers = new Set<() => void>();
+  const save = (projects: Row[]) => {
+    home.write(FILE, { version: 1, projects });
+    for (const watcher of watchers) watcher();
+  };
+
   const front = (id: string, held: Held): Front => ({
     connect(send, frames) {
       clearTimeout(held.timer);
@@ -122,7 +134,7 @@ export function createProjects({ home, link, log, tell, idleMs = IDLE_PROJECT_MS
       const list = rows();
       const held = list.find((r) => r.id === id);
       const added: Row = { id, path: folder, lastOpened: new Date().toISOString(), trusted: held?.trusted ?? false };
-      home.write(FILE, { version: 1, projects: held ? list.map((r) => (r === held ? added : r)) : [...list, added] });
+      save(held ? list.map((r) => (r === held ? added : r)) : [...list, added]);
       return added;
     },
     open(id) {
@@ -142,6 +154,25 @@ export function createProjects({ home, link, log, tell, idleMs = IDLE_PROJECT_MS
       return { name: path.basename(known.path), front: front(id, held) };
     },
     ending: (id) => closing.get(id),
+    list: () =>
+      rows()
+        .sort((a, b) => b.lastOpened.localeCompare(a.lastOpened))
+        .map((r) => ({ id: r.id, name: path.basename(r.path), path: shownPath(r.path), lastOpened: r.lastOpened, found: isFolder(r.path) })),
+    async remove(id) {
+      const known = row(id);
+      if (!known || isFolder(known.path)) return;
+      // its window writes what it remembers when it closes: that comes before the file is removed
+      close(id);
+      await closing.get(id);
+      if (isFolder(known.path)) return;
+      home.remove(`windows/${id}.json`);
+      save(rows().filter((r) => r.id !== id));
+      log(`removed ${known.path} from the list`);
+    },
+    onChange(run) {
+      watchers.add(run);
+      return () => void watchers.delete(run);
+    },
     openFolders: () => [...open.values()].map((held) => held.folder),
     openCount: () => open.size + closing.size,
     async stop() {

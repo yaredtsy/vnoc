@@ -5,8 +5,11 @@ import { createRoot } from "react-dom/client";
 
 import type { Frame } from "../wire.ts";
 import { type Line, type LineState, connect } from "./frames.ts";
+import { List } from "./list.tsx";
+import { NO_KEY_SENTENCE, Notice } from "./notice.tsx";
 
-// The page around the pages (docs/38-standalone/04-the-shell.md): the sidebar, the canvas, and the docs page when it is opened, each in a frame.
+// The page around the pages (docs/38-standalone/04-the-shell.md): the sidebar, the canvas, and the docs page when it is opened, each in a frame. At `/`
+// the same bundle is the list of projects.
 
 /** `/p/<id>/` */
 const HOME = location.pathname;
@@ -65,13 +68,18 @@ function Shell() {
   }, [docs]);
 
   if (state === "taken") return <Notice text="This project is open in another tab." />;
-  if (state === "refused") return <Notice text="Run `vnoc ui` in your project to open this page." />;
+  if (state === "refused") return <Notice text={NO_KEY_SENTENCE} />;
   if (state === "gone") return <Notice text={`\`${folder}\` is not there any more.`} />;
   return (
     <>
       {generation > 0 && (
         <main>
-          <PageFrame key={`sidebar ${generation}`} page="sidebar" title={`${name}: structure`} line={line} />
+          <div className="side">
+            <a className="project" href="/" title="All projects">
+              {name}
+            </a>
+            <PageFrame key={`sidebar ${generation}`} page="sidebar" title={`${name}: structure`} line={line} />
+          </div>
           <PageFrame key={`canvas ${generation}`} page="canvas" title={`${name}: canvas`} line={line} />
           {docs !== null && <PageFrame key={`docs ${generation}`} page="docs" title={`${name}: docs`} query={docs} line={line} />}
         </main>
@@ -87,17 +95,9 @@ function PageFrame({ page, title, query = "", line }: { page: Frame; title: stri
   return <iframe ref={frame} className={page} title={title} src={`${HOME}frame/${page}${query}`} />;
 }
 
-function Notice({ text }: { text: string }) {
-  return (
-    <div className="notice" role="alert">
-      <p>{text}</p>
-    </div>
-  );
-}
-
 window.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "s") e.preventDefault();
 });
 
 const root = document.getElementById("root")!;
-createRoot(root).render(<Shell />);
+createRoot(root).render(HOME === "/" ? <List /> : <Shell />);

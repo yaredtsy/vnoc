@@ -101,6 +101,8 @@ async function open(t: TestContext, { firstMs }: { firstMs?: number } = {}) {
   const folder = path.join(dist, "My Project");
   const id = projectId(folder);
   const added: string[] = [];
+  const removed: string[] = [];
+  const watchers = new Set<() => void>();
   const logged: string[] = [];
   /** the lines that were given a project, by the pages each said it had */
   const had: string[][] = [];
@@ -110,6 +112,12 @@ async function open(t: TestContext, { firstMs }: { firstMs?: number } = {}) {
   const projects: Lines & Pick<Projects, "add" | "openFolders"> = {
     ending: () => undefined,
     openFolders: () => ["/open/one"],
+    list: () => [{ id, name: "My Project", path: folder, lastOpened: "", found: true }],
+    remove: async (asked) => void removed.push(asked),
+    onChange: (run) => {
+      watchers.add(run);
+      return () => void watchers.delete(run);
+    },
     add: (asked) => (added.push(asked), { id, path: asked, lastOpened: "", trusted: false }),
     open: (asked) => {
       looked++;
@@ -158,7 +166,7 @@ async function open(t: TestContext, { firstMs }: { firstMs?: number } = {}) {
     if (key !== null) line.once("open", () => line.send(JSON.stringify({ key, frames })));
     return { line, got, opened, closed };
   };
-  return { server, url, get, folder, id, projects, added, logged, said, sends, tab, had, looked: () => looked, stops: () => stops, gone: () => gone, vanish: () => void (vanished = true) };
+  return { server, url, get, folder, id, projects, removed, watchers, added, logged, said, sends, tab, had, looked: () => looked, stops: () => stops, gone: () => gone, vanish: () => void (vanished = true) };
 }
 
 async function until(check: () => boolean) {
@@ -194,7 +202,11 @@ test("the shell, a page in its frame, and a file", async (t) => {
     assert.ok(!(await plain(`${home}${below}`)).includes("My Project"));
   }
   assert.equal((await get("/p/nothing/")).status, 404);
-  assert.match((await get("/")).body, /^Run `vnoc ui` in your project to open it\./);
+  // the list at `/` is the same HTML, with no name in it, and no window that opened one of these can post to it. A frame has no such header
+  const list = await get("/");
+  assert.equal(await plain("/"), await plain(home));
+  for (const answer of [shell, list]) assert.equal(answer.headers["cross-origin-opener-policy"], "same-origin");
+  assert.equal(page.headers["cross-origin-opener-policy"], undefined);
 });
 
 test("nothing outside the folders of the pages is served", async (t) => {
@@ -241,6 +253,7 @@ test("`/enter/`: a GET gives the key once; a used, an old and an invented ticket
 
   const entered = await get(address.pathname);
   assert.equal(entered.status, 200, "nothing before used it up");
+  assert.equal(entered.headers["cross-origin-opener-policy"], "same-origin");
   assert.ok(entered.body.includes(`localStorage.setItem("vnoc:key", "${KEY}"); location.replace("/p/${id}/");`));
   const policy = String(entered.headers["content-security-policy"]);
   assert.match(policy, /^default-src 'none'; script-src 'nonce-[^']+'; frame-ancestors 'none'$/);
@@ -421,4 +434,38 @@ test("a port that is taken gives a free one", async (t) => {
   const other = await listen({ dist: os.tmpdir(), port: Number(url.port), log: () => {}, projects, token: TOKEN, key: KEY });
   t.after(() => other.stop());
   assert.notEqual(String(other.port), url.port);
+});
+
+test("the line of the list: the key first, then the rows, again after each change, and `remove`", async (t) => {
+  const { url, id, folder, removed, watchers, looked } = await open(t);
+  const line = (first?: string) => {
+    const socket = new WebSocket(`ws://${url.host}/socket`, { origin: url.origin });
+    const got: unknown[] = [];
+    socket.on("message", (data) => got.push(JSON.parse(String(data))));
+    socket.once("open", () => first !== undefined && socket.send(first));
+    return { socket, got, closed: new Promise<number>((resolve) => socket.once("close", resolve)) };
+  };
+  for (const bad of [JSON.stringify({ remove: id }), JSON.stringify({ key: "w".repeat(43), frames: [] })]) {
+    const stranger = line(bad);
+    assert.equal(await stranger.closed, NO_KEY);
+    assert.deepEqual(stranger.got, []);
+  }
+  assert.deepEqual([removed, watchers.size], [[], 0]);
+
+  const first = line(JSON.stringify({ key: KEY, frames: [] }));
+  const second = line(JSON.stringify({ key: KEY, frames: [] }));
+  await until(() => first.got.length === 1 && second.got.length === 1);
+  const rows = { projects: [{ id, name: "My Project", path: folder, lastOpened: "", found: true }] };
+  assert.deepEqual(first.got, [rows], "both tabs have it: none takes it from the other");
+  watchers.forEach((watcher) => watcher());
+  await until(() => first.got.length === 2 && second.got.length === 2);
+  first.socket.send("not JSON");
+  first.socket.send(JSON.stringify({ remove: 7 }));
+  first.socket.send(JSON.stringify({ remove: id }));
+  await until(() => removed.length === 1);
+  assert.deepEqual(removed, [id]);
+  first.socket.close();
+  second.socket.close();
+  await until(() => watchers.size === 0);
+  assert.equal(looked(), 0, "no project is opened by the list");
 });

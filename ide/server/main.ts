@@ -131,7 +131,7 @@ export function serveOn(server: HttpServer, { dist, projects, token, key, log, f
   });
   server.on("upgrade", (request, socket, head) => {
     socket.on("error", () => {});
-    const id = /^\/p\/([0-9a-f]{12})\/socket$/.exec(request.url ?? "")?.[1];
+    const id = request.url === "/socket" ? null : /^\/p\/([0-9a-f]{12})\/socket$/.exec(request.url ?? "")?.[1];
     const verdict = guard(request, { port: at, token, upgrade: true });
     if (verdict === null && id !== undefined) return sockets.upgrade(request, socket, head, id);
     log(`refused a WebSocket at ${shown(request.url)}: ${verdict !== null && "why" in verdict ? verdict.why : "there is no such line"}`);

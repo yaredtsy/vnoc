@@ -9,6 +9,8 @@ const LATER_MS = 500;
 export interface KeptStore extends Store {
   /** writes now what is not written yet */
   flush(): void;
+  /** `flush`, and nothing is written from here on: what a window that ended still says does not come over the file */
+  close(): void;
 }
 
 /** Through JSON, as VS Code keeps it: what is read is a copy. `tell`: the file cannot be written. */
@@ -16,6 +18,7 @@ export function createStore(home: Home, name: string, tell: (line: string) => vo
   const held = new Map(Object.entries(home.read(name, isObject) ?? {}).map(([key, value]) => [key, JSON.stringify(value)]));
   let timer: NodeJS.Timeout | undefined;
   let changed = false;
+  let ended = false;
 
   const flush = () => {
     clearTimeout(timer);
@@ -35,11 +38,16 @@ export function createStore(home: Home, name: string, tell: (line: string) => vo
       return text === undefined ? undefined : JSON.parse(text);
     },
     set: (key, value) => {
+      if (ended) return;
       if (value === undefined) held.delete(key);
       else held.set(key, JSON.stringify(value));
       changed = true;
       timer ??= setTimeout(flush, laterMs); // not started again by a later change: none waits longer than this
     },
     flush,
+    close: () => {
+      flush();
+      ended = true;
+    },
   };
 }
