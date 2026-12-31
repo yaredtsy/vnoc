@@ -128,3 +128,12 @@ test("a core that does not end is killed", async (t) => {
   await link.stop();
   assert.ok(!alive(pids()[0]));
 });
+
+// the library throws where nobody can catch it when a write to a process fails: the server, with every project of it, would end
+test("a core that cannot be started fails the start, and nothing is left unhandled", async (t) => {
+  const link = new ProcessLink({ command: path.join(os.tmpdir(), "vnoc-there-is-no-core"), args: ["--stdio"], initializationOptions: () => ({}), log: () => {} });
+  t.after(() => link.stop());
+  await assert.rejects(link.start(), /could not be started/);
+  await assert.rejects(link.request("echo"), /could not be started/);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+});

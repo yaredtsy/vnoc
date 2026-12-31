@@ -24,6 +24,16 @@ export interface ProcessLinkOptions {
   killAfterMs?: number;
 }
 
+/**
+ * A write that fails rejects nothing. `vscode-jsonrpc` 8.2.0 throws such a failure again where nobody can catch it, which would end the server and every
+ * project of it. It is logged by the library, and what was asked fails when the process has ended.
+ */
+class Writer extends StreamMessageWriter {
+  override write(...message: Parameters<StreamMessageWriter["write"]>): Promise<void> {
+    return super.write(...message).catch(() => {});
+  }
+}
+
 /** One core process. */
 interface Run {
   child: ChildProcess;
@@ -160,7 +170,7 @@ export class ProcessLink implements CoreLink {
     const child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32", windowsHide: true });
     child.stdin!.on("error", () => {}); // a write to a core that has just died: its end says so
     createInterface({ input: child.stderr! }).on("line", (line) => log(line));
-    const connection = createMessageConnection(new StreamMessageReader(child.stdout!), new StreamMessageWriter(child.stdin!), {
+    const connection = createMessageConnection(new StreamMessageReader(child.stdout!), new Writer(child.stdin!), {
       error: log,
       warn: log,
       info: log,
