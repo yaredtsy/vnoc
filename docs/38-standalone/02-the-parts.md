@@ -85,7 +85,7 @@ extension/src/
 
 ## The interfaces
 
-A step writes only the members it uses: S2 those marked S2, S5 the rest. When the code needs another shape, the step changes this block in the same commit.
+A step writes only the members it uses: S2 those marked S2, S3a those marked S3a, S5 the rest. When the code needs another shape, the step changes this block in the same commit.
 
 ```ts
 /** What a window of V-NOC needs from the program it runs in. */
@@ -100,6 +100,8 @@ export interface Editor {
   /** a key that the menus' `when` reads (`vnoc.hasMissing`) */
   setKey(key: string, value: unknown): void;                                     // S2
   log(line: string): void;                                                       // S2
+  /** where a click in the tree shows the node: the setting `vnoc.sidebar.click` */
+  treeClick(): "auto" | "code" | "canvas";                                       // S3a
   copy(text: string): Promise<void>;                                             // S2
   /** the tour's item at the foot (`▶ Tour 3/10`); null hides it */
   tourStatus(text: string | null): void;                                         // S2
@@ -117,16 +119,18 @@ export interface Files {
   text(path: string): Promise<string>;                                           // S2
   /** the files with unsaved changes. Always [] where there is no editor */
   dirty(): string[];                                                             // S2
-  open(path: string): Promise<Doc>;
-  exists(path: string): Promise<boolean>;
+  open(path: string): Promise<Doc>;                                              // S3a
+  exists(path: string): Promise<boolean>;                                        // S3a
   move(from: string, to: string): Promise<void>;
 }
 
-export interface Doc {
+export interface Doc {                                                           // S3a, but `replace`
   readonly version: number;
   readonly dirty: boolean;
   readonly eol: "\n" | "\r\n";
   text(range?: Range): string;
+  /** one line, without its end. A line past the last is the last */
+  line(n: number): string;
   /** false: the text is not what was read, and nothing was written */
   replace(range: Range, text: string): Promise<boolean>;
   save(): Promise<boolean>;
@@ -146,7 +150,10 @@ export interface Show {
   /** a file, to read or edit. `beside`: next to the canvas */
   file(path: string, how?: { beside?: boolean }): Promise<void>;                 // S2
   url(url: string): Promise<void>;                                               // S2
-  code(path: string, range: Range | null, how?: { beside?: boolean; keepFocus?: boolean }): Promise<void>;
+  /** code, with `range` selected. `glance`: a click in the tree, which takes neither the keyboard nor a tab for good. `follow`: only where code is in view beside the canvas already */
+  code(path: string, range: Range | null, how?: { glance?: boolean; follow?: boolean }): Promise<void>;   // S3a
+  /** a folder, where the side shows folders */
+  folder(path: string): Promise<void>;                                           // S3a
   /** two texts beside each other */
   diff(left: { title: string; text: string }, path: string): Promise<void>;
   /** the file against the last commit */
@@ -156,9 +163,15 @@ export interface Show {
 export interface Pages {
   /** to every open page */
   emit<E extends keyof Events>(name: E, data: Events[E]): void;                  // S2
-  open(page: Page): void;                                                        // S2
+  open(page: Page, how?: { keepFocus?: boolean }): void;                         // S2, `how` S3a
+  /** the docs page, pinned to a node, with one doc of it chosen */
+  openDocs(node: string, doc?: string): void;                                    // S3a
+  /** the sidebar comes up. Resolves when its page has drawn, so that an event sent then is heard */
+  openSidebar(): Promise<void>;                                                  // S3a
   /** open, or a tab of it waits to be shown */
   isOpen(page: Page): boolean;                                                   // S2
+  /** its page runs. A tab that waits to be shown does not */
+  isRunning(page: Page): boolean;                                                // S3a
   isVisible(page: Page): boolean;                                                // S2
 }
 
@@ -198,11 +211,11 @@ and writes, all with the synchronous calls, and answers `false` when the text is
 | `session` `callTree` `draftCopy` `docs` | `host/`, over `Store`, `Files`, `Show`, an `AbortSignal` and a small emitter | S2 |
 | `core` | `host/core.ts` (what is held), `extension/src/coreLink.ts` (the client), `extension/src/watch.ts` (the watcher) | S2 |
 | `extension` | the wiring goes to `host/window.ts`. `activate()` and the test API stay | S2 |
-| `commands` | the functions go to `host/commands/`. Reading a `Uri` and the cursor stays, in `extension/src/arguments.ts` | S5 |
+| `commands` | the functions go to `host/commands/`: what a page asks for in S3a, the menus and Save in S5. Reading a `Uri` and the cursor stays, in `extension/src/arguments.ts` | S3a, S5 |
 | `addDoc` `relink` `trash` `writeId` | `host/commands/`, over `Dialogs` and `Files` | S5 |
 | `attentionView` | the rows go to `host/attention.ts`; the tree view stays | S5 |
 | `surfaces` `sidebarSlot` `sidebarView` `dirtyWatch` `draftDocs` `files` `progress` | `extension/src/editor/`, as VS Code's side | S2, S5 |
 | `cliInstall` `cliSetup` `agentsJson` `help` `report` `links` | stay | |
 
-**The window suite is the safety net.** The extension must behave the same after S1, S2 and S5, and the suite's test API keeps its names. A step
+**The window suite is the safety net.** The extension must behave the same after S1, S2, S3a and S5, and the suite's test API keeps its names. A step
 that has to change a window test (other than an import) stops and says why.

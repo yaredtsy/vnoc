@@ -35,7 +35,10 @@ events it sent. That test is the proof that the cut is right.
 
 ## S3. The first page in a browser
 
-`ide/`: the launcher with `ui`, a server for one project, the bridge, the shell with two frames, the files, the WebSocket. It listens on 127.0.0.1 and checks
+**S3a, still in the extension.** What a page asks for and a command answers today moves to `host/commands/`: a click on a row, the code of a card, Go to Code, a doc, a tour. The browser needs these
+before it needs a menu, and it must not get a second copy of them. **Done when** the window suite passes, unchanged, and `host/window.test.ts` does each with the pretend editor.
+
+**S3b, the browser.** `ide/`: the launcher with `ui`, a server for one project, the bridge, the shell with two frames, the files, the WebSocket. It listens on 127.0.0.1 and checks
 `Host` and `Origin` from its first commit; the rest of the guard is S4. The programs come from `VNOC_PROGRAMS`.
 
 **Done when** `node ide/dist/vnoc.js ui` in a copy of a real project shows the tree and the canvas, a search shows its node, a call tree opens, a card shows its code, a
@@ -51,7 +54,7 @@ process. And the guard has been read by a second session that did not write it (
 
 ## S5. Menus and dialogs
 
-`host/commands/`, `host/attention.ts`, `shared/when.ts`. The shell gets the menu, the messages, the pick, the input, Needs Attention, the foot. *Add Doc*, *Ask for a
+The rest of `host/commands/`, `host/attention.ts`, `shared/when.ts`. The shell gets the menu, the messages, the pick, the input, Needs Attention, the foot. *Add Doc*, *Ask for a
 Tour*, *Pin*, *Relink*, *Write ID*, *Remove* and *Restore* work.
 
 **Done when** the window suite passes, unchanged, and in the browser every entry of the node, call, tour and empty-space menus does what its name says. A test lists the
@@ -68,7 +71,7 @@ the file's line numbers; a click on the file's name shows the file; `⌘F` finds
 ## S7. Edit and save
 
 `files.ts` writes. Cards and the code editor take typing. The editor gets tabs and the rest of the keys of 04 §5. Drafts, conflict, *gone*, the question about a lost ID,
-Show Diff. The browser cannot ask to save when a tab closes, so the drafts are kept and the next visit offers them, as VS Code does after a reload.
+Show Diff. The browser cannot ask to save when a tab closes, so the drafts are kept and the next visit offers them, as VS Code does after a reload (`drafts.atStart()`, which each side calls).
 
 **Done when:**
 
