@@ -108,6 +108,12 @@ test("which page is open, runs and can be seen", async () => {
   pages.gone();
   assert.deepEqual([pages.isOpen("canvas"), pages.isRunning("canvas")], [false, false]);
 
+  // a docs page the shell still has after a broken line speaks, and is open again
+  pages.connect(() => {});
+  assert.equal(pages.isOpen("docs"), false);
+  pages.heard("docs");
+  assert.deepEqual([pages.isOpen("docs"), pages.isRunning("docs")], [true, true]);
+
   // openSidebar ends when the sidebar draws, or by itself
   await pages.openSidebar();
   let done = false;

@@ -61,10 +61,11 @@ export class BrowserPages implements Pages {
     if (page === "sidebar") this.sidebarHasDrawn = false;
   }
 
-  /** A message of a page: it listens now. */
+  /** A message of a page: its frame is there and listens now (a docs page that was open comes back by itself when the line does). */
   heard(page: Frame): void {
     const held = this.frames[page];
-    if (held.listening || !held.open) return;
+    held.open = true;
+    if (held.listening) return;
     held.listening = true;
     for (const message of held.kept.splice(0)) this.send?.(message);
   }

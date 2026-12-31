@@ -1,2 +1,90 @@
-// The page around the pages (docs/38-standalone/04-the-shell.md).
-export {};
+import "./shell.css";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+
+import type { Frame } from "../wire.ts";
+import { type Line, type LineState, connect } from "./frames.ts";
+
+// The page around the pages (docs/38-standalone/04-the-shell.md): the sidebar, the canvas, and the docs page when it is opened, each in a frame.
+
+/** `/p/<id>/` */
+const HOME = location.pathname;
+/** that the docs page is open: a reload of the browser's tab is where it was */
+const DOCS_KEY = `vnoc:${HOME}docs`;
+
+function Shell({ name }: { name: string }) {
+  const [state, setState] = useState<LineState>("connecting");
+  /** how many times the line came up: the frames are made again each time. 0: there are none yet */
+  const [generation, setGeneration] = useState(0);
+  /** the query of the docs frame's address; `null`: the docs page is not open */
+  const [docs, setDocs] = useState<string | null>(() => (sessionStorage.getItem(DOCS_KEY) === null ? null : ""));
+  const line = useRef<Line | null>(null);
+
+  useEffect(() => {
+    line.current ??= connect(`ws://${location.host}${HOME}socket`, {
+      state: (next) => {
+        setState(next);
+        if (next !== "open") return;
+        setGeneration((n) => n + 1);
+        // a docs page made again keeps its pin itself: what it was first opened with would take it back
+        setDocs((query) => (query === null ? null : ""));
+      },
+      show: (message) => {
+        if (message.show === "url") {
+          if (/^https?:\/\//i.test(message.url)) window.open(message.url, "_blank", "noopener,noreferrer");
+        } else if (message.show === "copy") {
+          navigator.clipboard.writeText(message.text).catch((e) => console.warn("V-NOC: the browser did not take the text", e));
+        } else if (message.show === "close") {
+          if (message.page !== "docs") return;
+          line.current?.close("docs");
+          setDocs(null);
+        } else if (message.page === "docs") {
+          const query = new URLSearchParams({ ...(message.node === undefined ? {} : { node: message.node }), ...(message.doc === undefined ? {} : { doc: message.doc }) });
+          setDocs((held) => held ?? (query.size > 0 ? `?${query}` : ""));
+          if (!message.keepFocus) line.current?.focus("docs");
+        } else if (!message.keepFocus) line.current?.focus(message.page);
+      },
+    });
+  }, []);
+
+  useEffect(() => {
+    if (docs === null) sessionStorage.removeItem(DOCS_KEY);
+    else sessionStorage.setItem(DOCS_KEY, "open");
+  }, [docs]);
+
+  if (state === "taken") return <Notice text="This project is open in another tab." />;
+  return (
+    <>
+      {generation > 0 && (
+        <main>
+          <PageFrame key={`sidebar ${generation}`} page="sidebar" title={`${name}: structure`} line={line} />
+          <PageFrame key={`canvas ${generation}`} page="canvas" title={`${name}: canvas`} line={line} />
+          {docs !== null && <PageFrame key={`docs ${generation}`} page="docs" title={`${name}: docs`} query={docs} line={line} />}
+        </main>
+      )}
+      {state === "lost" && <Notice text="V-NOC does not answer. Trying again… If it was stopped, run `vnoc ui` to start it again." />}
+    </>
+  );
+}
+
+function PageFrame({ page, title, query = "", line }: { page: Frame; title: string; query?: string; line: React.RefObject<Line | null> }) {
+  // the same function each time: React would take the frame away and give it back on every draw
+  const frame = useCallback((element: HTMLIFrameElement | null) => line.current?.frame(page, element), [page, line]);
+  return <iframe ref={frame} className={page} title={title} src={`${HOME}frame/${page}${query}`} />;
+}
+
+function Notice({ text }: { text: string }) {
+  return (
+    <div className="notice" role="alert">
+      <p>{text}</p>
+    </div>
+  );
+}
+
+window.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "s") e.preventDefault();
+});
+
+const root = document.getElementById("root")!;
+createRoot(root).render(<Shell name={root.dataset.name ?? "V-NOC"} />);

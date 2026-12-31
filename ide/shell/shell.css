@@ -1,0 +1,62 @@
+/* Dark only; the themes are S6 (docs/38-standalone/04-the-shell.md §4). The colours are the fallbacks of webview/src/tokens.css. */
+html {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: #1e1e1e;
+  color: #cccccc;
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, Ubuntu, "Droid Sans", sans-serif;
+}
+
+main {
+  display: flex;
+  height: 100%;
+}
+
+iframe {
+  height: 100%;
+  border: 0;
+}
+
+iframe.sidebar {
+  flex: 0 0 300px;
+  border-right: 1px solid #2b2b2b;
+}
+
+iframe.canvas {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+iframe.docs {
+  flex: 0 0 420px;
+  border-left: 1px solid #2b2b2b;
+}
+
+.notice {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(30 30 30 / 85%);
+  text-align: center;
+}
+
+.notice p {
+  max-width: 420px;
+  padding: 12px 20px;
+  border: 1px solid #454545;
+  border-radius: 6px;
+  background: #252526;
+}
