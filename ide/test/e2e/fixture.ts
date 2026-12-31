@@ -15,13 +15,20 @@ export const NOTE_TEXT = `It hands the number to inc before the ${NOTE_WORD} hel
 export const PAGE_WORD = "quokka";
 export const PAGE_TITLE = "How the number flows";
 export const SCRIPT_TEXT = "the script ran";
+/** What the doc's script says when neither its own storage nor the shell's, where the key is, is open to it. */
+export const NO_STORAGE_TEXT = "its own storage: SecurityError, the shell's: SecurityError";
 export const TOUR_TITLE = "How a number is counted";
 export const STOPS = ["uses_lib", "helper", "inc"];
 
 const PAGE = `<!doctype html>
 <html><head><title>${PAGE_TITLE}</title></head>
 <body><h1>${PAGE_TITLE}</h1><p>A ${PAGE_WORD} follows the number.</p><p id="ran">the script did not run</p>
-<script>document.getElementById("ran").textContent = "${SCRIPT_TEXT}";</script>
+<p id="storage">the storage was not tried</p>
+<script>
+document.getElementById("ran").textContent = "${SCRIPT_TEXT}";
+function read(storage) { try { return String(storage().getItem("vnoc:key")); } catch (e) { return e.name; } }
+document.getElementById("storage").textContent = "its own storage: " + read(function () { return localStorage; }) + ", the shell's: " + read(function () { return window.top.localStorage; });
+</script>
 </body></html>
 `;
 
@@ -52,4 +59,11 @@ export function makeProject(folder: string, programs: string): void {
   vnoc(["tour", "finish", id]);
   git("add", "-A");
   git("commit", "-q", "-m", "docs and a tour");
+}
+
+/** A second project, small and unlike the first. */
+export function makeOtherProject(folder: string): void {
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, "other.py"), "def lonely():\n    return 1\n");
+  execFileSync("git", ["init", "-q"], { cwd: folder, stdio: "ignore" });
 }
