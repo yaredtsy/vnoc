@@ -42,6 +42,7 @@ host/                          package @vnoc/host, private
   core.ts                      the running core and its last structure, over a CoreLink
   session.ts  callTree.ts  draftCopy.ts  docs.ts  dirtyFiles.ts
   signal.ts                    an event with listeners, as VS Code's EventEmitter delivers it
+  ending.ts                    after `dispose()` a window says nothing: the side and the core are reached through this
   watchRules.ts                which files that changed the core is told of
   relay.ts  tours.ts  tourActions.ts  saveDraft.ts  askAgain.ts  trustNotice.ts  addDocBox.ts
   commands/                    one file for each group, as the menus are grouped

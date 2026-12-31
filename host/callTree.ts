@@ -177,6 +177,12 @@ export class CallTrees {
     this.scheduler.retry(key);
   }
 
+  /** The window is going: what is on its way is cancelled, no timer is left, and the progress line ends. */
+  dispose(): void {
+    this.scheduler.dispose();
+    this.endProgress?.();
+  }
+
   /** Resolves when the entry's tree has arrived, or its request failed. It does not resolve when the request is cancelled. */
   settled(key: string): Promise<Settled> {
     const held = this.scheduler.tree(key);

@@ -9,6 +9,7 @@ import { Core, type CoreLink } from "./core.ts";
 import { Docs } from "./docs.ts";
 import { DraftCopy } from "./draftCopy.ts";
 import type { Editor } from "./editor.ts";
+import { editorUntil, linkUntil } from "./ending.ts";
 import { type Deps, createHandlers } from "./relay.ts";
 import { SessionStore } from "./session.ts";
 import { Signal } from "./signal.ts";
@@ -63,7 +64,12 @@ export type VnocWindow = ReturnType<typeof createWindow>;
  * Makes the pieces of a window and wires them. It sends nothing to a page and awaits nothing: the pages are made after it, from its `handlers`, and `start()`
  * is called when they can be made. A side that listens to a piece here listens after the window does.
  */
-export function createWindow({ editor, link, actions, trail }: WindowOptions) {
+export function createWindow({ editor: side, link: line, actions, trail }: WindowOptions) {
+  // after `dispose()` the pieces say nothing: they are given the side and the core only through these (`ending.ts`)
+  let ended = false;
+  const editor = editorUntil(side, () => ended);
+  const link = linkUntil(line, () => ended);
+
   const emit: Editor["pages"]["emit"] = (name, data) => editor.pages.emit(name, data);
 
   /** The core has a new index: every open page asks for the new structure. */
@@ -75,7 +81,7 @@ export function createWindow({ editor, link, actions, trail }: WindowOptions) {
 
   /** What the session has open or selected, or a tree that arrived, changes which call trees are wanted. */
   const wantCalls = (byPerson = false) => {
-    if (core.tree) callTrees.update(session.get(), core.tree, byPerson);
+    if (core.tree && !ended) callTrees.update(session.get(), core.tree, byPerson);
   };
 
   // the call trees first: the session's lookup of what a call id points at reads them
@@ -169,6 +175,7 @@ export function createWindow({ editor, link, actions, trail }: WindowOptions) {
 
   // every change of the session goes to the open pages, whole: the canvas, the docs tab and the sidebar each draw what they need of it
   session.onChange(({ next, intent }) => {
+    if (ended) return; // `tours.sync()` would start its timers again
     emit("session", next);
     wantCalls(OPENS.has(intent.type));
     tours.sync(); // a tour became this window's tour context, or its context closed
@@ -249,10 +256,12 @@ export function createWindow({ editor, link, actions, trail }: WindowOptions) {
       tours.start(); // the list, so that a tour that appears later is known as new
     },
 
-    /** The window is going: the core is told the tour is not shown any more. Called before `stop()`. */
+    /** The window is going: the core is told the tour is not shown any more, and after that the window says nothing. Called before `stop()`. */
     dispose(): void {
-      tours.dispose();
+      tours.dispose(); // first: its goodbye to the core is still sent
+      callTrees.dispose();
       docs.dispose();
+      ended = true;
     },
 
     /** Stops the core. */

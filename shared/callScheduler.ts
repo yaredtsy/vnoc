@@ -156,6 +156,17 @@ export class CallScheduler {
     this.pump();
   }
 
+  /** The end: what is in flight is cancelled and says nothing, and no timer is left. */
+  dispose(): void {
+    this.wanted = [];
+    this.probeWanted = [];
+    for (const r of this.running.values()) r.controller.abort();
+    this.running.clear();
+    this.cancelProbe();
+    if (this.timer !== undefined) this.o.clock.clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
   // ── inside ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
   /**

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import * as path from "node:path";
 import { type TestContext, test } from "node:test";
 
 import type { Draft, Events, LanguageInfo, Page, StructureResult, TreeNode } from "@vnoc/shared/messages";
@@ -11,13 +12,15 @@ import { type WindowActions, createWindow } from "./window.ts";
 // A window of V-NOC in no editor: a pretend one that records what it is told and answers dialogs from a list, and a pretend line to the core that answers from
 // small data. A page's requests go to `handlers`, what it only says goes to `note`, and what it would be sent is read from the editor's record.
 
+/** the opened folder and the git root, as this system writes a path */
+const ROOT = path.resolve("/project");
 const range = (line: number) => ({ start: { line, character: 0 }, end: { line: line + 1, character: 0 } });
 const node = (id: string, kind: TreeNode["kind"], name: string, path: string, children: TreeNode[] = []): TreeNode => ({ id, kind, name, path, qualname: null, range: kind === "function" ? range(0) : null, syntax_error: false, node_id: null, docs: 0, link: null, children });
 const A = "app.py::a";
 const B = "app.py::b";
 const STRUCTURE: StructureResult = {
   revision: 1,
-  git_root: "/project",
+  git_root: ROOT,
   capabilities: { callTree: true },
   root: node("/", "folder", "project", "", [node("app.py", "file", "app.py", "app.py", [node(A, "function", "a", "app.py"), node(B, "function", "b", "app.py")])]),
   stats: { folders: 1, files: 1, classes: 0, functions: 2 },
@@ -39,6 +42,9 @@ class PretendLink implements CoreLink {
   readonly asked: Asked[] = [];
   /** call trees are not answered: they wait until they are aborted */
   hold = false;
+  /** what `later` named waits here, and is answered by `answerLater` whether or not it was cancelled */
+  later: string[] = [];
+  private readonly waiting: (() => void)[] = [];
   /** call trees are refused because the folder is not trusted */
   refuse = false;
   private readonly heard = new Map<string, (params: never) => void>();
@@ -55,7 +61,13 @@ class PretendLink implements CoreLink {
     return this.answer(method, params as Asked["params"], signal) as Promise<T>;
   }
 
+  answerLater(): void {
+    this.later = [];
+    this.waiting.splice(0).forEach((answer) => answer());
+  }
+
   private async answer(method: string, params: Asked["params"], signal: AbortSignal | undefined): Promise<unknown> {
+    if (this.later.includes(method)) await new Promise<void>((resolve) => this.waiting.push(resolve));
     if (method === "vnoc/structure") return STRUCTURE;
     if (method === "vnoc/languages") return [PYTHON];
     if (method === "vnoc/tours") return { tours: [] };
@@ -114,7 +126,7 @@ class PretendLink implements CoreLink {
 function open(t: TestContext, saved = new Map<string, string>()) {
   const events: { name: keyof Events; data: unknown }[] = [];
   const said: { text: string; buttons: string[] }[] = [];
-  const answers: (string | undefined)[] = [];
+  const answers: (string | Promise<string> | undefined)[] = [];
   const untrusted: string[] = [];
   const stopped: { reason: string; restart: boolean }[] = [];
   const opened: Page[] = [];
@@ -122,7 +134,7 @@ function open(t: TestContext, saved = new Map<string, string>()) {
   const keys = new Map<string, unknown>();
   const edits: string[] = [];
   const editor: Editor = {
-    folder: "/project",
+    folder: ROOT,
     // through JSON, as an editor keeps it
     store: {
       get: (key) => (saved.has(key) ? JSON.parse(saved.get(key)!) : undefined),
@@ -287,4 +299,50 @@ test("the core stops: said once, with a way to restart it", async (t) => {
   w.link.crash("the core closed the connection.");
   w.link.crash("the core closed the connection.");
   assert.deepEqual(w.stopped, [{ reason: "the core closed the connection.", restart: true }]);
+});
+
+test("an ended window says nothing: a call tree on its way, a doc change that waits, and what the core says after", async (t) => {
+  const w = open(t);
+  const doc = path.join(ROOT, ".vnoc", "nodes", "X", "note.md");
+  await w.vnoc.handlers.structure(undefined);
+  w.vnoc.docs.changed(doc);
+  await until("the doc's text, while the window lives", () => w.sent("docText").length === 1);
+
+  w.link.later = ["vnoc/callTree", "vnoc/structure"];
+  w.intent({ type: "expand", ids: [A] });
+  await until("the request", () => calls(w.link).length === 1);
+  const read = w.vnoc.handlers.structure(undefined);
+  w.vnoc.docs.changed(doc);
+  w.link.send("vnoc/indexChanged", { revision: 2 }); // the trees are looked at again 800 ms from now
+  w.vnoc.dispose();
+  assert.equal(calls(w.link)[0].signal!.aborted, true);
+
+  const before = [w.events.length, w.link.asked.length, w.said.length];
+  w.link.answerLater();
+  await assert.rejects(read, /the window has ended/);
+  w.link.send("vnoc/indexChanged", { revision: 3 });
+  w.link.send("vnoc/toursChanged", { ids: ["t"] });
+  w.link.crash("gone");
+  w.intent({ type: "expand", ids: [B] });
+  w.vnoc.note({ type: "cardsDrawn", keys: [B], onScreen: [B] });
+  await assert.rejects(w.vnoc.handlers.search({ query: "a" } as never), /the window has ended/);
+  await new Promise((resolve) => setTimeout(resolve, 1000)); // past the doc's 150 ms and the trees' 800 ms
+  assert.deepEqual([w.events.length, w.link.asked.length, w.said.length], before);
+  assert.deepEqual([w.untrusted, w.stopped], [[], []]);
+});
+
+test("a question answered after its window ended is not acted on", async (t) => {
+  const w = open(t);
+  let answer: (button: string) => void = () => {};
+  w.answers.push(new Promise<string>((resolve) => (answer = resolve)));
+  w.pagesOpen.add("canvas");
+  const draft: Draft = { kind: "doc", key: "k", card: A, path: "k", range: range(0), version: 1, base: "old", prefix: "", eol: "\n", text: "new", state: "editing" };
+  w.vnoc.note({ type: "drafts", page: "canvas", drafts: [draft] });
+  w.pagesOpen.delete("canvas");
+  w.vnoc.pageClosed("canvas");
+  await until("the question", () => w.said.length === 1);
+  w.vnoc.dispose();
+  answer("Discard");
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(w.saved.has("vnoc.drafts"), "the drafts are kept");
 });
