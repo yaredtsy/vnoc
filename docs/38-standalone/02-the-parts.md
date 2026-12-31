@@ -41,6 +41,8 @@ host/                          package @vnoc/host, private
   window.ts                    createWindow(editor, link): wires the pieces. Today: activate() in extension.ts
   core.ts                      the running core and its last structure, over a CoreLink
   session.ts  callTree.ts  draftCopy.ts  docs.ts  dirtyFiles.ts
+  signal.ts                    an event with listeners, as VS Code's EventEmitter delivers it
+  watchRules.ts                which files that changed the core is told of
   relay.ts  tours.ts  tourActions.ts  saveDraft.ts  askAgain.ts  trustNotice.ts  addDocBox.ts
   commands/                    one file for each group, as the menus are grouped
     index.ts                   the table: name → function
@@ -83,33 +85,41 @@ extension/src/
 
 ## The interfaces
 
-These are the shape, not the last word. S2 and S5 settle each one, and write what they settled here.
+A step writes only the members it uses: S2 those marked S2, S5 the rest. When the code needs another shape, the step changes this block in the same commit.
 
 ```ts
 /** What a window of V-NOC needs from the program it runs in. */
 export interface Editor {
-  /** the opened folder, absolute */
-  folder: string;
-  store: Store;
+  /** the opened folder, absolute. undefined: VS Code with no folder open */
+  folder: string | undefined;                                                    // S2
+  store: Store;                                                                  // S2
   files: Files;
   dialogs: Dialogs;
   show: Show;
   pages: Pages;
-  copy(text: string): Promise<void>;
   /** a key that the menus' `when` reads (`vnoc.hasMissing`) */
-  setKey(key: string, value: unknown): void;
-  log(line: string): void;
+  setKey(key: string, value: unknown): void;                                     // S2
+  log(line: string): void;                                                       // S2
+  copy(text: string): Promise<void>;                                             // S2
+  /** the tour's item at the foot (`▶ Tour 3/10`); null hides it */
+  tourStatus(text: string | null): void;                                         // S2
+  /** the core refused a call tree because the folder is not trusted. Each side has its own way to trust one */
+  untrusted(message: string): void;                                              // S2
+  /** the core does not run and will not come back by itself. `restart` is there when it can be tried */
+  coreStopped(reason: string, restart?: () => Promise<void>): void;              // S2
 }
 
-/** What is remembered for this project: the session, the drafts. */
-export interface Store { get<T>(key: string): T | undefined; set(key: string, value: unknown): void }
+/** What is remembered for this project: the session, the drafts. `undefined` removes the key. */
+export interface Store { get<T>(key: string): T | undefined; set(key: string, value: unknown): void }   // S2
 
 export interface Files {
+  /** the text as the person sees it: with the unsaved typing, where there is an editor */
+  text(path: string): Promise<string>;                                           // S2
+  /** the files with unsaved changes. Always [] where there is no editor */
+  dirty(): string[];                                                             // S2
   open(path: string): Promise<Doc>;
   exists(path: string): Promise<boolean>;
   move(from: string, to: string): Promise<void>;
-  /** the files with unsaved changes. Always [] where there is no editor */
-  dirty(): string[];
 }
 
 export interface Doc {
@@ -123,38 +133,52 @@ export interface Doc {
 }
 
 export interface Dialogs {
-  say(level: "info" | "warn" | "error", text: string, buttons?: string[]): Promise<string | undefined>;
+  say(level: "info" | "warn" | "error", text: string, buttons?: string[]): Promise<string | undefined>;   // S2
+  /** title null: the thin line above the tree */
+  progress<T>(title: string | null, run: () => Promise<T>): Promise<T>;          // S2
   /** stops everything until it is answered */
   confirm(text: string, yes: string, detail?: string): Promise<boolean>;
   pick<T extends PickItem>(items: T[], options: PickOptions<T>): Promise<T | undefined>;
   input(options: InputOptions): Promise<string | undefined>;
-  progress<T>(title: string | null, run: () => Promise<T>): Promise<T>;
 }
 
 export interface Show {
+  /** a file, to read or edit. `beside`: next to the canvas */
+  file(path: string, how?: { beside?: boolean }): Promise<void>;                 // S2
+  url(url: string): Promise<void>;                                               // S2
   code(path: string, range: Range | null, how?: { beside?: boolean; keepFocus?: boolean }): Promise<void>;
   /** two texts beside each other */
   diff(left: { title: string; text: string }, path: string): Promise<void>;
   /** the file against the last commit */
   changes(path: string): Promise<void>;
-  url(url: string): Promise<void>;
 }
 
 export interface Pages {
-  emit<E extends keyof Events>(name: E, data: Events[E]): void;
-  open(page: "canvas" | "docs" | "sidebar", how?: OpenHow): Promise<void>;
-  isOpen(page: "canvas" | "docs" | "sidebar"): boolean;
-  isVisible(page: "canvas" | "docs" | "sidebar"): boolean;
+  /** to every open page */
+  emit<E extends keyof Events>(name: E, data: Events[E]): void;                  // S2
+  open(page: Page): void;                                                        // S2
+  /** open, or a tab of it waits to be shown */
+  isOpen(page: Page): boolean;                                                   // S2
+  isVisible(page: Page): boolean;                                                // S2
 }
 
-/** The line to the core. VS Code's is a LanguageClient, the server's a vscode-jsonrpc connection. */
-export interface CoreLink {
+/** What the core says by itself. */
+export type CoreNotifications = TourCoreNotifications & { "vnoc/indexChanged": { revision: number } };   // S2
+
+/** The line to the core. VS Code's is a LanguageClient, the server's a vscode-jsonrpc connection. `host/core.ts` holds what came over it. */
+export interface CoreLink {                                                      // S2
+  /** called once, after every `on`. Rejects when the core cannot start */
+  start(): Promise<void>;
+  /** waits for the start. Aborting `signal` cancels the work in the core too */
   request<T>(method: string, params?: object, signal?: AbortSignal): Promise<T>;
-  notify(method: string, params?: object): void;
-  on(method: string, run: (params: never) => void): void;
-  /** the core runs again after it stopped */
-  onRestarted(run: () => void): void;
+  notify(method: string, params?: object): Promise<void>;
+  on<M extends keyof CoreNotifications>(method: M, run: (params: CoreNotifications[M]) => void): void;
+  /** each time the core runs, the first time too */
+  onRunning(run: () => void): void;
+  /** it stopped, and the link will not start it again by itself */
   onStopped(run: (reason: string) => void): void;
+  /** the core's version while it runs */
+  version(): string | undefined;
   restart(): Promise<void>;
   stop(): Promise<void>;
 }

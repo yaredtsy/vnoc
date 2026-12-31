@@ -86,6 +86,7 @@ None stops S1 or S2.
 must be rebased anyway (its `HANDOFF.md` §1). So:
 
 - S1 only **moves** files, with `git mv`, and changes nothing in them but imports. Git follows a move in a rebase.
+- A new import of a moved file on that branch has its path changed by hand. The typecheck names each one.
 - S2 and S5 change `extension.ts` and `commands.ts`. Each is one commit for each thing moved, so that a conflict is small and easy to read.
 - `tasks.ts` and `taskActions.ts` have no VS Code in their design. They move into `host/` when that branch is on `main`, and the Tasks page then
   works in the browser as one more page.
