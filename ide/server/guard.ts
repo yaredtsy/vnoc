@@ -50,11 +50,13 @@ export interface Guarded {
   token: string;
   /** it asks for a WebSocket */
   upgrade: boolean;
+  /** whether the connection is another user's (`peer.ts`); asked for `/enter/` and a WebSocket only */
+  stranger?(): boolean;
 }
 
 const named = (header: string | undefined) => (header === undefined ? "missing" : JSON.stringify(header.slice(0, 100)));
 
-export function guard(request: Pick<IncomingMessage, "method" | "url" | "headers">, { port, token, upgrade }: Guarded): Verdict {
+export function guard(request: Pick<IncomingMessage, "method" | "url" | "headers">, { port, token, upgrade, stranger }: Guarded): Verdict {
   const url = request.url ?? "";
   if (!url.startsWith("/")) return { status: 403, why: "what it asks for is not a path" };
   const ours = `127.0.0.1:${port}`;
@@ -72,6 +74,8 @@ export function guard(request: Pick<IncomingMessage, "method" | "url" | "headers
     const wrong = origin === undefined ? upgrade || !hasToken(request, token) : origin !== `http://${ours}`;
     if (wrong) return { status: 403, why: `the Origin is ${named(origin)}, not this server's address` };
   }
+  // the key is given out at `/enter/`, and spoken on a WebSocket: neither is for another user of this computer
+  if ((upgrade || url.startsWith("/enter/")) && stranger?.()) return { status: 403, why: "the connection is another user's" };
   if (isApi(url) && !(reading && url.split("?")[0] === HELLO) && !hasToken(request, token)) return { status: 401, why: "there is no token" };
   return null;
 }

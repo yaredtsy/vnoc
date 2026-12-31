@@ -90,7 +90,7 @@ test("an address in the log has no query and no ticket", () => {
 });
 
 /** A server on a free port, over a `dist` of its own, with one project whose front records what its tabs say, and one whose folder is gone. */
-async function open(t: TestContext, { firstMs }: { firstMs?: number } = {}) {
+async function open(t: TestContext, { firstMs, stranger }: { firstMs?: number; stranger?: () => boolean } = {}) {
   const dist = fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-dist-"));
   fs.mkdirSync(path.join(dist, "pages", "assets"), { recursive: true });
   fs.mkdirSync(path.join(dist, "shell"));
@@ -139,7 +139,7 @@ async function open(t: TestContext, { firstMs }: { firstMs?: number } = {}) {
     },
   };
   let stops = 0;
-  const server = await listen({ dist, port: 0, log: (line) => logged.push(line), projects, token: TOKEN, key: KEY, firstMs, stop: () => stops++ });
+  const server = await listen({ dist, port: 0, log: (line) => logged.push(line), projects, token: TOKEN, key: KEY, firstMs, stranger, stop: () => stops++ });
   t.after(async () => {
     await server.stop();
     fs.rmSync(dist, { recursive: true, force: true });
@@ -343,6 +343,32 @@ test("`/api/hello`: with no token, a server proves that it knows the token, for 
   assert.equal((await get("/api/hello", { "x-vnoc-number": number, host: `evil.example:${url.port}` })).status, 403);
   // everything else under `/api/` still needs the token
   for (const other of ["/api/health", "/api/hello/", "/api/hellos", "/api"]) assert.equal((await get(other, { "x-vnoc-number": number })).status, 401, other);
+});
+
+test("another user's connection gets no `/enter/` page and no line, as a wrong Host does; the ticket is not used up", async (t) => {
+  let stranger = true;
+  const { server, url, get, id, had, logged } = await open(t, { stranger: () => stranger });
+  const address = new URL(server.enter(id));
+  const refused = await get(address.pathname);
+  assert.deepEqual([refused.status, refused.body], [403, "Refused.\n"]);
+  /** what a WebSocket is told */
+  const line = (at: string) =>
+    new Promise<string>((resolve) => {
+      const socket = new WebSocket(`ws://${url.host}${at}`, { origin: url.origin });
+      socket.on("error", (e) => resolve(e.message));
+      socket.on("open", () => (socket.close(), resolve("open")));
+    });
+  for (const at of [`/p/${id}/socket`, "/socket"]) assert.match(await line(at), /403/, at);
+  assert.deepEqual(had, []);
+  assert.match(logged.join("\n"), /another user's/);
+  assert.ok(!logged.join("\n").includes(address.pathname.slice("/enter/".length)));
+  // the pages are the same for everybody, and `/api/` has its token
+  assert.equal((await get(`/p/${id}/`)).status, 200);
+  assert.equal((await get("/api/health", { authorization: `Bearer ${TOKEN}` })).status, 200);
+
+  stranger = false;
+  assert.equal((await get(address.pathname)).status, 200);
+  assert.equal(url.port, address.port);
 });
 
 test("no answer has a CORS header", async (t) => {

@@ -1,5 +1,5 @@
 import { type Server as HttpServer, type ServerResponse, createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,6 +10,7 @@ import { ProcessLink } from "./coreLink.ts";
 import { createTickets, guard, isApi, proofOf, secret, shown } from "./guard.ts";
 import { type Log, SERVER_FILE, homeFolder, isObject, isPort, isServerFile, openHome, openLog, peek } from "./home.ts";
 import { createHttp } from "./http.ts";
+import { isStranger } from "./peer.ts";
 import { type Projects, createProjects } from "./projects.ts";
 import { type Lines, createSocket } from "./socket.ts";
 import { VERSION } from "./version.ts";
@@ -50,6 +51,8 @@ export interface ListenOptions {
   port?: number;
   /** how long a line has for its key */
   firstMs?: number;
+  /** whether a connection is another user's */
+  stranger?(socket: Socket): boolean;
   /** `/api/stop` was asked */
   stop?(): void;
   /** a tab came or went, or a folder was opened */
@@ -86,7 +89,7 @@ const notIfTaken = (e: NodeJS.ErrnoException): undefined => {
 };
 
 /** The pages of the projects, on a port that is bound. */
-export function serveOn(server: HttpServer, { dist, projects, token, key, log, firstMs, stop = () => {}, changed = () => {} }: ListenOptions): Listening {
+export function serveOn(server: HttpServer, { dist, projects, token, key, log, firstMs, stranger = isStranger, stop = () => {}, changed = () => {} }: ListenOptions): Listening {
   const tickets = createTickets();
   const at = (server.address() as AddressInfo).port;
   const enter = (id: string) => `http://127.0.0.1:${at}/enter/${tickets.issue(id)}`;
@@ -118,7 +121,7 @@ export function serveOn(server: HttpServer, { dist, projects, token, key, log, f
   server.on("error", (e) => log(`the server: ${e.message}`));
   server.on("request", (request, response) => {
     try {
-      const verdict = guard(request, { port: at, token, upgrade: false });
+      const verdict = guard(request, { port: at, token, upgrade: false, stranger: () => stranger(request.socket) });
       if (verdict === null) {
         if (!isApi(request.url!)) return serveFile(request, response);
         return void serveApi(request, response).catch((e) => failed(response, e));
@@ -133,7 +136,7 @@ export function serveOn(server: HttpServer, { dist, projects, token, key, log, f
   server.on("upgrade", (request, socket, head) => {
     socket.on("error", () => {});
     const id = request.url === "/socket" ? null : /^\/p\/([0-9a-f]{12})\/socket$/.exec(request.url ?? "")?.[1];
-    const verdict = guard(request, { port: at, token, upgrade: true });
+    const verdict = guard(request, { port: at, token, upgrade: true, stranger: () => stranger(request.socket) });
     if (verdict === null && id !== undefined) return sockets.upgrade(request, socket, head, id);
     log(`refused a WebSocket at ${shown(request.url)}: ${verdict !== null && "why" in verdict ? verdict.why : "there is no such line"}`);
     socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
