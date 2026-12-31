@@ -7,10 +7,11 @@ import type { Programs } from "../launcher/programs.ts";
 import { ProcessLink } from "./coreLink.ts";
 import { createApi } from "./api.ts";
 import { createTickets, guard, isApi, secret, shown } from "./guard.ts";
-import { homeFolder, isObject, openHome, openLog } from "./home.ts";
+import { SERVER_FILE, homeFolder, isObject, isPort, isServerFile, openHome, openLog, peek } from "./home.ts";
 import { createHttp } from "./http.ts";
 import { type Projects, createProjects } from "./projects.ts";
 import { type Lines, createSocket } from "./socket.ts";
+import { VERSION } from "./version.ts";
 
 /** The port of a first start, until `settings.json` names another. */
 export const PORT = 4870;
@@ -116,8 +117,6 @@ export async function listen({ dist, projects, token, key, log, port = PORT, fir
   };
 }
 
-const isPort = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0 && (value as number) < 65536;
-
 export async function serve({ folder, programs, tell, env = process.env }: ServeOptions): Promise<Server> {
   // the pages and the shell are beside the bundle this file is built into
   const dist = path.dirname(fileURLToPath(import.meta.url));
@@ -142,15 +141,20 @@ export async function serve({ folder, programs, tell, env = process.env }: Serve
   // keys of `settings.json` that are not ours to read stay as they are
   const settings = home.read("settings.json", isObject) ?? {};
   const wanted = isPort(settings.port) ? settings.port : PORT;
-  const server = await listen({ dist, log, projects, token: secret(), key: secret(), port: wanted });
+  const token = secret();
+  const server = await listen({ dist, log, projects, token, key: secret(), port: wanted });
   // the port is something else's: the free one is kept, so that the address is the same the next time
   if (server.port !== wanted) home.write("settings.json", { ...settings, port: server.port });
+  home.read(SERVER_FILE, isServerFile); // a broken one is kept aside, not written over
+  home.write(SERVER_FILE, { port: server.port, pid: process.pid, token, version: VERSION });
   return {
     url: server.enter(id),
     port: server.port,
     stop: async () => {
       await server.stop();
       await projects.stop();
+      // only when it is still ours: another server may have written its own
+      if (peek(at, SERVER_FILE, isServerFile)?.token === token) home.remove(SERVER_FILE);
       file.close();
     },
   };

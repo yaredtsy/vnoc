@@ -58,7 +58,7 @@ test("the port of settings.json; one that is taken gives a free one, which is ke
 });
 
 test("the address of a start is one-time, and no secret is in the log or in the terminal", async (t) => {
-  const { home, told, start } = await setUp(t);
+  const { home, told, start, read } = await setUp(t);
   const server = await start();
   const url = new URL(server.url);
   assert.match(url.pathname, /^\/enter\/[A-Za-z0-9_-]{43}$/);
@@ -78,7 +78,9 @@ test("the address of a start is one-time, and no secret is in the log or in the 
   const entered = await get(url.pathname);
   const key = /setItem\("vnoc:key", "([^"]+)"\)/.exec(entered)![1];
   await get(url.pathname);
+  const { token } = read("server.json");
   await get("/api/health", { authorization: `Bearer ${key}` });
+  await get("/api/health", { authorization: `Bearer ${token}`, host: "evil.example" });
   // the key on a line: wrong, badly written, and right. The core is not there, which is said to the person
   const id = /location\.replace\("\/p\/([0-9a-f]+)\/"\)/.exec(entered)![1];
   const line = (first: string) => {
@@ -95,5 +97,27 @@ test("the address of a start is one-time, and no secret is in the log or in the 
 
   const log = fs.readFileSync(path.join(home, "server.log"), "utf8");
   assert.match(log, /refused GET \/enter\/…/);
-  for (const secret of [ticket, key]) assert.ok(!`${log}${told.join("\n")}`.includes(secret));
+  for (const secret of [ticket, key, token]) assert.ok(!`${log}${told.join("\n")}`.includes(secret));
+});
+
+test("server.json is there while the server runs, and is removed only when it is still its own", async (t) => {
+  const { home, start, read } = await setUp(t);
+  const file = path.join(home, "server.json");
+  const first = await start();
+  const written = read("server.json");
+  assert.deepEqual([written.port, written.pid], [first.port, process.pid]);
+  assert.match(written.token, /^[A-Za-z0-9_-]{43}$/);
+  assert.match(written.version, /^\d+\.\d+\.\d+/);
+  if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  await first.stop();
+  assert.ok(!fs.existsSync(file));
+
+  fs.writeFileSync(file, "{ broken");
+  const second = await start();
+  assert.equal(fs.readFileSync(`${file}.broken`, "utf8"), "{ broken");
+  assert.notEqual(read("server.json").token, written.token, "a new one at each start");
+  const another = { ...written, token: "o".repeat(43) };
+  fs.writeFileSync(file, JSON.stringify(another));
+  await second.stop();
+  assert.deepEqual(read("server.json"), another);
 });

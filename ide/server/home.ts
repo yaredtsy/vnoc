@@ -24,8 +24,6 @@ export interface Home {
    * log: it is never written over. `name` may be `windows/<id>.json`.
    */
   read<T>(name: string, is: (value: unknown) => value is T): T | undefined;
-  /** the same, and nothing is moved or said: for a process that is not the server */
-  peek<T>(name: string, is: (value: unknown) => value is T): T | undefined;
   /** to a temporary file beside it, then a rename: a reader sees the old file or the new one, never a part */
   write(name: string, value: unknown): void;
   remove(name: string): void;
@@ -34,6 +32,41 @@ export interface Home {
 export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 const codeOf = (e: unknown) => (e as NodeJS.ErrnoException).code;
+
+/** `server.json`: where the server listens, and the token that may ask it to open a folder. There while it runs. */
+export const SERVER_FILE = "server.json";
+
+export interface ServerFile {
+  port: number;
+  pid: number;
+  token: string;
+  version: string;
+}
+
+export const isPort = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0 && (value as number) < 65536;
+
+export const isServerFile = (value: unknown): value is ServerFile =>
+  isObject(value) && isPort(value.port) && typeof value.pid === "number" && typeof value.token === "string" && /^[A-Za-z0-9_-]{43}$/.test(value.token) && typeof value.version === "string";
+
+/** `why`: the file is there and cannot be used. It never holds any of its text, which may be the token. */
+function load<T>(file: string, is: (value: unknown) => value is T): { value?: T; why?: string } {
+  let text: string;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch (e) {
+    return codeOf(e) === "ENOENT" ? {} : { why: codeOf(e) ?? "not readable" };
+  }
+  try {
+    const value = JSON.parse(text) as unknown;
+    if (is(value)) return { value };
+  } catch {
+    // not JSON
+  }
+  return { why: "it is not what V-NOC wrote" };
+}
+
+/** A file of the home folder for a process that is not the server: nothing is made, moved or said. */
+export const peek = <T>(folder: string, name: string, is: (value: unknown) => value is T): T | undefined => load(path.join(folder, name), is).value;
 
 /** Windows refuses a rename over a file that another program is just reading (a virus scanner): a few short tries. */
 function replace(from: string, to: string): void {
@@ -57,34 +90,16 @@ export function openHome(folder: string, log: (line: string) => void, rename: (f
   makeFolder(folder);
   const at = (name: string) => path.join(folder, name);
 
-  /** `why`: it is there and cannot be used. It never holds any of the file's text, which may be the token. */
-  function load<T>(name: string, is: (value: unknown) => value is T): { value?: T; why?: string } {
-    let text: string;
-    try {
-      text = fs.readFileSync(at(name), "utf8");
-    } catch (e) {
-      return codeOf(e) === "ENOENT" ? {} : { why: codeOf(e) ?? "not readable" };
-    }
-    try {
-      const value = JSON.parse(text) as unknown;
-      if (is(value)) return { value };
-    } catch {
-      // not JSON
-    }
-    return { why: "it is not what V-NOC wrote" };
-  }
-
   return {
     folder,
     read(name, is) {
-      const { value, why } = load(name, is);
+      const { value, why } = load(at(name), is);
       if (why === undefined) return value;
       // if it cannot be moved aside this throws, and nothing is written over it
       replace(at(name), `${at(name)}.broken`);
       log(`${at(name)} could not be read (${why}): it is now ${path.basename(name)}.broken, and V-NOC goes on without it`);
       return undefined;
     },
-    peek: (name, is) => load(name, is).value,
     write(name, value) {
       const file = at(name);
       makeFolder(path.dirname(file));

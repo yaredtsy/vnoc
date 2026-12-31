@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { type TestContext, test } from "node:test";
 
-import { homeFolder, isObject, openHome, openLog } from "../server/home.ts";
+import { homeFolder, isObject, isServerFile, openHome, openLog, peek } from "../server/home.ts";
 
 const windows = process.platform === "win32";
 
@@ -33,7 +33,7 @@ test("a file is written whole and read back; the folder and the files are their 
   home.write("settings.json", { port: 1 });
   home.write("windows/abc.json", { a: [1] });
   assert.deepEqual(home.read("settings.json", isObject), { port: 1 });
-  assert.deepEqual(home.peek("windows/abc.json", isObject), { a: [1] });
+  assert.deepEqual(peek(folder, "windows/abc.json", isObject), { a: [1] });
   assert.deepEqual(fs.readdirSync(folder).sort(), ["settings.json", "windows"], "no temporary file is left");
   if (!windows) assert.deepEqual([mode(folder), mode(path.join(folder, "windows")), mode(path.join(folder, "settings.json"))], [0o700, 0o700, 0o600]);
   home.remove("settings.json");
@@ -89,7 +89,7 @@ test("a broken file is moved aside and said in the log, without its text, and is
   const file = path.join(folder, "server.json");
   for (const text of ["{ SECRET-TEXT", '"SECRET-TEXT"']) {
     fs.writeFileSync(file, text);
-    assert.equal(home.peek("server.json", isObject), undefined, "a process that only looks moves nothing");
+    assert.equal(peek(folder, "server.json", isServerFile), undefined, "a process that only looks moves nothing");
     assert.equal(fs.readFileSync(file, "utf8"), text);
     assert.equal(home.read("server.json", isObject), undefined);
     assert.ok(!fs.existsSync(file));
