@@ -58,7 +58,7 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     name: test ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 75 # Windows with no saved build of the drivers (the Rust engine) needs about 50
     strategy:
       # one broken system must not hide the other two
       fail-fast: false

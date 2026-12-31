@@ -144,7 +144,7 @@ env:
 
 The three results go in through `env:`, not spliced into the script, and the first line prints them. A red `ci-ok` then says why in its log.
 
-`lint` and `test` both have `needs: changes` and `if: needs.changes.outputs.code == 'true'`. `timeout-minutes`: `lint` 25, `test` 45, the
+`lint` and `test` both have `needs: changes` and `if: needs.changes.outputs.code == 'true'`. `timeout-minutes`: `lint` 25, `test` 75, the
 small jobs 5.
 
 **The caller must allow the permissions.** A called workflow can only lower the token's permissions. `publish.yml` gives `contents: read`, so

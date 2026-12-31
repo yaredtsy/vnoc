@@ -23,7 +23,7 @@
 
 Every time you open an unfamiliar function you rebuild the same map in your head: where it lives, what it calls, and what someone once
 wrote about it. V-NOC lets the computer keep that map. It reads your project, draws it as a tree and a canvas you can explore one level at
-a time, and keeps your notes attached to the code they describe, even after the code is renamed or moved. The same map is there for your
+a time, and keeps your docs attached to the code they describe, even after the code is renamed or moved. The same map is there for your
 coding agents, through a command line.
 
 ## Contents
@@ -69,13 +69,13 @@ coding agents, through a command line.
     </td>
     <td width="33%" valign="top">
       <h3>🔎 Search</h3>
-      A few letters of a name, a word in a note, a pasted <code>file:line</code> or a traceback line. Filters such as
+      A few letters of a name, a word in a doc, a pasted <code>file:line</code> or a traceback line. Filters such as
       <code>kind:fn no:doc in:billing/</code>. The canvas dims every card that is not a hit.
     </td>
     <td width="33%" valign="top">
       <h3>🤖 Coding agents</h3>
-      A <code>vnoc</code> command that prints a node, its notes and its code, and a skill that tells Claude Code, Codex, Cursor and
-      others when to run it. They read the notes before they change a function.
+      A <code>vnoc</code> command that prints a node, its docs and its code, and a skill that tells Claude Code, Codex, Cursor and
+      others when to run it. They read the docs before they change a function.
     </td>
   </tr>
   <tr>
@@ -166,7 +166,7 @@ gh attestation verify vnoc-cli-linux-x64.tar.gz -R yaredtsy/vnoc
 1. Open a project in a supported language (see Languages above).
 2. Click the **V-NOC** icon in the Activity Bar.
 3. Click a function to see it, then **Show Calls** to see what it calls.
-4. Right-click anything and choose **Add Doc…** to write a note about it.
+4. Right-click anything and choose **Add Doc…** to write a doc about it.
 5. Press `⊞` in the view's title (or run **V-NOC: Open Canvas**) to see the code as a graph.
 
 **In a terminal**, in the folder of a project:
@@ -179,7 +179,7 @@ vnoc show billing/tax.py::rate_for
 vnoc doc read billing/tax.py::rate_for
 ```
 
-The first line says whether V-NOC works here. The notes only exist after the project's owner has run `vnoc init`; until then `vnoc show` still
+The first line says whether V-NOC works here. The docs only exist after the project's owner has run `vnoc init`; until then `vnoc show` still
 prints a function's code. `vnoc guide` has a short how-to with examples.
 
 ## Search
@@ -243,11 +243,11 @@ every flag, and `vnoc guide` has short how-tos with examples that are checked ag
 | Command | Does |
 |---|---|
 | `vnoc status` | says whether V-NOC works in this project and what it knows |
-| `vnoc show <node>` | where a node is, the notes on it and its code |
+| `vnoc show <node>` | where a node is, the docs on it and its code |
 | `vnoc code <node>` | only the code, with line numbers |
-| `vnoc doc read <node>` | the notes themselves, an HTML page as Markdown (`--source` for its HTML; `vnoc doc list`: their titles; `vnoc doc path`: their files) |
-| `vnoc tree [<node>]` | the structure of a folder, file or class, with note counts |
-| `vnoc find <query>` | nodes and notes, by name, by a word in a note, or by filter |
+| `vnoc doc read <node>` | the docs themselves, an HTML page as Markdown (`--source` for its HTML; `vnoc doc list`: their titles; `vnoc doc path`: their files) |
+| `vnoc tree [<node>]` | the structure of a folder, file or class, with doc counts |
+| `vnoc find <query>` | nodes and docs, by name, by a word in a doc, or by filter |
 | `vnoc grep <regex>` | searches the code and answers with the function each hit is in |
 | `vnoc calls <node>` | what a function calls, as a tree |
 | `vnoc missing` | the documented nodes whose code was not found |
@@ -259,10 +259,10 @@ every flag, and `vnoc guide` has short how-tos with examples that are checked ag
 | Command | Does |
 |---|---|
 | `vnoc init` | starts V-NOC in a project: creates `.vnoc/` |
-| `vnoc doc new <node> --title "<title>"` | attaches a note to a node and prints its file |
+| `vnoc doc new <node> --title "<title>"` | attaches a doc to a node and prints its file |
 | `vnoc doc tag <node> --add <tag>` | adds a tag to (or `--remove`s one from) a node's doc |
 | `vnoc tag describe <tag> "<text>"` | writes what a tag means into `.vnoc/tags.toml` |
-| `vnoc relink <id> <node>` | points a Missing node's notes at the code's new place |
+| `vnoc relink <id> <node>` | points a Missing node's docs at the code's new place |
 | `vnoc repair [<node>]` | writes lost `ID:` lines back into the code |
 
 **Set up:**
