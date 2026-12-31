@@ -70,6 +70,7 @@ ide/                           package @vnoc/ide, private. What is published is 
     project.ts                 one open project: a core, a watcher, a window
     coreLink.ts                starts `vnoc --stdio`, restarts it
     watch.ts                   files that changed → the core
+    notYet.ts                  what a page can ask for and the browser cannot do yet. Gone after S7
     editor/                    host/editor.ts, for a browser: files.ts dialogs.ts show.ts store.ts pages.ts
   shell/                       the page around the pages (React)
     main.tsx  frames.ts  menu.tsx  dialogs.tsx  attention.tsx  projects.tsx  theme.css

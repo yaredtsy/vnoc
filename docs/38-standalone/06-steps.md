@@ -38,8 +38,9 @@ events it sent. That test is the proof that the cut is right.
 **S3a, still in the extension.** What a page asks for and a command answers today moves to `host/commands/`: a click on a row, the code of a card, Go to Code, a doc, a tour. The browser needs these
 before it needs a menu, and it must not get a second copy of them. **Done when** the window suite passes, unchanged, and `host/window.test.ts` does each with the pretend editor.
 
-**S3b, the browser.** `ide/`: the launcher with `ui`, a server for one project, the bridge, the shell with two frames, the files, the WebSocket. It listens on 127.0.0.1 and checks
-`Host` and `Origin` from its first commit; the rest of the guard is S4. The programs come from `VNOC_PROGRAMS`.
+**S3b, the browser.** `ide/`: the launcher with `ui`, a server for one project, the bridge, the shell with its frames (sidebar, canvas, and docs when it is first opened), the files, the WebSocket.
+It listens on 127.0.0.1 and checks `Host` and `Origin` from its first commit; the rest of the guard is S4. It runs until Ctrl+C and remembers nothing: the background and the home folder are S4. The
+programs come from `VNOC_PROGRAMS`. What a page can ask for and the browser cannot do yet is one list, `server/notYet.ts`, which S5 to S7 empty.
 
 **Done when** `node ide/dist/vnoc.js ui` in a copy of a real project shows the tree and the canvas, a search shows its node, a call tree opens, a card shows its code, a
 note and an HTML doc are read, and a tour plays from its cover to its end. Playwright does the same on Ubuntu, with a picture of each.
@@ -54,7 +55,7 @@ process. And the guard has been read by a second session that did not write it (
 
 ## S5. Menus and dialogs
 
-The rest of `host/commands/`, `host/attention.ts`, `shared/when.ts`. The shell gets the menu, the messages, the pick, the input, Needs Attention, the foot. *Add Doc*, *Ask for a
+The rest of `host/commands/`, `host/attention.ts`, `shared/when.ts`. The shell gets the menu, the messages, the pick, the input, Needs Attention, the foot, and dividers that move. *Add Doc*, *Ask for a
 Tour*, *Pin*, *Relink*, *Write ID*, *Remove* and *Restore* work.
 
 **Done when** the window suite passes, unchanged, and in the browser every entry of the node, call, tour and empty-space menus does what its name says. A test lists the
@@ -62,7 +63,7 @@ entries that the browser leaves out, by name, so that none is left out by accide
 
 ## S6. It follows the files; code, colours
 
-The watcher, the docs page beside the canvas, the code editor to read in (04 §5), *Open in …*, both themes, Show Log.
+The watcher, the code editor to read in (04 §5), *Open in …*, both themes, Show Log.
 
 **Done when**, with the page open: a function renamed in another editor moves in the tree within a second; a doc changed by an agent changes on the page; a tour that
 `vnoc tour start` makes appears while it is written; `git checkout` of another branch ends in the right tree. A click on a function shows its code and no other line, with
