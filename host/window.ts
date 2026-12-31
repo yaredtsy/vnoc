@@ -22,16 +22,13 @@ import { Tours, type ToursDeps, vnocIsAbove } from "./tours.ts";
 /** The intents by which a person opens something: the call trees they make wanted were asked for by that person (`TrustNotice`). The host sends none of these by itself. */
 const OPENS: ReadonlySet<Intent["type"]> = new Set<Intent["type"]>(["toggle", "expand", "focus", "reveal", "explore"]);
 
-/** What the window cannot answer itself: the part of the relay's `Deps` that the side's commands do, and what the tours and the drafts need of the commands. */
+/** What the window cannot answer itself yet: the part of the relay's `Deps` that the side's commands do, and what the drafts need of them. */
 export type WindowActions = Pick<
   Deps,
   | "addDoc"
   | "editSave"
   | "editDiff"
   | "pickCallSite"
-  | "showTours"
-  | "showDoc"
-  | "showDocLink"
   | "focusAttention"
   | "showLog"
   | "reportIssue"
@@ -43,8 +40,6 @@ export type WindowActions = Pick<
 > & {
   /** Edit on a doc: the baseline of the whole file. That the other page has the doc is the window's to say. */
   editStartDoc(path: string, saveFirst: boolean): Promise<EditStartResult>;
-  /** opens the tour as the window's tour context and brings the canvas up */
-  openTourById(id: TourId, title: string | undefined): Promise<void>;
 };
 
 export interface WindowOptions {
@@ -113,6 +108,7 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
   const editStart = (p: EditStartParams): Promise<EditStartResult> => (drafts.busy(p.path, p.page) ? Promise.resolve({ busy: true as const }) : actions.editStartDoc(p.path, p.saveFirst === true));
 
   const docs = new Docs(() => core.gitRoot, editor.files, editor.show, emit);
+  const commands = createCommands({ editor, core, session, docs });
 
   /** a tour that is being written was announced (W11): its id, and what **Open Tour** of the message does */
   const announced = new Signal<{ id: TourId; open: () => Promise<void> }>();
@@ -122,13 +118,13 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
     statusBar: (text) => editor.tourStatus(text),
     // the one notification (W11): a tour started being written and the canvas is not showing a tour. Nothing opens by itself
     announce: (row) => {
-      const open = () => actions.openTourById(row.id, row.title);
+      const open = () => commands.openTourById(row.id, row.title);
       announced.fire({ id: row.id, open });
       void editor.dialogs.say("info", `A tour is being written: “${row.title ?? row.id}”.`, ["Open Tour"]).then((pick) => (pick === "Open Tour" ? open() : undefined));
     },
     canvasVisible: () => editor.pages.isVisible("canvas"),
     // W11: the canvas is visible and no tour is open: the tour opens at its cover
-    open: (row) => void actions.openTourById(row.id, row.title),
+    open: (row) => void commands.openTourById(row.id, row.title),
     session: () => session.get(),
     dispatch: (intent, context) => session.dispatch(intent, context),
     emit,
@@ -148,8 +144,6 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
     editor.pages.open("canvas");
   };
 
-  const commands = createCommands({ editor, core, session, docs });
-
   // what a page may ask of the host (`shared/messages.ts` lists it, `relay.ts` serves it)
   const handlers = createHandlers({
     ...actions,
@@ -158,6 +152,9 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
     goToCode: commands.goToCodeOf,
     openAt: commands.openAt,
     code: commands.codeOf,
+    showDoc: commands.showDoc,
+    showDocLink: commands.showDocLink,
+    showTours: commands.showToursOf,
     // the first read has the progress line; a read after rows are drawn (the index changed) is quiet
     structure: () => {
       const read = async () => ({ ...(await core.loadStructure()), epoch: core.epoch });

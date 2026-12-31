@@ -3,7 +3,7 @@ import * as vscode from "vscode";
 
 import { type CallId, isCallId, listedSites, resolveCall, siteChoice } from "@vnoc/shared/calls.ts";
 import type { CallTreeNode, Range, TreeNode } from "@vnoc/shared/messages";
-import { allNodes, chainAt, findNode, nodeAtPath } from "@vnoc/shared/tree";
+import { chainAt, findNode, nodeAtPath } from "@vnoc/shared/tree";
 import type { EditDiffParams, EditSaveParams, EditSaveResult, EditStartResult, Events } from "@vnoc/shared/messages";
 import { reindent } from "@vnoc/shared/indent";
 import { MISSING_PIN } from "@vnoc/shared/tree";
@@ -118,7 +118,7 @@ export class Commands {
       on("vnoc.goToCallSite", (arg) => this.goToCallSite(this.callFor(arg).node)),
       on("vnoc.openTour", (arg) => this.openTour(arg)),
       // **Show Tours** in a node's menu (card and row), when the node is on tours: the same as a click on its `▶ N`
-      on("vnoc.showTours", async (arg, selected) => this.showToursOf((await this.nodeFor(arg, selected)).id, this.contextOf(arg))),
+      on("vnoc.showTours", async (arg, selected) => this.shared.showToursOf((await this.nodeFor(arg, selected)).id, this.contextOf(arg))),
       // the menu of a tour's card and of a stop's row (design 04 §7): the real file, and MAIN on that node (the tour stays where it was)
       on("vnoc.tourGoToCode", (arg) => this.shared.goToCodeOf(this.tourNodeKey(arg))),
       on("vnoc.tourRevealInMain", (arg) => {
@@ -370,7 +370,7 @@ export class Commands {
       const { tours } = await this.request<ToursAnswer>("vnoc/tours");
       const row = tours.find((r) => r.id === id);
       if (!row) throw new Error(`There is no tour with the id ${id}.`);
-      await this.openTourById(row.id, row.title);
+      await this.shared.openTourById(row.id, row.title);
       return;
     }
     if (!this.core.tree) await this.core.loadStructure();
@@ -393,39 +393,7 @@ export class Commands {
     const want = this.tourPick.pickAnswers?.shift();
     const picked = this.tourPick.pickAnswers !== null ? items.find((i) => i.row !== undefined && i.label === want) : await vscode.window.showQuickPick(items, { title: "Open Tour", placeHolder: "Pick a tour", matchOnDescription: true, matchOnDetail: true, ignoreFocusOut: true });
     if (!picked?.row) return;
-    await this.openTourById(picked.row.id, picked.row.title);
-  }
-
-  /** Opens a tour as the window's tour context (one that was open is replaced) and brings the canvas up: Open Tour… and the notification's **Open Tour** do the same. */
-  async openTourById(id: string, title: string | undefined): Promise<void> {
-    // the session checks its intents against the structure, and the host reads it only while a page asks: with the canvas closed there is none yet
-    if (!this.core.tree) await this.core.loadStructure();
-    this.store.dispatch({ type: "tourOpen", id, title });
-    await this.panels.showCanvas();
-  }
-
-  /**
-   * `▶ N` and **Show Tours** (design 07 §6): the node is selected in its own context (which becomes the active one: the list follows the active context's selection), the TOURS
-   * section is switched to **On the selected node** and shown. A tour context has no selection of this kind: the node is selected in MAIN instead.
-   */
-  async showToursOf(key: string, context: ContextId): Promise<void> {
-    if (!this.core.tree) await this.core.loadStructure();
-    const where = this.store.get().contexts[context]?.kind === "tour" || !this.store.get().contexts[context] ? MAIN : context;
-    this.store.dispatch({ type: "activate", id: where }, where);
-    this.store.dispatch({ type: "select", id: key }, where);
-    this.store.dispatch({ type: "tourView", view: "onSelection" }, where);
-    await this.showSidebar();
-    await this.panels.whenSidebarDrew(5000); // an event sent to a page that has not started is lost
-    this.panels.emit("viewCommand", { name: "showTours" });
-  }
-
-  /** **Reveal Root in Main** on a tour's row: MAIN selects the tour's first stop and is the context the canvas draws. The tour stays where it was. A root with no node in the tree has nothing to reveal. */
-  async revealTourRoot(key: string | null): Promise<void> {
-    if (key === null) throw new Error("That tour's first stop is not in the structure any more.");
-    if (!this.core.tree) await this.core.loadStructure();
-    this.store.dispatch({ type: "reveal", id: key, canvas: true }, MAIN);
-    this.store.dispatch({ type: "activate", id: MAIN }, MAIN);
-    await this.panels.showCanvas();
+    await this.shared.openTourById(picked.row.id, picked.row.title);
   }
 
   /** The structure node a tour's menu acts on: `nodeKey` of what the card or the row said. A stop whose node is gone has none. */
@@ -448,35 +416,6 @@ export class Commands {
       if (keepers.has(id) || !this.store.get().contexts[id]) continue; // an earlier close may have taken it with it
       this.closeContext(id);
     }
-  }
-
-  /**
-   * A doc row of the search was picked (`Requests.showDoc`). The page revealed the node and sent the click already. A node in the tree: the docs tab pinned to it with the doc chosen.
-   * A Missing node: the tab pinned to it the way *Needs attention* does. Neither: its code was not read, there is nothing to pin, and the doc's file opens in an editor tab.
-   */
-  async showDoc({ node, nodeId, missing, path }: { node: string | null; nodeId: string; missing: boolean; path: string }): Promise<void> {
-    if (node !== null) this.panels.showDocs(node, path);
-    else if (missing) this.panels.showDocs(MISSING_PIN + nodeId, path);
-    else await this.docs.open(path);
-  }
-
-  /**
-   * A click on a doc link of a tour's step (docs/39 §3). The path is checked as any doc path is (`Docs.resolve`: inside `.vnoc/nodes/`, `.md` or `.html`); the node's ID is the folder's name.
-   * Where the search was told by the core whether the node is in the tree and whether it is Missing (`SearchDoc.node`, `.missing`), the host reads the same two things it holds: the tree
-   * (`TreeNode.node_id`) and the Missing list (`Core.missing`). Then it is `showDoc`. A doc that is no longer on disk: a warning, and nothing opens.
-   */
-  async showDocLink({ path: link }: { path: string }): Promise<void> {
-    const structure = this.core.tree ? undefined : await this.core.loadStructure();
-    const root = this.core.gitRoot ?? structure!.git_root;
-    const file = this.docs.resolve(path.join(root, ...link.split("/")));
-    if (!(await vscode.workspace.fs.stat(vscode.Uri.file(file)).then(() => true, () => false))) {
-      void vscode.window.showWarningMessage(`V-NOC: the doc this tour links to is gone: ${link}`);
-      return;
-    }
-    const nodeId = path.basename(path.dirname(file));
-    const tree = this.core.tree ?? structure!.root;
-    const node = allNodes(tree).find((n) => n.node_id === nodeId);
-    await this.showDoc({ node: node?.id ?? null, nodeId, missing: this.core.missing.some((m) => m.id === nodeId), path: file });
   }
 
   /** Opens (or reuses) the docs tab beside the editor. From a card or a row it shows that node; from the editor's menu it follows the cursor. */

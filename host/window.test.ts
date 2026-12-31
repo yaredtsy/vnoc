@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import type { Draft } from "@vnoc/shared/messages";
 import type { Session } from "@vnoc/shared/session.ts";
+import { MISSING_PIN } from "@vnoc/shared/tree.ts";
 
 import { A, B, ROOT, calls, open, range, until } from "./pretend.ts";
 
@@ -220,4 +221,65 @@ test("the code of a card with `saveFirst`: a dirty file is saved first, and one 
 
   w.documents.set(APP, { content: SOURCE, version: 7, dirty: true, readOnly: true });
   await assert.rejects(w.vnoc.handlers.code({ path: "app.py", range: BODY, saveFirst: true }), { message: "app.py could not be saved." });
+});
+
+const docOf = (id: string) => path.join(ROOT, ".vnoc", "nodes", id, "note.md");
+const link = (id: string) => `.vnoc/nodes/${id}/note.md`;
+
+test("a doc picked in the search: of a node, of a Missing node, and of neither", async (t) => {
+  const w = open(t);
+  await w.vnoc.handlers.structure(undefined);
+  await w.vnoc.handlers.showDoc({ node: A, nodeId: "IN_TREE", missing: false, path: docOf("IN_TREE") });
+  await w.vnoc.handlers.showDoc({ node: null, nodeId: "MISSING", missing: true, path: docOf("MISSING") });
+  await w.vnoc.handlers.showDoc({ node: null, nodeId: "OTHER", missing: false, path: docOf("OTHER") });
+  assert.deepEqual(w.shown, [
+    ["docs", A, docOf("IN_TREE")],
+    ["docs", `${MISSING_PIN}MISSING`, docOf("MISSING")],
+    ["file", docOf("OTHER"), { beside: true }],
+  ]);
+});
+
+test("a doc link of a tour's step, before the first structure: the same three; one whose file is gone is a warning and nothing opens", async (t) => {
+  const w = open(t);
+  for (const id of ["IN_TREE", "MISSING", "OTHER"]) w.documents.set(docOf(id), { content: "", version: 1, dirty: false });
+  for (const id of ["IN_TREE", "MISSING", "OTHER"]) await w.vnoc.handlers.showDocLink({ path: link(id) });
+  assert.deepEqual(w.shown, [
+    ["docs", A, docOf("IN_TREE")],
+    ["docs", `${MISSING_PIN}MISSING`, docOf("MISSING")],
+    ["file", docOf("OTHER"), { beside: true }],
+  ]);
+  await w.vnoc.handlers.showDocLink({ path: link("GONE") });
+  assert.equal(w.shown.length, 3);
+  assert.deepEqual(w.said, [{ text: `V-NOC: the doc this tour links to is gone: ${link("GONE")}`, buttons: [] }]);
+});
+
+const tourContextOf = (s: Session) => s.order.map((id) => s.contexts[id]).find((c) => c.kind === "tour");
+
+test("a tour opened before the first structure: the structure is read, the tour is the window's context, the canvas comes up", async (t) => {
+  const w = open(t);
+  await w.vnoc.commands.openTourById("T1", "How it works");
+  assert.ok(w.link.asked.some((a) => a.method === "vnoc/structure"));
+  assert.equal(tourContextOf(w.vnoc.session.get())?.tour, "T1");
+  assert.deepEqual(w.opened, [{ page: "canvas" }]);
+});
+
+test("Show Tours from a tour's own context goes to MAIN; the sidebar is told after it has drawn", async (t) => {
+  const w = open(t);
+  await w.vnoc.commands.openTourById("T1", undefined);
+  const tour = tourContextOf(w.vnoc.session.get())!.id;
+  await w.vnoc.handlers.showTours({ key: B, context: tour });
+  const session = w.vnoc.session.get();
+  assert.deepEqual([session.active, session.contexts.main.selected, session.tourList.view], ["main", B, "onSelection"]);
+  assert.equal(w.sidebarDrew.length, 1);
+  assert.deepEqual(w.events.slice(w.sidebarDrew[0]).filter((e) => e.name === "viewCommand").map((e) => e.data), [{ name: "showTours" }]);
+});
+
+test("Reveal Root in Main: the tour stays, MAIN is asked to show its first stop; a root that went says so", async (t) => {
+  const w = open(t);
+  await w.vnoc.commands.openTourById("T1", undefined);
+  await w.vnoc.commands.revealTourRoot(B);
+  const session = w.vnoc.session.get();
+  assert.deepEqual([session.active, session.reveal?.id, tourContextOf(session)?.tour], ["main", B, "T1"]);
+  assert.deepEqual(w.opened, [{ page: "canvas" }, { page: "canvas" }]);
+  await assert.rejects(w.vnoc.commands.revealTourRoot(null), { message: "That tour's first stop is not in the structure any more." });
 });

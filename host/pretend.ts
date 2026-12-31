@@ -21,11 +21,11 @@ export const STRUCTURE: StructureResult = {
   revision: 1,
   git_root: ROOT,
   capabilities: { callTree: true },
-  root: node("/", "folder", "project", "", [node("app.py", "file", "app.py", "app.py", [node(A, "function", "a", "app.py"), node(B, "function", "b", "app.py")]), node("lib", "folder", "lib", "lib")]),
+  root: node("/", "folder", "project", "", [node("app.py", "file", "app.py", "app.py", [{ ...node(A, "function", "a", "app.py"), node_id: "IN_TREE" }, node(B, "function", "b", "app.py")]), node("lib", "folder", "lib", "lib")]),
   stats: { folders: 2, files: 1, classes: 0, functions: 2 },
   truncated: false,
   failed: [],
-  missing: [],
+  missing: [{ id: "MISSING", kind: "function", path: "old.py", qualname: "gone", docs: 1 }],
   problems: [],
 };
 export const PYTHON: LanguageInfo = { name: "python", version: "1", path: "/driver", extensions: ["py"], capabilities: { callTree: true }, state: "running" };
@@ -229,9 +229,6 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
     editSave: unused,
     editDiff: unused,
     pickCallSite: unused,
-    showTours: unused,
-    showDoc: unused,
-    showDocLink: unused,
     focusAttention: unused,
     showLog: unused,
     reportIssue: unused,
@@ -240,7 +237,6 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
     command: unused,
     tourActions: { writeIds: unused, settings: unused, delete: unused, undo: unused, deleteFinished: unused, share: unused, importFile: unused, checkAll: unused, ask: unused },
     stageTicket: () => 0,
-    openTourById: unused,
   };
   const link = new PretendLink();
   const vnoc = createWindow({ editor, link, actions });

@@ -335,7 +335,6 @@ export function activate(ctx: vscode.ExtensionContext) {
     focusAttention: async () => void (await vscode.commands.executeCommand("vnoc.attention.focus")),
     showLog: async () => output.show(),
     reportIssue: async () => void (await vscode.commands.executeCommand("vnoc.reportIssue")),
-    showTours: (key, context) => commands.showToursOf(key, context),
     tourActions,
     openTour: async () => void (await vscode.commands.executeCommand("vnoc.openTour")),
     openChange: async (file) => {
@@ -345,10 +344,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       if ((await vscode.commands.getCommands()).includes("git.openChange")) await vscode.commands.executeCommand("git.openChange", uri);
       else await vscode.commands.executeCommand("vscode.open", uri);
     },
-    showDoc: (params) => commands.showDoc(params),
-    showDocLink: (params) => commands.showDocLink(params),
     command: async (name) => void (await (name === "openFolder" ? vscode.commands.executeCommand("workbench.action.files.openFolder") : vscode.commands.executeCommand("vnoc.refreshStructure"))),
-    openTourById: (id, title) => commands.openTourById(id, title),
   };
   const vnoc = createWindow({ editor, link, actions, trail });
   running = vnoc;
@@ -408,15 +404,15 @@ export function activate(ctx: vscode.ExtensionContext) {
     ...commands.register(),
     // the tour row's menu (`tourRow`): the arg is what the row said, `{ tour }`; a refusal is shown in the core's words by the action itself
     // the row's first three entries (05 §3): the click, the cover again, and MAIN on the tour's root
-    vscode.commands.registerCommand("vnoc.tourOpen", (arg) => commands.openTourById(tourOfArg(arg), (arg as { title?: string | null }).title ?? undefined)),
+    vscode.commands.registerCommand("vnoc.tourOpen", (arg) => vnoc.commands.openTourById(tourOfArg(arg), (arg as { title?: string | null }).title ?? undefined)),
     vscode.commands.registerCommand("vnoc.tourStartAgain", async (arg) => {
       const id = tourOfArg(arg);
       await tours.go(id, "cover");
-      await commands.openTourById(id, (arg as { title?: string | null }).title ?? undefined);
+      await vnoc.commands.openTourById(id, (arg as { title?: string | null }).title ?? undefined);
     }),
     vscode.commands.registerCommand("vnoc.tourRevealRoot", async (arg) => {
       const view = await tours.get(tourOfArg(arg));
-      await commands.revealTourRoot("stops" in view ? (view.stops[0]?.key ?? null) : null);
+      await vnoc.commands.revealTourRoot("stops" in view ? (view.stops[0]?.key ?? null) : null);
     }),
     vscode.commands.registerCommand("vnoc.tourPin", (arg) => tourActions.pin(tourOfArg(arg))),
     vscode.commands.registerCommand("vnoc.tourCommitAndPin", (arg) => tourActions.commitAndPin(tourOfArg(arg))),
@@ -633,7 +629,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** every report of the nodes that show `▶ N` (the cards of the canvas, the rows of the structure that are drawn): the node's id, its count and the chip's tooltip */
     tourChips: () => tourChipPosts,
     /** a click on a node's `▶ N`, as the page's request makes it (the same function as the node menu's **Show Tours**) */
-    showTours: (key: string, context: string) => commands.showToursOf(key, context),
+    showTours: (key: string, context: string) => vnoc.commands.showToursOf(key, context),
     /** a click in the TOURS section (`fold`, `view:all`, `view:on`, `viewkey:<Arrow>`, `showAll`, `unfold`, `row:<tour>`, `stop:<id>`, `step:<id>`, `back`, `close`, `key:<Key>`), as the page handles it */
     toursClick: (what: string) => panels.emit("viewCommand", { name: "toursClick", key: what }),
     /** an intent, as a click on a card would send it */
@@ -679,9 +675,9 @@ export function activate(ctx: vscode.ExtensionContext) {
     /** a card's edit state each time it changed, in order: which card, the state, whether it says it is being edited elsewhere, and which line is above its code */
     editStates: () => editStatePosts,
     /** a doc row of the search was picked (`Requests.showDoc`): the docs tab pinned to the node with that doc chosen */
-    showDoc: (params: Parameters<typeof commands.showDoc>[0]) => commands.showDoc(params),
+    showDoc: (params: Parameters<typeof vnoc.commands.showDoc>[0]) => vnoc.commands.showDoc(params),
     /** a click on a doc link of a tour's step (`Requests.showDocLink`) */
-    showDocLink: (params: Parameters<typeof commands.showDocLink>[0]) => commands.showDocLink(params),
+    showDocLink: (params: Parameters<typeof vnoc.commands.showDocLink>[0]) => vnoc.commands.showDocLink(params),
     /** an HTML doc's page loaded in its frame, each time, in order: the doc's path and the state (`ready`) */
     htmlDocStates: () => htmlDocStatePosts,
     /** a command for the canvas page that only the test suite sends: set a draft's text, press Save on a card (the suite cannot type or press keys in a webview) */

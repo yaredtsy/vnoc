@@ -26,3 +26,18 @@ test("a card reads code only inside the opened folder", async (t) => {
     await assert.rejects(w.vnoc.handlers.code({ path: file, range: range(0) }), { message: `${file} is outside the opened folder` });
   }
 });
+
+const DOCS_OUTSIDE = [".vnoc/nodes/../../outside.md", ".vnoc/nodes-other/X/a.md", path.resolve("/elsewhere/a.md")];
+
+test("a doc is opened only inside .vnoc/nodes/", async (t) => {
+  const w = open(t);
+  await w.vnoc.handlers.structure(undefined);
+  for (const outside of DOCS_OUTSIDE) {
+    const file = path.resolve(ROOT, outside);
+    w.documents.set(file, { content: "secret", version: 1, dirty: false }); // it is there to be opened
+    await assert.rejects(w.vnoc.handlers.showDoc({ node: null, nodeId: "X", missing: false, path: file }), /is not a V-NOC doc/, outside);
+  }
+  // a link of a step is taken from the project's root
+  for (const outside of DOCS_OUTSIDE) await assert.rejects(w.vnoc.handlers.showDocLink({ path: outside }), /is not a V-NOC doc/, outside);
+  assert.deepEqual([w.shown, w.said], [[], []]);
+});

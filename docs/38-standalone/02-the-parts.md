@@ -48,6 +48,7 @@ host/                          package @vnoc/host, private
   commands/                    one file for each group, as the menus are grouped
     index.ts                   the table: name → function
     nodes.ts  code.ts  edit.ts  docs.ts  tours.ts  missing.ts
+    inFolder.ts                a path that a page sends stays inside the opened folder
   attention.ts                 the rows of Needs Attention, as data
   boundary.test.ts             rules 1 and 2
   pretend.ts                   for the tests: a window in a pretend editor, over a pretend core
