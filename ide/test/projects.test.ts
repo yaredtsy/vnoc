@@ -11,10 +11,20 @@ import { openHome } from "../server/home.ts";
 import { createProjects, projectId } from "../server/projects.ts";
 import type { ToShell } from "../wire.ts";
 
+/** `node:test` runs a test's `after` hooks in the order they were added; what is added here is undone the last first. */
+function inReverse(t: TestContext) {
+  const undo: (() => unknown)[] = [];
+  t.after(async () => {
+    for (const one of undo.reverse()) await one();
+  });
+  return (one: () => unknown) => void undo.push(one);
+}
+
 /** A home folder and two project folders, and the projects over pretend cores, each made core recorded. */
 function setUp(t: TestContext) {
   const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-projects-")));
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const cleanUp = inReverse(t);
+  cleanUp(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const one = path.join(tmp, "one");
   const two = path.join(tmp, "two");
   for (const folder of [one, two]) fs.mkdirSync(folder);
@@ -34,7 +44,7 @@ function setUp(t: TestContext) {
         return link;
       },
     });
-    t.after(() => projects.stop());
+    cleanUp(() => projects.stop());
     return projects;
   };
   return { tmp, one, two, home, cores, start };

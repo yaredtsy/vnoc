@@ -21,10 +21,20 @@ async function freePort(): Promise<number> {
   return port;
 }
 
+/** `node:test` runs a test's `after` hooks in the order they were added; what is added here is undone the last first. */
+function inReverse(t: TestContext) {
+  const undo: (() => unknown)[] = [];
+  t.after(async () => {
+    for (const one of undo.reverse()) await one();
+  });
+  return (one: () => unknown) => void undo.push(one);
+}
+
 /** A project and a home folder with a free port in its settings: the person's own 4870 is not touched. */
 async function setUp(t: TestContext) {
   const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-serve-")));
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const cleanUp = inReverse(t);
+  cleanUp(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const folder = path.join(tmp, "project");
   const home = path.join(tmp, "home");
   fs.mkdirSync(folder);
@@ -34,18 +44,18 @@ async function setUp(t: TestContext) {
   const told: string[] = [];
   const start = async () => {
     const server = await serve({ folder, programs: { core: path.join(tmp, "no-vnoc"), drivers: [] }, tell: (line) => told.push(line), env: { VNOC_HOME: home } });
-    t.after(() => server.stop());
+    cleanUp(() => server.stop());
     return server;
   };
   const read = (name: string) => JSON.parse(fs.readFileSync(path.join(home, name), "utf8"));
-  return { tmp, folder, home, port, told, start, read };
+  return { tmp, folder, home, port, told, start, read, cleanUp };
 }
 
 test("the port of settings.json; one that is taken gives a free one, which is kept beside the other settings", async (t) => {
-  const { home, port, told, start, read } = await setUp(t);
+  const { home, port, told, start, read, cleanUp } = await setUp(t);
   const taken = http.createServer();
   await new Promise<void>((resolve) => taken.listen(port, "127.0.0.1", resolve));
-  t.after(() => void taken.close());
+  cleanUp(() => void taken.close());
 
   const server = await start();
   assert.notEqual(server.port, port);

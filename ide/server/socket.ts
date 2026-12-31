@@ -104,8 +104,13 @@ export function createSocket({ projects, key, log, firstMs = FIRST_MS }: SocketO
     const project = projects.open(id);
     if (!project) return line.close(UNKNOWN, "no such project");
     if ("gone" in project) {
-      send({ gone: project.gone }); // a reason of a close holds 123 bytes, a path may be longer
-      return line.close(GONE, "gone");
+      // the tab that had the project is told too: what it showed is stopped. A reason of a close holds 123 bytes, a path may be longer
+      for (const one of [drop(id)?.line, line]) {
+        if (one?.readyState !== line.OPEN) continue;
+        one.send(JSON.stringify({ gone: project.gone } satisfies ToShell));
+        one.close(GONE, "gone");
+      }
+      return;
     }
     drop(id)?.line.close(TAKEN, "taken");
     send({ project: project.name });

@@ -105,12 +105,15 @@ async function open(t: TestContext, { firstMs }: { firstMs?: number } = {}) {
   /** the lines that were given a project, by the pages each said it had */
   const had: string[][] = [];
   let looked = 0;
+  /** the folder of the first project goes */
+  let vanished = false;
   const projects: Lines & Pick<Projects, "add"> = {
     add: (asked) => (added.push(asked), { id, path: asked, lastOpened: "", trusted: false }),
     open: (asked) => {
       looked++;
       if (asked === projectId("gone")) return { gone: "/somewhere/gone" };
       if (asked !== id) return undefined;
+      if (vanished) return { gone: folder };
       return {
         name: "My Project",
         front: {
@@ -152,7 +155,7 @@ async function open(t: TestContext, { firstMs }: { firstMs?: number } = {}) {
     if (key !== null) line.once("open", () => line.send(JSON.stringify({ key, frames })));
     return { line, got, opened, closed };
   };
-  return { server, url, get, folder, id, projects, added, logged, said, sends, tab, had, looked: () => looked, gone: () => gone };
+  return { server, url, get, folder, id, projects, added, logged, said, sends, tab, had, looked: () => looked, gone: () => gone, vanish: () => void (vanished = true) };
 }
 
 async function until(check: () => boolean) {
@@ -379,6 +382,19 @@ test("a project whose folder is gone, and one the server does not know, close th
   };
   assert.deepEqual(await closed(projectId("gone")), { code: GONE, got: [{ gone: "/somewhere/gone" }] });
   assert.deepEqual(await closed("000000000000"), { code: UNKNOWN, got: [] });
+});
+
+test("a folder that went is said to the tab that had it too", async (t) => {
+  const { tab, sends, gone, vanish, folder } = await open(t);
+  const first = tab();
+  await until(() => sends.length === 1);
+  vanish();
+  const second = tab();
+  for (const one of [first, second]) {
+    assert.equal(await one.closed, GONE);
+    assert.deepEqual(one.got.at(-1), { gone: folder });
+  }
+  assert.equal(gone(), 1);
 });
 
 test("a port that is taken gives a free one", async (t) => {

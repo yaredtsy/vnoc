@@ -17,10 +17,20 @@ const windows = process.platform === "win32";
 
 const listening = (server: net.Server) => new Promise<number>((resolve) => server.listen(0, "127.0.0.1", () => resolve((server.address() as net.AddressInfo).port)));
 
+/** `node:test` runs a test's `after` hooks in the order they were added; what is added here is undone the last first. */
+function inReverse(t: TestContext) {
+  const undo: (() => unknown)[] = [];
+  t.after(async () => {
+    for (const one of undo.reverse()) await one();
+  });
+  return (one: () => unknown) => void undo.push(one);
+}
+
 /** A pretend program, two project folders and a home folder whose settings name a free port. */
 async function setUp(t: TestContext) {
   const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "vnoc-attach-")));
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }));
+  const cleanUp = inReverse(t);
+  cleanUp(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }));
   const [programs, one, two, home] = ["programs", "one", "two", "home"].map((name) => path.join(tmp, name));
   for (const folder of [programs, one, two, home]) fs.mkdirSync(folder);
   fs.writeFileSync(path.join(programs, windows ? "vnoc.exe" : "vnoc"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
@@ -37,7 +47,7 @@ async function setUp(t: TestContext) {
   const start = async (folder: string) => {
     const child: ChildProcess = spawn(process.execPath, args(folder), { env, stdio: ["ignore", "pipe", "pipe"] });
     const ended = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
-    t.after(async () => {
+    cleanUp(async () => {
       child.kill("SIGKILL");
       await ended;
     });
