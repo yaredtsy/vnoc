@@ -4,7 +4,9 @@
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2.svg?logo=discord&logoColor=white)](https://discord.gg/J5nfPHqyBr)
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](https://github.com/yaredtsy/vnoc/blob/main/LICENSE)
 
-Browse your code as a tree and a canvas, follow what a function calls, edit it on its card, search it, and attach docs that stay with the code when it is renamed or moved. Coding agents can read the same docs through a command line.
+**A graph-based coding environment.** Your code and its documentation in one connected graph.
+
+Browse your code as a tree and a canvas, follow what a function calls, edit it on its card, search it, and attach docs that stay with the code when it is renamed or moved. Coding agents can read the same docs through a command line, and walk you through the code on the canvas.
 
 **This is a pre-release.** It runs on macOS (Apple silicon and Intel), Linux (x64) and Windows (x64).
 
@@ -37,14 +39,15 @@ On Rust, a call tree needs Rust installed and runs `cargo` in your project, so i
 - **Explore** a call (double-click its card): it opens in its own panel in the side bar, with the function where it lives, and the canvas follows.
 - **Edit on the canvas**: type in a function's code on its card and press `Ctrl/Cmd+S`; the function in the file has the new text. A function you changed in the editor meanwhile is never overwritten. Docs are edited the same way, in the docs panel.
 - **Search** (`V-NOC: Search…`, `Ctrl/Cmd+Alt+N`): a few letters of a name, a word in a doc, a pasted `file:line` or traceback line, and filters such as `kind:fn no:doc in:billing/`. While the box has text the canvas dims every card that is not a hit.
-- **Docs** are attached to a function, class, file or folder. They are found again after a rename or a move: V-NOC writes a short ID into the code (a line in its docstring or doc comment) and follows it.
+- **Tours**: ask your coding agent to walk you through some code. It writes a tour on your canvas, one stop at a time, with the lines it talks about lit, a few sentences and a diagram. **Prev** and **Next** move through it. Run **V-NOC: Set Up Coding Agents** first.
+- **Docs** are Markdown, or HTML pages with diagrams, attached to a function, class, file or folder. They are found again after a rename or a move: V-NOC writes a short ID into the code (a line in its docstring or doc comment) and follows it.
 - Docs that lost their code show under **Needs Attention**, where you can relink or remove them, and a function whose `ID:` line was lost can have it written back (**Write ID**).
 
 ![Add a doc, rename the function: the doc stays](https://raw.githubusercontent.com/yaredtsy/vnoc/v0.2.0/extension/media/screenshots/docs.gif)
 
 ## Coding agents
 
-V-NOC has a command, `vnoc`, that prints a function, the notes attached to it and its code, so a coding agent (Claude Code, Codex, Cursor, Copilot, Gemini CLI and others) can read why code is the way it is before it changes it. It is **experimental**.
+V-NOC has a command, `vnoc`, that prints a function, the docs attached to it and its code, so a coding agent (Claude Code, Codex, Cursor, Copilot, Gemini CLI and others) can read why code is the way it is before it changes it. It is **experimental**.
 
 - **V-NOC: Install `vnoc` Command in PATH** puts the command on your `PATH`; **Uninstall** takes back only what it made.
 - **V-NOC: Set Up Coding Agents** lists the agents, shows the files it will write (a skill, and a few lines in the file each agent reads) and writes them. It also offers to let Claude Code and Codex run V-NOC's *read* commands without asking (ticked by default; a command that writes still asks). It offers itself once, in a project where an agent is in use.
