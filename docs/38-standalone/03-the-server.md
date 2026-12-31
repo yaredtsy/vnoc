@@ -22,7 +22,7 @@ vnoc ui ──► server.json says where ──► the server, 127.0.0.1:4870
 | `server.log` | the last run. At 5 MB it becomes `server.log.old`, and a new one starts | |
 | `start.log` | what a server said that ended before it had a log | until the next start |
 
-- **Only the server writes them**, except `server.json`'s first write (§2). Each write goes to a temporary file beside it, then a rename.
+- **Only the server writes them**, except `start.log`, which `vnoc ui` makes, with the folder, before it starts one. Each write goes to a temporary file beside it, then a rename.
 - A file that cannot be read is moved to `<name>.broken`, a line goes in the log, and the server goes on with an empty one. The last broken one is kept.
 - **`id`** is the first 12 hex digits of the SHA-256 of the folder's real path. Two git worktrees are two projects. A moved folder gets a new id,
   its docs move with it, and the old row says *not found*.
@@ -32,7 +32,9 @@ vnoc ui ──► server.json says where ──► the server, 127.0.0.1:4870
 `vnoc ui`:
 
 1. asks the Rust program for the project's folder: **`vnoc root`**, a new command that prints it and starts no driver (S4);
-2. reads `server.json` and calls `GET /api/health` with the token. The right answer with **its own version** → step 4;
+2. reads `server.json` and asks that port to prove that it is our server: `GET /api/hello` with a random number of 32 bytes. Only the server that wrote the
+   file can answer with the HMAC-SHA-256 of that number and its port, made with the token. **The token is sent to nobody before that:** after a crash the
+   file is still there, and the port may be another person's program. The right answer with **its own version** → step 4;
 3. no answer: starts the server as a background process, and waits up to 10 s for a `server.json` that answers. None comes: it says so, with what is
    in `start.log` and the path of `server.log`. An answer with **another version**: asks that server to stop (`POST /api/stop`), waits until it has
    ended, then starts its own;
@@ -46,11 +48,12 @@ project's folder. Its cores have the environment of the terminal that started it
 nothing: no log, no `server.json`. It asks for 5 s whether a V-NOC server is there by now, and ends if so.
 
 **The port is taken by something else.** Nothing answered in those 5 s: the server takes a free one, asks once more, and writes it in `settings.json`,
-so the address stays the same the next time.
+so the address stays the same the next time. Two that start within the same few milliseconds while the port is something else's can both become servers.
+The one that `server.json` does not name stops after 30 minutes.
 
-**Stopping.** `vnoc ui stop`, or after 30 minutes with no tab and no open project. It is asked over `/api/stop`, because Windows has no signal for it. It writes what the
+**Stopping.** `vnoc ui stop`, or after 30 minutes with no tab and no open project. It is asked over `/api/stop`, because Windows has no signal for it. `vnoc ui stop` with nothing running says so and ends with 0. While it ends it opens nothing more (503, and `stopping` in `/api/health`). It writes what the
 windows remember, stops every core, waits for their ends, and removes `server.json`. A
-`server.json` left by a crash does no harm: step 2 gets no answer.
+`server.json` left by a crash is no server: nobody can give the proof of step 2.
 
 ## 3. Who may connect
 
@@ -80,9 +83,14 @@ itself when the key in `localStorage` changes, so a tab that was left open comes
 
 **What it does not stop, and does not try to:**
 - a program of the same person on this computer. It can read the code itself.
-- another user of a shared computer who reads the list of processes in the moment the browser is started: the `/enter/` address is an argument of that
-  program. Whoever is first uses the ticket up, so the person sees "This address was used". The other way, a file that sends the browser on, does not
-  work everywhere: a browser from Snap or Flatpak cannot read hidden folders, and `.html` may open in an editor. `--no-open` starts no program.
+- the administrator of the computer.
+
+**Another user of the same computer** gets no page, also with a `/enter/` address or a key that they saw:
+- **The address of a page is in no list of processes** where others can read one. macOS: `osascript` gets it on its input. Windows shows other people's
+  command lines to nobody but the administrator. `vnoc ui` opens only an address of the exact form `http://127.0.0.1:<port>/enter/<43 characters>`.
+- **On Linux the browser is started with it as an argument, so the server asks who is there** (`peer.ts`): `/enter/` and every WebSocket are for a
+  connection whose socket is this person's, or root's (the way from Windows into WSL). `/proc/net/tcp` and `/proc/net/tcp6` say whose it is. A socket that is in
+  neither is from outside this system, as a browser on Windows is for WSL, and passes.
 
 **Another window cannot hold ours.** The shell and `/enter/` have `Cross-Origin-Opener-Policy: same-origin`, so a site that opened them has no way to
 post to them or to their frames.
@@ -102,7 +110,7 @@ S5, so both sides have them. The server adds one: it follows links (`realpath`) 
 A project starts when its page connects, and holds three things:
 
 - **a core**: `vnoc --stdio`, with the package's drivers, the folder, and `trusted` from `projects.json`. If it dies it is started again, at most 4
-  times in 3 minutes, the rule of VS Code's client. After that the person is told;
+  times in 3 minutes, the rule of VS Code's client. After that the person is told, with *Try Again*, which makes a new window over a new core;
 - **a watcher** (§5);
 - **a window**: `createWindow(editor, link)` of `host/`.
 
@@ -111,8 +119,13 @@ written, and the core, the watcher and the window go. The next tab opens it from
 
 **A second tab:** the server tells the first one and closes its line. The first tab shows *Use Here*, which takes it back.
 
-**Trust.** A person who typed `vnoc ui` in a folder has not said yet that its programs may run (docs/43 §4.2). So `trusted` starts as `false`, and only
-Rust call trees ask for it. *Trust This Folder* sets it and starts the core again. The button is the shell's: no page, and no doc in one, has a message that trusts.
+**Trust.** A person who typed `vnoc ui` in a folder has not said yet that its programs may run (docs/43 §4.2). So `trusted` starts as `false`, and until
+it is set V-NOC starts no program that the folder can choose. That is `cargo` and `rustc`, for Rust call trees, and git: a folder's git settings can name
+programs, and `git status` runs them. So a tour in such a folder has no offer to commit or pin, and does not show the code as it was at its commit.
+
+The shell says it in its own words, because the core's sentence names VS Code's setting: "This needs programs that the folder can choose, such as Rust
+build scripts. Trust it only if you trust its code." *Trust This Folder* sets it and starts the core again. The button is the shell's: no page, and no
+doc in one, has a message that trusts.
 
 ## 5. Watching
 

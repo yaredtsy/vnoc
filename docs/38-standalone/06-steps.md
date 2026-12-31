@@ -57,11 +57,15 @@ log in its file. The first `vnoc ui` is the server and runs until Ctrl+C. The ne
 
 **Done when** a test does each row: two projects at once; two `vnoc ui` at the same moment, one server; a port that is taken; a `server.json` left by a crash; a
 server of an older version; a wrong `Host`, a wrong `Origin`, no key, a ticket used twice; a folder that is gone; a core that was killed; `stop` leaves no
-process. And the guard has been read by a second session that did not write it (`/security-review`).
+process. And the guard has been read by a second session that did not write it.
+
+**S4c, what that review found.** In the core, on `main` too: no git in a folder that is not trusted. In `ide/`: the proof before the token, the exact form of an address, how the browser
+is started, and whose connection it is.
 
 ## S5. Menus and dialogs
 
 The rest of `host/commands/`, `host/attention.ts`, `shared/when.ts`. The shell gets the menu, the messages, the pick, the input, Needs Attention, the foot, and dividers that move.
+The foot says *Not trusted* while the folder is not, and a click on it asks with the sentence of 03 §4.
 The canvas keeps its pan and zoom when its page is loaded again, in VS Code too. *Add Doc*, *Ask for a
 Tour*, *Pin*, *Relink*, *Write ID*, *Remove* and *Restore* work.
 
