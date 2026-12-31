@@ -47,20 +47,28 @@ export interface ProjectsOptions {
   /** the line to a core of this folder, made when its first tab connects */
   link(folder: string): CoreLink;
   log(line: string): void;
+  /** what a person could act on: a file of the home folder that cannot be written */
   tell(line: string): void;
   idleMs?: number;
+  /** a project has been closed */
+  closed?(): void;
 }
 
 export interface Projects extends Lines {
   /** adds the folder (its real path), or says that it was opened now */
   add(folder: string): Row;
+  /** the folders of the open projects */
+  openFolders(): string[];
+  /** those that are open or being closed */
+  openCount(): number;
   /** stops every core, and writes what the windows remember */
   stop(): Promise<void>;
 }
 
-export function createProjects({ home, link, log, tell, idleMs = IDLE_PROJECT_MS }: ProjectsOptions): Projects {
+export function createProjects({ home, link, log, tell, idleMs = IDLE_PROJECT_MS, closed = () => {} }: ProjectsOptions): Projects {
   /** `timer`: runs while no tab has the project */
   interface Held {
+    folder: string;
     project: Project;
     timer?: NodeJS.Timeout;
   }
@@ -81,7 +89,10 @@ export function createProjects({ home, link, log, tell, idleMs = IDLE_PROJECT_MS
     const done: Promise<void> = held.project
       .stop()
       .catch((e) => log(`a project could not be closed: ${String(e)}`))
-      .finally(() => void (closing.get(id) === done && closing.delete(id)));
+      .finally(() => {
+        if (closing.get(id) === done) closing.delete(id);
+        closed();
+      });
     closing.set(id, done);
   }
 
@@ -124,13 +135,15 @@ export function createProjects({ home, link, log, tell, idleMs = IDLE_PROJECT_MS
       let held = open.get(id);
       if (!held) {
         const store = createStore(home, `windows/${id}.json`, tell);
-        held = { project: createProject({ folder: known.path, store, link: () => link(known.path), log: (line) => log(`[${path.basename(known.path)}] ${line}`), tell }) };
+        held = { folder: known.path, project: createProject({ folder: known.path, store, link: () => link(known.path), log: (line) => log(`[${path.basename(known.path)}] ${line}`) }) };
         open.set(id, held);
         unseen(id, held);
       }
       return { name: path.basename(known.path), front: front(id, held) };
     },
     ending: (id) => closing.get(id),
+    openFolders: () => [...open.values()].map((held) => held.folder),
+    openCount: () => open.size + closing.size,
     async stop() {
       for (const id of [...open.keys()]) close(id);
       await Promise.all(closing.values());

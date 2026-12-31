@@ -65,7 +65,9 @@ test("`ui` with a folder that is not there, or a flag it does not know, is refus
   const missing = run(["ui", path.join(folder, "nothing")], folder);
   assert.match(missing.stderr, /is not a folder/);
   assert.equal(missing.status, 2);
-  const flag = run(["ui", "--stop"], folder);
-  assert.match(flag.stderr, /Usage: vnoc ui/);
-  assert.equal(flag.status, 2);
+  for (const words of [["--stop"], ["stop", "--no-open"], ["status", "extra"]]) {
+    const refused = run(["ui", ...words], folder);
+    assert.match(refused.stderr, /Usage: vnoc ui/, words.join(" "));
+    assert.equal(refused.status, 2);
+  }
 });

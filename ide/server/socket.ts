@@ -42,10 +42,14 @@ export interface SocketOptions {
   key: string;
   log(line: string): void;
   firstMs?: number;
+  /** a line that had the key came or went */
+  changed?(): void;
 }
 
-export function createSocket({ projects, key, log, firstMs = FIRST_MS }: SocketOptions) {
+export function createSocket({ projects, key, log, firstMs = FIRST_MS, changed = () => {} }: SocketOptions) {
   const sockets = new WebSocketServer({ noServer: true });
+  /** the lines that had the key */
+  const known = new Set<WebSocket>();
   /** the tab that has each project, by id */
   const current = new Map<string, { line: WebSocket; tab: Tab }>();
 
@@ -90,6 +94,12 @@ export function createSocket({ projects, key, log, firstMs = FIRST_MS }: SocketO
       const frames = hello(data);
       if (!frames) return refuse("its first message is not the key");
       socket.off("data", count);
+      known.add(line);
+      line.once("close", () => {
+        known.delete(line);
+        changed();
+      });
+      changed();
       void admit(line, id, frames).catch((e) => {
         log(`a tab could not be served: ${String(e)}`);
         line.close(1011, "error");
@@ -139,6 +149,8 @@ export function createSocket({ projects, key, log, firstMs = FIRST_MS }: SocketO
   }
 
   return {
+    /** how many tabs are there */
+    count: () => known.size,
     upgrade(request: IncomingMessage, socket: Duplex, head: Buffer, id: string): void {
       sockets.handleUpgrade(request, socket, head, (line) => greet(line, socket, id));
     },

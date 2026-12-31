@@ -46,7 +46,7 @@ export interface ServerFile {
 export const isPort = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0 && (value as number) < 65536;
 
 export const isServerFile = (value: unknown): value is ServerFile =>
-  isObject(value) && isPort(value.port) && typeof value.pid === "number" && typeof value.token === "string" && /^[A-Za-z0-9_-]{43}$/.test(value.token) && typeof value.version === "string";
+  isObject(value) && isPort(value.port) && Number.isInteger(value.pid) && (value.pid as number) > 0 && typeof value.token === "string" && /^[A-Za-z0-9_-]{43}$/.test(value.token) && typeof value.version === "string";
 
 /** `why`: the file is there and cannot be used. It never holds any of its text, which may be the token. */
 function load<T>(file: string, is: (value: unknown) => value is T): { value?: T; why?: string } {
@@ -80,7 +80,8 @@ function replace(from: string, to: string): void {
   }
 }
 
-function makeFolder(folder: string): void {
+/** Made, and closed to everyone but its owner. */
+export function makeFolder(folder: string): void {
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
   fs.chmodSync(folder, 0o700); // one that was there already, or a umask that took more away
 }

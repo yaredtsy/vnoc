@@ -1,20 +1,30 @@
 #!/usr/bin/env node
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 
+import { findServer } from "../server/client.ts";
 import { homeFolder } from "../server/home.ts";
-import { openInRunning } from "./attach.ts";
+import { SERVER_COMMAND, openInServer, stopServer } from "./attach.ts";
 import { openBrowser } from "./browser.ts";
-import { findPrograms } from "./programs.ts";
+import { type Programs, findPrograms } from "./programs.ts";
 
 // The `vnoc` that npm installs: `ui` is ours, everything else is the Rust program's (docs/38-standalone/02-the-parts.md).
 
-const USAGE = "Usage: vnoc ui [folder] [--no-open]";
+const USAGE = "Usage: vnoc ui [folder] [--no-open]\n       vnoc ui status\n       vnoc ui stop";
 
 function fail(sentence: string, code: number): never {
   process.stderr.write(`${sentence}\n`);
   process.exit(code);
+}
+
+const say = (sentence: string) => void process.stdout.write(`${sentence}\n`);
+
+function programs(): Programs {
+  const found = findPrograms();
+  if ("error" in found) fail(found.error, 3);
+  return found;
 }
 
 /** The Rust program with the same arguments and streams; this process ends as it ends, and a signal sent to this one is sent on to it. */
@@ -32,41 +42,62 @@ function passThrough(core: string, args: string[]): void {
   });
 }
 
-async function ui(args: string[], core: string, drivers: string[]): Promise<void> {
+/** The project that `folder` is in, as the command line finds it (`vnoc root`): so `vnoc ui` in `src/` opens the project. */
+function projectOf(core: string, folder: string): string {
+  const result = spawnSync(core, ["root"], { cwd: folder, encoding: "utf8", windowsHide: true });
+  const root = result.stdout?.replace(/\r?\n$/, "");
+  if (result.status !== 0 || !root) fail(`V-NOC could not find the project of ${folder}: ${result.error?.message ?? result.stderr.trim()}`, 3);
+  return fs.realpathSync.native(root);
+}
+
+async function open(args: string[]): Promise<void> {
   const flags = args.filter((a) => a.startsWith("-"));
   const words = args.filter((a) => !a.startsWith("-"));
   if (flags.some((f) => f !== "--no-open") || words.length > 1) fail(USAGE, 2);
   const asked = path.resolve(words[0] ?? ".");
   if (!fs.existsSync(asked) || !fs.statSync(asked).isDirectory()) fail(`${asked} is not a folder.`, 2);
-  const folder = fs.realpathSync.native(asked);
-  /** the address works once: it is the only secret that is ever printed */
-  const show = (url: string) => {
-    process.stdout.write(`V-NOC is at ${url}\n`);
-    if (!flags.includes("--no-open")) openBrowser(url);
-  };
+  const { core } = programs();
+  const project = projectOf(core, fs.realpathSync.native(asked));
 
-  const there = await openInRunning(homeFolder(), folder);
-  if (there !== null) return show(there);
+  const home = homeFolder();
+  // the server's working folder is another one: what names a folder is made absolute
+  const env = { ...process.env, VNOC_HOME: home, VNOC_PROGRAMS: path.resolve(process.env.VNOC_PROGRAMS!) };
+  const url = await openInServer(project, { home, script: fileURLToPath(import.meta.url), env });
+  // the address works once: it is the only secret that is ever printed
+  say(`V-NOC is at ${url}`);
+  if (!flags.includes("--no-open")) openBrowser(url);
+}
 
-  const { serve } = await import("../server/main.ts");
-  const server = await serve({ folder, programs: { core, drivers }, tell: (line) => process.stderr.write(`${line}\n`) });
-  show(server.url);
-  process.stdout.write("Press Ctrl+C to stop it.\n");
+async function status(): Promise<void> {
+  const server = await findServer(homeFolder());
+  if (!server) {
+    process.exitCode = 1;
+    return say("V-NOC is not running.");
+  }
+  say(`V-NOC ${server.version} is at http://127.0.0.1:${server.port}/`);
+  say(server.open.length === 0 ? "No project is open." : `Open projects:\n${server.open.map((folder) => `  ${folder}`).join("\n")}`);
+}
 
-  let stopping = false;
-  const stop = () => {
-    if (stopping) return;
-    stopping = true;
-    void server.stop().then(
-      () => process.exit(0),
-      (e) => fail(String(e), 1),
-    );
-  };
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, stop);
+async function stop(): Promise<void> {
+  const server = await findServer(homeFolder());
+  if (!server) return say("V-NOC is not running.");
+  if (!(await stopServer(server))) fail(`V-NOC did not end (pid ${server.pid}).`, 1);
+  say("V-NOC stopped.");
+}
+
+async function ui(args: string[]): Promise<void> {
+  // these two words are commands, wherever they stand: a folder of that name is `./status`
+  const word = args.find((a) => !a.startsWith("-"));
+  if (word !== "status" && word !== "stop") return open(args);
+  if (args.length > 1) fail(USAGE, 2);
+  return word === "status" ? status() : stop();
 }
 
 const args = process.argv.slice(2);
-const programs = findPrograms();
-if ("error" in programs) fail(programs.error, 3);
-if (args[0] === "ui") await ui(args.slice(1), programs.core, programs.drivers).catch((e) => fail(String((e as Error).message ?? e), 1));
-else passThrough(programs.core, args);
+const report = (e: unknown) => fail(String((e as Error).message ?? e), 1);
+if (args[0] === "ui") await ui(args.slice(1)).catch(report);
+else if (args[0] === SERVER_COMMAND) {
+  const { run } = await import("../server/main.ts");
+  await run(programs()).catch((e) => fail(String((e as Error).stack ?? e), 1));
+  process.exit(0);
+} else passThrough(programs().core, args);

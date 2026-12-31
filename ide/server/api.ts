@@ -4,7 +4,8 @@ import * as path from "node:path";
 
 import { VERSION } from "./version.ts";
 
-// What `vnoc ui` asks of a server that runs: `GET /api/health` and `POST /api/open`. The guard has seen the token before anything comes here.
+// What `vnoc ui` asks of a server that runs: `GET /api/health`, `POST /api/open` and `POST /api/stop`. The guard has seen the token before anything comes
+// here.
 
 const BODY_BYTES = 64 * 1024;
 
@@ -44,21 +45,36 @@ function folderOf(body: string): { folder: string } | { error: string } {
   return { error: `There is no folder ${folder}.` };
 }
 
-/** `open`: adds the folder to the projects and gives the one-time address of its page. */
-export function createApi(open: (folder: string) => string) {
+export interface Api {
+  health(): { open: string[]; stopping: boolean };
+  /** adds the folder to the projects and gives the one-time address of its page; `null`: the server is ending */
+  open(folder: string): string | null;
+  /** called when the answer is on its way: a signal would do on Unix, and Windows has none for it */
+  stop(): void;
+}
+
+const CALLS: Record<string, "GET" | "POST"> = { "/api/health": "GET", "/api/open": "POST", "/api/stop": "POST" };
+
+export function createApi(api: Api) {
   return async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const send = (status: number, body: object, headers: Record<string, string> = {}) =>
       void response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers }).end(JSON.stringify(body));
     const address = (request.url ?? "").split("?")[0];
-    const method = address === "/api/health" ? "GET" : address === "/api/open" ? "POST" : undefined;
+    const method = Object.hasOwn(CALLS, address) ? CALLS[address] : undefined;
     if (method === undefined) return send(404, { error: "There is no such call." });
     if (request.method !== method) return send(405, { error: "Not allowed." });
-    if (method === "GET") return send(200, { name: "vnoc", version: VERSION });
+    if (address === "/api/health") return send(200, { name: "vnoc", version: VERSION, ...api.health() });
+    if (address === "/api/stop") {
+      response.once("close", () => api.stop());
+      return send(200, { stopping: true }, { Connection: "close" });
+    }
 
     const body = await bodyOf(request);
     if (body === null) return send(413, { error: "The body is too long." }, { Connection: "close" });
     const asked = folderOf(body);
     if ("error" in asked) return send(400, { error: asked.error });
-    send(200, { url: open(asked.folder) });
+    const url = api.open(asked.folder);
+    if (url === null) return send(503, { error: "V-NOC is stopping." });
+    send(200, { url });
   };
 }

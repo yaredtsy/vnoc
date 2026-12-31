@@ -107,8 +107,9 @@ async function open(t: TestContext, { firstMs }: { firstMs?: number } = {}) {
   let looked = 0;
   /** the folder of the first project goes */
   let vanished = false;
-  const projects: Lines & Pick<Projects, "add"> = {
+  const projects: Lines & Pick<Projects, "add" | "openFolders"> = {
     ending: () => undefined,
+    openFolders: () => ["/open/one"],
     add: (asked) => (added.push(asked), { id, path: asked, lastOpened: "", trusted: false }),
     open: (asked) => {
       looked++;
@@ -127,7 +128,8 @@ async function open(t: TestContext, { firstMs }: { firstMs?: number } = {}) {
       };
     },
   };
-  const server = await listen({ dist, port: 0, log: (line) => logged.push(line), projects, token: TOKEN, key: KEY, firstMs });
+  let stops = 0;
+  const server = await listen({ dist, port: 0, log: (line) => logged.push(line), projects, token: TOKEN, key: KEY, firstMs, stop: () => stops++ });
   t.after(async () => {
     await server.stop();
     fs.rmSync(dist, { recursive: true, force: true });
@@ -156,7 +158,7 @@ async function open(t: TestContext, { firstMs }: { firstMs?: number } = {}) {
     if (key !== null) line.once("open", () => line.send(JSON.stringify({ key, frames })));
     return { line, got, opened, closed };
   };
-  return { server, url, get, folder, id, projects, added, logged, said, sends, tab, had, looked: () => looked, gone: () => gone, vanish: () => void (vanished = true) };
+  return { server, url, get, folder, id, projects, added, logged, said, sends, tab, had, looked: () => looked, stops: () => stops, gone: () => gone, vanish: () => void (vanished = true) };
 }
 
 async function until(check: () => boolean) {
@@ -254,13 +256,14 @@ test("`/enter/`: a GET gives the key once; a used, an old and an invented ticket
   assert.equal((await get("/enter/short")).body, used.body);
 });
 
-test("`/api/`: health and open, with the token only", async (t) => {
-  const { url, get, id, added, logged } = await open(t);
+test("`/api/`: health, open and stop, with the token only", async (t) => {
+  const { server, url, get, id, added, logged, stops } = await open(t);
   const authorization = `Bearer ${TOKEN}`;
   const health = await get("/api/health", { authorization });
   assert.equal(health.status, 200);
   assert.deepEqual(JSON.parse(health.body).name, "vnoc");
   assert.match(JSON.parse(health.body).version, /^\d+\.\d+\.\d+/);
+  assert.deepEqual([JSON.parse(health.body).open, JSON.parse(health.body).stopping], [["/open/one"], false]);
   assert.equal((await get("/api/health")).status, 401);
   assert.equal((await get("/api/health", { authorization: `Bearer ${KEY}` })).status, 401);
 
@@ -289,6 +292,21 @@ test("`/api/`: health and open, with the token only", async (t) => {
   assert.equal(added.length, 2);
   assert.equal((await get("/api/open", { authorization })).status, 405);
   assert.equal((await get("/api/else", { authorization })).status, 404);
+  assert.equal((await get("/api/toString", { authorization })).status, 404);
+
+  for (const [headers, status] of [[{}, 403], [{ origin: url.origin }, 401], [{ authorization, origin: "http://evil.example" }, 403], [{ authorization: `Bearer ${KEY}` }, 403]] as const) {
+    assert.equal((await get("/api/stop", headers, "POST")).status, status);
+  }
+  assert.equal((await get("/api/stop", { authorization })).status, 405);
+  assert.equal(stops(), 0);
+  const stopped = await get("/api/stop", { authorization }, "POST");
+  assert.deepEqual([stopped.status, JSON.parse(stopped.body)], [200, { stopping: true }]);
+  await until(() => stops() === 1);
+  // the server is ending: it opens nothing more, and says so
+  server.refuse();
+  assert.equal(JSON.parse((await get("/api/health", { authorization })).body).stopping, true);
+  assert.equal((await post(JSON.stringify({ folder }))).status, 503);
+  assert.equal(added.length, 2);
   assert.ok(logged.length > 0 && !logged.join("\n").includes(TOKEN) && !logged.join("\n").includes(KEY));
 });
 
