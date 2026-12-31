@@ -1,0 +1,263 @@
+import { callLookup } from "@vnoc/shared/calls.ts";
+import { loadingLanguages } from "@vnoc/shared/languages.ts";
+import type { EditStartParams, EditStartResult, Notes, Page } from "@vnoc/shared/messages";
+import type { Intent } from "@vnoc/shared/session.ts";
+import type { TourId } from "@vnoc/shared/tours.ts";
+
+import { CallTrees } from "./callTree.ts";
+import { Core, type CoreLink } from "./core.ts";
+import { Docs } from "./docs.ts";
+import { DraftCopy } from "./draftCopy.ts";
+import type { Editor } from "./editor.ts";
+import { type Deps, createHandlers } from "./relay.ts";
+import { SessionStore } from "./session.ts";
+import { Signal } from "./signal.ts";
+import { Tours, type ToursDeps, vnocIsAbove } from "./tours.ts";
+
+// One window of V-NOC: the pieces, and how they are wired to each other. It does not know what it runs in: what it needs from outside is `editor` (`editor.ts`),
+// the line to the core `link` (`core.ts`), and the few things it cannot answer yet `actions`. Nothing here decides anything about V-NOC that a piece does not.
+
+/** The intents by which a person opens something: the call trees they make wanted were asked for by that person (`TrustNotice`). The host sends none of these by itself. */
+const OPENS: ReadonlySet<Intent["type"]> = new Set<Intent["type"]>(["toggle", "expand", "focus", "reveal", "explore"]);
+
+/** What the window cannot answer itself: the part of the relay's `Deps` that the side's commands do, and what the tours and the drafts need of the commands. */
+export type WindowActions = Pick<
+  Deps,
+  | "addDoc"
+  | "code"
+  | "editSave"
+  | "editDiff"
+  | "goToCode"
+  | "openAt"
+  | "pickCallSite"
+  | "rowClick"
+  | "showTours"
+  | "showDoc"
+  | "showDocLink"
+  | "focusAttention"
+  | "showLog"
+  | "reportIssue"
+  | "openTour"
+  | "openChange"
+  | "command"
+  | "tourActions"
+  | "stageTicket"
+> & {
+  /** Edit on a doc: the baseline of the whole file. That the other page has the doc is the window's to say. */
+  editStartDoc(path: string, saveFirst: boolean): Promise<EditStartResult>;
+  /** opens the tour as the window's tour context and brings the canvas up */
+  openTourById(id: TourId, title: string | undefined): Promise<void>;
+};
+
+export interface WindowOptions {
+  editor: Editor;
+  link: CoreLink;
+  actions: WindowActions;
+  /** the suite's trail of what the tour holder asked the core and told the pages */
+  trail?: ToursDeps["trail"];
+}
+
+export type VnocWindow = ReturnType<typeof createWindow>;
+
+/**
+ * Makes the pieces of a window and wires them. It sends nothing to a page and awaits nothing: the pages are made after it, from its `handlers`, and `start()`
+ * is called when they can be made. A side that listens to a piece here listens after the window does.
+ */
+export function createWindow({ editor, link, actions, trail }: WindowOptions) {
+  const emit: Editor["pages"]["emit"] = (name, data) => editor.pages.emit(name, data);
+
+  /** The core has a new index: every open page asks for the new structure. */
+  const core = new Core(link, editor, (revision) => {
+    callTrees.indexChanged(revision); // stale trees are fetched again 800 ms after the last change
+    emit("indexChanged", { revision });
+    tours.indexChanged(); // `▶ N` is by the structure's keys
+  });
+
+  /** What the session has open or selected, or a tree that arrived, changes which call trees are wanted. */
+  const wantCalls = (byPerson = false) => {
+    if (core.tree) callTrees.update(session.get(), core.tree, byPerson);
+  };
+
+  // the call trees first: the session's lookup of what a call id points at reads them
+  const callTrees = new CallTrees(core, editor.dialogs, {
+    tree: (key, result) => {
+      emit("callTree", { key, result });
+      session.dispatch({ type: "callsChanged", owner: key }); // what no longer resolves in the new tree is dropped from the session
+      wantCalls(); // a cut call node may now want its callee's tree
+    },
+    probe: (key, count, revision, epoch) => emit("callProbe", { key, count, revision, epoch }),
+    probeDropped: (key) => emit("callProbeDropped", { key }),
+    state: (key, state, message) => emit("callTreeState", { key, state, message }),
+    dropped: (key) => emit("callTreeDropped", { key }),
+    reset: () => emit("callTreesReset", {}),
+    untrusted: (message) => editor.untrusted(message),
+  });
+
+  const session = new SessionStore(
+    editor.store,
+    (key, value) => editor.setKey(key, value),
+    () => core.tree,
+    (call) => callLookup(callTrees.all())(call),
+  );
+
+  // the host's copy of the pages' drafts: fed by the pages, acted on only when a page is closed or at start (docs/17 E6, §7)
+  const drafts = new DraftCopy(editor.store, editor.dialogs, {
+    save: (params) => actions.editSave(params),
+    reopen: (page) => editor.pages.open(page),
+    pageOpen: (page) => editor.pages.isOpen(page),
+  });
+  // the pencil of a doc (§8): a doc the other page has a draft of is `busy`, and the window is the only one that can say so
+  const editStart = (p: EditStartParams): Promise<EditStartResult> => (drafts.busy(p.path, p.page) ? Promise.resolve({ busy: true as const }) : actions.editStartDoc(p.path, p.saveFirst === true));
+
+  const docs = new Docs(() => core.gitRoot, editor.files, editor.show, emit);
+
+  /** a tour that is being written was announced (W11): its id, and what **Open Tour** of the message does */
+  const announced = new Signal<{ id: TourId; open: () => Promise<void> }>();
+  // the tours: the host asks the core, holds the open tour with its place, and sets the tour context's selection from it (`tours.ts`)
+  const tours = new Tours({
+    request: (method, params) => core.request(method, params as object | undefined),
+    statusBar: (text) => editor.tourStatus(text),
+    // the one notification (W11): a tour started being written and the canvas is not showing a tour. Nothing opens by itself
+    announce: (row) => {
+      const open = () => actions.openTourById(row.id, row.title);
+      announced.fire({ id: row.id, open });
+      void editor.dialogs.say("info", `A tour is being written: “${row.title ?? row.id}”.`, ["Open Tour"]).then((pick) => (pick === "Open Tour" ? open() : undefined));
+    },
+    canvasVisible: () => editor.pages.isVisible("canvas"),
+    // W11: the canvas is visible and no tour is open: the tour opens at its cover
+    open: (row) => void actions.openTourById(row.id, row.title),
+    session: () => session.get(),
+    dispatch: (intent, context) => session.dispatch(intent, context),
+    emit,
+    vnocAbove: () => vnocIsAbove(editor.folder, core.gitRoot),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    every: (ms, run) => {
+      const timer = setInterval(run, ms);
+      return { stop: () => clearInterval(timer) };
+    },
+    log: (text) => editor.log(text),
+    trail,
+  });
+
+  // **Ask for a Tour…** is a dialog of the canvas page: the host tells it where it was chosen, and the canvas comes up if it was not open
+  const openAsk = (from: { key?: string; tour?: TourId }) => {
+    tours.askForm(from);
+    editor.pages.open("canvas");
+  };
+
+  // what a page may ask of the host (`shared/messages.ts` lists it, `relay.ts` serves it)
+  const handlers = createHandlers({
+    ...actions,
+    openAsk,
+    // the first read has the progress line; a read after rows are drawn (the index changed) is quiet
+    structure: () => {
+      const read = async () => ({ ...(await core.loadStructure()), epoch: core.epoch });
+      return core.tree === undefined ? editor.dialogs.progress(null, read) : read();
+    },
+    core: (method, params) => core.request(method, params),
+    docs,
+    editStart,
+    copyText: (text) => editor.copy(text),
+    dirtyFiles: () => editor.files.dirty(),
+    drafts: (page) => drafts.drafts(page),
+    callTrees: () => callTrees.all(),
+    loadingLanguages: () => loadingLanguages(core.languages),
+    session: () => session.get(),
+    retryCalls: async (key) => callTrees.retry(key),
+    tours,
+  });
+
+  // every change of the session goes to the open pages, whole: the canvas, the docs tab and the sidebar each draw what they need of it
+  session.onChange(({ next, intent }) => {
+    emit("session", next);
+    wantCalls(OPENS.has(intent.type));
+    tours.sync(); // a tour became this window's tour context, or its context closed
+  });
+  // a tour's file changed, or another process moved a place: the open tour and the list are asked for again, or the place is taken
+  core.onToursChanged(({ ids }) => tours.toursChanged(ids));
+  core.onTourPlaceChanged(({ id, place }) => tours.placeChanged(id, place));
+  // what the session points at may be gone (a focused node you deleted: you are one step back, not looking at nothing)
+  core.onStructure(() => {
+    session.dispatch({ type: "treeChanged" });
+    wantCalls();
+    tours.recheck(); // the git root is known now: is `.vnoc/` above the opened folder?
+  });
+  // every call tree came from the old core, and its revisions mean nothing against the new one: drop them all, fetch what is open again
+  core.onRestarted(() => {
+    callTrees.restarted();
+    tours.restarted(); // the new core does not know a window shows a tour
+  });
+  // the pages draw the cards of a language that loads first differently, and what is prefetched depends on it
+  core.onLanguages((languages) => {
+    emit("loadingLanguages", loadingLanguages(languages));
+    wantCalls();
+  });
+
+  return {
+    core,
+    session,
+    callTrees,
+    drafts,
+    docs,
+    tours,
+    handlers,
+    onTourAnnounced: announced.on,
+    openAsk,
+
+    /** What a page says that needs no answer, as far as it means something to V-NOC. (`close` is the side's: it closes the page.) */
+    note(note: Notes): void {
+      switch (note.type) {
+        case "intent":
+          session.dispatch(note.intent, note.context);
+          if (note.intent.type === "tourOpen") editor.pages.open("canvas"); // a click on a tour's row is the request to read it: the canvas comes up beside the editor
+          break;
+        case "rendered":
+          editor.log(`webview drew ${note.visible} nodes (${note.hidden} hidden, ${note.callCards} call cards)`);
+          break;
+        case "cardsDrawn":
+          callTrees.setDrawn(note.keys, note.onScreen); // what is on screen is probed, and the selected one is prefetched
+          wantCalls();
+          break;
+        case "drafts":
+          drafts.replace(note.page, note.drafts);
+          break;
+        case "error":
+          editor.log(`a V-NOC page crashed while drawing: ${note.message}`);
+          break;
+      }
+    },
+
+    /** The canvas or the docs page was closed (not hidden): it cannot veto its own close, so the host asks after its drafts (docs/17 §7, 9.5c, §8). */
+    pageClosed(page: Page): void {
+      void drafts.onPageClosed(page);
+    },
+
+    /** The sidebar's page is gone and cannot say its search box is empty: the canvas undims and nothing is pointed at. */
+    sidebarClosed(): void {
+      session.dispatch({ type: "search", query: null });
+      session.dispatch({ type: "highlight", id: null });
+    },
+
+    /** The set of files with unsaved changes changed: the cards that show their code mark it (docs/17 step 9.1). */
+    dirtyChanged(paths: string[]): void {
+      emit("dirtyFiles", { paths });
+    },
+
+    /** Called once, when the pages can be made. */
+    start(): void {
+      tours.sync(); // a tour context the session was restored with
+      tours.start(); // the list, so that a tour that appears later is known as new
+    },
+
+    /** The window is going: the core is told the tour is not shown any more. Called before `stop()`. */
+    dispose(): void {
+      tours.dispose();
+      docs.dispose();
+    },
+
+    /** Stops the core. */
+    stop(): Promise<void> {
+      return core.stop();
+    },
+  };
+}

@@ -38,7 +38,7 @@ So, how is a thing added or changed?
 ```
 host/                          package @vnoc/host, private
   editor.ts                    the interfaces (below). Types only
-  window.ts                    createWindow(editor, link): wires the pieces. Today: activate() in extension.ts
+  window.ts                    createWindow({ editor, link, actions, trail }): wires the pieces. `actions`: what the commands do, until S5
   core.ts                      the running core and its last structure, over a CoreLink
   session.ts  callTree.ts  draftCopy.ts  docs.ts  dirtyFiles.ts
   signal.ts                    an event with listeners, as VS Code's EventEmitter delivers it
