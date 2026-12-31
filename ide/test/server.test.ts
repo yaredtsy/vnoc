@@ -265,7 +265,11 @@ test("`/enter/`: a GET gives the key once; a used, an old and an invented ticket
 
   const used = await get(address.pathname);
   assert.equal(used.status, 410);
-  assert.equal(used.body, "This address was used or is too old. Run `vnoc ui` again.\n");
+  assert.equal(used.headers["content-type"], "text/html; charset=utf-8");
+  assert.equal(used.headers["content-security-policy"], "default-src 'none'; frame-ancestors 'none'");
+  assert.equal(used.headers["cross-origin-opener-policy"], "same-origin");
+  assert.ok(used.body.includes("<p>This address was used or is too old. Run <code>vnoc ui</code> again.</p>"), used.body);
+  assert.ok(!used.body.includes(KEY) && !used.body.includes("<script"), used.body);
   const invented = await get(`/enter/${"x".repeat(43)}`);
   assert.deepEqual([invented.status, invented.body], [410, used.body]);
   assert.equal((await get("/enter/short")).body, used.body);

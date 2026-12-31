@@ -352,7 +352,8 @@ test("the address of a ticket that was used", async () => {
   const tab = await stranger.newPage(); // its 410 is an error of the console, as it should be
   const answer = await tab.goto(first);
   assert.equal(answer!.status(), 410);
-  await read(tab.locator("body"), "This address was used or is too old. Run `vnoc ui` again.");
+  await read(tab.locator("body"), "This address was used or is too old. Run vnoc ui again.");
+  assert.equal(await tab.locator("code").textContent(), "vnoc ui", "a command is drawn as code");
   assert.equal(await tab.evaluate(() => localStorage.getItem("vnoc:key")), null);
   await picture("16-used-ticket", tab);
   await stranger.close();
@@ -469,7 +470,7 @@ test("a Rust call tree is refused in a folder that is not trusted; no page can t
   await (await search("top", "top")).click();
   await card(TOP).getByRole("button", { name: "Expand top" }).click();
   const notice = page.locator('[data-notice="untrusted"]');
-  await notice.getByText("this folder is not trusted").waitFor();
+  await notice.getByText("This needs programs that the folder can choose, such as Rust build scripts.").waitFor();
   const tree = () => canvas().locator(`.react-flow__node[data-id^='call:["${TOP}",']`);
   assert.equal(await tree().count(), 0);
   await picture("26-not-trusted");

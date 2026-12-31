@@ -64,7 +64,9 @@ function shellHtml(nonce: string): string {
 <script nonce="${nonce}" type="module" src="/shell/shell.js"></script></body></html>`;
 }
 
-const USED = "This address was used or is too old. Run `vnoc ui` again.";
+/** A ticket that opens nothing: the same for one that was used, is too old or never was. */
+const USED_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>V-NOC</title></head><body>
+<p>This address was used or is too old. Run <code>vnoc ui</code> again.</p></body></html>`;
 
 /** Puts the key where the shell reads it, and goes to the project in place of itself: the ticket is not in the history. */
 function enterHtml(key: string, id: string, nonce: string): string {
@@ -101,7 +103,7 @@ export function createHttp(site: Site): (request: IncomingMessage, response: Ser
       // only a GET uses a ticket up
       if (request.method !== "GET") return say(405, "Not allowed.");
       const project = site.use(ticket);
-      if (project === undefined) return say(410, USED);
+      if (project === undefined) return send(410, "text/html; charset=utf-8", USED_HTML, { "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'", ...APART });
       const policy = `default-src 'none'; script-src 'nonce-${nonce}'; frame-ancestors 'none'`;
       return send(200, "text/html; charset=utf-8", enterHtml(site.key, project, nonce), { "Content-Security-Policy": policy, ...APART });
     }

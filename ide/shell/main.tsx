@@ -7,6 +7,7 @@ import type { Frame, NoticeKind } from "../wire.ts";
 import { type Line, type LineState, connect } from "./frames.ts";
 import { List } from "./list.tsx";
 import { NO_KEY_SENTENCE, Notice, STOPPED, Sentence } from "./notice.tsx";
+import { noticeText } from "./words.ts";
 
 // The page around the pages (docs/38-standalone/04-the-shell.md): the sidebar, the canvas, and the docs page when it is opened, each in a frame. At `/`
 // the same bundle is the list of projects.
@@ -94,7 +95,7 @@ function Shell() {
       <div className="notices">
         {(Object.keys(notices) as NoticeKind[]).map((kind) => (
           <div key={kind} className="box" role="status" data-notice={kind}>
-            <Sentence text={notices[kind]!} />
+            <Sentence text={noticeText(kind, notices[kind]!)} />
             <button
               onClick={() => {
                 line.current?.[kind === "untrusted" ? "trust" : "tryAgain"]();
