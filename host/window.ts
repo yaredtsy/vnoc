@@ -26,7 +26,6 @@ const OPENS: ReadonlySet<Intent["type"]> = new Set<Intent["type"]>(["toggle", "e
 export type WindowActions = Pick<
   Deps,
   | "addDoc"
-  | "code"
   | "editSave"
   | "editDiff"
   | "pickCallSite"
@@ -158,6 +157,7 @@ export function createWindow({ editor: side, link: line, actions, trail }: Windo
     rowClick: commands.rowClick,
     goToCode: commands.goToCodeOf,
     openAt: commands.openAt,
+    code: commands.codeOf,
     // the first read has the progress line; a read after rows are drawn (the index changed) is quiet
     structure: () => {
       const read = async () => ({ ...(await core.loadStructure()), epoch: core.epoch });

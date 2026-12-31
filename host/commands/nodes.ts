@@ -4,6 +4,7 @@ import type { Range, TreeNode } from "@vnoc/shared/messages";
 import type { ContextId } from "@vnoc/shared/session.ts";
 import { findNode } from "@vnoc/shared/tree.ts";
 
+import { fileIn } from "./inFolder.ts";
 import type { Pieces } from "./index.ts";
 
 // A node clicked, and its code: a row of the tree, Go to Code, a call site.
@@ -62,11 +63,7 @@ export function nodeCommands({ core, editor, session }: Pieces) {
 
   /** A file below the opened folder, at a range (a call site). `keepFocus`: the list of call sites is moved through, and keeps the keyboard. */
   async function openAt(relative: string, range: Range, how?: { keepFocus?: boolean }): Promise<void> {
-    const folder = editor.folder;
-    if (!folder) throw new Error("Open a folder first.");
-    const file = path.resolve(folder, relative);
-    if (!file.startsWith(folder + path.sep)) throw new Error(`${relative} is outside the opened folder`);
-    await editor.show.code(file, range, how);
+    await editor.show.code(fileIn(editor.folder, relative), range, how);
   }
 
   return { rowClick, goToCode, goToCodeOf, openAt };

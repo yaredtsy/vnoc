@@ -327,7 +327,6 @@ export function activate(ctx: vscode.ExtensionContext) {
   // what the window cannot answer itself: the commands, the tour actions, and what only VS Code has
   const actions: WindowActions = {
     addDoc: (key) => commands.addDocTo(key),
-    code: (path, range, saveFirst) => commands.codeOf(path, range, saveFirst),
     editStartDoc: (file, saveFirst) => commands.editStartDocOf(file, saveFirst),
     editSave: (params) => commands.editSaveOf(params),
     editDiff: (params) => commands.editDiffOf(params),
@@ -691,7 +690,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     checkKeys: () => panels.emit("viewCommand", { name: "checkKeys" }),
     keysChecked: () => keysCheckedPosts,
     /** the host's answer to a card's code (the request a card makes): the text and the baseline of a range */
-    codeOf: (path: string, range: Range, saveFirst = false) => commands.codeOf(path, range, saveFirst),
+    codeOf: (path: string, range: Range, saveFirst = false) => vnoc.commands.codeOf(path, range, saveFirst),
     /** the host's answer to Save on a draft; `locate` stands in for the core's `vnoc/locate`, so a test can edit the document before it answers, and `ask` for the modal about a draft that takes the ID away */
     editSave: (params: EditSaveParams, locate?: Locate, ask?: AskToDropId) => commands.editSaveOf(params, locate, ask),
     /** every answer the STRUCTURE view drew for its search box, in order: the text it answers, the rows' ids, how many matched, and the time from the change of the box (`ms`) and from the request (`trip`) to the draw */

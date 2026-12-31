@@ -197,3 +197,27 @@ test("Go to Code: a definition at its first character, a folder where folders ar
     ["folder", path.join(ROOT, "lib")],
   ]);
 });
+
+/** `a` of app.py, from its `def` to the end of its body */
+const BODY = { start: { line: 1, character: 4 }, end: { line: 2, character: 12 } };
+const SOURCE = "class C:\r\n    def a(self):\r\n        pass\r\n";
+
+test("the code of a card: the range's text, its version, what is before it on the first line, the line ends", async (t) => {
+  const w = open(t);
+  w.documents.set(APP, { content: SOURCE, version: 7, dirty: true });
+  assert.deepEqual(await w.vnoc.handlers.code({ path: "app.py", range: BODY }), { text: "def a(self):\r\n        pass", version: 7, prefix: "    ", eol: "\r\n", dirty: true });
+  assert.deepEqual(w.saves, []);
+  w.documents.set(APP, { content: "a = 1\n", version: 2, dirty: false });
+  assert.deepEqual(await w.vnoc.handlers.code({ path: "app.py", range: { start: { line: 0, character: 4 }, end: { line: 0, character: 5 } } }), { text: "1", version: 2, prefix: "a = ", eol: "\n", dirty: false });
+});
+
+test("the code of a card with `saveFirst`: a dirty file is saved first, and one that cannot be saved says so", async (t) => {
+  const w = open(t);
+  w.documents.set(APP, { content: SOURCE, version: 7, dirty: true });
+  assert.equal((await w.vnoc.handlers.code({ path: "app.py", range: BODY, saveFirst: true })).dirty, false);
+  await w.vnoc.handlers.code({ path: "app.py", range: BODY, saveFirst: true }); // nothing left to save
+  assert.deepEqual(w.saves, [APP]);
+
+  w.documents.set(APP, { content: SOURCE, version: 7, dirty: true, readOnly: true });
+  await assert.rejects(w.vnoc.handlers.code({ path: "app.py", range: BODY, saveFirst: true }), { message: "app.py could not be saved." });
+});

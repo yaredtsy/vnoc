@@ -4,7 +4,7 @@ import * as vscode from "vscode";
 import { type CallId, isCallId, listedSites, resolveCall, siteChoice } from "@vnoc/shared/calls.ts";
 import type { CallTreeNode, Range, TreeNode } from "@vnoc/shared/messages";
 import { allNodes, chainAt, findNode, nodeAtPath } from "@vnoc/shared/tree";
-import type { CodeResult, EditDiffParams, EditSaveParams, EditSaveResult, EditStartResult, Events } from "@vnoc/shared/messages";
+import type { EditDiffParams, EditSaveParams, EditSaveResult, EditStartResult, Events } from "@vnoc/shared/messages";
 import { reindent } from "@vnoc/shared/indent";
 import { MISSING_PIN } from "@vnoc/shared/tree";
 import { addDoc } from "./addDoc";
@@ -12,6 +12,7 @@ import type { DraftDocs } from "./draftDocs";
 import { dropsId } from "@vnoc/shared/idLine";
 import { SAVE_ANYWAY, afterLocate, answerForAlready, docLocate, firstStep, idQuestion, outcomeAfterApply, wholeRange, withDraft } from "@vnoc/host/saveDraft.ts";
 import type { Docs } from "@vnoc/host/docs.ts";
+import { fileIn } from "@vnoc/host/commands/inFolder.ts";
 import type { CallTrees } from "@vnoc/host/callTree.ts";
 import { type AttentionRow, goToProblem } from "./attentionView";
 import type { Core } from "@vnoc/host/core.ts";
@@ -499,24 +500,6 @@ export class Commands {
   }
 
   /**
-   * A definition's text and its baseline (docs/17-edit-in-canvas.md §4, §5), from VS Code's document (so unsaved edits show): the range's text, the version it was read at, the first
-   * line's text before the range (the `def`'s own indentation, as written), the line ending, and whether the document has unsaved changes. A card is editable only while it does not:
-   * its range comes from the last save and in a dirty file it can point at the wrong lines (E5). `saveFirst` saves it first (the card's Save button). The path comes from the webview,
-   * so it must stay inside the opened folder.
-   */
-  async codeOf(relative: string, r: Range, saveFirst = false): Promise<CodeResult> {
-    const doc = await this.documentIn(relative);
-    if (saveFirst && doc.isDirty && !(await doc.save())) throw new Error(`${relative} could not be saved.`);
-    return {
-      text: doc.getText(new vscode.Range(r.start.line, r.start.character, r.end.line, r.end.character)),
-      version: doc.version,
-      prefix: doc.lineAt(Math.min(r.start.line, doc.lineCount - 1)).text.slice(0, r.start.character),
-      eol: doc.eol === vscode.EndOfLine.CRLF ? "\r\n" : "\n",
-      dirty: doc.isDirty,
-    };
-  }
-
-  /**
    * Edit on a doc (§8): the same answer as for a function, with the whole file as the range and no prefix. A doc with unsaved changes in a tab is refused (E5), or saved first.
    * There is no range to refresh after the save, so "Save and Edit" answers the draft's start at once. The path is the doc file's own (`DocInfo.path`), checked by `Docs`.
    */
@@ -535,7 +518,7 @@ export class Commands {
    * started) is `null`: the function is gone, as for a function the core cannot find (§7). A path that is not a V-NOC doc is an error, not "gone".
    */
   private async draftDocument(p: { kind?: "doc"; path: string }): Promise<vscode.TextDocument | null> {
-    if (p.kind !== "doc") return this.documentIn(p.path);
+    if (p.kind !== "doc") return vscode.workspace.openTextDocument(vscode.Uri.file(fileIn(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, p.path)));
     const file = this.docs.resolve(p.path);
     return vscode.workspace.openTextDocument(vscode.Uri.file(file)).then(
       (doc) => doc,
@@ -617,15 +600,6 @@ export class Commands {
     const left = this.draftDocs.add(doc.uri, withDraft(doc.getText(), from, to, reindent(p.text, p.base, p.prefix, p.eol)));
     const name = p.kind === "doc" ? path.basename(p.path) : p.key.slice(p.key.indexOf("::") + 2);
     await vscode.commands.executeCommand("vscode.diff", left, doc.uri, `${name}: your draft ↔ ${path.basename(p.path)}`);
-  }
-
-  /** The document of a file below the opened folder: the path comes from the webview, so it must stay inside it. */
-  private async documentIn(relative: string): Promise<vscode.TextDocument> {
-    const folder = vscode.workspace.workspaceFolders?.[0];
-    if (!folder) throw new Error("Open a folder first.");
-    const file = path.resolve(folder.uri.fsPath, relative);
-    if (!file.startsWith(folder.uri.fsPath + path.sep)) throw new Error(`${relative} is outside the opened folder`);
-    return vscode.workspace.openTextDocument(vscode.Uri.file(file));
   }
 
   // ── the cursor ────────────────────────────────────────────────────────────────────────────────────────────────────────

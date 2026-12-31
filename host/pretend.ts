@@ -5,7 +5,7 @@ import type { TestContext } from "node:test";
 import type { Events, LanguageInfo, Page, Range, StructureResult, TreeNode } from "@vnoc/shared/messages";
 
 import type { CoreLink, CoreNotifications } from "./core.ts";
-import type { Editor } from "./editor.ts";
+import type { Doc, Editor } from "./editor.ts";
 import { type WindowActions, createWindow } from "./window.ts";
 
 // A window of V-NOC in no editor: a pretend one that records what it is told and answers dialogs from a list, and a pretend line to the core that answers from
@@ -35,6 +35,15 @@ interface Asked {
   method: string;
   params: { key?: string } | undefined;
   signal: AbortSignal | undefined;
+}
+
+/** A file of the pretend editor: what the person has, and whether it is saved. */
+export interface PretendDocument {
+  content: string;
+  version: number;
+  dirty: boolean;
+  /** a save of it fails */
+  readOnly?: boolean;
 }
 
 export class PretendLink implements CoreLink {
@@ -139,6 +148,32 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
   const setting: { treeClick: ReturnType<Editor["treeClick"]> } = { treeClick: "auto" };
   const keys = new Map<string, unknown>();
   const edits: string[] = [];
+  /** the files that can be opened, by path; `saves` is each save asked of one */
+  const documents = new Map<string, PretendDocument>();
+  const saves: string[] = [];
+  const openDocument = (file: string): Doc => {
+    const held = documents.get(file);
+    if (!held) throw new Error(`there is no ${file}`);
+    const eol = () => (held.content.includes("\r\n") ? "\r\n" : "\n");
+    const lines = () => held.content.split(eol());
+    const offset = ({ line, character }: Range["start"]) => lines().slice(0, line).reduce((sum, l) => sum + l.length + eol().length, 0) + character;
+    return {
+      version: held.version,
+      get dirty() {
+        return held.dirty;
+      },
+      get eol() {
+        return eol();
+      },
+      text: (at) => (at ? held.content.slice(offset(at.start), offset(at.end)) : held.content),
+      line: (n) => lines()[Math.min(n, lines().length - 1)],
+      save: async () => {
+        saves.push(file);
+        if (!held.readOnly) held.dirty = false;
+        return !held.readOnly;
+      },
+    };
+  };
   const editor: Editor = {
     folder: ROOT,
     // through JSON, as an editor keeps it
@@ -149,10 +184,8 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
     files: {
       text: async () => "",
       dirty: () => [],
-      open: async () => {
-        throw new Error("this test does not do that");
-      },
-      exists: async () => false,
+      open: async (file) => openDocument(file),
+      exists: async (file) => documents.has(file),
     },
     dialogs: {
       say: async (_level, text, buttons = []) => {
@@ -189,7 +222,6 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
   };
   const actions: WindowActions = {
     addDoc: unused,
-    code: unused,
     editStartDoc: async (path) => {
       edits.push(path);
       return { text: "old", version: 1, prefix: "", eol: "\n", range: range(0) };
@@ -219,7 +251,7 @@ export function open(t: TestContext, saved = new Map<string, string>()) {
   /** the data of every event of that name the pages were sent, in order */
   const sent = <E extends keyof Events>(name: E) => events.filter((e) => e.name === name).map((e) => e.data as Events[E]);
   const intent = (intent: Parameters<typeof vnoc.session.dispatch>[0]) => vnoc.note({ type: "intent", context: "main", intent });
-  return { vnoc, link, saved, events, sent, intent, said, answers, untrusted, stopped, opened, pagesOpen, pagesRunning, shown, sidebarDrew, setting, keys, edits };
+  return { vnoc, link, saved, events, sent, intent, said, answers, untrusted, stopped, opened, pagesOpen, pagesRunning, shown, sidebarDrew, setting, documents, saves, keys, edits };
 }
 
 export async function until(what: string, check: () => boolean): Promise<void> {

@@ -17,3 +17,12 @@ test("a call site is opened only inside the opened folder", async (t) => {
   }
   assert.equal(w.shown.length, 1);
 });
+
+test("a card reads code only inside the opened folder", async (t) => {
+  const w = open(t);
+  const outside = { content: "secret", version: 1, dirty: false };
+  for (const file of OUTSIDE) w.documents.set(path.resolve(ROOT, file), outside); // it is there to be read
+  for (const file of OUTSIDE) {
+    await assert.rejects(w.vnoc.handlers.code({ path: file, range: range(0) }), { message: `${file} is outside the opened folder` });
+  }
+});
